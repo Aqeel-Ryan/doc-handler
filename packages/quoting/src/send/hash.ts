@@ -1,0 +1,18 @@
+import { createHash } from 'node:crypto';
+import type { Tx } from '@spot/db';
+
+/** What a person READS on a draft: who it goes to, the subject, the text and the file that goes with it. */
+export interface HashedMessage { to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; attachment_sha256?: string | null }
+
+/**
+ * THE one hash of a message. The draft view hands it out, the Send click sends it back, and the Send route refuses (409 'changed_read_again') unless it still matches what is stored:
+ * the person sends exactly what they read. Any edit to a recipient, the subject, the text or the PDF changes it. (Aqeel's cards use this same function.)
+ */
+export const messageHash = (m: HashedMessage): string =>
+  createHash('sha256').update(JSON.stringify([m.to_addrs.map((x) => x.toLowerCase()), m.cc_addrs.map((x) => x.toLowerCase()), m.subject, m.body, m.attachment_sha256 ?? null])).digest('hex');
+
+/** The sha256 of the PDF a draft carries (the quotation whose message it is), or null. */
+export async function attachmentShaFor(tx: Tx, messageId: string): Promise<string | null> {
+  const r = (await tx.query(`SELECT pdf_sha256 FROM customer_quote WHERE message_id = $1 AND status IN ('draft', 'sent') ORDER BY version DESC LIMIT 1`, [messageId])).rows[0];
+  return r?.pdf_sha256 ? String(r.pdf_sha256).trim() : null;
+}

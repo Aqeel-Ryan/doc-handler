@@ -1,0 +1,112 @@
+// The quotation as one page of HTML. It holds what the CUSTOMER may see and nothing else: the sell price, the customer's name, the lane, the cargo facts, the Incoterm, the validity and
+// the RFQ reference. The data type below has no field for a cost, a margin, a partner, a rate sheet or an option, so none of them can reach the page; a test renders a quotation whose
+// cost, margin and partner names are distinctive strings and reads the PDF text back to prove it.
+import fs from 'node:fs';
+import path from 'node:path';
+
+export type PdfLanguage = 'en' | 'ar' | 'both';
+/** One leg of the journey. One now; the layout lists legs so a second lane (Round 7) is another row, not a new design. */
+export interface PdfLeg { mode: string | null; origin: string | null; destination: string | null; equipment: string | null; /** 'Direct' or 'Via transshipment', only when the quotation shows routing. */ routing: 'direct' | 'via_hub' | null }
+export interface QuotePdfData {
+  language: PdfLanguage;
+  brand: { name: string; nameAr: string | null; color: string | null; contact: string | null; termsEn: string | null; termsAr: string | null; logo: { bytes: Uint8Array; type: string } | null };
+  reference: string; version: number; date: string; validUntil: string; currency: string; total: number;
+  customer: string | null;
+  legs: PdfLeg[];
+  cargo: { goods: string | null; weight: string | null; volume: string | null; incoterm: string | null; readyDate: string | null; transitDays: number | null };
+}
+
+export const FONT_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../assets/fonts');
+const FONT_FILES = ['NotoSans-Regular.ttf', 'NotoSans-Bold.ttf', 'NotoNaskhArabic-Regular.ttf', 'NotoNaskhArabic-Bold.ttf'];
+export const missingFonts = (): string[] => FONT_FILES.filter((f) => !fs.existsSync(path.join(FONT_DIR, f)));
+
+let fontCss: string | null = null;
+let warned = false;
+function fonts(): string {
+  if (fontCss !== null) return fontCss;
+  const missing = missingFonts();
+  if (missing.length) {
+    if (!warned) { warned = true; console.warn(`[quoting] PDF fonts missing in ${FONT_DIR}: ${missing.join(', ')}. Using system fonts (Arabic may not look right). See docs/END-CHECKLIST.md.`); }
+    return (fontCss = '');
+  }
+  const f = (file: string) => `url(data:font/ttf;base64,${fs.readFileSync(path.join(FONT_DIR, file)).toString('base64')}) format('truetype')`;
+  const ar = 'unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF, U+060C, U+061B, U+061F, U+0640;';
+  return (fontCss = `
+  @font-face { font-family: 'SpotSans'; font-weight: 400; src: ${f('NotoSans-Regular.ttf')}; }
+  @font-face { font-family: 'SpotSans'; font-weight: 700; src: ${f('NotoSans-Bold.ttf')}; }
+  @font-face { font-family: 'SpotArabic'; font-weight: 400; src: ${f('NotoNaskhArabic-Regular.ttf')}; ${ar} }
+  @font-face { font-family: 'SpotArabic'; font-weight: 700; src: ${f('NotoNaskhArabic-Bold.ttf')}; ${ar} }`);
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** A value whose direction follows its own first strong character, isolated so a Latin code inside Arabic keeps its order. */
+const v = (s: string | null | undefined) => (s ? `<bdi dir="auto">${esc(s)}</bdi>` : '');
+const money = (n: number, c: string) => `${c} ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const L = {
+  quotation: ['Quotation', 'عرض سعر'], no: ['Quotation no.', 'رقم العرض'], date: ['Date', 'التاريخ'], valid: ['Valid until', 'صالح حتى'], to: ['Prepared for', 'مقدم إلى'], mode: ['Service', 'نوع الشحن'],
+  from: ['From', 'من'], dest: ['To', 'إلى'], equipment: ['Equipment', 'الحاوية'], routing: ['Routing', 'المسار'], cargo: ['Cargo', 'البضاعة'], weight: ['Weight', 'الوزن'], volume: ['Volume', 'الحجم'],
+  incoterm: ['Incoterm', 'شرط التسليم'], ready: ['Cargo ready', 'تاريخ الجاهزية'], transit: ['Transit time', 'مدة العبور'], desc: ['Description', 'البيان'], amount: ['Amount', 'المبلغ'],
+  total: ['Total freight charge', 'إجمالي أجرة الشحن'], terms: ['Terms', 'الشروط'],
+} as const;
+const MODE: Record<string, [string, string]> = { FCL: ['FCL (full container)', 'حاوية كاملة FCL'], LCL: ['LCL (consolidated)', 'شحن مجمّع LCL'], AIR: ['Air freight', 'شحن جوي'], FTL: ['Road, full truck (FTL)', 'شحن بري، شاحنة كاملة'], LTL: ['Road, part load (LTL)', 'شحن بري، حمولة جزئية'] };
+const ROUTING: Record<'direct' | 'via_hub', [string, string]> = { direct: ['Direct', 'مباشر'], via_hub: ['Via transshipment', 'عبر ميناء تحويل'] };
+
+type Row = { label: readonly [string, string]; en: string | null; ar?: string | null };
+
+export function quoteHtml(d: QuotePdfData): string {
+  const c = d.brand.color && /^#[0-9a-f]{6}$/i.test(d.brand.color) ? d.brand.color : '#0b5d66';
+  const both = d.language === 'both', ar = d.language === 'ar';
+  const rows: Row[] = [
+    { label: L.no, en: `${d.reference} v${d.version}` }, { label: L.date, en: d.date }, { label: L.valid, en: d.validUntil }, { label: L.to, en: d.customer },
+  ];
+  d.legs.forEach((leg, i) => {
+    const n = d.legs.length > 1 ? ` ${i + 1}` : '';
+    const m = leg.mode ? MODE[leg.mode] : null;
+    rows.push({ label: [L.mode[0] + n, L.mode[1] + n], en: m ? m[0] : leg.mode, ar: m ? m[1] : null });
+    rows.push({ label: L.from, en: leg.origin }, { label: L.dest, en: leg.destination }, { label: L.equipment, en: leg.equipment });
+    if (leg.routing) rows.push({ label: L.routing, en: ROUTING[leg.routing][0], ar: ROUTING[leg.routing][1] });
+  });
+  rows.push(
+    { label: L.cargo, en: d.cargo.goods }, { label: L.weight, en: d.cargo.weight }, { label: L.volume, en: d.cargo.volume }, { label: L.incoterm, en: d.cargo.incoterm }, { label: L.ready, en: d.cargo.readyDate },
+    { label: L.transit, en: d.cargo.transitDays ? `${d.cargo.transitDays} days` : null, ar: d.cargo.transitDays ? `${d.cargo.transitDays} أيام` : null },
+  );
+  const shown = rows.filter((r) => r.en);
+  const logo = d.brand.logo ? `<img class="logo" src="data:${d.brand.logo.type};base64,${Buffer.from(d.brand.logo.bytes).toString('base64')}" alt="">` : '';
+  const facts = both
+    ? shown.map((r) => `<tr><td class="l">${r.label[0]}</td><td class="val">${v(r.en)}</td><td class="r" dir="rtl">${esc(r.label[1])}${r.ar ? `: ${v(r.ar)}` : ''}</td></tr>`).join('')
+    : shown.map((r) => `<tr><td class="l">${esc(r.label[ar ? 1 : 0])}</td><td class="val">${v(ar ? (r.ar ?? r.en) : r.en)}</td></tr>`).join('');
+  const price = both
+    ? `<thead><tr><th>${L.desc[0]}</th><th class="amt">${L.amount[0]}</th><th dir="rtl" style="text-align:right">${L.desc[1]}</th></tr></thead><tbody>
+       <tr class="total"><td>${L.total[0]}</td><td class="amt">${esc(money(d.total, d.currency))}</td><td dir="rtl">${L.total[1]}</td></tr></tbody>`
+    : `<thead><tr><th>${L.desc[ar ? 1 : 0]}</th><th class="amt">${L.amount[ar ? 1 : 0]}</th></tr></thead><tbody>
+       <tr class="total"><td>${L.total[ar ? 1 : 0]}</td><td class="amt"><bdi dir="ltr">${esc(money(d.total, d.currency))}</bdi></td></tr></tbody>`;
+  const terms = [d.language !== 'ar' ? d.brand.termsEn : null, d.language !== 'en' ? d.brand.termsAr : null];
+  const termsHtml = terms[0] || terms[1]
+    ? `<section class="terms"><h3>${L.terms[0]}${both ? ` · <span dir="rtl">${L.terms[1]}</span>` : ''}</h3>${terms[0] ? `<p dir="ltr">${esc(terms[0])}</p>` : ''}${terms[1] ? `<p dir="rtl">${esc(terms[1])}</p>` : ''}</section>` : '';
+  const title = both ? `<h1><span>${L.quotation[0]}</span><span dir="rtl">${L.quotation[1]}</span></h1>` : `<h1><span>${L.quotation[ar ? 1 : 0]}</span></h1>`;
+  const brandAr = d.brand.nameAr && d.language !== 'en' ? `<div dir="rtl" class="brand">${esc(d.brand.nameAr)}</div>` : '';
+  return `<!doctype html><html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><style>${fonts()}
+  @page { size: A4; margin: 16mm 14mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'SpotSans', 'SpotArabic', 'Noto Sans', 'Geeza Pro', sans-serif; color: #1f2933; font-size: 10pt; }
+  [dir=rtl] { font-family: 'SpotArabic', 'SpotSans', 'Geeza Pro', sans-serif; }
+  .band { height: 6px; background: ${c}; margin: 0 0 6mm; border-radius: 2px; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border-bottom: 1px solid ${c}; padding-bottom: 8px; }
+  header .en { display: flex; gap: 10px; align-items: center; } .logo { max-height: 44px; max-width: 120px; }
+  .brand { color: ${c}; font-weight: 700; font-size: 15pt; } .contact { color: #6b7280; font-size: 8pt; margin-top: 2px; }
+  h1 { display: flex; justify-content: space-between; font-size: 19pt; margin: 14px 0 10px; }
+  table { width: 100%; border-collapse: collapse; }
+  .facts td { padding: 3px 0; vertical-align: top; } .facts .l { color: #6b7280; width: ${both ? '28%' : '34%'}; font-size: 9pt; } .facts .r { color: #6b7280; width: 30%; font-size: 9pt; } .facts .val { width: ${both ? '42%' : '66%'}; }
+  .price { margin-top: 14px; } .price th { background: ${c}; color: #fff; padding: 6px 8px; font-size: 9pt; text-align: start; } .price td { padding: 6px 8px; border-bottom: 0.5px solid #d1d5db; }
+  .price .amt { text-align: center; white-space: nowrap; } .price tr.total td { background: #f3f4f6; font-weight: 700; font-size: 11pt; border: 0; } .price tr.total .amt { color: ${c}; }
+  .terms { margin-top: 16px; font-size: 8pt; color: #374151; } .terms h3 { font-size: 9pt; color: #6b7280; margin: 0 0 4px; } .terms p { margin: 0 0 6px; white-space: pre-wrap; }
+  </style></head><body>
+  <div class="band"></div>
+  <header><div class="en">${logo}<div><div class="brand">${v(ar && d.brand.nameAr ? d.brand.nameAr : d.brand.name)}</div>${d.brand.contact ? `<div class="contact">${v(d.brand.contact)}</div>` : ''}</div></div>${both ? brandAr : ''}</header>
+  ${title}
+  <table class="facts">${facts}</table>
+  <table class="price">${price}</table>
+  ${termsHtml}
+  </body></html>`;
+}

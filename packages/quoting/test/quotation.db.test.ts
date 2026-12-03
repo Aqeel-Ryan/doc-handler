@@ -1,0 +1,182 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MemoryObjectStore } from '@spot/storage';
+import type { Tx } from '@spot/db';
+import { addPlaces, appDb, cleanup, mkRfq, NOW, withTenant, world, type World } from '../../sourcing/test/service-kit.ts';
+import { draftQuotation, getQuotation, QuotingError, reviseQuotation, saveTemplate, withdrawQuotation, quotationPdf } from '../src/service/index.ts';
+import { extractText } from '@spot/filetext';
+import { chromePath, pdfEngineAvailable, renderQuotePdf, closePdfEngine } from '../src/pdf/index.ts';
+import { messageHash, addSignatureForSend, draftView } from '../src/send/index.ts';
+
+const worlds: string[] = [];
+beforeAll(async () => { await addPlaces(); });
+afterAll(async () => { await cleanup(worlds); });
+const as = <T>(w: World, fn: (tx: Tx) => Promise<T>) => withTenant(appDb(), w.t, fn);
+const actor = (w: World) => `user:${w.user}`;
+const PARTNER = 'Quetzalcoatl Shipping Partner';
+const store = new MemoryObjectStore();
+const render = async () => new TextEncoder().encode('%PDF-1.4 test pdf');
+const deps = { store, render, now: NOW };
+
+async function chosen(tx: Tx, rfqId: string, o: { price?: number; valid?: string | null; complete?: boolean; eligible?: boolean; reason?: string; routing?: string | null } = {}): Promise<string> {
+  const id = (await tx.query(
+    `INSERT INTO quote_option (tenant_id, rfq_id, run_id, partner_quote_ids, partner_names, currency, price, complete, eligible, ineligible_reason, valid_until, transit_days, routing)
+     VALUES (app_current_tenant(), $1, gen_random_uuid(), ARRAY[gen_random_uuid()], ARRAY[$2], 'USD', $3, $4, $5, $6, $7, 20, $8) RETURNING id`,
+    [rfqId, PARTNER, o.price ?? 1000, o.complete ?? true, o.eligible ?? true, o.reason ?? null, o.valid === undefined ? '2027-02-01' : o.valid, o.routing === undefined ? 'direct' : o.routing])).rows[0].id as string;
+  await tx.query(`UPDATE rfq SET chosen_option_id = $2, stage = 'quote' WHERE id = $1`, [rfqId, id]);
+  return id;
+}
+const input = { marginPct: 12, language: 'en' as const, showRouting: false };
+
+describe('drafting the quotation', () => {
+  it('prices cost + margin as a markup (the old formula), stores the PDF and writes a draft to the customer', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL');
+      const opt = await chosen(tx, rfq.id, { price: 1000 });
+      const made = await draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: 12.5 }, deps);
+      expect(made.quotation).toMatchObject({ version: 1, status: 'draft', cost: 1000, marginPct: 12.5, sell: 1125, currency: 'USD', optionId: opt, hasPdf: true, belowMinimum: false });
+      expect(made.quotation.validUntil).toBe('2026-11-19');   // today (12 Nov) + 7 days, before the option's own validity
+      const row = (await tx.query(`SELECT * FROM customer_quote WHERE id = $1`, [made.quotation.id])).rows[0];
+      expect(row.terms).toBeNull();
+      expect(row.pdf_key).toBe(`quotes/${w.t}/${made.quotation.id}/v1.pdf`);
+      expect(row.pdf_sha256).toMatch(/^[0-9a-f]{64}$/);
+      const m = (await tx.query(`SELECT * FROM rfq_message WHERE id = $1`, [made.messageId])).rows[0];
+      expect(m).toMatchObject({ kind: 'quotation', status: 'draft', recipient_basis: 'customer' });
+      expect(m.to_addrs).toEqual(['quillon.pemberton@zebrafinch-trading.example']);
+      expect(m.subject).toContain('RFQ-');
+      expect(m.body).toContain('USD 1,125.00');
+      expect(m.body).toContain('Quillon Pemberton');
+      expect(m.to_addrs.join()).not.toContain('marigold');   // never the inside sender
+      expect(m.body).not.toMatch(/margin|12\.5|1,000\.00|Quetzalcoatl/i);
+      expect((await quotationPdf(tx, store, rfq.id))?.filename).toBe(`Quotation-${rfq.reference}-v1.pdf`);
+      expect((await tx.query(`SELECT 1 FROM timeline_event WHERE rfq_id = $1 AND kind = 'quotation.drafted'`, [rfq.id])).rowCount).toBe(1);
+    });
+  });
+
+  it('validity is the earlier of the option’s validity and today + the company days; Arabic and both languages write the body from the right template', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL');
+      await chosen(tx, rfq.id, { valid: '2026-11-14' });
+      expect((await draftQuotation(tx, actor(w), rfq.id, { ...input, language: 'ar' }, deps)).quotation.validUntil).toBe('2026-11-14');
+      const both = await draftQuotation(tx, actor(w), rfq.id, { ...input, language: 'both' }, deps);
+      const body = (await tx.query(`SELECT body, subject FROM rfq_message WHERE id = $1`, [both.messageId])).rows[0];
+      expect(body.body).toContain('Dear Quillon Pemberton');
+      expect(body.body).toContain('السيد/السيدة Quillon Pemberton');
+      expect(body.body).toContain('————————————');
+    });
+  });
+
+  it('is refused without a chosen option, for an incomplete, ineligible or expired one, and with a margin that is missing or out of range', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL');
+      await expect(draftQuotation(tx, actor(w), rfq.id, input, deps)).rejects.toThrow(/Choose an option/);
+      await chosen(tx, rfq.id, { eligible: false, reason: 'Arrives after the needed-by date.' });
+      await expect(draftQuotation(tx, actor(w), rfq.id, input, deps)).rejects.toThrow(/not eligible.*needed-by/);
+      await chosen(tx, rfq.id, { complete: false });
+      await expect(draftQuotation(tx, actor(w), rfq.id, input, deps)).rejects.toThrow(/incomplete/);
+      await chosen(tx, rfq.id, { valid: '2026-11-01' });
+      await expect(draftQuotation(tx, actor(w), rfq.id, input, deps)).rejects.toThrow(/expired on 1 Nov 2026/);
+      await chosen(tx, rfq.id, {});
+      await expect(draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: undefined as never }, deps)).rejects.toBeInstanceOf(QuotingError);
+      await expect(draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: 100 }, deps)).rejects.toThrow(/margin/i);
+      await expect(draftQuotation(tx, 'system:automation', rfq.id, input, deps)).rejects.toThrow(/person/);
+    });
+  });
+
+  it('the minimum-margin warning is stored and shown, never a block', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      await tx.query(`UPDATE company_setting SET min_margin_pct = '{"FCL": 10}'`);
+      const rfq = await mkRfq(tx, w, 'FCL');
+      await chosen(tx, rfq.id);
+      const low = await draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: 5 }, deps);
+      expect(low.quotation.belowMinimum).toBe(true);
+      expect(low.warnings[0]).toMatch(/below the company’s minimum of 10%/);
+      expect((await draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: 10 }, deps)).quotation.belowMinimum).toBe(false);
+    });
+  });
+
+  it('versions: a new draft supersedes the old one (and cancels its mail); sent ones are revised, withdrawn drafts end', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL');
+      await chosen(tx, rfq.id);
+      const one = await draftQuotation(tx, actor(w), rfq.id, input, deps);
+      const two = await draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: 20 }, deps);
+      expect(two.quotation.version).toBe(2);
+      expect((await tx.query(`SELECT status FROM customer_quote WHERE id = $1`, [one.quotation.id])).rows[0].status).toBe('superseded');
+      expect((await tx.query(`SELECT status FROM rfq_message WHERE id = $1`, [one.messageId])).rows[0].status).toBe('cancelled');
+      await tx.query(`UPDATE customer_quote SET status = 'sent', sent_at = now() WHERE id = $1`, [two.quotation.id]);
+      await expect(draftQuotation(tx, actor(w), rfq.id, input, deps)).rejects.toThrow(/already sent/);
+      await expect(withdrawQuotation(tx, actor(w), rfq.id)).rejects.toThrow(/Only a draft/);
+      const three = await reviseQuotation(tx, actor(w), rfq.id, input, deps);
+      expect(three.quotation.version).toBe(3);
+      expect((await getQuotation(tx, rfq.id)).history.map((q) => q.status)).toEqual(['superseded', 'superseded']);
+      await withdrawQuotation(tx, actor(w), rfq.id);
+      expect((await getQuotation(tx, rfq.id)).current).toBeNull();
+    });
+  });
+
+  it('a requester basis re-addresses the draft to the requester; the company template wording and the signature are used', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      await saveTemplate(tx, actor(w), 'quotation', 'en', { subject: 'Offer {{reference}}', body: 'Hi {{customer_name}}, {{price}} until {{valid_until}}.\n{{signature}}' });
+      await tx.query(`UPDATE app_user SET signature = 'Sara, Gulf Forwarding' WHERE id = $1`, [w.user]);
+      const rfq = await mkRfq(tx, w, 'FCL');
+      await tx.query(`UPDATE rfq SET reply_to_requester = true WHERE id = $1`, [rfq.id]);
+      await chosen(tx, rfq.id);
+      const made = await draftQuotation(tx, actor(w), rfq.id, input, deps);
+      const m = (await tx.query(`SELECT * FROM rfq_message WHERE id = $1`, [made.messageId])).rows[0];
+      expect(m.recipient_basis).toBe('requester');
+      expect(m.to_addrs).toEqual(['marigold.vanterpool@insideco.example']);
+      expect(m.subject).toBe(`Offer ${rfq.reference}`);
+      expect(m.body).toBe('Hi Quillon Pemberton, USD 1,120.00 until 19 Nov 2026.\nSara, Gulf Forwarding');
+    });
+  });
+});
+
+describe('the hash and the signature', () => {
+  it('the same message always has the same hash; any change to a recipient, the subject, the text or the file changes it', () => {
+    const m = { to_addrs: ['a@x.test'], cc_addrs: [], subject: 's', body: 'b', attachment_sha256: 'f'.repeat(64) };
+    expect(messageHash(m)).toBe(messageHash({ ...m }));
+    for (const change of [{ to_addrs: ['b@x.test'] }, { cc_addrs: ['c@x.test'] }, { subject: 's2' }, { body: 'b2' }, { attachment_sha256: null }]) expect(messageHash({ ...m, ...change })).not.toBe(messageHash(m));
+  });
+  it('adding the signature changes the text once; a body that holds it is left alone', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL');
+      await chosen(tx, rfq.id);
+      const made = await draftQuotation(tx, actor(w), rfq.id, input, deps);
+      expect(await addSignatureForSend(tx, made.messageId, w.user)).toEqual({ changed: false });   // no signature set
+      await tx.query(`UPDATE app_user SET signature = 'Sara Coordinator, Gulf Forwarding' WHERE id = $1`, [w.user]);
+      const first = await addSignatureForSend(tx, made.messageId, w.user);
+      expect(first.changed).toBe(true);
+      const view = await draftView(tx, rfq.id, made.messageId);
+      expect(view!.body.endsWith('Sara Coordinator, Gulf Forwarding')).toBe(true);
+      expect(first.changed && first.hash).toBe(view!.hash);
+      expect(await addSignatureForSend(tx, made.messageId, w.user)).toEqual({ changed: false });
+      expect(view!.attachment?.sha256).toMatch(/^[0-9a-f]{64}$/);
+    });
+  });
+});
+describe('the real PDF of a real quotation (needs Chromium; skipped with a reason when there is none)', async () => {
+  const available = chromePath() ? await pdfEngineAvailable() : false;
+  if (!available) it('skipped: no Chromium found (set PDF_CHROME_PATH)', () => undefined);
+  (available ? it : it.skip)('shows the sell price and none of the cost, margin or partner name, and nothing about sanctions (a not-screened line is not printed)', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL');
+      await chosen(tx, rfq.id, { price: 1234.56, routing: 'via_hub' });
+      const made = await draftQuotation(tx, actor(w), rfq.id, { marginPct: 12.5, language: 'both', showRouting: true }, { store, render: renderQuotePdf, now: NOW });
+      const pdf = await quotationPdf(tx, store, rfq.id);
+      const t = (await extractText({ filename: 'q.pdf', mime: 'application/pdf', bytes: pdf!.bytes })).text;
+      expect(t).toContain('1,388.88');   // 1234.56 * 1.125
+      expect(t).toContain('Via transshipment');
+      for (const s of ['1,234.56', '1234.56', 'Quetzalcoatl', 'Shipping Partner', '12.5', 'sanction', 'screen']) expect(t, s).not.toContain(s);
+      expect(made.quotation.sell).toBeGreaterThan(0);
+    });
+    await closePdfEngine();
+  }, 60_000);
+});

@@ -1,0 +1,29 @@
+{
+  "name": "@spot/quoting",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./service": "./src/service/index.ts",
+    "./quotation": "./src/quotation/index.ts",
+    "./pdf": "./src/pdf/index.ts",
+    "./send": "./src/send/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "dependencies": {
+    "@spot/db": "workspace:*",
+    "@spot/intake": "workspace:*",
+    "@spot/kernel": "workspace:*",
+    "@spot/sanctions": "workspace:*",
+    "@spot/sourcing": "workspace:*",
+    "@spot/storage": "workspace:*",
+    "playwright-core": "1.63.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@spot/filetext": "workspace:*"
+  }
+}

@@ -1,0 +1,145 @@
+import type { Tx } from '@spot/db';
+import { sanctionsGuard, type HitView } from '@spot/sanctions/service';
+import { assertNoCustomer, SourcingError } from '@spot/sourcing/service';
+import { addTimeline, audit } from '@spot/kernel';
+import { attachmentShaFor, messageHash } from './hash.ts';
+import { addSignatureForSend } from './signature.ts';
+import { isPartnerKind } from '../quotation/templates.ts';
+
+/**
+ * Everything that must be true before a draft goes out, in the order the person would meet it, ending in the CLAIM (an atomic UPDATE draft -> sending). Runs in ONE transaction that the
+ * Send route commits BEFORE it talks to a mail server; it never throws for a "no": it returns the reason, so what it wrote (the signature, the screening) is kept.
+ * It sends nothing and cannot: the single send call is in apps/api/src/modules/send/send.controller.ts.
+ */
+export interface CurrentText { to: string[]; cc: string[]; subject: string; body: string; hash: string }
+export type Prepared =
+  | { kind: 'claimed'; message: ClaimedMessage; mailbox: MailboxToUse; warnings: string[]; notScreened: string | null; attachment: { key: string; sha256: string; filename: string } | null; hash: string }
+  | { kind: 'not_found' }
+  | { kind: 'refused'; status: number; code: string; message: string; params?: Record<string, unknown> }
+  | { kind: 'changed'; current: CurrentText }
+  | { kind: 'signature_changed'; current: CurrentText }
+  | { kind: 'sanctions_blocked'; reason: string; hits: HitView[] };
+export interface ClaimedMessage { id: string; rfqId: string; kind: string; to: string[]; cc: string[]; subject: string; body: string; language: string; inReplyTo: string | null; references: string[]; reference: string }
+export interface MailboxToUse { id: string; provider: 'google' | 'microsoft' | 'imap'; address: string; row: Record<string, any> }
+
+const EMAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
+const refuse = (status: number, code: string, message: string, params?: Record<string, unknown>): Prepared => ({ kind: 'refused', status, code, message, params });
+
+export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string; userId: string; contentHash: string; now?: Date }): Promise<Prepared> {
+  const now = a.now ?? new Date();
+  const m = (await tx.query(`SELECT * FROM rfq_message WHERE id = $1 AND rfq_id = $2 FOR UPDATE`, [a.messageId, a.rfqId])).rows[0];
+  if (!m) return { kind: 'not_found' };
+  if (m.status === 'sending') return refuse(409, 'already_sending', 'This message is already being sent.');
+  if (m.status === 'sent') return refuse(409, 'already_sent', 'This message was already sent.');
+  if (m.status !== 'draft') return refuse(409, 'not_a_draft', m.status === 'failed' ? 'This message failed to send. Open it again to decide whether to retry.' : 'This message is not a draft, so it cannot be sent.');
+  const attachmentSha = await attachmentShaFor(tx, m.id);
+  const stored = messageHash({ to_addrs: m.to_addrs, cc_addrs: m.cc_addrs, subject: m.subject, body: m.body, attachment_sha256: attachmentSha });
+  const current = (): CurrentText => ({ to: m.to_addrs, cc: m.cc_addrs, subject: m.subject, body: m.body, hash: stored });
+  if (a.contentHash !== stored) return { kind: 'changed', current: current() };
+
+  const to: string[] = m.to_addrs, cc: string[] = m.cc_addrs;
+  const bad = [...to, ...cc].find((x) => !EMAIL.test(x));
+  if (!to.length || bad) return refuse(422, 'bad_recipient', bad ? `“${bad}” is not an email address.` : 'Add an address to send this to.');
+  const rfq = (await tx.query(`SELECT reference, requested_by_email, forwarded_by_email FROM rfq WHERE id = $1`, [a.rfqId])).rows[0];
+  const partner = isPartnerKind(m.kind);
+  if (partner) {
+    // The partner-facing rule runs again at send: text edited anywhere (the database too) that names the customer is refused.
+    try { await assertNoCustomer(tx, a.rfqId, [m.subject, m.body], [...to, ...cc]); } catch (e) {
+      if (e instanceof SourcingError) return refuse(422, 'customer_in_partner_message', e.message);
+      throw e;
+    }
+  } else if (m.recipient_basis === 'customer') {
+    const inside = [rfq.requested_by_email, rfq.forwarded_by_email].filter(Boolean).map((x: string) => x.toLowerCase());
+    const hit = to.find((x) => inside.includes(x.toLowerCase()));
+    if (hit) return refuse(422, 'inside_recipient', `${hit} is the person inside the company who passed this RFQ on, not the customer. Address it to the customer, or choose “send to the requester” on the RFQ.`);
+  }
+  if (m.kind === 'quotation') {
+    const q = (await tx.query(`SELECT status, to_char(valid_until, 'YYYY-MM-DD') AS valid_until FROM customer_quote WHERE message_id = $1 ORDER BY version DESC LIMIT 1`, [m.id])).rows[0];
+    if (!q || q.status !== 'draft') return refuse(409, 'quotation_not_current', 'This quotation was replaced or withdrawn. Open the current one.');
+    if (q.valid_until < now.toISOString().slice(0, 10)) return refuse(409, 'quotation_expired', 'This quotation is past its validity date. Make a new one.');
+  }
+
+  const sig = await addSignatureForSend(tx, m.id, a.userId);
+  if (sig.changed) return { kind: 'signature_changed', current: { to, cc, subject: m.subject, body: sig.body, hash: sig.hash } };
+
+  const guard = await sanctionsGuard(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, now });
+  if (!guard.ok) {
+    await addTimeline(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, kind: 'message.blocked', data: { kind: m.kind, why: 'sanctions' } });
+    return { kind: 'sanctions_blocked', reason: guard.reason, hits: guard.hits };
+  }
+
+  const mailbox = await pickMailbox(tx, a.userId, m.mailbox_id);
+  if ('refusal' in mailbox) return refuse(409, mailbox.refusal.code, mailbox.refusal.message);
+  const cap = Number((await tx.query(`SELECT send_hourly_cap FROM company_setting`)).rows[0]?.send_hourly_cap ?? 30);
+  await tx.query(`SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, [mailbox.id]);
+  const used = Number((await tx.query(
+    `SELECT count(*) AS n FROM rfq_message WHERE mailbox_id = $1 AND status IN ('sent', 'sending') AND coalesce(sent_at, claimed_at) > $2::timestamptz - interval '60 minutes'`, [mailbox.id, now])).rows[0].n);
+  if (used >= cap) return refuse(429, 'hourly_cap', `This mailbox already sent ${cap} messages in the last hour. Try again later.`, { cap });
+
+  let attachment: { key: string; sha256: string; filename: string } | null = null;
+  if (m.kind === 'quotation') {
+    const q = (await tx.query(`SELECT pdf_key, pdf_sha256, version FROM customer_quote WHERE message_id = $1 AND status = 'draft' ORDER BY version DESC LIMIT 1`, [m.id])).rows[0];
+    if (!q?.pdf_key || !q.pdf_sha256) return refuse(409, 'no_pdf', 'The quotation has no PDF. Make the draft again.');
+    attachment = { key: q.pdf_key, sha256: String(q.pdf_sha256).trim(), filename: `Quotation-${rfq.reference}-v${q.version}.pdf` };
+  }
+  const claimed = await tx.query(
+    `UPDATE rfq_message SET status = 'sending', claimed_at = $3, claimed_by = $2, mailbox_id = $4, error = NULL, updated_at = now() WHERE id = $1 AND status = 'draft' RETURNING id`, [m.id, a.userId, now, mailbox.id]);
+  if (!claimed.rowCount) return refuse(409, 'already_sending', 'This message is already being sent.');
+  await audit(tx, { actor: `user:${a.userId}`, action: 'message.send_claimed', entity: 'rfq_message', entityId: m.id, data: { kind: m.kind, mailbox: mailbox.id } });
+  return {
+    kind: 'claimed', hash: stored, attachment, warnings: guard.warnings, notScreened: guard.notScreened, mailbox,
+    message: { id: m.id, rfqId: a.rfqId, kind: m.kind, to, cc, subject: m.subject, body: m.body, language: m.language, inReplyTo: m.in_reply_to, references: m.references_ids ?? [], reference: rfq.reference },
+  };
+}
+
+/**
+ * The mailbox a message goes from: the draft's own when it is the sender's personal mailbox, else the sender's own personal mailbox. A COMMON mailbox is read-only and never sends.
+ * The mailbox must be connected, allowed to send and not paused.
+ */
+export async function pickMailbox(tx: Tx, userId: string, draftMailboxId: string | null): Promise<MailboxToUse | { refusal: { code: string; message: string } }> {
+  const own = (await tx.query(`SELECT * FROM mailbox WHERE user_id = $1 AND kind = 'personal' AND status <> 'disconnected' ORDER BY (id = $2) DESC, connected_at LIMIT 5`, [userId, draftMailboxId])).rows;
+  if (!own.length) {
+    const common = draftMailboxId ? (await tx.query(`SELECT 1 FROM mailbox WHERE id = $1 AND kind = 'common'`, [draftMailboxId])).rowCount : 0;
+    return { refusal: { code: common ? 'common_mailbox_read_only' : 'no_mailbox', message: common
+      ? 'The company’s common mailbox is read-only and never sends. Connect your own mailbox and allow sending, then send from it.'
+      : 'You have no mailbox connected. Connect your own mailbox and allow sending, then send from it.' } };
+  }
+  const usable = own.find((x) => x.send_allowed && !x.send_paused && x.status === 'connected');
+  if (!usable) {
+    const first = own[0]!;
+    if (first.status === 'reconnect_needed') return { refusal: { code: 'reconnect_needed', message: 'Your mailbox needs to be reconnected before it can send.' } };
+    return { refusal: { code: 'send_not_allowed', message: first.send_paused ? 'Sending from your mailbox is paused.' : 'Your mailbox has not been allowed to send. Allow sending on the Mailboxes page, then send.' } };
+  }
+  return { id: usable.id, provider: usable.provider, address: usable.address, row: usable };
+}
+
+/** The mail server accepted it. */
+export async function recordSent(tx: Tx, a: { messageId: string; rfqId: string; userId: string; kind: string; to: string[]; hash: string; providerMessageId: string | null; rfcMessageId: string; rfcMessageIdHash: string; now?: Date }): Promise<void> {
+  const now = a.now ?? new Date();
+  await tx.query(
+    `UPDATE rfq_message SET status = 'sent', sent_at = $2, provider_message_id = $3, rfc_message_id = $4, rfc_message_id_hash = $5, content_hash = $6, approved_by = $7, error = NULL, updated_at = now() WHERE id = $1`,
+    [a.messageId, now, a.providerMessageId, a.rfcMessageId, a.rfcMessageIdHash, a.hash, a.userId]);
+  // the customer's (or partner's) reply to this mail links back to the RFQ by this key
+  await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash, role) VALUES (app_current_tenant(), $1, 'message_id', $2, 'sent') ON CONFLICT (tenant_id, kind, key_hash) DO NOTHING`, [a.rfqId, a.rfcMessageIdHash]);
+  if (a.kind === 'quotation') {
+    await tx.query(`UPDATE customer_quote SET status = 'sent', sent_at = $2 WHERE message_id = $1 AND status = 'draft'`, [a.messageId, now]);
+    await tx.query(`UPDATE rfq SET stage = 'awaiting', updated_at = now() WHERE id = $1 AND stage IN ('quote', 'compare', 'sourcing', 'awaiting')`, [a.rfqId]);
+  }
+  await addTimeline(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, kind: 'message.sent', data: { kind: a.kind, recipients: a.to.length } });
+  await audit(tx, { actor: `user:${a.userId}`, action: 'message.sent', entity: 'rfq_message', entityId: a.messageId, data: { kind: a.kind, rfc_message_id_hash: a.rfcMessageIdHash } });
+}
+
+/** It did not go: status 'failed' with a short reason (never the mail text), the claim released. A person decides whether to try again (reopenFailed). */
+export async function recordFailed(tx: Tx, a: { messageId: string; rfqId: string; userId: string; kind: string; error: string }): Promise<void> {
+  await tx.query(`UPDATE rfq_message SET status = 'failed', error = $2, claimed_at = NULL, claimed_by = NULL, updated_at = now() WHERE id = $1 AND status = 'sending'`, [a.messageId, a.error.slice(0, 200)]);
+  await addTimeline(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, kind: 'message.failed', data: { kind: a.kind } });
+  await audit(tx, { actor: `user:${a.userId}`, action: 'message.failed', entity: 'rfq_message', entityId: a.messageId, data: { kind: a.kind, error: a.error.slice(0, 200) } });
+}
+
+/** A person decided to try a failed message again: it is a draft once more (it may have reached the recipient, so they are told). */
+export async function reopenFailed(tx: Tx, a: { messageId: string; rfqId: string; userId: string }): Promise<boolean> {
+  const r = await tx.query(`UPDATE rfq_message SET status = 'draft', error = NULL, updated_at = now() WHERE id = $1 AND rfq_id = $2 AND status = 'failed' RETURNING kind`, [a.messageId, a.rfqId]);
+  if (!r.rowCount) return false;
+  await addTimeline(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, kind: 'message.reopened', data: { kind: r.rows[0].kind } });
+  return true;
+}

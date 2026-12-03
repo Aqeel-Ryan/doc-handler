@@ -1,0 +1,26 @@
+import type { Tx } from '@spot/db';
+import { attachmentShaFor, messageHash } from './hash.ts';
+import { sanctionsLines, type SanctionsLines } from './lines.ts';
+
+export interface DraftView {
+  id: string; rfqId: string; kind: string; status: string; to: string[]; cc: string[]; subject: string; body: string; language: string; recipientBasis: string;
+  /** The hash of what is shown: the Send click returns it. */
+  hash: string;
+  attachment: { filename: string; sha256: string } | null;
+  sanctions: SanctionsLines;
+  error: string | null; sentAt: Date | null; signatureAdded: boolean;
+}
+
+/** One message as the person reads it, with the hash to send, its file and the sanctions lines. */
+export async function draftView(tx: Tx, rfqId: string, messageId: string, now: Date = new Date()): Promise<DraftView | null> {
+  const m = (await tx.query(`SELECT m.*, r.reference FROM rfq_message m JOIN rfq r ON r.id = m.rfq_id AND r.tenant_id = m.tenant_id WHERE m.id = $1 AND m.rfq_id = $2`, [messageId, rfqId])).rows[0];
+  if (!m) return null;
+  const sha = await attachmentShaFor(tx, m.id);
+  const q = sha ? (await tx.query(`SELECT version FROM customer_quote WHERE message_id = $1 ORDER BY version DESC LIMIT 1`, [m.id])).rows[0] : null;
+  return {
+    id: m.id, rfqId, kind: m.kind, status: m.status, to: m.to_addrs, cc: m.cc_addrs, subject: m.subject, body: m.body, language: m.language, recipientBasis: m.recipient_basis,
+    hash: messageHash({ to_addrs: m.to_addrs, cc_addrs: m.cc_addrs, subject: m.subject, body: m.body, attachment_sha256: sha }),
+    attachment: sha ? { filename: `Quotation-${m.reference}-v${q?.version ?? 1}.pdf`, sha256: sha } : null,
+    sanctions: await sanctionsLines(tx, rfqId, now), error: m.error, sentAt: m.sent_at, signatureAdded: m.signature_added,
+  };
+}
