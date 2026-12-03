@@ -1,0 +1,13 @@
+Message-ID: <nomatch-3@example.test>
+Date: Tue, 20 Oct 2026 09:15:00 +0300
+From: someone@example.test
+To: sales.a@marsa.local
+Subject: Lunch?
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="BOUNDARY-MARSA-TEST"
+
+--BOUNDARY-MARSA-TEST
+Content-Type: text/plain; charset=utf-8
+
+Nothing about shipments.
+--BOUNDARY-MARSA-TEST--

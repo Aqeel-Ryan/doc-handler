@@ -1,0 +1,15 @@
+Message-ID: <reply-2@agent.example.test>
+In-Reply-To: <ref-1@forwarder.example.test>
+References: <ref-1@forwarder.example.test>
+Date: Tue, 20 Oct 2026 09:15:00 +0300
+From: ops@agent.example.test
+To: sales.a@marsa.local
+Subject: Re: documents
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="BOUNDARY-MARSA-TEST"
+
+--BOUNDARY-MARSA-TEST
+Content-Type: text/plain; charset=utf-8
+
+See below, no reference in this one.
+--BOUNDARY-MARSA-TEST--
