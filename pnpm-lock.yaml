@@ -144,6 +144,9 @@ importers:
       '@spot/db':
         specifier: workspace:*
         version: link:../packages/db
+      '@spot/intake':
+        specifier: workspace:*
+        version: link:../packages/intake
       '@spot/kernel':
         specifier: workspace:*
         version: link:../packages/kernel
