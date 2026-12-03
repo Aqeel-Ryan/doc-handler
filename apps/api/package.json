@@ -18,6 +18,8 @@
     "@spot/kernel": "workspace:*",
     "@spot/llm": "workspace:*",
     "@spot/mail": "workspace:*",
+    "@spot/sourcing": "workspace:*",
+    "@spot/storage": "workspace:*",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.1",
     "zod": "4.6.7"

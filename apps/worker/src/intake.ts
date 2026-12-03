@@ -5,6 +5,11 @@ import { pollMailbox, type PollOptions } from '@spot/mail';
 import type { JsonReader } from '@spot/kernel';
 import { alertUnclaimedAll, handleInbound, sweepAll, toInbound } from '@spot/intake/service';
 import { runWithUsage } from '@spot/llm';
+import { readPartnerReply, totalFor } from '@spot/sourcing/quote';
+import { chaseTick, partnerForSender, recordPartnerReply } from '@spot/sourcing/service';
+import type { MalwareScanner, ObjectStore } from '@spot/storage';
+import type { LinkedMailHook } from '@spot/intake/service';
+import type { InboundMail } from '@spot/intake';
 
 /** The mailboxes that are connected, switched on for reading and not paused, company by company. */
 export async function readableMailboxes(db: Db): Promise<Array<{ tenantId: string; mailboxId: string }>> {
@@ -17,7 +22,35 @@ export async function readableMailboxes(db: Db): Promise<Array<{ tenantId: strin
   return out;
 }
 
-export interface PollAllOptions { reader: JsonReader | null; poll?: PollOptions; now?: Date }
+export interface PollAllOptions { reader: JsonReader | null; poll?: PollOptions; now?: Date; files?: { store: ObjectStore; scanner: MalwareScanner } | null }
+
+/**
+ * A mail that belongs to an RFQ and comes from a freight partner we know, with the sender verified, is stored as that partner's reply and its quote read.
+ * A sender that could not be verified is never read as a quote (a stranger could otherwise set a price). No file store: the text is kept and the files are not.
+ */
+export function partnerReplyHook(o: Pick<PollAllOptions, 'reader' | 'files' | 'now'>): LinkedMailHook {
+  return async (tx, mail: InboundMail, rfq) => {
+    const p = await partnerForSender(tx, mail.from.address);
+    if (!p || !p.active) return null;
+    if (!mail.senderCheck.verified) return { reason: `it is from partner ${p.name} but the sender could not be verified, so it was not read as a quote`, intent: 'partner_reply_unverified' };
+    const res = await recordPartnerReply(tx, {
+      rfqId: rfq.id, partnerId: p.id, from: mail.from.address, subject: mail.subject, body: mail.text, messageId: mail.messageId ?? `${mail.mailboxId}:${mail.providerId}`, receivedAt: mail.receivedAt,
+      attachments: o.files ? mail.attachments : [],
+    }, { readReply: readPartnerReply, totalFor, store: o.files?.store as never, scanner: o.files?.scanner as never, reader: o.reader, now: o.now });
+    const lost = !o.files && mail.attachments.length ? ` (${mail.attachments.length} attachment(s) not kept: no file storage)` : '';
+    return { reason: `a reply from partner ${p.name}: ${res.duplicate ? 'already held' : res.outcome}${lost}`, intent: 'partner_reply' };
+  };
+}
+
+/** One pass of reminders: draft a chase for each partner request that has waited too long (drafts only; a person sends). Company by company. */
+export async function chaseAll(db: Db, now = new Date()): Promise<number> {
+  const tenants = await withoutTenant(db, async (tx) => (await tx.query(`SELECT tenant_id FROM company_directory`)).rows.map((r) => r.tenant_id as string));
+  let n = 0;
+  for (const t of tenants) {
+    try { const r = await withTenant(db, t, (tx) => chaseTick(tx, now)); n += r.reminded + r.exhausted; } catch (e) { console.error(`[worker] chase for a company failed: ${e instanceof Error ? e.message : 'failed'}`); }
+  }
+  return n;
+}
 
 /** One pass over every readable mailbox. A failure in one mailbox never stops the others. Returns how many mails were handed to the intake. */
 export async function pollAll(db: Db, o: PollAllOptions): Promise<number> {
@@ -27,7 +60,7 @@ export async function pollAll(db: Db, o: PollAllOptions): Promise<number> {
       const res = await pollMailbox(db, mailboxId, async (item) => {
         const mail = await toInbound(item);
         // handleInbound catches its own failures and turns them into a card for a person; only a database outage reaches here, and then the mail is read again.
-        await runWithUsage({ tenantId }, () => handleInbound(db, tenantId, mail, { reader: o.reader, now: o.now }));
+        await runWithUsage({ tenantId }, () => handleInbound(db, tenantId, mail, { reader: o.reader, now: o.now, onLinkedMail: partnerReplyHook(o) }));
       }, o.poll);
       delivered += res.delivered;
     } catch (e) {

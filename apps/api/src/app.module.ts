@@ -12,11 +12,13 @@ import { AssignmentRulesController, SettingsController } from './modules/setting
 import { CustomersController } from './modules/customers/customers.controller.ts';
 import { PlacesController } from './modules/places/places.controller.ts';
 import { TriageController } from './modules/triage/triage.controller.ts';
+import { PartnersController } from './modules/partners/partners.controller.ts';
+import { SourcingController } from './modules/sourcing/sourcing.controller.ts';
 import { AuditController } from './modules/system/audit.controller.ts';
 import { HealthController } from './modules/system/health.controller.ts';
 import { TeamController } from './modules/team/team.controller.ts';
 
-export const CONTROLLERS = [HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, TriageController, RfqsController, AuditController];
+export const CONTROLLERS = [HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, TriageController, RfqsController, PartnersController, SourcingController, AuditController];
 
 export async function createApp(deps: Deps, extraControllers: (new (...args: never[]) => object)[] = []): Promise<NestExpressApplication> {
   @Module({
