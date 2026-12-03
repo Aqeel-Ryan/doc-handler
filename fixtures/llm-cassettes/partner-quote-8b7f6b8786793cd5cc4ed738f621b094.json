@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 4550,
+  "output_tokens": 378,
+  "answer": {
+    "outcome": "quote",
+    "currency": "EUR",
+    "unit_amount": 1450,
+    "unit": "per_truck",
+    "unit_said": "per truck",
+    "price_evidence": "€ 1,450 per truck, total for 2 trucks € 2,900.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 5,
+    "transit_evidence": "Transit 5 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight per truck",
+        "currency": "EUR",
+        "amount": 1450,
+        "basis": "per_truck",
+        "basis_said": "per truck",
+        "qty": 2,
+        "stated_total": 2900,
+        "all_in": true,
+        "part": false,
+        "evidence": "€ 1,450 per truck, total for 2 trucks € 2,900."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T23:45:19.113Z"
+}

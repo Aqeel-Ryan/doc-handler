@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 4492,
+  "output_tokens": 342,
+  "answer": {
+    "outcome": "quote",
+    "currency": "EUR",
+    "unit_amount": 1180,
+    "unit": "per_container",
+    "unit_said": "20GP",
+    "price_evidence": "EUR 1,180 / 20GP.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight",
+        "currency": "EUR",
+        "amount": 1180,
+        "basis": "per_container",
+        "basis_said": "20GP",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "EUR 1,180 / 20GP."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T23:43:16.520Z"
+}

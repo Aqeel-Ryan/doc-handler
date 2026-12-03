@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 4553,
+  "output_tokens": 397,
+  "answer": {
+    "outcome": "quote",
+    "currency": "INR",
+    "unit_amount": 310,
+    "unit": "per_kg",
+    "unit_said": "per kg",
+    "price_evidence": "INR 310 per kg, routing via Dubai.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 3,
+    "transit_evidence": "Transit 3 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-12",
+    "valid_evidence": "Valid until 12 December 2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "via_hub",
+    "via_port": "Dubai",
+    "routing_evidence": "INR 310 per kg, routing via Dubai.",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Air freight",
+        "currency": "INR",
+        "amount": 310,
+        "basis": "per_kg",
+        "basis_said": "per kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "INR 310 per kg, routing via Dubai."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T23:43:58.571Z"
+}

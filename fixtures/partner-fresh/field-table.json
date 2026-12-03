@@ -1,0 +1,4822 @@
+{
+  "set": "fresh",
+  "cases": 30,
+  "summary": {
+    "rules": {
+      "outcome": {
+        "right": 22,
+        "wrong": 2,
+        "blank": 6
+      },
+      "currency": {
+        "right": 23,
+        "wrong": 0,
+        "blank": 7
+      },
+      "unit_amount": {
+        "right": 22,
+        "wrong": 1,
+        "blank": 7
+      },
+      "unit": {
+        "right": 22,
+        "wrong": 1,
+        "blank": 7
+      },
+      "transit_days": {
+        "right": 17,
+        "wrong": 0,
+        "blank": 13
+      },
+      "valid_until": {
+        "right": 21,
+        "wrong": 0,
+        "blank": 9
+      },
+      "carrier": {
+        "right": 0,
+        "wrong": 0,
+        "blank": 0
+      },
+      "routing": {
+        "right": 27,
+        "wrong": 0,
+        "blank": 3
+      },
+      "coverage": {
+        "right": 10,
+        "wrong": 5,
+        "blank": 15
+      },
+      "warnings": {
+        "right": 27,
+        "wrong": 0,
+        "blank": 3
+      }
+    },
+    "model": {
+      "outcome": {
+        "right": 28,
+        "wrong": 0,
+        "blank": 0
+      },
+      "currency": {
+        "right": 28,
+        "wrong": 0,
+        "blank": 0
+      },
+      "unit_amount": {
+        "right": 24,
+        "wrong": 1,
+        "blank": 3
+      },
+      "unit": {
+        "right": 28,
+        "wrong": 0,
+        "blank": 0
+      },
+      "transit_days": {
+        "right": 27,
+        "wrong": 0,
+        "blank": 1
+      },
+      "valid_until": {
+        "right": 28,
+        "wrong": 0,
+        "blank": 0
+      },
+      "carrier": {
+        "right": 0,
+        "wrong": 0,
+        "blank": 0
+      },
+      "routing": {
+        "right": 27,
+        "wrong": 1,
+        "blank": 0
+      },
+      "coverage": {
+        "right": 19,
+        "wrong": 9,
+        "blank": 0
+      },
+      "warnings": {
+        "right": 28,
+        "wrong": 0,
+        "blank": 0
+      }
+    },
+    "flow": {
+      "outcome": {
+        "right": 22,
+        "wrong": 6,
+        "blank": 0,
+        "wrongUnflagged": 0,
+        "wrongUnflaggedCases": []
+      },
+      "currency": {
+        "right": 22,
+        "wrong": 0,
+        "blank": 6,
+        "wrongUnflagged": 0,
+        "wrongUnflaggedCases": []
+      },
+      "unit_amount": {
+        "right": 22,
+        "wrong": 0,
+        "blank": 6,
+        "wrongUnflagged": 0,
+        "wrongUnflaggedCases": []
+      },
+      "unit": {
+        "right": 22,
+        "wrong": 0,
+        "blank": 6,
+        "wrongUnflagged": 0,
+        "wrongUnflaggedCases": []
+      },
+      "transit_days": {
+        "right": 21,
+        "wrong": 0,
+        "blank": 7,
+        "wrongUnflagged": 0,
+        "wrongUnflaggedCases": []
+      },
+      "valid_until": {
+        "right": 22,
+        "wrong": 0,
+        "blank": 6,
+        "wrongUnflagged": 0,
+        "wrongUnflaggedCases": []
+      },
+      "carrier": {
+        "right": 0,
+        "wrong": 0,
+        "blank": 0,
+        "wrongUnflagged": 0,
+        "wrongUnflaggedCases": []
+      },
+      "routing": {
+        "right": 24,
+        "wrong": 1,
+        "blank": 3,
+        "wrongUnflagged": 0,
+        "wrongUnflaggedCases": []
+      },
+      "coverage": {
+        "right": 11,
+        "wrong": 10,
+        "blank": 7,
+        "wrongUnflagged": 0,
+        "wrongUnflaggedCases": []
+      },
+      "warnings": {
+        "right": 25,
+        "wrong": 1,
+        "blank": 2,
+        "wrongUnflagged": 0,
+        "wrongUnflaggedCases": []
+      }
+    }
+  },
+  "perCase": {
+    "fr-01": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 2450,
+          "truth": 2450,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_container",
+          "truth": "per_container",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 24,
+          "truth": 24,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-31",
+          "truth": "2026-12-31",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "port",
+            "to": "port",
+            "covers_to": null
+          },
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Jebel Ali"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 2450,
+          "truth": 2450,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_container",
+          "truth": "per_container",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 24,
+          "truth": 24,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-31",
+          "truth": "2026-12-31",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Jebel Ali"
+          },
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Jebel Ali"
+          },
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 2450,
+          "truth": 2450,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_container",
+          "truth": "per_container",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 24,
+          "truth": 24,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-31",
+          "truth": "2026-12-31",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "port",
+            "to": "port",
+            "covers_to": null
+          },
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Jebel Ali"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-02": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 950,
+          "truth": 950,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_container",
+          "truth": "per_container",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 19,
+          "truth": 19,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-20",
+          "truth": "2027-01-20",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": {
+            "routing": "via_hub",
+            "via_port": "Jebel Ali"
+          },
+          "truth": {
+            "routing": "via_hub",
+            "via_port": "Jebel Ali"
+          },
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Hamad Port"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 950,
+          "truth": 950,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_container",
+          "truth": "per_container",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 19,
+          "truth": 19,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-20",
+          "truth": "2027-01-20",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": {
+            "routing": "via_hub",
+            "via_port": "Jebel Ali"
+          },
+          "truth": {
+            "routing": "via_hub",
+            "via_port": "Jebel Ali"
+          },
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": null,
+            "to": null,
+            "covers_to": "HAMAD PORT"
+          },
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Hamad Port"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 950,
+          "truth": 950,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_container",
+          "truth": "per_container",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 19,
+          "truth": 19,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-20",
+          "truth": "2027-01-20",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": {
+            "routing": "via_hub",
+            "via_port": "Jebel Ali"
+          },
+          "truth": {
+            "routing": "via_hub",
+            "via_port": "Jebel Ali"
+          },
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Hamad Port"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": true,
+          "truth": null,
+          "verdict": "wrong"
+        },
+        "carrier": null
+      }
+    },
+    "fr-03": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 1450,
+          "truth": 1450,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_container",
+          "truth": "per_container",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 28,
+          "truth": 28,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-15",
+          "truth": "2027-01-15",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": null,
+            "to": "port",
+            "covers_to": null
+          },
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Jebel Ali"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 1450,
+          "truth": 1450,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_container",
+          "truth": "per_container",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 28,
+          "truth": 28,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-15",
+          "truth": "2027-01-15",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": null,
+            "to": "port",
+            "covers_to": "جبل علي"
+          },
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Jebel Ali"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 1450,
+          "truth": 1450,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_container",
+          "truth": "per_container",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 28,
+          "truth": 28,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-15",
+          "truth": "2027-01-15",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": null,
+            "to": "port",
+            "covers_to": null
+          },
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Jebel Ali"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-04": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 3100,
+          "truth": 3100,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "lump_sum",
+          "truth": "per_container",
+          "verdict": "wrong"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 19,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": "2027-01-15",
+          "truth": "2027-01-15",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": {
+            "routing": "direct",
+            "via_port": null
+          },
+          "truth": {
+            "routing": "direct",
+            "via_port": null
+          },
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 3100,
+          "truth": 3100,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_container",
+          "truth": "per_container",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 19,
+          "truth": 19,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-15",
+          "truth": "2027-01-15",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": {
+            "routing": "direct",
+            "via_port": null
+          },
+          "truth": {
+            "routing": "direct",
+            "via_port": null
+          },
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "options",
+          "truth": "quote",
+          "verdict": "wrong"
+        },
+        "currency": {
+          "read": null,
+          "truth": "USD",
+          "verdict": "blank"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": 3100,
+          "verdict": "blank"
+        },
+        "unit": {
+          "read": null,
+          "truth": "per_container",
+          "verdict": "blank"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 19,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": "2027-01-15",
+          "verdict": "blank"
+        },
+        "routing": {
+          "read": null,
+          "truth": {
+            "routing": "direct",
+            "via_port": null
+          },
+          "verdict": "blank"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-05": {
+      "rules": {
+        "outcome": {
+          "read": "declined",
+          "truth": "declined",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "declined",
+          "truth": "declined",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "declined",
+          "truth": "declined",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-06": {
+      "rules": {
+        "outcome": {
+          "read": "options",
+          "truth": "quote",
+          "verdict": "wrong"
+        },
+        "currency": {
+          "read": null,
+          "truth": "EUR",
+          "verdict": "blank"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": 1980,
+          "verdict": "blank"
+        },
+        "unit": {
+          "read": null,
+          "truth": "per_container",
+          "verdict": "blank"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 26,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": "2026-12-31",
+          "verdict": "blank"
+        },
+        "routing": {
+          "read": null,
+          "truth": {
+            "routing": "via_hub",
+            "via_port": "Salalah"
+          },
+          "verdict": "blank"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Hamad Port"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": true,
+          "verdict": "blank"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "EUR",
+          "truth": "EUR",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 1980,
+          "truth": 1980,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_container",
+          "truth": "per_container",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 26,
+          "truth": 26,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-31",
+          "truth": "2026-12-31",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": {
+            "routing": "via_hub",
+            "via_port": "Salalah"
+          },
+          "truth": {
+            "routing": "via_hub",
+            "via_port": "Salalah"
+          },
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Hamad Port"
+          },
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Hamad Port"
+          },
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": true,
+          "truth": true,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "options",
+          "truth": "quote",
+          "verdict": "wrong"
+        },
+        "currency": {
+          "read": null,
+          "truth": "EUR",
+          "verdict": "blank"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": 1980,
+          "verdict": "blank"
+        },
+        "unit": {
+          "read": null,
+          "truth": "per_container",
+          "verdict": "blank"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 26,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": "2026-12-31",
+          "verdict": "blank"
+        },
+        "routing": {
+          "read": null,
+          "truth": {
+            "routing": "via_hub",
+            "via_port": "Salalah"
+          },
+          "verdict": "blank"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Hamad Port"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": true,
+          "verdict": "blank"
+        },
+        "carrier": null
+      }
+    },
+    "fr-07": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 2780,
+          "truth": 2780,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_container",
+          "truth": "per_container",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 30,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": "2027-01-10",
+          "truth": "2027-01-10",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 2780,
+          "truth": 2780,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_container",
+          "truth": "per_container",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 30,
+          "truth": 30,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-10",
+          "truth": "2027-01-10",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 2780,
+          "truth": 2780,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_container",
+          "truth": "per_container",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 30,
+          "truth": 30,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-10",
+          "truth": "2027-01-10",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-08": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 64,
+          "truth": 64,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_cbm",
+          "truth": "per_cbm",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 22,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": "2026-12-31",
+          "verdict": "blank"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "CFS Jebel Ali"
+          },
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Jebel Ali"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 64,
+          "truth": 64,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_cbm",
+          "truth": "per_cbm",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 22,
+          "truth": 22,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-31",
+          "truth": "2026-12-31",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Jebel Ali"
+          },
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Jebel Ali"
+          },
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 64,
+          "truth": 64,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_cbm",
+          "truth": "per_cbm",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 22,
+          "truth": 22,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-31",
+          "truth": "2026-12-31",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Jebel Ali"
+          },
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Jebel Ali"
+          },
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-09": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 85,
+          "truth": 85,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_cbm",
+          "truth": "per_cbm",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 16,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": "2027-01-14",
+          "truth": "2027-01-14",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": {
+            "routing": "direct",
+            "via_port": null
+          },
+          "truth": {
+            "routing": "direct",
+            "via_port": null
+          },
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Hamad Port"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 85,
+          "truth": 85,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_cbm",
+          "truth": "per_cbm",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 16,
+          "truth": 16,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-14",
+          "truth": "2027-01-14",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": {
+            "routing": "direct",
+            "via_port": null
+          },
+          "truth": {
+            "routing": "direct",
+            "via_port": null
+          },
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": null,
+            "to": "port",
+            "covers_to": "Hamad Port CFS"
+          },
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Hamad Port"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 85,
+          "truth": 85,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_cbm",
+          "truth": "per_cbm",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 16,
+          "truth": 16,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-14",
+          "truth": "2027-01-14",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": {
+            "routing": "direct",
+            "via_port": null
+          },
+          "truth": {
+            "routing": "direct",
+            "via_port": null
+          },
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": null,
+            "to": "port",
+            "covers_to": null
+          },
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Hamad Port"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-10": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 75,
+          "truth": 75,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_cbm",
+          "truth": "per_cbm",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 21,
+          "truth": 21,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-05",
+          "truth": "2027-01-05",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": {
+            "routing": "via_hub",
+            "via_port": "Jebel Ali"
+          },
+          "verdict": "blank"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Hamad Port"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 75,
+          "truth": 75,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_cbm",
+          "truth": "per_cbm",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 21,
+          "truth": 21,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-05",
+          "truth": "2027-01-05",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": {
+            "routing": "via_hub",
+            "via_port": "جبل علي"
+          },
+          "truth": {
+            "routing": "via_hub",
+            "via_port": "Jebel Ali"
+          },
+          "verdict": "wrong"
+        },
+        "coverage": {
+          "read": {
+            "from": null,
+            "to": null,
+            "covers_to": "ميناء حمد"
+          },
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Hamad Port"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 75,
+          "truth": 75,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_cbm",
+          "truth": "per_cbm",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 21,
+          "truth": 21,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-05",
+          "truth": "2027-01-05",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": {
+            "routing": "via_hub",
+            "via_port": "جبل علي"
+          },
+          "truth": {
+            "routing": "via_hub",
+            "via_port": "Jebel Ali"
+          },
+          "verdict": "wrong"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "port",
+            "to": "port",
+            "covers_to": "Hamad Port"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-11": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 92,
+          "truth": 92,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_cbm",
+          "truth": "per_cbm",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-31",
+          "truth": "2026-12-31",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 92,
+          "truth": 92,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_cbm",
+          "truth": "per_cbm",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-31",
+          "truth": "2026-12-31",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 92,
+          "truth": 92,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_cbm",
+          "truth": "per_cbm",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-31",
+          "truth": "2026-12-31",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-12": {
+      "rules": {
+        "outcome": {
+          "read": "nothing",
+          "truth": "nothing",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "nothing",
+          "truth": "nothing",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "nothing",
+          "truth": "nothing",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-13": {
+      "rules": {
+        "outcome": {
+          "read": "nothing",
+          "truth": "quote",
+          "verdict": "blank"
+        },
+        "currency": {
+          "read": null,
+          "truth": "USD",
+          "verdict": "blank"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": 2.35,
+          "verdict": "blank"
+        },
+        "unit": {
+          "read": null,
+          "truth": "per_kg",
+          "verdict": "blank"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 2,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": "2026-12-20",
+          "verdict": "blank"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": 2.35,
+          "verdict": "blank"
+        },
+        "unit": {
+          "read": "per_kg",
+          "truth": "per_kg",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 2,
+          "truth": 2,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-20",
+          "truth": "2026-12-20",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "truth": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 2.35,
+          "truth": 2.35,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_kg",
+          "truth": "per_kg",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 2,
+          "truth": 2,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-20",
+          "truth": "2026-12-20",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": null
+          },
+          "truth": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-14": {
+      "rules": {
+        "outcome": {
+          "read": "nothing",
+          "truth": "quote",
+          "verdict": "blank"
+        },
+        "currency": {
+          "read": null,
+          "truth": "USD",
+          "verdict": "blank"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": 2.85,
+          "verdict": "blank"
+        },
+        "unit": {
+          "read": null,
+          "truth": "per_kg",
+          "verdict": "blank"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 1,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": "2026-12-31",
+          "verdict": "blank"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": 2.85,
+          "verdict": "blank"
+        },
+        "unit": {
+          "read": "per_kg",
+          "truth": "per_kg",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 1,
+          "truth": 1,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-31",
+          "truth": "2026-12-31",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "الدوحة"
+          },
+          "truth": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 2.85,
+          "truth": 2.85,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_kg",
+          "truth": "per_kg",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 1,
+          "truth": 1,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-31",
+          "truth": "2026-12-31",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": null
+          },
+          "truth": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-15": {
+      "rules": {
+        "outcome": {
+          "read": "nothing",
+          "truth": "quote",
+          "verdict": "blank"
+        },
+        "currency": {
+          "read": null,
+          "truth": "USD",
+          "verdict": "blank"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": 4.4,
+          "verdict": "blank"
+        },
+        "unit": {
+          "read": null,
+          "truth": "per_kg",
+          "verdict": "blank"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 1,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": "2027-02-28",
+          "verdict": "blank"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": 4.4,
+          "verdict": "blank"
+        },
+        "unit": {
+          "read": "per_kg",
+          "truth": "per_kg",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 1,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": "2027-02-28",
+          "truth": "2027-02-28",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "options",
+          "truth": "quote",
+          "verdict": "wrong"
+        },
+        "currency": {
+          "read": null,
+          "truth": "USD",
+          "verdict": "blank"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": 4.4,
+          "verdict": "blank"
+        },
+        "unit": {
+          "read": null,
+          "truth": "per_kg",
+          "verdict": "blank"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 1,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": "2027-02-28",
+          "verdict": "blank"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-16": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 12.5,
+          "truth": 12.5,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_kg",
+          "truth": "per_kg",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-10",
+          "truth": "2026-12-10",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 12.5,
+          "truth": 12.5,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_kg",
+          "truth": "per_kg",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-10",
+          "truth": "2026-12-10",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "truth": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 12.5,
+          "truth": 12.5,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_kg",
+          "truth": "per_kg",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-10",
+          "truth": "2026-12-10",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": null
+          },
+          "truth": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-17": {
+      "rules": {
+        "outcome": {
+          "read": "nothing",
+          "truth": "quote",
+          "verdict": "blank"
+        },
+        "currency": {
+          "read": null,
+          "truth": "USD",
+          "verdict": "blank"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": 3.15,
+          "verdict": "blank"
+        },
+        "unit": {
+          "read": null,
+          "truth": "per_kg",
+          "verdict": "blank"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 2,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": "2027-01-15",
+          "verdict": "blank"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 3.15,
+          "truth": 3.15,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_kg",
+          "truth": "per_kg",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 2,
+          "truth": 2,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-15",
+          "truth": "2027-01-15",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "truth": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 3.15,
+          "truth": 3.15,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_kg",
+          "truth": "per_kg",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 2,
+          "truth": 2,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-15",
+          "truth": "2027-01-15",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": null
+          },
+          "truth": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-18": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 1450,
+          "truth": 1450,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "lump_sum",
+          "truth": "lump_sum",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-12",
+          "truth": "2026-12-12",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": true,
+          "verdict": "blank"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 1450,
+          "truth": 1450,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "lump_sum",
+          "truth": "lump_sum",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-12",
+          "truth": "2026-12-12",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": true,
+          "truth": true,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 1450,
+          "truth": 1450,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "lump_sum",
+          "truth": "lump_sum",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-12",
+          "truth": "2026-12-12",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": true,
+          "truth": true,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-19": {
+      "rules": {
+        "outcome": {
+          "read": "declined",
+          "truth": "declined",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "declined",
+          "truth": "declined",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "declined",
+          "truth": "declined",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-20": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 4.05,
+          "truth": 4.05,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_kg",
+          "truth": "per_kg",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 1,
+          "truth": 1,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-11-15",
+          "truth": "2026-11-15",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": true,
+          "truth": true,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 4.05,
+          "truth": 4.05,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_kg",
+          "truth": "per_kg",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 1,
+          "truth": 1,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-11-15",
+          "truth": "2026-11-15",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "truth": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": true,
+          "truth": true,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 4.05,
+          "truth": 4.05,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_kg",
+          "truth": "per_kg",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 1,
+          "truth": 1,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-11-15",
+          "truth": "2026-11-15",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": null
+          },
+          "truth": {
+            "from": "airport",
+            "to": "airport",
+            "covers_to": "DOH"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": true,
+          "truth": true,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-21": {
+      "rules": {
+        "outcome": {
+          "read": "options",
+          "truth": "quote",
+          "verdict": "wrong"
+        },
+        "currency": {
+          "read": null,
+          "truth": "SAR",
+          "verdict": "blank"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": 3700,
+          "verdict": "blank"
+        },
+        "unit": {
+          "read": null,
+          "truth": "per_truck",
+          "verdict": "blank"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 3,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": "2026-12-31",
+          "verdict": "blank"
+        },
+        "routing": {
+          "read": null,
+          "truth": {
+            "routing": "direct",
+            "via_port": null
+          },
+          "verdict": "blank"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "door",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "SAR",
+          "truth": "SAR",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 3.7,
+          "truth": 3700,
+          "verdict": "wrong"
+        },
+        "unit": {
+          "read": "per_truck",
+          "truth": "per_truck",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 3,
+          "truth": 3,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-31",
+          "truth": "2026-12-31",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": {
+            "routing": "direct",
+            "via_port": null
+          },
+          "truth": {
+            "routing": "direct",
+            "via_port": null
+          },
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": null,
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "truth": {
+            "from": "door",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "options",
+          "truth": "quote",
+          "verdict": "wrong"
+        },
+        "currency": {
+          "read": null,
+          "truth": "SAR",
+          "verdict": "blank"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": 3700,
+          "verdict": "blank"
+        },
+        "unit": {
+          "read": null,
+          "truth": "per_truck",
+          "verdict": "blank"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 3,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": "2026-12-31",
+          "verdict": "blank"
+        },
+        "routing": {
+          "read": null,
+          "truth": {
+            "routing": "direct",
+            "via_port": null
+          },
+          "verdict": "blank"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "door",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-22": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "SAR",
+          "truth": "SAR",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 3200,
+          "truth": 3200,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_truck",
+          "truth": "per_truck",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 2,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": "2026-12-20",
+          "truth": "2026-12-20",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "door",
+            "to": null,
+            "covers_to": "Abu Samra border"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "SAR",
+          "truth": "SAR",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 3200,
+          "truth": 3200,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_truck",
+          "truth": "per_truck",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 2,
+          "truth": 2,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-20",
+          "truth": "2026-12-20",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": null,
+            "to": "port",
+            "covers_to": "منفذ أبو سمرة الحدودي"
+          },
+          "truth": {
+            "from": "door",
+            "to": null,
+            "covers_to": "Abu Samra border"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "SAR",
+          "truth": "SAR",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 3200,
+          "truth": 3200,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_truck",
+          "truth": "per_truck",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 2,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": "2026-12-20",
+          "truth": "2026-12-20",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "door",
+            "to": null,
+            "covers_to": "Abu Samra border"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-23": {
+      "rules": {
+        "outcome": {
+          "read": "nothing",
+          "truth": "quote",
+          "verdict": "blank"
+        },
+        "currency": {
+          "read": null,
+          "truth": "AED",
+          "verdict": "blank"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": 2700,
+          "verdict": "blank"
+        },
+        "unit": {
+          "read": null,
+          "truth": "per_truck",
+          "verdict": "blank"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 4,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": "2027-01-10",
+          "verdict": "blank"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "door",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "AED",
+          "truth": "AED",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 2700,
+          "truth": 2700,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_truck",
+          "truth": "per_truck",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 4,
+          "truth": 4,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-10",
+          "truth": "2027-01-10",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "door",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "truth": {
+            "from": "door",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "options",
+          "truth": "quote",
+          "verdict": "wrong"
+        },
+        "currency": {
+          "read": null,
+          "truth": "AED",
+          "verdict": "blank"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": 2700,
+          "verdict": "blank"
+        },
+        "unit": {
+          "read": null,
+          "truth": "per_truck",
+          "verdict": "blank"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 4,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": "2027-01-10",
+          "verdict": "blank"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "door",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-24": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "AED",
+          "truth": "AED",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 450,
+          "truth": 1450,
+          "verdict": "wrong"
+        },
+        "unit": {
+          "read": "per_truck",
+          "truth": "per_truck",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 3,
+          "truth": 3,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-14",
+          "truth": "2026-12-14",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "port",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": true,
+          "truth": true,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "AED",
+          "truth": "AED",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 1450,
+          "truth": 1450,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_truck",
+          "truth": "per_truck",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 3,
+          "truth": 3,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-14",
+          "truth": "2026-12-14",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": null,
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "truth": {
+            "from": "port",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": true,
+          "truth": true,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "options",
+          "truth": "quote",
+          "verdict": "wrong"
+        },
+        "currency": {
+          "read": null,
+          "truth": "AED",
+          "verdict": "blank"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": 1450,
+          "verdict": "blank"
+        },
+        "unit": {
+          "read": null,
+          "truth": "per_truck",
+          "verdict": "blank"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 3,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": "2026-12-14",
+          "verdict": "blank"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "port",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": true,
+          "verdict": "blank"
+        },
+        "carrier": null
+      }
+    },
+    "fr-25": {
+      "rules": {
+        "outcome": {
+          "read": "nothing",
+          "truth": "options",
+          "verdict": "blank"
+        },
+        "currency": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "options",
+          "truth": "options",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "options",
+          "truth": "options",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-26": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 95,
+          "truth": 95,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_pallet",
+          "truth": "per_pallet",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 4,
+          "truth": 4,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-10",
+          "truth": "2027-01-10",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": null,
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "truth": {
+            "from": "door",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 95,
+          "truth": 95,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_pallet",
+          "truth": "per_pallet",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 4,
+          "truth": 4,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-10",
+          "truth": "2027-01-10",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": null,
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "truth": {
+            "from": "door",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 95,
+          "truth": 95,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_pallet",
+          "truth": "per_pallet",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 4,
+          "truth": 4,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-10",
+          "truth": "2027-01-10",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": null,
+            "to": "door",
+            "covers_to": null
+          },
+          "truth": {
+            "from": "door",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-27": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "SAR",
+          "truth": "SAR",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 1450,
+          "truth": 1450,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "lump_sum",
+          "truth": "lump_sum",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 3,
+          "truth": 3,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-25",
+          "truth": "2026-12-25",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "SAR",
+          "truth": "SAR",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 1450,
+          "truth": 1450,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "lump_sum",
+          "truth": "lump_sum",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 3,
+          "truth": 3,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-25",
+          "truth": "2026-12-25",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "SAR",
+          "truth": "SAR",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 1450,
+          "truth": 1450,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "lump_sum",
+          "truth": "lump_sum",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 3,
+          "truth": 3,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2026-12-25",
+          "truth": "2026-12-25",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-28": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 0.32,
+          "truth": 0.32,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_kg",
+          "truth": "per_kg",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 5,
+          "truth": 5,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": null,
+          "truth": "2027-01-31",
+          "verdict": "blank"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "door",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "model": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 0.32,
+          "truth": 0.32,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_kg",
+          "truth": "per_kg",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 5,
+          "truth": 5,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-31",
+          "truth": "2027-01-31",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "door",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "truth": {
+            "from": "door",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "verdict": "right"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      },
+      "flow": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 0.32,
+          "truth": 0.32,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_kg",
+          "truth": "per_kg",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 5,
+          "truth": 5,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-31",
+          "truth": "2027-01-31",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": "door",
+            "to": "door",
+            "covers_to": null
+          },
+          "truth": {
+            "from": "door",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    },
+    "fr-29": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 95,
+          "truth": 95,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_pallet",
+          "truth": "per_pallet",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": 6,
+          "truth": 6,
+          "verdict": "right"
+        },
+        "valid_until": {
+          "read": "2027-01-31",
+          "truth": "2027-01-31",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": {
+            "from": null,
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "truth": {
+            "from": "door",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "verdict": "wrong"
+        },
+        "warnings": {
+          "read": null,
+          "truth": true,
+          "verdict": "blank"
+        },
+        "carrier": null
+      }
+    },
+    "fr-30": {
+      "rules": {
+        "outcome": {
+          "read": "quote",
+          "truth": "quote",
+          "verdict": "right"
+        },
+        "currency": {
+          "read": "USD",
+          "truth": "USD",
+          "verdict": "right"
+        },
+        "unit_amount": {
+          "read": 120,
+          "truth": 120,
+          "verdict": "right"
+        },
+        "unit": {
+          "read": "per_pallet",
+          "truth": "per_pallet",
+          "verdict": "right"
+        },
+        "transit_days": {
+          "read": null,
+          "truth": 5,
+          "verdict": "blank"
+        },
+        "valid_until": {
+          "read": "2026-12-31",
+          "truth": "2026-12-31",
+          "verdict": "right"
+        },
+        "routing": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "coverage": {
+          "read": null,
+          "truth": {
+            "from": "door",
+            "to": "door",
+            "covers_to": "Doha"
+          },
+          "verdict": "blank"
+        },
+        "warnings": {
+          "read": null,
+          "truth": null,
+          "verdict": "right"
+        },
+        "carrier": null
+      }
+    }
+  }
+}

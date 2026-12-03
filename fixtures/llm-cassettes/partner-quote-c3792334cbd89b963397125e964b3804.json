@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 4622,
+  "output_tokens": 450,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 2780,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "price_evidence": "سعرنا للحاوية 40HC هو USD 2,780 per container، المدة 30 days تقريباً.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 30,
+    "transit_evidence": "سعرنا للحاوية 40HC هو USD 2,780 per container، المدة 30 days تقريباً.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2027-01-10",
+    "valid_evidence": "ساري until 10 Jan 2027.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "40HC freight",
+        "currency": "USD",
+        "amount": 2780,
+        "basis": "per_container",
+        "basis_said": "per container",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "سعرنا للحاوية 40HC هو USD 2,780 per container، المدة 30 days تقريباً."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T23:45:51.175Z"
+}

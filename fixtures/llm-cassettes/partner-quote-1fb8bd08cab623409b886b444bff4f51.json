@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 4541,
+  "output_tokens": 396,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 92,
+    "unit": "per_cbm",
+    "unit_said": "W/M",
+    "price_evidence": "USD 92/cbm (W/M basis), all-in, min 2 cbm.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-31",
+    "valid_evidence": "Valid 31-Dec-2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "All-in freight",
+        "currency": "USD",
+        "amount": 92,
+        "basis": "per_cbm",
+        "basis_said": "W/M",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "USD 92/cbm (W/M basis), all-in, min 2 cbm."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "min 2 cbm",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-03T23:46:03.997Z"
+}

@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 4539,
+  "output_tokens": 472,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 1975,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "price_evidence": "After checking with the line, our best is USD 1,975 per 40HC, direct sailing, 23 days.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 23,
+    "transit_evidence": "After checking with the line, our best is USD 1,975 per 40HC, direct sailing, 23 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-18",
+    "valid_evidence": "Valid until 18 December 2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "direct",
+    "via_port": "",
+    "routing_evidence": "After checking with the line, our best is USD 1,975 per 40HC, direct sailing, 23 days.",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight per 40HC",
+        "currency": "USD",
+        "amount": 1975,
+        "basis": "per_container",
+        "basis_said": "40HC",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "After checking with the line, our best is USD 1,975 per 40HC, direct sailing, 23 days."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T23:43:26.392Z"
+}

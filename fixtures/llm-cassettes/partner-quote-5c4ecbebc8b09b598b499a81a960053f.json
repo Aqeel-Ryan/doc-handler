@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 4577,
+  "output_tokens": 445,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 12.5,
+    "unit": "per_kg",
+    "unit_said": "per kg",
+    "price_evidence": "For your 18 kg we can offer USD 12.5 per kg, CAI airport to DOH airport.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "2026-12-02",
+    "etd_evidence": "Capacity available tomorrow's flight.",
+    "valid_until": "2026-12-10",
+    "valid_evidence": "Offer valid until 10 Dec 2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "airport",
+    "coverage_to": "airport",
+    "covers_to": "DOH",
+    "coverage_text": "CAI airport to DOH airport",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Air freight",
+        "currency": "USD",
+        "amount": 12.5,
+        "basis": "per_kg",
+        "basis_said": "per kg",
+        "qty": 18,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "For your 18 kg we can offer USD 12.5 per kg, CAI airport to DOH airport."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-03T23:46:19.216Z"
+}

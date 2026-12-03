@@ -24,7 +24,7 @@ export interface Key {
 
 const EMPTY: Key = { outcome: 'nothing', currency: null, unit: null, unit_amount: null, routing: null, via_port: null, coverage: null, transit_days: null, valid_until: null, warnings: false, cautions: '', total: null, options: 0, stopShort: false };
 
-export const ctxOf = (c: PartnerCase, reader: JsonReader | null): QuoteReaderContext => ({ reader, today: TODAY, lane: c.lane, incoterm: c.incoterm });
+export const ctxOf = (c: PartnerCase, reader: JsonReader | null): QuoteReaderContext => ({ reader, today: TODAY, lane: c.lane, incoterm: c.incoterm, cargo: c.cargo });
 const lastDigits = (n: number) => Math.round(n * 100) / 100;
 
 export function keyOfRead(r: PartnerReplyRead, c: PartnerCase): Key {

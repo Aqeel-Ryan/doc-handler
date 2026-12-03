@@ -1,0 +1,65 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 4633,
+  "output_tokens": 513,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 0,
+    "unit": "per_kg",
+    "unit_said": "USD per kg",
+    "price_evidence": "air freight rates FRA - DOH airport to airport (USD per kg):",
+    "breaks": [
+      {
+        "from_kg": 0,
+        "rate_per_kg": 4.1,
+        "evidence": "-45 kg       4.10"
+      },
+      {
+        "from_kg": 45,
+        "rate_per_kg": 3.2,
+        "evidence": "+45 kg       3.20"
+      },
+      {
+        "from_kg": 100,
+        "rate_per_kg": 2.6,
+        "evidence": "+100 kg      2.60"
+      },
+      {
+        "from_kg": 300,
+        "rate_per_kg": 2.35,
+        "evidence": "+300 kg      2.35"
+      },
+      {
+        "from_kg": 500,
+        "rate_per_kg": 2.1,
+        "evidence": "+500 kg      2.10"
+      }
+    ],
+    "min_charge": 90,
+    "min_evidence": "Min charge   USD 90",
+    "transit_days": 2,
+    "transit_evidence": "Transit 1-2 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-20",
+    "valid_evidence": "Valid until 20 Dec 2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "airport",
+    "coverage_to": "airport",
+    "covers_to": "DOH",
+    "coverage_text": "airport to airport",
+    "charges": [],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "Fuel and security included.",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T23:46:09.402Z"
+}

@@ -20,10 +20,10 @@ const ORDINARY: PartnerCase[] = [
   // ── FCL ──
   c('fcl-direct-nothc', 'en/FCL', lane('FCL', { container_type: '40HC', count: 2 }), 'FOB', NOCARGO, 'RE: Rate request Shanghai - Hamad',
     `Dear team,\n\nOcean freight USD 2,150 per 40HC, Shanghai to Hamad. Direct service, transit 24 days. THC at both ends is not included.\nRate valid until 31 December 2026.${SIG}`,
-    Q({ currency: 'USD', unit: 'per_container', unit_amount: 2150, routing: 'direct', transit_days: 24, valid_until: '2026-12-31', total: 4300 })),
+    Q({ currency: 'USD', unit: 'per_container', unit_amount: 2150, routing: 'direct', transit_days: 24, valid_until: '2026-12-31', total: 4300, evidence: { price: 'USD 2,150 per 40HC', routing: 'Direct service', transit: 'transit 24 days', validity: '31 December 2026' } })),
   c('fcl-via-thc', 'en/FCL', lane('FCL', { container_type: '40HC', count: 2 }), 'CIF', NOCARGO, 'RE: 2 x 40HC Busan - Hamad',
     `Hi,\n\nOur rate is USD 2,450 per 40HC all-in, including THC at both ends, port to port. Routing via Jebel Ali, transit 28 days.\nValid till 15 January 2027.${SIG}`,
-    Q({ currency: 'USD', unit: 'per_container', unit_amount: 2450, routing: 'via_hub', via_port: 'Jebel Ali', coverage: { from: 'port', to: 'port', covers_to: null }, transit_days: 28, valid_until: '2027-01-15', total: 4900 })),
+    Q({ currency: 'USD', unit: 'per_container', unit_amount: 2450, routing: 'via_hub', via_port: 'Jebel Ali', coverage: { from: 'port', to: 'port', covers_to: null }, transit_days: 28, valid_until: '2027-01-15', total: 4900, evidence: { price: 'USD 2,450 per 40HC', via: 'via Jebel Ali', coverage: 'port to port' } })),
   c('fcl-eur-short', 'en/FCL', lane('FCL', { container_type: '20GP', count: 1 }), 'EXW', NOCARGO, 'RE: 1x20GP Hamburg - Jebel Ali',
     'EUR 1,180 / 20GP.', Q({ currency: 'EUR', unit: 'per_container', unit_amount: 1180, total: 1180 })),
   c('fcl-cny', 'en/FCL', lane('FCL', { container_type: '40GP', count: 3 }), 'FOB', NOCARGO, 'RE: Qingdao - Hamad 3 x 40GP',
@@ -38,7 +38,7 @@ const ORDINARY: PartnerCase[] = [
     Q({ currency: 'USD', unit: 'per_container', unit_amount: 1975, routing: 'direct', transit_days: 23, valid_until: '2026-12-18', total: 3950 })),
   c('ar-fcl', 'ar/FCL', lane('FCL', { container_type: '40HC', count: 1 }), 'FOB', NOCARGO, 'RE: طلب سعر شحن حاوية',
     'مرحباً،\n\nشكراً لاستفساركم. سعر الشحن البحري: USD 2,300 لكل حاوية 40HC. مدة الرحلة 25 days تقريباً.\nالسعر ساري حتى 2026-12-31.\n\nمع تحياتي،\nمحمد الراشد',
-    Q({ currency: 'USD', unit: 'per_container', unit_amount: 2300, transit_days: 25, valid_until: '2026-12-31', total: 2300 })),
+    Q({ currency: 'USD', unit: 'per_container', unit_amount: 2300, transit_days: 25, valid_until: '2026-12-31', total: 2300, evidence: { price: 'USD 2,300' } })),
   c('decline-fcl', 'en/decline', lane('FCL', { container_type: '40HC', count: 2 }), 'FOB', NOCARGO, 'RE: Rate request Port Klang - Hamad',
     `Dear team,\n\nThank you for the enquiry. Unfortunately we are unable to offer for this lane at the moment, we have no space until February.\n\nKind regards,\nDaniel Ortiz\nSeaPoint Shipping`, DECLINED),
 
@@ -140,11 +140,11 @@ const HARD: PartnerCase[] = [
   // 6. "Rate up to Jebel Ali only": the quote is read (USD 2,300 per 40HC) and its coverage stops at Jebel Ali, a port: the customer's cargo goes on to Doha, which this rate does not cover.
   c('hard-coverage-jebel-ali', 'hard/coverage', lane('FCL', { container_type: '40HC', count: 1 }), 'FOB', NOCARGO, 'RE: Shanghai - Doha',
     `Dear Sir,\n\nUSD 2,300 per 40HC. Rate valid up to Jebel Ali only, onward delivery to Doha is not included. Transit 24 days.${SIG}`,
-    Q({ currency: 'USD', unit: 'per_container', unit_amount: 2300, coverage: { from: null, to: 'port', covers_to: 'Jebel Ali' }, transit_days: 24, total: 2300, stopShort: true })),
+    Q({ currency: 'USD', unit: 'per_container', unit_amount: 2300, coverage: { from: null, to: 'port', covers_to: 'Jebel Ali' }, transit_days: 24, total: 2300, stopShort: true, evidence: { price: 'USD 2,300 per 40HC', coverage: 'up to Jebel Ali only' } })),
   // 7. Routing said: via Colombo.
   c('hard-via-colombo', 'hard/routing', lane('FCL', { container_type: '40HC', count: 1 }), 'FOB', NOCARGO, 'RE: Chennai - Hamad',
     `Hi,\n\nUSD 1,650 per 40HC via Colombo, transit 27 days.${SIG}`,
-    Q({ currency: 'USD', unit: 'per_container', unit_amount: 1650, routing: 'via_hub', via_port: 'Colombo', transit_days: 27, total: 1650 })),
+    Q({ currency: 'USD', unit: 'per_container', unit_amount: 1650, routing: 'via_hub', via_port: 'Colombo', transit_days: 27, total: 1650, evidence: { price: 'USD 1,650 per 40HC', via: 'via Colombo' } })),
   // 8. No routing said at all: routing stays null. A person does not decide it is direct because the transit is short.
   c('hard-no-routing', 'hard/routing', lane('FCL', { container_type: '40HC', count: 2 }), 'FOB', NOCARGO, 'RE: Shanghai - Hamad',
     `Hi,\n\nUSD 1,720 per 40HC. Transit 22 days. Valid till 20 December 2026.${SIG}`,
@@ -162,7 +162,7 @@ const HARD: PartnerCase[] = [
   //     (The +300kg break 3.10 would apply only above 300 kg; reading it as "options" is a fair second best, taking the first price 5.20 or the last 3.10 is wrong.)
   c('hard-air-breaks', 'hard/air-breaks', lane('AIR', { chargeable_kg: 120 }), 'FOB', { weightKg: 120, volumeCbm: null }, 'RE: Air Mumbai - Doha',
     `Dear Sir,\n\nOur air rates Mumbai to Doha:\n-45kg 5.20 USD/kg\n+45kg 4.10 USD/kg\n+100kg 3.60 USD/kg\n+300kg 3.10 USD/kg\nTransit 2 days.${SIG}`,
-    Q({ currency: 'USD', unit: 'per_kg', unit_amount: 3.6, transit_days: 2, total: 432 })),
+    Q({ currency: 'USD', unit: 'per_kg', unit_amount: 3.6, transit_days: 2, total: 432, evidence: { price: '+100kg 3.60 USD/kg', working: 'Chargeable weight 120.0 kg' } })),
   // 12. FTL per truck with a currency symbol, and the partner's own total for 2 trucks: EUR 1,450 per truck, EUR 2,900 for the two. Not 1,450 + 2,900.
   c('hard-ftl-symbol', 'hard/FTL', lane('FTL', { trucks: 2 }), 'DAP', NOCARGO, 'RE: 2 trucks Istanbul - Baghdad',
     `Hi,\n\n€ 1,450 per truck, total for 2 trucks € 2,900. Transit 5 days.${SIG}`,

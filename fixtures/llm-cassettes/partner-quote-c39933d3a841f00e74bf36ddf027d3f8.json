@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 4557,
+  "output_tokens": 420,
+  "answer": {
+    "outcome": "quote",
+    "currency": "INR",
+    "unit_amount": 148000,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "price_evidence": "INR 148,000 per 40HC, door to door, from your Pune factory to the Doha warehouse.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 26,
+    "transit_evidence": "Transit 26 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "door",
+    "coverage_to": "door",
+    "covers_to": "Doha warehouse",
+    "coverage_text": "door to door, from your Pune factory to the Doha warehouse",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight door to door",
+        "currency": "INR",
+        "amount": 148000,
+        "basis": "per_container",
+        "basis_said": "40HC",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "INR 148,000 per 40HC, door to door, from your Pune factory to the Doha warehouse."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T23:43:23.229Z"
+}

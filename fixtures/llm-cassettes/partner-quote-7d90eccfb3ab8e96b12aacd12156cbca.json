@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 4640,
+  "output_tokens": 540,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 75,
+    "unit": "per_cbm",
+    "unit_said": "متر مكعب",
+    "price_evidence": "سعر الشحن المجمع (LCL) من مومباي إلى ميناء حمد (Hamad Port) هو 75 دولار لكل متر مكعب.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 21,
+    "transit_evidence": "مدة الرحلة 21 يوماً.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2027-01-05",
+    "valid_evidence": "صالح حتى 05/01/2027.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "via_hub",
+    "via_port": "جبل علي",
+    "routing_evidence": "الشحنة تمر عبر جبل علي (ترانزيت) ثم تنقل بالفيدر.",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "ميناء حمد",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "LCL freight Mumbai to Hamad Port",
+        "currency": "USD",
+        "amount": 75,
+        "basis": "per_cbm",
+        "basis_said": "لكل متر مكعب",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "سعر الشحن المجمع (LCL) من مومباي إلى ميناء حمد (Hamad Port) هو 75 دولار لكل متر مكعب."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-03T23:46:00.925Z"
+}

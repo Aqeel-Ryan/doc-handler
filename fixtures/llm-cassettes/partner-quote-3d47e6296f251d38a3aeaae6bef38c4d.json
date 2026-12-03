@@ -1,0 +1,55 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 4616,
+  "output_tokens": 527,
+  "answer": {
+    "outcome": "quote",
+    "currency": "SAR",
+    "unit_amount": 3200,
+    "unit": "per_truck",
+    "unit_said": "شاحنة",
+    "price_evidence": "سعر الشاحنة 3,200 ريال سعودي، لغاية منفذ أبو سمرة الحدودي فقط.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 2,
+    "transit_evidence": "مدة الوصول للحدود يومان.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-20",
+    "valid_evidence": "العرض ساري حتى 20/12/2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "port",
+    "covers_to": "منفذ أبو سمرة الحدودي",
+    "coverage_text": "لغاية منفذ أبو سمرة الحدودي فقط",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "سعر الشاحنة",
+        "currency": "SAR",
+        "amount": 3200,
+        "basis": "per_truck",
+        "basis_said": "الشاحنة",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "سعر الشاحنة 3,200 ريال سعودي، لغاية منفذ أبو سمرة الحدودي فقط."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "لا يشمل التخليص الجمركي ولا التوصيل داخل قطر."
+    ],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T23:46:38.391Z"
+}

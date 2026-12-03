@@ -25,6 +25,8 @@ export interface PartnerTruth {
   note?: string;
   /** The partner's OWN limiting words say the rate stops before the destination ("up to Jebel Ali only", "excl. inland", "port to port only", "CY only", Arabic "فقط" / "غير شامل التوصيل"). */
   stopShort?: boolean;
+  /** Where the whole flow with the model is expected to have found a value: key of the quote's evidence (price, routing, transit, validity, coverage...) to a part of the sentence it must hold. Checked only when the case's cassette exists. */
+  evidence?: Record<string, string>;
 }
 
 export interface PartnerCase {

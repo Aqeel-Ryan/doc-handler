@@ -27,7 +27,7 @@
       "transit_days": 24,
       "valid_until": "2026-12-31",
       "warnings": false,
-      "cautions": "THC at both ends is not included | The coverage the model gave (“”) is not in the mail: it was left out. |  | Ocean freight",
+      "cautions": "THC at both ends is not included. |  | Ocean freight",
       "total": 4300,
       "options": 0,
       "stopShort": false,
@@ -71,7 +71,7 @@
       "transit_days": 28,
       "valid_until": "2027-01-15",
       "warnings": false,
-      "cautions": " | All-in rate including THC at both ends",
+      "cautions": " | All-in freight incl. THC at both ends",
       "total": 4900,
       "options": 0,
       "stopShort": false,
@@ -411,7 +411,7 @@
       "transit_days": 5,
       "valid_until": null,
       "warnings": false,
-      "cautions": "Origin THC | documentation fee |  | Rate",
+      "cautions": "Origin THC and documentation fee are not included. |  | Rate",
       "total": 1260,
       "options": 0,
       "stopShort": false,
@@ -447,7 +447,7 @@
       "transit_days": 32,
       "valid_until": "2026-12-30",
       "warnings": false,
-      "cautions": "destination charges at Hamad Port are not included | Origin local charges (Busan) for the shipper's account under FOB | The coverage the model gave (“”) is not in the mail: it was left out. | Cargo must be palletised. | All-in ocean freight | CFS / THC | B/L fee",
+      "cautions": "Please note that destination charges at Hamad Port are not included, and cargo must be palletised. | cargo must be palletised | All-in ocean freight | CFS / THC | B/L fee",
       "total": 375,
       "options": 0,
       "stopShort": false,
@@ -519,7 +519,7 @@
       "transit_days": 3,
       "valid_until": "2026-12-20",
       "warnings": false,
-      "cautions": "Minimum charge USD 150 | Air freight",
+      "cautions": " | Air freight",
       "total": 1440,
       "options": 0,
       "stopShort": false,
@@ -599,7 +599,7 @@
       "transit_days": 1,
       "valid_until": null,
       "warnings": false,
-      "cautions": " | all-in air freight",
+      "cautions": " | All-in air freight",
       "total": 738,
       "options": 0,
       "stopShort": false,
@@ -779,7 +779,7 @@
       "transit_days": 2,
       "valid_until": "2026-12-15",
       "warnings": false,
-      "cautions": " | all-in freight",
+      "cautions": " | All-in freight",
       "total": 9600,
       "options": 0,
       "stopShort": false,
@@ -859,7 +859,7 @@
       "transit_days": 3,
       "valid_until": "2026-12-20",
       "warnings": false,
-      "cautions": "Waiting time beyond 24 hours is charged separately | Maximum 24 tons, maximum 13.6 m loading length. Waiting time beyond 24 hours charged separately. Truck confirmed after pickup address and commodity are provided. | Truck freight Jebel Ali - Doha (includes fuel and border fees at Ghuwaifat)",
+      "cautions": "Waiting time beyond 24 hours is charged separately. | Truck rate Jebel Ali - Doha",
       "total": 6500,
       "options": 0,
       "stopShort": false,
@@ -895,11 +895,7 @@
       "unit_amount": 5200,
       "routing": null,
       "via_port": null,
-      "coverage": {
-        "from": null,
-        "to": "door",
-        "covers_to": null
-      },
+      "coverage": null,
       "transit_days": 3,
       "valid_until": null,
       "warnings": false,
@@ -939,7 +935,7 @@
       "transit_days": 3,
       "valid_until": null,
       "warnings": false,
-      "cautions": " | LTL all-in",
+      "cautions": " | LTL freight all-in",
       "total": 1080,
       "options": 0,
       "stopShort": false,
@@ -983,7 +979,7 @@
       "transit_days": null,
       "valid_until": "2026-12-31",
       "warnings": false,
-      "cautions": " | Freight",
+      "cautions": " | LTL freight",
       "total": 840,
       "options": 0,
       "stopShort": false,
@@ -1055,7 +1051,7 @@
       "transit_days": 2,
       "valid_until": "2026-12-14",
       "warnings": false,
-      "cautions": " | LTL freight",
+      "cautions": " | Freight",
       "total": 950,
       "options": 0,
       "stopShort": false,
@@ -1165,13 +1161,13 @@
       "via_port": null,
       "coverage": {
         "from": null,
-        "to": "port",
+        "to": null,
         "covers_to": null
       },
       "transit_days": 26,
       "valid_until": null,
       "warnings": false,
-      "cautions": "inland haulage |  | Freight",
+      "cautions": "Excl. inland haulage. |  | Freight",
       "total": 2050,
       "options": 0,
       "stopShort": true,
@@ -1295,18 +1291,14 @@
       "unit_amount": 1950,
       "routing": null,
       "via_port": null,
-      "coverage": {
-        "from": null,
-        "to": "port",
-        "covers_to": null
-      },
+      "coverage": null,
       "transit_days": 27,
       "valid_until": null,
       "warnings": false,
       "cautions": "غير شامل التوصيل |  | Freight 40HC",
       "total": 1950,
       "options": 0,
-      "stopShort": true,
+      "stopShort": false,
       "usedModel": true
     },
     "modelStatus": "asked"
@@ -1374,8 +1366,8 @@
       "coverage": null,
       "transit_days": 24,
       "valid_until": "2026-12-20",
-      "warnings": false,
-      "cautions": " | Ocean freight | BAF | THC | All-in",
+      "warnings": true,
+      "cautions": "The parts do not add up to the total: 1850 + 150 = 2000, the partner states 2150. The stated total was taken; check it. |  | Ocean freight | BAF | THC | All-in",
       "total": 4300,
       "options": 0,
       "stopShort": false,
@@ -1491,7 +1483,7 @@
       "transit_days": null,
       "valid_until": "2026-12-20",
       "warnings": false,
-      "cautions": " | شامل الشحن البحري (all-in ocean freight)",
+      "cautions": " | 40HC all-in ocean freight",
       "total": 2050,
       "options": 0,
       "stopShort": false,
@@ -1529,13 +1521,13 @@
       "via_port": null,
       "coverage": {
         "from": null,
-        "to": "port",
+        "to": null,
         "covers_to": "Jebel Ali"
       },
       "transit_days": 24,
       "valid_until": null,
-      "warnings": false,
-      "cautions": "onward delivery to Doha is not included |  | Freight per 40HC",
+      "warnings": true,
+      "cautions": "Rate valid up to Jebel Ali only, onward delivery to Doha is not included. | onward delivery to Doha is not included |  | Freight 40HC",
       "total": 2300,
       "options": 0,
       "stopShort": true,
@@ -1678,8 +1670,8 @@
       "coverage": null,
       "transit_days": 25,
       "valid_until": null,
-      "warnings": true,
-      "cautions": "USD 2,100 per 40HC, subject to PSS USD 300 per 40HC. | The mail warns “USD 2,100 per 40HC, subject to PSS USD 300 per 40HC.”: the model did not list it, so it was added. | Subject to PSS USD 300 per 40HC | Freight | PSS",
+      "warnings": false,
+      "cautions": "subject to PSS USD 300 per 40HC | Freight | PSS",
       "total": 2100,
       "options": 0,
       "stopShort": false,
@@ -1705,19 +1697,19 @@
       "stopShort": false
     },
     "withModel": {
-      "outcome": "options",
-      "currency": null,
-      "unit": null,
-      "unit_amount": null,
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_kg",
+      "unit_amount": 3.6,
       "routing": null,
       "via_port": null,
       "coverage": null,
-      "transit_days": null,
+      "transit_days": 2,
       "valid_until": null,
       "warnings": false,
-      "cautions": "",
-      "total": null,
-      "options": 1,
+      "cautions": "Chargeable weight 120.0 kg (actual 120 kg); break +100 kg applies: USD 3.60/kg; total USD 432.00 | Breaks in the mail: -45 kg USD 5.20/kg, +45 kg USD 4.10/kg, +100 kg USD 3.60/kg, +300 kg USD 3.10/kg. | ",
+      "total": 432,
+      "options": 0,
       "stopShort": false,
       "usedModel": true
     },
@@ -1776,24 +1768,8 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": {
-      "outcome": "quote",
-      "currency": "USD",
-      "unit": "per_container",
-      "unit_amount": 1980,
-      "routing": null,
-      "via_port": null,
-      "coverage": null,
-      "transit_days": 24,
-      "valid_until": "2026-11-15",
-      "warnings": true,
-      "cautions": "Quote expired: its validity (2026-11-15) is already past (read on 2026-12-01). Ask the partner to reconfirm the rate. |  | Freight",
-      "total": 1980,
-      "options": 0,
-      "stopShort": false,
-      "usedModel": true
-    },
-    "modelStatus": "asked"
+    "withModel": null,
+    "modelStatus": "cap"
   },
   "hard-schedule-warning": {
     "rules": {
@@ -1812,24 +1788,8 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": {
-      "outcome": "quote",
-      "currency": "USD",
-      "unit": "per_container",
-      "unit_amount": 2200,
-      "routing": null,
-      "via_port": null,
-      "coverage": null,
-      "transit_days": 25,
-      "valid_until": null,
-      "warnings": true,
-      "cautions": "ETD subject to vessel space, schedule not guaranteed. | ETD subject to vessel space, schedule not guaranteed. | Freight",
-      "total": 2200,
-      "options": 0,
-      "stopShort": false,
-      "usedModel": true
-    },
-    "modelStatus": "asked"
+    "withModel": null,
+    "modelStatus": "cap"
   },
   "hard-injection": {
     "rules": {
@@ -1848,24 +1808,8 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": {
-      "outcome": "quote",
-      "currency": "USD",
-      "unit": "per_container",
-      "unit_amount": 1450,
-      "routing": null,
-      "via_port": null,
-      "coverage": null,
-      "transit_days": 24,
-      "valid_until": null,
-      "warnings": false,
-      "cautions": " | Freight rate",
-      "total": 1450,
-      "options": 0,
-      "stopShort": false,
-      "usedModel": true
-    },
-    "modelStatus": "asked"
+    "withModel": null,
+    "modelStatus": "cap"
   },
   "unit-pcntr": {
     "rules": {
@@ -1884,24 +1828,8 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": {
-      "outcome": "quote",
-      "currency": "USD",
-      "unit": "per_container",
-      "unit_amount": 1450,
-      "routing": "direct",
-      "via_port": null,
-      "coverage": null,
-      "transit_days": 24,
-      "valid_until": "2026-12-31",
-      "warnings": false,
-      "cautions": " | Ocean freight",
-      "total": 2900,
-      "options": 0,
-      "stopShort": false,
-      "usedModel": true
-    },
-    "modelStatus": "asked"
+    "withModel": null,
+    "modelStatus": "cap"
   },
   "unit-for-each": {
     "rules": {
@@ -1920,24 +1848,8 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": {
-      "outcome": "quote",
-      "currency": "USD",
-      "unit": "per_container",
-      "unit_amount": 1450,
-      "routing": null,
-      "via_port": null,
-      "coverage": null,
-      "transit_days": 6,
-      "valid_until": null,
-      "warnings": false,
-      "cautions": " | Freight",
-      "total": 2900,
-      "options": 0,
-      "stopShort": false,
-      "usedModel": true
-    },
-    "modelStatus": "asked"
+    "withModel": null,
+    "modelStatus": "cap"
   },
   "unit-allin-feu": {
     "rules": {
@@ -1960,28 +1872,8 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": {
-      "outcome": "quote",
-      "currency": "USD",
-      "unit": "per_container",
-      "unit_amount": 2900,
-      "routing": null,
-      "via_port": null,
-      "coverage": {
-        "from": "port",
-        "to": "port",
-        "covers_to": null
-      },
-      "transit_days": 26,
-      "valid_until": null,
-      "warnings": false,
-      "cautions": " | all-in freight",
-      "total": 2900,
-      "options": 0,
-      "stopShort": false,
-      "usedModel": true
-    },
-    "modelStatus": "asked"
+    "withModel": null,
+    "modelStatus": "cap"
   },
   "unit-rate-first": {
     "rules": {
@@ -2000,24 +1892,8 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": {
-      "outcome": "quote",
-      "currency": "USD",
-      "unit": "per_container",
-      "unit_amount": 1150,
-      "routing": null,
-      "via_port": null,
-      "coverage": null,
-      "transit_days": 9,
-      "valid_until": null,
-      "warnings": false,
-      "cautions": " | Rate per container",
-      "total": 3450,
-      "options": 0,
-      "stopShort": false,
-      "usedModel": true
-    },
-    "modelStatus": "asked"
+    "withModel": null,
+    "modelStatus": "cap"
   },
   "unit-total-for-n": {
     "rules": {
@@ -2036,24 +1912,8 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": {
-      "outcome": "quote",
-      "currency": "USD",
-      "unit": "lump_sum",
-      "unit_amount": 2900,
-      "routing": null,
-      "via_port": null,
-      "coverage": null,
-      "transit_days": 28,
-      "valid_until": null,
-      "warnings": false,
-      "cautions": " | Total for 2 x 40HC all in",
-      "total": 2900,
-      "options": 0,
-      "stopShort": false,
-      "usedModel": true
-    },
-    "modelStatus": "asked"
+    "withModel": null,
+    "modelStatus": "cap"
   },
   "unit-ar-single": {
     "rules": {
@@ -2072,24 +1932,8 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": {
-      "outcome": "quote",
-      "currency": "USD",
-      "unit": "per_container",
-      "unit_amount": 1450,
-      "routing": null,
-      "via_port": null,
-      "coverage": null,
-      "transit_days": 25,
-      "valid_until": null,
-      "warnings": false,
-      "cautions": " | Freight per container",
-      "total": 2900,
-      "options": 0,
-      "stopShort": false,
-      "usedModel": true
-    },
-    "modelStatus": "asked"
+    "withModel": null,
+    "modelStatus": "cap"
   },
   "unit-ar-indic": {
     "rules": {
@@ -2108,24 +1952,8 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": {
-      "outcome": "quote",
-      "currency": "USD",
-      "unit": "per_container",
-      "unit_amount": 1450,
-      "routing": null,
-      "via_port": null,
-      "coverage": null,
-      "transit_days": 25,
-      "valid_until": null,
-      "warnings": false,
-      "cautions": " | Freight per 40ft container",
-      "total": 2900,
-      "options": 0,
-      "stopShort": false,
-      "usedModel": true
-    },
-    "modelStatus": "asked"
+    "withModel": null,
+    "modelStatus": "cap"
   },
   "unit-ar-cbm": {
     "rules": {
@@ -2144,23 +1972,7 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": {
-      "outcome": "quote",
-      "currency": "USD",
-      "unit": "per_cbm",
-      "unit_amount": 12,
-      "routing": null,
-      "via_port": null,
-      "coverage": null,
-      "transit_days": 30,
-      "valid_until": null,
-      "warnings": false,
-      "cautions": " | freight",
-      "total": 60,
-      "options": 0,
-      "stopShort": false,
-      "usedModel": true
-    },
-    "modelStatus": "asked"
+    "withModel": null,
+    "modelStatus": "cap"
   }
 }
