@@ -2,4 +2,7 @@
 export { QuotingError, type QuotingErrorCode } from './errors.ts';
 export { neededComponents, comparedPrice, INCOTERMS, type Needed, type Component, type Part, type CustomerRole, type Compared, type ComparedReason, type PartResult, type PartState, type PricedInput } from './compare/components.ts';
 export { convert, type FxRates } from './compare/fx.ts';
-export { priceFor, round2 } from './margin/price.ts';
+export { priceFor, round2, markupResult, markupForMargin, type MarkupResult } from './margin/price.ts';
+export { unpricedItems, ackSatisfied, exclusionLines, exclusionText, EXCLUSION_WORDS, type UnpricedItem, type Exclusion } from './compare/ack.ts';
+export { priceTariffLines, quantityFor, equipmentKeyOf, TARIFF_BASES, TARIFF_MODES, TARIFF_EQUIPMENT, type TariffBasis, type TariffLine, type TariffCargo, type PricedTariffLine, type UnpricedTariffLine, type TariffPricing } from './tariff/price.ts';
+export { NO_TARIFF_LINE, type TariffOffer } from './compare/components.ts';

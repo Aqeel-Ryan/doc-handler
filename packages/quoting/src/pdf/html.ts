@@ -12,6 +12,8 @@ export interface QuotePdfData {
   brand: { name: string; nameAr: string | null; color: string | null; contact: string | null; termsEn: string | null; termsAr: string | null; logo: { bytes: Uint8Array; type: string } | null };
   reference: string; version: number; date: string; validUntil: string; currency: string; total: number;
   customer: string | null;
+  /** What the price does NOT include, one line per unpriced component, in both languages (only the language(s) of the quotation are shown). Empty when nothing is excluded. */
+  exclusions: Array<{ en: string; ar: string }>;
   legs: PdfLeg[];
   cargo: { goods: string | null; weight: string | null; volume: string | null; incoterm: string | null; readyDate: string | null; transitDays: number | null };
 }
@@ -47,7 +49,7 @@ const L = {
   quotation: ['Quotation', 'عرض سعر'], no: ['Quotation no.', 'رقم العرض'], date: ['Date', 'التاريخ'], valid: ['Valid until', 'صالح حتى'], to: ['Prepared for', 'مقدم إلى'], mode: ['Service', 'نوع الشحن'],
   from: ['From', 'من'], dest: ['To', 'إلى'], equipment: ['Equipment', 'الحاوية'], routing: ['Routing', 'المسار'], cargo: ['Cargo', 'البضاعة'], weight: ['Weight', 'الوزن'], volume: ['Volume', 'الحجم'],
   incoterm: ['Incoterm', 'شرط التسليم'], ready: ['Cargo ready', 'تاريخ الجاهزية'], transit: ['Transit time', 'مدة العبور'], desc: ['Description', 'البيان'], amount: ['Amount', 'المبلغ'],
-  total: ['Total freight charge', 'إجمالي أجرة الشحن'], terms: ['Terms', 'الشروط'],
+  total: ['Total freight charge', 'إجمالي أجرة الشحن'], terms: ['Terms', 'الشروط'], excluded: ['Not included in this price', 'غير مشمول في هذا السعر'],
 } as const;
 const MODE: Record<string, [string, string]> = { FCL: ['FCL (full container)', 'حاوية كاملة FCL'], LCL: ['LCL (consolidated)', 'شحن مجمّع LCL'], AIR: ['Air freight', 'شحن جوي'], FTL: ['Road, full truck (FTL)', 'شحن بري، شاحنة كاملة'], LTL: ['Road, part load (LTL)', 'شحن بري، حمولة جزئية'] };
 const ROUTING: Record<'direct' | 'via_hub', [string, string]> = { direct: ['Direct', 'مباشر'], via_hub: ['Via transshipment', 'عبر ميناء تحويل'] };
@@ -81,9 +83,12 @@ export function quoteHtml(d: QuotePdfData): string {
        <tr class="total"><td>${L.total[0]}</td><td class="amt">${esc(money(d.total, d.currency))}</td><td dir="rtl">${L.total[1]}</td></tr></tbody>`
     : `<thead><tr><th>${L.desc[ar ? 1 : 0]}</th><th class="amt">${L.amount[ar ? 1 : 0]}</th></tr></thead><tbody>
        <tr class="total"><td>${L.total[ar ? 1 : 0]}</td><td class="amt"><bdi dir="ltr">${esc(money(d.total, d.currency))}</bdi></td></tr></tbody>`;
+  const exHtml = d.exclusions.length
+    ? `<section class="excl" data-testid="exclusions"><h3>${L.excluded[ar ? 1 : 0]}${both ? ` · <span dir="rtl">${L.excluded[1]}</span>` : ''}</h3><ul>${d.exclusions.map((e) => (both
+      ? `<li><span dir="ltr">${esc(e.en)}</span> · <span dir="rtl">${esc(e.ar)}</span></li>` : `<li dir="${ar ? 'rtl' : 'ltr'}">${esc(ar ? e.ar : e.en)}</li>`)).join('')}</ul></section>` : '';
   const terms = [d.language !== 'ar' ? d.brand.termsEn : null, d.language !== 'en' ? d.brand.termsAr : null];
   const termsHtml = terms[0] || terms[1]
-    ? `<section class="terms"><h3>${L.terms[0]}${both ? ` · <span dir="rtl">${L.terms[1]}</span>` : ''}</h3>${terms[0] ? `<p dir="ltr">${esc(terms[0])}</p>` : ''}${terms[1] ? `<p dir="rtl">${esc(terms[1])}</p>` : ''}</section>` : '';
+    ? `<section class="terms"><h3>${L.terms[ar ? 1 : 0]}${both ? ` · <span dir="rtl">${L.terms[1]}</span>` : ''}</h3>${terms[0] ? `<p dir="ltr">${esc(terms[0])}</p>` : ''}${terms[1] ? `<p dir="rtl">${esc(terms[1])}</p>` : ''}</section>` : '';
   const title = both ? `<h1><span>${L.quotation[0]}</span><span dir="rtl">${L.quotation[1]}</span></h1>` : `<h1><span>${L.quotation[ar ? 1 : 0]}</span></h1>`;
   const brandAr = d.brand.nameAr && d.language !== 'en' ? `<div dir="rtl" class="brand">${esc(d.brand.nameAr)}</div>` : '';
   return `<!doctype html><html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><style>${fonts()}
@@ -100,6 +105,7 @@ export function quoteHtml(d: QuotePdfData): string {
   .facts td { padding: 3px 0; vertical-align: top; } .facts .l { color: #6b7280; width: ${both ? '28%' : '34%'}; font-size: 9pt; } .facts .r { color: #6b7280; width: 30%; font-size: 9pt; } .facts .val { width: ${both ? '42%' : '66%'}; }
   .price { margin-top: 14px; } .price th { background: ${c}; color: #fff; padding: 6px 8px; font-size: 9pt; text-align: start; } .price td { padding: 6px 8px; border-bottom: 0.5px solid #d1d5db; }
   .price .amt { text-align: center; white-space: nowrap; } .price tr.total td { background: #f3f4f6; font-weight: 700; font-size: 11pt; border: 0; } .price tr.total .amt { color: ${c}; }
+  .excl { margin-top: 10px; font-size: 9pt; color: #92400e; } .excl h3 { font-size: 9pt; margin: 0 0 3px; } .excl ul { margin: 0; padding-inline-start: 18px; }
   .terms { margin-top: 16px; font-size: 8pt; color: #374151; } .terms h3 { font-size: 9pt; color: #6b7280; margin: 0 0 4px; } .terms p { margin: 0 0 6px; white-space: pre-wrap; }
   </style></head><body>
   <div class="band"></div>
@@ -107,6 +113,7 @@ export function quoteHtml(d: QuotePdfData): string {
   ${title}
   <table class="facts">${facts}</table>
   <table class="price">${price}</table>
+  ${exHtml}
   ${termsHtml}
   </body></html>`;
 }

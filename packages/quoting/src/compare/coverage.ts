@@ -29,6 +29,12 @@ export function stopsShort(cov: Coverage | null, dest: DestinationFacts): StopsS
     return { text: `The rate stops at ${cov.covers_to.trim()}, short of ${where}.`, params: { stops: cov.covers_to.trim(), dest: where } };
   }
   if (cov.text && EXCLUDES_DELIVERY.test(cov.text)) return { text: `The partner says delivery is not covered (“${cov.text.trim()}”), so the rate stops short of ${where}.`, params: { said: cov.text.trim(), dest: where } };
+  // the partner called the rate limited (a person or the reader marked it): it stops short, whatever else it says
+  if (cov.limited === true) {
+    return cov.text && cov.text.trim()
+      ? { text: `The partner says the rate is limited (“${cov.text.trim()}”), so it stops short of ${where}.`, params: { limited: '1', said: cov.text.trim(), dest: where } }
+      : { text: `The partner says the rate is limited, so it stops short of ${where}.`, params: { limited: '1', dest: where } };
+  }
   if (dest.functions) {
     const isPort = dest.functions[0] === '1', isAirport = dest.functions[3] === '4';
     if (cov.to === 'port' && ['FCL', 'LCL'].includes(dest.mode) && !isPort) return { text: `The rate ends at the port, and ${where} is not a port.`, params: { dest: where, kind: 'port' } };

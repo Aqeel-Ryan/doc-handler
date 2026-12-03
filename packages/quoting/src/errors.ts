@@ -7,5 +7,6 @@
  */
 export type QuotingErrorCode = 'invalid' | 'conflict' | 'not_found' | 'refused';
 export class QuotingError extends Error {
-  constructor(readonly code: QuotingErrorCode, message: string) { super(message); this.name = 'QuotingError'; }
+  /** `params`: what the screen needs to explain a refusal (for the acknowledgement: the list of what is not priced). */
+  constructor(readonly code: QuotingErrorCode, message: string, readonly params: Record<string, unknown> = {}) { super(message); this.name = 'QuotingError'; }
 }

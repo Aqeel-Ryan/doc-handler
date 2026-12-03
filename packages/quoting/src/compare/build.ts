@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { Tx } from '@spot/db';
 import { listQuotes, loadRfqContext, type QuoteView } from '@spot/sourcing/service';
-import { priceCharges, sectionTotals, type ChargeLine } from '@spot/sourcing/quote';
+import { COVERAGE_NOT_STATED_TEXT, priceCharges, sectionTotals, type ChargeLine } from '@spot/sourcing/quote';
 import { round2 } from '../margin/price.ts';
-import { comparedPrice, neededComponents, type Compared, type ComparedReason, type Component, type CustomerRole, type Needed, type PartResult } from './components.ts';
+import { equipmentKeyOf, priceTariffLines } from '../tariff/price.ts';
+import { tariffFor } from '../tariff/service.ts';
+import { comparedPrice, neededComponents, type Compared, type TariffOffer, type ComparedReason, type Component, type CustomerRole, type Needed, type PartResult } from './components.ts';
+import { ackSatisfied, unpricedItems } from './ack.ts';
 import { stopsShort } from './coverage.ts';
 import { convert, loadRates } from './fx.ts';
 
@@ -56,6 +59,16 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
   const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
   const job = { volume_cbm: ctx.volumeCbm == null ? null : Number(ctx.volumeCbm), weight_kg: ctx.weightKg == null ? null : Number(ctx.weightKg), container_count: ctx.lane.mode === 'FCL' ? num(eq.count) : null, chargeable_kg: num(eq.chargeable_kg), trucks: num(eq.trucks), pallets: num(eq.pallets) };
 
+  // our own destination tariff: looked up once for the lane's destination, mode and size, and priced for this RFQ's own cargo (used only where an option's destination is a gap nobody priced)
+  let tariffOffer: TariffOffer | null = null;
+  if (needed.needs.includes('destination')) {
+    const lines = await tariffFor(tx, { locode: ctx.lane.destLocode, mode: ctx.lane.mode, equipmentKey: equipmentKeyOf(ctx.lane.mode, eq), on: today });
+    if (lines.length) {
+      const p = priceTariffLines(lines, { mode: ctx.lane.mode, equipment: eq, volumeCbm: job.volume_cbm, weightKg: job.weight_kg });
+      tariffOffer = { found: true, totals: p.totals, unpriced: p.unpriced.map((u) => `${u.label} (${u.why})`) };
+    }
+  }
+
   // the quotes that count: the latest received/selected quote of each partner on this lane (a quote with no lane belongs to the one lane)
   const all = (await listQuotes(tx, rfqId)).filter((q) => (q.status === 'received' || q.status === 'selected') && (q.lane_id == null || q.lane_id === ctx.lane.id));
   const seen = new Set<string>();
@@ -73,7 +86,9 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
     const x = priceCharges({ charges: (q.charges ?? []) as ChargeLine[], warnings: [], charge_notes: q.charge_notes ?? [] }, job);
     const sections = sectionTotals(x.charges).filter((s): s is typeof s & { section: 'origin' | 'destination' } => s.section === 'origin' || s.section === 'destination');
     const total = q.total_amount == null ? null : Number(q.total_amount);
-    const cmp: Compared = comparedPrice(needed, { freight: { amount: total, currency: q.currency.trim() }, sections, chargeNotes: x.charge_notes }, (a, c) => convert(a, c, currency, rates), currency);
+    // the lines a PERSON typed under freight or other are part of the freight; the ones read from a mail keep their old meaning (shown, not added)
+    const freightExtras = sectionTotals(x.charges.filter((c) => (c as { hand?: boolean }).hand && (c.section === 'freight' || c.section === 'other'))).map((t) => ({ currency: t.currency, total: t.total }));
+    const cmp: Compared = comparedPrice(needed, { freight: { amount: total, currency: q.currency.trim() }, sections, chargeNotes: x.charge_notes, covers: q.covers ?? null, freightExtras }, (a, c) => convert(a, c, currency, rates), currency, tariffOffer);
     const reasons: Reason[] = cmp.reasons.map((r: ComparedReason) => ({ code: r.code, component: r.component, text: r.text, params: r.params }));
     if (needed.askWhatToPrice) reasons.push({ code: 'ask_what_to_price', component: 'all', text: 'Under EXW the seller has nothing of transport to pay: ask the customer what they want priced.', params: {} });
 
@@ -96,7 +111,7 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
     const warnings: WarningItem[] = [];
     for (const w of q.warnings ?? []) warnings.push({ code: 'sender_warning', text: String(w), from: 'sender' });
     for (const n of x.charge_notes) warnings.push({ code: 'charge_note', text: n, from: 'note' });
-    if (q.coverage == null) warnings.push({ code: 'coverage_not_stated', text: 'Coverage not stated', from: 'compare' });
+    if (q.coverage == null) warnings.push({ code: 'coverage_not_stated', text: COVERAGE_NOT_STATED_TEXT, from: 'compare' });
     if (q.confidence === 'unsure') warnings.push({ code: 'low_certainty', text: 'The price was read with low certainty: check the partner’s mail.', from: 'compare' });
 
     const complete = reasons.length === 0;
@@ -128,7 +143,9 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
   }
 
   // store: the earlier current rows become superseded; the chosen option follows the same quotes into the new run when it still stands
-  const prevChosen = (await tx.query(`SELECT o.partner_quote_ids FROM rfq r JOIN quote_option o ON o.tenant_id = r.tenant_id AND o.id = r.chosen_option_id WHERE r.id = $1`, [rfqId])).rows[0]?.partner_quote_ids as string[] | undefined;
+  const prevRow = (await tx.query(`SELECT o.partner_quote_ids, r.chosen_ack FROM rfq r JOIN quote_option o ON o.tenant_id = r.tenant_id AND o.id = r.chosen_option_id WHERE r.id = $1`, [rfqId])).rows[0];
+  const prevChosen = prevRow?.partner_quote_ids as string[] | undefined;
+  const prevAck = (prevRow?.chosen_ack ?? null) as { components?: string[] } | null;
   await tx.query(`UPDATE quote_option SET status = 'superseded' WHERE rfq_id = $1 AND status = 'current'`, [rfqId]);
   const builtAt = now;
   for (const r of rows) {
@@ -139,7 +156,14 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
       [r.id, rfqId, runId, r.partnerQuoteIds, r.partnerNames, r.currency, r.price, JSON.stringify(r.components), r.complete, JSON.stringify(r.incompleteReasons), r.eligible, r.ineligibleReason, r.suggested,
         r.notSuggestedReason, r.rank, r.validUntil, r.transitDays, r.routing, r.viaPort, r.coverage ? JSON.stringify(r.coverage) : null, JSON.stringify(r.warnings), r.incoterm, builtAt]);
   }
-  const keep = prevChosen ? rows.find((r) => r.complete && r.eligible && r.partnerQuoteIds.length === prevChosen.length && r.partnerQuoteIds.every((id, i) => id === prevChosen[i])) : undefined;
-  await tx.query(`UPDATE rfq SET chosen_option_id = $2 WHERE id = $1`, [rfqId, keep?.id ?? null]);
+  // the choice follows the same quotes into the new run when it still stands: a complete option as before; an incomplete one only when every component it leaves unpriced now is one the person acknowledged
+  const stands = (r: OptionRow): boolean => {
+    if (!r.eligible || r.price == null) return false;
+    if (r.complete) return true;
+    const u = unpricedItems(r.incompleteReasons);
+    return u.blocking.length === 0 && prevAck != null && ackSatisfied(u.items, prevAck.components ?? []).ok;
+  };
+  const keep = prevChosen ? rows.find((r) => stands(r) && r.partnerQuoteIds.length === prevChosen.length && r.partnerQuoteIds.every((id, i) => id === prevChosen[i])) : undefined;
+  await tx.query(`UPDATE rfq SET chosen_option_id = $2, chosen_ack = CASE WHEN $2::uuid IS NULL OR $3::boolean THEN NULL ELSE chosen_ack END WHERE id = $1`, [rfqId, keep?.id ?? null, keep?.complete ?? false]);
   return { runId, builtAt, options: rows, notes, needed, currency };
 }

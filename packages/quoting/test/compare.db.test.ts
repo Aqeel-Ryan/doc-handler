@@ -74,7 +74,7 @@ describe('what the Incoterm makes ours is never left out of the price', () => {
       expect(inc.complete).toBe(false);
       expect(inc.suggested).toBe(false);
       expect(inc.rank).toBeNull();
-      expect(inc.incomplete_reasons).toEqual([expect.objectContaining({ code: 'part_missing', component: 'destination', text: expect.stringContaining('The destination tariff is not set up yet.') })]);
+      expect(inc.incomplete_reasons).toEqual([expect.objectContaining({ code: 'part_missing', component: 'destination', text: expect.stringContaining('No tariff line matches this port, mode and size.') })]);
       for (const r of inc.incomplete_reasons) expect(Object.keys(r).sort()).toEqual(expect.arrayContaining(['code', 'component', 'text']));
       expect(ok).toMatchObject({ complete: true, suggested: true });
       expect(Number(ok.price)).toBe(1300);
@@ -117,7 +117,25 @@ describe('a quote that stops short of the destination', () => {
       expect(by('Stops').incomplete_reasons[0]).toMatchObject({ code: 'stops_short', component: 'destination' });
       expect(by('Reaches')).toMatchObject({ complete: true, suggested: true });
       expect(by('Silent')).toMatchObject({ complete: true, coverage: null });
-      expect(by('Silent').warnings).toEqual([expect.objectContaining({ text: 'Coverage not stated', from: 'compare' })]);
+      expect(by('Silent').warnings).toEqual([expect.objectContaining({ text: 'Coverage not stated (taken as the lane asked)', from: 'compare' })]);
+    });
+  });
+});
+
+describe('a coverage the partner called limited stops short, whatever else it says', () => {
+  it('limited: true is incomplete with code stops_short (covers_to naming the destination does not save it); no mark means no judgement', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await rfqAt(tx, w, 'FCL');
+      const [a, b] = [await mkPartner(tx, { name: 'Limited' }), await mkPartner(tx, { name: 'Open' })];
+      await quote(tx, rfq.id, a, { total: 700, coverage: { from: 'port', to: 'port', covers_to: 'Hamad Port', text: 'CY only', limited: true } });
+      await quote(tx, rfq.id, b, { total: 1000, coverage: { from: 'port', to: 'port', covers_to: 'Hamad Port', text: 'port to port' } });
+      await runComparison(tx, actor(w), rfq.id, { now: NOW });
+      const rows = await options(tx, rfq.id);
+      const by = (n: string) => rows.find((r) => r.partner_names[0] === n)!;
+      expect(by('Limited')).toMatchObject({ complete: false, suggested: false });
+      expect(by('Limited').incomplete_reasons).toEqual([expect.objectContaining({ code: 'stops_short', component: 'destination', params: expect.objectContaining({ limited: '1', said: 'CY only' }) })]);
+      expect(by('Open')).toMatchObject({ complete: true, suggested: true });
     });
   });
 });
@@ -285,7 +303,7 @@ describe('running again, and choosing', () => {
       await runComparison(tx, actor(w), rfq.id, { now: NOW });
       const rows = await options(tx, rfq.id);
       const id = (n: string) => rows.find((r) => r.partner_names[0] === n)!.id as string;
-      await expect(chooseOption(tx, actor(w), rfq.id, id('Incomplete'))).rejects.toThrow(/incomplete.*never chosen.*Nobody priced the destination/s);
+      await expect(chooseOption(tx, actor(w), rfq.id, id('Incomplete'))).rejects.toThrow(/incomplete.*acknowledge.*destination charges are not priced/is);
       await expect(chooseOption(tx, actor(w), rfq.id, id('Expired'))).rejects.toThrow(/not eligible.*expired on 2026-11-01/s);
       await expect(chooseOption(tx, actor(w), rfq.id, id('Incomplete'))).rejects.toBeInstanceOf(QuotingError);
       const first = await chooseOption(tx, actor(w), rfq.id, id('Good1'));

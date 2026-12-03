@@ -5,18 +5,20 @@ import { addTimeline, audit } from '@spot/kernel';
 import { equipmentLine } from '@spot/sourcing/service';
 import type { ObjectStore } from '@spot/storage';
 import { QuotingError } from '../errors.ts';
+import { ackSatisfied, exclusionLines, exclusionText, unpricedItems, type Exclusion } from '../compare/ack.ts';
 import { minimumMarginFor, minimumWarningText } from '../margin/suggest.ts';
-import { priceFor } from '../margin/price.ts';
+import { markupResult } from '../margin/price.ts';
 import { quoteHtml, type PdfLanguage, type QuotePdfData } from '../pdf/html.ts';
 import { renderQuotePdf } from '../pdf/render.ts';
 import { loadTemplate } from './templates-service.ts';
-import { BOTH_DIVIDER, renderTemplate, type TemplateLanguage } from './templates.ts';
+import { BOTH_DIVIDER, defaultTemplate, placeholdersIn, renderTemplate, type TemplateLanguage } from './templates.ts';
 import { addDaysIso, dayText, moneyText, todayIso } from './price-format.ts';
 
 /**
- * The quotation for the customer: the chosen option's cost plus the margin a PERSON confirmed, a draft mail to the customer and the PDF that goes with it. Nothing is sent from here.
- *  - the margin is required input and never defaulted (the compare API shows the suggestion; the person presses "Use this margin" or types one);
- *  - sell = priceFor(cost, marginPct): the OLD formula, a MARKUP on cost (sell = cost * (1 + margin/100), round2), the one in packages/quoting/src/margin/price.ts;
+ * The quotation for the customer: the chosen option's cost plus the markup on cost a PERSON confirmed, a draft mail to the customer and the PDF that goes with it. Nothing is sent from here.
+ *  - the markup is required input and never defaulted (the compare API shows the suggestion; the person presses "Use this markup" or types one);
+ *  - sell = markupResult(cost, markupPct).sell: the OLD formula, a MARKUP on cost (sell = cost * (1 + markup/100), round2), the one definition in packages/quoting/src/margin/price.ts;
+ *  - an option that is INCOMPLETE can be quoted only when the person acknowledged what is not priced when choosing it; the quotation (mail and PDF) then states each exclusion (customer_quote.exclusions) and never states a component as included that was not priced;
  *  - validity = the earlier of the option's own validity and today + company_setting.quote_valid_days; a chosen option past its validity cannot be drafted from;
  *  - the minimum-margin warning (company_setting.min_margin_pct, per mode) is stored as below_minimum and shown: a warning, never a block;
  *  - payment terms are Round 8: customer_quote.terms stays null and nothing about them appears here.
@@ -28,18 +30,23 @@ export interface QuotationView {
   id: string; version: number; status: string; currency: string;
   /** Cost and margin are shown to the Owner and coordinators in the app (never on the PDF or in the mail). */
   cost: number; marginPct: number; sell: number; belowMinimum: boolean; minimumWarning: string | null;
+  /** The profit (sell minus cost) and the margin of the sell price that the markup comes to: shown next to the markup, never on the PDF or in the mail. */
+  profit: number; marginOfSellPct: number;
+  /** What the quotation says is NOT included (empty when the chosen option priced everything it needed). */
+  exclusions: Exclusion[];
   validUntil: string; language: PdfLanguage; showRouting: boolean; optionId: string; messageId: string | null; pdfSha256: string | null; hasPdf: boolean;
   createdAt: Date; sentAt: Date | null;
 }
 
 const userId = (actor: string): string => {
   const m = /^user:([0-9a-f-]{36})$/i.exec(actor);
-  if (!m) throw new QuotingError('invalid', 'A person has to confirm the margin: this cannot be done by the system.');
+  if (!m) throw new QuotingError('invalid', 'A person has to confirm the markup on cost: this cannot be done by the system.');
   return m[1]!;
 };
 
 const toView = (r: Record<string, any>, minimum: number | null, mode: string): QuotationView => ({
   id: r.id, version: r.version, status: r.status, currency: String(r.currency).trim(), cost: Number(r.cost_amount), marginPct: Number(r.margin_pct), sell: Number(r.sell_amount),
+  profit: Math.round((Number(r.sell_amount) - Number(r.cost_amount)) * 100) / 100, marginOfSellPct: markupResult(Number(r.cost_amount), Number(r.margin_pct)).marginOfSellPct, exclusions: (r.exclusions ?? []) as Exclusion[],
   belowMinimum: r.below_minimum, minimumWarning: r.below_minimum && minimum != null ? minimumWarningText(mode, Number(r.margin_pct), minimum) : null,
   validUntil: r.valid_until, language: r.language, showRouting: r.show_routing, optionId: r.option_id, messageId: r.message_id, pdfSha256: r.pdf_sha256 ? String(r.pdf_sha256).trim() : null, hasPdf: !!r.pdf_key,
   createdAt: r.created_at, sentAt: r.sent_at,
@@ -79,6 +86,7 @@ export async function quotePdfData(tx: Tx, quoteId: string, store: ObjectStore |
   return {
     language: q.language, brand: { name: r.company, nameAr: b?.name_ar ?? null, color: b?.color ?? null, contact: b?.contact_line ?? null, termsEn: b?.terms_en ?? null, termsAr: b?.terms_ar ?? null, logo },
     reference: r.reference, version: q.version, date: q.day, validUntil: q.valid_str, currency: String(q.currency).trim(), total: Number(q.sell_amount), customer: r.customer,
+    exclusions: ((q.exclusions ?? []) as Exclusion[]).map((e) => ({ en: exclusionText(e, 'en'), ar: exclusionText(e, 'ar') })),
     legs: lanes.map((l) => ({ mode: l.mode, origin: l.origin, destination: l.destination, equipment: equipmentLine(l.mode, l.equipment ?? {}), routing: q.show_routing ? (opt?.routing ?? null) : null })),
     cargo: { goods: r.goods, weight: kg ? `${kg.toLocaleString('en-US')} kg` : null, volume: cbm ? `${cbm.toLocaleString('en-US')} cbm` : null, incoterm: r.incoterm, readyDate: r.ready, transitDays: opt?.transit_days ?? null },
   };
@@ -102,7 +110,7 @@ export async function quotationHtml(tx: Tx, quoteId: string): Promise<string> { 
 async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: QuotationInput, deps: QuotationDeps, revise: boolean): Promise<{ quotation: QuotationView; messageId: string; warnings: string[] }> {
   const uid = userId(actor);
   const now = deps.now ?? new Date();
-  if (typeof input.marginPct !== 'number' || !Number.isFinite(input.marginPct) || input.marginPct < 0 || input.marginPct >= 100) throw new QuotingError('invalid', 'Confirm the margin: a number from 0 up to (not including) 100 percent.');
+  if (typeof input.marginPct !== 'number' || !Number.isFinite(input.marginPct) || input.marginPct < 0 || input.marginPct >= 100) throw new QuotingError('invalid', 'Confirm the markup on cost: a number from 0 up to (not including) 100 percent.');
   if (!['en', 'ar', 'both'].includes(input.language)) throw new QuotingError('invalid', 'Choose the language of the quotation.');
   const marginPct = Math.round(input.marginPct * 100) / 100;
   const r = (await tx.query(
@@ -114,7 +122,15 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   const o = (await tx.query(`SELECT *, to_char(valid_until, 'YYYY-MM-DD') AS valid_str FROM quote_option WHERE id = $1 AND rfq_id = $2`, [r.chosen_option_id, rfqId])).rows[0];
   if (!o) throw new QuotingError('refused', 'The chosen option could not be found. Choose one again.');
   if (o.status !== 'current') throw new QuotingError('refused', 'The prices were compared again since you chose this option. Choose from the new comparison.');
-  if (!o.complete) throw new QuotingError('refused', `The chosen option is incomplete, so no quotation is made from it. ${(o.incomplete_reasons as Array<{ text: string }>).map((x) => x.text).join(' ')}`.trim());
+  // an incomplete option is quoted only with the acknowledgement made when it was chosen, and the quotation then says what is not included
+  let exclusions: Exclusion[] = [];
+  if (!o.complete) {
+    const u = unpricedItems(o.incomplete_reasons as Array<{ code: string; component: string; text: string }>);
+    const ack = (r.chosen_ack ?? null) as { components?: string[] } | null;
+    if (u.blocking.length) throw new QuotingError('refused', `The chosen option cannot be quoted: ${u.blocking.map((x) => x.text).join(' ')}`.trim());
+    if (!ack || !ackSatisfied(u.items, ack.components ?? []).ok) throw new QuotingError('refused', `The chosen option is incomplete and what is not priced was not acknowledged. Choose it again and acknowledge: ${u.items.map((i) => i.text).join('; ')}.`);
+    exclusions = exclusionLines(u.items);
+  }
   if (!o.eligible) throw new QuotingError('refused', `The chosen option is not eligible. ${o.ineligible_reason ?? ''}`.trim());
   if (o.price == null || Number(o.price) <= 0) throw new QuotingError('refused', 'The chosen option has no price.');
   const today = todayIso(now);
@@ -125,7 +141,7 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
 
   const cs = (await tx.query(`SELECT quote_valid_days, payment_terms_enabled FROM company_setting`)).rows[0];
   const cost = Number(o.price), currency = String(o.currency).trim();
-  const sell = priceFor(cost, marginPct);
+  const sell = markupResult(cost, marginPct).sell;
   const byDays = addDaysIso(today, Number(cs.quote_valid_days));
   const validUntil = o.valid_str && o.valid_str < byDays ? o.valid_str : byDays;
   const mode = await modeOf(tx, rfqId);
@@ -140,9 +156,9 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   const version = Number((await tx.query(`SELECT coalesce(max(version), 0) + 1 AS v FROM customer_quote WHERE rfq_id = $1`, [rfqId])).rows[0].v);
   const tenantId = String((await tx.query(`SELECT app_current_tenant() AS t`)).rows[0].t);
   const quoteId = (await tx.query(
-    `INSERT INTO customer_quote (tenant_id, rfq_id, version, option_id, currency, cost_amount, margin_pct, sell_amount, margin_confirmed_by, margin_confirmed_at, below_minimum, valid_until, language, show_routing, terms, status, created_by)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULL, 'draft', $8) RETURNING id`,
-    [rfqId, version, o.id, currency, cost, marginPct, sell, uid, now, below, validUntil, input.language, !!input.showRouting])).rows[0].id as string;
+    `INSERT INTO customer_quote (tenant_id, rfq_id, version, option_id, currency, cost_amount, margin_pct, sell_amount, margin_confirmed_by, margin_confirmed_at, below_minimum, valid_until, language, show_routing, terms, status, created_by, exclusions)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULL, 'draft', $8, $14) RETURNING id`,
+    [rfqId, version, o.id, currency, cost, marginPct, sell, uid, now, below, validUntil, input.language, !!input.showRouting, JSON.stringify(exclusions)])).rows[0].id as string;
 
   const pdf = await makePdf(tx, quoteId, tenantId, version, deps);
   await tx.query(`UPDATE customer_quote SET pdf_key = $2, pdf_sha256 = $3 WHERE id = $1`, [quoteId, pdf.key, pdf.sha]);
@@ -157,7 +173,15 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
     valid_until: dayText(validUntil), signature: String(me?.signature ?? '').trim(), company_name: company,
   };
   const langs: TemplateLanguage[] = input.language === 'both' ? ['en', 'ar'] : [input.language];
-  const parts = await Promise.all(langs.map(async (l) => renderTemplate('quotation', l, vars, await loadTemplate(tx, 'quotation', l))));
+  const parts = await Promise.all(langs.map(async (l) => {
+    const text = await loadTemplate(tx, 'quotation', l);
+    const lines = exclusions.map((e) => `- ${exclusionText(e, l)}`);
+    const block = lines.length ? `${l === 'ar' ? 'يرجى الملاحظة:' : 'Please note:'}\n${lines.join('\n')}` : '';
+    const out = renderTemplate('quotation', l, { ...vars, exclusions: block }, text);
+    // a wording of the company's own that has no {{exclusions}} still states them: they are appended, never left out
+    const has = placeholdersIn(`${(text ?? defaultTemplate('quotation', l)).subject}\n${(text ?? defaultTemplate('quotation', l)).body}`).includes('exclusions');
+    return block && !has ? { ...out, body: `${out.body}\n\n${block}` } : out;
+  }));
   const subject = parts[0]!.subject;
   const body = parts.map((p) => p.body).join(`\n\n${BOTH_DIVIDER}\n\n`);
   const basis = r.reply_to_requester ? 'requester' : 'customer';

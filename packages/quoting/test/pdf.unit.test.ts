@@ -7,7 +7,7 @@ import { chromePath, pdfEngineAvailable, renderQuotePdf, closePdfEngine } from '
 const SECRETS = ['COSTMARK-9871', 'MARGINMARK-12.75', 'Quetzalcoatl Shipping Partner', 'RATESHEET-X77'];
 const data = (over: Partial<QuotePdfData> = {}): QuotePdfData => ({
   language: 'both', brand: { name: 'Gulf Forwarding Co', nameAr: 'الخليج للشحن', color: '#0b5d66', contact: 'Doha, Qatar', termsEn: null, termsAr: null, logo: null },
-  reference: 'RFQ-2026-0042', version: 1, date: '2026-11-12', validUntil: '2026-11-19', currency: 'USD', total: 1120, customer: 'Zebrafinch Trading Company',
+  reference: 'RFQ-2026-0042', version: 1, date: '2026-11-12', validUntil: '2026-11-19', currency: 'USD', total: 1120, customer: 'Zebrafinch Trading Company', exclusions: [],
   legs: [{ mode: 'FCL', origin: 'Shanghai', destination: 'Hamad Port', equipment: '2 x 40HC', routing: 'via_hub' }],
   cargo: { goods: 'ceramic tiles', weight: '24,000 kg', volume: '30 cbm', incoterm: 'FOB', readyDate: '2026-12-20', transitDays: 20 }, ...over,
 });
@@ -56,4 +56,22 @@ describe('the PDF file (needs Chromium: set PDF_CHROME_PATH, or install Chrome)'
     }, 60_000);
   }
   run('closes the browser', async () => { await closePdfEngine(); });
+});
+
+describe('what the price does not include is stated, in each language, and nothing unpriced is claimed', () => {
+  const dest = [{ en: 'Destination charges not included', ar: 'رسوم الوجهة غير مشمولة' }];
+  const both = [{ en: 'Origin charges not included', ar: 'رسوم المنشأ غير مشمولة' }, ...dest];
+  it('English, Arabic and both say the exclusion; a complete quotation has no exclusion section', () => {
+    expect(quoteHtml(data({ language: 'en', exclusions: dest }))).toContain('Destination charges not included');
+    expect(quoteHtml(data({ language: 'en', exclusions: dest }))).not.toContain('رسوم الوجهة');
+    expect(quoteHtml(data({ language: 'ar', exclusions: dest }))).toContain('رسوم الوجهة غير مشمولة');
+    expect(quoteHtml(data({ language: 'ar', exclusions: dest }))).not.toContain('Destination charges not included');
+    const b = quoteHtml(data({ language: 'both', exclusions: both }));
+    for (const t of ['Origin charges not included', 'Destination charges not included', 'رسوم المنشأ غير مشمولة', 'رسوم الوجهة غير مشمولة']) expect(b).toContain(t);
+    expect(quoteHtml(data({ exclusions: [] }))).not.toContain('not included');
+  });
+  it('the page never says "included" about a component, whatever the exclusions (the words of the page, without markup and style)', () => {
+    const words = (h: string) => h.replace(/<style>[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/not included/gi, ' ').replace(/غير مشمول[ةه]?/g, ' ');
+    for (const ex of [[], dest, both]) for (const language of ['en', 'ar', 'both'] as const) expect(words(quoteHtml(data({ language, exclusions: ex })))).not.toMatch(/\bincluded\b|\bincludes\b|\bincluding\b|\binclusive\b|شامل|مشمول/);
+  });
 });

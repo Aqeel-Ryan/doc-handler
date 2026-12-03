@@ -108,7 +108,7 @@ describe('comparedPrice', () => {
     expect(c.components.destination.state).toBe('missing');
     expect(c.reasons).toHaveLength(1);
     expect(c.reasons[0]).toMatchObject({ code: 'part_missing', component: 'destination' });
-    expect(c.reasons[0]!.text).toContain('The destination tariff is not set up yet.');
+    expect(c.reasons[0]!.text).toContain('No tariff line matches this port, mode and size.');
   });
   it('sums only what the Incoterm makes ours; the rest is shown as not needed', () => {
     const q = { ...base, sections: [{ section: 'origin' as const, currency: 'USD', total: 150 }, { section: 'destination' as const, currency: 'USD', total: 300 }] };
@@ -123,6 +123,78 @@ describe('comparedPrice', () => {
     const c = comparedPrice(neededComponents('CIF', 'seller'), { ...base, freight: { amount: 900, currency: 'EUR' } }, same, 'USD');
     expect(c.reasons.map((r) => r.code)).toContain('no_rate');
     expect(c.components.freight.amount).toBeNull();
+  });
+});
+
+describe('a hand-entered price says what it covers', () => {
+  const same = (a: number, from: string) => (from === 'USD' ? a : null);
+  const typed = { freight: { amount: 1000, currency: 'USD' }, sections: [], chargeNotes: [] as string[] };
+  const cov = (origin: boolean, freight: boolean, destination: boolean) => ({ ...typed, covers: { origin, freight, destination } });
+  const go = (term: string, role: 'buyer' | 'seller', q: Parameters<typeof comparedPrice>[1]) => comparedPrice(neededComponents(term, role), q, same, 'USD');
+  const dLine = { section: 'destination' as const, currency: 'USD', total: 300 };
+  const oLine = { section: 'origin' as const, currency: 'USD', total: 150 };
+
+  it('FOB, customer the buyer (needs freight + destination): complete only when destination is ticked or has a line', () => {
+    expect(go('FOB', 'buyer', cov(false, true, false)).reasons.map((r) => r.component)).toEqual(['destination']);
+    const ok = go('FOB', 'buyer', cov(false, true, true));
+    expect(ok.reasons).toEqual([]);
+    expect(ok.price).toBe(1000);                                          // the typed price covers it: not added twice
+    expect(ok.components.destination).toMatchObject({ state: 'priced', amount: null, from: 'covered' });
+    expect(ok.components.freight).toMatchObject({ state: 'priced', amount: 1000, from: 'quote' });
+    const withLine = go('FOB', 'buyer', { ...cov(false, true, false), sections: [dLine] });
+    expect(withLine.reasons).toEqual([]);
+    expect(withLine.price).toBe(1300);
+    expect(withLine.components.destination).toMatchObject({ state: 'priced', amount: 300, from: 'quote' });
+  });
+  it('a ticked box that also has a charge line is priced by the line, not counted twice', () => {
+    const c = go('FOB', 'buyer', { ...cov(false, true, true), sections: [dLine] });
+    expect(c.price).toBe(1300);
+    expect(c.components.destination.from).toBe('quote');
+  });
+  it('EXW, customer the buyer (needs origin + freight + destination): every box or line is needed', () => {
+    expect(go('EXW', 'buyer', cov(false, true, false)).reasons.map((r) => r.component)).toEqual(['origin', 'destination']);
+    expect(go('EXW', 'buyer', cov(true, true, false)).reasons.map((r) => r.component)).toEqual(['destination']);
+    expect(go('EXW', 'buyer', { ...cov(true, true, false), sections: [dLine] }).reasons).toEqual([]);
+    const all = go('EXW', 'buyer', cov(true, true, true));
+    expect(all.reasons).toEqual([]);
+    expect(all.price).toBe(1000);
+    expect(go('EXW', 'buyer', { ...cov(false, true, false), sections: [oLine, dLine] }).price).toBe(1450);
+  });
+  it('CIF buyer (freight + destination) and DAP buyer (destination only): destination decides', () => {
+    expect(go('CIF', 'buyer', cov(false, true, false)).reasons.map((r) => r.component)).toEqual(['destination']);
+    expect(go('CIF', 'buyer', cov(false, true, true)).reasons).toEqual([]);
+    expect(go('DAP', 'buyer', cov(false, true, false)).reasons.map((r) => r.component)).toEqual(['destination']);
+    expect(go('DAP', 'buyer', cov(false, true, true)).reasons).toEqual([]);
+    expect(go('DDP', 'buyer', cov(false, false, true)).reasons.map((r) => r.component)).toEqual([]);
+  });
+  it('seller side: FOB needs origin only, CIF origin and freight', () => {
+    expect(go('FOB', 'seller', cov(false, true, false)).reasons.map((r) => r.component)).toEqual(['origin']);
+    expect(go('FOB', 'seller', cov(true, true, false)).reasons).toEqual([]);
+    expect(go('CIF', 'seller', cov(false, true, false)).reasons.map((r) => r.component)).toEqual(['origin']);
+    expect(go('CIF', 'seller', cov(true, true, false)).reasons).toEqual([]);
+  });
+  it('freight unticked: the typed price belongs to the first other ticked box, and the freight is missing', () => {
+    const c = go('FOB', 'seller', cov(true, false, false));
+    expect(c.components.origin).toMatchObject({ state: 'priced', amount: 1000 });
+    expect(c.components.freight.state).toBe('not_needed');                // FOB seller needs only the origin
+    expect(c.reasons).toEqual([]);
+    expect(go('CIF', 'seller', cov(true, false, false)).reasons.map((r) => r.component)).toEqual(['freight']);   // CIF seller needs the freight too
+    const d = go('DAP', 'buyer', cov(false, false, true));
+    expect(d.components.destination).toMatchObject({ state: 'priced', amount: 1000, from: 'quote' });
+    expect(d.reasons).toEqual([]);
+  });
+  it('a quote read from a mail (covers null) is judged on its lines only, as before', () => {
+    expect(go('FOB', 'buyer', { ...typed, covers: null }).reasons.map((r) => r.component)).toEqual(['destination']);
+  });
+  it('no exchange rate for the typed price: nothing is claimed as covered', () => {
+    const c = go('FOB', 'buyer', { ...cov(false, true, true), freight: { amount: 900, currency: 'EUR' } });
+    expect(c.reasons.map((r) => r.code)).toContain('no_rate');
+    expect(c.components.destination.state).toBe('missing');
+  });
+  it('lines a person typed under freight or other are added to the freight', () => {
+    const c = go('CIF', 'seller', { ...cov(true, true, false), freightExtras: [{ currency: 'USD', total: 80 }] });
+    expect(c.components.freight.amount).toBe(1080);
+    expect(c.price).toBe(1080);
   });
 });
 

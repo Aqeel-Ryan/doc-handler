@@ -92,12 +92,17 @@ export interface PartResult {
   /** In the company's quote currency. Null when nothing was priced, or no exchange rate. */
   amount: number | null;
   currency: string;
-  /** 'quote' (a charge line or the freight total of the partner's quote) or 'tariff' (the destination tariff; Round 6). */
-  from: 'quote' | 'tariff' | null;
+  /** 'quote' (a charge line or the freight total of the partner's quote), 'tariff' (the destination tariff) or 'covered' (a person said the typed price covers it: state 'priced', no amount of its own, never added twice). */
+  from: 'quote' | 'tariff' | 'covered' | null;
   /** Said beside the number: "no exchange rate", "the partner says destination charges are not included". */
   note: string | null;
 }
 export interface ComparedReason { code: 'part_missing' | 'no_rate' | 'freight_unpriced'; component: Component | 'all'; text: string; params: Record<string, string> }
+/**
+ * What our own destination tariff offers for this shipment (looked up and priced by the caller; this file stays pure). `found`: at least one line applies to the RFQ's destination, mode and size.
+ * `totals`: the priced lines per currency; `unpriced`: lines the RFQ cannot price (their words), in which case the tariff is not used.
+ */
+export interface TariffOffer { found: boolean; totals: Array<{ currency: string; total: number }>; unpriced: string[] }
 export interface Compared { components: Record<Component, PartResult>; price: number | null; reasons: ComparedReason[] }
 
 export interface PricedInput {
@@ -107,47 +112,94 @@ export interface PricedInput {
   sections: Array<{ section: 'origin' | 'destination'; currency: string; total: number }>;
   /** The partner's own words that a section is not included ("Destination charges are NOT included ..."). */
   chargeNotes: string[];
+  /**
+   * A hand-entered price says what it covers. Freight ticked (the default): the typed price is the freight. A box ticked with no charge line of its own means "included in the price you typed":
+   * that component counts as priced (from 'covered'), with no amount of its own, so it is never added twice. Freight unticked: the typed price belongs to the first other ticked box.
+   * null / absent (a quote read from a mail): nothing is claimed beyond the lines.
+   */
+  covers?: Partial<Record<Component, boolean>> | null;
+  /** Hand quotes only: charge lines in the 'freight' and 'other' sections, added to the freight component. */
+  freightExtras?: Array<{ currency: string; total: number }>;
 }
 
+/** The end of the reason for a destination gap nobody priced and our tariff cannot fill. */
+export const NO_TARIFF_LINE = 'No tariff line matches this port, mode and size.';
 const label: Record<Component, string> = { origin: 'origin', freight: 'freight', destination: 'destination' };
 const said = (notes: string[], c: 'origin' | 'destination') => notes.find((n) => n.toLowerCase().startsWith(c === 'origin' ? 'origin local charges' : 'destination charges') && /not included/i.test(n)) ?? null;
 
 /**
  * The compared price of one quote, in the company currency. `convert` turns an amount into that currency (null: no exchange rate). A component the Incoterm makes ours that nobody priced
- * is MISSING and the option is incomplete with a reason: it is never cheaper because a part is left out. The destination tariff does not exist yet (Round 6): a destination gap stays a gap.
+ * is MISSING and the option is incomplete with a reason: it is never cheaper because a part is left out. Our own destination tariff (`tariff`) fills a destination gap nobody priced, and says so; with no matching line the gap stays a gap.
  * The price is the sum of the needed components that are priced (a partial sum when incomplete: shown as such, never ranked).
  */
-export function comparedPrice(need: Needed, q: PricedInput, convert: (amount: number, from: string) => number | null, currency: string): Compared {
+export function comparedPrice(need: Needed, q: PricedInput, convert: (amount: number, from: string) => number | null, currency: string, tariff: TariffOffer | null = null): Compared {
   const reasons: ComparedReason[] = [];
   const mk = (): PartResult => ({ state: 'missing', amount: null, currency, from: null, note: null });
   const components: Record<Component, PartResult> = { origin: mk(), freight: mk(), destination: mk() };
 
-  // freight: the quote's own total for this shipment
+  // the typed price: the freight, or (freight unticked) the first other box that is ticked
+  const covers = q.covers ?? null;
+  const target: Component = covers && covers.freight === false ? (covers.origin ? 'origin' : covers.destination ? 'destination' : 'freight') : 'freight';
+  let typed: number | null = null;       // the typed price, in the company currency
+  let typedOk = false;
   const f = components.freight;
   if (q.freight.amount == null) { f.note = 'The partner’s unit price cannot be worked out for this shipment.'; reasons.push({ code: 'freight_unpriced', component: 'freight', text: `The freight cannot be priced: the partner’s unit price cannot be worked out for this shipment. Check the quote.`, params: {} }); }
   else {
     const v = convert(q.freight.amount, q.freight.currency);
     if (v == null) { f.note = `No exchange rate from ${q.freight.currency} to ${currency}.`; reasons.push({ code: 'no_rate', component: 'freight', text: `No exchange rate from ${q.freight.currency} to ${currency}, so the freight cannot be priced in ${currency}. Add the rate in Settings.`, params: { from: q.freight.currency, to: currency } }); }
-    else { f.state = 'priced'; f.amount = round2(v); f.from = 'quote'; }
+    else { typed = round2(v); typedOk = true; }
+  }
+  if (target === 'freight' && typed != null) {
+    let sum = typed, bad: string | null = null;
+    for (const x of q.freightExtras ?? []) { const v = convert(x.total, x.currency); if (v == null) { bad = x.currency; break; } sum += v; }
+    if (bad) { f.note = `No exchange rate from ${bad} to ${currency}.`; typedOk = false; reasons.push({ code: 'no_rate', component: 'freight', text: `No exchange rate from ${bad} to ${currency}, so the freight cannot be priced in ${currency}. Add the rate in Settings.`, params: { from: bad, to: currency, component: 'freight' } }); }
+    else { f.state = 'priced'; f.amount = round2(sum); f.from = 'quote'; }
   }
 
   for (const c of ['origin', 'destination'] as const) {
     const r = components[c];
     const lines = q.sections.filter((s) => s.section === c);
-    if (!lines.length) { r.note = said(q.chargeNotes, c); continue; }
-    let sum = 0, bad: string | null = null;
+    const withTyped = target === c && typed != null;
+    if (!lines.length && !withTyped) { r.note = said(q.chargeNotes, c); continue; }
+    let sum = withTyped ? typed! : 0, bad: string | null = null;
     for (const l of lines) { const v = convert(l.total, l.currency); if (v == null) { bad = l.currency; break; } sum += v; }
     if (bad) { r.note = `No exchange rate from ${bad} to ${currency}.`; reasons.push({ code: 'no_rate', component: c, text: `No exchange rate from ${bad} to ${currency}, so the ${label[c]} charges cannot be priced in ${currency}. Add the rate in Settings.`, params: { from: bad, to: currency, component: c } }); }
     else { r.state = 'priced'; r.amount = round2(sum); r.from = 'quote'; }
+  }
+
+  // a box the person ticked with no line of its own: included in the typed price (counted as priced, no amount, never added twice)
+  if (covers && typedOk) {
+    for (const c of ['origin', 'freight', 'destination'] as const) {
+      const r = components[c];
+      if (covers[c] && r.state === 'missing') { r.state = 'priced'; r.amount = null; r.from = 'covered'; r.note = 'Covered by the typed price.'; }
+    }
   }
 
   let price = 0, any = false;
   for (const c of ['origin', 'freight', 'destination'] as const) {
     const r = components[c];
     if (!need.needs.includes(c)) { r.state = 'not_needed'; continue; }   // not ours to pay: shown (with its amount when the partner gave one), not added
-    if (r.state === 'priced' || r.state === 'filled') { price += r.amount!; any = true; }
+    if (r.state === 'priced' || r.state === 'filled') { price += r.amount ?? 0; any = true; }
     else if (!reasons.some((x) => x.component === c)) {
-      const gap = c === 'destination' ? ' The destination tariff is not set up yet.' : '';
+      // OUR OWN destination tariff fills a destination gap nobody priced (a partner's own destination charges, when stated, were taken above and always win: nothing is added twice)
+      if (c === 'destination' && tariff?.found) {
+        if (tariff.unpriced.length) {
+          reasons.push({ code: 'part_missing', component: c, text: `Nobody priced the destination charges, and under ${need.incoterm ?? 'this Incoterm'} it is ours to pay. Our tariff has a line that cannot be worked out for this shipment: ${tariff.unpriced.join('; ')}.`, params: { component: c, incoterm: need.incoterm ?? '', note: '', tariff: 'unpriced', lines: tariff.unpriced.join('; ') } });
+          continue;
+        }
+        let sum = 0, noRate: string | null = null;
+        for (const t of tariff.totals) { const v = convert(t.total, t.currency); if (v == null) { noRate = t.currency; break; } sum += v; }
+        if (noRate) {
+          r.note = `No exchange rate from ${noRate} to ${currency}.`;
+          reasons.push({ code: 'no_rate', component: c, text: `No exchange rate from ${noRate} to ${currency}, so our destination tariff cannot be priced in ${currency}. Add the rate in Settings.`, params: { from: noRate, to: currency, component: c, source: 'tariff' } });
+          continue;
+        }
+        r.state = 'filled'; r.amount = round2(sum); r.from = 'tariff';
+        r.note = `Destination charges: our tariff, ${currency} ${round2(sum).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        price += r.amount; any = true;
+        continue;
+      }
+      const gap = c === 'destination' ? ` ${NO_TARIFF_LINE}` : '';
       const partner = r.note ? ` ${r.note}` : '';
       reasons.push({ code: 'part_missing', component: c, text: `Nobody priced the ${label[c]}, and under ${need.incoterm ?? 'this Incoterm'} it is ours to pay.${partner}${gap}`.replace(/\s+/g, ' ').trim(), params: { component: c, incoterm: need.incoterm ?? '', note: r.note ?? '' } });
     }

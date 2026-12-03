@@ -42,7 +42,7 @@ describe('margin suggestion: the first enabled rule by position, else the compan
     await as(w, async (tx) => {
       await expect(createMarginRule(tx, a(w), { marginPct: 100 })).rejects.toBeInstanceOf(QuotingError);
       await expect(createMarginRule(tx, a(w), { marginPct: -1 })).rejects.toThrow(/percent/);
-      await expect(createMarginRule(tx, a(w), {})).rejects.toThrow(/Give the margin/);
+      await expect(createMarginRule(tx, a(w), {})).rejects.toThrow(/Give the markup on cost/);
       await expect(createMarginRule(tx, a(w), { marginPct: 5, originCountry: 'QAT' })).rejects.toThrow(/two letters/);
       await expect(createMarginRule(tx, a(w), { marginPct: 5, mode: 'SEA' })).rejects.toThrow(/mode/);
       await expect(createMarginRule(tx, a(w), { marginPct: 5, customerId: '00000000-0000-4000-8000-000000000000' })).rejects.toThrow(/customer/);
@@ -64,7 +64,7 @@ describe('the minimum-margin warning is a warning, per mode, off by default', ()
     await as(w, async (tx) => {
       expect(await minimumMarginWarning(tx, 'FCL', 1)).toBeNull();
       await tx.query(`UPDATE company_setting SET min_margin_pct = '{"FCL": 10, "AIR": null}'`);
-      expect(await minimumMarginWarning(tx, 'FCL', 8)).toBe('A margin of 8% is below the company’s minimum of 10% for FCL. You can still go on.');
+      expect(await minimumMarginWarning(tx, 'FCL', 8)).toBe('A markup on cost of 8% is below the company’s minimum of 10% for FCL. You can still go on.');
       expect(await minimumMarginWarning(tx, 'FCL', 10)).toBeNull();
       expect(await minimumMarginWarning(tx, 'AIR', 1)).toBeNull();
       expect(await minimumMarginWarning(tx, 'LCL', 1)).toBeNull();

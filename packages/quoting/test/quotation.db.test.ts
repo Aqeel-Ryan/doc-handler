@@ -80,7 +80,7 @@ describe('drafting the quotation', () => {
       await expect(draftQuotation(tx, actor(w), rfq.id, input, deps)).rejects.toThrow(/expired on 1 Nov 2026/);
       await chosen(tx, rfq.id, {});
       await expect(draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: undefined as never }, deps)).rejects.toBeInstanceOf(QuotingError);
-      await expect(draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: 100 }, deps)).rejects.toThrow(/margin/i);
+      await expect(draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: 100 }, deps)).rejects.toThrow(/markup on cost/i);
       await expect(draftQuotation(tx, 'system:automation', rfq.id, input, deps)).rejects.toThrow(/person/);
     });
   });
