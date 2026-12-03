@@ -172,3 +172,51 @@ test.describe.serial('margin rules', () => {
     await expect(page.getByTestId('margin-row')).toHaveCount(before);
   });
 });
+
+test.describe.serial('the coverage question when choosing', () => {
+  const ar = (info: { project: { name: string } }) => info.project.name === 'ar';
+
+  test('Yes: the dialog names the destination and asks once; the option is chosen and is not asked again', async ({ page }, info) => {
+    const lang = langOf(info);
+    await openRfqOf(page, `Coverage Yes ${lang}`);
+    await page.getByTestId('compare-run').click();
+    await expect(page.getByTestId('option-row')).toHaveCount(1);
+    const row = page.getByTestId('option-row').first();
+    await row.getByTestId('choose').click();
+    const dialog = page.getByTestId('coverage-dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('coverage-question')).toContainText(/Hamad|حمد/i);
+    await expect(dialog.getByTestId('coverage-question')).toContainText(ar(info) ? 'هل يشمل هذا السعر التسليم إلى' : 'Does this rate cover delivery to');
+    await dialog.getByTestId('coverage-yes').click();
+    await expect(page.getByTestId('option-row').first()).toHaveAttribute('data-chosen', 'yes');
+    await expect(page.getByTestId('coverage-dialog')).toHaveCount(0);
+    await expect(page.getByTestId('open-review')).toHaveCount(0);
+    // the answer is stored: comparing the same price again keeps the choice and asks nothing
+    await page.getByTestId('compare-run').click();
+    await expect(page.getByTestId('option-row')).toHaveCount(1);
+    await expect(page.getByTestId('coverage-dialog')).toHaveCount(0);
+    await expect(page.getByTestId('option-row').first()).toHaveAttribute('data-chosen', 'yes');
+  });
+
+  test('No: asks where the rate stops with the place field, says the review will open, chooses, and the RFQ page shows the open review', async ({ page }, info) => {
+    const lang = langOf(info);
+    await openRfqOf(page, `Coverage No ${lang}`);
+    await page.getByTestId('compare-run').click();
+    await page.getByTestId('option-row').first().getByTestId('choose').click();
+    const dialog = page.getByTestId('coverage-dialog');
+    await dialog.getByTestId('coverage-no').click();
+    const panel = dialog.getByTestId('coverage-no-panel');
+    await expect(panel).toContainText(ar(info) ? 'سيفتح Spot مراجعة المسار الثاني' : 'Spot will open the second-lane review');
+    await expect(panel.getByTestId('coverage-no-confirm')).toBeDisabled();   // a place is picked first: never guessed
+    await panel.locator('input[name="coverage-stop"]').fill('Shanghai');
+    await panel.locator('input[name="coverage-stop"]').press('Enter');
+    await expect(panel.getByTestId('coverage-stop-known')).toContainText('CNSGH');
+    await panel.getByTestId('coverage-no-confirm').click();
+    await expect(page.getByTestId('option-row').first()).toHaveAttribute('data-chosen', 'yes');
+    const review = page.getByTestId('open-review');
+    await expect(review).toHaveCount(1);
+    await expect(review).toContainText(ar(info) ? 'مراجعة المسار الثاني تُبنى في الجولة القادمة' : 'The second-lane review is built in the next round: nothing more to do here yet.');
+    await expect(review.getByTestId('open-review-evidence')).toContainText(/does not cover delivery to/);
+    await expect(review.getByTestId('open-review-place')).toContainText('CNSGH');
+  });
+});

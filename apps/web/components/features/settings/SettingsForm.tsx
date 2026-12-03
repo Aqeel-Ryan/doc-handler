@@ -36,7 +36,7 @@ export function SettingsForm({ s, canEdit }: { s: Settings; canEdit: boolean }) 
     rfqVisibility: s.rfqVisibility, commonMailboxAddress: s.commonMailboxAddress ?? '', unclaimedAlertHours: s.unclaimedAlertHours,
     workingDays: s.workingDays, workingStart: hhmm(s.workingStart), workingEnd: hhmm(s.workingEnd), timezone: s.timezone,
     defaultMarginPct: s.defaultMarginPct, rfqWaitHours: s.rfqWaitHours, quoteCurrency: s.quoteCurrency, quoteValidDays: s.quoteValidDays,
-    fxMaxAgeDays: s.fxMaxAgeDays, sanctionsMaxAgeDays: s.sanctionsMaxAgeDays, coordinatorsMayClear: s.coordinatorsMayClear, mfaRequired: s.mfaRequired, mailViaGateway: s.mailViaGateway,
+    fxMaxAgeDays: s.fxMaxAgeDays, volumetricDivisor: s.volumetricDivisor, sanctionsMaxAgeDays: s.sanctionsMaxAgeDays, coordinatorsMayClear: s.coordinatorsMayClear, mfaRequired: s.mfaRequired, mailViaGateway: s.mailViaGateway,
   });
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   const [saved, setSaved] = useState<Saved>(null);
@@ -132,6 +132,7 @@ export function SettingsForm({ s, canEdit }: { s: Settings; canEdit: boolean }) 
             <label className="field"><span><T>Quotation currency</T></span><input className="input" name="quoteCurrency" dir="ltr" maxLength={3} value={f.quoteCurrency} disabled={ro} onChange={(e) => set('quoteCurrency', e.target.value)} /></label>
             <label className="field"><span><T>Quotation valid for (days)</T></span><input className="input" type="number" min={1} max={365} name="quoteValidDays" value={f.quoteValidDays} disabled={ro} onChange={(e) => set('quoteValidDays', Number(e.target.value))} /></label>
             <label className="field"><span><T>Warn when an exchange rate is older than (days)</T></span><input className="input" type="number" min={1} max={365} name="fxMaxAgeDays" value={f.fxMaxAgeDays} disabled={ro} onChange={(e) => set('fxMaxAgeDays', Number(e.target.value))} /></label>
+            <label className="field"><span><T>Volumetric divisor (cm³ per kg)</T></span><input className="input" type="number" min={1000} max={20000} step={1} name="volumetricDivisor" dir="ltr" value={f.volumetricDivisor} disabled={ro} onChange={(e) => set('volumetricDivisor', Number(e.target.value))} /><span className="hint-text"><T>Air freight is charged on the greater of the actual weight and the volume divided by this number. 6000 is the usual value.</T></span></label>
           </div>
           <MarkupNote cost={1000} pct={Number.isFinite(f.defaultMarginPct) && f.defaultMarginPct >= 0 && f.defaultMarginPct < 100 ? f.defaultMarginPct : null} currency="" testId="default-markup-preview" />
           <Switch name="paymentTermsEnabled" checked={false} disabled title={tr('Payment terms on quotations')} hint={tr('Off. Payment terms arrive in a later round.')} />

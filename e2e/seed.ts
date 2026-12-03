@@ -133,9 +133,32 @@ await withTenant(db, c.tenantId, async (tx) => {
         const pname = `E2E Incomplete ${partner} ${lang}`;
         const pid = (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, created_by) VALUES (app_current_tenant(), $1, $2, 'shipping_line', 'CN', ARRAY[$3], 'en', 'system:e2e-seed') RETURNING id`, [pname, pname.toLowerCase(), `rates@e2e-incomplete-${partner.toLowerCase()}-${lang}.test`])).rows[0].id as string;
         await tx.query(
-          `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, currency, unit_amount, unit, total_amount, transit_days, valid_until, routing, coverage, charges, source)
-           VALUES (app_current_tenant(), $1, $2, $3, 'USD', 1000, 'lump_sum', 1000, 28, '2099-01-01', 'direct', '{"from":"port","to":"port","covers_to":null,"text":null}', $4, 'read')`, [rfq.id, lane, pid, charges]);
+          `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, currency, unit_amount, unit, total_amount, transit_days, valid_until, routing, coverage, charges, source, evidence)
+           VALUES (app_current_tenant(), $1, $2, $3, 'USD', 1000, 'lump_sum', 1000, 28, '2099-01-01', 'direct', '{"from":"port","to":"port","covers_to":null,"text":null}', $4, 'read', $5)`,
+          // the sentences the values were read from (Round 7: each value shows the sentence it came from): English, as the partner's mail is
+          [rfq.id, lane, pid, charges, JSON.stringify({ price: 'Our all-in rate is USD 1,000 for the whole shipment, port to port.', transit: 'Transit time 28 days.', routing: 'Direct service to Hamad.', coverage: 'port to port' })]);
       }
+    }
+  }
+});
+// Round 6 (coverage safeguard): per language two RFQs at "sourcing" (no Incoterm: the freight is what is compared) with ONE partner price whose coverage is not stated: choosing it asks
+// "Does this rate cover delivery to <destination>?" (one RFQ answered Yes, the other No).
+await withTenant(db, c.tenantId, async (tx) => {
+  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  for (const lang of ['en', 'ar']) {
+    for (const kind of ['Coverage Yes', 'Coverage No']) {
+      const name = `${kind} ${lang}`;
+      const slug = kind.toLowerCase().replace(' ', '-');
+      const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
+      const contact = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2) RETURNING id`, [cust, `buyer@${slug}-${lang}.test`])).rows[0].id as string;
+      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: `buyer@${slug}-${lang}.test`, goods: 'ceramic tiles', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+      await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
+      const lane = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1`, [rfq.id])).rows[0].id as string;
+      const pname = `E2E ${kind} Partner ${lang}`;
+      const pid = (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, created_by) VALUES (app_current_tenant(), $1, $2, 'shipping_line', 'CN', ARRAY[$3], 'en', 'system:e2e-seed') RETURNING id`, [pname, pname.toLowerCase(), `rates@e2e-${slug}-${lang}.test`])).rows[0].id as string;
+      await tx.query(
+        `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, currency, unit_amount, unit, total_amount, transit_days, valid_until, routing, coverage, charges, source)
+         VALUES (app_current_tenant(), $1, $2, $3, 'USD', 1000, 'lump_sum', 1000, 28, '2099-01-01', 'direct', NULL, '[]', 'read')`, [rfq.id, lane, pid]);
     }
   }
 });

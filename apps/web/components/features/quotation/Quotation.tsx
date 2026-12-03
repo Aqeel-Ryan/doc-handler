@@ -7,7 +7,7 @@ import { EXCLUSION_WORDS, LANGUAGES, parsePct, type DraftView, type QuotationDat
 import { Card, Icon, Latin } from '@/components/ui';
 import { T, TD, useLang, useTr, useTrD } from '@/components/T';
 import { MarkupNote } from '@/components/features/compare/MarkupNote';
-import { reasonText } from '@/lib/compare';
+import { ReasonText } from '../compare/ReasonText';
 
 interface Notice { kind: 'changed' | 'signature'; }
 type Said = { ok: boolean; text: string } | null;
@@ -24,8 +24,6 @@ async function call(path: string, method: string, body: unknown, down: string): 
 /** Step 3, "Quotation": confirm the margin, make the draft, read it, press Send. Nothing is sent until the person presses Send on the draft they read. */
 export function Quotation({ rfqId, canEdit, data }: { rfqId: string; canEdit: boolean; data: QuotationData }) {
   const q = data.quotation, draft = data.draft;
-  const tr = useTr();
-  const trd = useTrD();
   const [notice, setNotice] = useState<Notice | null>(null);
   const [revising, setRevising] = useState(false);
   const sent = q?.status === 'sent' || q?.status === 'accepted';
@@ -33,7 +31,7 @@ export function Quotation({ rfqId, canEdit, data }: { rfqId: string; canEdit: bo
     <Card as="section" className="section-card" aria-labelledby="quote-h" data-testid="quotation">
       <h2 id="quote-h"><T>Quotation</T></h2>
       <p className="note-box" data-testid="quotation-note"><Icon name="info" /><span><T>The quotation shows the selling price only: never the cost, the markup or who the partner is. Nothing is sent until you press Send.</T></span></p>
-      {(data.fxWarnings ?? []).map((w) => <p key={w.code} className="notice" role="status" data-testid="quotation-fx-warning" dir="auto"><Icon name="alert" size={16} /> {reasonText(w, tr, trd)}</p>)}
+      {(data.fxWarnings ?? []).map((w) => <p key={w.code} className="notice" role="status" data-testid="quotation-fx-warning" dir="auto"><Icon name="alert" size={16} /> <ReasonText r={w} /></p>)}
       {!q && data.chosen && !data.chosen.usable && <p className="notice" role="status" data-testid="quotation-unusable"><T>The chosen option can no longer be used (the prices were compared again, or it is not eligible). Choose an option again in the comparison.</T></p>}
       {(!q || revising) && data.chosen?.usable && canEdit && <MarginForm rfqId={rfqId} data={data} revise={revising} onDone={() => setRevising(false)} />}
       {!q && !canEdit && <p className="muted" style={{ margin: 0 }}><T>This RFQ is not yours, so you can read it but not make the quotation.</T></p>}

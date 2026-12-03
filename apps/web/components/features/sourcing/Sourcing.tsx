@@ -29,6 +29,27 @@ async function send<D = unknown>(path: string, method: string, body: unknown, do
 
 const Said = ({ s }: { s: { text: string; vars?: Record<string, string> } }) => <TD vars={s.vars}>{s.text}</TD>;
 
+/**
+ * The sentence of the partner's mail a value was read from: a small quoted line in muted text under the value (long ones are collapsed). It is plain text, never read as HTML, and `dir="auto"`
+ * so an Arabic sentence runs the right way inside an English page and the other way round. A value a person typed or corrected has no sentence: it says so.
+ */
+function Snippet({ q, k, also }: { q: SourcingQuote; k: string; /** Show a second key's sentence as well when it is not the same sentence (the currency written elsewhere in the mail). */ also?: string[] }) {
+  const ev = q.evidence ?? {};
+  const typed = (ev.typed ?? '').split(',').filter(Boolean);
+  const keys = [k, ...(also ?? [])].filter((x, i, all) => ev[x] && all.findIndex((y) => ev[y] === ev[x]) === i);
+  if (!keys.length) return typed.includes(k) || (q.source === 'hand' && k === 'price') ? <div className="small muted" data-testid={`evidence-${k}`} data-typed="yes"><T>Typed by a person</T></div> : null;
+  return (
+    <>
+      {keys.map((x) => {
+        const text = ev[x]!;
+        return text.length > 90 || text.includes('\n')
+          ? <details key={x} className="small muted evidence" data-testid={`evidence-${x}`}><summary><T>The sentence it came from</T></summary><q dir="auto" style={{ display: 'block', whiteSpace: 'pre-wrap' }}>{text}</q></details>
+          : <div key={x} className="small muted evidence" data-testid={`evidence-${x}`}><q dir="auto">{text}</q></div>;
+      })}
+    </>
+  );
+}
+
 /** "Partner prices": who to ask, the requests (as drafts: nothing is sent from here), the replies, and the prices read from them. Edit controls show only when the RFQ is the person's. */
 export function Sourcing({ rfqId, canEdit, data, missing, partners }: { rfqId: string; canEdit: boolean; data: SourcingData; missing: Missing; partners: Partner[] }) {
   const lang = useLang();
@@ -256,17 +277,17 @@ function Replies({ rfqId, canEdit, replies, partners }: { rfqId: string; canEdit
 }
 
 /** The several prices a partner gave (stored with the reply as JSON): shown as a short list for a person to pick from. `reason` is set when ONE figure was ambiguous (3.700). */
-function optionsOf(note: string | null): { items: string[]; why: string | null; reason: string | null; choices: Array<{ figure: string; words: string; amount: string }> } | null {
+function optionsOf(note: string | null): { items: string[]; evidence: Array<string | null>; why: string | null; reason: string | null; seen: string | null; choices: Array<{ figure: string; words: string; amount: string }> } | null {
   if (!note) return null;
   try {
-    const o = JSON.parse(note) as { options?: Array<{ currency?: string; unit_amount?: number; unit_said?: string; label?: string }>; why?: string | null; reason?: string | null };
+    const o = JSON.parse(note) as { options?: Array<{ currency?: string; unit_amount?: number; unit_said?: string; label?: string; evidence?: string }>; why?: string | null; reason?: string | null; evidence?: { price?: string } };
     if (!Array.isArray(o.options)) return null;
     const choices = o.options.map((x) => {
       const m = /^(.*?)\s*\((.*)\)\s*$/.exec(x.label ?? '');
       const amount = typeof x.unit_amount === 'number' ? money(x.unit_amount) : '';
       return { figure: (m?.[1] ?? x.label ?? amount).trim(), words: (m?.[2] ?? amount).trim(), amount };
     });
-    return { items: o.options.map((x) => `${x.label ? `${x.label}: ` : ''}${x.currency ?? ''} ${typeof x.unit_amount === 'number' ? money(x.unit_amount) : ''} ${x.unit_said ?? ''}`.replace(/\s+/g, ' ').trim()), why: o.why ?? null, reason: o.reason ?? null, choices };
+    return { items: o.options.map((x) => `${x.label ? `${x.label}: ` : ''}${x.currency ?? ''} ${typeof x.unit_amount === 'number' ? money(x.unit_amount) : ''} ${x.unit_said ?? ''}`.replace(/\s+/g, ' ').trim()), evidence: o.options.map((x) => (typeof x.evidence === 'string' && x.evidence ? x.evidence : null)), why: o.why ?? null, reason: o.reason ?? null, seen: typeof o.evidence?.price === 'string' ? o.evidence.price : null, choices };
   } catch { return null; }
 }
 
@@ -304,6 +325,8 @@ function ReplyCard({ rfqId, r, canEdit }: { rfqId: string; r: SourcingReply; can
   const outcome = OUTCOME_WORDS[r.outcome];
   const opts = r.outcome === 'options' ? optionsOf(r.note) : null;
   const ambiguous = opts != null && opts.reason === 'ambiguous_figure' && opts.choices.length === 2;
+  // two readings that disagree, or the breaks of an air table whose chargeable weight is not known: each option is a complete price a person can choose with one click
+  const pickable = opts != null && (opts.reason === 'disagree' || opts.reason === 'needs_chargeable_weight') && opts.items.length > 0;
   return (
     <article className="draft" data-testid="reply" data-partner={r.partner_name}>
       <p className="draft-to">
@@ -312,7 +335,21 @@ function ReplyCard({ rfqId, r, canEdit }: { rfqId: string; r: SourcingReply; can
         <span className="chip">{r.source === 'pasted' ? <T>Pasted in</T> : <T>Mail</T>}</span>
       </p>
       {r.read_by && <p className="muted small" style={{ margin: 0 }} data-testid="read-by"><T vars={{ who: r.read_by }}>{'Read by: {who}'}</T></p>}
-      {opts && !ambiguous && <ul className="plain-list" data-testid="reply-options">{opts.items.map((o, i) => <li key={i} dir="auto">{o}</li>)}</ul>}
+      {opts && !ambiguous && (
+        <div className="stack" data-testid="reply-options" data-reason={opts.reason ?? ''}>
+          {opts.why && <p className="muted small" style={{ margin: 0 }} dir="auto" data-testid="options-why">{opts.why}</p>}
+          {opts.seen && <div className="small muted evidence" data-testid="evidence-price"><q dir="auto">{opts.seen}</q></div>}
+          <ul className="plain-list">
+            {opts.items.map((o, i) => (
+              <li key={i}>
+                <span dir="auto">{o}</span>
+                {opts.evidence[i] && <div className="small muted evidence" data-testid="option-evidence"><q dir="auto">{opts.evidence[i]}</q></div>}
+                {canEdit && pickable && <button type="button" className="button small" disabled={busy} data-testid="pick-option" onClick={() => void pick(i)}><T>Use this one</T></button>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {opts && ambiguous && (
         <div className="stack" data-testid="reply-options" data-reason="ambiguous_figure">
           <p style={{ margin: 0 }} data-testid="ambiguous-explanation"><T vars={{ figure: opts.choices[0]!.figure, small: lang === 'ar' ? opts.choices[0]!.amount : opts.choices[0]!.words, large: lang === 'ar' ? opts.choices[1]!.amount : opts.choices[1]!.words }}>{'Spot could not tell if {figure} means {small} or {large}. Nothing is taken until you choose.'}</T></p>
@@ -422,15 +459,16 @@ function Quotes({ rfqId, canEdit, quotes, partners }: { rfqId: string; canEdit: 
             <tbody>
               {quotes.map((q) => (
                 <tr key={q.id} data-testid="quote-row" data-partner={q.partner_name}>
-                  <td data-label={tr('Partner')}>{q.sheet_name ? <SheetSource name={q.sheet_name} version={q.sheet_version ?? 1} lineNo={q.sheet_line_no ?? 0} /> : <b dir="auto">{q.partner_name}</b>}{q.carrier && <div className="small muted" dir="auto">{q.carrier}</div>}</td>
+                  <td data-label={tr('Partner')}>{q.sheet_name ? <SheetSource name={q.sheet_name} version={q.sheet_version ?? 1} lineNo={q.sheet_line_no ?? 0} /> : <b dir="auto">{q.partner_name}</b>}{q.carrier && <div className="small muted" dir="auto">{q.carrier}</div>}<Snippet q={q} k="carrier" /></td>
                   <td data-label={tr('Price')}><Latin>{q.currency} {money(q.unit_amount)}</Latin> <span className="small muted">{UNIT_WORDS[q.unit] ? <TD>{UNIT_WORDS[q.unit]!}</TD> : q.unit}</span>
+                    <Snippet q={q} k="price" also={['currency', 'unit', 'total', 'working']} />
                     {q.source === 'sheet' && <SheetBreakdown charges={q.charges} />}
                     {q.covers && <div className="small muted" data-testid="quote-covers-line"><T>Price covers</T>: {(['origin', 'freight', 'destination'] as const).filter((k) => q.covers![k]).map((k) => trd(COMPONENT_WORDS[k]!)).join(', ')}</div>}</td>
                   <td data-label={tr('Total')}>{q.total_amount != null ? <Latin>{q.currency} {money(q.total_amount)}</Latin> : <span className="muted"><T>Not worked out</T></span>}</td>
-                  <td data-label={tr('Transit time')}>{q.transit_days != null ? <T vars={{ n: q.transit_days }}>{'{n|day}'}</T> : <span className="muted"><T>Not stated</T></span>}</td>
-                  <td data-label={tr('Valid until')}><Latin>{day(q.valid_until)}</Latin></td>
-                  <td data-label={tr('Route')} data-testid="quote-routing"><Said s={routingText(q)} /></td>
-                  <td data-label={tr('Where the price stops')} data-testid="quote-coverage"><Said s={coverageText(q.coverage)} /></td>
+                  <td data-label={tr('Transit time')}>{q.transit_days != null ? <T vars={{ n: q.transit_days }}>{'{n|day}'}</T> : <span className="muted"><T>Not stated</T></span>}<Snippet q={q} k="transit" /></td>
+                  <td data-label={tr('Valid until')}><Latin>{day(q.valid_until)}</Latin><Snippet q={q} k="validity" /></td>
+                  <td data-label={tr('Route')}><span data-testid="quote-routing"><Said s={routingText(q)} /></span><Snippet q={q} k="routing" /></td>
+                  <td data-label={tr('Where the price stops')}><span data-testid="quote-coverage"><Said s={coverageText(q.coverage)} /></span><Snippet q={q} k="coverage" /></td>
                   <td data-label={tr('Where it came from')}>{q.source === 'read' ? <T>Read from a reply</T> : q.source === 'sheet' ? <T>Your rate sheet</T> : <T>Typed in</T>}<div className="small muted">{formatWhen(q.received_at, lang)}</div></td>
                   <td data-label={tr('How sure')}>{CONFIDENCE_WORDS[q.confidence] ? <TD>{CONFIDENCE_WORDS[q.confidence]!}</TD> : q.confidence}</td>
                   {canEdit && <td className="action-col">{q.source !== 'sheet' && <button type="button" className="button small" data-testid="quote-correct" onClick={() => setForm({ quote: q })}><Icon name="edit" size={16} /><T>Correct</T></button>}</td>}

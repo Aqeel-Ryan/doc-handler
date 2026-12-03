@@ -3,7 +3,7 @@
 //   REPORT_ONLY=1 pnpm exec tsx tools/scripts/record-partner-cases.ts    (replay only: no key, no call, no cost; with no cassettes it is the rules alone)
 //   ONLY=affected SPOT_RECORD=1 pnpm exec tsx tools/scripts/record-partner-cases.ts   (only the cases listed in fixtures/partner-cases/affected.json: the ones a Round 4 reader change can alter;
 //   a case whose text is unchanged keeps its cassette and costs no call; cap 30 calls or USD 0.30)
-// Hard cap (all cases): 60 calls or USD 0.60, whichever comes first; at the cap the run stops and says so. Cassettes hold only the synthetic text.
+// Hard cap (all cases): 62 calls or USD 0.60, whichever comes first (the 57 cases cost about 57 calls at about USD 0.009 each); at the cap the run stops and says so. Cassettes hold only the synthetic text.
 // REPORT_ONLY writes docs/records/PARTNER-RECORDING-RUN.dry-pass.md, so the report of the last LIVE run is never overwritten by a dry pass.
 // For every case: (a) the rules alone, (b) the model asked directly (the request the reader makes), (c) the whole flow readPartnerReply with the recording reader.
 // Differences are listed with which side matched a person's reading (truth). A case that shows a reader problem is only REPORTED here: no rule is tuned.
@@ -11,13 +11,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadEnv } from '../../packages/db/src/env.ts';
 import { anthropicClient, cappedClient, cassetteDir, cassetteFile, ClaudeJsonReader, modelFor, readCassette, setUsageSink, type CapStats } from '../../packages/llm/src/index.ts';
-import { appearsIn } from '../../packages/intake/src/index.ts';
-import { askPartnerModel, numbersIn, PARTNER_QUOTE_TASK, QUOTE_INSTRUCTIONS, QUOTE_SCHEMA, type ModelQuote } from '../../packages/sourcing/src/quote/index.ts';
+import { askPartnerModel, PARTNER_QUOTE_TASK, QUOTE_INSTRUCTIONS, QUOTE_SCHEMA } from '../../packages/sourcing/src/quote/index.ts';
 import { AFFECTED_IDS, CASES, type PartnerCase } from '../../fixtures/partner-cases/index.ts';
-import { differences, keyOfModel, keyOfTruth, mentionsOk, modelRequestText, runCase, sameField, textGivenToModel, type Key } from '../../fixtures/partner-cases/run.ts';
+import { differences, keyOfModel, keyOfTruth, mentionsOk, modelRequestText, runCase, sameField, type Key } from '../../fixtures/partner-cases/run.ts';
 
 /** The caps: all cases, and the 'affected' mode (ONLY=affected). */
-export const CAP_ALL = { calls: 60, usd: 0.6 };
+export const CAP_ALL = { calls: 62, usd: 0.6 };
 export const CAP_AFFECTED = { calls: 30, usd: 0.3 };
 const onlyAffected = process.env.ONLY === 'affected';
 const { calls: CAP_CALLS, usd: CAP_USD } = onlyAffected ? CAP_AFFECTED : CAP_ALL;
@@ -31,24 +30,8 @@ let cap: CapStats = { calls: 0, spent: 0, capHit: false, refusals: [] };
 interface Row {
   c: PartnerCase; rules: Key; rulesNotes: string[];
   /** 'asked' = a reading exists (recorded now or earlier); 'no cassette' = replay only and nothing recorded; 'failed' = the call failed; 'unusable' = an answer that did not fit the structure; 'cap' = stopped by the cap. */
-  model: { status: 'asked' | 'no cassette' | 'failed' | 'unusable' | 'cap'; key: Key | null; dropped: string[] };
+  model: { status: 'asked' | 'no cassette' | 'failed' | 'unusable' | 'cap'; key: Key | null };
   flow: { key: Key; usedModel: boolean; modelFailed: boolean; notes: string[] } | null;
-}
-
-/** Values the model gave that are not written in the reply (the check drops or refuses them). */
-function droppedValues(m: ModelQuote, text: string): string[] {
-  const nums = numbersIn(text);
-  const has = (n: number) => nums.some((x) => Math.abs(x - n) < 0.006);
-  const out: string[] = [];
-  if (m.outcome === 'quote' && m.unit_amount > 0 && !has(m.unit_amount)) out.push(`unit_amount=${m.unit_amount}`);
-  for (const o of m.options) if (!has(o.unit_amount)) out.push(`option price=${o.unit_amount}`);
-  for (const ch of m.charges) if (ch.amount > 0 && !has(ch.amount)) out.push(`charge "${ch.label}"=${ch.amount}`);
-  if (m.transit_days > 0 && !has(m.transit_days)) out.push(`transit_days=${m.transit_days}`);
-  if (m.via_port && !appearsIn(m.via_port, text)) out.push(`via_port="${m.via_port}"`);
-  if (m.covers_to && !appearsIn(m.covers_to, text)) out.push(`covers_to="${m.covers_to}"`);
-  if (m.coverage_text && !appearsIn(m.coverage_text, text)) out.push(`coverage_text="${m.coverage_text}"`);
-  if (m.valid_until && /^\d{4}-\d{2}-\d{2}$/.test(m.valid_until) && !has(Number(m.valid_until.slice(8, 10)))) out.push(`valid_until=${m.valid_until} (day not in the reply)`);
-  return out;
 }
 
 const kindOf = (k: Key | null): string => (k ? `${k.outcome}${k.outcome === 'quote' ? ` ${k.currency} ${k.unit_amount}/${k.unit}` : k.outcome === 'options' ? ` (${k.options})` : ''}` : 'not asked');
@@ -72,7 +55,7 @@ async function main(): Promise<void> {
   const rows: Row[] = [];
   for (const c of RUN_CASES) {
     const rules = await runCase(c, null);
-    const row: Row = { c, rules: rules.key, rulesNotes: rules.result.notes, model: { status: 'no cassette', key: null, dropped: [] }, flow: null };
+    const row: Row = { c, rules: rules.key, rulesNotes: rules.result.notes, model: { status: 'no cassette', key: null }, flow: null };
     if (!reportOnly && cap.capHit) row.model.status = 'cap';
     else if (reportOnly && !hasCassette(c)) row.model.status = 'no cassette';
     else {
@@ -80,7 +63,7 @@ async function main(): Promise<void> {
       const { data, failed } = await askPartnerModel(recorder, modelRequestText(c));
       if (failed || recorder.failures > before) row.model.status = cap.capHit ? 'cap' : 'failed';
       else if (!data) row.model.status = 'unusable';
-      else { row.model = { status: 'asked', key: keyOfModel(data, c), dropped: droppedValues(data, textGivenToModel(c)) }; }
+      else { row.model = { status: 'asked', key: keyOfModel(data, c) }; }
       if (row.model.status === 'asked') {
         const full = await runCase(c, flow);   // replays the cassette just written
         row.flow = { key: full.key, usedModel: full.result.usedModel, modelFailed: full.result.modelFailed, notes: full.result.notes };
@@ -127,7 +110,8 @@ async function main(): Promise<void> {
     if (r.model.key && r.rules.outcome !== r.model.key.outcome) stats.disagree++;
     if (fd && fd.length) flowWrong.push(`- **${r.c.id}**: the whole flow differs from truth in ${fd.join(', ')}: ${fd.map((f) => `${f} ${JSON.stringify(r.flow!.key[f])} (truth ${JSON.stringify((t as Record<string, unknown>)[f])})`).join('; ')}${r.flow!.notes.length ? ` [reader notes: ${r.flow!.notes.join(' ').slice(0, 300)}]` : ''}`);
     if (rd.length) rulesWrong.push(`- **${r.c.id}** (${r.c.group}): rules differ from truth in ${rd.map((f) => `${f} ${JSON.stringify(r.rules[f])} (truth ${JSON.stringify((t as Record<string, unknown>)[f])})`).join('; ')}${r.rulesNotes.length ? ` [notes: ${r.rulesNotes.join(' ').slice(0, 200)}]` : ''}`);
-    if (r.model.dropped.length) dropped.push(`- **${r.c.id}**: ${r.model.dropped.join(', ')}`);
+    // what the code's checks dropped or refused from the model's reading (a sentence not in the mail, a figure not in it, a unit or currency not stated, direct without direct words ...)
+    if (r.flow?.notes.length) dropped.push(`- **${r.c.id}**: ${r.flow.notes.join(' | ').slice(0, 600)}`);
     if (r.model.status === 'failed' || r.model.status === 'unusable' || r.model.status === 'cap') failedCalls.push(`- **${r.c.id}**: the model call ${r.model.status === 'failed' ? 'FAILED (rules stand)' : r.model.status === 'unusable' ? 'gave no usable answer' : 'was not made: the cap was reached'}`);
     lines.push(`| ${r.c.id} | ${r.c.group} | ${kindOf({ ...r.rules, outcome: r.c.truth.outcome, currency: r.c.truth.currency ?? null, unit: r.c.truth.unit ?? null, unit_amount: r.c.truth.unit_amount ?? null, options: r.c.truth.options ?? 0 } as Key)} | ${kindOf(r.rules)} | ${r.model.status === 'asked' ? kindOf(r.model.key) : `(${r.model.status})`} | ${r.flow ? kindOf(r.flow.key) : '-'} | ${rowDiffs.length || 'agree'} |`);
     for (const d of rowDiffs) diffs.push(`- **${r.c.id}** (${r.c.group}) ${d}`);
@@ -166,7 +150,7 @@ async function main(): Promise<void> {
     '', '## Every difference between rules, model and truth (field by field)', ...(diffs.length ? diffs : ['- none']),
     '', '## Whole flow (rules check the model) that differs from truth', ...(anyModel ? (flowWrong.length ? flowWrong : ['- none']) : ['- no model readings yet']),
     '', '## What the rules alone read differently from truth (reader findings; no rule was tuned)', ...(rulesWrong.length ? rulesWrong : ['- none']),
-    '', '## Values the model gave that are not in the reply (dropped by the check)', ...(anyModel ? (dropped.length ? dropped : ['- none']) : ['- no model readings yet']),
+    '', '## What the checks dropped or refused from the model\'s reading (sentence not in the mail, figure not in it, unit or currency not stated, routing without the partner\'s words ...)', ...(anyModel ? (dropped.length ? dropped : ['- none']) : ['- no model readings yet']),
     '', '## Refused or failed API calls', ...(cap.refusals.length ? cap.refusals.map((x) => `- ${x}`) : ['- none']), ...failedCalls,
   ].join('\n');
   fs.mkdirSync(path.join(root, 'docs/records'), { recursive: true });

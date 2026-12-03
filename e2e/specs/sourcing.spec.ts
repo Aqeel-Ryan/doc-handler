@@ -137,3 +137,17 @@ test.describe.serial('a hand-entered price says what it covers', () => {
     await expect(opt().getByTestId('part-destination')).toContainText('250');
   });
 });
+
+// Round 7: each value shows the sentence of the partner's mail it came from (the seed stores them for the "Incomplete Choice" quotes), in English and Arabic, as plain text that runs the right way.
+test('a quote read from a mail shows the sentence each value came from, beside the value', async ({ page }, info) => {
+  await openRfqOf(page, `Incomplete Choice ${langOf(info)}`);
+  const row = page.locator('[data-testid="quote-row"]').first();
+  await expect(row).toBeVisible();
+  await expect(row.getByTestId('evidence-price')).toContainText('Our all-in rate is USD 1,000 for the whole shipment, port to port.');
+  await expect(row.getByTestId('evidence-transit')).toContainText('Transit time 28 days.');
+  await expect(row.getByTestId('evidence-routing')).toContainText('Direct service to Hamad.');
+  await expect(row.getByTestId('evidence-coverage')).toContainText('port to port');
+  // plain text with dir="auto", never HTML; the value itself is still the one the table always showed
+  await expect(row.getByTestId('evidence-price').locator('q')).toHaveAttribute('dir', 'auto');
+  await expect(row.getByTestId('quote-routing')).toHaveText(/Direct|مباشر/);
+});

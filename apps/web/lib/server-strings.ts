@@ -171,4 +171,5 @@ export const SERVER_LABELS: string[] = [
   uiText("You cannot change rate sheets."),
   uiText("Give the sheet a name, its mode and currency, and the file."),
   uiText("A price from your rate sheet cannot be corrected here: change the sheet (a new version) instead."),
+  uiText("Say whether this rate covers delivery to the destination."),
 ];

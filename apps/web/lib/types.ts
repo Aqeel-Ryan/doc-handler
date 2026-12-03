@@ -28,6 +28,7 @@ export interface Settings {
   quoteValidDays: number;
   paymentTermsEnabled: boolean;
   fxMaxAgeDays: number;
+  volumetricDivisor: number;
   sanctionsMaxAgeDays: number;
   coordinatorsMayClear: boolean;
   blockedCountries: string[];
@@ -121,6 +122,8 @@ export interface SourcingQuote {
   sheet_id?: string | null; sheet_name?: string | null; sheet_version?: number | null; sheet_line_no?: number | null;
   /** What the typed price covers; null for a quote read from a mail. */
   covers: { origin: boolean; freight: boolean; destination: boolean } | null;
+  /** The sentence of the mail each value was read from (keys: price, currency, unit, total, transit, etd, validity, carrier, routing, via, coverage, warnings, working); `typed` lists the keys a person typed or corrected. */
+  evidence?: Record<string, string>;
   charges: Array<{ section: string; label: string; currency: string; amount: number; basis: string; hand?: boolean; total?: number | null; sheet?: { line_no: number; kind: string; unit: string; quantity: number; basis: string; break_from_kg?: number; note?: string } }>;
 }
 export interface SourcingReplyFile { id: string; filename: string; mime_type: string; bytes: number; status: string; scan: string | null }

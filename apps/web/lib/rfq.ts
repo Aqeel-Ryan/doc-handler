@@ -140,6 +140,7 @@ export const TIMELINE_WORDS: Record<string, string> = {
   'rfq.won': uiText('Won: the customer accepted'), 'rfq.lost': uiText('Lost'), 'rfq.expired': uiText('Expired: the quotation ran out with no answer'), 'rfq.cancelled': uiText('Cancelled'),
   'rfq.paused': uiText('Paused'), 'rfq.resumed': uiText('Resumed'), 'rfq.reopened': uiText('Reopened'), 'handover.sheet': uiText('Hand-over sheet made'), 'quote.reminder_drafted': uiText('Reminder to the customer drafted'),
   'compare.acknowledged': uiText('Acknowledged what is not priced in the chosen option'),
+  'compare.coverage_confirmed': uiText('Said whether the chosen rate covers delivery to the destination'),
   'sanctions.confirmed': uiText('Sanctions match confirmed: RFQ stopped'), 'sanctions.cleared': uiText('Sanctions match cleared: not the same party'),
 };
 export const timelineWord = (kind: string): { text: string; plain: boolean } =>
