@@ -1,0 +1,19 @@
+{
+  "name": "@spot/outcome",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./service": "./src/service/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "dependencies": {
+    "@spot/db": "workspace:*",
+    "@spot/kernel": "workspace:*",
+    "@spot/quoting": "workspace:*",
+    "@spot/sourcing": "workspace:*"
+  }
+}
