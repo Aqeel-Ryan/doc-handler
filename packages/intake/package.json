@@ -1,0 +1,9 @@
+{
+  "name": "@spot/intake",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p . --noEmit" },
+  "dependencies": { "@spot/db": "workspace:*", "@spot/kernel": "workspace:*", "@spot/mail": "workspace:*", "zod": "4.6.7" }
+}

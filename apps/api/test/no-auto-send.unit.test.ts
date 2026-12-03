@@ -35,9 +35,15 @@ describe('nothing sends without a person', () => {
   it("'@spot/mail/send' is imported only by the Send route", () => {
     expect(where(/from\s+['"]@spot\/mail\/send['"]/).filter((f) => f !== SEND_ROUTE)).toEqual([]);
   });
-  it('the worker, the web app and the scripts cannot reach the mail package at all', () => {
-    for (const f of files.map(rel).filter((f) => /^(apps\/(worker|web)|tools\/scripts|e2e)\//.test(f))) {
+  it('the web app, the scripts and the e2e folder cannot reach the mail package at all', () => {
+    for (const f of files.map(rel).filter((f) => /^(apps\/web|tools\/scripts|e2e)\//.test(f))) {
       expect(/@spot\/mail|packages\/mail/.test(text.get(path.join(root, f))!), f).toBe(false);
+    }
+  });
+  it('the worker reads mail (sync) but can never reach the send door, and calls no send function', () => {
+    for (const f of files.map(rel).filter((f) => /^apps\/worker\//.test(f))) {
+      const t = text.get(path.join(root, f))!;
+      expect(/@spot\/mail\/send|send-door|\.sendRaw\(|\.sendMail\(|nodemailer/.test(t), f).toBe(false);
     }
   });
   it('no file but the send door imports nodemailer', () => {

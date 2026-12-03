@@ -1,0 +1,9 @@
+{
+  "name": "@spot/llm",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p . --noEmit" },
+  "dependencies": { "@anthropic-ai/sdk": "0.110.0", "@spot/db": "workspace:*", "@spot/kernel": "workspace:*", "zod": "4.6.7" }
+}
