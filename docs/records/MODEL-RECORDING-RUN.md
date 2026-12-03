@@ -1,14 +1,14 @@
 # Model recording run, 2026-12-03
 
-Synthetic mail only (fixtures/mail-cases). 76 cases. Live calls: 0 (cap 150); cost from the usage log USD 0.000000 (cap 0.5).
-Tokens: 0 in, 0 out. Failed calls: 0.
+Synthetic mail only (fixtures/mail-cases). 82 cases. Live calls: 5 (cap 150); cost from the usage log USD 0.001356 (cap 0.5).
+Tokens: 9240 in, 863 out. Failed calls: 0.
 
 ## Per task
-- enquiry (claude-haiku-5-5): 0 calls, USD 0.000000
+- enquiry (claude-haiku-5-5): 5 calls, USD 0.001356
 - mail-classify (claude-haiku-5-5): 0 calls, USD 0.000000
 - plain-request (claude-haiku-5-5): 0 calls, USD 0.000000
 
-## Outcomes: rules alone matched a person's reading in 64 of 76; the whole flow with the model in 73 of 76; the outcome differed between the two in 10.
+## Outcomes: rules alone matched a person's reading in 73 of 82; the whole flow with the model in 82 of 82; the outcome differed between the two in 10.
 
 | case | group | truth | rules alone | with model | differences |
 |---|---|---|---|---|---|
@@ -79,15 +79,21 @@ Tokens: 0 in, 0 out. Failed calls: 0.
 | h-subject-route | hard/subject-only | rfq | card | rfq | 1 |
 | h-one-liner-ar | hard/arabic-short | rfq | rfq | rfq | agree |
 | h-short-answer | classify/answer | card+label | card | card (probably not an RFQ) [answer_to_questions] | 2 |
-| h-short-answer-2 | classify/answer | card+label | noise | not asked | 1 |
+| h-short-answer-2 | classify/answer | card+label | card (probably not an RFQ) | card (probably not an RFQ) | 1 |
 | h-partner-circular | classify/partner | card+label | card | card (probably not an RFQ) [partner_rates] | 2 |
 | h-partner-circular-ar | classify/partner | card+label | card | card (probably not an RFQ) [partner_rates] | 2 |
 | h-ooo-subtle | classify/auto | card+label | card | card (probably not an RFQ) [auto_reply] | 2 |
-| h-invoice | classify/invoice | card+label | noise | not asked | 1 |
+| h-invoice | classify/invoice | noise | noise | not asked | agree |
 | h-invoice-trap | classify/invoice | card+label | card | card (probably not an RFQ) [invoice_or_bill] | 2 |
 | h-status-ask | classify/other | card+label | card | card (probably not an RFQ) [other_business] | 2 |
-| h-unclear-pdf | classify/unclear | card | noise | not asked | 1 |
+| h-unclear-pdf | classify/unclear | card+label | card (probably not an RFQ) | card (probably not an RFQ) | 1 |
 | h-hidden-enquiry | classify/enquiry | rfq | rfq | rfq | agree |
+| b-common-thanks | branch/common | card+label | card (probably not an RFQ) | card (probably not an RFQ) | 1 |
+| b-personal-stranger | branch/personal | noise | noise | not asked | agree |
+| b-personal-known | branch/personal | card+label | card (probably not an RFQ) | card (probably not an RFQ) | 1 |
+| b-invoice-common | branch/invoice | noise | noise | not asked | agree |
+| b-invoice-and-quote | branch/invoice | rfq | rfq | rfq | agree |
+| b-automatic-common | branch/automatic | noise | noise | not asked | agree |
 
 ## Every difference
 - **en-lcl-2** (en/LCL) outcome: rules card / with model rfq / truth rfq: MODEL right
@@ -110,19 +116,20 @@ Tokens: 0 in, 0 out. Failed calls: 0.
 - **h-subject-route** (hard/subject-only) outcome: rules card / with model rfq / truth rfq: MODEL right
 - **h-short-answer** (classify/answer) outcome: rules card / with model card (probably not an RFQ) [answer_to_questions] / truth card (probably not an RFQ): MODEL right
 - **h-short-answer** (classify/answer) the model said "not an enquiry" (truth: card)
-- **h-short-answer-2** (classify/answer) outcome: rules noise / with model not asked / truth card (probably not an RFQ): both wrong
+- **h-short-answer-2** (classify/answer) the model said "not an enquiry" (truth: card)
 - **h-partner-circular** (classify/partner) outcome: rules card / with model card (probably not an RFQ) [partner_rates] / truth card (probably not an RFQ): MODEL right
 - **h-partner-circular** (classify/partner) the model said "not an enquiry" (truth: card)
 - **h-partner-circular-ar** (classify/partner) outcome: rules card / with model card (probably not an RFQ) [partner_rates] / truth card (probably not an RFQ): MODEL right
 - **h-partner-circular-ar** (classify/partner) the model said "not an enquiry" (truth: card)
 - **h-ooo-subtle** (classify/auto) outcome: rules card / with model card (probably not an RFQ) [auto_reply] / truth card (probably not an RFQ): MODEL right
 - **h-ooo-subtle** (classify/auto) the model said "not an enquiry" (truth: card)
-- **h-invoice** (classify/invoice) outcome: rules noise / with model not asked / truth card (probably not an RFQ): both wrong
 - **h-invoice-trap** (classify/invoice) outcome: rules card / with model card (probably not an RFQ) [invoice_or_bill] / truth card (probably not an RFQ): MODEL right
 - **h-invoice-trap** (classify/invoice) the model said "not an enquiry" (truth: card)
 - **h-status-ask** (classify/other) outcome: rules card / with model card (probably not an RFQ) [other_business] / truth card (probably not an RFQ): MODEL right
 - **h-status-ask** (classify/other) the model said "not an enquiry" (truth: card)
-- **h-unclear-pdf** (classify/unclear) outcome: rules noise / with model not asked / truth card: both wrong
+- **h-unclear-pdf** (classify/unclear) the model said "not an enquiry" (truth: card)
+- **b-common-thanks** (branch/common) the model said "not an enquiry" (truth: card)
+- **b-personal-known** (branch/personal) the model said "not an enquiry" (truth: card)
 
 ## Refused or failed API calls
 - none

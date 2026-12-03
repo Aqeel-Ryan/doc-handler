@@ -1,0 +1,164 @@
+// THE PARTNER-REPLY RECORDING RUN. Calls the live model on SYNTHETIC partner replies (fixtures/partner-cases) through the same request the quote reader makes, writes the cassettes, and reports.
+//   SPOT_RECORD=1 pnpm exec tsx tools/scripts/record-partner-cases.ts    (the key is read from .env; it is never printed)
+//   REPORT_ONLY=1 pnpm exec tsx tools/scripts/record-partner-cases.ts    (replay only: no key, no call, no cost; with no cassettes it is the rules alone)
+// Hard cap: 60 calls or USD 0.60, whichever comes first; at the cap the run stops and says so. Cassettes hold only the synthetic text.
+// For every case: (a) the rules alone, (b) the model asked directly (the request the reader makes), (c) the whole flow readPartnerReply with the recording reader.
+// Differences are listed with which side matched a person's reading (truth). A case that shows a reader problem is only REPORTED here: no rule is tuned.
+import fs from 'node:fs';
+import path from 'node:path';
+import { loadEnv } from '../../packages/db/src/env.ts';
+import { anthropicClient, cappedClient, cassetteDir, cassetteFile, ClaudeJsonReader, modelFor, readCassette, setUsageSink, type CapStats } from '../../packages/llm/src/index.ts';
+import { appearsIn } from '../../packages/intake/src/index.ts';
+import { askPartnerModel, numbersIn, PARTNER_QUOTE_TASK, QUOTE_INSTRUCTIONS, QUOTE_SCHEMA, type ModelQuote } from '../../packages/sourcing/src/quote/index.ts';
+import { CASES, type PartnerCase } from '../../fixtures/partner-cases/index.ts';
+import { differences, keyOfModel, keyOfTruth, mentionsOk, modelRequestText, runCase, sameField, textGivenToModel, type Key } from '../../fixtures/partner-cases/run.ts';
+
+const CAP_CALLS = 60, CAP_USD = 0.6;
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+const reportOnly = process.env.REPORT_ONLY === '1';   // replays the cassettes already recorded: no key, no call, no cost
+
+const usage: Array<{ task: string; model: string; status: string; in: number | null; out: number | null; cost: number | null }> = [];
+let cap: CapStats = { calls: 0, spent: 0, capHit: false, refusals: [] };
+
+interface Row {
+  c: PartnerCase; rules: Key; rulesNotes: string[];
+  /** 'asked' = a reading exists (recorded now or earlier); 'no cassette' = replay only and nothing recorded; 'failed' = the call failed; 'unusable' = an answer that did not fit the structure; 'cap' = stopped by the cap. */
+  model: { status: 'asked' | 'no cassette' | 'failed' | 'unusable' | 'cap'; key: Key | null; dropped: string[] };
+  flow: { key: Key; usedModel: boolean; modelFailed: boolean; notes: string[] } | null;
+}
+
+/** Values the model gave that are not written in the reply (the check drops or refuses them). */
+function droppedValues(m: ModelQuote, text: string): string[] {
+  const nums = numbersIn(text);
+  const has = (n: number) => nums.some((x) => Math.abs(x - n) < 0.006);
+  const out: string[] = [];
+  if (m.outcome === 'quote' && m.unit_amount > 0 && !has(m.unit_amount)) out.push(`unit_amount=${m.unit_amount}`);
+  for (const o of m.options) if (!has(o.unit_amount)) out.push(`option price=${o.unit_amount}`);
+  for (const ch of m.charges) if (ch.amount > 0 && !has(ch.amount)) out.push(`charge "${ch.label}"=${ch.amount}`);
+  if (m.transit_days > 0 && !has(m.transit_days)) out.push(`transit_days=${m.transit_days}`);
+  if (m.via_port && !appearsIn(m.via_port, text)) out.push(`via_port="${m.via_port}"`);
+  if (m.covers_to && !appearsIn(m.covers_to, text)) out.push(`covers_to="${m.covers_to}"`);
+  if (m.coverage_text && !appearsIn(m.coverage_text, text)) out.push(`coverage_text="${m.coverage_text}"`);
+  if (m.valid_until && /^\d{4}-\d{2}-\d{2}$/.test(m.valid_until) && !has(Number(m.valid_until.slice(8, 10)))) out.push(`valid_until=${m.valid_until} (day not in the reply)`);
+  return out;
+}
+
+const kindOf = (k: Key | null): string => (k ? `${k.outcome}${k.outcome === 'quote' ? ` ${k.currency} ${k.unit_amount}/${k.unit}` : k.outcome === 'options' ? ` (${k.options})` : ''}` : 'not asked');
+
+async function main(): Promise<void> {
+  if (!reportOnly) {
+    loadEnv();   // the key is read here and never printed; REPORT_ONLY never reads .env
+    if (process.env.SPOT_RECORD !== '1' || !process.env.ANTHROPIC_API_KEY) { console.error('Set SPOT_RECORD=1 and have ANTHROPIC_API_KEY in .env (never printed), or run with REPORT_ONLY=1. Nothing was called.'); process.exitCode = 2; return; }
+  }
+  setUsageSink((e) => { usage.push({ task: e.task, model: e.model, status: e.status, in: e.inputTokens, out: e.outputTokens, cost: e.cost }); });
+  const capped = cappedClient(anthropicClient(process.env.ANTHROPIC_API_KEY ?? 'unused'), { maxCalls: CAP_CALLS, maxUsd: CAP_USD });
+  cap = capped.stats;
+  const dir = cassetteDir();
+  const recorder = new ClaudeJsonReader({ mode: reportOnly ? 'replay' : 'fill', client: capped.client, dir });   // direct calls: the model is asked about EVERY case
+  const flow = new ClaudeJsonReader({ mode: 'replay', dir });   // the product's whole path replays what was just recorded: it never calls
+  const model = modelFor(PARTNER_QUOTE_TASK);
+  const hasCassette = (c: PartnerCase) => !!readCassette(cassetteFile(dir, model, { name: PARTNER_QUOTE_TASK, instructions: QUOTE_INSTRUCTIONS, schema: QUOTE_SCHEMA, text: modelRequestText(c), maxTokens: 4000 }));
+  const noCassettesAtStart = CASES.filter((c) => !hasCassette(c)).length;
+  if (reportOnly && noCassettesAtStart === CASES.length) console.log(`NO CASSETTES EXIST YET for the ${CASES.length} cases (model ${model}, dir ${dir}): this is the RULES ALONE. Nothing is asked of a model.\n`);
+
+  const rows: Row[] = [];
+  for (const c of CASES) {
+    const rules = await runCase(c, null);
+    const row: Row = { c, rules: rules.key, rulesNotes: rules.result.notes, model: { status: 'no cassette', key: null, dropped: [] }, flow: null };
+    if (!reportOnly && cap.capHit) row.model.status = 'cap';
+    else if (reportOnly && !hasCassette(c)) row.model.status = 'no cassette';
+    else {
+      const before = recorder.failures;
+      const { data, failed } = await askPartnerModel(recorder, modelRequestText(c));
+      if (failed || recorder.failures > before) row.model.status = cap.capHit ? 'cap' : 'failed';
+      else if (!data) row.model.status = 'unusable';
+      else { row.model = { status: 'asked', key: keyOfModel(data, c), dropped: droppedValues(data, textGivenToModel(c)) }; }
+      if (row.model.status === 'asked') {
+        const full = await runCase(c, flow);   // replays the cassette just written
+        row.flow = { key: full.key, usedModel: full.result.usedModel, modelFailed: full.result.modelFailed, notes: full.result.notes };
+      }
+    }
+    rows.push(row);
+    process.stdout.write(`${c.id.padEnd(26)} truth=${c.truth.outcome.padEnd(8)} rules=${kindOf(row.rules).padEnd(28)} model=${row.model.status === 'asked' ? kindOf(row.model.key) : row.model.status}  [calls ${cap.calls}, USD ${cap.spent.toFixed(4)}]\n`);
+  }
+
+  // ── the report ──
+  const anyModel = rows.some((r) => r.model.status === 'asked');
+  const lines: string[] = [], diffs: string[] = [], rulesWrong: string[] = [], flowWrong: string[] = [], dropped: string[] = [], failedCalls: string[] = [];
+  const stats = { rulesRight: 0, modelRight: 0, flowRight: 0, asked: 0, disagree: 0 };
+  for (const r of rows) {
+    const t = keyOfTruth(r.c);
+    const rd = differences(r.rules, t);
+    const rulesOk = rd.length === 0 && mentionsOk(r.c, r.rules);
+    if (rulesOk) stats.rulesRight++;
+    const md = r.model.key ? differences(r.model.key, t) : null;
+    const modelOk = !!r.model.key && md!.length === 0 && mentionsOk(r.c, r.model.key);
+    if (r.model.key) stats.asked++;
+    if (modelOk) stats.modelRight++;
+    const fd = r.flow ? differences(r.flow.key, t) : null;
+    const flowOk = !!r.flow && fd!.length === 0 && mentionsOk(r.c, r.flow.key);
+    if (flowOk) stats.flowRight++;
+    // every field where a side is not the truth, or the two sides differ
+    const fields = [...new Set([...rd, ...(md ?? [])])];
+    const rowDiffs: string[] = [];
+    for (const f of fields) {
+      const tv = (t as Record<string, unknown>)[f];
+      const rOk = !rd.includes(f);
+      if (!r.model.key) { rowDiffs.push(`${f}: rules ${JSON.stringify(r.rules[f])} / truth ${JSON.stringify(tv)}: RULES wrong (no model reading to compare)`); continue; }
+      const mOk = !md!.includes(f);
+      const rv = r.rules[f], mv = r.model.key[f];
+      const neither = r.rules.outcome === 'nothing' && r.model.key.outcome === 'nothing' && f === 'outcome';
+      const verdict = rOk && !mOk ? 'RULES right' : !rOk && mOk ? 'MODEL right' : neither ? 'neither read' : 'both wrong';
+      const same = sameField(f, rv, mv);
+      rowDiffs.push(`${f}: rules ${JSON.stringify(rv)} / model ${JSON.stringify(mv)} / truth ${JSON.stringify(tv)}: ${verdict}${same ? ' (they agree with each other)' : ''}`);
+    }
+    if (r.c.truth.mentions) {
+      if (!mentionsOk(r.c, r.rules)) rowDiffs.push(`mentions "${r.c.truth.mentions}": the rules' reading keeps no warning, charge or note with it`);
+      if (r.model.key && !mentionsOk(r.c, r.model.key)) rowDiffs.push(`mentions "${r.c.truth.mentions}": the model's reading keeps none either`);
+    }
+    if (r.model.key && r.rules.outcome !== r.model.key.outcome) stats.disagree++;
+    if (fd && fd.length) flowWrong.push(`- **${r.c.id}**: the whole flow differs from truth in ${fd.join(', ')}: ${fd.map((f) => `${f} ${JSON.stringify(r.flow!.key[f])} (truth ${JSON.stringify((t as Record<string, unknown>)[f])})`).join('; ')}${r.flow!.notes.length ? ` [reader notes: ${r.flow!.notes.join(' ').slice(0, 300)}]` : ''}`);
+    if (rd.length) rulesWrong.push(`- **${r.c.id}** (${r.c.group}): rules differ from truth in ${rd.map((f) => `${f} ${JSON.stringify(r.rules[f])} (truth ${JSON.stringify((t as Record<string, unknown>)[f])})`).join('; ')}${r.rulesNotes.length ? ` [notes: ${r.rulesNotes.join(' ').slice(0, 200)}]` : ''}`);
+    if (r.model.dropped.length) dropped.push(`- **${r.c.id}**: ${r.model.dropped.join(', ')}`);
+    if (r.model.status === 'failed' || r.model.status === 'unusable' || r.model.status === 'cap') failedCalls.push(`- **${r.c.id}**: the model call ${r.model.status === 'failed' ? 'FAILED (rules stand)' : r.model.status === 'unusable' ? 'gave no usable answer' : 'was not made: the cap was reached'}`);
+    lines.push(`| ${r.c.id} | ${r.c.group} | ${kindOf({ ...r.rules, outcome: r.c.truth.outcome, currency: r.c.truth.currency ?? null, unit: r.c.truth.unit ?? null, unit_amount: r.c.truth.unit_amount ?? null, options: r.c.truth.options ?? 0 } as Key)} | ${kindOf(r.rules)} | ${r.model.status === 'asked' ? kindOf(r.model.key) : `(${r.model.status})`} | ${r.flow ? kindOf(r.flow.key) : '-'} | ${rowDiffs.length || 'agree'} |`);
+    for (const d of rowDiffs) diffs.push(`- **${r.c.id}** (${r.c.group}) ${d}`);
+  }
+  const live = usage.filter((u) => u.status !== 'replayed');
+  const ok = live.filter((u) => u.status === 'ok');
+  const sum = (f: (u: (typeof usage)[number]) => number | null) => ok.reduce((a, u) => a + (f(u) ?? 0), 0);
+  const byTask: Record<string, { n: number; failed: number; inp: number; out: number; cost: number }> = {};
+  for (const u of live) { const x = (byTask[`${u.task} (${u.model})`] ??= { n: 0, failed: 0, inp: 0, out: 0, cost: 0 }); x.n++; if (u.status === 'failed') x.failed++; x.inp += u.in ?? 0; x.out += u.out ?? 0; x.cost += u.cost ?? 0; }
+  const replayed = usage.filter((u) => u.status === 'replayed').length;
+  const md = [
+    `# Partner-reply recording run, ${new Date().toISOString().slice(0, 10)}`,
+    '',
+    !anyModel ? `**NO CASSETTES EXIST YET: this report is the RULES ALONE. No model was asked, nothing was called, nothing was spent.** (Record with SPOT_RECORD=1.)` : `Model readings: ${stats.asked} of ${rows.length} cases (${rows.length - stats.asked} without one).`,
+    `Synthetic replies only (fixtures/partner-cases), ${rows.length} cases, today = 2026-12-01. Live calls: ${cap.calls} (cap ${CAP_CALLS}); cost from the usage log USD ${sum((u) => u.cost).toFixed(6)} (cap ${CAP_USD})${cap.capHit ? ' **CAP REACHED: the run stopped early**' : ''}. Replayed from cassettes: ${replayed}.`,
+    `Tokens (live calls): ${sum((u) => u.in)} in, ${sum((u) => u.out)} out. Failed calls: ${live.filter((u) => u.status === 'failed').length}.`,
+    '',
+    '## Per task', ...(Object.keys(byTask).length ? Object.entries(byTask).map(([k, v]) => `- ${k}: ${v.n} calls (${v.failed} failed), ${v.inp} in / ${v.out} out tokens, USD ${v.cost.toFixed(6)}`) : ['- no live call was made']),
+    '',
+    `## Outcome and fields: rules alone match a person's reading in ${stats.rulesRight} of ${rows.length} cases; the model asked directly in ${stats.modelRight} of ${stats.asked}; the whole flow (rules check the model) in ${stats.flowRight} of ${stats.asked}. The rules' and the model's outcome differ in ${stats.disagree}.`,
+    '(A case counts as right when every field the truth sets matches: outcome, currency, unit, price, routing, via port, coverage, transit, validity, warnings, total.)',
+    '',
+    '| case | group | truth | rules alone | model (direct) | whole flow | differences |', '|---|---|---|---|---|---|---|', ...lines,
+    '', '## Every difference between rules, model and truth (field by field)', ...(diffs.length ? diffs : ['- none']),
+    '', '## Whole flow (rules check the model) that differs from truth', ...(anyModel ? (flowWrong.length ? flowWrong : ['- none']) : ['- no model readings yet']),
+    '', '## What the rules alone read differently from truth (reader findings; no rule was tuned)', ...(rulesWrong.length ? rulesWrong : ['- none']),
+    '', '## Values the model gave that are not in the reply (dropped by the check)', ...(anyModel ? (dropped.length ? dropped : ['- none']) : ['- no model readings yet']),
+    '', '## Refused or failed API calls', ...(cap.refusals.length ? cap.refusals.map((x) => `- ${x}`) : ['- none']), ...failedCalls,
+  ].join('\n');
+  fs.mkdirSync(path.join(root, 'docs/records'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'docs/records/PARTNER-RECORDING-RUN.md'), `${md}\n`);
+  fs.mkdirSync(path.join(root, 'fixtures/partner-cases'), { recursive: true });
+  if (live.length) fs.appendFileSync(path.join(root, 'fixtures/partner-cases/usage.jsonl'), `${live.map((u) => JSON.stringify({ ...u, run: new Date().toISOString() })).join('\n')}\n`);
+  // What the reader did, so the replay test can hold it still. Not written when there is no cassette at all (the test then skips, with a message).
+  if (anyModel) {
+    const observed = Object.fromEntries(rows.map((r) => [r.c.id, { rules: r.rules, withModel: r.flow ? { ...r.flow.key, usedModel: r.flow.usedModel } : null, modelStatus: r.model.status }]));
+    fs.writeFileSync(path.join(root, 'fixtures/partner-cases/observed.json'), `${JSON.stringify(observed, null, 2)}\n`);
+  }
+  console.log(`\n${md.split('\n').slice(0, 14).join('\n')}\n(full report: docs/records/PARTNER-RECORDING-RUN.md${anyModel ? '; fixtures/partner-cases/observed.json written' : '; observed.json NOT written: no cassettes'})`);
+  if (cap.capHit) process.exitCode = 3;
+}
+main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exitCode = 1; });

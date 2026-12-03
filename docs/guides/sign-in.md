@@ -1,0 +1,48 @@
+---
+screen: Sign in
+path: /sign-in (a new person first uses /invite/<token>)
+who: Everyone with an account. No role is needed to sign in; the page shows before you are signed in.
+updated: 2026-12-03
+---
+
+# Sign in and two-step sign-in
+
+Verified against the code on 2026-12-03.
+
+## What this screen is for
+
+Signing in with your email and password and, if you turned on two-step sign-in, a code from your authenticator app. This guide also covers the invite page a new person opens first. Setting up or turning off two-step sign-in is on the Account screen.
+
+## What you can do here
+
+1. **Sign in.** Type **Your email** and **Password** (the **Show** button reveals the password) and press **Sign in**. You land on RFQs, or on the page you were trying to reach.
+2. **Give your second step.** If two-step sign-in is on for you, a second box appears: "Open your authenticator app and enter the 6-digit code for MARSA Spot. Lost your phone? Use one of your recovery codes instead." Type the code in **Code** and press **Sign in**. A recovery code works once.
+3. **Accept an invite (new people).** Open the link the Owner sent. You see "You are invited", the company, your email and your role. Type **Your name**, choose a password (at least 10 characters, the field says "A long password you will remember") and press **Create my account**. You are signed in at once. If the page says "This link does not work", the link was used, cancelled or has run out; ask the Owner for a new one.
+4. **Sign out.** Open the menu on your name at the bottom of the left menu and press **Sign out**.
+
+## What Spot never does here
+
+- It never says whether the email or the password was wrong: the message is one sentence, "Email or password is incorrect.", also for an unknown or turned-off account.
+- It never emails you a reset link; there is no "forgot password" button and no password reset in the Team screen.
+- It does not let you in with only a password when two-step sign-in is on.
+- It does not keep you signed in forever: a session ends after 12 hours of inactivity or 7 days in all.
+
+## Things people ask
+
+**I get "Wait ... then try again" or I am locked out.** After a few wrong passwords Spot makes you wait, and the wait grows. After 5 wrong passwords the account is locked for 15 minutes; after 5 wrong codes the second step is locked for 15 minutes.
+
+**The code is not accepted.** Check your phone's clock and use the newest 6-digit code. The code step must be finished within about 5 minutes of the password step, else you start again.
+
+**I lost my phone.** Use one of the recovery codes you saved when you turned two-step sign-in on. Each works once. If you have none left, the app has no way to get you in; the person who runs your company's Spot setup must reset it on the server.
+
+**I forgot my password.** There is no password reset in the app. When signed in you can change it on Account; if you cannot sign in, the person who runs your company's Spot setup must help.
+
+**Can I change my password?** Yes, on Account, with your current password. The new one needs at least 10 characters.
+
+**Who requires two-step sign-in?** The Owner can require it for everyone in Settings. Otherwise it is your choice, on Account.
+
+## Related screens
+
+Account, Team, Settings.
+
+<!-- verified against: apps/web/app/(auth)/sign-in/page.tsx, components/features/auth/SignInForm.tsx, AcceptInviteForm.tsx, PasswordInput.tsx, app/(auth)/invite/[token]/page.tsx, middleware.ts; packages/access/src/auth.ts (limits, SIGN_IN_FAILED), mfa.ts, signin-throttle.ts -->

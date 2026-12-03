@@ -1,0 +1,63 @@
+---
+screen: The RFQ page
+path: /rfqs/<id>
+who: Owner and coordinators who may see the RFQ. Changing it needs the RFQ to be yours, or unassigned, or you are the Owner.
+updated: 2026-12-03
+---
+
+# The RFQ page
+
+Verified against the code on 2026-12-03.
+
+## What this screen is for
+
+One RFQ from top to bottom: who it is for, the lane, the cargo facts, who has it, what is still missing, the partner prices (see the guide "Partner prices"), the drafts and the timeline. You open it from the board.
+
+Who may change things: the Owner; the person it is assigned to; and anyone while it is unassigned. Someone who created, forwarded or requested it but is not the assignee, or who passed it on, can read it but not change it (the edit buttons are not shown). An RFQ you may not see shows the plain "not found" page.
+
+## What you can do here
+
+1. **Read the header.** The big word is the RFQ reference. Under it is the customer, or "No customer yet". The pill at the right is the status. Red pills can say "Sender not verified" (Spot could not check who really sent the mail) and "Possible duplicate".
+2. **Read the notices at the top.** Several can show at once.
+   - **Possible duplicate**: "Possible duplicate of {reference}: same customer, route and shipment within 14 days. Freight partners are not asked until you decide." Press **Open it** to look at the other RFQ. Only RFQs read from mail get this check.
+   - **Pick the customer / Pick the contact**: "The draft waits until you do."
+   - **Customer name not confirmed**: shown when Spot made the customer name from a mail. It says where the name came from (taken from the email address, taken from the sender's name, read from the mail, or named in the request).
+   - **Partner requests cannot start yet. Still missing:** a list.
+3. **Release a duplicate hold.** If the list includes "Decide about the possible duplicate", look at the other RFQ, then write why in "Why it is not a duplicate" (at least 3 letters) and press **Release the hold**. This is recorded.
+4. **Pick the customer.** Type two or more letters in **Search customers**, press the customer, choose a **Contact** from the list, then press **Use this customer**. If the customer has contacts with an email address and you choose none, the RFQ stays held with "Pick the contact" until you choose one. When the notice says "Pick the contact", the customer is already set and you only choose the contact. The customer must already exist; add it on the Customers screen first.
+5. **Confirm the customer name.** Press **This name is right**, or **Correct it**, type the right name and press **Save and confirm**. If another customer already has that name you are told to pick that customer instead. Until this is done partner requests can go ahead, but a quotation cannot be drafted (quotations are not built yet).
+6. **Fix what is missing.** The list uses plain names: Where it ships from, Where it ships to, How it moves (the mode), Container type, How many containers, Volume and weight, Weight, How many trucks, Truck type, Size of the load, The customer, Decide about the possible duplicate. For a place written but not confirmed, open **Edit details** and pick the place.
+7. **Read the lane and the facts.** The Lane card shows mode, From, To, equipment and the transshipment choice (Direct only, Via a hub, or Transshipment is acceptable). A "to confirm" tag marks an unconfirmed place. "The facts" shows goods, weight, volume, Incoterm, whether your customer is the buyer or the seller, cargo ready, needed by and pieces. "Check before you send" lists dangerous goods, reefer, out of gauge and any flags. "What Spot took as read" lists the assumptions Spot made; "Still to ask the customer" lists open questions.
+8. **Take, pass on or reassign.** Under "Who has it": **Claim** (when nobody has it), **Pass on** (when it is yours, or you are the Owner), then choose the person in "Pass it on to" and press **Confirm**. The Owner also has **Reassign** ("Reassign it to"). After you pass it on you can still read it but not change it. It also shows how it arrived, who requested or forwarded it, and the contact.
+9. **Edit details.** Press **Edit details**, change the mode, From, To, equipment and cargo fields (same fields as New RFQ) and press **Save**; **Close** hides the form. After saving, Spot rewrites its one draft of questions for the customer from what the RFQ still asks, so make your own edits to that draft last (see below).
+10. **Read and edit the drafts.** In "Drafts" each draft says who it goes to ("To: customer X, requested by Y" or "To: the requester, Y"). While it is a draft you can change **Subject**, **Message** and **Language** (English or العربية) and press **Save the draft**. If someone inside asked for the quote, **Send to the requester instead** (and **Send to the customer instead**) switches the recipient. A draft that continues the customer's own mail says "It continues the customer's own mail, so they see one conversation."
+11. **Read the timeline.** Each line has the time, what happened (for example RFQ created, Assigned, Claimed, Passed on, Details changed, Customer picked, A mail arrived, Draft written, Draft edited, Marked as a possible duplicate) and who did it, or the tag **Automatic**.
+
+## What Spot never does here
+
+- **Nothing is sent from this page.** The Drafts card says so: "Sending arrives in a later build round." A draft can be read and edited, not sent.
+- Spot never picks a place, customer or name for you; it only suggests. A person confirms.
+- Partner requests do not start while anything in the "Still missing" list is open.
+- Partner request drafts never contain the customer; see "Partner prices".
+
+## Things people ask
+
+**What does "Customer name not confirmed" stop?** A quotation draft (not built yet). Partner requests are not blocked by it.
+
+**Why is Release the hold not showing?** It shows only when the duplicate is the thing missing and the RFQ is yours to change.
+
+**Where is my draft to the customer?** In the Drafts card. When mail created the RFQ and details are missing, Spot writes one draft of questions for the customer, in the customer's language. Each time you save Edit details, pick a customer, or switch the recipient, Spot rewrites that draft (subject, message and language) from the current questions. Edits you typed into it are replaced, so do your own editing last. When nothing is left to ask, that draft is removed.
+
+**Why do my partner requests also appear in Drafts as "To: customer ..."?** The Drafts card lists every message written for the RFQ, including partner requests, and labels each as going to the customer. Treat a draft whose address line shows a partner's email as a partner request, and edit it only in "Partner prices", where the no-customer check protects it.
+
+**I cannot see Edit details or Claim.** Edit details needs the RFQ to be yours (or unassigned). Claim shows only on unassigned RFQs.
+
+**Can I add a second lane?** Not yet. Only the first lane is shown and edited.
+
+**Who gets alerts about an RFQ nobody has claimed?** Spot records one alert after the company's set number of working hours and writes "Nobody had taken it yet, so a reminder went out" on the timeline. There is no alerts screen in the app today.
+
+## Related screens
+
+RFQs, New RFQ, Partner prices, Customers, Settings, Mail that needs a person.
+
+<!-- verified against: apps/web/app/(app)/rfqs/[id]/page.tsx, components/features/rfqs/RfqActions.tsx, RfqEdit.tsx, Drafts.tsx, lib/rfq.ts (READINESS_WORDS, TIMELINE_WORDS, NAME_SOURCE_WORDS); apps/api/src/modules/rfqs/rfqs.controller.ts; packages/kernel/src/visibility.ts; packages/intake/src/service/readiness.ts, rfq.ts, customer-name.ts, unclaimed.ts -->

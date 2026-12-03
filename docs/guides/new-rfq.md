@@ -1,0 +1,56 @@
+---
+screen: New RFQ
+path: /rfqs/new
+who: Owner and coordinators (everyone who can sign in). The RFQ you create is assigned to you.
+updated: 2026-12-03
+---
+
+# New RFQ
+
+Verified against the code on 2026-12-03.
+
+## What this screen is for
+
+For a request that did not arrive by mail: a phone call, WhatsApp, a visit. You either fill in the form, or paste the customer's words and let Spot fill the form for you to check. Mail sent to a connected mailbox becomes an RFQ by itself and does not need this screen.
+
+## What you can do here
+
+1. **Paste a request instead of typing.** In the box "Paste a request from WhatsApp, a phone note or an email", paste the text and press **Read it and fill the form**. Spot fills what it can read and shows "Read from the text:" and "Left blank:", plus any notes and "Still to ask the customer". Anything it could not read is left blank, never guessed. The pasted text is not kept. Nothing is created until you press Create the RFQ. Always check each field.
+2. **Choose the customer.**
+   - **A customer we have**: type at least two letters in **Search customers**, press the right name. **Change** lets you pick another.
+   - **A new customer**: fill **Company name**, and if you know them **Contact name** and **Contact email**. If similar names exist you see "These customers have a similar name. Use one if it is the same company." with a **Use** button for each.
+3. **Choose how it moves.** Pick one of: Sea, full container; Sea, part container; Air; Truck, full load; Truck, part load. The extra boxes change with the mode (for example container type and how many containers; cbm and kg; pieces and chargeable weight; how many trucks and truck type; pallets, kg and cbm).
+4. **Say where from and where to.** Type a port, airport or town in **From** and **To**. When you leave the box or press Enter, Spot checks the place. You see the code (known), "taken as ..." with **Change** (a guess you can correct), or "Which place do you mean?" with choices (one may be tagged "closest match"). You can also press **Search for a place**, type in **Place name** and press **Search**. When you pick a place, Spot remembers it: "Saved: next time ... means ...".
+5. **Fill the cargo.** **Goods**, **Total weight (kg)**, **Total volume (cbm)**, **Pieces, one line per size**, and tick **Dangerous goods**, **Needs a reefer (temperature controlled)** or **Out of gauge** where they apply.
+6. **Fill terms and dates.** **Incoterm** (or Not stated); **Our customer is the** Buyer or Seller (Spot suggests one from the lane: buyer when the goods come into your company's country, seller when they leave it; you can change it); **Cargo ready**; **Needed by**; **Transshipment**: Direct only, Transshipment is acceptable, or Via a named hub (then type **Which hub** as a place code such as AEJEA; the server accepts only a code there, not a name).
+7. **Press Create the RFQ.** You land on the new RFQ's page. You must have a customer, a mode, and text in both From and To, or you see a message saying which is missing.
+
+## What Spot never does here
+
+- It does not send anything to the customer or to partners.
+- It does not store the pasted text.
+- It does not guess a field it cannot read; the field stays blank.
+- It does not check form-made RFQs for duplicates (only RFQs read from mail get the "Possible duplicate" check).
+- It lets you enter only one lane. A second lane is not available yet.
+
+## Things people ask
+
+**I typed a new customer but the RFQ says "Pick the customer". Why?** A new customer is created only when you give a company name and a contact email, and no customer already has that name. With a name only, or when several customers have the same name, the RFQ is made but held: the RFQ page says "Pick the customer. The draft waits until you do." Add the customer on the Customers screen, then pick them on the RFQ page.
+
+**If I type a name that already exists?** When exactly one customer has that name, Spot uses it.
+
+**Who gets the RFQ?** You do. It appears as "created by you".
+
+**The paste read the wrong thing.** Correct the field before pressing Create, or fix it later with Edit details on the RFQ page.
+
+**Can I attach files?** No. The form has no attachment box.
+
+**Do I have to fill everything?** No. Only customer, mode, From and To. But partner requests cannot start until the lane and equipment are complete (the RFQ page lists what is missing).
+
+**Why did my hub get refused?** "Via a named hub" needs a five-letter place code, not a name.
+
+## Related screens
+
+RFQs, The RFQ page, Customers, Mail that needs a person.
+
+<!-- verified against: apps/web/app/(app)/rfqs/new/page.tsx, components/features/rfqs/NewRfqForm.tsx, CargoFields.tsx, ModePicker.tsx, components/features/places/PlaceField.tsx, lib/rfq.ts; apps/api/src/modules/rfqs/rfqs.controller.ts (create, read-text, createSchema) -->

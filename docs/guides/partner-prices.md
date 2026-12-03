@@ -1,0 +1,59 @@
+---
+screen: Partner prices
+path: /rfqs/<id> (the "Partner prices" section of the RFQ page)
+who: Everyone who can open the RFQ can read it. Owner, the assignee, or anyone while the RFQ is unassigned can change it.
+updated: 2026-12-03
+---
+
+# Partner prices
+
+Verified against the code on 2026-12-03.
+
+## What this screen is for
+
+This section of the RFQ page is where you ask freight partners (agents, shipping lines, airlines, hauliers) for their price on the shipment, keep their replies, and keep the prices read from them. Spot suggests the partners whose routes fit, writes one request per partner as a draft, and later reads the replies. When you have enough prices you close the asking. Comparing prices and quoting the customer are not built yet.
+
+## What you can do here
+
+1. **See where you are.** The pill says **Asking partners** (requests started) or **Closed for replies** (you pressed Close and compare). Under the title: "Nothing is sent from here: the requests wait as drafts. A request never names the customer."
+2. **Choose who to ask.** Under "Who to ask", every partner whose routes fit is ticked, with its kind, the reason it fits and its email addresses. Under "Nearly fit: tick one to ask it as well" are partners that serve the two countries but not this mode or port; they start unticked. Untick or tick as you like. Only the first lane is used. If a place on the RFQ is not confirmed, a notice explains that nobody can be matched yet.
+3. **Press Draft the requests.** Spot writes one draft per ticked partner and moves the RFQ to "Getting partner prices". You see "Drafts written: n. Already asked before: m. Nothing was sent." A partner who already has an open request on this RFQ is not asked twice; pressing again later picks up partners you ticked since. The button is off while the lane is incomplete or nothing is ticked. Above it, "The requests cannot be drafted yet. Still missing:" lists what to fix (see the RFQ page guide). If nobody covers the lane you see "Nobody covers this lane yet. Tick a partner that nearly fits, or add one on the Partners page."
+4. **Edit or throw away a request draft.** Under "Requests to partners" each draft says "To: {partner}", the kind (Request for a price, Reminder, Question about the reply) and its status (Draft, Sending, Sent, Did not go). While it is a Draft you can change **Subject** and **Message** and press **Save the draft**, or **Throw this draft away**. The address line cannot be changed on this screen. The save is refused if the text names the customer, the contact, the requester or the forwarder, includes their email addresses or the customer's own reference, or mentions a margin or our cost. The message reads, for example, "This text names the customer or the person who asked ... Partners must never see it: remove it."
+5. **Watch the deadline.** "Replies are expected by {when}." The deadline is set when you first press Draft the requests: the company's "Wait for partner replies (hours)" from Settings (48 hours to start with). To wait longer choose **12 hours**, **1 day**, **2 days** or **3 days** in "Wait longer by" and press **Extend**. It adds to the current deadline (or to now, if it has passed) and sets the stage back to asking partners.
+6. **Read replies.** Under "Replies" each reply shows the partner, the time, a pill (A price was found; Several prices: pick one; The partner said no; The partner asked a question; No price found), whether it came by **Mail** or was **Pasted in**, "Read by", and **Read the reply** to open the text. Attachments can be downloaded; one may show "Not kept: it may harm the computer", "Not kept: too many or too large" or "Not kept: this kind of file is not accepted". Long replies keep only the first part.
+7. **Read again.** Press **Read again** on a reply to have Spot read it afresh.
+8. **Ask a question.** Press **Ask a question**, type your question (leave it empty to ask for what is missing) and press **Write the question as a draft**. A draft to that partner appears under Requests to partners. Nothing is sent.
+9. **Paste a reply.** For an answer that came by phone message, chat or another mail: under "Paste a reply" choose **Which partner**, paste **What they wrote** and press **Add the reply**. Spot tells you what it found, for example "The reply was read and a price was found. It is in the table below." or "No price could be found in that reply. You can enter it by hand." Pasting the same reply again says "That reply was already added."
+10. **Enter a quote by hand.** Under "Prices received" press **Enter a quote by hand**. Choose the partner, then fill **Currency** (three letters), **Price** (above zero), **The price is** (per container, per cbm, per kg, per truck, per pallet, or for the whole shipment), and optionally **Transit time (days)**, **Leaves on**, **Valid until**, **Carrier**, **Route** (Not stated, Direct, Via a hub with **Hub port**), **The price starts at** and **The price stops at** (the port, the airport or the door), **Stops at this place (if named)** and **Notes**. Press **Save the quote**.
+11. **Correct a quote.** On a row of the table press **Correct**, change what is wrong and press **Save the correction**. The table columns are Partner, Price, Total, Transit time, Valid until, Route, Where the price stops, Where it came from (Read from a reply or Typed in) and How sure (Sure, Probably right, Not sure). Total shows "Not worked out" when Spot could not add it up.
+12. **Close and compare.** Press **Close and compare** to stop asking partners and keep the prices you have. Any request drafts not yet sent are thrown away. The RFQ status becomes "Compare the prices" and the pill reads "Closed for replies". You can close only when at least one price is in, or the deadline has passed; otherwise you are told to wait or extend. The comparison itself is not built yet.
+
+## What Spot never does here
+
+- **It sends nothing.** Requests, reminders and questions are drafts; there is no Send button in the app yet.
+- A request never names the customer, the contact, the requester or our margin, and an edit that adds them is refused.
+- It never asks the same partner twice for the same RFQ while a request is open.
+- It never turns a reply from an unverified sender into a price.
+- It never compares prices, adds margin or writes the customer quotation in this version.
+
+## Things people ask
+
+**Why is "Draft the requests" greyed out?** Something is still missing on the RFQ (for example a place not confirmed), or no partner is ticked. Fix the list shown above the button.
+
+**Why is a partner I know not suggested?** Partners are matched by country to country, by port if the route names one, and by mode. The partner must be switched On in Partners. Check its routes there.
+
+**Can I send a request to a different email address?** Not on this screen. The addresses come from the partner.
+
+**Why was my edit refused?** The text mentioned the customer, the person who asked, their email, the customer's reference, or the words margin, mark-up, our cost, selling price or sell rate. Remove it and save again.
+
+**How do replies arrive?** By mail, when the mail reaches a mailbox Spot is reading, comes from a known active partner address, and is tied to the RFQ (the RFQ reference in the subject, or the same thread). A reply you get another way is pasted in.
+
+**Why won't Close and compare work?** No price is in yet and the deadline has not passed. Wait, extend, or enter a price.
+
+**Are reminders sent to slow partners?** Spot drafts up to two reminders only for requests that were sent; because sending is not built yet, you will not see them today.
+
+## Related screens
+
+The RFQ page, Partners, Settings, RFQs.
+
+<!-- verified against: apps/web/components/features/sourcing/Sourcing.tsx, lib/sourcing.ts; apps/api/src/modules/sourcing/sourcing.controller.ts; packages/sourcing/src/service/sourcing.ts, customer-guard.ts, partners.ts (matchPartners), chase.ts, replies.ts; packages/db/migrations/0001_spot.sql (rfq_wait_hours default 48); docs/plans/SPOT-PLAN.md (Round 3 findings) -->

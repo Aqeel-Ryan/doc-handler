@@ -1,0 +1,74 @@
+# MARSA Spot screen guides
+
+These guides are written for a freight coordinator who is not technical. They are the only source Aqeel (the in-app assistant, Round 9) uses to answer "how do I..." questions, so each one says what the screen really does today, in the words the screen uses. They are plain Markdown files, one per screen, indexed by their front matter.
+
+Last full check: 2026-12-03, by reading the code (web screens, API controllers, the intake, sourcing, mail and access packages) and `docs/plans/SPOT-PLAN.md`. The app was not run for this check.
+
+## How a guide is written
+
+Every guide starts with four front-matter lines between `---` marks:
+
+```
+screen:   the screen's name exactly as in the app's navigation (or its page title)
+path:     its address in the app
+who:      Owner / coordinators, and any limit on who may do what
+updated:  the date the guide was last checked against the code
+```
+
+Then, in this order, the sections (second-level headings):
+
+1. **What this screen is for**
+2. **What you can do here**: each action is a short numbered how-to, using the button and field names exactly as they appear in English in the app (in bold)
+3. **What Spot never does here**: for example "nothing is sent from here; drafts only"
+4. **Things people ask**: five to eight short questions with short answers
+5. **Related screens**: names, not addresses
+
+Rules for the text:
+
+- Plain English, about one page. No code, no jargon, no database words.
+- Say only what the code does. If a behaviour cannot be verified in the code, leave it out of the guide and list it under "Not verified" below.
+- If the screen does something confusing or wrong today, say how it really behaves (a "Known problem" line is allowed), and tell the owner so it can be fixed in the app; do not describe the behaviour the screen ought to have.
+- Each guide has a line "Verified against the code on <date>." under its title and, at the end, an HTML comment naming the files it was checked against. Aqeel does not show the comment.
+- Names of other screens in "Related screens" must match a `screen:` value below.
+
+## The rule for every round
+
+Every build round adds or updates the guide of each screen it changes, in the same round, before the round closes. A new screen gets a new guide and a new row in the table below. A changed screen gets its guide re-read against the code, its `updated:` date changed, and the "Verified" line renewed. A screen that is removed has its guide removed and its row deleted. A round is not done while a screen it touched has an old guide. (SPOT-PLAN: "Every round from 4 on: docs/guides/<screen>.md for each screen it adds.")
+
+## Index
+
+| Screen | Path | File |
+| --- | --- | --- |
+| RFQs (the board) | /rfqs | [board.md](board.md) |
+| New RFQ | /rfqs/new | [new-rfq.md](new-rfq.md) |
+| The RFQ page | /rfqs/&lt;id&gt; | [rfq-page.md](rfq-page.md) |
+| Partner prices (a section of the RFQ page) | /rfqs/&lt;id&gt; | [partner-prices.md](partner-prices.md) |
+| Mail that needs a person | /triage | [mail-needs-a-person.md](mail-needs-a-person.md) |
+| Mail not read as RFQs | /triage/ignored | [mail-not-read-as-rfqs.md](mail-not-read-as-rfqs.md) |
+| Customers (and a customer's page) | /customers, /customers/&lt;id&gt; | [customers.md](customers.md) |
+| Partners | /partners | [partners.md](partners.md) |
+| Settings | /settings | [settings.md](settings.md) |
+| Mailboxes | /mailboxes | [mailboxes.md](mailboxes.md) |
+| Team | /team | [team.md](team.md) |
+| Sign in (with two-step sign-in and the invite page) | /sign-in, /invite/&lt;token&gt; | [sign-in.md](sign-in.md) |
+| Account (name, language, password, two-step sign-in) | /account | [account.md](account.md) |
+| Language switch | menu on your name | [language-switch.md](language-switch.md) |
+| Audit log (Owner only) | /audit | [audit-log.md](audit-log.md) |
+| Rate sheets, Destination tariff, Margin rules, Archive (placeholder pages) | /rate-sheets, /destination-tariff, /margin-rules, /archive | [coming-soon-screens.md](coming-soon-screens.md) |
+
+Not given a guide on purpose: the page at /design (a specimen of the app's colours and parts, not in the menu) and /freight-partners (it redirects to Partners).
+
+## Not verified
+
+Left out of the guides because the code could not confirm them, or because the app was not run.
+
+- **Two-step sign-in being required.** Settings says people without it "are held on their Account page until they set it up". No code was found that holds anyone; the Account page only tells them to set it up. The guides say only what the Account page shows.
+- **Where alerts appear.** The server writes alerts (new RFQ for you, unclaimed RFQ, draft ready, partner not answering) and has an alerts route, but no screen in the web app shows them. The guides do not say where to read them.
+- **Anything about sending.** There is no Send button or route in the app today (the RFQ page and Partner prices say so). Guides describe drafts only. What a sent message will look like, and reminders to partners (which only start after a request was sent), have not been checked.
+- **How well Spot reads text.** What the paste box, the mail reader and the partner-reply reader fill in or find depends on the reading models and recordings, and on whether a model is switched on in a given install. The guides say only that unreadable fields are left blank.
+- **Receiving mail end to end.** That a reply or a request really arrives from Google, Microsoft or an IMAP server was not run. The guides rely on the code and the plan notes.
+- **Arabic screen text.** Whether every Arabic string reads well was not checked (see `docs/LATER-ARABIC.md`).
+- **The exact format of an RFQ reference**, and what the status "Closed" covers beyond "nothing else applies".
+- **Sanctions, quotations, comparing prices, rate sheets, margins, second lanes, scanned files.** Not built; only mentioned as "not built yet".
+- **What happens to an existing account when an invite link is used for an email that already has one.**
+- **Layout on a phone or tablet** beyond the fact that under 900 pixels the left menu becomes a top bar with a **Menu** button.

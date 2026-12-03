@@ -1,0 +1,50 @@
+---
+screen: Customers
+path: /customers (a customer's page is /customers/<id>)
+who: Owner and coordinators can read, add and change customers and contacts. Only the Owner can set the account owner.
+updated: 2026-12-03
+---
+
+# Customers
+
+Verified against the code on 2026-12-03.
+
+## What this screen is for
+
+The companies you quote, and the people to write to at each. An RFQ points at a customer and a contact. A customer can have an account owner: a new RFQ from that customer goes to that person when the mail does not already say who should have it.
+
+## What you can do here
+
+1. **Find a customer.** Type in **Search customers** and press Enter. It searches company names and contact names or emails. The list shows Name, Country, Language, Account owner and Contacts. It holds at most 200 customers (50 when you search).
+2. **Add a customer.** Press **New customer**. Fill **Company name**, **Country (two letters)** (for example QA, optional), **Language to write in** (English or العربية), and under **Contacts** the **Contact name**, **Email** and **Phone** of each person (**Add another contact** for more). Press **Save the customer**. A contact row with no name is ignored.
+3. **Open a customer.** Press the name. The page has **Details** and **Contacts**.
+4. **Change details.** Change **Company name**, **Country (two letters)** or **Language to write in** and press **Save**. Renaming is recorded.
+5. **Set the account owner (Owner only).** Choose a person (or Nobody) in **Account owner** and press **Save**. A coordinator sees the name but cannot change it. The hint says: "A new RFQ from this customer goes to the account owner. Only the Owner can set it."
+6. **Add a contact.** In **Contacts** fill **Contact name**, **Email**, **Phone** and press **Add contact**. You see "Added".
+
+## What Spot never does here
+
+- It does not delete customers or contacts; there is no delete button.
+- It does not send anything.
+- It does not merge two customers for you. A customer with the same name as an existing one is refused: "A customer with that name already exists."
+- It does not let a coordinator change the account owner.
+
+## Things people ask
+
+**Why can't I find the customer I just typed on New RFQ?** A new customer typed there is created only when you also give a contact email. Without an email the RFQ is held and you pick or add the customer afterward. Add it here first.
+
+**What happens when mail comes from a company we don't know?** Spot may make a customer from the mail. Its name is then "not confirmed" until a person confirms it on the RFQ page (a quotation waits for that).
+
+**Who gets a new RFQ when the customer has an account owner?** The account owner, unless the mail names a coordinator or arrived in a coordinator's own mailbox. Order: named in the mail, the mailbox it arrived in, the account owner, then the Owner's assignment rules.
+
+**Can I change a contact's email?** Not here. You can add a contact; editing or removing one is not available.
+
+**What does "Language to write in" do?** It is the language Spot writes drafts to this customer in.
+
+**Why does my search find a customer by a person's name?** Search covers contact names and emails too.
+
+## Related screens
+
+New RFQ, The RFQ page, Settings, Team.
+
+<!-- verified against: apps/web/app/(app)/customers/page.tsx, customers/[id]/page.tsx, components/features/customers/CustomersView.tsx, CustomerView.tsx; apps/api/src/modules/customers/customers.controller.ts; packages/intake/src/service/assignment.ts -->

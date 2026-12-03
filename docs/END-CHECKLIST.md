@@ -56,3 +56,10 @@ Each item is something only a person can do. Added as it comes up.
 - [ ] `WA_*` variables stay in `.env`, commented out, until the WhatsApp round.
 - [ ] The two redirect URLs (`GOOGLE_REDIRECT_URI`, `MICROSOFT_REDIRECT_URI`) use `/api/proxy/mailboxes/...` (plural).
 - [ ] An IMAP mailbox needs the company's mail server named in `TRUSTED_AUTH_SERVERS`, or no partner reply from it is read as a quote.
+
+## Quotation PDF and sending (Round 4): things only a person can do
+- [ ] The quotation PDF is made by a headless Chrome or Chromium on the machine that runs the API. Install one (`pnpm exec playwright install chromium`, or Google Chrome) or set `PDF_CHROME_PATH` to its program. Without one, "Make the draft" is refused with that instruction. The usual Mac and Linux places are tried first.
+- [ ] The PDF fonts are local files, never fetched: `packages/quoting/assets/fonts/` holds Noto Sans and Noto Naskh Arabic (SIL OFL, licence beside them). If those files are ever removed the PDF falls back to system fonts with a warning in the API log, and Arabic may not look right.
+- [ ] Each coordinator writes their signature (it is added at send, and the person reads it before it goes) and allows sending on their own mailbox. The company's common mailbox never sends.
+- [ ] Optional: the hourly send cap per mailbox (`company_setting.send_hourly_cap`, 30 by default) and the company's own email wording (Settings, Email templates).
+- [ ] `E2E_FAKE_SEND=1` is for the browser-test stack only (the send door keeps mail in memory). Never set it in production: the API ignores it when `NODE_ENV=production`.
