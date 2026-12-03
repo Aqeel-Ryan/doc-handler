@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3188,
+  "output_tokens": 262,
+  "answer": {
+    "outcome": "quote",
+    "currency": "INR",
+    "unit_amount": 148000,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "transit_days": 26,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "door",
+    "coverage_to": "door",
+    "covers_to": "Doha warehouse",
+    "coverage_text": "door to door, from your Pune factory to the Doha warehouse",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight door to door",
+        "currency": "INR",
+        "amount": 148000,
+        "basis": "per_container",
+        "basis_said": "per 40HC",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T14:21:58.629Z"
+}

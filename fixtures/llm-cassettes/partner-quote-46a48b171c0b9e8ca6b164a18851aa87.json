@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3169,
+  "output_tokens": 250,
+  "answer": {
+    "outcome": "quote",
+    "currency": "SAR",
+    "unit_amount": 210,
+    "unit": "per_pallet",
+    "unit_said": "per pallet",
+    "transit_days": 0,
+    "etd": "",
+    "valid_until": "2026-12-31",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "door",
+    "covers_to": "Doha",
+    "coverage_text": "DAP Doha",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight",
+        "currency": "SAR",
+        "amount": 210,
+        "basis": "per_pallet",
+        "basis_said": "per pallet",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-03T14:22:55.197Z"
+}

@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3167,
+  "output_tokens": 244,
+  "answer": {
+    "outcome": "quote",
+    "currency": "AED",
+    "unit_amount": 4.1,
+    "unit": "per_kg",
+    "unit_said": "per kg",
+    "transit_days": 1,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "airport",
+    "coverage_to": "airport",
+    "covers_to": "",
+    "coverage_text": "airport to airport",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "all-in air freight",
+        "currency": "AED",
+        "amount": 4.1,
+        "basis": "per_kg",
+        "basis_said": "per kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T14:22:27.233Z"
+}

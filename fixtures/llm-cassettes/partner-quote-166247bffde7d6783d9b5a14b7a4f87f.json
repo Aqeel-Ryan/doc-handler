@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3181,
+  "output_tokens": 236,
+  "answer": {
+    "outcome": "quote",
+    "currency": "EUR",
+    "unit_amount": 1450,
+    "unit": "per_truck",
+    "unit_said": "per truck",
+    "transit_days": 5,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight per truck",
+        "currency": "EUR",
+        "amount": 1450,
+        "basis": "per_truck",
+        "basis_said": "per truck",
+        "qty": 2,
+        "stated_total": 2900,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T14:23:33.676Z"
+}

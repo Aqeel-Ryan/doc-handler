@@ -1,0 +1,70 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3337,
+  "output_tokens": 453,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 50,
+    "unit": "per_cbm",
+    "unit_said": "cbm",
+    "transit_days": 32,
+    "etd": "",
+    "valid_until": "2026-12-30",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "Hamad Port",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "All-in ocean freight",
+        "currency": "USD",
+        "amount": 50,
+        "basis": "per_cbm",
+        "basis_said": "cbm",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      },
+      {
+        "section": "origin",
+        "label": "CFS / THC",
+        "currency": "USD",
+        "amount": 14,
+        "basis": "per_cbm",
+        "basis_said": "cbm",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false
+      },
+      {
+        "section": "origin",
+        "label": "B/L fee",
+        "currency": "USD",
+        "amount": 45,
+        "basis": "per_bl",
+        "basis_said": "B/L",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "destination charges at Hamad Port are not included",
+      "Origin local charges (Busan) for the shipper's account under FOB"
+    ],
+    "conditions": "Cargo must be palletised.",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T14:22:16.814Z"
+}

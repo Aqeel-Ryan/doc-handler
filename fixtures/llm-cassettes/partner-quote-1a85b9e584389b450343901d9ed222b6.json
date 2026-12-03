@@ -1,0 +1,32 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3178,
+  "output_tokens": 177,
+  "answer": {
+    "outcome": "declined",
+    "currency": "",
+    "unit_amount": 0,
+    "unit": "none",
+    "unit_said": "",
+    "transit_days": 0,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [],
+    "options": [],
+    "warnings": [
+      "Unfortunately we are unable to offer for this lane at the moment, we have no space until February."
+    ],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T14:22:03.906Z"
+}

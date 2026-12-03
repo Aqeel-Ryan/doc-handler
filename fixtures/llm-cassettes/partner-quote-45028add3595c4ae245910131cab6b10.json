@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3205,
+  "output_tokens": 241,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 2300,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "transit_days": 25,
+    "etd": "",
+    "valid_until": "2026-12-31",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "سعر الشحن البحري",
+        "currency": "USD",
+        "amount": 2300,
+        "basis": "per_container",
+        "basis_said": "40HC",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T14:22:02.353Z"
+}

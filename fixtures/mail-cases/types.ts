@@ -22,5 +22,7 @@ export interface Case {
   reader: 'enquiry' | 'plain' | 'forward';
   group: string;
   from: string; fromName?: string; subject: string; body: string;
+  /** Where it arrived (default: a personal mailbox) and whether the sender is a known customer contact or partner. Decides what mail with no shipping words becomes. */
+  mailbox?: 'common' | 'personal'; senderKnown?: boolean;
   truth: Truth;
 }

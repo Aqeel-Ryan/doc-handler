@@ -1,0 +1,45 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3212,
+  "output_tokens": 254,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 2150,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "transit_days": 24,
+    "etd": "",
+    "valid_until": "2026-12-31",
+    "carrier": "",
+    "routing": "direct",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "Hamad",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Ocean freight",
+        "currency": "USD",
+        "amount": 2150,
+        "basis": "per_container",
+        "basis_said": "per 40HC",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "THC at both ends is not included"
+    ],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T14:21:47.278Z"
+}

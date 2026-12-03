@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3186,
+  "output_tokens": 242,
+  "answer": {
+    "outcome": "quote",
+    "currency": "QAR",
+    "unit_amount": 190,
+    "unit": "per_pallet",
+    "unit_said": "per pallet",
+    "transit_days": 2,
+    "etd": "",
+    "valid_until": "2026-12-14",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "LTL freight",
+        "currency": "QAR",
+        "amount": 190,
+        "basis": "per_pallet",
+        "basis_said": "per pallet",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T14:23:00.403Z"
+}

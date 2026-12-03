@@ -708,9 +708,14 @@
   },
   "h-short-answer-2": {
     "rules": {
-      "outcome": "noise"
+      "outcome": "card"
     },
-    "withModel": null
+    "withModel": {
+      "outcome": "card",
+      "label": "probably_not_rfq",
+      "kind": null,
+      "readBy": null
+    }
   },
   "h-partner-circular": {
     "rules": {
@@ -775,9 +780,14 @@
   },
   "h-unclear-pdf": {
     "rules": {
-      "outcome": "noise"
+      "outcome": "card"
     },
-    "withModel": null
+    "withModel": {
+      "outcome": "card",
+      "label": "probably_not_rfq",
+      "kind": null,
+      "readBy": null
+    }
   },
   "h-hidden-enquiry": {
     "rules": {
@@ -789,5 +799,56 @@
       "kind": null,
       "readBy": "rules+model"
     }
+  },
+  "b-common-thanks": {
+    "rules": {
+      "outcome": "card"
+    },
+    "withModel": {
+      "outcome": "card",
+      "label": "probably_not_rfq",
+      "kind": null,
+      "readBy": null
+    }
+  },
+  "b-personal-stranger": {
+    "rules": {
+      "outcome": "noise"
+    },
+    "withModel": null
+  },
+  "b-personal-known": {
+    "rules": {
+      "outcome": "card"
+    },
+    "withModel": {
+      "outcome": "card",
+      "label": "probably_not_rfq",
+      "kind": null,
+      "readBy": null
+    }
+  },
+  "b-invoice-common": {
+    "rules": {
+      "outcome": "noise"
+    },
+    "withModel": null
+  },
+  "b-invoice-and-quote": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "b-automatic-common": {
+    "rules": {
+      "outcome": "noise"
+    },
+    "withModel": null
   }
 }

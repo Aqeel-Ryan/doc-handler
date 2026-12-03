@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3164,
+  "output_tokens": 235,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 1650,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "transit_days": 27,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "via_hub",
+    "via_port": "Colombo",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight",
+        "currency": "USD",
+        "amount": 1650,
+        "basis": "per_container",
+        "basis_said": "40HC",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T14:23:22.628Z"
+}

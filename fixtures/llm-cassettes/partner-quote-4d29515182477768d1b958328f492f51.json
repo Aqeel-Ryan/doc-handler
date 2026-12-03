@@ -1,0 +1,45 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3321,
+  "output_tokens": 350,
+  "answer": {
+    "outcome": "quote",
+    "currency": "AED",
+    "unit_amount": 6500,
+    "unit": "per_truck",
+    "unit_said": "per truck",
+    "transit_days": 3,
+    "etd": "",
+    "valid_until": "2026-12-20",
+    "carrier": "",
+    "routing": "direct",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Truck freight Jebel Ali - Doha (includes fuel and border fees at Ghuwaifat)",
+        "currency": "AED",
+        "amount": 6500,
+        "basis": "per_truck",
+        "basis_said": "per truck",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "Waiting time beyond 24 hours is charged separately"
+    ],
+    "conditions": "Maximum 24 tons, maximum 13.6 m loading length. Waiting time beyond 24 hours charged separately. Truck confirmed after pickup address and commodity are provided.",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T14:22:47.281Z"
+}

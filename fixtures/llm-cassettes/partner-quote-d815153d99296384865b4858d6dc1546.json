@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3211,
+  "output_tokens": 260,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 2450,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "transit_days": 28,
+    "etd": "",
+    "valid_until": "2027-01-15",
+    "carrier": "",
+    "routing": "via_hub",
+    "via_port": "Jebel Ali",
+    "coverage_from": "port",
+    "coverage_to": "port",
+    "covers_to": "",
+    "coverage_text": "port to port",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "All-in rate including THC at both ends",
+        "currency": "USD",
+        "amount": 2450,
+        "basis": "per_container",
+        "basis_said": "per 40HC",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T14:21:50.170Z"
+}

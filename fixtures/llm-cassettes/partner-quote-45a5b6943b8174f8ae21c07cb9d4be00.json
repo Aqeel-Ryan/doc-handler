@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3231,
+  "output_tokens": 238,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 3.6,
+    "unit": "per_kg",
+    "unit_said": "kg",
+    "transit_days": 2,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Air freight +100kg",
+        "currency": "USD",
+        "amount": 3.6,
+        "basis": "per_kg",
+        "basis_said": "USD/kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-03T14:23:31.586Z"
+}

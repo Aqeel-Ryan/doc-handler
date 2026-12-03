@@ -1,7 +1,7 @@
 // Runs one synthetic mail through the readers the way the intake does, and says what came of it. Used by the recording run and by the replay test.
 import type { JsonReader, PortResolver } from '../../packages/kernel/src/index.ts';
 import {
-  classifyInside, classifyMail, looksLikeEnquiry, mightBeEnquiry, noiseReason, readEnquiry, readPlainRequest,
+  classifyInside, classifyMail, isOfferOrBill, looksLikeEnquiry, mightBeEnquiry, noiseReason, readEnquiry, readPlainRequest,
   type EnquiryRead, type InboundMail, type MailKind,
 } from '../../packages/intake/src/read/index.ts';
 import { INSIDE_DOMAIN, isInsideAddress, TODAY, type Case } from './types.ts';
@@ -31,7 +31,7 @@ export const inboundOf = (c: Case): InboundMail => ({
 const base = (o: Partial<Outcome> = {}): Outcome => ({ outcome: 'card', label: null, kind: null, shape: null, readBy: null, classifierAsked: false, classifierFailed: false, ungrounded: [], read: null, customerName: null, contactEmail: null, modelText: null, ...o });
 
 /** What the intake does with an outside mail's text: noise check, the enquiry reader, and for a card the classifier. `reader` null = the rules alone. */
-async function outsideFlow(m: { from: string; fromName: string | null; subject: string; body: string }, ctx: { reader: JsonReader | null; resolver: PortResolver }, askClassifier: boolean): Promise<Outcome> {
+async function outsideFlow(m: { from: string; fromName: string | null; subject: string; body: string }, ctx: { reader: JsonReader | null; resolver: PortResolver }, askClassifier: boolean, where: { mailbox: 'common' | 'personal'; senderKnown: boolean } = { mailbox: 'personal', senderKnown: false }): Promise<Outcome> {
   const ectx = { reader: ctx.reader, resolver: ctx.resolver, companyCountry: 'QA', today: TODAY };
   const text = { from: m.from, fromName: m.fromName, subject: m.subject, body: m.body };
   if (noiseReason(text)) return base({ outcome: 'noise' });
@@ -39,7 +39,12 @@ async function outsideFlow(m: { from: string; fromName: string | null; subject: 
   if (res.status === 'read') return base({ outcome: 'rfq', read: res.read, readBy: res.read.readBy });
   if (res.status === 'failed') return base({ outcome: 'card' });
   const maybe = res.status === 'not_enquiry' ? (res.by === 'model' ? 'model said no' : mightBeEnquiry(text, ctx.resolver)) : null;
-  if (res.status === 'not_enquiry' && !maybe) return base({ outcome: 'noise' });
+  if (res.status === 'not_enquiry' && !maybe) {
+    // no shipping words: where it came from decides (the same rules as the intake): offers and bills are noise; the common mailbox and known senders get a labelled card
+    if (isOfferOrBill(`${m.subject}\n${m.body.slice(0, 4000)}`)) return base({ outcome: 'noise' });
+    if (where.mailbox === 'common' || where.senderKnown) return base({ outcome: 'card', label: 'probably_not_rfq' });
+    return base({ outcome: 'noise' });
+  }
   if (!askClassifier) return base({ outcome: 'card' });
   const cls = await classifyMail(text, ectx);
   if (cls.status === 'failed') return base({ outcome: 'card', classifierAsked: true, classifierFailed: true });
@@ -50,7 +55,7 @@ async function outsideFlow(m: { from: string; fromName: string | null; subject: 
 export async function runCase(c: Case, ctx: { reader: JsonReader | null; resolver: PortResolver }, o: { classifier?: boolean } = {}): Promise<Outcome> {
   const askClassifier = (o.classifier ?? true) && !!ctx.reader;
   if (c.reader === 'enquiry') {
-    const out = await outsideFlow({ from: c.from, fromName: c.fromName ?? null, subject: c.subject, body: c.body }, ctx, askClassifier);
+    const out = await outsideFlow({ from: c.from, fromName: c.fromName ?? null, subject: c.subject, body: c.body }, ctx, askClassifier, { mailbox: c.mailbox ?? 'personal', senderKnown: !!c.senderKnown });
     return { ...out, modelText: out.outcome === 'noise' && !ctx.reader ? null : { task: 'enquiry', mail: { from: c.from, fromName: c.fromName ?? null, subject: c.subject, body: c.body } } };
   }
   const mail = inboundOf(c);

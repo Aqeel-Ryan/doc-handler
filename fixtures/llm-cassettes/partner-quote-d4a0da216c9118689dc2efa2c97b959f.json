@@ -1,0 +1,45 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3182,
+  "output_tokens": 272,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 2200,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "transit_days": 25,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight",
+        "currency": "USD",
+        "amount": 2200,
+        "basis": "per_container",
+        "basis_said": "per 40HC",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [
+      "ETD subject to vessel space, schedule not guaranteed."
+    ],
+    "not_included": [],
+    "conditions": "ETD subject to vessel space, schedule not guaranteed.",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T14:23:38.053Z"
+}

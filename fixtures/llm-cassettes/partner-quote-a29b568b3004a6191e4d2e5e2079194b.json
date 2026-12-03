@@ -1,0 +1,45 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3228,
+  "output_tokens": 261,
+  "answer": {
+    "outcome": "options",
+    "currency": "",
+    "unit_amount": 0,
+    "unit": "none",
+    "unit_said": "",
+    "transit_days": 0,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [],
+    "options": [
+      {
+        "currency": "USD",
+        "unit_amount": 1900,
+        "unit": "per_container",
+        "unit_said": "40HC",
+        "label": "Option A: direct service, transit 18 days"
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 1650,
+        "unit": "per_container",
+        "unit_said": "40HC",
+        "label": "Option B: via Colombo, transit 27 days"
+      }
+    ],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T14:23:07.983Z"
+}
