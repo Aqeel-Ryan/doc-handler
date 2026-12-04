@@ -7,7 +7,7 @@ updated: 2026-12-04
 
 # Partner prices
 
-Verified against the code on 2026-12-03.
+Verified against the code on 2026-12-04.
 
 ## What this screen is for
 
@@ -16,7 +16,7 @@ This section of the RFQ page is where you ask freight partners (agents, shipping
 ## What you can do here
 
 1. **See where you are.** The pill says **Asking partners** (requests started) or **Closed for replies** (you pressed Close and compare). Under the title: "Nothing is sent from here: the requests wait as drafts. A request never names the customer."
-2. **Choose who to ask.** Under "Who to ask", every partner whose routes fit is ticked, with its kind, the reason it fits and its email addresses. Under "Nearly fit: tick one to ask it as well" are partners that serve the two countries but not this mode or port; they start unticked. Untick or tick as you like. Only the first lane is used. If a place on the RFQ is not confirmed, a notice explains that nobody can be matched yet.
+2. **Choose who to ask.** Under "Who to ask", every partner whose routes fit is ticked, with its kind, the reason it fits and its email addresses. Under "Nearly fit: tick one to ask it as well" are partners that serve the two countries but not this mode or port; they start unticked. Untick or tick as you like. On an RFQ with two lanes the list is shown for each lane ("Lane 1: Shanghai to Jebel Ali", "Lane 2: ...") with the reason each partner fits; a partner that fits both lanes is one choice. If a place on the RFQ is not confirmed, a notice explains that nobody can be matched yet.
 3. **Press Draft the requests.** Spot writes one draft per ticked partner and moves the RFQ to "Getting partner prices". You see "Drafts written: n. Already asked before: m. Nothing was sent." A partner who already has an open request on this RFQ is not asked twice; pressing again later picks up partners you ticked since. The button is off while the lane is incomplete or nothing is ticked. Above it, "The requests cannot be drafted yet. Still missing:" lists what to fix (see the RFQ page guide). If nobody covers the lane you see "Nobody covers this lane yet. Tick a partner that nearly fits, or add one on the Partners page."
 4. **Edit or throw away a request draft.** Under "Requests to partners" each draft says "To: {partner}", the kind (Request for a price, Reminder, Question about the reply) and its status (Draft, Sending, Sent, Did not go). While it is a Draft you can change **Subject** and **Message** and press **Save the draft**, or **Throw this draft away**. The address line cannot be changed on this screen. The save is refused if the text names the customer, the contact, the requester or the forwarder, includes their email addresses or the customer's own reference, or mentions a margin or our cost. The message reads, for example, "This text names the customer or the person who asked ... Partners must never see it: remove it."
 5. **Watch the deadline.** "Replies are expected by {when}." The deadline is set when you first press Draft the requests: the company's "Wait for partner replies (hours)" from Settings (48 to start with), counted in WORKING hours: the company's working days, hours and holidays, so a deadline never falls on a day off and a weekend does not use up the wait. To wait longer choose **12 hours**, **1 day**, **2 days** or **3 days** in "Wait longer by" and press **Extend**. It adds working hours to the current deadline (or to now, if it has passed) and sets the stage back to asking partners.
@@ -29,6 +29,18 @@ This section of the RFQ page is where you ask freight partners (agents, shipping
 11. **Correct a quote.** On a row of the table press **Correct**, change what is wrong and press **Save the correction**. The table columns are Partner, Price, Total, Transit time, Valid until, Route, Where the price stops, Where it came from (Read from a reply or Typed in) and How sure (Sure, Probably right, Not sure). Total shows "Not worked out" when Spot could not add it up.
 12. **Use my rate sheets.** Under "Prices received" press **Use my rate sheets** to price this RFQ's lane from your own active rate sheets (see [rate-sheets.md](rate-sheets.md)). Each matching sheet line becomes a price marked **From your rate sheet** with the sheet's name, version and line number instead of a partner's name, and **How the price was worked out** lists the steps with their line numbers. A price from a sheet cannot be corrected here (change the sheet: a new version). Pressing the button again changes nothing that is the same. If nothing could be priced, the message says why. Nothing is sent.
 13. **Close and compare.** Press **Close and compare** to stop asking partners and keep the prices you have. Any request drafts not yet sent are thrown away. The RFQ status becomes "Compare the prices" and the pill reads "Closed for replies". You can close only when at least one price is in, or the deadline has passed; otherwise you are told to wait or extend. The comparison itself is not built yet.
+
+## Two lanes on one RFQ
+
+When the RFQ has two lanes (for example a sea lane and a road lane that join), nothing changes for a partner that fits one lane, and a few things are added.
+
+- **One request per partner.** Under the suggestions it says "One request per partner: partners that cover both lanes are asked for a rate per lane or a through rate." A partner that fits both lanes gets ONE request that lists them ("Lane 1: Shanghai (CNSGH) to Jebel Ali (AEJEA) by sea, 2 x 40HC", "Lane 2: Jebel Ali to Doha by road, 1 truck") and asks for a rate per lane, or a through rate for both (say which), whether the routing is direct or via which port, and whether the rate covers delivery to the final destination. A partner that fits one lane is asked about that lane only. Each draft says "Asks about both lanes: a rate per lane, or a through rate." or "Asks about lane 2 only." The request still never names the customer.
+- **Which lane does this price cover?** A price read from a reply to a request that listed both lanes is not compared yet. In the **Lane** column of Prices received it shows "Which lane does this price cover?" with **Lane 1**, **Lane 2** and **Both: through rate**; press one. A price read from a reply to a one-lane request already belongs to that lane. Quotes show "Lane 1", "Lane 2" or "Both lanes: through rate".
+- **Several prices in one reply** (the "Use this one" choices): choose first which lane the price you pick covers.
+- **Paste a reply** and **Enter a quote by hand** have a lane chooser; on a hand-entered price it is required. Correcting a price can change its lane.
+- **Use my rate sheets** prices each lane on its own and says per lane what happened ("Lane 2: not priced. No line of your rate sheets matches this lane.").
+- If a lane is added or removed after requests were written, unsent drafts are written again for the new lanes (nothing is sent); a request that was already sent stays with the partner and is listed so you can write to them again if you need to.
+- Reminders: a request that lists two lanes is still one request and gets one reminder at a time.
 
 ## What Spot never does here
 

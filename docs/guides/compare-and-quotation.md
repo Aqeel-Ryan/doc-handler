@@ -2,7 +2,7 @@
 screen: Compare and choose, Quotation
 path: /rfqs/<id> (the "Compare and choose" and "Quotation" sections of the RFQ page)
 who: Everyone who can open the RFQ can read it. Owner, the assignee, or anyone while the RFQ is unassigned can change it.
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # Compare and choose, and the quotation
@@ -24,6 +24,12 @@ updated: 2026-12-03
 7. **Answer the coverage question.** When the partner's quote does not say where its rate stops, pressing **Choose this option** first asks once: "Does this rate cover delivery to <destination>?" (Arabic: هل يشمل هذا السعر التسليم إلى ...؟). **Yes** is recorded with your name and the time, and the timeline says so. **No** asks "Where does the rate stop? (type the place)": pick the place from the list (Spot never guesses it), and Spot opens the second-lane review; the option is still chosen. The question is not asked again for the same option, and never when the quote states its coverage.
 8. **A quote that says it stops short.** When a partner's own words say the rate stops before the destination (for example "up to Jebel Ali only"), Spot opens the second-lane review by itself when you compare, once, and puts one alert in the bell of the person who has the RFQ. The review is shown on this screen with the partner's words and the place. The review screen itself comes in the next round: for now there is nothing more to do about it here.
 
+9. **Compare an RFQ with two lanes.** Above the table the lanes are named ("Lane 1: Shanghai → Jebel Ali · Lane 2: Jebel Ali → Doha"). An option is either a **Through rate** (one quote that prices both lanes) or **one quote per lane**: the table reads "Lane 1: Han River, USD 1,200 + Lane 2: Gulf Haulage, USD 400 = USD 1,600". Spot builds every through quote and every pairing of a lane-1 quote with a lane-2 quote (one quote per partner per lane, the newest); at most 12 options are compared, and the screen says when more were left out. A quote that waits for a person to say which lane it prices is left out, and a note says "N quotes wait for a lane assignment". If one lane has no price yet, no option is built and a note names the lane.
+10. **Read what the two lanes add up to.** The price is the sum in the company currency (no exchange rate on a part: the option is not ranked). Valid until is the EARLIEST of the quotes. Transit is the sum of both when both are stated, with the note "Transfer time between lanes is not included" (a through rate has no such note); if one is not stated, no total is shown. Each leg's routing is shown; **direct only** makes any via-hub leg ineligible. If lane 2 leaves before lane 1 arrives (when both dates are known) the option is not eligible: "Lane 2 leaves on ..., before lane 1 arrives on ...". A warning from the sender of either quote means the option is never the tick.
+11. **Incoterm across two lanes.** Origin charges are lane 1's, destination charges are the LAST lane's, freight is the freight of both; a charge a quote lists at the lane join (lane 1's destination, lane 2's origin) is never added. A part that is ours to pay and that nobody priced makes the option incomplete, never cheaper. Our destination tariff may fill a destination gap at the final destination only, and says so. A quote that stops short of ITS lane's destination makes the option incomplete; stopping at the lane join is fine.
+12. **The coverage question on two lanes.** Each quote that does not say where its rate stops is asked about the destination of the lane it prices (lane 1: the place where the lanes join; lane 2 or a through rate: the final destination), one question after the other; **Choose this option** sends all the answers together.
+13. **The quotation for two lanes.** The cost is the option's price and there is one selling price. The PDF lists both legs (service, from, to, equipment, and each leg's transit time and the total when both are stated); the routing "Direct" or "Via transshipment" per leg only when you tick it. The draft mail lists both legs under the price. Neither shows the cost, a partner name, the markup or a rate-sheet name. The validity is the earliest.
+
 ## What Spot never does here
 
 - It never lets you choose an option that is not eligible: expired; via a hub when the customer asked for direct only; routing not stated when the customer asked for direct only; leaving before the cargo is ready; arriving after the date it is needed. An acknowledgement does not change that.
@@ -42,6 +48,6 @@ updated: 2026-12-03
 
 ## Related screens
 
-Partner prices (same page), Markup rules, Settings, Email templates (the quotation mail can use `{{exclusions}}`; without it the exclusion lines are added at the end).
+Partner prices (same page), Markup rules, Settings, Email templates (the quotation mail can use `{{exclusions}}` and, for two lanes, `{{legs}}`; without them the lines are added at the end).
 
-<!-- verified against: apps/web/components/features/compare/Compare.tsx, quotation/Quotation.tsx, sourcing/Sourcing.tsx; packages/quoting/src/service/compare.ts (chooseOption), compare/ack.ts, compare/components.ts (comparedPrice), quotation/service.ts, pdf/html.ts; packages/sourcing/src/service/replies.ts -->
+<!-- verified against: packages/quoting/src/compare/lanes.ts, compare/build.ts (two lanes), compare/choose-coverage.ts; apps/web/components/features/compare/Compare.tsx, quotation/Quotation.tsx, sourcing/Sourcing.tsx; packages/quoting/src/service/compare.ts (chooseOption), compare/ack.ts, compare/components.ts (comparedPrice), quotation/service.ts, pdf/html.ts; packages/sourcing/src/service/replies.ts -->
