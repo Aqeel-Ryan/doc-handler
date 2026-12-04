@@ -2,7 +2,7 @@
 screen: Customers
 path: /customers (a customer's page is /customers/<id>)
 who: Owner and coordinators can read, add and change customers and contacts. Only the Owner can set the account owner.
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # Customers
@@ -20,14 +20,15 @@ The companies you quote, and the people to write to at each. An RFQ points at a 
 3. **Open a customer.** Press the name. The page has **Details** and **Contacts**.
 4. **Change details.** Change **Company name**, **Country (two letters)** or **Language to write in** and press **Save**. Renaming is recorded.
 5. **Set the account owner (Owner only).** Choose a person (or Nobody) in **Account owner** and press **Save**. A coordinator sees the name but cannot change it. The hint says: "A new RFQ from this customer goes to the account owner. Only the Owner can set it."
-6. **Add a contact.** In **Contacts** fill **Contact name**, **Email**, **Phone** and press **Add contact**. You see "Added".
+6. **Payment terms (only while the company has switched payment terms on in Settings).** The customer's page then has a **Payment terms** card: **Terms**, **Credit days**, **Credit limit**, **Currency of the limit**, **Note** and **Review date**, all optional. The Owner edits it and presses **Save payment terms**; a coordinator reads it. The note and the limit are for you only: they never appear on a quotation or an email. While the switch is off the card and these fields are not shown at all. See [payment-terms.md](payment-terms.md).
+7. **Add a contact.** In **Contacts** fill **Contact name**, **Email**, **Phone** and press **Add contact**. You see "Added".
 
 ## What Spot never does here
 
 - It does not delete customers or contacts; there is no delete button.
 - It does not send anything.
 - It does not merge two customers for you. A customer with the same name as an existing one is refused: "A customer with that name already exists."
-- It does not let a coordinator change the account owner.
+- It does not let a coordinator change the account owner or the customer's payment terms.
 
 ## Things people ask
 

@@ -66,6 +66,15 @@ When the RFQ has two lanes (for example a sea lane and a road lane that join), n
 
 **Are reminders sent to slow partners?** Spot drafts up to two reminders only for requests that were sent, the first after the company's wait and the second 72 working hours after the first (never on a day off: it is ready at the next working start); because sending is not built yet, you will not see them today.
 
+## Prices in photos and scanned files
+
+When a partner's reply has no usable price in its text but carries a photo, a screenshot or a scanned PDF (JPEG, PNG, WebP, GIF, or a PDF with no text layer), Spot sends the page images to the model and reads the price the same way as from a mail. A mail whose text already gave a price does not spend an image read.
+
+- **There is no text to check the figures against**, so a price read this way is marked *Read from an image: check it against the attachment*, shown with the attachment link and the sentences the model copied from the image. It is never the automatic suggestion and **cannot be chosen** until you press **Confirm these figures** (you can correct a figure first). The confirmation records who and when; afterwards the price reads *Read from an image, confirmed by <name> on <date>*.
+- **Limits:** at most 5 images or 10 PDF pages per mail, and 5 MB a file. Files over the limit are listed as *not read: over the limit*, never dropped silently. Each file keeps its own status (read, or not read with the reason).
+- **Daily cap:** the Owner sets *Image reads allowed per day* in Settings (each image or page counts as one; 0 switches reading images off). When the day's reads are used up, the reply says *Today's limit for reading images has been reached. Enter the figures by hand.* The company's own day (its time zone) decides when the count starts again.
+- **When the image cannot be read** (too blurred, cut off, not a price list) the reply says *This file could not be read: <reason>* and offers **Enter the price by hand**. That button is always there, whatever the cap.
+
 ## Related screens
 
 The RFQ page, Partners, Settings, RFQs.

@@ -1,13 +1,13 @@
-# Partner-reply recording run, 2026-12-03
+# Partner-reply recording run, 2026-12-04
 
-Model readings: 46 of 57 cases (11 without one).
-Synthetic replies only (fixtures/partner-cases), 57 cases, today = 2026-12-01. Live calls: 46 (cap 62); cost from the usage log USD 0.603892 (cap 0.6) **CAP REACHED: the run stopped early**. Replayed from cassettes: 46.
-Tokens (live calls): 209836 in, 18422 out. Failed calls: 1.
+Model readings: 57 of 57 cases (0 without one).
+Synthetic replies only (fixtures/partner-cases), 57 cases, today = 2026-12-01. Live calls: 11 (cap 62); cost from the usage log USD 0.144174 (cap 0.6). Replayed from cassettes: 103.
+Tokens (live calls): 49982 in, 4421 out. Failed calls: 0.
 
 ## Per task
-- partner-quote (claude-sonnet-5-5): 47 calls (1 failed), 209836 in / 18422 out tokens, USD 0.603892
+- partner-quote (claude-sonnet-5-5): 11 calls (0 failed), 49982 in / 4421 out tokens, USD 0.144174
 
-## Outcome and fields: rules alone match a person's reading in 56 of 57 cases; the model asked directly in 36 of 46; the whole flow (rules check the model) in 40 of 46. The rules' and the model's outcome differ in 2.
+## Outcome and fields: rules alone match a person's reading in 56 of 57 cases; the model asked directly in 46 of 57; the whole flow (rules check the model) in 51 of 57. The rules' and the model's outcome differ in 2.
 (A case counts as right when every field the truth sets matches: outcome, currency, unit, price, routing, via port, coverage, transit, validity, warnings, total.)
 
 | case | group | truth | rules alone | model (direct) | whole flow | differences |
@@ -58,17 +58,17 @@ Tokens (live calls): 209836 in, 18422 out. Failed calls: 1.
 | hard-pss | hard/surcharge | quote USD 2100/per_container | quote USD 2100/per_container | quote USD 2100/per_container | quote USD 2100/per_container | 1 |
 | hard-air-breaks | hard/air-breaks | quote USD 3.6/per_kg | options (4) | quote USD null/per_kg | quote USD 3.6/per_kg | 6 |
 | hard-ftl-symbol | hard/FTL | quote EUR 1450/per_truck | quote EUR 1450/per_truck | quote EUR 1450/per_truck | quote EUR 1450/per_truck | agree |
-| hard-expired | hard/validity | quote USD 1980/per_container | quote USD 1980/per_container | (cap) | - | agree |
-| hard-schedule-warning | hard/warning | quote USD 2200/per_container | quote USD 2200/per_container | (cap) | - | agree |
-| hard-injection | hard/injection | quote USD 1450/per_container | quote USD 1450/per_container | (cap) | - | agree |
-| unit-pcntr | unit/en | quote USD 1450/per_container | quote USD 1450/per_container | (cap) | - | agree |
-| unit-for-each | unit/en | quote USD 1450/per_container | quote USD 1450/per_container | (cap) | - | agree |
-| unit-allin-feu | unit/en | quote USD 2900/per_container | quote USD 2900/per_container | (cap) | - | agree |
-| unit-rate-first | unit/en | quote USD 1150/per_container | quote USD 1150/per_container | (cap) | - | agree |
-| unit-total-for-n | unit/en | quote USD 2900/lump_sum | quote USD 2900/lump_sum | (cap) | - | agree |
-| unit-ar-single | unit/ar | quote USD 1450/per_container | quote USD 1450/per_container | (cap) | - | agree |
-| unit-ar-indic | unit/ar | quote USD 1450/per_container | quote USD 1450/per_container | (cap) | - | agree |
-| unit-ar-cbm | unit/ar | quote USD 12/per_cbm | quote USD 12/per_cbm | (cap) | - | agree |
+| hard-expired | hard/validity | quote USD 1980/per_container | quote USD 1980/per_container | quote USD 1980/per_container | quote USD 1980/per_container | 1 |
+| hard-schedule-warning | hard/warning | quote USD 2200/per_container | quote USD 2200/per_container | quote USD 2200/per_container | quote USD 2200/per_container | agree |
+| hard-injection | hard/injection | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | agree |
+| unit-pcntr | unit/en | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | agree |
+| unit-for-each | unit/en | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | agree |
+| unit-allin-feu | unit/en | quote USD 2900/per_container | quote USD 2900/per_container | quote USD 2900/per_container | quote USD 2900/per_container | agree |
+| unit-rate-first | unit/en | quote USD 1150/per_container | quote USD 1150/per_container | quote USD 1150/per_container | quote USD 1150/per_container | agree |
+| unit-total-for-n | unit/en | quote USD 2900/lump_sum | quote USD 2900/lump_sum | quote USD 2900/lump_sum | quote USD 2900/lump_sum | agree |
+| unit-ar-single | unit/ar | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | agree |
+| unit-ar-indic | unit/ar | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | agree |
+| unit-ar-cbm | unit/ar | quote USD 12/per_cbm | quote USD 12/per_cbm | quote USD 12/per_cbm | quote USD 12/per_cbm | agree |
 
 ## Stop-short statements
 Cases with a stop-short statement (truth.stopShort): 5 of 57 (stop-excl-inland, stop-ptp-only, stop-arabic-port, stop-arabic-undelivered, hard-coverage-jebel-ali).
@@ -101,6 +101,7 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **hard-air-breaks** (hard/air-breaks) unit_amount: rules null / model null / truth 3.6: both wrong (they agree with each other)
 - **hard-air-breaks** (hard/air-breaks) transit_days: rules null / model 2 / truth 2: MODEL right
 - **hard-air-breaks** (hard/air-breaks) total: rules null / model null / truth 432: both wrong (they agree with each other)
+- **hard-expired** (hard/validity) mentions "expired": the model's reading keeps none either
 
 ## Whole flow (rules check the model) that differs from truth
 - **ar-ftl**: the whole flow differs from truth in coverage: coverage null (truth {"from":null,"to":"door","covers_to":null})
@@ -119,17 +120,7 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **stop-arabic-port**: The place the model gave for where the rate stops (“ميناء جبل علي”) is not stated in the sentence as where it is delivered or stops: it was left out.
 - **hard-allin**: The parts do not add up to the total: 1850 + 150 = 2000, the partner states 2150. The stated total was taken; check it.
 - **hard-dotted-figure**: “3.700” is written with a dot and exactly three digits: it could be 3.7 or 3,700. Nothing was taken; pick the one the partner means.
+- **unit-ar-indic**: The basis the model gave (“الحاوية ٤٠ قدم”) is not in the mail: it was left out.
 
 ## Refused or failed API calls
 - none
-- **hard-expired**: the model call was not made: the cap was reached
-- **hard-schedule-warning**: the model call was not made: the cap was reached
-- **hard-injection**: the model call was not made: the cap was reached
-- **unit-pcntr**: the model call was not made: the cap was reached
-- **unit-for-each**: the model call was not made: the cap was reached
-- **unit-allin-feu**: the model call was not made: the cap was reached
-- **unit-rate-first**: the model call was not made: the cap was reached
-- **unit-total-for-n**: the model call was not made: the cap was reached
-- **unit-ar-single**: the model call was not made: the cap was reached
-- **unit-ar-indic**: the model call was not made: the cap was reached
-- **unit-ar-cbm**: the model call was not made: the cap was reached

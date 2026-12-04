@@ -25,6 +25,8 @@ The agents, shipping lines, airlines, hauliers and co-loaders you ask for prices
 
 The template columns are: partner, email, kind, country, language, contact, origin_country, origin_port, destination_country, destination_port, mode. Only partner and email are required. A partner on several lines has one line per route. Mode may be FCL, LCL, AIR, FTL, LTL, several joined with a slash (for example FTL/LTL), sea, road, or blank or ALL for every mode. Commas or semicolons both work as column separators.
 
+**Partners are name-checked at import.** Every partner an import adds is screened against your sanctions lists, like a partner added by hand. The result says, for example, "3 partners screened, 1 possible matches: open the review", with a link to Settings > Sanctions lists, where the Owner and the people the Owner named see the list "Open sanctions matches" and decide each one. A partner that already existed is not screened again, and a match you cleared is not asked again.
+
 ## What Spot never does here
 
 - It does not send anything to partners from this screen.

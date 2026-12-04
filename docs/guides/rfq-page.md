@@ -33,6 +33,15 @@ Who may change things: the Owner; the person it is assigned to; and anyone while
 10. **Read and edit the drafts.** In "Drafts" each draft says who it goes to ("To: customer X, requested by Y" or "To: the requester, Y"). While it is a draft you can change **Subject**, **Message** and **Language** (English or العربية) and press **Save the draft**. If someone inside asked for the quote, **Send to the requester instead** (and **Send to the customer instead**) switches the recipient. A draft that continues the customer's own mail says "It continues the customer's own mail, so they see one conversation."
 11. **Read the timeline.** Each line has the time, what happened (for example RFQ created, Assigned, Claimed, Passed on, Details changed, Customer picked, A mail arrived, Draft written, Draft edited, Marked as a possible duplicate) and who did it, or the tag **Automatic**.
 
+## Parties named on the shipment
+
+The card **Parties named on the shipment** holds three optional names: the **Consignee**, the **Shipper** and the **Notify party** (each with an optional two-letter country).
+
+- **Read from the mail.** When a mail states them on a line of their own ("Consignee: ...", "Shipper/Exporter: ...", "Notify party: ...", or in Arabic "المرسل إليه: ...", "الشاحن: ...", "الطرف المُخطَر: ...") Spot takes the name, and only the name, from the new text of the mail (never the quoted history, never the address). "To order", "same as consignee", "TBA" and "N/A" are not names: they are skipped and the read notes say so. The card then says "read from the mail".
+- **Add or change them yourself.** Anyone who may change the RFQ presses **Edit** on the card, types a name (and a country if known) and presses **Save**. Leave a name empty to remove it. The card then says "entered by a person". The change is recorded in the audit log and on the timeline ("Parties on the shipment changed").
+- **They are screened.** Each name is checked against your sanctions lists like the customer is, and the Sanctions check card shows which role matched ("Consignee", "Shipper" or "Notify party"). A country on the Owner's blocked-country list opens a review as well. Saving screens again; a match already cleared as "not the same party" is not asked again unless the listed entry changes. An open match stops a send, as before; it does not stop partner requests.
+- The New RFQ form has the same three fields, and the paste box fills them when the pasted text states them.
+
 ## What Spot never does here
 
 - **Nothing is sent from this page.** The Drafts card says so: "Sending arrives in a later build round." A draft can be read and edited, not sent.
@@ -56,8 +65,17 @@ Who may change things: the Owner; the person it is assigned to; and anyone while
 
 **Who gets alerts about an RFQ nobody has claimed?** Spot records one alert after the company's set number of working hours and writes "Nobody had taken it yet, so a reminder went out" on the timeline. You read alerts under the bell (see Alerts).
 
+## When the request arrived as a scan or a photo
+
+A customer's request can come as a photo, a screenshot or a scanned PDF with nothing in the mail body (or only "see attached"). From the common mailbox or a contact you already know, Spot reads the pictures and makes the RFQ, with everything it read from them marked.
+
+- At the top you see **Read from an image: check it against the attachment**, then each field it read, the sentence the model copied from the picture for it, and the file it came from. The board shows **Image read: confirm** on the row. Spot does not keep the attachment: open it in the mailbox the mail came to.
+- Spot cannot check these fields against any text, so **partner requests cannot start** (the **Draft the requests** button stays off and the page says *Fields were read from an image: confirm them before asking partners*) until you press **Confirm these fields**. You can correct a value in its box first; a corrected value goes through the same checks as Edit details, and is marked *Corrected by a person*. The confirmation records who and when.
+- Only people who may edit the RFQ see the copied sentences. They are the customer's own words from the attachment, kept short (300 characters at most each).
+- A mail that has text uses the text and spends no image read. If the pictures cannot be read, the daily limit for reading images is used up (the limit is shared with the images in partner replies), or reading images is off, the mail stays under **Mail that needs a person** with the reason and a **Make an RFQ by hand** button. The New RFQ form is always open.
+
 ## Related screens
 
 RFQs, New RFQ, Partner prices, Customers, Settings, Mail that needs a person.
 
-<!-- verified against: apps/web/components/features/rfqs/Lanes.tsx, apps/web/app/(app)/rfqs/[id]/page.tsx, components/features/rfqs/RfqActions.tsx, RfqEdit.tsx, Drafts.tsx, lib/rfq.ts (READINESS_WORDS, TIMELINE_WORDS, NAME_SOURCE_WORDS); apps/api/src/modules/rfqs/rfqs.controller.ts; packages/kernel/src/visibility.ts; packages/intake/src/service/readiness.ts, rfq.ts, customer-name.ts, unclaimed.ts -->
+<!-- verified against: apps/web/components/features/rfqs/Lanes.tsx, apps/web/app/(app)/rfqs/[id]/page.tsx, components/features/rfqs/RfqActions.tsx, RfqEdit.tsx, Drafts.tsx, lib/rfq.ts (READINESS_WORDS, TIMELINE_WORDS, NAME_SOURCE_WORDS); apps/api/src/modules/rfqs/rfqs.controller.ts (confirm-image); components/features/rfqs/ImageRead.tsx; packages/intake/src/service/image-rfq.ts; packages/kernel/src/visibility.ts; packages/intake/src/service/readiness.ts, rfq.ts, customer-name.ts, unclaimed.ts -->

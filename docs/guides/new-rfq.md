@@ -43,14 +43,22 @@ For a request that did not arrive by mail: a phone call, WhatsApp, a visit. You 
 
 **The paste read the wrong thing.** Correct the field before pressing Create, or fix it later with Edit details on the RFQ page.
 
-**Can I attach files?** No. The form has no attachment box.
+**Can I attach files?** No: the form keeps no attachments. But you can have Spot read a picture of a request: see *Read an image* below.
 
 **Do I have to fill everything?** No. Only customer, mode, From and To. But partner requests cannot start until the lane and equipment are complete (the RFQ page lists what is missing).
 
 **Why did my hub get refused?** "Via a named hub" is checked like From and To: type the name (or the five-letter code) and Spot confirms it, or shows suggestions to pick from. It is never chosen for you. If it stays in doubt the save answers "Pick the place from the list." and nothing is saved.
 
+## Read an image
+
+Under the paste box, **Read an image** takes a photo, a screenshot or a scanned PDF of a customer's request. Choose up to 5 images, or one scanned PDF of up to 10 pages (5 MB a file), and press **Read the image and fill the form**.
+
+- Spot fills the form like the paste box does, and shows each field it read with the sentence it copied from the picture. Check each one against the picture before you press **Create the RFQ**. Nothing is guessed: a value that is not in the sentence the model copied is dropped and left blank.
+- The RFQ you make is marked **Read from an image: check it against the attachment**, and partner requests wait until someone presses **Confirm these fields** on the RFQ page (see The RFQ page). The picture itself is not kept.
+- Each image or page counts against the company's daily limit for reading images (set in Settings; partner replies use the same limit). When it is used up, or the picture cannot be read, you get a plain message and the form stays open: type the request by hand as always.
+
 ## Related screens
 
 RFQs, The RFQ page, Customers, Mail that needs a person.
 
-<!-- verified against: apps/web/app/(app)/rfqs/new/page.tsx, components/features/rfqs/NewRfqForm.tsx, CargoFields.tsx, ModePicker.tsx, components/features/places/PlaceField.tsx, lib/rfq.ts; apps/api/src/modules/rfqs/rfqs.controller.ts (create, read-text, createSchema) -->
+<!-- verified against: apps/web/app/(app)/rfqs/new/page.tsx, components/features/rfqs/NewRfqForm.tsx, CargoFields.tsx, ModePicker.tsx, components/features/places/PlaceField.tsx, lib/rfq.ts; apps/api/src/modules/rfqs/rfqs.controller.ts (create, read-text, read-image, createSchema) -->

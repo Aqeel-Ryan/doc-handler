@@ -1,13 +1,13 @@
-# FRESH held-out partner-reply check (30 cases written without seeing the reader or any earlier case; scored ONCE), 2026-12-03
+# FRESH held-out partner-reply check (30 cases written without seeing the reader or any earlier case; scored ONCE), 2026-12-04
 
-Model readings: 28 of 30 cases (2 without one).
-Synthetic replies only (fixtures/partner-fresh), 30 cases, today = 2026-12-01. Live calls: 28 (cap 40); cost from the usage log USD 0.394126 (cap 0.395) **CAP REACHED: the run stopped early**. Replayed from cassettes: 28.
-Tokens (live calls): 129308 in, 13551 out. Failed calls: 1.
+Model readings: 30 of 30 cases (0 without one).
+Synthetic replies only (fixtures/partner-fresh), 30 cases, today = 2026-12-01. Live calls: 2 (cap 8); cost from the usage log USD 0.030758 (cap 0.2). Replayed from cassettes: 58.
+Tokens (live calls): 9369 in, 1202 out. Failed calls: 0.
 
 ## Per task
-- partner-quote (claude-sonnet-5-5): 29 calls (1 failed), 129308 in / 13551 out tokens, USD 0.394126
+- partner-quote (claude-sonnet-5-5): 2 calls (0 failed), 9369 in / 1202 out tokens, USD 0.030758
 
-## Outcome and fields: rules alone match a person's reading in 5 of 30 cases; the model asked directly in 13 of 28; the whole flow (rules check the model) in 9 of 28. The rules' and the model's outcome differ in 8.
+## Outcome and fields: rules alone match a person's reading in 5 of 30 cases; the model asked directly in 13 of 30; the whole flow (rules check the model) in 9 of 30. The rules' and the model's outcome differ in 8.
 (A case counts as right when every field the truth sets matches: outcome, currency, unit, price, routing, via port, coverage, transit, validity, warnings, total.)
 
 | case | group | truth | rules alone | model (direct) | whole flow | differences |
@@ -40,8 +40,8 @@ Tokens (live calls): 129308 in, 13551 out. Failed calls: 1.
 | fr-26 | ltl-en-per-pallet | quote USD 95/per_pallet | quote USD 95/per_pallet | quote USD 95/per_pallet | quote USD 95/per_pallet | 1 |
 | fr-27 | ltl-mixed-lumpsum | quote SAR 1450/lump_sum | quote SAR 1450/lump_sum | quote SAR 1450/lump_sum | quote SAR 1450/lump_sum | agree |
 | fr-28 | ltl-en-per-kg-typos | quote USD 0.32/per_kg | quote USD 0.32/per_kg | quote USD 0.32/per_kg | quote USD 0.32/per_kg | 2 |
-| fr-29 | ltl-en-table-schedule-warning | quote USD 95/per_pallet | quote USD 95/per_pallet | (cap) | - | 2 |
-| fr-30 | ltl-ar-forwarded | quote USD 120/per_pallet | quote USD 120/per_pallet | (cap) | - | 2 |
+| fr-29 | ltl-en-table-schedule-warning | quote USD 95/per_pallet | quote USD 95/per_pallet | quote USD 95/per_pallet | quote USD 95/per_pallet | 2 |
+| fr-30 | ltl-ar-forwarded | quote USD 120/per_pallet | quote USD 120/per_pallet | quote USD 120/per_pallet | quote USD 120/per_pallet | 2 |
 
 ## Stop-short statements
 Cases with a stop-short statement (truth.stopShort): 5 of 30 (fr-01, fr-03, fr-08, fr-17, fr-22).
@@ -148,10 +148,10 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **fr-26** (ltl-en-per-pallet) coverage: rules {"from":null,"to":"door","covers_to":"Doha"} / model {"from":null,"to":"door","covers_to":"Doha"} / truth {"from":"door","to":"door","covers_to":"Doha"}: both wrong (they agree with each other)
 - **fr-28** (ltl-en-per-kg-typos) coverage: rules null / model {"from":"door","to":"door","covers_to":"Doha"} / truth {"from":"door","to":"door","covers_to":"Doha"}: MODEL right
 - **fr-28** (ltl-en-per-kg-typos) valid_until: rules null / model "2027-01-31" / truth "2027-01-31": MODEL right
-- **fr-29** (ltl-en-table-schedule-warning) coverage: rules {"from":null,"to":"door","covers_to":"Doha"} / truth {"from":"door","to":"door","covers_to":"Doha"}: RULES wrong (no model reading to compare)
-- **fr-29** (ltl-en-table-schedule-warning) warnings: rules false / truth true: RULES wrong (no model reading to compare)
-- **fr-30** (ltl-ar-forwarded) coverage: rules null / truth {"from":"door","to":"door","covers_to":"Doha"}: RULES wrong (no model reading to compare)
-- **fr-30** (ltl-ar-forwarded) transit_days: rules null / truth 5: RULES wrong (no model reading to compare)
+- **fr-29** (ltl-en-table-schedule-warning) coverage: rules {"from":null,"to":"door","covers_to":"Doha"} / model {"from":null,"to":"door","covers_to":"Doha"} / truth {"from":"door","to":"door","covers_to":"Doha"}: both wrong (they agree with each other)
+- **fr-29** (ltl-en-table-schedule-warning) warnings: rules false / model true / truth true: MODEL right
+- **fr-30** (ltl-ar-forwarded) coverage: rules null / model {"from":null,"to":"door","covers_to":"الدوحة"} / truth {"from":"door","to":"door","covers_to":"Doha"}: both wrong
+- **fr-30** (ltl-ar-forwarded) transit_days: rules null / model 5 / truth 5: MODEL right
 
 ## Whole flow (rules check the model) that differs from truth
 - **fr-01**: the whole flow differs from truth in coverage, stopShort: coverage {"from":"port","to":"port","covers_to":null} (truth {"from":"port","to":"port","covers_to":"Jebel Ali"}); stopShort false (truth true) [reader notes: The place the model gave for where the rate stops (“Jebel Ali”) is not stated in the sentence as where it is delivered or stops: it was left out.]
@@ -173,6 +173,8 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **fr-24**: the whole flow differs from truth in outcome, currency, unit, unit_amount, coverage, transit_days, valid_until, warnings, total: outcome "options" (truth "quote"); currency null (truth "AED"); unit null (truth "per_truck"); unit_amount null (truth 1450); coverage null (truth {"from":"port","to":"door","covers_to":"Doha"}); transit_days null (truth 3); valid_until null (truth "2026-12-14"); warnings false (truth true); total null (truth 1450) [reader notes: The model read AED 1,450 per truck and the rules read AED 450 per truck: nothing was taken.]
 - **fr-26**: the whole flow differs from truth in coverage: coverage {"from":null,"to":"door","covers_to":null} (truth {"from":"door","to":"door","covers_to":"Doha"}) [reader notes: The place the model gave for where the rate stops (“Doha”) is not stated in the sentence as where it is delivered or stops: it was left out.]
 - **fr-28**: the whole flow differs from truth in coverage: coverage {"from":"door","to":"door","covers_to":null} (truth {"from":"door","to":"door","covers_to":"Doha"}) [reader notes: The place the model gave for where the rate stops (“Doha”) is not stated in the sentence as where it is delivered or stops: it was left out.]
+- **fr-29**: the whole flow differs from truth in coverage: coverage {"from":null,"to":"door","covers_to":"Doha"} (truth {"from":"door","to":"door","covers_to":"Doha"})
+- **fr-30**: the whole flow differs from truth in coverage: coverage null (truth {"from":"door","to":"door","covers_to":"Doha"}) [reader notes: The end of the rate the model gave (door) is not what its sentence says: it was left out. The place the model gave for where the rate stops (“الدوحة”) is not stated in the sentence as where it is delivered or stops: it was left out.]
 
 ## What the rules alone read differently from truth (reader findings; no rule was tuned)
 - **fr-01** (fcl-en-stopshort): rules differ from truth in coverage {"from":"port","to":"port","covers_to":null} (truth {"from":"port","to":"port","covers_to":"Jebel Ali"})
@@ -208,5 +210,3 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 
 ## Refused or failed API calls
 - none
-- **fr-29**: the model call was not made: the cap was reached
-- **fr-30**: the model call was not made: the cap was reached
