@@ -65,6 +65,7 @@ Every build round adds or updates the guide of each screen it changes, in the sa
 | The second lane and the second-lane review (add or remove a second lane, "does this RFQ need a second lane?") | /rfqs/<id> | [second-lane.md](second-lane.md) |
 | Exchange rates (the company's own rates, the age warning) | /exchange-rates | [exchange-rates.md](exchange-rates.md) |
 | Payment terms (optional: the company switch, a customer's terms, terms on a quotation, the limit warning) | /settings, /customers/<id>, /rfqs/<id> | [payment-terms.md](payment-terms.md) |
+| Aqeel (the assistant) | /aqeel | [aqeel.md](aqeel.md) |
 
 Not given a guide on purpose: the page at /design (a specimen of the app's colours and parts, not in the menu) and /freight-partners (it redirects to Partners).
 

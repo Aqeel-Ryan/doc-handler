@@ -69,10 +69,17 @@ The card **Parties named on the shipment** holds three optional names: the **Con
 
 A customer's request can come as a photo, a screenshot or a scanned PDF with nothing in the mail body (or only "see attached"). From the common mailbox or a contact you already know, Spot reads the pictures and makes the RFQ, with everything it read from them marked.
 
-- At the top you see **Read from an image: check it against the attachment**, then each field it read, the sentence the model copied from the picture for it, and the file it came from. The board shows **Image read: confirm** on the row. Spot does not keep the attachment: open it in the mailbox the mail came to.
+- At the top you see **Read from an image: check it against the attachment**, then each field it read, the sentence the model copied from the picture for it, and the file it came from. The board shows **Image read: confirm** on the row. Spot does not keep the attachment (see below).
 - Spot cannot check these fields against any text, so **partner requests cannot start** (the **Draft the requests** button stays off and the page says *Fields were read from an image: confirm them before asking partners*) until you press **Confirm these fields**. You can correct a value in its box first; a corrected value goes through the same checks as Edit details, and is marked *Corrected by a person*. The confirmation records who and when.
 - Only people who may edit the RFQ see the copied sentences. They are the customer's own words from the attachment, kept short (300 characters at most each).
 - A mail that has text uses the text and spends no image read. If the pictures cannot be read, the daily limit for reading images is used up (the limit is shared with the images in partner replies), or reading images is off, the mail stays under **Mail that needs a person** with the reason and a **Make an RFQ by hand** button. The New RFQ form is always open.
+
+**Seeing the attachment.** Beside the values read, the panel shows the picture, fetched from the mailbox at that moment (a PDF gets **Open the PDF in a new tab**). After the fields are confirmed, press **Show the attachment**. Spot stores no copy.
+
+- You see it only if you can see the RFQ and the mail arrived in the company's common mailbox or in your own mailbox. Each view is recorded in the audit log with your name.
+- If it cannot be shown (the mail was moved or deleted, the mailbox is not connected, it is not your mailbox, the file is over 15 MB, is not a picture or PDF, or did not pass the malware check), you see the file name and **open it in your mailbox**.
+- For a file you uploaded with **Read an image**, there is no mail to fetch: you see the file name and a note that the file was not stored.
+- The sentences and file names are shown to staff who may edit the RFQ, so others see no attachment in this panel.
 
 ## Related screens
 
