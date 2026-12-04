@@ -1,0 +1,20 @@
+{
+  "name": "@spot/aqeel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./service": "./src/service/index.ts" },
+  "scripts": { "typecheck": "tsc -p . --noEmit" },
+  "dependencies": {
+    "@spot/access": "workspace:*",
+    "@spot/db": "workspace:*",
+    "@spot/intake": "workspace:*",
+    "@spot/kernel": "workspace:*",
+    "@spot/llm": "workspace:*",
+    "@spot/mail": "workspace:*",
+    "@spot/outcome": "workspace:*",
+    "@spot/quoting": "workspace:*",
+    "@spot/sourcing": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

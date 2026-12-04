@@ -9,7 +9,7 @@
 // The digits stay the Western digits the product already writes in Arabic text.
 
 export type ArCase = 'nominative' | 'genitive' | 'accusative';
-export type CountedNoun = 'day' | 'hour' | 'workhour' | 'container' | 'piece' | 'pallet' | 'truck' | 'week' | 'month' | 'partner' | 'reminder' | 'row';
+export type CountedNoun = 'day' | 'hour' | 'workhour' | 'container' | 'piece' | 'pallet' | 'truck' | 'week' | 'month' | 'partner' | 'reminder' | 'row' | 'question' | 'rfq' | 'draft' | 'mail' | 'quote' | 'option';
 
 interface NounForms {
   one: string; // "one" of it: يوم واحد
@@ -33,6 +33,13 @@ export const AR_NOUNS: Record<CountedNoun, NounForms> = {
   partner: { one: 'شريك واحد', dualNom: 'شريكان', dualGen: 'شريكين', plural: 'شركاء', acc: 'شريكًا', en: ['partner', 'partners'] },
   reminder: { one: 'تذكير واحد', dualNom: 'تذكيران', dualGen: 'تذكيرين', plural: 'تذكيرات', acc: 'تذكيرًا', en: ['reminder', 'reminders'] },
   row: { one: 'صف واحد', dualNom: 'صفان', dualGen: 'صفين', plural: 'صفوف', acc: 'صفًّا', en: ['row', 'rows'] },
+  question: { one: 'سؤال واحد', dualNom: 'سؤالان', dualGen: 'سؤالين', plural: 'أسئلة', acc: 'سؤالًا', en: ['question', 'questions'] },
+  rfq: { one: 'طلب تسعير واحد', dualNom: 'طلبا تسعير', dualGen: 'طلبي تسعير', plural: 'طلبات تسعير', acc: 'طلبَ تسعير', en: ['RFQ', 'RFQs'] },
+  draft: { one: 'مسودة واحدة', dualNom: 'مسودتان', dualGen: 'مسودتين', plural: 'مسودات', acc: 'مسودةً', en: ['draft', 'drafts'] },
+  mail: { one: 'رسالة واحدة', dualNom: 'رسالتان', dualGen: 'رسالتين', plural: 'رسائل', acc: 'رسالةً', en: ['mail', 'mails'] },
+  // "quote" is عرض سعر, a construct phrase: the dual drops its nun (عرضا / عرضَي سعر), the plural is عروض أسعار, and from 11 the first word is accusative with a fatha and no tanwin.
+  quote: { one: 'عرض سعر واحد', dualNom: 'عرضا سعر', dualGen: 'عرضَي سعر', plural: 'عروض أسعار', acc: 'عرضَ سعر', en: ['quote', 'quotes'] },
+  option: { one: 'خيار واحد', dualNom: 'خياران', dualGen: 'خيارين', plural: 'خيارات', acc: 'خيارًا', en: ['option', 'options'] },
 };
 
 export const isCountedNoun = (s: string): s is CountedNoun => Object.hasOwn(AR_NOUNS, s);

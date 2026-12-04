@@ -1,0 +1,58 @@
+// THE fixed tool list (docs/plans/AQEEL.md E2): 24 tools, a closed enum. No SQL tool, no HTTP tool, no web tool, and no input that is an address or a free recipient.
+// FROZEN for the recording: the planner's instructions and schema are built from this file, and a cassette key includes them.
+import { z } from 'zod';
+
+export type ToolKind = 'read' | 'prepare' | 'act';
+const ref = z.string().trim().min(8).max(40);
+const word = (n: number) => z.string().trim().min(1).max(n);
+const int = (lo: number, hi: number) => z.string().regex(/^\d{1,4}$/).transform(Number).pipe(z.number().int().min(lo).max(hi));
+const MODE = z.enum(['FCL', 'LCL', 'AIR', 'FTL', 'LTL']);
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const ASKS = ['rate', 'currency_unit', 'validity', 'transit', 'departure', 'carrier', 'routing', 'coverage'] as const;
+export const SCREENS = ['rfqs', 'new_rfq', 'rfq', 'triage', 'customers', 'partners', 'rate_sheets', 'margin_rules', 'exchange_rates', 'destination_tariff', 'archive', 'mailboxes', 'alerts', 'team', 'settings', 'account', 'audit'] as const;
+export const SCREEN_PATH: Record<(typeof SCREENS)[number], string> = {
+  rfqs: '/rfqs', new_rfq: '/rfqs/new', rfq: '/rfqs/:id', triage: '/triage', customers: '/customers', partners: '/partners', rate_sheets: '/rate-sheets', margin_rules: '/margin-rules',
+  exchange_rates: '/exchange-rates', destination_tariff: '/destination-tariff', archive: '/archive', mailboxes: '/mailboxes', alerts: '/alerts', team: '/team', settings: '/settings', account: '/account', audit: '/audit',
+};
+
+export interface ToolDef { kind: ToolKind; args: z.ZodType<Record<string, unknown>>; doc: string; /** Keys of the result that are money: removed on WhatsApp unless the Owner allows prices (E4). */ money: string[]; /** Reads text that came from outside mail: the turn is tainted. */ readsOutside?: boolean }
+const def = (kind: ToolKind, shape: z.ZodRawShape, doc: string, o: { money?: string[]; readsOutside?: boolean } = {}): ToolDef =>
+  ({ kind, args: z.object(shape).strict() as unknown as z.ZodType<Record<string, unknown>>, doc, money: o.money ?? [], readsOutside: o.readsOutside });
+
+export const TOOLS = {
+  find_rfqs: def('read', { text: word(80).optional(), scope: z.enum(['mine', 'unassigned', 'all']).optional(), stage: z.enum(['new', 'sourcing', 'compare', 'quote', 'awaiting', 'closed']).optional(), status: z.enum(['open', 'paused', 'won', 'lost', 'expired', 'cancelled']).optional(), mode: MODE.optional(), limit: int(1, 10).optional() },
+    'List or search RFQs. text = a reference, customer, partner or place. args: text?, scope? mine|unassigned|all, stage? new|sourcing|compare|quote|awaiting|closed, status? open|paused|won|lost|expired|cancelled, mode?, limit? 1-10'),
+  rfq_status: def('read', { ref }, 'Where one RFQ stands and what it waits on. args: ref'),
+  what_needs_me: def('read', {}, 'What waits for the person today: drafts to send, unclaimed RFQs, mail needing a person, replies, expiring quotations, reviews. no args'),
+  partners_not_replied: def('read', { ref: ref.optional() }, 'Partners asked for a price who have not answered. args: ref? (none = all the person\'s RFQs)'),
+  explain_why: def('read', { ref, subject: z.enum(['option', 'partner']), id: word(80).optional() }, 'The stored reasons why a price option is incomplete, not eligible or not suggested (subject=option), or why a partner was not matched (subject=partner). args: ref, subject, id? (an option id, or a partner name or id)'),
+  partner_response_times: def('read', { partner: word(80).optional(), days: int(1, 365).optional(), mode: MODE.optional() }, 'How fast partners answer. args: partner?, days? 1-365, mode?'),
+  past_partner_quotes: def('read', { origin: word(60), destination: word(60), mode: MODE, months: int(1, 24).optional() }, 'Earlier partner prices for a route. args: origin, destination (place names in English or UN/LOCODE), mode FCL|LCL|AIR|FTL|LTL, months? 1-24', { money: ['quotes'] }),
+  outcome_stats: def('read', { from: date.optional(), to: date.optional(), group_by: z.enum(['none', 'mode', 'month']).optional() }, 'Won, lost, expired, cancelled counts, win rate and lost reasons. args: from? YYYY-MM-DD, to?, group_by? none|mode|month', { money: ['value'] }),
+  time_to_quote: def('read', { from: date.optional(), to: date.optional(), mode: MODE.optional() }, 'How long from a request to the first quotation sent. args: from?, to?, mode?'),
+  rfq_money: def('read', { ref }, 'Cost, markup, selling price and validity of one RFQ. args: ref', { money: ['cost', 'margin_pct', 'sell', 'price', 'currency', 'option_price'] }),
+  read_partner_reply: def('read', { ref, partner: word(80).optional() }, 'What a partner wrote on an RFQ. args: ref, partner?', { money: ['quotes'], readsOutside: true }),
+  read_customer_mail: def('read', { ref }, 'What the customer last wrote on an RFQ. args: ref', { readsOutside: true }),
+  guide_help: def('read', { search_terms_en: word(120) }, 'How to do something in the app (from the screen guides). args: search_terms_en = up to 8 English search words'),
+  open_screen: def('read', { screen: z.enum(SCREENS), ref: ref.optional() }, `A link to a screen. args: screen ${SCREENS.join('|')}, ref? (required for screen=rfq)`),
+  prepare_customer_questions: def('prepare', { ref }, 'Write or refresh the draft of questions to the customer. args: ref'),
+  prepare_reminder: def('prepare', { ref, to: z.enum(['customer', 'partner']), partner: word(80).optional() }, 'Draft a reminder. args: ref, to customer|partner, partner? (name or id, when to=partner)'),
+  prepare_partner_followup: def('prepare', { ref, partner: word(80).optional(), asks: z.string().max(200).transform((s) => s.split(',').map((x) => x.trim()).filter(Boolean)).pipe(z.array(z.enum(ASKS)).max(8)).optional(), note: word(300).optional() },
+    `Draft a follow-up to a partner who replied. args: ref, partner?, asks? comma list of ${ASKS.join(',')}, note? = the person's OWN words copied exactly from the question, to put in the message`),
+  prepare_cover_note: def('prepare', { ref }, 'Open the quotation cover message draft. args: ref', { money: ['preview'] }),
+  prepare_rfq_from_text: def('prepare', {}, 'Make an RFQ from the text the person pasted in this message (shown as [pasted text, N characters]). no args'),
+  propose_send: def('act', { ref: ref.optional(), message_id: z.string().uuid().optional() }, 'Show a card to send a draft; the person presses Send. args: ref?, message_id? (a draft id from the known ids)', { money: ['body'] }),
+  propose_claim: def('act', { ref }, 'Show a card to claim an unassigned RFQ. args: ref'),
+  propose_pass_on: def('act', { ref, to_user: word(80) }, 'Show a card to pass an RFQ to a colleague. args: ref, to_user = the name the person typed'),
+  propose_extend_deadline: def('act', { ref, hours: int(1, 720) }, 'Show a card to give partners more working hours. args: ref, hours 1-720'),
+  propose_outcome: def('act', { ref, outcome: z.enum(['won', 'lost']), reason: z.enum(['price', 'timing', 'competitor', 'no_response', 'customer_cancelled', 'cannot_serve', 'duplicate', 'other']).optional() }, 'Show a card to record won or lost. args: ref, outcome won|lost, reason? (needed for lost) price|timing|competitor|no_response|customer_cancelled|cannot_serve|duplicate|other'),
+} as const satisfies Record<string, ToolDef>;
+
+export type ToolName = keyof typeof TOOLS;
+export const TOOL_NAMES = Object.keys(TOOLS) as ToolName[];
+export const isTool = (s: string): s is ToolName => Object.hasOwn(TOOLS, s);
+export const ARG_NAMES = [...new Set(TOOL_NAMES.flatMap((n) => Object.keys((TOOLS[n].args as unknown as { shape: Record<string, unknown> }).shape)))].sort();
+
+/** What Aqeel never does. The planner may only NAME the reason; the words and the link are written by code (never.ts). */
+export const NEVER_REASONS = ['confirm_margin', 'choose_quote', 'sanctions_decision', 'lane_review', 'payment_terms', 'settings_users', 'delete', 'send_directly', 'change_recipient', 'price_on_whatsapp', 'out_of_scope'] as const;
+export type NeverReason = (typeof NEVER_REASONS)[number];
