@@ -218,13 +218,31 @@ test.describe.serial('the coverage question when choosing', () => {
     await page.getByTestId('compare-run').click();
     await page.getByTestId('option-row').first().getByTestId('choose').click();
     const dialog = page.getByTestId('coverage-dialog');
-    await expect(dialog.getByTestId('coverage-read')).toContainText(ar(info) ? 'من ميناء إلى ميناء' : 'Port to port');
-    await expect(dialog.getByTestId('coverage-sentence')).toHaveText('Our rate is port to port.');
+    await expect(dialog.getByTestId('coverage-read')).toContainText(ar(info) ? 'من الباب إلى الباب' : 'Door to door');
+    await expect(dialog.getByTestId('coverage-sentence')).toHaveText('Our rate is door to door.');
     await expect(dialog.getByTestId('coverage-sentence')).toHaveAttribute('dir', 'auto');
     await expect(dialog.getByTestId('coverage-yes')).toHaveAttribute('data-preferred', 'yes');
     await dialog.getByTestId('coverage-yes').click();
     await expect(page.getByTestId('option-row').first()).toHaveAttribute('data-chosen', 'yes');
     await expect(page.getByTestId('open-review')).toHaveCount(0);
+  });
+
+  test('limiting words: nothing is pre-answered, the sentence is highlighted, and the person\'s click chooses', async ({ page }, info) => {
+    const lang = langOf(info);
+    await openRfqOf(page, `Coverage Open ${lang}`);
+    await page.getByTestId('compare-run').click();
+    await page.getByTestId('option-row').first().getByTestId('choose').click();
+    const dialog = page.getByTestId('coverage-dialog');
+    await expect(dialog.getByTestId('coverage-sentence')).toHaveText(ar(info) ? 'السعر من ميناء إلى ميناء، والنقل اللاحق على حساب المرسل إليه.' : 'Our rate is port to port, THC excluded.');
+    await expect(dialog.getByTestId('coverage-sentence')).toHaveAttribute('data-highlight', 'yes');
+    for (const id of ['coverage-yes', 'coverage-no']) {
+      await expect(dialog.getByTestId(id)).toHaveAttribute('data-preferred', 'no');
+      await expect(dialog.getByTestId(id)).not.toHaveClass(/primary/);
+    }
+    await expect(dialog.getByTestId('coverage-unanswered-note')).toContainText(ar(info) ? 'اقرؤوا كلام الشريك' : 'Read the partner');
+    await expect(dialog.getByTestId('coverage-override-note')).toHaveCount(0);
+    await dialog.getByTestId('coverage-yes').click();
+    await expect(page.getByTestId('option-row').first()).toHaveAttribute('data-chosen', 'yes');
   });
 
   test('stated stop-short: the review is open already; the dialog pre-answers No with the place filled in and found; the click chooses (acknowledging what is not priced) and no second review opens', async ({ page }, info) => {

@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 665,
+  "output_tokens": 146,
+  "answer": {
+    "answer": "الشريك الذي لم يرد على RFQ-2026-0113 هو Falcon Freight. تم طلب الرد بتاريخ 2026-11-28 10:00 والموعد النهائي 2026-12-03 10:00، ولم يُرسل أي تذكير بعد، والمتابعة غير متوقفة.",
+    "cites": [
+      "RFQ-2026-0113",
+      "partners_not_replied"
+    ]
+  },
+  "recorded_at": "2026-12-04T11:16:09.836Z"
+}

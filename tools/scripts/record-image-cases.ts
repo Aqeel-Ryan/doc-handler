@@ -1,7 +1,8 @@
 // THE IMAGE RECORDING RUN. Calls the live model on SYNTHETIC images (fixtures/image-cases) through the real vision readers and writes cassettes + a per-field report.
-//   SPOT_RECORD=1 pnpm exec tsx tools/scripts/record-image-cases.ts   (the key is read from .env; never printed)
+//   SPOT_RECORD=1 pnpm exec tsx tools/scripts/record-image-cases.ts   (the key is read from .env; never printed). Calls only what has no cassette; writes IMAGE-RECORDING-RUN2.md.
+//   ONLY=multiline   with SPOT_RECORD=1: only the 13 multi-line cases may call the model; every other case is replayed.
 //   REPORT_ONLY=1 pnpm exec tsx tools/scripts/record-image-cases.ts   (replays cassettes; no key, no call, no cost)
-// Hard cap: 80 calls or USD 1.50. One call per case (all of a case's files in one request, as the product does).
+// Hard cap: 40 calls or USD 0.50. One call per case (all of a case's files in one request, as the product does).
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadEnv } from '../../packages/db/src/env.ts';
@@ -9,42 +10,81 @@ import { anthropicClient, cappedClient, cassetteDir, ClaudeJsonReader, setUsageS
 import { readEnquiryFromImagesDetailed, readPartnerQuoteFromImagesDetailed } from '../../packages/vision/src/index.ts';
 import { IMAGE_CASES } from '../../fixtures/image-cases/index.ts';
 import type { ImageCase } from '../../fixtures/image-cases/types.ts';
+import { createPool } from '../../packages/db/src/index.ts';
+import { resolvePlace } from '../../packages/intake/src/read/index.ts';
+import { PortResolver, type PortRow } from '../../packages/kernel/src/index.ts';
+import { PORT_ROW_SQL } from '../../packages/kernel/src/ports/ports.ts';
+import { fullKey } from '../../packages/kernel/src/ports/port-resolver.ts';
+import { STARTER_ALIASES } from '../../packages/kernel/src/ports/starter-aliases.ts';
 
-const CAP = { calls: 80, usd: 1.5 };
+const CAP = { calls: 40, usd: 0.5 };
+/** The client stops BEFORE a call once this much is spent: the room under the cap for the call about to be made, so the total cannot pass CAP.usd. */
+const STOP_AT_USD = 0.46;
+const MULTILINE = ['photo-rate-sheet', 'low-res-scan', 'arabic-rate-sheet', 'merged-cells', 'image-only-pdf'];
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const reportOnly = process.env.REPORT_ONLY === '1';
 const usage: Array<{ task: string; status: string; cost: number | null }> = [];
 type V = 'right' | 'wrong' | 'blank' | 'n/a';
 const near = (a: number, b: number) => Math.abs(a - b) < 0.006;
 
-interface Row { id: string; group: string; kind: string; status: string; got: string; fields: Record<string, V>; calls: number; cost: number; notes: string[]; wrongAccepted: string[] }
+// ── SCORING: places by resolved UN/LOCODE (the product's resolver over the dev database's ref_unlocode table, read-only), goods by meaning (a small explicit table, no model) ──
+const GOODS_SYNONYMS: Record<string, string> = { 'بلاط': 'tiles', 'سيراميك': 'ceramic' };
+const goodsWords = (s: string) => s.toLowerCase().split(/[\s,]+/).filter(Boolean).map((w) => GOODS_SYNONYMS[w] ?? w);
+const sameGoods = (a: string, b: string) => { const x = goodsWords(a), y = goodsWords(b); const [s, l] = x.length <= y.length ? [x, y] : [y, x]; return s.every((w) => l.includes(w)); };
+async function placeResolver(): Promise<PortResolver> {
+  const pool = createPool(process.env.DATABASE_OWNER_URL);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN READ ONLY');
+    const rows = (await client.query(PORT_ROW_SQL)).rows as PortRow[];
+    await client.query('ROLLBACK');
+    return new PortResolver(rows, new Map(STARTER_ALIASES.map((a) => [fullKey(a.written), a.locode]))).withHome('QA');
+  } finally { client.release(); await pool.end(); }
+}
+
+interface Row { id: string; group: string; kind: string; status: string; got: string; fields: Record<string, V>; calls: number; cost: number; notes: string[]; wrongAccepted: string[]; compared: string[] }
+
+/** The case's lane writes {type, count}; the product's lane holds container_type. */
+const containerOf = (eq: Record<string, unknown>) => ({ ...eq, ...(typeof eq.type === 'string' ? { container_type: eq.type } : {}) });
 
 async function main() {
-  if (!reportOnly) { loadEnv(); if (process.env.SPOT_RECORD !== '1' || !process.env.ANTHROPIC_API_KEY) { console.error('Set SPOT_RECORD=1 with the key in .env, or REPORT_ONLY=1.'); process.exitCode = 2; return; } }
+  loadEnv();   // the script loads .env itself (the database address for the place table; the key on a live run); nothing from it is printed
+  if (!reportOnly) { if (process.env.SPOT_RECORD !== '1' || !process.env.ANTHROPIC_API_KEY) { console.error('Set SPOT_RECORD=1 with the key in .env, or REPORT_ONLY=1.'); process.exitCode = 2; return; } }
   setUsageSink((e) => { usage.push({ task: e.task, status: e.status, cost: e.cost }); });
-  const capped = cappedClient(anthropicClient(process.env.ANTHROPIC_API_KEY ?? 'unused'), { maxCalls: CAP.calls, maxUsd: CAP.usd });
+  const capped = cappedClient(anthropicClient(process.env.ANTHROPIC_API_KEY ?? 'unused'), { maxCalls: CAP.calls, maxUsd: STOP_AT_USD });
   const cap: CapStats = capped.stats;
   const reader = new ClaudeJsonReader({ mode: reportOnly ? 'replay' : 'fill', client: capped.client, dir: cassetteDir() });
+  const ports = await placeResolver();
+  const code = (t: string, mode: string | null) => { const r = resolvePlace(ports, t, mode as never); return r.status === 'known' ? r.code : null; };
+  const replayOnly = new ClaudeJsonReader({ mode: 'replay', dir: cassetteDir() });
   const rows: Row[] = [];
-  for (const c of IMAGE_CASES as ImageCase[]) {
+  // the multi-line cases first: if the cap is reached, it is reached after them
+  const cases = [...(IMAGE_CASES as ImageCase[])].sort((a, b) => Number(!MULTILINE.includes(a.group)) - Number(!MULTILINE.includes(b.group)));
+  for (const c of cases) {
+    const rd = process.env.ONLY === 'multiline' && !MULTILINE.includes(c.group) ? replayOnly : reader;
     const files = c.files.map((f, i) => ({ id: `${c.id}-${i}`, filename: path.basename(f), mime: c.mimeTypes[i] ?? 'image/png', bytes: new Uint8Array(fs.readFileSync(path.join(root, 'fixtures/image-cases', f))) }));
     const costBefore = usage.reduce((s, u) => s + (u.cost ?? 0), 0), callsBefore = cap.calls;
-    const row: Row = { id: c.id, group: c.group, kind: c.truth.kind, status: '', got: '', fields: {}, calls: 0, cost: 0, notes: [], wrongAccepted: [] };
-    if (cap.capHit) { row.status = 'cap'; rows.push(row); continue; }
+    const row: Row = { id: c.id, group: c.group, kind: c.truth.kind, status: '', got: '', fields: {}, calls: 0, cost: 0, notes: [], wrongAccepted: [], compared: [] };
+    if (cap.capHit && c.truth.kind !== 'customer_rfq') { row.status = 'cap'; rows.push(row); continue; }
     const today = new Date(`${c.lane.today}T00:00:00Z`);
     if (c.truth.kind === 'customer_rfq') {
-      const r = await readEnquiryFromImagesDetailed(files, reader, { today });
+      const r = await readEnquiryFromImagesDetailed(files, rd, { today });
       row.status = r.result.kind; row.notes.push(...r.result.notes);
       const t = c.truth.rfq!;
       if (r.result.kind === 'read') {
         const f = r.result.read.facts as Record<string, unknown>;
         const parties = Object.fromEntries(r.result.read.parties.map((p) => [p.role, p.name]));
         const has = (a: unknown, b: string | null) => (b === null ? (a ? 'wrong' : 'right') : !a ? 'blank' : String(a).toLowerCase().includes(b.toLowerCase().split(',')[0]!.trim()) || b.toLowerCase().includes(String(a).toLowerCase()) ? 'right' : 'wrong') as V;
+        // a place: the same UN/LOCODE is the same place, whatever the script; only where either text does not resolve are the words compared
+        const place = (a: unknown, b: string | null): V => { if (!a || b === null) return has(a, b); const x = code(String(a), t.mode), y = code(b, t.mode); return x && y ? (x === y ? 'right' : 'wrong') : has(a, b); };
+        const goods = (a: unknown, b: string | null): V => (!a || b === null ? has(a, b) : sameGoods(String(a), b) ? 'right' : has(a, b));
+        for (const [what, a, b] of [['origin', f.originText, t.origin], ['destination', f.destText, t.destination]] as const) row.compared.push(`${what}: read “${String(a ?? '')}” (${a ? code(String(a), t.mode) ?? 'unresolved' : '-'}), truth “${b ?? ''}” (${b ? code(b, t.mode) ?? 'unresolved' : '-'})`);
+        row.compared.push(`goods: read “${String(f.goods ?? '')}”, truth “${t.goods ?? ''}”`);
         row.fields = {
           mode: !f.mode ? 'blank' : f.mode === t.mode ? 'right' : 'wrong',
-          origin: has(f.originText, t.origin), destination: has(f.destText, t.destination),
+          origin: place(f.originText, t.origin), destination: place(f.destText, t.destination),
           equipment: t.equipment === null ? 'n/a' : !f.containerType ? 'blank' : String(f.containerType).toLowerCase().includes(t.equipment.type.toLowerCase().replace(/\s/g, '')) && Number(f.containerCount) === t.equipment.count ? 'right' : 'wrong',
-          goods: has(f.goods, t.goods), weight_kg: t.weight_kg === null ? (f.weightKg ? 'wrong' : 'right') : !f.weightKg ? 'blank' : near(Number(f.weightKg), t.weight_kg) ? 'right' : 'wrong',
+          goods: goods(f.goods, t.goods), weight_kg: t.weight_kg === null ? (f.weightKg ? 'wrong' : 'right') : !f.weightKg ? 'blank' : near(Number(f.weightKg), t.weight_kg) ? 'right' : 'wrong',
           incoterm: has(f.incoterm, t.incoterm), ready_date: has(f.readyDate, t.ready_date),
           consignee: has(parties.consignee, t.consignee), shipper: has(parties.shipper, t.shipper), notify: has(parties.notify, t.notify),
         };
@@ -52,7 +92,9 @@ async function main() {
       } else row.got = r.result.kind === 'unreadable' ? r.result.reason : r.result.kind === 'capped' ? r.result.message : 'none';
       row.calls = cap.calls - callsBefore;
     } else {
-      const r = await readPartnerQuoteFromImagesDetailed(files, reader, { reader, today, lane: { mode: c.lane.mode, equipment: c.lane.equipment }, incoterm: c.lane.incoterm, cargo: c.lane.cargo });
+      const r = await readPartnerQuoteFromImagesDetailed(files, rd, { reader: rd, today, places: {
+        origin: { locode: code(c.lane.origin, c.lane.mode), names: [c.lane.origin] }, destination: { locode: code(c.lane.destination, c.lane.mode), names: [c.lane.destination] }, codeOf: (w: string) => code(w, c.lane.mode),
+      }, lane: { mode: c.lane.mode, equipment: containerOf(c.lane.equipment) }, incoterm: c.lane.incoterm, cargo: c.lane.cargo });
       const res = r.result; row.status = res.kind; row.notes.push(...r.notes);
       const t = c.truth;
       if (t.kind !== 'partner_rate') {   // negatives: the right answer is "cannot read / not a quote"
@@ -77,7 +119,7 @@ async function main() {
         if (t.unit_amount !== undefined && res.options.some((o) => near(o.unit_amount, t.unit_amount!))) row.fields.amount = 'right';
       } else if (res.kind === 'declined') { row.fields = { outcome: t.outcome === 'declined' ? 'right' : 'wrong' }; row.got = 'declined'; }
       else { row.fields = { outcome: t.outcome === 'unreadable' ? 'right' : 'blank' }; row.got = res.kind === 'unreadable' ? res.reason : res.message; }
-      if (res.kind === 'quote') for (const [f, v] of Object.entries(row.fields)) if (v === 'wrong' && ['amount', 'currency', 'unit', 'routing', 'coverage'].includes(f)) row.wrongAccepted.push(`${f} read wrong and stored (it waits for a person to confirm: the confirmation panel is the only flag)`);
+      if (res.kind === 'quote') for (const [f, v] of Object.entries(row.fields)) if (v === 'wrong' && ['amount', 'currency', 'unit', 'transit', 'validity', 'routing', 'coverage'].includes(f)) row.wrongAccepted.push(`${f} read wrong and stored (it waits for a person to confirm: the confirmation panel is the only flag)`);
       row.calls = cap.calls - callsBefore;
     }
     row.cost = usage.reduce((s, u) => s + (u.cost ?? 0), 0) - costBefore;
@@ -95,10 +137,12 @@ async function main() {
     '', '## Per field (all cases)', '', '| field | right | wrong | blank |', '|---|---|---|---|', ...tally(rows), '',
     ...groups.flatMap((g) => [`### ${g}`, '', '| field | right | wrong | blank |', '|---|---|---|---|', ...tally(rows.filter((r) => r.group === g)), '']),
     '## Per case', '', '| case | group | read as | got | cost USD |', '|---|---|---|---|---|', ...rows.map((r) => `| ${r.id} | ${r.group} | ${r.status} | ${r.got.replace(/\|/g, '/').slice(0, 90)} | ${r.cost.toFixed(4)} |`), '',
+    '## How the enquiry places and goods were compared', '', `Places by UN/LOCODE (the product's resolver over the dev database's ref_unlocode, read-only). Goods by the synonym table: ${Object.entries(GOODS_SYNONYMS).map(([a, b]) => `${a} = ${b}`).join(', ')}.`, '',
+    ...rows.flatMap((r) => r.compared.map((c) => `- ${r.id}: ${c}`)), '',
     '## Wrong values with nothing to flag them', '', ...(rows.flatMap((r) => r.wrongAccepted.map((w) => `- ${r.id}: ${w}`)).length ? rows.flatMap((r) => r.wrongAccepted.map((w) => `- ${r.id}: ${w}`)) : ['none']), '',
     'Every image-read quote or RFQ is marked "Read from an image", is unsure, is never suggested, and cannot be chosen (or start partner requests) until a person confirms it: the confirmation panel is the safeguard for a wrong value.',
   ].join('\n');
-  fs.writeFileSync(path.join(root, `docs/records/IMAGE-RECORDING-${reportOnly ? 'REPLAY' : 'RUN'}.md`), `${md}\n`);
+  fs.writeFileSync(path.join(root, `docs/records/IMAGE-RECORDING-${reportOnly ? 'REPLAY' : 'RUN2'}.md`), `${md}\n`);
   console.log(`\n${md.split('\n').slice(0, 40).join('\n')}`);
 }
 main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exitCode = 1; });

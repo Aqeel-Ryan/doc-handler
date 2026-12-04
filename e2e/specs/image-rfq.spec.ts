@@ -84,3 +84,28 @@ test('typing a request by hand stays open when reading images is off: the same f
   await expect(page.getByTestId('paste-box')).toBeVisible();
   await expect(page.getByTestId('image-summary')).toHaveCount(0);
 });
+
+test('the attachment is fetched from the mailbox and shown beside the values read, with locked-down headers', async ({ page }, info) => {
+  const id = await openRfqOf(page, `Attach image ${langOf(info)}`);
+  const img = page.getByTestId('attachment-image');
+  await expect(img).toBeVisible();
+  await expect.poll(() => img.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0);
+  const r = await page.request.get(`/api/proxy/rfqs/${id}/image-attachment?file=request-scan.jpg`);
+  expect(r.status()).toBe(200);
+  expect(r.headers()['content-type']).toBe('image/png');   // from the bytes, whatever the file is called
+  expect(r.headers()['content-disposition']).toContain('inline');
+  expect(r.headers()['x-content-type-options']).toContain('nosniff');
+  expect(r.headers()['cache-control']).toBe('no-store');
+  expect(r.headers()['content-security-policy']).toContain('sandbox');
+});
+
+test('a mail the mailbox no longer has: the file name and "open it in your mailbox"', async ({ page }, info) => {
+  await openRfqOf(page, `Attach gone ${langOf(info)}`);
+  await expect(page.getByTestId('image-attachment')).toContainText('request-scan.jpg');
+  await expect(page.getByTestId('attachment-unreachable')).toContainText(/open it in your mailbox|افتحوه في صندوق بريدكم/);
+});
+
+test('an RFQ with no mail behind it (an upload) says the file was not stored', async ({ page }, info) => {
+  await openRfqOf(page, `Image Rfq ${langOf(info)}`);
+  await expect(page.getByTestId('attachment-uploaded')).toContainText(/was not stored|ولم يُحفظ/);
+});

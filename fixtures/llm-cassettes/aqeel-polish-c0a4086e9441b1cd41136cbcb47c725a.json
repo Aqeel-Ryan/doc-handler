@@ -1,0 +1,10 @@
+{
+  "task": "aqeel-polish",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 398,
+  "output_tokens": 59,
+  "answer": {
+    "text": "Please note that transhipment via AEJEA should not be used for this shipment; the route must be direct only. Our reference for this request is RFQ-2026-0042."
+  },
+  "recorded_at": "2026-12-04T11:17:30.807Z"
+}

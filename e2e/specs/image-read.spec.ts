@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { SEEDED_PHOTO } from '../seed-files';
 import { apiGet, langOf } from './intake-support';
 
 async function openRfqOf(page: Page, customer: string) {
@@ -20,6 +22,17 @@ test.describe.serial('prices read from an image', () => {
     await expect(row.getByTestId('image-label')).toHaveText(/Read from an image: check it against the attachment|قُرئ من صورة: قارنوه بالمرفق/);
     await expect(row.getByTestId('image-file')).toContainText('rates-photo.jpg');
     await expect(row.getByTestId('image-confirm-panel')).toBeVisible();
+  });
+
+  test('the attachment link on the received quote downloads the stored file, byte for byte', async ({ page }, info) => {
+    const lang = langOf(info);
+    await openRfqOf(page, `Image Read ${lang}`);
+    const row = page.locator(`[data-testid="quote-row"][data-partner="E2E Image Read Partner ${lang}"]`);
+    for (const link of [row.getByTestId('image-file'), page.getByTestId('reply-files').getByRole('link', { name: 'rates-photo.jpg' })]) {
+      const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+      expect(download.suggestedFilename()).toBe('rates-photo.jpg');
+      expect(fs.readFileSync(await download.path()).equals(SEEDED_PHOTO)).toBe(true);
+    }
   });
 
   test('in Compare it is Not confirmed, with the reason, never the suggestion, and cannot be chosen', async ({ page }, info) => {

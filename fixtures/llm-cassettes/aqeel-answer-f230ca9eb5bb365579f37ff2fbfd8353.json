@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 639,
+  "output_tokens": 59,
+  "answer": {
+    "answer": "Upload a CSV file with the Upload button on the Rate sheets screen, check the lines, then press Activate.",
+    "cites": [
+      "/rate-sheets"
+    ]
+  },
+  "recorded_at": "2026-12-04T11:16:43.405Z"
+}

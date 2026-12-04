@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 632,
+  "output_tokens": 67,
+  "answer": {
+    "answer": "يضغط المالك على زر «دعوة»، ثم يُدخل البريد الإلكتروني والدور، وينسخ الرابط.",
+    "cites": [
+      "Team"
+    ]
+  },
+  "recorded_at": "2026-12-04T11:17:00.093Z"
+}

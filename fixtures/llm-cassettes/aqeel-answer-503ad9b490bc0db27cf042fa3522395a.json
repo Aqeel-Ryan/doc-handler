@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 645,
+  "output_tokens": 83,
+  "answer": {
+    "answer": "بعد رفع ملف الأسعار (CSV) من شاشة جداول الأسعار، راجع البنود، ثم اضغط على «Activate» لتفعيلها.",
+    "cites": [
+      "Rate sheets"
+    ]
+  },
+  "recorded_at": "2026-12-04T11:17:02.493Z"
+}

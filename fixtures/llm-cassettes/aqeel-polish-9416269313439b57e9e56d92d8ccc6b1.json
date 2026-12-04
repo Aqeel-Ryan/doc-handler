@@ -1,0 +1,10 @@
+{
+  "task": "aqeel-polish",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 401,
+  "output_tokens": 60,
+  "answer": {
+    "text": "نود أن نوضح بلطف أننا لا نقبل التحويل عبر جبل علي. مرجعنا: RFQ-2026-0042."
+  },
+  "recorded_at": "2026-12-04T11:17:37.341Z"
+}

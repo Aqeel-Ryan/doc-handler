@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 642,
+  "output_tokens": 102,
+  "answer": {
+    "answer": "يمكنك إضافة سعر صرف من شاشة \"أسعار الصرف\" بالضغط على \"Add rate\"، ثم إدخال العملة المصدر والعملة الهدف والسعر والتاريخ.",
+    "cites": [
+      "Exchange rates"
+    ]
+  },
+  "recorded_at": "2026-12-04T11:16:56.750Z"
+}

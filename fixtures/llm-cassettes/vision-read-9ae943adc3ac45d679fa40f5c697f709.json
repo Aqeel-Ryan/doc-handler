@@ -1,0 +1,43 @@
+{
+  "task": "vision-read",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 6732,
+  "output_tokens": 266,
+  "answer": {
+    "outcome": "declined",
+    "currency": "",
+    "unit_amount": 0,
+    "unit": "none",
+    "unit_said": "",
+    "price_evidence": "",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [],
+    "options": [],
+    "warnings": [
+      "no equipment is available until mid January 2027 and the carriers have closed bookings for December"
+    ],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain",
+    "legible": true,
+    "legibility_note": ""
+  },
+  "recorded_at": "2026-12-04T11:01:16.859Z"
+}

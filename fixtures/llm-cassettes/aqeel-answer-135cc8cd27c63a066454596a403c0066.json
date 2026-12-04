@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 657,
+  "output_tokens": 90,
+  "answer": {
+    "answer": "On RFQ-2026-0114, Harbour Link was not matched on lane 1. It serves the countries CN to QA, but its origin port is CNNGB, not CNSHA.",
+    "cites": [
+      "RFQ-2026-0114",
+      "explain_why"
+    ]
+  },
+  "recorded_at": "2026-12-04T11:15:27.944Z"
+}

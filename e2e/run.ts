@@ -27,7 +27,11 @@ export const E2E_ENV: Record<string, string> = {
   API_PORT: String(ports.api), WEB_PORT: String(ports.web), HOST: '127.0.0.1',
   API_URL: `http://127.0.0.1:${ports.api}`, WEB_ORIGIN: `http://127.0.0.1:${ports.web}`,
   COOKIE_INSECURE_DEV: '1', NEXT_TELEMETRY_DISABLED: '1', TZ: 'UTC', SIGNIN_LIMIT_PER_10_MIN: '80',
+  // files go to the Spot MinIO container (its development credentials, as in .env.example), in a bucket of their own, so a seeded file can be downloaded in the browser
+  S3_ENDPOINT: `http://127.0.0.1:${process.env.S3_PORT ?? 4576}`, S3_REGION: 'me-central-1', S3_BUCKET: 'spot-e2e', S3_ACCESS_KEY: 'spot-dev', S3_SECRET_KEY: 'spot-dev-secret',
   E2E_FAKE_VISION: '1',   // "Read an image" gets a canned reading (no model is called): only this stack sets it
+  E2E_FAKE_MAIL: '1',   // a seeded mail's attachment is answered from memory (no mailbox is contacted): only this stack sets it
+  E2E_FAKE_AQEEL: '1',   // Aqeel plans a few fixed sentences from memory (no model is called): only this stack sets it
   E2E_FAKE_SEND: '1',   // the send door keeps mail in memory (GET /__e2e/outbox) instead of sending: only this stack sets it
 };
 // A developer's shell setting never reaches the stack: each dev-only variable is blanked unless set here on purpose.

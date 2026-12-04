@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 659,
+  "output_tokens": 94,
+  "answer": {
+    "answer": "On RFQ-2026-0112, Pearl Cargo was not matched on lane 1 because it serves the countries (CN->QA), but its origin port is CNNGB, not CNSHA.",
+    "cites": [
+      "RFQ-2026-0112",
+      "explain_why"
+    ]
+  },
+  "recorded_at": "2026-12-04T11:15:25.840Z"
+}

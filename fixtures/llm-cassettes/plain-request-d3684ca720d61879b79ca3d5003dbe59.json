@@ -1,0 +1,35 @@
+{
+  "task": "plain-request",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1860,
+  "output_tokens": 215,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "FTL",
+    "origin": "Dammam",
+    "destination": "Doha",
+    "goods": "building materials",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 3,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "ready_date",
+      "needed_by"
+    ],
+    "contact_name": "",
+    "contact_email": ""
+  },
+  "recorded_at": "2026-12-04T11:17:15.691Z"
+}

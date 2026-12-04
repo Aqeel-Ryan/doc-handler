@@ -1,0 +1,34 @@
+{
+  "task": "plain-request",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1873,
+  "output_tokens": 215,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "LCL",
+    "origin": "Mumbai",
+    "destination": "Hamad",
+    "goods": "furniture",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 2100,
+    "volume_cbm": 7.5,
+    "incoterm": "CIF",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "destination"
+    ],
+    "contact_name": "",
+    "contact_email": ""
+  },
+  "recorded_at": "2026-12-04T11:17:12.296Z"
+}
