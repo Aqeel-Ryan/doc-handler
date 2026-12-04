@@ -9,6 +9,11 @@ async function openRfqOf(page: Page, customer: string) {
   await page.goto(`/rfqs/${row!.id}`);
   await expect(page.getByTestId('compare')).toBeVisible();
 }
+/** Choosing confirms the coverage of every quote: take the pre-answered Yes of each question (a person's click) in the dialog(s). */
+async function confirmCoverage(page: Page, questions = 1) {
+  for (let i = 0; i < questions; i++) await page.getByTestId('coverage-dialog').getByTestId('coverage-yes').click();
+  await expect(page.getByTestId('coverage-dialog')).toHaveCount(0);
+}
 const rowOf = (page: Page, partner: string) => page.locator(`[data-testid="option-row"][data-partner="${partner}"]`);
 
 test.describe.serial('compare and choose', () => {
@@ -53,6 +58,7 @@ test.describe.serial('compare and choose', () => {
     const delta = rowOf(page, `E2E Compare Delta ${lang}`);
     await expect(delta.getByTestId('choose')).toBeEnabled();
     await delta.getByTestId('choose').click();
+    await confirmCoverage(page);
     await expect(rowOf(page, `E2E Compare Delta ${lang}`)).toHaveAttribute('data-chosen', 'yes');
     const box = page.getByTestId('margin-box');
     await expect(box).toBeVisible();
@@ -62,6 +68,7 @@ test.describe.serial('compare and choose', () => {
     // choosing another complete option is allowed until a quotation is sent
     const alpha = rowOf(page, `E2E Compare Alpha ${lang}`);
     await alpha.getByTestId('choose').click();
+    await confirmCoverage(page);
     await expect(rowOf(page, `E2E Compare Alpha ${lang}`)).toHaveAttribute('data-chosen', 'yes');
     await expect(page.getByTestId('margin-box').getByTestId('margin-cost')).toContainText('1,300');
   });
@@ -81,6 +88,7 @@ test.describe.serial('an incomplete option can be chosen after the acknowledgeme
     await expect(full).toHaveAttribute('data-suggested', 'yes');
     await expect(page.getByTestId('option-row').first()).toHaveAttribute('data-partner', `E2E Incomplete Full ${lang}`);   // the cheaper incomplete one is never ranked above
     await cheap.getByTestId('choose').click();
+    await confirmCoverage(page);   // the coverage first, then what is not priced
     const panel = cheap.getByTestId('ack-panel');
     await expect(panel).toBeVisible();
     await expect(panel.getByTestId('ack-item')).toHaveCount(1);
@@ -176,7 +184,7 @@ test.describe.serial('margin rules', () => {
 test.describe.serial('the coverage question when choosing', () => {
   const ar = (info: { project: { name: string } }) => info.project.name === 'ar';
 
-  test('Yes: the dialog names the destination and asks once; the option is chosen and is not asked again', async ({ page }, info) => {
+  test('not stated: the dialog names the destination, says the coverage was not stated, pre-answers Yes; one click chooses it and it is not asked again', async ({ page }, info) => {
     const lang = langOf(info);
     await openRfqOf(page, `Coverage Yes ${lang}`);
     await page.getByTestId('compare-run').click();
@@ -186,7 +194,12 @@ test.describe.serial('the coverage question when choosing', () => {
     const dialog = page.getByTestId('coverage-dialog');
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId('coverage-question')).toContainText(/Hamad|حمد/i);
-    await expect(dialog.getByTestId('coverage-question')).toContainText(ar(info) ? 'هل يشمل هذا السعر التسليم إلى' : 'Does this rate cover delivery to');
+    await expect(dialog.getByTestId('coverage-question')).toContainText(ar(info) ? 'هل يشمل هذا السعر التسليم إلى' : 'This rate covers delivery to');
+    await expect(dialog.getByTestId('coverage-read')).toContainText(ar(info) ? 'التغطية غير مذكورة' : 'Coverage not stated (taken as the lane asked)');
+    await expect(dialog.getByTestId('coverage-sentence')).toHaveCount(0);   // nothing was said, so no sentence
+    await expect(dialog.getByTestId('coverage-yes')).toHaveAttribute('data-preferred', 'yes');
+    await expect(dialog.getByTestId('coverage-no')).toHaveAttribute('data-preferred', 'no');
+    await expect(dialog.getByTestId('coverage-override-note')).toHaveCount(0);
     await dialog.getByTestId('coverage-yes').click();
     await expect(page.getByTestId('option-row').first()).toHaveAttribute('data-chosen', 'yes');
     await expect(page.getByTestId('coverage-dialog')).toHaveCount(0);
@@ -196,9 +209,50 @@ test.describe.serial('the coverage question when choosing', () => {
     await expect(page.getByTestId('option-row')).toHaveCount(1);
     await expect(page.getByTestId('coverage-dialog')).toHaveCount(0);
     await expect(page.getByTestId('option-row').first()).toHaveAttribute('data-chosen', 'yes');
+    await expect(page.getByTestId('timeline')).toContainText(ar(info) ? 'أُفيد بما إذا كان السعر المختار يشمل التسليم' : 'Said whether the chosen rate covers delivery');
   });
 
-  test('No: asks where the rate stops with the place field, says the review will open, chooses, and the RFQ page shows the open review', async ({ page }, info) => {
+  test('stated and reaching: the coverage is confirmed too, with the partner\'s sentence quoted and Yes highlighted', async ({ page }, info) => {
+    const lang = langOf(info);
+    await openRfqOf(page, `Coverage Stated ${lang}`);
+    await page.getByTestId('compare-run').click();
+    await page.getByTestId('option-row').first().getByTestId('choose').click();
+    const dialog = page.getByTestId('coverage-dialog');
+    await expect(dialog.getByTestId('coverage-read')).toContainText(ar(info) ? 'من ميناء إلى ميناء' : 'Port to port');
+    await expect(dialog.getByTestId('coverage-sentence')).toHaveText('Our rate is port to port.');
+    await expect(dialog.getByTestId('coverage-sentence')).toHaveAttribute('dir', 'auto');
+    await expect(dialog.getByTestId('coverage-yes')).toHaveAttribute('data-preferred', 'yes');
+    await dialog.getByTestId('coverage-yes').click();
+    await expect(page.getByTestId('option-row').first()).toHaveAttribute('data-chosen', 'yes');
+    await expect(page.getByTestId('open-review')).toHaveCount(0);
+  });
+
+  test('stated stop-short: the review is open already; the dialog pre-answers No with the place filled in and found; the click chooses (acknowledging what is not priced) and no second review opens', async ({ page }, info) => {
+    const lang = langOf(info);
+    await openRfqOf(page, `Coverage Short ${lang}`);
+    await page.getByTestId('compare-run').click();
+    await expect(page.getByTestId('open-review')).toHaveCount(1);   // raised early by the stated stop-short
+    const row = page.getByTestId('option-row').first();
+    await row.getByTestId('choose').click();
+    const dialog = page.getByTestId('coverage-dialog');
+    await expect(dialog.getByTestId('coverage-read')).toContainText(ar(info) ? 'ينتهي عند' : 'Stops at');
+    await expect(dialog.getByTestId('coverage-sentence')).toHaveText('Rate valid to Shanghai only.');
+    await expect(dialog.getByTestId('coverage-no')).toHaveAttribute('data-preferred', 'yes');
+    await expect(dialog.getByTestId('coverage-yes')).toHaveAttribute('data-preferred', 'no');
+    await expect(dialog.getByTestId('coverage-override-note')).toBeVisible();   // answering Yes would override the reading
+    await dialog.getByTestId('coverage-no').click();
+    const panel = dialog.getByTestId('coverage-no-panel');
+    await expect(panel.locator('input[name="coverage-stop"]')).toHaveValue('Shanghai');
+    await expect(panel.getByTestId('coverage-stop-known')).toContainText('CNSGH');
+    await expect(panel.getByTestId('coverage-override-note')).toHaveCount(0);   // agrees with the reading
+    await panel.getByTestId('coverage-no-confirm').click();
+    await row.getByTestId('ack-panel').getByRole('checkbox').check();
+    await row.getByTestId('choose-confirm').click();
+    await expect(page.getByTestId('option-row').first()).toHaveAttribute('data-chosen', 'yes');
+    await expect(page.getByTestId('open-review')).toHaveCount(1);
+  });
+
+  test('No (against the reading): asks where the rate stops with the place field, says the review will open and notes the override, chooses, and the RFQ page shows the open review', async ({ page }, info) => {
     const lang = langOf(info);
     await openRfqOf(page, `Coverage No ${lang}`);
     await page.getByTestId('compare-run').click();
@@ -207,6 +261,7 @@ test.describe.serial('the coverage question when choosing', () => {
     await dialog.getByTestId('coverage-no').click();
     const panel = dialog.getByTestId('coverage-no-panel');
     await expect(panel).toContainText(ar(info) ? 'سيفتح Spot مراجعة المسار الثاني' : 'Spot will open the second-lane review');
+    await expect(panel.getByTestId('coverage-override-note')).toBeVisible();   // the reading suggested Yes
     await expect(panel.getByTestId('coverage-no-confirm')).toBeDisabled();   // a place is picked first: never guessed
     await panel.locator('input[name="coverage-stop"]').fill('Shanghai');
     await panel.locator('input[name="coverage-stop"]').press('Enter');

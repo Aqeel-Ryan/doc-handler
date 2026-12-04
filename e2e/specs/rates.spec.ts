@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { apiGet, langOf } from './intake-support';
 import { expectDirection } from './support';
+import { buildXlsx } from '../../packages/filetext/test/xlsx-build';
 
 async function openRfqOf(page: Page, customer: string) {
   await page.goto('/rfqs');
@@ -56,6 +57,44 @@ test.describe.serial('the rate sheets page', () => {
     await page.getByTestId('rates-import').click();
     await expect(page.locator(`[data-testid="rates-row"][data-name="${name}"][data-version="2"]`)).toHaveAttribute('data-status', 'draft');
     await expect(page.locator(`[data-testid="rates-row"][data-name="${name}"][data-version="1"]`)).toHaveAttribute('data-status', 'active');
+  });
+});
+
+test.describe.serial('an Excel workbook as a rate sheet', () => {
+  test('is read from its chosen sheet: the sheet picker, merged cells noted, problems by Excel row, the good lines imported as a draft', async ({ page }, info) => {
+    const lang = langOf(info);
+    const name = `E2E Workbook ${lang}`;
+    const head = ['type', 'origin', 'destination', 'equipment', 'basis', 'rate', 'label'];
+    const good = (n: number) => ['rate', 'CNSHA', 'QADOH', '40HC', 'per container', n, 'Ocean freight'];
+    const bytes = buildXlsx([
+      { name: 'Cover', rows: [['Rates for the year']] },
+      { name: 'Rates', rows: [['Acme Freight rate card'], head, good(2300), ['rate', 'Atlantis', 'QADOH', '40HC', 'per container', 2300, 'Ocean freight'], ['rate', 'CNSHA', 'QADOH', '20GP', 'per container', 1500, 'Ocean freight']], merges: ['A1:D1'] },
+    ]);
+    await page.goto('/rate-sheets');
+    await expectDirection(page, lang);
+    await expect(page.locator('input[name="sheetFile"]')).toHaveAttribute('accept', /\.xlsx/);
+    await page.locator('input[name="sheetName"]').fill(name);
+    await page.locator('select[name="sheetMode"]').selectOption('FCL');
+    await page.locator('input[name="sheetFile"]').setInputFiles({ name: 'rates.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(bytes) });
+    await page.getByTestId('rates-check').click();
+    const picker = page.getByTestId('rates-sheet-picker');
+    await expect(picker).toBeVisible();
+    await expect(picker.getByTestId('rates-sheet-choice')).toHaveCount(2);
+    await expect(picker).toContainText('Cover');
+    await picker.locator('[data-sheet="Rates"] input[type="radio"]').check();
+    await expect(page.getByTestId('rates-preview')).toBeVisible();
+    await expect(page.getByTestId('rates-source')).toContainText('Rates');
+    await expect(page.getByTestId('rates-merged-note')).toContainText(lang === 'ar' ? 'الخلايا المدمجة تُملأ عنكم' : 'Merged cells are filled in for you');
+    const problem = page.locator('[data-testid="rates-problems"] li[data-line="4"]');
+    await expect(problem).toBeVisible();
+    await expect(problem).toHaveAttribute('data-code', 'origin_unknown');
+    await expect(problem).toContainText(lang === 'ar' ? 'الصف 4' : 'Row 4');
+    await page.getByTestId('rates-import-good').click();
+    await expect(page.getByTestId('rates-done')).toBeVisible();
+    const row = page.locator('[data-testid="rates-row"]', { hasText: name });
+    await expect(row).toHaveAttribute('data-status', 'draft');
+    await row.getByTestId('rates-view').click();
+    await expect(page.getByTestId('sheet-lines-table').locator('[data-testid="sheet-line"]')).toHaveCount(2);
   });
 });
 

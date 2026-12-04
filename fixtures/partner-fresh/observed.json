@@ -1088,8 +1088,28 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": null,
-    "modelStatus": "cap"
+    "withModel": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_pallet",
+      "unit_amount": 95,
+      "routing": null,
+      "via_port": null,
+      "coverage": {
+        "from": null,
+        "to": "door",
+        "covers_to": "Doha"
+      },
+      "transit_days": 6,
+      "valid_until": "2027-01-31",
+      "warnings": true,
+      "cautions": "there is no service in the Christmas week (21-27 Dec) | Our consolidation departs on SUNDAYS only and there is no service in the Christmas week (21-27 Dec). | Haulage | Border fee | Fuel | Total",
+      "total": 380,
+      "options": 0,
+      "stopShort": false,
+      "usedModel": true
+    },
+    "modelStatus": "asked"
   },
   "fr-30": {
     "rules": {
@@ -1108,7 +1128,23 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": null,
-    "modelStatus": "cap"
+    "withModel": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_pallet",
+      "unit_amount": 120,
+      "routing": null,
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 5,
+      "valid_until": "2026-12-31",
+      "warnings": false,
+      "cautions": " | Freight per pallet Kuwait to Doha",
+      "total": 600,
+      "options": 0,
+      "stopShort": false,
+      "usedModel": true
+    },
+    "modelStatus": "asked"
   }
 }

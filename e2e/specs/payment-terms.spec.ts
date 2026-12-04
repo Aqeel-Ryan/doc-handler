@@ -1,0 +1,143 @@
+import { expect, test, type Page } from '@playwright/test';
+import { apiGet, apiSend, langOf } from './intake-support';
+
+// Payment terms are OPTIONAL and OFF by default. This spec runs the whole story per language on seeded customers ("Terms Off/None/Ready <lang>"): switched off there is no field anywhere and the
+// mail carries nothing; switched on, a quotation can still go with none; credit comes from the standard list up to the customer's days; the limit warns; the credit cost only suggests.
+// The company switch is put back OFF at the end, whatever happens.
+const API = process.env.API_URL ?? 'http://127.0.0.1:4110';
+interface Outbox { mails: Array<{ to: string[]; subject: string; text: string; attachments: Array<{ mimeType: string }> }> }
+const outbox = async (): Promise<Outbox> => (await fetch(`${API}/__e2e/outbox`)).json() as Promise<Outbox>;
+
+async function openRfq(page: Page, customer: string) {
+  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+  const row = list.items.find((r) => r.customer === customer);
+  expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
+  await page.goto(`/rfqs/${row!.id}`);
+  await expect(page.getByTestId('quotation')).toBeVisible();
+  return row!.id;
+}
+const customerId = async (page: Page, name: string) => {
+  const r = await apiGet<Array<{ id: string; name: string }>>(page, `/customers?q=${encodeURIComponent(name)}`);
+  const c = r.find((x) => x.name === name);
+  expect(c, name).toBeTruthy();
+  return c!.id;
+};
+
+test.afterAll(async ({ browser }, info) => {
+  const ctx = await browser.newContext({ storageState: info.project.use.storageState as string, baseURL: info.project.use.baseURL });
+  const page = await ctx.newPage();
+  await page.goto('/rfqs');
+  await apiSend(page, 'PATCH', '/settings', { paymentTermsEnabled: false, creditCostPctPer30: null });
+  await ctx.close();
+});
+
+test.describe.serial('payment terms', () => {
+  test('switched off: no credit field in the settings, the customer, the quotation or the mail', async ({ page }, info) => {
+    const lang = langOf(info);
+    await page.goto('/settings');
+    await expect(page.getByTestId('payment-terms-settings')).toBeVisible();
+    await expect(page.locator('input[name="paymentTermsEnabled"]')).not.toBeChecked();
+    await expect(page.getByTestId('payment-terms-policy')).toHaveCount(0);
+    const ready = await customerId(page, `Terms Ready ${lang}`);
+    expect(await apiGet<Record<string, unknown>>(page, `/customers/${ready}`)).not.toHaveProperty('paymentTerms');
+    await page.goto(`/customers/${ready}`);
+    await expect(page.getByTestId('customer-edit')).toBeVisible();
+    await expect(page.getByTestId('customer-terms')).toHaveCount(0);
+    const id = await openRfq(page, `Terms Off ${lang}`);
+    await expect(page.getByTestId('margin-form')).toBeVisible();
+    await expect(page.getByTestId('terms-choice')).toHaveCount(0);
+    expect((await apiGet<{ paymentTerms: boolean; termsPolicy: unknown }>(page, `/rfqs/${id}/quotation`))).toMatchObject({ paymentTerms: false, termsPolicy: null });
+    await page.getByTestId('margin-use').click();
+    if (lang === 'ar') await page.getByTestId('quotation-language').selectOption('ar');
+    await page.getByTestId('quotation-make').click();
+    await expect(page.getByTestId('quotation-summary')).toBeVisible();
+    await expect(page.getByTestId('quotation-terms')).toHaveCount(0);
+    await expect(page.getByTestId('quotation-credit-warning')).toHaveCount(0);
+    await expect(page.getByTestId('draft-body')).not.toHaveValue(/payment|الدفع|شروط/i);
+    await page.getByTestId('quotation-withdraw').click();
+    await expect(page.getByTestId('margin-form')).toBeVisible();
+  });
+
+  test('the Owner switches payment terms on, sets the policy and the credit cost, and it is kept', async ({ page }) => {
+    await page.goto('/settings');
+    await page.locator('input[name="paymentTermsEnabled"]').check();
+    await expect(page.getByTestId('payment-terms-policy')).toBeVisible();
+    await page.locator('input[name="paymentTermsStandardDays"]').fill('0, 7, 15, 30, 45, 60');
+    await page.locator('select[name="paymentTermsNewCustomer"]').selectOption('advance');
+    await page.locator('input[name="paymentTermsMaxDays"]').fill('0');
+    await page.locator('input[name="creditCostOn"]').check();
+    await page.locator('input[name="creditCostPctPer30"]').fill('1.5');
+    await page.getByRole('button', { name: /Save settings|حفظ الإعدادات/ }).click();
+    await expect.poll(async () => (await apiGet<{ paymentTermsEnabled: boolean; creditCostPctPer30: number | null }>(page, '/settings')).creditCostPctPer30).toBe(1.5);
+    await page.reload();
+    await expect(page.locator('input[name="paymentTermsEnabled"]')).toBeChecked();
+    await expect(page.locator('input[name="creditCostPctPer30"]')).toHaveValue('1.5');
+    expect((await apiGet<{ paymentTermsStandardDays: number[] }>(page, '/settings')).paymentTermsStandardDays).toEqual([0, 7, 15, 30, 45, 60]);
+  });
+
+  test('switched on, a customer with no days of their own gets no credit; a quotation goes out with none, and the mail says nothing of terms', async ({ page }, info) => {
+    const lang = langOf(info);
+    await openRfq(page, `Terms None ${lang}`);
+    await expect(page.getByTestId('terms-choice')).toBeVisible();
+    await expect(page.getByTestId('terms-kind')).toHaveValue('advance');   // the company's default for a new customer ...
+    await page.getByTestId('terms-kind').selectOption('none');            // ... but "No payment terms" is always a choice
+    await expect(page.getByTestId('terms-no-credit')).toBeVisible();
+    expect(await page.getByTestId('terms-kind').locator('option[value="credit"]').evaluate((o) => (o as HTMLOptionElement).disabled)).toBe(true);
+    await page.getByTestId('margin-use').click();
+    if (lang === 'ar') await page.getByTestId('quotation-language').selectOption('ar');
+    await page.getByTestId('quotation-make').click();
+    await expect(page.getByTestId('quotation-summary')).toBeVisible();
+    await expect(page.getByTestId('quotation-terms')).toHaveCount(0);
+    await expect(page.getByTestId('draft-body')).not.toHaveValue(/payment|الدفع|شروط/i);
+    const before = (await outbox()).mails.length;
+    await page.getByTestId('draft-send').click();
+    await expect(page.getByTestId('quotation-sent')).toBeVisible();
+    const m = (await outbox()).mails;
+    expect(m.length).toBe(before + 1);
+    expect(m.at(-1)!.text).not.toMatch(/payment|الدفع/i);
+    expect(m.at(-1)!.attachments[0]!.mimeType).toBe('application/pdf');
+  });
+
+  test('credit up to the customer’s days, from the standard list: the credit cost is a suggestion, the limit only warns, and the terms are stated in the mail but never the limit or the note', async ({ page }, info) => {
+    const lang = langOf(info);
+    await openRfq(page, `Terms Ready ${lang}`);
+    await expect(page.getByTestId('terms-kind')).toHaveValue('credit');   // this customer's own terms are the default
+    const options = await page.getByTestId('terms-days').locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+    expect(options).toEqual(['7', '15', '30']);                              // the standard list, up to the customer's 30 days
+    await page.getByTestId('terms-days').selectOption('30');
+    await expect(page.getByTestId('credit-cost-working')).toBeVisible();    // "Credit for 30 days adds 1.5 points ..."
+    await expect(page.getByTestId('margin-suggestion')).toContainText('13.5');
+    await page.getByTestId('margin-use').click();
+    await expect(page.getByTestId('margin-preview')).toContainText('1,135.00');
+    if (lang === 'ar') await page.getByTestId('quotation-language').selectOption('ar');
+    await page.getByTestId('quotation-make').click();
+    await expect(page.getByTestId('quotation-summary')).toBeVisible();
+    await expect(page.getByTestId('quotation-terms')).toBeVisible();
+    await expect(page.getByTestId('quotation-credit-warning')).toBeVisible();   // 1,135 is over the limit of 500: a warning, the draft is made all the same
+    await expect(page.getByTestId('quotation-credit-warning')).toHaveAttribute('data-code', 'credit_limit_exceeded');
+    const body = page.getByTestId('draft-body');
+    await expect(body).toHaveValue(lang === 'ar' ? /شروط الدفع: الدفع خلال 30 يومًا/ : /Payment terms: Payment within 30 days/);
+    await expect(body).not.toHaveValue(/500|limit|Ramadan|رمضان|what has been paid/i);
+    await expect(page.getByTestId('draft-send')).toBeEnabled();
+  });
+
+  test('the Owner edits the customer’s payment terms and they are kept; the note and the limit stay inside', async ({ page }, info) => {
+    const lang = langOf(info);
+    const id = await customerId(page, `Terms Ready ${lang}`);
+    await page.goto(`/customers/${id}`);
+    const card = page.getByTestId('customer-terms');
+    await expect(card).toBeVisible();
+    await expect(card.locator('select[name="termsKind"]')).toHaveValue('credit');
+    await expect(card.locator('input[name="termsDays"]')).toHaveValue('30');
+    await card.locator('input[name="termsDays"]').fill('15');
+    await card.locator('input[name="creditReviewOn"]').fill('2027-03-01');
+    await page.getByTestId('terms-save').click();
+    await expect.poll(async () => (await apiGet<{ paymentTerms: { days: number; reviewOn: string } }>(page, `/customers/${id}`)).paymentTerms).toMatchObject({ days: 15, reviewOn: '2027-03-01' });
+    await page.reload();
+    await expect(page.getByTestId('customer-terms').locator('input[name="termsDays"]')).toHaveValue('15');
+    // more days than the customer may have are refused on the quotation by the API (the form never offers them)
+    const rfq = await openRfq(page, `Terms Ready ${lang}`);
+    const view = await apiGet<{ termsPolicy: { allowedDays: number[] } }>(page, `/rfqs/${rfq}/quotation`);
+    expect(view.termsPolicy.allowedDays).toEqual([7, 15]);
+  });
+});

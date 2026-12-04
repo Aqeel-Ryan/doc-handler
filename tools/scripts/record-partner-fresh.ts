@@ -19,7 +19,7 @@ const AFFECTED_IDS: string[] = [];
 import { differences, keyOfModel, keyOfTruth, mentionsOk, modelRequestText, runCase, sameField, textGivenToModel, type Key } from '../../fixtures/partner-cases/run.ts';
 
 /** The caps: all cases, and the 'affected' mode (ONLY=affected). */
-export const CAP_ALL = { calls: 40, usd: 0.395 };   // what is left of the round's USD 1.00 after the regression re-record (USD 0.604)
+export const CAP_ALL = { calls: 8, usd: 0.2 };   // the two cases the first run could not afford
 export const CAP_AFFECTED = { calls: 0, usd: 0 };
 const onlyAffected = process.env.ONLY === 'affected';
 const { calls: CAP_CALLS, usd: CAP_USD } = onlyAffected ? CAP_AFFECTED : CAP_ALL;

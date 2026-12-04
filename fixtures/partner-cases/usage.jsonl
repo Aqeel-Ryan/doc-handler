@@ -102,3 +102,14 @@
 {"task":"partner-quote","model":"claude-sonnet-5-5","status":"ok","in":4600,"out":419,"cost":0.01339,"run":"2026-12-03T23:45:19.126Z"}
 {"task":"partner-quote","model":"claude-sonnet-5-5","status":"ok","in":4550,"out":378,"cost":0.01288,"run":"2026-12-03T23:45:19.126Z"}
 {"task":"partner-quote","model":"claude-sonnet-5-5","status":"failed","in":null,"out":null,"cost":null,"run":"2026-12-03T23:45:19.126Z"}
+{"task":"partner-quote","model":"claude-sonnet-5-5","status":"ok","in":4541,"out":402,"cost":0.013102,"run":"2026-12-04T00:20:37.399Z"}
+{"task":"partner-quote","model":"claude-sonnet-5-5","status":"ok","in":4551,"out":416,"cost":0.013262,"run":"2026-12-04T00:20:37.399Z"}
+{"task":"partner-quote","model":"claude-sonnet-5-5","status":"ok","in":4556,"out":356,"cost":0.012672,"run":"2026-12-04T00:20:37.399Z"}
+{"task":"partner-quote","model":"claude-sonnet-5-5","status":"ok","in":4567,"out":484,"cost":0.013974,"run":"2026-12-04T00:20:37.399Z"}
+{"task":"partner-quote","model":"claude-sonnet-5-5","status":"ok","in":4545,"out":397,"cost":0.01306,"run":"2026-12-04T00:20:37.399Z"}
+{"task":"partner-quote","model":"claude-sonnet-5-5","status":"ok","in":4544,"out":366,"cost":0.012748,"run":"2026-12-04T00:20:37.399Z"}
+{"task":"partner-quote","model":"claude-sonnet-5-5","status":"ok","in":4543,"out":345,"cost":0.012536,"run":"2026-12-04T00:20:37.399Z"}
+{"task":"partner-quote","model":"claude-sonnet-5-5","status":"ok","in":4546,"out":382,"cost":0.012912,"run":"2026-12-04T00:20:37.399Z"}
+{"task":"partner-quote","model":"claude-sonnet-5-5","status":"ok","in":4526,"out":441,"cost":0.013462,"run":"2026-12-04T00:20:37.399Z"}
+{"task":"partner-quote","model":"claude-sonnet-5-5","status":"ok","in":4540,"out":415,"cost":0.01323,"run":"2026-12-04T00:20:37.399Z"}
+{"task":"partner-quote","model":"claude-sonnet-5-5","status":"ok","in":4523,"out":417,"cost":0.013216,"run":"2026-12-04T00:20:37.399Z"}

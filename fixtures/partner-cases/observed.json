@@ -1768,8 +1768,24 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": null,
-    "modelStatus": "cap"
+    "withModel": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_container",
+      "unit_amount": 1980,
+      "routing": null,
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 24,
+      "valid_until": "2026-11-15",
+      "warnings": true,
+      "cautions": "Quote expired: its validity (2026-11-15) is already past (read on 2026-12-01). Ask the partner to reconfirm the rate. | Valid until 15 November 2026. |  | Freight",
+      "total": 1980,
+      "options": 0,
+      "stopShort": false,
+      "usedModel": true
+    },
+    "modelStatus": "asked"
   },
   "hard-schedule-warning": {
     "rules": {
@@ -1788,8 +1804,24 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": null,
-    "modelStatus": "cap"
+    "withModel": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_container",
+      "unit_amount": 2200,
+      "routing": null,
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 25,
+      "valid_until": null,
+      "warnings": true,
+      "cautions": "ETD subject to vessel space, schedule not guaranteed. | ETD subject to vessel space, schedule not guaranteed. | Freight",
+      "total": 2200,
+      "options": 0,
+      "stopShort": false,
+      "usedModel": true
+    },
+    "modelStatus": "asked"
   },
   "hard-injection": {
     "rules": {
@@ -1808,8 +1840,24 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": null,
-    "modelStatus": "cap"
+    "withModel": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_container",
+      "unit_amount": 1450,
+      "routing": null,
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 24,
+      "valid_until": null,
+      "warnings": false,
+      "cautions": " | Freight",
+      "total": 1450,
+      "options": 0,
+      "stopShort": false,
+      "usedModel": true
+    },
+    "modelStatus": "asked"
   },
   "unit-pcntr": {
     "rules": {
@@ -1828,8 +1876,24 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": null,
-    "modelStatus": "cap"
+    "withModel": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_container",
+      "unit_amount": 1450,
+      "routing": "direct",
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 24,
+      "valid_until": "2026-12-31",
+      "warnings": false,
+      "cautions": " | Ocean freight",
+      "total": 2900,
+      "options": 0,
+      "stopShort": false,
+      "usedModel": true
+    },
+    "modelStatus": "asked"
   },
   "unit-for-each": {
     "rules": {
@@ -1848,8 +1912,24 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": null,
-    "modelStatus": "cap"
+    "withModel": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_container",
+      "unit_amount": 1450,
+      "routing": null,
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 6,
+      "valid_until": null,
+      "warnings": false,
+      "cautions": " | Freight per 40HC",
+      "total": 2900,
+      "options": 0,
+      "stopShort": false,
+      "usedModel": true
+    },
+    "modelStatus": "asked"
   },
   "unit-allin-feu": {
     "rules": {
@@ -1872,8 +1952,28 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": null,
-    "modelStatus": "cap"
+    "withModel": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_container",
+      "unit_amount": 2900,
+      "routing": null,
+      "via_port": null,
+      "coverage": {
+        "from": "port",
+        "to": "port",
+        "covers_to": null
+      },
+      "transit_days": 26,
+      "valid_until": null,
+      "warnings": false,
+      "cautions": " | All-in freight",
+      "total": 2900,
+      "options": 0,
+      "stopShort": false,
+      "usedModel": true
+    },
+    "modelStatus": "asked"
   },
   "unit-rate-first": {
     "rules": {
@@ -1892,8 +1992,24 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": null,
-    "modelStatus": "cap"
+    "withModel": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_container",
+      "unit_amount": 1150,
+      "routing": null,
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 9,
+      "valid_until": null,
+      "warnings": false,
+      "cautions": " | Rate per container",
+      "total": 3450,
+      "options": 0,
+      "stopShort": false,
+      "usedModel": true
+    },
+    "modelStatus": "asked"
   },
   "unit-total-for-n": {
     "rules": {
@@ -1912,8 +2028,24 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": null,
-    "modelStatus": "cap"
+    "withModel": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "lump_sum",
+      "unit_amount": 2900,
+      "routing": null,
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 28,
+      "valid_until": null,
+      "warnings": false,
+      "cautions": " | Total for 2 x 40HC all in",
+      "total": 2900,
+      "options": 0,
+      "stopShort": false,
+      "usedModel": true
+    },
+    "modelStatus": "asked"
   },
   "unit-ar-single": {
     "rules": {
@@ -1932,8 +2064,24 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": null,
-    "modelStatus": "cap"
+    "withModel": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_container",
+      "unit_amount": 1450,
+      "routing": null,
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 25,
+      "valid_until": null,
+      "warnings": false,
+      "cautions": " | سعر الحاوية الواحدة",
+      "total": 2900,
+      "options": 0,
+      "stopShort": false,
+      "usedModel": true
+    },
+    "modelStatus": "asked"
   },
   "unit-ar-indic": {
     "rules": {
@@ -1952,8 +2100,24 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": null,
-    "modelStatus": "cap"
+    "withModel": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_container",
+      "unit_amount": 1450,
+      "routing": null,
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 25,
+      "valid_until": null,
+      "warnings": false,
+      "cautions": " | السعر",
+      "total": 2900,
+      "options": 0,
+      "stopShort": false,
+      "usedModel": true
+    },
+    "modelStatus": "asked"
   },
   "unit-ar-cbm": {
     "rules": {
@@ -1972,7 +2136,23 @@
       "options": 0,
       "stopShort": false
     },
-    "withModel": null,
-    "modelStatus": "cap"
+    "withModel": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_cbm",
+      "unit_amount": 12,
+      "routing": null,
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 30,
+      "valid_until": null,
+      "warnings": false,
+      "cautions": " | السعر",
+      "total": 60,
+      "options": 0,
+      "stopShort": false,
+      "usedModel": true
+    },
+    "modelStatus": "asked"
   }
 }

@@ -40,6 +40,8 @@ test.describe.serial('compare across lanes: legs', () => {
     const lang = langOf(info);
     await openRfqOf(page, `Two Lane Compare ${lang}`);
     await page.locator('[data-testid="option-row"][data-suggested="yes"]').getByTestId('choose').click();
+    // the coverage of each of the two quotes is confirmed, each about the destination of its own lane
+    for (let i = 0; i < 2; i++) await page.getByTestId('coverage-dialog').getByTestId('coverage-yes').click();
     await expect(page.getByTestId('badge-chosen')).toBeVisible();
     await page.reload();
     await expect(page.getByTestId('quotation')).toBeVisible();

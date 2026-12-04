@@ -6,12 +6,13 @@
   "dependencies": {
     "@spot/access": "workspace:*",
     "@spot/db": "workspace:*",
-    "pg": "8.13.1",
-    "@spot/kernel": "workspace:*",
     "@spot/intake": "workspace:*",
-    "@spot/sanctions": "workspace:*"
+    "@spot/kernel": "workspace:*",
+    "@spot/sanctions": "workspace:*",
+    "pg": "8.13.1"
   },
   "devDependencies": {
-    "@types/pg": "8.11.10"
+    "@types/pg": "8.11.10",
+    "fflate": "0.8.3"
   }
 }

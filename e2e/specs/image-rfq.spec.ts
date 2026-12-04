@@ -1,0 +1,86 @@
+import { expect, test, type Page } from '@playwright/test';
+import { apiGet, langOf, unique } from './intake-support';
+
+const LABEL = /Read from an image: check it against the attachment|قُرئ من صورة: قارنوه بالمرفق/;
+const BLOCKED = /Fields were read from an image: confirm them before asking partners|قُرئت حقول من صورة: أكّدوها قبل سؤال الشركاء/;
+// a tiny JPEG: the fake reader (E2E_FAKE_VISION=1) never looks at the bytes, but the real file checks (type from the bytes) still run
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xd9]);
+
+async function openRfqOf(page: Page, customer: string) {
+  await page.goto('/rfqs');
+  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+  const row = list.items.find((r) => r.customer === customer);
+  expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
+  await page.goto(`/rfqs/${row!.id}`);
+  await expect(page.getByTestId('rfq-page')).toBeVisible();
+  return row!.id;
+}
+
+test.describe.serial('a customer request that arrived as a scan or a photo', () => {
+  test('the board marks it, and the RFQ page labels it with each field, its sentence and the attachment', async ({ page }, info) => {
+    const lang = langOf(info);
+    await page.goto('/rfqs');
+    await expect(page.locator('[data-testid="board-row"]', { hasText: `Image Rfq ${lang}` }).getByTestId('image-unconfirmed-marker')).toBeVisible();
+    await openRfqOf(page, `Image Rfq ${lang}`);
+    await expect(page.getByTestId('image-read-label')).toHaveText(LABEL);
+    const origin = page.locator('[data-testid="image-fields"] [data-field="origin"]');
+    await expect(origin.getByTestId('image-evidence')).toContainText('Please quote 1 x 40HC ceramic tiles from Shanghai to Hamad FOB');
+    await expect(origin.getByTestId('image-file')).toContainText('request-scan.jpg');
+    await expect(page.getByTestId('image-read').getByTestId('rfq-image-confirm')).toBeVisible();
+  });
+
+  test('"Draft the requests" is disabled with the readiness message until a person confirms', async ({ page }, info) => {
+    await openRfqOf(page, `Image Rfq ${langOf(info)}`);
+    await expect(page.getByTestId('start-sourcing')).toBeDisabled();
+    await expect(page.getByTestId('readiness')).toContainText(BLOCKED);
+    await expect(page.getByTestId('sourcing-missing')).toContainText(BLOCKED);
+  });
+
+  test('a correction and one click confirm: the person is recorded, the label goes, the button is free', async ({ page }, info) => {
+    const lang = langOf(info);
+    const id = await openRfqOf(page, `Image Rfq ${lang}`);
+    await page.getByTestId('image-input-goods').fill('porcelain tiles');
+    await page.getByTestId('rfq-image-confirm').click();
+    await expect(page.getByTestId('rfq-image-confirmed')).toBeVisible();
+    await expect(page.getByTestId('image-by-goods')).toBeVisible();
+    await expect(page.getByTestId('image-read-label')).toBeVisible();   // the fields stay marked, now as checked
+    await expect(page.getByTestId('readiness')).toHaveCount(0);
+    await expect(page.getByTestId('start-sourcing')).toBeEnabled();
+    const d = await apiGet<{ rfq: { cargo: { goods: string } }; imageRead: { confirmed: boolean; confirmedBy: { name: string } } }>(page, `/rfqs/${id}`);
+    expect(d.rfq.cargo.goods).toBe('porcelain tiles');
+    expect(d.imageRead).toMatchObject({ confirmed: true, confirmedBy: { name: 'Olivia Owner' } });
+    await page.goto('/rfqs');
+    await expect(page.locator('[data-testid="board-row"]', { hasText: `Image Rfq ${lang}` }).getByTestId('image-unconfirmed-marker')).toHaveCount(0);
+  });
+});
+
+test('"Read an image" on the New RFQ page fills the form from the picture, marks it, and the RFQ made from it waits for a person', async ({ page }, info) => {
+  const lang = langOf(info);
+  await page.goto('/rfqs/new');
+  await expect(page.getByTestId('read-image-card')).toBeVisible();
+  await expect(page.getByTestId('image-read')).toBeDisabled();
+  await page.getByTestId('image-files').setInputFiles({ name: 'request.jpg', mimeType: 'image/jpeg', buffer: JPEG });
+  await page.getByTestId('image-read').click();
+  const summary = page.getByTestId('image-summary');
+  await expect(summary).toBeVisible();
+  await expect(summary).toContainText(LABEL);
+  await expect(summary.locator('[data-field="origin"]')).toContainText('Shanghai');
+  await expect(summary.locator('[data-field="origin"]')).toContainText('2 x 40HC tiles from Shanghai to Jebel Ali');
+  await expect(page.getByTestId('mode-FCL')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('input[name="eq-count"]')).toHaveValue('2');
+  await expect(page.locator('input[name="customerName"]')).toHaveValue('Gulf Tiles Trading');
+  await page.locator('input[name="customerName"]').fill(unique(`Image New ${lang}`));
+  await page.locator('input[name="contactEmail"]').fill(`ahmed-${Date.now().toString(36)}@image-new.test`);
+  await page.getByTestId('create-rfq').click();
+  await expect(page).toHaveURL(/\/rfqs\/[0-9a-f-]{36}$/);
+  await expect(page.getByTestId('image-read-label')).toHaveText(LABEL);
+  await expect(page.getByTestId('rfq-image-confirm')).toBeVisible();
+  await expect(page.getByTestId('image-read').locator('[data-field="origin"]').getByTestId('image-evidence')).toContainText('Shanghai');
+});
+
+test('typing a request by hand stays open when reading images is off: the same form, no image flag', async ({ page }) => {
+  await page.goto('/rfqs/new');
+  await expect(page.getByTestId('new-rfq-form')).toBeVisible();
+  await expect(page.getByTestId('paste-box')).toBeVisible();
+  await expect(page.getByTestId('image-summary')).toHaveCount(0);
+});

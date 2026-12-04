@@ -17,7 +17,8 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 // Other ports with E2E_API_PORT / E2E_WEB_PORT when something of yours already listens on these (a dev server): the specs read WEB_ORIGIN and API_URL, set below from these.
 const ports = { api: Number(process.env.E2E_API_PORT ?? 4110), web: Number(process.env.E2E_WEB_PORT ?? 3110) };
 const pgPort = process.env.PG_PORT ?? '5442';
-const dbUrl = (user: string) => `postgres://${user}:${user}@127.0.0.1:${pgPort}/spot_e2e`;
+const dbName = process.env.E2E_DB ?? 'spot_e2e';   // another name lets two runs share one server
+const dbUrl = (user: string) => `postgres://${user}:${user}@127.0.0.1:${pgPort}/${dbName}`;
 export const E2E_ENV: Record<string, string> = {
   DATABASE_OWNER_URL: dbUrl('spot_owner'), DATABASE_URL: dbUrl('spot_app'),
   REDIS_URL: `redis://127.0.0.1:${process.env.REDIS_PORT ?? 6389}/5`,
@@ -26,6 +27,7 @@ export const E2E_ENV: Record<string, string> = {
   API_PORT: String(ports.api), WEB_PORT: String(ports.web), HOST: '127.0.0.1',
   API_URL: `http://127.0.0.1:${ports.api}`, WEB_ORIGIN: `http://127.0.0.1:${ports.web}`,
   COOKIE_INSECURE_DEV: '1', NEXT_TELEMETRY_DISABLED: '1', TZ: 'UTC', SIGNIN_LIMIT_PER_10_MIN: '80',
+  E2E_FAKE_VISION: '1',   // "Read an image" gets a canned reading (no model is called): only this stack sets it
   E2E_FAKE_SEND: '1',   // the send door keeps mail in memory (GET /__e2e/outbox) instead of sending: only this stack sets it
 };
 // A developer's shell setting never reaches the stack: each dev-only variable is blanked unless set here on purpose.
@@ -56,8 +58,8 @@ async function main() {
   // 1. A fresh database, owned by the app's owner role.
   const admin = new pg.Client({ connectionString: process.env.E2E_ADMIN_URL ?? `postgres://postgres:postgres@127.0.0.1:${pgPort}/postgres` });
   await admin.connect();
-  await admin.query('DROP DATABASE IF EXISTS spot_e2e WITH (FORCE)');
-  await admin.query('CREATE DATABASE spot_e2e OWNER spot_owner');
+  await admin.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
+  await admin.query(`CREATE DATABASE ${dbName} OWNER spot_owner`);
   await admin.end();
   const sh = (cmd: string, args: string[]) => { const r = spawnSync(cmd, args, { cwd: root, env, stdio: 'inherit' }); if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed`); };
   const own = new pg.Client({ connectionString: dbUrl('spot_owner') });
