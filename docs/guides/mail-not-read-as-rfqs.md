@@ -1,13 +1,13 @@
 ---
 screen: Mail not read as RFQs
 path: /triage/ignored
-who: Owner and coordinators. The list is the company's. It is not in the left menu: it is linked from the bottom of "Mail that needs a person".
-updated: 2026-12-03
+who: Owner and coordinators. Common-mailbox rows are everyone's; rows of a personal mailbox are that person's only. It is not in the left menu: it is linked from the bottom of "Mail that needs a person".
+updated: 2026-12-04
 ---
 
 # Mail not read as RFQs
 
-Verified against the code on 2026-12-03.
+Verified against the code on 2026-12-04.
 
 ## What this screen is for
 
@@ -37,7 +37,7 @@ The safety net for mail Spot decided was not a request: automatic mail, invoices
 
 **What if Make an RFQ from it fails?** A message says why, for example that no RFQ could be made, or that the mailbox no longer has the mail.
 
-**Does everyone see the same list?** Yes, it is the company's list.
+**Does everyone see the same list?** No. Everyone sees the common mailbox's rows. Rows from a personal mailbox are seen by that person only, and only they can make an RFQ from them. The Owner sees, above the list, how many each other person has (no sender, no subject; the search does not change the counts).
 
 **Where do I find this screen?** Open Mail that needs a person (from the banner on the RFQs board, or the address /triage) and use the link at the bottom.
 

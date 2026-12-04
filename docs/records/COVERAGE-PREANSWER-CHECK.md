@@ -12,7 +12,7 @@ For a case without a cassette, the live product would add a model reading whose 
 
 No "Yes" is suggested (the dialog opens unanswered, the sentence highlighted) when the stored coverage sentence or `coverage.text` has one of the owner's limiting words, or names a place other than the lane's destination and origin. A reading that already says it stops short stays "No"; "not stated" stays "Yes". Nothing else of the mail is looked at.
 
-Words: up to, only, until, ex (the whole word), not included, excluded, on-carriage, for consignee's account (also without the 's), port-to-port / port to port, CY; حتى، لغاية، فقط، غير مشمول / غير شامل، لا يشمل / لا تشمل، باستثناء، مستثنى، على حساب المرسل إليه، من ميناء إلى ميناء، النقل اللاحق، ساحة الحاويات (diacritics, hamza forms and attached prefixes folded). "excl." and "excluding" are not on the list.
+Words: up to, only, until, ex (the whole word), not included, excluded, on-carriage, for consignee's account (also without the 's), port-to-port / port to port, CY, excl / excl., excluding, exclusive of; حتى، لغاية، فقط، غير مشمول / غير شامل، لا يشمل / لا تشمل، باستثناء، مستثنى، على حساب المرسل إليه، من ميناء إلى ميناء، النقل اللاحق، ساحة الحاويات (diacritics, hamza forms and attached prefixes folded). "excl" (with or without the period), "excluding" and "exclusive of" were added on the owner’s instruction (whole words; "excellent" does not match). The quote reader’s own "limited" detection (packages/sourcing/src/quote/coverage.ts) was left as it is.
 
 Places detected: capitalised words (up to four) after to/at/via/ex/from/delivery/an Incoterm/a dash, or before port/airport/border/only/CY/door/terminal/a dash, that the UN/LOCODE resolver or an alias knows; three capitals only as an airport code on an air lane; countries ignored; Arabic names from the RFQ reader's list, or an alias after إلى/حتى/من/ميناء/مطار/منفذ. A place written any other way is not detected.
 
@@ -29,11 +29,11 @@ Places detected: capitalised words (up to four) after to/at/via/ex/from/delivery
 | ho-lcl-05 | port to port | No | pre-answered No | the reading itself says it stops short |
 | ho-ftl-02 | غير شامل التوصيل | No | pre-answered No | the reading itself says it stops short |
 
-- **fr-01**: destination "Hamad Port" (QAHMD); stored coverage `{"from":"port","to":"port","covers_to":null,"text":"port to port, Jebel Ali only"}`; stopsShort on it: no; listed words anywhere in the whole mail (not looked at by the rule): only, until, for consignee account, port to port.
+- **fr-01**: destination "Hamad Port" (QAHMD); stored coverage `{"from":"port","to":"port","covers_to":null,"text":"port to port, Jebel Ali only"}`; stopsShort on it: no; listed words anywhere in the whole mail (not looked at by the rule): only, until, for consignee account, port to port, Excl..
 - **fr-03**: destination "Hamad Port" (QAHMD); stored coverage `{"from":null,"to":"port","covers_to":null,"text":"حتى ميناء جبل علي فقط","limited":true}`; stopsShort on it: yes; listed words anywhere in the whole mail (not looked at by the rule): حتي, فقط, غير شامل.
-- **fr-17**: destination "DOH" (QADOH); stored coverage `{"from":"airport","to":"airport","covers_to":null,"text":"airport to airport only"}`; stopsShort on it: no; listed words anywhere in the whole mail (not looked at by the rule): only, until.
+- **fr-17**: destination "DOH" (QADOH); stored coverage `{"from":"airport","to":"airport","covers_to":null,"text":"airport to airport only"}`; stopsShort on it: no; listed words anywhere in the whole mail (not looked at by the rule): only, until, Excl..
 - **ho-fcl-05**: destination "Doha" (QADOH); stored coverage `{"from":null,"to":"port","covers_to":null,"text":"حتى ميناء الدمام فقط","limited":true}`; stopsShort on it: yes; listed words anywhere in the whole mail (not looked at by the rule): حتي, فقط, غير شامل.
-- **ho-lcl-05**: destination "Doha (door)" (not resolved); stored coverage `{"from":"port","to":"port","covers_to":null,"text":"port to port","limited":true}`; stopsShort on it: yes; listed words anywhere in the whole mail (not looked at by the rule): only, port to port.
+- **ho-lcl-05**: destination "Doha (door)" (not resolved); stored coverage `{"from":"port","to":"port","covers_to":null,"text":"port to port","limited":true}`; stopsShort on it: yes; listed words anywhere in the whole mail (not looked at by the rule): only, port to port, excluding.
 - **ho-ftl-02**: destination "Doha" (QADOH); stored coverage `{"from":null,"to":"port","covers_to":null,"text":"غير شامل التوصيل","limited":true}`; stopsShort on it: yes; listed words anywhere in the whole mail (not looked at by the rule): حتي, فقط, غير شامل.
 
 ## The cost: readings of quotes that do reach the destination (or say nothing)

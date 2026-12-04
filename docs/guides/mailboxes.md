@@ -2,16 +2,25 @@
 screen: Mailboxes
 path: /mailboxes
 who: Owner and coordinators. Everyone can connect their own personal mailbox. Only the Owner can connect the common mailbox and sees all mailboxes. A coordinator sees only their own.
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # Mailboxes
 
-Verified against the code on 2026-12-03.
+Verified against the code on 2026-12-04.
 
 ## What this screen is for
 
 Spot reads the mailboxes you connect, so a request that arrives in one becomes an RFQ (or a card under "Mail that needs a person"). It does not read anything until you press **Start reading**. A mailbox can be the company's common mailbox (read only) or a coordinator's personal mailbox.
+
+## What is read, kept and seen
+
+The screen states this above the connect buttons.
+
+- **Read:** after Start reading, new mail (and older mail only as far back as you chose): sender, subject, text, attachments. Where AI reading is switched on, text and attachments may be sent to Anthropic's Claude to be read.
+- **Kept:** sender, subject, time and outcome with a short reason. Not the mail text. An RFQ keeps the details read from its mail, with some short copied sentences. A freight partner's reply to a price request is kept with its text and files.
+- **Common mailbox:** everyone signed in sees its cards and its "Not read as RFQs" rows.
+- **Personal mailbox:** cards are seen by its person and the Owner (both can make an RFQ or mark not for us; only the person opens the mail). "Not read as RFQs" rows are the person's only; the Owner sees a count. A card waiting past the unclaimed time alerts the Owner once. An RFQ made from a mail is seen like any other RFQ.
 
 ## What you can do here
 

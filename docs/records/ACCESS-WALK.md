@@ -1,0 +1,166 @@
+# Access walk: every object, not only RFQs
+
+Test: `apps/api/test/access-walk.db.test.ts` (helpers in `access-walk.kit.ts`). It reads the route table from the running app. A route or path parameter it cannot classify fails it.
+Company A: the Owner, Sara (the parent is hers) and Omar (a coordinator with no relation; coordinators see only their own and unassigned). Company B: another company.
+
+For each id route it checks: the refusals (and that company A's data is unchanged), another parent's child under the caller's own RFQ (404, unchanged), foreign ids in query, body and header, and a positive control (the person who may see it gets none of 401, 403, 404 or 5xx; a state refusal such as 409 is accepted).
+
+## Holes found and fixed
+
+All the draft, reply and quote holes were inside one company (row-level security kept other companies out). They needed the id of the other RFQ's object, which anyone who could once read that RFQ has.
+
+| # | Route | Who could do what | Fix |
+|---|---|---|---|
+| 1 | `PATCH /rfqs/:id/sourcing/drafts/:mid` | Under any RFQ of their own, a coordinator could rewrite the subject, text and recipients (including another address) of a partner draft on an RFQ they may not see | The draft must belong to `:id`, else 404 |
+| 2 | `POST /rfqs/:id/sourcing/drafts/:mid/discard` | Same way: cancel it | Same |
+| 3 | `POST /rfqs/:id/sourcing/replies/:rid/reread` | Same way: read another RFQ's partner reply again, which can replace its quote | The reply must belong to `:id`, else 404 |
+| 4 | `POST /rfqs/:id/sourcing/replies/:rid/followup` | Same way: create or overwrite a follow-up draft to the partner on the other RFQ, with their own text | Same |
+| 5 | `PATCH /rfqs/:id/sourcing/quotes/:qid` | Same way: change the price and terms of a quote on the other RFQ | The quote must belong to `:id`, else 404 |
+| 6 | `POST /aqeel/drafts/:messageId/use-typed` | A person who had polished a draft and then lost the RFQ (or kept it read-only) could still put their old words back into the draft and was shown its recipients, subject and text | The RFQ must be visible (404) and theirs to change (403) |
+| 7 | `POST /aqeel/drafts/:messageId/use-typed` | Anyone else's id answered 409, not 404 (nothing changed or leaked) | 404 |
+| 8 | `POST /rfqs/:id/messages/:mid/reopen` | Another RFQ's message answered 409, not 404 (nothing changed) | 404 |
+| 9 | `POST /triage/ignored/:id/make-rfq` (known) | When it failed, a card stayed behind and the Owner saw sender and subject of a private row | The card and the RFQ are made in one transaction (`makeRfqFromNoise`); test in `mail-visibility.db.test.ts` |
+
+## Classification of the routes with an id (101)
+
+Fixtures are real rows of company A, made through the API or SQL.
+
+| Route | Parameter and object | Who gets what |
+|---|---|---|
+| `POST /mailboxes/:id/allow-send` | `id`: personal mailbox (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /mailboxes/:id/pause` | `id`: personal mailbox (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /mailboxes/:id/reading` | `id`: personal mailbox (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `DELETE /mailboxes/:id` | `id`: personal mailbox (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `GET /triage/:id/mail` | `id`: triage card of a personal mailbox (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /triage/:id/make-rfq` | `id`: triage card of a personal mailbox (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /triage/:id/not-for-us` | `id`: triage card of a personal mailbox (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /triage/:id/reopen` | `id`: card closed as not for us (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /triage/ignored/:id/make-rfq` | `id`: personal "Not read as RFQs" row (SQL) | One person's alone: colleague, the Owner and other company 404 |
+| `GET /rfqs/:id` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `PATCH /rfqs/:id` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `GET /rfqs/:id/parties` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `PUT /rfqs/:id/parties` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `GET /rfqs/:id/image-attachment` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/claim` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/pass-on` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/reassign` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/customer` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/customer-name` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/release-hold` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/confirm-image` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `GET /rfqs/:id/lanes-review` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/lanes` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `PATCH /rfqs/:id/lanes/:laneId` | `id`: RFQ with two lanes (SQL); `laneId`: second lane | The parent is a person's: colleague 404, other company 404 |
+| `DELETE /rfqs/:id/lanes/:laneId` | `id`: RFQ with two lanes (SQL); `laneId`: second lane | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/reviews/:rid/answer` | `id`: RFQ with two lanes (SQL); `rid`: open lane review | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/reviews/:rid/reopen` | `id`: RFQ with two lanes (SQL); `rid`: answered lane review | The parent is a person's: colleague 404, other company 404 |
+| `GET /rfqs/:id/readiness` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/reply-to` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `PATCH /rfqs/:id/messages/:mid` | `id`: RFQ with two lanes (SQL); `mid`: customer draft message | The parent is a person's: colleague 404, other company 404 |
+| `GET /rfqs/:id/timeline` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `GET /rfqs/:id/messages/:mid` | `id`: RFQ with two lanes (SQL); `mid`: customer draft message | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/messages/:mid/reopen` | `id`: RFQ with two lanes (SQL); `mid`: failed message | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/messages/:mid/send` | `id`: RFQ with two lanes (SQL); `mid`: customer draft message | The parent is a person's: colleague 404, other company 404 |
+| `GET /rfqs/:id/sourcing` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/sourcing/start` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `PATCH /rfqs/:id/sourcing/drafts/:mid` | `id`: RFQ with two lanes (SQL); `mid`: partner request draft | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/sourcing/drafts/:mid/discard` | `id`: RFQ with two lanes (SQL); `mid`: partner request draft | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/sourcing/extend` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/sourcing/close` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/sourcing/replies` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/sourcing/replies/:rid/reread` | `id`: RFQ with two lanes (SQL); `rid`: partner reply | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/sourcing/replies/:rid/pick` | `id`: RFQ with two lanes (SQL); `rid`: partner reply | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/sourcing/replies/:rid/followup` | `id`: RFQ with two lanes (SQL); `rid`: partner reply | The parent is a person's: colleague 404, other company 404 |
+| `GET /rfqs/:id/sourcing/replies/:rid/files/:fid` | `id`: RFQ with two lanes (SQL); `rid`: partner reply; `fid`: reply file (stored) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/sourcing/quotes` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/sourcing/quotes/:qid/lanes` | `id`: RFQ with two lanes (SQL); `qid`: partner quote | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/sourcing/quotes/:qid/confirm-image` | `id`: RFQ with two lanes (SQL); `qid`: partner quote | The parent is a person's: colleague 404, other company 404 |
+| `PATCH /rfqs/:id/sourcing/quotes/:qid` | `id`: RFQ with two lanes (SQL); `qid`: partner quote | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/sourcing/revise` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/sourcing/sheet-quotes` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `GET /rfqs/:id/compare` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/compare/run` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/compare/choose` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `GET /rfqs/:id/margin` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `GET /rfqs/:id/quotation` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/quotation` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/quotation/revise` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `DELETE /rfqs/:id/quotation` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `PATCH /rfqs/:id/quotation/message` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `GET /rfqs/:id/quotation/pdf` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `GET /rfqs/:id/outcome` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/outcome` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/pause` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/resume` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/reopen` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `GET /rfqs/:id/handover.pdf` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `GET /rfqs/:id/handover.csv` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `GET /rfqs/:id/answers` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/answers/:aid/handled` | `id`: RFQ with two lanes (SQL); `aid`: customer answer | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/amendments/:pid/apply` | `id`: RFQ with two lanes (SQL); `pid`: change proposal | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/amendments/:pid/dismiss` | `id`: RFQ with two lanes (SQL); `pid`: change proposal | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/cancellation/confirm` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/cancellation/resume` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `GET /rfqs/:id/sanctions` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `POST /rfqs/:id/sanctions/screen` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `GET /sanctions/hits/:id` | `id`: sanctions hit (real screening) | The parent is a person's: colleague 404, other company 404 |
+| `POST /sanctions/hits/:id/decide` | `id`: sanctions hit (real screening) | Reviewer only: non-reviewer 403 for any id, other company's Owner 404 |
+| `POST /alerts/:id/read` | `id`: alert | One person's alone: colleague, the Owner and other company 404 |
+| `GET /aqeel/cards/:id` | `id`: Aqeel card | One person's alone: colleague, the Owner and other company 404 |
+| `POST /aqeel/cards/:id/show-again` | `id`: Aqeel card | One person's alone: colleague, the Owner and other company 404 |
+| `POST /aqeel/cards/:id/dismiss` | `id`: Aqeel card | One person's alone: colleague, the Owner and other company 404 |
+| `POST /aqeel/drafts/:messageId/use-typed` | `messageId`: Aqeel-polished draft | One person's alone: colleague, the Owner and other company 404 |
+| `GET /partners/:id` | `id`: partner (API) | Company-wide: other company 404 |
+| `PATCH /partners/:id` | `id`: partner (API) | Company-wide: other company 404 |
+| `POST /partners/:id/routes` | `id`: partner (API) | Company-wide: other company 404 |
+| `DELETE /partners/routes/:routeId` | `routeId`: partner route (API) | Company-wide: other company 404 |
+| `GET /customers/:id` | `id`: customer with a contact (API) | Company-wide: other company 404 |
+| `PATCH /customers/:id` | `id`: customer with a contact (API) | Company-wide: other company 404 |
+| `POST /customers/:id/contacts` | `id`: customer with a contact (API) | Company-wide: other company 404 |
+| `GET /rates/sheets/:id` | `id`: rate sheet (API) | Company-wide: other company 404 |
+| `POST /rates/sheets/:id/activate` | `id`: rate sheet (API) | Company-wide: other company 404 |
+| `DELETE /rates/sheets/:id` | `id`: draft rate sheet (API) | Company-wide: other company 404 |
+| `PATCH /margin-rules/:rid` | `rid`: markup rule (API) | Role only: coordinator 403, other company's Owner 404 |
+| `DELETE /margin-rules/:rid` | `rid`: markup rule (API) | Role only: coordinator 403, other company's Owner 404 |
+| `PATCH /tariff/:lid` | `lid`: tariff line (API) | Role only: coordinator 403, other company's Owner 404 |
+| `DELETE /tariff/:lid` | `lid`: tariff line (API) | Role only: coordinator 403, other company's Owner 404 |
+| `DELETE /settings/domains/:id` | `id`: company domain (API) | Role only: coordinator 403, other company's Owner 404 |
+| `DELETE /settings/aliases/:id` | `id`: place alias (API) | Role only: coordinator 403, other company's Owner 404 |
+| `DELETE /team/invites/:id` | `id`: invite (API) | Role only: coordinator 403, other company's Owner 404 |
+| `PATCH /team/users/:id` | `id`: colleague (user) | Role only: coordinator 403, other company's Owner 404 |
+
+Path parameters that are not an object id: `:provider(google|microsoft)` (one of two words), `/invites/:token` (public secret; a wrong one is 404), `/email-templates/:kind/:lang` (a name; it writes the caller's own company only, Owner only, checked that company A's wording does not change).
+
+Routes with no path parameter are listed in the test as "no id" or "refs"; a new one fails the test.
+
+## Ids in query, body and headers
+
+Found by reading every zod schema, `@Query` and header read in `apps/api/src`.
+
+| Where | Field | Refusal checked |
+|---|---|---|
+| sourcing start / replies / quotes | `partnerIds`, `partnerId`, `replyId`, `laneIds` | foreign id: 404, 400 or a state refusal |
+| quote lanes, quote correction | `laneIds` | 400 |
+| compare choose | `optionId` | 404 (409 for the other company) |
+| outcome | `quote_id` | 400 when won; ignored and not stored when lost |
+| image attachment | `?file=` (attachment name) | 404 |
+| new RFQ, pick customer | `customer.id`, `customerId`, `contactId` | 422 |
+| pass on, reassign | `toUserId` | 400 |
+| customer change, assignment rules | `accountOwnerId`, `assigneeId` | 422 |
+| markup rules | `customerId`, `ids` (order) | 400 |
+| alerts | `ids` (read), `?before=` | nothing marked, nothing listed |
+| card routes | `x-aqeel-card` header | another person's card is ignored and stays unused |
+
+Not ids of another object: `imageRead.fields.attachmentId` on a new RFQ (a file name, only ever matched against that RFQ's own source mail), `quotation/pdf?version`, `audit?before` (Owner, own company), `archive?before` (a date), OAuth `state` and `code`. `POST /aqeel/ask` takes no id; its tools apply the RFQ rule themselves and are not part of this walk.
+
+Not reached by the walk: the browser-test outbox (`/__e2e`, only with the fake send switched on, no ids).
+
+## Open questions (no rule invented, nothing changed)
+
+1. Customers, contacts, partners and rate sheets are treated as company-wide: every coordinator reads and changes them (the Owner alone sets payment terms and account owner). Is that intended for customers and contacts?
+2. `GET /rfqs/:id` returns the id and reference of a possible duplicate even when the reader may not see that RFQ. Hide it?
+3. A sanctions reviewer sees every hit, including party name and RFQ reference of RFQs they may not otherwise open. A non-reviewer gets 403 (not 404) from "decide" whatever the id. Both are as built.
+4. The Owner may allow-send off, pause, start reading (with a look-back of up to 7 days) and disconnect a coordinator's personal mailbox. As built; confirm for "start reading".
+5. The Owner is refused "show mail" on a colleague's personal card but may press "Make an RFQ from it", which reads that mail into an RFQ. Confirm.
+6. Alerts already raised keep their text (with the RFQ reference) after the person loses access to the RFQ.
+7. "Make quotation" and the PDF route check file storage before access: with storage down anyone gets 503. Nothing is disclosed.

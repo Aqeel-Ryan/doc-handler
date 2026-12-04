@@ -1,17 +1,28 @@
 ---
 screen: Mail that needs a person
 path: /triage
-who: Owner and coordinators. The list is the company's, the same for everyone signed in. It is not in the left menu: open it from the amber banner on the RFQs board (which shows the same cards inline) or go to the address.
-updated: 2026-12-03
+who: Owner and coordinators. Cards from the common mailbox are everyone's; cards from a personal mailbox are seen by that person and the Owner. It is not in the left menu: open it from the amber banner on the RFQs board (which shows the same cards inline) or go to the address.
+updated: 2026-12-04
 ---
 
 # Mail that needs a person
 
-Verified against the code on 2026-12-03.
+Verified against the code on 2026-12-04.
 
 ## What this screen is for
 
 Spot reads the mailboxes you connect. Some mail it cannot safely turn into an RFQ by itself. Those mails wait here as cards, each with the reason, so a person decides. Nothing here is dropped. The same cards also open inside the board's amber banner "N mails need a person".
+
+## Who sees a card
+
+| The card came from | Sees it | Make an RFQ / Not for us | Show mail |
+| --- | --- | --- | --- |
+| The common mailbox (or no mailbox) | Everyone signed in | Everyone signed in | Everyone signed in |
+| A person's own mailbox | That person and the Owner | That person and the Owner | That person only |
+
+Anyone else does not see the card, it is not in their counts, and its address answers "not found". The banner and the badge count only the cards you can see. Aqeel counts the same way.
+
+If a card waits for a decision longer than the company's unclaimed time (Settings, working hours), every Owner gets one alert for it, once. The alert names no sender and no subject; for a personal mailbox it names the person.
 
 ## What you can do here
 
@@ -26,7 +37,7 @@ Spot reads the mailboxes you connect. Some mail it cannot safely turn into an RF
    - "It does not look like a request for a quotation."
    - "It is not clear what is being asked."
    Cards without a label come first, newest first. Cards labelled **Probably not an RFQ** sit at the bottom.
-2. **Show mail.** Press **Show mail** to read the original from the mailbox right now: From, Subject, Date and the text. Press it again to close. The text is read live and is not kept. A very long mail is cut with "Shortened: open the mail in your mailbox to read the rest." If the mail was deleted you see "The mailbox no longer has this mail." Only mail from the common mailbox or from your own mailbox can be shown; a card from a colleague's personal mailbox stays closed to everyone else, the Owner included.
+2. **Show mail.** Press **Show mail** to read the original from the mailbox right now: From, Subject, Date and the text. Press it again to close. The text is read live and is not kept. A very long mail is cut with "Shortened: open the mail in your mailbox to read the rest." If the mail was deleted you see "The mailbox no longer has this mail." Only mail from the common mailbox or from your own mailbox can be shown: the Owner sees a colleague's card but cannot open its mail.
 3. **Make an RFQ from it.** Press **Make an RFQ from it** if it is a real request. Spot fetches the mail again, reads what it can (what it cannot read stays blank), makes the RFQ and opens it. The RFQ is yours ("assigned manually"). Because you decided, the usual sender check and noise rules do not apply. If the mailbox no longer has the mail you see "...so an RFQ cannot be made from it. Use the New RFQ form."
 4. **Not for us.** Press **Not for us** if it is not a request. The card goes away and the choice is recorded. The mail is not deleted from the mailbox. For 10 seconds a message at the bottom of the screen says "Marked as not for us." with an **Undo** button that brings the card back. Only the person who pressed it can undo it, and only within 10 minutes.
 5. **See mail set aside earlier.** At the bottom of the page the link "Mail not read as RFQs (last 14 days)" opens the list of mail Spot judged not to be requests.
@@ -44,7 +55,7 @@ Spot reads the mailboxes you connect. Some mail it cannot safely turn into an RF
 
 **Why is mail from my own colleague here?** Spot cannot always prove who really sent mail that looks internal (mail read through IMAP, or mail arriving through a mail gateway). Such mail goes to a person instead of being read.
 
-**Who can press these buttons?** Any signed-in coordinator or the Owner. The list is shared by the company.
+**Who can press these buttons?** On a common-mailbox card, anyone signed in. On a card from a personal mailbox, that person and the Owner. See "Who sees a card".
 
 **I pressed Not for us by mistake.** Press **Undo** in the message that appears for 10 seconds. After that the card cannot be brought back from the screen: use New RFQ to enter the request, or ask the sender to write again.
 

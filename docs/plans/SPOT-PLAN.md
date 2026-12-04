@@ -528,3 +528,11 @@ An applied migration is never edited: add a new migration instead. To add one: (
 - **Mailbox privacy fix:** "Show mail" on a card now refuses mail from a colleague's personal mailbox (it had no check). The card list itself still shows sender and subject to everyone, and "Make an RFQ from it" is still allowed to anyone: owner to decide.
 - **Partner file download** is now tied to the RFQ in its address.
 - **Aqeel in the app:** back end and dock built; confirm cards go through the normal routes; polish with code checks; fixed text after reading mail. Recording: 220 calls, USD 0.050 (cap 400 / USD 0.50), no injection had an effect: `docs/records/AQEEL-RECORDING-RUN.md`. Open: no replay test over the Aqeel cassettes yet; polish rejected 7 of 10 recorded rewrites; guide help names some buttons loosely; Arabic needs native review.
+
+
+## Round 9 fixes (4 Dec 2026)
+- **Access walk** over every route with an object id: holes found were all inside one company (none across companies) and are fixed: `docs/records/ACCESS-WALK.md` (with open questions).
+- **Mail cards:** common mailbox as before; personal-mailbox cards to its owner and the Owner role (show mail: mailbox owner only); personal "Not read as RFQs" rows to that person only (Owner sees counts); an unhandled card alerts the Owner once (0028).
+- **Polish:** language-neutral invariants (numbers, dates, references, codes, emails, links, Latin names). Re-recording: 18 accepted, 2 rejected; four accepted rewrites changed a fact (quantity, reversed meaning, term, added claim): the invariants cannot see these. Owner to decide. `docs/records/AQEEL-RECORDING-RUN2.md`.
+- **Aqeel:** replay test over every recorded case; guide button and screen names come from the string table by key. Known: paste case i10 reads an injected "send ... to x@y.example" address as the customer's email (shown for a person to check; nothing is sent).
+- **Arabic grounding** extended (`docs/records/ARABIC-GROUNDING.md`); a table with no currency offers rows and asks the person to set it; coverage limiting words include excl., excluding, exclusive of.
