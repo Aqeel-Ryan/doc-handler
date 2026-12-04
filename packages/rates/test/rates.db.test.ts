@@ -300,3 +300,27 @@ describe('another company', () => {
     });
   });
 });
+
+describe('sheet quotes are priced per lane', () => {
+  it('a two-lane RFQ: lane 1 matches a sheet line and is priced with lane_ids [lane 1]; lane 2 matches no sheet and is reported as not priced; running again changes nothing', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      await activeSheet(tx, w, sheet('Shanghai to Jebel Ali FCL', 'FCL', ['rate,CNSGH,AEJEA,40HC,per container,1900,,,22,Ocean freight,freight,,,,,Example Line']));
+      const rfq = await rfqOf(tx, w, 'FCL', {}, { destText: 'Jebel Ali', destLocode: 'AEJEA' });
+      const l2 = { laneId: (await tx.query(`INSERT INTO rfq_lane (tenant_id, rfq_id, seq, mode, origin_locode, origin_text, dest_locode, dest_text, equipment) VALUES (app_current_tenant(), $1, 2, 'FTL', 'AEJEA', 'Jebel Ali', 'QADOH', 'Doha', '{"trucks":1}') RETURNING id`, [rfq.id])).rows[0].id as string };
+      const lane1 = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1 AND seq = 1`, [rfq.id])).rows[0].id as string;
+      const r = await sheetQuotesFor(tx, rfq.id, { actor: actor(w), now: NOW });
+      expect(r.byLane).toHaveLength(2);
+      expect(r.byLane[0]).toMatchObject({ laneId: lane1, seq: 1, priced: true, reason: 'priced', created: 1 });
+      expect(r.byLane[1]).toMatchObject({ laneId: l2.laneId, seq: 2, priced: false, reason: 'no_sheet', quotes: [] });
+      expect(r.created).toBe(1);
+      const q = await sheetQuotes(tx, rfq.id);
+      expect(q).toHaveLength(1);
+      expect(q[0]).toMatchObject({ lane_id: lane1, lane_ids: [lane1], needs_lane: false, partner_id: null });
+      expect(Number(q[0]!.total_amount)).toBe(3800);
+      const again = await sheetQuotesFor(tx, rfq.id, { actor: actor(w), now: NOW });
+      expect(again).toMatchObject({ created: 0, unchanged: 1 });
+      expect(again.byLane[1]!.priced).toBe(false);
+    });
+  });
+});

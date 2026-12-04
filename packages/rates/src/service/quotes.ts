@@ -1,7 +1,7 @@
 import type { Tx } from '@spot/db';
 import { addTimeline, audit, portModeOfLane, samePortCode, volumetricDivisor } from '@spot/kernel';
 import { coverageSaid } from '@spot/sourcing/quote';
-import { loadRfqContext } from '@spot/sourcing/service';
+import { loadRfqContext, loadRfqLanes, type LaneDetail } from '@spot/sourcing/service';
 import { breakRow, applicableSurcharges, normEquipment, priceFromSheet, quantityOf, type PriceStep } from '../price.ts';
 import type { SheetCargo, SheetLine, SheetMode, SheetSurcharge } from '../types.ts';
 import { RatesError } from './errors.ts';
@@ -12,7 +12,14 @@ import { RatesError } from './errors.ts';
  * from the line or are null; a quantity the RFQ does not give means no quote and the reason is said. Running it again changes nothing that is the same and supersedes what is not.
  */
 export interface SheetQuoteWritten { quoteId: string; sheetId: string; sheetName: string; sheetVersion: number; lineNo: number; label: string; currency: string; total: number; changed: boolean }
+/** What the sheets gave ONE lane. A lane that matches no sheet line is not priced (`priced` false, `reason` says why): nothing is invented. */
+export interface LaneSheetResult {
+  laneId: string; seq: number; mode: string; originLocode: string | null; destLocode: string | null; priced: boolean; reason: 'priced' | 'places_not_confirmed' | 'no_sheet' | 'no_matching_line' | 'not_priced' | 'out_of_date';
+  quotes: SheetQuoteWritten[]; created: number; unchanged: number; superseded: number; notPriced: SheetQuotesResult['notPriced']; outOfDate: SheetQuotesResult['outOfDate']; problem: 'places_not_confirmed' | null; sheets: number; matched: number;
+}
 export interface SheetQuotesResult {
+  /** One entry per lane of the RFQ, in lane order. The totals below add the lanes up (on a one-lane RFQ they are that lane's). */
+  byLane: LaneSheetResult[];
   /** A quote is now current for each of these (new, or the same as before: `changed` says which). */
   quotes: SheetQuoteWritten[];
   created: number; unchanged: number; superseded: number;
@@ -52,20 +59,16 @@ export function chargeOf(s: PriceStep): Record<string, unknown> {
   };
 }
 
-export async function sheetQuotesFor(tx: Tx, rfqId: string, o: { actor: string; now?: Date }): Promise<SheetQuotesResult> {
-  const now = o.now ?? new Date();
-  const r = (await tx.query(`SELECT stage, status FROM rfq WHERE id = $1 FOR UPDATE`, [rfqId])).rows[0];
-  if (!r) throw new RatesError('not_found', 'That RFQ could not be found.');
-  if (r.status !== 'open') throw new RatesError('conflict', 'This RFQ is not open, so prices are not added to it.');
-  if (!['new', 'sourcing', 'compare'].includes(r.stage)) throw new RatesError('conflict', 'This RFQ is past comparing prices, so rate sheets are not used on it.');
-  if ((await tx.query(`SELECT 1 FROM customer_quote WHERE rfq_id = $1 AND status IN ('sent', 'accepted') LIMIT 1`, [rfqId])).rowCount) throw new RatesError('conflict', 'A quotation was already sent for this RFQ, so its prices cannot change.');
-  const ctx = await loadRfqContext(tx, rfqId);
-  const lane = ctx.lane;
-  const extra = (await tx.query(`SELECT to_char(ready_date, 'YYYY-MM-DD') AS ready FROM rfq WHERE id = $1`, [rfqId])).rows[0]!;
-  const zone = (await tx.query(`SELECT timezone FROM company_setting`)).rows[0]?.timezone ?? 'UTC';
-  const today = todayIn(now, zone);
-  const res: SheetQuotesResult = { quotes: [], created: 0, unchanged: 0, superseded: 0, notPriced: [], outOfDate: [], problem: null, sheets: 0, matched: 0 };
-  if (!lane.originLocode || !lane.destLocode) { res.problem = 'places_not_confirmed'; return res; }
+async function priceLane(tx: Tx, rfqId: string, lane: LaneDetail, ctx: Awaited<ReturnType<typeof loadRfqContext>>, o: { actor: string; now: Date; today: string; ready: string | null }): Promise<LaneSheetResult> {
+  const { now, today } = o;
+  const extra = { ready: o.ready };
+  const res = { quotes: [] as SheetQuoteWritten[], created: 0, unchanged: 0, superseded: 0, notPriced: [] as SheetQuotesResult['notPriced'], outOfDate: [] as SheetQuotesResult['outOfDate'], problem: null as 'places_not_confirmed' | null, sheets: 0, matched: 0 };
+  const done = (): LaneSheetResult => {
+    const priced = res.quotes.length > 0;
+    const reason: LaneSheetResult['reason'] = res.problem ? 'places_not_confirmed' : priced ? 'priced' : !res.sheets && !res.outOfDate.length ? 'no_sheet' : res.notPriced.length ? 'not_priced' : !res.matched && res.outOfDate.length ? 'out_of_date' : 'no_matching_line';
+    return { laneId: lane.id, seq: lane.seq, mode: lane.mode, originLocode: lane.originLocode, destLocode: lane.destLocode, priced, reason, ...res };
+  };
+  if (!lane.originLocode || !lane.destLocode) { res.problem = 'places_not_confirmed'; return done(); }
 
   const pm = portModeOfLane(lane.mode as SheetMode);
   const cc = (await tx.query(`SELECT code, trim(country) AS country FROM ref_unlocode WHERE code = ANY($1)`, [[lane.originLocode, lane.destLocode]])).rows;
@@ -132,10 +135,10 @@ export async function sheetQuotesFor(tx: Tx, rfqId: string, o: { actor: string; 
       if (same) { res.unchanged++; res.quotes.push({ quoteId: cur.id, sheetId: sh.id, sheetName: sh.name, sheetVersion: sh.version, lineNo: line.lineNo, label, currency: fields.currency, total: fields.total, changed: false }); continue; }
       const id = (await tx.query(
         `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, currency, unit_amount, unit, total_amount, transit_days, valid_until, carrier, notes, routing, via_port, coverage, charges, charge_notes, warnings,
-            status, source, confidence, entered_by, received_at, sheet_line_id, sheet_id, sheet_name, sheet_version, sheet_line_no)
-         VALUES (app_current_tenant(), $1, $2, NULL, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, '[]', '[]', 'received', 'sheet', 'certain', $15, $16, $17, $18, $19, $20, $21) RETURNING id`,
+            status, source, confidence, entered_by, received_at, sheet_line_id, sheet_id, sheet_name, sheet_version, sheet_line_no, lane_ids)
+         VALUES (app_current_tenant(), $1, $2, NULL, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, '[]', '[]', 'received', 'sheet', 'certain', $15, $16, $17, $18, $19, $20, $21, $22) RETURNING id`,
         [rfqId, lane.id, fields.currency, fields.unit_amount, fields.unit, fields.total, fields.transit, fields.valid_until, fields.carrier, fields.notes, fields.routing, fields.via, fields.coverage ? JSON.stringify(fields.coverage) : null,
-          JSON.stringify(fields.charges), o.actor, now, line.id, sh.id, sh.name, sh.version, line.lineNo])).rows[0].id as string;
+          JSON.stringify(fields.charges), o.actor, now, line.id, sh.id, sh.name, sh.version, line.lineNo, [lane.id]])).rows[0].id as string;
       if (cur) { await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE id = $1`, [cur.id]); res.superseded++; }
       res.created++;
       res.quotes.push({ quoteId: id, sheetId: sh.id, sheetName: sh.name, sheetVersion: sh.version, lineNo: line.lineNo, label, currency: fields.currency, total: fields.total, changed: true });
@@ -146,6 +149,29 @@ export async function sheetQuotesFor(tx: Tx, rfqId: string, o: { actor: string; 
   const stale = (await tx.query(`SELECT id, sheet_line_id FROM partner_quote WHERE rfq_id = $1 AND lane_id = $2 AND source = 'sheet' AND status IN ('received', 'selected')`, [rfqId, lane.id])).rows
     .filter((q) => !keep.has(q.sheet_line_id as string)).map((q) => q.id as string);
   if (stale.length) { await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE id = ANY($1)`, [stale]); res.superseded += stale.length; }
+  return done();
+}
+
+export async function sheetQuotesFor(tx: Tx, rfqId: string, o: { actor: string; now?: Date }): Promise<SheetQuotesResult> {
+  const now = o.now ?? new Date();
+  const r = (await tx.query(`SELECT stage, status FROM rfq WHERE id = $1 FOR UPDATE`, [rfqId])).rows[0];
+  if (!r) throw new RatesError('not_found', 'That RFQ could not be found.');
+  if (r.status !== 'open') throw new RatesError('conflict', 'This RFQ is not open, so prices are not added to it.');
+  if (!['new', 'sourcing', 'compare'].includes(r.stage)) throw new RatesError('conflict', 'This RFQ is past comparing prices, so rate sheets are not used on it.');
+  if ((await tx.query(`SELECT 1 FROM customer_quote WHERE rfq_id = $1 AND status IN ('sent', 'accepted') LIMIT 1`, [rfqId])).rowCount) throw new RatesError('conflict', 'A quotation was already sent for this RFQ, so its prices cannot change.');
+  const ctx = await loadRfqContext(tx, rfqId);
+  const lanes = await loadRfqLanes(tx, rfqId);
+  const extra = (await tx.query(`SELECT to_char(ready_date, 'YYYY-MM-DD') AS ready FROM rfq WHERE id = $1`, [rfqId])).rows[0]!;
+  const zone = (await tx.query(`SELECT timezone FROM company_setting`)).rows[0]?.timezone ?? 'UTC';
+  const today = todayIn(now, zone);
+  const res: SheetQuotesResult = { byLane: [], quotes: [], created: 0, unchanged: 0, superseded: 0, notPriced: [], outOfDate: [], problem: null, sheets: 0, matched: 0 };
+  // EACH lane is priced on its own against the sheets: a lane that matches no sheet line is simply not priced, and is reported as such
+  for (const lane of lanes) {
+    const r1 = await priceLane(tx, rfqId, lane, ctx, { actor: o.actor, now, today, ready: extra.ready as string | null });
+    res.byLane.push(r1);
+    res.quotes.push(...r1.quotes); res.created += r1.created; res.unchanged += r1.unchanged; res.superseded += r1.superseded;
+    res.notPriced.push(...r1.notPriced); res.outOfDate.push(...r1.outOfDate); res.sheets = Math.max(res.sheets, r1.sheets); res.matched += r1.matched; res.problem = res.problem ?? r1.problem;
+  }
 
   if (res.created || res.superseded) {
     if (r.stage === 'new') await tx.query(`UPDATE rfq SET stage = 'sourcing', sourcing_started_at = coalesce(sourcing_started_at, $2), updated_at = now() WHERE id = $1`, [rfqId, now]);

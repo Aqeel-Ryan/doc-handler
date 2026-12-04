@@ -1,3 +1,4 @@
+import { raiseCustomerLegReview } from './lanes.ts';
 import { createHash } from 'node:crypto';
 import { withTenant, type Db, type Tx } from '@spot/db';
 import { addTimeline, AUTOMATION, audit, loadPortResolver, volumetricDivisor, type JsonReader } from '@spot/kernel';
@@ -333,6 +334,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   if (keys.messageId) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'message_id', $2) ON CONFLICT DO NOTHING`, [created.id, keys.messageId]);
   if (keys.thread) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'thread', $2) ON CONFLICT DO NOTHING`, [created.id, keys.thread]);
   await upsertQuestionsDraft(tx, created.id, 'system:intake');
+  if (r.possibleSecondLeg) await raiseCustomerLegReview(tx, created.id, r.possibleSecondLeg.evidence);   // one review, once; the lane is never made by the reader
   if (assignment.assigneeId) await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'rfq_new', $2, $3)`, [assignment.assigneeId, created.id, `${created.reference}: a new RFQ for you.`]);
   const reason = `made ${created.reference} (${force ? 'by a person from a card' : source === 'inside_mail' ? 'from a colleague' : 'from the customer'}; ${assignment.assigneeId ? `assigned: ${assignment.how}` : `unassigned${assignment.note ? ': ' + assignment.note : ''}`})`;
   await finish(tx, ledgerId, 'rfq', reason, created.id, 'new_enquiry');

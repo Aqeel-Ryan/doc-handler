@@ -34,6 +34,33 @@ describe('a partner never learns who the customer is', () => {
     });
   }
 
+  for (const language of ['en', 'ar'] as const) {
+    it(`the TWO-LANE request in ${language}: both lanes are listed, the final destination is named, and nothing of the customer or our money is in it`, () => {
+      const input = toRequestInput(FACTS);
+      const lane1 = { ...input.lane, destination: { name: 'Jebel Ali', locode: 'AEJEA' }, origin: { name: 'Shanghai', locode: 'CNSGH' } };
+      const lane2 = { mode: 'FTL' as const, origin: { name: 'Jebel Ali', locode: 'AEJEA' }, destination: { name: 'Doha', locode: 'QADOH' }, equipment: { trucks: 1 } };
+      const m = partnerRequestMessage({ ...input, lane: lane1, lanes: [lane1, lane2], finalDestination: { name: 'Doha', locode: 'QADOH' }, partner: { name: 'Han River Logistics' }, company: 'Gulf Forwarding Co', deadline: DEADLINE, zone: ZONE, language });
+      const all = `${m.subject}\n${m.body}`;
+      for (const s of [...CUSTOMER_STRINGS, '12.5', '1,111', 'margin']) expect(all.toLowerCase(), s).not.toContain(s.toLowerCase());
+      expect(m.subject).toContain('[RFQ-2026-0042]');
+      for (const s of ['Shanghai', 'CNSGH', 'Jebel Ali', 'AEJEA', 'Doha', 'QADOH', '2 x 40HC', 'ceramic tiles']) expect(all, s).toContain(s);
+      if (language === 'en') {
+        expect(m.body).toContain('Lane 1: Shanghai (CNSGH) to Jebel Ali (AEJEA) by sea, 2 x 40HC');
+        expect(m.body).toContain('Lane 2: Jebel Ali (AEJEA) to Doha (QADOH) by road, 1 truck');
+        expect(m.body).toMatch(/a rate per lane, or a through rate for both lanes \(say which\)/);
+        expect(m.body).toMatch(/covers delivery to Doha \(QADOH\)/);
+      } else {
+        expect(m.body).toContain('المسار 1: من Shanghai (CNSGH) إلى Jebel Ali (AEJEA) بحراً');
+        expect(m.body).toContain('المسار 2: من Jebel Ali (AEJEA) إلى Doha (QADOH) براً');
+        expect(m.body).toMatch(/سعراً لكل مسار، أو سعراً شاملاً واحداً/);
+        expect(m.body).toMatch(/التسليم حتى Doha/);
+      }
+      // one-lane requests are unchanged: no lane numbering
+      const one = partnerRequestMessage({ ...input, partner: { name: 'X' }, company: 'C', deadline: DEADLINE, zone: ZONE, language });
+      expect(one.body).not.toMatch(/Lane 1|المسار 1/);
+    });
+  }
+
   it('the reminder and the follow-up never name the customer either', () => {
     const input = toRequestInput(FACTS);
     for (const language of ['en', 'ar'] as const) {

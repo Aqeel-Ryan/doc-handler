@@ -62,3 +62,17 @@ export async function companyCalendar(tx: Tx): Promise<WorkingCalendar> {
   if (!s) return { workingDays: [0, 1, 2, 3, 4], start: '08:00', end: '17:00', timeZone: 'UTC', holidays };
   return { workingDays: s.working_days, start: String(s.working_start).slice(0, 5), end: String(s.working_end).slice(0, 5), timeZone: s.timezone, holidays };
 }
+
+/** One lane of an RFQ with its places named: what a two-lane partner request lists. Cargo facts are the RFQ's, loaded once by loadRfqContext. */
+export interface LaneDetail { id: string; seq: number; mode: Mode; originLocode: string | null; destLocode: string | null; originText: string | null; destText: string | null; originName: string; destName: string; equipment: Record<string, unknown> }
+/** Every lane of the RFQ in lane order (never the customer). */
+export async function loadRfqLanes(tx: Tx, rfqId: string): Promise<LaneDetail[]> {
+  const rows = (await tx.query(
+    `SELECT l.id, l.seq, l.mode, l.origin_locode, l.dest_locode, l.origin_text, l.dest_text, l.equipment, o.name AS o_name, o.name_ascii AS o_ascii, d.name AS d_name, d.name_ascii AS d_ascii
+     FROM rfq_lane l LEFT JOIN ref_unlocode o ON o.code = l.origin_locode LEFT JOIN ref_unlocode d ON d.code = l.dest_locode WHERE l.rfq_id = $1 ORDER BY l.seq`, [rfqId])).rows;
+  const nm = (name: string | null, ascii: string | null, text: string | null, code: string | null) => (name ? placeName(name, ascii) : (text ?? code ?? ''));
+  return rows.map((r) => ({
+    id: r.id, seq: r.seq, mode: r.mode, originLocode: r.origin_locode, destLocode: r.dest_locode, originText: r.origin_text, destText: r.dest_text,
+    originName: nm(r.o_name, r.o_ascii, r.origin_text, r.origin_locode), destName: nm(r.d_name, r.d_ascii, r.dest_text, r.dest_locode), equipment: equipmentOf(r.equipment as Record<string, unknown>),
+  }));
+}

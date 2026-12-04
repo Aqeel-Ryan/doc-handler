@@ -1,8 +1,8 @@
 import type { Tx } from '@spot/db';
 import { addTimeline, addWorkingHours, audit, enCount, nextWorkingMoment } from '@spot/kernel';
-import { alertAssignee, companyCalendar, companyInfo, loadRfqContext } from './context.ts';
+import { alertAssignee, companyCalendar, companyInfo, loadRfqContext, loadRfqLanes } from './context.ts';
 import { SOURCING_ACTOR } from './errors.ts';
-import { partnerReminderMessage, toRequestInput } from './request-text.ts';
+import { partnerReminderMessage, toRequestInput, type RequestLane } from './request-text.ts';
 
 /**
  * Chasing a partner who has not answered a request. For every request that was SENT (by a person: this code never sends) with no reply and no stop, on an RFQ that is
@@ -22,7 +22,7 @@ export async function chaseTick(tx: Tx, now: Date): Promise<ChaseResult> {
   const company = await companyInfo(tx);
   const cal = await companyCalendar(tx);
   const due = (await tx.query(
-    `SELECT m.id, m.rfq_id, m.partner_id, m.lane_id, m.subject, m.language, coalesce(m.sent_at, m.updated_at) AS sent_at, m.reminders_sent, m.mailbox_id, p.name AS partner_name, p.emails AS partner_emails, r.reference, r.assignee_id,
+    `SELECT m.id, m.rfq_id, m.partner_id, m.lane_id, m.lane_ids, m.subject, m.language, coalesce(m.sent_at, m.updated_at) AS sent_at, m.reminders_sent, m.mailbox_id, p.name AS partner_name, p.emails AS partner_emails, r.reference, r.assignee_id,
             (SELECT max(x.sent_at) FROM rfq_message x WHERE x.rfq_id = m.rfq_id AND x.partner_id = m.partner_id AND x.kind = 'partner_reminder' AND x.status = 'sent') AS last_sent_reminder,
             (SELECT count(*) FROM rfq_message x WHERE x.rfq_id = m.rfq_id AND x.partner_id = m.partner_id AND x.kind = 'partner_reminder' AND x.status = 'draft') AS open_reminders,
             m.last_reminder_at
@@ -49,7 +49,10 @@ export async function chaseTick(tx: Tx, now: Date): Promise<ChaseResult> {
     const ctx = await loadRfqContext(tx, m.rfq_id, m.lane_id);
     const input = toRequestInput(ctx.facts);
     const step = n + 1;
-    const msg = partnerReminderMessage({ reference: ctx.reference, lane: input.lane, partner: { name: m.partner_name }, company: company.name, requestedOn: new Date(m.sent_at), step, language: m.language === 'ar' ? 'ar' : 'en', requestSubject: m.subject || null });
+    // a request that listed two lanes is ONE request, and its reminder names both
+    const laneIds = (m.lane_ids as string[] | null) ?? [];
+    const lanes: RequestLane[] | undefined = laneIds.length > 1 ? (await loadRfqLanes(tx, m.rfq_id)).filter((l) => laneIds.includes(l.id)).map((l) => ({ mode: l.mode, origin: { name: l.originName, locode: l.originLocode ?? '' }, destination: { name: l.destName, locode: l.destLocode ?? '' }, equipment: l.equipment })) : undefined;
+    const msg = partnerReminderMessage({ reference: ctx.reference, lane: input.lane, lanes, partner: { name: m.partner_name }, company: company.name, requestedOn: new Date(m.sent_at), step, language: m.language === 'ar' ? 'ar' : 'en', requestSubject: m.subject || null });
     await tx.query(
       `INSERT INTO rfq_message (tenant_id, rfq_id, kind, recipient_basis, to_addrs, subject, body, language, mailbox_id, partner_id, lane_id, created_by)
        VALUES (app_current_tenant(), $1, 'partner_reminder', 'partner', $2, $3, $4, $5, $6, $7, $8, $9)`,

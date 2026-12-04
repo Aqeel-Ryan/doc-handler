@@ -338,3 +338,20 @@ describe('the customer name made from a mail: "name not confirmed", sourcing goe
     });
   });
 });
+
+describe('a second leg named in the customer\'s own mail raises ONE review and never makes a lane', () => {
+  it('"by sea to Jebel Ali, then truck to Doha": one open review with the short phrase, one lane, one review_open alert for the assignee', async () => {
+    const w = await world();
+    const text = 'Please quote 1 x 40HC from Shanghai by sea to Jebel Ali, then truck to Doha. Cargo: tiles, ready 20 December 2026. FOB.';
+    const r = await rfqOf(w, await run(w, mailOf(w, { box: 'sara', to: [`sara@${w.dom}`], text })));
+    await withTenant(appDb(), w.t, async (tx) => {
+      const reviews = (await tx.query(`SELECT kind, state, evidence_text, partner_quote_id FROM lane_review WHERE rfq_id = $1`, [r.id])).rows;
+      expect(reviews).toHaveLength(1);
+      expect(reviews[0]).toMatchObject({ kind: 'customer_named_second_leg', state: 'open', partner_quote_id: null });
+      expect(text.replace(/\s+/g, ' ')).toContain(reviews[0].evidence_text);
+      expect(reviews[0].evidence_text.length).toBeLessThanOrEqual(200);
+      expect((await tx.query(`SELECT count(*)::int AS n FROM rfq_lane WHERE rfq_id = $1`, [r.id])).rows[0].n).toBe(1);
+      expect((await tx.query(`SELECT count(*)::int AS n FROM alert WHERE rfq_id = $1 AND kind = 'review_open'`, [r.id])).rows[0].n).toBe(1);
+    });
+  });
+});

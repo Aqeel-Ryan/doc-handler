@@ -2,7 +2,7 @@
 // it never learns who the customer is, who asked for the quote inside, what the customer called it, or what the company earns. The inputs below hold none of that,
 // so none of it can reach the text; a test builds a request from an RFQ full of distinctive customer facts and scans the result.
 import type { Mode } from '../contracts.ts';
-import { arCount } from '@spot/kernel/arabic-count'; // the one pure, dependency-free file of the kernel: no database, no port
+import { arCount, enCount } from '@spot/kernel/arabic-count'; // the one pure, dependency-free file of the kernel: no database, no port
 
 export type PartnerLanguage = 'en' | 'ar';
 export interface Place { name: string; locode: string }
@@ -12,7 +12,11 @@ export interface RequestCargo {
   transshipmentPref: 'direct_only' | 'acceptable' | 'via_hub'; viaHub: Place | null; dangerousGoods: boolean; reefer: boolean; outOfGauge: boolean;
 }
 export interface Zone { zone: string; label: string }
-export interface PartnerRequestInput { reference: string; lane: RequestLane; cargo: RequestCargo; partner: { name: string }; company: string; deadline: Date; zone: Zone; language: PartnerLanguage }
+export interface PartnerRequestInput {
+  reference: string; lane: RequestLane; cargo: RequestCargo; partner: { name: string }; company: string; deadline: Date; zone: Zone; language: PartnerLanguage;
+  /** A request that lists TWO lanes (a partner that covers both): the lanes in order, and the RFQ's FINAL destination for the coverage question. `lane` is then the first of them. */
+  lanes?: RequestLane[]; finalDestination?: Place;
+}
 export interface Composed { subject: string; body: string }
 
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
@@ -70,9 +74,78 @@ export function fmtDeadline(d: Date, z: Zone): string {
 }
 
 const routeWords = (lane: RequestLane) => `${lane.mode} ${place(lane.origin)} to ${place(lane.destination)}`;
+/** One lane, or the lanes of a two-lane request joined: "FCL A to B + FTL B to C". */
+const shipmentWords = (lane: RequestLane, lanes?: RequestLane[]) => (lanes && lanes.length > 1 ? lanes.map(routeWords).join(' + ') : routeWords(lane));
+
+const EN_BY: Record<Mode, string> = { FCL: 'by sea', LCL: 'by sea', AIR: 'by air', FTL: 'by road', LTL: 'by road' };
+const AR_BY: Record<Mode, string> = { FCL: 'بحراً', LCL: 'بحراً', AIR: 'جواً', FTL: 'براً', LTL: 'براً' };
+
+/** "Lane 1: Shanghai (CNSGH) to Jebel Ali (AEJEA) by sea, 2 x 40HC" */
+export function laneLine(n: number, lane: RequestLane, lang: PartnerLanguage): string {
+  const ar = lang === 'ar';
+  const e = equipmentOf(lane.equipment), trucks = lane.mode === 'FTL' && !e.truck_type ? num(e.trucks) : null;   // "1 truck", "2 trucks" (not "1 x truck")
+  const eq = trucks ? (ar ? arCount(trucks, 'truck') : enCount(trucks, 'truck')) : equipmentLine(lane.mode, lane.equipment, ar ? 'ar' : 'en');
+  return ar ? `المسار ${n}: من ${place(lane.origin)} إلى ${place(lane.destination)} ${AR_BY[lane.mode]}${eq ? `، ${eq}` : ''}` : `Lane ${n}: ${place(lane.origin)} to ${place(lane.destination)} ${EN_BY[lane.mode]}${eq ? `, ${eq}` : ''}`;
+}
+
+/** The request for a partner that covers BOTH lanes of a two-lane RFQ: one request, numbered lanes, a rate per lane or a through rate. */
+function twoLaneRequest(i: PartnerRequestInput, lanes: RequestLane[]): Composed {
+  const { cargo, reference } = i;
+  const ar = i.language === 'ar';
+  const fin = i.finalDestination ?? lanes[lanes.length - 1]!.destination;
+  const kg = cargo.weightKg && cargo.weightKg > 0 ? `${fmt(cargo.weightKg)} kg` : null, cbm = cargo.volumeCbm && cargo.volumeCbm > 0 ? `${fmt(cargo.volumeCbm)} cbm` : null;
+  const flags = [cargo.dangerousGoods ? (ar ? 'بضائع خطرة' : 'dangerous goods') : null, cargo.reefer ? (ar ? 'تحتاج إلى تبريد' : 'temperature controlled') : null, cargo.outOfGauge ? (ar ? 'خارج المقاسات القياسية' : 'out of gauge') : null].filter(Boolean) as string[];
+  const hub = cargo.transshipmentPref === 'direct_only' ? (ar ? 'مباشر فقط، دون تحويل' : 'direct only, no transhipment')
+    : cargo.transshipmentPref === 'via_hub' ? (ar ? `عبر ${cargo.viaHub ? place(cargo.viaHub) : 'ميناء تحويل محدد'}` : `via ${cargo.viaHub ? place(cargo.viaHub) : 'a named hub'}`)
+      : (ar ? 'يُقبل التحويل' : 'transhipment is acceptable');
+  const L = ar
+    ? { ref: 'مرجعنا', goods: 'البضاعة', wv: 'الوزن والحجم', inco: 'شرط التجارة', ready: 'جاهزية البضاعة', need: `مطلوب في ${place(fin)} قبل`, tr: 'التحويل', sp: 'ملاحظات' }
+    : { ref: 'Our reference', goods: 'Goods', wv: 'Weight / volume', inco: 'Incoterm', ready: 'Cargo ready', need: `Needed at ${place(fin)} by`, tr: 'Transhipment', sp: 'Special' };
+  const lines = [
+    `${L.ref}: ${reference}`,
+    ...lanes.map((l, n) => laneLine(n + 1, l, i.language)),
+    `${L.goods}: ${cargo.goods?.trim() || (ar ? 'بضائع عامة' : 'General cargo')}`,
+    ...(kg || cbm ? [`${L.wv}: ${[kg, cbm].filter(Boolean).join(' · ')}`] : []),
+    ...(cargo.incoterm ? [`${L.inco}: ${cargo.incoterm}`] : []),
+    ...(cargo.readyDate ? [`${L.ready}: ${fmtDay(cargo.readyDate, i.language)}`] : []),
+    ...(cargo.neededBy ? [`${L.need}: ${fmtDay(cargo.neededBy, i.language)}`] : []),
+    `${L.tr}: ${hub}`,
+    ...(flags.length ? [`${L.sp}: ${flags.join(', ')}`] : []),
+  ];
+  const deadline = fmtDeadline(i.deadline, i.zone);
+  const asks = lanes.map((l, n) => `${n + 1}. ${(ar ? AR_ASK : EN_ASK)[l.mode]}`);
+  const subjectLanes = lanes.map((l) => `${l.mode} ${place(l.origin)} ${ar ? 'إلى' : 'to'} ${place(l.destination)}`).join(ar ? ' ثم ' : ' + ');
+  if (ar) {
+    return {
+      subject: `[${reference}] طلب سعر: ${subjectLanes}`,
+      body: [
+        `السادة ${i.partner.name} المحترمين،`, '',
+        'نرجو تزويدنا بأفضل سعر لهذه الشحنة، وهي على مسارين:', '', ...lines, '',
+        'نرجو سعراً لكل مسار، أو سعراً شاملاً واحداً للمسارين معاً (نرجو توضيح أيّهما).', '',
+        'في ردكم، لكل مسار، نرجو ذكر:', ...asks, '',
+        `ثم: مدة العبور، وأقرب موعد مغادرة، والناقل، ومدة سريان السعر، وهل المسار مباشر أم عبر ميناء تحويل (وأيّ ميناء)، وهل يشمل السعر التسليم حتى ${place(fin)}، أم إلى أين يمتد.`, '',
+        `نكون ممتنين لردكم قبل ${deadline} حتى نتمكن من إدراج عرضكم. نرجو إبقاء ${reference} في عنوان الرسالة.`, '',
+        'مع أطيب التحيات،', i.company,
+      ].join('\n'),
+    };
+  }
+  return {
+    subject: `[${reference}] Rate request: ${subjectLanes}`,
+    body: [
+      `Dear ${i.partner.name} team,`, '',
+      'Please send us your best rate for this shipment, which has two lanes:', '', ...lines, '',
+      'Please give a rate per lane, or a through rate for both lanes (say which).', '',
+      'For each lane please give:', ...asks, '',
+      `Then: the transit time, the earliest departure, the carrier, how long the rate is valid, whether it is direct or via a hub (and which), and whether the rate covers delivery to ${place(fin)} (or where it stops).`, '',
+      `We would be grateful for your reply by ${deadline}, so that we can include your offer. Please keep ${reference} in the subject line.`, '',
+      'Best regards,', i.company,
+    ].join('\n'),
+  };
+}
 
 /** The request for a price, in the partner's language. The subject carries OUR RFQ reference so the reply links back. */
 export function partnerRequestMessage(i: PartnerRequestInput): Composed {
+  if (i.lanes && i.lanes.length > 1) return twoLaneRequest(i, i.lanes);
   const { lane, cargo, reference } = i;
   const ar = i.language === 'ar';
   const eq = equipmentLine(lane.mode, lane.equipment, ar ? 'ar' : 'en');
@@ -147,9 +220,9 @@ export function toRequestInput(f: RfqFacts): { reference: string; lane: RequestL
 }
 
 /** A reminder for a request that has had no answer. Names the shipment and our reference only. */
-export function partnerReminderMessage(i: { reference: string; lane: RequestLane; partner: { name: string }; company: string; requestedOn: Date; step: number; language: PartnerLanguage; requestSubject: string | null }): Composed {
+export function partnerReminderMessage(i: { reference: string; lane: RequestLane; lanes?: RequestLane[]; partner: { name: string }; company: string; requestedOn: Date; step: number; language: PartnerLanguage; requestSubject: string | null }): Composed {
   const day = i.requestedOn.toISOString().slice(0, 10);
-  const shipment = routeWords(i.lane);
+  const shipment = shipmentWords(i.lane, i.lanes);
   const subject = i.requestSubject ? `${/^(re|رد)\s*:/i.test(i.requestSubject) ? '' : (i.language === 'ar' ? 'رد: ' : 'Re: ')}${i.requestSubject}` : `[${i.reference}] ${i.language === 'ar' ? 'تذكير بطلب سعر' : 'Reminder: rate request'}`;
   if (i.language === 'ar') {
     return {
@@ -185,10 +258,10 @@ const ASK_AR: Record<FollowupAsk, string> = {
   routing: 'هل المسار مباشر أم عبر ميناء تحويل (وأيّ ميناء)', coverage: 'إلى أين يمتد السعر: من ميناء إلى ميناء، أو من مطار إلى مطار، أو إلى الباب (والمكان الذي ينتهي عنده)',
 };
 /** A short follow-up asking for what a reply left out. Never the customer. */
-export function partnerFollowupMessage(i: { reference: string; lane: RequestLane; partner: { name: string }; company: string; language: PartnerLanguage; asks: FollowupAsk[]; requestSubject: string | null }): Composed {
+export function partnerFollowupMessage(i: { reference: string; lane: RequestLane; lanes?: RequestLane[]; partner: { name: string }; company: string; language: PartnerLanguage; asks: FollowupAsk[]; requestSubject: string | null }): Composed {
   const ar = i.language === 'ar';
   const subject = i.requestSubject ? `${/^(re|رد)\s*:/i.test(i.requestSubject) ? '' : (ar ? 'رد: ' : 'Re: ')}${i.requestSubject}` : `[${i.reference}] ${ar ? 'استفسار عن عرضكم' : 'Question about your offer'}`;
-  const shipment = routeWords(i.lane);
+  const shipment = shipmentWords(i.lane, i.lanes);
   const list = i.asks.map((a, n) => `${n + 1}. ${(ar ? ASK_AR : ASK_EN)[a]}`);
   return ar
     ? { subject, body: [`السادة ${i.partner.name} المحترمين،`, '', `شكراً لردكم بخصوص ${shipment} (مرجعنا ${i.reference}). لنتمكن من اعتماد عرضكم نرجو إفادتنا بما يلي:`, '', ...list, '', 'مع أطيب التحيات،', i.company].join('\n') }

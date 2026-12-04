@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Tx } from '@spot/db';
 import { addTimeline, audit, type JsonReader } from '@spot/kernel';
 import type { Coverage, ObjectStorePort, PartnerReplyRead, QuoteCharge, QuoteUnit, ReadPartnerReply, ScannerPort, TotalFor } from '../contracts.ts';
-import { alertAssignee, companyInfo, loadRfqContext, type RfqContext } from './context.ts';
+import { alertAssignee, companyInfo, loadRfqContext, loadRfqLanes, type RfqContext } from './context.ts';
 import { assertNoCustomer } from './customer-guard.ts';
 import { clip, SOURCING_ACTOR, SourcingError } from './errors.ts';
 import { partnerFollowupMessage, toRequestInput, type FollowupAsk } from './request-text.ts';
@@ -21,10 +21,10 @@ const UNITS: readonly QuoteUnit[] = ['per_container', 'per_cbm', 'per_kg', 'per_
 const PLACE_KINDS = ['port', 'airport', 'door'];
 
 export interface ReplyAttachment { filename: string; mime: string; bytes: Uint8Array }
-export interface ReplyInput { rfqId: string; partnerId: string; from: string | null; subject: string; body: string; messageId: string | null; receivedAt: Date; attachments: ReplyAttachment[] }
+export interface ReplyInput { rfqId: string; partnerId: string; from: string | null; subject: string; body: string; messageId: string | null; receivedAt: Date; attachments: ReplyAttachment[]; /** A person pasting a reply on a two-lane RFQ may say which lane(s) it prices; otherwise the quote waits for that. */ laneIds?: string[] | null }
 export interface ReplyDeps { readReply: ReadPartnerReply; store: ObjectStorePort; scanner: ScannerPort; totalFor: TotalFor; reader: JsonReader | null; now?: Date }
 export interface StoredFile { id: string | null; filename: string; status: 'stored' | 'refused_malware' | 'refused_limit' | 'refused_type'; reason: string | null }
-export interface ReplyResult { replyId: string; duplicate: boolean; outcome: ReplyOutcome; quoteId: string | null; truncated: boolean; files: StoredFile[]; notes: string[] }
+export interface ReplyResult { replyId: string; duplicate: boolean; outcome: ReplyOutcome; quoteId: string | null; /** A price was read but the request listed both lanes: a person must say which lane(s) it covers before it is compared. */ needsLane: boolean; truncated: boolean; files: StoredFile[]; notes: string[] }
 export type ReplyOutcome = 'quote' | 'options' | 'declined' | 'question' | 'nothing';
 
 const sha256 = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
@@ -141,48 +141,77 @@ function totalOf(totalFor: TotalFor, c: Pick<CleanQuote, 'unit' | 'unit_amount'>
 }
 
 /** Inserts the quote and supersedes the same partner's earlier received quotes for the lane. Returns the new id. */
-async function insertQuote(tx: Tx, o: { ctx: RfqContext; partnerId: string; replyId: string | null; q: CleanQuote; total: number | null; source: 'read' | 'hand'; readBy: string | null; enteredBy: string | null; receivedAt: Date }): Promise<string> {
+async function insertQuote(tx: Tx, o: { ctx: RfqContext; partnerId: string; replyId: string | null; q: CleanQuote; total: number | null; source: 'read' | 'hand'; readBy: string | null; enteredBy: string | null; receivedAt: Date; lanes: LaneAssignment }): Promise<string> {
   const { q } = o;
+  const laneIds = o.lanes.laneIds;   // null while a person still has to say which lane(s) the price covers
   const id = (await tx.query(
     `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, reply_id, currency, unit_amount, unit, unit_said, total_amount, transit_days, etd, valid_until, carrier, notes,
-        routing, via_port, coverage, charges, charge_notes, warnings, source, confidence, read_by, entered_by, received_at, covers, evidence)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27) RETURNING id`,
-    [o.ctx.id, o.ctx.lane.id, o.partnerId, o.replyId, q.currency, q.unit_amount, q.unit, q.unit_said, o.total, q.transit_days, q.etd, q.valid_until, q.carrier, q.notes, q.routing, q.via_port,
-      q.coverage ? JSON.stringify(q.coverage) : null, JSON.stringify(q.charges), JSON.stringify(q.charge_notes), JSON.stringify(q.warnings), o.source, q.confidence, o.readBy, o.enteredBy, o.receivedAt, q.covers ? JSON.stringify(q.covers) : null, JSON.stringify(q.evidence)])).rows[0].id as string;
-  await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE rfq_id = $1 AND partner_id = $2 AND lane_id IS NOT DISTINCT FROM $3 AND status = 'received' AND id <> $4`, [o.ctx.id, o.partnerId, o.ctx.lane.id, id]);
+        routing, via_port, coverage, charges, charge_notes, warnings, source, confidence, read_by, entered_by, received_at, covers, evidence, lane_ids, needs_lane)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29) RETURNING id`,
+    [o.ctx.id, laneIds && laneIds.length === 1 ? laneIds[0] : null, o.partnerId, o.replyId, q.currency, q.unit_amount, q.unit, q.unit_said, o.total, q.transit_days, q.etd, q.valid_until, q.carrier, q.notes, q.routing, q.via_port,
+      q.coverage ? JSON.stringify(q.coverage) : null, JSON.stringify(q.charges), JSON.stringify(q.charge_notes), JSON.stringify(q.warnings), o.source, q.confidence, o.readBy, o.enteredBy, o.receivedAt, q.covers ? JSON.stringify(q.covers) : null, JSON.stringify(q.evidence), laneIds, !laneIds])).rows[0].id as string;
+  // the same partner's earlier received quote for the same lane(s) is replaced (a quote still waiting for its lane replaces an earlier one waiting too)
+  await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE rfq_id = $1 AND partner_id = $2 AND lane_ids IS NOT DISTINCT FROM $3::uuid[] AND needs_lane = $5 AND status = 'received' AND id <> $4`, [o.ctx.id, o.partnerId, laneIds, id, !laneIds]);
   return id;
+}
+
+// ───────────────────────── which lane(s) a quote prices ─────────────────────────
+
+/** The lanes a quote prices: ids in lane order, or null while a person has to say (a quote read from a reply to a request that listed both lanes). */
+export interface LaneAssignment { laneIds: string[] | null }
+
+async function rfqLaneIdsOf(tx: Tx, rfqId: string): Promise<string[]> {
+  return (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq`, [rfqId])).rows.map((r) => r.id as string);
+}
+
+/** Checks the lanes a person names (each must be a lane of this RFQ; a lane once) and puts them in lane order. */
+function cleanLaneIds(rfqLanes: string[], laneIds: unknown): string[] {
+  if (!Array.isArray(laneIds) || !laneIds.length) throw new SourcingError('invalid', 'Say which lane or lanes this price covers.');
+  const set = new Set(laneIds.map(String));
+  if ([...set].some((id) => !rfqLanes.includes(id))) throw new SourcingError('invalid', 'That lane is not a lane of this RFQ.');
+  return rfqLanes.filter((id) => set.has(id));
+}
+
+/**
+ * Who says which lane a quote is for. A ONE-lane RFQ: its only lane (nobody is asked). A two-lane RFQ: the lane of a request that asked about ONE lane; a request that listed both
+ * lanes (or a reply with no request) leaves it to a person: null.
+ */
+function assignedFromRequest(rfqLanes: string[], req: { lane_id: string | null; lane_ids: string[] | null } | null): LaneAssignment {
+  if (rfqLanes.length <= 1) return { laneIds: rfqLanes };
+  const asked = req ? (req.lane_ids ?? (req.lane_id ? [req.lane_id] : [])).filter((id) => rfqLanes.includes(id)) : [];
+  return asked.length === 1 ? { laneIds: asked } : { laneIds: null };
 }
 
 // ───────────────────────── recording a reply ─────────────────────────
 
-async function requestFor(tx: Tx, rfqId: string, partnerId: string): Promise<{ id: string; lane_id: string | null } | null> {
+async function requestFor(tx: Tx, rfqId: string, partnerId: string): Promise<{ id: string; lane_id: string | null; lane_ids: string[] | null } | null> {
   return ((await tx.query(
-    `SELECT id, lane_id FROM rfq_message WHERE rfq_id = $1 AND partner_id = $2 AND kind = 'partner_request' AND status <> 'cancelled' ORDER BY (status = 'sent') DESC, created_at DESC LIMIT 1`, [rfqId, partnerId])).rows[0] as { id: string; lane_id: string | null } | undefined) ?? null;
+    `SELECT id, lane_id, lane_ids FROM rfq_message WHERE rfq_id = $1 AND partner_id = $2 AND kind = 'partner_request' AND status <> 'cancelled' ORDER BY (status = 'sent') DESC, created_at DESC LIMIT 1`, [rfqId, partnerId])).rows[0] as { id: string; lane_id: string | null; lane_ids: string[] | null } | undefined) ?? null;
 }
 
-interface Applied { outcome: ReplyOutcome; quoteId: string | null; note: string | null; readBy: string | null; notes: string[] }
+interface Applied { outcome: ReplyOutcome; quoteId: string | null; note: string | null; readBy: string | null; notes: string[]; needsLane: boolean }
 
 /** Turns what the reader found into rows: one quote; or options for a person to pick; or a decline; or nothing. */
-async function applyRead(tx: Tx, o: { ctx: RfqContext; partnerId: string; replyId: string; read: PartnerReplyRead; totalFor: TotalFor; receivedAt: Date; readNotes?: string[] }): Promise<Applied> {
+async function applyRead(tx: Tx, o: { ctx: RfqContext; partnerId: string; replyId: string; read: PartnerReplyRead; totalFor: TotalFor; receivedAt: Date; readNotes?: string[]; lanes: LaneAssignment }): Promise<Applied> {
   const { read } = o;
   const notes: string[] = [];
   if (read?.kind === 'quote') {
     try {
       const q = cleanQuote({ ...read, charges: read.charges, warnings: read.warnings }, true);
       const worked = typeof read.worked_total === 'number' && Number.isFinite(read.worked_total) && read.worked_total > 0 ? round2(read.worked_total) : null;
-      const quoteId = await insertQuote(tx, { ctx: o.ctx, partnerId: o.partnerId, replyId: o.replyId, q, total: worked ?? totalOf(o.totalFor, q, o.ctx), source: 'read', readBy: read.read_by, enteredBy: null, receivedAt: o.receivedAt });
-      return { outcome: 'quote', quoteId, note: null, readBy: read.read_by, notes };
+      const quoteId = await insertQuote(tx, { ctx: o.ctx, partnerId: o.partnerId, replyId: o.replyId, q, total: worked ?? totalOf(o.totalFor, q, o.ctx), source: 'read', readBy: read.read_by, enteredBy: null, receivedAt: o.receivedAt, lanes: o.lanes });
+      return { outcome: 'quote', quoteId, note: null, readBy: read.read_by, notes, needsLane: !o.lanes.laneIds };
     } catch (e) {
       if (!(e instanceof SourcingError)) throw e;
       notes.push(`The quote that was read could not be used: ${e.message}`);
-      return { outcome: 'nothing', quoteId: null, note: clip(notes[0]!, 500), readBy: read.read_by, notes };
+      return { outcome: 'nothing', quoteId: null, note: clip(notes[0]!, 500), readBy: read.read_by, notes, needsLane: false };
     }
   }
-  if (read?.kind === 'options') return { outcome: 'options', quoteId: null, note: JSON.stringify({ options: read.options, why: read.why ?? null, reason: read.reason ?? null, ...(read.evidence ? { evidence: read.evidence } : {}) }), readBy: read.read_by, notes };
-  if (read?.kind === 'declined') return { outcome: 'declined', quoteId: null, note: read.reason ? clip(read.reason, 500) : null, readBy: read.read_by, notes };
+  if (read?.kind === 'options') return { outcome: 'options', quoteId: null, note: JSON.stringify({ options: read.options, why: read.why ?? null, reason: read.reason ?? null, ...(read.evidence ? { evidence: read.evidence } : {}) }), readBy: read.read_by, notes, needsLane: false };
+  if (read?.kind === 'declined') return { outcome: 'declined', quoteId: null, note: read.reason ? clip(read.reason, 500) : null, readBy: read.read_by, notes, needsLane: false };
   // nothing read: what the checks dropped (a figure whose sentence is not in the mail, ...) is kept as the note, for the person who reads the mail
   const why = (o.readNotes ?? []).join(' ').trim();
-  return { outcome: 'nothing', quoteId: null, note: why ? clip(why, 500) : null, readBy: null, notes };
+  return { outcome: 'nothing', quoteId: null, note: why ? clip(why, 500) : null, readBy: null, notes, needsLane: false };
 }
 
 async function textOfStored(files: Array<{ filename: string; bytes: Uint8Array }>): Promise<string | undefined> {
@@ -222,10 +251,12 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
   if (!partner) throw new SourcingError('not_found', 'That partner could not be found.');
   const req = await requestFor(tx, input.rfqId, input.partnerId);
   const ctx = await loadRfqContext(tx, input.rfqId, req?.lane_id ?? null);
+  const rfqLanes = await rfqLaneIdsOf(tx, input.rfqId);
+  const lanes = input.laneIds?.length && rfqLanes.length > 1 ? { laneIds: cleanLaneIds(rfqLanes, input.laneIds) } : assignedFromRequest(rfqLanes, req);
   const hash = source === 'pasted' ? sha256(`paste:${input.body.trim()}`) : input.messageId ? sha256(input.messageId.trim().replace(/^<|>$/g, '').toLowerCase()) : null;
   if (hash) {
     const dup = (await tx.query(`SELECT id, outcome, truncated FROM partner_reply WHERE rfq_id = $1 AND partner_id = $2 AND mail_hash = $3`, [input.rfqId, input.partnerId, hash])).rows[0];
-    if (dup) return { replyId: dup.id, duplicate: true, outcome: dup.outcome, quoteId: null, truncated: dup.truncated, files: [], notes: ['This reply was already recorded.'] };
+    if (dup) return { replyId: dup.id, duplicate: true, outcome: dup.outcome, quoteId: null, needsLane: false, truncated: dup.truncated, files: [], notes: ['This reply was already recorded.'] };
   }
   const body = clip(input.body, REPLY_BODY_CAP);
   const truncated = Array.from(input.body.split('\u0000').join('')).length > REPLY_BODY_CAP;
@@ -262,18 +293,18 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
   }
 
   const { read, notes: readNotes } = await readSafely(deps, { subject: input.subject, body, attachments: await textOfStored(kept) }, ctx, now, await volumetricDivisorOf(tx));
-  const applied = await applyRead(tx, { ctx, partnerId: input.partnerId, replyId, read, totalFor: deps.totalFor, receivedAt: input.receivedAt, readNotes });
+  const applied = await applyRead(tx, { ctx, partnerId: input.partnerId, replyId, read, totalFor: deps.totalFor, receivedAt: input.receivedAt, readNotes, lanes });
   await tx.query(`UPDATE partner_reply SET outcome = $2, read_by = $3, note = $4 WHERE id = $1`, [replyId, applied.outcome, applied.readBy, applied.note]);
   await markReplied(tx, input.rfqId, input.partnerId, req?.id ?? null, now);
 
   const q = applied.quoteId ? (await tx.query(`SELECT currency, unit_amount, unit, total_amount FROM partner_quote WHERE id = $1`, [applied.quoteId])).rows[0] : null;
   const refused = files.filter((f) => f.status !== 'stored').length;
-  await addTimeline(tx, { rfqId: input.rfqId, actor, kind: 'partner.replied', data: { partner: partner.name, partner_id: input.partnerId, reply_id: replyId, outcome: applied.outcome, source, files: storedCount, files_refused: refused, truncated, ...(q ? { currency: q.currency, unit_amount: q.unit_amount, unit: q.unit, total_amount: q.total_amount } : {}) } });
+  await addTimeline(tx, { rfqId: input.rfqId, actor, kind: 'partner.replied', data: { partner: partner.name, partner_id: input.partnerId, reply_id: replyId, outcome: applied.outcome, source, needs_lane: applied.needsLane, files: storedCount, files_refused: refused, truncated, ...(q ? { currency: q.currency, unit_amount: q.unit_amount, unit: q.unit, total_amount: q.total_amount } : {}) } });
   await audit(tx, { actor, action: 'partner.reply_recorded', entity: 'rfq', entityId: input.rfqId, data: { reply_id: replyId, partner_id: input.partnerId, outcome: applied.outcome } });
-  const needsPerson = applied.outcome === 'nothing' || applied.outcome === 'options';
+  const needsPerson = applied.outcome === 'nothing' || applied.outcome === 'options' || applied.needsLane;
   await alertAssignee(tx, input.rfqId, ctx.assigneeId, needsPerson ? 'review_open' : 'partner_replied',
-    needsPerson ? `${ctx.reference}: the reply from ${partner.name} needs a person to read it.` : `${ctx.reference}: ${partner.name} ${applied.outcome === 'declined' ? 'declined' : 'sent a quote'}.`);
-  return { replyId, duplicate: false, outcome: applied.outcome, quoteId: applied.quoteId, truncated, files, notes: [...readNotes, ...applied.notes] };
+    applied.needsLane ? `${ctx.reference}: ${partner.name} sent a price for a two-lane request: say which lane it covers.` : needsPerson ? `${ctx.reference}: the reply from ${partner.name} needs a person to read it.` : `${ctx.reference}: ${partner.name} ${applied.outcome === 'declined' ? 'declined' : 'sent a quote'}.`);
+  return { replyId, duplicate: false, outcome: applied.outcome, quoteId: applied.quoteId, needsLane: applied.needsLane, truncated, files, notes: [...readNotes, ...applied.notes] };
 }
 
 /** A reply that came by mail from the partner (the mail worker links it to the RFQ and the partner, see partnerForSender). */
@@ -282,9 +313,9 @@ export async function recordPartnerReply(tx: Tx, input: ReplyInput, deps: ReplyD
 }
 
 /** A coordinator pastes a reply they got somewhere else. The same reading, source 'pasted'. */
-export async function pasteReply(tx: Tx, actor: string, rfqId: string, partnerId: string, text: string, deps: ReplyDeps): Promise<ReplyResult> {
+export async function pasteReply(tx: Tx, actor: string, rfqId: string, partnerId: string, text: string, deps: ReplyDeps, opts: { laneIds?: string[] | null } = {}): Promise<ReplyResult> {
   if (!text.trim()) throw new SourcingError('invalid', 'Paste the partner’s reply first.');
-  return recordReply(tx, actor, 'pasted', { rfqId, partnerId, from: null, subject: '', body: text, messageId: null, receivedAt: deps.now ?? new Date(), attachments: [] }, deps);
+  return recordReply(tx, actor, 'pasted', { rfqId, partnerId, from: null, subject: '', body: text, messageId: null, receivedAt: deps.now ?? new Date(), attachments: [], laneIds: opts.laneIds ?? null }, deps);
 }
 
 /** Reads a stored reply again (a better reader, a corrected lane). A quote a person entered or corrected is never overwritten: that is a conflict. */
@@ -293,7 +324,7 @@ export async function rereadReply(tx: Tx, actor: string, replyId: string, deps: 
   if (!rep) throw new SourcingError('not_found', 'That reply could not be found.');
   const hand = (await tx.query(`SELECT 1 FROM partner_quote WHERE reply_id = $1 AND entered_by IS NOT NULL AND status <> 'superseded'`, [replyId])).rowCount;
   if (hand) throw new SourcingError('conflict', 'A person has entered or corrected the quote for this reply, so it is not read again.');
-  const req = rep.request_id ? ((await tx.query(`SELECT id, lane_id FROM rfq_message WHERE id = $1`, [rep.request_id])).rows[0] as { id: string; lane_id: string | null } | undefined) : undefined;
+  const req = rep.request_id ? ((await tx.query(`SELECT id, lane_id, lane_ids FROM rfq_message WHERE id = $1`, [rep.request_id])).rows[0] as { id: string; lane_id: string | null; lane_ids: string[] | null } | undefined) : undefined;
   const ctx = await loadRfqContext(tx, rep.rfq_id, req?.lane_id ?? null);
   const stored = (await tx.query(`SELECT filename, object_key FROM partner_reply_file WHERE reply_id = $1 AND status = 'stored' ORDER BY created_at, id`, [replyId])).rows;
   const kept: Array<{ filename: string; bytes: Uint8Array }> = [];
@@ -305,7 +336,7 @@ export async function rereadReply(tx: Tx, actor: string, replyId: string, deps: 
     return { outcome: rep.outcome, quoteId: null, notes: [...notes, 'Nothing new could be read; the reply keeps its earlier outcome.'] };
   }
   await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE reply_id = $1 AND status = 'received' AND $2::boolean`, [replyId, read.kind === 'quote']);
-  const applied = await applyRead(tx, { ctx, partnerId: rep.partner_id, replyId, read, totalFor: deps.totalFor, receivedAt: new Date(rep.received_at), readNotes: notes });
+  const applied = await applyRead(tx, { ctx, partnerId: rep.partner_id, replyId, read, totalFor: deps.totalFor, receivedAt: new Date(rep.received_at), readNotes: notes, lanes: assignedFromRequest(await rfqLaneIdsOf(tx, rep.rfq_id), req ?? null) });
   await tx.query(`UPDATE partner_reply SET outcome = $2, read_by = $3, note = $4 WHERE id = $1`, [replyId, applied.outcome, applied.readBy, applied.note]);
   await addTimeline(tx, { rfqId: rep.rfq_id, actor, kind: 'partner.reply_reread', data: { reply_id: replyId, outcome: applied.outcome, was: rep.outcome } });
   return { outcome: applied.outcome, quoteId: applied.quoteId, notes: [...notes, ...applied.notes] };
@@ -314,26 +345,31 @@ export async function rereadReply(tx: Tx, actor: string, replyId: string, deps: 
 // ───────────────────────── people entering and fixing quotes ─────────────────────────
 
 /** A person types a quote (a rate given by phone, or one the reader could not read). Source 'hand', entered_by recorded. Supersedes that partner's earlier received quote for the lane. */
-export async function enterQuoteByHand(tx: Tx, actor: string, rfqId: string, partnerId: string, q: QuoteFields & { laneId?: string | null; receivedAt?: Date }, opts: { totalFor: TotalFor; replyId?: string | null; now?: Date }): Promise<{ quoteId: string; total: number | null }> {
+export async function enterQuoteByHand(tx: Tx, actor: string, rfqId: string, partnerId: string, q: QuoteFields & { laneId?: string | null; /** The lane(s) the price covers: required on a two-lane RFQ unless the partner's request asked about one lane. Both = a through rate. */ laneIds?: string[] | null; receivedAt?: Date }, opts: { totalFor: TotalFor; replyId?: string | null; now?: Date }): Promise<{ quoteId: string; total: number | null }> {
   const clean = cleanQuote({ ...q, covers: q.covers === undefined ? { origin: false, freight: true, destination: false } : q.covers }, false);
   clean.charges = [...clean.charges, ...cleanHandCharges(q.hand_charges)];
   if (!clean.covers) clean.covers = { origin: false, freight: true, destination: false };
   const partner = (await tx.query(`SELECT name FROM freight_partner WHERE id = $1`, [partnerId])).rows[0];
   if (!partner) throw new SourcingError('not_found', 'That partner could not be found.');
   const replyId = opts.replyId ?? null;
-  let laneId = q.laneId ?? null;
+  const rfqLanes = await rfqLaneIdsOf(tx, rfqId);
+  if (!rfqLanes.length) throw new SourcingError('not_found', 'That RFQ could not be found.');
+  let asked: LaneAssignment = { laneIds: null };
   if (replyId) {
     const rep = (await tx.query(`SELECT rfq_id, partner_id, request_id FROM partner_reply WHERE id = $1`, [replyId])).rows[0];
     if (!rep || rep.rfq_id !== rfqId || rep.partner_id !== partnerId) throw new SourcingError('not_found', 'That reply could not be found for this partner and RFQ.');
-    if (!laneId && rep.request_id) laneId = ((await tx.query(`SELECT lane_id FROM rfq_message WHERE id = $1`, [rep.request_id])).rows[0]?.lane_id as string | null) ?? null;
-  }
-  const ctx = await loadRfqContext(tx, rfqId, laneId);
+    if (rep.request_id) asked = assignedFromRequest(rfqLanes, (await tx.query(`SELECT lane_id, lane_ids FROM rfq_message WHERE id = $1`, [rep.request_id])).rows[0] ?? null);
+  } else asked = assignedFromRequest(rfqLanes, await requestFor(tx, rfqId, partnerId));
+  // a one-lane RFQ asks nothing; a two-lane RFQ takes the lane(s) the person names, else the lane the partner was asked about
+  const named = q.laneIds?.length ? q.laneIds : q.laneId ? [q.laneId] : null;
+  const lanes: LaneAssignment = rfqLanes.length === 1 ? { laneIds: rfqLanes } : named ? { laneIds: cleanLaneIds(rfqLanes, named) } : asked.laneIds ? asked : (() => { throw new SourcingError('invalid', 'Say which lane or lanes this price covers.'); })();
+  const ctx = await loadRfqContext(tx, rfqId, lanes.laneIds![0]);
   const now = opts.now ?? new Date();
   const total = totalOf(opts.totalFor, clean, ctx);
-  const quoteId = await insertQuote(tx, { ctx, partnerId, replyId, q: { ...clean, confidence: clean.confidence === 'likely' ? 'certain' : clean.confidence }, total, source: 'hand', readBy: null, enteredBy: actor, receivedAt: q.receivedAt ?? now });
+  const quoteId = await insertQuote(tx, { ctx, partnerId, replyId, q: { ...clean, confidence: clean.confidence === 'likely' ? 'certain' : clean.confidence }, total, source: 'hand', readBy: null, enteredBy: actor, receivedAt: q.receivedAt ?? now, lanes });
   if (replyId) await tx.query(`UPDATE partner_reply SET outcome = 'quote', read_by = 'person' WHERE id = $1`, [replyId]);
   await markReplied(tx, rfqId, partnerId, (await requestFor(tx, rfqId, partnerId))?.id ?? null, now);
-  await addTimeline(tx, { rfqId, actor, kind: 'quote.entered', data: { partner: partner.name, partner_id: partnerId, quote_id: quoteId, currency: clean.currency, unit_amount: clean.unit_amount, unit: clean.unit, total_amount: total, covers: clean.covers, charge_lines: clean.charges.filter((c) => (c as { hand?: boolean }).hand).length } });
+  await addTimeline(tx, { rfqId, actor, kind: 'quote.entered', data: { partner: partner.name, partner_id: partnerId, quote_id: quoteId, lane_ids: lanes.laneIds, currency: clean.currency, unit_amount: clean.unit_amount, unit: clean.unit, total_amount: total, covers: clean.covers, charge_lines: clean.charges.filter((c) => (c as { hand?: boolean }).hand).length } });
   await audit(tx, { actor, action: 'quote.entered', entity: 'rfq', entityId: rfqId, data: { quote_id: quoteId, partner_id: partnerId } });
   return { quoteId, total };
 }
@@ -348,7 +384,7 @@ export const PICKABLE_REASONS: readonly string[] = [AMBIGUOUS_FIGURE, 'disagree'
  * (source 'read', confidence 'unsure': a person chose, the reader did not know; entered_by the person), the reply becomes a 'quote', and the timeline says 'quote.picked'.
  * Refused: a reply whose options are anything but the ambiguous figure (409), a second pick (409), an option that is not there (400). `rfqId`, when given, must be the reply's RFQ (404 otherwise).
  */
-export async function pickReplyOption(tx: Tx, actor: string, replyId: string, optionIndex: number, deps: { totalFor: TotalFor; rfqId?: string; now?: Date }): Promise<{ quoteId: string; total: number | null }> {
+export async function pickReplyOption(tx: Tx, actor: string, replyId: string, optionIndex: number, deps: { totalFor: TotalFor; rfqId?: string; now?: Date; /** The lane(s) the chosen price covers: required on a two-lane RFQ when the request listed both lanes. */ laneIds?: string[] | null }): Promise<{ quoteId: string; total: number | null }> {
   const rep = (await tx.query(`SELECT id, rfq_id, partner_id, request_id, outcome, note, read_by, received_at FROM partner_reply WHERE id = $1 FOR UPDATE`, [replyId])).rows[0];
   if (!rep || (deps.rfqId && rep.rfq_id !== deps.rfqId)) throw new SourcingError('not_found', 'That reply could not be found.');
   let saved: { options?: Array<{ currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string; evidence?: string }>; reason?: string | null; picked?: number } = {};
@@ -359,19 +395,21 @@ export async function pickReplyOption(tx: Tx, actor: string, replyId: string, op
   if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex >= saved.options.length) throw new SourcingError('invalid', 'Choose one of the options that were read.');
   const o = saved.options[optionIndex]!;
   const q = cleanQuote({ currency: o.currency, unit_amount: o.unit_amount, unit: o.unit, unit_said: o.unit_said ?? null, confidence: 'unsure', evidence: o.evidence ? { price: o.evidence, currency: o.evidence, unit: o.evidence } : {} }, true);
-  let laneId: string | null = null;
-  if (rep.request_id) laneId = ((await tx.query(`SELECT lane_id FROM rfq_message WHERE id = $1`, [rep.request_id])).rows[0]?.lane_id as string | null) ?? null;
-  const ctx = await loadRfqContext(tx, rep.rfq_id, laneId);
+  const rfqLanes = await rfqLaneIdsOf(tx, rep.rfq_id);
+  const req = rep.request_id ? ((await tx.query(`SELECT lane_id, lane_ids FROM rfq_message WHERE id = $1`, [rep.request_id])).rows[0] ?? null) : null;
+  const asked = assignedFromRequest(rfqLanes, req);
+  const lanes: LaneAssignment = rfqLanes.length === 1 ? { laneIds: rfqLanes } : deps.laneIds?.length ? { laneIds: cleanLaneIds(rfqLanes, deps.laneIds) } : asked.laneIds ? asked : (() => { throw new SourcingError('invalid', 'Say which lane or lanes the chosen price covers.'); })();
+  const ctx = await loadRfqContext(tx, rep.rfq_id, lanes.laneIds![0]);
   const total = totalOf(deps.totalFor, q, ctx);
   const partner = (await tx.query(`SELECT name FROM freight_partner WHERE id = $1`, [rep.partner_id])).rows[0];
-  const quoteId = await insertQuote(tx, { ctx, partnerId: rep.partner_id, replyId, q, total, source: 'read', readBy: rep.read_by, enteredBy: actor, receivedAt: rep.received_at });
+  const quoteId = await insertQuote(tx, { ctx, partnerId: rep.partner_id, replyId, q, total, source: 'read', readBy: rep.read_by, enteredBy: actor, receivedAt: rep.received_at, lanes });
   await tx.query(`UPDATE partner_reply SET outcome = 'quote', note = $2 WHERE id = $1`, [replyId, JSON.stringify({ ...saved, picked: optionIndex })]);
-  await addTimeline(tx, { rfqId: rep.rfq_id, actor, kind: 'quote.picked', data: { partner: partner?.name ?? null, partner_id: rep.partner_id, reply_id: replyId, quote_id: quoteId, option: optionIndex, currency: q.currency, unit_amount: q.unit_amount, unit: q.unit, total_amount: total, reason: saved.reason } });
+  await addTimeline(tx, { rfqId: rep.rfq_id, actor, kind: 'quote.picked', data: { partner: partner?.name ?? null, partner_id: rep.partner_id, reply_id: replyId, quote_id: quoteId, lane_ids: lanes.laneIds, option: optionIndex, currency: q.currency, unit_amount: q.unit_amount, unit: q.unit, total_amount: total, reason: saved.reason } });
   await audit(tx, { actor, action: 'quote.picked', entity: 'rfq', entityId: rep.rfq_id, data: { reply_id: replyId, quote_id: quoteId, option: optionIndex } });
   return { quoteId, total };
 }
 
-export type QuotePatch = Partial<QuoteFields>;
+export type QuotePatch = Partial<QuoteFields> & { laneIds?: string[] };
 /** Which snippets of a quote's evidence belong to which field: correcting the field takes its sentence away (a typed value has no sentence). */
 const EVIDENCE_OF: Record<string, readonly string[]> = {
   currency: ['currency'], unit_amount: ['price', 'total', 'working'], unit: ['unit'], unit_said: ['unit'], transit_days: ['transit'], etd: ['etd'], valid_until: ['validity'],
@@ -382,7 +420,7 @@ const PATCHABLE = ['currency', 'unit_amount', 'unit', 'unit_said', 'transit_days
 /** A person fixes a quote that was read. The old values are recorded on the timeline. Only a received quote can be corrected. */
 export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch: QuotePatch, opts: { totalFor: TotalFor }): Promise<{ quoteId: string; total: number | null; changed: string[] }> {
   const cur = (await tx.query(
-    `SELECT id, rfq_id, lane_id, partner_id, status, currency, unit_amount, unit, unit_said, total_amount, transit_days, to_char(etd, 'YYYY-MM-DD') AS etd, to_char(valid_until, 'YYYY-MM-DD') AS valid_until,
+    `SELECT id, rfq_id, lane_id, lane_ids, needs_lane, partner_id, status, currency, unit_amount, unit, unit_said, total_amount, transit_days, to_char(etd, 'YYYY-MM-DD') AS etd, to_char(valid_until, 'YYYY-MM-DD') AS valid_until,
             carrier, notes, routing, via_port, coverage, charges, charge_notes, warnings, confidence, covers, evidence FROM partner_quote WHERE id = $1 FOR UPDATE`, [quoteId])).rows[0];
   if (!cur) throw new SourcingError('not_found', 'That quote could not be found.');
   if (cur.partner_id == null) throw new SourcingError('conflict', 'A price from your rate sheet cannot be corrected here: change the sheet (a new version) instead.');
@@ -391,15 +429,25 @@ export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch
   const patched: Record<string, unknown> = Object.fromEntries(PATCHABLE.filter((k) => k in patch && k !== 'charges').map((k) => [k, patch[k as keyof QuotePatch]]));
   if (patch.hand_charges !== undefined) patched.charges = [...((cur.charges ?? []) as Array<{ hand?: boolean }>).filter((c) => !c.hand), ...cleanHandCharges(patch.hand_charges)];
   const merged = cleanQuote({ ...cur, currency: String(cur.currency).trim(), ...patched } as QuoteFields, false);
-  const ctx = await loadRfqContext(tx, cur.rfq_id, cur.lane_id);
+  // the lane(s): a person can change them (a quote that was waiting for its lane gets one here too)
+  const rfqLanes = await rfqLaneIdsOf(tx, cur.rfq_id);
+  const curLanes: string[] | null = cur.needs_lane ? null : ((cur.lane_ids as string[] | null) ?? (cur.lane_id ? [cur.lane_id] : rfqLanes.length === 1 ? rfqLanes : null));
+  const newLanes = patch.laneIds !== undefined ? (rfqLanes.length === 1 ? rfqLanes : cleanLaneIds(rfqLanes, patch.laneIds)) : curLanes;
+  const ctx = await loadRfqContext(tx, cur.rfq_id, newLanes?.[0] ?? cur.lane_id ?? null);
   const total = totalOf(opts.totalFor, merged, ctx);
   const was: Record<string, unknown> = {}, now: Record<string, unknown> = {};
+  const lanesChanged = patch.laneIds !== undefined && canon(curLanes) !== canon(newLanes);
+  if (lanesChanged) { was.lane_ids = curLanes; now.lane_ids = newLanes; }
   for (const k of [...PATCHABLE, 'total_amount'] as const) {
     const before = k === 'currency' ? String(cur.currency).trim() : cur[k], after = k === 'total_amount' ? total : (merged as unknown as Record<string, unknown>)[k];
     if (canon(before ?? null) !== canon(after ?? null)) { was[k] = before ?? null; now[k] = after ?? null; }
   }
   const changed = Object.keys(was).filter((k) => k !== 'total_amount');
   if (!changed.length) return { quoteId, total, changed: [] };
+  if (lanesChanged) {
+    await tx.query(`UPDATE partner_quote SET lane_ids = $2, lane_id = $3, needs_lane = false WHERE id = $1`, [quoteId, newLanes, newLanes && newLanes.length === 1 ? newLanes[0] : null]);
+    await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE rfq_id = $1 AND partner_id = $2 AND lane_ids IS NOT DISTINCT FROM $3::uuid[] AND needs_lane = false AND status = 'received' AND id <> $4`, [cur.rfq_id, cur.partner_id, newLanes, quoteId]);
+  }
   // a corrected value has no sentence: its snippet goes, and the field is marked "typed" (a comma list of the evidence keys a person typed)
   const evidence = cleanEvidence(cur.evidence);
   const typed = new Set((evidence.typed ?? '').split(',').filter(Boolean));
@@ -415,13 +463,34 @@ export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch
   return { quoteId, total, changed };
 }
 
+/**
+ * A person says which lane(s) a quote prices: one lane, or both (a THROUGH quote). Only a quote that is waiting for its lane (read from a reply to a request that listed both lanes).
+ * The total is worked out again for the first of the lanes; the partner's earlier quote for the same lane(s) is replaced. Until then the quote is not compared.
+ */
+export async function assignQuoteLanes(tx: Tx, actor: string, quoteId: string, laneIds: string[], opts: { totalFor: TotalFor; rfqId?: string }): Promise<{ quoteId: string; laneIds: string[]; total: number | null }> {
+  const cur = (await tx.query(`SELECT id, rfq_id, partner_id, status, needs_lane, unit, unit_amount FROM partner_quote WHERE id = $1 FOR UPDATE`, [quoteId])).rows[0];
+  if (!cur || (opts.rfqId && cur.rfq_id !== opts.rfqId)) throw new SourcingError('not_found', 'That quote could not be found.');
+  if (cur.partner_id == null) throw new SourcingError('conflict', 'A price from your rate sheet already belongs to its lane.');
+  if (!cur.needs_lane) throw new SourcingError('conflict', 'This quote already has its lane: correct the quote to change it.');
+  if (cur.status !== 'received') throw new SourcingError('conflict', `A ${cur.status} quote cannot be given a lane.`);
+  const rfqLanes = await rfqLaneIdsOf(tx, cur.rfq_id);
+  const ids = cleanLaneIds(rfqLanes, laneIds);
+  const ctx = await loadRfqContext(tx, cur.rfq_id, ids[0]);
+  const total = totalOf(opts.totalFor, { unit: cur.unit, unit_amount: Number(cur.unit_amount) }, ctx);
+  await tx.query(`UPDATE partner_quote SET lane_ids = $2, lane_id = $3, needs_lane = false, total_amount = $4 WHERE id = $1`, [quoteId, ids, ids.length === 1 ? ids[0] : null, total]);
+  await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE rfq_id = $1 AND partner_id = $2 AND lane_ids IS NOT DISTINCT FROM $3::uuid[] AND needs_lane = false AND status = 'received' AND id <> $4`, [cur.rfq_id, cur.partner_id, ids, quoteId]);
+  await addTimeline(tx, { rfqId: cur.rfq_id, actor, kind: 'quote.lanes_assigned', data: { quote_id: quoteId, partner_id: cur.partner_id, lane_ids: ids, through: ids.length > 1 } });
+  await audit(tx, { actor, action: 'quote.lanes_assigned', entity: 'rfq', entityId: cur.rfq_id, data: { quote_id: quoteId, lane_ids: ids } });
+  return { quoteId, laneIds: ids, total };
+}
+
 // ───────────────────────── reading back ─────────────────────────
 
 export interface ReplyFileView { id: string; filename: string; mime_type: string; bytes: number; status: string; scan: string | null }
-export interface QuoteView { id: string; rfq_id: string; lane_id: string | null; partner_id: string | null; partner_name: string; reply_id: string | null; currency: string; unit_amount: number; unit: QuoteUnit; unit_said: string | null; total_amount: number | null; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null; coverage: Coverage | null; covers: Covers | null; charges: QuoteCharge[]; charge_notes: string[]; warnings: string[]; /** The sentence of the mail each value was read from; `typed` lists the keys a person typed or corrected. */ evidence: Record<string, string>; status: string; source: 'read' | 'hand' | 'sheet'; confidence: string; read_by: string | null; entered_by: string | null; received_at: Date; /** A quote from a rate sheet (no partner): which sheet, version and line. */ sheet_id: string | null; sheet_name: string | null; sheet_version: number | null; sheet_line_no: number | null }
+export interface QuoteView { id: string; rfq_id: string; lane_id: string | null; /** The lane(s) the quote prices; null with needs_lane = a person still has to say. See quoteLaneIds. */ lane_ids: string[] | null; needs_lane: boolean; partner_id: string | null; partner_name: string; reply_id: string | null; currency: string; unit_amount: number; unit: QuoteUnit; unit_said: string | null; total_amount: number | null; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null; coverage: Coverage | null; covers: Covers | null; charges: QuoteCharge[]; charge_notes: string[]; warnings: string[]; /** The sentence of the mail each value was read from; `typed` lists the keys a person typed or corrected. */ evidence: Record<string, string>; status: string; source: 'read' | 'hand' | 'sheet'; confidence: string; read_by: string | null; entered_by: string | null; received_at: Date; /** A quote from a rate sheet (no partner): which sheet, version and line. */ sheet_id: string | null; sheet_name: string | null; sheet_version: number | null; sheet_line_no: number | null }
 export interface ReplyView { id: string; partner_id: string; partner_name: string; request_id: string | null; source: 'mail' | 'pasted'; from_addr: string | null; subject: string | null; body: string; truncated: boolean; received_at: Date; outcome: ReplyOutcome; read_by: string | null; note: string | null; files: ReplyFileView[]; quotes: QuoteView[] }
 
-const QUOTE_SQL = `SELECT q.id, q.rfq_id, q.lane_id, q.partner_id, coalesce(p.name, 'Your rate sheet: ' || q.sheet_name) AS partner_name, q.sheet_id, q.sheet_name, q.sheet_version, q.sheet_line_no, q.reply_id, trim(q.currency) AS currency, q.unit_amount, q.unit, q.unit_said, q.total_amount, q.transit_days,
+const QUOTE_SQL = `SELECT q.id, q.rfq_id, q.lane_id, q.lane_ids, q.needs_lane, q.partner_id, coalesce(p.name, 'Your rate sheet: ' || q.sheet_name) AS partner_name, q.sheet_id, q.sheet_name, q.sheet_version, q.sheet_line_no, q.reply_id, trim(q.currency) AS currency, q.unit_amount, q.unit, q.unit_said, q.total_amount, q.transit_days,
   to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.routing, q.via_port, q.coverage, q.covers, q.charges, q.charge_notes, q.warnings, q.evidence, q.status, q.source, q.confidence, q.read_by, q.entered_by, q.received_at
   FROM partner_quote q LEFT JOIN freight_partner p ON p.id = q.partner_id AND p.tenant_id = q.tenant_id`;
 
@@ -470,7 +539,7 @@ export async function draftFollowup(tx: Tx, actor: string, replyId: string, text
   if (!rep) throw new SourcingError('not_found', 'That reply could not be found.');
   if (rep.outcome === 'declined' && !text) throw new SourcingError('conflict', 'This partner declined: there is nothing to ask.');
   const partner = (await tx.query(`SELECT name, emails, language FROM freight_partner WHERE id = $1`, [rep.partner_id])).rows[0];
-  const req = rep.request_id ? ((await tx.query(`SELECT subject, lane_id, mailbox_id FROM rfq_message WHERE id = $1`, [rep.request_id])).rows[0] as { subject: string; lane_id: string | null; mailbox_id: string | null } | undefined) : undefined;
+  const req = rep.request_id ? ((await tx.query(`SELECT subject, lane_id, lane_ids, mailbox_id FROM rfq_message WHERE id = $1`, [rep.request_id])).rows[0] as { subject: string; lane_id: string | null; lane_ids: string[] | null; mailbox_id: string | null } | undefined) : undefined;
   const ctx = await loadRfqContext(tx, rep.rfq_id, req?.lane_id ?? null);
   const q = (await tx.query(`SELECT transit_days, etd, valid_until, carrier, routing, coverage, confidence FROM partner_quote WHERE reply_id = $1 AND status <> 'superseded' ORDER BY created_at DESC LIMIT 1`, [replyId])).rows[0];
   const asks: FollowupAsk[] = [];
@@ -486,7 +555,9 @@ export async function draftFollowup(tx: Tx, actor: string, replyId: string, text
   if (!asks.length && !text) throw new SourcingError('invalid', 'Nothing is missing from this reply. Write what you want to ask.');
   const company = await companyInfo(tx);
   const lang = partner.language === 'ar' ? 'ar' : 'en';
-  const composed = partnerFollowupMessage({ reference: ctx.reference, lane: toRequestInput(ctx.facts).lane, partner: { name: partner.name }, company: company.name, language: lang, asks, requestSubject: req?.subject ?? null });
+  const askedIds = req?.lane_ids ?? [];
+  const lanes = askedIds.length > 1 ? (await loadRfqLanes(tx, rep.rfq_id)).filter((l) => askedIds.includes(l.id)).map((l) => ({ mode: l.mode, origin: { name: l.originName, locode: l.originLocode ?? '' }, destination: { name: l.destName, locode: l.destLocode ?? '' }, equipment: l.equipment })) : undefined;
+  const composed = partnerFollowupMessage({ reference: ctx.reference, lane: toRequestInput(ctx.facts).lane, lanes, partner: { name: partner.name }, company: company.name, language: lang, asks, requestSubject: req?.subject ?? null });
   const body = text ? clip(text, 20_000) : composed.body;
   await assertNoCustomer(tx, rep.rfq_id, [composed.subject, body], partner.emails);
   const open = (await tx.query(`SELECT id FROM rfq_message WHERE rfq_id = $1 AND partner_id = $2 AND kind = 'partner_followup' AND status = 'draft'`, [rep.rfq_id, rep.partner_id])).rows[0];
@@ -496,9 +567,9 @@ export async function draftFollowup(tx: Tx, actor: string, replyId: string, text
     return { messageId: open.id, updated: true, asks };
   }
   const id = (await tx.query(
-    `INSERT INTO rfq_message (tenant_id, rfq_id, kind, recipient_basis, to_addrs, subject, body, language, mailbox_id, partner_id, lane_id, created_by)
-     VALUES (app_current_tenant(), $1, 'partner_followup', 'partner', $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-    [rep.rfq_id, partner.emails, composed.subject, body, lang, ctx.sourceMailboxId, rep.partner_id, ctx.lane.id, actor])).rows[0].id as string;
+    `INSERT INTO rfq_message (tenant_id, rfq_id, kind, recipient_basis, to_addrs, subject, body, language, mailbox_id, partner_id, lane_id, lane_ids, created_by)
+     VALUES (app_current_tenant(), $1, 'partner_followup', 'partner', $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+    [rep.rfq_id, partner.emails, composed.subject, body, lang, ctx.sourceMailboxId, rep.partner_id, ctx.lane.id, askedIds.length ? askedIds : [ctx.lane.id], actor])).rows[0].id as string;
   await addTimeline(tx, { rfqId: rep.rfq_id, actor, kind: 'draft.created', data: { kind: 'partner_followup', partner_id: rep.partner_id } });
   return { messageId: id, updated: false, asks };
 }

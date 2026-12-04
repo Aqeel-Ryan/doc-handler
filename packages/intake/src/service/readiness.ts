@@ -16,18 +16,29 @@ const equipmentOf = (e: Record<string, unknown>): Equipment => Object.fromEntrie
 
 export async function rfqReadiness(tx: Tx, rfqId: string): Promise<Readiness> {
   const r = (await tx.query(
-    `SELECT r.customer_id, r.customer_pick_needed, r.possible_duplicate_of, r.hold_released_at, r.weight_kg, r.volume_cbm, r.goods, to_char(r.ready_date, 'YYYY-MM-DD') AS ready_date, r.incoterm,
-            l.mode, l.origin_locode, l.origin_text, l.dest_locode, l.dest_text, l.equipment, c.name_confirmed
-     FROM rfq r LEFT JOIN rfq_lane l ON l.rfq_id = r.id AND l.seq = 1 LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id WHERE r.id = $1`, [rfqId])).rows[0];
+    `SELECT r.customer_id, r.customer_pick_needed, r.possible_duplicate_of, r.hold_released_at, r.weight_kg, r.volume_cbm, r.goods, to_char(r.ready_date, 'YYYY-MM-DD') AS ready_date, r.incoterm, c.name_confirmed
+     FROM rfq r LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id WHERE r.id = $1`, [rfqId])).rows[0];
   if (!r) return { partnerRequests: { ok: false, missing: [{ field: 'rfq', text: 'This RFQ could not be found.' }] }, quotation: { ok: false, missing: [] } };
+  const lanes = (await tx.query(`SELECT seq, mode, origin_locode, origin_text, dest_locode, dest_text, equipment FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq`, [rfqId])).rows;
+  if (!lanes.length) lanes.push({ seq: 1, mode: null, origin_locode: null, origin_text: null, dest_locode: null, dest_text: null, equipment: {} });
   const missing: MissingItem[] = [];
   const place = (locode: string | null, text: string | null) => (locode ? { status: 'known' } : text ? { status: 'uncertain' } : { status: 'empty' });
-  const origin = place(r.origin_locode, r.origin_text), dest = place(r.dest_locode, r.dest_text);
-  for (const m of missingFor({ mode: r.mode as Mode | null, origin, destination: dest, equipment: equipmentOf(r.equipment), goods: r.goods, weightKg: r.weight_kg, volumeCbm: r.volume_cbm, readyDate: r.ready_date, incoterm: r.incoterm }).filter((x) => x.blocking)) {
-    missing.push({ field: m.field, text: `Missing: ${m.label}.` });
+  // every lane needs its mode, confirmed places and equipment; with two lanes each message names its lane (lane 1 keeps the plain field names)
+  const many = lanes.length > 1;
+  for (const l of lanes) {
+    const lead = many ? `Lane ${l.seq}: ` : '';
+    const f = (field: string) => (many ? `lane${l.seq}.${field}` : field);
+    const origin = place(l.origin_locode, l.origin_text), dest = place(l.dest_locode, l.dest_text);
+    for (const m of missingFor({ mode: l.mode as Mode | null, origin, destination: dest, equipment: equipmentOf(l.equipment), goods: r.goods, weightKg: r.weight_kg, volumeCbm: r.volume_cbm, readyDate: r.ready_date, incoterm: r.incoterm }).filter((x) => x.blocking)) {
+      missing.push({ field: f(m.field), text: `${lead}Missing: ${m.label}.` });
+    }
+    if (origin.status === 'uncertain') missing.push({ field: f('origin'), text: `${lead}The origin ("${l.origin_text}") is not confirmed: pick the place.` });
+    if (dest.status === 'uncertain') missing.push({ field: f('destination'), text: `${lead}The destination ("${l.dest_text}") is not confirmed: pick the place.` });
   }
-  if (origin.status === 'uncertain') missing.push({ field: 'origin', text: `The origin ("${r.origin_text}") is not confirmed: pick the place.` });
-  if (dest.status === 'uncertain') missing.push({ field: 'destination', text: `The destination ("${r.dest_text}") is not confirmed: pick the place.` });
+  for (let i = 1; i < lanes.length; i++) {
+    const a = lanes[i - 1], b = lanes[i];
+    if (a.dest_locode && b.origin_locode && a.dest_locode !== b.origin_locode) missing.push({ field: `lane${b.seq}.join`, text: `Lane ${a.seq} ends at ${a.dest_locode} but lane ${b.seq} starts at ${b.origin_locode}: the lanes must join.` });
+  }
   if (r.customer_pick_needed) missing.push({ field: 'customer', text: r.customer_pick_needed === 'contact' ? 'Pick the customer contact.' : 'Pick the customer.' });
   if (r.possible_duplicate_of && !r.hold_released_at) missing.push({ field: 'duplicate', text: 'This may be a duplicate of an earlier RFQ: decide, then release the hold.' });
   const partnerRequests = { ok: missing.length === 0, missing };
