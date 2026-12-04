@@ -31,6 +31,18 @@ export interface ClaudeJsonReaderOptions {
 /** The real Anthropic client, for scripts that wrap it (the recording run counts every call and stops at its cap). */
 export const anthropicClient = (apiKey: string): MessagesCreate => new Anthropic({ apiKey }) as unknown as MessagesCreate;
 
+/** Images and documents first, in order, then the text block. A text-only task keeps its plain string content. */
+export function contentOf(task: JsonTask): string | Array<Record<string, unknown>> {
+  const files = [...(task.images ?? []), ...(task.documents ?? [])];
+  if (!files.length) return task.text;
+  const b64 = (d: Uint8Array): string => Buffer.from(d).toString('base64');
+  return [
+    ...(task.images ?? []).map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mediaType, data: b64(i.data) } })),
+    ...(task.documents ?? []).map((d) => ({ type: 'document', source: { type: 'base64', media_type: d.mediaType, data: b64(d.data) } })),
+    { type: 'text', text: task.text },
+  ];
+}
+
 const parseJson = (text: string): unknown => JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''));
 
 export class ClaudeJsonReader implements JsonReader {
@@ -90,7 +102,7 @@ export class ClaudeJsonReader implements JsonReader {
         ...samplingParams(model, this.env),
         max_tokens: task.maxTokens ?? 1500,
         system: task.instructions,
-        messages: [{ role: 'user', content: task.text }],
+        messages: [{ role: 'user', content: contentOf(task) }],
         output_config: { effort: 'low', format: { type: 'json_schema', schema: task.schema } },
       });
     } catch (e) {

@@ -18,8 +18,13 @@ export class CassetteMissing extends Error {
   }
 }
 
-export function cassetteKey(model: string, t: Pick<JsonTask, 'name' | 'instructions' | 'text' | 'schema'>): string {
-  return createHash('sha256').update(JSON.stringify([t.name, model, t.instructions, t.text, t.schema])).digest('hex').slice(0, 32);
+const sha = (b: Uint8Array): string => createHash('sha256').update(b).digest('hex');
+/** Text-only tasks keep exactly the key they always had; images and documents add the sha256 of their bytes (a changed image is a new cassette). */
+export function cassetteKey(model: string, t: Pick<JsonTask, 'name' | 'instructions' | 'text' | 'schema' | 'images' | 'documents'>): string {
+  const parts: unknown[] = [t.name, model, t.instructions, t.text, t.schema];
+  const files = [...(t.images ?? []).map((i) => `${i.mediaType}:${sha(i.data)}`), ...(t.documents ?? []).map((d) => `${d.mediaType}:${sha(d.data)}`)];
+  if (files.length) parts.push(files);
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 32);
 }
 export const cassetteFile = (dir: string, model: string, t: JsonTask): string => path.join(dir, `${t.name.replace(/[^A-Za-z0-9_-]/g, '_')}-${cassetteKey(model, t)}.json`);
 
