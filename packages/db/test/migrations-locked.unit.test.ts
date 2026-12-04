@@ -42,6 +42,7 @@ const PINNED: Record<string, string> = {
   '0024_payment_terms.sql': '51f7ed34089cd0631e4f511e424b6a0f4f21c63b89adbe52e779afe2b01b5072',
   '0025_rfq_parties.sql': '59a7b62add0ac87d9a1ffc158cab65151c3fea892cf62f14d0ff4c23755b5c10',
   '0026_image_rfq.sql': 'f19d9c86733a72843a2181231fc78515c97d7839dd1fa49d57cbfd8b18fb45e2',
+  '0027_aqeel.sql': '9f82f66380be3e15a07647bdc24ef59962d6347339e8e9a1cfb8b5faa4cd9387',
 };
 
 /** Edited once before any deployment: exempt from the git comparison (HEAD holds the older text), but pinned above at the CURRENT text, so any further change fails. */
