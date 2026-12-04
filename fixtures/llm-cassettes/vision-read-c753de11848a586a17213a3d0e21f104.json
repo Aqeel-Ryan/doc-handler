@@ -1,0 +1,72 @@
+{
+  "task": "vision-read",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 6462,
+  "output_tokens": 699,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 0,
+    "unit": "per_kg",
+    "unit_said": "kg",
+    "price_evidence": "Airport to airport · USD per kg · Dec 2026 · airdesk@nahar-freight.example",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-31",
+    "valid_evidence": "Valid for flights 01 - 31 Dec 2026",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "airport",
+    "coverage_to": "airport",
+    "covers_to": "",
+    "coverage_text": "Airport to airport",
+    "charges": [
+      {
+        "section": "other",
+        "label": "FSC",
+        "currency": "USD",
+        "amount": 0.45,
+        "basis": "per_kg",
+        "basis_said": "/kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false,
+        "evidence": "FSC USD 0.45/kg and SSC USD 0.12/kg are charged on top of all rates above, on chargeable weight."
+      },
+      {
+        "section": "other",
+        "label": "SSC",
+        "currency": "USD",
+        "amount": 0.12,
+        "basis": "per_kg",
+        "basis_said": "/kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false,
+        "evidence": "FSC USD 0.45/kg and SSC USD 0.12/kg are charged on top of all rates above, on chargeable weight."
+      }
+    ],
+    "options": [],
+    "warnings": [
+      "The sheet lists three destinations (Doha, Dubai, Dammam) with different rates; destination not specified in the request, so no single rate chosen."
+    ],
+    "not_included": [
+      "FSC USD 0.45/kg and SSC USD 0.12/kg are charged on top of all rates above, on chargeable weight."
+    ],
+    "conditions": "FSC USD 0.45/kg and SSC USD 0.12/kg are charged on top of all rates above, on chargeable weight.",
+    "confidence": "unsure",
+    "legible": true,
+    "legibility_note": ""
+  },
+  "recorded_at": "2026-12-04T01:15:29.024Z"
+}
