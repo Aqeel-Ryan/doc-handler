@@ -38,6 +38,10 @@ const PINNED: Record<string, string> = {
   '0018_volumetric_divisor.sql': '710934fa25b86e57f493641dbe93569736c34b2f788329581f4481a7175917fb',
   '0019_quote_evidence.sql': 'ac8504edca14d36bcde4c27797324bc6e5b8b92aab4c89b199ae43023467bf12',
   '0020_coverage_confirm.sql': '137cc2e29db539911e3fae1e1c8fb8fb29ac5f77798069303079704aec28b7dc',
+  '0023_image_reads.sql': '2bbcac6e8481477215cae466f2ffa9cb349bd4ac3ca8c3eae06f6421d867fba7',
+  '0024_payment_terms.sql': '51f7ed34089cd0631e4f511e424b6a0f4f21c63b89adbe52e779afe2b01b5072',
+  '0025_rfq_parties.sql': '59a7b62add0ac87d9a1ffc158cab65151c3fea892cf62f14d0ff4c23755b5c10',
+  '0026_image_rfq.sql': 'f19d9c86733a72843a2181231fc78515c97d7839dd1fa49d57cbfd8b18fb45e2',
 };
 
 /** Edited once before any deployment: exempt from the git comparison (HEAD holds the older text), but pinned above at the CURRENT text, so any further change fails. */
