@@ -135,11 +135,11 @@ describe('(c) the unit and the currency must be STATED, or the price is not take
     const r = await read({ ...base, unit: 'per_kg', unit_said: 'kg' }, `${BODY}\nWeights are in kg.`);
     expect(r.read).toMatchObject({ kind: 'options', reason: 'needs_person' });
   });
-  it('no currency anywhere in the mail: not taken', async () => {
+  it('no currency anywhere in the mail: not taken, offered with the currency blank', async () => {
     const body = '2,150 per 40HC, direct service.';
     const r = await read({ ...base, ...bare, currency: 'USD', price_evidence: '2,150 per 40HC, direct service.' }, body);
-    expect(r.read).toMatchObject({ kind: 'options', options: [], reason: 'needs_person' });
-    expect(opts(r).why).toMatch(/does not state its currency/);
+    expect(r.read).toMatchObject({ kind: 'options', reason: 'needs_currency', options: [{ currency: '', unit_amount: 2150 }] });
+    expect(opts(r).why).toMatch(/No currency is stated/);
   });
   it('a currency the model names that the sentence does not (the sentence says EUR) is not stated', async () => {
     const r = await read({ ...base, currency: 'USD', price_evidence: 'Ocean freight EUR 2,150 per 40HC.' }, 'Ocean freight EUR 2,150 per 40HC.');
@@ -366,10 +366,10 @@ describe('AIR WEIGHT BREAKS: the code picks the break by arithmetic from the cha
     const r = await read({ ...t, breaks: [t.breaks[0]!, { ...t.breaks[1]!, evidence: 'not in the mail' }] }, BREAKS, cargo(120, null));
     expect(r.read).toMatchObject({ kind: 'options', reason: 'needs_person' });
   });
-  it('currency not stated for the breaks: nothing is taken', async () => {
+  it('currency not stated for the breaks: nothing is taken, each break is offered with the currency blank', async () => {
     const body = '-45kg 5.20/kg\n+100kg 3.60/kg';
     const r = await read(table({ breaks: [{ from_kg: 0, rate_per_kg: 5.2, evidence: '-45kg 5.20/kg' }, { from_kg: 100, rate_per_kg: 3.6, evidence: '+100kg 3.60/kg' }] }), body, cargo(120, null));
-    expect(r.read).toMatchObject({ kind: 'options', reason: 'needs_person' });
+    expect(r.read).toMatchObject({ kind: 'options', reason: 'needs_currency', options: [{ currency: '', unit_amount: 5.2 }, { currency: '', unit_amount: 3.6 }] });
   });
   it('the "<100 kg / 100-299 kg" style is a table too', async () => {
     const body = 'Rates USD per kg:\n<100 kg 4.50\n100-299 kg 3.80\n300+ kg 3.20';

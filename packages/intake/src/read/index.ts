@@ -1,6 +1,7 @@
 export * from './types.ts';
 export * from './text.ts';
 export * from './ground.ts';
+export * from './arabic.ts';
 export * from './identifiers.ts';
 export * from './forward.ts';
 export * from './route.ts';

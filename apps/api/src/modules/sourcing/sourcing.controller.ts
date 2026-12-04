@@ -105,13 +105,13 @@ export class SourcingController {
   editDraft(@Req() req: AuthedRequest, @Param('id') id: string, @Param('mid') mid: string, @Body() body: unknown) {
     if (!UUID.test(mid)) throw notFound();
     const b = parse(z.object({ subject: z.string().trim().min(1).max(300).optional(), body: z.string().min(1).max(20000).optional(), to: z.array(z.string().trim().toLowerCase().email()).min(1).max(10).optional(), manual: z.boolean().optional() }).strict(), body, 'That edit is not valid.');
-    return this.run(req, id, true, (tx) => editRequestDraft(tx, req.actor, mid, b));
+    return this.run(req, id, true, (tx) => editRequestDraft(tx, req.actor, mid, b, id));
   }
 
   @Post('drafts/:mid/discard') @HttpCode(200)
   async discard(@Req() req: AuthedRequest, @Param('id') id: string, @Param('mid') mid: string) {
     if (!UUID.test(mid)) throw notFound();
-    await this.run(req, id, true, (tx) => discardRequestDraft(tx, req.actor, mid));
+    await this.run(req, id, true, (tx) => discardRequestDraft(tx, req.actor, mid, id));
     return { ok: true };
   }
 
@@ -134,22 +134,22 @@ export class SourcingController {
   @Post('replies/:rid/reread') @HttpCode(200)
   reread(@Req() req: AuthedRequest, @Param('id') id: string, @Param('rid') rid: string) {
     if (!UUID.test(rid)) throw notFound();
-    return this.run(req, id, true, (tx) => runWithUsage({ tenantId: req.tenantId }, () => rereadReply(tx, req.actor, rid, this.replyDeps())));
+    return this.run(req, id, true, (tx) => runWithUsage({ tenantId: req.tenantId }, () => rereadReply(tx, req.actor, rid, this.replyDeps(), id)));
   }
 
   /** The one-click choice on a reply read as options because one figure was ambiguous (3.700): creates the quote from the chosen option. 409 for any other options reply and for a second pick. */
   @Post('replies/:rid/pick') @HttpCode(200)
   pick(@Req() req: AuthedRequest, @Param('id') id: string, @Param('rid') rid: string, @Body() body: unknown) {
     if (!UUID.test(rid)) throw notFound();
-    const b = parse(z.object({ index: z.number().int().min(0).max(20), laneIds: laneIdsBody.optional() }), body, 'Choose one of the options.');
-    return this.run(req, id, true, (tx) => pickReplyOption(tx, req.actor, rid, b.index, { totalFor, rfqId: id, now: this.deps.now(), laneIds: b.laneIds }));
+    const b = parse(z.object({ index: z.number().int().min(0).max(200), laneIds: laneIdsBody.optional(), currency: z.string().max(20).optional() }), body, 'Choose one of the options.');
+    return this.run(req, id, true, (tx) => pickReplyOption(tx, req.actor, rid, b.index, { totalFor, rfqId: id, now: this.deps.now(), laneIds: b.laneIds, currency: b.currency }));
   }
 
   @Post('replies/:rid/followup') @HttpCode(200)
   followup(@Req() req: AuthedRequest, @Param('id') id: string, @Param('rid') rid: string, @Body() body: unknown) {
     if (!UUID.test(rid)) throw notFound();
     const b = parse(z.object({ text: z.string().trim().max(5000).optional() }), body ?? {}, 'That text is not valid.');
-    return this.run(req, id, true, (tx) => draftFollowup(tx, req.actor, rid, b.text));
+    return this.run(req, id, true, (tx) => draftFollowup(tx, req.actor, rid, b.text, id));
   }
 
   @Get('replies/:rid/files/:fid')
@@ -196,6 +196,6 @@ export class SourcingController {
   correct(@Req() req: AuthedRequest, @Param('id') id: string, @Param('qid') qid: string, @Body() body: unknown) {
     if (!UUID.test(qid)) throw notFound();
     const b = parse(quoteBody.partial(), body, 'That correction is not valid.');
-    return this.run(req, id, true, (tx) => correctQuote(tx, req.actor, qid, b as never, { totalFor }));
+    return this.run(req, id, true, (tx) => correctQuote(tx, req.actor, qid, b as never, { totalFor, rfqId: id }));
   }
 }

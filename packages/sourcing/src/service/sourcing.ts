@@ -177,11 +177,11 @@ const OPEN_KINDS = ['partner_request', 'partner_reminder', 'partner_followup'];
  * A person edits a draft to a partner. Only while it is a draft. The recipients are the partner's own addresses unless `manual` is chosen on purpose (then the basis
  * is recorded as manual). The text is checked again: an edit that brings in the customer's name, contact, email, reference, the requester, or our margin is REFUSED.
  */
-export async function editRequestDraft(tx: Tx, actor: string, messageId: string, edit: { subject?: string; body?: string; to?: string[]; manual?: boolean }): Promise<{ id: string }> {
+export async function editRequestDraft(tx: Tx, actor: string, messageId: string, edit: { subject?: string; body?: string; to?: string[]; manual?: boolean }, /** The RFQ whose access was checked: a draft of another RFQ is not found. */ rfqId?: string): Promise<{ id: string }> {
   const m = (await tx.query(
     `SELECT m.id, m.rfq_id, m.kind, m.status, m.subject, m.body, m.to_addrs, m.recipient_basis, p.emails AS partner_emails
      FROM rfq_message m LEFT JOIN freight_partner p ON p.id = m.partner_id AND p.tenant_id = m.tenant_id WHERE m.id = $1 FOR UPDATE OF m`, [messageId])).rows[0];
-  if (!m || !OPEN_KINDS.includes(m.kind)) throw new SourcingError('not_found', 'That draft could not be found.');
+  if (!m || (rfqId && m.rfq_id !== rfqId) || !OPEN_KINDS.includes(m.kind)) throw new SourcingError('not_found', 'That draft could not be found.');
   if (m.status !== 'draft') throw new SourcingError('conflict', 'This message is no longer a draft: it cannot be edited.');
   const subject = edit.subject !== undefined ? clip(edit.subject.trim(), 300) : (m.subject as string);
   const body = edit.body !== undefined ? clip(edit.body, 20000) : (m.body as string);
@@ -202,9 +202,9 @@ export async function editRequestDraft(tx: Tx, actor: string, messageId: string,
 }
 
 /** A person throws a draft away (the partner is not asked, or not chased). Only a draft. */
-export async function discardRequestDraft(tx: Tx, actor: string, messageId: string): Promise<void> {
+export async function discardRequestDraft(tx: Tx, actor: string, messageId: string, rfqId?: string): Promise<void> {
   const m = (await tx.query(`SELECT id, rfq_id, kind, status, partner_id FROM rfq_message WHERE id = $1 FOR UPDATE`, [messageId])).rows[0];
-  if (!m || !OPEN_KINDS.includes(m.kind)) throw new SourcingError('not_found', 'That draft could not be found.');
+  if (!m || (rfqId && m.rfq_id !== rfqId) || !OPEN_KINDS.includes(m.kind)) throw new SourcingError('not_found', 'That draft could not be found.');
   if (m.status !== 'draft') throw new SourcingError('conflict', 'This message is no longer a draft.');
   await tx.query(`UPDATE rfq_message SET status = 'cancelled', updated_at = now() WHERE id = $1`, [messageId]);
   await addTimeline(tx, { rfqId: m.rfq_id, actor, kind: 'draft.discarded', data: { kind: m.kind, partner_id: m.partner_id } });

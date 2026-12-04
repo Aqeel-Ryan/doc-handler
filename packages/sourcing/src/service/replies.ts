@@ -366,9 +366,9 @@ export async function pasteReply(tx: Tx, actor: string, rfqId: string, partnerId
 }
 
 /** Reads a stored reply again (a better reader, a corrected lane). A quote a person entered or corrected is never overwritten: that is a conflict. */
-export async function rereadReply(tx: Tx, actor: string, replyId: string, deps: ReplyDeps): Promise<{ outcome: ReplyOutcome; quoteId: string | null; notes: string[] }> {
+export async function rereadReply(tx: Tx, actor: string, replyId: string, deps: ReplyDeps, /** The RFQ whose access was checked. */ rfqId?: string): Promise<{ outcome: ReplyOutcome; quoteId: string | null; notes: string[] }> {
   const rep = (await tx.query(`SELECT id, rfq_id, partner_id, request_id, subject, body, received_at, outcome FROM partner_reply WHERE id = $1 FOR UPDATE`, [replyId])).rows[0];
-  if (!rep) throw new SourcingError('not_found', 'That reply could not be found.');
+  if (!rep || (rfqId && rep.rfq_id !== rfqId)) throw new SourcingError('not_found', 'That reply could not be found.');
   const hand = (await tx.query(`SELECT 1 FROM partner_quote WHERE reply_id = $1 AND entered_by IS NOT NULL AND status <> 'superseded'`, [replyId])).rowCount;
   if (hand) throw new SourcingError('conflict', 'A person has entered or corrected the quote for this reply, so it is not read again.');
   const req = rep.request_id ? ((await tx.query(`SELECT id, lane_id, lane_ids FROM rfq_message WHERE id = $1`, [rep.request_id])).rows[0] as { id: string; lane_id: string | null; lane_ids: string[] | null } | undefined) : undefined;
@@ -424,14 +424,16 @@ export async function enterQuoteByHand(tx: Tx, actor: string, rfqId: string, par
 /** The reason a reply was read as options for a person to pick from: the one this file can settle with a click. */
 export const AMBIGUOUS_FIGURE = 'ambiguous_figure';
 /** The other reasons whose options are each a complete price a person can choose with one click: the two readings disagreed, or the chargeable weight was not known so the break was not picked. */
-export const PICKABLE_REASONS: readonly string[] = [AMBIGUOUS_FIGURE, 'disagree', 'needs_chargeable_weight'];
+export const PICKABLE_REASONS: readonly string[] = [AMBIGUOUS_FIGURE, 'disagree', 'needs_chargeable_weight', 'needs_currency'];
+/** Said when an option has no currency and the person gave none (the API answers 422). */
+export const SET_CURRENCY_FIRST = 'Set the currency first: type its three letters, for example USD.';
 
 /**
  * The person's one-click choice on a reply read as options because ONE price was ambiguous ("USD 3.700 per container": 3.7 or 3,700). Creates the partner's quote from the chosen option
  * (source 'read', confidence 'unsure': a person chose, the reader did not know; entered_by the person), the reply becomes a 'quote', and the timeline says 'quote.picked'.
  * Refused: a reply whose options are anything but the ambiguous figure (409), a second pick (409), an option that is not there (400). `rfqId`, when given, must be the reply's RFQ (404 otherwise).
  */
-export async function pickReplyOption(tx: Tx, actor: string, replyId: string, optionIndex: number, deps: { totalFor: TotalFor; rfqId?: string; now?: Date; /** The lane(s) the chosen price covers: required on a two-lane RFQ when the request listed both lanes. */ laneIds?: string[] | null }): Promise<{ quoteId: string; total: number | null }> {
+export async function pickReplyOption(tx: Tx, actor: string, replyId: string, optionIndex: number, deps: { totalFor: TotalFor; rfqId?: string; now?: Date; /** The lane(s) the chosen price covers: required on a two-lane RFQ when the request listed both lanes. */ laneIds?: string[] | null; /** Set by the person, for an option read with no currency. Never defaulted. */ currency?: string | null }): Promise<{ quoteId: string; total: number | null }> {
   const rep = (await tx.query(`SELECT id, rfq_id, partner_id, request_id, outcome, note, read_by, received_at FROM partner_reply WHERE id = $1 FOR UPDATE`, [replyId])).rows[0];
   if (!rep || (deps.rfqId && rep.rfq_id !== deps.rfqId)) throw new SourcingError('not_found', 'That reply could not be found.');
   let saved: { options?: Array<{ currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string; evidence?: string }>; reason?: string | null; picked?: number; readFromImage?: boolean; imageFiles?: Array<{ id: string | null; filename: string }> } = {};
@@ -441,7 +443,10 @@ export async function pickReplyOption(tx: Tx, actor: string, replyId: string, op
   if (!saved.reason || !PICKABLE_REASONS.includes(saved.reason)) throw new SourcingError('conflict', 'These options are not a choice between two readings of one figure, so they cannot be picked with one click. Enter the quote by hand.');
   if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex >= saved.options.length) throw new SourcingError('invalid', 'Choose one of the options that were read.');
   const o = saved.options[optionIndex]!;
-  const q = cleanQuote({ currency: o.currency, unit_amount: o.unit_amount, unit: o.unit, unit_said: o.unit_said ?? null, confidence: 'unsure', evidence: o.evidence ? { price: o.evidence, currency: o.evidence, unit: o.evidence } : {} }, true);
+  // an option with no currency takes the person's; an option with one keeps its own
+  const typed = o.currency ? null : (deps.currency ?? '').trim().toUpperCase();
+  if (typed !== null && !/^[A-Z]{3}$/.test(typed)) throw new SourcingError('refused', SET_CURRENCY_FIRST);
+  const q = cleanQuote({ currency: typed ?? o.currency, unit_amount: o.unit_amount, unit: o.unit, unit_said: o.unit_said ?? null, confidence: 'unsure', evidence: o.evidence ? { price: o.evidence, ...(typed ? { typed: 'currency' } : { currency: o.evidence }), unit: o.evidence } : {} }, true);
   const rfqLanes = await rfqLaneIdsOf(tx, rep.rfq_id);
   const req = rep.request_id ? ((await tx.query(`SELECT lane_id, lane_ids FROM rfq_message WHERE id = $1`, [rep.request_id])).rows[0] ?? null) : null;
   const asked = assignedFromRequest(rfqLanes, req);
@@ -465,11 +470,11 @@ const EVIDENCE_OF: Record<string, readonly string[]> = {
 const PATCHABLE = ['currency', 'unit_amount', 'unit', 'unit_said', 'transit_days', 'etd', 'valid_until', 'carrier', 'notes', 'routing', 'via_port', 'coverage', 'covers', 'charges'] as const;
 
 /** A person fixes a quote that was read. The old values are recorded on the timeline. Only a received quote can be corrected. */
-export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch: QuotePatch, opts: { totalFor: TotalFor }): Promise<{ quoteId: string; total: number | null; changed: string[] }> {
+export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch: QuotePatch, opts: { totalFor: TotalFor; rfqId?: string }): Promise<{ quoteId: string; total: number | null; changed: string[] }> {
   const cur = (await tx.query(
     `SELECT id, rfq_id, lane_id, lane_ids, needs_lane, partner_id, status, currency, unit_amount, unit, unit_said, total_amount, transit_days, to_char(etd, 'YYYY-MM-DD') AS etd, to_char(valid_until, 'YYYY-MM-DD') AS valid_until,
             carrier, notes, routing, via_port, coverage, charges, charge_notes, warnings, confidence, covers, evidence FROM partner_quote WHERE id = $1 FOR UPDATE`, [quoteId])).rows[0];
-  if (!cur) throw new SourcingError('not_found', 'That quote could not be found.');
+  if (!cur || (opts.rfqId && cur.rfq_id !== opts.rfqId)) throw new SourcingError('not_found', 'That quote could not be found.');
   if (cur.partner_id == null) throw new SourcingError('conflict', 'A price from your rate sheet cannot be corrected here: change the sheet (a new version) instead.');
   if (cur.status !== 'received') throw new SourcingError('conflict', `A ${cur.status} quote cannot be corrected.`);
   // a person's charge lines replace the person's earlier lines; the lines read from the mail stay as they were
@@ -613,9 +618,9 @@ export async function partnerForSender(tx: Tx, fromAddress: string): Promise<{ i
  * A draft to the partner asking for what the reply left out (validity, routing, coverage, ...), or the person's own text. Never the customer. One open follow-up per
  * partner and RFQ: asking twice refreshes the draft. Nothing is sent.
  */
-export async function draftFollowup(tx: Tx, actor: string, replyId: string, text?: string): Promise<{ messageId: string; updated: boolean; asks: FollowupAsk[] }> {
+export async function draftFollowup(tx: Tx, actor: string, replyId: string, text?: string, /** The RFQ whose access was checked. */ rfqId?: string): Promise<{ messageId: string; updated: boolean; asks: FollowupAsk[] }> {
   const rep = (await tx.query(`SELECT id, rfq_id, partner_id, request_id, outcome FROM partner_reply WHERE id = $1`, [replyId])).rows[0];
-  if (!rep) throw new SourcingError('not_found', 'That reply could not be found.');
+  if (!rep || (rfqId && rep.rfq_id !== rfqId)) throw new SourcingError('not_found', 'That reply could not be found.');
   if (rep.outcome === 'declined' && !text) throw new SourcingError('conflict', 'This partner declined: there is nothing to ask.');
   const partner = (await tx.query(`SELECT name, emails, language FROM freight_partner WHERE id = $1`, [rep.partner_id])).rows[0];
   const req = rep.request_id ? ((await tx.query(`SELECT subject, lane_id, lane_ids, mailbox_id FROM rfq_message WHERE id = $1`, [rep.request_id])).rows[0] as { subject: string; lane_id: string | null; lane_ids: string[] | null; mailbox_id: string | null } | undefined) : undefined;

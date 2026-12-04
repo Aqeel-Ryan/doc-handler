@@ -402,32 +402,35 @@ async function loadExisting(tx: Tx, customerId: string | null, email: string | n
  * pressed the button; what could not be read stays blank. The card and the ledger row are updated, audited.
  */
 export async function makeRfqFromCard(db: Db, tenantId: string, triageId: string, mail: InboundMail, userId: string, o: InboundOptions): Promise<{ rfqId: string; reference: string }> {
-  return withTenant(db, tenantId, async (tx) => {
-    const card = (await tx.query(`SELECT id, ledger_id FROM triage_item WHERE id = $1 AND state = 'open' FOR UPDATE`, [triageId])).rows[0];
-    if (!card) throw new Error('That card is already closed.');
-    const ledgerId = card.ledger_id ?? (await tx.query(
-      `INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, from_addr, subject, received_at) VALUES (app_current_tenant(), $1, $2, $3, $4, $5)
-       ON CONFLICT (tenant_id, mailbox_id, message_key) DO UPDATE SET from_addr = EXCLUDED.from_addr RETURNING id`, [mail.mailboxId, messageKey(mail), cut(mail.from.address, 320).toLowerCase(), cut(mail.subject, 300), mail.receivedAt])).rows[0].id;
-    const out = await processInbound(tx, mail, ledgerId, o.reader, o.now ?? new Date(), { userId });
-    if (out.outcome !== 'rfq') throw new Error('No RFQ could be made from that mail.');
-    await tx.query(`UPDATE triage_item SET state = 'made_rfq', resolved_by = $2, resolved_at = now(), rfq_id = $3 WHERE id = $1`, [triageId, `user:${userId}`, out.rfqId]);
-    await audit(tx, { actor: `user:${userId}`, action: 'triage.made_rfq', entity: 'triage_item', entityId: triageId, data: { rfqId: out.rfqId } });
-    return { rfqId: out.rfqId, reference: out.reference };
-  });
+  return withTenant(db, tenantId, (tx) => rfqFromCard(tx, triageId, mail, userId, o));
+}
+
+async function rfqFromCard(tx: Tx, triageId: string, mail: InboundMail, userId: string, o: InboundOptions): Promise<{ rfqId: string; reference: string }> {
+  const card = (await tx.query(`SELECT id, ledger_id FROM triage_item WHERE id = $1 AND state = 'open' FOR UPDATE`, [triageId])).rows[0];
+  if (!card) throw new Error('That card is already closed.');
+  const ledgerId = card.ledger_id ?? (await tx.query(
+    `INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, from_addr, subject, received_at) VALUES (app_current_tenant(), $1, $2, $3, $4, $5)
+     ON CONFLICT (tenant_id, mailbox_id, message_key) DO UPDATE SET from_addr = EXCLUDED.from_addr RETURNING id`, [mail.mailboxId, messageKey(mail), cut(mail.from.address, 320).toLowerCase(), cut(mail.subject, 300), mail.receivedAt])).rows[0].id;
+  const out = await processInbound(tx, mail, ledgerId, o.reader, o.now ?? new Date(), { userId });
+  if (out.outcome !== 'rfq') throw new Error('No RFQ could be made from that mail.');
+  await tx.query(`UPDATE triage_item SET state = 'made_rfq', resolved_by = $2, resolved_at = now(), rfq_id = $3 WHERE id = $1`, [triageId, `user:${userId}`, out.rfqId]);
+  await audit(tx, { actor: `user:${userId}`, action: 'triage.made_rfq', entity: 'triage_item', entityId: triageId, data: { rfqId: out.rfqId } });
+  return { rfqId: out.rfqId, reference: out.reference };
 }
 
 
 /**
  * "Not read as RFQs": a person makes an RFQ from mail the intake called noise (within 14 days). The mail is fetched again by the caller (never stored). A card is opened for it
  * (so the usual path and audit apply) and the RFQ is made from it as from any card.
+ * ONE transaction: a failure leaves no card behind. A card of a personal mailbox is seen by the Owner too, and the noise row is that person's alone.
  */
 export async function makeRfqFromNoise(db: Db, tenantId: string, ledgerId: string, mail: InboundMail, userId: string, o: InboundOptions): Promise<{ rfqId: string; reference: string }> {
-  const triageId = await withTenant(db, tenantId, async (tx) => {
+  return withTenant(db, tenantId, async (tx) => {
     const row = (await tx.query(`SELECT id FROM inbound_ledger WHERE id = $1 AND outcome = 'noise' AND created_at > now() - interval '14 days' FOR UPDATE`, [ledgerId])).rows[0];
     if (!row) throw new Error('That mail is not in the "Not read as RFQs" list any more.');
-    return openTriage(tx, ledgerId, mail, { ...needsPerson('other', 'Made into an RFQ by a person from the "Not read as RFQs" list.'), label: null });
+    const triageId = await openTriage(tx, ledgerId, mail, { ...needsPerson('other', 'Made into an RFQ by a person from the "Not read as RFQs" list.'), label: null });
+    return rfqFromCard(tx, triageId, mail, userId, o);
   });
-  return makeRfqFromCard(db, tenantId, triageId, mail, userId, o);
 }
 
 /** Pieces as the lines a person types ("3 x 120 x 80 x 100 cm, 150 kg each"). */

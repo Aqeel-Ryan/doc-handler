@@ -10,5 +10,6 @@ export { groundModelRead, type HeaderOf, type GroundedResult as GroundedResultLi
 export { figuresIn, figuresIn as numbersIn, evidenceIn, squashText, currencyStated, unitStated, DIRECT_WORDS } from './ground.ts';
 export { readCharges, saidBasis, withoutListMarkers, scheduleWarnings, expiredWarning, priceCharges, sectionTotals } from './charges.ts';
 export type { ChargeLine, ChargeBasis, ChargeSection, QuoteExtras, ChargeJob } from './charges.ts';
+export { NEEDS_CURRENCY_WHY } from './grounded.ts';
 export { headerAbove, placeMatches, containerKind, equipmentMatches, rowMatches, type RowKey } from './rows.ts';
 export { currenciesIn, unitsIn } from './ground.ts';

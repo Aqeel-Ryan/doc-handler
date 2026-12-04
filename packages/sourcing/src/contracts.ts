@@ -38,14 +38,15 @@ export interface PartnerQuoteRead {
 }
 export interface PartnerDecline { kind: 'declined'; reason: string | null; read_by: string; readFromImage?: boolean }
 export interface PartnerOptions {
-  kind: 'options'; options: Array<{ currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string; label: string; /** The sentence this reading came from. */ evidence?: string }>; read_by: string; why?: string;
+  kind: 'options'; options: Array<{ /** '' when the partner states no currency: the person must set it before the option becomes a quote. */ currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string; label: string; /** The sentence this reading came from. */ evidence?: string }>; read_by: string; why?: string;
   /**
    * 'ambiguous_figure': ONE price written as d.ddd ("USD 3.700 per container"), which is 3.7 or 3,700: both are offered, neither is taken, a person picks.
    * 'disagree': the model and the rules read different prices: both are shown, neither is taken.
    * 'needs_chargeable_weight': an air reply lists weight breaks and the RFQ holds no weight or volume: the breaks are listed, a person picks the one that applies.
-   * 'needs_person': a figure with no stated unit or currency, or breaks that could not be checked: nothing is taken, the figure is shown in `why`.
+   * 'needs_currency': figures were read but no currency is stated for them: they are offered with a blank currency, a person picks one and sets the currency (never a default).
+   * 'needs_person': a figure with no stated unit, or breaks that could not be checked: nothing is taken, the figure is shown in `why`.
    */
-  reason?: 'ambiguous_figure' | 'disagree' | 'needs_chargeable_weight' | 'needs_person';
+  reason?: 'ambiguous_figure' | 'disagree' | 'needs_chargeable_weight' | 'needs_currency' | 'needs_person';
   /** Evidence of the reading as a whole (the sentence behind the figure shown in `why`). */
   evidence?: Record<string, string>;
   readFromImage?: boolean;

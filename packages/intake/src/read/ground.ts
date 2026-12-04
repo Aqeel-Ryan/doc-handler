@@ -1,3 +1,4 @@
+import { arabicDates, arabicDualStated, arabicNumberWords, type CountNoun } from './arabic.ts';
 import { DATE_SOURCE, parseAmount, parseLooseDate, parseMonthFirst, plainDigits } from './text.ts';
 
 /**
@@ -45,19 +46,20 @@ export function datesIn(text: string, today: Date): Set<string> {
     for (const d of [parseLooseDate(m[1]!, today), parseMonthFirst(m[1]!)]) if (d) out.add(d);
   }
   for (const m of t.matchAll(/\b(?:end|eom)(?: of)?\s+[A-Za-z]{3,9}\.?(?:,?\s+\d{4})?/gi)) { const d = parseLooseDate(m[0], today); if (d) out.add(d); }
+  for (const s of arabicDates(text)) { const d = parseLooseDate(s, today); if (d) out.add(d); }
   return out;
 }
 
 /** Counts written as words ("three containers", "شاحنة واحدة"): the figure a spelled-out number stands for. */
 const COUNT_WORDS: Array<[RegExp, number]> = [
-  [/\bone\b|\bsingle\b|(?<![\p{L}])واحد(?:ة)?(?![\p{L}])/iu, 1], [/\btwo\b|\bpair of\b|(?<![\p{L}])اثنان|(?<![\p{L}])اثنين|حاويتين|حاويتان|شاحنتين|شاحنتان/iu, 2], [/\bthree\b|(?<![\p{L}])ثلاث(?:ة)?(?![\p{L}])/iu, 3],
-  [/\bfour\b|(?<![\p{L}])أربع(?:ة)?(?![\p{L}])/iu, 4], [/\bfive\b|(?<![\p{L}])خمس(?:ة)?(?![\p{L}])/iu, 5], [/\bsix\b|(?<![\p{L}])ست(?:ة)?(?![\p{L}])/iu, 6],
-  [/\bseven\b|(?<![\p{L}])سبع(?:ة)?(?![\p{L}])/iu, 7], [/\beight\b|(?<![\p{L}])ثماني(?:ة)?(?![\p{L}])/iu, 8], [/\bnine\b|(?<![\p{L}])تسع(?:ة)?(?![\p{L}])/iu, 9],
-  [/\bten\b|(?<![\p{L}])عشر(?:ة)?(?![\p{L}])/iu, 10], [/\beleven\b/i, 11], [/\btwelve\b|\bdozen\b/i, 12],
+  [/\bone\b|\bsingle\b/i, 1], [/\btwo\b|\bpair of\b/i, 2], [/\bthree\b/i, 3], [/\bfour\b/i, 4], [/\bfive\b/i, 5], [/\bsix\b/i, 6],
+  [/\bseven\b/i, 7], [/\beight\b/i, 8], [/\bnine\b/i, 9], [/\bten\b/i, 10], [/\beleven\b/i, 11], [/\btwelve\b|\bdozen\b/i, 12],
 ];
-export function countWordsIn(text: string): Set<number> {
-  const out = new Set<number>();
+/** The figures the text states in words (English and Arabic). With a noun, an Arabic dual counts only when it is that noun's ("حاويتين" is two containers, not two trucks). */
+export function countWordsIn(text: string, noun?: CountNoun): Set<number> {
+  const out = arabicNumberWords(text);
   for (const [re, n] of COUNT_WORDS) if (re.test(text)) out.add(n);
+  if (arabicDualStated(text, noun)) out.add(2);
   return out;
 }
 

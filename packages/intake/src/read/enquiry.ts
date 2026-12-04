@@ -3,6 +3,7 @@ import { chargeableWeight, DEFAULT_VOLUMETRIC_DIVISOR, type JsonReader, type Por
 import { stripQuoted } from '@spot/mail';
 import { BLOCKING_FIELDS, FIELD_LABEL, blocks, missingFor, modeContradiction, placeQuestion, type Missing } from './ambiguity.ts';
 import { enquiryFlags, findSecondLeg, looksLikeEnquiry, readFacts, type Facts } from './enquiry-rules.ts';
+import { arabicContainerTypes, arabicModeStated, type CountNoun } from './arabic.ts';
 import { appearsIn, countWordsIn, datesIn, incotermSpelled, numberAppears } from './ground.ts';
 import { externalIds, extractIds } from './identifiers.ts';
 import { resolvePlace, routeText } from './route.ts';
@@ -132,6 +133,7 @@ const MODE_WORDS: Record<Mode, RegExp> = {
 const containerTypeAppears = (t: string, text: string): boolean => {
   const m = /^(20|40|45)(GP|HC|RF|OT)$/.exec(t.toUpperCase());
   if (!m) return false;
+  if (arabicContainerTypes(text).has(m[0])) return true;
   const c = text.toUpperCase().replace(/[\s'’-]+/g, '');
   const alt: Record<string, string> = { GP: 'GP|DC|STANDARD', HC: 'HC|HQ|HIGHCUBE', RF: 'RF|REEFER', OT: 'OT|OPENTOP' };
   return new RegExp(`${m[1]}(?:FT|FEET|FOOT)?(?:${alt[m[2]!]})`).test(c);
@@ -142,19 +144,18 @@ export function groundModel(m: ModelEnquiry, text: string, today: Date): Partial
   const out: Partial<Facts> = {};
   const first = (s: string) => s.split(',')[0]!.trim();
   const place = (s: string) => (appearsIn(s, text) ? s.trim() : s.includes(',') && appearsIn(first(s), text) ? first(s) : undefined);
-  const words = countWordsIn(text);
-  const counts = (n: number) => n > 0 && (numberAppears(n, text, [1]) || words.has(n)) ? n : undefined;
+  const counts = (n: number, noun: CountNoun) => n > 0 && (numberAppears(n, text, [1]) || countWordsIn(text, noun).has(n)) ? n : undefined;
   if (m.customer_name && appearsIn(m.customer_name, text)) out.customerName = m.customer_name.trim();
-  if (m.mode !== 'none' && MODE_WORDS[m.mode].test(text)) out.mode = m.mode;
+  if (m.mode !== 'none' && (MODE_WORDS[m.mode].test(text) || arabicModeStated(m.mode, text))) out.mode = m.mode;
   const o = m.origin ? place(m.origin) : undefined; if (o) out.originText = o;
   const d = m.destination ? place(m.destination) : undefined; if (d) out.destText = d;
   if (m.goods && appearsIn(m.goods, text)) out.goods = m.goods.trim();
   if (m.container_type && containerTypeAppears(m.container_type, text)) { out.containerType = m.container_type.toUpperCase(); out.containerSize = m.container_type.slice(0, 2); }
-  const cc = counts(m.container_count); if (cc) out.containerCount = cc;
-  const tr = counts(m.trucks); if (tr) out.trucks = tr;
+  const cc = counts(m.container_count, 'container'); if (cc) out.containerCount = cc;
+  const tr = counts(m.trucks, 'truck'); if (tr) out.trucks = tr;
   if (m.truck_type && appearsIn(m.truck_type, text)) out.truckType = m.truck_type.toUpperCase();
-  const pa = counts(m.pallets); if (pa) out.pallets = pa;
-  const pi = counts(m.pieces); if (pi) out.pieceCount = pi;
+  const pa = counts(m.pallets, 'pallet'); if (pa) out.pallets = pa;
+  const pi = counts(m.pieces, 'piece'); if (pi) out.pieceCount = pi;
   if (m.weight_kg > 0 && numberAppears(m.weight_kg, text, [1, 1000, 907.185, 0.45359237])) out.weightKg = m.weight_kg;   // kilograms, tonnes, US tons, or pounds
   if (m.volume_cbm > 0 && numberAppears(m.volume_cbm, text, [1])) out.volumeCbm = m.volume_cbm;
   if (m.incoterm && (new RegExp(`\\b${m.incoterm.replace(/[^A-Za-z]/g, '')}\\b`, 'i').test(text) || incotermSpelled(m.incoterm, text)) && /^(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)$/i.test(m.incoterm)) out.incoterm = m.incoterm.toUpperCase();

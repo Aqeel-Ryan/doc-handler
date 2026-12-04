@@ -7,7 +7,7 @@ import { installUsageSink, jsonReaderFromEnv } from '@spot/llm';
 import { objectStoreFromEnv, scannerFromEnv } from '@spot/storage';
 import { afterSalesTick } from '@spot/outcome/service';
 import { purgeAqeel } from '@spot/aqeel/service';
-import { alertUnclaimedAll, chaseAll, pollAll, sweepAll } from './intake.ts';
+import { alertUnclaimedAll, alertUnhandledMailAll, chaseAll, pollAll, sweepAll } from './intake.ts';
 
 loadEnv();
 const connection = { url: process.env.REDIS_URL ?? 'redis://127.0.0.1:6389', maxRetriesPerRequest: null as null };
@@ -30,7 +30,7 @@ const worker = new Worker('spot', async (job) => {
     if (polling) return;
     polling = true;
     try { const n = await pollAll(db, { reader, files }); if (n && process.env.WORKER_LOG === '1') console.log(`[worker] ${n} mail(s) handled`); } finally { polling = false; }
-  } else if (job.name === 'unclaimed') await alertUnclaimedAll(db);
+  } else if (job.name === 'unclaimed') { await alertUnclaimedAll(db); await alertUnhandledMailAll(db); }
   else if (job.name === 'sweep') await sweepAll(db);
   else if (job.name === 'chase') await chaseAll(db);
   else if (job.name === 'aftersales') await afterSalesTick(db, new Date());

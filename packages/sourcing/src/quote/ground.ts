@@ -68,11 +68,11 @@ export function currencyStated(cur: string, evidence: string | null, mail: strin
 }
 
 const UNIT_WORDS: Record<Exclude<QuoteUnit, 'lump_sum'>, RegExp> = {
-  per_container: /\b(?:container|containers|cntr|ctr|feu|teu|fcl|equipment|box)\b|(?<![\d.,])(?:20|40|45)\s*['’]?\s*(?:ft|foot|feet|gp|dc|hc|hq|high\s*cube|st|std)\b|حاوية|حاويات|كونتينر|كونتينير|وحدة\s*(?:20|40|45)|(?:20|40|45)\s*قدم/i,
+  per_container: /\b(?:container|containers|cntr|ctr|feu|teu|fcl|equipment|box)\b|(?<![\d.,])(?:20|40|45)\s*['’]?\s*(?:ft|foot|feet|gp|dc|hc|hq|high\s*cube|st|std)\b|حاوية|حاويات|حاويتين|حاويتان|كونتينر|كونتينير|وحدة\s*(?:20|40|45)|(?:20|40|45)\s*قدم/i,
   per_cbm: /\bcbm\b|cubic\s+met|\bm3\b|m³|\bw\s*\/\s*m\b|\br\s*\/\s*t\b|rev(?:enue)?\.?\s*ton|frt\s*ton|متر\s*(?:ال)?مكعب/i,
   per_kg: /(?<![a-z])kgs?\b|\bkilo(?:gram)?s?\b|كجم|كيلو|كغ/i,
-  per_truck: /\b(?:truck|trucks|truckload|trip|load|trailer|vehicle|ftl|lorry)\b|شاحنة|رحلة/i,
-  per_pallet: /\bpallets?\b|\bplt\b|طبلية|منصة|بالت|باليت/i,
+  per_truck: /\b(?:truck|trucks|truckload|trip|load|trailer|vehicle|ftl|lorry)\b|شاحنة|شاحنات|شاحنتين|شاحنتان|رحلة|تريلا|تريلة|تريلات|برادة(?!\s+(?:ال)?(?:حديد|خشب))|برادات/i,
+  per_pallet: /\bpallets?\b|\bplt\b|طبلية|طبليات|طبليتين|منصة|منصات|منصتين|بالت|باليت/i,
 };
 const LUMP_STRICT = /\b(?:total|lump\s*sum|flat|in\s+total)\b|(?<![\d.,])(?:[2-9]|[1-9]\d+)\s*[x×]\s*(?:\d{2}\s*['’]?\s*(?:ft|gp|dc|hc|hq|st)|container|cntr|feu|teu|truck|pallet)|\bfor\s+the\s+(?:whole\s+|entire\s+)?(?:shipment|consignment|trip|job|load)\b|إجمالي|الإجمالي|المجموع|مقطوع/i;
 const LUMP_LOOSE = /\ball[- ]?in(?:clusive)?\b|\bonly\b|\bnett?\b/i;

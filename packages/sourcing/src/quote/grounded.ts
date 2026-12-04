@@ -1,4 +1,4 @@
-import { appearsIn, parseLooseDate, round2 } from '@spot/intake';
+import { appearsIn, arabicDaysStated, parseLooseDate, round2 } from '@spot/intake';
 import { chargeableWeight } from '@spot/kernel';
 // The pure air arithmetic of packages/rates (a relative import: @spot/rates depends on @spot/sourcing, so the package cannot be imported from here without a cycle).
 import { airFreight, type WeightBreak } from '../../../rates/src/arith.ts';
@@ -19,7 +19,7 @@ import { headerAbove } from './rows.ts';
  */
 export interface GroundedResult { read: PartnerReplyRead; notes: string[] }
 
-const money = (n: number, c: string) => `${c} ${n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+const money = (n: number, c: string) => `${c ? `${c} ` : ''}${n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 const said = (u: string, s: string) => (s ? `per ${s}` : u.replace('_', ' '));
 const nz = <T,>(v: T | 0 | ''): T | null => (v === 0 || v === '' ? null : (v as T));
 const kg = (n: number) => (Number.isInteger(n) ? String(n) : String(round2(n)));
@@ -30,6 +30,12 @@ const asOption = (r: PartnerQuoteRead, label: string): PartnerOptions['options']
 
 /** The column header or caption that stands over the sentence a price was read from. */
 export type HeaderOf = (evidence: string, amount: number) => string | null;
+
+/** What a person is told when figures were read and no currency is stated for them. */
+export const NEEDS_CURRENCY_WHY = 'No currency is stated beside these figures. Choose the price and set the currency: Spot never chooses it.';
+
+/** The text names currencies, and none of them is this one. */
+const otherCurrency = (text: string, cur: string): boolean => { const c = currenciesIn(text); return c.size > 0 && !c.has(cur); };
 
 export function groundModelRead(m: ModelQuote, text: string, ctx: QuoteReaderContext, rules: RulesRead, headerOf: HeaderOf = (e) => headerAbove(text, e)): GroundedResult {
   const today = ctx.today;
@@ -65,12 +71,16 @@ export function groundModelRead(m: ModelQuote, text: string, ctx: QuoteReaderCon
       const cur = o.currency.toUpperCase();
       if (!e) { note(`An option (${o.label || o.unit_amount}) has no sentence that is in the mail: it was dropped.`); continue; }
       if (!(o.unit_amount > 0) || !figureOk(o.unit_amount, e, text)) { note(`An option's price (${o.unit_amount}) does not appear in the mail: it was dropped.`); continue; }
-      if (!currencyStated(cur, e, text) && !headerCur(cur, e, o.unit_amount)) { note(`An option (${money(o.unit_amount, cur)}) names no currency in the mail: it was dropped.`); continue; }
+      // a sentence that names a DIFFERENT currency contradicts the option; one that names none, with none stated elsewhere for it, is offered with the currency blank
+      const stated = !!cur && !!(currencyStated(cur, e, text) || headerCur(cur, e, o.unit_amount));
+      if (!stated && (currenciesIn(e).size || (cur && otherCurrency(headerOf(e, o.unit_amount) ?? '', cur)))) { note(`An option (${money(o.unit_amount, cur)}) is not in the currency its sentence names: it was dropped.`); continue; }
       if (!unitStated(o.unit, e, text) && !headerUnit(o.unit, e, o.unit_amount)) { note(`An option (${money(o.unit_amount, cur)}) states no unit in the mail: it was dropped.`); continue; }
-      options.push({ currency: cur, unit_amount: o.unit_amount, unit: o.unit, ...(o.unit_said ? { unit_said: o.unit_said } : {}), label: o.label.slice(0, 140), evidence: e });
+      options.push({ currency: stated ? cur : '', unit_amount: o.unit_amount, unit: o.unit, ...(o.unit_said ? { unit_said: o.unit_said } : {}), label: o.label.slice(0, 140), evidence: e });
     }
     if (!options.length) return { read: null, notes };
-    return { read: { kind: 'options', options, read_by: 'model', ...(notes.length ? { why: `A check failed: ${notes.join(' ')}` } : {}) }, notes };
+    const failed = notes.length ? `A check failed: ${notes.join(' ')}` : '';
+    if (options.some((o) => !o.currency)) return { read: { kind: 'options', options, read_by: 'model', reason: 'needs_currency', why: [NEEDS_CURRENCY_WHY, failed].filter(Boolean).join(' ') }, notes };
+    return { read: { kind: 'options', options, read_by: 'model', ...(failed ? { why: failed } : {}) }, notes };
   }
 
   // ───────────── a quote ─────────────
@@ -95,7 +105,7 @@ export function groundModelRead(m: ModelQuote, text: string, ctx: QuoteReaderCon
   if (!pe) return priceDropped(`The sentence the model gave for the price (“${m.price_evidence.slice(0, 120)}”) is not in the mail: the price was dropped.`);
   // (f) the dotted figure, either way round
   const dotted = dottedToken(m.unit_amount, pe);
-  if (dotted && cur && m.unit !== 'none') {
+  if (dotted && cur && m.unit !== 'none' && (currencyStated(cur, pe, text) || headerCur(cur, pe, m.unit_amount) || currenciesIn(pe).size)) {
     const [whole, frac] = dotted.split('.') as [string, string];
     const thousands = Number(whole) * 1000 + Number(frac);
     const base = { currency: cur, unit: m.unit as QuoteUnit, ...(m.unit_said ? { unit_said: m.unit_said } : {}), evidence: pe };
@@ -108,6 +118,15 @@ export function groundModelRead(m: ModelQuote, text: string, ctx: QuoteReaderCon
   const unitHead = m.unit === 'none' ? null : headerUnit(m.unit, pe, m.unit_amount);
   const curWhere = cur && /^[A-Z]{3}$/.test(cur) ? currencyStated(cur, pe, text) || (curHead ? 'header' : false) : false;
   const unitWhere = m.unit === 'none' ? false : unitStated(m.unit, pe, text) || (unitHead ? 'header' : false);
+  // (g) the unit is stated and NO currency is: the figure is offered with the currency blank (both readings of a dotted figure), never a default
+  // not where the sentence, or the header over it, names another currency than the model's: that is a contradiction, not a missing currency
+  const contradicted = currenciesIn(pe).size > 0 || (!!cur && otherCurrency(headerOf(pe, m.unit_amount) ?? '', cur));
+  if (!curWhere && unitWhere && !contradicted) {
+    const base = { currency: '', unit: m.unit as QuoteUnit, ...(m.unit_said ? { unit_said: m.unit_said } : {}), evidence: pe };
+    const readings = dotted ? [round2(Number(dotted)), Math.round(Number(dotted) * 1000)] : [m.unit_amount];
+    note(`The mail gives ${m.unit_amount.toLocaleString('en-US')} (“${pe.slice(0, 160)}”) but does not state its currency: a person sets it.`);
+    return { read: { kind: 'options', read_by: 'model', reason: 'needs_currency', why: NEEDS_CURRENCY_WHY, evidence: { price: pe }, options: readings.map((n) => ({ ...base, unit_amount: n, label: n.toLocaleString('en-US') })) }, notes };
+  }
   if (!curWhere || !unitWhere) {
     const lacks = [!curWhere ? 'currency' : '', !unitWhere ? 'unit' : ''].filter(Boolean).join(' and ');
     return needsPerson(`The mail gives ${m.unit_amount.toLocaleString('en-US')} (“${pe.slice(0, 160)}”) but does not state its ${lacks}: nothing was taken, a person reads the mail.`, pe);
@@ -132,7 +151,7 @@ export function groundModelRead(m: ModelQuote, text: string, ctx: QuoteReaderCon
   if (m.transit_days > 0) {
     const e = g(m.transit_evidence);
     if (!e) note(`The transit time the model gave (${m.transit_days} days) has no sentence that is in the mail: it was left out.`);
-    else if (!figureOk(m.transit_days, e, text)) note(`The transit time the model gave (${m.transit_days} days) is not in the mail: it was left out.`);
+    else if (!figureOk(m.transit_days, e, text) && !arabicDaysStated(e).has(m.transit_days)) note(`The transit time the model gave (${m.transit_days} days) is not in the mail: it was left out.`);
     else { transit = m.transit_days; ev.transit = e; }
   }
   const dateField = (value: string, sentence: string, label: string, key: string): string | null => {
@@ -275,7 +294,14 @@ function breakRead(m: ModelQuote, T: string, text: string, ctx: QuoteReaderConte
   if (breaks.length < 2) return needsPerson('The weight breaks the model listed could not all be found in the mail: nothing was taken, a person reads the mail.');
   const heads = breaks.map((b) => headerOf(b.evidence, b.ratePerKg) ?? '').join('\n');
   const headCur = !currenciesIn(all).size && currenciesIn(heads).size === 1 && currenciesIn(heads).has(cur);
-  if (!cur || !/^[A-Z]{3}$/.test(cur) || (!currencyStated(cur, all, text) && !headCur)) return needsPerson(`The weight breaks are listed (${breaks.map((b) => `${b.fromKg} kg ${b.ratePerKg}`).join(', ')}) but the mail does not state their currency: nothing was taken, a person reads the mail.`);
+  const curStated = /^[A-Z]{3}$/.test(cur) && !!(currencyStated(cur, all, text) || headCur);
+  const perKg = unitStated('per_kg', all, text) || (!unitsIn(all).size && unitsIn(heads).has('per_kg'));
+  if (!curStated && perKg && !currenciesIn(all).size && !(cur && otherCurrency(heads, cur))) {
+    const at = (i: number) => (breaks[i]!.fromKg > 0 ? `+${kg(breaks[i]!.fromKg)} kg` : breaks[i + 1] ? `-${kg(breaks[i + 1]!.fromKg)} kg` : 'from 0 kg');
+    note(`The weight breaks are listed but the mail does not state their currency: a person picks one and sets it.`);
+    return { read: { kind: 'options', read_by: 'model', reason: 'needs_currency', why: NEEDS_CURRENCY_WHY, options: breaks.map((b, i) => ({ currency: '', unit_amount: b.ratePerKg, unit: 'per_kg' as const, unit_said: at(i), label: `${at(i)}: ${fixedRate(b.ratePerKg)}/kg`, evidence: b.evidence })) }, notes };
+  }
+  if (!curStated) return needsPerson(`The weight breaks are listed (${breaks.map((b) => `${b.fromKg} kg ${b.ratePerKg}`).join(', ')}) but the mail does not state their currency: nothing was taken, a person reads the mail.`);
   if (!unitStated('per_kg', all, text) && !(!unitsIn(all).size && unitsIn(heads).has('per_kg'))) return needsPerson(`The weight breaks are listed (${breaks.map((b) => `${b.fromKg} kg ${b.ratePerKg}`).join(', ')}) but the mail does not state that they are per kg: nothing was taken, a person reads the mail.`);
   // a minimum charge the partner states: kept and applied only as stated
   let minimum: number | null = null;

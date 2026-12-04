@@ -2,6 +2,7 @@ export * from './assignment.ts';
 export * from './reference.ts';
 export * from './rfq.ts';
 export * from './unclaimed.ts';
+export * from './mail-access.ts';
 export * from './drafts.ts';
 export * from './inbound.ts';
 export * from './sweep.ts';

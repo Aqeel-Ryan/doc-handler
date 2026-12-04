@@ -595,3 +595,25 @@ describe('pickReplyOption also settles the other readings that are complete pric
     });
   });
 });
+
+describe('pickReplyOption with no currency stated: the person sets it, Spot never does', () => {
+  const blank = (): PartnerReplyRead => ({
+    kind: 'options', read_by: 'model', reason: 'needs_currency', why: 'no currency',
+    options: [{ currency: '', unit_amount: 1150, unit: 'per_container', label: '40HC', evidence: 'Jebel Ali 940 1,150 21' }, { currency: '', unit_amount: 940, unit: 'per_container', label: '20GP' }],
+  });
+  it('is refused with a plain message when no currency (or not three letters) is given; with one, the quote takes it', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const s = await setup(tx, w);
+      const r = await recordPartnerReply(tx, input(s, { messageId: '<cur1@han.example>', body: '40HC 1150' }), deps(blank));
+      expect(r).toMatchObject({ outcome: 'options', quoteId: null });
+      for (const currency of [undefined, '', 'US', 'dollars']) {
+        await expect(pickReplyOption(tx, `user:${w.user}`, r.replyId, 0, { totalFor, currency })).rejects.toMatchObject({ code: 'refused', message: 'Set the currency first: type its three letters, for example USD.' });
+      }
+      expect((await tx.query(`SELECT 1 FROM partner_quote WHERE rfq_id = $1`, [s.rfq.id])).rowCount).toBe(0);
+      const p = await pickReplyOption(tx, `user:${w.user}`, r.replyId, 0, { totalFor, currency: 'eur' });
+      expect(p.total).toBe(2300);
+      expect((await tx.query(`SELECT currency, unit_amount, evidence FROM partner_quote WHERE id = $1`, [p.quoteId])).rows[0]).toMatchObject({ currency: 'EUR', unit_amount: 1150, evidence: expect.objectContaining({ typed: 'currency' }) });
+    });
+  });
+});

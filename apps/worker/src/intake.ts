@@ -3,7 +3,7 @@
 import { withoutTenant, withTenant, type Db } from '@spot/db';
 import { pollMailbox, type PollOptions } from '@spot/mail';
 import type { JsonReader } from '@spot/kernel';
-import { alertUnclaimedAll, handleInbound, sweepAll, toInbound } from '@spot/intake/service';
+import { alertUnclaimedAll, alertUnhandledMailAll, handleInbound, sweepAll, toInbound } from '@spot/intake/service';
 import { extractText } from '@spot/filetext';
 import { runWithUsage } from '@spot/llm';
 import { readPartnerReply, totalFor } from '@spot/sourcing/quote';
@@ -79,4 +79,4 @@ export async function pollAll(db: Db, o: PollAllOptions): Promise<number> {
   return delivered;
 }
 
-export { alertUnclaimedAll, sweepAll, toInbound };
+export { alertUnclaimedAll, alertUnhandledMailAll, sweepAll, toInbound };

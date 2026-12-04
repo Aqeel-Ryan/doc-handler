@@ -44,7 +44,10 @@ export class SendController {
   @Post('reopen') @HttpCode(200)
   async reopen(@Req() req: AuthedRequest, @Param('id') id: string, @Param('mid') mid: string) {
     if (!UUID.test(mid)) throw notFound();
-    const ok = await runOnRfq(this.deps, req, id, true, (tx) => reopenFailed(tx, { messageId: mid, rfqId: id, userId: req.session.id }));
+    const ok = await runOnRfq(this.deps, req, id, true, async (tx) => {
+      if (!(await tx.query(`SELECT 1 FROM rfq_message WHERE id = $1 AND rfq_id = $2`, [mid, id])).rowCount) throw notFound();   // another RFQ's message is not there
+      return reopenFailed(tx, { messageId: mid, rfqId: id, userId: req.session.id });
+    });
     if (!ok) throw new Coded(409, 'not_failed', 'Only a message that failed to send can be opened again.');
     return { ok: true };
   }

@@ -1,4 +1,4 @@
-import { plainDigits, routeText } from '@spot/intake';
+import { arabicContainerTypes, plainDigits, routeText } from '@spot/intake';
 import type { QuotePlace, QuoteReaderContext } from '../contracts.ts';
 import { currenciesIn, squashText, unitsIn } from './ground.ts';
 
@@ -64,6 +64,8 @@ export function placeMatches(written: string, place: QuotePlace | undefined, cod
 
 /** "40 ft HQ", "40'HC" and "40HC" are one size and kind; "20GP", "20DC" and "20ft standard" another. null when the words are not a container size AND kind. */
 export function containerKind(s: string): string | null {
+  const arabic = arabicContainerTypes(s);   // "حاويه 40 قدم هاي كيوب"
+  if (arabic.size) return arabic.size === 1 ? [...arabic][0]! : null;
   const m = /^(?:1x)?(20|40|45)(?:ft|feet|foot)?(gp|dc|dv|std|st|sd|standard|dry|highcube|hc|hq|rf|reefer|ot|fr)(?:container)?s?$/.exec(plainDigits(s).toLowerCase().replace(/['’\s.-]/g, ''));
   if (!m) return null;
   const k = m[2]!;
