@@ -39,7 +39,7 @@ describe('the one vision call per mail', () => {
 describe('the checks that can run with no source text', () => {
   it('a currency or unit that is not in the transcribed sentence: nothing taken, a person decides', async () => {
     const a = await readPartnerQuoteFromImages(files(), fakeReader(sheet({ price_evidence: 'Shanghai to Hamad 40HC 1850' })), ctx());
-    expect(a).toMatchObject({ kind: 'options', reason: 'needs_person', readFromImage: true });
+    expect(a).toMatchObject({ kind: 'options', reason: 'needs_currency', readFromImage: true, options: [{ currency: '' }] });
     const b = await readPartnerQuoteFromImages(files(), fakeReader(sheet({ price_evidence: 'Shanghai to Hamad 40HC USD per container' })), ctx());
     expect(b.kind).not.toBe('quote');
   });

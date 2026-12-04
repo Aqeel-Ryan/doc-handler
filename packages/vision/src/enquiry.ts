@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Tx } from '@spot/db';
 import type { JsonReader } from '@spot/kernel';
 import {
-  appearsIn, ENQUIRY_SCHEMA, groundModel, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS,
+  appearsIn, arabicReeferStated, ENQUIRY_SCHEMA, groundModel, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS,
   type Facts, type ImageEnquiryFile, type ImageEnquiryResult, type ImageField, type ImageFileStatus, type ImageReadField, type ModelEnquiry,
 } from '@spot/intake';
 import { imageReadState, noteExtraImages } from './cap.ts';
@@ -109,7 +109,7 @@ export function groundImageRead(m: z.infer<typeof VisionEnquiryZ>, files: Array<
       Object.assign(facts, f === 'container_type' ? { containerType: got.containerType, containerSize: got.containerSize } : { [spec.fact]: v });
       kept = v as string | number;
     } else if (f === 'dangerous_goods') { if (!DANGEROUS.test(evidence)) { drop('the sentence does not say so'); continue; } dangerousGoods = true; kept = true; }
-    else if (f === 'reefer') { if (!REEFER.test(evidence)) { drop('the sentence does not say so'); continue; } reefer = true; kept = true; }
+    else if (f === 'reefer') { if (!REEFER.test(evidence) && !arabicReeferStated(evidence)) { drop('the sentence does not say so'); continue; } reefer = true; kept = true; }
     else {   // a party's name or the customer's reference: it must be in its sentence
       const s = String(value).trim();
       if (!appearsIn(s, evidence)) { drop('it is not in the sentence the model transcribed for it'); continue; }

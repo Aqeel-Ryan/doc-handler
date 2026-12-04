@@ -1,5 +1,5 @@
 import type { PartnerReplyRead, QuoteReaderContext, QuoteUnit } from '@spot/sourcing';
-import { containerKind, currenciesIn, figuresIn, groundModelRead, rowMatches, unitsIn, type GroundedResultLike, type HeaderOf, type ModelQuote } from '@spot/sourcing/quote';
+import { containerKind, currenciesIn, currencyStated, NEEDS_CURRENCY_WHY, figuresIn, groundModelRead, rowMatches, unitsIn, type GroundedResultLike, type HeaderOf, type ModelQuote } from '@spot/sourcing/quote';
 import type { VisionQuote } from './model.ts';
 
 /**
@@ -45,6 +45,13 @@ export function groundTables(m: VisionQuote, T: string, ctx: QuoteReaderContext)
         charges: m.charges.filter((c) => !(c.section === 'freight' && cells.has(c.amount))),
         ...(others.has(flat(m.transit_evidence)) ? { transit_days: 0, transit_evidence: '' } : {}),
       } as ModelQuote, T, ctx, null, headerOf);
+      // no currency stated: every row is offered with the currency blank, the row of the asked lane first
+      if (q.read?.kind === 'options' && q.read.reason === 'needs_currency') {
+        const mine = { ...o, label: `${o.row_origin} to ${o.row_destination}, ${o.row_equipment || ctx.lane.mode} (the lane asked)`.slice(0, 140) };
+        const rest = rows.filter((r) => r !== matched[0]).flatMap((r) => underHeader(r, notes) ?? []);
+        const all = groundModelRead({ ...m, outcome: 'options', options: [mine, ...rest] } as ModelQuote, T, ctx, null, headerOf);
+        if (all.read?.kind === 'options') return { read: all.read, notes: [...notes, ...all.notes, `The row of the lane asked is first: ${o.row_origin} to ${o.row_destination}.`] };
+      }
       return { read: q.read, notes: [...q.notes, `Row taken for the lane asked: ${o.row_origin} to ${o.row_destination}, ${o.row_equipment || ctx.lane.mode}.`] };
     }
   }
@@ -65,8 +72,11 @@ function groundBreaks(m: VisionQuote, T: string, ctx: QuoteReaderContext): Groun
   if (matched.length !== 1) {
     const why = `The sheet lists weight breaks for ${groups.length} lane(s) and ${matched.length ? 'more than one' : 'none'} could be told to be the lane asked: nothing was taken, a person picks.`;
     const currency = (b: Break) => only(currenciesIn(b.header_evidence)) ?? m.currency.trim().toUpperCase();
-    const options = m.breaks.filter((b) => b.rate_per_kg > 0 && /^[A-Z]{3}$/.test(currency(b))).map((b) => ({ currency: currency(b), unit_amount: b.rate_per_kg, unit: 'per_kg' as const, label: `${b.row_origin} to ${b.row_destination}, from ${b.from_kg} kg`.slice(0, 140), evidence: b.evidence }));
-    const read: PartnerReplyRead = { kind: 'options', options, read_by: 'model', reason: 'needs_person', why };
+    // a currency the sheet states neither over nor beside the break stays blank for the person to set
+    const stated = (b: Break) => { const c = currency(b); return /^[A-Z]{3}$/.test(c) && currencyStated(c, b.evidence, `${T}\n${b.header_evidence}`) ? c : ''; };
+    const options = m.breaks.filter((b) => b.rate_per_kg > 0).map((b) => ({ currency: stated(b), unit_amount: b.rate_per_kg, unit: 'per_kg' as const, label: `${b.row_origin} to ${b.row_destination}, from ${b.from_kg} kg`.slice(0, 140), evidence: b.evidence }));
+    const blank = options.some((o) => !o.currency);
+    const read: PartnerReplyRead = { kind: 'options', options, read_by: 'model', reason: blank ? 'needs_currency' : 'needs_person', why: blank ? `${why} ${NEEDS_CURRENCY_WHY}` : why };
     return { read, notes: [why] };
   }
   const breaks = m.breaks.filter((b) => key(b) === matched[0]);

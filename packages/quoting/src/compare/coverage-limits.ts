@@ -10,6 +10,7 @@ import { samePlace } from './coverage.ts';
 const EN_LIMITING: RegExp[] = [
   /\bup[\s-]+to\b/i, /\bonly\b/i, /\buntil\b/i, /\bex\b(?!['’])/i, /\bnot[\s-]+included\b/i, /\bexcluded\b/i, /\bon[\s-]?carriage\b/i,
   /\bfor\s+(?:the\s+)?consignee(?:['’]?s['’]?)?\s+account\b/i, /\bport[\s-]+to[\s-]+port\b/i, /\bCY\b/,
+  /\bexcl\b\.?/i, /\bexcluding\b/i, /\bexclusive[\s-]+of\b/i,
 ];
 
 /** Arabic as compared: vowel marks, tatweel and bidi controls dropped; one alef; alef maksura as ya; ta marbuta as ha. */
