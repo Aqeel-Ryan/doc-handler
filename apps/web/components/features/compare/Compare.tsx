@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
-import { coverageWords, COMPONENT_WORDS, routingWords, UNPRICED_WORDS, type CompareOption, type Comparison, type CoverageAnswer, type MarginPreview } from '@/lib/compare';
+import { coverageBody, coverageWords, COMPONENT_WORDS, routingWords, UNPRICED_WORDS, type CompareLane, type CompareOption, type Comparison, type CoverageAnswer, type MarginPreview } from '@/lib/compare';
 import { ReasonText } from './ReasonText';
 import { placeKindOf } from '@/lib/rfq';
 import { CoverageDialog } from './CoverageDialog';
@@ -55,10 +55,15 @@ export function Compare({ rfqId, canEdit, comparison, margin }: { rfqId: string;
           <b><Icon name="alert" size={16} /> <T>A second-lane review is open</T>.</b>
           {v.evidence && <div className="small" data-testid="open-review-evidence" dir="auto">“{v.evidence}”</div>}
           {v.placeName && <div className="small" data-testid="open-review-place"><T>The rate stops at</T> <span dir="auto">{v.placeName}</span> <Latin>({v.place})</Latin></div>}
-          <div className="small muted"><T>The second-lane review is built in the next round: nothing more to do here yet.</T></div>
+          <div className="small muted"><T>Answer it in the second-lane review above, near the lanes.</T></div>
         </div>
       ))}
       <p className="note-box" data-testid="compare-tick-note"><Icon name="info" /><span><T>The suggestion is only a tick: you choose.</T></span></p>
+      {(c.lanes ?? []).length > 1 && (
+        <p style={{ margin: 0 }} data-testid="compare-lanes">
+          {(c.lanes ?? []).map((l, i) => <span key={l.seq}>{i > 0 && ' · '}<b><T vars={{ n: l.seq }}>{'Lane {n}'}</T></b>: <span dir="auto">{l.origin} → {l.destination}</span></span>)}
+        </p>
+      )}
       <p style={{ margin: 0 }} data-testid="compare-basis">
         <b><T>Compared on</T>:</b> {c.incoterm && <Latin>{c.incoterm}</Latin>}{c.incoterm && c.customerRole === 'buyer' && <>, <T>our customer is the buyer</T>: </>}{c.incoterm && c.customerRole === 'seller' && <>, <T>our customer is the seller</T>: </>}{!(c.incoterm && c.customerRole) && ' '}{parts || <T>nothing of transport</T>}.
       </p>
@@ -80,7 +85,7 @@ export function Compare({ rfqId, canEdit, comparison, margin }: { rfqId: string;
         <div className="table-wrap">
           <table className="stack-table" data-testid="compare-table">
             <thead><tr><th><T>Partner</T></th><th><T>Price</T></th><th><T>What is priced</T></th><th><T>Transit time</T></th><th><T>Valid until</T></th><th><T>Route</T></th><th><T>Where the price stops</T></th><th><T>Notes</T></th><th><span className="visually-hidden"><T>Actions</T></span></th></tr></thead>
-            <tbody>{c.options.map((o) => <Row key={o.id} o={o} canEdit={canEdit} locked={c.quotationSent} busy={busy !== null} kind={placeKindOf(c.mode as Parameters<typeof placeKindOf>[0])} onChoose={(acknowledgedReasons, coverage) => call('choose', { optionId: o.id, acknowledgedReasons, ...(coverage ? { coverage } : {}) })} ack={o.chosen ? c.acknowledgement : null} />)}</tbody>
+            <tbody>{c.options.map((o) => <Row key={o.id} o={o} lanes={c.lanes ?? []} canEdit={canEdit} locked={c.quotationSent} busy={busy !== null} kind={placeKindOf(c.mode as Parameters<typeof placeKindOf>[0])} onChoose={(acknowledgedReasons, coverage) => call('choose', { optionId: o.id, acknowledgedReasons, ...(coverage ? { coverage } : {}) })} ack={o.chosen ? c.acknowledgement : null} />)}</tbody>
           </table>
         </div>
       )}
@@ -90,7 +95,7 @@ export function Compare({ rfqId, canEdit, comparison, margin }: { rfqId: string;
   );
 }
 
-function Row({ o, canEdit, locked, busy, kind, onChoose, ack }: { o: CompareOption; canEdit: boolean; locked: boolean; busy: boolean; kind: ReturnType<typeof placeKindOf>; onChoose: (acknowledged: string[], coverage?: CoverageAnswer) => Promise<boolean>; ack: Comparison['acknowledgement'] }) {
+function Row({ o, lanes, canEdit, locked, busy, kind, onChoose, ack }: { o: CompareOption; lanes: CompareLane[]; canEdit: boolean; locked: boolean; busy: boolean; kind: ReturnType<typeof placeKindOf>; onChoose: (acknowledged: string[], coverage?: CoverageAnswer | CoverageAnswer[]) => Promise<boolean>; ack: Comparison['acknowledgement'] }) {
   const tr = useTr();
   const lang = useLang();
   const trd = useTrD();
@@ -98,7 +103,13 @@ function Row({ o, canEdit, locked, busy, kind, onChoose, ack }: { o: CompareOpti
   const cover = coverageWords(o.coverage);
   const [asking, setAsking] = useState(false);
   const [dialog, setDialog] = useState(false);
-  const [cov, setCov] = useState<CoverageAnswer | undefined>(undefined);
+  const [answers, setAnswers] = useState<CoverageAnswer[]>([]);
+  // one question, or (two lanes) one for each quote that does not say where its rate stops, each about the destination of the lane that quote prices
+  const asks = o.coverageQuestion?.questions?.length ? o.coverageQuestion.questions : o.coverageQuestion?.needed ? [{ quoteId: '', destination: o.coverageQuestion.destination }] : [];
+  const ask = asks[Math.min(answers.length, Math.max(asks.length - 1, 0))];
+  const askLeg = o.legs.find((l) => l.quote_id === ask?.quoteId);
+  const askKind = askLeg ? placeKindOf((lanes[(askLeg.lanes[askLeg.lanes.length - 1] ?? 1) - 1]?.mode ?? 'FCL') as Parameters<typeof placeKindOf>[0]) : kind;
+  const cov = coverageBody(answers);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   // an incomplete option can be chosen once the person ticks every thing it does not price; an ineligible one, or one whose freight is unpriced, never
   const can = o.eligible && o.choosable && !locked;
@@ -106,7 +117,7 @@ function Row({ o, canEdit, locked, busy, kind, onChoose, ack }: { o: CompareOpti
   const allTicked = o.unpriced.length > 0 && o.unpriced.every((u) => ticked.has(u.component));
   return (
     <tr data-testid="option-row" data-partner={o.partners.join(', ')} data-suggested={o.suggested ? 'yes' : 'no'} data-complete={o.complete ? 'yes' : 'no'} data-eligible={o.eligible ? 'yes' : 'no'} data-chosen={o.chosen ? 'yes' : 'no'}>
-      <td data-label={tr('Partner')}>{o.sheets && o.sheets.length > 0 ? o.sheets.map((x, i) => <SheetSource key={i} name={x.name} version={x.version} lineNo={x.lineNo} />) : <b dir="auto">{o.partners.join(' + ')}</b>}</td>
+      <td data-label={tr('Partner')}>{o.sheets && o.sheets.length > 0 ? o.sheets.map((x, i) => <SheetSource key={i} name={x.name} version={x.version} lineNo={x.lineNo} />) : <Who o={o} />}</td>
       <td data-label={tr('Price')} data-testid="option-price">
         {o.price != null ? <b><Latin>{o.currency} {money(o.price)}</Latin></b> : <span className="muted"><T>Not priced</T></span>}
         {o.price != null && !o.complete && <div className="small muted"><T>only what is priced so far</T></div>}
@@ -134,9 +145,13 @@ function Row({ o, canEdit, locked, busy, kind, onChoose, ack }: { o: CompareOpti
           })}
         </ul>
       </td>
-      <td data-label={tr('Transit time')}>{o.transitDays != null ? <T vars={{ n: o.transitDays }}>{'{n|day}'}</T> : <span className="muted"><T>Not stated</T></span>}</td>
-      <td data-label={tr('Valid until')}>{o.validUntil ? <Latin>{o.validUntil}</Latin> : <span className="muted"><T>Not stated</T></span>}</td>
-      <td data-label={tr('Route')} data-testid="option-routing"><TD vars={route.vars}>{route.text}</TD></td>
+      <td data-label={tr('Transit time')} data-testid="option-transit">{o.transitDays != null ? <T vars={{ n: o.transitDays }}>{'{n|day}'}</T> : <span className="muted"><T>Not stated</T></span>}
+        {o.legs.length > 1 && <div className="small muted" data-testid="option-transit-legs">{o.legs.map((l, i) => <span key={l.quote_id}>{i > 0 && ' + '}{l.transit_days != null ? <T vars={{ n: l.transit_days }}>{'{n|day}'}</T> : <T>not stated</T>}</span>)}</div>}</td>
+      <td data-label={tr('Valid until')} data-testid="option-valid">{o.validUntil ? <Latin>{o.validUntil}</Latin> : <span className="muted"><T>Not stated</T></span>}
+        {o.legs.length > 1 && o.validUntil && <div className="small muted"><T>the earliest of the two quotes</T></div>}</td>
+      <td data-label={tr('Route')} data-testid="option-routing">{o.legs.length > 1
+        ? <ul className="plain-list small">{o.legs.map((l) => { const rw = routingWords({ routing: l.routing, viaPort: l.via_port }); return <li key={l.quote_id} data-testid="leg-routing"><b><T vars={{ n: l.lanes[0]! }}>{'Lane {n}'}</T></b>: <TD vars={rw.vars}>{rw.text}</TD></li>; })}</ul>
+        : <TD vars={route.vars}>{route.text}</TD>}</td>
       <td data-label={tr('Where the price stops')} data-testid="option-coverage"><TD vars={cover.vars}>{cover.text}</TD></td>
       <td data-label={tr('Notes')}>
         <div className="stack" style={{ gap: 6 }}>
@@ -167,11 +182,17 @@ function Row({ o, canEdit, locked, busy, kind, onChoose, ack }: { o: CompareOpti
         ) : (
           <>
             <button type="button" className="button" data-testid="choose" disabled={!canEdit || !can || busy} title={why ?? undefined} aria-expanded={o.complete ? undefined : asking}
-              onClick={() => { if (o.coverageQuestion?.needed && !cov) setDialog(true); else if (o.complete) void onChoose([], cov); else setAsking((v) => !v); }}><Icon name="check" size={16} /><T>Choose this option</T></button>
+              onClick={() => { if (asks.length > answers.length) setDialog(true); else if (o.complete) void onChoose([], cov); else setAsking((v) => !v); }}><Icon name="check" size={16} /><T>Choose this option</T></button>
             {why && <div className="small muted" data-testid="choose-why">{why}</div>}
             {dialog && (
-              <CoverageDialog destination={o.coverageQuestion.destination} kind={kind} busy={busy} onCancel={() => setDialog(false)}
-                onAnswer={(a) => { setCov(a); setDialog(false); if (o.complete) void onChoose([], a).then((ok) => { if (!ok) setCov(undefined); }); else setAsking(true); }} />
+              <CoverageDialog key={answers.length} destination={ask?.destination ?? o.coverageQuestion.destination} kind={askKind} busy={busy} onCancel={() => { setDialog(false); setAnswers([]); }}
+                onAnswer={(a) => {
+                  const next = [...answers, a];
+                  setAnswers(next);
+                  if (next.length < asks.length) return;   // the next quote's question
+                  setDialog(false);
+                  if (o.complete) void onChoose([], coverageBody(next)).then((ok) => { if (!ok) setAnswers([]); }); else setAsking(true);
+                }} />
             )}
             {asking && !o.complete && can && (
               <fieldset className="stack" style={{ gap: 6, marginBlockStart: 8, border: '1px solid var(--line, #d1d5db)', borderRadius: 8, padding: 10 }} data-testid="ack-panel">
@@ -192,6 +213,20 @@ function Row({ o, canEdit, locked, busy, kind, onChoose, ack }: { o: CompareOpti
         )}
       </td>
     </tr>
+  );
+}
+
+/** Who prices an option: one partner (one lane), a THROUGH rate (one quote for both lanes), or one quote per lane: "Lane 1: Han River, USD 1,200 + Lane 2: Gulf Haulage, USD 400 = USD 1,600". */
+function Who({ o }: { o: CompareOption }) {
+  if (o.legs.length === 0) return <b dir="auto">{o.partners.join(' + ')}</b>;
+  if (o.through) return <div data-testid="option-legs" data-through="yes"><StatusPill tone="neutral" icon="link"><span data-testid="badge-through"><T>Through rate</T></span></StatusPill> <b dir="auto">{o.legs[0]!.partner}</b></div>;
+  return (
+    <div data-testid="option-legs" data-through="no">
+      {o.legs.map((l, i) => (
+        <span key={l.quote_id} data-testid="option-leg">{i > 0 && ' + '}<b><T vars={{ n: l.lanes[0]! }}>{'Lane {n}'}</T></b>: <span dir="auto">{l.partner}</span>, {l.price != null ? <Latin>{o.currency} {money(l.price)}</Latin> : <T>Not priced</T>}</span>
+      ))}
+      {o.price != null && <> = <b><Latin>{o.currency} {money(o.price)}</Latin></b></>}
+    </div>
   );
 }
 

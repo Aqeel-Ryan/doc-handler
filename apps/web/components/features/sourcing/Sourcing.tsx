@@ -6,7 +6,7 @@ import { formatWhen, READINESS_WORDS } from '@/lib/rfq';
 import { CONFIDENCE_WORDS, coverageText, FILE_STATUS_WORDS, KIND_WORDS, MESSAGE_STATUS_WORDS, money, OUTCOME_WORDS, parseAmount, REQUEST_KIND_WORDS, routingText, UNIT_WORDS, UNITS } from '@/lib/sourcing';
 import { uiText } from '@/lib/tr';
 import { COMPONENT_WORDS } from '@/lib/compare';
-import type { Partner, Sourcing as SourcingData, SourcingQuote, SourcingReply, SourcingRequest, SourcingSuggestion } from '@/lib/types';
+import type { Partner, Sourcing as SourcingData, SourcingLane, SourcingQuote, SourcingReply, SourcingRequest, SourcingSuggestion } from '@/lib/types';
 import { Card, Icon, Latin, StatusPill } from '@/components/ui';
 import { SheetSource } from '@/components/features/rates/SheetSource';
 import { UseSheets } from '@/components/features/rates/UseSheets';
@@ -26,6 +26,30 @@ async function send<D = unknown>(path: string, method: string, body: unknown, do
   const b = (await copy.json().catch(() => null)) as { error?: { params?: { missing?: Missing } } } | null;
   return { ok: false, data: null, text, missing: Array.isArray(b?.error?.params?.missing) ? b.error.params.missing : undefined };
 }
+
+/** "Lane 1: Shanghai to Jebel Ali" */
+const LaneName = ({ l }: { l: SourcingLane }) => <T vars={{ n: l.seq, from: l.origin, to: l.destination }}>{'Lane {n}: {from} to {to}'}</T>;
+/** Which lane(s) a quote prices, in words: "Lane 1", "Lane 2" or "Both lanes: through rate". Null while a person has to say. */
+function laneWords(q: SourcingQuote, lanes: SourcingLane[]): { key: 'lane1' | 'lane2' | 'both' | 'none'; n?: number } {
+  if (q.needs_lane) return { key: 'none' };
+  const ids = q.lane_ids && q.lane_ids.length ? q.lane_ids : lanes.length === 1 ? [lanes[0]!.id] : [];
+  if (ids.length > 1) return { key: 'both' };
+  const l = lanes.find((x) => x.id === ids[0]);
+  return l ? { key: l.seq === 1 ? 'lane1' : 'lane2', n: l.seq } : { key: 'none' };
+}
+/** The lane chooser: Lane 1, Lane 2, or both (a through rate). Only on an RFQ with two lanes. */
+function LaneChoice({ lanes, value, onChange, name, withNone }: { lanes: SourcingLane[]; value: string; onChange: (v: string) => void; name: string; withNone?: string }) {
+  const tr = useTr();
+  const ids = lanes.map((l) => l.id);
+  return (
+    <select className="input" name={name} value={value} onChange={(e) => onChange(e.target.value)} data-testid="lane-choice">
+      <option value="">{withNone ?? tr('Choose the lane')}</option>
+      {lanes.map((l) => <option key={l.id} value={l.id}>{tr('Lane {n}', { n: l.seq })}</option>)}
+      {lanes.length > 1 && <option value={ids.join(',')}>{tr('Both lanes: through rate')}</option>}
+    </select>
+  );
+}
+const laneIdsOf = (v: string): string[] => (v ? v.split(',') : []);
 
 const Said = ({ s }: { s: { text: string; vars?: Record<string, string> } }) => <TD vars={s.vars}>{s.text}</TD>;
 
@@ -64,10 +88,10 @@ export function Sourcing({ rfqId, canEdit, data, missing, partners }: { rfqId: s
       <p className="note-box" data-testid="sourcing-no-send"><Icon name="info" /><span><T>Nothing is sent from here: the requests wait as drafts. A request never names the customer.</T></span></p>
       {data.deadline && data.stage !== 'new' && <Deadline rfqId={rfqId} deadline={formatWhen(data.deadline, lang)} canEdit={canEdit} stage={data.stage} />}
 
-      <Suggestions rfqId={rfqId} canEdit={canEdit} suggestions={data.suggestions} missing={missing} />
-      <Requests rfqId={rfqId} canEdit={canEdit} requests={data.requests} holding={data.holding} />
-      <Replies rfqId={rfqId} canEdit={canEdit} replies={data.replies} partners={partners} />
-      <Quotes rfqId={rfqId} canEdit={canEdit} quotes={quotes} partners={partners} />
+      <Suggestions rfqId={rfqId} canEdit={canEdit} suggestions={data.suggestions} lanes={data.lanes ?? []} missing={missing} />
+      <Requests rfqId={rfqId} canEdit={canEdit} requests={data.requests} holding={data.holding} lanes={data.lanes ?? []} />
+      <Replies rfqId={rfqId} canEdit={canEdit} replies={data.replies} partners={partners} lanes={data.lanes ?? []} requests={data.requests} />
+      <Quotes rfqId={rfqId} canEdit={canEdit} quotes={quotes} partners={partners} lanes={data.lanes ?? []} />
       {canEdit && data.stage === 'sourcing' && data.canClose && <Close rfqId={rfqId} />}
     </Card>
   );
@@ -116,11 +140,11 @@ function Deadline({ rfqId, deadline, canEdit, stage }: { rfqId: string; deadline
   );
 }
 
-/** Who fits this lane, why, and who nearly does. Tick the ones to ask, then "Draft the requests". */
-function Suggestions({ rfqId, canEdit, suggestions, missing }: { rfqId: string; canEdit: boolean; suggestions: SourcingSuggestion[]; missing: Missing }) {
+/** Who fits each lane, why, and who nearly does. Tick the ones to ask, then "Draft the requests": ONE request per partner, whatever the number of lanes. */
+function Suggestions({ rfqId, canEdit, suggestions, lanes, missing }: { rfqId: string; canEdit: boolean; suggestions: SourcingSuggestion[]; lanes: SourcingLane[]; missing: Missing }) {
   const tr = useTr();
   const router = useRouter();
-  const lane = suggestions[0];
+  const two = suggestions.length > 1;
   const [off, setOff] = useState<Set<string>>(new Set());
   const [on, setOn] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -129,7 +153,8 @@ function Suggestions({ rfqId, canEdit, suggestions, missing }: { rfqId: string; 
   const [notReady, setNotReady] = useState<Missing | null>(null);
   const flip = (set: Set<string>, id: string, put: (s: Set<string>) => void) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); put(n); };
   const lacking = notReady ?? missing;
-  const chosen = lane ? [...lane.matches.filter((m) => !off.has(m.partnerId)).map((m) => m.partnerId), ...lane.nearMisses.filter((m) => on.has(m.partnerId)).map((m) => m.partnerId)] : [];
+  // a partner that fits several lanes is one choice (one request), ticked or not in every lane at once
+  const chosen = [...new Set(suggestions.flatMap((l) => [...l.matches.filter((m) => !off.has(m.partnerId)).map((m) => m.partnerId), ...l.nearMisses.filter((m) => on.has(m.partnerId)).map((m) => m.partnerId)]))];
 
   async function start() {
     setBusy(true); setErr(null); setSaid(null); setNotReady(null);
@@ -144,42 +169,47 @@ function Suggestions({ rfqId, canEdit, suggestions, missing }: { rfqId: string; 
   return (
     <div className="stack" data-testid="suggestions">
       <h3><T>Who to ask</T></h3>
-      {!lane ? <p className="muted" style={{ margin: 0 }}><T>No lane yet.</T></p> : (
-        <>
-          {lane.problem && <p className="notice" style={{ margin: 0 }} data-testid="lane-problem" dir="auto">{lane.problem}</p>}
-          {lane.matches.length > 0 && (
-            <ul className="plain-list" data-testid="matches">
-              {lane.matches.map((m) => (
-                <li key={m.partnerId} data-testid="match" data-name={m.name}>
-                  <label className="check-row">
-                    <input type="checkbox" name={`ask-${m.name}`} checked={!off.has(m.partnerId)} disabled={!canEdit} onChange={() => flip(off, m.partnerId, setOff)} />
-                    <span><b dir="auto">{m.name}</b> <span className="chip">{KIND_WORDS[m.kind] ? <TD>{KIND_WORDS[m.kind]!}</TD> : m.kind}</span>
-                      <span className="small muted" style={{ display: 'block' }} dir="auto" data-testid="match-reason">{m.reason}</span>
-                      <span className="small muted" style={{ display: 'block' }} dir="ltr">{m.emails.join(', ')}</span></span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          )}
-          {lane.matches.length === 0 && !lane.problem && <p className="muted" style={{ margin: 0 }} data-testid="no-match"><T>No partner covers this lane yet.</T></p>}
-          {lane.nearMisses.length > 0 && (
-            <div data-testid="near-misses">
-              <div className="eyebrow"><T>Nearly fit: tick one to ask it as well</T></div>
-              <ul className="plain-list">
-                {lane.nearMisses.map((m) => (
-                  <li key={m.partnerId} data-testid="near-miss" data-name={m.name}>
+      {suggestions.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No lane yet.</T></p> : suggestions.map((lane) => {
+        const info = lanes.find((l) => l.id === lane.laneId);
+        return (
+          <div key={lane.laneId} className="stack" data-testid="lane-suggestions" data-lane={lane.seq}>
+            {two && <h4 style={{ margin: 0 }} data-testid="lane-heading">{info ? <LaneName l={info} /> : <T vars={{ n: lane.seq }}>{'Lane {n}'}</T>}</h4>}
+            {lane.problem && <p className="notice" style={{ margin: 0 }} data-testid="lane-problem" dir="auto">{lane.problem}</p>}
+            {lane.matches.length > 0 && (
+              <ul className="plain-list" data-testid="matches">
+                {lane.matches.map((m) => (
+                  <li key={m.partnerId} data-testid="match" data-name={m.name}>
                     <label className="check-row">
-                      <input type="checkbox" name={`near-${m.name}`} checked={on.has(m.partnerId)} disabled={!canEdit} onChange={() => flip(on, m.partnerId, setOn)} />
+                      <input type="checkbox" name={`ask-${m.name}${two ? `-${lane.seq}` : ''}`} checked={!off.has(m.partnerId)} disabled={!canEdit} onChange={() => flip(off, m.partnerId, setOff)} />
                       <span><b dir="auto">{m.name}</b> <span className="chip">{KIND_WORDS[m.kind] ? <TD>{KIND_WORDS[m.kind]!}</TD> : m.kind}</span>
-                        <span className="small muted" style={{ display: 'block' }} dir="auto">{m.why}</span></span>
+                        <span className="small muted" style={{ display: 'block' }} dir="auto" data-testid="match-reason">{m.reason}</span>
+                        <span className="small muted" style={{ display: 'block' }} dir="ltr">{m.emails.join(', ')}</span></span>
                     </label>
                   </li>
                 ))}
               </ul>
-            </div>
-          )}
-        </>
-      )}
+            )}
+            {lane.matches.length === 0 && !lane.problem && <p className="muted" style={{ margin: 0 }} data-testid="no-match"><T>No partner covers this lane yet.</T></p>}
+            {lane.nearMisses.length > 0 && (
+              <div data-testid="near-misses">
+                <div className="eyebrow"><T>Nearly fit: tick one to ask it as well</T></div>
+                <ul className="plain-list">
+                  {lane.nearMisses.map((m) => (
+                    <li key={m.partnerId} data-testid="near-miss" data-name={m.name}>
+                      <label className="check-row">
+                        <input type="checkbox" name={`near-${m.name}${two ? `-${lane.seq}` : ''}`} checked={on.has(m.partnerId)} disabled={!canEdit} onChange={() => flip(on, m.partnerId, setOn)} />
+                        <span><b dir="auto">{m.name}</b> <span className="chip">{KIND_WORDS[m.kind] ? <TD>{KIND_WORDS[m.kind]!}</TD> : m.kind}</span>
+                          <span className="small muted" style={{ display: 'block' }} dir="auto">{m.why}</span></span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {two && <p className="note-box" data-testid="one-request-note"><Icon name="info" /><span><T>One request per partner: partners that cover both lanes are asked for a rate per lane or a through rate.</T></span></p>}
       {lacking.length > 0 && (
         <div className="notice" data-testid="sourcing-missing" role="status">
           <p style={{ margin: '0 0 6px' }}><b><T>The requests cannot be drafted yet. Still missing:</T></b></p>
@@ -199,13 +229,13 @@ function Suggestions({ rfqId, canEdit, suggestions, missing }: { rfqId: string; 
 }
 
 /** The requests to partners: drafts first (edit or throw away), then those already sent. */
-function Requests({ rfqId, canEdit, requests, holding }: { rfqId: string; canEdit: boolean; requests: SourcingRequest[]; holding: SourcingData['holding'] }) {
+function Requests({ rfqId, canEdit, requests, holding, lanes }: { rfqId: string; canEdit: boolean; requests: SourcingRequest[]; holding: SourcingData['holding']; lanes: SourcingLane[] }) {
   const lang = useLang();
   return (
     <div className="stack" data-testid="requests">
       <h3><T>Requests to partners</T></h3>
       {requests.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No request yet.</T></p> : (
-        <ul className="stack plain-list">{requests.map((m) => <li key={m.id}><RequestDraft rfqId={rfqId} m={m} canEdit={canEdit} /></li>)}</ul>
+        <ul className="stack plain-list">{requests.map((m) => <li key={m.id}><RequestDraft rfqId={rfqId} m={m} canEdit={canEdit} lanes={lanes} /></li>)}</ul>
       )}
       {holding.length > 0 && (
         <p className="muted" style={{ margin: 0 }} data-testid="holding"><T>Asked, and no reply yet:</T> {holding.map((h, i) => <span key={h.partner_id}>{i > 0 && ', '}<b dir="auto">{h.name}</b>{h.sent_at ? <span className="small"> ({formatWhen(h.sent_at, lang)})</span> : null}</span>)}</p>
@@ -214,7 +244,7 @@ function Requests({ rfqId, canEdit, requests, holding }: { rfqId: string; canEdi
   );
 }
 
-function RequestDraft({ rfqId, m, canEdit }: { rfqId: string; m: SourcingRequest; canEdit: boolean }) {
+function RequestDraft({ rfqId, m, canEdit, lanes }: { rfqId: string; m: SourcingRequest; canEdit: boolean; lanes: SourcingLane[] }) {
   const tr = useTr();
   const router = useRouter();
   const isDraft = m.status === 'draft';
@@ -248,6 +278,11 @@ function RequestDraft({ rfqId, m, canEdit }: { rfqId: string; m: SourcingRequest
         <StatusPill tone={isDraft ? 'need' : 'ok'} icon={isDraft ? 'edit' : 'check'}>{status ? <TD>{status}</TD> : m.status}</StatusPill>
       </p>
       <p className="muted small" style={{ margin: 0 }} dir="ltr">{m.to.join(', ')}</p>
+      {lanes.length > 1 && m.kind === 'partner_request' && (
+        <p className="small" style={{ margin: 0 }} data-testid="request-lanes" data-lanes={m.laneIds.length}>
+          {m.laneIds.length > 1 ? <T>Asks about both lanes: a rate per lane, or a through rate.</T> : <T vars={{ n: lanes.find((l) => l.id === m.laneIds[0])?.seq ?? 1 }}>{'Asks about lane {n} only.'}</T>}
+        </p>
+      )}
       <label className="field"><span><T>Subject</T></span><input className="input" name="sdraftSubject" dir="auto" value={subject} readOnly={!canEdit || !isDraft} onChange={(e) => setSubject(e.target.value)} /></label>
       <label className="field"><span><T>Message</T></span><textarea name="sdraftBody" dir="auto" rows={9} value={body} readOnly={!canEdit || !isDraft} onChange={(e) => setBody(e.target.value)} /></label>
       {m.remindersSent > 0 && <p className="muted small" style={{ margin: 0 }}><T vars={{ n: m.remindersSent }}>{'Reminders sent: {n}'}</T></p>}
@@ -264,14 +299,14 @@ function RequestDraft({ rfqId, m, canEdit }: { rfqId: string; m: SourcingRequest
 }
 
 /** What each partner answered, with files, "Read again", "Ask a question", and a form to paste a reply that came another way. */
-function Replies({ rfqId, canEdit, replies, partners }: { rfqId: string; canEdit: boolean; replies: SourcingReply[]; partners: Partner[] }) {
+function Replies({ rfqId, canEdit, replies, partners, lanes, requests }: { rfqId: string; canEdit: boolean; replies: SourcingReply[]; partners: Partner[]; lanes: SourcingLane[]; requests: SourcingRequest[] }) {
   return (
     <div className="stack" data-testid="replies">
       <h3><T>Replies</T></h3>
       {replies.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No reply yet.</T></p> : (
-        <ul className="stack plain-list">{replies.map((r) => <li key={r.id}><ReplyCard rfqId={rfqId} r={r} canEdit={canEdit} /></li>)}</ul>
+        <ul className="stack plain-list">{replies.map((r) => <li key={r.id}><ReplyCard rfqId={rfqId} r={r} canEdit={canEdit} lanes={lanes} asked={requests.find((x) => x.id === r.request_id)?.laneIds ?? []} /></li>)}</ul>
       )}
-      {canEdit && <PasteReply rfqId={rfqId} partners={partners} />}
+      {canEdit && <PasteReply rfqId={rfqId} partners={partners} lanes={lanes} />}
     </div>
   );
 }
@@ -291,13 +326,15 @@ function optionsOf(note: string | null): { items: string[]; evidence: Array<stri
   } catch { return null; }
 }
 
-function ReplyCard({ rfqId, r, canEdit }: { rfqId: string; r: SourcingReply; canEdit: boolean }) {
+function ReplyCard({ rfqId, r, canEdit, lanes, asked }: { rfqId: string; r: SourcingReply; canEdit: boolean; lanes: SourcingLane[]; asked: string[] }) {
   const tr = useTr();
   const lang = useLang();
   const router = useRouter();
   const [ask, setAsk] = useState(false);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  // a two-lane RFQ: which lane(s) the chosen price covers (the lane of a one-lane request is taken as the start)
+  const [pickLane, setPickLane] = useState(asked.length === 1 ? asked[0]! : '');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const down = tr('The service is not answering. Try again in a moment.');
   const base = `/rfqs/${encodeURIComponent(rfqId)}/sourcing/replies/${encodeURIComponent(r.id)}`;
@@ -316,8 +353,9 @@ function ReplyCard({ rfqId, r, canEdit }: { rfqId: string; r: SourcingReply; can
     setAsk(false); setText(''); setMsg({ ok: true, text: tr('A question for this partner is ready as a draft above. Nothing was sent.') }); router.refresh();
   }
   async function pick(index: number) {
+    if (lanes.length > 1 && !pickLane) return setMsg({ ok: false, text: tr('Say which lane or lanes this price covers.') });
     setBusy(true); setMsg(null);
-    const x = await send(`${base}/pick`, 'POST', { index }, down);
+    const x = await send(`${base}/pick`, 'POST', lanes.length > 1 ? { index, laneIds: laneIdsOf(pickLane) } : { index }, down);
     setBusy(false);
     if (!x.ok) return setMsg({ ok: false, text: x.text });
     setMsg({ ok: true, text: tr('The quote was taken from the option you chose.') }); router.refresh();
@@ -335,6 +373,9 @@ function ReplyCard({ rfqId, r, canEdit }: { rfqId: string; r: SourcingReply; can
         <span className="chip">{r.source === 'pasted' ? <T>Pasted in</T> : <T>Mail</T>}</span>
       </p>
       {r.read_by && <p className="muted small" style={{ margin: 0 }} data-testid="read-by"><T vars={{ who: r.read_by }}>{'Read by: {who}'}</T></p>}
+      {opts && canEdit && lanes.length > 1 && (pickable || ambiguous) && (
+        <label className="field" data-testid="pick-lane"><span><T>Which lane does the price you choose cover?</T></span><LaneChoice lanes={lanes} value={pickLane} onChange={setPickLane} name="pickLane" /></label>
+      )}
       {opts && !ambiguous && (
         <div className="stack" data-testid="reply-options" data-reason={opts.reason ?? ''}>
           {opts.why && <p className="muted small" style={{ margin: 0 }} dir="auto" data-testid="options-why">{opts.why}</p>}
@@ -405,24 +446,25 @@ function PartnerSelect({ partners, value, onChange, name }: { partners: Partner[
 }
 
 /** A reply that came by phone, chat or another mail: paste its words and Spot reads it like a mail. */
-function PasteReply({ rfqId, partners }: { rfqId: string; partners: Partner[] }) {
+function PasteReply({ rfqId, partners, lanes }: { rfqId: string; partners: Partner[]; lanes: SourcingLane[] }) {
   const tr = useTr();
   const router = useRouter();
   const [partnerId, setPartnerId] = useState('');
   const [text, setText] = useState('');
+  const [pasteLane, setPasteLane] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   async function paste(e: React.FormEvent) {
     e.preventDefault();
     if (!partnerId || !text.trim()) return setMsg({ ok: false, text: tr('Choose the partner and paste the reply.') });
     setBusy(true); setMsg(null);
-    const r = await send<{ outcome?: string; duplicate?: boolean }>(`/rfqs/${encodeURIComponent(rfqId)}/sourcing/replies`, 'POST', { partnerId, text: text.trim() }, tr('The service is not answering. Try again in a moment.'));
+    const r = await send<{ outcome?: string; duplicate?: boolean; needsLane?: boolean }>(`/rfqs/${encodeURIComponent(rfqId)}/sourcing/replies`, 'POST', { partnerId, text: text.trim(), ...(lanes.length > 1 && pasteLane ? { laneIds: laneIdsOf(pasteLane) } : {}) }, tr('The service is not answering. Try again in a moment.'));
     setBusy(false);
     if (!r.ok) return setMsg({ ok: false, text: r.text });
     const o = r.data?.outcome;
     setMsg({
       ok: true,
-      text: r.data?.duplicate ? tr('That reply was already added.') : o === 'quote' ? tr('The reply was read and a price was found. It is in the table below.')
+      text: r.data?.duplicate ? tr('That reply was already added.') : o === 'quote' && r.data?.needsLane ? tr('The reply was read and a price was found. Say below which lane it covers.') : o === 'quote' ? tr('The reply was read and a price was found. It is in the table below.')
         : o === 'options' ? tr('The partner gave several prices. Look at the reply above, then enter the one to use.') : o === 'declined' ? tr('The partner said no.')
         : o === 'question' ? tr('The partner asked a question. Look at the reply above.') : tr('No price could be found in that reply. You can enter it by hand.'),
     });
@@ -433,6 +475,7 @@ function PasteReply({ rfqId, partners }: { rfqId: string; partners: Partner[] })
       <h4 style={{ margin: 0 }}><T>Paste a reply</T></h4>
       <p className="muted small" style={{ margin: 0 }}><T>A partner answered by phone message, chat or another mail? Paste what they wrote.</T></p>
       <label className="field"><span><T>Which partner</T></span><PartnerSelect partners={partners} value={partnerId} onChange={setPartnerId} name="pasteReplyPartner" /></label>
+      {lanes.length > 1 && <label className="field"><span><T>Which lane does the price cover? (leave it to say later)</T></span><LaneChoice lanes={lanes} value={pasteLane} onChange={setPasteLane} name="pasteReplyLane" withNone={tr('Say later')} /></label>}
       <label className="field"><span><T>What they wrote</T></span><textarea name="pasteReplyText" dir="auto" rows={5} value={text} onChange={(e) => setText(e.target.value)} /></label>
       <div className="save-row">
         <button type="submit" className="button" disabled={busy} data-testid="paste-reply-add"><Icon name="plus" /><T>Add the reply</T></button>
@@ -443,7 +486,7 @@ function PasteReply({ rfqId, partners }: { rfqId: string; partners: Partner[] })
 }
 
 /** The prices received, side by side. "Correct" changes one; "Enter a quote by hand" adds one. Comparing them is the next round. */
-function Quotes({ rfqId, canEdit, quotes, partners }: { rfqId: string; canEdit: boolean; quotes: SourcingQuote[]; partners: Partner[] }) {
+function Quotes({ rfqId, canEdit, quotes, partners, lanes }: { rfqId: string; canEdit: boolean; quotes: SourcingQuote[]; partners: Partner[]; lanes: SourcingLane[] }) {
   const tr = useTr();
   const trd = useTrD();
   const lang = useLang();
@@ -455,11 +498,12 @@ function Quotes({ rfqId, canEdit, quotes, partners }: { rfqId: string; canEdit: 
       {quotes.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No price yet.</T></p> : (
         <div className="table-wrap">
           <table className="stack-table" data-testid="quote-table">
-            <thead><tr><th><T>Partner</T></th><th><T>Price</T></th><th><T>Total</T></th><th><T>Transit time</T></th><th><T>Valid until</T></th><th><T>Route</T></th><th><T>Where the price stops</T></th><th><T>Where it came from</T></th><th><T>How sure</T></th>{canEdit && <th><span className="visually-hidden"><T>Actions</T></span></th>}</tr></thead>
+            <thead><tr><th><T>Partner</T></th>{lanes.length > 1 && <th><T>Lane</T></th>}<th><T>Price</T></th><th><T>Total</T></th><th><T>Transit time</T></th><th><T>Valid until</T></th><th><T>Route</T></th><th><T>Where the price stops</T></th><th><T>Where it came from</T></th><th><T>How sure</T></th>{canEdit && <th><span className="visually-hidden"><T>Actions</T></span></th>}</tr></thead>
             <tbody>
               {quotes.map((q) => (
                 <tr key={q.id} data-testid="quote-row" data-partner={q.partner_name}>
                   <td data-label={tr('Partner')}>{q.sheet_name ? <SheetSource name={q.sheet_name} version={q.sheet_version ?? 1} lineNo={q.sheet_line_no ?? 0} /> : <b dir="auto">{q.partner_name}</b>}{q.carrier && <div className="small muted" dir="auto">{q.carrier}</div>}<Snippet q={q} k="carrier" /></td>
+                  {lanes.length > 1 && <td data-label={tr('Lane')}><LaneCell rfqId={rfqId} q={q} lanes={lanes} canEdit={canEdit} /></td>}
                   <td data-label={tr('Price')}><Latin>{q.currency} {money(q.unit_amount)}</Latin> <span className="small muted">{UNIT_WORDS[q.unit] ? <TD>{UNIT_WORDS[q.unit]!}</TD> : q.unit}</span>
                     <Snippet q={q} k="price" also={['currency', 'unit', 'total', 'working']} />
                     {q.source === 'sheet' && <SheetBreakdown charges={q.charges} />}
@@ -480,13 +524,44 @@ function Quotes({ rfqId, canEdit, quotes, partners }: { rfqId: string; canEdit: 
       )}
       {canEdit && !form && <div><button type="button" className="button" data-testid="quote-enter" onClick={() => setForm({ quote: null })}><Icon name="plus" /><T>Enter a quote by hand</T></button></div>}
       {canEdit && !form && <UseSheets rfqId={rfqId} />}
-      {canEdit && form && <QuoteForm key={form.quote?.id ?? 'new'} rfqId={rfqId} partners={partners} quote={form.quote} onClose={() => setForm(null)} />}
+      {canEdit && form && <QuoteForm key={form.quote?.id ?? 'new'} rfqId={rfqId} partners={partners} quote={form.quote} lanes={lanes} onClose={() => setForm(null)} />}
+    </div>
+  );
+}
+
+/** The lane(s) a quote prices, or (amber) the question a person must answer before the price is compared. */
+function LaneCell({ rfqId, q, lanes, canEdit }: { rfqId: string; q: SourcingQuote; lanes: SourcingLane[]; canEdit: boolean }) {
+  const tr = useTr();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const w = laneWords(q, lanes);
+  async function assign(ids: string[]) {
+    setBusy(true); setErr(null);
+    const r = await send(`/rfqs/${encodeURIComponent(rfqId)}/sourcing/quotes/${encodeURIComponent(q.id)}/lanes`, 'POST', { laneIds: ids }, tr('The service is not answering. Try again in a moment.'));
+    setBusy(false);
+    if (!r.ok) return setErr(r.text);
+    router.refresh();
+  }
+  if (w.key === 'lane1' || w.key === 'lane2') return <span data-testid="quote-lane" data-lane={w.n}><T vars={{ n: w.n ?? 1 }}>{'Lane {n}'}</T></span>;
+  if (w.key === 'both') return <span data-testid="quote-lane" data-lane="both"><T>Both lanes: through rate</T></span>;
+  return (
+    <div className="notice" style={{ margin: 0 }} data-testid="quote-needs-lane" role="group" aria-label={tr('Which lane does this price cover?')}>
+      <p style={{ margin: '0 0 6px' }}><b><T>Which lane does this price cover?</T></b></p>
+      <p className="small muted" style={{ margin: '0 0 6px' }}><T>It is not compared until you say.</T></p>
+      {canEdit && (
+        <div className="row-wrap">
+          {lanes.map((l) => <button key={l.id} type="button" className="button small" disabled={busy} data-testid={`assign-lane-${l.seq}`} onClick={() => void assign([l.id])}><T vars={{ n: l.seq }}>{'Lane {n}'}</T></button>)}
+          <button type="button" className="button small" disabled={busy} data-testid="assign-lane-both" onClick={() => void assign(lanes.map((l) => l.id))}><T>Both: through rate</T></button>
+        </div>
+      )}
+      {err && <p className="form-error" role="alert" style={{ margin: '6px 0 0' }}>{err}</p>}
     </div>
   );
 }
 
 /** A quote typed in, or the same form to correct one that was read. */
-function QuoteForm({ rfqId, partners, quote, onClose }: { rfqId: string; partners: Partner[]; quote: SourcingQuote | null; onClose: () => void }) {
+function QuoteForm({ rfqId, partners, quote, lanes, onClose }: { rfqId: string; partners: Partner[]; quote: SourcingQuote | null; lanes: SourcingLane[]; onClose: () => void }) {
   const tr = useTr();
   const trd = useTrD();
   const router = useRouter();
@@ -509,6 +584,7 @@ function QuoteForm({ rfqId, partners, quote, onClose }: { rfqId: string; partner
   const [coversTouched, setCoversTouched] = useState(false);
   const [lines, setLines] = useState<LineForm[]>((quote?.charges ?? []).filter((c) => c.hand).map((c) => ({ section: c.section, label: c.label, amount: String(c.amount), currency: c.currency, basis: c.basis })));
   const [linesTouched, setLinesTouched] = useState(false);
+  const [laneSel, setLaneSel] = useState<string>(quote?.lane_ids?.length ? quote.lane_ids.join(',') : '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -521,6 +597,7 @@ function QuoteForm({ rfqId, partners, quote, onClose }: { rfqId: string; partner
     const days = transit.trim() ? Number(transit) : null;
     if (days !== null && (!Number.isInteger(days) || days <= 0)) return setErr(tr('The transit time is a whole number of days.'));
     if (!covers.origin && !covers.freight && !covers.destination) return setErr(tr('Tick at least one thing the price covers.'));
+    if (lanes.length > 1 && !laneSel && !quote?.needs_lane) return setErr(tr('Say which lane or lanes this price covers.'));
     const handLines: Array<{ section: string; label: string; amount: number; currency: string; basis: string }> = [];
     for (const [i, l] of lines.entries()) {
       const a = parseAmount(l.amount);
@@ -534,6 +611,7 @@ function QuoteForm({ rfqId, partners, quote, onClose }: { rfqId: string; partner
     const body = {
       currency: currency.trim().toUpperCase(), unit_amount: n, unit, transit_days: days, etd: etd || null, valid_until: valid || null, carrier: carrier.trim() || null, notes: notes.trim() || null,
       routing: routing || null, via_port: routing === 'via_hub' ? via.trim() || null : null, coverage,
+      ...(lanes.length > 1 && laneSel ? { laneIds: laneIdsOf(laneSel) } : {}),
       ...(!quote || coversTouched ? { covers } : {}), ...(!quote ? (handLines.length ? { hand_charges: handLines } : {}) : linesTouched ? { hand_charges: handLines } : {}),
     };
     const base = `/rfqs/${encodeURIComponent(rfqId)}/sourcing/quotes`;
@@ -547,6 +625,7 @@ function QuoteForm({ rfqId, partners, quote, onClose }: { rfqId: string; partner
     <form className="form-stack" onSubmit={(e) => void save(e)} noValidate data-testid="quote-form">
       <h4 style={{ margin: 0 }}>{quote ? <T vars={{ name: quote.partner_name }}>{'Correct the price from {name}'}</T> : <T>Enter a quote by hand</T>}</h4>
       {!quote && <label className="field"><span><T>Which partner</T></span><PartnerSelect partners={partners} value={partnerId} onChange={setPartnerId} name="quotePartner" /></label>}
+      {lanes.length > 1 && <label className="field"><span><T>Which lane does this price cover?</T></span><LaneChoice lanes={lanes} value={laneSel} onChange={setLaneSel} name="quoteLane" /></label>}
       <div className="inline-form">
         <label className="field"><span><T>Currency</T></span><input className="input" name="quoteCurrency" dir="ltr" maxLength={3} value={currency} onChange={(e) => setCurrency(e.target.value)} /></label>
         <label className="field"><span><T>Price</T></span><input className="input" name="quoteAmount" dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>

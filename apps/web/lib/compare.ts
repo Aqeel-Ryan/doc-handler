@@ -8,7 +8,12 @@ export interface CompareCoverage { from: 'port' | 'airport' | 'door' | null; to:
 export interface ComponentResult { state: 'priced' | 'filled' | 'missing' | 'not_needed'; amount: number | null; currency: string; from: 'quote' | 'tariff' | 'covered' | null; note: string | null }
 /** What an incomplete option does not price, as the coordinator acknowledges it to choose the option. */
 export interface UnpricedItem { component: 'origin' | 'destination'; codes: string[]; text: string }
+/** One quote of an option on a TWO-lane RFQ, in lane order (`lanes`: the lane numbers it prices; a through quote has both). `price` is the quote's part of the option's price, in the company currency. */
+export interface CompareLeg { quote_id: string; partner: string; lanes: number[]; price: number | null; currency: string; quote_total: number | null; transit_days: number | null; etd: string | null; valid_until: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null }
+export interface CompareLane { seq: number; mode: string; origin: string | null; destination: string | null }
 export interface CompareOption {
+  /** Two lanes: the quotes the option is made of, in lane order (empty on a one-lane RFQ). */
+  legs: CompareLeg[]; /** Two lanes: one quote prices both lanes. */ through: boolean;
   id: string; partners: string[]; price: number | null; currency: string;
   /** The rate-sheet lines this option rests on (empty for a partner's quote): internal, the quotation never says it. */
   sheets?: Array<{ name: string; version: number; lineNo: number }>;
@@ -18,14 +23,18 @@ export interface CompareOption {
   validUntil: string | null; transitDays: number | null; routing: 'direct' | 'via_hub' | null; viaPort: string | null; coverage: CompareCoverage | null; warnings: CompareWarning[]; chosen: boolean;
   unpriced: UnpricedItem[]; choosable: boolean;
   /** Choosing asks once whether the rate covers delivery to the destination, when the quote does not say where its rate stops. */
-  coverageQuestion: { needed: boolean; destination: string };
+  coverageQuestion: { needed: boolean; destination: string; /** Two lanes: one question for each quote that does not say where its rate stops (lane order). */ questions?: Array<{ quoteId: string; destination: string }> };
 }
 /** The coordinator's answer to the coverage question (sent with the choice). */
 export type CoverageAnswer = { answer: 'yes' } | { answer: 'no'; place: string };
+/** One answer, or (two lanes, a quote each) the answers in the order of the questions. */
+export const coverageBody = (a: CoverageAnswer[]): CoverageAnswer | CoverageAnswer[] | undefined => (a.length === 0 ? undefined : a.length === 1 ? a[0] : a);
 /** An open second-lane review of the RFQ: the evidence is the partner's own words (or the coordinator's answer). The review's screen is built in the next round. */
 export interface OpenReview { id: string; kind: 'price_stops_short' | 'customer_named_second_leg'; evidence: string | null; place: string | null; placeName: string | null; state: 'open' | 'answered' }
 export interface Comparison {
   rfqId: string; runId: string | null; builtAt: string | null; currency: string; incoterm: string | null; customerRole: 'buyer' | 'seller' | null; mode: string;
+  /** The RFQ's lanes in order (one or two). */
+  lanes?: CompareLane[];
   needed: { needs: string[]; pay: string[]; conditional: string[]; stated: string[]; assumption: string | null; warning: string | null; rule: string; askWhatToPrice: boolean };
   options: CompareOption[]; notes: Array<{ code: string; text: string; params?: Record<string, string> }>; chosenOptionId: string | null; acknowledgement: { by: string; at: string; components: Array<'origin' | 'destination'> } | null; newerQuotes: number; quotationSent: boolean; openReviews?: OpenReview[];
 }

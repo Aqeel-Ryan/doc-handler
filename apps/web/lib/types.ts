@@ -52,11 +52,13 @@ export type HowArrived = string | { kind: string; by?: string | null; name?: str
 export interface RfqItem {
   id: string; reference: string; customer: string | null; lane: string | null; mode: string | null; status: string; statusTone: Tone;
   assignee: string | null; assigneeId: string | null; howArrived: HowArrived; canClaim: boolean; updatedAt: string;
+  /** An open second-lane review (no quotation sent yet): the board marks the row. */
+  reviewOpen?: boolean;
 }
 export interface RfqList {
   items: RfqItem[];
   counts: { mine: number; unassigned: number; all: number; todo: number };
-  banners: { unassigned: number; needPerson: number };
+  banners: { unassigned: number; needPerson: number; reviewsOpen?: number };
 }
 
 /** A place, as the API resolves it (POST /places/resolve). `text` is the words that were written, when the API sends them. */
@@ -75,7 +77,13 @@ export interface CustomerContact { id: string; name: string; email: string | nul
 export interface Customer { id: string; name: string; country: string | null; language: string | null; accountOwner: { id: string; name: string } | null; contacts: CustomerContact[] }
 
 export interface LanePlace { text: string | null; locode: string | null; name: string | null; status: 'known' | 'uncertain' | 'empty'; suggestions?: Suggestion[] }
-export interface RfqLane { seq: number; mode: Mode; origin: LanePlace; dest: LanePlace; equipment: Record<string, unknown> | null }
+export interface RfqLane { id?: string; seq: number; mode: Mode; origin: LanePlace; dest: LanePlace; equipment: Record<string, unknown> | null }
+/** "Does this RFQ need a second lane?" (GET /rfqs/:id/lanes-review). The evidence is the partner's own words, or the short phrase the reader found in the customer's mail. */
+export interface LaneReviewView {
+  id: string; kind: 'price_stops_short' | 'customer_named_second_leg'; state: 'open' | 'answered'; answer: 'one_lane_enough' | 'add_lane' | null;
+  evidence: string | null; stopsAt: { locode: string; name: string } | null; quote: { id: string; partnerName: string | null; status: string } | null;
+  answeredBy: string | null; answeredByName: string | null; answeredAt: string | null; note: string | null; createdAt: string;
+}
 export interface RfqMessage {
   id: string; kind: string; status: string; recipientBasis: 'customer' | 'requester' | string; to: Array<string | { name?: string; email?: string }> | string | null;
   cc: string[] | null; subject: string; body: string; language: string; inReplyTo: string | null; updatedAt: string;
@@ -94,6 +102,8 @@ export interface RfqDetail {
     canEdit: boolean; canClaim: boolean; canPassOn: boolean;
   };
   lanes: RfqLane[]; messages: RfqMessage[]; timeline: TimelineEntry[];
+  /** The second-lane reviews of this RFQ, and whether a quotation was sent (then the lanes and the reviews are locked). */
+  reviews?: LaneReviewView[]; quotationSent?: boolean;
   /** What is still missing before partner requests can start and before a quotation can be drafted, by field. */
   readiness?: { partnerRequests: { ok: boolean; missing: Array<{ field: string; text: string }> }; quotation: { ok: boolean; missing: Array<{ field: string; text: string }> } };
 }
@@ -113,10 +123,11 @@ export interface CsvResult { partners_added: number; partners_updated: number; r
 export interface SourcingMatch { partnerId: string; name: string; emails: string[]; kind: string; language: string; reason: string }
 export interface SourcingNearMiss { partnerId: string; name: string; emails: string[]; kind: string; why: string }
 export interface SourcingSuggestion { laneId: string; seq: number; problem: string | null; matches: SourcingMatch[]; nearMisses: SourcingNearMiss[] }
-export interface SourcingRequest { id: string; status: string; kind: 'partner_request' | 'partner_reminder' | 'partner_followup' | string; partnerId: string; partnerName: string; to: string[]; subject: string; body: string; language: string; remindersSent: number; chaseStopped: boolean; sentAt: string | null }
+export interface SourcingLane { id: string; seq: number; mode: string; origin: string; originLocode: string | null; destination: string; destLocode: string | null }
+export interface SourcingRequest { id: string; /** The lanes it asks about (both lanes on one request when the partner covers both). */ laneIds: string[]; status: string; kind: 'partner_request' | 'partner_reminder' | 'partner_followup' | string; partnerId: string; partnerName: string; to: string[]; subject: string; body: string; language: string; remindersSent: number; chaseStopped: boolean; sentAt: string | null }
 export interface QuoteCoverage { from: 'port' | 'airport' | 'door' | null; to: 'port' | 'airport' | 'door' | null; covers_to: string | null; text: string | null }
 export interface SourcingQuote {
-  id: string; partner_id: string | null; partner_name: string; reply_id: string | null; currency: string; unit_amount: number; unit: string; total_amount: number | null; transit_days: number | null; etd: string | null; valid_until: string | null;
+  id: string; /** The lane(s) the quote prices (both = a through rate); null while a person still has to say (needs_lane). */ lane_ids: string[] | null; needs_lane: boolean; partner_id: string | null; partner_name: string; reply_id: string | null; currency: string; unit_amount: number; unit: string; total_amount: number | null; transit_days: number | null; etd: string | null; valid_until: string | null;
   carrier: string | null; notes: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null; coverage: QuoteCoverage | null; status: string; source: 'read' | 'hand' | 'sheet'; confidence: string; read_by: string | null; received_at: string;
   /** A price from the company's own rate sheet (no partner): which sheet, version and line. */
   sheet_id?: string | null; sheet_name?: string | null; sheet_version?: number | null; sheet_line_no?: number | null;
@@ -127,9 +138,9 @@ export interface SourcingQuote {
   charges: Array<{ section: string; label: string; currency: string; amount: number; basis: string; hand?: boolean; total?: number | null; sheet?: { line_no: number; kind: string; unit: string; quantity: number; basis: string; break_from_kg?: number; note?: string } }>;
 }
 export interface SourcingReplyFile { id: string; filename: string; mime_type: string; bytes: number; status: string; scan: string | null }
-export interface SourcingReply { id: string; partner_id: string; partner_name: string; source: 'mail' | 'pasted'; subject: string | null; body: string; truncated: boolean; received_at: string; outcome: 'quote' | 'options' | 'declined' | 'question' | 'nothing'; read_by: string | null; note: string | null; files: SourcingReplyFile[]; quotes: SourcingQuote[] }
+export interface SourcingReply { id: string; request_id: string | null; partner_id: string; partner_name: string; source: 'mail' | 'pasted'; subject: string | null; body: string; truncated: boolean; received_at: string; outcome: 'quote' | 'options' | 'declined' | 'question' | 'nothing'; read_by: string | null; note: string | null; files: SourcingReplyFile[]; quotes: SourcingQuote[] }
 export interface Sourcing {
-  stage: string; startedAt: string | null; deadline: string | null; /** The server would allow "Close and compare" now. */ canClose: boolean; suggestions: SourcingSuggestion[]; requests: SourcingRequest[]; replies: SourcingReply[]; quotes: SourcingQuote[]; holding: Array<{ partner_id: string; name: string; sent_at: string | null }>;
+  stage: string; startedAt: string | null; deadline: string | null; /** The server would allow "Close and compare" now. */ canClose: boolean; /** The RFQ's lanes in order. */ lanes: SourcingLane[]; suggestions: SourcingSuggestion[]; requests: SourcingRequest[]; replies: SourcingReply[]; quotes: SourcingQuote[]; holding: Array<{ partner_id: string; name: string; sent_at: string | null }>;
 }
 export interface IgnoredItem { id: string; from: string; subject: string; receivedAt: string; reason: string; canMake: boolean }
 export interface IgnoredList { items: IgnoredItem[]; count: number }

@@ -139,6 +139,8 @@ export const TIMELINE_WORDS: Record<string, string> = {
   'triage.not_for_us': uiText('Marked as not for us'),
   'rfq.won': uiText('Won: the customer accepted'), 'rfq.lost': uiText('Lost'), 'rfq.expired': uiText('Expired: the quotation ran out with no answer'), 'rfq.cancelled': uiText('Cancelled'),
   'rfq.paused': uiText('Paused'), 'rfq.resumed': uiText('Resumed'), 'rfq.reopened': uiText('Reopened'), 'handover.sheet': uiText('Hand-over sheet made'), 'quote.reminder_drafted': uiText('Reminder to the customer drafted'),
+  'lane.added': uiText('Second lane added'), 'lane.removed': uiText('Second lane removed'), 'lane.edited': uiText('A lane was changed'),
+  'review.raised': uiText('A second-lane review was opened'), 'review.answered': uiText('A second-lane review was answered'), 'review.reopened': uiText('A second-lane review was opened again'),
   'compare.acknowledged': uiText('Acknowledged what is not priced in the chosen option'),
   'compare.coverage_confirmed': uiText('Said whether the chosen rate covers delivery to the destination'),
   'sanctions.confirmed': uiText('Sanctions match confirmed: RFQ stopped'), 'sanctions.cleared': uiText('Sanctions match cleared: not the same party'),
@@ -218,7 +220,7 @@ export function equipmentText(mode: Mode | null | undefined, eq: Record<string, 
 export const READINESS_WORDS: Record<string, string> = {
   origin: uiText('Where it ships from'), destination: uiText('Where it ships to'), mode: uiText('How it moves (the mode)'), container_type: uiText('Container type'),
   count: uiText('How many containers'), cbm: uiText('Volume and weight'), kg: uiText('Weight'), trucks: uiText('How many trucks'), truck_type: uiText('Truck type'),
-  pallets: uiText('Size of the load'), customer: uiText('The customer'), duplicate: uiText('Decide about the possible duplicate'), customer_name: uiText('Confirm the customer name'),
+  pallets: uiText('Size of the load'), join: uiText('The lanes must join'), customer: uiText('The customer'), duplicate: uiText('Decide about the possible duplicate'), customer_name: uiText('Confirm the customer name'),
 };
 export const NAME_SOURCE_WORDS: Record<string, string> = {
   domain: uiText('taken from the email address'), contact: uiText('taken from the sender\'s name'), signature: uiText('read from the mail'), request: uiText('named in the request'),

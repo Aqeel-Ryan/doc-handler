@@ -34,6 +34,20 @@ export function UseSheets({ rfqId }: { rfqId: string }) {
           {none && res.problem === 'places_not_confirmed' && <p className="notice" style={{ margin: 0 }}><T>Confirm the origin and destination places first: a rate sheet is matched on them.</T></p>}
           {none && !res.problem && res.sheets === 0 && res.outOfDate.length === 0 && <p className="notice" style={{ margin: 0 }}><T>You have no active rate sheet for this mode.</T></p>}
           {none && !res.problem && res.matched === 0 && res.sheets > 0 && <p className="notice" style={{ margin: 0 }}><T>No line of your rate sheets matches this lane: the places, the container size or truck type, and the mode must all match.</T></p>}
+          {(res.byLane?.length ?? 0) > 1 && (
+            <ul className="plain-list" data-testid="use-sheets-by-lane">
+              {res.byLane!.map((l) => (
+                <li key={l.laneId} data-testid="use-sheets-lane" data-lane={l.seq} data-priced={l.priced ? 'yes' : 'no'}>
+                  {l.priced ? <T vars={{ n: l.seq, made: l.created, same: l.unchanged }}>{'Lane {n}: priced from your rate sheets ({made} new, {same} unchanged).'}</T>
+                    : l.reason === 'no_sheet' ? <T vars={{ n: l.seq }}>{'Lane {n}: not priced. You have no active rate sheet for this mode.'}</T>
+                    : l.reason === 'places_not_confirmed' ? <T vars={{ n: l.seq }}>{'Lane {n}: not priced. Confirm its places first.'}</T>
+                    : l.reason === 'not_priced' ? <T vars={{ n: l.seq }}>{'Lane {n}: not priced. A line matched, but it could not be priced for this cargo.'}</T>
+                    : l.reason === 'out_of_date' ? <T vars={{ n: l.seq }}>{'Lane {n}: not priced. The sheets for this mode do not cover today or the ready date.'}</T>
+                    : <T vars={{ n: l.seq }}>{'Lane {n}: not priced. No line of your rate sheets matches this lane.'}</T>}
+                </li>
+              ))}
+            </ul>
+          )}
           {res.outOfDate.length > 0 && <p className="notice" style={{ margin: 0 }}><T vars={{ names: res.outOfDate.map((s) => `${s.sheetName} (${s.validFrom} - ${s.validTo ?? '...'})`).join('; ') }}>{'These sheets do not cover today or the ready date, so they were not used: {names}.'}</T></p>}
           {res.notPriced.map((n, i) => (
             <p key={i} className="notice" style={{ margin: 0 }} data-testid="use-sheets-not-priced" dir="auto">

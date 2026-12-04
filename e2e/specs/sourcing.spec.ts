@@ -151,3 +151,47 @@ test('a quote read from a mail shows the sentence each value came from, beside t
   await expect(row.getByTestId('evidence-price').locator('q')).toHaveAttribute('dir', 'auto');
   await expect(row.getByTestId('quote-routing')).toHaveText(/Direct|مباشر/);
 });
+
+// Round 7 (two lanes): one request per partner, listing both lanes for a partner that covers both; a quote read from it asks which lane it covers.
+test.describe.serial('a two-lane RFQ', () => {
+  test('drafting the requests writes ONE request for the partner that covers both lanes, with both lanes listed and no customer', async ({ page }, info) => {
+    const customer = `Two Lane Draft ${langOf(info)}`;
+    await openRfqOf(page, customer);
+    await expect(page.getByTestId('lane-heading')).toHaveCount(2);
+    await expect(page.getByTestId('one-request-note')).toBeVisible();
+    await page.getByTestId('start-sourcing').click();
+    const both = page.locator('[data-testid="sourcing-draft"][data-partner="E2E Both Lanes"]');
+    await expect(both).toBeVisible();
+    await expect(page.locator('[data-testid="sourcing-draft"][data-partner="E2E Both Lanes"]')).toHaveCount(1);
+    await expect(both.getByTestId('request-lanes')).toHaveAttribute('data-lanes', '2');
+    const body = both.locator('textarea[name="sdraftBody"]');
+    await expect(body).toHaveValue(/Lane 1: .*\(CNSHA\).*by sea/);
+    await expect(body).toHaveValue(/Lane 2: .*\(QAHMD\).*\(QADOH\) by road, 1 truck/);
+    await expect(body).toHaveValue(/a rate per lane, or a through rate for both lanes \(say which\)/);
+    await expect(body).not.toHaveValue(new RegExp(customer, 'i'));
+    // the partner that covers lane 1 only is asked about lane 1 only
+    const seaway = page.locator('[data-testid="sourcing-draft"][data-partner="E2E Seaway Lines"]');
+    await expect(seaway.getByTestId('request-lanes')).toHaveAttribute('data-lanes', '1');
+    await expect(seaway.locator('textarea[name="sdraftBody"]')).not.toHaveValue(/Lane 2/);
+  });
+
+  test('a price that waits for its lane asks which lane it covers; the hand form has the lane chooser; saying "both" makes it a through rate', async ({ page }, info) => {
+    await openRfqOf(page, `Two Lane Quote ${langOf(info)}`);
+    const row = page.locator('[data-testid="quote-row"]').first();
+    await expect(row.getByTestId('quote-needs-lane')).toBeVisible();
+    await expect(row.getByTestId('assign-lane-1')).toBeVisible();
+    await expect(row.getByTestId('assign-lane-2')).toBeVisible();
+    // the hand-entry form: a lane has to be chosen
+    await page.getByTestId('quote-enter').click();
+    const form = page.getByTestId('quote-form');
+    await expect(form.getByTestId('lane-choice')).toBeVisible();
+    await form.locator('select[name="quotePartner"]').selectOption({ label: 'E2E Both Lanes' });
+    await form.locator('input[name="quoteAmount"]').fill('900');
+    await form.getByTestId('quote-save').click();
+    await expect(form.getByRole('alert')).toBeVisible();
+    await form.getByRole('button').last().click();
+    await row.getByTestId('assign-lane-both').click();
+    await expect(page.locator('[data-testid="quote-row"]').first().getByTestId('quote-lane')).toHaveAttribute('data-lane', 'both');
+    await expect(page.getByTestId('quote-needs-lane')).toHaveCount(0);
+  });
+});

@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { api, apiMaybe, getTr, lang as getLang, me as getMe } from '@/lib/api';
-import { equipmentText, flagEmoji, formatWhen, howArrivedText, MODE_META, placeText, piecesLines, statusTone, timelineWord, transPref } from '@/lib/rfq';
+import { formatWhen, howArrivedText, piecesLines, statusTone, timelineWord, transPref } from '@/lib/rfq';
 import type { Partner, RfqDetail, Sourcing as SourcingData, Team } from '@/lib/types';
 import { Card, Icon, Latin, PageHead, StatusPill } from '@/components/ui';
 import { T, TD } from '@/components/T';
 import { AssigneeControls, CustomerPick, NameConfirm, Readiness } from '@/components/features/rfqs/RfqActions';
 import { RfqEdit } from '@/components/features/rfqs/RfqEdit';
+import { Lanes } from '@/components/features/rfqs/Lanes';
 import { Drafts } from '@/components/features/rfqs/Drafts';
 import { Sourcing } from '@/components/features/sourcing/Sourcing';
 import { QuotationPanel } from '@/components/features/quotation/QuotationPanel';
@@ -20,7 +21,6 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
   const detail = await api<RfqDetail>(`/rfqs/${encodeURIComponent(id)}`);
   const [me, team, tr, lang, sourcing, partnerList] = await Promise.all([getMe(), apiMaybe<Team>('/team'), getTr(), getLang(), apiMaybe<SourcingData>(`/rfqs/${encodeURIComponent(id)}/sourcing`), apiMaybe<{ items: Partner[] }>('/partners')]);
   const { rfq, lanes, messages, timeline, readiness } = detail;
-  const lane = lanes[0];
   const people = (team?.users ?? []).filter((u) => u.status === 'active').map((u) => ({ id: u.id, name: u.displayName }));
   // Timeline entries carry people as ids (data.to, data.from); the names come from the team list and the current assignee.
   const names = new Map<string, string>([...people.map((u) => [u.id, u.name] as [string, string]), ...(rfq.assignee?.name ? [[rfq.assignee.id, rfq.assignee.name] as [string, string]] : [])]);
@@ -34,15 +34,6 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
     { k: tr('Incoterm'), v: c.incoterm }, { k: tr('Our customer is the'), v: c.customerRole ? (c.customerRole === 'buyer' ? tr('Buyer') : tr('Seller')) : null },
     { k: tr('Cargo ready'), v: c.readyDate?.slice(0, 10) ?? null }, { k: tr('Needed by'), v: c.neededBy?.slice(0, 10) ?? null },
   ];
-  const place = (p: NonNullable<typeof lane>['origin']) => {
-    const t = placeText(p);
-    return (
-      <span className="lane-part">
-        {p.status === 'known' && p.locode && <span className="flag" aria-hidden>{flagEmoji(p.locode.slice(0, 2))}</span>}
-        <Latin>{t.text || '-'}</Latin>{!t.confirmed && t.text && <span className="chip"><T>to confirm</T></span>}
-      </span>
-    );
-  };
   const prefText = pref === 'direct' ? tr('Direct only') : pref === 'via' ? tr('Via {hub}', { hub: tp.viaHub ?? '' }) : tr('Transshipment is acceptable');
   const dupe = rfq.possibleDuplicateOf;
   return (
@@ -69,17 +60,7 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
 
       <div className="grid-2">
         <div className="stack">
-          <Card as="section" className="section-card" aria-labelledby="lane-h">
-            <h2 id="lane-h"><T>Lane</T></h2>
-            {lane ? (
-              <div className="lane-line" data-testid="lane">
-                <span className="mode-line"><Icon name={MODE_META[lane.mode].icon} /><b><TD>{MODE_META[lane.mode].label}</TD></b></span>
-                {place(lane.origin)}<Icon name="arrow" size={16} />{place(lane.dest)}
-              </div>
-            ) : <p className="muted" style={{ margin: 0 }}><T>No lane yet.</T></p>}
-            {lane && equipmentText(lane.mode, lane.equipment, tr) && <p className="muted" style={{ margin: 0 }} dir="auto">{equipmentText(lane.mode, lane.equipment, tr)}</p>}
-            <p style={{ margin: 0 }}><b><T>Transshipment</T>:</b> {prefText}</p>
-          </Card>
+          <Lanes rfqId={rfq.id} canEdit={rfq.canEdit} lanes={lanes} reviews={detail.reviews ?? []} quotationSent={detail.quotationSent === true} transshipment={prefText} />
 
           <Card as="section" className="section-card" aria-labelledby="facts-h">
             <h2 id="facts-h"><T>The facts</T></h2>

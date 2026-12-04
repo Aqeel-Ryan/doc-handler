@@ -20,7 +20,10 @@ export interface SheetDetail extends SheetRow { rateLines: SheetLineRow[]; surch
 export interface SheetProblem { line: number; code: string; params: Record<string, string>; message: string; suggestions?: Array<{ code: string; name: string; country: string }> }
 export interface SheetPreview { rows: number; lines: number; surcharges: number; problems: SheetProblem[]; version: number; replaces: { id: string; version: number; status: string } | null }
 /** What "Use my rate sheets" answers (POST /rfqs/:id/sourcing/sheet-quotes). */
+export interface LaneSheetResult { laneId: string; seq: number; priced: boolean; reason: 'priced' | 'places_not_confirmed' | 'no_sheet' | 'no_matching_line' | 'not_priced' | 'out_of_date'; created: number; unchanged: number }
 export interface SheetQuotesResult {
+  /** One entry per lane of the RFQ. */
+  byLane?: LaneSheetResult[];
   created: number; unchanged: number; superseded: number; problem: 'places_not_confirmed' | null; sheets: number; matched: number;
   notPriced: Array<{ sheetName: string; sheetVersion: number; lineNo: number; code: string; why: string }>;
   outOfDate: Array<{ sheetName: string; sheetVersion: number; validFrom: string; validTo: string | null }>;

@@ -215,7 +215,7 @@ test.describe.serial('the coverage question when choosing', () => {
     await expect(page.getByTestId('option-row').first()).toHaveAttribute('data-chosen', 'yes');
     const review = page.getByTestId('open-review');
     await expect(review).toHaveCount(1);
-    await expect(review).toContainText(ar(info) ? 'مراجعة المسار الثاني تُبنى في الجولة القادمة' : 'The second-lane review is built in the next round: nothing more to do here yet.');
+    await expect(review).toContainText(ar(info) ? 'أجيبوا عنها في مراجعة المسار الثاني أعلاه' : 'Answer it in the second-lane review above, near the lanes.');
     await expect(review.getByTestId('open-review-evidence')).toContainText(/does not cover delivery to/);
     await expect(review.getByTestId('open-review-place')).toContainText('CNSGH');
   });

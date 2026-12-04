@@ -27,6 +27,7 @@ const PATTERNS: Array<{ re: RegExp; text: string; vars: string[] }> = [
   { re: /^(\S+): a new RFQ for you\.$/, text: uiText('{ref}: a new RFQ for you.'), vars: ['ref'] },
   { re: /^(\S+): a new mail arrived on this RFQ\.$/, text: uiText('{ref}: a new mail arrived on this RFQ.'), vars: ['ref'] },
   { re: /^(\S+): a mail on this RFQ could not be read; please look at it\.$/, text: uiText('{ref}: a mail on this RFQ could not be read; please look at it.'), vars: ['ref'] },
+  { re: /^(\S+): the customer's mail names a second leg; a second-lane review is open\.$/, text: uiText("{ref}: the customer's mail names a second leg; a second-lane review is open."), vars: ['ref'] },
   { re: /^(\S+): a price stops short of the destination; a second-lane review is open\.$/, text: uiText('{ref}: a price stops short of the destination; a second-lane review is open.'), vars: ['ref'] },
   { re: /^(\S+) has waited (\d+) working hours? and nobody has claimed it\.$/, text: uiText('{ref} has waited {n|workhour} and nobody has claimed it.'), vars: ['ref', 'n'] },
   { re: /^(\S+): (.+) has not answered after (\d+) reminders?\. Please call\.$/, text: uiText('{ref}: {partner} has not answered after {n|reminder}. Please call.'), vars: ['ref', 'partner', 'n'] },

@@ -132,6 +132,7 @@ function MarginForm({ rfqId, data, revise, onDone }: { rfqId: string; data: Quot
           <ul className="plain-list">{data.chosen.unpriced.map((u) => <li key={u.component} dir="auto">{trd(EXCLUSION_WORDS[u.component] ?? u.component)}</li>)}</ul>
         </div>
       )}
+      {data.chosen && (data.chosen.legs?.length ?? 0) > 0 && <ChosenLegs chosen={data.chosen} />}
       {cost != null && <p style={{ margin: 0 }} data-testid="margin-cost"><T vars={{ cost: `${cur} ${cost.toLocaleString('en-US', { minimumFractionDigits: 2 })}` }}>{'The cost of the chosen option is {cost}.'}</T></p>}
       {sug != null && (
         <div className="row-wrap" data-testid="margin-suggestion">
@@ -158,6 +159,18 @@ function MarginForm({ rfqId, data, revise, onDone }: { rfqId: string; data: Quot
         {revise && <button type="button" className="button" onClick={onDone}><T>Cancel</T></button>}
       </div>
       {msg && <p className="form-error" role="alert" data-testid="quotation-error">{msg.text}</p>}
+    </div>
+  );
+}
+
+/** The legs of a two-lane option, as the quotation will list them (the PDF and the mail show the lanes, mode, transit and, when ticked, the routing: never the partner). The partner names here are for you only. */
+function ChosenLegs({ chosen }: { chosen: NonNullable<QuotationData['chosen']> }) {
+  const legs = chosen.legs ?? [];
+  return (
+    <div className="note-box" style={{ display: 'block' }} data-testid="quotation-legs">
+      <p style={{ margin: 0 }}><b>{chosen.through ? <T>The quotation lists both lanes (one through rate).</T> : <T>The quotation lists both lanes, one leg each.</T>}</b></p>
+      <ul className="plain-list small">{legs.map((l) => <li key={l.quote_id} data-testid="quotation-leg" dir="auto"><T vars={{ n: l.lanes.length > 1 ? '1 + 2' : String(l.lanes[0]) }}>{'Lane {n}'}</T>: {l.partner}{l.transit_days != null && <>, <T vars={{ n: l.transit_days }}>{'{n|day}'}</T></>}</li>)}</ul>
+      {chosen.transitDays != null && <p className="small muted" style={{ margin: 0 }}><T vars={{ n: chosen.transitDays }}>{'Total transit time: {n|day}'}</T>{!chosen.through && <> (<T>transfer time between lanes is not included</T>)</>}</p>}
     </div>
   );
 }

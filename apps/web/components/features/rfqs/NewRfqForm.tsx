@@ -17,6 +17,8 @@ interface ReadResult {
   lane?: { mode?: string | null; origin?: Resolution | null; dest?: Resolution | null; equipment?: Record<string, unknown> | null } | null;
   cargo?: Partial<Record<'goods' | 'weightKg' | 'volumeCbm' | 'pieces' | 'dangerousGoods' | 'reefer' | 'outOfGauge' | 'incoterm' | 'readyDate' | 'neededBy' | 'transshipmentPref' | 'viaHub', unknown>> | null;
   incoterm?: string | null; flags?: unknown[]; assumptions?: unknown[]; questions?: unknown[];
+  /** Two modes or an inland place beyond a port in the pasted words: reported, never a lane. */
+  possibleSecondLeg?: { kind: string; evidence: string } | null;
 }
 const asText = (x: unknown): string => (typeof x === 'string' ? x : x && typeof x === 'object' && 'text' in x ? String((x as { text: unknown }).text) : '');
 const str = (x: unknown): string => (x === null || x === undefined ? '' : Array.isArray(x) ? piecesLines(x).join('\n') : String(x));
@@ -51,6 +53,7 @@ export function NewRfqForm({ home }: { home: string }) {
   const [readErr, setReadErr] = useState<string | null>(null);
   const [summary, setSummary] = useState<null | { filled: string[]; blank: string[]; notes: string[]; questions: string[] }>(null);
   const [source, setSource] = useState<'form' | 'paste'>('form');
+  const [secondLeg, setSecondLeg] = useState<string | null>(null);
   // send
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -109,6 +112,7 @@ export function NewRfqForm({ home }: { home: string }) {
     mark(!!inc, SUMMARY_LABELS.incoterm); mark(!!str(c.readyDate), SUMMARY_LABELS.ready); mark(!!str(c.neededBy), SUMMARY_LABELS.neededBy);
     setSummary({ filled, blank, notes: [...(read.flags ?? []), ...(read.assumptions ?? [])].map(asText).filter(Boolean), questions: (read.questions ?? []).map(asText).filter(Boolean) });
     setSource('paste');
+    setSecondLeg(read.possibleSecondLeg?.evidence?.slice(0, 200) ?? null);
   }
 
   async function create(e: React.FormEvent) {
@@ -122,7 +126,7 @@ export function NewRfqForm({ home }: { home: string }) {
     const body = {
       customer, source,
       lane: { mode, originText: origin.text.trim(), originLocode: origin.locode ?? undefined, destText: dest.text.trim(), destLocode: dest.locode ?? undefined, equipment: equipmentBody(mode, equip) },
-      cargo: cargoBody({ ...cargo, customerRole: role }), incoterm: cargo.incoterm || undefined,
+      cargo: cargoBody({ ...cargo, customerRole: role }), incoterm: cargo.incoterm || undefined, possibleSecondLeg: secondLeg ? { evidence: secondLeg } : undefined,
     };
     const r = await apiFetch('/rfqs', json('POST', body)).catch(() => null);
     setBusy(false);

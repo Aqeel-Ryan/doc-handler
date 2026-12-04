@@ -19,7 +19,7 @@ export default async function RfqsPage({ searchParams }: { searchParams: Promise
   return (
     <div className="page">
       <PageHead title={<T>RFQs</T>} lead={<T>Requests for a freight quotation, from the mailbox to the customer.</T>} />
-      {(banners.unassigned > 0 || banners.needPerson > 0) && (
+      {(banners.unassigned > 0 || banners.needPerson > 0 || (banners.reviewsOpen ?? 0) > 0) && (
         <div className="banners" data-testid="banners">
           {banners.unassigned > 0 && (
             <Banner tone="need" icon="alert" action={<Link href="/rfqs?scope=unassigned&tab=all"><T>Show them</T></Link>}>
@@ -27,6 +27,11 @@ export default async function RfqsPage({ searchParams }: { searchParams: Promise
             </Banner>
           )}
           {banners.needPerson > 0 && <TriageBanner count={banners.needPerson} />}
+          {(banners.reviewsOpen ?? 0) > 0 && (
+            <Banner tone="need" icon="alert">
+              <span data-testid="reviews-banner"><T vars={{ n: banners.reviewsOpen ?? 0 }}>{'Second-lane reviews open: {n}'}</T></span>
+            </Banner>
+          )}
         </div>
       )}
       <RfqFilters scope={scope} tab={tab} counts={counts} />

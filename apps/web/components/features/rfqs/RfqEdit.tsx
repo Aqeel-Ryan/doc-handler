@@ -36,6 +36,7 @@ export function RfqEdit({ detail }: { detail: RfqDetail }) {
     incoterm: s(c.incoterm), customerRole: c.customerRole ?? 'buyer', readyDate: s(c.readyDate).slice(0, 10), neededBy: s(c.neededBy).slice(0, 10),
     pref: transPref(rfq.transshipment.pref), viaHub: hubPlace(rfq.transshipment.viaHub, rfq.transshipment.viaHubName),
   });
+  const [alsoNext, setAlsoNext] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -43,7 +44,8 @@ export function RfqEdit({ detail }: { detail: RfqDetail }) {
     e.preventDefault();
     setBusy(true); setMsg(null);
     const body: Record<string, unknown> = { ...cargoBody(cargo) };
-    if (mode) body.lane = { mode, originText: origin.text.trim(), originLocode: origin.locode ?? undefined, destText: dest.text.trim(), destLocode: dest.locode ?? undefined, equipment: equipmentBody(mode, equip) };
+    if (mode && !detail.quotationSent) body.lane = { mode, originText: origin.text.trim(), originLocode: origin.locode ?? undefined, destText: dest.text.trim(), destLocode: dest.locode ?? undefined, equipment: equipmentBody(mode, equip) };
+    if (lanes.length > 1 && alsoNext) body.alsoUpdateNext = true;
     const r = await apiFetch(`/rfqs/${encodeURIComponent(rfq.id)}`, json('PATCH', body)).catch(() => null);
     setBusy(false);
     if (!r || !r.ok) return setMsg({ ok: false, text: r ? await errorText(r) : tr('The service is not answering. Try again in a moment.') });
@@ -66,6 +68,8 @@ export function RfqEdit({ detail }: { detail: RfqDetail }) {
             <PlaceField label={tr('To')} name="dest" kind={mode ? MODE_META[mode].place : 'sea'} value={dest} onChange={setDest} />
           </div>
           {mode && <EquipmentFields mode={mode} value={equip} onChange={setEquip} />}
+          {lanes.length > 1 && !detail.quotationSent && <label className="check" data-testid="also-next"><input type="checkbox" name="alsoUpdateNext" checked={alsoNext} onChange={(e) => setAlsoNext(e.target.checked)} /> <T>If this lane ends somewhere new, the second lane starts there too (the lanes must join)</T></label>}
+          {detail.quotationSent && <p className="muted small" style={{ margin: 0 }}><T>A quotation was sent, so the lane is not saved here. The other details are.</T></p>}
           <CargoFields value={cargo} onChange={setCargo} hubKind={mode ? MODE_META[mode].place : 'sea'} />
           <div className="save-row">
             <button type="submit" className="button primary" disabled={busy} data-testid="edit-save"><T>Save</T></button>

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import pg from 'pg';
 import { acceptInvite, createCompany, createInvite } from '@spot/access';
 import { createPool, withTenant } from '@spot/db';
-import { createRfq } from '@spot/intake/service';
+import { addSecondLane, createRfq, raiseCustomerLegReview } from '@spot/intake/service';
 import { importList, screenRfq } from '@spot/sanctions/service';
 import { loadEnv } from '@spot/db/env';
 import { loadUnlocode, parseUnlocodeCsv } from '@spot/db/unlocode';
@@ -283,6 +283,69 @@ await withTenant(db, c.tenantId, async (tx) => {
     await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2)`, [cust, `buyer@sheet-ready-${lang}.test`]);
     const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, incoterm: 'FOB', customerRole: 'buyer', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: size, count: 2 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
     await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
+  }
+});
+// Round 7 (two lanes): one partner that covers both lanes (China to Qatar by sea, Qatar to Qatar by road), and per language (1) a two-lane RFQ ready for partner requests ('Two Lane Draft')
+// and (2) a two-lane RFQ at "sourcing" with a partner price that waits for a person to say which lane it covers ('Two Lane Quote').
+await withTenant(db, c.tenantId, async (tx) => {
+  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const pid = (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, created_by) VALUES (app_current_tenant(), 'E2E Both Lanes', 'e2e both lanes', 'agent', 'QA', ARRAY['rates@e2e-bothlanes.test'], 'en', 'system:e2e-seed') RETURNING id`)).rows[0].id as string;
+  await tx.query(`INSERT INTO partner_route (tenant_id, partner_id, mode, origin_country, destination_country) VALUES (app_current_tenant(), $1, 'FCL', 'CN', 'QA'), (app_current_tenant(), $1, 'FTL', 'QA', 'QA')`, [pid]);
+  for (const lang of ['en', 'ar']) {
+    for (const kind of ['Draft', 'Quote']) {
+      const name = `Two Lane ${kind} ${lang}`;
+      const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
+      await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2)`, [cust, `buyer@two-lane-${kind.toLowerCase()}-${lang}.test`]);
+      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+      await addSecondLane(tx, 'system:e2e-seed', rfq.id, { mode: 'FTL', originText: 'Hamad', originLocode: 'QAHMD', destText: 'Doha', destLocode: 'QADOH', equipment: { trucks: 1 } });
+      if (kind === 'Quote') {
+        await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
+        await tx.query(`INSERT INTO partner_quote (tenant_id, rfq_id, partner_id, currency, unit_amount, unit, total_amount, source, needs_lane) VALUES (app_current_tenant(), $1, $2, 'USD', 1500, 'per_container', 1500, 'hand', true)`, [rfq.id, pid]);
+      }
+    }
+  }
+});
+// Round 7 (the second-lane review): per language three sea RFQs at "sourcing": a partner price that stops at Jebel Ali with its open review (answered "one lane is enough" in one spec, "add a lane" in the other)
+// and a customer's own mail that names a second leg.
+await withTenant(db, c.tenantId, async (tx) => {
+  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  for (const lang of ['en', 'ar']) {
+    for (const kind of ['Stops One', 'Stops Add', 'Leg']) {
+      const name = `Review ${kind} ${lang}`;
+      const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
+      await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2)`, [cust, `buyer@review-${kind.toLowerCase().replace(' ', '-')}-${lang}.test`]);
+      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, incoterm: 'FOB', customerRole: 'buyer', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: null, note: null } });
+      await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
+      if (kind === 'Leg') { await raiseCustomerLegReview(tx, rfq.id, 'by sea to Jebel Ali, then truck to Doha'); continue; }
+      const lane = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1`, [rfq.id])).rows[0].id as string;
+      const pid = (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, created_by) VALUES (app_current_tenant(), $1, $2, 'shipping_line', 'CN', ARRAY[$3], 'en', 'system:e2e-seed') RETURNING id`, [`E2E Short ${kind} ${lang}`, `e2e short ${kind.toLowerCase()} ${lang}`, `rates@short-${kind.toLowerCase().replace(' ', '-')}-${lang}.test`])).rows[0].id as string;
+      const q = (await tx.query(
+        `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, currency, unit_amount, unit, total_amount, transit_days, valid_until, routing, coverage, source)
+         VALUES (app_current_tenant(), $1, $2, $3, 'USD', 800, 'lump_sum', 800, 25, '2099-01-01', 'direct', '{"from":"port","to":"port","covers_to":"Jebel Ali","text":"Rate to Jebel Ali only"}', 'read') RETURNING id`, [rfq.id, lane, pid])).rows[0].id as string;
+      await tx.query(`INSERT INTO lane_review (tenant_id, rfq_id, kind, evidence_key, partner_quote_id, stops_at_locode, evidence_text, state) VALUES (app_current_tenant(), $1, 'price_stops_short', $2, $3, 'AEJEA', 'Rate to Jebel Ali only', 'open')`, [rfq.id, q, q]);
+    }
+  }
+});
+// Round 7 (compare across lanes): per language a two-lane RFQ at "sourcing" (no Incoterm: the freight is compared) with a lane-1 price, a lane-2 price and a through price (each states where it stops, so
+// choosing asks nothing). Compared: the pair (USD 1,200 + USD 400 = USD 1,600) is the suggestion, the through rate (USD 1,900) is dearer.
+await withTenant(db, c.tenantId, async (tx) => {
+  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  for (const lang of ['en', 'ar']) {
+    const name = `Two Lane Compare ${lang}`;
+    const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
+    const contact = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2) RETURNING id`, [cust, `buyer@two-lane-compare-${lang}.test`])).rows[0].id as string;
+    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: `buyer@two-lane-compare-${lang}.test`, goods: 'ceramic tiles', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+    await addSecondLane(tx, 'system:e2e-seed', rfq.id, { mode: 'FTL', originText: 'Hamad', originLocode: 'QAHMD', destText: 'Doha', destLocode: 'QADOH', equipment: { trucks: 1 } });
+    await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
+    const lanes = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq`, [rfq.id])).rows.map((r) => r.id as string);
+    const quotes: Array<[string, string[], number, number, string]> = [['Han River', [lanes[0]!], 1200, 21, '{"from":"port","to":"port","covers_to":null,"text":null}'], ['Gulf Haulage', [lanes[1]!], 400, 6, '{"from":"door","to":"door","covers_to":null,"text":null}'], ['Global Through', lanes, 1900, 30, '{"from":"port","to":"door","covers_to":null,"text":null}']];
+    for (const [partner, ids, total, transit, coverage] of quotes) {
+      const pname = `E2E Lanes ${partner} ${lang}`;
+      const pid = (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, created_by) VALUES (app_current_tenant(), $1, $2, 'agent', 'QA', ARRAY[$3], 'en', 'system:e2e-seed') RETURNING id`, [pname, pname.toLowerCase(), `rates@e2e-lanes-${partner.toLowerCase().replace(' ', '-')}-${lang}.test`])).rows[0].id as string;
+      await tx.query(
+        `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, lane_ids, partner_id, currency, unit_amount, unit, total_amount, transit_days, valid_until, routing, coverage, charges, source)
+         VALUES (app_current_tenant(), $1, $2, $3, $4, 'USD', $5, 'lump_sum', $5, $6, '2099-01-01', 'direct', $7, '[]', 'read')`, [rfq.id, ids[0], ids, pid, total, transit, coverage]);
+    }
   }
 });
 console.log('e2e seed: places, company, owner@e2e.test, sara@e2e.test, two cards');
