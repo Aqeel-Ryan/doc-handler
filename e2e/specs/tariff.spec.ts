@@ -100,3 +100,27 @@ test.describe.serial('an ambiguous figure is picked with one click', () => {
     expect(quotes.quotes[0]).toMatchObject({ confidence: 'unsure', source: 'read' });
   });
 });
+
+test.describe.serial('a price with no currency stated', () => {
+  test('the rows are offered with no currency; nothing is taken until the person sets it', async ({ page }, info) => {
+    const lang = langOf(info);
+    await openRfqOf(page, `Blank Currency ${lang}`);
+    await expect(page.getByTestId('reply-options')).toHaveAttribute('data-reason', 'needs_currency');
+    await expect(page.getByTestId('options-why')).toContainText(lang === 'ar' ? 'حدّدوا العملة' : 'Set the currency');
+    const field = page.getByTestId('pick-currency');
+    await expect(field).toHaveValue('');
+    const buttons = page.getByTestId('pick-option');
+    await expect(buttons).toHaveCount(2);
+    await buttons.nth(0).click();
+    await expect(page.getByTestId('reply').first().getByRole('alert')).toContainText(lang === 'ar' ? 'حدّدوا العملة أولاً' : 'Set the currency first');
+    const rfq = page.url().split('/').pop();
+    expect((await apiGet<{ quotes: unknown[] }>(page, `/rfqs/${rfq}/sourcing`)).quotes).toHaveLength(0);
+    await field.fill('eur');
+    await buttons.nth(0).click();
+    await expect(page.getByTestId('pick-option')).toHaveCount(0);
+    const after = await apiGet<{ quotes: Array<{ currency: string; unit_amount: string | number }> }>(page, `/rfqs/${rfq}/sourcing`);
+    expect(after.quotes).toHaveLength(1);
+    expect(after.quotes[0]!.currency.trim()).toBe('EUR');
+    expect(Number(after.quotes[0]!.unit_amount)).toBe(1150);
+  });
+});

@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
 import { addTimeline, audit, canEditRfq, loadPortResolver, portModeOfLane, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
-import { addSecondLane, answerReview, claimRfq, confirmCustomerName, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, reassignRfq, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead } from '@spot/intake/service';
+import { cardVisibleSql, addSecondLane, answerReview, claimRfq, confirmCustomerName, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, reassignRfq, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead } from '@spot/intake/service';
 import { assemble, IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, readParties, readPlainRequest, type Facts, type ImageField } from '@spot/intake';
 import { makeReadEnquiryImages } from '@spot/vision';
 import { loadMailAttachment } from './attachment-view.ts';
@@ -208,7 +208,7 @@ export class RfqsController {
           reviewOpen: r.review_open === true, imageUnconfirmed: r.image_unconfirmed === true, assignee: r.assignee_name ?? null, assigneeId: r.assignee_id, howArrived: arrivedOf(r), canClaim: r.assignee_id === null, updatedAt: r.updated_at,
         };
       });
-      const needPerson = Number((await tx.query(`SELECT count(*)::int AS n FROM triage_item WHERE state = 'open'`)).rows[0].n);
+      const needPerson = Number((await tx.query(`SELECT count(*)::int AS n FROM triage_item t WHERE state = 'open' AND ${cardVisibleSql('t', 1)}`, [me])).rows[0].n);
       return {
         items,
         counts: { mine: await n(`AND r.assignee_id = $1::uuid`), unassigned: await n(`AND r.assignee_id IS NULL`), all: await n(''), todo: await n(`AND (r.assignee_id IS NULL OR r.assignee_id = $1::uuid)`) },

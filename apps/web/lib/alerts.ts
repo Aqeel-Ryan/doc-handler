@@ -6,6 +6,7 @@ export interface AlertKindView { label: string; icon: IconName }
 export const ALERT_KINDS: Record<string, AlertKindView> = {
   rfq_new: { label: uiText('New RFQ for you'), icon: 'inbox' },
   rfq_unclaimed: { label: uiText('RFQ nobody has taken'), icon: 'clock' },
+  mail_unhandled: { label: uiText('Mail still waiting for a person'), icon: 'mail' },
   mail_on_rfq: { label: uiText('New mail on your RFQ'), icon: 'mail' },
   partner_replied: { label: uiText('A partner answered'), icon: 'check' },
   review_open: { label: uiText('Needs a person to read'), icon: 'eye' },
@@ -30,6 +31,8 @@ const PATTERNS: Array<{ re: RegExp; text: string; vars: string[] }> = [
   { re: /^(\S+): the customer's mail names a second leg; a second-lane review is open\.$/, text: uiText("{ref}: the customer's mail names a second leg; a second-lane review is open."), vars: ['ref'] },
   { re: /^(\S+): a price stops short of the destination; a second-lane review is open\.$/, text: uiText('{ref}: a price stops short of the destination; a second-lane review is open.'), vars: ['ref'] },
   { re: /^(\S+) has waited (\d+) working hours? and nobody has claimed it\.$/, text: uiText('{ref} has waited {n|workhour} and nobody has claimed it.'), vars: ['ref', 'n'] },
+  { re: /^A mail that needs a person has waited (\d+) working hours? with no decision\.$/, text: uiText('A mail that needs a person has waited {n|workhour} with no decision.'), vars: ['n'] },
+  { re: /^A mail in the mailbox of (.+) has waited (\d+) working hours? with no decision\.$/, text: uiText('A mail in the mailbox of {person} has waited {n|workhour} with no decision.'), vars: ['person', 'n'] },
   { re: /^(\S+): (.+) has not answered after (\d+) reminders?\. Please call\.$/, text: uiText('{ref}: {partner} has not answered after {n|reminder}. Please call.'), vars: ['ref', 'partner', 'n'] },
   { re: /^(\S+): reminder (\d+) to (.+) is ready to review\.$/, text: uiText('{ref}: reminder {n} to {partner} is ready to review.'), vars: ['ref', 'n', 'partner'] },
   { re: /^(\S+): the reply from (.+) needs a person to read it\.$/, text: uiText('{ref}: the reply from {partner} needs a person to read it.'), vars: ['ref', 'partner'] },

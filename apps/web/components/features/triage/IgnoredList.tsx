@@ -8,7 +8,7 @@ import { EmptyState, Icon, Latin } from '@/components/ui';
 import { T, useLang, useTr } from '@/components/T';
 
 /** "Not read as RFQs": the mail the intake called noise in the last 14 days (sender, subject, time, why; never the text), searchable, each with "Make an RFQ from it". */
-export function IgnoredList({ initial }: { initial?: IgnoredItem[] }) {
+export function IgnoredList({ initial, othersCounts }: { initial?: IgnoredItem[]; othersCounts?: IgnoredData['othersCounts'] }) {
   const tr = useTr();
   const lang = useLang();
   const [term, setTerm] = useState('');
@@ -37,6 +37,15 @@ export function IgnoredList({ initial }: { initial?: IgnoredItem[] }) {
           <input name="q" type="search" dir="auto" value={term} onChange={(e) => setTerm(e.target.value)} placeholder={tr('Search sender, subject or reason')} aria-label={tr('Search sender, subject or reason')} data-testid="ignored-search" />
         </form>
       </div>
+      {othersCounts && othersCounts.length > 0 && (
+        <section className="note-box" data-testid="ignored-others">
+          <Icon name="info" />
+          <div>
+            <p style={{ margin: 0 }}><T>In other people’s own mailboxes, last 14 days. Only they can see these mails; you see how many.</T></p>
+            <ul style={{ margin: 0 }}>{othersCounts.map((o, i) => <li key={i}><Latin>{o.userName}</Latin>: {o.count}</li>)}</ul>
+          </div>
+        </section>
+      )}
       {err && <p className="form-error" role="alert">{err}</p>}
       {!items && !err && <p className="muted" role="status"><T>Loading...</T></p>}
       {items && items.length === 0 && <div className="card" data-testid="ignored-empty"><EmptyState title={<T>Nothing here.</T>} icon="mail"><p style={{ margin: 0 }}>{term.trim() ? <T>No mail matches that search.</T> : <T>No mail has been set aside in the last 14 days.</T>}</p></EmptyState></div>}

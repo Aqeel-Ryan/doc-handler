@@ -312,7 +312,7 @@ function Replies({ rfqId, canEdit, replies, partners, lanes, requests }: { rfqId
 }
 
 /** The several prices a partner gave (stored with the reply as JSON): shown as a short list for a person to pick from. `reason` is set when ONE figure was ambiguous (3.700). */
-function optionsOf(note: string | null): { items: string[]; evidence: Array<string | null>; why: string | null; reason: string | null; seen: string | null; choices: Array<{ figure: string; words: string; amount: string }> } | null {
+function optionsOf(note: string | null): { items: string[]; evidence: Array<string | null>; why: string | null; reason: string | null; seen: string | null; choices: Array<{ figure: string; words: string; amount: string }>; blank: boolean[] } | null {
   if (!note) return null;
   try {
     const o = JSON.parse(note) as { options?: Array<{ currency?: string; unit_amount?: number; unit_said?: string; label?: string; evidence?: string }>; why?: string | null; reason?: string | null; evidence?: { price?: string } };
@@ -322,7 +322,7 @@ function optionsOf(note: string | null): { items: string[]; evidence: Array<stri
       const amount = typeof x.unit_amount === 'number' ? money(x.unit_amount) : '';
       return { figure: (m?.[1] ?? x.label ?? amount).trim(), words: (m?.[2] ?? amount).trim(), amount };
     });
-    return { items: o.options.map((x) => `${x.label ? `${x.label}: ` : ''}${x.currency ?? ''} ${typeof x.unit_amount === 'number' ? money(x.unit_amount) : ''} ${x.unit_said ?? ''}`.replace(/\s+/g, ' ').trim()), evidence: o.options.map((x) => (typeof x.evidence === 'string' && x.evidence ? x.evidence : null)), why: o.why ?? null, reason: o.reason ?? null, seen: typeof o.evidence?.price === 'string' ? o.evidence.price : null, choices };
+    return { items: o.options.map((x) => `${x.label ? `${x.label}: ` : ''}${x.currency ?? ''} ${typeof x.unit_amount === 'number' ? money(x.unit_amount) : ''} ${x.unit_said ?? ''}`.replace(/\s+/g, ' ').trim()), evidence: o.options.map((x) => (typeof x.evidence === 'string' && x.evidence ? x.evidence : null)), why: o.why ?? null, reason: o.reason ?? null, seen: typeof o.evidence?.price === 'string' ? o.evidence.price : null, choices, blank: o.options.map((x) => !x.currency) };
   } catch { return null; }
 }
 
@@ -337,6 +337,8 @@ function ReplyCard({ rfqId, r, canEdit, lanes, asked }: { rfqId: string; r: Sour
   // a two-lane RFQ: which lane(s) the chosen price covers (the lane of a one-lane request is taken as the start)
   const [pickLane, setPickLane] = useState(asked.length === 1 ? asked[0]! : '');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // an option read with no currency: the person types it; nothing is filled in for them
+  const [currency, setCurrency] = useState('');
   const down = tr('The service is not answering. Try again in a moment.');
   const base = `/rfqs/${encodeURIComponent(rfqId)}/sourcing/replies/${encodeURIComponent(r.id)}`;
   async function reread() {
@@ -353,10 +355,11 @@ function ReplyCard({ rfqId, r, canEdit, lanes, asked }: { rfqId: string; r: Sour
     if (!x.ok) return setMsg({ ok: false, text: x.text });
     setAsk(false); setText(''); setMsg({ ok: true, text: tr('A question for this partner is ready as a draft above. Nothing was sent.') }); router.refresh();
   }
-  async function pick(index: number) {
+  async function pick(index: number, needsCurrency = false) {
+    if (needsCurrency && !/^[A-Za-z]{3}$/.test(currency.trim())) return setMsg({ ok: false, text: tr('Set the currency first: type its three letters, for example USD.') });
     if (lanes.length > 1 && !pickLane) return setMsg({ ok: false, text: tr('Say which lane or lanes this price covers.') });
     setBusy(true); setMsg(null);
-    const x = await send(`${base}/pick`, 'POST', lanes.length > 1 ? { index, laneIds: laneIdsOf(pickLane) } : { index }, down);
+    const x = await send(`${base}/pick`, 'POST', { index, ...(lanes.length > 1 ? { laneIds: laneIdsOf(pickLane) } : {}), ...(needsCurrency ? { currency: currency.trim().toUpperCase() } : {}) }, down);
     setBusy(false);
     if (!x.ok) return setMsg({ ok: false, text: x.text });
     setMsg({ ok: true, text: tr('The quote was taken from the option you chose.') }); router.refresh();
@@ -365,7 +368,7 @@ function ReplyCard({ rfqId, r, canEdit, lanes, asked }: { rfqId: string; r: Sour
   const opts = r.outcome === 'options' ? optionsOf(r.note) : null;
   const ambiguous = opts != null && opts.reason === 'ambiguous_figure' && opts.choices.length === 2;
   // two readings that disagree, or the breaks of an air table whose chargeable weight is not known: each option is a complete price a person can choose with one click
-  const pickable = opts != null && (opts.reason === 'disagree' || opts.reason === 'needs_chargeable_weight') && opts.items.length > 0;
+  const pickable = opts != null && (opts.reason === 'disagree' || opts.reason === 'needs_chargeable_weight' || opts.reason === 'needs_currency') && opts.items.length > 0;
   return (
     <article className="draft" data-testid="reply" data-partner={r.partner_name}>
       <p className="draft-to">
@@ -379,14 +382,19 @@ function ReplyCard({ rfqId, r, canEdit, lanes, asked }: { rfqId: string; r: Sour
       )}
       {opts && !ambiguous && (
         <div className="stack" data-testid="reply-options" data-reason={opts.reason ?? ''}>
-          {opts.why && <p className="muted small" style={{ margin: 0 }} dir="auto" data-testid="options-why">{opts.why}</p>}
+          {opts.reason === 'needs_currency'
+            ? <p style={{ margin: 0 }} data-testid="options-why"><T>No currency is stated beside these figures. Set the currency, then choose the price. Spot never chooses it for you.</T></p>
+            : opts.why && <p className="muted small" style={{ margin: 0 }} dir="auto" data-testid="options-why">{opts.why}</p>}
           {opts.seen && <div className="small muted evidence" data-testid="evidence-price"><q dir="auto">{opts.seen}</q></div>}
+          {canEdit && pickable && opts.blank.some(Boolean) && (
+            <label className="field"><span><T>Set the currency</T></span><input className="input" name="pickCurrency" data-testid="pick-currency" dir="ltr" maxLength={3} placeholder="" value={currency} onChange={(e) => setCurrency(e.target.value)} /></label>
+          )}
           <ul className="plain-list">
             {opts.items.map((o, i) => (
               <li key={i}>
                 <span dir="auto">{o}</span>
                 {opts.evidence[i] && <div className="small muted evidence" data-testid="option-evidence"><q dir="auto">{opts.evidence[i]}</q></div>}
-                {canEdit && pickable && <button type="button" className="button small" disabled={busy} data-testid="pick-option" onClick={() => void pick(i)}><T>Use this one</T></button>}
+                {canEdit && pickable && <button type="button" className="button small" disabled={busy} data-testid="pick-option" onClick={() => void pick(i, opts.blank[i])}><T>Use this one</T></button>}
               </li>
             ))}
           </ul>

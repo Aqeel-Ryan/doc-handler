@@ -242,4 +242,5 @@ export const SERVER_LABELS: string[] = [
   uiText("Write a question (up to 20,000 characters)."),
   uiText("The draft changed since, so it was left as it is."),
   uiText("Only the Owner can see usage."),
+  uiText("Set the currency first: type its three letters, for example USD."),
 ];

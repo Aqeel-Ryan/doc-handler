@@ -23,3 +23,12 @@ test('with a personal mailbox connected, the text says one is allowed and Connec
   await expect(rule).toBeVisible();
   await expect(rule).toContainText(/Disconnect it first|افصلوه أولاً/);
 });
+
+test('the screen states what is read, what is kept and who sees it', async ({ page }, info) => {
+  await page.goto('/mailboxes');
+  const box = page.getByTestId('mail-privacy');
+  const ar = info.project.name === 'ar';
+  await expect(box).toContainText(ar ? 'لا يُحفظ نص الرسالة' : 'The text of the mail is not kept');
+  await expect(box).toContainText(ar ? 'ويرى المالك عدده فقط' : 'the Owner sees only how many there are');
+  await expect(box).toContainText(ar ? 'Anthropic' : 'Anthropic’s Claude');
+});

@@ -85,6 +85,8 @@ export class AqeelController {
   async typed(@Req() req: AuthedRequest, @Param('messageId') messageId: string) {
     if (!UUID.test(messageId)) throw notFound();
     const draft = await useTypedWords(this.aq(), req.tenantId, this.who(req), messageId);
+    if (draft === 'not_found') throw notFound();
+    if (draft === 'not_yours') throw forbidden('This RFQ is not yours to change.');
     if (!draft) throw new Coded(409, 'nothing_to_restore', 'The draft changed since, so it was left as it is.');
     return { draft };
   }

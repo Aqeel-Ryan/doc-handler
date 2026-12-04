@@ -161,7 +161,7 @@ export interface Sourcing {
   stage: string; startedAt: string | null; deadline: string | null; /** The server would allow "Close and compare" now. */ canClose: boolean; /** The RFQ's lanes in order. */ lanes: SourcingLane[]; suggestions: SourcingSuggestion[]; requests: SourcingRequest[]; replies: SourcingReply[]; quotes: SourcingQuote[]; holding: Array<{ partner_id: string; name: string; sent_at: string | null }>;
 }
 export interface IgnoredItem { id: string; from: string; subject: string; receivedAt: string; reason: string; canMake: boolean }
-export interface IgnoredList { items: IgnoredItem[]; count: number }
+export interface IgnoredList { items: IgnoredItem[]; count: number; othersCounts?: Array<{ userName: string; count: number }> }
 
 /** The bell: a person's own alerts (GET /alerts). */
 export interface AlertItem { id: string; kind: string; rfqId: string | null; text: string; createdAt: string; read: boolean }

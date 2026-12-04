@@ -109,6 +109,23 @@ test('a send card shows the whole message, and pressing Send sends exactly that 
   expect(mails.at(-1)!.text.replace(/\r/g, '').trim()).toBe(shown);
 });
 
+test('a note is tidied, and “Use my words as typed” puts the typed words back in the draft', async ({ page }, info) => {
+  await fresh(page);
+  const lang = langOf(info);
+  const list = await apiGet<{ items: Array<{ id: string; reference: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+  const rfq = list.items.find((r) => r.customer === `Aqeel Polish ${lang}`)!;
+  const note = lang === 'ar' ? 'نحتاج 14 يوم سماح في الوجهة' : 'we need 14 free days at destination';
+  const polished = `${lang === 'ar' ? 'نرجو التكرم بالعلم:' : 'Kindly note:'} ${note}`;
+  await openDock(page);
+  await ask(page, `follow up on ${rfq.reference}: ${note}`);
+  const body = page.getByTestId('assistant-draft').locator('pre');
+  await expect(body).toContainText(polished);
+  await page.getByTestId('assistant-use-typed').click();
+  await expect(body).not.toContainText(polished);
+  await expect(body).toContainText(note);
+  await expect(page.getByTestId('assistant-use-typed')).toHaveCount(0);
+});
+
 test('pasted text gives a New-RFQ card that shows what it will create, and creates it once pressed', async ({ page }) => {
   await fresh(page);
   await openDock(page);

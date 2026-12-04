@@ -9,7 +9,7 @@ export default async function IgnoredPage() {
   return (
     <div className="page">
       <PageHead title={<T>Mail not read as RFQs</T>} lead={<T>These were not turned into RFQs: automatic mail, invoices, and mail with no shipping words. Nothing is deleted. Rows leave this list after 14 days.</T>} />
-      <IgnoredList initial={data.items} />
+      <IgnoredList initial={data.items} othersCounts={data.othersCounts} />
     </div>
   );
 }

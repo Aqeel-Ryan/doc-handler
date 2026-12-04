@@ -45,6 +45,14 @@ await withTenant(db, c.tenantId, async (tx) => {
       [`${lang === 'en' ? 'e' : 'a'}${i}`.padEnd(64, '0'), from, subject, reason]);
   }
 });
+// Sara's own mailbox (not read), with one noise row per language: only she sees them; the Owner sees how many
+await withTenant(db, c.tenantId, async (tx) => {
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
+  const box = (await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), $1, 'personal', 'imap', 'sara@e2e.test') RETURNING id`, [sara])).rows[0].id as string;
+  for (const lang of ['en', 'ar']) await tx.query(
+    `INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, from_addr, subject, received_at, outcome, reason, finished_at) VALUES (app_current_tenant(), $1, $2, $3, $4, now(), 'noise', 'not an enquiry', now())`,
+    [box, `seed-sara-${lang}`.padEnd(64, '0'), `private-${lang}@sara-only.test`, `Sara private ${lang}`]);
+});
 // two RFQs whose customer name was made from a mail and is "not confirmed" (one to confirm with a click, one to correct)
 await withTenant(db, c.tenantId, async (tx) => {
   const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
@@ -294,7 +302,7 @@ await withTenant(db, c.tenantId, async (tx) => {
   const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
   await tx.query(`INSERT INTO destination_tariff (tenant_id, locode, mode, equipment_key, label, amount, currency, basis, valid_from, created_by) VALUES (app_current_tenant(), 'QADOH', 'FCL', '40HC', 'Terminal handling', 120, 'USD', 'per_container', '2020-01-01', 'system:e2e-seed')`);
   for (const lang of ['en', 'ar']) {
-    for (const kind of ['Tariff Ready', 'Ambiguous Figure']) {
+    for (const kind of ['Tariff Ready', 'Ambiguous Figure', 'Blank Currency']) {
       const name = `${kind} ${lang}`;
       const slug = kind.toLowerCase().replace(' ', '-');
       const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
@@ -309,6 +317,11 @@ await withTenant(db, c.tenantId, async (tx) => {
         await tx.query(
           `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, currency, unit_amount, unit, total_amount, transit_days, valid_until, routing, coverage, charges, source)
            VALUES (app_current_tenant(), $1, $2, $3, 'USD', 900, 'lump_sum', 900, 28, '2099-01-01', 'direct', '{"from":"port","to":"port","covers_to":null,"text":null}', '[]', 'read')`, [rfq.id, lane, pid]);
+      } else if (kind === 'Blank Currency') {
+        // a rate table with no currency stated: the rows are offered blank and the person sets the currency
+        const note = JSON.stringify({ why: 'no currency', reason: 'needs_currency', options: [
+          { currency: '', unit_amount: 1150, unit: 'per_container', label: 'Shanghai to Hamad, 40HC (the lane asked)', evidence: 'Hamad Port 1,150' }, { currency: '', unit_amount: 940, unit: 'per_container', label: 'Shanghai to Hamad, 20GP' }] });
+        await tx.query(`INSERT INTO partner_reply (tenant_id, rfq_id, partner_id, source, subject, body, outcome, read_by, note) VALUES (app_current_tenant(), $1, $2, 'pasted', 'Rate', 'Hamad Port 1,150', 'options', 'model', $3)`, [rfq.id, pid, note]);
       } else {
         const note = JSON.stringify({ why: 'two readings', reason: 'ambiguous_figure', options: [
           { currency: 'USD', unit_amount: 3.7, unit: 'per_container', label: '3.700 (three point seven)' }, { currency: 'USD', unit_amount: 3700, unit: 'per_container', label: '3,700 (three thousand seven hundred)' }] });
@@ -471,6 +484,19 @@ await withTenant(db, c.tenantId, async (tx) => {
     const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: email, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
     await tx.query(`UPDATE rfq SET open_questions = $2 WHERE id = $1`, [rfq.id, JSON.stringify([{ field: 'goods', text: 'What are the goods?' }])]);
     if (!(await upsertQuestionsDraft(tx, rfq.id, 'system:e2e-seed'))) throw new Error('no questions draft for the Aqeel seed');
+  }
+});
+// Aqeel polish: per language, an RFQ of the Owner's with a partner's reply, so a follow-up with the person's own note can be drafted.
+await withTenant(db, c.tenantId, async (tx) => {
+  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  for (const lang of ['en', 'ar']) {
+    const name = `Aqeel Polish ${lang}`;
+    const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
+    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+    await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
+    const partner = `E2E Polish Partner ${lang}`;
+    const pid = (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, created_by) VALUES (app_current_tenant(), $1, $2, 'shipping_line', 'CN', ARRAY[$3], $4, 'system:e2e-seed') RETURNING id`, [partner, partner.toLowerCase(), `rates@e2e-polish-${lang}.test`, lang])).rows[0].id as string;
+    await tx.query(`INSERT INTO partner_reply (tenant_id, rfq_id, partner_id, source, subject, body, outcome, read_by) VALUES (app_current_tenant(), $1, $2, 'pasted', 'Rate', 'We will come back to you.', 'nothing', NULL)`, [rfq.id, pid]);
   }
 });
 console.log('e2e seed: places, company, owner@e2e.test, sara@e2e.test, two cards');

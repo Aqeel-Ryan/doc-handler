@@ -24,6 +24,14 @@ export function MailboxesView({ boxes, meId, isOwner, commonAddress }: { boxes: 
         {!isOwner && !common && <p className="muted" style={{ margin: 0 }}><T>No common mailbox is connected yet. The Owner connects it.</T></p>}
       </Card>
 
+      <Card as="section" className="section-card" aria-labelledby="m-privacy" data-testid="mail-privacy">
+        <h2 id="m-privacy"><T>What Spot reads, keeps and shows</T></h2>
+        <p style={{ margin: 0 }}><b><T>Read:</T></b> <T>After you press Start reading, the mail that arrives in that mailbox, and older mail only as far back as you choose (at most 7 days): sender, subject, text and attachments. Where AI reading is switched on, text and attachments may be sent to an AI model (Anthropic’s Claude) to be read.</T></p>
+        <p style={{ margin: 0 }}><b><T>Kept:</T></b> <T>For each mail: sender, subject, time and what became of it, with a short reason. The text of the mail is not kept. When a mail becomes or belongs to an RFQ, the details read from it are kept on that RFQ, with some short sentences copied from it to check. A freight partner’s reply to a price request is kept with its text and files.</T></p>
+        <p style={{ margin: 0 }}><b><T>Common mailbox, who sees it:</T></b> <T>Everyone who signs in sees its mail that needs a person and its mail not read as RFQs, and can open the mail that needs a person.</T></p>
+        <p style={{ margin: 0 }}><b><T>Your own mailbox, who sees it:</T></b> <T>You and the Owner see its mail that needs a person, and either of you can make an RFQ from it or mark it not for us. Only you can open the mail itself. Only you see its mail not read as RFQs; the Owner sees only how many there are. If a mail waits for a person longer than the company’s unclaimed time, the Owner is alerted once. An RFQ made from a mail is seen like any other RFQ.</T></p>
+      </Card>
+
       <Card as="section" className="section-card" aria-labelledby="m-mine">
         <h2 id="m-mine"><T>Connect your own mailbox</T></h2>
         <p className="lead">{mine.length > 0 ? <T>You can have one personal mailbox. To use a different one, disconnect this one first. To fix this one, reconnect it.</T> : <T>Connect the mailbox you work from. Requests that arrive in it become RFQs assigned to you.</T>}</p>
