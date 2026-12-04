@@ -1,5 +1,7 @@
 // The polish step: the model may turn the person's OWN note into a short paragraph of email prose. It sees only that note and our reference; never mail text.
-// Code then checks that no figure, name, date, code, unit, currency or negation was added, changed or dropped. On any doubt the person's own words are used.
+// Code then checks invariants that hold in any language: every number, date, reference, code, email address, link and Latin-script name in the rewrite is in the
+// note or the draft's own fields, and no number, date or reference of the note is lost. All other wording is the model's and is allowed (so a changed meaning,
+// such as a lost "not", is NOT caught here: the person reads the draft, and "Use my words as typed" puts their own back). On any doubt their words are used.
 import type { JsonTask } from '@spot/kernel';
 import { EMAIL_IN_TEXT, westernDigits } from './text.ts';
 
@@ -14,60 +16,102 @@ export function polishTask(i: { note: string; lang: 'en' | 'ar'; reference: stri
   return { name: AQEEL_POLISH_TASK, instructions: POLISH_INSTRUCTIONS, schema: POLISH_SCHEMA, text: `Language: ${i.lang}\nOur reference: ${i.reference}\nNote:\n${i.note}`, maxTokens: 400 };
 }
 
-const norm = (s: string) => westernDigits(s.normalize('NFKC')).replace(/[ً-ْٰـ]/g, '').replace(/(\d)[,٬](?=\d{3}\b)/g, '$1').replace(/٫/g, '.').replace(/[’]/g, "'");
-const bag = (s: string, re: RegExp, key: (m: string) => string = (m) => m.toLowerCase()): string => (s.match(re) ?? []).map(key).sort().join('|');
+const norm = (s: string): string => westernDigits(s.normalize('NFKC')).replace(/[ً-ْٰـ‎‏؜⁦-⁩]/g, '')
+  .replace(/(\d)[,٬](?=\d{3}(?!\d))/g, '$1').replace(/٫/g, '.').replace(/’/g, "'")
+  .replace(/(\d)\s*[x×*]\s*(?=\d)/gi, '$1 x ').replace(/(\d)(st|nd|rd|th)\b/gi, '$1').replace(/\b(\d{2})\s+(HC|GP|RF|OT|FR)\b/g, '$1$2');
 
-const NUMBER_WORDS = /\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|half|double|twice|first|second|third)\b/gi;
-const CALENDAR = /\b(january|february|march|april|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|yesterday|tonight|next|last|before|after|until|by)\b/gi;
-const UNITS = /\b(days?|weeks?|months?|years?|hours?|kgs?|kilos?|tons?|tonnes?|cbm|containers?|trucks?|pallets?|pieces?|usd|eur|gbp|qar|sar|aed|inr|cny|dollars?|riyals?|euros?|pounds?|dirhams?|percent)\b|[%$€£]/gi;
-const NEGATIONS = /\b(not|no|never|without|cannot|nor|none)\b|n't\b/gi;
-const AR_FIXED = ['واحد', 'اثنين', 'اثنان', 'ثلاثة', 'ثلاث', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة', 'عشرة', 'مئة', 'مائة', 'ألف', 'مليون', 'نصف', 'يوم', 'يومين', 'أيام', 'أسبوع', 'أسبوعين', 'أسابيع', 'شهر', 'أشهر', 'ساعة', 'ساعات', 'حاوية', 'حاويات', 'دولار', 'ريال', 'يورو', 'درهم', 'غدا', 'غداً', 'اليوم', 'أمس', 'قبل', 'بعد', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-const AR_NEG = ['لا', 'لم', 'لن', 'ليس', 'ليست', 'غير', 'بدون', 'دون', 'ولا', 'ولم', 'ولن'];
+// Month and weekday names are here only to read a date as a date (y-m-d), never as a reason to refuse a word.
+const EN_MONTHS = ['jan(?:uary)?', 'feb(?:ruary)?', 'mar(?:ch)?', 'apr(?:il)?', 'may', 'june?', 'july?', 'aug(?:ust)?', 'sep(?:t(?:ember)?)?', 'oct(?:ober)?', 'nov(?:ember)?', 'dec(?:ember)?'];
+const AR_MONTHS = ['يناير|كانون الثاني', 'فبراير|شباط', 'مارس|[آا]ذار', '[أإا]بريل|نيسان', 'مايو|[أا]يار', 'يونيو|يونيه|حزيران', 'يوليو|يوليه|تموز', '[أا]غسطس|آب', 'سبتمبر|[أا]يلول', '[أا]كتوبر|تشرين ال[أا]ول', 'نوفمبر|تشرين الثاني', 'ديسمبر|كانون ال[أا]ول'];
+const MONTH = `(?<![\\p{L}])(?:[وبل])?(?:${EN_MONTHS.map((e, i) => `(?<m${i + 1}>${e}|${AR_MONTHS[i]})`).join('|')})(?![\\p{L}])`;
+const WEEKDAYS = ['sunday|[أا]حد', 'monday|[إا]ثنين', 'tuesday|ثلاثاء', 'wednesday|[أا]ربعاء', 'thursday|خميس', 'friday|جمع[ةه]', 'saturday|سبت'];
 
-const words = (s: string): string[] => s.match(/[\p{L}][\p{L}'-]*/gu) ?? [];
-const EN_COMMON = new Set(('a an and the to of for on in at is are be been was were it its this that these those we you your our us i they them their he she his her with from as or but if so can could would will shall may might should must please pls kindly thank thanks regards also let know send sent share confirm advise provide give get need needs needed want like make made do does did have has had am me my mine any some all more less as soon possible asap again about into over under up out our there here then than when what which who how why also just still yet very much well good best dear hello hi note regarding concerning following request requested appreciate appreciated grateful would be able hear back forward look looking reply response update soon earliest convenience').split(/\s+/));
-const AR_COMMON = new Set(('من الى إلى على في عن مع أن ان إن هذا هذه ذلك تلك نحن أنتم انتم كم لكم لنا لديكم لدينا هل ما كما حتى أو او ثم قد كان يكون نرجو يرجى رجاء رجاءً الرجاء فضلا فضلاً تكرما تكرماً شكرا شكراً جزيلا جزيلاً لكم منكم إفادتنا افادتنا إفادة تأكيد التأكيد إرسال ارسال تزويدنا موافاتنا إعلامنا بخصوص بشأن حول يمكنكم إمكانكم بإمكانكم ممكن وقت أقرب اقرب فرصة السعر سعر الشحنة العرض الرد ردكم تعاونكم نقدر ونقدر ونشكركم نشكركم لطفا لطفاً التكرم تكرمكم نود ونود أيضا أيضاً كذلك').split(/\s+/));
-const arKey = (w: string) => w.replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة$/g, 'ه').replace(/^(و|ف)?(ب|ل|ك)?(ال)?(?=.{3,})/, '');
-const AR_COMMON_KEYS = new Set([...AR_COMMON].map(arKey));
-const isArabic = (w: string) => /[ء-ي]/.test(w);
+export interface DateRead { y?: number; m?: number; d?: number; wd?: number }
+export interface Facts { numbers: Set<string>; dates: DateRead[]; refs: Set<string>; emails: Set<string>; links: Set<string>; codes: Set<string>; latin: Set<string>; rest: string }
+
+const LINK = /\b(?:https?:\/\/|www\.)[^\s<>"'،]+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|example|io|qa|ae|co)\b(?:\/[^\s<>"'،]*)?/gi;
+const LATIN = /\p{Script=Latin}[\p{Script=Latin}'-]*/gu;
+
+/** The facts in a text that can be compared across languages. */
+export function readFacts(text: string): Facts {
+  let s = norm(text);
+  const f: Facts = { numbers: new Set(), dates: [], refs: new Set(), emails: new Set(), links: new Set(), codes: new Set(), latin: new Set(), rest: '' };
+  for (const w of s.match(/[A-Za-z0-9À-ɏ]+/g) ?? []) f.latin.add(w.toLowerCase());
+  const take = (re: RegExp, on: (m: RegExpExecArray) => boolean | void) => {
+    s = s.replace(re, (...a: unknown[]) => {
+      const groups = typeof a[a.length - 1] === 'object' ? (a.pop() as Record<string, string>) : undefined;
+      a.pop(); a.pop();   // the whole string and the offset
+      const m = Object.assign(a as unknown as RegExpExecArray, { groups });
+      return on(m) === false ? (a[0] as string) : ' , ';
+    });
+  };
+  take(new RegExp(EMAIL_IN_TEXT.source, 'g'), (m) => { f.emails.add(m[0]!.toLowerCase()); });
+  take(LINK, (m) => { f.links.add(m[0]!.toLowerCase().replace(/[.,;:!?)]+$/, '')); });
+  take(/\bRFQ[- ]?(\d{4})[- ]?(\d{3,})\b/gi, (m) => { f.refs.add(`RFQ-${m[1]}-${m[2]}`); });
+  const date = (d: DateRead): boolean => { if ((d.m !== undefined && (d.m < 1 || d.m > 12)) || (d.d !== undefined && (d.d < 1 || d.d > 31))) return false; f.dates.push(d); return true; };
+  const monthOf = (g: Record<string, string>) => Number(Object.keys(g).find((k) => g[k] !== undefined)!.slice(1));
+  const year = (v: string | undefined) => (v === undefined ? {} : { y: v.length === 2 ? 2000 + Number(v) : Number(v) });
+  take(/(?<!\d)(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)/g, (m) => date({ y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) }));
+  const dm = (a: number, b: number, y?: string) => (b > 12 && a <= 12 ? date({ m: a, d: b, ...year(y) }) : date({ d: a, m: b, ...year(y) }));
+  take(/(?<![\d/.])(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?![\d/])/g, (m) => dm(Number(m[1]), Number(m[2]), m[3]));
+  take(/(?<![\d/.])(\d{1,2})\/(\d{1,2})(?![\d/])/g, (m) => dm(Number(m[1]), Number(m[2])));
+  take(new RegExp(`(?<![\\d.])(\\d{1,2})\\s*(?:-\\s*)?(?:of\\s+|من\\s+)?(?:شهر\\s+)?${MONTH}\\.?(?:,?\\s*(?:عام\\s+|سنة\\s+)?(\\d{4}))?`, 'giu'), (m) => date({ d: Number(m[1]), m: monthOf(m.groups!), ...year(m.at(-1)?.match(/^\d{4}$/) ? m.at(-1) : undefined) }));
+  take(new RegExp(`${MONTH}\\.?\\s+(\\d{1,2})(?!\\d)(?:,?\\s*(\\d{4}))?`, 'giu'), (m) => {
+    if (/^(may|march)\b/.test(m[0]!)) return false;   // the verbs, written small
+    const digits = [...m].slice(1).filter((x): x is string => !!x && /^\d+$/.test(x));
+    return date({ m: monthOf(m.groups!), d: Number(digits[0]), ...year(digits[1]) });
+  });
+  take(new RegExp(`${MONTH}(?:\\s+(\\d{4}))?`, 'giu'), (m) => {
+    const said = m[0]!.trim();
+    if (/^(may|march|mar|may\b)/i.test(said) || /^(jan|feb|apr|jun|jul|aug|sep|sept|oct|nov|dec)(?![a-z])/i.test(said) || /^(آب|مارس)$/.test(said)) return false;   // too ambiguous on their own
+    return date({ m: monthOf(m.groups!), ...year([...m].slice(1).find((x) => !!x && /^\d{4}$/.test(x))) });
+  });
+  WEEKDAYS.forEach((w, i) => { const [en, ar] = [w.slice(0, w.indexOf('|')), w.slice(w.indexOf('|') + 1)]; take(new RegExp(`\\b${en}\\b|(?<![\\p{L}])و?(?:[بك]?ال|لل)(?:${ar})(?![\\p{L}])`, 'giu'), () => { f.dates.push({ wd: i }); }); });
+  for (const n of s.match(/\d+(?:\.\d+)?/g) ?? []) f.numbers.add(String(Number(n)));
+  for (const w of s.match(/[A-Za-z0-9]+/g) ?? []) if ((/\d/.test(w) && /[A-Z]/.test(w)) || /^[A-Z]{2,}$/.test(w)) f.codes.add(w.toLowerCase());
+  f.rest = s;
+  return f;
+}
+
+/** Latin-script names in a rewrite. In Arabic text: every Latin word of two letters or more. In English text: every word that starts with a capital and does not
+ *  start a sentence (the start of the text or of a line, or after . ! ? :). So a one-word name that opens a sentence is not seen. */
+export function latinNames(rest: string, lang: 'en' | 'ar'): string[] {
+  const out: string[] = [];
+  rest = rest.replace(/[\p{Script=Latin}\d]*\d[\p{Script=Latin}\d]*/gu, '0');   // a word with a digit in it (40HC) is a code, checked as one
+  for (const m of rest.matchAll(LATIN)) {
+    const before = rest.slice(0, m.index).replace(/[ \t"'“”«»()[\]*-]+$/, '');
+    const starts = before === '' || /[.!?:\n]$/.test(before);
+    for (const [i, part] of m[0].replace(/'.*$/, '').split('-').entries()) {
+      if (part.length < 2) continue;
+      if (lang === 'ar' || (/^\p{Lu}/u.test(part) && !(starts && i === 0))) out.push(part.toLowerCase());
+    }
+  }
+  return out;
+}
 
 export type PolishCheck = { ok: true } | { ok: false; why: string };
+const sameDay = (a: DateRead, b: DateRead) => a.m === b.m && a.d === b.d && a.wd === b.wd;
 
-/** Pure. `typed` is what the person wrote; `polished` what the model returned. */
-export function checkPolish(typed: string, polished: string, allowed: string[] = []): PolishCheck {
+/** Pure. `typed` is what the person wrote; `polished` what the model returned, in `lang`; `fields` the draft's own text (reference, subject, body, addresses). */
+export function checkPolish(typed: string, polished: string, lang: 'en' | 'ar', fields: string[] = []): PolishCheck {
   const no = (why: string): PolishCheck => ({ ok: false, why });
-  const a = norm(typed), b = norm(polished);
-  if (!b.trim()) return no('empty');
-  if (b.length > a.length * 3 + 200) return no('too long');
-  if (/<|>|\bhttps?:|\bwww\./i.test(b) && !/<|>|\bhttps?:|\bwww\./i.test(a)) return no('markup or link');
-  let c = b;
-  for (const x of allowed) if (!a.toLowerCase().includes(x.toLowerCase())) c = c.split(x).join(' ');   // our own reference may be mentioned
-  if (bag(a, /\d+(?:\.\d+)?/g) !== bag(c, /\d+(?:\.\d+)?/g)) return no('figures');
-  if (bag(a, EMAIL_IN_TEXT) !== bag(c, EMAIL_IN_TEXT)) return no('addresses');
-  if (bag(a, NUMBER_WORDS) !== bag(c, NUMBER_WORDS)) return no('number words');
-  if (bag(a, CALENDAR) !== bag(c, CALENDAR)) return no('dates');
-  if (bag(a, UNITS, (m) => m.toLowerCase().replace(/(.{2,})s$/, '$1')) !== bag(c, UNITS, (m) => m.toLowerCase().replace(/(.{2,})s$/, '$1'))) return no('units or currency');
-  if ((a.match(NEGATIONS)?.length ?? 0) !== (c.match(NEGATIONS)?.length ?? 0)) return no('negation');
-  const CODE = /\b(?=[A-Z0-9/-]*[A-Z])[A-Z0-9][A-Z0-9/-]*[A-Z0-9]\b/g;
-  if (bag(a, CODE, (m) => m) !== bag(c, CODE, (m) => m)) return no('codes');
-  const wa = words(a), wc = words(c);
-  const arCountOf = (list: string[], set: string[]) => set.map((w) => list.filter((x) => x === w || x === `و${w}` || x === `ال${w}`).length).join(',');
-  if (arCountOf(wa, AR_FIXED) !== arCountOf(wc, AR_FIXED)) return no('Arabic figures or dates');
-  if (wa.filter((w) => AR_NEG.includes(w)).length !== wc.filter((w) => AR_NEG.includes(w)).length) return no('negation');
-  // every word of the person's that is not an everyday word stays (that is where names are)
-  const lowerC = new Set(wc.map((w) => w.toLowerCase()));
-  const arC = new Set(wc.filter(isArabic).map(arKey));
-  for (const w of wa) {
-    if (isArabic(w)) { if (!AR_COMMON_KEYS.has(arKey(w)) && !arC.has(arKey(w))) return no(`dropped a word: ${w}`); }
-    else if (!EN_COMMON.has(w.toLowerCase()) && (/^\p{Lu}/u.test(w) || w.length >= 4) && !lowerC.has(w.toLowerCase())) return no(`dropped a word: ${w}`);
+  if (!polished.trim()) return no('empty');
+  if (polished.length > typed.length * 3 + 200) return no('too long');
+  if (/[<>]/.test(polished) && !/[<>]/.test(typed)) return no('markup');
+  const note = readFacts(typed), out = readFacts(polished), own = readFacts([typed, ...fields].join('\n'));
+  const added = (a: Set<string>, b: Set<string>) => [...a].find((x) => !b.has(x));
+  for (const [kind, have, may] of [['email address', out.emails, own.emails], ['link', out.links, own.links], ['reference', out.refs, own.refs], ['number', out.numbers, own.numbers]] as const) {
+    const x = added(have, may);
+    if (x !== undefined) return no(`added ${kind}: ${x}`);
   }
-  // nothing that reads as a new name: English by its capital letter, Arabic by being outside the person's words and the courtesy words
-  const lowerA = new Set(wa.map((w) => w.toLowerCase()));
-  const arA = new Set(wa.filter(isArabic).map(arKey));
-  for (const w of wc) {
-    if (isArabic(w)) { if (!AR_COMMON_KEYS.has(arKey(w)) && !arA.has(arKey(w))) return no(`added a word: ${w}`); }
-    else if (/^\p{Lu}/u.test(w) && !lowerA.has(w.toLowerCase()) && !EN_COMMON.has(w.toLowerCase())) return no(`added a name: ${w}`);
-  }
+  if (out.dates.some((d) => !own.dates.some((s) => sameDay(d, s) && (d.y === undefined || d.y === s.y)))) return no('added or changed date');
+  const code = [...out.codes].find((c) => !own.latin.has(c));
+  if (code !== undefined) return no(`added code: ${code}`);
+  const name = latinNames(out.rest, lang).find((w) => !own.latin.has(w));
+  if (name !== undefined) return no(`added name: ${name}`);
+  const lost = added(note.refs, out.refs) ?? added(note.numbers, out.numbers);
+  if (lost !== undefined) return no(`dropped figure: ${lost}`);
+  if (note.dates.some((d) => !out.dates.some((s) => sameDay(d, s) && d.y === s.y))) return no('dropped or changed date');
   return { ok: true };
 }
 

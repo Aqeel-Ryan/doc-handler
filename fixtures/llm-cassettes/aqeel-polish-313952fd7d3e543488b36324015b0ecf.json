@@ -1,0 +1,10 @@
+{
+  "task": "aqeel-polish",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 406,
+  "output_tokens": 39,
+  "answer": {
+    "text": "Could you please confirm the price before 20 December? Our reference is RFQ-2026-0042."
+  },
+  "recorded_at": "2026-12-04T12:23:49.455Z"
+}

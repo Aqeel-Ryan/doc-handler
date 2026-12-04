@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 854,
+  "output_tokens": 145,
+  "answer": {
+    "answer": "لا توجد في الشروح المتاحة لي خطوات لإصدار الفاتورة. تتوفر فقط إرشادات لاستلام طلب عرض سعر غير مسند من شاشة {{ui:rfqs}} عبر زر {{ui:claim}}، ودعوة شخص جديد من شاشة {{ui:team}}.",
+    "cites": [
+      "/rfqs",
+      "/team"
+    ]
+  },
+  "recorded_at": "2026-12-04T12:23:30.705Z"
+}

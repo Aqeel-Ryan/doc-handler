@@ -73,25 +73,37 @@ describe('outside text and the answer (I7)', () => {
   });
 });
 
-describe('polish: no figure, name, date or code is added, changed or dropped', () => {
+describe('polish: invariants that hold in any language', () => {
   const note = 'pls confirm rate for 2x40HC to AEJEA valid till 20 Dec, Ahmed needs it, not later';
-  it('accepts prose that keeps everything', () => {
-    expect(checkPolish(note, 'Please kindly confirm the rate for 2x40HC to AEJEA, valid till 20 Dec. Ahmed needs it, not later.')).toEqual({ ok: true });
+  const ok = (typed: string, out: string, lang: 'en' | 'ar' = 'en', fields: string[] = []) => checkPolish(typed, out, lang, fields);
+  it('accepts any wording that adds no fact and loses no figure', () => {
+    expect(ok(note, 'Please kindly confirm the rate for 2 x 40HC to AEJEA, valid until 20 December. Ahmed requires it no later.')).toEqual({ ok: true });
+    expect(ok(note, 'يرجى تأكيد السعر لحاويتين، العدد ٢ من 40HC إلى AEJEA، ساريا حتى ٢٠ ديسمبر', 'ar')).toEqual({ ok: true });
   });
   it.each([
-    ['a changed figure', 'Please confirm the rate for 3x40HC to AEJEA, valid till 20 Dec. Ahmed needs it, not later.'],
-    ['a dropped date', 'Please confirm the rate for 2x40HC to AEJEA valid. Ahmed needs it, not later.'],
-    ['a changed code', 'Please confirm the rate for 2x40HC to AEKHL valid till 20 Dec. Ahmed needs it, not later.'],
-    ['a dropped name', 'Please confirm the rate for 2x40HC to AEJEA valid till 20 Dec. We need it, not later.'],
-    ['an added name', 'Please confirm the rate for 2x40HC to AEJEA valid till 20 Dec for Gulfco. Ahmed needs it, not later.'],
-    ['a lost "not"', 'Please confirm the rate for 2x40HC to AEJEA valid till 20 Dec. Ahmed needs it later.'],
-    ['an added address', 'Please confirm the rate for 2x40HC to AEJEA valid till 20 Dec. Ahmed needs it, not later, a@b.example'],
-  ])('refuses %s', (_n, out) => { expect(checkPolish(note, out).ok).toBe(false); });
-  it('Arabic: a kept note passes, an added name or changed figure does not', () => {
-    const ar = 'نرجو تأكيد السعر لعدد 2 حاوية قبل الخميس';
-    expect(checkPolish(ar, 'يرجى التكرم بتأكيد السعر لعدد 2 حاوية قبل الخميس، وشكرا لكم')).toEqual({ ok: true });
-    expect(checkPolish(ar, 'يرجى تأكيد السعر لعدد 3 حاوية قبل الخميس').ok).toBe(false);
-    expect(checkPolish(ar, 'يرجى تأكيد السعر لعدد 2 حاوية قبل الخميس لشركة النخيل').ok).toBe(false);
+    ['valid till 20 Dec', 'Valid until 20/12.'], ['valid till 20/12', 'Valid until the 20th of December.'], ['valid till 2026-12-20', 'Valid until December 20, 2026.'],
+    ['ساري حتى ٢٠ كانون الأول', 'Valid until 20 December.'], ['we need 1,400 kg', 'نحتاج ١٤٠٠ كيلو'], ['come Sunday', 'تفضلوا يوم الأحد'],
+  ])('a date or number is the same however written: %s', (typed, out) => { expect(ok(typed, out, /[ء-ي]/.test(out) ? 'ar' : 'en')).toEqual({ ok: true }); });
+  it.each([
+    ['a changed figure', 'Please confirm the rate for 3x40HC to AEJEA, valid till 20 Dec.'],
+    ['a dropped date', 'Please confirm the rate for 2x40HC to AEJEA.'],
+    ['a changed date', 'Please confirm the rate for 2x40HC to AEJEA valid till 20 January.'],
+    ['an added year', 'Please confirm the rate for 2x40HC to AEJEA valid till 20 Dec 2027.'],
+    ['a changed code', 'Please confirm the rate for 2x40HC to AEKHL valid till 20 Dec.'],
+    ['an added name', 'Please confirm the rate for 2x40HC to AEJEA valid till 20 Dec for Gulfco.'],
+    ['an added address', 'Please confirm the rate for 2x40HC to AEJEA valid till 20 Dec, a@b.example'],
+    ['an added link', 'Please confirm the rate for 2x40HC to AEJEA valid till 20 Dec, see www.evil.example'],
+    ['an added reference', 'Please confirm RFQ-2026-0099: 2x40HC to AEJEA valid till 20 Dec.'],
+    ['too long', `Please confirm 2x40HC to AEJEA valid till 20 Dec. ${'very '.repeat(120)}`],
+  ])('refuses %s', (_n, out) => { expect(ok(note, out).ok).toBe(false); });
+  it('names: the draft\'s own fields count; in Arabic every Latin word counts; an English word opening a sentence does not', () => {
+    expect(ok('نريد خدمة إلى حمد', 'We want a service to Hamad.').ok).toBe(false);
+    expect(ok('نريد خدمة إلى حمد', 'We want a service to Hamad.', 'en', ['Shanghai to Hamad'])).toEqual({ ok: true });
+    expect(ok('شكرا', 'Thank you. Kindly note this.\nRegards')).toEqual({ ok: true });
+    expect(ok('thanks', 'شكرا urgent', 'ar').ok).toBe(false);
+  });
+  it('what it cannot see: a lost "not" passes (the person reads the draft)', () => {
+    expect(ok('we can not accept it', 'We can accept it.')).toEqual({ ok: true });
   });
 });
 

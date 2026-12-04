@@ -1,0 +1,10 @@
+{
+  "task": "aqeel-polish",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 415,
+  "output_tokens": 60,
+  "answer": {
+    "text": "We need 21 days of demurrage (free time) at the destination, not 14 days. Please reflect this in your quotation under our reference RFQ-2026-0042."
+  },
+  "recorded_at": "2026-12-04T12:23:51.736Z"
+}

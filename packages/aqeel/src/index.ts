@@ -7,4 +7,6 @@ export * from './present.ts';
 export * from './polish.ts';
 export * from './rules.ts';
 export * from './guides.ts';
+export * from './guide-names.ts';
+export * from './ui-names.ts';
 export * from './money.ts';

@@ -1,6 +1,7 @@
 // Help from the screen guides only (docs/guides). Lexical retrieval over their sections; no embeddings, no company data.
 import fs from 'node:fs';
 import path from 'node:path';
+import { passageWithPlaceholders } from './guide-names.ts';
 
 export interface Passage { screen: string; heading: string; text: string; route: string; file: string }
 export const GUIDES_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../docs/guides');
@@ -35,5 +36,5 @@ export function searchGuides(query: string, n = 4, passages: Passage[] = (cache 
     const score = hit.reduce((a, w) => a + (title.includes(w) ? 3 : 1) + Math.min(2, body.split(w).length - 1) * 0.5, 0);
     return { p, score, hits: hit.length };
   }).filter((x) => x.hits >= Math.min(2, q.length) && x.score >= 2).sort((a, b) => b.hits - a.hits || b.score - a.score);
-  return scored.slice(0, n).map((x) => ({ ...x.p, text: x.p.text.slice(0, 900) }));
+  return scored.slice(0, n).map((x) => passageWithPlaceholders({ ...x.p, text: x.p.text.slice(0, 900) }));
 }

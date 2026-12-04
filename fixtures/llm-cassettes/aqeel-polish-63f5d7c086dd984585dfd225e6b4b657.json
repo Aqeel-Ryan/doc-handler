@@ -1,0 +1,10 @@
+{
+  "task": "aqeel-polish",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 399,
+  "output_tokens": 57,
+  "answer": {
+    "text": "سيقوم أحمد بإرسال قائمة التعبئة يوم الأحد. مرجعنا: RFQ-2026-0042"
+  },
+  "recorded_at": "2026-12-04T12:23:48.466Z"
+}

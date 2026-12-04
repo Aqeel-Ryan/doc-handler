@@ -16,6 +16,9 @@ export const ANSWER_INSTRUCTIONS = [
   'cites: the references or screen paths from the results that your answer uses.',
 ].join('\n');
 
+/** Added only when the results hold guide passages, so every other answer's instructions stay as they are. */
+export const GUIDE_NAMES_INSTRUCTION = 'In the guide passages, {{ui:...}} stands for the name of a button, field or screen; the app writes the name. Where you mention one, copy the {{ui:...}} mark exactly, with no quotes or bold around it. Never write the name of a button, field or screen yourself, in any language, and never invent a mark.';
+
 export const ANSWER_SCHEMA: Record<string, unknown> = {
   type: 'object', additionalProperties: false, required: ['answer', 'cites'],
   properties: { answer: { type: 'string' }, cites: { type: 'array', items: { type: 'string' } } },
@@ -34,7 +37,8 @@ export function answerTask(i: { question: string; lang: Lang; results: Presented
     ...i.results.map((r) => `${r.tool}: ${clipText(JSON.stringify(r.data), 6000)}`),
     ...(i.untrusted.length ? ['Outside text:', ...i.untrusted.slice(0, 12).map((u) => wrapUntrusted(u))] : []),
   ].join('\n');
-  return { name: AQEEL_ANSWER_TASK, instructions: ANSWER_INSTRUCTIONS, schema: ANSWER_SCHEMA, text, maxTokens: 700 };
+  const instructions = i.results.some((r) => r.tool === 'guide_help') ? `${ANSWER_INSTRUCTIONS}\n${GUIDE_NAMES_INSTRUCTION}` : ANSWER_INSTRUCTIONS;
+  return { name: AQEEL_ANSWER_TASK, instructions, schema: ANSWER_SCHEMA, text, maxTokens: 700 };
 }
 
 /** The model's words, made safe: markdown links become their label, bare links go, an address that is not one of our own fields is removed. */

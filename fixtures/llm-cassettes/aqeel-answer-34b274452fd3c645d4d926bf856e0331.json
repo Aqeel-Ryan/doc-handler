@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 771,
+  "output_tokens": 97,
+  "answer": {
+    "answer": "Go to {{ui:exchange_rates}}. Add your own rate under {{ui:enter_a_rate}}: enter the from currency, the to currency, the rate and the date, then press {{ui:save_the_rate}}.",
+    "cites": [
+      "/exchange-rates"
+    ]
+  },
+  "recorded_at": "2026-12-04T12:23:09.452Z"
+}

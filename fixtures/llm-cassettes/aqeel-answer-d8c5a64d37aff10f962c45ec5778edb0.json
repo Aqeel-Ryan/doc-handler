@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 763,
+  "output_tokens": 109,
+  "answer": {
+    "answer": "يمكنك استلام الطلب غير المعيّن من شاشة {{ui:rfqs}}: ابحث عن الصف الذي لا يوجد أحد في عمود {{ui:who}}، ثم اضغط على {{ui:claim}}.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-04T12:23:24.014Z"
+}

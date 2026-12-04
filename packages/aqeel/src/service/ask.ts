@@ -13,11 +13,12 @@ import { neverAnswer, taintedDraftAnswer } from '../never.ts';
 import { checkPlan, planTask, REGISTRY_CAP, type Call, type KnownId } from '../plan.ts';
 import { answerTask, filterAnswer, parseAnswerJson, type Untrusted } from '../present.ts';
 import { checkPolish, insertNote, polishTask } from '../polish.ts';
+import { resolveNames, writtenName } from '../guide-names.ts';
 import { hidesMoney, stripMoney, type Channel } from '../money.ts';
 import { noModelAnswer, rulesPlan, STARTERS } from '../rules.ts';
 import { appearsIn, languageOf, splitBulk, t, type Lang } from '../text.ts';
 import type { CardView } from './cards.ts';
-import { runIn, ToolRefusal, type AqeelUser } from './context.ts';
+import { loadVisibleRfq, mayEdit, runIn, ToolRefusal, type AqeelUser } from './context.ts';
 import { draftOut, EXECUTORS, type DraftOut, type PolishRequest, type ReadCard, type Rec, type ToolContext, type ToolOut } from './tools.ts';
 
 export const TAINTED_NOT_KEPT = '(a summary of mail, not kept)';
@@ -147,7 +148,9 @@ export async function ask(deps: AqeelDeps, tenantId: string, user: AqeelUser, in
     // where prices are hidden, outside text (which may quote them) is not given to the model either
     const untrusted: Untrusted[] = present.flatMap((o) => (hidesMoney(channel, start.pricesOnWhatsapp) && TOOLS[o.call.tool].money.length ? [] : o.out.untrusted ?? []));
     const raw = parseAnswerJson(await model(answerTask({ question: split.shown, lang, results: present.map((o) => ({ tool: o.call.tool, data: o.data })), untrusted })));
-    if (raw) worded = filterAnswer(raw.answer, present.map((o) => o.data), lang) || null;
+    const guide = present.find((o) => o.call.tool === 'guide_help');
+    // guide help: a name the model wrote itself means its words are dropped and the guide's own text is shown
+    if (raw && !(guide && writtenName(raw.answer, JSON.stringify(guide.data), lang))) worded = filterAnswer(guide ? resolveNames(raw.answer, userLang) : raw.answer, present.map((o) => o.data), lang) || null;
   }
   if (worded) parts.unshift(worded);
   parts.push(...outs.filter((o) => !worded || !present.includes(o)).map((o) => o.out.lines(o.data, lang)));
@@ -189,8 +192,10 @@ async function polish(deps: AqeelDeps, tenantId: string, user: AqeelUser, req: P
   const run = runIn(deps.db, tenantId);
   if ((await run((tx) => capState(tx, user.id, deps.now(), 'en'))).usdReached) return null;
   const raw = (await model(polishTask({ note: req.note, lang: req.lang, reference: req.reference }))) as { text?: unknown } | null;
+  // the draft's own fields: what the rewrite may name besides the note
+  const own = (await run((tx) => tx.query(`SELECT subject, body, to_addrs FROM rfq_message WHERE id = $1`, [req.messageId]))).rows[0] as { subject: string | null; body: string; to_addrs: string[] } | undefined;
   const text = typeof raw?.text === 'string' ? raw.text.trim() : '';
-  const check = text ? checkPolish(req.note, text, [req.reference]) : { ok: false as const, why: 'no answer' };
+  const check = text ? checkPolish(req.note, text, req.lang, [req.reference, own?.subject ?? '', String(own?.body ?? '').replace(req.note, ''), ...(own?.to_addrs ?? [])]) : { ok: false as const, why: 'no answer' };
   if (!check.ok || text === req.note) return null;
   try {
     return await withTenant(deps.db, tenantId, async (tx) => {
@@ -209,11 +214,18 @@ async function polish(deps: AqeelDeps, tenantId: string, user: AqeelUser, req: P
   }
 }
 
-/** "Use my words as typed". Null when there is nothing to put back or the draft changed since. */
-export async function useTypedWords(deps: AqeelDeps, tenantId: string, user: AqeelUser, messageId: string): Promise<DraftOut | null> {
+/**
+ * "Use my words as typed". 'not_found': no such note of this person, or its RFQ is no longer one they may see. 'not_yours': they may see it but no longer change it.
+ * Null when there is nothing to put back because the draft changed since.
+ */
+export async function useTypedWords(deps: AqeelDeps, tenantId: string, user: AqeelUser, messageId: string): Promise<DraftOut | 'not_found' | 'not_yours' | null> {
   return withTenant(deps.db, tenantId, async (tx) => {
-    const p = (await tx.query(`SELECT p.typed_body, p.polished_body, m.body, m.status FROM aqeel_polish p JOIN rfq_message m ON m.id = p.message_id AND m.tenant_id = p.tenant_id WHERE p.message_id = $1 AND p.user_id = $2 FOR UPDATE`, [messageId, user.id])).rows[0];
-    if (!p || p.status !== 'draft' || p.body !== p.polished_body) return null;
+    const p = (await tx.query(`SELECT p.typed_body, p.polished_body, m.body, m.status, m.rfq_id FROM aqeel_polish p JOIN rfq_message m ON m.id = p.message_id AND m.tenant_id = p.tenant_id WHERE p.message_id = $1 AND p.user_id = $2 FOR UPDATE`, [messageId, user.id])).rows[0];
+    if (!p) return 'not_found';
+    const rfq = await loadVisibleRfq(tx, user, p.rfq_id).catch((e: unknown) => { if (e instanceof ToolRefusal) return null; throw e; });
+    if (!rfq) return 'not_found';
+    if (!mayEdit(user, rfq)) return 'not_yours';
+    if (p.status !== 'draft' || p.body !== p.polished_body) return null;
     await editRequestDraft(tx, `user:${user.id}`, messageId, { body: p.typed_body });
     await tx.query(`DELETE FROM aqeel_polish WHERE message_id = $1`, [messageId]);
     return draftOut(tx, messageId);

@@ -3,7 +3,7 @@
 import type { Tx } from '@spot/db';
 import { can, canReviewSanctions } from '@spot/access';
 import { addTimeline, countText, loadPortResolver, portModeOfLane, rfqVisibleSql, workingMinutesBetween, type CountedNoun, type JsonReader } from '@spot/kernel';
-import { readerContext, rfqReadiness, upsertQuestionsDraft, pasteView } from '@spot/intake/service';
+import { cardVisibleSql, readerContext, rfqReadiness, upsertQuestionsDraft, pasteView } from '@spot/intake/service';
 import { readPlainRequest } from '@spot/intake';
 import { runWithUsage } from '@spot/llm';
 import { companyCalendar, companyInfo, draftFollowup, editRequestDraft, listReplies, loadRfqContext, loadRfqLanes, matchPartners, partnerFollowupMessage, partnerReminderMessage, partnersStillHolding, toRequestInput, MAX_UNANSWERED_REMINDERS, type RequestLane } from '@spot/sourcing/service';
@@ -13,6 +13,7 @@ import { LOST_REASONS } from '@spot/outcome';
 import type { MailItem } from '@spot/mail';
 import { SCREEN_PATH, type ToolName } from '../catalogue.ts';
 import { searchGuides } from '../guides.ts';
+import { resolveNames } from '../guide-names.ts';
 import { insertNote } from '../polish.ts';
 import type { KnownId } from '../plan.ts';
 import type { Untrusted } from '../present.ts';
@@ -155,7 +156,7 @@ const what_needs_me: Tool = (c) => c.run(async (tx) => {
     quotations_expiring: await q(`${base} JOIN customer_quote k ON k.rfq_id = r.id AND k.tenant_id = r.tenant_id WHERE ${mine} AND k.status = 'sent' AND k.valid_until <= current_date + 3 ORDER BY r.reference LIMIT 20`),
     lane_reviews: await q(`${base} JOIN lane_review v ON v.rfq_id = r.id AND v.tenant_id = r.tenant_id WHERE ${mine} AND v.state = 'open' ORDER BY r.reference LIMIT 20`),
   };
-  const mail = Number((await tx.query(`SELECT count(*) AS n FROM triage_item WHERE state = 'open'`)).rows[0].n);
+  const mail = Number((await tx.query(`SELECT count(*) AS n FROM triage_item t WHERE state = 'open' AND ${cardVisibleSql('t', 1)}`, [c.user.id])).rows[0].n);
   const settings = (await tx.query(`SELECT coordinators_may_clear FROM company_setting`)).rows[0];
   const sanctions = canReviewSanctions(c.user, { coordinatorsMayClear: settings?.coordinators_may_clear }) ? Number((await tx.query(`SELECT count(*) AS n FROM sanction_hit WHERE status = 'open'`)).rows[0].n) : null;
   const all = one(Object.values(buckets).flat());
@@ -327,10 +328,12 @@ const read_customer_mail: Tool = async (c, a) => {
 
 const guide_help: Tool = async (c, a) => {
   const passages = searchGuides(`${a.search_terms_en} ${c.own}`);
+  const viewer: Lang = c.user.language === 'ar' ? 'ar' : 'en';
   return {
     data: { passages: passages.map((p) => ({ screen: p.screen, heading: p.heading, text: p.text, route: p.route })) }, present: passages.length > 0,
-    records: [...new Map(passages.filter((p) => !p.route.includes('<')).map((p) => [p.route, { type: 'screen' as const, id: p.route, label: p.screen, href: p.route }])).values()],
-    lines: (d, l) => d.passages.length ? `${d.passages[0].screen}: ${d.passages[0].heading}\n${d.passages[0].text}` : t(l, 'The guides do not cover this.', 'لا تغطي الأدلة هذا السؤال.'),
+    records: [...new Map(passages.filter((p) => !p.route.includes('<')).map((p) => [p.route, { type: 'screen' as const, id: p.route, label: resolveNames(p.screen, viewer), href: p.route }])).values()],
+    // the names are the viewer's own: they are what is written on their screen
+    lines: (d, l) => d.passages.length ? resolveNames(`${d.passages[0].screen}: ${d.passages[0].heading}\n${d.passages[0].text}`, viewer) : t(l, 'The guides do not cover this.', 'لا تغطي الأدلة هذا السؤال.'),
   };
 };
 

@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 769,
+  "output_tokens": 96,
+  "answer": {
+    "answer": "يضغط المالك على {{ui:invite_someone}}، ثم يدخل البريد الإلكتروني والدور، ثم يضغط {{ui:create_invite_link}}، ثم {{ui:copy_link}}.",
+    "cites": [
+      "/team"
+    ]
+  },
+  "recorded_at": "2026-12-04T12:23:22.907Z"
+}
