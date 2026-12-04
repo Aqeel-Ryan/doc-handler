@@ -2,10 +2,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ownerDb } from '../../../tools/dev/testkit.ts';
 import { addPlaces, appDb, cleanup, mkPartner, mkRfq, NOW, withTenant, world, type World } from '../../sourcing/test/service-kit.ts';
 import type { Tx } from '@spot/db';
-import { chooseOption as chooseRaw, convertCompany, enterRate, fxWarnings, getComparison, listRates, rateFor, runComparison } from '../src/service/index.ts';
+import { convertCompany, enterRate, fxWarnings, getComparison, listRates, rateFor, runComparison } from '../src/service/index.ts';
+import { chooseWithCoverage as chooseOption } from './choose-kit.ts';
 
 /** These tests are not about the coverage question (see coverage-confirm.db.test.ts): their quotes do not state where the rate stops, so they answer Yes. */
-const chooseOption = (tx: Tx, actor: string, rfqId: string, optionId: string, ack: string[] = [], o: { now?: Date } = {}) => chooseRaw(tx, actor, rfqId, optionId, ack, { coverage: { answer: 'yes' }, ...o });
 
 
 const worlds: string[] = [];

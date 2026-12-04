@@ -25,6 +25,7 @@ const SAMPLE: Record<string, { params: Record<string, string>; en: RegExp; ar: R
   fx_stale: { params: { pairs: 'USD>QAR', max_age_days: '7', age_days: '12', oldest_as_of: '2026-11-22' }, en: /Exchange rate USD to QAR is 12 days old \(limit 7\)/, ar: /من USD إلى QAR مضى عليه 12 يومًا/, has: ['USD', 'QAR'] },
   capped: { params: { max: '12', left: '3' }, en: /Only 12 partner quotes are compared.*3 older ones/, ar: /12.*3/, has: ['12', '3'] },
   no_quotes: { params: {}, en: /No partner has sent a price/, ar: /لم يرسل أي شريك/, has: [] },
+  image_unconfirmed: { params: {}, en: /Read from an image: confirm the figures/, ar: /قُرئ من صورة/, has: [] },
   waiting_lane: { params: { n: '2' }, en: /^2 quotes wait for a lane assignment\.$/, ar: /بانتظار تحديد المسار: 2/, has: ['2'] },
   lane_not_priced: { params: { lane: '2' }, en: /Nobody has priced lane 2 yet/, ar: /لم يسعّر أحد المسار 2/, has: ['2'] },
   transfer_not_included: { params: {}, en: /^Transfer time between lanes is not included\.$/, ar: /مدة الانتقال بين المسارين غير مشمولة/, has: [] },

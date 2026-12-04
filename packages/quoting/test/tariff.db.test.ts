@@ -3,11 +3,11 @@ import { addPlaces, appDb, cleanup, mkPartner, mkRfq, NOW, withTenant, world, ty
 import type { Mode } from '@spot/sourcing';
 import type { Tx } from '@spot/db';
 import { MemoryObjectStore } from '@spot/storage';
-import { chooseOption as chooseRaw, createTariffLine, deleteTariffLine, draftQuotation, listTariff, QuotingError, runComparison, tariffFor, updateTariffLine } from '../src/service/index.ts';
+import { createTariffLine, deleteTariffLine, draftQuotation, listTariff, QuotingError, runComparison, tariffFor, updateTariffLine } from '../src/service/index.ts';
+import { chooseWithCoverage as chooseOption } from './choose-kit.ts';
 import type { QuotePdfData } from '../src/pdf/index.ts';
 
 /** These tests are not about the coverage question (see coverage-confirm.db.test.ts): their quotes do not state where the rate stops, so they answer Yes. */
-const chooseOption = (tx: Tx, actor: string, rfqId: string, optionId: string, ack: string[] = [], o: { now?: Date } = {}) => chooseRaw(tx, actor, rfqId, optionId, ack, { coverage: { answer: 'yes' }, ...o });
 
 
 const worlds: string[] = [];

@@ -80,10 +80,11 @@ describe('the minimum-margin warning is a warning, per mode, off by default', ()
       const lane = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1`, [rfq.id])).rows[0]!.id;
       await tx.query(`INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, currency, unit_amount, unit, total_amount) VALUES (app_current_tenant(), $1, $2, $3, 'USD', 1000, 'lump_sum', 1000)`, [rfq.id, lane, p]);
       await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
-      const { runComparison, chooseOption } = await import('../src/service/index.ts');
+      const { runComparison } = await import('../src/service/index.ts');
+      const { chooseWithCoverage: chooseOption } = await import('./choose-kit.ts');
       await runComparison(tx, a(w), rfq.id);
       const opt = (await tx.query(`SELECT id FROM quote_option WHERE rfq_id = $1 AND status = 'current'`, [rfq.id])).rows[0]!.id;
-      await chooseOption(tx, a(w), rfq.id, opt, [], { coverage: { answer: 'yes' } });
+      await chooseOption(tx, a(w), rfq.id, opt, []);
       await tx.query(`UPDATE company_setting SET min_margin_pct = '{"FCL": 15}'`);
       expect(await marginPreview(tx, rfq.id)).toMatchObject({ cost: { amount: 1000, currency: 'USD' }, price: 1120, minimum: 15, below: true, suggestion: { pct: 12, source: 'default' } });
     });

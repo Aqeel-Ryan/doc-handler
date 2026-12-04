@@ -16,7 +16,7 @@ export const CUSTOMER_PLACEHOLDERS = ['customer_name', 'contact', 'contact_name'
 const CUSTOMER_KIND_VARS = ['customer_name', 'reference', 'route', 'signature', 'company_name'];
 const PARTNER_KIND_VARS = ['reference', 'route', 'mode', 'cargo', 'deadline', 'partner_name', 'signature', 'company_name'];
 export const ALLOWED_PLACEHOLDERS: Record<TemplateKind, string[]> = {
-  quotation: [...CUSTOMER_KIND_VARS, 'price', 'valid_until', 'valid_days', 'legs', 'exclusions'],
+  quotation: [...CUSTOMER_KIND_VARS, 'price', 'valid_until', 'valid_days', 'legs', 'exclusions', 'payment_terms'],
   customer_questions: [...CUSTOMER_KIND_VARS, 'questions', 'assumptions'],
   customer_reminder: [...CUSTOMER_KIND_VARS, 'valid_until'],
   partner_request: PARTNER_KIND_VARS,
@@ -57,8 +57,8 @@ export function renderTemplate(kind: TemplateKind, language: TemplateLanguage, v
 const D = (subject: string, body: string): TemplateText => ({ subject, body });
 const DEFAULTS: Record<TemplateKind, Record<TemplateLanguage, TemplateText>> = {
   quotation: {
-    en: D('Quotation {{reference}}: {{route}}', 'Dear {{customer_name}},\n\nThank you for your enquiry. Our quotation is attached.\n\nRoute: {{route}}\nPrice: {{price}}\nValid until: {{valid_until}} ({{valid_days}})\n\n{{legs}}\n\n{{exclusions}}\n\nTo go ahead, reply to this email and keep {{reference}} in the subject.\n\nKind regards,\n{{signature}}'),
-    ar: D('عرض سعر {{reference}}: {{route}}', 'السيد/السيدة {{customer_name}}،\n\nشكراً لاستفساركم. عرض السعر مرفق.\n\nالمسار: {{route}}\nالسعر: {{price}}\nساري حتى: {{valid_until}} ({{valid_days}})\n\n{{legs}}\n\n{{exclusions}}\n\nللمتابعة يرجى الرد على هذه الرسالة مع إبقاء {{reference}} في العنوان.\n\nمع أطيب التحيات،\n{{signature}}'),
+    en: D('Quotation {{reference}}: {{route}}', 'Dear {{customer_name}},\n\nThank you for your enquiry. Our quotation is attached.\n\nRoute: {{route}}\nPrice: {{price}}\nValid until: {{valid_until}} ({{valid_days}})\n{{payment_terms}}\n\n{{legs}}\n\n{{exclusions}}\n\nTo go ahead, reply to this email and keep {{reference}} in the subject.\n\nKind regards,\n{{signature}}'),
+    ar: D('عرض سعر {{reference}}: {{route}}', 'السيد/السيدة {{customer_name}}،\n\nشكراً لاستفساركم. عرض السعر مرفق.\n\nالمسار: {{route}}\nالسعر: {{price}}\nساري حتى: {{valid_until}} ({{valid_days}})\n{{payment_terms}}\n\n{{legs}}\n\n{{exclusions}}\n\nللمتابعة يرجى الرد على هذه الرسالة مع إبقاء {{reference}} في العنوان.\n\nمع أطيب التحيات،\n{{signature}}'),
   },
   customer_questions: {
     en: D('Re: {{reference}}: a few questions', 'Dear {{customer_name}},\n\nThank you for your request {{reference}} ({{route}}). To price it we need you to confirm:\n\n{{questions}}\n\n{{assumptions}}\n\nKind regards,\n{{signature}}'),
@@ -85,7 +85,7 @@ export const defaultTemplate = (kind: TemplateKind, language: TemplateLanguage):
 
 /** Sample data for the preview on the settings page: made-up names only. */
 export const SAMPLE_VARS: Record<string, string> = {
-  customer_name: 'Sample Trading Co.', reference: 'RFQ-2026-0042', route: 'Shanghai to Hamad Port', price: 'USD 1,450.00', valid_until: '20 Dec 2026', exclusions: '', signature: 'Your name\nYour company', company_name: 'Your company',
+  customer_name: 'Sample Trading Co.', reference: 'RFQ-2026-0042', route: 'Shanghai to Hamad Port', price: 'USD 1,450.00', valid_until: '20 Dec 2026', payment_terms: 'Payment terms: Payment within 30 days', exclusions: '', signature: 'Your name\nYour company', company_name: 'Your company',
   questions: '1. Is the cargo ready on 10 Dec?', assumptions: 'We took the Incoterm as FOB.', partner_name: 'Sample Shipping Line', mode: 'FCL', cargo: '1 x 40HC, general cargo', deadline: '12 Dec 2026', question: 'Could you confirm the transit time?',
 };
 

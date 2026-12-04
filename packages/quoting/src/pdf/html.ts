@@ -16,6 +16,8 @@ export interface QuotePdfData {
   /** What the price does NOT include, one line per unpriced component, in both languages (only the language(s) of the quotation are shown). Empty when nothing is excluded. */
   exclusions: Array<{ en: string; ar: string }>;
   legs: PdfLeg[];
+  /** The payment terms the quotation STATES, only when the company switch is on and the coordinator chose some; absent or null = nothing about terms is shown. Never a credit limit or a note: there is no field for them. */
+  terms?: { kind: 'advance' | 'on_delivery' | 'credit'; days?: number | null } | null;
   cargo: { goods: string | null; weight: string | null; volume: string | null; incoterm: string | null; readyDate: string | null; transitDays: number | null; /** Two lanes, one quote each: the total transit does not include the transfer between the lanes (said under it). */ transferNote?: boolean };
 }
 
@@ -50,7 +52,7 @@ const L = {
   quotation: ['Quotation', 'عرض سعر'], no: ['Quotation no.', 'رقم العرض'], date: ['Date', 'التاريخ'], valid: ['Valid until', 'صالح حتى'], to: ['Prepared for', 'مقدم إلى'], mode: ['Service', 'نوع الشحن'],
   from: ['From', 'من'], dest: ['To', 'إلى'], equipment: ['Equipment', 'الحاوية'], routing: ['Routing', 'المسار'], cargo: ['Cargo', 'البضاعة'], weight: ['Weight', 'الوزن'], volume: ['Volume', 'الحجم'],
   incoterm: ['Incoterm', 'شرط التسليم'], transitTotal: ['Total transit time', 'إجمالي مدة العبور'], note: ['Note', 'ملاحظة'], ready: ['Cargo ready', 'تاريخ الجاهزية'], transit: ['Transit time', 'مدة العبور'], desc: ['Description', 'البيان'], amount: ['Amount', 'المبلغ'],
-  total: ['Total freight charge', 'إجمالي أجرة الشحن'], terms: ['Terms', 'الشروط'], excluded: ['Not included in this price', 'غير مشمول في هذا السعر'],
+  total: ['Total freight charge', 'إجمالي أجرة الشحن'], terms: ['Terms', 'الشروط'], pay: ['Payment terms', 'شروط الدفع'], excluded: ['Not included in this price', 'غير مشمول في هذا السعر'],
 } as const;
 const MODE: Record<string, [string, string]> = { FCL: ['FCL (full container)', 'حاوية كاملة FCL'], LCL: ['LCL (consolidated)', 'شحن مجمّع LCL'], AIR: ['Air freight', 'شحن جوي'], FTL: ['Road, full truck (FTL)', 'شحن بري، شاحنة كاملة'], LTL: ['Road, part load (LTL)', 'شحن بري، حمولة جزئية'] };
 const ROUTING: Record<'direct' | 'via_hub', [string, string]> = { direct: ['Direct', 'مباشر'], via_hub: ['Via transshipment', 'عبر ميناء تحويل'] };
@@ -96,6 +98,10 @@ export function quoteHtml(d: QuotePdfData): string {
   const terms = [d.language !== 'ar' ? d.brand.termsEn : null, d.language !== 'en' ? d.brand.termsAr : null];
   const termsHtml = terms[0] || terms[1]
     ? `<section class="terms"><h3>${L.terms[ar ? 1 : 0]}${both ? ` · <span dir="rtl">${L.terms[1]}</span>` : ''}</h3>${terms[0] ? `<p dir="ltr">${esc(terms[0])}</p>` : ''}${terms[1] ? `<p dir="rtl">${esc(terms[1])}</p>` : ''}</section>` : '';
+  const payEn = d.terms ? (d.terms.kind === 'credit' ? `Payment within ${enCount(d.terms.days ?? 0, 'day')}` : d.terms.kind === 'advance' ? 'Payment in advance' : 'Payment on delivery') : null;
+  const payAr = d.terms ? (d.terms.kind === 'credit' ? `الدفع خلال ${arCount(d.terms.days ?? 0, 'day')}` : d.terms.kind === 'advance' ? 'الدفع مقدماً' : 'الدفع عند التسليم') : null;
+  const payHtml = payEn && payAr
+    ? `<section class="pay" data-testid="payment-terms"><h3>${L.pay[ar ? 1 : 0]}${both ? ` · <span dir="rtl">${L.pay[1]}</span>` : ''}</h3>${both ? `<p dir="ltr">${esc(payEn)}</p><p dir="rtl">${esc(payAr)}</p>` : `<p dir="${ar ? 'rtl' : 'ltr'}">${esc(ar ? payAr : payEn)}</p>`}</section>` : '';
   const title = both ? `<h1><span>${L.quotation[0]}</span><span dir="rtl">${L.quotation[1]}</span></h1>` : `<h1><span>${L.quotation[ar ? 1 : 0]}</span></h1>`;
   const brandAr = d.brand.nameAr && d.language !== 'en' ? `<div dir="rtl" class="brand">${esc(d.brand.nameAr)}</div>` : '';
   return `<!doctype html><html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><style>${fonts()}
@@ -113,6 +119,7 @@ export function quoteHtml(d: QuotePdfData): string {
   .price { margin-top: 14px; } .price th { background: ${c}; color: #fff; padding: 6px 8px; font-size: 9pt; text-align: start; } .price td { padding: 6px 8px; border-bottom: 0.5px solid #d1d5db; }
   .price .amt { text-align: center; white-space: nowrap; } .price tr.total td { background: #f3f4f6; font-weight: 700; font-size: 11pt; border: 0; } .price tr.total .amt { color: ${c}; }
   .excl { margin-top: 10px; font-size: 9pt; color: #92400e; } .excl h3 { font-size: 9pt; margin: 0 0 3px; } .excl ul { margin: 0; padding-inline-start: 18px; }
+  .pay { margin-top: 10px; font-size: 9.5pt; } .pay h3 { font-size: 9pt; color: #6b7280; margin: 0 0 3px; } .pay p { margin: 0 0 3px; font-weight: 700; }
   .terms { margin-top: 16px; font-size: 8pt; color: #374151; } .terms h3 { font-size: 9pt; color: #6b7280; margin: 0 0 4px; } .terms p { margin: 0 0 6px; white-space: pre-wrap; }
   </style></head><body>
   <div class="band"></div>
@@ -121,6 +128,7 @@ export function quoteHtml(d: QuotePdfData): string {
   <table class="facts">${facts}</table>
   <table class="price">${price}</table>
   ${exHtml}
+  ${payHtml}
   ${termsHtml}
   </body></html>`;
 }

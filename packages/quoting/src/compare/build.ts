@@ -146,7 +146,8 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
         else if (q.routing == null) why.push({ code: 'routing_not_stated', text: 'The partner did not say whether it is direct, and the customer asked for a direct service.', params: {} });
       }
     }
-    // (an option read from an image and not yet confirmed by a person is not eligible: the confirmation column arrives in Round 8, so nothing is skipped here yet)
+    // an option read from an image and not yet confirmed by a person is not eligible: it cannot be chosen, and so is never the suggestion
+    for (const q of parts) if (q.read_from_image && !q.image_confirmed_by) why.push({ code: 'image_unconfirmed', text: 'Read from an image: confirm the figures before this can be chosen', params: {} });
 
     const warnings: WarningItem[] = [];
     parts.forEach((q, k) => {

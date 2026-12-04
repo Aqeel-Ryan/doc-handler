@@ -16,6 +16,7 @@ import { BOTH_DIVIDER, defaultTemplate, placeholdersIn, renderTemplate, type Tem
 import { addDaysIso, daysBetweenIso, dayText, moneyText, todayIso } from './price-format.ts';
 import { companyRateBook } from '../fx/service.ts';
 import { ageDays, isStale, staleWarning, type UsedRate } from '../fx/convert.ts';
+import { creditLimitWarnings, loadTermsPolicy, storedTerms, termsLine, validateTerms, type CreditWarning, type QuoteTerms } from './terms.ts';
 
 /**
  * The quotation for the customer: the chosen option's cost plus the markup on cost a PERSON confirmed, a draft mail to the customer and the PDF that goes with it. Nothing is sent from here.
@@ -24,9 +25,9 @@ import { ageDays, isStale, staleWarning, type UsedRate } from '../fx/convert.ts'
  *  - an option that is INCOMPLETE can be quoted only when the person acknowledged what is not priced when choosing it; the quotation (mail and PDF) then states each exclusion (customer_quote.exclusions) and never states a component as included that was not priced;
  *  - validity = the earlier of the option's own validity and today + company_setting.quote_valid_days; a chosen option past its validity cannot be drafted from;
  *  - the minimum-margin warning (company_setting.min_margin_pct, per mode) is stored as below_minimum and shown: a warning, never a block;
- *  - payment terms are Round 8: customer_quote.terms stays null and nothing about them appears here.
+ *  - payment terms are OPTIONAL (./terms.ts): with the company switch off customer_quote.terms is null and nothing about them appears anywhere; with it on they are stated only when the coordinator chose some.
  */
-export interface QuotationInput { marginPct: number; language: PdfLanguage; showRouting: boolean; note?: string | null }
+export interface QuotationInput { marginPct: number; language: PdfLanguage; showRouting: boolean; note?: string | null; /** Optional payment terms; refused while the company switch is off, or beyond what the customer may have. */ terms?: QuoteTerms | null }
 export interface QuotationDeps { store: ObjectStore; /** Replaced in tests that have no Chromium. */ render?: (d: QuotePdfData) => Promise<Uint8Array>; now?: Date }
 
 export interface QuotationView {
@@ -39,6 +40,10 @@ export interface QuotationView {
   exclusions: Exclusion[];
   validUntil: string; language: PdfLanguage; showRouting: boolean; optionId: string; messageId: string | null; pdfSha256: string | null; hasPdf: boolean;
   createdAt: Date; sentAt: Date | null;
+  /** Only while the company's payment-terms switch is on (the key is absent otherwise): the terms this quotation states, null = none. */
+  terms?: QuoteTerms | null;
+  /** Only while the switch is on: the credit-limit warnings (a warning, never a block; never on the PDF or in the mail). */
+  warnings?: CreditWarning[];
 }
 
 const userId = (actor: string): string => {
@@ -47,12 +52,13 @@ const userId = (actor: string): string => {
   return m[1]!;
 };
 
-const toView = (r: Record<string, any>, minimum: number | null, mode: string): QuotationView => ({
+const toView = (r: Record<string, any>, minimum: number | null, mode: string, termsOn = false): QuotationView => ({
   id: r.id, version: r.version, status: r.status, currency: String(r.currency).trim(), cost: Number(r.cost_amount), marginPct: Number(r.margin_pct), sell: Number(r.sell_amount),
   profit: Math.round((Number(r.sell_amount) - Number(r.cost_amount)) * 100) / 100, marginOfSellPct: markupResult(Number(r.cost_amount), Number(r.margin_pct)).marginOfSellPct, exclusions: (r.exclusions ?? []) as Exclusion[],
   belowMinimum: r.below_minimum, minimumWarning: r.below_minimum && minimum != null ? minimumWarningText(mode, Number(r.margin_pct), minimum) : null,
   validUntil: r.valid_until, language: r.language, showRouting: r.show_routing, optionId: r.option_id, messageId: r.message_id, pdfSha256: r.pdf_sha256 ? String(r.pdf_sha256).trim() : null, hasPdf: !!r.pdf_key,
   createdAt: r.created_at, sentAt: r.sent_at,
+  ...(termsOn ? { terms: storedTerms(r.terms) } : {}),
 });
 const SELECT_VIEW = `SELECT q.*, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until FROM customer_quote q`;
 
@@ -78,8 +84,10 @@ export async function fxWarnings(tx: Tx, optionId: string | null, o: { now?: Dat
 export async function getQuotation(tx: Tx, rfqId: string): Promise<{ current: QuotationView | null; history: QuotationView[] }> {
   const mode = await modeOf(tx, rfqId);
   const minimum = await minimumMarginFor(tx, mode);
-  const rows = (await tx.query(`${SELECT_VIEW} WHERE q.rfq_id = $1 ORDER BY q.version DESC`, [rfqId])).rows.map((r) => toView(r, minimum, mode));
+  const termsOn = (await loadTermsPolicy(tx, rfqId)).enabled;
+  const rows = (await tx.query(`${SELECT_VIEW} WHERE q.rfq_id = $1 ORDER BY q.version DESC`, [rfqId])).rows.map((r) => toView(r, minimum, mode, termsOn));
   const current = rows.find((q) => q.status === 'draft' || q.status === 'sent' || q.status === 'accepted') ?? null;
+  if (current && termsOn && (current.status === 'draft' || current.status === 'sent')) current.warnings = await creditLimitWarnings(tx, { rfqId, sell: current.sell, currency: current.currency });
   return { current, history: rows.filter((q) => q !== current) };
 }
 
@@ -98,6 +106,8 @@ export async function quotePdfData(tx: Tx, quoteId: string, store: ObjectStore |
   const pair = optLegs.length > 1 && lanes.length > 1;                      // two lanes, one quote each: each leg has its own transit and routing
   const throughQuote = lanes.length > 1 && opt?.components?.through === true;  // one quote prices both lanes: its routing is said once
   const b = (await tx.query(`SELECT * FROM company_branding`)).rows[0];
+  const termsOn = (await loadTermsPolicy(tx, null)).enabled;
+  const terms = termsOn ? storedTerms(q.terms) : null;   // switched off: nothing about terms is rendered, whatever an old row holds
   let logo: QuotePdfData['brand']['logo'] = null;
   if (b?.logo_key && store) {
     try { logo = { bytes: await store.get(b.logo_key), type: /\.png$/i.test(b.logo_key) ? 'image/png' : 'image/jpeg' }; } catch { logo = null; }
@@ -105,6 +115,7 @@ export async function quotePdfData(tx: Tx, quoteId: string, store: ObjectStore |
   const kg = r.weight_kg != null ? Number(r.weight_kg) : null, cbm = r.volume_cbm != null ? Number(r.volume_cbm) : null;
   return {
     language: q.language, brand: { name: r.company, nameAr: b?.name_ar ?? null, color: b?.color ?? null, contact: b?.contact_line ?? null, termsEn: b?.terms_en ?? null, termsAr: b?.terms_ar ?? null, logo },
+    ...(terms ? { terms } : {}),
     reference: r.reference, version: q.version, date: q.day, validUntil: q.valid_str, currency: String(q.currency).trim(), total: Number(q.sell_amount), customer: r.customer,
     exclusions: ((q.exclusions ?? []) as Exclusion[]).map((e) => ({ en: exclusionText(e, 'en'), ar: exclusionText(e, 'ar') })),
     legs: lanes.map((l, i) => ({ mode: l.mode, origin: l.origin, destination: l.destination, equipment: equipmentLine(l.mode, l.equipment ?? {}), equipmentAr: (() => { const a = equipmentLine(l.mode, l.equipment ?? {}, 'ar'); return a !== equipmentLine(l.mode, l.equipment ?? {}) ? a : null; })(), routing: q.show_routing ? (pair ? (optLegs[i]?.routing ?? null) : throughQuote ? (i === 0 ? (opt?.routing ?? null) : null) : (opt?.routing ?? null)) : null, transitDays: pair ? (optLegs[i]?.transit_days ?? null) : null })),
@@ -127,7 +138,7 @@ async function makePdf(tx: Tx, quoteId: string, tenantId: string, version: numbe
 /** The HTML of the PDF, for a quotation (used by the layout test and nowhere that sends). */
 export async function quotationHtml(tx: Tx, quoteId: string): Promise<string> { return quoteHtml(await quotePdfData(tx, quoteId, null)); }
 
-async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: QuotationInput, deps: QuotationDeps, revise: boolean): Promise<{ quotation: QuotationView; messageId: string; warnings: string[] }> {
+async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: QuotationInput, deps: QuotationDeps, revise: boolean): Promise<{ quotation: QuotationView; messageId: string; warnings: string[]; creditWarnings: CreditWarning[] }> {
   const uid = userId(actor);
   const now = deps.now ?? new Date();
   if (typeof input.marginPct !== 'number' || !Number.isFinite(input.marginPct) || input.marginPct < 0 || input.marginPct >= 100) throw new QuotingError('invalid', 'Confirm the markup on cost: a number from 0 up to (not including) 100 percent.');
@@ -159,7 +170,9 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   if (live.some((q) => q.status === 'accepted')) throw new QuotingError('conflict', 'The customer accepted a quotation. It is final.');
   if (!revise && live.some((q) => q.status === 'sent')) throw new QuotingError('conflict', 'A quotation was already sent. To replace it, revise it: the customer is then sent a new version.');
 
-  const cs = (await tx.query(`SELECT quote_valid_days, payment_terms_enabled FROM company_setting`)).rows[0];
+  const cs = (await tx.query(`SELECT quote_valid_days FROM company_setting`)).rows[0];
+  const policy = await loadTermsPolicy(tx, rfqId);
+  const terms = validateTerms(input.terms ?? null, policy);   // refused (nothing is changed yet) when switched off, not in the company's list, or beyond what this customer may have
   const cost = Number(o.price), currency = String(o.currency).trim();
   const sell = markupResult(cost, marginPct).sell;
   const byDays = addDaysIso(today, Number(cs.quote_valid_days));
@@ -177,8 +190,8 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   const tenantId = String((await tx.query(`SELECT app_current_tenant() AS t`)).rows[0].t);
   const quoteId = (await tx.query(
     `INSERT INTO customer_quote (tenant_id, rfq_id, version, option_id, currency, cost_amount, margin_pct, sell_amount, margin_confirmed_by, margin_confirmed_at, below_minimum, valid_until, language, show_routing, terms, status, created_by, exclusions)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULL, 'draft', $8, $14) RETURNING id`,
-    [rfqId, version, o.id, currency, cost, marginPct, sell, uid, now, below, validUntil, input.language, !!input.showRouting, JSON.stringify(exclusions)])).rows[0].id as string;
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $15::jsonb, 'draft', $8, $14) RETURNING id`,
+    [rfqId, version, o.id, currency, cost, marginPct, sell, uid, now, below, validUntil, input.language, !!input.showRouting, JSON.stringify(exclusions), terms ? JSON.stringify(terms) : null])).rows[0].id as string;
 
   const pdf = await makePdf(tx, quoteId, tenantId, version, deps);
   await tx.query(`UPDATE customer_quote SET pdf_key = $2, pdf_sha256 = $3 WHERE id = $1`, [quoteId, pdf.key, pdf.sha]);
@@ -215,13 +228,16 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
     const lines = exclusions.map((e) => `- ${exclusionText(e, l)}`);
     const block = lines.length ? `${l === 'ar' ? 'يرجى الملاحظة:' : 'Please note:'}\n${lines.join('\n')}` : '';
     const legs = legsFor(l);
-    const out = renderTemplate('quotation', l, { ...vars, valid_days: countText(daysBetweenIso(today, validUntil), 'day', l), exclusions: block, legs }, text);
+    const payment = terms ? termsLine(terms, l) : '';
+    const out = renderTemplate('quotation', l, { ...vars, valid_days: countText(daysBetweenIso(today, validUntil), 'day', l), exclusions: block, legs, payment_terms: payment }, text);
     // a wording of the company's own that has no {{exclusions}} still states them: they are appended, never left out
     const has = placeholdersIn(`${(text ?? defaultTemplate('quotation', l)).subject}\n${(text ?? defaultTemplate('quotation', l)).body}`).includes('exclusions');
     const hasLegs = placeholdersIn(`${(text ?? defaultTemplate('quotation', l)).subject}\n${(text ?? defaultTemplate('quotation', l)).body}`).includes('legs');
     // a wording of the company's own with no {{legs}} still lists the legs of a two-lane journey (after the price, before what is not included)
     let bodyText = out.body;
     if (legs && !hasLegs) bodyText = `${bodyText}\n\n${legs}`;
+    // a wording of the company's own with no {{payment_terms}} still states the terms when they are stated (and says nothing when they are not)
+    if (payment && !placeholdersIn(`${(text ?? defaultTemplate('quotation', l)).subject}\n${(text ?? defaultTemplate('quotation', l)).body}`).includes('payment_terms')) bodyText = `${bodyText}\n\n${payment}`;
     return block && !has ? { ...out, body: `${bodyText}\n\n${block}` } : { ...out, body: bodyText };
   }));
   const subject = parts[0]!.subject;
@@ -234,11 +250,14 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
     [rfqId, basis, addr.to, addr.cc, subject, body, input.language, addr.inReplyTo, addr.references, actor])).rows[0].id as string;
   await tx.query(`UPDATE customer_quote SET message_id = $2 WHERE id = $1`, [quoteId, messageId]);
 
-  const data = { version, option_id: o.id, margin_pct: marginPct, below_minimum: below, language: input.language, revised: revise && live.some((q) => q.status === 'sent') };
+  const data = { version, option_id: o.id, margin_pct: marginPct, below_minimum: below, language: input.language, revised: revise && live.some((q) => q.status === 'sent'), ...(policy.enabled ? { terms } : {}) };
   await addTimeline(tx, { rfqId, actor, kind: 'quotation.drafted', data });
   await audit(tx, { actor, action: 'quotation.drafted', entity: 'customer_quote', entityId: quoteId, data: { ...data, cost, sell, currency, note: input.note ?? null } });
   const q = (await tx.query(`${SELECT_VIEW} WHERE q.id = $1`, [quoteId])).rows[0];
-  return { quotation: toView(q, minimum, mode), messageId, warnings: below && minimum != null ? [minimumWarningText(mode, marginPct, minimum)] : [] };
+  const view = toView(q, minimum, mode, policy.enabled);
+  const creditWarnings = policy.enabled ? await creditLimitWarnings(tx, { rfqId, sell, currency, now }) : [];
+  if (policy.enabled) view.warnings = creditWarnings;
+  return { quotation: view, messageId, warnings: below && minimum != null ? [minimumWarningText(mode, marginPct, minimum)] : [], creditWarnings };
 }
 
 /** Drafts the quotation (a new version when an older draft stands). Refused while a sent one stands: revise it instead. */

@@ -2,18 +2,38 @@ import type { Tx } from '@spot/db';
 import { loadPortResolver, portModeOfLane } from '@spot/kernel';
 import { loadRfqContext } from '@spot/sourcing/service';
 import type { Coverage } from '@spot/sourcing';
+import { samePlace, stopsShort, type DestinationFacts } from './coverage.ts';
 import { QuotingError } from '../errors.ts';
 import type { OptionRow } from './build.ts';
 
-/** The coordinator's answer to "Does this rate cover delivery to <destination>?". */
+/** The coordinator's answer to "This rate covers delivery to <destination>?". */
 export type CoverageAnswer = { answer: 'yes' } | { answer: 'no'; place: string };
-export interface CoverageConfirmed { option_id: string; quote_ids: string[]; answer: 'yes' | 'no'; by: string; at: string; destination: string; place: string | null; place_locode: string | null }
-export interface CoverageQuestion { needed: boolean; destination: string; /** Every quote still to ask about, in lane order (one entry on a one-lane RFQ), each with the destination of the lane it prices. */ pending?: Array<{ quoteId: string; destination: string; mode: string }> }
+/** What the reading of the quote suggests the answer is (never the answer: only a person's click is). */
+export type PreAnswer = 'yes' | 'no';
+export interface CoverageConfirmed {
+  option_id: string; quote_ids: string[]; answer: 'yes' | 'no'; by: string; at: string; destination: string; place: string | null; place_locode: string | null;
+  /** What the reading suggested, the coverage as read (null = not stated), and 'coverage_override' when the person's answer differs from the suggestion. Absent on entries made before this was recorded. */
+  preAnswer?: PreAnswer; read?: Coverage | null; flags?: string[];
+}
+/** One question of the choose dialog: one quote, about the destination of the lane it prices, with the reading and the partner's sentence. */
+export interface CoverageAsk { quoteId: string; destination: string; mode: string; read: Coverage | null; sentence: string | null; preAnswer: PreAnswer; prePlace: string }
+export interface CoverageQuestion { needed: boolean; destination: string; /** Every quote still to ask about, in lane order (one entry on a one-lane RFQ), each with the destination of the lane it prices. */ pending?: CoverageAsk[] }
 
 /** "Not stated": no coverage at all, or one that says nothing (no from, to, covers_to or text) and is not marked limited. Never inferred. */
 export function coverageNotStated(c: Coverage | null | undefined): boolean {
   if (!c) return true;
   return !c.from && !c.to && !(c.covers_to && c.covers_to.trim()) && !(c.text && c.text.trim()) && c.limited !== true;
+}
+
+/**
+ * What the reading suggests. Not stated: Yes (taken as the lane asked). Stated and reaching the destination (the place it covers is the destination, or a door/port reading with no limiting word): Yes.
+ * Limited, excluding delivery, or covering to a different place: No, with that place pre-filled (empty when the partner named none). Only a suggestion.
+ */
+export function preAnswerOf(c: Coverage | null | undefined, dest: DestinationFacts): { preAnswer: PreAnswer; prePlace: string } {
+  if (coverageNotStated(c)) return { preAnswer: 'yes', prePlace: '' };
+  if (!stopsShort(c as Coverage, dest)) return { preAnswer: 'yes', prePlace: '' };
+  const said = (c as Coverage).covers_to?.trim() ?? '';
+  return { preAnswer: 'no', prePlace: said && !samePlace(said, [...dest.names, ...(dest.locode ? [dest.locode] : [])]) ? said : '' };
 }
 
 const sameIds = (a: string[], b: string[]) => a.length === b.length && [...a].sort().every((x, i) => x === [...b].sort()[i]);
@@ -24,72 +44,77 @@ export async function destinationName(tx: Tx, rfqId: string): Promise<string> {
   return ctx.facts.dest_name || ctx.lane.destText || ctx.lane.destLocode || '';
 }
 
-/** On a TWO-lane RFQ each quote is asked about the destination of the lane it prices (a through quote: the final one). */
-interface CoverageUnit { quoteId: string; coverage: Coverage | null; destination: string; mode: string }
-async function twoLaneUnits(tx: Tx, rfqId: string, quoteIds: string[]): Promise<CoverageUnit[] | null> {
-  const lanes = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq`, [rfqId])).rows.map((r) => r.id as string).slice(0, 2);
-  if (lanes.length < 2) return null;
-  const names = new Map<string, { destination: string; mode: string }>();
-  for (const id of lanes) { const c = await loadRfqContext(tx, rfqId, id); names.set(id, { destination: c.facts.dest_name || c.lane.destText || c.lane.destLocode || '', mode: c.lane.mode }); }
-  const rows = (await tx.query(`SELECT id, coverage, lane_id, lane_ids FROM partner_quote WHERE id = ANY($1)`, [quoteIds])).rows;
-  return quoteIds.flatMap((id) => {
-    const r = rows.find((x) => x.id === id);
-    if (!r) return [];
-    const own = ((r.lane_ids as string[] | null)?.length ? (r.lane_ids as string[]) : r.lane_id ? [r.lane_id as string] : []);
-    const lane = own.length > 1 || own.includes(lanes[1]!) ? lanes[1]! : lanes[0]!;   // a through quote, or a lane-2 quote: the final destination; a lane-1 quote: the lane join
-    return [{ quoteId: id, coverage: r.coverage as Coverage | null, ...names.get(lane)! }];
-  });
+interface LaneFacts { destination: string; mode: string; dest: DestinationFacts }
+async function laneFacts(tx: Tx, rfqId: string, laneId: string | null): Promise<LaneFacts> {
+  const c = await loadRfqContext(tx, rfqId, laneId);
+  const functions = c.lane.destLocode ? ((await tx.query(`SELECT functions FROM ref_unlocode WHERE code = $1`, [c.lane.destLocode])).rows[0]?.functions as string | null | undefined) ?? null : null;
+  return { destination: c.facts.dest_name || c.lane.destText || c.lane.destLocode || '', mode: c.lane.mode, dest: { locode: c.lane.destLocode ?? null, names: [c.facts.dest_name, c.lane.destText ?? '', c.lane.destLocode ?? ''].filter(Boolean), mode: c.lane.mode, functions } };
 }
 
-/** Is the question needed for an option made of these partner quotes, and has it been answered already (for the same quotes)? On two lanes it is asked quote by quote (the first one that does not say where its rate stops). */
+/** Every quote of the option, in order, as one question: about the destination of the lane it prices (a through quote: the final one; a lane-1 quote on two lanes: the lane join). */
+async function unitsOf(tx: Tx, rfqId: string, quoteIds: string[]): Promise<CoverageAsk[]> {
+  const lanes = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq`, [rfqId])).rows.map((r) => r.id as string).slice(0, 2);
+  const facts = new Map<string, LaneFacts>();
+  const factsFor = async (id: string | null) => { const k = id ?? ''; if (!facts.has(k)) facts.set(k, await laneFacts(tx, rfqId, id)); return facts.get(k)!; };
+  const rows = (await tx.query(`SELECT id, coverage, evidence, lane_id, lane_ids FROM partner_quote WHERE id = ANY($1)`, [quoteIds])).rows;
+  const out: CoverageAsk[] = [];
+  for (const id of quoteIds) {
+    const r = rows.find((x) => x.id === id);
+    if (!r) continue;
+    const own = ((r.lane_ids as string[] | null)?.length ? (r.lane_ids as string[]) : r.lane_id ? [r.lane_id as string] : []);
+    const laneId = lanes.length < 2 ? null : own.length > 1 || own.includes(lanes[1]!) ? lanes[1]! : lanes[0]!;
+    const f = await factsFor(laneId);
+    const cov = (r.coverage ?? null) as Coverage | null;
+    const said = (r.evidence as Record<string, unknown> | null)?.coverage;
+    out.push({ quoteId: id, destination: f.destination, mode: f.mode, read: cov, sentence: typeof said === 'string' && said.trim() ? said.trim() : null, ...preAnswerOf(cov, f.dest) });
+  }
+  return out;
+}
+
+/** Is the question needed for an option made of these partner quotes (every quote, about its own lane's destination), and has it been answered already for these quotes? Asked once: an answer stored for a quote is not asked again, even after a new comparison. */
 export async function coverageQuestion(tx: Tx, rfqId: string, optionId: string, quoteIds: string[]): Promise<CoverageQuestion & { quoteIds: string[]; answered: CoverageConfirmed | null }> {
   const given = ((await tx.query(`SELECT coverage_confirmed FROM rfq WHERE id = $1`, [rfqId])).rows[0]?.coverage_confirmed ?? []) as CoverageConfirmed[];
-  const units = await twoLaneUnits(tx, rfqId, quoteIds);
-  if (units) {
-    const answeredFor = (id: string) => given.find((g) => (g.quote_ids ?? []).includes(id)) ?? null;
-    const pending = units.filter((u) => coverageNotStated(u.coverage) && !answeredFor(u.quoteId));
-    const next = pending[0];
-    return { needed: pending.length > 0, destination: next?.destination ?? units[units.length - 1]?.destination ?? '', quoteIds: pending.length ? pending.map((u) => u.quoteId) : quoteIds, answered: pending.length ? null : given.find((g) => g.option_id === optionId) ?? null, pending: pending.map((u) => ({ quoteId: u.quoteId, destination: u.destination, mode: u.mode })) };
-  }
-  const destination = await destinationName(tx, rfqId);
-  const cov = (await tx.query(`SELECT coverage FROM partner_quote WHERE id = ANY($1)`, [quoteIds])).rows.map((r) => r.coverage as Coverage | null);
-  const stated = cov.length > 0 && cov.every((c) => !coverageNotStated(c));
-  const answered = given.find((g) => g.option_id === optionId || sameIds(g.quote_ids ?? [], quoteIds)) ?? null;
-  return { needed: !stated && !answered, destination, quoteIds, answered };
+  const units = await unitsOf(tx, rfqId, quoteIds);
+  const answeredFor = (id: string) => given.find((g) => (g.quote_ids ?? []).includes(id)) ?? null;
+  const pending = units.filter((u) => !answeredFor(u.quoteId));
+  const answered = pending.length ? null : given.find((g) => g.option_id === optionId || sameIds(g.quote_ids ?? [], quoteIds)) ?? given.find((g) => (g.quote_ids ?? []).some((x) => quoteIds.includes(x))) ?? null;
+  return { needed: pending.length > 0, destination: pending[0]?.destination ?? units[units.length - 1]?.destination ?? '', quoteIds: pending.length ? pending.map((u) => u.quoteId) : quoteIds, answered, pending };
 }
 
 /**
- * The question of choosing. Not needed (coverage stated, or answered before for this option): nothing happens. Needed and no answer: 422 `coverage_question` with the destination and quote ids.
- * YES: recorded (who, when, option, destination) on the RFQ. NO: the place the coordinator typed is resolved like any RFQ place (never guessed: unresolved or ambiguous is 422 with suggestions),
- * recorded, and a second-lane review row (price_stops_short, evidence_key 'coverage-no:<option>') is opened once. Returns what was recorded, or null when nothing was asked.
+ * The question of choosing: EVERY chosen quote is confirmed by a person. Needed and not answered for these quotes: 422 `coverage_question` with the destination, the quote ids and, per quote, the reading, the partner's sentence and the pre-answer.
+ * The answers come in question order. The pre-answer is only a suggestion: what is recorded is the person's answer with who, when, the pre-answer and the coverage as read ('coverage_override' flagged when they differ).
+ * NO: the place typed is resolved like any RFQ place (never guessed: unresolved or ambiguous is 422 with suggestions), recorded, and a second-lane review row (price_stops_short, evidence_key 'coverage-no:<option>') is opened once
+ * (not when this quote already has a price_stops_short review: a stated stop-short raised it early). Returns what was recorded, or [] when nothing was asked.
  */
 export async function settleCoverage(tx: Tx, actor: string, rfqId: string, o: { id: string; partnerQuoteIds: string[] }, answer: CoverageAnswer | CoverageAnswer[] | undefined, now: Date): Promise<CoverageConfirmed[]> {
   const q = await coverageQuestion(tx, rfqId, o.id, o.partnerQuoteIds);
   if (!q.needed) return [];
   const answers = answer == null ? [] : Array.isArray(answer) ? answer : [answer];
-  const asks = q.pending?.length ? q.pending : [{ quoteId: o.partnerQuoteIds[0] ?? '', destination: q.destination, mode: '' }];   // one-lane RFQ: the one question, as before
-  // two lanes: one answer for each quote that does not say where its rate stops, in lane order (each about the destination of the lane that quote prices)
-  if (answers.length < asks.length) throw new QuotingError('coverage_question', 'Say whether this rate covers delivery to the destination.', { destination: q.destination, quoteIds: q.quoteIds, ...(q.pending?.length ? { questions: q.pending.map((p) => ({ quoteId: p.quoteId, destination: p.destination })) } : {}) });
+  const asks = q.pending ?? [];
+  if (answers.length < asks.length) throw new QuotingError('coverage_question', 'Say whether this rate covers delivery to the destination.', {
+    destination: q.destination, quoteIds: q.quoteIds,
+    questions: asks.map((p) => ({ quoteId: p.quoteId, destination: p.destination, read: p.read, sentence: p.sentence, preAnswer: p.preAnswer, prePlace: p.prePlace })),
+  });
   const out: CoverageConfirmed[] = [];
   for (const [i, ask] of asks.entries()) {
     const a = answers[i]!;
     let place: string | null = null, locode: string | null = null;
     if (a.answer === 'no') {
-      const typed = a.place.trim();
+      const typed = (a.place ?? '').trim();
       if (!typed) throw new QuotingError('place_unresolved', 'Pick the place from the list.', { suggestions: [] });
-      const mode = ask.mode || (await loadRfqContext(tx, rfqId, null)).lane.mode;
-      const res = (await loadPortResolver(tx)).resolve(typed, null, portModeOfLane(mode as 'FCL' | 'LCL' | 'AIR' | 'FTL' | 'LTL'));
+      const res = (await loadPortResolver(tx)).resolve(typed, null, portModeOfLane((ask.mode || 'FCL') as 'FCL' | 'LCL' | 'AIR' | 'FTL' | 'LTL'));
       if (res.status !== 'known') throw new QuotingError('place_unresolved', 'Pick the place from the list.', { suggestions: res.status === 'uncertain' ? res.suggestions.map((s) => ({ code: s.code, name: s.name, country: s.country })) : [] });
       place = typed; locode = res.code;
     }
-    const ids = q.pending?.length ? [ask.quoteId] : q.quoteIds;
-    const rec: CoverageConfirmed = { option_id: o.id, quote_ids: ids, answer: a.answer, by: actor, at: now.toISOString(), destination: ask.destination, place, place_locode: locode };
+    const rec: CoverageConfirmed = { option_id: o.id, quote_ids: [ask.quoteId], answer: a.answer, by: actor, at: now.toISOString(), destination: ask.destination, place, place_locode: locode, preAnswer: ask.preAnswer, read: ask.read, ...(a.answer !== ask.preAnswer ? { flags: ['coverage_override'] } : {}) };
     await tx.query(`UPDATE rfq SET coverage_confirmed = coverage_confirmed || $2::jsonb WHERE id = $1`, [rfqId, JSON.stringify([rec])]);
     if (a.answer === 'no') {
-      await tx.query(
+      const early = await tx.query(`SELECT 1 FROM lane_review WHERE rfq_id = $1 AND kind = 'price_stops_short' AND partner_quote_id = $2 LIMIT 1`, [rfqId, ask.quoteId]);
+      if (!early.rowCount) await tx.query(
         `INSERT INTO lane_review (tenant_id, rfq_id, kind, evidence_key, partner_quote_id, stops_at_locode, evidence_text, state)
          VALUES (app_current_tenant(), $1, 'price_stops_short', $2, $3, $4, $5, 'open') ON CONFLICT (rfq_id, kind, evidence_key) DO NOTHING`,
-        [rfqId, ids.length === o.partnerQuoteIds.length ? `coverage-no:${o.id}` : `coverage-no:${o.id}:${ids[0]}`, ids[0] ?? o.partnerQuoteIds[0] ?? null, locode, `The coordinator says this rate does not cover delivery to ${ask.destination}`]);
+        [rfqId, o.partnerQuoteIds.length === 1 ? `coverage-no:${o.id}` : `coverage-no:${o.id}:${ask.quoteId}`, ask.quoteId, locode, `The coordinator says this rate does not cover delivery to ${ask.destination}`]);
     }
     out.push(rec);
   }

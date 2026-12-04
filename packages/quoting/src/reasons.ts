@@ -72,6 +72,7 @@ const SENTENCES: Record<string, Make> = {
   transfer_not_included: (_p, l) => pick(l, 'Transfer time between lanes is not included.', 'مدة الانتقال بين المسارين غير مشمولة.'),
   transit_not_stated: (_p, l) => pick(l, 'A transit time is missing for one lane, so no total transit time is shown.', 'مدة العبور غير مذكورة لأحد المسارين، لذا لا تُعرض مدة العبور الإجمالية.'),
   lanes_do_not_connect: (p, l) => pick(l, `Lane 2 leaves on ${p.departs ?? ''}, before lane 1 arrives on ${p.arrives ?? ''}.`, `يغادر المسار 2 في ${p.departs ?? ''}، قبل وصول المسار 1 في ${p.arrives ?? ''}.`),
+  image_unconfirmed: (_p, l) => pick(l, 'Read from an image: confirm the figures before this can be chosen', 'قُرئ من صورة: أكّدوا الأرقام قبل أن يمكن اختياره'),
   no_quotes: (_p, l) => pick(l, 'No partner has sent a price that can be compared yet.', 'لم يرسل أي شريك سعراً يمكن مقارنته بعد.'),
 };
 
