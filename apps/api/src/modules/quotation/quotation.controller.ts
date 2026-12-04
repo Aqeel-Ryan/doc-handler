@@ -32,14 +32,14 @@ export class QuotationController {
     return runOnRfq(this.deps, req, id, false, async (tx, r) => {
       const q = await getQuotation(tx, id);
       const preview = r.chosen_option_id ? await marginPreview(tx, id) : null;
-      const opt = r.chosen_option_id ? (await tx.query(`SELECT id, price, trim(currency) AS currency, to_char(valid_until, 'YYYY-MM-DD') AS valid_until, routing, complete, eligible, status, incomplete_reasons FROM quote_option WHERE id = $1`, [r.chosen_option_id])).rows[0] : null;
+      const opt = r.chosen_option_id ? (await tx.query(`SELECT id, price, trim(currency) AS currency, to_char(valid_until, 'YYYY-MM-DD') AS valid_until, routing, transit_days, components, complete, eligible, status, incomplete_reasons FROM quote_option WHERE id = $1`, [r.chosen_option_id])).rows[0] : null;
       // an incomplete option is usable when every component it leaves unpriced was acknowledged when it was chosen (and none of its reasons can never be acknowledged)
       const u = opt && !opt.complete ? unpricedItems(opt.incomplete_reasons) : null;
       const incompleteUsable = !!u && u.blocking.length === 0 && ackSatisfied(u.items, (r.chosen_ack?.components ?? []) as string[]).ok;
       const unpriced = u?.items ?? [];
       const draft = q.current?.messageId ? await draftView(tx, id, q.current.messageId, this.deps.now()) : null;
       return {
-        stage: r.stage, status: r.status, chosen: opt ? { unpriced, optionId: opt.id, cost: opt.price, currency: opt.currency, validUntil: opt.valid_until, routing: opt.routing, usable: opt.eligible && opt.status === 'current' && opt.price != null && (opt.complete || incompleteUsable), acknowledgement: r.chosen_ack ?? null } : null,
+        stage: r.stage, status: r.status, chosen: opt ? { unpriced, optionId: opt.id, cost: opt.price, currency: opt.currency, validUntil: opt.valid_until, routing: opt.routing, transitDays: opt.transit_days, through: opt.components?.through === true, legs: opt.components?.legs ?? [], usable: opt.eligible && opt.status === 'current' && opt.price != null && (opt.complete || incompleteUsable), acknowledgement: r.chosen_ack ?? null } : null,
         margin: preview ? { suggestedPct: preview.suggestion.pct, source: preview.suggestion.source, note: preview.suggestion.note ?? null, minimumPct: preview.minimum, mode: preview.suggestion.mode, result: preview.result } : null,
         quotation: q.current, history: q.history, draft, paymentTerms: false,
         /** Exchange-rate warnings of the chosen option (a rate older than the company's limit): shown here, never a block, never on the PDF or in the mail. */

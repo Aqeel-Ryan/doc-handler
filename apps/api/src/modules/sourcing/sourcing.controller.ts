@@ -7,7 +7,7 @@ import { NotReady } from '@spot/intake/service';
 import { runWithUsage } from '@spot/llm';
 import { readPartnerReply, totalFor } from '@spot/sourcing/quote';
 import {
-  closeSourcing, correctQuote, discardRequestDraft, draftFollowup, editRequestDraft, enterQuoteByHand, extendSourcing, listQuotes, listReplies, partnersStillHolding, pasteReply, pickReplyOption, replyFile, rereadReply, startSourcing, suggestPartners,
+  loadRfqLanes, assignQuoteLanes, closeSourcing, correctQuote, discardRequestDraft, draftFollowup, editRequestDraft, enterQuoteByHand, extendSourcing, listQuotes, listReplies, partnersStillHolding, pasteReply, pickReplyOption, replyFile, reviseRequests, rereadReply, startSourcing, suggestPartners,
 } from '@spot/sourcing/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
@@ -17,7 +17,10 @@ import { sourcingError } from '../partners/partners.controller.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const UNITS = ['per_container', 'per_cbm', 'per_kg', 'per_truck', 'per_pallet', 'lump_sum'] as const;
+const laneIdsBody = z.array(z.string().uuid()).min(1).max(2);
 const quoteBody = z.object({
+  /** Which lane(s) the price covers: required on a two-lane RFQ (both = a through rate); ignored on a one-lane RFQ. */
+  laneIds: laneIdsBody.optional(),
   currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/), unit_amount: z.number().positive().max(1e9), unit: z.enum(UNITS), unit_said: z.string().trim().max(60).nullable().optional(),
   transit_days: z.number().int().positive().max(365).nullable().optional(), etd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), valid_until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   carrier: z.string().trim().max(120).nullable().optional(), notes: z.string().trim().max(1000).nullable().optional(),
@@ -31,6 +34,10 @@ const quoteBody = z.object({
     currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/), basis: z.enum(['flat', 'per_container', 'per_cbm', 'per_kg', 'per_truck', 'per_pallet', 'per_bl', 'per_shipment', 'per_awb']).default('flat'),
   })).max(40).optional(),
 });
+
+async function sourcingLanes(tx: Tx, rfqId: string) {
+  return (await loadRfqLanes(tx, rfqId)).map((l) => ({ id: l.id, seq: l.seq, mode: l.mode, origin: l.originName, originLocode: l.originLocode, destination: l.destName, destLocode: l.destLocode }));
+}
 
 /** Partner requests, their replies and the quotes read from them, for one RFQ. The RFQ must be one the person may see (else 404); changes need the RFQ to be theirs. Nothing here sends mail. */
 @Controller('rfqs/:id/sourcing')
@@ -68,17 +75,18 @@ export class SourcingController {
   @Get() one(@Req() req: AuthedRequest, @Param('id') id: string) {
     return this.run(req, id, false, async (tx, r) => {
       const messages = (await tx.query(
-        `SELECT m.id, m.status, m.partner_id, p.name AS partner_name, m.kind, m.to_addrs, m.subject, m.body, m.language, m.reminders_sent, m.chase_stopped_at, m.created_at, m.sent_at
+        `SELECT m.id, m.status, m.lane_ids, m.lane_id, m.partner_id, p.name AS partner_name, m.kind, m.to_addrs, m.subject, m.body, m.language, m.reminders_sent, m.chase_stopped_at, m.created_at, m.sent_at
          FROM rfq_message m JOIN freight_partner p ON p.id = m.partner_id AND p.tenant_id = m.tenant_id
          WHERE m.rfq_id = $1 AND m.kind IN ('partner_request', 'partner_reminder', 'partner_followup') AND m.status <> 'cancelled' ORDER BY m.created_at`, [id])).rows;
       // "Close and compare" is offered only when closeSourcing would allow it: the RFQ is open and at sourcing, and a price has come in or the deadline has passed (the rule of closeSourcing)
-      const received = Number((await tx.query(`SELECT count(*) AS n FROM partner_quote WHERE rfq_id = $1 AND status = 'received'`, [id])).rows[0].n);
+      const received = Number((await tx.query(`SELECT count(*) AS n FROM partner_quote WHERE rfq_id = $1 AND status = 'received' AND NOT needs_lane`, [id])).rows[0].n);
       const passed = !!r.rfq_deadline && new Date(r.rfq_deadline) <= this.deps.now();
       const canClose = r.status === 'open' && r.stage === 'sourcing' && (received > 0 || passed);
       return {
         stage: r.stage, startedAt: r.sourcing_started_at, deadline: r.rfq_deadline, canClose,
+        lanes: await sourcingLanes(tx, id),
         suggestions: await suggestPartners(tx, id).catch(() => []),
-        requests: messages.map((m) => ({ id: m.id, status: m.status, kind: m.kind, partnerId: m.partner_id, partnerName: m.partner_name, to: m.to_addrs, subject: m.subject, body: m.body, language: m.language, remindersSent: m.reminders_sent, chaseStopped: !!m.chase_stopped_at, sentAt: m.sent_at })),
+        requests: messages.map((m) => ({ id: m.id, laneIds: (m.lane_ids as string[] | null) ?? (m.lane_id ? [m.lane_id as string] : []), status: m.status, kind: m.kind, partnerId: m.partner_id, partnerName: m.partner_name, to: m.to_addrs, subject: m.subject, body: m.body, language: m.language, remindersSent: m.reminders_sent, chaseStopped: !!m.chase_stopped_at, sentAt: m.sent_at })),
         replies: await listReplies(tx, id), quotes: await listQuotes(tx, id), holding: await partnersStillHolding(tx, id),
       };
     });
@@ -117,8 +125,8 @@ export class SourcingController {
   /** A reply the coordinator received another way, pasted in: stored and read like a mail. */
   @Post('replies') @HttpCode(200)
   paste(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
-    const b = parse(z.object({ partnerId: z.string().uuid(), text: z.string().trim().min(1).max(60000) }), body, 'Choose the partner and paste the reply.');
-    return this.run(req, id, true, (tx) => runWithUsage({ tenantId: req.tenantId }, () => pasteReply(tx, req.actor, id, b.partnerId, b.text, this.replyDeps())));
+    const b = parse(z.object({ partnerId: z.string().uuid(), text: z.string().trim().min(1).max(60000), laneIds: laneIdsBody.optional() }), body, 'Choose the partner and paste the reply.');
+    return this.run(req, id, true, (tx) => runWithUsage({ tenantId: req.tenantId }, () => pasteReply(tx, req.actor, id, b.partnerId, b.text, this.replyDeps(), { laneIds: b.laneIds })));
   }
 
   @Post('replies/:rid/reread') @HttpCode(200)
@@ -131,8 +139,8 @@ export class SourcingController {
   @Post('replies/:rid/pick') @HttpCode(200)
   pick(@Req() req: AuthedRequest, @Param('id') id: string, @Param('rid') rid: string, @Body() body: unknown) {
     if (!UUID.test(rid)) throw notFound();
-    const b = parse(z.object({ index: z.number().int().min(0).max(20) }), body, 'Choose one of the options.');
-    return this.run(req, id, true, (tx) => pickReplyOption(tx, req.actor, rid, b.index, { totalFor, rfqId: id, now: this.deps.now() }));
+    const b = parse(z.object({ index: z.number().int().min(0).max(20), laneIds: laneIdsBody.optional() }), body, 'Choose one of the options.');
+    return this.run(req, id, true, (tx) => pickReplyOption(tx, req.actor, rid, b.index, { totalFor, rfqId: id, now: this.deps.now(), laneIds: b.laneIds }));
   }
 
   @Post('replies/:rid/followup') @HttpCode(200)
@@ -161,6 +169,18 @@ export class SourcingController {
     const { partnerId, replyId, ...q } = b;
     return this.run(req, id, true, (tx) => enterQuoteByHand(tx, req.actor, id, partnerId, q as never, { totalFor, replyId: replyId ?? null, now: this.deps.now() }));
   }
+
+  /** A person says which lane(s) a quote read from a two-lane request prices (one lane, or both = a through rate). Until then it is not compared. */
+  @Post('quotes/:qid/lanes') @HttpCode(200)
+  lanes(@Req() req: AuthedRequest, @Param('id') id: string, @Param('qid') qid: string, @Body() body: unknown) {
+    if (!UUID.test(qid)) throw notFound();
+    const b = parse(z.object({ laneIds: laneIdsBody }), body, 'Say which lane or lanes this price covers.');
+    return this.run(req, id, true, (tx) => assignQuoteLanes(tx, req.actor, qid, b.laneIds, { totalFor, rfqId: id }));
+  }
+
+  /** The lanes changed after requests exist: unsent drafts are written again for the current lanes; requests already sent are listed. Drafts only: nothing is sent. */
+  @Post('revise') @HttpCode(200)
+  revise(@Req() req: AuthedRequest, @Param('id') id: string) { return this.run(req, id, true, (tx) => reviseRequests(tx, req.actor, id, { now: this.deps.now() })); }
 
   @Patch('quotes/:qid')
   correct(@Req() req: AuthedRequest, @Param('id') id: string, @Param('qid') qid: string, @Body() body: unknown) {

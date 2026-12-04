@@ -1,9 +1,10 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
 import { addTimeline, audit, canEditRfq, loadPortResolver, portModeOfLane, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
-import { claimRfq, confirmCustomerName, createRfq, NameError, passOnRfq, pasteView, reassignRfq, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft } from '@spot/intake/service';
+import { addSecondLane, answerReview, claimRfq, confirmCustomerName, createRfq, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, reassignRfq, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft } from '@spot/intake/service';
 import { readPlainRequest } from '@spot/intake';
+import { QuotingError, runComparison } from '@spot/quoting/service';
 import { runWithUsage } from '@spot/llm';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
@@ -57,10 +58,21 @@ const cargoShape = {
   readyDate: isoDate, neededBy: isoDate, transshipmentPref: pref, viaHub: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().trim().max(200).nullable().optional()),
 };
 const createSchema = z.object({
+  possibleSecondLeg: z.object({ evidence: z.string().trim().min(1).max(300) }).nullable().optional(),
   customer: z.object({ id: z.string().uuid().optional(), name: z.string().trim().max(200).optional(), email: z.string().trim().toLowerCase().email().optional(), contactName: z.string().trim().max(120).optional() }).optional(),
   lane: laneSchema, source: z.enum(['form', 'paste']).default('form'), cargo: z.object(cargoShape).partial().optional(), incoterm: cargoShape.incoterm,
 });
-const patchSchema = z.object({ lane: laneSchema.partial().optional(), ...cargoShape }).strict();
+const patchSchema = z.object({ lane: laneSchema.partial().optional(), alsoUpdateNext: z.boolean().optional(), ...cargoShape }).strict();
+const addLaneSchema = z.object({ mode: z.enum(MODES), originText: text(200), originLocode: CODE.nullable().optional(), destText: text(200), destLocode: CODE.nullable().optional(), equipment: z.record(z.string(), z.unknown()).optional(), alsoUpdateFirst: z.boolean().optional() });
+const patchLaneSchema = z.object({ mode: z.enum(MODES).optional(), originText: text(200), originLocode: CODE.nullable().optional(), destText: text(200), destLocode: CODE.nullable().optional(), equipment: z.record(z.string(), z.unknown()).optional(), alsoUpdateNext: z.boolean().optional() }).strict();
+/** A lane or review problem as the API's one error shape: refused after a quotation was sent (409), a lane that does not join or a place in doubt (422). */
+const laneHttp = (e: unknown): never => {
+  if (e instanceof LaneError) {
+    const status = e.code === 'not_found' ? 404 : e.code === 'quotation_sent' || e.code === 'closed' || e.code === 'review_state' || e.code === 'no_second_lane' ? 409 : 422;
+    throw new Coded(status, e.code === 'quotation_sent' ? 'quotation_sent' : e.code, e.message, e.extra);
+  }
+  throw e;
+};
 
 @Controller('rfqs')
 export class RfqsController {
@@ -125,6 +137,7 @@ export class RfqsController {
         `SELECT r.id, r.reference, r.stage, r.status, r.assignee_id, r.assigned_how, r.source, r.requested_by_name, r.requested_by_email, r.forwarded_by_email, r.updated_at,
                 r.customer_name_read, c.name AS customer_name, u.display_name AS assignee_name, cu.display_name AS creator_name,
                 (SELECT l.mode FROM rfq_lane l WHERE l.rfq_id = r.id ORDER BY l.seq LIMIT 1) AS mode,
+                (EXISTS (SELECT 1 FROM lane_review v WHERE v.rfq_id = r.id AND v.state = 'open') AND NOT EXISTS (SELECT 1 FROM customer_quote cq WHERE cq.rfq_id = r.id AND cq.status IN ('sent', 'accepted'))) AS review_open,
                 (SELECT string_agg(coalesce(l.origin_locode, l.origin_text || '?', '?') || ' > ' || coalesce(l.dest_locode, l.dest_text || '?', '?'), ', ' ORDER BY l.seq) FROM rfq_lane l WHERE l.rfq_id = r.id) AS lane
          FROM rfq r LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id
                     LEFT JOIN app_user u ON u.id = r.assignee_id AND u.tenant_id = r.tenant_id
@@ -135,14 +148,14 @@ export class RfqsController {
         const s = statusOf(r);
         return {
           id: r.id, reference: r.reference, customer: r.customer_name ?? r.customer_name_read, lane: r.lane, mode: r.mode, status: s.label, statusTone: s.tone,
-          assignee: r.assignee_name ?? null, assigneeId: r.assignee_id, howArrived: arrivedOf(r), canClaim: r.assignee_id === null, updatedAt: r.updated_at,
+          reviewOpen: r.review_open === true, assignee: r.assignee_name ?? null, assigneeId: r.assignee_id, howArrived: arrivedOf(r), canClaim: r.assignee_id === null, updatedAt: r.updated_at,
         };
       });
       const needPerson = Number((await tx.query(`SELECT count(*)::int AS n FROM triage_item WHERE state = 'open'`)).rows[0].n);
       return {
         items,
         counts: { mine: await n(`AND r.assignee_id = $1::uuid`), unassigned: await n(`AND r.assignee_id IS NULL`), all: await n(''), todo: await n(`AND (r.assignee_id IS NULL OR r.assignee_id = $1::uuid)`) },
-        banners: { unassigned: await n(`AND r.assignee_id IS NULL`), needPerson },
+        banners: { unassigned: await n(`AND r.assignee_id IS NULL`), needPerson, reviewsOpen: await n(`AND (r.assignee_id IS NULL OR r.assignee_id = $1::uuid) AND EXISTS (SELECT 1 FROM lane_review v WHERE v.rfq_id = r.id AND v.state = 'open') AND NOT EXISTS (SELECT 1 FROM customer_quote cq WHERE cq.rfq_id = r.id AND cq.status IN ('sent', 'accepted'))`) },
       };
     });
   }
@@ -196,6 +209,7 @@ export class RfqsController {
         lane: { mode: b.lane.mode, originText: b.lane.originText ?? null, originLocode: b.lane.originLocode ?? null, destText: b.lane.destText ?? null, destLocode: b.lane.destLocode ?? null, equipment: b.lane.equipment ?? {} },
         assignment: { assigneeId: req.session.id, how: null, note: null },
       });
+      if (b.possibleSecondLeg?.evidence) await raiseCustomerLegReview(tx, id, b.possibleSecondLeg.evidence, req.actor);   // reported by the paste reader: one review, never a lane
       return { id, reference };
     });
   }
@@ -208,6 +222,7 @@ export class RfqsController {
       const custRow = r.customer_id ? (await tx.query(`SELECT id, name, name_confirmed, name_source FROM customer WHERE id = $1`, [r.customer_id])).rows[0] : null;
       const cust = custRow ? { id: custRow.id, name: custRow.name, nameConfirmed: custRow.name_confirmed, nameSource: custRow.name_source } : null;
       const readiness = await rfqReadiness(tx, id);
+      const reviews = await listReviews(tx, id);
       const contact = r.contact_id ? (await tx.query(`SELECT id, name, email FROM customer_contact WHERE id = $1`, [r.contact_id])).rows[0] : null;
       const resolver = await loadPortResolver(tx);
       const placeOf = (written: string | null, code: string | null, mode: string) => {
@@ -218,7 +233,7 @@ export class RfqsController {
         return { text: written, locode: null, name: null, status: 'uncertain' as const, suggestions: x.status === 'uncertain' ? x.suggestions : [] };
       };
       const lanes = (await tx.query(`SELECT * FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq`, [id])).rows.map((l) => ({
-        seq: l.seq, mode: l.mode, origin: placeOf(l.origin_text, l.origin_locode, l.mode), dest: placeOf(l.dest_text, l.dest_locode, l.mode), equipment: l.equipment,
+        id: l.id, seq: l.seq, mode: l.mode, origin: placeOf(l.origin_text, l.origin_locode, l.mode), dest: placeOf(l.dest_text, l.dest_locode, l.mode), equipment: l.equipment,
       }));
       // partner requests live in Partner prices, where the no-customer check runs
       const messages = (await tx.query(`SELECT id, kind, status, recipient_basis, to_addrs, cc_addrs, subject, body, language, in_reply_to, updated_at FROM rfq_message WHERE rfq_id = $1 AND kind NOT LIKE 'partner\\_%' ORDER BY created_at DESC`, [id])).rows
@@ -236,7 +251,7 @@ export class RfqsController {
           transshipment: { pref: r.transshipment_pref, viaHub: r.via_hub_locode, viaHubName: r.via_hub_locode ? (resolver.ref(r.via_hub_locode)?.name ?? null) : null }, flags: r.flags, assumptions: r.assumptions, openQuestions: r.open_questions, heldReason: r.held_reason,
           possibleDuplicateOf: dup, replyToRequester: r.reply_to_requester, canEdit: this.editable(req, r), canClaim: r.assignee_id === null, canPassOn: req.session.role === 'owner' || r.assignee_id === req.session.id,
         },
-        lanes, messages, timeline, readiness,
+        lanes, messages, timeline, readiness, reviews, quotationSent: await quotationSent(tx, id),
       };
     });
   }
@@ -261,11 +276,7 @@ export class RfqsController {
       for (const k of keys) before[k] = r[k];
       if (keys.length) await tx.query(`UPDATE rfq SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id = $1`, [id, ...keys.map((k) => cols[k])]);
       if (b.lane) {
-        const l = b.lane;
-        const sets: string[] = []; const vals: unknown[] = [];
-        const add = (c: string, v: unknown) => { if (v !== undefined) { sets.push(`${c} = $${vals.length + 2}`); vals.push(c === 'equipment' ? JSON.stringify(v) : v); } };
-        add('mode', l.mode); add('origin_text', l.originText); add('origin_locode', l.originLocode); add('dest_text', l.destText); add('dest_locode', l.destLocode); add('equipment', l.equipment);
-        if (sets.length) await tx.query(`UPDATE rfq_lane SET ${sets.join(', ')} WHERE rfq_id = $1 AND seq = 1`, [id, ...vals]);
+        try { await updateLane(tx, req.actor, id, 1, b.lane, { alsoUpdateNext: b.alsoUpdateNext }); } catch (e) { return laneHttp(e); }
       }
       const fields = [...keys, ...(b.lane ? ['lane'] : [])];
       await addTimeline(tx, { rfqId: id, actor: req.actor, kind: 'rfq.edited', data: { fields } });
@@ -360,6 +371,92 @@ export class RfqsController {
       await addTimeline(tx, { rfqId: id, actor: req.actor, kind: 'rfq.hold_released', data: { note: b.note } });
       await audit(tx, { actor: req.actor, action: 'rfq.hold_released', entity: 'rfq', entityId: id, data: { note: b.note } });
       return { ok: true };
+    });
+  }
+
+  /** Rebuilds the comparison after a review answer changed what it says (only when one was built; a refusal such as "a quotation was sent" is not an error here). */
+  private async rebuildComparison(tx: Tx, req: AuthedRequest, id: string) {
+    if (!(await tx.query(`SELECT 1 FROM quote_option WHERE rfq_id = $1 AND status = 'current' LIMIT 1`, [id])).rowCount) return;
+    try { await runComparison(tx, req.actor, id, { now: this.deps.now() }); } catch (e) { if (!(e instanceof QuotingError)) throw e; }
+  }
+
+  /** The reviews of the RFQ ("does it need a second lane?") with the partner's words as evidence, who answered and when. */
+  @Get(':id/lanes-review')
+  async lanesReview(@Req() req: AuthedRequest, @Param('id') id: string) {
+    return withTenant(this.deps.db, req.tenantId, async (tx) => { await this.visible(req, tx, id); return { reviews: await listReviews(tx, id), quotationSent: await quotationSent(tx, id) }; });
+  }
+
+  /** A person adds the second lane (never MARSA). It must join lane 1; two at most; 409 once a quotation was sent. */
+  @Post(':id/lanes') @HttpCode(201)
+  async addLane(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const b = parse(addLaneSchema, body);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await this.visible(req, tx, id);
+      this.mustEdit(req, r);
+      try {
+        const done = await addSecondLane(tx, req.actor, id, { ...b, equipment: b.equipment ?? {} });
+        await upsertQuestionsDraft(tx, id, req.actor);
+        return done;
+      } catch (e) { return laneHttp(e); }
+    });
+  }
+
+  /** One lane's own fields. Changing lane 1's destination while lane 2 exists needs `alsoUpdateNext: true` (else 422 join_next). */
+  @Patch(':id/lanes/:laneId')
+  async patchLane(@Req() req: AuthedRequest, @Param('id') id: string, @Param('laneId') laneId: string, @Body() body: unknown) {
+    const b = parse(patchLaneSchema, body);
+    if (!UUID.test(laneId)) throw notFound();
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await this.visible(req, tx, id);
+      this.mustEdit(req, r);
+      const l = (await tx.query(`SELECT seq FROM rfq_lane WHERE id = $1 AND rfq_id = $2`, [laneId, id])).rows[0];
+      if (!l) throw notFound();
+      const { alsoUpdateNext, ...patch } = b;
+      try { const done = await updateLane(tx, req.actor, id, Number(l.seq), patch, { alsoUpdateNext }); await upsertQuestionsDraft(tx, id, req.actor); return { ok: true, changed: done.changed }; } catch (e) { return laneHttp(e); }
+    });
+  }
+
+  /** Removes the second lane (the first cannot be removed). Quotes that priced it are superseded; the choice and comparison are cleared. */
+  @Delete(':id/lanes/:laneId') @HttpCode(200)
+  async removeLane(@Req() req: AuthedRequest, @Param('id') id: string, @Param('laneId') laneId: string) {
+    if (!UUID.test(laneId)) throw notFound();
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await this.visible(req, tx, id);
+      this.mustEdit(req, r);
+      const l = (await tx.query(`SELECT seq FROM rfq_lane WHERE id = $1 AND rfq_id = $2`, [laneId, id])).rows[0];
+      if (!l) throw notFound();
+      if (Number(l.seq) === 1) throw new Coded(422, 'first_lane', 'The first lane cannot be removed: only the second lane can.');
+      try { const done = await removeSecondLane(tx, req.actor, id); await upsertQuestionsDraft(tx, id, req.actor); return { ok: true, ...done }; } catch (e) { return laneHttp(e); }
+    });
+  }
+
+  /** "No, one lane is enough" or "Yes, add a lane". Recorded with who and when. add_lane creates nothing: it returns the pre-fill for the add-lane form. */
+  @Post(':id/reviews/:rid/answer') @HttpCode(200)
+  async answer(@Req() req: AuthedRequest, @Param('id') id: string, @Param('rid') rid: string, @Body() body: unknown) {
+    const b = parse(z.object({ answer: z.enum(['one_lane_enough', 'add_lane']), note: z.string().trim().max(300).optional() }), body);
+    if (!UUID.test(rid)) throw notFound();
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await this.visible(req, tx, id);
+      this.mustEdit(req, r);
+      let done;
+      try { done = await answerReview(tx, req.actor, rid, b, id); } catch (e) { return laneHttp(e); }
+      if (b.answer === 'one_lane_enough') await this.rebuildComparison(tx, req, id);
+      return done;
+    });
+  }
+
+  /** Changes the answer: the review is open again. Allowed until a quotation is sent (409 after). */
+  @Post(':id/reviews/:rid/reopen') @HttpCode(200)
+  async reopen(@Req() req: AuthedRequest, @Param('id') id: string, @Param('rid') rid: string, @Body() body: unknown) {
+    const b = parse(z.object({ note: z.string().trim().max(300).optional() }), body ?? {});
+    if (!UUID.test(rid)) throw notFound();
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await this.visible(req, tx, id);
+      this.mustEdit(req, r);
+      let done;
+      try { done = await reopenReview(tx, req.actor, rid, b, id); } catch (e) { return laneHttp(e); }
+      if (done.previous.answer === 'one_lane_enough') await this.rebuildComparison(tx, req, id);
+      return done;
     });
   }
 

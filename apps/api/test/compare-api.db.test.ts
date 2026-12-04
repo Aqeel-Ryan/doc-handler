@@ -238,6 +238,46 @@ describe('the coverage question over the API', () => {
   });
 });
 
+describe('two lanes over the API', () => {
+  it('options carry their legs; the notes and warnings are written in the reader’s language; one answer for each quote that does not say where its rate stops', async () => {
+    const id = (await call('POST', '/rfqs', sara, form())).json.id as string;
+    const lanes = await sql(async (q) => {
+      await q(`UPDATE rfq SET incoterm = NULL, stage = 'sourcing' WHERE id = $1`, [id]);
+      await q(`INSERT INTO rfq_lane (tenant_id, rfq_id, seq, mode, origin_locode, origin_text, dest_locode, dest_text, equipment) VALUES (app_current_tenant(), $1, 2, 'FTL', 'QAHMD', 'Hamad', 'QADOH', 'Doha', '{"trucks":1}')`, [id]);
+      return (await q(`SELECT id FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq`, [id])).rows.map((r) => r.id as string);
+    });
+    const mk = async (name: string, laneIds: string[] | null, total: number, needsLane = false) => {
+      const p = (await call('POST', '/partners', sara, { name: `${name} ${id.slice(0, 4)}`, emails: [`rates@${name.split(' ')[0]!.toLowerCase()}-${id.slice(0, 4)}.test`] })).json;
+      await sql((q) => q(`INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, lane_ids, needs_lane, partner_id, currency, unit_amount, unit, total_amount, transit_days, valid_until, routing, status, source, confidence)
+        VALUES (app_current_tenant(), $1, $2, $3, $4, $5, 'USD', $6, 'lump_sum', $6, 10, '2099-01-01', 'direct', 'received', 'read', 'likely')`, [id, laneIds?.[0] ?? null, laneIds, needsLane, p.id, total]));
+    };
+    await mk('Han River', [lanes[0]!], 1200); await mk('Gulf Haulage', [lanes[1]!], 400); await mk('Global Through', lanes, 1900); await mk('Unsorted Agent', null, 700, true);
+    const run = await call('POST', `/rfqs/${id}/compare/run`, sara);
+    expect(run.status).toBe(200);
+    expect(run.json.options).toHaveLength(2);
+    expect(run.json.notes).toEqual([expect.objectContaining({ code: 'waiting_lane', params: { n: '1' } })]);
+    const en = (await call('GET', `/rfqs/${id}/compare`, sara)).json;
+    expect(en.lanes).toHaveLength(2);
+    const pair = en.options.find((o: Record<string, any>) => !o.through)!, thru = en.options.find((o: Record<string, any>) => o.through)!;
+    expect(pair).toMatchObject({ price: 1600, suggested: true, transitDays: 20 });
+    expect(pair.legs.map((l: Record<string, any>) => [l.lanes, l.price])).toEqual([[[1], 1200], [[2], 400]]);
+    expect(thru).toMatchObject({ price: 1900, suggested: false });
+    expect(en.notes[0].text).toBe('1 quote waits for a lane assignment.');
+    expect(pair.warnings.find((w: Record<string, any>) => w.code === 'transfer_not_included').text).toBe('Transfer time between lanes is not included.');
+    const ar = (await call('GET', `/rfqs/${id}/compare`, { cookie: `${sara.cookie}; lang=ar`, csrf: sara.csrf })).json;
+    expect(ar.notes[0].text).toContain('بانتظار تحديد المسار');
+    expect(ar.options.find((o: Record<string, any>) => !o.through).warnings.find((w: Record<string, any>) => w.code === 'transfer_not_included').text).toBe('مدة الانتقال بين المسارين غير مشمولة.');
+    // the quotes do not say where their rate stops: one question for each quote of the pair, each about the destination of its own lane
+    expect(pair.coverageQuestion.questions.map((x: Record<string, any>) => x.destination)).toEqual([expect.stringMatching(/hamad/i), 'Doha']);
+    const first = await call('POST', `/rfqs/${id}/compare/choose`, sara, { optionId: pair.id });
+    expect(first.status).toBe(422);
+    expect(first.json.error).toMatchObject({ code: 'coverage_question', params: { questions: [expect.objectContaining({ destination: expect.stringMatching(/hamad/i) }), expect.objectContaining({ destination: 'Doha' })] } });
+    expect((await call('POST', `/rfqs/${id}/compare/choose`, sara, { optionId: pair.id, coverage: { answer: 'yes' } })).status).toBe(422);   // one answer is not enough for two questions
+    expect((await call('POST', `/rfqs/${id}/compare/choose`, sara, { optionId: pair.id, coverage: [{ answer: 'yes' }, { answer: 'yes' }] })).status).toBe(200);
+    expect((await call('GET', `/rfqs/${id}/compare`, sara)).json.chosenOptionId).toBe(pair.id);
+  });
+});
+
 describe('margin rules over the API', () => {
   it('coordinators read, only the Owner writes', async () => {
     expect((await call('POST', '/margin-rules', sara, { marginPct: 9 })).status).toBe(403);

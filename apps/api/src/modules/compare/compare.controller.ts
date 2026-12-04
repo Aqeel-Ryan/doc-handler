@@ -11,6 +11,7 @@ import { requestLang } from '../../common/lang.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
 
+const COVERAGE_ANSWER = z.discriminatedUnion('answer', [z.object({ answer: z.literal('yes') }).strict(), z.object({ answer: z.literal('no'), place: z.string().trim().min(2).max(120) }).strict()]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const quotingError = (e: unknown): never => {
@@ -55,12 +56,12 @@ export class CompareController {
    * Choose one option for the quotation. A complete, eligible one is chosen as it is. An INCOMPLETE one needs `acknowledgedReasons`: the components it does not price ("destination") or their
    * reason codes; without all of them the answer is 422 with `params.unpriced` listing what is not priced. An ineligible option, or one whose freight is unpriced, is 422 whatever is sent.
    * 409 once a quotation was sent. When the quote does not say where its rate stops, `coverage` is needed ({answer:'yes'} or {answer:'no', place}); without it the answer is 422 `coverage_question`
-   * with params {destination, quoteIds}. A No resolves the place like an RFQ place (422 `place_unresolved` with suggestions) and opens the second-lane review; it does not block the choice.
+   * with params {destination, quoteIds} (on a TWO-lane RFQ also `questions`: [{quoteId, destination}], one for each quote that does not say; answer with an ARRAY of answers in that order). A No resolves the place like an RFQ place (422 `place_unresolved` with suggestions) and opens the second-lane review; it does not block the choice.
    */
   @Post('compare/choose') @HttpCode(200)
   async choose(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
     const b = parse(z.object({ optionId: z.string().uuid(), acknowledgedReasons: z.array(z.string().trim().max(60)).max(20).default([]),
-      coverage: z.discriminatedUnion('answer', [z.object({ answer: z.literal('yes') }).strict(), z.object({ answer: z.literal('no'), place: z.string().trim().min(2).max(120) }).strict()]).optional() }), body, 'Choose one of the options.');
+      coverage: z.union([COVERAGE_ANSWER, z.array(COVERAGE_ANSWER).min(1).max(2)]).optional() }), body, 'Choose one of the options.');
     return this.run(req, id, true, async (tx) => { const chosen = await chooseOption(tx, req.actor, id, b.optionId, b.acknowledgedReasons, { now: this.deps.now(), coverage: b.coverage }); return { chosen, comparison: await getComparison(tx, id) }; });
   }
 

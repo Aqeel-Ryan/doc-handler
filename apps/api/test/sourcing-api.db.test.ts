@@ -126,3 +126,42 @@ describe('sourcing on an RFQ', () => {
     expect((await call('GET', `/rfqs/${id}/timeline`, sara)).status).toBeLessThan(500);
   });
 });
+
+describe('sourcing on a two-lane RFQ', () => {
+  it('one request per partner (both lanes for a partner that covers both); a price read from it waits for a person to say which lane; the lane routes are 404 for another coordinator and 400 for bad lane ids', async () => {
+    const csv = 'partner,email,kind,country,language,origin_country,origin_port,destination_country,destination_port,mode\nSeaway Lines,rates@seaway.test,shipping_line,CN,en,CN,CNSHA,QA,QAHMD,FCL\nBoth Lanes Co,both@lanes.test,agent,QA,en,CN,,QA,,FCL\nBoth Lanes Co,both@lanes.test,agent,QA,en,QA,,QA,,FTL\n';
+    expect((await call('POST', '/partners/import', sara, { csv })).status).toBe(200);
+    const id = (await call('POST', '/rfqs', sara, { ...form(), customer: { name: 'Twolane Co', email: 'x@twolane.test' } })).json.id as string;
+    const lane1 = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1`, [id])).rows[0].id as string);
+    const lane2 = await withTenant(appDb(), tenant, async (tx) => (await tx.query(
+      `INSERT INTO rfq_lane (tenant_id, rfq_id, seq, mode, origin_locode, origin_text, dest_locode, dest_text, equipment) VALUES (app_current_tenant(), $1, 2, 'FTL', 'QAHMD', 'Hamad', 'QADOH', 'Doha', '{"trucks":1}') RETURNING id`, [id])).rows[0].id as string);
+    const view0 = (await call('GET', `/rfqs/${id}/sourcing`, sara)).json;
+    expect(view0.lanes.map((l: { seq: number }) => l.seq)).toEqual([1, 2]);
+    expect(view0.suggestions).toHaveLength(2);
+    const s1 = await call('POST', `/rfqs/${id}/sourcing/start`, sara, {});
+    expect(s1.status).toBe(200);
+    const both = s1.json.drafted.find((d: { partnerName: string }) => d.partnerName === 'Both Lanes Co');
+    expect(both.laneIds).toEqual([lane1, lane2]);
+    const view = (await call('GET', `/rfqs/${id}/sourcing`, sara)).json;
+    const req = view.requests.find((r: { partnerName: string }) => r.partnerName === 'Both Lanes Co');
+    expect(req.laneIds).toEqual([lane1, lane2]);
+    expect(req.body).toContain('Lane 1:');
+    expect(req.body).toContain('Lane 2:');
+    const partnerId = req.partnerId as string;
+    const pasted = await call('POST', `/rfqs/${id}/sourcing/replies`, sara, { partnerId, text: 'Our rate is USD 1,450 per 40HC, direct service, port to port, valid until 31 Dec 2026.' });
+    expect(pasted.json.outcome).toBe('quote');
+    expect(pasted.json.needsLane).toBe(true);
+    const q = (await call('GET', `/rfqs/${id}/sourcing`, sara)).json.quotes[0];
+    expect(q).toMatchObject({ needs_lane: true, lane_ids: null });
+    expect((await call('POST', `/rfqs/${id}/sourcing/quotes/${q.id}/lanes`, omar, { laneIds: [lane1] })).status).toBe(404);
+    expect((await call('POST', `/rfqs/${id}/sourcing/revise`, omar, {})).status).toBe(404);
+    expect((await call('POST', `/rfqs/${id}/sourcing/quotes/${q.id}/lanes`, sara, { laneIds: [] })).status).toBe(400);
+    expect((await call('POST', `/rfqs/${id}/sourcing/quotes/${q.id}/lanes`, sara, { laneIds: ['00000000-0000-4000-8000-000000000000'] })).status).toBe(400);
+    const ok = await call('POST', `/rfqs/${id}/sourcing/quotes/${q.id}/lanes`, sara, { laneIds: [lane1, lane2] });
+    expect(ok.status).toBe(200);
+    expect((await call('GET', `/rfqs/${id}/sourcing`, sara)).json.quotes[0]).toMatchObject({ needs_lane: false, lane_ids: [lane1, lane2] });
+    // a hand entry on a two-lane RFQ needs the lanes
+    expect((await call('POST', `/rfqs/${id}/sourcing/quotes`, sara, { partnerId, currency: 'USD', unit_amount: 900, unit: 'per_truck' })).status).toBe(400);
+    expect((await call('POST', `/rfqs/${id}/sourcing/quotes`, sara, { partnerId, currency: 'USD', unit_amount: 900, unit: 'per_truck', laneIds: [lane2] })).status).toBe(200);
+  });
+});
