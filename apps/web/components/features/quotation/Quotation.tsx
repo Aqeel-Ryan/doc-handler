@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { formatWhen } from '@/lib/rfq';
-import { EXCLUSION_WORDS, LANGUAGES, parsePct, type DraftView, type QuotationData, type SanctionsHit } from '@/lib/quotation';
+import { creditCostPoints, EXCLUSION_WORDS, LANGUAGES, parsePct, type CreditWarning, type DraftView, type PaymentTerms, type QuotationData, type SanctionsHit } from '@/lib/quotation';
 import { Card, Icon, Latin } from '@/components/ui';
 import { T, TD, useLang, useTr, useTrD } from '@/components/T';
 import { MarkupNote } from '@/components/features/compare/MarkupNote';
@@ -67,9 +67,30 @@ function Summary({ q, rfqId }: { q: NonNullable<QuotationData['quotation']>; rfq
           <ul className="plain-list">{q.exclusions.map((e) => <li key={e.component} data-component={e.component} dir="auto">{trd(EXCLUSION_WORDS[e.component] ?? e.component)}</li>)}</ul>
         </div>
       )}
+      {q.terms && <p style={{ margin: 0 }} data-testid="quotation-terms"><b><T>Payment terms</T>:</b> <TermsWords t={q.terms} /></p>}
+      {(q.warnings ?? []).map((w) => <CreditLimitWarning key={w.code} w={w} />)}
       {q.belowMinimum && q.minimumWarning && <p className="notice" role="status" data-testid="quotation-below-min"><T>The markup on cost is below the company’s minimum. You can still go on.</T></p>}
       <p className="muted small" style={{ margin: 0 }}>{formatWhen(q.createdAt, lang)}</p>
     </div>
+  );
+}
+
+/** The payment terms in the reader's language (the same words as the PDF and the mail). */
+function TermsWords({ t }: { t: PaymentTerms }) {
+  if (t.kind === 'credit') return <T vars={{ n: t.days ?? 0 }}>{'Payment within {n|day}'}</T>;
+  return t.kind === 'advance' ? <T>Payment in advance</T> : <T>Payment on delivery</T>;
+}
+
+/** The credit-limit warning: shown to the person here only (never on the PDF or in the mail), and it never blocks. */
+function CreditLimitWarning({ w }: { w: CreditWarning }) {
+  return (
+    <p className="notice" role="status" data-testid="quotation-credit-warning" data-code={w.code}>
+      <Icon name="alert" size={16} />{' '}
+      {w.code === 'credit_limit_exceeded'
+        ? <T vars={{ cur: w.params.currency ?? '', total: w.params.total ?? '', limit: w.params.limit ?? '' }}>{'With this quotation, this customer’s open and won quotations come to {cur} {total}, over their credit limit of {cur} {limit}.'}</T>
+        : <T vars={{ from: w.params.from ?? '', to: w.params.to ?? '', limit: w.params.limit ?? '' }}>{'This customer has a credit limit of {to} {limit}, but there is no exchange rate from {from} to {to}, so the comparison could not be made.'}</T>}{' '}
+      <T>This product does not know what has been paid; the figure counts open and won quotations only.</T>
+    </p>
   );
 }
 
@@ -103,7 +124,15 @@ function MarginForm({ rfqId, data, revise, onDone }: { rfqId: string; data: Quot
   const tr = useTr();
   const trd = useTrD();
   const router = useRouter();
-  const sug = data.margin?.suggestedPct ?? null;
+  const base = data.margin?.suggestedPct ?? null;
+  // payment terms: only while the company switch is on. "No terms" is always a choice; the default follows the company's policy (and the customer's own terms)
+  const pol = data.paymentTerms ? (data.termsPolicy ?? null) : null;
+  const firstDefault: 'none' | 'advance' | 'on_delivery' | 'credit' = pol ? (pol.newCustomerDefault === 'credit' && pol.allowedDays.length === 0 ? 'none' : pol.newCustomerDefault) : 'none';
+  const [kind, setKind] = useState<'none' | 'advance' | 'on_delivery' | 'credit'>(firstDefault);
+  const [days, setDays] = useState<number>(pol?.allowedDays[0] ?? 0);
+  const costPct = pol ? (data.margin?.creditCostPctPer30 ?? null) : null;
+  const points = kind === 'credit' && costPct != null && days > 0 ? creditCostPoints(costPct, days) : 0;
+  const sug = base != null ? Math.round((base + points) * 100) / 100 : null;   // the SUGGESTED markup: the credit cost raises it, the person still confirms
   const [text, setText] = useState(sug != null ? String(sug) : '');
   const [confirmed, setConfirmed] = useState(false);   // the suggestion is only in the box: it counts once the person presses the button or types
   const [language, setLanguage] = useState<'en' | 'ar' | 'both'>('en');
@@ -118,7 +147,7 @@ function MarginForm({ rfqId, data, revise, onDone }: { rfqId: string; data: Quot
   async function make() {
     if (pct == null) return;
     setBusy(true); setMsg(null);
-    const r = await call(`/rfqs/${encodeURIComponent(rfqId)}/quotation${revise ? '/revise' : ''}`, 'POST', { marginPct: pct, language, showRouting }, tr('The service is not answering. Try again in a moment.'));
+    const r = await call(`/rfqs/${encodeURIComponent(rfqId)}/quotation${revise ? '/revise' : ''}`, 'POST', { marginPct: pct, language, showRouting, ...(pol ? { terms: kind === 'none' ? null : kind === 'credit' ? { kind, days } : { kind } } : {}) }, tr('The service is not answering. Try again in a moment.'));
     setBusy(false);
     if (!r.ok) return setMsg({ ok: false, text: r.text });
     onDone(); router.refresh();
@@ -134,6 +163,24 @@ function MarginForm({ rfqId, data, revise, onDone }: { rfqId: string; data: Quot
       )}
       {data.chosen && (data.chosen.legs?.length ?? 0) > 0 && <ChosenLegs chosen={data.chosen} />}
       {cost != null && <p style={{ margin: 0 }} data-testid="margin-cost"><T vars={{ cost: `${cur} ${cost.toLocaleString('en-US', { minimumFractionDigits: 2 })}` }}>{'The cost of the chosen option is {cost}.'}</T></p>}
+      {pol && (
+        <div className="stack" data-testid="terms-choice">
+          <label className="field" style={{ maxInlineSize: 320 }}><span><T>Payment terms</T></span>
+            <select className="input" name="quoteTerms" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} data-testid="terms-kind">
+              <option value="none">{tr('No payment terms')}</option><option value="advance">{tr('In advance')}</option><option value="on_delivery">{tr('On delivery')}</option>
+              <option value="credit" disabled={pol.allowedDays.length === 0}>{tr('Credit')}</option>
+            </select></label>
+          {kind === 'credit' && (
+            <label className="field" style={{ maxInlineSize: 220 }}><span><T>Days of credit</T></span>
+              <select className="input" name="quoteTermsDays" value={days} onChange={(e) => setDays(Number(e.target.value))} data-testid="terms-days">
+                {pol.allowedDays.map((d) => <option key={d} value={d}>{tr('{n|day}', { n: d })}</option>)}
+              </select></label>
+          )}
+          {pol.allowedDays.length === 0 && <p className="muted small" style={{ margin: 0 }} data-testid="terms-no-credit"><T>No credit can be offered to this customer. The Owner sets the days this customer may have on the customer record.</T></p>}
+          {points > 0 && <p className="note-box" data-testid="credit-cost-working"><Icon name="info" /><span><T vars={{ n: days, pts: String(points), pct: String(costPct) }}>{'Credit for {n|day} adds {pts} points to the suggested markup ({pct}% per 30 days). It is a suggestion: you confirm the markup.'}</T></span></p>}
+          <p className="muted small" style={{ margin: 0 }}><T>Stating payment terms is your choice: a quotation can go out with none.</T></p>
+        </div>
+      )}
       {sug != null && (
         <div className="row-wrap" data-testid="margin-suggestion">
           <span><T vars={{ pct: String(sug) }}>{'Suggested markup on cost: {pct}%'}</T>{data.margin?.source === 'rule' ? <> (<T>from a markup rule</T>)</> : <> (<T>the company’s usual</T>)</>}</span>

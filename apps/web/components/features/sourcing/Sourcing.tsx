@@ -328,6 +328,7 @@ function optionsOf(note: string | null): { items: string[]; evidence: Array<stri
 
 function ReplyCard({ rfqId, r, canEdit, lanes, asked }: { rfqId: string; r: SourcingReply; canEdit: boolean; lanes: SourcingLane[]; asked: string[] }) {
   const tr = useTr();
+  const trd = useTrD();
   const lang = useLang();
   const router = useRouter();
   const [ask, setAsk] = useState(false);
@@ -401,7 +402,8 @@ function ReplyCard({ rfqId, r, canEdit, lanes, asked }: { rfqId: string; r: Sour
           )}
         </div>
       )}
-      {!opts && r.note && <p className="muted" style={{ margin: 0 }} dir="auto">{r.note}</p>}
+      {!opts && r.note && <p className="muted" style={{ margin: 0 }} dir="auto" data-testid="reply-note">{r.note === CAP_NOTE ? trd(CAP_NOTE) : r.note}</p>}
+      {r.note === CAP_NOTE && canEdit && <div><button type="button" className="button small" data-testid="enter-by-hand" onClick={openHandEntry}><Icon name="edit" size={16} /><T>Enter the price by hand</T></button></div>}
       {r.subject && <p style={{ margin: 0 }} dir="auto"><b>{r.subject}</b></p>}
       <details className="disclosure"><summary><T>Read the reply</T></summary><pre className="mail-text" dir="auto">{r.body}</pre>{r.truncated && <p className="muted small"><T>The reply was long: only the first part is kept.</T></p>}</details>
       {r.files.length > 0 && (
@@ -414,6 +416,10 @@ function ReplyCard({ rfqId, r, canEdit, lanes, asked }: { rfqId: string; r: Sour
                 : <Latin>{f.filename}</Latin>}
               <span className="small muted"><T vars={{ kb: Math.max(1, Math.round(f.bytes / 1024)) }}>{'{kb} KB'}</T></span>
               {f.status !== 'stored' && <span className="chip">{FILE_STATUS_WORDS[f.status] ? <TD>{FILE_STATUS_WORDS[f.status]!}</TD> : f.status}</span>}
+              {f.read_status === 'not_read' && (
+                <span className="small" data-testid="file-not-read"><span className="status-line bad"><Icon name="alert" size={16} /><T vars={{ reason: (f.read_note ?? '').replace(/^not read:\s*/i, '') }}>{'This file could not be read: {reason}'}</T></span>{' '}
+                  {canEdit && <button type="button" className="button small" data-testid="enter-by-hand" onClick={openHandEntry}><Icon name="edit" size={16} /><T>Enter the price by hand</T></button>}</span>
+              )}
             </li>
           ))}
         </ul>
@@ -486,6 +492,89 @@ function PasteReply({ rfqId, partners, lanes }: { rfqId: string; partners: Partn
 }
 
 /** The prices received, side by side. "Correct" changes one; "Enter a quote by hand" adds one. Comparing them is the next round. */
+/** The note of a reply that says the daily limit for reading images was reached: shown in the reader's language. */
+const CAP_NOTE = uiText('Today’s limit for reading images has been reached. Enter the figures by hand.');
+
+/** Opens the existing hand-entry form (the "Enter a quote by hand" button of the prices table) and brings it into view. */
+function openHandEntry() {
+  const b = document.querySelector<HTMLButtonElement>('[data-testid="quote-enter"]');
+  if (b) { b.click(); setTimeout(() => document.querySelector('[data-testid="quote-form"]')?.scrollIntoView({ block: 'center' }), 50); }
+}
+
+/**
+ * A price read from a page image (a scan, a photo, a screenshot). There is no text to check the figures against, so the amber label stays until a person has checked them against the attachment
+ * and pressed Confirm (one click, recorded). Until then the price cannot be chosen in Compare. The sentences the model transcribed are shown next to the link to the attachment.
+ */
+function ImageRead({ rfqId, q, canEdit }: { rfqId: string; q: SourcingQuote; canEdit: boolean }) {
+  const tr = useTr();
+  const trd = useTrD();
+  const lang = useLang();
+  const router = useRouter();
+  const [currency, setCurrency] = useState(q.currency);
+  const [amount, setAmount] = useState(String(q.unit_amount));
+  const [unit, setUnit] = useState(q.unit);
+  const [transit, setTransit] = useState(q.transit_days != null ? String(q.transit_days) : '');
+  const [valid, setValid] = useState(q.valid_until ?? '');
+  const [routing, setRouting] = useState<string>(q.routing ?? '');
+  const [stops, setStops] = useState<string>(q.coverage?.to ?? '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const files = (q.image_files ?? []).filter((f) => f.id && q.reply_id);
+  const lines = Object.entries(q.evidence ?? {}).filter(([k, v]) => k !== 'from_image' && k !== 'typed' && v);
+  if (!q.read_from_image) return null;
+  async function confirm() {
+    const n = parseAmount(amount);
+    if (!/^[A-Za-z]{3}$/.test(currency.trim())) return setErr(tr('The currency is three letters, for example USD.'));
+    if (n === null || n <= 0) return setErr(tr('The price must be a number above zero.'));
+    const days = transit.trim() ? Number(transit) : null;
+    if (days !== null && (!Number.isInteger(days) || days <= 0)) return setErr(tr('The transit time is a whole number of days.'));
+    const figures: Record<string, unknown> = {};
+    if (currency.trim().toUpperCase() !== q.currency.trim()) figures.currency = currency.trim().toUpperCase();
+    if (n !== q.unit_amount) figures.unit_amount = n;
+    if (unit !== q.unit) figures.unit = unit;
+    if (days !== q.transit_days) figures.transit_days = days;
+    if ((valid || null) !== q.valid_until) figures.valid_until = valid || null;
+    if ((routing || null) !== q.routing) { figures.routing = routing || null; if (routing !== 'via_hub') figures.via_port = null; }
+    if ((stops || null) !== (q.coverage?.to ?? null)) figures.coverage = { from: q.coverage?.from ?? null, to: (stops || null) as 'port' | 'airport' | 'door' | null, covers_to: q.coverage?.covers_to ?? null, text: q.coverage?.text ?? null };
+    setBusy(true); setErr(null);
+    const r = await send(`/rfqs/${encodeURIComponent(rfqId)}/sourcing/quotes/${encodeURIComponent(q.id)}/confirm-image`, 'POST', Object.keys(figures).length ? { figures } : {}, tr('The service is not answering. Try again in a moment.'));
+    setBusy(false);
+    if (!r.ok) return setErr(r.text);
+    router.refresh();
+  }
+  const confirmed = !!q.image_confirmed_by;
+  return (
+    <div className="stack" data-testid="image-read" data-confirmed={confirmed ? 'yes' : 'no'}>
+      {confirmed
+        ? <div className="small" data-testid="image-confirmed"><StatusPill tone="ok" icon="check"><T vars={{ name: q.image_confirmed_by_name ?? '', when: q.image_confirmed_at ? formatWhen(q.image_confirmed_at, lang) : '' }}>{'Read from an image, confirmed by {name} on {when}'}</T></StatusPill>{q.image_corrected && <span className="small muted"> <T>The figures were corrected.</T></span>}</div>
+        : <div data-testid="image-label"><StatusPill tone="wait" icon="alert"><T>Read from an image: check it against the attachment</T></StatusPill></div>}
+      {files.length > 0 && <div className="small" data-testid="image-files">{files.map((f) => <a key={f.id} className="task-link" data-testid="image-file" href={`/api/proxy/rfqs/${encodeURIComponent(rfqId)}/sourcing/replies/${encodeURIComponent(q.reply_id!)}/files/${encodeURIComponent(f.id!)}`} download={f.filename}><Icon name="paperclip" size={16} /> <Latin>{f.filename}</Latin></a>)}</div>}
+      {lines.length > 0 && !confirmed && (
+        <details className="small muted" data-testid="image-transcribed"><summary><T>What the model read from the image</T></summary>
+          <ul className="plain-list">{lines.map(([k, v]) => <li key={k}><q dir="auto">{v}</q></li>)}</ul></details>
+      )}
+      {!confirmed && canEdit && (
+        <div className="stack" data-testid="image-confirm-panel">
+          <b><T>Confirm these figures</T></b>
+          <div className="inline-form">
+            <label className="field"><span><T>Currency</T></span><input className="input" name="imgCurrency" dir="ltr" maxLength={3} value={currency} onChange={(e) => setCurrency(e.target.value)} /></label>
+            <label className="field"><span><T>Price</T></span><input className="input" name="imgAmount" dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+            <label className="field"><span><T>The price is</T></span><select className="input" name="imgUnit" value={unit} onChange={(e) => setUnit(e.target.value)}>{UNITS.map((u) => <option key={u} value={u}>{trd(UNIT_WORDS[u]!)}</option>)}</select></label>
+          </div>
+          <div className="inline-form">
+            <label className="field"><span><T>Transit time (days)</T></span><input className="input" name="imgTransit" dir="ltr" inputMode="numeric" value={transit} onChange={(e) => setTransit(e.target.value)} /></label>
+            <label className="field"><span><T>Valid until</T></span><input className="input" name="imgValid" type="date" dir="ltr" value={valid} onChange={(e) => setValid(e.target.value)} /></label>
+            <label className="field"><span><T>Route</T></span><select className="input" name="imgRouting" value={routing} onChange={(e) => setRouting(e.target.value)}><option value="">{tr('Not stated')}</option><option value="direct">{tr('Direct')}</option><option value="via_hub">{tr('Via a hub')}</option></select></label>
+            <label className="field"><span><T>Where the price stops</T></span><select className="input" name="imgStops" value={stops} onChange={(e) => setStops(e.target.value)}><option value="">{tr('Not stated')}</option><option value="port">{tr('Port')}</option><option value="airport">{tr('Airport')}</option><option value="door">{tr('Door')}</option></select></label>
+          </div>
+          {err && <p className="status-line bad" role="alert" style={{ margin: 0 }}><Icon name="alert" size={18} />{err}</p>}
+          <div><button type="button" className="button primary" disabled={busy} data-testid="image-confirm" onClick={() => void confirm()}><Icon name="check" size={16} /><T>Confirm</T></button></div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Quotes({ rfqId, canEdit, quotes, partners, lanes }: { rfqId: string; canEdit: boolean; quotes: SourcingQuote[]; partners: Partner[]; lanes: SourcingLane[] }) {
   const tr = useTr();
   const trd = useTrD();
@@ -506,6 +595,7 @@ function Quotes({ rfqId, canEdit, quotes, partners, lanes }: { rfqId: string; ca
                   {lanes.length > 1 && <td data-label={tr('Lane')}><LaneCell rfqId={rfqId} q={q} lanes={lanes} canEdit={canEdit} /></td>}
                   <td data-label={tr('Price')}><Latin>{q.currency} {money(q.unit_amount)}</Latin> <span className="small muted">{UNIT_WORDS[q.unit] ? <TD>{UNIT_WORDS[q.unit]!}</TD> : q.unit}</span>
                     <Snippet q={q} k="price" also={['currency', 'unit', 'total', 'working']} />
+                    <ImageRead rfqId={rfqId} q={q} canEdit={canEdit} />
                     {q.source === 'sheet' && <SheetBreakdown charges={q.charges} />}
                     {q.covers && <div className="small muted" data-testid="quote-covers-line"><T>Price covers</T>: {(['origin', 'freight', 'destination'] as const).filter((k) => q.covers![k]).map((k) => trd(COMPONENT_WORDS[k]!)).join(', ')}</div>}</td>
                   <td data-label={tr('Total')}>{q.total_amount != null ? <Latin>{q.currency} {money(q.total_amount)}</Latin> : <span className="muted"><T>Not worked out</T></span>}</td>

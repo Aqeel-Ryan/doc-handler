@@ -22,9 +22,11 @@ export interface CompareOption {
   suggested: boolean; notSuggestedReason: string | null; notSuggested: { code: string; params: Record<string, string>; text: string } | null; rank: number | null;
   validUntil: string | null; transitDays: number | null; routing: 'direct' | 'via_hub' | null; viaPort: string | null; coverage: CompareCoverage | null; warnings: CompareWarning[]; chosen: boolean;
   unpriced: UnpricedItem[]; choosable: boolean;
-  /** Choosing asks once whether the rate covers delivery to the destination, when the quote does not say where its rate stops. */
-  coverageQuestion: { needed: boolean; destination: string; /** Two lanes: one question for each quote that does not say where its rate stops (lane order). */ questions?: Array<{ quoteId: string; destination: string }> };
+  /** Choosing asks once, for EVERY quote of the option, whether the rate covers delivery to the destination (needed = not answered yet for these quotes). One question per quote, in lane order. */
+  coverageQuestion: { needed: boolean; destination: string; questions: CoverageAsk[] };
 }
+/** One question: a quote, about the destination of the lane it prices, with the coverage as read, the partner's sentence (plain text) and what the reading suggests (only a suggestion: a person's click answers). */
+export interface CoverageAsk { quoteId: string; destination: string; read: CompareCoverage | null; sentence: string | null; preAnswer: 'yes' | 'no'; prePlace: string }
 /** The coordinator's answer to the coverage question (sent with the choice). */
 export type CoverageAnswer = { answer: 'yes' } | { answer: 'no'; place: string };
 /** One answer, or (two lanes, a quote each) the answers in the order of the questions. */
@@ -65,4 +67,10 @@ export function coverageWords(c: CompareCoverage | null): { text: string; vars?:
   if (c.to === 'airport') return { text: uiText('Stops at the airport') };
   if (c.to === 'door') return { text: uiText('Stops at the door') };
   return { text: uiText('Coverage not stated (taken as the lane asked)') };
+}
+
+/** The coverage as read, in words, for the choose dialog: "Port to port", "Stops at Jebel Ali", "The partner says the rate is limited", or "Coverage not stated (taken as the lane asked)". */
+export function readWords(c: CompareCoverage | null): { text: string; vars?: Record<string, string> } {
+  if (c?.limited && !c.covers_to) return { text: uiText('The partner says the rate is limited') };
+  return coverageWords(c);
 }

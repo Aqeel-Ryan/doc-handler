@@ -8,6 +8,7 @@ import { extractText } from '@spot/filetext';
 import { runWithUsage } from '@spot/llm';
 import { readPartnerReply, totalFor } from '@spot/sourcing/quote';
 import { chaseTick, partnerForSender, recordPartnerReply } from '@spot/sourcing/service';
+import { makeReadEnquiryImages, makeReadImages } from '@spot/vision';
 import type { MalwareScanner, ObjectStore } from '@spot/storage';
 import type { LinkedMailHook } from '@spot/intake/service';
 import type { InboundMail } from '@spot/intake';
@@ -44,7 +45,7 @@ export function partnerReplyHook(o: Pick<PollAllOptions, 'reader' | 'files' | 'n
     const res = await recordPartnerReply(tx, {
       rfqId: rfq.id, partnerId: p.id, from: mail.from.address, subject: mail.subject, body: mail.text, messageId: mail.messageId ?? `${mail.mailboxId}:${mail.providerId}`, receivedAt: mail.receivedAt,
       attachments: o.files ? mail.attachments : [],
-    }, { readReply: readPartnerReply, totalFor, store: o.files?.store as never, scanner: o.files?.scanner as never, reader: o.reader, now: o.now });
+    }, { readReply: readPartnerReply, totalFor, store: o.files?.store as never, scanner: o.files?.scanner as never, reader: o.reader, readImages: makeReadImages(o.reader), now: o.now });
     const lost = !o.files && mail.attachments.length ? ` (${mail.attachments.length} attachment(s) not kept: no file storage)` : '';
     return { reason: `a reply from partner ${p.name}: ${res.duplicate ? 'already held' : res.outcome}${lost}`, intent: 'partner_reply' };
   };
@@ -68,7 +69,7 @@ export async function pollAll(db: Db, o: PollAllOptions): Promise<number> {
       const res = await pollMailbox(db, mailboxId, async (item) => {
         const mail = await toInbound(item);
         // handleInbound catches its own failures and turns them into a card for a person; only a database outage reaches here, and then the mail is read again.
-        await runWithUsage({ tenantId }, () => handleInbound(db, tenantId, mail, { reader: o.reader, now: o.now, onLinkedMail: combineLinkedMail(partnerReplyHook(o), customerReplyHook({ reader: o.reader, now: o.now })), readAttachment: readAttachmentText }));
+        await runWithUsage({ tenantId }, () => handleInbound(db, tenantId, mail, { reader: o.reader, now: o.now, onLinkedMail: combineLinkedMail(partnerReplyHook(o), customerReplyHook({ reader: o.reader, now: o.now })), readAttachment: readAttachmentText, readImages: makeReadEnquiryImages(o.reader) }));
       }, o.poll);
       delivered += res.delivered;
     } catch (e) {

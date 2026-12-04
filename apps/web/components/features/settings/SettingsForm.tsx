@@ -36,16 +36,30 @@ export function SettingsForm({ s, canEdit }: { s: Settings; canEdit: boolean }) 
     rfqVisibility: s.rfqVisibility, commonMailboxAddress: s.commonMailboxAddress ?? '', unclaimedAlertHours: s.unclaimedAlertHours,
     workingDays: s.workingDays, workingStart: hhmm(s.workingStart), workingEnd: hhmm(s.workingEnd), timezone: s.timezone,
     defaultMarginPct: s.defaultMarginPct, rfqWaitHours: s.rfqWaitHours, quoteCurrency: s.quoteCurrency, quoteValidDays: s.quoteValidDays,
-    fxMaxAgeDays: s.fxMaxAgeDays, volumetricDivisor: s.volumetricDivisor, sanctionsMaxAgeDays: s.sanctionsMaxAgeDays, coordinatorsMayClear: s.coordinatorsMayClear, mfaRequired: s.mfaRequired, mailViaGateway: s.mailViaGateway,
+    fxMaxAgeDays: s.fxMaxAgeDays, volumetricDivisor: s.volumetricDivisor, imageReadsPerDay: s.imageReadsPerDay, sanctionsMaxAgeDays: s.sanctionsMaxAgeDays, coordinatorsMayClear: s.coordinatorsMayClear, mfaRequired: s.mfaRequired, mailViaGateway: s.mailViaGateway,
   });
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
+  // payment terms: OPTIONAL, off by default; the policy fields exist only while the switch is on
+  const [pt, setPt] = useState({
+    enabled: s.paymentTermsEnabled, days: (s.paymentTermsStandardDays ?? [0, 7, 15, 30, 45, 60]).join(', '), newCustomer: s.paymentTermsNewCustomer ?? 'advance',
+    maxDays: s.paymentTermsMaxDays ?? 0, costOn: s.creditCostPctPer30 != null, costPct: String(s.creditCostPctPer30 ?? 1),
+  });
+  const setP = <K extends keyof typeof pt>(k: K, v: (typeof pt)[K]) => setPt((x) => ({ ...x, [k]: v }));
   const [saved, setSaved] = useState<Saved>(null);
   const [busy, setBusy] = useState(false);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setSaved(null);
-    const body = { ...f, commonMailboxAddress: f.commonMailboxAddress.trim() === '' ? null : f.commonMailboxAddress.trim().toLowerCase(), quoteCurrency: f.quoteCurrency.trim().toUpperCase() };
+    const terms: Record<string, unknown> = { paymentTermsEnabled: pt.enabled };
+    if (pt.enabled) {
+      const days = pt.days.split(/[,;\s]+/).filter(Boolean).map(Number);
+      if (!days.length || days.some((d) => !Number.isInteger(d) || d < 0 || d > 365)) { setBusy(false); return setSaved({ ok: false, text: tr('Give the standard days as whole numbers from 0 to 365, separated by commas.') }); }
+      const pct = Number(pt.costPct.replace(',', '.'));
+      if (pt.costOn && !(pct > 0 && pct <= 100)) { setBusy(false); return setSaved({ ok: false, text: tr('Give the credit cost as a percentage above 0 (for example 1.5).') }); }
+      Object.assign(terms, { paymentTermsStandardDays: days, paymentTermsNewCustomer: pt.newCustomer, paymentTermsMaxDays: Math.max(0, Math.trunc(pt.maxDays) || 0), creditCostPctPer30: pt.costOn ? pct : null });
+    }
+    const body = { ...f, ...terms, commonMailboxAddress: f.commonMailboxAddress.trim() === '' ? null : f.commonMailboxAddress.trim().toLowerCase(), quoteCurrency: f.quoteCurrency.trim().toUpperCase() };
     const r = await apiFetch('/settings', json('PATCH', body));
     setBusy(false);
     if (!r.ok) return setSaved({ ok: false, text: await errorText(r) });
@@ -133,9 +147,34 @@ export function SettingsForm({ s, canEdit }: { s: Settings; canEdit: boolean }) 
             <label className="field"><span><T>Quotation valid for (days)</T></span><input className="input" type="number" min={1} max={365} name="quoteValidDays" value={f.quoteValidDays} disabled={ro} onChange={(e) => set('quoteValidDays', Number(e.target.value))} /></label>
             <label className="field"><span><T>Warn when an exchange rate is older than (days)</T></span><input className="input" type="number" min={1} max={365} name="fxMaxAgeDays" value={f.fxMaxAgeDays} disabled={ro} onChange={(e) => set('fxMaxAgeDays', Number(e.target.value))} /></label>
             <label className="field"><span><T>Volumetric divisor (cm³ per kg)</T></span><input className="input" type="number" min={1000} max={20000} step={1} name="volumetricDivisor" dir="ltr" value={f.volumetricDivisor} disabled={ro} onChange={(e) => set('volumetricDivisor', Number(e.target.value))} /><span className="hint-text"><T>Air freight is charged on the greater of the actual weight and the volume divided by this number. 6000 is the usual value.</T></span></label>
+            <label className="field"><span><T>Image reads allowed per day; 0 switches reading images off</T></span><input className="input" type="number" min={0} max={1000} step={1} name="imageReadsPerDay" dir="ltr" value={f.imageReadsPerDay} disabled={ro} onChange={(e) => set('imageReadsPerDay', Number(e.target.value))} /></label>
           </div>
           <MarkupNote cost={1000} pct={Number.isFinite(f.defaultMarginPct) && f.defaultMarginPct >= 0 && f.defaultMarginPct < 100 ? f.defaultMarginPct : null} currency="" testId="default-markup-preview" />
-          <Switch name="paymentTermsEnabled" checked={false} disabled title={tr('Payment terms on quotations')} hint={tr('Off. Payment terms arrive in a later round.')} />
+        </Card>
+
+        <Card as="section" className="section-card" aria-labelledby="s-terms" data-testid="payment-terms-settings">
+          <h2 id="s-terms"><T>Payment terms</T></h2>
+          <p className="lead"><T>Optional. While this is off there are no credit fields anywhere, nothing is required, and quotations and PDFs carry no payment terms.</T></p>
+          <Switch name="paymentTermsEnabled" checked={pt.enabled} disabled={ro} onChange={(v) => setP('enabled', v)} title={tr('Offer payment terms on quotations')} hint={tr('Stating terms on a quotation stays the coordinator’s choice: a quotation can always go out with none.')} />
+          {pt.enabled && (
+            <div className="stack" data-testid="payment-terms-policy">
+              <label className="field"><span><T>Standard terms offered (days, separated by commas)</T></span>
+                <input className="input" name="paymentTermsStandardDays" dir="ltr" value={pt.days} disabled={ro} onChange={(e) => setP('days', e.target.value)} />
+                <span className="hint-text"><T>A coordinator picks credit days from this list, up to the days that customer may have.</T></span></label>
+              <div className="row-2">
+                <label className="field"><span><T>Default for a new customer</T></span>
+                  <select className="input" name="paymentTermsNewCustomer" value={pt.newCustomer} disabled={ro} onChange={(e) => setP('newCustomer', e.target.value as typeof pt.newCustomer)}>
+                    <option value="advance">{tr('Payment in advance')}</option><option value="on_delivery">{tr('Payment on delivery')}</option><option value="credit">{tr('Credit')}</option>
+                  </select></label>
+                <label className="field"><span><T>Most days a coordinator may offer a customer with no terms of their own</T></span>
+                  <input className="input" type="number" min={0} max={365} name="paymentTermsMaxDays" value={pt.maxDays} disabled={ro} onChange={(e) => setP('maxDays', Number(e.target.value))} />
+                  <span className="hint-text"><T>0 means no credit unless the Owner sets days on the customer record.</T></span></label>
+              </div>
+              <Switch name="creditCostOn" checked={pt.costOn} disabled={ro} onChange={(v) => setP('costOn', v)} title={tr('Credit costs money: raise the suggested markup when credit is offered')} hint={tr('A suggestion only: the coordinator still confirms the markup.')} />
+              {pt.costOn && <label className="field" style={{ maxInlineSize: 260 }}><span><T>Credit cost (percent per 30 days)</T></span>
+                <input className="input" name="creditCostPctPer30" inputMode="decimal" dir="ltr" value={pt.costPct} disabled={ro} onChange={(e) => setP('costPct', e.target.value)} /></label>}
+            </div>
+          )}
         </Card>
 
         <Card as="section" className="section-card" aria-labelledby="s-safe">

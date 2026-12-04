@@ -2,7 +2,8 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
-import { formatWhen, MODEL_KIND_WORDS, triageReason } from '@/lib/rfq';
+import Link from 'next/link';
+import { formatWhen, isImageCard, MODEL_KIND_WORDS, triageReason } from '@/lib/rfq';
 import type { TriageItem, TriageList as TriageData, TriageMail } from '@/lib/types';
 import { Icon, Latin, StatusPill } from '@/components/ui';
 import { T, TD, useLang, useTr } from '@/components/T';
@@ -110,6 +111,7 @@ function TriageCard({ m, when, onDone }: { m: TriageItem; when: string; onDone: 
       <div className="row-wrap">
         <button type="button" className="button" aria-expanded={mail !== null} onClick={() => void show()}><Icon name="eye" /><T>Show mail</T></button>
         <button type="button" className="button primary" disabled={busy} onClick={() => void decide('make-rfq')}><Icon name="plus" /><T>Make an RFQ from it</T></button>
+        {isImageCard(m.kind, m.reason) && <Link href="/rfqs/new" className="button" data-testid="make-by-hand"><Icon name="edit" /><T>Make an RFQ by hand</T></Link>}
         <button type="button" className="button" disabled={busy} onClick={() => void decide('not-for-us')}><Icon name="ban" /><T>Not for us</T></button>
       </div>
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}

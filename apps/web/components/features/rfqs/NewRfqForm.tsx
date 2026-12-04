@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
-import { defaultCustomerRole, equipmentBody, EQUIPMENT, isMode, MODE_META, piecesLines, transPref } from '@/lib/rfq';
+import { defaultCustomerRole, equipmentBody, EQUIPMENT, IMAGE_FIELD_WORDS, isMode, MODE_META, piecesLines, transPref } from '@/lib/rfq';
 import type { Customer, Mode, Resolution } from '@/lib/types';
 import { uiText } from '@/lib/tr';
 import { Card, Icon, Latin } from '@/components/ui';
@@ -10,6 +10,7 @@ import { T, TD, useTr } from '@/components/T';
 import { PlaceField, emptyPlace, placeFromResolution, type PlaceValue } from '@/components/features/places/PlaceField';
 import { ModePicker } from '@/components/features/rfqs/ModePicker';
 import { CargoFields, EquipmentFields, cargoBody, emptyCargo, type CargoState } from '@/components/features/rfqs/CargoFields';
+import { emptyParties, PARTY_ROLES, PartyFields, type PartyDraft } from '@/components/features/rfqs/RfqParties';
 
 /** What the paste reader returns (POST /rfqs/read-text). Every field may be missing: a missing one is left blank, never guessed. */
 interface ReadResult {
@@ -19,7 +20,20 @@ interface ReadResult {
   incoterm?: string | null; flags?: unknown[]; assumptions?: unknown[]; questions?: unknown[];
   /** Two modes or an inland place beyond a port in the pasted words: reported, never a lane. */
   possibleSecondLeg?: { kind: string; evidence: string } | null;
+  /** The consignee, shipper and notify party the text names (rules only). */
+  parties?: Array<{ role: 'consignee' | 'shipper' | 'notify'; name: string }>;
+  /** Set when the read came from an image. */
+  imageRead?: { fields: ImageReadFields };
 }
+/** What "Read an image" returns per field: the value, the sentence the model transcribed for it and the file. */
+type ImageReadFields = Array<{ name: string; value: string | number | boolean | null; evidence: string; attachmentId: string | null; filename: string | null }>;
+const MAX_IMAGES = 5;
+const toBase64 = (f: File): Promise<string> => new Promise((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, ''));
+  r.onerror = () => no(r.error);
+  r.readAsDataURL(f);
+});
 const asText = (x: unknown): string => (typeof x === 'string' ? x : x && typeof x === 'object' && 'text' in x ? String((x as { text: unknown }).text) : '');
 const str = (x: unknown): string => (x === null || x === undefined ? '' : Array.isArray(x) ? piecesLines(x).join('\n') : String(x));
 
@@ -47,6 +61,8 @@ export function NewRfqForm({ home }: { home: string }) {
   // cargo
   const [cargo, setCargo] = useState<CargoState>(emptyCargo);
   const [roleTouched, setRoleTouched] = useState(false);
+  const [parties, setParties] = useState<PartyDraft>(emptyParties);
+  const [partiesRead, setPartiesRead] = useState<Record<string, string>>({});   // role -> the name the reader found, so an unchanged one is kept as read
   // paste
   const [paste, setPaste] = useState('');
   const [reading, setReading] = useState(false);
@@ -54,6 +70,11 @@ export function NewRfqForm({ home }: { home: string }) {
   const [summary, setSummary] = useState<null | { filled: string[]; blank: string[]; notes: string[]; questions: string[] }>(null);
   const [source, setSource] = useState<'form' | 'paste'>('form');
   const [secondLeg, setSecondLeg] = useState<string | null>(null);
+  // read an image (a scan or a photo): the fields read, each with the sentence the model transcribed for it
+  const [files, setFiles] = useState<File[]>([]);
+  const [imgBusy, setImgBusy] = useState(false);
+  const [imgMsg, setImgMsg] = useState<string | null>(null);
+  const [imageRead, setImageRead] = useState<ImageReadFields | null>(null);
   // send
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -77,6 +98,12 @@ export function NewRfqForm({ home }: { home: string }) {
     setReading(false);
     if (!r || !r.ok) return setReadErr(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.'));
     const { read } = (await r.json()) as { read: ReadResult };
+    setImageRead(null);
+    await applyRead(read);
+  }
+
+  /** Fills the form from what a reader found (the pasted text or an image): nothing is guessed, what was not read stays blank, and the summary says which is which. */
+  async function applyRead(read: ReadResult) {
     const filled: string[] = []; const blank: string[] = [];
     const mark = (ok: boolean, label: string) => (ok ? filled : blank).push(label);
 
@@ -113,6 +140,29 @@ export function NewRfqForm({ home }: { home: string }) {
     setSummary({ filled, blank, notes: [...(read.flags ?? []), ...(read.assumptions ?? [])].map(asText).filter(Boolean), questions: (read.questions ?? []).map(asText).filter(Boolean) });
     setSource('paste');
     setSecondLeg(read.possibleSecondLeg?.evidence?.slice(0, 200) ?? null);
+    const pd = emptyParties(); const pr: Record<string, string> = {};
+    for (const p of read.parties ?? []) { pd[p.role] = { name: p.name, country: '' }; pr[p.role] = p.name; }
+    setParties(pd); setPartiesRead(pr);
+  }
+
+  async function readImage() {
+    if (!files.length) return setImgMsg(tr('Choose the images first.'));
+    setImgBusy(true); setImgMsg(null); setSummary(null);
+    const payload = await Promise.all(files.map(async (f) => ({ filename: f.name, mime: f.type, base64: await toBase64(f) }))).catch(() => null);
+    if (!payload) { setImgBusy(false); return setImgMsg(tr('One of the files could not be opened.')); }
+    const r = await apiFetch('/rfqs/read-image', json('POST', { files: payload })).catch(() => null);
+    setImgBusy(false);
+    if (!r || !r.ok) return setImgMsg(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.'));
+    const out = (await r.json()) as { status: 'read' | 'capped' | 'unreadable' | 'none'; message?: string; read?: ReadResult; files: Array<{ filename: string; status: string; reason: string | null }> };
+    if (out.status !== 'read' || !out.read) {
+      setImageRead(null);
+      return setImgMsg(out.status === 'capped' ? tr('Today’s limit for reading images has been reached. Enter the figures by hand.') : tr('The image could not be read, so nothing was filled in. Enter the request by hand below.'));
+    }
+    setImageRead(out.read.imageRead?.fields ?? []);
+    await applyRead(out.read);
+    setSource('paste');
+    const skipped = out.files.filter((f) => f.status === 'not_read').length;
+    if (skipped) setImgMsg(tr('{n} of the files were not read (over the limit, or not a picture or a scanned page).', { n: skipped }));
   }
 
   async function create(e: React.FormEvent) {
@@ -127,6 +177,8 @@ export function NewRfqForm({ home }: { home: string }) {
       customer, source,
       lane: { mode, originText: origin.text.trim(), originLocode: origin.locode ?? undefined, destText: dest.text.trim(), destLocode: dest.locode ?? undefined, equipment: equipmentBody(mode, equip) },
       cargo: cargoBody({ ...cargo, customerRole: role }), incoterm: cargo.incoterm || undefined, possibleSecondLeg: secondLeg ? { evidence: secondLeg } : undefined,
+      imageRead: imageRead ? { fields: Object.fromEntries(imageRead.filter((f) => f.evidence).map((f) => [f.name, { evidence: f.evidence, attachmentId: f.attachmentId, filename: f.filename }])) } : undefined,
+      parties: Object.fromEntries(PARTY_ROLES.filter((r) => parties[r].name.trim()).map((r) => [r, { name: parties[r].name.trim(), country: parties[r].country.trim() || undefined, fromMail: partiesRead[r] === parties[r].name.trim() }])),
     };
     const r = await apiFetch('/rfqs', json('POST', body)).catch(() => null);
     setBusy(false);
@@ -156,6 +208,27 @@ export function NewRfqForm({ home }: { home: string }) {
             </div>
             {summary.notes.length > 0 && <ul className="plain-list" data-testid="paste-notes">{summary.notes.map((n) => <li key={n} dir="auto">{n}</li>)}</ul>}
             {summary.questions.length > 0 && <div><b><T>Still to ask the customer</T></b><ul className="plain-list">{summary.questions.map((n) => <li key={n} dir="auto">{n}</li>)}</ul></div>}
+          </div>
+        )}
+      </Card>
+
+      <Card as="section" className="section-card" aria-labelledby="image-nh" data-testid="read-image-card">
+        <h2 id="image-nh"><T>Read an image</T></h2>
+        <p className="lead"><T>A scan or a photo of a request: up to 5 images or a scanned PDF of up to 10 pages, 5 MB each. Spot fills the form from it and marks everything it read. You check it against the picture, and confirm it on the RFQ before partners are asked. The picture is not kept.</T></p>
+        <label className="field"><span className="visually-hidden"><T>The images</T></span>
+          <input className="input" type="file" name="imageFiles" data-testid="image-files" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" onChange={(e) => { setFiles(Array.from(e.target.files ?? []).slice(0, MAX_IMAGES + 7)); setImgMsg(null); }} /></label>
+        <div className="save-row">
+          <button type="button" className="button" data-testid="image-read" disabled={imgBusy || files.length === 0} onClick={() => void readImage()}><Icon name="sparkles" /><T>Read the image and fill the form</T></button>
+          {imgBusy && <span className="muted" role="status"><T>Reading...</T></span>}
+        </div>
+        {imgMsg && <p className="form-error" role="alert" data-testid="image-message" style={{ margin: 0 }}>{imgMsg}</p>}
+        {imageRead && (
+          <div className="note-box stack" data-testid="image-summary" role="status">
+            <p style={{ margin: 0 }}><b><T>Read from an image: check it against the attachment</T></b></p>
+            <ul className="plain-list">
+              {imageRead.map((f) => <li key={f.name} data-field={f.name}><b><TD>{IMAGE_FIELD_WORDS[f.name] ?? f.name}</TD>:</b> <Latin>{String(f.value ?? '')}</Latin><span className="muted small" dir="auto" style={{ display: 'block' }}>“{f.evidence}”</span></li>)}
+            </ul>
+            <p style={{ margin: 0 }}><T>Check each one before you create the RFQ.</T></p>
           </div>
         )}
       </Card>
@@ -210,6 +283,12 @@ export function NewRfqForm({ home }: { home: string }) {
 
       <Card as="section" className="section-card">
         <CargoFields hubKind={mode ? MODE_META[mode].place : 'sea'} value={{ ...cargo, customerRole: role }} roleSuggested={!roleTouched} onChange={(v) => { if (v.customerRole !== role) setRoleTouched(true); setCargo(v); }} />
+      </Card>
+
+      <Card as="section" className="section-card" aria-labelledby="parties-nh">
+        <h2 id="parties-nh"><T>Parties named on the shipment</T></h2>
+        <p className="lead"><T>Optional. The consignee, the shipper and the notify party, if you know them. Each is checked against your sanctions lists.</T></p>
+        <PartyFields value={parties} onChange={setParties} />
       </Card>
 
       {err && <p className="form-error" role="alert" data-testid="form-error" style={{ margin: 0 }}>{err}</p>}

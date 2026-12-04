@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { money } from '@/lib/sourcing';
-import { BASIS_WORDS, KIND_WORDS, MODE_WORDS, PROBLEM_WORDS, SECTION_WORDS, SHEET_MODES, STATUS_WORDS, type SheetDetail, type SheetMode, type SheetPreview, type SheetRow } from '@/lib/rates';
+import { BASIS_WORDS, KIND_WORDS, MODE_WORDS, PROBLEM_WORDS, SECTION_WORDS, SHEET_MODES, STATUS_WORDS, type SheetDetail, type SheetChoices, type SheetMode, type SheetPreview, type SheetRow } from '@/lib/rates';
 import { Card, Icon, Latin, StatusPill } from '@/components/ui';
 import { T, TD, useTr, useTrD } from '@/components/T';
 
@@ -126,12 +126,15 @@ function Upload({ today }: { today: string }) {
   const router = useRouter();
   const [f, setF] = useState({ name: '', mode: 'FCL' as SheetMode, currency: 'USD', from: today, to: '' });
   const [csv, setCsv] = useState('');
+  const [xlsx, setXlsx] = useState<string | null>(null);           // the chosen .xlsx as base64
+  const [choices, setChoices] = useState<SheetChoices['sheets'] | null>(null);
+  const [sheet, setSheet] = useState<string | null>(null);
   const [preview, setPreview] = useState<SheetPreview | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const body = (skip: boolean) => ({ name: f.name.trim(), mode: f.mode, currency: f.currency.trim().toUpperCase(), csv, validFrom: f.from || null, validTo: f.to || null, ...(skip ? { skipProblems: true } : {}) });
+  const body = (skip: boolean) => ({ name: f.name.trim(), mode: f.mode, currency: f.currency.trim().toUpperCase(), ...(xlsx ? { xlsx, ...(sheet ? { sheet } : {}) } : { csv }), validFrom: f.from || null, validTo: f.to || null, ...(skip ? { skipProblems: true } : {}) });
   async function post<D>(path: string, b: unknown): Promise<D | null> {
     setBusy(true); setErr(null);
     const r = await apiFetch(path, json('POST', b)).catch(() => null);
@@ -141,20 +144,32 @@ function Upload({ today }: { today: string }) {
   }
   async function choose(file: File | undefined) {
     if (!file) return;
-    if (/\.xlsx?$/i.test(file.name)) { setErr(tr('Save the spreadsheet as CSV first (File, Save as, CSV). Excel files are not read yet.')); return; }
-    setCsv(await file.text()); setPreview(null); setDone(null); setErr(null);
+    setPreview(null); setDone(null); setErr(null); setChoices(null); setSheet(null);
+    if (/\.xls$/i.test(file.name)) { setXlsx(null); setErr(tr('Save the file as .xlsx or CSV')); return; }
+    if (/\.xlsx$/i.test(file.name)) {
+      if (file.size > 10 * 1024 * 1024) { setXlsx(null); setErr(tr('The file is larger than 10 MB.')); return; }
+      setCsv(''); setXlsx(await toBase64(file)); return;
+    }
+    setXlsx(null); setCsv(await file.text());
   }
-  async function check() { setDone(null); const p = await post<SheetPreview>('/rates/sheets/preview', body(false)); if (p) setPreview(p); }
+  async function check(pick?: string) {
+    setDone(null); setPreview(null);
+    const p = await post<SheetPreview | SheetChoices>('/rates/sheets/preview', { ...body(false), ...(pick ? { sheet: pick } : {}) });
+    if (!p) return;
+    if ('needsSheet' in p) { setChoices(p.sheets); setSheet(null); return; }
+    setPreview(p);
+  }
+  function pickSheet(name: string) { setSheet(name); void check(name); }
   async function run(skip: boolean) {
     const s = await post<{ version: number }>('/rates/sheets', body(skip));
-    if (s) { setDone(tr('The sheet “{name}” was added as a draft, version {version}. Check its lines, then activate it.', { name: f.name.trim(), version: s.version })); setPreview(null); setCsv(''); router.refresh(); }
+    if (s) { setDone(tr('The sheet “{name}” was added as a draft, version {version}. Check its lines, then activate it.', { name: f.name.trim(), version: s.version })); setPreview(null); setCsv(''); setXlsx(null); setChoices(null); setSheet(null); router.refresh(); }
   }
-  const ready = f.name.trim().length >= 2 && /^[A-Za-z]{3}$/.test(f.currency.trim()) && csv.trim().length > 0;
+  const ready = f.name.trim().length >= 2 && /^[A-Za-z]{3}$/.test(f.currency.trim()) && (xlsx !== null || csv.trim().length > 0);
 
   return (
     <Card as="section" className="section-card" aria-labelledby="rs-up" data-testid="rates-upload">
       <h2 id="rs-up"><T>Add a rate sheet</T></h2>
-      <p className="lead"><T>Fill in a spreadsheet, save it as CSV, and choose it here. Spot checks it first and writes nothing until you import. Every place is read the way an RFQ’s places are: one it cannot tell is a problem on its line, never a guess. A new upload with the same name is the next version; it replaces the old one only when you activate it.</T></p>
+      <p className="lead"><T>Fill in a spreadsheet, save it as CSV or Excel (.xlsx), and choose it here. Spot checks it first and writes nothing until you import. Every place is read the way an RFQ’s places are: one it cannot tell is a problem on its line, never a guess. A new upload with the same name is the next version; it replaces the old one only when you activate it.</T></p>
       <div className="inline-form">
         <label className="field"><span><T>Sheet name</T></span><input className="input" name="sheetName" maxLength={120} value={f.name} onChange={(e) => { setF({ ...f, name: e.target.value }); setPreview(null); }} /></label>
         <label className="field"><span><T>Mode</T></span>
@@ -166,18 +181,37 @@ function Upload({ today }: { today: string }) {
         <label className="field"><span><T>Valid to (optional)</T></span><input className="input" type="date" name="sheetTo" dir="ltr" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></label>
       </div>
       <p style={{ margin: 0 }}><a className="task-link" href={`/api/proxy/rates/template?mode=${f.mode}`} download={`rate-sheet-${f.mode}.csv`} data-testid="rates-template"><Icon name="upload" size={18} /> <T>Download the template</T></a></p>
-      <label className="field"><span><T>Choose the file</T></span><input className="input" type="file" name="sheetFile" accept=".csv,text/csv,text/plain" onChange={(e) => void choose(e.target.files?.[0])} /></label>
+      <label className="field"><span><T>Choose the file</T></span><input className="input" type="file" name="sheetFile" accept=".csv,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => void choose(e.target.files?.[0])} /></label>
       <label className="field"><span><T>Or paste the file here</T></span>
-        <textarea name="sheetCsv" dir="ltr" rows={8} value={csv} onChange={(e) => { setCsv(e.target.value); setPreview(null); setDone(null); }} /></label>
+        <textarea name="sheetCsv" dir="ltr" rows={8} value={csv} onChange={(e) => { setCsv(e.target.value); setXlsx(null); setChoices(null); setSheet(null); setPreview(null); setDone(null); }} /></label>
       <div className="row-wrap">
-        <button type="button" className="button" disabled={busy || !ready} data-testid="rates-check" onClick={() => void check()}><Icon name="search" /><T>Check the file</T></button>
+        <button type="button" className="button" disabled={busy || !ready} data-testid="rates-check" onClick={() => void check(sheet ?? undefined)}><Icon name="search" /><T>Check the file</T></button>
         {preview && preview.lines > 0 && preview.problems.length === 0 && <button type="button" className="button primary" disabled={busy} data-testid="rates-import" onClick={() => void run(false)}><Icon name="check" /><T>Import as a draft</T></button>}
         {preview && preview.lines > 0 && preview.problems.length > 0 && <button type="button" className="button primary" disabled={busy} data-testid="rates-import-good" onClick={() => void run(true)}><Icon name="check" /><T vars={{ n: preview.lines }}>{'Import the {n} good lines and leave the others out'}</T></button>}
       </div>
       {err && <p className="form-error" role="alert" style={{ margin: 0 }} data-testid="rates-error">{err}</p>}
       {done && <p className="status-line ok" role="status" style={{ margin: 0 }} data-testid="rates-done"><Icon name="check" size={18} />{done}</p>}
+      {choices && !preview && (
+        <fieldset className="stack" data-testid="rates-sheet-picker" style={{ border: 0, padding: 0, margin: 0 }}>
+          <legend><b><T>This workbook has more than one sheet. Choose the one with your rates.</T></b></legend>
+          {choices.map((c) => (
+            <label key={c.name} className="row-wrap" data-testid="rates-sheet-choice" data-sheet={c.name} style={{ alignItems: 'flex-start', gap: 8 }}>
+              <input type="radio" name="sheetPick" value={c.name} checked={sheet === c.name} disabled={busy} onChange={() => pickSheet(c.name)} />
+              <span><b dir="auto">{c.name}</b> <span className="muted small"><T vars={{ n: c.rows }}>{'{n|row} with something in them'}</T></span>
+                <span className="small muted" dir="auto" style={{ display: 'block' }}>{c.firstRow.join(' | ')}</span></span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       {preview && (
         <div className="stack" data-testid="rates-preview" role="status">
+          {preview.source && (
+            <div className="muted small" data-testid="rates-source">
+              <div dir="auto"><T vars={{ sheet: preview.source.sheet, row: preview.source.headerRow }}>{'Sheet “{sheet}”: the column names are on row {row}.'}</T>{preview.source.notes.some((n) => n.code === 'rows_above_header') && <> <T>The rows above them were skipped.</T></>}</div>
+              {preview.source.mergedCells.length > 0 && <div data-testid="rates-merged-note"><T>Merged cells are filled in for you</T> <Latin>({preview.source.mergedCells.slice(0, 6).join(', ')}{preview.source.mergedCells.length > 6 ? ', …' : ''})</Latin></div>}
+              {preview.source.notes.some((n) => n.code === 'sheet_cut') && <div><T>Only the first 5000 rows and 60 columns of the sheet were read.</T></div>}
+            </div>
+          )}
           <p style={{ margin: 0 }}><b><T vars={{ rows: preview.rows, lines: preview.lines, charges: preview.surcharges, version: preview.version }}>{'{rows|row} read: {lines} rate lines and {charges} charges can be imported, as version {version}.'}</T></b></p>
           {preview.replaces && <p className="muted small" style={{ margin: 0 }}><T vars={{ version: preview.replaces.version }}>{'Version {version} stays the active sheet until you activate this one.'}</T></p>}
           {preview.problems.length > 0 && (
@@ -186,7 +220,7 @@ function Upload({ today }: { today: string }) {
               <ul style={{ margin: 0, paddingInlineStart: 22 }}>
                 {preview.problems.map((p, i) => (
                   <li key={i} data-line={p.line} data-code={p.code}>
-                    <T vars={{ line: p.line }}>{'Line {line}:'}</T> <span dir="auto">{PROBLEM_WORDS[p.code] ? <TD vars={p.params}>{PROBLEM_WORDS[p.code]!}</TD> : p.message}</span>
+                    {preview.source ? <T vars={{ line: p.line }}>{'Row {line}:'}</T> : <T vars={{ line: p.line }}>{'Line {line}:'}</T>} <span dir="auto">{PROBLEM_WORDS[p.code] ? <TD vars={p.params}>{PROBLEM_WORDS[p.code]!}</TD> : p.message}</span>
                     {p.suggestions && p.suggestions.length > 0 && <span className="small muted" data-testid="rates-suggestions"> <T>Did you mean:</T> <span dir="auto">{p.suggestions.map((s) => `${s.name} (${s.code})`).join('; ')}</span></span>}
                   </li>
                 ))}
@@ -197,4 +231,12 @@ function Upload({ today }: { today: string }) {
       )}
     </Card>
   );
+}
+
+/** The file as base64 (no data: prefix), read in pieces so a 10 MB workbook does not blow the argument limit of String.fromCharCode. */
+async function toBase64(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
 }

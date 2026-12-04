@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
@@ -267,6 +268,7 @@ function ImportPanel() {
       {result && (
         <div className="stack" data-testid="csv-result" role="status">
           <p className="status-line ok" style={{ margin: 0 }}><Icon name="check" size={18} /><T vars={{ added: result.partners_added, updated: result.partners_updated, routes: result.routes_added, skipped: result.rows_skipped }}>{'Done. Partners added: {added}. Partners updated: {updated}. Routes added: {routes}. Rows left out: {skipped}.'}</T></p>
+          <p className={result.hits ? 'notice' : 'muted'} style={{ margin: 0 }} data-testid="csv-screened"><T vars={{ n: result.screened ?? 0, m: result.hits ?? 0 }}>{'{n|partner} screened, {m} possible matches: open the review.'}</T>{' '}<Link href="/settings/sanctions" className="task-link"><T>Open the review</T></Link></p>
           <Problems list={result.problems} intro={tr('These lines were left out:')} />
         </div>
       )}

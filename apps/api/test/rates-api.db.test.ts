@@ -5,6 +5,7 @@ import { acceptInvite, createCompany } from '@spot/access';
 import { withTenant } from '@spot/db';
 import { appDb, closeDbs, ownerDb } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
+import { buildXlsx, type SheetSpec } from '../../../packages/filetext/test/xlsx-build.ts';
 
 import type { MailItem } from '@spot/mail';
 const fakeMail: Record<string, MailItem | null> = {};
@@ -112,5 +113,46 @@ describe('"Use my rate sheets" on an RFQ', () => {
     expect((await call('GET', `/rfqs/${id}/sourcing`, omar)).status).toBe(200);
     expect((await call('POST', `/rfqs/${id}/sourcing/sheet-quotes`, omar, {})).status).toBe(403);
     await sql(async (q) => { await q(`UPDATE company_setting SET rfq_visibility = 'own_and_unassigned'`); });
+  });
+});
+
+describe('the rate sheets API: Excel workbooks', () => {
+  const head = ['type', 'origin', 'destination', 'equipment', 'basis', 'rate', 'label'];
+  const good = ['rate', 'CNSHA', 'QAHMD', '40HC', 'per container', 2400, 'Ocean freight'];
+  const bad = ['rate', 'Nowhere', 'QAHMD', '40HC', 'per container', 2400, 'Ocean freight'];
+  const b64 = (sheets: SheetSpec[]) => Buffer.from(buildXlsx(sheets)).toString('base64');
+  const base = { name: 'Workbook FCL', mode: 'FCL', currency: 'USD', validFrom: '2026-01-01', validTo: '2099-12-31' };
+
+  it('asks for the sheet when there are several, then previews it with Excel row numbers, imports and activates', async () => {
+    const xlsx = b64([{ name: 'Cover', rows: [['Our rates']] }, { name: 'Rates', rows: [['Acme'], head, good, bad] }]);
+    const ask = await call('POST', '/rates/sheets/preview', sara, { ...base, xlsx });
+    expect(ask.status).toBe(200);
+    expect(ask.json).toMatchObject({ needsSheet: true, sheets: [{ name: 'Cover', rows: 1 }, { name: 'Rates', rows: 4 }] });
+    const prev = await call('POST', '/rates/sheets/preview', sara, { ...base, xlsx, sheet: 'Rates' });
+    expect(prev.status).toBe(200);
+    expect(prev.json).toMatchObject({ lines: 1, source: { sheet: 'Rates', headerRow: 2 } });
+    expect(prev.json.problems.map((p: { line: number; code: string }) => [p.line, p.code])).toEqual([[4, 'origin_unknown']]);
+    expect((await call('POST', '/rates/sheets', sara, { ...base, xlsx, sheet: 'Rates' })).status).toBe(422);
+    const made = await call('POST', '/rates/sheets', sara, { ...base, xlsx, sheet: 'Rates', skipProblems: true });
+    expect(made.status).toBe(200);
+    expect(made.json).toMatchObject({ status: 'draft', lines: 1 });
+    expect((await call('POST', `/rates/sheets/${made.json.id}/activate`, sara)).json).toMatchObject({ status: 'active' });
+  });
+  it('one visible sheet needs no pick; csv and xlsx together, a junk file and a legacy .xls are refused', async () => {
+    const one = b64([{ name: 'Only', rows: [head, good] }]);
+    expect((await call('POST', '/rates/sheets/preview', sara, { ...base, name: 'One sheet', xlsx: one })).json).toMatchObject({ lines: 1, problems: [] });
+    expect((await call('POST', '/rates/sheets/preview', sara, { ...base, xlsx: one, csv: 'a' })).status).toBe(400);
+    expect((await call('POST', '/rates/sheets/preview', sara, { ...base, xlsx: Buffer.from('not a workbook at all, just text').toString('base64') })).status).toBe(400);
+    const ole = Buffer.alloc(64); ole.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+    const xls = await call('POST', '/rates/sheets/preview', sara, { ...base, xlsx: ole.toString('base64') });
+    expect(xls.status).toBe(400);
+    expect(xls.json.error.message).toBe('Save the file as .xlsx or CSV');
+  });
+  it('a workbook over 10 MB is refused with 413; a body of 2 MB still reaches the route (the 1 MB parser is raised there only)', async () => {
+    const huge = Buffer.alloc(10 * 1024 * 1024 + 300_000, 65).toString('base64');
+    expect((await call('POST', '/rates/sheets/preview', sara, { ...base, xlsx: huge })).status).toBe(413);
+    const mid = Buffer.alloc(2 * 1024 * 1024, 65).toString('base64');
+    expect((await call('POST', '/rates/sheets/preview', sara, { ...base, xlsx: mid })).status).toBe(400);
+    expect((await call('POST', '/rfqs', sara, { pad: 'x'.repeat(1_200_000) })).status).toBe(413);
   });
 });

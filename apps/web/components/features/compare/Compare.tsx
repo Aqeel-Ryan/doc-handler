@@ -104,8 +104,8 @@ function Row({ o, lanes, canEdit, locked, busy, kind, onChoose, ack }: { o: Comp
   const [asking, setAsking] = useState(false);
   const [dialog, setDialog] = useState(false);
   const [answers, setAnswers] = useState<CoverageAnswer[]>([]);
-  // one question, or (two lanes) one for each quote that does not say where its rate stops, each about the destination of the lane that quote prices
-  const asks = o.coverageQuestion?.questions?.length ? o.coverageQuestion.questions : o.coverageQuestion?.needed ? [{ quoteId: '', destination: o.coverageQuestion.destination }] : [];
+  // one question for EVERY quote of the option not yet answered (lane order), each about the destination of the lane that quote prices
+  const asks = o.coverageQuestion?.needed ? o.coverageQuestion.questions : [];
   const ask = asks[Math.min(answers.length, Math.max(asks.length - 1, 0))];
   const askLeg = o.legs.find((l) => l.quote_id === ask?.quoteId);
   const askKind = askLeg ? placeKindOf((lanes[(askLeg.lanes[askLeg.lanes.length - 1] ?? 1) - 1]?.mode ?? 'FCL') as Parameters<typeof placeKindOf>[0]) : kind;
@@ -162,7 +162,7 @@ function Row({ o, lanes, canEdit, locked, busy, kind, onChoose, ack }: { o: Comp
               {o.eligible && o.choosable && !o.chosen && <div className="small muted" data-testid="incomplete-choosable"><T>It is never suggested or ranked first, but you can choose it by acknowledging what is not priced.</T></div>}</div>
           )}
           {!o.eligible && (
-            <div data-testid="badge-ineligible"><StatusPill tone="need" icon="ban"><T>Not eligible</T></StatusPill>
+            <div data-testid="badge-ineligible"><StatusPill tone="need" icon="ban">{o.ineligible.some((r) => r.code === 'image_unconfirmed') ? <T>Not confirmed</T> : <T>Not eligible</T>}</StatusPill>
               <ul className="plain-list small">{o.ineligible.length ? o.ineligible.map((r, i) => <li key={i} data-testid="ineligible-reason" data-code={r.code} dir="auto"><ReasonText r={r} /></li>) : <li dir="auto">{o.ineligibleReason}</li>}</ul></div>
           )}
           {o.complete && o.eligible && !o.suggested && o.notSuggested && <div className="small muted" data-testid="not-suggested-reason" dir="auto"><ReasonText r={o.notSuggested} /></div>}
@@ -185,7 +185,7 @@ function Row({ o, lanes, canEdit, locked, busy, kind, onChoose, ack }: { o: Comp
               onClick={() => { if (asks.length > answers.length) setDialog(true); else if (o.complete) void onChoose([], cov); else setAsking((v) => !v); }}><Icon name="check" size={16} /><T>Choose this option</T></button>
             {why && <div className="small muted" data-testid="choose-why">{why}</div>}
             {dialog && (
-              <CoverageDialog key={answers.length} destination={ask?.destination ?? o.coverageQuestion.destination} kind={askKind} busy={busy} onCancel={() => { setDialog(false); setAnswers([]); }}
+              <CoverageDialog key={answers.length} ask={ask!} kind={askKind} busy={busy} onCancel={() => { setDialog(false); setAnswers([]); }}
                 onAnswer={(a) => {
                   const next = [...answers, a];
                   setAnswers(next);

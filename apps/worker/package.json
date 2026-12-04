@@ -19,6 +19,7 @@
     "@spot/mail": "workspace:*",
     "@spot/outcome": "workspace:*",
     "@spot/sourcing": "workspace:*",
+    "@spot/vision": "workspace:*",
     "@spot/storage": "workspace:*",
     "bullmq": "5.34.4",
     "ioredis": "5.4.2"

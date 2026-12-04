@@ -27,8 +27,12 @@ export interface Settings {
   quoteCurrency: string;
   quoteValidDays: number;
   paymentTermsEnabled: boolean;
+  /** The payment-terms policy: present for the Owner, and for everyone while the switch is on. */
+  paymentTermsStandardDays?: number[]; paymentTermsNewCustomer?: 'advance' | 'on_delivery' | 'credit'; paymentTermsMaxDays?: number; creditCostPctPer30?: number | null;
   fxMaxAgeDays: number;
   volumetricDivisor: number;
+  /** Image reads allowed per day (each image or scanned page is one); 0 switches reading images off. */
+  imageReadsPerDay: number;
   sanctionsMaxAgeDays: number;
   coordinatorsMayClear: boolean;
   blockedCountries: string[];
@@ -54,6 +58,8 @@ export interface RfqItem {
   assignee: string | null; assigneeId: string | null; howArrived: HowArrived; canClaim: boolean; updatedAt: string;
   /** An open second-lane review (no quotation sent yet): the board marks the row. */
   reviewOpen?: boolean;
+  /** Fields were read from an image and no person has confirmed them yet. */
+  imageUnconfirmed?: boolean;
 }
 export interface RfqList {
   items: RfqItem[];
@@ -74,7 +80,8 @@ export interface TriageList { items: TriageItem[]; count: number }
 export interface TriageMail { subject: string; from: string; date: string; text: string; truncated: boolean }
 
 export interface CustomerContact { id: string; name: string; email: string | null; phone?: string | null }
-export interface Customer { id: string; name: string; country: string | null; language: string | null; accountOwner: { id: string; name: string } | null; contacts: CustomerContact[] }
+export interface CustomerTerms { kind: 'advance' | 'on_delivery' | 'credit' | null; days: number | null; creditLimit: number | null; creditCurrency: string | null; note: string | null; reviewOn: string | null }
+export interface Customer { id: string; name: string; country: string | null; language: string | null; accountOwner: { id: string; name: string } | null; contacts: CustomerContact[]; /** Only while the company's payment-terms switch is on. */ paymentTerms?: CustomerTerms }
 
 export interface LanePlace { text: string | null; locode: string | null; name: string | null; status: 'known' | 'uncertain' | 'empty'; suggestions?: Suggestion[] }
 export interface RfqLane { id?: string; seq: number; mode: Mode; origin: LanePlace; dest: LanePlace; equipment: Record<string, unknown> | null }
@@ -89,6 +96,11 @@ export interface RfqMessage {
   cc: string[] | null; subject: string; body: string; language: string; inReplyTo: string | null; updatedAt: string;
 }
 export interface TimelineEntry { id: string; at: string; actor: string | null; actorName: string | null; automatic: boolean; kind: string; data: Record<string, unknown> | null }
+/** A consignee, shipper or notify party named on the RFQ (all optional); read from the mail, or entered by a person. */
+export interface RfqParty { role: 'consignee' | 'shipper' | 'notify'; name: string; country: string | null; addressText: string | null; source: 'mail' | 'person'; readBy: string | null }
+/** What was read from a scan or a photo (GET /rfqs/:id). `evidence` and `attachmentId` are empty for a person who may not edit the RFQ. */
+export interface ImageReadField { name: string; value: string | number | boolean | null; readValue: string | number | boolean | null; evidence: string; attachmentId: string | null; filename: string | null; by: 'image' | 'person'; editable: boolean }
+export interface ImageReadView { fields: ImageReadField[]; confirmedBy: { id: string; name: string | null } | null; confirmedAt: string | null; confirmed: boolean }
 export interface RfqDetail {
   rfq: {
     id: string; reference: string; stage: string; status: string; statusLabel?: string; statusTone?: Tone; howArrived?: HowArrived;
@@ -104,6 +116,9 @@ export interface RfqDetail {
   lanes: RfqLane[]; messages: RfqMessage[]; timeline: TimelineEntry[];
   /** The second-lane reviews of this RFQ, and whether a quotation was sent (then the lanes and the reviews are locked). */
   reviews?: LaneReviewView[]; quotationSent?: boolean;
+  parties?: RfqParty[];
+  /** Fields read from an image (null when none were). */
+  imageRead?: ImageReadView | null;
   /** What is still missing before partner requests can start and before a quotation can be drafted, by field. */
   readiness?: { partnerRequests: { ok: boolean; missing: Array<{ field: string; text: string }> }; quotation: { ok: boolean; missing: Array<{ field: string; text: string }> } };
 }
@@ -117,7 +132,7 @@ export interface AuditEntry { id: string; at: string; actor?: string | null; act
 export interface PartnerRoute { id: string; mode: Mode | null; origin_country: string; origin_locode: string | null; destination_country: string; destination_locode: string | null }
 export interface Partner { id: string; name: string; kind: string; country: string | null; emails: string[]; language: 'en' | 'ar'; contact_name: string | null; notes: string | null; active: boolean; routes: PartnerRoute[] }
 export interface CsvPreview { rows: number; partners: number; problems: Array<{ line: number; message: string }> }
-export interface CsvResult { partners_added: number; partners_updated: number; routes_added: number; rows_skipped: number; problems: Array<{ line: number; message: string }> }
+export interface CsvResult { partners_added: number; partners_updated: number; routes_added: number; rows_skipped: number; screened?: number; hits?: number; problems: Array<{ line: number; message: string }> }
 
 /** Round 3: asking partners for prices, on one RFQ (GET /rfqs/:id/sourcing). */
 export interface SourcingMatch { partnerId: string; name: string; emails: string[]; kind: string; language: string; reason: string }
@@ -135,9 +150,11 @@ export interface SourcingQuote {
   covers: { origin: boolean; freight: boolean; destination: boolean } | null;
   /** The sentence of the mail each value was read from (keys: price, currency, unit, total, transit, etd, validity, carrier, routing, via, coverage, warnings, working); `typed` lists the keys a person typed or corrected. */
   evidence?: Record<string, string>;
+  /** Read from a page image (a scan or a photo): cannot be chosen until a person confirms the figures. */
+  read_from_image?: boolean; image_confirmed_by?: string | null; image_confirmed_by_name?: string | null; image_confirmed_at?: string | null; image_corrected?: boolean; image_files?: Array<{ id: string | null; filename: string }>;
   charges: Array<{ section: string; label: string; currency: string; amount: number; basis: string; hand?: boolean; total?: number | null; sheet?: { line_no: number; kind: string; unit: string; quantity: number; basis: string; break_from_kg?: number; note?: string } }>;
 }
-export interface SourcingReplyFile { id: string; filename: string; mime_type: string; bytes: number; status: string; scan: string | null }
+export interface SourcingReplyFile { id: string; filename: string; mime_type: string; bytes: number; status: string; scan: string | null; /** Per file: 'read' (sent to the model as an image), 'not_read' (read_note says why), 'text'. */ read_status?: 'read' | 'not_read' | 'text' | null; read_note?: string | null }
 export interface SourcingReply { id: string; request_id: string | null; partner_id: string; partner_name: string; source: 'mail' | 'pasted'; subject: string | null; body: string; truncated: boolean; received_at: string; outcome: 'quote' | 'options' | 'declined' | 'question' | 'nothing'; read_by: string | null; note: string | null; files: SourcingReplyFile[]; quotes: SourcingQuote[] }
 export interface Sourcing {
   stage: string; startedAt: string | null; deadline: string | null; /** The server would allow "Close and compare" now. */ canClose: boolean; /** The RFQ's lanes in order. */ lanes: SourcingLane[]; suggestions: SourcingSuggestion[]; requests: SourcingRequest[]; replies: SourcingReply[]; quotes: SourcingQuote[]; holding: Array<{ partner_id: string; name: string; sent_at: string | null }>;

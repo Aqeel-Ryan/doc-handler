@@ -28,6 +28,8 @@ import { TariffController } from './modules/tariff/tariff.controller.ts';
 import { RatesController } from './modules/rates/rates.controller.ts';
 import { FxController } from './modules/fx/fx.controller.ts';
 import { IMPORT_PATH, importBodyParser } from './modules/sanctions/import-body.ts';
+import { RATES_UPLOAD_MOUNT, ratesUploadBodyParser } from './modules/rates/upload-body.ts';
+import { READ_IMAGE_MOUNT, readImageBodyParser } from './modules/rfqs/read-image-body.ts';
 import { AnswersController } from './modules/answers/answers.controller.ts';
 import { OutcomeController } from './modules/outcome/outcome.controller.ts';
 import { ArchiveController } from './modules/archive/archive.controller.ts';
@@ -44,6 +46,8 @@ export async function createApp(deps: Deps, extraControllers: (new (...args: nev
   app.set('trust proxy', 'loopback');
   app.useGlobalFilters(new CodedErrorFilter());
   app.getHttpAdapter().getInstance().use(IMPORT_PATH, importBodyParser); // reads a body of up to 28 MB for the sanctions import only; every other route keeps the 1 MB limit
+  app.getHttpAdapter().getInstance().use(RATES_UPLOAD_MOUNT, ratesUploadBodyParser); // up to 14.5 MB for the rate-sheet upload (an .xlsx as base64); every other route keeps the 1 MB limit
+  app.getHttpAdapter().getInstance().use(READ_IMAGE_MOUNT, readImageBodyParser); // up to 35 MB for "Read an image" on the New RFQ page (images as base64); every other route keeps the 1 MB limit
   app.useBodyParser('json', { limit: '1mb' });
   return app;
 }

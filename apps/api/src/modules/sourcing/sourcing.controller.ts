@@ -6,8 +6,9 @@ import { canEditRfq, rfqVisibleSql, type Viewer } from '@spot/kernel';
 import { NotReady } from '@spot/intake/service';
 import { runWithUsage } from '@spot/llm';
 import { readPartnerReply, totalFor } from '@spot/sourcing/quote';
+import { makeReadImages } from '@spot/vision';
 import {
-  loadRfqLanes, assignQuoteLanes, closeSourcing, correctQuote, discardRequestDraft, draftFollowup, editRequestDraft, enterQuoteByHand, extendSourcing, listQuotes, listReplies, partnersStillHolding, pasteReply, pickReplyOption, replyFile, reviseRequests, rereadReply, startSourcing, suggestPartners,
+  loadRfqLanes, assignQuoteLanes, closeSourcing, confirmImageQuote, correctQuote, discardRequestDraft, draftFollowup, editRequestDraft, enterQuoteByHand, extendSourcing, listQuotes, listReplies, partnersStillHolding, pasteReply, pickReplyOption, replyFile, reviseRequests, rereadReply, startSourcing, suggestPartners,
 } from '@spot/sourcing/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
@@ -68,7 +69,7 @@ export class SourcingController {
     }
   }
   private replyDeps() {
-    return { readReply: readPartnerReply, totalFor, store: this.deps.files?.store as never, scanner: this.deps.files?.scanner as never, reader: this.deps.reader ?? null, now: this.deps.now() };
+    return { readReply: readPartnerReply, totalFor, store: this.deps.files?.store as never, scanner: this.deps.files?.scanner as never, reader: this.deps.reader ?? null, readImages: makeReadImages(this.deps.reader ?? null), now: this.deps.now() };
   }
 
   /** Everything the Sourcing section shows. */
@@ -181,6 +182,14 @@ export class SourcingController {
   /** The lanes changed after requests exist: unsent drafts are written again for the current lanes; requests already sent are listed. Drafts only: nothing is sent. */
   @Post('revise') @HttpCode(200)
   revise(@Req() req: AuthedRequest, @Param('id') id: string) { return this.run(req, id, true, (tx) => reviseRequests(tx, req.actor, id, { now: this.deps.now() })); }
+
+  /** A person confirms the figures of a quote read from an image (as read, or corrected): one click, recorded. Until then the quote cannot be chosen. */
+  @Post('quotes/:qid/confirm-image') @HttpCode(200)
+  confirmImage(@Req() req: AuthedRequest, @Param('id') id: string, @Param('qid') qid: string, @Body() body: unknown) {
+    if (!UUID.test(qid)) throw notFound();
+    const b = parse(z.object({ figures: quoteBody.partial().optional() }), body ?? {}, 'That correction is not valid.');
+    return this.run(req, id, true, (tx) => confirmImageQuote(tx, req.actor, qid, b.figures as never, { totalFor, rfqId: id, now: this.deps.now() }));
+  }
 
   @Patch('quotes/:qid')
   correct(@Req() req: AuthedRequest, @Param('id') id: string, @Param('qid') qid: string, @Body() body: unknown) {

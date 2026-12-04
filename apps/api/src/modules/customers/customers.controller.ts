@@ -4,6 +4,7 @@ import { withTenant, type Tx } from '@spot/db';
 import { audit } from '@spot/kernel';
 import { can } from '@spot/access';
 import { screenCustomer } from '@spot/sanctions/service';
+import { customerTermsOf, paymentTermsOn, saveCustomerTerms, TERMS_COLUMNS, TermsError } from '@spot/intake/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
@@ -14,14 +15,16 @@ export const normName = (s: string) => s.toLowerCase().replace(/[^a-z0-9؀-ۿ]+/
 const contactSchema = z.object({ name: z.string().trim().min(1).max(120), email: z.string().trim().toLowerCase().email().optional(), phone: z.string().trim().max(40).optional() });
 
 async function shape(tx: Tx, rows: Array<Record<string, any>>) {
+  const termsOn = await paymentTermsOn(tx);   // switched off: no credit field in any answer
   const ids = rows.map((r) => r.id);
   const contacts = ids.length ? (await tx.query(`SELECT id, customer_id, name, email, phone FROM customer_contact WHERE customer_id = ANY($1::uuid[]) ORDER BY name`, [ids])).rows : [];
   return rows.map((r) => ({
     id: r.id, name: r.name, country: r.country, language: r.language, accountOwner: r.account_owner_id ? { id: r.account_owner_id, name: r.owner_name } : null,
+    ...(termsOn ? { paymentTerms: customerTermsOf(r) } : {}),
     contacts: contacts.filter((k) => k.customer_id === r.id).map((k) => ({ id: k.id, name: k.name, email: k.email, phone: k.phone })),
   }));
 }
-const SELECT = `SELECT c.*, u.display_name AS owner_name FROM customer c LEFT JOIN app_user u ON u.id = c.account_owner_id AND u.tenant_id = c.tenant_id`;
+const SELECT = `SELECT c.*, ${TERMS_COLUMNS}, u.display_name AS owner_name FROM customer c LEFT JOIN app_user u ON u.id = c.account_owner_id AND u.tenant_id = c.tenant_id`;
 
 @Controller('customers')
 export class CustomersController {
@@ -65,7 +68,12 @@ export class CustomersController {
   @Patch(':id')
   async patch(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
     if (!UUID.test(id)) throw notFound();
-    const b = parse(z.object({ name: z.string().trim().min(1).max(200).optional(), country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).nullable().optional(), language: z.enum(['en', 'ar', 'both']).optional(), accountOwnerId: z.string().uuid().nullable().optional() }).strict(), body);
+    const b = parse(z.object({ name: z.string().trim().min(1).max(200).optional(), country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).nullable().optional(), language: z.enum(['en', 'ar', 'both']).optional(), accountOwnerId: z.string().uuid().nullable().optional(),
+      paymentTerms: z.object({
+      kind: z.enum(['advance', 'on_delivery', 'credit']).nullable().optional(), days: z.number().nullable().optional(), creditLimit: z.number().nullable().optional(),
+      creditCurrency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).nullable().optional(), note: z.string().max(1000).nullable().optional(), reviewOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    }).strict().optional() }).strict(), body);
+    if (b.paymentTerms !== undefined && !can(req.session, 'policy.manage')) throw forbidden('Only the Owner sets a customer’s payment terms.');
     if (b.accountOwnerId !== undefined && !can(req.session, 'settings.manage')) throw forbidden('Only the Owner sets a customer\'s account owner.');
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const before = (await tx.query(`SELECT name, country, language, account_owner_id FROM customer WHERE id = $1`, [id])).rows[0];
@@ -75,7 +83,13 @@ export class CustomersController {
       const add = (c: string, v: unknown) => { if (v !== undefined) { set.push(`${c} = $${vals.length + 2}`); vals.push(v); } };
       add('name', b.name); if (b.name) add('name_norm', normName(b.name)); add('country', b.country); add('language', b.language); add('account_owner_id', b.accountOwnerId);
       if (set.length) await tx.query(`UPDATE customer SET ${set.join(', ')} WHERE id = $1`, [id, ...vals]);
-      await audit(tx, { actor: req.actor, action: b.name && b.name !== before.name ? 'customer.renamed' : 'customer.changed', entity: 'customer', entityId: id, data: { before, after: b } });
+      if (b.paymentTerms !== undefined) {
+        const t = b.paymentTerms;
+        await saveCustomerTerms(tx, req.actor, id, { kind: t.kind ?? null, days: t.days ?? null, creditLimit: t.creditLimit ?? null, creditCurrency: t.creditCurrency ?? null, note: t.note ?? null, reviewOn: t.reviewOn ?? null })
+          .catch((e: unknown) => { if (e instanceof TermsError) throw e.code === 'not_found' ? notFound() : new Coded(e.code === 'off' ? 422 : 400, e.code === 'off' ? 'terms_off' : 'invalid', e.message); throw e; });
+      }
+      const { paymentTerms: _t, ...plain } = b;
+      await audit(tx, { actor: req.actor, action: b.name && b.name !== before.name ? 'customer.renamed' : 'customer.changed', entity: 'customer', entityId: id, data: { before, after: plain } });
       if (b.name && b.name !== before.name) await screenCustomer(tx, req.actor, id, 'rename');
       return { ok: true };
     });

@@ -229,6 +229,25 @@ describe('the coverage question over the API', () => {
     expect((await call('GET', `/rfqs/${id}/compare`, sara)).json.openReviews).toHaveLength(1);
   });
 
+  it('a STATED coverage is confirmed too: the question carries the reading, the partner\'s sentence and the pre-answer (a stop-short pre-answers No with its place); the recorded answer is the person\'s, an override is flagged', async () => {
+    const { id } = await rfqWithQuotes();
+    await sql(async (q) => {
+      await q(`UPDATE partner_quote SET coverage = '{"from":"port","to":"port","covers_to":null,"text":"port to port"}'::jsonb, evidence = '{"coverage":"Rates are port to port."}'::jsonb WHERE rfq_id = $1 AND unit_amount = 900`, [id]);
+      await q(`UPDATE partner_quote SET coverage = '{"from":"port","to":"port","covers_to":"Jebel Ali","text":"up to Jebel Ali only","limited":true}'::jsonb, evidence = '{"coverage":"Valid up to Jebel Ali only."}'::jsonb WHERE rfq_id = $1 AND unit_amount = 1100`, [id]);
+    });
+    expect((await call('POST', `/rfqs/${id}/compare/run`, sara)).status).toBe(200);
+    const got = (await call('GET', `/rfqs/${id}/compare`, sara)).json.options as Array<Record<string, any>>;
+    const reaching = got.find((o) => o.price === 900)!, short = got.find((o) => o.price === 1100)!;
+    expect(reaching.coverageQuestion).toMatchObject({ needed: true, questions: [{ sentence: 'Rates are port to port.', preAnswer: 'yes', prePlace: '', read: { to: 'port' }, destination: expect.stringMatching(/hamad/i) }] });
+    expect(short.coverageQuestion).toMatchObject({ needed: true, questions: [{ sentence: 'Valid up to Jebel Ali only.', preAnswer: 'no', prePlace: 'Jebel Ali' }] });
+    const r = await choose(id, sara, { optionId: reaching.id });
+    expect(r.status).toBe(422);
+    expect(r.json.error.params.questions).toMatchObject([{ quoteId: reaching.partnerQuoteIds[0], preAnswer: 'yes', sentence: 'Rates are port to port.' }]);
+    const ok = await choose(id, sara, { optionId: reaching.id, coverage: { answer: 'no', place: 'Shanghai' } });
+    expect(ok.status).toBe(200);
+    expect(ok.json.chosen.coverage).toMatchObject({ answer: 'no', preAnswer: 'yes', flags: ['coverage_override'], read: { to: 'port' } });
+  });
+
   it('an RFQ the person may not see is 404; one they may see but not change is 403', async () => {
     const { id, options } = await rfqWithQuotes();
     expect((await choose(id, omar, { optionId: options[0]!.id, coverage: { answer: 'yes' } })).status).toBe(404);

@@ -26,17 +26,25 @@ const FIELDS = {
   quoteValidDays: { col: 'quote_valid_days', schema: z.number().int().min(1).max(365) },
   fxMaxAgeDays: { col: 'fx_max_age_days', schema: z.number().int().min(1).max(365) },
   volumetricDivisor: { col: 'volumetric_divisor', schema: z.number().int().min(1000).max(20000) },
+  imageReadsPerDay: { col: 'image_reads_per_day', schema: z.number().int().min(0).max(1000) },
   sanctionsMaxAgeDays: { col: 'sanctions_max_age_days', schema: z.number().int().min(1).max(365) },
   coordinatorsMayClear: { col: 'coordinators_may_clear', schema: z.boolean() },
   blockedCountries: { col: 'blocked_countries', schema: z.array(z.string().regex(/^[A-Z]{2}$/)).max(300) },
   mfaRequired: { col: 'mfa_required', schema: z.boolean() },
   mailViaGateway: { col: 'mail_via_gateway', schema: z.boolean() },
+  // payment terms: OPTIONAL, off by default (the policy fields are the company's; a customer's own terms are on the customer record)
+  paymentTermsEnabled: { col: 'payment_terms_enabled', schema: z.boolean() },
+  paymentTermsStandardDays: { col: 'payment_terms_standard_days', schema: z.array(z.number().int().min(0).max(365)).min(1).max(40).transform((a) => [...new Set(a)].sort((x, y) => x - y)) },
+  paymentTermsNewCustomer: { col: 'payment_terms_new_customer', schema: z.enum(['advance', 'on_delivery', 'credit']) },
+  paymentTermsMaxDays: { col: 'payment_terms_max_days', schema: z.number().int().min(0).max(365) },
+  creditCostPctPer30: { col: 'credit_cost_pct_per_30', schema: z.number().gt(0).max(100).nullable() },
 } as const;
 type Field = keyof typeof FIELDS;
 
 const patchSchema = z.object(Object.fromEntries(Object.entries(FIELDS).map(([k, v]) => [k, (v.schema as z.ZodTypeAny).optional()]))).strict();
 
-export async function readSettings(db: Deps['db'], tenantId: string) {
+/** `owner`: the Owner always gets the payment-terms policy (to edit it while the switch is off); everyone else gets it only while the switch is on. */
+export async function readSettings(db: Deps['db'], tenantId: string, o: { owner?: boolean } = {}) {
   return withTenant(db, tenantId, async (tx) => {
     const s = (await tx.query(`SELECT s.*, c.name AS company_name, c.country AS company_country FROM company_setting s JOIN company c ON c.id = s.tenant_id`)).rows[0];
     if (!s) throw notFound();
@@ -47,7 +55,9 @@ export async function readSettings(db: Deps['db'], tenantId: string) {
       rfqVisibility: s.rfq_visibility, commonMailboxAddress: s.common_mailbox_address, unclaimedAlertHours: s.unclaimed_alert_hours,
       workingDays: s.working_days, workingStart: String(s.working_start).slice(0, 5), workingEnd: String(s.working_end).slice(0, 5), timezone: s.timezone,
       defaultMarginPct: s.default_margin_pct, minMarginPct: s.min_margin_pct ?? {}, rfqWaitHours: s.rfq_wait_hours, quoteCurrency: s.quote_currency, quoteValidDays: s.quote_valid_days,
-      fxMaxAgeDays: s.fx_max_age_days, volumetricDivisor: s.volumetric_divisor, paymentTermsEnabled: s.payment_terms_enabled, sanctionsMaxAgeDays: s.sanctions_max_age_days, coordinatorsMayClear: s.coordinators_may_clear,
+      fxMaxAgeDays: s.fx_max_age_days, volumetricDivisor: s.volumetric_divisor, imageReadsPerDay: s.image_reads_per_day, paymentTermsEnabled: s.payment_terms_enabled,
+      ...(s.payment_terms_enabled || o.owner ? { paymentTermsStandardDays: s.payment_terms_standard_days, paymentTermsNewCustomer: s.payment_terms_new_customer, paymentTermsMaxDays: s.payment_terms_max_days, creditCostPctPer30: s.credit_cost_pct_per_30 != null ? Number(s.credit_cost_pct_per_30) : null } : {}),
+      sanctionsMaxAgeDays: s.sanctions_max_age_days, coordinatorsMayClear: s.coordinators_may_clear,
       blockedCountries: s.blocked_countries, mfaRequired: s.mfa_required, mailViaGateway: s.mail_via_gateway, domains, holidays,
     };
   });
@@ -58,14 +68,14 @@ export class SettingsController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
 
   @Get()
-  get(@Req() req: AuthedRequest) { return readSettings(this.deps.db, req.tenantId); }
+  get(@Req() req: AuthedRequest) { return readSettings(this.deps.db, req.tenantId, { owner: req.session.role === 'owner' }); }
 
   @Patch()
   async patch(@Req() req: AuthedRequest, @Body() body: unknown) {
     if (req.session.role !== 'owner') throw forbidden('Only the Owner can change settings.');
     const p = parse(patchSchema, body) as Partial<Record<Field, unknown>>;
     const keys = Object.keys(p) as Field[];
-    if (!keys.length) return readSettings(this.deps.db, req.tenantId);
+    if (!keys.length) return readSettings(this.deps.db, req.tenantId, { owner: true });
     await withTenant(this.deps.db, req.tenantId, async (tx) => {
       const before = (await tx.query(`SELECT * FROM company_setting`)).rows[0];
       const sets = keys.map((k, i) => `${FIELDS[k].col} = $${i + 1}`);
@@ -74,7 +84,7 @@ export class SettingsController {
       for (const k of keys) changes[k] = { from: before[FIELDS[k].col], to: p[k] };
       await audit(tx, { actor: req.actor, action: 'settings.changed', entity: 'settings', data: changes });
     });
-    return readSettings(this.deps.db, req.tenantId);
+    return readSettings(this.deps.db, req.tenantId, { owner: true });
   }
 
   @Post('domains')

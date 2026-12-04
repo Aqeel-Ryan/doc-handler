@@ -40,6 +40,23 @@ export function CustomerView({ customer, isOwner, people }: { customer: Customer
     if (!r || !r.ok) return setCMsg({ ok: false, text: r ? await errorText(r) : tr('The service is not answering. Try again in a moment.') });
     setC({ name: '', email: '', phone: '' }); setCMsg({ ok: true, text: tr('Added') }); router.refresh();
   }
+  // the Payment terms card: only while the company's switch is on (the API then sends customer.paymentTerms); the Owner edits, coordinators read
+  const pt = customer.paymentTerms;
+  const [t, setT] = useState({ kind: pt?.kind ?? '', days: pt?.days != null ? String(pt.days) : '', limit: pt?.creditLimit != null ? String(pt.creditLimit) : '', currency: pt?.creditCurrency ?? '', note: pt?.note ?? '', reviewOn: pt?.reviewOn ?? '' });
+  const [tMsg, setTMsg] = useState<Saved>(null);
+  async function saveTerms(e: React.FormEvent) {
+    e.preventDefault();
+    const days = t.days.trim() === '' ? null : Number(t.days), limit = t.limit.trim() === '' ? null : Number(t.limit.replace(/,/g, ''));
+    if (days != null && (!Number.isInteger(days) || days < 0 || days > 365)) return setTMsg({ ok: false, text: tr('Credit days are a whole number from 0 to 365.') });
+    if (limit != null && !(limit >= 0)) return setTMsg({ ok: false, text: tr('The credit limit is a number of zero or more.') });
+    if (limit != null && !t.currency.trim()) return setTMsg({ ok: false, text: tr('Choose the currency of the credit limit.') });
+    setTMsg(null);
+    const r = await apiFetch(`/customers/${encodeURIComponent(customer.id)}`, json('PATCH', { paymentTerms: {
+      kind: t.kind || null, days: t.kind === 'credit' ? days : null, creditLimit: limit, creditCurrency: t.currency.trim() ? t.currency.trim().toUpperCase() : null, note: t.note.trim() || null, reviewOn: t.reviewOn || null } })).catch(() => null);
+    if (!r || !r.ok) return setTMsg({ ok: false, text: r ? await errorText(r) : tr('The service is not answering. Try again in a moment.') });
+    setTMsg({ ok: true, text: tr('Saved') }); router.refresh();
+  }
+  const kindWord = (k: string | null) => (k === 'advance' ? tr('Payment in advance') : k === 'on_delivery' ? tr('Payment on delivery') : k === 'credit' ? tr('Credit') : tr('None set'));
   const Result = ({ r }: { r: Saved }) => (r ? <span className={`status-line ${r.ok ? 'ok' : 'bad'}`} role={r.ok ? 'status' : 'alert'}><Icon name={r.ok ? 'check' : 'alert'} size={18} />{r.text}</span> : null);
 
   return (
@@ -65,6 +82,40 @@ export function CustomerView({ customer, isOwner, people }: { customer: Customer
           <div className="save-row"><button type="submit" className="button primary" disabled={busy} data-testid="customer-save"><T>Save</T></button><Result r={msg} /></div>
         </form>
       </Card>
+
+      {pt && (
+        <Card as="section" className="section-card" aria-labelledby="pt-h" data-testid="customer-terms">
+          <h2 id="pt-h"><T>Payment terms</T></h2>
+          <p className="lead"><T>Optional. These are this customer’s own terms; only the Owner sets them. A coordinator picks terms on a quotation from the company’s standard list, up to the days set here.</T></p>
+          {isOwner ? (
+            <form className="form-stack" onSubmit={saveTerms} noValidate>
+              <div className="row-2">
+                <label className="field"><span><T>Terms</T></span>
+                  <select className="input" name="termsKind" value={t.kind} onChange={(e) => setT({ ...t, kind: e.target.value as typeof t.kind })}>
+                    <option value="">{tr('None set')}</option><option value="advance">{tr('Payment in advance')}</option><option value="on_delivery">{tr('Payment on delivery')}</option><option value="credit">{tr('Credit')}</option>
+                  </select></label>
+                <label className="field"><span><T>Credit days</T></span>
+                  <input className="input" type="number" min={0} max={365} name="termsDays" dir="ltr" value={t.days} disabled={t.kind !== 'credit'} onChange={(e) => setT({ ...t, days: e.target.value })} /></label>
+              </div>
+              <div className="row-2">
+                <label className="field"><span><T>Credit limit</T></span><input className="input" name="creditLimit" inputMode="decimal" dir="ltr" value={t.limit} onChange={(e) => setT({ ...t, limit: e.target.value })} /></label>
+                <label className="field"><span><T>Currency of the limit</T></span><input className="input" name="creditCurrency" dir="ltr" maxLength={3} value={t.currency} onChange={(e) => setT({ ...t, currency: e.target.value })} /></label>
+              </div>
+              <label className="field"><span><T>Note</T></span><textarea className="input" name="creditNote" dir="auto" rows={3} value={t.note} onChange={(e) => setT({ ...t, note: e.target.value })} /><span className="hint-text"><T>For you only: never on a quotation or an email.</T></span></label>
+              <label className="field" style={{ maxInlineSize: 260 }}><span><T>Review date</T></span><input className="input" type="date" name="creditReviewOn" dir="ltr" value={t.reviewOn} onChange={(e) => setT({ ...t, reviewOn: e.target.value })} /></label>
+              <div className="save-row"><button type="submit" className="button primary" data-testid="terms-save"><T>Save payment terms</T></button><Result r={tMsg} /></div>
+            </form>
+          ) : (
+            <dl className="facts" data-testid="terms-read">
+              <div><dt><T>Terms</T></dt><dd data-testid="terms-kind">{kindWord(pt.kind)}</dd></div>
+              {pt.kind === 'credit' && pt.days != null && <div><dt><T>Credit days</T></dt><dd><Latin>{pt.days}</Latin></dd></div>}
+              {pt.creditLimit != null && <div><dt><T>Credit limit</T></dt><dd><Latin>{`${pt.creditCurrency ?? ''} ${pt.creditLimit.toLocaleString('en-US')}`}</Latin></dd></div>}
+              {pt.note && <div><dt><T>Note</T></dt><dd dir="auto">{pt.note}</dd></div>}
+              {pt.reviewOn && <div><dt><T>Review date</T></dt><dd><Latin>{pt.reviewOn}</Latin></dd></div>}
+            </dl>
+          )}
+        </Card>
+      )}
 
       <Card as="section" className="section-card" aria-labelledby="cc-h">
         <h2 id="cc-h"><T>Contacts</T></h2>

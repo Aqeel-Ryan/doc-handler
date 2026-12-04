@@ -24,6 +24,7 @@
     "@spot/rates": "workspace:*",
     "@spot/sanctions": "workspace:*",
     "@spot/sourcing": "workspace:*",
+    "@spot/vision": "workspace:*",
     "@spot/storage": "workspace:*",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.1",

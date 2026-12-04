@@ -20,6 +20,8 @@ export interface ImportResultData {
 
 export const PARTY_ROLE_WORDS: Record<string, string> = {
   customer: uiText('Customer'), contact: uiText('Contact'), partner: uiText('Freight partner'), country: uiText('Country on your blocked list'),
+  consignee: uiText('Consignee'), shipper: uiText('Shipper'), notify: uiText('Notify party'),
+  consignee_country: uiText('Consignee country, on your blocked list'), shipper_country: uiText('Shipper country, on your blocked list'), notify_country: uiText('Notify party country, on your blocked list'),
 };
 export const FORMAT_WORDS: Record<string, string> = {
   csv: uiText('CSV file'), json: uiText('JSON file'), un_xml: uiText('UN consolidated list (XML)'), ofac_xml: uiText('OFAC SDN list (XML)'),

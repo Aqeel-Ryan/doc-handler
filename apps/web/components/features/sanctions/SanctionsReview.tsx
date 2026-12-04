@@ -64,7 +64,7 @@ function HitFacts({ hit }: { hit: SanctionsHit }) {
       <p style={{ margin: 0 }}>
         <b>{PARTY_ROLE_WORDS[hit.partyRole] ? <TD>{PARTY_ROLE_WORDS[hit.partyRole]!}</TD> : hit.partyRole}</b>{': '}<span dir="auto" data-testid="hit-party">{hit.partyName}</span>
       </p>
-      {hit.partyRole === 'country' ? (
+      {hit.partyRole === 'country' || hit.partyRole.endsWith('_country') ? (
         <p style={{ margin: 0 }}><T>This country is on the list of blocked countries the Owner keeps.</T></p>
       ) : (
         <>
@@ -81,7 +81,7 @@ function HitFacts({ hit }: { hit: SanctionsHit }) {
   );
 }
 
-function Hit({ hit, canDecide, onDone }: { hit: SanctionsHit; canDecide: boolean; onDone: () => Promise<void> }) {
+export function Hit({ hit, canDecide, onDone }: { hit: SanctionsHit; canDecide: boolean; onDone: () => Promise<void> }) {
   const tr = useTr();
   const [mode, setMode] = useState<'not_same' | 'confirmed' | null>(null);
   const [note, setNote] = useState('');

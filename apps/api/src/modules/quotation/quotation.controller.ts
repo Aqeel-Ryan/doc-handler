@@ -5,7 +5,7 @@ import { withTenant } from '@spot/db';
 import { can } from '@spot/access';
 import { addTimeline } from '@spot/kernel';
 import { ackSatisfied, unpricedItems } from '@spot/quoting';
-import { draftQuotation, fxWarnings, getQuotation, listTemplates, marginPreview, previewTemplate, quotationPdf, restoreTemplate, reviseQuotation, saveTemplate, withdrawQuotation } from '@spot/quoting/service';
+import { allowedDays, draftQuotation, fxWarnings, loadTermsPolicy, getQuotation, listTemplates, marginPreview, previewTemplate, quotationPdf, restoreTemplate, reviseQuotation, saveTemplate, withdrawQuotation } from '@spot/quoting/service';
 import { draftView } from '@spot/quoting/send';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
@@ -17,6 +17,8 @@ import { storeFor } from '../send/doors.ts';
 
 const quoteBody = z.object({
   marginPct: z.number().min(0).max(99.99), language: z.enum(['en', 'ar', 'both']), showRouting: z.boolean().default(false), note: z.string().trim().max(500).nullable().optional(),
+  /** Optional payment terms: null or absent = none stated. Refused while the company switch is off. */
+  terms: z.object({ kind: z.enum(['advance', 'on_delivery', 'credit']), days: z.number().optional() }).strict().nullable().optional(),
 }).strict();
 const email = z.string().trim().toLowerCase().email();
 
@@ -38,10 +40,13 @@ export class QuotationController {
       const incompleteUsable = !!u && u.blocking.length === 0 && ackSatisfied(u.items, (r.chosen_ack?.components ?? []) as string[]).ok;
       const unpriced = u?.items ?? [];
       const draft = q.current?.messageId ? await draftView(tx, id, q.current.messageId, this.deps.now()) : null;
+      const policy = await loadTermsPolicy(tx, id);
       return {
         stage: r.stage, status: r.status, chosen: opt ? { unpriced, optionId: opt.id, cost: opt.price, currency: opt.currency, validUntil: opt.valid_until, routing: opt.routing, transitDays: opt.transit_days, through: opt.components?.through === true, legs: opt.components?.legs ?? [], usable: opt.eligible && opt.status === 'current' && opt.price != null && (opt.complete || incompleteUsable), acknowledgement: r.chosen_ack ?? null } : null,
-        margin: preview ? { suggestedPct: preview.suggestion.pct, source: preview.suggestion.source, note: preview.suggestion.note ?? null, minimumPct: preview.minimum, mode: preview.suggestion.mode, result: preview.result } : null,
-        quotation: q.current, history: q.history, draft, paymentTerms: false,
+        margin: preview ? { suggestedPct: preview.suggestion.pct, source: preview.suggestion.source, note: preview.suggestion.note ?? null, minimumPct: preview.minimum, mode: preview.suggestion.mode, result: preview.result, ...(policy.enabled ? { creditCostPctPer30: policy.creditCostPctPer30 } : {}) } : null,
+        quotation: q.current, history: q.history, draft, paymentTerms: policy.enabled,
+        /** Only while the company switch is on (null otherwise): what the coordinator may choose for this customer. The Owner sets the days on the customer record. */
+        termsPolicy: policy.enabled ? { standardDays: policy.standardDays, allowedDays: allowedDays(policy), newCustomerDefault: policy.customer.kind ?? policy.newCustomer, customerHasTerms: policy.customer.kind != null, hasLimit: policy.customer.limit != null } : null,
         /** Exchange-rate warnings of the chosen option (a rate older than the company's limit): shown here, never a block, never on the PDF or in the mail. */
         fxWarnings: await fxWarnings(tx, r.chosen_option_id ?? null, { now: this.deps.now(), lang: requestLang(req) }),
       };
@@ -67,8 +72,9 @@ export class QuotationController {
     const store = this.store();
     return runOnRfq(this.deps, req, id, true, async (tx) => {
       const fn = revise ? reviseQuotation : draftQuotation;
-      const made = await fn(tx, req.actor, id, { marginPct: b.marginPct, language: b.language, showRouting: b.showRouting, note: b.note ?? null }, { store, now: this.deps.now() });
-      return { ...made, draft: await draftView(tx, id, made.messageId, this.deps.now()), fxWarnings: await fxWarnings(tx, made.quotation.optionId, { now: this.deps.now() }) };
+      const made = await fn(tx, req.actor, id, { marginPct: b.marginPct, language: b.language, showRouting: b.showRouting, note: b.note ?? null, terms: b.terms ?? null }, { store, now: this.deps.now() });
+      const { creditWarnings: _creditWarnings, ...rest } = made;   // the same warnings are on quotation.warnings (present only while terms are switched on)
+      return { ...rest, draft: await draftView(tx, id, made.messageId, this.deps.now()), fxWarnings: await fxWarnings(tx, made.quotation.optionId, { now: this.deps.now() }) };
     });
   }
 

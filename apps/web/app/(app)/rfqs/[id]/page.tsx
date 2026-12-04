@@ -6,6 +6,8 @@ import { Card, Icon, Latin, PageHead, StatusPill } from '@/components/ui';
 import { T, TD } from '@/components/T';
 import { AssigneeControls, CustomerPick, NameConfirm, Readiness } from '@/components/features/rfqs/RfqActions';
 import { RfqEdit } from '@/components/features/rfqs/RfqEdit';
+import { RfqParties } from '@/components/features/rfqs/RfqParties';
+import { ImageRead } from '@/components/features/rfqs/ImageRead';
 import { Lanes } from '@/components/features/rfqs/Lanes';
 import { Drafts } from '@/components/features/rfqs/Drafts';
 import { Sourcing } from '@/components/features/sourcing/Sourcing';
@@ -46,6 +48,7 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
       <div className="badges" data-testid="badges">
         {rfq.unverifiedSender && <StatusPill tone="need" icon="shield"><T>Sender not verified</T></StatusPill>}
         {dupe && <StatusPill tone="need" icon="copy"><T>Possible duplicate</T></StatusPill>}
+        {detail.imageRead && !detail.imageRead.confirmed && <StatusPill tone="need" icon="alert"><T>Image read: confirm</T></StatusPill>}
       </div>
       {dupe && (
         <div className="notice" data-testid="duplicate-note" role="status">
@@ -56,6 +59,7 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
       {rfq.heldReason && <div className="notice" data-testid="held-reason" role="status">{rfq.heldReason}</div>}
       {rfq.customerPickNeeded && <CustomerPick rfqId={rfq.id} need={rfq.customerPickNeeded} customer={rfq.customer} />}
       {rfq.customer && rfq.customer.nameConfirmed === false && <NameConfirm rfqId={rfq.id} name={rfq.customer.name} source={rfq.customer.nameSource} canEdit={rfq.canEdit} />}
+      {detail.imageRead && <ImageRead rfqId={rfq.id} view={detail.imageRead} canEdit={rfq.canEdit} />}
       {readiness && !readiness.partnerRequests.ok && <Readiness rfqId={rfq.id} missing={readiness.partnerRequests.missing} canEdit={rfq.canEdit} />}
 
       <div className="grid-2">
@@ -116,7 +120,9 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
 
       <CustomerAnswer rfqId={rfq.id} canEdit={rfq.canEdit} />
 
-      <SanctionsReview rfqId={rfq.id} canDecide={me.user.role === 'owner' || me.user.sanctionsReviewer} />
+      <RfqParties rfqId={rfq.id} parties={detail.parties ?? []} canEdit={rfq.canEdit} />
+
+      <SanctionsReview key={(detail.parties ?? []).map((p) => `${p.role}:${p.name}:${p.country ?? ''}`).join('|')} rfqId={rfq.id} canDecide={me.user.role === 'owner' || me.user.sanctionsReviewer} />
 
       {sourcing && <Sourcing rfqId={rfq.id} canEdit={rfq.canEdit} data={sourcing} missing={readiness?.partnerRequests.ok === false ? readiness.partnerRequests.missing : []} partners={partnerList?.items ?? []} />}
       {sourcing && <ComparePanel rfqId={rfq.id} canEdit={rfq.canEdit} stage={sourcing.stage} />}

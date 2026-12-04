@@ -18,7 +18,13 @@ export interface SheetSurchargeRow {
 }
 export interface SheetDetail extends SheetRow { rateLines: SheetLineRow[]; surchargeLines: SheetSurchargeRow[] }
 export interface SheetProblem { line: number; code: string; params: Record<string, string>; message: string; suggestions?: Array<{ code: string; name: string; country: string }> }
-export interface SheetPreview { rows: number; lines: number; surcharges: number; problems: SheetProblem[]; version: number; replaces: { id: string; version: number; status: string } | null }
+export interface SheetPreview {
+  rows: number; lines: number; surcharges: number; problems: SheetProblem[]; version: number; replaces: { id: string; version: number; status: string } | null;
+  /** From a workbook: the sheet read, the row of the column names, the merged ranges that were filled in. Problem lines are then the sheet's own Excel row numbers. */
+  source?: { sheet: string; headerRow: number; mergedCells: string[]; notes: Array<{ code: 'rows_above_header' | 'sheet_cut'; params: Record<string, string | number> }> };
+}
+/** A workbook with several sheets, no sheet chosen yet (POST /rates/sheets/preview answers 200 with this). */
+export interface SheetChoices { needsSheet: true; sheets: Array<{ name: string; rows: number; firstRow: string[] }> }
 /** What "Use my rate sheets" answers (POST /rfqs/:id/sourcing/sheet-quotes). */
 export interface LaneSheetResult { laneId: string; seq: number; priced: boolean; reason: 'priced' | 'places_not_confirmed' | 'no_sheet' | 'no_matching_line' | 'not_priced' | 'out_of_date'; created: number; unchanged: number }
 export interface SheetQuotesResult {

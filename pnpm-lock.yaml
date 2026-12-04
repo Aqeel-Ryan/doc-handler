@@ -91,6 +91,9 @@ importers:
       '@spot/storage':
         specifier: workspace:*
         version: link:../../packages/storage
+      '@spot/vision':
+        specifier: workspace:*
+        version: link:../../packages/vision
       reflect-metadata:
         specifier: 0.2.2
         version: 0.2.2
@@ -165,6 +168,9 @@ importers:
       '@spot/storage':
         specifier: workspace:*
         version: link:../../packages/storage
+      '@spot/vision':
+        specifier: workspace:*
+        version: link:../../packages/vision
       bullmq:
         specifier: 5.34.4
         version: 5.34.4
@@ -196,6 +202,9 @@ importers:
       '@types/pg':
         specifier: 8.11.10
         version: 8.11.10
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
 
   packages/access:
     dependencies:
@@ -390,6 +399,9 @@ importers:
       '@spot/db':
         specifier: workspace:*
         version: link:../db
+      '@spot/filetext':
+        specifier: workspace:*
+        version: link:../filetext
       '@spot/kernel':
         specifier: workspace:*
         version: link:../kernel
@@ -438,6 +450,31 @@ importers:
       '@aws-sdk/client-s3':
         specifier: 3.716.0
         version: 3.716.0
+
+  packages/vision:
+    dependencies:
+      '@spot/db':
+        specifier: workspace:*
+        version: link:../db
+      '@spot/filetext':
+        specifier: workspace:*
+        version: link:../filetext
+      '@spot/intake':
+        specifier: workspace:*
+        version: link:../intake
+      '@spot/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@spot/sourcing':
+        specifier: workspace:*
+        version: link:../sourcing
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      pdf-lib:
+        specifier: ^1.17.1
+        version: 1.17.1
 
   tools/scripts:
     dependencies:

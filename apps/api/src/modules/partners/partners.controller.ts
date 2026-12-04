@@ -92,7 +92,9 @@ export class PartnersController {
     const { csv } = parse(z.object({ csv: z.string().min(1).max(2_000_000) }), body, 'Send the file text.');
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = parsePartnerCsv(csv, await loadPortResolver(tx));
-      return importPartners(tx, r.rows, req.actor, r.problems.length);
+      // every partner the import added is screened (the same name check as a partner added by hand)
+      const done = await importPartners(tx, r.rows, req.actor, r.problems.length, async (id) => screenPartner(tx, req.actor, id, 'create'));
+      return { ...done, screened: done.screened ?? 0, hits: done.hits ?? 0 };
     }).catch(sourcingError);
   }
 }

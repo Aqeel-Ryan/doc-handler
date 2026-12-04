@@ -4,7 +4,7 @@ import { can } from '@spot/access';
 import { withTenant, type Tx } from '@spot/db';
 import { rfqVisibleSql, type Viewer } from '@spot/kernel';
 import { LIST_FORMATS } from '@spot/sanctions';
-import { actorMayDecide, decideHit, getHit, importList, listsStatus, MAX_LIST_BYTES, NAME_CHECK_NOTE, SanctionsError, sanctionsStatus, screenRfq } from '@spot/sanctions/service';
+import { actorMayDecide, decideHit, getHit, importList, listsStatus, MAX_LIST_BYTES, NAME_CHECK_NOTE, openHitsOverview, SanctionsError, sanctionsStatus, screenRfq } from '@spot/sanctions/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
@@ -80,6 +80,15 @@ export class SanctionsController {
       const r = await this.visible(req, tx, id);
       const result = await screenRfq(tx, req.actor, r.id, 'manual');
       return { result: result.result, open: result.open, newHits: result.newHits };
+    });
+  }
+
+  /** Every open possible match of every subject (RFQs, customers, partners) for the Owner and the reviewers; anyone else is refused. */
+  @Get('sanctions/open-hits')
+  openHits(@Req() req: AuthedRequest) {
+    return this.run(req, async (tx) => {
+      if (!(await actorMayDecide(tx, req.actor))) throw forbidden('You cannot review sanctions matches. Ask the Owner.');
+      return { items: await openHitsOverview(tx) };
     });
   }
 

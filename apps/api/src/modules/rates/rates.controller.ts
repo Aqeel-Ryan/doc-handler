@@ -4,11 +4,12 @@ import { can } from '@spot/access';
 import { withTenant, type Tx } from '@spot/db';
 import { canEditRfq, rfqVisibleSql, type Viewer } from '@spot/kernel';
 import { SHEET_MODES, templateCsv, type SheetMode } from '@spot/rates';
-import { activateSheet, createSheet, discardDraft, getSheet, listSheets, previewSheet, RatesError, sheetQuotesFor } from '@spot/rates/service';
+import { activateSheet, createSheet, discardDraft, getSheet, listSheets, previewUpload, RatesError, sheetQuotesFor } from '@spot/rates/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
+import { RATES_XLSX_BASE64_MAX } from './upload-body.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ratesError = (e: unknown): never => {
@@ -17,15 +18,21 @@ const ratesError = (e: unknown): never => {
 };
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const sheetBody = z.object({
-  name: z.string().trim().min(2).max(120), mode: z.enum(SHEET_MODES), currency: z.string().trim().length(3), csv: z.string().min(1).max(900_000),
+  name: z.string().trim().min(2).max(120), mode: z.enum(SHEET_MODES), currency: z.string().trim().length(3), csv: z.string().min(1).max(900_000).optional(), xlsx: z.string().min(1).max(RATES_XLSX_BASE64_MAX).optional(), sheet: z.string().trim().min(1).max(120).optional(),
   validFrom: date.nullable().optional(), validTo: date.nullable().optional(), note: z.string().trim().max(300).nullable().optional(), skipProblems: z.boolean().optional(),
-}).strict();
+}).strict().refine((x) => (x.csv === undefined) !== (x.xlsx === undefined), { message: 'Send either the CSV text or an Excel file.' });
 
 /** The company's own rate sheets: anyone signed in reads them; the Owner and coordinators (rates.manage) upload, activate and throw away drafts. A sheet never prices a quotation on its own: it becomes a quote on an RFQ only when a person presses "Use my rate sheets". */
 @Controller()
 export class RatesController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
   private must(req: AuthedRequest) { if (!can(req.session, 'rates.manage')) throw forbidden('You cannot change rate sheets.'); }
+  /** A workbook over 10 MB is refused with 413 (the 14.5 MB body reader lets it through so this can say why). */
+  private body(b: unknown) {
+    const xl = (b as { xlsx?: unknown } | null)?.xlsx;
+    if (typeof xl === 'string' && xl.length > RATES_XLSX_BASE64_MAX) throw new Coded(413, 'too_large', 'The file is larger than 10 MB.');
+    return parse(sheetBody, b, 'Give the sheet a name, its mode and currency, and the file.');
+  }
   private in<T>(req: AuthedRequest, fn: (tx: Tx) => Promise<T>) { return withTenant(this.deps.db, req.tenantId, fn).catch(ratesError); }
 
   @Get('rates/sheets') list(@Req() req: AuthedRequest) {
@@ -42,15 +49,15 @@ export class RatesController {
   @Post('rates/sheets/preview') @HttpCode(200)
   preview(@Req() req: AuthedRequest, @Body() b: unknown) {
     this.must(req);
-    const x = parse(sheetBody, b, 'Give the sheet a name, its mode and currency, and the file.');
-    return this.in(req, (tx) => previewSheet(tx, x));
+    const x = this.body(b);
+    return this.in(req, (tx) => previewUpload(tx, x));
   }
 
   /** Creates a DRAFT sheet (version + 1 when the name exists). Nothing is used until it is activated. */
   @Post('rates/sheets') @HttpCode(200)
   create(@Req() req: AuthedRequest, @Body() b: unknown) {
     this.must(req);
-    const x = parse(sheetBody, b, 'Give the sheet a name, its mode and currency, and the file.');
+    const x = this.body(b);
     return this.in(req, (tx) => createSheet(tx, req.actor, x));
   }
 

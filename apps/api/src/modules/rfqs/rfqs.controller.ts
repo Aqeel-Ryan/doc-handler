@@ -1,9 +1,13 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
 import { addTimeline, audit, canEditRfq, loadPortResolver, portModeOfLane, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
-import { addSecondLane, answerReview, claimRfq, confirmCustomerName, createRfq, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, reassignRfq, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft } from '@spot/intake/service';
-import { readPlainRequest } from '@spot/intake';
+import { addSecondLane, answerReview, claimRfq, confirmCustomerName, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, reassignRfq, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead } from '@spot/intake/service';
+import { assemble, IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, readParties, readPlainRequest, type Facts, type ImageField } from '@spot/intake';
+import { makeReadEnquiryImages } from '@spot/vision';
+import { fakeVisionEnabled, fakeVisionReader } from './fake-vision.ts';
+import { requestLang } from '../../common/lang.ts';
+import { getRfqParties, PARTY_ROLES, SanctionsError, setRfqParties } from '@spot/sanctions/service';
 import { QuotingError, runComparison } from '@spot/quoting/service';
 import { runWithUsage } from '@spot/llm';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
@@ -57,14 +61,63 @@ const cargoShape = {
   incoterm: z.preprocess((v) => (v === '' ? null : v), z.enum(INCOTERMS).nullable().optional()), customerRole: z.enum(['buyer', 'seller']).nullable().optional(),
   readyDate: isoDate, neededBy: isoDate, transshipmentPref: pref, viaHub: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().trim().max(200).nullable().optional()),
 };
+const partyIn = z.object({ name: z.string().trim().max(200), country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).nullable().optional(), addressText: z.string().trim().max(300).nullable().optional() });
+/** PUT /rfqs/:id/parties: a role left out is not touched; null (or an empty name) clears it. */
+const partiesBody = z.object({ consignee: partyIn.nullable().optional(), shipper: partyIn.nullable().optional(), notify: partyIn.nullable().optional() }).strict();
 const createSchema = z.object({
+  parties: z.object({ consignee: partyIn.extend({ fromMail: z.boolean().optional() }).nullable().optional(), shipper: partyIn.extend({ fromMail: z.boolean().optional() }).nullable().optional(), notify: partyIn.extend({ fromMail: z.boolean().optional() }).nullable().optional() }).optional(),
   possibleSecondLeg: z.object({ evidence: z.string().trim().min(1).max(300) }).nullable().optional(),
+  /** Set when the RFQ was made from the "Read an image" page: every field read from the image is flagged until a person confirms it. */
+  imageRead: z.object({ fields: z.record(z.string(), z.object({ evidence: z.string().trim().min(1).max(2000), attachmentId: z.string().trim().max(200).nullable().optional(), filename: z.string().trim().max(200).nullable().optional() })) }).optional(),
   customer: z.object({ id: z.string().uuid().optional(), name: z.string().trim().max(200).optional(), email: z.string().trim().toLowerCase().email().optional(), contactName: z.string().trim().max(120).optional() }).optional(),
   lane: laneSchema, source: z.enum(['form', 'paste']).default('form'), cargo: z.object(cargoShape).partial().optional(), incoterm: cargoShape.incoterm,
 });
 const patchSchema = z.object({ lane: laneSchema.partial().optional(), alsoUpdateNext: z.boolean().optional(), ...cargoShape }).strict();
+/** One file as the web sends it: base64 (never a file path or URL). */
+const imageFile = z.object({ filename: z.string().trim().min(1).max(200), mime: z.string().trim().max(100).optional(), base64: z.string().min(4) });
+const readImageSchema = z.object({ files: z.array(imageFile).min(1).max(12) });
+/** POST /rfqs/:id/confirm-image: the fields a person corrected (name: new value); left out = confirmed as read. */
+const confirmImageSchema = z.object({ fields: z.record(z.string(), z.union([z.string().max(2000), z.number(), z.boolean(), z.null()])).optional() }).strict();
 const addLaneSchema = z.object({ mode: z.enum(MODES), originText: text(200), originLocode: CODE.nullable().optional(), destText: text(200), destLocode: CODE.nullable().optional(), equipment: z.record(z.string(), z.unknown()).optional(), alsoUpdateFirst: z.boolean().optional() });
 const patchLaneSchema = z.object({ mode: z.enum(MODES).optional(), originText: text(200), originLocode: CODE.nullable().optional(), destText: text(200), destLocode: CODE.nullable().optional(), equipment: z.record(z.string(), z.unknown()).optional(), alsoUpdateNext: z.boolean().optional() }).strict();
+/** The camelCase keys the first lane's equipment is stored under. */
+const EQUIPMENT_KEY: Partial<Record<ImageField, string>> = { container_type: 'containerType', container_count: 'count', trucks: 'trucks', pallets: 'pallets' };
+/**
+ * What a person corrected on the "Confirm these fields" panel, as an RFQ edit body (so the same validation as PATCH /rfqs/:id applies) and the parties to set. A value of '' / null clears the field.
+ * Only the fields that read from an image and may be edited are accepted (422 otherwise).
+ */
+function editFromImageFields(fields: Record<string, string | number | boolean | null>, laneEquipment: Record<string, unknown>): { patch: Record<string, unknown>; parties: Record<string, { name: string } | null>; names: ImageField[] } {
+  const patch: Record<string, unknown> = {};
+  const lane: Record<string, unknown> = {};
+  const equipment: Record<string, unknown> = { ...laneEquipment };
+  let equipmentTouched = false;
+  const parties: Record<string, { name: string } | null> = {};
+  const names: ImageField[] = [];
+  const blank = (v: unknown) => v === '' || v === null || v === undefined;
+  for (const [name, v] of Object.entries(fields)) {
+    if (!(IMAGE_EDITABLE_FIELDS as readonly string[]).includes(name)) throw new Coded(422, 'not_editable', 'That field cannot be changed here.', { field: name });
+    const f = name as ImageField;
+    names.push(f);
+    const text = typeof v === 'string' ? v.trim() : v;
+    if (f === 'mode') lane.mode = text;
+    else if (f === 'origin') lane.originText = blank(text) ? null : text;
+    else if (f === 'destination') lane.destText = blank(text) ? null : text;
+    else if (EQUIPMENT_KEY[f]) { const k = EQUIPMENT_KEY[f]!; equipmentTouched = true; if (blank(text) || text === 0) delete equipment[k]; else equipment[k] = f === 'container_type' ? String(text).toUpperCase() : Number(text); }
+    else if (f === 'goods') patch.goods = blank(text) ? null : text;
+    else if (f === 'weight_kg') patch.weightKg = blank(text) ? null : text;
+    else if (f === 'volume_cbm') patch.volumeCbm = blank(text) ? null : text;
+    else if (f === 'incoterm') patch.incoterm = blank(text) ? null : String(text).toUpperCase();
+    else if (f === 'ready_date') patch.readyDate = blank(text) ? null : text;
+    else if (f === 'needed_by') patch.neededBy = blank(text) ? null : text;
+    else if (f === 'dangerous_goods') patch.dangerousGoods = text === true || text === 'true';
+    else if (f === 'reefer') patch.reefer = text === true || text === 'true';
+    else if (f === 'consignee' || f === 'shipper' || f === 'notify') parties[f] = blank(text) ? null : { name: String(text) };
+  }
+  if (equipmentTouched) lane.equipment = equipment;
+  if (Object.keys(lane).length) patch.lane = lane;
+  return { patch, parties, names };
+}
+
 /** A lane or review problem as the API's one error shape: refused after a quotation was sent (409), a lane that does not join or a place in doubt (422). */
 const laneHttp = (e: unknown): never => {
   if (e instanceof LaneError) {
@@ -137,6 +190,7 @@ export class RfqsController {
         `SELECT r.id, r.reference, r.stage, r.status, r.assignee_id, r.assigned_how, r.source, r.requested_by_name, r.requested_by_email, r.forwarded_by_email, r.updated_at,
                 r.customer_name_read, c.name AS customer_name, u.display_name AS assignee_name, cu.display_name AS creator_name,
                 (SELECT l.mode FROM rfq_lane l WHERE l.rfq_id = r.id ORDER BY l.seq LIMIT 1) AS mode,
+                (r.image_read_fields <> '{}'::jsonb AND r.image_confirmed_at IS NULL) AS image_unconfirmed,
                 (EXISTS (SELECT 1 FROM lane_review v WHERE v.rfq_id = r.id AND v.state = 'open') AND NOT EXISTS (SELECT 1 FROM customer_quote cq WHERE cq.rfq_id = r.id AND cq.status IN ('sent', 'accepted'))) AS review_open,
                 (SELECT string_agg(coalesce(l.origin_locode, l.origin_text || '?', '?') || ' > ' || coalesce(l.dest_locode, l.dest_text || '?', '?'), ', ' ORDER BY l.seq) FROM rfq_lane l WHERE l.rfq_id = r.id) AS lane
          FROM rfq r LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id
@@ -148,7 +202,7 @@ export class RfqsController {
         const s = statusOf(r);
         return {
           id: r.id, reference: r.reference, customer: r.customer_name ?? r.customer_name_read, lane: r.lane, mode: r.mode, status: s.label, statusTone: s.tone,
-          reviewOpen: r.review_open === true, assignee: r.assignee_name ?? null, assigneeId: r.assignee_id, howArrived: arrivedOf(r), canClaim: r.assignee_id === null, updatedAt: r.updated_at,
+          reviewOpen: r.review_open === true, imageUnconfirmed: r.image_unconfirmed === true, assignee: r.assignee_name ?? null, assigneeId: r.assignee_id, howArrived: arrivedOf(r), canClaim: r.assignee_id === null, updatedAt: r.updated_at,
         };
       });
       const needPerson = Number((await tx.query(`SELECT count(*)::int AS n FROM triage_item WHERE state = 'open'`)).rows[0].n);
@@ -167,7 +221,40 @@ export class RfqsController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const c = await readerContext(tx);
       const pr = await runWithUsage({ tenantId: req.tenantId }, () => readPlainRequest({ from: null, fromName: null, subject: '', body: text }, { reader: this.deps.reader ?? null, resolver: c.resolver, companyCountry: c.companyCountry, volumetricDivisor: c.volumetricDivisor, today: this.deps.now(), isInsideAddress: c.isInside }));
-      return { read: pasteView(pr) };
+      return { read: { ...pasteView(pr), ...(() => { const p = readParties(text); return { parties: p.parties, partyNotes: p.notes }; })() } };
+    });
+  }
+
+  /**
+   * "Read an image": a scan or a photo of a customer's request (up to 5 images or 10 PDF pages, 5 MB each; the company's daily image cap, shared with partner reads, applies). Returns the fields read with
+   * the sentence the model transcribed for each, for the person to check and create the RFQ from. Nothing is stored here: the person creates the RFQ (POST /rfqs with imageRead) and it is flagged.
+   * Over the cap, off, or unreadable: a plain message (status 'capped' / 'unreadable'); the New RFQ form stays open for typing it by hand.
+   */
+  @Post('read-image') @HttpCode(200)
+  async readImage(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const b = parse(readImageSchema, body, 'Choose the images (up to 5) or one scanned PDF to read.');
+    const files = b.files.map((f, i) => {
+      const clean = f.base64.replace(/^data:[^,]*,/, '').replace(/\s+/g, '');
+      if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean) || clean.length % 4 === 1) throw new Coded(400, 'invalid', 'One of the files could not be read: send it again.');
+      return { id: f.filename || String(i + 1), filename: f.filename, mime: f.mime ?? '', bytes: new Uint8Array(Buffer.from(clean, 'base64')) };
+    });
+    const reader = fakeVisionEnabled() ? fakeVisionReader() : this.deps.reader ?? null;
+    const lang = requestLang(req);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const now = this.deps.now();
+      const out = await runWithUsage({ tenantId: req.tenantId }, () => makeReadEnquiryImages(reader, lang)(tx, files, { today: now }, { now }));
+      const base = { files: out.files.map((f) => ({ id: f.id, filename: f.filename, status: f.status, reason: f.reason })) };
+      if (out.kind === 'capped') return { status: 'capped' as const, message: out.message, ...base };
+      if (out.kind === 'unreadable') return { status: 'unreadable' as const, message: out.reason, ...base };
+      if (out.kind === 'none') return { status: 'none' as const, message: 'There is no image or scanned page to read.', ...base };
+      const c = await readerContext(tx);
+      const facts: Facts = { fromModel: new Set(Object.keys(out.read.facts)), assumptions: [], routeFound: false, ...out.read.facts };
+      const enquiry = assemble(facts, out.read.evidenceText, null, { reader: null, resolver: c.resolver, companyCountry: c.companyCountry, today: now, volumetricDivisor: c.volumetricDivisor }, { readBy: 'model', confidence: 'unsure', modelFailed: false });
+      const view = pasteView({ customerName: out.read.facts.customerName ?? null, contactName: null, contactEmail: null, enquiry, readBy: 'model', modelFailed: false });
+      return {
+        status: 'read' as const, ...base, notes: out.notes,
+        read: { ...view, parties: out.read.parties, partyNotes: [], imageRead: { fields: out.read.fields.map((f) => ({ name: f.name, value: f.value, evidence: f.evidence, attachmentId: f.attachmentId, filename: f.filename })) } },
+      };
     });
   }
 
@@ -210,7 +297,45 @@ export class RfqsController {
         assignment: { assigneeId: req.session.id, how: null, note: null },
       });
       if (b.possibleSecondLeg?.evidence) await raiseCustomerLegReview(tx, id, b.possibleSecondLeg.evidence, req.actor);   // reported by the paste reader: one review, never a lane
+      if (b.parties) {   // the consignee, shipper and notify party: the ones the paste reader found (fromMail) are kept as read; the ones a person typed or changed are a person's
+        const mine: Record<string, { name: string; country?: string | null; addressText?: string | null } | null> = {};
+        const fromMail: Array<{ role: (typeof PARTY_ROLES)[number]; name: string }> = [];
+        for (const role of PARTY_ROLES) {
+          const p = b.parties[role];
+          if (!p || !p.name) continue;
+          if (p.fromMail && !p.country && !p.addressText) fromMail.push({ role, name: p.name }); else mine[role] = { name: p.name, country: p.country ?? null, addressText: p.addressText ?? null };
+        }
+        if (fromMail.length) await storeMailParties(tx, id, fromMail, req.actor);
+        if (Object.keys(mine).length) await setRfqParties(tx, req.actor, id, mine).catch((e) => { if (e instanceof SanctionsError) throw new Coded(422, e.code, e.message); throw e; });
+      }
+      if (b.imageRead) {   // made from the "Read an image" page: flagged until a person confirms the fields
+        const fields = Object.entries(b.imageRead.fields).filter(([n]) => (IMAGE_FIELDS as readonly string[]).includes(n)).map(([n, f]) => ({ name: n as ImageField, value: '', evidence: f.evidence.slice(0, IMAGE_EVIDENCE_MAX), attachmentId: f.attachmentId ?? null, filename: f.filename ?? null }));
+        await markImageRead(tx, id, fields, req.actor);
+      }
       return { id, reference };
+    });
+  }
+
+  /** The consignee, shipper and notify party named on the shipment (all optional). */
+  @Get(':id/parties')
+  async parties(@Req() req: AuthedRequest, @Param('id') id: string) {
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await this.visible(req, tx, id);
+      return { parties: await getRfqParties(tx, id), canEdit: this.editable(req, r) };
+    });
+  }
+
+  /** Sets, changes or clears the parties given and screens the RFQ again. 404 when the RFQ is not visible, 403 when it is not the person's to change. */
+  @Put(':id/parties')
+  async putParties(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const b = parse(partiesBody, body, 'A party needs a name; a country is the two-letter code.');
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await this.visible(req, tx, id);
+      this.mustEdit(req, r);
+      try {
+        const out = await setRfqParties(tx, req.actor, id, b);
+        return { parties: out.parties, changed: out.changed, screening: out.screen ? { result: out.screen.result, open: out.screen.open, newHits: out.screen.newHits } : null };
+      } catch (e) { if (e instanceof SanctionsError) throw new Coded(e.code === 'not_found' ? 404 : 422, e.code, e.message); throw e; }
     });
   }
 
@@ -251,7 +376,7 @@ export class RfqsController {
           transshipment: { pref: r.transshipment_pref, viaHub: r.via_hub_locode, viaHubName: r.via_hub_locode ? (resolver.ref(r.via_hub_locode)?.name ?? null) : null }, flags: r.flags, assumptions: r.assumptions, openQuestions: r.open_questions, heldReason: r.held_reason,
           possibleDuplicateOf: dup, replyToRequester: r.reply_to_requester, canEdit: this.editable(req, r), canClaim: r.assignee_id === null, canPassOn: req.session.role === 'owner' || r.assignee_id === req.session.id,
         },
-        lanes, messages, timeline, readiness, reviews, quotationSent: await quotationSent(tx, id),
+        lanes, messages, timeline, readiness, reviews, quotationSent: await quotationSent(tx, id), parties: await getRfqParties(tx, id), imageRead: await imageReadView(tx, id, this.editable(req, r)),
       };
     });
   }
@@ -262,28 +387,33 @@ export class RfqsController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
       this.mustEdit(req, r);
-      await this.checkPlaces(tx, [b.lane?.originLocode, b.lane?.destLocode]);
-      const laneMode = b.lane?.mode ?? ((await tx.query(`SELECT mode FROM rfq_lane WHERE rfq_id = $1 AND seq = 1`, [id])).rows[0]?.mode as (typeof MODES)[number] | undefined) ?? 'FCL';
-      const viaHub = await this.resolveHub(tx, b.viaHub, laneMode);
-      this.hubNeeded(b.transshipmentPref ?? r.transshipment_pref, viaHub === undefined ? r.via_hub_locode : viaHub);
-      const cols: Record<string, unknown> = {
-        goods: b.goods, weight_kg: b.weightKg, volume_cbm: b.volumeCbm, pieces: b.pieces === undefined ? undefined : JSON.stringify(b.pieces), dangerous_goods: b.dangerousGoods, reefer: b.reefer, out_of_gauge: b.outOfGauge,
-        incoterm: b.incoterm, ready_date: b.readyDate, needed_by: b.neededBy, transshipment_pref: b.transshipmentPref, via_hub_locode: viaHub,
-      };
-      if (b.customerRole !== undefined) { cols.customer_role = b.customerRole; cols.customer_role_set_by = b.customerRole ? req.actor : null; }
-      const keys = Object.keys(cols).filter((k) => cols[k] !== undefined);
-      const before: Record<string, unknown> = {};
-      for (const k of keys) before[k] = r[k];
-      if (keys.length) await tx.query(`UPDATE rfq SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id = $1`, [id, ...keys.map((k) => cols[k])]);
-      if (b.lane) {
-        try { await updateLane(tx, req.actor, id, 1, b.lane, { alsoUpdateNext: b.alsoUpdateNext }); } catch (e) { return laneHttp(e); }
-      }
-      const fields = [...keys, ...(b.lane ? ['lane'] : [])];
-      await addTimeline(tx, { rfqId: id, actor: req.actor, kind: 'rfq.edited', data: { fields } });
-      await audit(tx, { actor: req.actor, action: 'rfq.edited', entity: 'rfq', entityId: id, data: { before, fields } });
-      await upsertQuestionsDraft(tx, id, req.actor);   // what the RFQ still asks may have changed: keep the one open questions draft in step
+      await this.applyPatch(tx, req, id, r, b);
       return { ok: true };
     });
+  }
+
+  /** The RFQ edit itself (also used by "confirm what was read from an image" when the person corrected a field: the same validation, the same record). */
+  private async applyPatch(tx: Tx, req: AuthedRequest, id: string, r: Record<string, any>, b: z.infer<typeof patchSchema>): Promise<void> {
+    await this.checkPlaces(tx, [b.lane?.originLocode, b.lane?.destLocode]);
+    const laneMode = b.lane?.mode ?? ((await tx.query(`SELECT mode FROM rfq_lane WHERE rfq_id = $1 AND seq = 1`, [id])).rows[0]?.mode as (typeof MODES)[number] | undefined) ?? 'FCL';
+    const viaHub = await this.resolveHub(tx, b.viaHub, laneMode);
+    this.hubNeeded(b.transshipmentPref ?? r.transshipment_pref, viaHub === undefined ? r.via_hub_locode : viaHub);
+    const cols: Record<string, unknown> = {
+      goods: b.goods, weight_kg: b.weightKg, volume_cbm: b.volumeCbm, pieces: b.pieces === undefined ? undefined : JSON.stringify(b.pieces), dangerous_goods: b.dangerousGoods, reefer: b.reefer, out_of_gauge: b.outOfGauge,
+      incoterm: b.incoterm, ready_date: b.readyDate, needed_by: b.neededBy, transshipment_pref: b.transshipmentPref, via_hub_locode: viaHub,
+    };
+    if (b.customerRole !== undefined) { cols.customer_role = b.customerRole; cols.customer_role_set_by = b.customerRole ? req.actor : null; }
+    const keys = Object.keys(cols).filter((k) => cols[k] !== undefined);
+    const before: Record<string, unknown> = {};
+    for (const k of keys) before[k] = r[k];
+    if (keys.length) await tx.query(`UPDATE rfq SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id = $1`, [id, ...keys.map((k) => cols[k])]);
+    if (b.lane) {
+      try { await updateLane(tx, req.actor, id, 1, b.lane, { alsoUpdateNext: b.alsoUpdateNext }); } catch (e) { laneHttp(e); }
+    }
+    const fields = [...keys, ...(b.lane ? ['lane'] : [])];
+    await addTimeline(tx, { rfqId: id, actor: req.actor, kind: 'rfq.edited', data: { fields } });
+    await audit(tx, { actor: req.actor, action: 'rfq.edited', entity: 'rfq', entityId: id, data: { before, fields } });
+    await upsertQuestionsDraft(tx, id, req.actor);   // what the RFQ still asks may have changed: keep the one open questions draft in step
   }
 
   private actorOf = (req: AuthedRequest) => ({ id: req.session.id, role: req.session.role });
@@ -371,6 +501,37 @@ export class RfqsController {
       await addTimeline(tx, { rfqId: id, actor: req.actor, kind: 'rfq.hold_released', data: { note: b.note } });
       await audit(tx, { actor: req.actor, action: 'rfq.hold_released', entity: 'rfq', entityId: id, data: { note: b.note } });
       return { ok: true };
+    });
+  }
+
+  /**
+   * "Confirm these fields": a person checks what was read from an image against the attachment and confirms it as read, or sends the fields they corrected (name: new value). A correction goes through the same
+   * validation as an RFQ edit and marks the field as the person's. Recorded with who and when. 404 not visible, 403 not yours to change, 409 nothing to confirm / already confirmed, 422 invalid.
+   */
+  @Post(':id/confirm-image') @HttpCode(200)
+  async confirmImage(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const b = parse(confirmImageSchema, body);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await this.visible(req, tx, id);
+      this.mustEdit(req, r);
+      const stored = (r.image_read_fields ?? {}) as Record<string, unknown>;
+      if (!Object.keys(stored).length) throw new Coded(409, 'nothing_to_confirm', 'Nothing on this RFQ was read from an image.');
+      if (r.image_confirmed_at) throw new Coded(409, 'already_confirmed', 'The fields read from the image were already confirmed.');
+      const now = await currentImageValues(tx, id);
+      const lane1 = (await tx.query(`SELECT equipment FROM rfq_lane WHERE rfq_id = $1 AND seq = 1`, [id])).rows[0];
+      const given = Object.fromEntries(Object.entries(b.fields ?? {}).filter(([n, v]) => String((now as Record<string, unknown>)[n] ?? '') !== String(v ?? '')));   // what really changed
+      const e = editFromImageFields(given, (lane1?.equipment ?? {}) as Record<string, unknown>);
+      const edit = parse(patchSchema, e.patch);
+      if (Object.keys(e.patch).length) await this.applyPatch(tx, req, id, r, edit);
+      if (Object.keys(e.parties).length) await setRfqParties(tx, req.actor, id, e.parties as never).catch((x) => { if (x instanceof SanctionsError) throw new Coded(422, x.code, x.message); throw x; });
+      try {
+        const out = await confirmImageRfq(tx, req.actor, id, { edited: e.names });
+        await upsertQuestionsDraft(tx, id, req.actor);
+        return { ok: true, corrected: out.corrected, readiness: await rfqReadiness(tx, id), imageRead: await imageReadView(tx, id, true) };
+      } catch (x) {
+        if (x instanceof ImageRfqError) throw new Coded(x.code === 'not_found' ? 404 : x.code === 'forbidden' ? 403 : x.code === 'invalid' ? 422 : 409, x.code, x.message);
+        throw x;
+      }
     });
   }
 

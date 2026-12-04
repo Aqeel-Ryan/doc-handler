@@ -89,6 +89,10 @@ export function howArrivedText(h: HowArrived | undefined): { text: string; vars?
 
 /** Why a mail needs a person, in plain words by kind; a kind not listed shows the reason the API wrote. */
 export function triageReason(kind: string, reason: string): { text: string; plain: boolean } {
+  // a scan or a photo that Spot did not read (over the day's limit, not clear enough, no route in it): the card says so and points to the form
+  if (kind === 'unreadable' && reason.startsWith('Today’s limit for reading images')) return { text: uiText('Today’s limit for reading images has been reached, so this scan or photo was not read. Make an RFQ by hand.'), plain: false };
+  if (kind === 'unreadable' && reason.startsWith('Its only content is a scan or a photo, and no route')) return { text: uiText('Its only content is a scan or a photo, and no route could be read from it. Make an RFQ by hand.'), plain: false };
+  if (kind === 'unreadable' && reason.startsWith('Its only content is a scan or a photo that could not be read')) return { text: uiText('Its only content is a scan or a photo that could not be read. Make an RFQ by hand.'), plain: false };
   switch (kind) {
     case 'inside_unverified': return { text: uiText('It looks like it came from inside the company, but the sender could not be checked, so it was not read.'), plain: false };
     case 'inside_other': return { text: uiText('From inside the company, and it is not a request or a forward.'), plain: false };
@@ -133,7 +137,8 @@ export function defaultCustomerRole(destCode: string | null | undefined, originC
 /** Timeline words by the kind of entry the API sends (dotted: "rfq.passed_on"); a kind not listed shows as written, with its dots and underscores taken out. */
 export const TIMELINE_WORDS: Record<string, string> = {
   'rfq.created': uiText('RFQ created'), 'rfq.assigned': uiText('Assigned'), 'rfq.unassigned': uiText('Taken off its person'), 'rfq.claimed': uiText('Claimed'),
-  'rfq.passed_on': uiText('Passed on'), 'rfq.reassigned': uiText('Reassigned'), 'rfq.edited': uiText('Details changed'), 'rfq.customer_picked': uiText('Customer picked'),
+  'rfq.passed_on': uiText('Passed on'), 'rfq.reassigned': uiText('Reassigned'), 'rfq.edited': uiText('Details changed'), 'rfq.parties_edited': uiText('Parties on the shipment changed'), 'rfq.customer_picked': uiText('Customer picked'),
+  'rfq.image_read': uiText('Fields were read from an image'), 'rfq.image_confirmed': uiText('The fields read from an image were confirmed'),
   'rfq.possible_duplicate': uiText('Marked as a possible duplicate'), 'rfq.unclaimed_alert': uiText('Nobody had taken it yet, so a reminder went out'),
   'mail.arrived': uiText('A mail arrived'), 'draft.created': uiText('Draft written'), 'draft.edited': uiText('Draft edited'), 'draft.readdressed': uiText('Draft sent to other addresses'),
   'triage.not_for_us': uiText('Marked as not for us'),
@@ -220,6 +225,7 @@ export function equipmentText(mode: Mode | null | undefined, eq: Record<string, 
 export const READINESS_WORDS: Record<string, string> = {
   origin: uiText('Where it ships from'), destination: uiText('Where it ships to'), mode: uiText('How it moves (the mode)'), container_type: uiText('Container type'),
   count: uiText('How many containers'), cbm: uiText('Volume and weight'), kg: uiText('Weight'), trucks: uiText('How many trucks'), truck_type: uiText('Truck type'),
+  image_unconfirmed: uiText('Fields were read from an image: confirm them before asking partners'),
   pallets: uiText('Size of the load'), join: uiText('The lanes must join'), customer: uiText('The customer'), duplicate: uiText('Decide about the possible duplicate'), customer_name: uiText('Confirm the customer name'),
 };
 export const NAME_SOURCE_WORDS: Record<string, string> = {
@@ -231,3 +237,15 @@ export const MODEL_KIND_WORDS: Record<string, string> = {
   answer_to_questions: uiText('a short answer to a question'), partner_rates: uiText('rates from a freight partner'), invoice_or_bill: uiText('an invoice or a bill'),
   auto_reply: uiText('an automatic reply'), other_business: uiText('other business mail'),
 };
+
+/** True for the cards made from a scan or a photo that was not read: they offer "Make an RFQ by hand" (the New RFQ form is always open). */
+export const isImageCard = (kind: string, reason: string): boolean => kind === 'unreadable' && /^(?:Today’s limit for reading images|Its only content is a scan or a photo)/.test(reason);
+
+/** The fields read from an image, in plain words (the API's field names). */
+export const IMAGE_FIELD_WORDS: Record<string, string> = {
+  mode: uiText('Mode'), origin: uiText('From'), destination: uiText('To'), container_type: uiText('Container type'), container_count: uiText('How many containers'), trucks: uiText('How many trucks'),
+  pallets: uiText('Pallets'), goods: uiText('Goods'), weight_kg: uiText('Weight (kg)'), volume_cbm: uiText('Volume (cbm)'), incoterm: uiText('Incoterm'), ready_date: uiText('Cargo ready'),
+  needed_by: uiText('Needed by'), dangerous_goods: uiText('Dangerous goods'), reefer: uiText('Needs a reefer'), consignee: uiText('Consignee'), shipper: uiText('Shipper'), notify: uiText('Notify party'),
+  customer_name: uiText('Customer'), reference: uiText('Their reference'),
+};
+export const IMAGE_FIELD_ORDER = Object.keys(IMAGE_FIELD_WORDS);
