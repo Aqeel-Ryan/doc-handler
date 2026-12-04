@@ -33,6 +33,7 @@ export interface Settings {
   volumetricDivisor: number;
   /** Image reads allowed per day (each image or scanned page is one); 0 switches reading images off. */
   imageReadsPerDay: number;
+  aqeelEnabled: boolean; aqeelDailyQuestions: number; aqeelDailyUsd: number; aqeelRetentionDays: number;
   sanctionsMaxAgeDays: number;
   coordinatorsMayClear: boolean;
   blockedCountries: string[];
@@ -100,7 +101,7 @@ export interface TimelineEntry { id: string; at: string; actor: string | null; a
 export interface RfqParty { role: 'consignee' | 'shipper' | 'notify'; name: string; country: string | null; addressText: string | null; source: 'mail' | 'person'; readBy: string | null }
 /** What was read from a scan or a photo (GET /rfqs/:id). `evidence` and `attachmentId` are empty for a person who may not edit the RFQ. */
 export interface ImageReadField { name: string; value: string | number | boolean | null; readValue: string | number | boolean | null; evidence: string; attachmentId: string | null; filename: string | null; by: 'image' | 'person'; editable: boolean }
-export interface ImageReadView { fields: ImageReadField[]; confirmedBy: { id: string; name: string | null } | null; confirmedAt: string | null; confirmed: boolean }
+export interface ImageReadView { fields: ImageReadField[]; confirmedBy: { id: string; name: string | null } | null; confirmedAt: string | null; confirmed: boolean; fromMailbox?: boolean }
 export interface RfqDetail {
   rfq: {
     id: string; reference: string; stage: string; status: string; statusLabel?: string; statusTone?: Tone; howArrived?: HowArrived;

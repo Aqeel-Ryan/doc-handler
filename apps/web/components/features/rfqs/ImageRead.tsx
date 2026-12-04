@@ -6,6 +6,7 @@ import { formatWhen, IMAGE_FIELD_WORDS } from '@/lib/rfq';
 import type { ImageReadField, ImageReadView } from '@/lib/types';
 import { Card, Icon, Latin } from '@/components/ui';
 import { T, TD, useLang, useTr } from '@/components/T';
+import { ImageAttachment } from './ImageAttachment';
 
 const MODES = ['FCL', 'LCL', 'AIR', 'FTL', 'LTL'];
 const BOOLEAN_FIELDS = new Set(['dangerous_goods', 'reefer']);
@@ -14,7 +15,7 @@ const show = (v: ImageReadField['value']) => (v === null || v === undefined ? ''
 /**
  * Fields read from a scan or a photo are marked, each with the sentence the model transcribed for it and the file it came from, until a person checks them against the attachment and presses
  * "Confirm these fields" (one click, or after correcting a value). Partner requests cannot start before that. The sentences are shown to staff who may edit the RFQ only.
- * The attachment itself is not kept by Spot: it is in the mail, in the mailbox.
+ * The attachment itself is not kept by Spot: it is in the mail, in the mailbox, and is fetched from there to be shown beside the values.
  */
 export function ImageRead({ rfqId, view, canEdit }: { rfqId: string; view: ImageReadView; canEdit: boolean }) {
   const tr = useTr();
@@ -23,6 +24,7 @@ export function ImageRead({ rfqId, view, canEdit }: { rfqId: string; view: Image
   const [vals, setVals] = useState<Record<string, string>>(() => Object.fromEntries(view.fields.map((f) => [f.name, show(f.value)])));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const files = [...new Set(view.fields.map((f) => f.filename).filter((f): f is string => !!f))];
 
   async function confirm() {
     setBusy(true); setErr(null);
@@ -42,6 +44,7 @@ export function ImageRead({ rfqId, view, canEdit }: { rfqId: string; view: Image
       ) : (
         <p className="lead" style={{ margin: 0 }}><T>Spot read these from a scan or a photo and cannot check them against any text. Compare each one with the attachment, correct what is wrong, then confirm. Partner requests wait until you do.</T></p>
       )}
+      <div className="image-compare">
       <ul className="plain-list image-fields" data-testid="image-fields">
         {view.fields.map((f) => {
           const editing = canEdit && !view.confirmed && f.editable;
@@ -68,7 +71,13 @@ export function ImageRead({ rfqId, view, canEdit }: { rfqId: string; view: Image
           );
         })}
       </ul>
-      <p className="note-box" style={{ margin: 0 }}><Icon name="info" /><span><T>Spot does not keep the attachment: open the mail in the mailbox it came to, or the original you uploaded, to compare.</T></span></p>
+      {files.length > 0 && (
+        <div className="image-attachments">
+          {files.map((name) => <ImageAttachment key={name} rfqId={rfqId} filename={name} fromMailbox={!!view.fromMailbox} auto={!view.confirmed} />)}
+        </div>
+      )}
+      </div>
+      <p className="note-box" style={{ margin: 0 }}><Icon name="info" /><span><T>Spot does not keep the attachment: it is fetched from the mailbox only to show it. You can also open the mail there, or the original you uploaded.</T></span></p>
       {canEdit && !view.confirmed && (
         <div className="row-wrap">
           <button type="button" className="button primary" data-testid="rfq-image-confirm" disabled={busy} onClick={() => void confirm()}><Icon name="check" /><T>Confirm these fields</T></button>

@@ -21,8 +21,12 @@ export function middleware(req: NextRequest) {
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('Content-Security-Policy', c.reportOnly ? c.reportOnly : c.enforced);
-  return withCsp(gate(req, p, requestHeaders), c);
+  // A customer's attachment is not a page: it keeps a policy that lets it do nothing (this header would otherwise replace the one the API sent).
+  const res = gate(req, p, requestHeaders);
+  if (ATTACHMENT.test(p)) { res.headers.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; sandbox"); return res; }
+  return withCsp(res, c);
 }
+const ATTACHMENT = /^\/api\/proxy\/rfqs\/[^/]+\/image-attachment$/;
 
 function gate(req: NextRequest, p: string, requestHeaders: Headers): NextResponse {
   const next = () => NextResponse.next({ request: { headers: requestHeaders } });

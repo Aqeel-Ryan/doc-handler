@@ -26,7 +26,7 @@ export interface CompareOption {
   coverageQuestion: { needed: boolean; destination: string; questions: CoverageAsk[] };
 }
 /** One question: a quote, about the destination of the lane it prices, with the coverage as read, the partner's sentence (plain text) and what the reading suggests (only a suggestion: a person's click answers). */
-export interface CoverageAsk { quoteId: string; destination: string; read: CompareCoverage | null; sentence: string | null; preAnswer: 'yes' | 'no'; prePlace: string }
+export interface CoverageAsk { quoteId: string; destination: string; read: CompareCoverage | null; sentence: string | null; preAnswer: 'yes' | 'no' | null; prePlace: string }
 /** The coordinator's answer to the coverage question (sent with the choice). */
 export type CoverageAnswer = { answer: 'yes' } | { answer: 'no'; place: string };
 /** One answer, or (two lanes, a quote each) the answers in the order of the questions. */

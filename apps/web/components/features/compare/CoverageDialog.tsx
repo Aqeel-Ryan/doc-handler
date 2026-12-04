@@ -11,7 +11,8 @@ import type { PlaceKind } from '@/lib/rfq';
 /**
  * The owner's coverage rule: a person confirms the coverage of EVERY chosen quote. The dialog shows the coverage as Spot read it, the partner's own sentence, and asks once
  * "This rate covers delivery to <destination>?". The answer the reading suggests is highlighted, so one click confirms it; "No, it stops at…" asks where the rate stops
- * (the same place field as a new RFQ, pre-filled with the place the partner named; a place is never guessed) and says the second-lane review opens. The suggestion is only a suggestion:
+ * (the same place field as a new RFQ, pre-filled with the place the partner named; a place is never guessed) and says the second-lane review opens. When the partner's sentence has limiting words or names another place (preAnswer null)
+ * NOTHING is highlighted but the sentence, and the person has to read it and click. The suggestion is only a suggestion:
  * what is recorded is the person's click, and a different answer is noted.
  */
 export function CoverageDialog({ ask, kind, busy, onCancel, onAnswer }: { ask: CoverageAsk; kind: PlaceKind; busy: boolean; onCancel: () => void; onAnswer: (a: CoverageAnswer) => void }) {
@@ -40,8 +41,8 @@ export function CoverageDialog({ ask, kind, busy, onCancel, onAnswer }: { ask: C
       <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="cov-h" data-testid="coverage-dialog" className="card stack" style={{ background: 'var(--surface, #fff)', maxWidth: 520, width: '100%', padding: 20, borderRadius: 12, gap: 12 }}>
         <h3 id="cov-h" style={{ margin: 0 }} data-testid="coverage-question" dir="auto"><T vars={{ destination: ask.destination }}>{'This rate covers delivery to {destination}?'}</T></h3>
         <div className="stack" style={{ gap: 4 }}>
-          <p className="small" style={{ margin: 0 }} data-testid="coverage-read" data-pre={pre}><b><T>Coverage as read</T>:</b> <TD vars={read.vars}>{read.text}</TD></p>
-          {ask.sentence && <blockquote className="small muted" style={{ margin: 0, paddingInlineStart: 10, borderInlineStart: '3px solid var(--line, #d1d5db)' }} data-testid="coverage-sentence" dir="auto">{ask.sentence}</blockquote>}
+          <p className="small" style={{ margin: 0 }} data-testid="coverage-read" data-pre={pre ?? 'none'}><b><T>Coverage as read</T>:</b> <TD vars={read.vars}>{read.text}</TD></p>
+          {ask.sentence && <blockquote className={pre === null ? 'small' : 'small muted'} style={pre === null ? { margin: 0, padding: '6px 10px', background: '#fef3c7', color: '#1f2937', borderInlineStart: '3px solid #d97706' } : { margin: 0, paddingInlineStart: 10, borderInlineStart: '3px solid var(--line, #d1d5db)' }} data-testid="coverage-sentence" data-highlight={pre === null ? 'yes' : 'no'} dir="auto">{ask.sentence}</blockquote>}
         </div>
         {!no && (
           <>
@@ -50,6 +51,7 @@ export function CoverageDialog({ ask, kind, busy, onCancel, onAnswer }: { ask: C
               <button type="button" className={`button${pre === 'no' ? ' primary' : ''}`} data-testid="coverage-no" data-preferred={pre === 'no' ? 'yes' : 'no'} disabled={busy} onClick={() => setNo(true)}><T>No, it stops at…</T></button>
               <button type="button" className="button" onClick={onCancel}><T>Cancel</T></button>
             </div>
+            {pre === null && <p className="small muted" style={{ margin: 0 }} data-testid="coverage-unanswered-note"><Icon name="info" size={14} /> <T>Read the partner’s words before answering: Spot suggests no answer here.</T></p>}
             {pre === 'no' && <p className="small muted" style={{ margin: 0 }} data-testid="coverage-override-note"><Icon name="info" size={14} /> <T>The partner’s words say the rate stops short. If you answer Yes, it is noted that you overrode the reading.</T></p>}
           </>
         )}

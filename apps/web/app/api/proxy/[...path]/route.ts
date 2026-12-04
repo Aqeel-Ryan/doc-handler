@@ -16,7 +16,7 @@ async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[]
   }
   const url = `${process.env.API_URL ?? 'http://127.0.0.1:4110'}/${path.map(encodeURIComponent).join('/')}${req.nextUrl.search}`;
   const headers: Record<string, string> = {};
-  for (const h of ['cookie', 'content-type', 'x-csrf-token', 'user-agent']) {
+  for (const h of ['cookie', 'content-type', 'x-csrf-token', 'user-agent', 'x-aqeel-card']) {
     const v = req.headers.get(h);
     if (v) headers[h] = v;
   }
