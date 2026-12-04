@@ -52,6 +52,9 @@ export interface PartnerOptions {
 }
 export type PartnerReplyRead = PartnerQuoteRead | PartnerDecline | PartnerOptions | null;
 
+/** A place of the asked lane, as a rate sheet's row is compared with it. */
+export interface QuotePlace { locode: string | null; /** The names it goes by on the request (as written, and the reference name). */ names: string[] }
+
 export interface QuoteReaderContext {
   reader: JsonReader | null;
   today: Date;
@@ -62,6 +65,8 @@ export interface QuoteReaderContext {
   cargo?: { weightKg: number | null; volumeCbm: number | null };
   /** The company's volumetric divisor (cm3 per kg) for air freight; 6000 when absent. */
   volumetricDivisor?: number;
+  /** The lane's origin and destination, for picking the lane's row of a sheet that prices several (images). Absent (or no single lane) = no row is picked. */
+  places?: { origin: QuotePlace; destination: QuotePlace; /** The UN/LOCODE a written place resolves to, or null. */ codeOf?: (written: string) => string | null };
 }
 export interface ReplyMail { subject: string; body: string; /** Text read from the partner's attachments, when there is any. */ attachments?: string }
 export interface ReadPartnerReplyResult { read: PartnerReplyRead; usedModel: boolean; modelFailed: boolean; notes: string[] }

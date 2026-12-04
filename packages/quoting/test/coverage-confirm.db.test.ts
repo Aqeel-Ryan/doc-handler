@@ -200,10 +200,12 @@ describe('a stated stop-short raises the review by itself', () => {
 });
 
 describe('the pre-answer comes from the reading; the recorded answer is the person\'s', () => {
-  const CASES: Array<[string, unknown, 'yes' | 'no', string]> = [
+  const CASES: Array<[string, unknown, 'yes' | 'no' | null, string]> = [
     ['not stated', null, 'yes', ''],
     ['an empty reading', { from: null, to: null, covers_to: null, text: null }, 'yes', ''],
-    ['port to port', STATED, 'yes', ''],
+    ['from port to port, nothing said in words', STATED, 'yes', ''],
+    ['port to port in the partner\'s words: unanswered', { from: 'port', to: 'port', covers_to: null, text: 'port to port' }, null, ''],
+    ['THC excluded: unanswered', { from: 'door', to: 'door', covers_to: null, text: 'ocean freight, THC excluded' }, null, ''],
     ['door to door', { from: 'door', to: 'door', covers_to: null, text: 'door to door' }, 'yes', ''],
     ['covers to the destination itself', { from: 'port', to: 'door', covers_to: 'Hamad Port', text: 'delivery to Hamad Port' }, 'yes', ''],
     ['covers to another place', { from: 'port', to: 'port', covers_to: 'Jebel Ali', text: 'up to Jebel Ali' }, 'no', 'Jebel Ali'],
@@ -229,7 +231,7 @@ describe('the pre-answer comes from the reading; the recorded answer is the pers
     const w = await world(worlds);
     await as(w, async (tx) => {
       const rfq = await rfqAt(tx, w);
-      const qid = await quote(tx, rfq.id, 'Says', 900, STATED, 'Rates are port to port.');
+      const qid = await quote(tx, rfq.id, 'Says', 900, STATED, 'Our rates reach you.');
       await runComparison(tx, actor(w), rfq.id, { now: NOW });
       const [o] = await current(tx, rfq.id);
       await chooseOption(tx, actor(w), rfq.id, o.id, [], { now: NOW, coverage: { answer: 'no', place: 'Jebel Ali' } });   // the reading said Yes: the person overrides it
@@ -241,6 +243,24 @@ describe('the pre-answer comes from the reading; the recorded answer is the pers
       expect((await tx.query(`SELECT chosen_option_id FROM rfq WHERE id = $1`, [rfq.id])).rows[0]!.chosen_option_id).toBe(o.id);
     });
   });
+
+  for (const [lang, sentence] of [['en', 'The rate is port-to-port.'], ['ar', 'السعر لغاية الميناء.']] as const) for (const answer of ['yes', 'no'] as const) {
+    it(`unanswered (${lang}): the question carries preAnswer null and the sentence; a ${answer} is recorded with preAnswer null and no coverage_override`, async () => {
+      const w = await world(worlds);
+      await as(w, async (tx) => {
+        const rfq = await rfqAt(tx, w);
+        await quote(tx, rfq.id, 'Says', 900, STATED, sentence);
+        await runComparison(tx, actor(w), rfq.id, { now: NOW });
+        expect((await getComparison(tx, rfq.id)).options[0]!.coverageQuestion.questions[0]).toMatchObject({ preAnswer: null, prePlace: '', sentence });
+        const [o] = await current(tx, rfq.id);
+        await chooseOption(tx, actor(w), rfq.id, o.id, [], { now: NOW, coverage: answer === 'yes' ? { answer } : { answer, place: 'Jebel Ali' } });
+        const e = (await tx.query(`SELECT coverage_confirmed FROM rfq WHERE id = $1`, [rfq.id])).rows[0]!.coverage_confirmed[0];
+        expect(e).toMatchObject({ answer, preAnswer: null });
+        expect(e.flags).toBeUndefined();
+        expect((await tx.query(`SELECT data FROM timeline_event WHERE rfq_id = $1 AND kind = 'compare.coverage_confirmed'`, [rfq.id])).rows[0]!.data).toMatchObject({ preAnswer: null });
+      });
+    });
+  }
 
   it('agreeing with the suggestion carries no flag; a stated stop-short answered Yes is an override of a No', async () => {
     const w = await world(worlds);

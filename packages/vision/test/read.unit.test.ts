@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readPartnerQuoteFromImages, readPartnerQuoteFromImagesDetailed, VISION_READ_TASK } from '../src/index.ts';
-import { att, ctx, fakeReader, jpeg, pdfOf, png, sheet } from './kit.ts';
+import { cell, att, ctx, fakeReader, jpeg, pdfOf, png, sheet } from './kit.ts';
 
 const files = () => [att('rates.jpg', jpeg())];
 
@@ -99,5 +99,34 @@ describe('when the image cannot be read', () => {
     const res = await readPartnerQuoteFromImages([att('x.jpg', new Uint8Array([1, 2, 3]))], r, ctx());
     expect(r.tasks).toHaveLength(0);
     expect(res).toMatchObject({ kind: 'unreadable', reason: expect.stringMatching(/^not read/) });
+  });
+});
+
+describe('a sheet with several lines', () => {
+  const places = { origin: { locode: 'CNSGH', names: ['Shanghai'] }, destination: { locode: 'QAHMD', names: ['Hamad Port'] } };
+  const lane = { mode: 'FCL' as const, equipment: { container_type: '40HC', count: 1 } };
+  const rows = [cell('Shanghai', 'Hamad Port', '20GP', 1150), cell('Shanghai', 'Hamad Port', '40HQ', 1450), cell('Ningbo', 'Hamad Port', '40HC', 1480)];
+  const read = (options: unknown[], o: Record<string, unknown> = {}) => readPartnerQuoteFromImages(files(), fakeReader(sheet({ outcome: 'options', currency: '', unit_amount: 0, unit: 'none', price_evidence: '', transit_days: 0, transit_evidence: '', options: options as never })), ctx({ lane, places, ...o }));
+
+  it('takes the one row of the lane, with currency and unit from the header', async () => {
+    expect(await read(rows)).toMatchObject({ kind: 'quote', currency: 'USD', unit: 'per_container', unit_amount: 1450, readFromImage: true, confidence: 'unsure' });
+  });
+  it('matches Arabic names and Arabic-Indic figures', async () => {
+    const o = cell('شنغهاي', 'ميناء حمد', '40HC', 1450, { evidence: 'ميناء حمد ١٬٤٥٠', header_evidence: 'الأسعار بالدولار الأمريكي للحاوية الواحدة' });
+    expect(await read([o])).toMatchObject({ kind: 'quote', currency: 'USD', unit: 'per_container', unit_amount: 1450 });
+  });
+  it('leaves options when no row or several rows match, or the lane places are unknown', async () => {
+    for (const r of [await read(rows.slice(0, 1)), await read([...rows, cell('Shanghai', 'Hamad Port', '40HC', 1500)]), await read(rows, { places: undefined })]) expect(r.kind).toBe('options');
+  });
+  it('does not let the model state another currency than the header', async () => {
+    const r = await read([cell('Shanghai', 'Hamad Port', '40HC', 1450, { currency: 'EUR' })]);
+    expect(r.kind).not.toBe('quote');
+  });
+  it('picks the destination row of an air table, then the break by weight', async () => {
+    const b = (dest: string, from_kg: number, rate: number, line: string) => ({ from_kg, rate_per_kg: rate, evidence: line, row_origin: 'Shanghai (PVG)', row_destination: dest, row_equipment: '', header_evidence: `USD per kg | ${from_kg ? `+${from_kg} kg` : '-45 kg'}` });
+    const doh = 'Doha (DOH) 5.20 3.85', dxb = 'Dubai (DXB) 4.70 3.40';
+    const m = sheet({ currency: 'USD', unit_amount: 0, unit: 'per_kg', price_evidence: '', transit_days: 0, transit_evidence: '', breaks: [b('Doha (DOH)', 0, 5.2, doh), b('Doha (DOH)', 300, 3.85, `+300 ${doh}`), b('Dubai (DXB)', 0, 4.7, dxb), b('Dubai (DXB)', 300, 3.4, `+300 ${dxb}`)] as never });
+    const r = await readPartnerQuoteFromImages(files(), fakeReader(m), ctx({ lane: { mode: 'AIR', equipment: {} }, cargo: { weightKg: 380, volumeCbm: null }, places: { origin: { locode: null, names: ['Shanghai (PVG)'] }, destination: { locode: null, names: ['Doha (DOH)'] } } }));
+    expect(r).toMatchObject({ kind: 'quote', unit_amount: 3.85, unit: 'per_kg' });
   });
 });

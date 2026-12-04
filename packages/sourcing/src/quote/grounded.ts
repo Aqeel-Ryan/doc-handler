@@ -8,6 +8,7 @@ import { coverageSaid, limitedSaid, routingSaid } from './coverage.ts';
 import { currenciesIn, currencyStated, dateOk, DIRECT_WORDS, dottedToken, evidenceIn, figureOk, lineWith, PLACE_WORDS, squashText, unitsIn, unitStated, VIA_WORDS } from './ground.ts';
 import type { ModelQuote } from './model.ts';
 import type { RulesRead } from './rules.ts';
+import { headerAbove } from './rows.ts';
 
 /**
  * THE CODE CHECKS WHAT THE MODEL READ. Every value the model returned comes with the sentence it was read from. Here each value is held against the mail:
@@ -27,12 +28,18 @@ const fixedRate = (n: number) => n.toFixed(Math.max(2, (String(n).split('.')[1] 
 const sameRate = (rules: PartnerQuoteRead, cur: string, amount: number, unit: string) => rules.currency === cur && Math.abs(rules.unit_amount - amount) < 0.005 && rules.unit === unit;
 const asOption = (r: PartnerQuoteRead, label: string): PartnerOptions['options'][number] => ({ currency: r.currency, unit_amount: r.unit_amount, unit: r.unit, ...(r.unit_said ? { unit_said: r.unit_said } : {}), label, ...(r.evidence?.price ? { evidence: r.evidence.price } : {}) });
 
-export function groundModelRead(m: ModelQuote, text: string, ctx: QuoteReaderContext, rules: RulesRead): GroundedResult {
+/** The column header or caption that stands over the sentence a price was read from. */
+export type HeaderOf = (evidence: string, amount: number) => string | null;
+
+export function groundModelRead(m: ModelQuote, text: string, ctx: QuoteReaderContext, rules: RulesRead, headerOf: HeaderOf = (e) => headerAbove(text, e)): GroundedResult {
   const today = ctx.today;
   const T = squashText(text);
   const notes: string[] = [];
   const g = (s: string): string | null => evidenceIn(s, T);
   const note = (n: string) => { notes.push(n); };
+  // (c) A currency or unit stated in a table's header or caption counts for the cells under it: only where the cell's own sentence names none.
+  const headerCur = (cur: string, e: string, amount: number): string | null => { if (currenciesIn(e).size) return null; const h = headerOf(e, amount); const in_ = h ? currenciesIn(h) : null; return in_?.size === 1 && in_.has(cur) ? h : null; };
+  const headerUnit = (unit: QuoteUnit, e: string, amount: number): string | null => { if (unitsIn(e).size) return null; const h = headerOf(e, amount); return h && unitsIn(h).has(unit) ? h : null; };
 
   // (f) The rules saw ONE price written d.ddd: neither the rules' value nor the model's is taken; both readings go to a person, whatever the model said.
   if (rules?.kind === 'options' && rules.reason === 'ambiguous_figure') return { read: rules, notes: [rules.why ?? 'A figure was written with a dot and three digits: it could be two different prices.'] };
@@ -58,8 +65,8 @@ export function groundModelRead(m: ModelQuote, text: string, ctx: QuoteReaderCon
       const cur = o.currency.toUpperCase();
       if (!e) { note(`An option (${o.label || o.unit_amount}) has no sentence that is in the mail: it was dropped.`); continue; }
       if (!(o.unit_amount > 0) || !figureOk(o.unit_amount, e, text)) { note(`An option's price (${o.unit_amount}) does not appear in the mail: it was dropped.`); continue; }
-      if (!currencyStated(cur, e, text)) { note(`An option (${money(o.unit_amount, cur)}) names no currency in the mail: it was dropped.`); continue; }
-      if (!unitStated(o.unit, e, text)) { note(`An option (${money(o.unit_amount, cur)}) states no unit in the mail: it was dropped.`); continue; }
+      if (!currencyStated(cur, e, text) && !headerCur(cur, e, o.unit_amount)) { note(`An option (${money(o.unit_amount, cur)}) names no currency in the mail: it was dropped.`); continue; }
+      if (!unitStated(o.unit, e, text) && !headerUnit(o.unit, e, o.unit_amount)) { note(`An option (${money(o.unit_amount, cur)}) states no unit in the mail: it was dropped.`); continue; }
       options.push({ currency: cur, unit_amount: o.unit_amount, unit: o.unit, ...(o.unit_said ? { unit_said: o.unit_said } : {}), label: o.label.slice(0, 140), evidence: e });
     }
     if (!options.length) return { read: null, notes };
@@ -81,7 +88,7 @@ export function groundModelRead(m: ModelQuote, text: string, ctx: QuoteReaderCon
   const needsPerson = (why: string, sentence: string | null): GroundedResult => { note(why); return { read: { kind: 'options', options: [], read_by: 'model', reason: 'needs_person', why, ...(sentence ? { evidence: { price: sentence } } : {}) }, notes }; };
 
   // Weight breaks: a table of rates by weight, picked by arithmetic from the chargeable weight.
-  if (m.breaks.length) return breakRead(m, T, text, ctx, rules, g, notes);
+  if (m.breaks.length) return breakRead(m, T, text, ctx, rules, g, notes, headerOf);
 
   if (!(m.unit_amount > 0)) return priceDropped('The model calls it a quote but gave no rate: nothing was taken.');
   const pe = g(m.price_evidence);
@@ -97,15 +104,17 @@ export function groundModelRead(m: ModelQuote, text: string, ctx: QuoteReaderCon
   }
   if (!figureOk(m.unit_amount, pe, text)) return priceDropped(`The rate the model returned (${m.unit_amount}) does not appear in the mail: the price was dropped.`);
   // (c) the currency and the unit must be stated
-  const curWhere = cur && /^[A-Z]{3}$/.test(cur) ? currencyStated(cur, pe, text) : false;
-  const unitWhere = m.unit === 'none' ? false : unitStated(m.unit, pe, text);
+  const curHead = cur ? headerCur(cur, pe, m.unit_amount) : null;
+  const unitHead = m.unit === 'none' ? null : headerUnit(m.unit, pe, m.unit_amount);
+  const curWhere = cur && /^[A-Z]{3}$/.test(cur) ? currencyStated(cur, pe, text) || (curHead ? 'header' : false) : false;
+  const unitWhere = m.unit === 'none' ? false : unitStated(m.unit, pe, text) || (unitHead ? 'header' : false);
   if (!curWhere || !unitWhere) {
     const lacks = [!curWhere ? 'currency' : '', !unitWhere ? 'unit' : ''].filter(Boolean).join(' and ');
     return needsPerson(`The mail gives ${m.unit_amount.toLocaleString('en-US')} (“${pe.slice(0, 160)}”) but does not state its ${lacks}: nothing was taken, a person reads the mail.`, pe);
   }
   ev.price = pe;
-  ev.currency = curWhere === 'evidence' ? pe : (lineNaming(text, (l) => currenciesIn(l).has(cur)) ?? pe);
-  ev.unit = unitWhere === 'evidence' ? pe : (lineNaming(text, (l) => unitsIn(l).has(m.unit as QuoteUnit)) ?? pe);
+  ev.currency = curWhere === 'evidence' ? pe : curWhere === 'header' ? curHead! : (lineNaming(text, (l) => currenciesIn(l).has(cur)) ?? pe);
+  ev.unit = unitWhere === 'evidence' ? pe : unitWhere === 'header' ? unitHead! : (lineNaming(text, (l) => unitsIn(l).has(m.unit as QuoteUnit)) ?? pe);
   // The rules' own reading: only a cross-check on the price. A different price takes nothing and shows both.
   if (rules?.kind === 'quote' && !sameRate(rules, cur, m.unit_amount, m.unit)) {
     return disagree(`The model read ${money(m.unit_amount, cur)} ${said(m.unit, m.unit_said)} and the rules read ${money(rules.unit_amount, rules.currency)} ${said(rules.unit, rules.unit_said ?? '')}: nothing was taken.`, [modelOption('Read by the model', pe), asOption(rules, 'Read by the rules')]);
@@ -247,7 +256,7 @@ const lineNaming = (text: string, has: (line: string) => boolean): string | null
  * (the greater of the actual weight and the volume over the company's divisor) with the air arithmetic of @spot/rates, and writes the working as readable lines. With no weight and no volume
  * nothing is taken: the breaks are listed and a person picks.
  */
-function breakRead(m: ModelQuote, T: string, text: string, ctx: QuoteReaderContext, rules: RulesRead, g: (s: string) => string | null, notes: string[]): GroundedResult {
+function breakRead(m: ModelQuote, T: string, text: string, ctx: QuoteReaderContext, rules: RulesRead, g: (s: string) => string | null, notes: string[], headerOf: HeaderOf): GroundedResult {
   const cur = m.currency.trim().toUpperCase();
   const ev: Record<string, string> = {};
   const note = (n: string) => { notes.push(n); };
@@ -264,8 +273,10 @@ function breakRead(m: ModelQuote, T: string, text: string, ctx: QuoteReaderConte
   const all = breaks.map((b) => b.evidence).join('\n');
   const needsPerson = (why: string): GroundedResult => { note(why); return { read: { kind: 'options', options: [], read_by: 'model', reason: 'needs_person', why }, notes }; };
   if (breaks.length < 2) return needsPerson('The weight breaks the model listed could not all be found in the mail: nothing was taken, a person reads the mail.');
-  if (!cur || !/^[A-Z]{3}$/.test(cur) || !currencyStated(cur, all, text)) return needsPerson(`The weight breaks are listed (${breaks.map((b) => `${b.fromKg} kg ${b.ratePerKg}`).join(', ')}) but the mail does not state their currency: nothing was taken, a person reads the mail.`);
-  if (!unitStated('per_kg', all, text)) return needsPerson(`The weight breaks are listed (${breaks.map((b) => `${b.fromKg} kg ${b.ratePerKg}`).join(', ')}) but the mail does not state that they are per kg: nothing was taken, a person reads the mail.`);
+  const heads = breaks.map((b) => headerOf(b.evidence, b.ratePerKg) ?? '').join('\n');
+  const headCur = !currenciesIn(all).size && currenciesIn(heads).size === 1 && currenciesIn(heads).has(cur);
+  if (!cur || !/^[A-Z]{3}$/.test(cur) || (!currencyStated(cur, all, text) && !headCur)) return needsPerson(`The weight breaks are listed (${breaks.map((b) => `${b.fromKg} kg ${b.ratePerKg}`).join(', ')}) but the mail does not state their currency: nothing was taken, a person reads the mail.`);
+  if (!unitStated('per_kg', all, text) && !(!unitsIn(all).size && unitsIn(heads).has('per_kg'))) return needsPerson(`The weight breaks are listed (${breaks.map((b) => `${b.fromKg} kg ${b.ratePerKg}`).join(', ')}) but the mail does not state that they are per kg: nothing was taken, a person reads the mail.`);
   // a minimum charge the partner states: kept and applied only as stated
   let minimum: number | null = null;
   const chargeNotes: string[] = [];
@@ -308,7 +319,7 @@ function breakRead(m: ModelQuote, T: string, text: string, ctx: QuoteReaderConte
   ev.currency = ev.price; ev.unit = ev.price;
   ev.working = working.join('\n');
   // everything else the model read, through the same checks as a single price
-  const rest = groundModelRead({ ...m, breaks: [], unit_amount: af.ratePerKg, unit: 'per_kg', price_evidence: breaks[idx]!.evidence, currency: cur }, text, { ...ctx }, null);
+  const rest = groundModelRead({ ...m, breaks: [], unit_amount: af.ratePerKg, unit: 'per_kg', price_evidence: breaks[idx]!.evidence, currency: cur }, text, { ...ctx }, null, headerOf);
   if (rest.read?.kind !== 'quote') return rest;
   const q = rest.read;
   return {

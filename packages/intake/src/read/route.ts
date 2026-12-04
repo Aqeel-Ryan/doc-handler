@@ -4,7 +4,7 @@ import { plainDigits } from './text.ts';
 import type { Mode, ReadPlace } from './types.ts';
 
 /** Arabic names of places, to their English name. The spellings people use vary; one that is not here stays as written for a person to confirm. Not a rule or a rate. */
-const AR_PLACES: Array<[string, string]> = [
+export const AR_PLACES: Array<[string, string]> = [
   ['جبل علي', 'Jebel Ali'], ['أبو ظبي', 'Abu Dhabi'], ['ابو ظبي', 'Abu Dhabi'], ['رأس لفان', 'Ras Laffan'], ['ميناء حمد', 'Hamad'], ['حمد', 'Hamad'], ['مسيعيد', 'Mesaieed'], ['الدوحة', 'Doha'], ['دبي', 'Dubai'],
   ['الشارقة', 'Sharjah'], ['خليفة', 'Khalifa Port'], ['جدة', 'Jeddah'], ['الدمام', 'Dammam'], ['الرياض', 'Riyadh'], ['صلالة', 'Salalah'], ['صحار', 'Sohar'], ['مسقط', 'Muscat'], ['الكويت', 'Kuwait'], ['البحرين', 'Bahrain'], ['بوسان', 'Busan'],
   ['إنتشون', 'Incheon'], ['انتشون', 'Incheon'], ['إنشون', 'Incheon'], ['انشون', 'Incheon'], ['شنغهاي', 'Shanghai'], ['نينغبو', 'Ningbo'], ['يانتيان', 'Yantian'], ['شنتشن', 'Shenzhen'], ['تشينغداو', 'Qingdao'],

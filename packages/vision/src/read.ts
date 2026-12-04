@@ -6,6 +6,7 @@ import { imageReadState, noteExtraImages } from './cap.ts';
 import { VISION_READ_TASK } from './limits.ts';
 import { capMessage, FROM_IMAGE_EVIDENCE, type Lang } from './messages.ts';
 import { VISION_QUOTE_INSTRUCTIONS, VISION_QUOTE_SCHEMA, VisionQuoteZ, type VisionQuote } from './model.ts';
+import { groundTables } from './tables.ts';
 import { prepareImages, type FileRead, type Prepared, type VisionAttachment } from './prepare.ts';
 
 export interface VisionContext extends QuoteReaderContext {
@@ -19,12 +20,13 @@ export type VisionResult = Exclude<PartnerReplyRead, null> | Unreadable | Capped
 export interface VisionReadResult { result: VisionResult; notes: string[]; files: FileRead[]; /** Images plus PDF pages sent (what the cap counts); 0 when no call was made. */ reads: number; /** The call itself failed (an API error), as distinct from the model not being able to read the image. */ failed: boolean }
 
 const sentences = (m: VisionQuote): string[] => [
+  ...[...m.options, ...m.breaks].flatMap((o) => [o.header_evidence, o.row_origin, o.row_destination, o.row_equipment]),
   m.price_evidence, m.min_evidence, m.transit_evidence, m.etd_evidence, m.valid_evidence, m.carrier_evidence, m.routing_evidence, m.coverage_text,
   ...m.breaks.map((b) => b.evidence), ...m.charges.map((c) => c.evidence), ...m.options.map((o) => o.evidence), ...m.warnings, ...m.not_included, m.conditions,
 ].filter((s) => s && s.trim());
 
 /** The text the checks run against: the model's own transcribed sentences, one per line. There is no other text. */
-export const transcriptionOf = (m: VisionQuote): string => sentences(m).join('\n');
+export const transcriptionOf = (m: VisionQuote): string => [...new Set(sentences(m))].join('\n');
 
 const unreadable = (reason: string, files: FileRead[], notes: string[] = [], reads = 0, failed = false): VisionReadResult => ({ result: { kind: 'unreadable', reason }, notes, files, reads, failed });
 
@@ -55,7 +57,7 @@ export async function readPartnerQuoteFromImagesDetailed(input: Prepared | Visio
   const calls0 = (reader as { usage?: { calls: number } }).usage?.calls;
   let threw = false;
   const raw = await reader.readJson({
-    name: VISION_READ_TASK, instructions: VISION_QUOTE_INSTRUCTIONS, schema: VISION_QUOTE_SCHEMA, text, maxTokens: 4000,
+    name: VISION_READ_TASK, instructions: VISION_QUOTE_INSTRUCTIONS, schema: VISION_QUOTE_SCHEMA, text, maxTokens: 8000,
     images: files.flatMap((f) => (f.image ? [f.image] : [])), documents: files.flatMap((f) => (f.document ? [f.document] : [])),
   }).catch(() => { threw = true; return null; });
   const failed = threw || (reader.failures ?? 0) > before;
@@ -75,7 +77,7 @@ export async function readPartnerQuoteFromImagesDetailed(input: Prepared | Visio
     const why = `The rate read from the image (${m.unit_amount}) is not a figure in the line the model transcribed for it (“${m.price_evidence.slice(0, 160)}”): nothing was taken, a person reads the image.`;
     return { result: { kind: 'options', options: [], read_by: 'model', reason: 'needs_person', why, readFromImage: true, evidence: { from_image: FROM_IMAGE_EVIDENCE, ...(m.price_evidence ? { price: m.price_evidence } : {}) } }, notes: [why], files: results, reads, failed: false };
   }
-  const g = groundModelRead(m as ModelQuote, T, ctx, null);
+  const g = groundTables(m, T, ctx) ?? groundModelRead(m as ModelQuote, T, ctx, null, () => null);
   notes.push(...g.notes);
   if (!g.read) return unreadable(g.notes.join(' ') || 'no price could be found in the image', results, notes, reads);
   const r = g.read;

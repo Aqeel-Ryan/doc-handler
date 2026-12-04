@@ -14,10 +14,11 @@ export async function pdfOf(pages: number, text?: string): Promise<Uint8Array> {
 export const att = (filename: string, bytes: Uint8Array, mime = '') => ({ filename, mime, bytes });
 
 /** A model answer for a rate sheet: every transcribed sentence is copied, as the instructions ask. */
-export const sheet = (o: Partial<VisionQuote> = {}): VisionQuote => ({
+export const cell = (row_origin: string, row_destination: string, row_equipment: string, unit_amount: number, o: Record<string, unknown> = {}) => ({ currency: '', unit_amount, unit: 'none', unit_said: row_equipment, label: `${row_origin}-${row_destination} ${row_equipment}`, evidence: `${row_destination} ${unit_amount.toLocaleString('en-US')}`, row_origin, row_destination, row_equipment, header_evidence: `Ocean freight USD per container | ${row_equipment}`, ...o });
+export const sheet = (o: Record<string, unknown> = {}): VisionQuote => ({
   ...BLANK_MODEL_QUOTE, legible: true, legibility_note: '', outcome: 'quote', currency: 'USD', unit_amount: 1850, unit: 'per_container', unit_said: '40HC',
   price_evidence: 'Shanghai to Hamad 40HC USD 1850 per container', transit_days: 28, transit_evidence: 'Transit 28 days', confidence: 'certain', ...o,
-});
+} as VisionQuote);
 
 export interface FakeReader extends JsonReader { tasks: JsonTask[] }
 export function fakeReader(answer: unknown | (() => unknown)): FakeReader {

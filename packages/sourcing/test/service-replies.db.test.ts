@@ -156,9 +156,11 @@ describe('files: scanned, limited, typed, never silently dropped', () => {
       expect(d.store.objects.size).toBe(0);
       const ok = await recordPartnerReply(tx, input(s, { attachments: [{ filename: 'ok.pdf', mime: 'application/pdf', bytes: bytes('x') }, { filename: 'bad.exe', mime: 'x/y', bytes: bytes('x') }] }), deps(null));
       const f = ok.files;
-      expect(await replyFile(tx, ok.replyId, f[0]!.id!)).toMatchObject({ filename: 'ok.pdf', mime_type: 'application/pdf', object_key: expect.stringContaining('ok.pdf') });
-      await expect(replyFile(tx, ok.replyId, f[1]!.id!)).rejects.toMatchObject({ code: 'conflict' });
-      await expect(replyFile(tx, ok.replyId, '00000000-0000-4000-8000-000000000000')).rejects.toMatchObject({ code: 'not_found' });
+      expect(await replyFile(tx, s.rfq.id, ok.replyId, f[0]!.id!)).toMatchObject({ filename: 'ok.pdf', mime_type: 'application/pdf', object_key: expect.stringContaining('ok.pdf') });
+      await expect(replyFile(tx, s.rfq.id, ok.replyId, f[1]!.id!)).rejects.toMatchObject({ code: 'conflict' });
+      await expect(replyFile(tx, s.rfq.id, ok.replyId, '00000000-0000-4000-8000-000000000000')).rejects.toMatchObject({ code: 'not_found' });
+      // the right reply and file under ANOTHER RFQ's address: not found
+      await expect(replyFile(tx, '00000000-0000-4000-8000-000000000001', ok.replyId, f[0]!.id!)).rejects.toMatchObject({ code: 'not_found' });
       const listed = (await listReplies(tx, s.rfq.id)).find((x) => x.id === ok.replyId)!;
       expect(listed.files.map((x) => x.status).sort()).toEqual(['refused_type', 'stored']);
       expect(JSON.stringify(listed.files)).not.toContain('object_key');
@@ -389,7 +391,7 @@ describe('a second company cannot see or touch the first\'s partners, replies or
       expect(await listReplies(tx, s.rfq.id)).toEqual([]);
       expect(await listQuotes(tx, s.rfq.id)).toEqual([]);
       expect(await partnerForSender(tx, 'rates@han.example')).toBeNull();
-      await expect(replyFile(tx, s.replyId, s.fileId)).rejects.toMatchObject({ code: 'not_found' });
+      await expect(replyFile(tx, s.rfq.id, s.replyId, s.fileId)).rejects.toMatchObject({ code: 'not_found' });
       await expect(correctQuote(tx, 'user:b', s.quoteId, { carrier: 'X' }, { totalFor })).rejects.toMatchObject({ code: 'not_found' });
       await expect(rereadReply(tx, 'user:b', s.replyId, deps(quoteRead()))).rejects.toMatchObject({ code: 'not_found' });
       await expect(draftFollowup(tx, 'user:b', s.replyId)).rejects.toMatchObject({ code: 'not_found' });

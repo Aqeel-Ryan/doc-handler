@@ -121,7 +121,7 @@ describe('options on a two-lane RFQ', () => {
       expect(res2.notes).toEqual([expect.objectContaining({ code: 'waiting_lane', text: '2 quotes wait for a lane assignment.', params: { n: '2' } })]);
       const view = await getComparison(tx, r.id);
       expect(view.notes).toEqual([expect.objectContaining({ code: 'waiting_lane', text: '2 quotes wait for a lane assignment.' })]);
-      expect((await getComparison(tx, r.id, { lang: 'ar' })).notes[0]!.text).toContain('بانتظار تحديد المسار: 2');
+      expect((await getComparison(tx, r.id, { lang: 'ar' })).notes[0]!.text).toContain('عرضا سعر بانتظار تحديد المسار');
       expect(view.options[0]!.partners).toEqual(['Han River', 'Gulf Haulage']);
     });
   });

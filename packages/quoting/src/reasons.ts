@@ -65,9 +65,9 @@ const SENTENCES: Record<string, Make> = {
     return pick(l, `Exchange rates ${list} are older than the limit of ${count(p.max_age_days, l)}: check them.`, `أسعار الصرف ${pairs.map((x) => x.replace('>', ' إلى ')).join('، ')} أقدم من الحد المسموح وهو ${count(p.max_age_days, l)}: راجعوها.`);
   },
   capped: (p, l) => p.what === 'options'
-    ? pick(l, `Only ${p.max ?? ''} options are compared; ${p.left ?? ''} more ${p.left === '1' ? 'was' : 'were'} left out.`, `عدد الخيارات المقارَنة محدود بـ ${p.max ?? ''}؛ المستبعد: ${p.left ?? ''}.`)
-    : pick(l, `Only ${p.max ?? ''} partner quotes are compared (the most recent ones); ${p.left ?? ''} older ones were left out.`, `تُقارن ${p.max ?? ''} أسعار فقط من الشركاء (الأحدث)، واستُبعد ${p.left ?? ''} من الأقدم.`),
-  waiting_lane: (p, l) => pick(l, `${p.n ?? ''} ${p.n === '1' ? 'quote waits' : 'quotes wait'} for a lane assignment.`, `عروض بانتظار تحديد المسار: ${p.n ?? ''}.`),
+    ? pick(l, `Only ${p.max ?? ''} options are compared; ${p.left ?? ''} more ${p.left === '1' ? 'was' : 'were'} left out.`, `تقتصر المقارنة على ${arCount(Number(p.max), 'option')}؛ واستُبعد ${arCount(Number(p.left), 'option', { case: 'nominative' })}.`)
+    : pick(l, `Only ${p.max ?? ''} partner quotes are compared (the most recent ones); ${p.left ?? ''} older ones were left out.`, `تقتصر المقارنة على ${arCount(Number(p.max), 'quote')} من الشركاء (الأحدث)، واستُبعد من الأقدم ${arCount(Number(p.left), 'quote', { case: 'nominative' })}.`),
+  waiting_lane: (p, l) => pick(l, `${p.n ?? ''} ${p.n === '1' ? 'quote waits' : 'quotes wait'} for a lane assignment.`, `${arCount(Number(p.n), 'quote', { case: 'nominative' })} بانتظار تحديد المسار.`),
   lane_not_priced: (p, l) => pick(l, `Nobody has priced lane ${p.lane ?? ''} yet, so no option can be built.`, `لم يسعّر أحد المسار ${p.lane ?? ''} بعد، فلا يمكن بناء أي خيار.`),
   transfer_not_included: (_p, l) => pick(l, 'Transfer time between lanes is not included.', 'مدة الانتقال بين المسارين غير مشمولة.'),
   transit_not_stated: (_p, l) => pick(l, 'A transit time is missing for one lane, so no total transit time is shown.', 'مدة العبور غير مذكورة لأحد المسارين، لذا لا تُعرض مدة العبور الإجمالية.'),

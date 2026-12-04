@@ -1,22 +1,23 @@
 import type { Tx } from '@spot/db';
-import { loadPortResolver, portModeOfLane } from '@spot/kernel';
+import { loadPortResolver, portModeOfLane, type PortResolver } from '@spot/kernel';
 import { loadRfqContext } from '@spot/sourcing/service';
 import type { Coverage } from '@spot/sourcing';
 import { samePlace, stopsShort, type DestinationFacts } from './coverage.ts';
+import { limitingWords, otherPlaces, type PlaceSide } from './coverage-limits.ts';
 import { QuotingError } from '../errors.ts';
 import type { OptionRow } from './build.ts';
 
 /** The coordinator's answer to "This rate covers delivery to <destination>?". */
 export type CoverageAnswer = { answer: 'yes' } | { answer: 'no'; place: string };
 /** What the reading of the quote suggests the answer is (never the answer: only a person's click is). */
-export type PreAnswer = 'yes' | 'no';
+export type PreAnswer = 'yes' | 'no';   // null where a field says PreAnswer | null: nothing is suggested, the person reads the sentence
 export interface CoverageConfirmed {
   option_id: string; quote_ids: string[]; answer: 'yes' | 'no'; by: string; at: string; destination: string; place: string | null; place_locode: string | null;
-  /** What the reading suggested, the coverage as read (null = not stated), and 'coverage_override' when the person's answer differs from the suggestion. Absent on entries made before this was recorded. */
-  preAnswer?: PreAnswer; read?: Coverage | null; flags?: string[];
+  /** What the reading suggested, the coverage as read (null = not stated), and 'coverage_override' when the person's answer differs from a suggestion that was made (never when preAnswer is null). Absent on entries made before this was recorded. */
+  preAnswer?: PreAnswer | null; read?: Coverage | null; flags?: string[];
 }
 /** One question of the choose dialog: one quote, about the destination of the lane it prices, with the reading and the partner's sentence. */
-export interface CoverageAsk { quoteId: string; destination: string; mode: string; read: Coverage | null; sentence: string | null; preAnswer: PreAnswer; prePlace: string }
+export interface CoverageAsk { quoteId: string; destination: string; mode: string; read: Coverage | null; sentence: string | null; preAnswer: PreAnswer | null; prePlace: string }
 export interface CoverageQuestion { needed: boolean; destination: string; /** Every quote still to ask about, in lane order (one entry on a one-lane RFQ), each with the destination of the lane it prices. */ pending?: CoverageAsk[] }
 
 /** "Not stated": no coverage at all, or one that says nothing (no from, to, covers_to or text) and is not marked limited. Never inferred. */
@@ -25,15 +26,23 @@ export function coverageNotStated(c: Coverage | null | undefined): boolean {
   return !c.from && !c.to && !(c.covers_to && c.covers_to.trim()) && !(c.text && c.text.trim()) && c.limited !== true;
 }
 
+/** What is needed to judge the partner's sentence: the sentence stored with the coverage, the lane's origin, and the place resolver. */
+export interface SentenceFacts { sentence: string | null; origin: PlaceSide; resolver: PortResolver }
+
 /**
- * What the reading suggests. Not stated: Yes (taken as the lane asked). Stated and reaching the destination (the place it covers is the destination, or a door/port reading with no limiting word): Yes.
- * Limited, excluding delivery, or covering to a different place: No, with that place pre-filled (empty when the partner named none). Only a suggestion.
+ * What the reading suggests. Not stated: Yes (taken as the lane asked). A stated stop-short (limited, excluding delivery, or covering to a different place): No, with that place pre-filled
+ * (empty when the partner named none). Otherwise Yes, EXCEPT when the partner's sentence (`partner_quote.evidence.coverage`, or `coverage.text`) has a limiting word or names a place other than
+ * the destination (and the origin): then null, nothing is suggested. Only ever a suggestion.
  */
-export function preAnswerOf(c: Coverage | null | undefined, dest: DestinationFacts): { preAnswer: PreAnswer; prePlace: string } {
+export function preAnswerOf(c: Coverage | null | undefined, dest: DestinationFacts, said?: SentenceFacts): { preAnswer: PreAnswer | null; prePlace: string } {
   if (coverageNotStated(c)) return { preAnswer: 'yes', prePlace: '' };
-  if (!stopsShort(c as Coverage, dest)) return { preAnswer: 'yes', prePlace: '' };
-  const said = (c as Coverage).covers_to?.trim() ?? '';
-  return { preAnswer: 'no', prePlace: said && !samePlace(said, [...dest.names, ...(dest.locode ? [dest.locode] : [])]) ? said : '' };
+  if (stopsShort(c as Coverage, dest)) {
+    const place = (c as Coverage).covers_to?.trim() ?? '';
+    return { preAnswer: 'no', prePlace: place && !samePlace(place, [...dest.names, ...(dest.locode ? [dest.locode] : [])]) ? place : '' };
+  }
+  const texts = [said?.sentence, (c as Coverage).text].filter((x): x is string => !!x?.trim());
+  const held = texts.some((x) => limitingWords(x).length > 0 || (!!said && otherPlaces(x, { resolver: said.resolver, mode: dest.mode, dest, origin: said.origin }).length > 0));
+  return { preAnswer: held ? null : 'yes', prePlace: '' };
 }
 
 const sameIds = (a: string[], b: string[]) => a.length === b.length && [...a].sort().every((x, i) => x === [...b].sort()[i]);
@@ -44,11 +53,11 @@ export async function destinationName(tx: Tx, rfqId: string): Promise<string> {
   return ctx.facts.dest_name || ctx.lane.destText || ctx.lane.destLocode || '';
 }
 
-interface LaneFacts { destination: string; mode: string; dest: DestinationFacts }
+interface LaneFacts { destination: string; mode: string; dest: DestinationFacts; origin: PlaceSide }
 async function laneFacts(tx: Tx, rfqId: string, laneId: string | null): Promise<LaneFacts> {
   const c = await loadRfqContext(tx, rfqId, laneId);
   const functions = c.lane.destLocode ? ((await tx.query(`SELECT functions FROM ref_unlocode WHERE code = $1`, [c.lane.destLocode])).rows[0]?.functions as string | null | undefined) ?? null : null;
-  return { destination: c.facts.dest_name || c.lane.destText || c.lane.destLocode || '', mode: c.lane.mode, dest: { locode: c.lane.destLocode ?? null, names: [c.facts.dest_name, c.lane.destText ?? '', c.lane.destLocode ?? ''].filter(Boolean), mode: c.lane.mode, functions } };
+  return { destination: c.facts.dest_name || c.lane.destText || c.lane.destLocode || '', mode: c.lane.mode, dest: { locode: c.lane.destLocode ?? null, names: [c.facts.dest_name, c.lane.destText ?? '', c.lane.destLocode ?? ''].filter(Boolean), mode: c.lane.mode, functions }, origin: { locode: c.lane.originLocode ?? null, names: [c.facts.origin_name, c.lane.originText ?? ''].filter(Boolean) } };
 }
 
 /** Every quote of the option, in order, as one question: about the destination of the lane it prices (a through quote: the final one; a lane-1 quote on two lanes: the lane join). */
@@ -57,6 +66,7 @@ async function unitsOf(tx: Tx, rfqId: string, quoteIds: string[]): Promise<Cover
   const facts = new Map<string, LaneFacts>();
   const factsFor = async (id: string | null) => { const k = id ?? ''; if (!facts.has(k)) facts.set(k, await laneFacts(tx, rfqId, id)); return facts.get(k)!; };
   const rows = (await tx.query(`SELECT id, coverage, evidence, lane_id, lane_ids FROM partner_quote WHERE id = ANY($1)`, [quoteIds])).rows;
+  const resolver = await loadPortResolver(tx);
   const out: CoverageAsk[] = [];
   for (const id of quoteIds) {
     const r = rows.find((x) => x.id === id);
@@ -66,7 +76,13 @@ async function unitsOf(tx: Tx, rfqId: string, quoteIds: string[]): Promise<Cover
     const f = await factsFor(laneId);
     const cov = (r.coverage ?? null) as Coverage | null;
     const said = (r.evidence as Record<string, unknown> | null)?.coverage;
-    out.push({ quoteId: id, destination: f.destination, mode: f.mode, read: cov, sentence: typeof said === 'string' && said.trim() ? said.trim() : null, ...preAnswerOf(cov, f.dest) });
+    const sentence = typeof said === 'string' && said.trim() ? said.trim() : null;
+    // a through quote starts at lane 1's origin: that is its own origin, not "another place"
+    const first = laneId && (own.length > 1) ? await factsFor(lanes[0]!) : null;
+    const origin = first ? { locode: first.origin.locode, names: [...first.origin.names, ...f.origin.names] } : f.origin;
+    const pre = preAnswerOf(cov, f.dest, { sentence, origin, resolver });
+    // an unanswered question must show what to read: the coverage phrase when no sentence was stored with it
+    out.push({ quoteId: id, destination: f.destination, mode: f.mode, read: cov, sentence: sentence ?? (pre.preAnswer === null ? cov?.text?.trim() || null : null), ...pre });
   }
   return out;
 }
@@ -107,7 +123,7 @@ export async function settleCoverage(tx: Tx, actor: string, rfqId: string, o: { 
       if (res.status !== 'known') throw new QuotingError('place_unresolved', 'Pick the place from the list.', { suggestions: res.status === 'uncertain' ? res.suggestions.map((s) => ({ code: s.code, name: s.name, country: s.country })) : [] });
       place = typed; locode = res.code;
     }
-    const rec: CoverageConfirmed = { option_id: o.id, quote_ids: [ask.quoteId], answer: a.answer, by: actor, at: now.toISOString(), destination: ask.destination, place, place_locode: locode, preAnswer: ask.preAnswer, read: ask.read, ...(a.answer !== ask.preAnswer ? { flags: ['coverage_override'] } : {}) };
+    const rec: CoverageConfirmed = { option_id: o.id, quote_ids: [ask.quoteId], answer: a.answer, by: actor, at: now.toISOString(), destination: ask.destination, place, place_locode: locode, preAnswer: ask.preAnswer, read: ask.read, ...(ask.preAnswer !== null && a.answer !== ask.preAnswer ? { flags: ['coverage_override'] } : {}) };
     await tx.query(`UPDATE rfq SET coverage_confirmed = coverage_confirmed || $2::jsonb WHERE id = $1`, [rfqId, JSON.stringify([rec])]);
     if (a.answer === 'no') {
       const early = await tx.query(`SELECT 1 FROM lane_review WHERE rfq_id = $1 AND kind = 'price_stops_short' AND partner_quote_id = $2 LIMIT 1`, [rfqId, ask.quoteId]);

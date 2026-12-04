@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { countText } from '@spot/kernel';
 import { quoteHtml, type QuotePdfData } from '../src/pdf/html.ts';
 import { daysBetweenIso } from '../src/quotation/price-format.ts';
+import { reasonText } from '../src/reasons.ts';
 import { renderTemplate } from '../src/quotation/templates.ts';
 
 const data = (transitDays: number, language: 'en' | 'ar' | 'both' = 'ar'): QuotePdfData => ({
@@ -37,4 +38,26 @@ describe('the default quotation email states the validity in days, in the right 
     });
   }
   it('days between two dates', () => { expect(daysBetweenIso('2026-12-03', '2026-12-10')).toBe(7); expect(daysBetweenIso('2026-12-10', '2026-12-03')).toBe(0); });
+});
+
+describe('quotes and options are counted with their own noun (the capped and waiting notes)', () => {
+  // n, quote (nominative / genitive), option (nominative / genitive)
+  const NOUNS: Array<[number, string, string, string, string]> = [
+    [1, 'عرض سعر واحد', 'عرض سعر واحد', 'خيار واحد', 'خيار واحد'],
+    [2, 'عرضا سعر', 'عرضَي سعر', 'خياران', 'خيارين'],
+    [5, '5 عروض أسعار', '5 عروض أسعار', '5 خيارات', '5 خيارات'],
+    [11, '11 عرضَ سعر', '11 عرضَ سعر', '11 خيارًا', '11 خيارًا'],
+    [28, '28 عرضَ سعر', '28 عرضَ سعر', '28 خيارًا', '28 خيارًا'],
+  ];
+  it.each(NOUNS)('%i', (n, qNom, qGen, oNom, oGen) => {
+    expect(countText(n, 'quote', 'ar', { case: 'nominative' })).toBe(qNom);
+    expect(countText(n, 'quote', 'ar')).toBe(qGen);
+    expect(countText(n, 'option', 'ar', { case: 'nominative' })).toBe(oNom);
+    expect(countText(n, 'option', 'ar')).toBe(oGen);
+    expect(countText(n, 'quote', 'en')).toBe(`${n} ${n === 1 ? 'quote' : 'quotes'}`);
+    expect(countText(n, 'option', 'en')).toBe(`${n} ${n === 1 ? 'option' : 'options'}`);
+    expect(reasonText('waiting_lane', { n: String(n) }, 'ar')).toBe(`${qNom} بانتظار تحديد المسار.`);
+    expect(reasonText('capped', { max: '28', left: String(n), what: 'options' }, 'ar')).toBe(`تقتصر المقارنة على 28 خيارًا؛ واستُبعد ${oNom}.`);
+    expect(reasonText('capped', { max: '28', left: String(n) }, 'ar')).toBe(`تقتصر المقارنة على 28 عرضَ سعر من الشركاء (الأحدث)، واستُبعد من الأقدم ${qNom}.`);
+  });
 });

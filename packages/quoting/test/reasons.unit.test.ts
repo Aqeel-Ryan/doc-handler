@@ -26,7 +26,7 @@ const SAMPLE: Record<string, { params: Record<string, string>; en: RegExp; ar: R
   capped: { params: { max: '12', left: '3' }, en: /Only 12 partner quotes are compared.*3 older ones/, ar: /12.*3/, has: ['12', '3'] },
   no_quotes: { params: {}, en: /No partner has sent a price/, ar: /لم يرسل أي شريك/, has: [] },
   image_unconfirmed: { params: {}, en: /Read from an image: confirm the figures/, ar: /قُرئ من صورة/, has: [] },
-  waiting_lane: { params: { n: '2' }, en: /^2 quotes wait for a lane assignment\.$/, ar: /بانتظار تحديد المسار: 2/, has: ['2'] },
+  waiting_lane: { params: { n: '5' }, en: /^5 quotes wait for a lane assignment\.$/, ar: /5 عروض أسعار بانتظار تحديد المسار/, has: ['5'] },
   lane_not_priced: { params: { lane: '2' }, en: /Nobody has priced lane 2 yet/, ar: /لم يسعّر أحد المسار 2/, has: ['2'] },
   transfer_not_included: { params: {}, en: /^Transfer time between lanes is not included\.$/, ar: /مدة الانتقال بين المسارين غير مشمولة/, has: [] },
   transit_not_stated: { params: {}, en: /transit time is missing for one lane/, ar: /مدة العبور غير مذكورة لأحد المسارين/, has: [] },

@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, type JsonReader } from '@spot/kernel';
-import type { Coverage, ObjectStorePort, ReadImages, PartnerReplyRead, QuoteCharge, QuoteUnit, ReadPartnerReply, ScannerPort, TotalFor } from '../contracts.ts';
+import { addTimeline, audit, loadPortResolver, type JsonReader } from '@spot/kernel';
+import { resolvePlace } from '@spot/intake';
+import type { Coverage, ObjectStorePort, ReadImages, PartnerReplyRead, QuoteCharge, QuoteReaderContext, QuoteUnit, ReadPartnerReply, ScannerPort, TotalFor } from '../contracts.ts';
 import { alertAssignee, companyInfo, loadRfqContext, loadRfqLanes, type RfqContext } from './context.ts';
 import { assertNoCustomer } from './customer-guard.ts';
 import { clip, SOURCING_ACTOR, SourcingError } from './errors.ts';
@@ -241,6 +242,14 @@ async function readSafely(deps: ReplyDeps, mail: { subject: string; body: string
   }
 }
 
+/** The asked lane's origin and destination, for picking its row of a sheet that prices several. */
+async function placesOf(tx: Tx, ctx: RfqContext): Promise<NonNullable<QuoteReaderContext['places']>> {
+  const resolver = await loadPortResolver(tx);
+  const codeOf = (written: string) => { const r = resolvePlace(resolver, written, ctx.lane.mode); return r.status === 'known' ? r.code : null; };
+  const place = (locode: string | null, ...names: Array<string | null>) => ({ locode, names: names.filter((n): n is string => !!n) });
+  return { origin: place(ctx.lane.originLocode, ctx.lane.originText, ctx.facts.origin_name), destination: place(ctx.lane.destLocode, ctx.lane.destText, ctx.facts.dest_name), codeOf };
+}
+
 /** Stops chasing this partner and withdraws an unsent reminder: they answered. */
 async function markReplied(tx: Tx, rfqId: string, partnerId: string, requestId: string | null, now: Date): Promise<void> {
   if (requestId) await tx.query(`UPDATE rfq_message SET chase_stopped_at = coalesce(chase_stopped_at, $2), updated_at = now() WHERE id = $1`, [requestId, now]);
@@ -309,7 +318,9 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
     if (read) { imageRead = 'skipped'; readNotes.push('The page images were not read: the text of the mail already gave a reading.'); }
     else {
       let r: Awaited<ReturnType<ReadImages>> | null = null;
-      try { r = await deps.readImages(tx, candidates.map((k) => ({ id: k.id, filename: k.filename, mime: k.mime, bytes: k.bytes })), { reader: deps.reader, today: now, lane: { mode: ctx.lane.mode, equipment: ctx.lane.equipment }, incoterm: ctx.incoterm, cargo: { weightKg: ctx.weightKg, volumeCbm: ctx.volumeCbm }, volumetricDivisor: divisor }, { now }); } catch { r = null; }
+      // a row of a sheet is picked only when the reply is about this one lane
+      const places = lanes.laneIds?.length === 1 && lanes.laneIds[0] === ctx.lane.id ? await placesOf(tx, ctx) : undefined;
+      try { r = await deps.readImages(tx, candidates.map((k) => ({ id: k.id, filename: k.filename, mime: k.mime, bytes: k.bytes })), { reader: deps.reader, today: now, lane: { mode: ctx.lane.mode, equipment: ctx.lane.equipment }, incoterm: ctx.incoterm, cargo: { weightKg: ctx.weightKg, volumeCbm: ctx.volumeCbm }, volumetricDivisor: divisor, ...(places ? { places } : {}) }, { now }); } catch { r = null; }
       if (!r) { imageRead = 'unreadable'; imageNote = 'The images could not be read automatically. Enter the price by hand.'; for (const k of candidates) fileRead.set(k.id, { status: 'not_read', note: 'not read: the reading failed' }); }
       else {
         for (const f of r.files) if (f.id && f.status !== 'text') fileRead.set(f.id, { status: f.status, note: f.reason });
@@ -579,8 +590,11 @@ export async function listReplies(tx: Tx, rfqId: string): Promise<ReplyView[]> {
 }
 
 /** What the API needs to stream a stored file. A refused file has no object. */
-export async function replyFile(tx: Tx, replyId: string, fileId: string): Promise<{ filename: string; mime_type: string; object_key: string }> {
-  const f = (await tx.query(`SELECT filename, mime_type, object_key, status FROM partner_reply_file WHERE id = $1 AND reply_id = $2`, [fileId, replyId])).rows[0];
+export async function replyFile(tx: Tx, rfqId: string, replyId: string, fileId: string): Promise<{ filename: string; mime_type: string; object_key: string }> {
+  // the reply must belong to the RFQ whose visibility was just checked: otherwise one RFQ's address would open another's file
+  const f = (await tx.query(
+    `SELECT f.filename, f.mime_type, f.object_key, f.status FROM partner_reply_file f JOIN partner_reply r ON r.id = f.reply_id AND r.tenant_id = f.tenant_id
+     WHERE f.id = $1 AND f.reply_id = $2 AND r.rfq_id = $3`, [fileId, replyId, rfqId])).rows[0];
   if (!f) throw new SourcingError('not_found', 'That file could not be found.');
   if (f.status !== 'stored' || !f.object_key) throw new SourcingError('conflict', 'This file was refused and is not kept.');
   return { filename: f.filename, mime_type: f.mime_type, object_key: f.object_key };
