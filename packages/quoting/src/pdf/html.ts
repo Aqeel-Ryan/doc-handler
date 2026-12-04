@@ -7,7 +7,7 @@ import { arCount, enCount } from '@spot/kernel/arabic-count';
 
 export type PdfLanguage = 'en' | 'ar' | 'both';
 /** One leg of the journey. One now; the layout lists legs so a second lane (Round 7) is another row, not a new design. */
-export interface PdfLeg { mode: string | null; origin: string | null; destination: string | null; equipment: string | null; /** the same in Arabic (counts agree with their noun); the English line is used when absent. */ equipmentAr?: string | null; /** 'Direct' or 'Via transshipment', only when the quotation shows routing. */ routing: 'direct' | 'via_hub' | null }
+export interface PdfLeg { mode: string | null; origin: string | null; destination: string | null; equipment: string | null; /** the same in Arabic (counts agree with their noun); the English line is used when absent. */ equipmentAr?: string | null; /** 'Direct' or 'Via transshipment', only when the quotation shows routing. */ routing: 'direct' | 'via_hub' | null; /** The transit time of this leg alone, when the option's quotes state it (two lanes); the total is cargo.transitDays. */ transitDays?: number | null }
 export interface QuotePdfData {
   language: PdfLanguage;
   brand: { name: string; nameAr: string | null; color: string | null; contact: string | null; termsEn: string | null; termsAr: string | null; logo: { bytes: Uint8Array; type: string } | null };
@@ -16,7 +16,7 @@ export interface QuotePdfData {
   /** What the price does NOT include, one line per unpriced component, in both languages (only the language(s) of the quotation are shown). Empty when nothing is excluded. */
   exclusions: Array<{ en: string; ar: string }>;
   legs: PdfLeg[];
-  cargo: { goods: string | null; weight: string | null; volume: string | null; incoterm: string | null; readyDate: string | null; transitDays: number | null };
+  cargo: { goods: string | null; weight: string | null; volume: string | null; incoterm: string | null; readyDate: string | null; transitDays: number | null; /** Two lanes, one quote each: the total transit does not include the transfer between the lanes (said under it). */ transferNote?: boolean };
 }
 
 export const FONT_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../assets/fonts');
@@ -49,13 +49,17 @@ const money = (n: number, c: string) => `${c} ${n.toLocaleString('en-US', { mini
 const L = {
   quotation: ['Quotation', 'عرض سعر'], no: ['Quotation no.', 'رقم العرض'], date: ['Date', 'التاريخ'], valid: ['Valid until', 'صالح حتى'], to: ['Prepared for', 'مقدم إلى'], mode: ['Service', 'نوع الشحن'],
   from: ['From', 'من'], dest: ['To', 'إلى'], equipment: ['Equipment', 'الحاوية'], routing: ['Routing', 'المسار'], cargo: ['Cargo', 'البضاعة'], weight: ['Weight', 'الوزن'], volume: ['Volume', 'الحجم'],
-  incoterm: ['Incoterm', 'شرط التسليم'], ready: ['Cargo ready', 'تاريخ الجاهزية'], transit: ['Transit time', 'مدة العبور'], desc: ['Description', 'البيان'], amount: ['Amount', 'المبلغ'],
+  incoterm: ['Incoterm', 'شرط التسليم'], transitTotal: ['Total transit time', 'إجمالي مدة العبور'], note: ['Note', 'ملاحظة'], ready: ['Cargo ready', 'تاريخ الجاهزية'], transit: ['Transit time', 'مدة العبور'], desc: ['Description', 'البيان'], amount: ['Amount', 'المبلغ'],
   total: ['Total freight charge', 'إجمالي أجرة الشحن'], terms: ['Terms', 'الشروط'], excluded: ['Not included in this price', 'غير مشمول في هذا السعر'],
 } as const;
 const MODE: Record<string, [string, string]> = { FCL: ['FCL (full container)', 'حاوية كاملة FCL'], LCL: ['LCL (consolidated)', 'شحن مجمّع LCL'], AIR: ['Air freight', 'شحن جوي'], FTL: ['Road, full truck (FTL)', 'شحن بري، شاحنة كاملة'], LTL: ['Road, part load (LTL)', 'شحن بري، حمولة جزئية'] };
 const ROUTING: Record<'direct' | 'via_hub', [string, string]> = { direct: ['Direct', 'مباشر'], via_hub: ['Via transshipment', 'عبر ميناء تحويل'] };
 
 type Row = { label: readonly [string, string]; en: string | null; ar?: string | null };
+
+/** The words for a mode (used by the PDF and by the mail's list of legs). */
+export const modeLabel = (mode: string | null, lang: 'en' | 'ar'): string => { const m = mode ? MODE[mode] : null; return m ? m[lang === 'ar' ? 1 : 0] : (mode ?? ''); };
+export const routingLabel = (r: 'direct' | 'via_hub', lang: 'en' | 'ar'): string => ROUTING[r][lang === 'ar' ? 1 : 0];
 
 export function quoteHtml(d: QuotePdfData): string {
   const c = d.brand.color && /^#[0-9a-f]{6}$/i.test(d.brand.color) ? d.brand.color : '#0b5d66';
@@ -68,12 +72,14 @@ export function quoteHtml(d: QuotePdfData): string {
     const m = leg.mode ? MODE[leg.mode] : null;
     rows.push({ label: [L.mode[0] + n, L.mode[1] + n], en: m ? m[0] : leg.mode, ar: m ? m[1] : null });
     rows.push({ label: L.from, en: leg.origin }, { label: L.dest, en: leg.destination }, { label: L.equipment, en: leg.equipment, ar: leg.equipmentAr ?? undefined });
+    if (leg.transitDays) rows.push({ label: L.transit, en: enCount(leg.transitDays, 'day'), ar: arCount(leg.transitDays, 'day') });
     if (leg.routing) rows.push({ label: L.routing, en: ROUTING[leg.routing][0], ar: ROUTING[leg.routing][1] });
   });
   rows.push(
     { label: L.cargo, en: d.cargo.goods }, { label: L.weight, en: d.cargo.weight }, { label: L.volume, en: d.cargo.volume }, { label: L.incoterm, en: d.cargo.incoterm }, { label: L.ready, en: d.cargo.readyDate },
-    { label: L.transit, en: d.cargo.transitDays ? enCount(d.cargo.transitDays, 'day') : null, ar: d.cargo.transitDays ? arCount(d.cargo.transitDays, 'day') : null },
+    { label: d.legs.length > 1 ? L.transitTotal : L.transit, en: d.cargo.transitDays ? enCount(d.cargo.transitDays, 'day') : null, ar: d.cargo.transitDays ? arCount(d.cargo.transitDays, 'day') : null },
   );
+  if (d.cargo.transitDays && d.cargo.transferNote) rows.push({ label: L.note, en: 'Transfer time between lanes is not included', ar: 'مدة الانتقال بين المسارين غير مشمولة' });
   const shown = rows.filter((r) => r.en);
   const logo = d.brand.logo ? `<img class="logo" src="data:${d.brand.logo.type};base64,${Buffer.from(d.brand.logo.bytes).toString('base64')}" alt="">` : '';
   const facts = both

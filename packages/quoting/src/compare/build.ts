@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import type { Tx } from '@spot/db';
-import { listQuotes, loadRfqContext, type QuoteView } from '@spot/sourcing/service';
+import { listQuotes, loadRfqContext, type QuoteView, type RfqContext } from '@spot/sourcing/service';
 import { COVERAGE_NOT_STATED_TEXT, priceCharges, sectionTotals, type ChargeLine } from '@spot/sourcing/quote';
 import { round2 } from '../margin/price.ts';
 import { equipmentKeyOf, priceTariffLines } from '../tariff/price.ts';
 import { tariffFor } from '../tariff/service.ts';
-import { comparedPrice, neededComponents, type Compared, type TariffOffer, type ComparedReason, type Component, type CustomerRole, type Needed, type PartResult } from './components.ts';
+import { neededComponents, type TariffOffer, type ComparedReason, type Component, type CustomerRole, type Needed, type PartResult } from './components.ts';
 import { ackSatisfied, unpricedItems } from './ack.ts';
+import { stopShortAnswers } from './stop-short-answers.ts';
 import { stopsShort } from './coverage.ts';
+import { comparedAcrossLanes, planOptions, scheduleOf } from './lanes.ts';
 import { companyRateBook } from '../fx/service.ts';
 import { todayIn } from '../fx/dates.ts';
 import { convertWithSources, distinctRates, staleWarning, type UsedRate } from '../fx/convert.ts';
@@ -21,14 +23,15 @@ export interface Reason { code: string; component: string; text: string; params:
 export interface WarningItem { code: string; text: string; params?: Record<string, string>; /** 'sender' = the partner's own warning about the quote (blocks the suggestion); 'compare' = said by Spot; 'note' = the charge reader's note. */ from: 'sender' | 'compare' | 'note' }
 export interface OptionRow {
   id: string; runId: string; partnerQuoteIds: string[]; partnerNames: string[]; currency: string; price: number | null;
-  components: Record<Component, PartResult> & { fx: UsedRate[]; schedule: { etd: string | null; arrival: string | null; transit_days: number | null }; why: { ineligible: Array<{ code: string; params: Record<string, string> }>; not_suggested: { code: string; params: Record<string, string> } | null } };
+  components: Record<Component, PartResult> & { legs?: OptionLeg[]; through?: boolean; fx: UsedRate[]; schedule: { etd: string | null; arrival: string | null; transit_days: number | null }; why: { ineligible: Array<{ code: string; params: Record<string, string> }>; not_suggested: { code: string; params: Record<string, string> } | null } };
   complete: boolean; incompleteReasons: Reason[]; eligible: boolean; ineligibleReason: string | null; suggested: boolean; notSuggestedReason: string | null; rank: number | null;
   validUntil: string | null; transitDays: number | null; routing: 'direct' | 'via_hub' | null; viaPort: string | null; coverage: QuoteView['coverage']; warnings: WarningItem[]; incoterm: string | null;
 }
-export interface BuildNote { code: 'capped' | 'no_quotes'; text: string; params?: Record<string, string> }
+export interface BuildNote { code: 'capped' | 'no_quotes' | 'waiting_lane' | 'lane_not_priced'; text: string; params?: Record<string, string> }
+/** One quote of an option on a TWO-lane RFQ, as the screen shows it (lane order). `lanes` = the lane numbers it prices ([1], [2] or [1, 2] for a through quote). */
+export interface OptionLeg { quote_id: string; partner: string; lanes: number[]; price: number | null; currency: string; quote_total: number | null; transit_days: number | null; etd: string | null; valid_until: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null }
 export interface BuildResult { runId: string; builtAt: Date; options: OptionRow[]; notes: BuildNote[]; needed: Needed; currency: string }
 
-const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const fmt = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** What the lane's destination is beyond: for CPT/CIP the L rule needs to know if the named place is beyond the arrival terminal. Sea and air only; a place we cannot judge is not beyond. */
@@ -39,91 +42,139 @@ function beyondTerminal(mode: string, functions: string | null, locode: string |
   return false;
 }
 
+type PQ = QuoteView & { lane_ids: string[] | null; needs_lane: boolean };
+interface LaneFacts { ctx: RfqContext; destFn: string | null; destNames: string[]; job: { volume_cbm: number | null; weight_kg: number | null; container_count: number | null; chargeable_kg: number | null; trucks: number | null; pallets: number | null } }
+
 /**
- * Builds the options of an RFQ's one lane: one per received partner quote (the latest of each partner; superseded and rejected quotes do not count; a quote entered by hand does),
- * at most 12. Everything decided here is WRITTEN as rows of quote_option (reasons included) under a new run id; the earlier current rows become 'superseded'. No guard on the RFQ's
+ * Builds the options of an RFQ. ONE lane: one option per received partner quote (the latest of each partner; superseded and rejected quotes do not count; a quote entered by hand does).
+ * TWO lanes: a THROUGH quote (one quote pricing both lanes) is an option; so is every pair of a lane-1 quote and a lane-2 quote (see planOptions); a quote that waits for a lane assignment is left out and said.
+ * At most 12 options. Everything decided here is WRITTEN as rows of quote_option (reasons included) under a new run id; the earlier current rows become 'superseded'. No guard on the RFQ's
  * stage (see runComparison); no timeline entry. Run inside the company's transaction.
  */
 export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}): Promise<BuildResult> {
   const now = o.now ?? new Date();
+  const laneIds = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq`, [rfqId])).rows.map((r) => r.id as string).slice(0, 2);
+  const two = laneIds.length > 1;
   const ctx = await loadRfqContext(tx, rfqId, null, true);
   const extra = (await tx.query(`SELECT customer_role, to_char(ready_date, 'YYYY-MM-DD') AS ready_date, to_char(needed_by, 'YYYY-MM-DD') AS needed_by, transshipment_pref FROM rfq WHERE id = $1`, [rfqId])).rows[0]!;
   const set = (await tx.query(`SELECT trim(quote_currency) AS quote_currency, timezone FROM company_setting`)).rows[0]!;
   const currency: string = set.quote_currency;
   const { book, today, maxAgeDays } = await companyRateBook(tx, { now });
-  const destFn = ctx.lane.destLocode ? ((await tx.query(`SELECT functions FROM ref_unlocode WHERE code = $1`, [ctx.lane.destLocode])).rows[0]?.functions as string | null | undefined) ?? null : null;
-  const needed = neededComponents(ctx.incoterm, (extra.customer_role as CustomerRole | null) ?? null, { mode: ctx.lane.mode, beyondTerminal: beyondTerminal(ctx.lane.mode, destFn, ctx.lane.destLocode) });
-  const eq = ctx.lane.equipment as Record<string, unknown>;
   const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
-  const job = { volume_cbm: ctx.volumeCbm == null ? null : Number(ctx.volumeCbm), weight_kg: ctx.weightKg == null ? null : Number(ctx.weightKg), container_count: ctx.lane.mode === 'FCL' ? num(eq.count) : null, chargeable_kg: num(eq.chargeable_kg), trucks: num(eq.trucks), pallets: num(eq.pallets) };
+  const factsOf = async (c: RfqContext): Promise<LaneFacts> => {
+    const eq = c.lane.equipment as Record<string, unknown>;
+    const destFn = c.lane.destLocode ? ((await tx.query(`SELECT functions FROM ref_unlocode WHERE code = $1`, [c.lane.destLocode])).rows[0]?.functions as string | null | undefined) ?? null : null;
+    return { ctx: c, destFn, destNames: [c.facts.dest_name, c.lane.destText ?? '', c.lane.destLocode ?? ''].filter(Boolean),
+      job: { volume_cbm: c.volumeCbm == null ? null : Number(c.volumeCbm), weight_kg: c.weightKg == null ? null : Number(c.weightKg), container_count: c.lane.mode === 'FCL' ? num(eq.count) : null, chargeable_kg: num(eq.chargeable_kg), trucks: num(eq.trucks), pallets: num(eq.pallets) } };
+  };
+  const first = await factsOf(ctx);
+  const last = two ? await factsOf(await loadRfqContext(tx, rfqId, laneIds[1]!)) : first;   // the FINAL destination: the last lane's
+  const warnMode = two ? ([first, last].map((l) => l.ctx.lane.mode).find((m) => ['AIR', 'FTL', 'LTL'].includes(m)) ?? first.ctx.lane.mode) : ctx.lane.mode;
+  const needed = neededComponents(ctx.incoterm, (extra.customer_role as CustomerRole | null) ?? null, { mode: warnMode, beyondTerminal: beyondTerminal(last.ctx.lane.mode, last.destFn, last.ctx.lane.destLocode) });
+  const eq = last.ctx.lane.equipment as Record<string, unknown>;
 
-  // our own destination tariff: looked up once for the lane's destination, mode and size, and priced for this RFQ's own cargo (used only where an option's destination is a gap nobody priced)
+  // our own destination tariff: looked up once for the FINAL destination, mode and size, and priced for this RFQ's own cargo (used only where an option's destination is a gap nobody priced)
   let tariffOffer: TariffOffer | null = null;
   if (needed.needs.includes('destination')) {
-    const lines = await tariffFor(tx, { locode: ctx.lane.destLocode, mode: ctx.lane.mode, equipmentKey: equipmentKeyOf(ctx.lane.mode, eq), on: today });
+    const lines = await tariffFor(tx, { locode: last.ctx.lane.destLocode, mode: last.ctx.lane.mode, equipmentKey: equipmentKeyOf(last.ctx.lane.mode, eq), on: today });
     if (lines.length) {
-      const p = priceTariffLines(lines, { mode: ctx.lane.mode, equipment: eq, volumeCbm: job.volume_cbm, weightKg: job.weight_kg });
+      const p = priceTariffLines(lines, { mode: last.ctx.lane.mode, equipment: eq, volumeCbm: last.job.volume_cbm, weightKg: last.job.weight_kg });
       tariffOffer = { found: true, totals: p.totals, unpriced: p.unpriced.map((u) => `${u.label} (${u.why})`) };
     }
   }
 
-  // the quotes that count: the latest received/selected quote of each partner on this lane (a quote with no lane belongs to the one lane)
-  const all = (await listQuotes(tx, rfqId)).filter((q) => (q.status === 'received' || q.status === 'selected') && (q.lane_id == null || q.lane_id === ctx.lane.id));
-  const seen = new Set<string>();
-  const latest = all.filter((q) => { const k = q.partner_id ?? `sheet:${q.sheet_id}:${q.id}`; return seen.has(k) ? false : (seen.add(k), true); });   // a rate-sheet quote has no partner: each stands alone   // listQuotes is newest first
-  const used = latest.slice(0, MAX_OPTIONS);
+  // the quotes that count: the latest received/selected quote of each partner on each lane (a quote with no lane belongs to the one lane of a one-lane RFQ; on two lanes a quote not yet given a lane waits)
+  const meta = new Map((await tx.query(`SELECT id, lane_ids, needs_lane FROM partner_quote WHERE rfq_id = $1`, [rfqId])).rows.map((r) => [r.id as string, r] as const));
+  const all: PQ[] = (await listQuotes(tx, rfqId)).filter((q) => q.status === 'received' || q.status === 'selected').map((q) => ({ ...q, lane_ids: (meta.get(q.id)?.lane_ids as string[] | null | undefined) ?? null, needs_lane: !!meta.get(q.id)?.needs_lane }));   // listQuotes is newest first
+  const plan = planOptions(all, laneIds);
+  const used = plan.candidates.slice(0, MAX_OPTIONS);
   const notes: BuildNote[] = [];
-  if (latest.length > used.length) notes.push({ code: 'capped', text: `Only ${MAX_OPTIONS} partner quotes are compared (the most recent ones); ${latest.length - used.length} older ${latest.length - used.length === 1 ? 'quote was' : 'quotes were'} left out.`, params: { max: String(MAX_OPTIONS), left: String(latest.length - used.length) } });
-  if (!used.length) notes.push({ code: 'no_quotes', text: 'No partner has sent a price that can be compared yet.' });
+  const left = plan.candidates.length - used.length;
+  if (left > 0) notes.push(two
+    ? { code: 'capped', text: `Only ${MAX_OPTIONS} options are compared; ${left} more ${left === 1 ? 'was' : 'were'} left out.`, params: { max: String(MAX_OPTIONS), left: String(left), what: 'options' } }
+    : { code: 'capped', text: `Only ${MAX_OPTIONS} partner quotes are compared (the most recent ones); ${left} older ${left === 1 ? 'quote was' : 'quotes were'} left out.`, params: { max: String(MAX_OPTIONS), left: String(left) } });
+  if (plan.waiting.length) notes.push({ code: 'waiting_lane', text: `${plan.waiting.length} ${plan.waiting.length === 1 ? 'quote waits' : 'quotes wait'} for a lane assignment.`, params: { n: String(plan.waiting.length) } });
+  if (!used.length) {
+    if (two && all.length > plan.waiting.length) for (const l of plan.unpricedLanes) notes.push({ code: 'lane_not_priced', text: `Nobody has priced lane ${l} yet, so no option can be built.`, params: { lane: String(l) } });
+    else notes.push({ code: 'no_quotes', text: 'No partner has sent a price that can be compared yet.' });
+  }
 
-  const destNames = [ctx.facts.dest_name, ctx.lane.destText ?? '', ctx.lane.destLocode ?? ''].filter(Boolean);
   const runId = randomUUID();
-  const rows: OptionRow[] = used.map((q) => option(q));
+  const answeredShort = await stopShortAnswers(tx, rfqId);   // "No, one lane is enough": those quotes stop short for good (incomplete, never cheaper, never suggested)
+  const rows: OptionRow[] = used.map((parts) => option(parts));
 
-  function option(q: QuoteView): OptionRow {
-    const x = priceCharges({ charges: (q.charges ?? []) as ChargeLine[], warnings: [], charge_notes: q.charge_notes ?? [] }, job);
-    const sections = sectionTotals(x.charges).filter((s): s is typeof s & { section: 'origin' | 'destination' } => s.section === 'origin' || s.section === 'destination');
-    const total = q.total_amount == null ? null : Number(q.total_amount);
-    // the lines a PERSON typed under freight or other are part of the freight; the ones read from a mail keep their old meaning (shown, not added)
-    const freightExtras = sectionTotals(x.charges.filter((c) => (c as { hand?: boolean }).hand && (c.section === 'freight' || c.section === 'other'))).map((t) => ({ currency: t.currency, total: t.total }));
+  function option(parts: PQ[]): OptionRow {
+    const pair = parts.length > 1, through = two && !pair;
+    const jobFacts = (k: number) => (pair && k > 0 ? last : first);                    // a through quote is worked out for the first lane's cargo
+    const destFacts = (k: number) => (pair ? (k === 0 ? first : last) : last);          // the lane whose destination this quote must reach: its own (a through quote: the final one)
     const fxUsed: UsedRate[] = [];
-    const cmp: Compared = comparedPrice(needed, { freight: { amount: total, currency: q.currency.trim() }, sections, chargeNotes: x.charge_notes, covers: q.covers ?? null, freightExtras }, (a, c) => { const v = convertWithSources(a, c, currency, book); if (v) fxUsed.push(...v.usedRates); return v ? v.amount : null; }, currency, tariffOffer);
+    const prepared = parts.map((q, k) => {
+      const x = priceCharges({ charges: (q.charges ?? []) as ChargeLine[], warnings: [], charge_notes: q.charge_notes ?? [] }, jobFacts(k).job);
+      const sections = sectionTotals(x.charges).filter((s): s is typeof s & { section: 'origin' | 'destination' } => s.section === 'origin' || s.section === 'destination');
+      const total = q.total_amount == null ? null : Number(q.total_amount);
+      // the lines a PERSON typed under freight or other are part of the freight; the ones read from a mail keep their old meaning (shown, not added)
+      const freightExtras = sectionTotals(x.charges.filter((c) => (c as { hand?: boolean }).hand && (c.section === 'freight' || c.section === 'other'))).map((t) => ({ currency: t.currency, total: t.total }));
+      return { q, x, input: { freight: { amount: total, currency: q.currency.trim() }, sections, chargeNotes: x.charge_notes, covers: q.covers ?? null, freightExtras } };
+    });
+    const cmp = comparedAcrossLanes(needed, prepared.map((p) => p.input), (a, c) => { const v = convertWithSources(a, c, currency, book); if (v) fxUsed.push(...v.usedRates); return v ? v.amount : null; }, currency, tariffOffer);
     const reasons: Reason[] = cmp.reasons.map((r: ComparedReason) => ({ code: r.code, component: r.component, text: r.text, params: r.params }));
     if (needed.askWhatToPrice) reasons.push({ code: 'ask_what_to_price', component: 'all', text: 'Under EXW the seller has nothing of transport to pay: ask the customer what they want priced.', params: {} });
 
-    // stops short of the destination (what the coverage says; nothing inferred)
-    const short = stopsShort(q.coverage, { locode: ctx.lane.destLocode, names: destNames, mode: ctx.lane.mode, functions: destFn });
-    if (short) reasons.push({ code: 'stops_short', component: 'destination', text: short.text, params: short.params });
+    // stops short of the destination (what the coverage says; nothing inferred): each quote against the destination of the lane it prices
+    parts.forEach((q, k) => {
+      const d = destFacts(k);
+      const short = stopsShort(q.coverage, { locode: d.ctx.lane.destLocode, names: d.destNames, mode: d.ctx.lane.mode, functions: d.destFn });
+      if (short) reasons.push({ code: 'stops_short', component: 'destination', text: short.text, params: pair ? { ...short.params, leg: String(k + 1) } : short.params });
+      else if (answeredShort.has(q.id)) {
+        const said = answeredShort.get(q.id)!, where = d.destNames.find((n) => n.trim()) ?? d.ctx.lane.destLocode ?? 'the destination';
+        reasons.push({ code: 'stops_short', component: 'destination', text: said.place ? `The rate stops at ${said.place}, short of ${where}.` : `A coordinator confirmed the rate does not reach ${where}.`, params: said.place ? { stops: said.place, dest: where } : { said: said.evidence ?? 'confirmed by a coordinator', dest: where } });
+      }
+    });
 
-    // eligibility
+    // timing: validity = the earliest; transit of two lanes = the sum; lane 2 must start on or after lane 1 arrives
+    const sched = scheduleOf(parts.map((q) => ({ etd: q.etd, transit_days: q.transit_days, valid_until: q.valid_until })));
+    const arrival = sched.arrival;
     const why: Array<{ code: string; text: string; params: Record<string, string> }> = [];
-    const arrival = q.etd && q.transit_days ? addDays(q.etd, q.transit_days) : null;
-    if (q.valid_until && q.valid_until < today) why.push({ code: 'expired', text: `The quote expired on ${q.valid_until}.`, params: { date: q.valid_until } });
-    if (extra.ready_date && q.etd && q.etd < extra.ready_date) why.push({ code: 'leaves_early', text: `It leaves on ${q.etd}, before the cargo is ready on ${extra.ready_date}.`, params: { etd: q.etd, ready: extra.ready_date } });
+    if (sched.validUntil && sched.validUntil < today) why.push({ code: 'expired', text: `The quote expired on ${sched.validUntil}.`, params: { date: sched.validUntil } });
+    const etd = parts[0]!.etd;
+    if (extra.ready_date && etd && etd < extra.ready_date) why.push({ code: 'leaves_early', text: `It leaves on ${etd}, before the cargo is ready on ${extra.ready_date}.`, params: { etd, ready: extra.ready_date } });
+    if (!sched.connects.ok) why.push({ code: 'lanes_do_not_connect', text: `Lane 2 leaves on ${sched.connects.departs}, before lane 1 arrives on ${sched.connects.arrives}.`, params: { arrives: sched.connects.arrives, departs: sched.connects.departs } });
     if (extra.needed_by && arrival && arrival > extra.needed_by) why.push({ code: 'arrives_late', text: `It arrives about ${arrival}, after the ${extra.needed_by} the customer needs it by.`, params: { arrival, needed: extra.needed_by } });
     if (extra.transshipment_pref === 'direct_only') {
-      if (q.routing === 'via_hub') why.push({ code: 'via_hub_direct_only', text: `It goes ${q.via_port ? `via ${q.via_port}` : 'via a hub'}, and the customer asked for a direct service.`, params: { port: q.via_port ?? '' } });
-      else if (q.routing == null) why.push({ code: 'routing_not_stated', text: 'The partner did not say whether it is direct, and the customer asked for a direct service.', params: {} });
+      for (const q of parts) {
+        if (q.routing === 'via_hub') why.push({ code: 'via_hub_direct_only', text: `It goes ${q.via_port ? `via ${q.via_port}` : 'via a hub'}, and the customer asked for a direct service.`, params: { port: q.via_port ?? '' } });
+        else if (q.routing == null) why.push({ code: 'routing_not_stated', text: 'The partner did not say whether it is direct, and the customer asked for a direct service.', params: {} });
+      }
     }
     // (an option read from an image and not yet confirmed by a person is not eligible: the confirmation column arrives in Round 8, so nothing is skipped here yet)
 
     const warnings: WarningItem[] = [];
-    for (const w of q.warnings ?? []) warnings.push({ code: 'sender_warning', text: String(w), from: 'sender' });
-    for (const n of x.charge_notes) warnings.push({ code: 'charge_note', text: n, from: 'note' });
-    if (q.coverage == null) warnings.push({ code: 'coverage_not_stated', text: COVERAGE_NOT_STATED_TEXT, from: 'compare' });
-    if (q.confidence === 'unsure') warnings.push({ code: 'low_certainty', text: 'The price was read with low certainty: check the partner’s mail.', from: 'compare' });
+    parts.forEach((q, k) => {
+      const who = pair ? `${q.partner_name}: ` : '';
+      const leg = pair ? { leg: String(k + 1) } : undefined;
+      for (const w of q.warnings ?? []) warnings.push({ code: 'sender_warning', text: `${who}${String(w)}`, from: 'sender' });
+      for (const n of prepared[k]!.x.charge_notes) warnings.push({ code: 'charge_note', text: `${who}${n}`, from: 'note' });
+      if (q.coverage == null) warnings.push({ code: 'coverage_not_stated', text: COVERAGE_NOT_STATED_TEXT, from: 'compare', ...(leg ? { params: leg } : {}) });
+      if (q.confidence === 'unsure') warnings.push({ code: 'low_certainty', text: 'The price was read with low certainty: check the partner’s mail.', from: 'compare', ...(leg ? { params: leg } : {}) });
+    });
+    if (pair) warnings.push({ code: 'transfer_not_included', text: 'Transfer time between lanes is not included.', from: 'compare' });
+    if (sched.transitMissing) warnings.push({ code: 'transit_not_stated', text: 'A transit time is missing for one lane, so no total transit time is shown.', from: 'compare' });
 
     // the rates the price rests on (a person can see which), and a warning, never a block, when any is older than the company's limit
     const fx = distinctRates(fxUsed);
     const stale = staleWarning(fx, maxAgeDays);
     if (stale) warnings.push(stale);
 
+    const viaLeg = parts.find((q) => q.routing === 'via_hub');
+    const routing: OptionRow['routing'] = parts.length === 1 ? parts[0]!.routing : viaLeg ? 'via_hub' : parts.every((q) => q.routing === 'direct') ? 'direct' : null;
+    const lastQ = parts[parts.length - 1]!;
+    const legs: OptionLeg[] | null = two ? parts.map((q, k) => ({ quote_id: q.id, partner: q.partner_name, lanes: through ? [1, 2] : [k + 1], price: cmp.legs[k]?.price ?? null, currency: q.currency.trim(), quote_total: q.total_amount == null ? null : Number(q.total_amount), transit_days: q.transit_days, etd: q.etd, valid_until: q.valid_until, routing: q.routing, via_port: q.via_port })) : null;
     const complete = reasons.length === 0;
     return {
-      id: randomUUID(), runId, partnerQuoteIds: [q.id], partnerNames: [q.partner_name], currency, price: cmp.price, complete, incompleteReasons: reasons,
+      id: randomUUID(), runId, partnerQuoteIds: parts.map((q) => q.id), partnerNames: parts.map((q) => q.partner_name), currency, price: cmp.price, complete, incompleteReasons: reasons,
       eligible: why.length === 0, ineligibleReason: why.length ? why.map((w) => w.text).join(' ') : null, suggested: false, notSuggestedReason: null, rank: null,
-      validUntil: q.valid_until, transitDays: q.transit_days, routing: q.routing, viaPort: q.via_port, coverage: q.coverage, warnings, incoterm: needed.incoterm,
-      components: { ...cmp.components, fx, schedule: { etd: q.etd, arrival, transit_days: q.transit_days }, why: { ineligible: why.map((w) => ({ code: w.code, params: w.params })), not_suggested: null } },
+      validUntil: sched.validUntil, transitDays: sched.transitDays, routing, viaPort: viaLeg?.via_port ?? (parts.length === 1 ? parts[0]!.via_port : null), coverage: lastQ.coverage, warnings, incoterm: needed.incoterm,
+      components: { ...cmp.components, ...(legs ? { legs, through } : {}), fx, schedule: { etd: sched.etd, arrival, transit_days: sched.transitDays }, why: { ineligible: why.map((w) => ({ code: w.code, params: w.params })), not_suggested: null } },
     };
   }
 

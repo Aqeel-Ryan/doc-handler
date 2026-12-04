@@ -64,9 +64,18 @@ const SENTENCES: Record<string, Make> = {
     const list = pairs.map((x) => x.replace('>', ' to ')).join(', ');
     return pick(l, `Exchange rates ${list} are older than the limit of ${count(p.max_age_days, l)}: check them.`, `أسعار الصرف ${pairs.map((x) => x.replace('>', ' إلى ')).join('، ')} أقدم من الحد المسموح وهو ${count(p.max_age_days, l)}: راجعوها.`);
   },
-  capped: (p, l) => pick(l, `Only ${p.max ?? ''} partner quotes are compared (the most recent ones); ${p.left ?? ''} older ones were left out.`, `تُقارن ${p.max ?? ''} أسعار فقط من الشركاء (الأحدث)، واستُبعد ${p.left ?? ''} من الأقدم.`),
+  capped: (p, l) => p.what === 'options'
+    ? pick(l, `Only ${p.max ?? ''} options are compared; ${p.left ?? ''} more ${p.left === '1' ? 'was' : 'were'} left out.`, `عدد الخيارات المقارَنة محدود بـ ${p.max ?? ''}؛ المستبعد: ${p.left ?? ''}.`)
+    : pick(l, `Only ${p.max ?? ''} partner quotes are compared (the most recent ones); ${p.left ?? ''} older ones were left out.`, `تُقارن ${p.max ?? ''} أسعار فقط من الشركاء (الأحدث)، واستُبعد ${p.left ?? ''} من الأقدم.`),
+  waiting_lane: (p, l) => pick(l, `${p.n ?? ''} ${p.n === '1' ? 'quote waits' : 'quotes wait'} for a lane assignment.`, `عروض بانتظار تحديد المسار: ${p.n ?? ''}.`),
+  lane_not_priced: (p, l) => pick(l, `Nobody has priced lane ${p.lane ?? ''} yet, so no option can be built.`, `لم يسعّر أحد المسار ${p.lane ?? ''} بعد، فلا يمكن بناء أي خيار.`),
+  transfer_not_included: (_p, l) => pick(l, 'Transfer time between lanes is not included.', 'مدة الانتقال بين المسارين غير مشمولة.'),
+  transit_not_stated: (_p, l) => pick(l, 'A transit time is missing for one lane, so no total transit time is shown.', 'مدة العبور غير مذكورة لأحد المسارين، لذا لا تُعرض مدة العبور الإجمالية.'),
+  lanes_do_not_connect: (p, l) => pick(l, `Lane 2 leaves on ${p.departs ?? ''}, before lane 1 arrives on ${p.arrives ?? ''}.`, `يغادر المسار 2 في ${p.departs ?? ''}، قبل وصول المسار 1 في ${p.arrives ?? ''}.`),
   no_quotes: (_p, l) => pick(l, 'No partner has sent a price that can be compared yet.', 'لم يرسل أي شريك سعراً يمكن مقارنته بعد.'),
 };
+
+const LEG_CODES = ['part_missing', 'no_rate', 'freight_unpriced', 'stops_short', 'coverage_not_stated', 'low_certainty'];
 
 /** The codes with a sentence here. */
 export const REASON_CODES: readonly string[] = Object.keys(SENTENCES);
@@ -79,7 +88,9 @@ export function reasonText(code: string, params: ReasonParams, lang: ReasonLang)
   if (!make) return null;
   const p: Record<string, string> = {};
   for (const [k, v] of Object.entries(params ?? {})) if (v != null) p[k] = String(v);
-  return make(p, lang === 'ar' ? 'ar' : 'en');
+  const text = make(p, lang === 'ar' ? 'ar' : 'en');
+  // on a two-lane option a sentence about one quote says which lane (params.leg: 1 or 2)
+  return text != null && p.leg && LEG_CODES.includes(code) ? `${text} ${lang === 'ar' ? `(المسار ${p.leg})` : `(lane ${p.leg})`}` : text;
 }
 
 /** The page a reason points at (the "Add the rate" sentence points at the exchange rates), with the words inside its sentence that are the link. */

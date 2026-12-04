@@ -30,6 +30,18 @@ describe('the quotation page', () => {
     const h = quoteHtml(data({ legs: [{ mode: 'FCL', origin: 'A', destination: 'B', equipment: null, routing: null }, { mode: 'FTL', origin: 'B', destination: 'C', equipment: null, routing: null }] }));
     expect(h).toContain('Service 1'); expect(h).toContain('Service 2');
   });
+  it('two lanes: each leg with its mode, places, equipment and transit; the total transit and the transfer note; routing only when it is on the leg', () => {
+    const two = (language: 'en' | 'ar' | 'both', routing: 'direct' | 'via_hub' | null) => quoteHtml(data({ language, legs: [
+      { mode: 'FCL', origin: 'Shanghai', destination: 'Jebel Ali', equipment: '2 x 40HC', routing, transitDays: 21 }, { mode: 'FTL', origin: 'Jebel Ali', destination: 'Doha', equipment: '2 trucks (tautliner)', routing: null, transitDays: 6 }],
+      cargo: { goods: 'ceramic tiles', weight: null, volume: null, incoterm: 'FOB', readyDate: null, transitDays: 27, transferNote: true } }));
+    const en = two('en', 'direct');
+    for (const s of ['Service 1', 'Service 2', 'Shanghai', 'Jebel Ali', 'Doha', '21 days', '6 days', 'Total transit time', '27 days', 'Transfer time between lanes is not included', '>Direct<']) expect(en, s).toContain(s);
+    const ar = two('ar', null);
+    for (const s of ['نوع الشحن 1', 'نوع الشحن 2', 'حاوية كاملة FCL', 'شحن بري، شاحنة كاملة', 'إجمالي مدة العبور', 'مدة الانتقال بين المسارين غير مشمولة']) expect(ar, s).toContain(s);
+    expect(ar).not.toContain('مباشر');
+    expect(en.replace(/<style>[\s\S]*<\/style>/, '')).not.toMatch(/Quetzalcoatl|COSTMARK|MARGINMARK|RATESHEET/);
+    expect(quoteHtml(data())).not.toContain('Total transit time');   // one lane: unchanged
+  });
   it('holds nothing about cost, margin or partners, and nothing about payment terms or sanctions', () => {
     const h = quoteHtml(data()).replace(/<style>[\s\S]*<\/style>/, '');   // the CSS has its own 'margin'
     for (const s of SECRETS) expect(h).not.toContain(s);
@@ -55,6 +67,13 @@ describe('the PDF file (needs Chromium: set PDF_CHROME_PATH, or install Chrome)'
       expect(text).not.toMatch(/sanction/i);
     }, 60_000);
   }
+  run('a two-lane quotation PDF (Arabic): both legs in the text, none of the cost, margin or partner strings', async () => {
+    const bytes = await renderQuotePdf(data({ language: 'ar', legs: [{ mode: 'FCL', origin: 'Shanghai', destination: 'Jebel Ali', equipment: '2 x 40HC', routing: null, transitDays: 21 }, { mode: 'FTL', origin: 'Jebel Ali', destination: 'Doha', equipment: null, routing: null, transitDays: 6 }], cargo: { goods: 'tiles', weight: null, volume: null, incoterm: 'FOB', readyDate: null, transitDays: 27, transferNote: true } }));
+    const text = ((await extractText({ filename: 'q.pdf', mime: 'application/pdf', bytes })) as { text?: string }).text ?? '';
+    for (const s of ['Shanghai', 'Jebel Ali', 'Doha']) expect(text).toContain(s);
+    expect(text).toMatch(/[؀-ۿ]/);
+    for (const s of SECRETS) expect(text).not.toContain(s);
+  }, 60_000);
   run('closes the browser', async () => { await closePdfEngine(); });
 });
 

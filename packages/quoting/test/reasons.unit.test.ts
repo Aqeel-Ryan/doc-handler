@@ -25,6 +25,11 @@ const SAMPLE: Record<string, { params: Record<string, string>; en: RegExp; ar: R
   fx_stale: { params: { pairs: 'USD>QAR', max_age_days: '7', age_days: '12', oldest_as_of: '2026-11-22' }, en: /Exchange rate USD to QAR is 12 days old \(limit 7\)/, ar: /من USD إلى QAR مضى عليه 12 يومًا/, has: ['USD', 'QAR'] },
   capped: { params: { max: '12', left: '3' }, en: /Only 12 partner quotes are compared.*3 older ones/, ar: /12.*3/, has: ['12', '3'] },
   no_quotes: { params: {}, en: /No partner has sent a price/, ar: /لم يرسل أي شريك/, has: [] },
+  waiting_lane: { params: { n: '2' }, en: /^2 quotes wait for a lane assignment\.$/, ar: /بانتظار تحديد المسار: 2/, has: ['2'] },
+  lane_not_priced: { params: { lane: '2' }, en: /Nobody has priced lane 2 yet/, ar: /لم يسعّر أحد المسار 2/, has: ['2'] },
+  transfer_not_included: { params: {}, en: /^Transfer time between lanes is not included\.$/, ar: /مدة الانتقال بين المسارين غير مشمولة/, has: [] },
+  transit_not_stated: { params: {}, en: /transit time is missing for one lane/, ar: /مدة العبور غير مذكورة لأحد المسارين/, has: [] },
+  lanes_do_not_connect: { params: { arrives: '2026-12-20', departs: '2026-12-15' }, en: /Lane 2 leaves on 2026-12-15, before lane 1 arrives on 2026-12-20/, ar: /2026-12-15.*2026-12-20/, has: ['2026-12-15', '2026-12-20'] },
 };
 
 describe('reasons are written at display time from code and params', () => {
@@ -37,6 +42,12 @@ describe('reasons are written at display time from code and params', () => {
     expect(ar).toMatch(/[؀-ۿ]/);
     for (const v of s.has) { expect(en).toContain(v); expect(ar).toContain(v); }
     for (const t of [en, ar]) expect(t).not.toMatch(/\{\w|undefined|NaN/);
+  });
+  it('two-lane sentences: a quote named by its lane, the capped note about options', () => {
+    expect(reasonText('part_missing', { component: 'freight', leg: '2' }, 'en')).toMatch(/\(lane 2\)$/);
+    expect(reasonText('part_missing', { component: 'freight', leg: '2' }, 'ar')).toMatch(/\(المسار 2\)$/);
+    expect(reasonText('capped', { max: '12', left: '3', what: 'options' }, 'en')).toBe('Only 12 options are compared; 3 more were left out.');
+    expect(reasonText('waiting_lane', { n: '1' }, 'en')).toBe('1 quote waits for a lane assignment.');
   });
   it('fx_stale counts days with the Arabic number agreement and several pairs', () => {
     expect(reasonText('fx_stale', { pairs: 'USD>QAR', max_age_days: '7', age_days: '1' }, 'ar')).toContain('يوم واحد');

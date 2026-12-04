@@ -9,7 +9,7 @@ import { localizeReason, type ReasonLang } from '../reasons.ts';
 import { ackSatisfied, exclusionLines, exclusionText, unpricedItems, type Exclusion } from '../compare/ack.ts';
 import { minimumMarginFor, minimumWarningText } from '../margin/suggest.ts';
 import { markupResult } from '../margin/price.ts';
-import { quoteHtml, type PdfLanguage, type QuotePdfData } from '../pdf/html.ts';
+import { modeLabel, quoteHtml, routingLabel, type PdfLanguage, type QuotePdfData } from '../pdf/html.ts';
 import { renderQuotePdf } from '../pdf/render.ts';
 import { loadTemplate } from './templates-service.ts';
 import { BOTH_DIVIDER, defaultTemplate, placeholdersIn, renderTemplate, type TemplateLanguage } from './templates.ts';
@@ -93,7 +93,10 @@ export async function quotePdfData(tx: Tx, quoteId: string, store: ObjectStore |
   const lanes = (await tx.query(
     `SELECT l.mode, l.equipment, coalesce(o.name, l.origin_text) AS origin, coalesce(d.name, l.dest_text) AS destination FROM rfq_lane l
        LEFT JOIN ref_unlocode o ON o.code = l.origin_locode LEFT JOIN ref_unlocode d ON d.code = l.dest_locode WHERE l.rfq_id = $1 ORDER BY l.seq`, [q.rfq_id])).rows;
-  const opt = (await tx.query(`SELECT routing, transit_days FROM quote_option WHERE id = $1`, [q.option_id])).rows[0];
+  const opt = (await tx.query(`SELECT routing, transit_days, components FROM quote_option WHERE id = $1`, [q.option_id])).rows[0];
+  const optLegs = ((opt?.components?.legs ?? []) as Array<{ transit_days: number | null; routing: 'direct' | 'via_hub' | null }>);
+  const pair = optLegs.length > 1 && lanes.length > 1;                      // two lanes, one quote each: each leg has its own transit and routing
+  const throughQuote = lanes.length > 1 && opt?.components?.through === true;  // one quote prices both lanes: its routing is said once
   const b = (await tx.query(`SELECT * FROM company_branding`)).rows[0];
   let logo: QuotePdfData['brand']['logo'] = null;
   if (b?.logo_key && store) {
@@ -104,8 +107,8 @@ export async function quotePdfData(tx: Tx, quoteId: string, store: ObjectStore |
     language: q.language, brand: { name: r.company, nameAr: b?.name_ar ?? null, color: b?.color ?? null, contact: b?.contact_line ?? null, termsEn: b?.terms_en ?? null, termsAr: b?.terms_ar ?? null, logo },
     reference: r.reference, version: q.version, date: q.day, validUntil: q.valid_str, currency: String(q.currency).trim(), total: Number(q.sell_amount), customer: r.customer,
     exclusions: ((q.exclusions ?? []) as Exclusion[]).map((e) => ({ en: exclusionText(e, 'en'), ar: exclusionText(e, 'ar') })),
-    legs: lanes.map((l) => ({ mode: l.mode, origin: l.origin, destination: l.destination, equipment: equipmentLine(l.mode, l.equipment ?? {}), equipmentAr: (() => { const a = equipmentLine(l.mode, l.equipment ?? {}, 'ar'); return a !== equipmentLine(l.mode, l.equipment ?? {}) ? a : null; })(), routing: q.show_routing ? (opt?.routing ?? null) : null })),
-    cargo: { goods: r.goods, weight: kg ? `${kg.toLocaleString('en-US')} kg` : null, volume: cbm ? `${cbm.toLocaleString('en-US')} cbm` : null, incoterm: r.incoterm, readyDate: r.ready, transitDays: opt?.transit_days ?? null },
+    legs: lanes.map((l, i) => ({ mode: l.mode, origin: l.origin, destination: l.destination, equipment: equipmentLine(l.mode, l.equipment ?? {}), equipmentAr: (() => { const a = equipmentLine(l.mode, l.equipment ?? {}, 'ar'); return a !== equipmentLine(l.mode, l.equipment ?? {}) ? a : null; })(), routing: q.show_routing ? (pair ? (optLegs[i]?.routing ?? null) : throughQuote ? (i === 0 ? (opt?.routing ?? null) : null) : (opt?.routing ?? null)) : null, transitDays: pair ? (optLegs[i]?.transit_days ?? null) : null })),
+    cargo: { goods: r.goods, weight: kg ? `${kg.toLocaleString('en-US')} kg` : null, volume: cbm ? `${cbm.toLocaleString('en-US')} cbm` : null, incoterm: r.incoterm, readyDate: r.ready, transitDays: opt?.transit_days ?? null, transferNote: pair },
   };
 }
 
@@ -181,12 +184,29 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   await tx.query(`UPDATE customer_quote SET pdf_key = $2, pdf_sha256 = $3 WHERE id = $1`, [quoteId, pdf.key, pdf.sha]);
 
   // the draft mail
-  const route = (await tx.query(
-    `SELECT coalesce(o.name, l.origin_text) AS origin, coalesce(d.name, l.dest_text) AS dest FROM rfq_lane l LEFT JOIN ref_unlocode o ON o.code = l.origin_locode LEFT JOIN ref_unlocode d ON d.code = l.dest_locode WHERE l.rfq_id = $1 ORDER BY l.seq LIMIT 1`, [rfqId])).rows[0];
+  const routeLanes = (await tx.query(
+    `SELECT l.mode, l.equipment, coalesce(o.name, l.origin_text) AS origin, coalesce(d.name, l.dest_text) AS dest FROM rfq_lane l LEFT JOIN ref_unlocode o ON o.code = l.origin_locode LEFT JOIN ref_unlocode d ON d.code = l.dest_locode WHERE l.rfq_id = $1 ORDER BY l.seq`, [rfqId])).rows;
+  // one lane: its origin and destination (as ever). Two lanes: the whole journey, first origin to last destination; the legs are listed under it (what the customer may know: no partner, no cost)
+  const route = { origin: routeLanes[0]?.origin, dest: routeLanes[routeLanes.length - 1]?.dest };
+  const oLegs = ((o.components?.legs ?? []) as Array<{ transit_days: number | null; routing: 'direct' | 'via_hub' | null }>);
+  const legsFor = (l: TemplateLanguage): string => {
+    if (routeLanes.length < 2) return '';
+    const lines = routeLanes.map((x, i) => {
+      const bits = [`${l === 'ar' ? 'المسار' : 'Lane'} ${i + 1}: ${x.origin ?? ''} → ${x.dest ?? ''}`, modeLabel(x.mode, l)];
+      const eq = equipmentLine(x.mode, x.equipment ?? {}, l);
+      if (eq) bits.push(eq);
+      const days = oLegs.length > 1 ? oLegs[i]?.transit_days : null;
+      if (days) bits.push(countText(days, 'day', l));
+      const rt = input.showRouting ? (oLegs.length > 1 ? oLegs[i]?.routing : i === 0 ? o.routing : null) : null;
+      if (rt) bits.push(routingLabel(rt, l));
+      return `- ${bits.join(', ')}`;
+    });
+    return `${l === 'ar' ? 'مراحل الرحلة:' : 'Your shipment in two legs:'}\n${lines.join('\n')}`;
+  };
   const me = (await tx.query(`SELECT signature FROM app_user WHERE id = $1`, [uid])).rows[0];
   const company = String((await tx.query(`SELECT name FROM company WHERE id = app_current_tenant()`)).rows[0].name);
   const vars = {
-    customer_name: r.contact_name ?? r.customer_name ?? '', reference: r.reference, route: `${route?.origin ?? ''} → ${route?.dest ?? ''}`.trim(), price: moneyText(sell, currency),
+    customer_name: r.contact_name ?? r.customer_name ?? '', reference: r.reference, route: `${route.origin ?? ''} → ${route.dest ?? ''}`.trim(), price: moneyText(sell, currency),
     valid_until: dayText(validUntil), signature: String(me?.signature ?? '').trim(), company_name: company,
   };
   const langs: TemplateLanguage[] = input.language === 'both' ? ['en', 'ar'] : [input.language];
@@ -194,10 +214,15 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
     const text = await loadTemplate(tx, 'quotation', l);
     const lines = exclusions.map((e) => `- ${exclusionText(e, l)}`);
     const block = lines.length ? `${l === 'ar' ? 'يرجى الملاحظة:' : 'Please note:'}\n${lines.join('\n')}` : '';
-    const out = renderTemplate('quotation', l, { ...vars, valid_days: countText(daysBetweenIso(today, validUntil), 'day', l), exclusions: block }, text);
+    const legs = legsFor(l);
+    const out = renderTemplate('quotation', l, { ...vars, valid_days: countText(daysBetweenIso(today, validUntil), 'day', l), exclusions: block, legs }, text);
     // a wording of the company's own that has no {{exclusions}} still states them: they are appended, never left out
     const has = placeholdersIn(`${(text ?? defaultTemplate('quotation', l)).subject}\n${(text ?? defaultTemplate('quotation', l)).body}`).includes('exclusions');
-    return block && !has ? { ...out, body: `${out.body}\n\n${block}` } : out;
+    const hasLegs = placeholdersIn(`${(text ?? defaultTemplate('quotation', l)).subject}\n${(text ?? defaultTemplate('quotation', l)).body}`).includes('legs');
+    // a wording of the company's own with no {{legs}} still lists the legs of a two-lane journey (after the price, before what is not included)
+    let bodyText = out.body;
+    if (legs && !hasLegs) bodyText = `${bodyText}\n\n${legs}`;
+    return block && !has ? { ...out, body: `${bodyText}\n\n${block}` } : { ...out, body: bodyText };
   }));
   const subject = parts[0]!.subject;
   const body = parts.map((p) => p.body).join(`\n\n${BOTH_DIVIDER}\n\n`);

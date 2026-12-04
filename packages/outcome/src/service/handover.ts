@@ -13,7 +13,7 @@ import { csvText } from '../csv.ts';
  */
 export const INTERNAL_HEADING = 'Internal: do not send to the customer';
 export interface HandoverFact { section: string; label: string; value: string }
-export interface HandoverPartnerRate { partner: string; currency: string; unitAmount: number; unit: string; total: number | null; carrier: string | null; transitDays: number | null; etd: string | null; validUntil: string | null; routing: string | null; coverage: string | null; notes: string | null }
+export interface HandoverPartnerRate { /** Two-lane RFQs: which lane(s) this rate prices ("Lane 1", "Lane 2", "Lanes 1 and 2 (through rate)"); null on a one-lane RFQ. */ lane?: string | null; partner: string; currency: string; unitAmount: number; unit: string; total: number | null; carrier: string | null; transitDays: number | null; etd: string | null; validUntil: string | null; routing: string | null; coverage: string | null; notes: string | null }
 export interface HandoverSheet {
   rfqId: string; reference: string; wonAt: string | null; wonHow: string | null;
   customer: { name: string | null; contact: string | null; email: string | null; phone: string | null; ref: string | null };
@@ -28,6 +28,13 @@ export interface HandoverSheet {
 
 const iso = (d: unknown): string | null => (d ? new Date(d as string).toISOString() : null);
 const cov = (c: any): string | null => (c ? [c.text, c.from && c.to ? `${c.from} to ${c.to}` : null, c.covers_to ? `up to ${c.covers_to}` : null].filter(Boolean).join('; ') || null : null);
+
+/** The lane(s) a quote of a two-lane option prices, from the legs the comparison stored. */
+function laneLabel(legs: Array<{ quote_id: string; lanes: number[] }> | undefined, quoteId: string): string | null {
+  const l = (legs ?? []).find((x) => x.quote_id === quoteId);
+  if (!l) return null;
+  return l.lanes.length > 1 ? 'Lanes 1 and 2 (through rate)' : `Lane ${l.lanes[0]}`;
+}
 
 export async function handoverSheet(tx: Tx, rfqId: string): Promise<HandoverSheet> {
   const r = (await tx.query(
@@ -51,10 +58,10 @@ export async function handoverSheet(tx: Tx, rfqId: string): Promise<HandoverShee
       const reasons = (o.incomplete_reasons ?? []) as Array<{ text?: string }>;
       option = { routing: o.routing, viaPort: o.via_port, coverage: cov(o.coverage), transitDays: o.transit_days, complete: !!o.complete, notPriced: reasons.map((x) => x.text ?? '').filter(Boolean) };
       partners = (await tx.query(
-        `SELECT coalesce(p.name, 'Your rate sheet: ' || pq.sheet_name) AS name, pq.currency, pq.unit_amount, pq.unit, pq.total_amount, pq.carrier, pq.transit_days, pq.etd, pq.valid_until, pq.routing, pq.coverage, pq.notes
+        `SELECT pq.id, coalesce(p.name, 'Your rate sheet: ' || pq.sheet_name) AS name, pq.currency, pq.unit_amount, pq.unit, pq.total_amount, pq.carrier, pq.transit_days, pq.etd, pq.valid_until, pq.routing, pq.coverage, pq.notes
          FROM partner_quote pq LEFT JOIN freight_partner p ON p.id = pq.partner_id AND p.tenant_id = pq.tenant_id
          WHERE pq.id = ANY($1) ORDER BY array_position($1::uuid[], pq.id)`, [o.partner_quote_ids])).rows.map((x) => ({
-        partner: x.name, currency: String(x.currency).trim(), unitAmount: Number(x.unit_amount), unit: x.unit, total: x.total_amount == null ? null : Number(x.total_amount), carrier: x.carrier, transitDays: x.transit_days,
+        lane: laneLabel(o.components?.legs, x.id), partner: x.name, currency: String(x.currency).trim(), unitAmount: Number(x.unit_amount), unit: x.unit, total: x.total_amount == null ? null : Number(x.total_amount), carrier: x.carrier, transitDays: x.transit_days,
         etd: x.etd ? new Date(x.etd).toISOString().slice(0, 10) : null, validUntil: x.valid_until ? new Date(x.valid_until).toISOString().slice(0, 10) : null, routing: x.routing, coverage: cov(x.coverage), notes: x.notes }));
     }
   }
@@ -90,7 +97,7 @@ export function handoverFacts(s: HandoverSheet): HandoverFact[] {
   if (s.option) { add('Chosen option', 'Routing', s.option.routing === 'via_hub' ? 'Via transshipment' : s.option.routing === 'direct' ? 'Direct' : null); add('Chosen option', 'Via', s.option.viaPort); add('Chosen option', 'Coverage', s.option.coverage); add('Chosen option', 'Transit days', s.option.transitDays); for (const t of s.option.notPriced) add('Chosen option', 'Not priced', t); }
   s.partners.forEach((p, i) => {
     const k = `Partner ${i + 1}`;
-    add(k, 'Partner', p.partner); add(k, 'Rate', `${p.currency} ${n2(p.unitAmount)} ${p.unit.replace(/_/g, ' ')}`); add(k, 'Total for this shipment', p.total == null ? null : `${p.currency} ${n2(p.total)}`);
+    add(k, 'Lane', p.lane); add(k, 'Partner', p.partner); add(k, 'Rate', `${p.currency} ${n2(p.unitAmount)} ${p.unit.replace(/_/g, ' ')}`); add(k, 'Total for this shipment', p.total == null ? null : `${p.currency} ${n2(p.total)}`);
     add(k, 'Carrier', p.carrier); add(k, 'Transit days', p.transitDays); add(k, 'Departure', p.etd); add(k, 'Rate valid until', p.validUntil); add(k, 'Routing', p.routing); add(k, 'Coverage', p.coverage); add(k, 'Notes', p.notes);
   });
   if (s.money) { add('Money (internal)', 'Cost', `${s.money.currency} ${n2(s.money.cost)}`); add('Money (internal)', 'Markup on cost', `${s.money.markupPct}%`); add('Money (internal)', 'Sell price', `${s.money.currency} ${n2(s.money.sell)}`); add('Money (internal)', 'Profit', `${s.money.currency} ${n2(s.money.profit)}`); add('Money (internal)', 'Margin of the sell price', `${s.money.marginOfSellPct}%`); }
