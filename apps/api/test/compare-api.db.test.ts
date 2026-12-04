@@ -238,14 +238,15 @@ describe('the coverage question over the API', () => {
     expect((await call('POST', `/rfqs/${id}/compare/run`, sara)).status).toBe(200);
     const got = (await call('GET', `/rfqs/${id}/compare`, sara)).json.options as Array<Record<string, any>>;
     const reaching = got.find((o) => o.price === 900)!, short = got.find((o) => o.price === 1100)!;
-    expect(reaching.coverageQuestion).toMatchObject({ needed: true, questions: [{ sentence: 'Rates are port to port.', preAnswer: 'yes', prePlace: '', read: { to: 'port' }, destination: expect.stringMatching(/hamad/i) }] });
+    expect(reaching.coverageQuestion).toMatchObject({ needed: true, questions: [{ sentence: 'Rates are port to port.', preAnswer: null, prePlace: '', read: { to: 'port' }, destination: expect.stringMatching(/hamad/i) }] });
     expect(short.coverageQuestion).toMatchObject({ needed: true, questions: [{ sentence: 'Valid up to Jebel Ali only.', preAnswer: 'no', prePlace: 'Jebel Ali' }] });
     const r = await choose(id, sara, { optionId: reaching.id });
     expect(r.status).toBe(422);
-    expect(r.json.error.params.questions).toMatchObject([{ quoteId: reaching.partnerQuoteIds[0], preAnswer: 'yes', sentence: 'Rates are port to port.' }]);
+    expect(r.json.error.params.questions).toMatchObject([{ quoteId: reaching.partnerQuoteIds[0], preAnswer: null, sentence: 'Rates are port to port.' }]);
     const ok = await choose(id, sara, { optionId: reaching.id, coverage: { answer: 'no', place: 'Shanghai' } });
     expect(ok.status).toBe(200);
-    expect(ok.json.chosen.coverage).toMatchObject({ answer: 'no', preAnswer: 'yes', flags: ['coverage_override'], read: { to: 'port' } });
+    expect(ok.json.chosen.coverage.flags ?? []).toEqual([]);   // nothing was suggested, so nothing was overridden
+    expect(ok.json.chosen.coverage).toMatchObject({ answer: 'no', preAnswer: null, read: { to: 'port' } });
   });
 
   it('an RFQ the person may not see is 404; one they may see but not change is 403', async () => {

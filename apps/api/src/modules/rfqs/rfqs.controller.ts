@@ -1,10 +1,12 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
 import { addTimeline, audit, canEditRfq, loadPortResolver, portModeOfLane, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
 import { addSecondLane, answerReview, claimRfq, confirmCustomerName, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, reassignRfq, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead } from '@spot/intake/service';
 import { assemble, IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, readParties, readPlainRequest, type Facts, type ImageField } from '@spot/intake';
 import { makeReadEnquiryImages } from '@spot/vision';
+import { loadMailAttachment } from './attachment-view.ts';
 import { fakeVisionEnabled, fakeVisionReader } from './fake-vision.ts';
 import { requestLang } from '../../common/lang.ts';
 import { getRfqParties, PARTY_ROLES, SanctionsError, setRfqParties } from '@spot/sanctions/service';
@@ -14,6 +16,7 @@ import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
+import { ViaAqeel } from '../aqeel/via-aqeel.interceptor.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MODES = ['FCL', 'LCL', 'AIR', 'FTL', 'LTL'] as const;
@@ -258,7 +261,7 @@ export class RfqsController {
     });
   }
 
-  @Post() @HttpCode(201)
+  @Post() @HttpCode(201) @ViaAqeel('create_rfq')
   async create(@Req() req: AuthedRequest, @Body() body: unknown) {
     const b = parse(createSchema, body);
     const cargo = b.cargo ?? {};
@@ -376,9 +379,43 @@ export class RfqsController {
           transshipment: { pref: r.transshipment_pref, viaHub: r.via_hub_locode, viaHubName: r.via_hub_locode ? (resolver.ref(r.via_hub_locode)?.name ?? null) : null }, flags: r.flags, assumptions: r.assumptions, openQuestions: r.open_questions, heldReason: r.held_reason,
           possibleDuplicateOf: dup, replyToRequester: r.reply_to_requester, canEdit: this.editable(req, r), canClaim: r.assignee_id === null, canPassOn: req.session.role === 'owner' || r.assignee_id === req.session.id,
         },
-        lanes, messages, timeline, readiness, reviews, quotationSent: await quotationSent(tx, id), parties: await getRfqParties(tx, id), imageRead: await imageReadView(tx, id, this.editable(req, r)),
+        lanes, messages, timeline, readiness, reviews, quotationSent: await quotationSent(tx, id), parties: await getRfqParties(tx, id), imageRead: await this.imageReadFor(tx, req, id, r),
       };
     });
+  }
+
+  /** The image-read panel, plus whether the RFQ came from a mail (its attachment can be fetched again) or from an upload (nothing to fetch: Spot kept nothing). */
+  private async imageReadFor(tx: Tx, req: AuthedRequest, id: string, r: Record<string, any>) {
+    const view = await imageReadView(tx, id, this.editable(req, r));
+    if (!view) return null;
+    const fromMailbox = !!r.source_ledger_id && !!(await tx.query(`SELECT 1 FROM inbound_ledger WHERE id = $1 AND mailbox_id IS NOT NULL AND provider_ref IS NOT NULL`, [r.source_ledger_id])).rowCount;
+    return { ...view, fromMailbox };
+  }
+
+  /**
+   * One attachment the fields were read from, fetched from its mailbox now and streamed; nothing is stored. The rule of "view the original mail": the RFQ is visible AND the mail
+   * arrived in the common mailbox or the person's own. Anything else is 404, the same answer as for an RFQ that is not there. Each view is recorded.
+   */
+  @Get(':id/image-attachment')
+  async imageAttachment(@Req() req: AuthedRequest, @Res() res: Response, @Param('id') id: string, @Query('file') file?: string) {
+    const name = typeof file === 'string' ? file : '';
+    const src = await withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await this.visible(req, tx, id);
+      const named = Object.values((r.image_read_fields ?? {}) as Record<string, { attachmentId?: string | null }>).some((f) => f.attachmentId === name);
+      if (!name || !named || !r.source_ledger_id) throw notFound();
+      const m = (await tx.query(
+        `SELECT l.mailbox_id, l.provider_ref FROM inbound_ledger l JOIN mailbox m ON m.id = l.mailbox_id AND m.tenant_id = l.tenant_id
+         WHERE l.id = $1 AND l.provider_ref IS NOT NULL AND (m.kind = 'common' OR m.user_id = $2)`, [r.source_ledger_id, req.session.id])).rows[0];
+      if (!m) throw notFound();
+      return m as { mailbox_id: string; provider_ref: string };
+    });
+    const out = await loadMailAttachment(this.deps, src.mailbox_id, src.provider_ref, name);   // outside the transaction: a mailbox can be slow
+    await withTenant(this.deps.db, req.tenantId, (tx) => audit(tx, { actor: req.actor, action: 'rfq.attachment_viewed', entity: 'rfq', entityId: id, data: { filename: name.slice(0, 200), mailboxId: src.mailbox_id } }));
+    res.set({
+      'Content-Type': out.mime, 'Content-Length': String(out.bytes.length), 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(Buffer.from(name.slice(0, 200)).toString()).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`,
+      'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; sandbox",
+    });
+    res.end(Buffer.from(out.bytes));
   }
 
   @Patch(':id')
@@ -422,7 +459,7 @@ export class RfqsController {
     throw e;
   }
 
-  @Post(':id/claim') @HttpCode(200)
+  @Post(':id/claim') @HttpCode(200) @ViaAqeel('claim')
   async claim(@Req() req: AuthedRequest, @Param('id') id: string) {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       await this.visible(req, tx, id);
@@ -431,7 +468,7 @@ export class RfqsController {
     });
   }
 
-  @Post(':id/pass-on') @HttpCode(200)
+  @Post(':id/pass-on') @HttpCode(200) @ViaAqeel('pass_on')
   async passOn(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
     const { toUserId } = parse(z.object({ toUserId: z.string().uuid() }), body);
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
@@ -527,7 +564,7 @@ export class RfqsController {
       try {
         const out = await confirmImageRfq(tx, req.actor, id, { edited: e.names });
         await upsertQuestionsDraft(tx, id, req.actor);
-        return { ok: true, corrected: out.corrected, readiness: await rfqReadiness(tx, id), imageRead: await imageReadView(tx, id, true) };
+        return { ok: true, corrected: out.corrected, readiness: await rfqReadiness(tx, id), imageRead: await this.imageReadFor(tx, req, id, r) };
       } catch (x) {
         if (x instanceof ImageRfqError) throw new Coded(x.code === 'not_found' ? 404 : x.code === 'forbidden' ? 403 : x.code === 'invalid' ? 422 : 409, x.code, x.message);
         throw x;

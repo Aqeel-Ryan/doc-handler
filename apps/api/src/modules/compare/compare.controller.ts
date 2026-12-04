@@ -56,8 +56,8 @@ export class CompareController {
    * Choose one option for the quotation. A complete, eligible one is chosen as it is. An INCOMPLETE one needs `acknowledgedReasons`: the components it does not price ("destination") or their
    * reason codes; without all of them the answer is 422 with `params.unpriced` listing what is not priced. An ineligible option, or one whose freight is unpriced, is 422 whatever is sent.
    * 409 once a quotation was sent. A person confirms the coverage of EVERY quote of the option (once: not again for the same quotes): `coverage` is `{answer:'yes'}`, `{answer:'no', place}` or an ARRAY of them in question order (one per quote
-   * of the option, in lane order). Without it the answer is 422 `coverage_question` with params {destination, quoteIds, questions: [{quoteId, destination, read, sentence, preAnswer: 'yes'|'no', prePlace}]}; GET compare
-   * shows the same per option (`coverageQuestion`). The pre-answer is a suggestion; the recorded answer is the person's (a different one is flagged coverage_override). A No resolves the place like an RFQ place
+   * of the option, in lane order). Without it the answer is 422 `coverage_question` with params {destination, quoteIds, questions: [{quoteId, destination, read, sentence, preAnswer: 'yes'|'no'|null, prePlace}]}; GET compare
+   * shows the same per option (`coverageQuestion`). The pre-answer is a suggestion (null: the sentence has limiting words or names another place, nothing is suggested); the recorded answer is the person's (a different one is flagged coverage_override). A No resolves the place like an RFQ place
    * (422 `place_unresolved` with suggestions) and opens the second-lane review (not a second one when a stated stop-short raised it already); it does not block the choice.
    */
   @Post('compare/choose') @HttpCode(200)

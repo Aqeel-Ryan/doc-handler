@@ -34,7 +34,9 @@ import { AnswersController } from './modules/answers/answers.controller.ts';
 import { OutcomeController } from './modules/outcome/outcome.controller.ts';
 import { ArchiveController } from './modules/archive/archive.controller.ts';
 
-export const CONTROLLERS = [HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, TriageController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, RatesController, FxController, SanctionsController, QuotationController, EmailTemplatesController, SendController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), AuditController, AnswersController];
+import { AqeelController } from './modules/aqeel/aqeel.controller.ts';
+
+export const CONTROLLERS = [AqeelController, HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, TriageController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, RatesController, FxController, SanctionsController, QuotationController, EmailTemplatesController, SendController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), AuditController, AnswersController];
 
 export async function createApp(deps: Deps, extraControllers: (new (...args: never[]) => object)[] = []): Promise<NestExpressApplication> {
   @Module({

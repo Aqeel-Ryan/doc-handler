@@ -1,3 +1,4 @@
+import { ViaAqeel } from '../aqeel/via-aqeel.interceptor.ts';
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { withTenant } from '@spot/db';
@@ -48,7 +49,7 @@ export class SendController {
     return { ok: true };
   }
 
-  @Post('send') @HttpCode(200)
+  @Post('send') @HttpCode(200) @ViaAqeel('send')
   async send(@Req() req: AuthedRequest, @Param('id') id: string, @Param('mid') mid: string, @Body() body: unknown) {
     if (!UUID.test(mid)) throw notFound();
     const b = parse(z.object({ content_hash: z.string().regex(/^[0-9a-f]{64}$/) }).strict(), body, 'Send needs the hash of the message you read.');

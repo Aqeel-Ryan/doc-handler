@@ -13,7 +13,9 @@ installUsageSink(db);                // no model call is made without a usage re
 const reader = jsonReaderFromEnv();  // null unless a model is switched on: then the rules read everything
 let files = null;
 try { files = { store: objectStoreFromEnv(process.env), scanner: scannerFromEnv(process.env) }; await files.store.ensureReady(); } catch (e) { console.error(`file storage is not available: ${(e as Error).message}. Partner replies can be pasted, but their attachments cannot be kept.`); files = null; }
-const app = await createApp({ db, now: () => new Date(), reader, files });
+let scanner = null;   // its own: showing a mail attachment needs the scan, never the store
+try { scanner = scannerFromEnv(process.env); } catch (e) { console.error(`no malware scanner: ${(e as Error).message}. Mail attachments are not shown.`); }
+const app = await createApp({ db, now: () => new Date(), reader, files, scanner });
 const port = Number(process.env.API_PORT ?? 4110);
 const host = process.env.HOST || '127.0.0.1';
 await app.listen(port, host);

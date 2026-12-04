@@ -1,3 +1,4 @@
+import { ViaAqeel } from '../aqeel/via-aqeel.interceptor.ts';
 import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -114,7 +115,7 @@ export class SourcingController {
     return { ok: true };
   }
 
-  @Post('extend') @HttpCode(200)
+  @Post('extend') @HttpCode(200) @ViaAqeel('extend')
   extend(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
     const b = parse(z.object({ hours: z.number().int().min(1).max(720).optional() }), body ?? {}, 'Give a number of hours.');
     return this.run(req, id, true, (tx) => extendSourcing(tx, req.actor, id, { hours: b.hours, now: this.deps.now() }));
@@ -154,7 +155,7 @@ export class SourcingController {
   @Get('replies/:rid/files/:fid')
   async file(@Req() req: AuthedRequest, @Param('id') id: string, @Param('rid') rid: string, @Param('fid') fid: string, @Res() res: Response) {
     if (!UUID.test(rid) || !UUID.test(fid)) throw notFound();
-    const f = await this.run(req, id, false, (tx) => replyFile(tx, rid, fid));
+    const f = await this.run(req, id, false, (tx) => replyFile(tx, id, rid, fid));
     if (!this.deps.files) throw new Coded(503, 'no_storage', 'File storage is not available right now.');
     const bytes = await this.deps.files.store.get(f.object_key);
     res.setHeader('Content-Type', f.mime_type);

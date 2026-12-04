@@ -14,6 +14,7 @@
     "@nestjs/platform-express": "10.4.22",
     "@spot/access": "workspace:*",
     "@spot/answers": "workspace:*",
+    "@spot/aqeel": "workspace:*",
     "@spot/db": "workspace:*",
     "@spot/intake": "workspace:*",
     "@spot/kernel": "workspace:*",

@@ -1,3 +1,4 @@
+import { ViaAqeel } from '../aqeel/via-aqeel.interceptor.ts';
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -42,7 +43,7 @@ export class OutcomeController {
     });
   }
 
-  @Post('outcome') @HttpCode(200)
+  @Post('outcome') @HttpCode(200) @ViaAqeel('outcome')
   record(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
     const b = parse(outcomeBody, body, 'Choose how it ended. A lost RFQ needs a reason from the list.');
     return this.run(req, id, true, async (tx) => (b.outcome === 'cancelled'

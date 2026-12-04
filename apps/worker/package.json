@@ -11,6 +11,7 @@
   "dependencies": {
     "@spot/access": "workspace:*",
     "@spot/answers": "workspace:*",
+    "@spot/aqeel": "workspace:*",
     "@spot/db": "workspace:*",
     "@spot/filetext": "workspace:*",
     "@spot/intake": "workspace:*",

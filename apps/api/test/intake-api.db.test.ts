@@ -191,6 +191,9 @@ describe('the paste box, the cards, and starting to read a mailbox', () => {
       `INSERT INTO triage_item (tenant_id, mailbox_id, provider_ref, kind, from_addr, subject, reason) VALUES (app_current_tenant(), $1, $2, 'unreadable', 'zed@carriers.test', $3, 'It could not be read as an enquiry, but it may be one.') RETURNING id`, [mb, ref, subject])).rows[0].id as string);
     const item = (subject: string, text: string): MailItem => ({ mailboxId: mb, providerId: 'x', messageId: `<${subject}@t>`, inReplyTo: null, references: [], threadKey: null, from: { address: 'zed@carriers.test', name: 'Zed Trading' }, replyTo: null, to: [], cc: [], subject, receivedAt: new Date(), text, rawHeaders: {}, senderCheck: { verified: true, note: null }, attachments: [] } as unknown as MailItem);
     const id1 = await card('ref-1', 'Need price'); fakeMail['ref-1'] = item('Need price', 'We want a price for 2 x 40HC from Shanghai to Hamad Port, tiles.');
+    // another person's personal mailbox: the original is not shown to anyone else (refused, with the reason)
+    expect((await call('GET', `/triage/${id1}/mail`, omar)).status).toBe(403);
+    expect((await call('GET', `/triage/${id1}/mail`, owner)).status).toBe(403);
     const shown = (await call('GET', `/triage/${id1}/mail`, sara)).json;
     expect(shown).toMatchObject({ subject: 'Need price', from: 'zed@carriers.test', truncated: false }); expect(shown.text).toContain('2 x 40HC');
     const made = await call('POST', `/triage/${id1}/make-rfq`, sara);

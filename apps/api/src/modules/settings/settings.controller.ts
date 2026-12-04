@@ -33,6 +33,11 @@ const FIELDS = {
   mfaRequired: { col: 'mfa_required', schema: z.boolean() },
   mailViaGateway: { col: 'mail_via_gateway', schema: z.boolean() },
   // payment terms: OPTIONAL, off by default (the policy fields are the company's; a customer's own terms are on the customer record)
+  // Aqeel (the assistant): on or off, the daily caps per person, and how long conversations are kept
+  aqeelEnabled: { col: 'aqeel_enabled', schema: z.boolean() },
+  aqeelDailyQuestions: { col: 'aqeel_daily_questions', schema: z.number().int().min(0).max(1000) },
+  aqeelDailyUsd: { col: 'aqeel_daily_usd', schema: z.number().min(0).max(100) },
+  aqeelRetentionDays: { col: 'aqeel_retention_days', schema: z.number().int().min(1).max(365) },
   paymentTermsEnabled: { col: 'payment_terms_enabled', schema: z.boolean() },
   paymentTermsStandardDays: { col: 'payment_terms_standard_days', schema: z.array(z.number().int().min(0).max(365)).min(1).max(40).transform((a) => [...new Set(a)].sort((x, y) => x - y)) },
   paymentTermsNewCustomer: { col: 'payment_terms_new_customer', schema: z.enum(['advance', 'on_delivery', 'credit']) },
@@ -57,6 +62,7 @@ export async function readSettings(db: Deps['db'], tenantId: string, o: { owner?
       defaultMarginPct: s.default_margin_pct, minMarginPct: s.min_margin_pct ?? {}, rfqWaitHours: s.rfq_wait_hours, quoteCurrency: s.quote_currency, quoteValidDays: s.quote_valid_days,
       fxMaxAgeDays: s.fx_max_age_days, volumetricDivisor: s.volumetric_divisor, imageReadsPerDay: s.image_reads_per_day, paymentTermsEnabled: s.payment_terms_enabled,
       ...(s.payment_terms_enabled || o.owner ? { paymentTermsStandardDays: s.payment_terms_standard_days, paymentTermsNewCustomer: s.payment_terms_new_customer, paymentTermsMaxDays: s.payment_terms_max_days, creditCostPctPer30: s.credit_cost_pct_per_30 != null ? Number(s.credit_cost_pct_per_30) : null } : {}),
+      aqeelEnabled: s.aqeel_enabled, aqeelDailyQuestions: s.aqeel_daily_questions, aqeelDailyUsd: Number(s.aqeel_daily_usd), aqeelRetentionDays: s.aqeel_retention_days,
       sanctionsMaxAgeDays: s.sanctions_max_age_days, coordinatorsMayClear: s.coordinators_may_clear,
       blockedCountries: s.blocked_countries, mfaRequired: s.mfa_required, mailViaGateway: s.mail_via_gateway, domains, holidays,
     };

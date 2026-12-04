@@ -70,6 +70,30 @@ describe('nothing sends without a person', () => {
       expect(/modules\/send\/|@spot\/quoting\/send|@spot\/mail\/send|send\.controller|\.sendRaw\(/.test(text.get(path.join(root, f))!), f).toBe(false);
     }
   });
+  // AQEEL.md F4: the assistant only builds cards. A person's click calls the normal route.
+  const assistant = () => files.map(rel).filter((f) => f.split('/').some((seg) => ['aqeel', 'whatsapp'].includes(seg.toLowerCase())));
+  it('Aqeel imports no act and no send: no claim, pass-on, extend, outcome, choose, quotation or send function, and no mail transport', () => {
+    expect(assistant().length).toBeGreaterThan(8);
+    const ACTS = ['claimRfq', 'passOnRfq', 'reassignRfq', 'extendSourcing', 'closeSourcing', 'startSourcing', 'recordOutcome', 'cancelRfq', 'reopenRfq', 'pauseRfq', 'chooseOption', 'draftQuotation', 'reviseQuotation', 'prepareSend', 'recordSent', 'reopenFailed'];
+    for (const f of assistant()) {
+      const t = text.get(path.join(root, f))!;
+      const imported = [...t.matchAll(/(?:import|export)\s+(?:type\s+)?\{([^}]*)\}\s*from/g)].flatMap((m) => m[1]!.split(',').map((x) => x.trim().split(/\s+/)[0]));
+      expect(imported.filter((x) => ACTS.includes(x!)), f).toEqual([]);
+      expect(/\.sendMail\(|createTransport\(|send-door|import\(\s*['"]/.test(t), f).toBe(false);
+    }
+  });
+  it('a card can name only the routes the normal pages call', async () => {
+    const { CARD_ROUTES } = await import('../../../packages/aqeel/src/service/cards.ts');
+    expect(Object.fromEntries(Object.entries(CARD_ROUTES).map(([k, v]) => [k, `${v.method} ${v.path}`]))).toEqual({
+      send: 'POST /rfqs/:id/messages/:mid/send', claim: 'POST /rfqs/:id/claim', pass_on: 'POST /rfqs/:id/pass-on', extend: 'POST /rfqs/:id/sourcing/extend', outcome: 'POST /rfqs/:id/outcome', create_rfq: 'POST /rfqs',
+    });
+  });
+  it('the draft view Aqeel reads (and what it imports) writes nothing', () => {
+    for (const f of ['view.ts', 'hash.ts', 'lines.ts']) expect(/INSERT |UPDATE |DELETE /.test(text.get(path.join(root, 'packages/quoting/src/send', f))!), f).toBe(false);
+  });
+  it('Aqeel SQL never marks a message sent or sending', () => {
+    for (const f of assistant()) expect(/status\s*=\s*'(sent|sending)'\s*,|SET[^;`]*status\s*=\s*'(sent|sending)'/.test(text.get(path.join(root, f))!), f).toBe(false);
+  });
   it('nothing in the repo writes outbound mail outside packages/mail', () => {
     const smtpUsers = where(/createTransport\(/);
     expect(smtpUsers.filter((f) => !f.startsWith('packages/mail/src/'))).toEqual([]);

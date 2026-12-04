@@ -58,6 +58,9 @@ importers:
       '@spot/answers':
         specifier: workspace:*
         version: link:../../packages/answers
+      '@spot/aqeel':
+        specifier: workspace:*
+        version: link:../../packages/aqeel
       '@spot/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -141,6 +144,9 @@ importers:
       '@spot/answers':
         specifier: workspace:*
         version: link:../../packages/answers
+      '@spot/aqeel':
+        specifier: workspace:*
+        version: link:../../packages/aqeel
       '@spot/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -235,6 +241,39 @@ importers:
       '@spot/sanctions':
         specifier: workspace:*
         version: link:../sanctions
+      '@spot/sourcing':
+        specifier: workspace:*
+        version: link:../sourcing
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
+  packages/aqeel:
+    dependencies:
+      '@spot/access':
+        specifier: workspace:*
+        version: link:../access
+      '@spot/db':
+        specifier: workspace:*
+        version: link:../db
+      '@spot/intake':
+        specifier: workspace:*
+        version: link:../intake
+      '@spot/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@spot/llm':
+        specifier: workspace:*
+        version: link:../llm
+      '@spot/mail':
+        specifier: workspace:*
+        version: link:../mail
+      '@spot/outcome':
+        specifier: workspace:*
+        version: link:../outcome
+      '@spot/quoting':
+        specifier: workspace:*
+        version: link:../quoting
       '@spot/sourcing':
         specifier: workspace:*
         version: link:../sourcing

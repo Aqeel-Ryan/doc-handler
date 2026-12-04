@@ -57,12 +57,15 @@ export class TriageController {
     return { id: made.rfqId, reference: made.reference };
   }
 
-  /** The original, fetched from its mailbox now. It is shown, not kept. */
+  /** The original, fetched from its mailbox now. It is shown, not kept. Only mail from the common mailbox or the person's own: a card from a colleague's personal mailbox is refused (the card itself is already listed). */
   @Get(':id/mail')
   async mail(@Req() req: AuthedRequest, @Param('id') id: string) {
     if (!UUID.test(id)) throw notFound();
-    const card = await withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT mailbox_id, provider_ref FROM triage_item WHERE id = $1 AND state = 'open'`, [id])).rows[0]);
+    const card = await withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(
+      `SELECT t.mailbox_id, t.provider_ref, (m.kind = 'common' OR m.user_id = $2) AS may_open FROM triage_item t JOIN mailbox m ON m.id = t.mailbox_id AND m.tenant_id = t.tenant_id
+       WHERE t.id = $1 AND t.state = 'open'`, [id, req.session.id])).rows[0]);
     if (!card || !card.mailbox_id || !card.provider_ref) throw notFound();
+    if (!card.may_open) throw new Coded(403, 'not_your_mailbox', 'This mail is in a colleague’s own mailbox. Only they can open it.');
     const item = await (this.deps.fetchOriginal ?? realFetch)(this.deps.db, card.mailbox_id, card.provider_ref).catch(() => null);
     if (!item) throw new Coded(404, 'mail_gone', 'The mailbox no longer has this mail.');
     const text = item.text.length > 20000 ? item.text.slice(0, 20000) : item.text;
