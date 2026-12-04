@@ -1,4 +1,5 @@
 // The contracts between the parts of Round 3, written first so the quote reader, the storage package and the services can be built side by side.
+import type { Tx } from '@spot/db';
 import type { JsonReader } from '@spot/kernel';
 
 export type Mode = 'FCL' | 'LCL' | 'AIR' | 'FTL' | 'LTL';
@@ -32,8 +33,10 @@ export interface PartnerQuoteRead {
   evidence: Record<string, string>;
   /** A total the reader worked out by arithmetic (an air weight-break pick on the chargeable weight, a minimum charge applied): used instead of totalFor. */
   worked_total?: number | null;
+  /** True when the figures were read from a page image (no text to check them against): never the suggestion, cannot be chosen until a person confirms them. */
+  readFromImage?: boolean;
 }
-export interface PartnerDecline { kind: 'declined'; reason: string | null; read_by: string }
+export interface PartnerDecline { kind: 'declined'; reason: string | null; read_by: string; readFromImage?: boolean }
 export interface PartnerOptions {
   kind: 'options'; options: Array<{ currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string; label: string; /** The sentence this reading came from. */ evidence?: string }>; read_by: string; why?: string;
   /**
@@ -45,6 +48,7 @@ export interface PartnerOptions {
   reason?: 'ambiguous_figure' | 'disagree' | 'needs_chargeable_weight' | 'needs_person';
   /** Evidence of the reading as a whole (the sentence behind the figure shown in `why`). */
   evidence?: Record<string, string>;
+  readFromImage?: boolean;
 }
 export type PartnerReplyRead = PartnerQuoteRead | PartnerDecline | PartnerOptions | null;
 
@@ -73,3 +77,15 @@ export interface ObjectStorePort {
   get(key: string): Promise<Uint8Array>;
 }
 export interface ScannerPort { readonly id: string; scan(bytes: Uint8Array): Promise<{ clean: boolean; result: 'clean' | 'skipped_dev'; signature?: string }> }
+
+// ── page images (scanned PDFs, photos, screenshots): read by @spot/vision, injected into the reply service ──
+/** One attached file as the image reader sees it, and what became of it: 'read' (sent to the model), 'not_read' (with the reason), 'text' (has a text layer: the text reading handles it). */
+export interface ImageFileResult { id: string | null; filename: string; status: 'read' | 'not_read' | 'text'; reason: string | null }
+export interface ImageReadFile { id: string; filename: string; mime: string; bytes: Uint8Array }
+/** The image reading of one mail: a reading (kind 'read', marked readFromImage), or why there is none (the reply says so and offers hand entry). */
+export type ImageReadResult =
+  | { kind: 'read'; read: Exclude<PartnerReplyRead, null>; files: ImageFileResult[]; notes: string[] }
+  | { kind: 'unreadable'; reason: string; files: ImageFileResult[]; notes: string[] }
+  | { kind: 'capped'; message: string; files: ImageFileResult[]; notes: string[] }
+  | { kind: 'none'; files: ImageFileResult[]; notes: string[] };
+export type ReadImages = (tx: Tx, files: ImageReadFile[], ctx: QuoteReaderContext, o: { now: Date }) => Promise<ImageReadResult>;

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@spot/db": "workspace:*",
+    "@spot/filetext": "workspace:*",
     "@spot/kernel": "workspace:*",
     "@spot/sourcing": "workspace:*"
   }

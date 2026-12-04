@@ -1,14 +1,15 @@
 import type { Tx } from '@spot/db';
 import { audit, loadPortResolver } from '@spot/kernel';
 import { placeName } from '@spot/sourcing/service';
-import { parseSheetCsv, type ParsedSheet, type SheetProblem } from '../parse.ts';
+import { parseSheetCsv, parseSheetGrid, type ParsedSheet, type SheetProblem } from '../parse.ts';
+import { decodeBase64, MAX_XLSX_BYTES, readWorkbook, type SheetChoice, type WorkbookNote } from '../workbook.ts';
 import { SHEET_MODES, type LineBasis, type Section, type SheetMode, type SheetStatus, type SurchargeBasisName, type SurchargeKind } from '../types.ts';
 import { RatesError } from './errors.ts';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const bad = (m: string): never => { throw new RatesError('invalid', m); };
 
-export interface SheetInput { name?: string; mode?: string; currency?: string; csv?: string; validFrom?: string | null; validTo?: string | null; note?: string | null }
+export interface SheetInput { name?: string; mode?: string; currency?: string; csv?: string; /** An Excel workbook (.xlsx) as base64, instead of `csv`; `sheet` is the sheet to read when it has more than one. */ xlsx?: string; sheet?: string; validFrom?: string | null; validTo?: string | null; note?: string | null }
 export interface SheetView {
   id: string; name: string; mode: SheetMode; currency: string; validFrom: string; validTo: string | null; version: number; status: SheetStatus; note: string | null; createdBy: string; createdAt: string; activatedAt: string | null;
   lines: number; surcharges: number;
@@ -27,24 +28,31 @@ export interface SheetDetail extends SheetView { rateLines: LineView[]; surcharg
 export interface PreviewResult {
   /** Data rows read from the file. */
   rows: number; lines: number; surcharges: number; problems: SheetProblem[];
+  /** From a workbook: the sheet read, the row its column names are on, the merged ranges that were filled in, and what was skipped. Problem `line`s are the sheet's own Excel row numbers. */
+  source?: { sheet: string; headerRow: number; mergedCells: string[]; notes: WorkbookNote[] };
   /** The version this upload would be, and the sheet it will replace once activated (null: a new name). */
   version: number; replaces: { id: string; version: number; status: SheetStatus } | null;
 }
 
-function cleanInput(i: SheetInput): { name: string; mode: SheetMode; currency: string; csv: string; validFrom: string | null; validTo: string | null; note: string | null } {
+/** A workbook with more than one sheet and no `sheet` chosen: nothing is read; the person picks. */
+export interface NeedsSheet { needsSheet: true; sheets: SheetChoice[] }
+
+function cleanInput(i: SheetInput): { name: string; mode: SheetMode; currency: string; csv: string; xlsx: string | null; sheet: string | null; validFrom: string | null; validTo: string | null; note: string | null } {
   const name = String(i.name ?? '').trim().replace(/\s+/g, ' ');
   if (name.length < 2 || name.length > 120) bad('Give the sheet a name (2 to 120 letters), for example “Shanghai FCL Q4”.');
   if (!(SHEET_MODES as readonly string[]).includes(String(i.mode))) bad('Choose the mode of the sheet: FCL, LCL, AIR, FTL or LTL.');
   const currency = String(i.currency ?? '').trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) bad('The currency is a 3-letter code such as USD or QAR.');
-  const csv = String(i.csv ?? '');
-  if (!csv.trim()) bad('Choose the file or paste its text.');
+  const xlsx = i.xlsx ? String(i.xlsx) : null;
+  const csv = xlsx ? '' : String(i.csv ?? '');
+  if (!xlsx && !csv.trim()) bad('Choose the file or paste its text.');
   if (csv.length > 900_000) bad('The file is too large (about 900 KB at most). Split it into two sheets.');
+  const sheet = i.sheet ? String(i.sheet).slice(0, 120) : null;
   const vf = i.validFrom ? String(i.validFrom) : null, vt = i.validTo ? String(i.validTo) : null;
   for (const d of [vf, vt]) if (d && (!DATE.test(d) || Number.isNaN(Date.parse(d)))) bad('Give the dates as YYYY-MM-DD.');
   if (vf && vt && vt < vf) bad('The last day cannot be before the first day.');
   const note = i.note == null || !String(i.note).trim() ? null : String(i.note).trim().slice(0, 300);
-  return { name, mode: i.mode as SheetMode, currency, csv, validFrom: vf, validTo: vt, note };
+  return { name, mode: i.mode as SheetMode, currency, csv, xlsx, sheet, validFrom: vf, validTo: vt, note };
 }
 
 const sheetSql = `SELECT s.id, s.name, s.mode, trim(s.currency) AS currency, to_char(s.valid_from, 'YYYY-MM-DD') AS valid_from, to_char(s.valid_to, 'YYYY-MM-DD') AS valid_to, s.version, s.status, s.note, s.created_by,
@@ -54,12 +62,33 @@ const sheetView = (r: Record<string, any>): SheetView => ({
   createdAt: new Date(r.created_at).toISOString(), activatedAt: r.activated_at ? new Date(r.activated_at).toISOString() : null, lines: r.lines, surcharges: r.surcharges,
 });
 
+/** Reads the upload (CSV text, or the chosen sheet of a workbook) with the one reader. A workbook of several sheets with none chosen is answered with the list. */
+async function readUpload(tx: Tx, c: ReturnType<typeof cleanInput>): Promise<NeedsSheet | { parsed: ParsedSheet; source?: PreviewResult['source'] }> {
+  const resolver = await loadPortResolver(tx);
+  if (!c.xlsx) return { parsed: parseSheetCsv(c.csv, { mode: c.mode, currency: c.currency, resolver }) };
+  const bytes = decodeBase64(c.xlsx);
+  if (!bytes || !bytes.byteLength) return bad('The file could not be read. Save it as .xlsx or CSV and try again.');
+  if (bytes.byteLength > MAX_XLSX_BYTES) return bad('The file is larger than 10 MB.');
+  const w = readWorkbook(bytes, c.sheet ?? undefined);
+  if ('error' in w) throw new RatesError('invalid', w.error, w.params);
+  if ('needsSheet' in w) return w;
+  return { parsed: parseSheetGrid(w.grid, { mode: c.mode, currency: c.currency, resolver }), source: { sheet: w.sheet, headerRow: w.headerRow, mergedCells: w.mergedCells, notes: w.notes } };
+}
+
 /** What an upload would be: the lines and problems it holds, and the version it would become. Writes NOTHING. */
 export async function previewSheet(tx: Tx, input: SheetInput): Promise<PreviewResult> {
+  const r = await previewUpload(tx, input);
+  if ('needsSheet' in r) throw new RatesError('invalid', 'The workbook has more than one sheet. Choose the sheet to read.');
+  return r;
+}
+
+/** The same, for an upload that may be a workbook of several sheets: answers the list of sheets (`needsSheet`) until one is chosen. */
+export async function previewUpload(tx: Tx, input: SheetInput): Promise<PreviewResult | NeedsSheet> {
   const c = cleanInput(input);
-  const parsed = parseSheetCsv(c.csv, { mode: c.mode, currency: c.currency, resolver: await loadPortResolver(tx) });
+  const r = await readUpload(tx, c);
+  if ('needsSheet' in r) return r;
   const prior = await priorVersions(tx, c.name, c.mode);
-  return { rows: parsed.rowsRead, lines: parsed.lines.length, surcharges: parsed.surcharges.length, problems: parsed.problems, version: prior.next, replaces: prior.current };
+  return { rows: r.parsed.rowsRead, lines: r.parsed.lines.length, surcharges: r.parsed.surcharges.length, problems: r.parsed.problems, ...(r.source ? { source: r.source } : {}), version: prior.next, replaces: prior.current };
 }
 
 async function priorVersions(tx: Tx, name: string, mode: SheetMode): Promise<{ next: number; current: { id: string; version: number; status: SheetStatus } | null }> {
@@ -75,7 +104,9 @@ async function priorVersions(tx: Tx, name: string, mode: SheetMode): Promise<{ n
  */
 export async function createSheet(tx: Tx, actor: string, input: SheetInput & { skipProblems?: boolean }): Promise<SheetView & { problems: SheetProblem[] }> {
   const c = cleanInput(input);
-  const parsed: ParsedSheet = parseSheetCsv(c.csv, { mode: c.mode, currency: c.currency, resolver: await loadPortResolver(tx) });
+  const r = await readUpload(tx, c);
+  if ('needsSheet' in r) throw new RatesError('invalid', 'The workbook has more than one sheet. Choose the sheet to read.');
+  const parsed: ParsedSheet = r.parsed;
   if (parsed.problems.length && !input.skipProblems) throw new RatesError('refused', 'The file has lines with a problem. Fix them, or import the good lines and leave the bad ones out.', { problems: parsed.problems.length });
   if (!parsed.lines.length) throw new RatesError('invalid', 'There is no rate line in the file that can be imported.');
   const { next } = await priorVersions(tx, c.name, c.mode);

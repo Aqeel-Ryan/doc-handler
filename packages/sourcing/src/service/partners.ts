@@ -169,10 +169,12 @@ export const PARTNER_TEMPLATE_CSV = [
   '',
 ].join('\n');
 
-export interface ImportResult { partners_added: number; partners_updated: number; routes_added: number; rows_skipped: number; problems: CsvProblem[] }
+export interface ImportResult { partners_added: number; partners_updated: number; routes_added: number; rows_skipped: number; problems: CsvProblem[]; screened?: number; hits?: number }
+/** Called once for every partner the import ADDED (a partner of the same name is never renamed by an import). Returns how many possible matches it opened. The API passes the sanctions screening; sourcing does not know sanctions. */
+export type ImportScreen = (partnerId: string) => Promise<{ newHits: number }>;
 
 /** Adds partners (merging emails into an existing partner of the same name) and their routes. Safe to run again with the same file: nothing is doubled. */
-export async function importPartners(tx: Tx, rows: PartnerRow[], actor: string, skipped = 0): Promise<ImportResult> {
+export async function importPartners(tx: Tx, rows: PartnerRow[], actor: string, skipped = 0, screen?: ImportScreen): Promise<ImportResult> {
   const r: ImportResult = { partners_added: 0, partners_updated: 0, routes_added: 0, rows_skipped: skipped, problems: [] };
   const known = new Set((await tx.query(`SELECT code FROM ref_unlocode WHERE code = ANY($1)`, [[...new Set(rows.flatMap((x) => [x.origin_locode, x.destination_locode]).filter((c): c is string => !!c))]])).rows.map((x) => x.code as string));
   const ids = new Map<string, string>();
@@ -210,7 +212,11 @@ export async function importPartners(tx: Tx, rows: PartnerRow[], actor: string, 
     }
   }
   r.partners_updated = touched.size;   // a partner that already existed and got a new email, counted once
-  await audit(tx, { actor, action: 'partners.imported', entity: 'partner', entityId: null, data: { partners_added: r.partners_added, partners_updated: r.partners_updated, routes_added: r.routes_added, rows_skipped: r.rows_skipped } });
+  if (screen) {   // every partner the import added is name-checked now (sanctions); a partner that was already there is not asked again
+    r.screened = 0; r.hits = 0;
+    for (const id of fresh) { const s = await screen(id); r.screened++; r.hits += s.newHits; }
+  }
+  await audit(tx, { actor, action: 'partners.imported', entity: 'partner', entityId: null, data: { partners_added: r.partners_added, partners_updated: r.partners_updated, routes_added: r.routes_added, rows_skipped: r.rows_skipped, screened: r.screened ?? null, new_hits: r.hits ?? null } });
   return r;
 }
 

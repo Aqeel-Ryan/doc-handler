@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Tx } from '@spot/db';
 import { addTimeline, audit, type JsonReader } from '@spot/kernel';
-import type { Coverage, ObjectStorePort, PartnerReplyRead, QuoteCharge, QuoteUnit, ReadPartnerReply, ScannerPort, TotalFor } from '../contracts.ts';
+import type { Coverage, ObjectStorePort, ReadImages, PartnerReplyRead, QuoteCharge, QuoteUnit, ReadPartnerReply, ScannerPort, TotalFor } from '../contracts.ts';
 import { alertAssignee, companyInfo, loadRfqContext, loadRfqLanes, type RfqContext } from './context.ts';
 import { assertNoCustomer } from './customer-guard.ts';
 import { clip, SOURCING_ACTOR, SourcingError } from './errors.ts';
@@ -17,14 +17,16 @@ export const MAX_FILE_BYTES_TOTAL = 20 * 1024 * 1024;
 const ALLOWED_EXT = new Set(['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'tif', 'tiff', 'bmp', 'heic', 'xls', 'xlsx', 'csv', 'doc', 'docx', 'txt', 'eml']);
 const BAD_MIME = /x-msdownload|x-dosexec|x-executable|x-sh\b|x-bat|javascript|ecmascript|text\/html|image\/svg|x-msi|java-archive/i;
 const TEXT_EXT = new Set(['txt', 'csv', 'eml']);
+/** The files an image reader is offered (it refuses the types it cannot read, with a reason, per file). */
+const IMAGE_EXT = new Set(['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'tif', 'tiff', 'bmp', 'heic']);
 const UNITS: readonly QuoteUnit[] = ['per_container', 'per_cbm', 'per_kg', 'per_truck', 'per_pallet', 'lump_sum'];
 const PLACE_KINDS = ['port', 'airport', 'door'];
 
 export interface ReplyAttachment { filename: string; mime: string; bytes: Uint8Array }
 export interface ReplyInput { rfqId: string; partnerId: string; from: string | null; subject: string; body: string; messageId: string | null; receivedAt: Date; attachments: ReplyAttachment[]; /** A person pasting a reply on a two-lane RFQ may say which lane(s) it prices; otherwise the quote waits for that. */ laneIds?: string[] | null }
-export interface ReplyDeps { readReply: ReadPartnerReply; store: ObjectStorePort; scanner: ScannerPort; totalFor: TotalFor; reader: JsonReader | null; now?: Date }
-export interface StoredFile { id: string | null; filename: string; status: 'stored' | 'refused_malware' | 'refused_limit' | 'refused_type'; reason: string | null }
-export interface ReplyResult { replyId: string; duplicate: boolean; outcome: ReplyOutcome; quoteId: string | null; /** A price was read but the request listed both lanes: a person must say which lane(s) it covers before it is compared. */ needsLane: boolean; truncated: boolean; files: StoredFile[]; notes: string[] }
+export interface ReplyDeps { readReply: ReadPartnerReply; store: ObjectStorePort; scanner: ScannerPort; totalFor: TotalFor; reader: JsonReader | null; now?: Date; /** Reads page images (scanned PDFs, photos) when the text gave no quote: @spot/vision's makeReadImages. Absent = images are kept but not read. */ readImages?: ReadImages }
+export interface StoredFile { id: string | null; filename: string; status: 'stored' | 'refused_malware' | 'refused_limit' | 'refused_type'; reason: string | null; readStatus?: 'read' | 'not_read' | 'text' | null; readNote?: string | null }
+export interface ReplyResult { replyId: string; duplicate: boolean; outcome: ReplyOutcome; quoteId: string | null; /** A price was read but the request listed both lanes: a person must say which lane(s) it covers before it is compared. */ needsLane: boolean; truncated: boolean; files: StoredFile[]; notes: string[]; /** What happened to the page images: read (an image-read quote or options), unreadable, capped, or not tried (the text already gave a quote, or none attached). */ imageRead?: 'read' | 'unreadable' | 'capped' | 'skipped' | 'none' }
 export type ReplyOutcome = 'quote' | 'options' | 'declined' | 'question' | 'nothing';
 
 const sha256 = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
@@ -141,15 +143,15 @@ function totalOf(totalFor: TotalFor, c: Pick<CleanQuote, 'unit' | 'unit_amount'>
 }
 
 /** Inserts the quote and supersedes the same partner's earlier received quotes for the lane. Returns the new id. */
-async function insertQuote(tx: Tx, o: { ctx: RfqContext; partnerId: string; replyId: string | null; q: CleanQuote; total: number | null; source: 'read' | 'hand'; readBy: string | null; enteredBy: string | null; receivedAt: Date; lanes: LaneAssignment }): Promise<string> {
+async function insertQuote(tx: Tx, o: { ctx: RfqContext; partnerId: string; replyId: string | null; q: CleanQuote; total: number | null; source: 'read' | 'hand'; readBy: string | null; enteredBy: string | null; receivedAt: Date; lanes: LaneAssignment; image?: { files: Array<{ id: string | null; filename: string }> } | null }): Promise<string> {
   const { q } = o;
   const laneIds = o.lanes.laneIds;   // null while a person still has to say which lane(s) the price covers
   const id = (await tx.query(
     `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, reply_id, currency, unit_amount, unit, unit_said, total_amount, transit_days, etd, valid_until, carrier, notes,
-        routing, via_port, coverage, charges, charge_notes, warnings, source, confidence, read_by, entered_by, received_at, covers, evidence, lane_ids, needs_lane)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29) RETURNING id`,
+        routing, via_port, coverage, charges, charge_notes, warnings, source, confidence, read_by, entered_by, received_at, covers, evidence, lane_ids, needs_lane, read_from_image, image_files)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31) RETURNING id`,
     [o.ctx.id, laneIds && laneIds.length === 1 ? laneIds[0] : null, o.partnerId, o.replyId, q.currency, q.unit_amount, q.unit, q.unit_said, o.total, q.transit_days, q.etd, q.valid_until, q.carrier, q.notes, q.routing, q.via_port,
-      q.coverage ? JSON.stringify(q.coverage) : null, JSON.stringify(q.charges), JSON.stringify(q.charge_notes), JSON.stringify(q.warnings), o.source, q.confidence, o.readBy, o.enteredBy, o.receivedAt, q.covers ? JSON.stringify(q.covers) : null, JSON.stringify(q.evidence), laneIds, !laneIds])).rows[0].id as string;
+      q.coverage ? JSON.stringify(q.coverage) : null, JSON.stringify(q.charges), JSON.stringify(q.charge_notes), JSON.stringify(q.warnings), o.source, q.confidence, o.readBy, o.enteredBy, o.receivedAt, q.covers ? JSON.stringify(q.covers) : null, JSON.stringify(q.evidence), laneIds, !laneIds, !!o.image, JSON.stringify(o.image?.files ?? [])])).rows[0].id as string;
   // the same partner's earlier received quote for the same lane(s) is replaced (a quote still waiting for its lane replaces an earlier one waiting too)
   await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE rfq_id = $1 AND partner_id = $2 AND lane_ids IS NOT DISTINCT FROM $3::uuid[] AND needs_lane = $5 AND status = 'received' AND id <> $4`, [o.ctx.id, o.partnerId, laneIds, id, !laneIds]);
   return id;
@@ -192,14 +194,14 @@ async function requestFor(tx: Tx, rfqId: string, partnerId: string): Promise<{ i
 interface Applied { outcome: ReplyOutcome; quoteId: string | null; note: string | null; readBy: string | null; notes: string[]; needsLane: boolean }
 
 /** Turns what the reader found into rows: one quote; or options for a person to pick; or a decline; or nothing. */
-async function applyRead(tx: Tx, o: { ctx: RfqContext; partnerId: string; replyId: string; read: PartnerReplyRead; totalFor: TotalFor; receivedAt: Date; readNotes?: string[]; lanes: LaneAssignment }): Promise<Applied> {
+async function applyRead(tx: Tx, o: { ctx: RfqContext; partnerId: string; replyId: string; read: PartnerReplyRead; totalFor: TotalFor; receivedAt: Date; readNotes?: string[]; lanes: LaneAssignment; imageFiles?: Array<{ id: string | null; filename: string }> }): Promise<Applied> {
   const { read } = o;
   const notes: string[] = [];
   if (read?.kind === 'quote') {
     try {
       const q = cleanQuote({ ...read, charges: read.charges, warnings: read.warnings }, true);
       const worked = typeof read.worked_total === 'number' && Number.isFinite(read.worked_total) && read.worked_total > 0 ? round2(read.worked_total) : null;
-      const quoteId = await insertQuote(tx, { ctx: o.ctx, partnerId: o.partnerId, replyId: o.replyId, q, total: worked ?? totalOf(o.totalFor, q, o.ctx), source: 'read', readBy: read.read_by, enteredBy: null, receivedAt: o.receivedAt, lanes: o.lanes });
+      const quoteId = await insertQuote(tx, { ctx: o.ctx, partnerId: o.partnerId, replyId: o.replyId, q, total: worked ?? totalOf(o.totalFor, q, o.ctx), source: 'read', readBy: read.read_by, enteredBy: null, receivedAt: o.receivedAt, lanes: o.lanes, image: read.readFromImage ? { files: o.imageFiles ?? [] } : null });
       return { outcome: 'quote', quoteId, note: null, readBy: read.read_by, notes, needsLane: !o.lanes.laneIds };
     } catch (e) {
       if (!(e instanceof SourcingError)) throw e;
@@ -207,7 +209,7 @@ async function applyRead(tx: Tx, o: { ctx: RfqContext; partnerId: string; replyI
       return { outcome: 'nothing', quoteId: null, note: clip(notes[0]!, 500), readBy: read.read_by, notes, needsLane: false };
     }
   }
-  if (read?.kind === 'options') return { outcome: 'options', quoteId: null, note: JSON.stringify({ options: read.options, why: read.why ?? null, reason: read.reason ?? null, ...(read.evidence ? { evidence: read.evidence } : {}) }), readBy: read.read_by, notes, needsLane: false };
+  if (read?.kind === 'options') return { outcome: 'options', quoteId: null, note: JSON.stringify({ options: read.options, why: read.why ?? null, reason: read.reason ?? null, ...(read.evidence ? { evidence: read.evidence } : {}), ...(read.readFromImage ? { readFromImage: true, imageFiles: o.imageFiles ?? [] } : {}) }), readBy: read.read_by, notes, needsLane: false };
   if (read?.kind === 'declined') return { outcome: 'declined', quoteId: null, note: read.reason ? clip(read.reason, 500) : null, readBy: read.read_by, notes, needsLane: false };
   // nothing read: what the checks dropped (a figure whose sentence is not in the mail, ...) is kept as the note, for the person who reads the mail
   const why = (o.readNotes ?? []).join(' ').trim();
@@ -268,12 +270,12 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
   // files: type, then limits, then the malware scan; every file leaves a row, stored or refused with its reason
   const tenantId = (await tx.query(`SELECT app_current_tenant() AS t`)).rows[0].t as string;
   const files: StoredFile[] = [];
-  const kept: Array<{ filename: string; bytes: Uint8Array }> = [];
+  const kept: Array<{ filename: string; bytes: Uint8Array; id: string; mime: string }> = [];
   let storedCount = 0, storedBytes = 0;
+  // the rows are written after the reading (a file's read status is known only then; the table is insert-only)
+  const pendingRows: Array<{ a: ReplyAttachment; fileId: string; name: string; status: StoredFile['status']; key: string | null; scan: string | null }> = [];
   const record = async (a: ReplyAttachment, fileId: string, name: string, status: StoredFile['status'], reason: string | null, key: string | null, scan: string | null) => {
-    await tx.query(
-      `INSERT INTO partner_reply_file (id, tenant_id, reply_id, filename, mime_type, bytes, sha256, object_key, status, scan) VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [fileId, replyId, name, clip(a.mime || 'application/octet-stream', 120), a.bytes.length, sha256(a.bytes), key, status, scan]);
+    pendingRows.push({ a, fileId, name, status, key, scan });
     files.push({ id: fileId, filename: name, status, reason });
   };
   for (const a of input.attachments) {
@@ -289,11 +291,45 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
     const key = `partner-replies/${tenantId}/${replyId}/${fileId}-${name.replace(/[^A-Za-z0-9._-]+/g, '_')}`;
     await deps.store.put(key, a.bytes, clip(a.mime || 'application/octet-stream', 120));
     await record(a, fileId, name, 'stored', null, key, `${deps.scanner.id}: ${scan.result}`);
-    storedCount++; storedBytes += a.bytes.length; kept.push({ filename: name, bytes: a.bytes });
+    storedCount++; storedBytes += a.bytes.length; kept.push({ filename: name, bytes: a.bytes, id: fileId, mime: a.mime });
   }
 
-  const { read, notes: readNotes } = await readSafely(deps, { subject: input.subject, body, attachments: await textOfStored(kept) }, ctx, now, await volumetricDivisorOf(tx));
-  const applied = await applyRead(tx, { ctx, partnerId: input.partnerId, replyId, read, totalFor: deps.totalFor, receivedAt: input.receivedAt, readNotes, lanes });
+  const divisor = await volumetricDivisorOf(tx);
+  const first = await readSafely(deps, { subject: input.subject, body, attachments: await textOfStored(kept) }, ctx, now, divisor);
+  let read = first.read;
+  const readNotes = [...first.notes];
+  // IMAGES, only when the text gave no reading at all (an image read costs money and is never as sure): a mail whose text already held a quote, options or a decline does not spend one
+  const fileRead = new Map<string, { status: 'read' | 'not_read' | 'text' | null; note: string | null }>();
+  for (const k of kept) if (TEXT_EXT.has(ext(k.filename))) fileRead.set(k.id, { status: 'text', note: null });
+  let imageRead: ReplyResult['imageRead'] = 'none';
+  let imageNote: string | null = null;
+  let imageFiles: Array<{ id: string | null; filename: string }> = [];
+  const candidates = kept.filter((k) => IMAGE_EXT.has(ext(k.filename)));
+  if (candidates.length && deps.readImages) {
+    if (read) { imageRead = 'skipped'; readNotes.push('The page images were not read: the text of the mail already gave a reading.'); }
+    else {
+      let r: Awaited<ReturnType<ReadImages>> | null = null;
+      try { r = await deps.readImages(tx, candidates.map((k) => ({ id: k.id, filename: k.filename, mime: k.mime, bytes: k.bytes })), { reader: deps.reader, today: now, lane: { mode: ctx.lane.mode, equipment: ctx.lane.equipment }, incoterm: ctx.incoterm, cargo: { weightKg: ctx.weightKg, volumeCbm: ctx.volumeCbm }, volumetricDivisor: divisor }, { now }); } catch { r = null; }
+      if (!r) { imageRead = 'unreadable'; imageNote = 'The images could not be read automatically. Enter the price by hand.'; for (const k of candidates) fileRead.set(k.id, { status: 'not_read', note: 'not read: the reading failed' }); }
+      else {
+        for (const f of r.files) if (f.id && f.status !== 'text') fileRead.set(f.id, { status: f.status, note: f.reason });
+        readNotes.push(...r.notes);
+        if (r.kind === 'read') { imageRead = 'read'; read = r.read; imageFiles = r.files.filter((f) => f.status === 'read').map((f) => ({ id: f.id, filename: f.filename })); }
+        else if (r.kind === 'unreadable') { imageRead = 'unreadable'; imageNote = `This file could not be read: ${r.reason}. Enter the price by hand.`; }
+        else if (r.kind === 'capped') { imageRead = 'capped'; imageNote = r.message; }
+      }
+    }
+  }
+  for (const p of pendingRows) {
+    const fr = fileRead.get(p.fileId);
+    await tx.query(
+      `INSERT INTO partner_reply_file (id, tenant_id, reply_id, filename, mime_type, bytes, sha256, object_key, status, scan, read_status, read_note) VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [p.fileId, replyId, p.name, clip(p.a.mime || 'application/octet-stream', 120), p.a.bytes.length, sha256(p.a.bytes), p.key, p.status, p.scan, fr?.status ?? null, fr?.note ? clip(fr.note, 500) : null]);
+    const sf = files.find((f) => f.id === p.fileId);
+    if (sf && fr) { sf.readStatus = fr.status; sf.readNote = fr.note; }
+  }
+  const applied = await applyRead(tx, { ctx, partnerId: input.partnerId, replyId, read, totalFor: deps.totalFor, receivedAt: input.receivedAt, readNotes, lanes, imageFiles });
+  if (imageNote && applied.outcome === 'nothing' && !applied.note) applied.note = clip(imageNote, 500);
   await tx.query(`UPDATE partner_reply SET outcome = $2, read_by = $3, note = $4 WHERE id = $1`, [replyId, applied.outcome, applied.readBy, applied.note]);
   await markReplied(tx, input.rfqId, input.partnerId, req?.id ?? null, now);
 
@@ -301,10 +337,10 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
   const refused = files.filter((f) => f.status !== 'stored').length;
   await addTimeline(tx, { rfqId: input.rfqId, actor, kind: 'partner.replied', data: { partner: partner.name, partner_id: input.partnerId, reply_id: replyId, outcome: applied.outcome, source, needs_lane: applied.needsLane, files: storedCount, files_refused: refused, truncated, ...(q ? { currency: q.currency, unit_amount: q.unit_amount, unit: q.unit, total_amount: q.total_amount } : {}) } });
   await audit(tx, { actor, action: 'partner.reply_recorded', entity: 'rfq', entityId: input.rfqId, data: { reply_id: replyId, partner_id: input.partnerId, outcome: applied.outcome } });
-  const needsPerson = applied.outcome === 'nothing' || applied.outcome === 'options' || applied.needsLane;
+  const needsPerson = applied.outcome === 'nothing' || applied.outcome === 'options' || applied.needsLane || imageRead === 'read' || imageRead === 'unreadable' || imageRead === 'capped';   // a figure read from an image always needs a person to check it
   await alertAssignee(tx, input.rfqId, ctx.assigneeId, needsPerson ? 'review_open' : 'partner_replied',
-    applied.needsLane ? `${ctx.reference}: ${partner.name} sent a price for a two-lane request: say which lane it covers.` : needsPerson ? `${ctx.reference}: the reply from ${partner.name} needs a person to read it.` : `${ctx.reference}: ${partner.name} ${applied.outcome === 'declined' ? 'declined' : 'sent a quote'}.`);
-  return { replyId, duplicate: false, outcome: applied.outcome, quoteId: applied.quoteId, needsLane: applied.needsLane, truncated, files, notes: [...readNotes, ...applied.notes] };
+    applied.needsLane ? `${ctx.reference}: ${partner.name} sent a price for a two-lane request: say which lane it covers.` : needsPerson ? `${ctx.reference}: ${imageRead === 'read' ? `${partner.name} sent a price as an image: check the figures against the attachment.` : `the reply from ${partner.name} needs a person to read it.`}` : `${ctx.reference}: ${partner.name} ${applied.outcome === 'declined' ? 'declined' : 'sent a quote'}.`);
+  return { replyId, duplicate: false, outcome: applied.outcome, quoteId: applied.quoteId, needsLane: applied.needsLane, truncated, files, notes: [...readNotes, ...applied.notes], imageRead };
 }
 
 /** A reply that came by mail from the partner (the mail worker links it to the RFQ and the partner, see partnerForSender). */
@@ -387,7 +423,7 @@ export const PICKABLE_REASONS: readonly string[] = [AMBIGUOUS_FIGURE, 'disagree'
 export async function pickReplyOption(tx: Tx, actor: string, replyId: string, optionIndex: number, deps: { totalFor: TotalFor; rfqId?: string; now?: Date; /** The lane(s) the chosen price covers: required on a two-lane RFQ when the request listed both lanes. */ laneIds?: string[] | null }): Promise<{ quoteId: string; total: number | null }> {
   const rep = (await tx.query(`SELECT id, rfq_id, partner_id, request_id, outcome, note, read_by, received_at FROM partner_reply WHERE id = $1 FOR UPDATE`, [replyId])).rows[0];
   if (!rep || (deps.rfqId && rep.rfq_id !== deps.rfqId)) throw new SourcingError('not_found', 'That reply could not be found.');
-  let saved: { options?: Array<{ currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string; evidence?: string }>; reason?: string | null; picked?: number } = {};
+  let saved: { options?: Array<{ currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string; evidence?: string }>; reason?: string | null; picked?: number; readFromImage?: boolean; imageFiles?: Array<{ id: string | null; filename: string }> } = {};
   try { saved = rep.note ? JSON.parse(rep.note) : {}; } catch { saved = {}; }
   if (saved.picked != null || (rep.outcome === 'quote' && Array.isArray(saved.options))) throw new SourcingError('conflict', 'An option of this reply was already chosen.');
   if (rep.outcome !== 'options' || !Array.isArray(saved.options)) throw new SourcingError('conflict', 'This reply has no options to choose from.');
@@ -402,7 +438,7 @@ export async function pickReplyOption(tx: Tx, actor: string, replyId: string, op
   const ctx = await loadRfqContext(tx, rep.rfq_id, lanes.laneIds![0]);
   const total = totalOf(deps.totalFor, q, ctx);
   const partner = (await tx.query(`SELECT name FROM freight_partner WHERE id = $1`, [rep.partner_id])).rows[0];
-  const quoteId = await insertQuote(tx, { ctx, partnerId: rep.partner_id, replyId, q, total, source: 'read', readBy: rep.read_by, enteredBy: actor, receivedAt: rep.received_at, lanes });
+  const quoteId = await insertQuote(tx, { ctx, partnerId: rep.partner_id, replyId, q, total, source: 'read', readBy: rep.read_by, enteredBy: actor, receivedAt: rep.received_at, lanes, image: saved.readFromImage ? { files: saved.imageFiles ?? [] } : null });
   await tx.query(`UPDATE partner_reply SET outcome = 'quote', note = $2 WHERE id = $1`, [replyId, JSON.stringify({ ...saved, picked: optionIndex })]);
   await addTimeline(tx, { rfqId: rep.rfq_id, actor, kind: 'quote.picked', data: { partner: partner?.name ?? null, partner_id: rep.partner_id, reply_id: replyId, quote_id: quoteId, lane_ids: lanes.laneIds, option: optionIndex, currency: q.currency, unit_amount: q.unit_amount, unit: q.unit, total_amount: total, reason: saved.reason } });
   await audit(tx, { actor, action: 'quote.picked', entity: 'rfq', entityId: rep.rfq_id, data: { reply_id: replyId, quote_id: quoteId, option: optionIndex } });
@@ -464,6 +500,33 @@ export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch
 }
 
 /**
+ * A person confirms the figures of a quote that was READ FROM AN IMAGE, after checking them against the attachment (one click, recorded): as read, or corrected (the correction goes through
+ * the same validation as correctQuote). Only a person can: a system actor is refused. Afterwards the quote is an ordinary one that still says who confirmed it and when.
+ * The comparison must be built again for the quote to be chosen (the compare run on screen does).
+ */
+export async function confirmImageQuote(tx: Tx, actor: string, quoteId: string, figures: QuotePatch | undefined | null, opts: { totalFor: TotalFor; rfqId?: string; now?: Date }): Promise<{ quoteId: string; corrected: boolean; changed: string[]; total: number | null }> {
+  const personId = /^user:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(actor)?.[1];
+  if (!personId) throw new SourcingError('refused', 'Only a person can confirm figures read from an image.');
+  const cur = (await tx.query(`SELECT id, rfq_id, partner_id, status, read_from_image, image_confirmed_by, total_amount FROM partner_quote WHERE id = $1 FOR UPDATE`, [quoteId])).rows[0];
+  if (!cur || (opts.rfqId && cur.rfq_id !== opts.rfqId)) throw new SourcingError('not_found', 'That quote could not be found.');
+  if (!cur.read_from_image) throw new SourcingError('conflict', 'This quote was not read from an image, so there is nothing to confirm.');
+  if (cur.image_confirmed_by) throw new SourcingError('conflict', 'The figures of this quote were already confirmed.');
+  if (cur.status !== 'received') throw new SourcingError('conflict', `A ${cur.status} quote cannot be confirmed.`);
+  let changed: string[] = [];
+  let total: number | null = cur.total_amount == null ? null : Number(cur.total_amount);
+  if (figures && typeof figures === 'object' && Object.keys(figures).length) {
+    const r = await correctQuote(tx, actor, quoteId, figures, { totalFor: opts.totalFor });
+    changed = r.changed; total = r.total;
+  }
+  const now = opts.now ?? new Date();
+  await tx.query(`UPDATE partner_quote SET image_confirmed_by = $2, image_confirmed_at = $3 WHERE id = $1`, [quoteId, personId, now]);
+  const corrected = changed.length > 0;
+  await addTimeline(tx, { rfqId: cur.rfq_id, actor, kind: 'quote.image_confirmed', data: { quote_id: quoteId, partner_id: cur.partner_id, corrected, ...(corrected ? { fields: changed } : {}) } });
+  await audit(tx, { actor, action: 'quote.image_confirmed', entity: 'rfq', entityId: cur.rfq_id, data: { quote_id: quoteId, corrected } });
+  return { quoteId, corrected, changed, total };
+}
+
+/**
  * A person says which lane(s) a quote prices: one lane, or both (a THROUGH quote). Only a quote that is waiting for its lane (read from a reply to a request that listed both lanes).
  * The total is worked out again for the first of the lanes; the partner's earlier quote for the same lane(s) is replaced. Until then the quote is not compared.
  */
@@ -486,13 +549,15 @@ export async function assignQuoteLanes(tx: Tx, actor: string, quoteId: string, l
 
 // ───────────────────────── reading back ─────────────────────────
 
-export interface ReplyFileView { id: string; filename: string; mime_type: string; bytes: number; status: string; scan: string | null }
-export interface QuoteView { id: string; rfq_id: string; lane_id: string | null; /** The lane(s) the quote prices; null with needs_lane = a person still has to say. See quoteLaneIds. */ lane_ids: string[] | null; needs_lane: boolean; partner_id: string | null; partner_name: string; reply_id: string | null; currency: string; unit_amount: number; unit: QuoteUnit; unit_said: string | null; total_amount: number | null; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null; coverage: Coverage | null; covers: Covers | null; charges: QuoteCharge[]; charge_notes: string[]; warnings: string[]; /** The sentence of the mail each value was read from; `typed` lists the keys a person typed or corrected. */ evidence: Record<string, string>; status: string; source: 'read' | 'hand' | 'sheet'; confidence: string; read_by: string | null; entered_by: string | null; received_at: Date; /** A quote from a rate sheet (no partner): which sheet, version and line. */ sheet_id: string | null; sheet_name: string | null; sheet_version: number | null; sheet_line_no: number | null }
+export interface ReplyFileView { id: string; filename: string; mime_type: string; bytes: number; status: string; scan: string | null; read_status: 'read' | 'not_read' | 'text' | null; read_note: string | null }
+export interface QuoteView { id: string; rfq_id: string; lane_id: string | null; /** The lane(s) the quote prices; null with needs_lane = a person still has to say. See quoteLaneIds. */ lane_ids: string[] | null; needs_lane: boolean; partner_id: string | null; partner_name: string; reply_id: string | null; currency: string; unit_amount: number; unit: QuoteUnit; unit_said: string | null; total_amount: number | null; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null; coverage: Coverage | null; covers: Covers | null; charges: QuoteCharge[]; charge_notes: string[]; warnings: string[]; /** The sentence of the mail each value was read from; `typed` lists the keys a person typed or corrected. */ evidence: Record<string, string>; status: string; source: 'read' | 'hand' | 'sheet'; confidence: string; read_by: string | null; entered_by: string | null; received_at: Date; /** A quote from a rate sheet (no partner): which sheet, version and line. */ sheet_id: string | null; sheet_name: string | null; sheet_version: number | null; sheet_line_no: number | null;
+  /** Read from a page image: not chosen until a person confirms the figures (image_confirmed_by). */ read_from_image: boolean; image_confirmed_by: string | null; image_confirmed_by_name: string | null; image_confirmed_at: Date | null; image_files: Array<{ id: string | null; filename: string }>; image_corrected: boolean }
 export interface ReplyView { id: string; partner_id: string; partner_name: string; request_id: string | null; source: 'mail' | 'pasted'; from_addr: string | null; subject: string | null; body: string; truncated: boolean; received_at: Date; outcome: ReplyOutcome; read_by: string | null; note: string | null; files: ReplyFileView[]; quotes: QuoteView[] }
 
 const QUOTE_SQL = `SELECT q.id, q.rfq_id, q.lane_id, q.lane_ids, q.needs_lane, q.partner_id, coalesce(p.name, 'Your rate sheet: ' || q.sheet_name) AS partner_name, q.sheet_id, q.sheet_name, q.sheet_version, q.sheet_line_no, q.reply_id, trim(q.currency) AS currency, q.unit_amount, q.unit, q.unit_said, q.total_amount, q.transit_days,
-  to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.routing, q.via_port, q.coverage, q.covers, q.charges, q.charge_notes, q.warnings, q.evidence, q.status, q.source, q.confidence, q.read_by, q.entered_by, q.received_at
-  FROM partner_quote q LEFT JOIN freight_partner p ON p.id = q.partner_id AND p.tenant_id = q.tenant_id`;
+  to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.routing, q.via_port, q.coverage, q.covers, q.charges, q.charge_notes, q.warnings, q.evidence, q.status, q.source, q.confidence, q.read_by, q.entered_by, q.received_at,
+  q.read_from_image, q.image_confirmed_by, cu.display_name AS image_confirmed_by_name, q.image_confirmed_at, q.image_files, (q.read_from_image AND q.entered_by IS NOT NULL) AS image_corrected
+  FROM partner_quote q LEFT JOIN freight_partner p ON p.id = q.partner_id AND p.tenant_id = q.tenant_id LEFT JOIN app_user cu ON cu.id = q.image_confirmed_by AND cu.tenant_id = q.tenant_id`;
 
 /** Every quote of an RFQ (read or entered), newest first. */
 export async function listQuotes(tx: Tx, rfqId: string): Promise<QuoteView[]> {
@@ -504,7 +569,7 @@ export async function listReplies(tx: Tx, rfqId: string): Promise<ReplyView[]> {
   const reps = (await tx.query(
     `SELECT r.id, r.partner_id, p.name AS partner_name, r.request_id, r.source, r.from_addr, r.subject, r.body, r.truncated, r.received_at, r.outcome, r.read_by, r.note
      FROM partner_reply r JOIN freight_partner p ON p.id = r.partner_id AND p.tenant_id = r.tenant_id WHERE r.rfq_id = $1 ORDER BY r.received_at DESC, r.created_at DESC`, [rfqId])).rows;
-  const files = (await tx.query(`SELECT f.id, f.reply_id, f.filename, f.mime_type, f.bytes, f.status, f.scan FROM partner_reply_file f JOIN partner_reply r ON r.id = f.reply_id AND r.tenant_id = f.tenant_id WHERE r.rfq_id = $1 ORDER BY f.created_at, f.id`, [rfqId])).rows;
+  const files = (await tx.query(`SELECT f.id, f.reply_id, f.filename, f.mime_type, f.bytes, f.status, f.scan, f.read_status, f.read_note FROM partner_reply_file f JOIN partner_reply r ON r.id = f.reply_id AND r.tenant_id = f.tenant_id WHERE r.rfq_id = $1 ORDER BY f.created_at, f.id`, [rfqId])).rows;
   const quotes = await listQuotes(tx, rfqId);
   return reps.map((r) => ({
     ...r,

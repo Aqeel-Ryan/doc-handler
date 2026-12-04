@@ -15,3 +15,5 @@ export * from './duplicate.ts';
 export * from './triage.ts';
 export * from './link.ts';
 export * from './classify.ts';
+export * from './parties.ts';
+export * from './image-enquiry.ts';

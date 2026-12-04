@@ -16,7 +16,7 @@ const equipmentOf = (e: Record<string, unknown>): Equipment => Object.fromEntrie
 
 export async function rfqReadiness(tx: Tx, rfqId: string): Promise<Readiness> {
   const r = (await tx.query(
-    `SELECT r.customer_id, r.customer_pick_needed, r.possible_duplicate_of, r.hold_released_at, r.weight_kg, r.volume_cbm, r.goods, to_char(r.ready_date, 'YYYY-MM-DD') AS ready_date, r.incoterm, c.name_confirmed
+    `SELECT r.customer_id, r.customer_pick_needed, r.image_read_fields, r.image_confirmed_at, r.possible_duplicate_of, r.hold_released_at, r.weight_kg, r.volume_cbm, r.goods, to_char(r.ready_date, 'YYYY-MM-DD') AS ready_date, r.incoterm, c.name_confirmed
      FROM rfq r LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id WHERE r.id = $1`, [rfqId])).rows[0];
   if (!r) return { partnerRequests: { ok: false, missing: [{ field: 'rfq', text: 'This RFQ could not be found.' }] }, quotation: { ok: false, missing: [] } };
   const lanes = (await tx.query(`SELECT seq, mode, origin_locode, origin_text, dest_locode, dest_text, equipment FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq`, [rfqId])).rows;
@@ -41,6 +41,8 @@ export async function rfqReadiness(tx: Tx, rfqId: string): Promise<Readiness> {
   }
   if (r.customer_pick_needed) missing.push({ field: 'customer', text: r.customer_pick_needed === 'contact' ? 'Pick the customer contact.' : 'Pick the customer.' });
   if (r.possible_duplicate_of && !r.hold_released_at) missing.push({ field: 'duplicate', text: 'This may be a duplicate of an earlier RFQ: decide, then release the hold.' });
+  // fields read from an image are checked by a person before any partner is asked
+  if (r.image_read_fields && Object.keys(r.image_read_fields).length && !r.image_confirmed_at) missing.push({ field: 'image_unconfirmed', text: 'Fields were read from an image: confirm them before asking partners' });
   const partnerRequests = { ok: missing.length === 0, missing };
   const q: MissingItem[] = [...missing];
   if (!r.customer_id && !q.some((m) => m.field === 'customer')) q.push({ field: 'customer', text: 'Pick the customer.' });

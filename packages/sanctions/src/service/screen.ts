@@ -7,9 +7,9 @@ import { SanctionsError } from './errors.ts';
 
 /**
  * Screening: a NAME CHECK against the lists the company loaded, never clearance.
- *  - Who is screened. The RFQ: its customer (company and the customer's contacts), the customer name as read when no customer is picked yet, each freight PARTNER with a request or a quote on the RFQ, and
- *    the ROUTE COUNTRIES (origin, destination and via-hub country of the lanes) against the Owner's own blocked-country list. The RFQ has no consignee, shipper or notify columns (the intake does not store
- *    them), so those are not screened; what the RFQ holds is.
+ *  - Who is screened. The RFQ: its customer (company and the customer's contacts), the customer name as read when no customer is picked yet, each freight PARTNER with a request or a quote on the RFQ,
+ *    the PARTIES NAMED ON THE SHIPMENT (consignee, shipper, notify party: rfq_party, read from the mail or typed by a person; their hits belong to the RFQ), and the ROUTE COUNTRIES (origin, destination and
+ *    via-hub country of the lanes) and each named party's own country (when a person gave one) against the Owner's own blocked-country list.
  *  - A hit belongs to the thing that was screened: a customer's hit to the customer (so it is decided once, for every RFQ of that customer), a partner's to the partner, a contact-less name or a country to the RFQ.
  *  - A hit's fingerprint is sha256(subject, party role, normalised party name, entry hash): a decided hit is not asked again unless the listed entry itself changed. A party that was corrected (or an entry
  *    that left the list) closes its open hit ('closed').
@@ -47,6 +47,22 @@ export async function blockedRouteCountries(tx: Tx, rfqId: string): Promise<stri
   const here = new Set(rows.map((r) => String(r.country).trim().toUpperCase()));
   return blocked.filter((c) => here.has(c));
 }
+/** The consignee, shipper and notify party of the RFQ by name, and the country of each (role 'consignee_country' ...) when it is on the company's blocked list. */
+export async function rfqNamedParties(tx: Tx, rfqId: string): Promise<Party[]> {
+  const rows = (await tx.query(`SELECT role, name, trim(country) AS country FROM rfq_party WHERE rfq_id = $1 ORDER BY CASE role WHEN 'consignee' THEN 1 WHEN 'shipper' THEN 2 ELSE 3 END`, [rfqId])).rows;
+  if (!rows.length) return [];
+  const blocked = new Set(await blockedCountries(tx));
+  const out: Party[] = [];
+  for (const r of rows) {
+    out.push({ role: r.role as string, name: r.name as string });
+    const c = r.country ? String(r.country).trim().toUpperCase() : '';
+    if (c && blocked.has(c)) out.push({ role: `${r.role}_country`, name: c });
+  }
+  return out;
+}
+/** A role whose name is a country code that is checked against the blocked-country list instead of the sanctions lists. */
+const isCountryRole = (role: string): boolean => role === 'country' || role.endsWith('_country');
+
 async function blockedCountries(tx: Tx): Promise<string[]> {
   const v = (await tx.query(`SELECT blocked_countries FROM company_setting`)).rows[0]?.blocked_countries as string[] | string | null | undefined;
   const arr = Array.isArray(v) ? v : typeof v === 'string' ? v.replace(/[{}]/g, '').split(',') : [];
@@ -79,6 +95,7 @@ export async function partiesOfRfq(tx: Tx, rfqId: string): Promise<RfqParty[]> {
     }
   } else if (r.customer_name_read && String(r.customer_name_read).trim().length >= 2) out.push({ role: 'customer', name: r.customer_name_read, subject: { kind: 'rfq', id: rfqId } });
   for (const pid of await rfqPartnerIds(tx, rfqId)) for (const p of (await partnerParties(tx, pid)).slice(0, 1)) out.push({ ...p, subject: { kind: 'partner', id: pid } });
+  for (const p of await rfqNamedParties(tx, rfqId)) out.push({ ...p, subject: { kind: 'rfq', id: rfqId } });
   for (const c of await blockedRouteCountries(tx, rfqId)) out.push({ role: 'country', name: c, subject: { kind: 'rfq', id: rfqId } });
   return out;
 }
@@ -115,13 +132,13 @@ async function screenSubject(
 
   const found: Found[] = [];
   for (const party of parties) {
-    if (party.role === 'country') { found.push({ party, listId: '', entryId: null, entryName: party.name.toUpperCase(), entryHash: sha(`country:${party.name.toUpperCase()}`), score: 1 }); continue; }
+    if (isCountryRole(party.role)) { found.push({ party, listId: '', entryId: null, entryName: party.name.toUpperCase(), entryHash: sha(`country:${party.name.toUpperCase()}`), score: 1 }); continue; }
     for (const l of lists) for (const e of l.entries) {
       const m = matchEntry({ role: party.role, name: party.name }, e, threshold);
       if (m) found.push({ party, listId: l.id, entryId: e.entryId, entryName: e.name, entryHash: e.entryHash, score: m.score });
     }
   }
-  if (found.some((f) => f.party.role === 'country')) { const pid = await pseudoListId(tx); for (const f of found) if (f.party.role === 'country') f.listId = pid; }
+  if (found.some((f) => isCountryRole(f.party.role))) { const pid = await pseudoListId(tx); for (const f of found) if (isCountryRole(f.party.role)) f.listId = pid; }
 
   const listRefs = lists.map((l) => ({ id: l.id, name: l.name, list_date: l.listDate, imported_at: l.importedAt }));
   const screeningId = (await tx.query(
@@ -173,6 +190,7 @@ export async function screenRfq(tx: Tx, actor: string, rfqId: string, trigger: T
   const base = { rfqId, trigger, lists, threshold };
   const own: Party[] = [];
   if (!r.customer_id && r.customer_name_read && String(r.customer_name_read).trim().length >= 2) own.push({ role: 'customer', name: r.customer_name_read });
+  own.push(...await rfqNamedParties(tx, rfqId));   // consignee, shipper, notify party (and the blocked country of each)
   for (const c of await blockedRouteCountries(tx, rfqId)) own.push({ role: 'country', name: c });
   const runs: ScreenResult[] = [await screenSubject(tx, actor, { ...base, subject: { kind: 'rfq', id: rfqId }, parties: own })];
   if (r.customer_id) runs.push(await screenSubject(tx, actor, { ...base, subject: { kind: 'customer', id: r.customer_id }, parties: await customerParties(tx, r.customer_id) }));

@@ -1,5 +1,5 @@
 import { portModeOfLane, type PortMode, type PortResolver } from '@spot/kernel';
-import { parseCsvLines } from '@spot/sourcing/service';
+import { parseCsvLines, type CsvRow } from '@spot/sourcing/service';
 import { round } from './arith.ts';
 import { BASES_BY_MODE, CONTAINER_SIZES, DEFAULT_BASIS, GCC_COUNTRIES, type LineBasis, type Section, type SheetMode, type SurchargeBasisName, type SurchargeKind } from './types.ts';
 
@@ -161,7 +161,14 @@ export function placeReader(mode: SheetMode, resolver?: PortResolver | null): Pl
  * LTL per kg, pallet or cbm (it must say which). A surcharge, border or fee row has a label, an amount, a basis and the line it applies to ("all", or the row number of a rate line).
  */
 export function parseSheetCsv(csv: string, o: { mode: SheetMode; currency: string; resolver?: PortResolver | null }): ParsedSheet {
-  const grid = parseCsvLines(csv);
+  return parseSheetGrid(parseCsvLines(csv), o);
+}
+
+/** How many of these cells are column names Spot knows (English or Arabic): how a header row is found in a workbook. */
+export const knownHeaderCount = (cells: string[]): number => cells.filter((c) => ALIAS.has(foldKey(c))).length;
+
+/** The same reader over a table that is already cells (a workbook's sheet): the first row is the header, `line` of each row is the number the person sees (the file's line, the sheet's Excel row). */
+export function parseSheetGrid(grid: CsvRow[], o: { mode: SheetMode; currency: string; resolver?: PortResolver | null }): ParsedSheet {
   const out: ParsedSheet = { lines: [], surcharges: [], problems: [], rowsRead: 0 };
   const problem = (line: number, code: string, params: Record<string, string> = {}, suggestions?: SheetProblem['suggestions']) => void out.problems.push({ line, code, params, message: problemText(code, params), ...(suggestions?.length ? { suggestions } : {}) });
   if (grid.length < 2) { problem(grid[0]?.line ?? 1, 'file_empty'); return out; }

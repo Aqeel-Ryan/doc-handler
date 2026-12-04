@@ -3,3 +3,4 @@ export * from './arith.ts';
 export * from './types.ts';
 export * from './price.ts';
 export * from './parse.ts';
+export * from './workbook.ts';

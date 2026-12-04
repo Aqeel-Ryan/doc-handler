@@ -4,12 +4,14 @@ import { withTenant, type Db, type Tx } from '@spot/db';
 import { addTimeline, AUTOMATION, audit, loadPortResolver, volumetricDivisor, type JsonReader } from '@spot/kernel';
 import {
   classifyInside, classifyMail, isOfferOrBill, KIND_WORDS, insideStanding, likelyDuplicate, linkKeys, makeInsideCheck, matchCustomer, mightBeEnquiry, needsPerson, noiseReason, readEnquiry, readPlainRequest,
-  refsInNewText, type AllotUser, type CustomerCandidate, type DupRfq, type EnquiryRead, type InboundMail, type ReadPlace, type TriageKind,
+  readParties, refsInNewText, assemble, type Facts, type ImageEnquiryRead, type ReadEnquiryImages, type AllotUser, type CustomerCandidate, type DupRfq, type EnquiryRead, type InboundMail, type ReadPlace, type TriageKind,
 } from '../read/index.ts';
 import { decideAssignment, type AllotResult, type AssignmentRule } from './assignment.ts';
 import { upsertQuestionsDraft } from './drafts.ts';
 import { createRfq, type Mode, type NewLane, type Note, type NewRfq } from './rfq.ts';
 import { deriveNames, type Derived, type NameSource } from './customer-name.ts';
+import { storeMailParties } from './rfq-parties.ts';
+import { markImageRead, saysOnlySeeAttached, storeImageParties } from './image-rfq.ts';
 
 /**
  * Every mail ends as handled, RFQ, person or noise, with a stated reason; none is dropped (product spec, section 4 and 6).
@@ -32,7 +34,8 @@ export type InboundOutcome =
 export type LinkedMailHook = (tx: Tx, mail: InboundMail, rfq: { id: string; reference: string; assignee_id: string | null }) => Promise<{ reason: string; intent: string } | null>;
 /** Reads the text layer of a PDF, Word or Excel attachment (the worker supplies it). `scanned` = pages but no text: Round 8 reads those. */
 export type AttachmentReader = (a: { filename: string; mime: string; bytes: Uint8Array }) => Promise<{ text: string; scanned: boolean }>;
-export interface InboundOptions { reader: JsonReader | null; now?: Date; onLinkedMail?: LinkedMailHook; readAttachment?: AttachmentReader }
+/** `readImages`: reads a customer's enquiry that arrived as a scan or a photo (packages/vision supplies it; tests a fake). Absent: such a mail becomes a labelled card, as before. */
+export interface InboundOptions { reader: JsonReader | null; now?: Date; onLinkedMail?: LinkedMailHook; readAttachment?: AttachmentReader; readImages?: ReadEnquiryImages }
 const DOC_FILE = /\.(?:pdf|docx?|xlsx?|xlsm|csv|txt)$/i;
 interface MailboxRow { id: string; kind: 'personal' | 'common'; user_id: string; address: string }
 
@@ -59,7 +62,7 @@ export async function handleInbound(db: Db, tenantId: string, mail: InboundMail,
   if (!ledgerId) return { outcome: 'duplicate_mail', reason: 'This mail was already taken in.' };
   // 2. processing; a failure is never silent
   try {
-    return await withTenant(db, tenantId, (tx) => processInbound(tx, mail, ledgerId, o.reader, now, undefined, { onLinkedMail: o.onLinkedMail, readAttachment: o.readAttachment }));
+    return await withTenant(db, tenantId, (tx) => processInbound(tx, mail, ledgerId, o.reader, now, undefined, { onLinkedMail: o.onLinkedMail, readAttachment: o.readAttachment, readImages: o.readImages }));
   } catch (err) {
     const reason = `Processing failed: ${cut(err instanceof Error ? err.message : String(err), 200)}`;
     return withTenant(db, tenantId, async (tx) => {
@@ -95,7 +98,7 @@ async function loadContext(tx: Tx, mail: InboundMail) {
 }
 
 /** `force`: a person pressed "make an RFQ from it" on a card. They decide, so the sender check, the noise rules and link-first are not applied, and what cannot be read stays blank. */
-async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reader: JsonReader | null, now: Date, force?: { userId: string }, hooks: { onLinkedMail?: LinkedMailHook; readAttachment?: AttachmentReader } = {}): Promise<InboundOutcome> {
+async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reader: JsonReader | null, now: Date, force?: { userId: string }, hooks: { onLinkedMail?: LinkedMailHook; readAttachment?: AttachmentReader; readImages?: ReadEnquiryImages } = {}): Promise<InboundOutcome> {
   const onLinkedMail = hooks.onLinkedMail;
   // one mail at a time per company: two mailboxes holding the same mail must not both make an RFQ
   await tx.query(`SELECT pg_advisory_xact_lock(hashtext(app_current_tenant()::text || ':inbound'))`);
@@ -158,6 +161,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   const ectx = { reader, resolver, companyCountry: ctx.company.country, today: now, volumetricDivisor: ctx.volumetricDivisor };
 
   let read: EnquiryRead | null = null;
+  let imageRead: ImageEnquiryRead | null = null;   // set when the enquiry was read from a scan or a photo
   let source: NewRfq['source'] = ctx.mailbox?.kind === 'common' ? 'common_mailbox' : 'own_mailbox';
   let customer: { name: string | null; email: string | null; contactName: string | null } = { name: null, email: null, contactName: null };
   // how the customer's company name was found (every name made from a mail is "not confirmed" until a person confirms it)
@@ -169,6 +173,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   let hold: 'customer' | 'contact' | null = null, heldReason: string | null = null;
   const userByEmail = (e: string) => ctx.users.find((u) => u.email.toLowerCase() === e.toLowerCase() && u.status === 'active');
   const notes: Note[] = [];
+  let partyText = '';   // the NEW text the consignee, shipper and notify party are read from (never quoted history)
 
   if (standing === 'inside') {
     source = 'inside_mail';
@@ -181,6 +186,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
       forwarder = { id: sender?.id ?? null, email: requester.email };
       const orig = ic.original;
       const asMail = { from: ic.customer?.address ?? orig.from, fromName: ic.customer?.name ?? orig.fromName, subject: orig.subject ?? mail.subject, body: orig.body || mail.text };
+      partyText = asMail.body;
       const res = await readEnquiry(asMail, ectx);
       if (res.status === 'read') read = res.read;
       else if (force) read = (await readPlainRequest({ from: asMail.from, fromName: asMail.fromName, subject: asMail.subject, body: asMail.body }, { ...ectx, isInsideAddress: ctx.isInside })).enquiry;
@@ -192,6 +198,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
       }
       else { hold = 'customer'; heldReason = 'No sender outside the company was found in the forward: pick the customer.'; }
     } else {
+      partyText = ic.newText || mail.text;
       const pr = await readPlainRequest({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: ic.newText || mail.text }, { ...ectx, isInsideAddress: ctx.isInside });
       read = pr.enquiry;
       names = deriveNames({ readName: pr.customerName, senderName: pr.contactName, email: pr.contactEmail });
@@ -201,6 +208,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
       if (pr.modelFailed && !pr.customerName && !read.mode) return person(needsPerson('processing_failed', 'The model call failed and the rules could not read the request.'));
     }
   } else {
+    partyText = mail.text;
     let res = await readEnquiry({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: mail.text }, ectx);
     // No shipping words in the body: look at the attachments' file names and text layer too (PDF, Word, Excel). A scanned file waits for Round 8.
     let onlyUnreadableAttachment = false;
@@ -218,7 +226,26 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
         } else onlyUnreadableAttachment = true;
       }
     }
-    if (force && res.status !== 'read') {
+    // No usable text, only a scan or a photo (the body is empty or says "see attached"): read the pictures. Only for the customer's own mail: the common mailbox or a contact we know.
+    // The text rules decided first (this mail has no shipping words); a mail with text never spends an image read. Unreadable, over the daily cap or switched off: a labelled card.
+    let imageWhy: string | null = null;
+    if (!force && hooks.readImages && ((res.status === 'not_enquiry' && res.by === 'rules') || res.status === 'unread') && mail.attachments.length && saysOnlySeeAttached(mail.text)) {
+      const sender = mail.from.address.toLowerCase();
+      const known = ctx.mailbox?.kind === 'common' || (await tx.query(`SELECT 1 FROM customer_contact WHERE lower(email) = $1 LIMIT 1`, [sender])).rowCount;
+      if (known) {
+        const ir = await hooks.readImages(tx, mail.attachments.map((a) => ({ id: a.filename, filename: a.filename, mime: a.mime, bytes: a.bytes })), { today: now }, { now });
+        if (ir.kind === 'capped') imageWhy = 'Today’s limit for reading images has been reached, so this scan or photo was not read. Make an RFQ by hand.';   // the plain message; the company can still type it in
+        else if (ir.kind === 'unreadable') imageWhy = `Its only content is a scan or a photo that could not be read (${ir.reason}). Make an RFQ by hand.`;
+        else if (ir.kind === 'read') {
+          if (ir.read.facts.originText || ir.read.facts.destText) imageRead = ir.read;
+          else imageWhy = 'Its only content is a scan or a photo, and no route could be read from it. Make an RFQ by hand.';
+        }
+      }
+    }
+    if (imageRead) {
+      const f: Facts = { fromModel: new Set(Object.keys(imageRead.facts)), assumptions: [], routeFound: false, ...imageRead.facts };
+      read = assemble(f, imageRead.evidenceText, { from: mail.from.address, fromName: mail.from.name, subject: '', body: '' }, ectx, { readBy: 'model', confidence: 'unsure', modelFailed: false });
+    } else if (force && res.status !== 'read') {
       // a person chose to make an RFQ from it: take what can be read (nothing guessed) and leave the rest blank
       read = (await readPlainRequest({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: mail.text }, { ...ectx, isInsideAddress: ctx.isInside })).enquiry;
     } else if (res.status === 'failed') return person(needsPerson('processing_failed', res.reason));
@@ -233,6 +260,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
         const sender = mail.from.address.toLowerCase();
         const offer = isOfferOrBill(`${mail.subject}\n${mail.text.slice(0, 4000)}`);
         if (!offer) {
+          if (imageWhy) return person({ ...needsPerson('unreadable', imageWhy), label: null });
           if (onlyUnreadableAttachment) return person({ ...needsPerson('unreadable', 'Its only content is an attachment Spot could not read (a scanned file, which a later version reads).'), label: null });
           if (ctx.mailbox?.kind === 'common') return person({ ...needsPerson('other', 'An outside person wrote to the common mailbox and it does not read as an enquiry.'), label: 'probably_not_rfq' });
           if (ctx.mailbox?.kind === 'personal') {
@@ -243,6 +271,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
         }
         const reason = `not an enquiry (${res.reason})`; await finish(tx, ledgerId, 'noise', reason); return { outcome: 'noise', reason };
       }
+      if (imageWhy) return person({ ...needsPerson('unreadable', imageWhy), label: null });
       const cls = await classifyMail({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: mail.text }, ectx);
       if (cls.status === 'opinion' && cls.read) {
         read = cls.read;
@@ -291,6 +320,8 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   const lane: NewLane = { mode: (r.mode ?? null) as Mode, originText: o.text, originLocode: o.code, destText: d.text, destLocode: d.code, equipment: camelEquipment(r.equipment as Record<string, unknown>) };
   const flags: Note[] = r.flags.map((f) => ({ kind: f.kind, text: f.text }));
   if (r.possibleSecondLeg) flags.push({ kind: 'possible_second_leg', text: `The customer's words suggest a second leg: "${r.possibleSecondLeg.evidence}". Confirm and add a lane by hand if it is one.` });
+  const partiesRead = readParties(partyText);
+  for (const t of partiesRead.notes) notes.push({ field: 'parties', text: t });
   const assumptions: Note[] = [...r.assumptions.map((a) => ({ field: a.field, text: a.text })), ...notes];
   const questions: Note[] = r.questions.map((q) => ({ field: q.field, text: q.text, options: q.options.map((x) => x.label) }));
   if (!heldReason && r.blocks) heldReason = 'Rate requests are held until the route is clear.';
@@ -330,13 +361,18 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
     unverifiedSender: standing === 'outside' && !mail.senderCheck.verified,
     possibleDuplicateOf: dup?.id ?? null,
   });
+  if (partiesRead.parties.length) await storeMailParties(tx, created.id, partiesRead.parties, 'system:intake');   // the parties the mail named, by rules, name only
+  if (imageRead) {   // everything read from the image is flagged: partner requests wait until a person confirms it
+    await storeImageParties(tx, created.id, imageRead.parties, 'system:intake');
+    await markImageRead(tx, created.id, imageRead.fields, 'system:intake');
+  }
   // the keys that tie later mail to this RFQ (hashes only)
   if (keys.messageId) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'message_id', $2) ON CONFLICT DO NOTHING`, [created.id, keys.messageId]);
   if (keys.thread) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'thread', $2) ON CONFLICT DO NOTHING`, [created.id, keys.thread]);
   await upsertQuestionsDraft(tx, created.id, 'system:intake');
   if (r.possibleSecondLeg) await raiseCustomerLegReview(tx, created.id, r.possibleSecondLeg.evidence);   // one review, once; the lane is never made by the reader
   if (assignment.assigneeId) await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'rfq_new', $2, $3)`, [assignment.assigneeId, created.id, `${created.reference}: a new RFQ for you.`]);
-  const reason = `made ${created.reference} (${force ? 'by a person from a card' : source === 'inside_mail' ? 'from a colleague' : 'from the customer'}; ${assignment.assigneeId ? `assigned: ${assignment.how}` : `unassigned${assignment.note ? ': ' + assignment.note : ''}`})`;
+  const reason = `made ${created.reference} (${force ? 'by a person from a card' : source === 'inside_mail' ? 'from a colleague' : imageRead ? 'from the customer, read from an image: a person confirms it before partners are asked' : 'from the customer'}; ${assignment.assigneeId ? `assigned: ${assignment.how}` : `unassigned${assignment.note ? ': ' + assignment.note : ''}`})`;
   await finish(tx, ledgerId, 'rfq', reason, created.id, 'new_enquiry');
   return { outcome: 'rfq', rfqId: created.id, reference: created.reference, reason };
 }
