@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { can, canReviewSanctions, MATRIX, PERMISSIONS, permissionsFor, ROLES, type Permission, type Role } from '../src/index.ts';
+import { can, canEditCustomer, canReviewSanctions, canSetAccountOwner, MATRIX, PERMISSIONS, permissionsFor, ROLES, type Permission, type Role } from '../src/index.ts';
 
 // The table as text, so the test is independent of the MATRIX constant it checks. Columns: owner | coordinator.
 const TABLE = `
@@ -70,5 +70,24 @@ describe('canReviewSanctions: three ways, nothing else', () => {
     expect(can({ role: 'coordinator' }, 'sanctions.review')).toBe(false);
     expect(can({ role: 'coordinator', sanctionsReviewer: true }, 'sanctions.review')).toBe(true);
     expect(can({ role: 'coordinator' }, 'sanctions.review', { coordinatorsMayClear: true })).toBe(true);
+  });
+});
+
+describe('customers and contacts: who changes them', () => {
+  const owner = { id: 'o', role: 'owner' }, sara = { id: 's', role: 'coordinator' }, omar = { id: 'm', role: 'coordinator' };
+  it('the Owner and the account owner change a customer; another coordinator only reads it; nobody owns it: any coordinator changes it', () => {
+    expect(canEditCustomer(owner, 's')).toBe(true);
+    expect(canEditCustomer(sara, 's')).toBe(true);
+    expect(canEditCustomer(omar, 's')).toBe(false);
+    expect(canEditCustomer(omar, null)).toBe(true);
+    expect(canEditCustomer({ id: 'x', role: 'guest' }, null)).toBe(false);
+  });
+  it('the account owner: the Owner sets, changes or clears it; a coordinator only takes an unowned customer for themselves', () => {
+    expect(canSetAccountOwner(owner, 's', 'm')).toBe(true);
+    expect(canSetAccountOwner(owner, 's', null)).toBe(true);
+    expect(canSetAccountOwner(sara, null, 's')).toBe(true);
+    expect(canSetAccountOwner(sara, null, 'm')).toBe(false);
+    expect(canSetAccountOwner(sara, 's', null)).toBe(false);
+    expect(canSetAccountOwner(omar, 's', 'm')).toBe(false);
   });
 });

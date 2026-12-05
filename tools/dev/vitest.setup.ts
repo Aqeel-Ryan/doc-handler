@@ -25,6 +25,7 @@ for (const k of ['DATABASE_URL', 'DATABASE_OWNER_URL'] as const) {
 for (const k of DEV_ONLY_ENV) process.env[k] = '';
 process.env.NODE_ENV = 'test';
 process.env.SIGNIN_LIMIT_PER_10_MIN = '100000';
+process.env.SPOT_RATE_LIMIT_SCALE = '1000';   // the route limits (apps/api/src/common/rate-limit.guard.ts); apps/api/test/limits.db.test.ts puts it back to 1
 // Fixed keys for tests only (32 bytes, base64).
 process.env.MFA_KEY = Buffer.alloc(32, 7).toString('base64');
 process.env.MAIL_TOKEN_KEY = Buffer.alloc(32, 9).toString('base64');

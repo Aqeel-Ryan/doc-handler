@@ -17,7 +17,7 @@ import { resolveNames } from '../guide-names.ts';
 import { insertNote } from '../polish.ts';
 import type { KnownId } from '../plan.ts';
 import type { Untrusted } from '../present.ts';
-import { clipText, squash, t, UUID_RE, type Lang } from '../text.ts';
+import { clipText, squash, t, typedSpan, UUID_RE, type Lang } from '../text.ts';
 import { buildCard, CARD_HEADER, CARD_ROUTES, type CardSpec, type CardView } from './cards.ts';
 import { loadVisibleRfq, mustWork, ToolRefusal, viewerOf, type AqeelUser, type Run } from './context.ts';
 
@@ -413,7 +413,8 @@ const prepare_partner_followup: Tool = (c, a) => c.run(async (tx) => {
   const names = [...new Set(replies.map((x) => x.name as string))];
   if (names.length !== 1) throw new ToolRefusal(names.length ? `Say which partner: ${names.join(', ')}.` : 'No reply from that partner is stored on this RFQ.', names.length ? `حدد الشريك: ${names.join('، ')}.` : 'لا يوجد رد من هذا الشريك على هذا الطلب.');
   const rep = replies[0]!;
-  const note = a.note as string | undefined;
+  // the note exactly as the person typed it: cut from their own message, never the planner's copy of it (which may differ in case or punctuation)
+  const note = typeof a.note === 'string' ? (typedSpan(a.note, c.own) ?? undefined) : undefined;
   // the service makes (or refreshes) the one open follow-up to this partner, to the partner's stored addresses only
   const made = await draftFollowup(tx, actor(c.user), rep.id, note ?? (a.asks?.length ? 'follow-up' : undefined));
   const p = (await tx.query(`SELECT name, language FROM freight_partner WHERE id = $1`, [rep.partner_id])).rows[0];
@@ -450,6 +451,7 @@ const prepare_rfq_from_text: Tool = async (c) => {
     const body = view.lane.mode ? {
       source: 'paste', lane: { mode: view.lane.mode, originText: o.text, originLocode: o.locode, destText: d.text, destLocode: d.locode, equipment: view.lane.equipment },
       cargo: clean(view.cargo as Record<string, unknown>), ...(view.customerName || view.contactEmail ? { customer: clean({ name: view.customerName, email: view.contactEmail, contactName: view.contactName }) } : {}),
+      ...(view.mentionedEmails.length ? { mentionedEmails: view.mentionedEmails } : {}),
     } : null;
     let made: CardView | null = null;
     if (body) {

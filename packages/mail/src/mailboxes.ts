@@ -250,18 +250,28 @@ export async function setAllowSend(tx: Tx, viewer: MailActor, id: string, allowe
 
 // ───────────────────────── pause, disconnect ─────────────────────────
 
-/** The pause switch for reading. Audited. */
+/** Starting to read a mailbox (and resuming it after a pause): a personal one by its own person only, the common one by the Owner (product owner, 5 Dec 2026). */
+export const ONLY_OWN_PERSON_STARTS = 'Only the person whose mailbox it is can start reading it. You can pause it or disconnect it.';
+function assertMayStart(viewer: MailActor, mb: MailboxRow): void {
+  if (mb.kind === 'personal' && mb.user_id !== viewer.userId) throw new MailboxError('forbidden', ONLY_OWN_PERSON_STARTS);
+  if (mb.kind === 'common' && viewer.role !== 'owner') throw new MailboxError('owner_only', 'Only an Owner can start reading the common mailbox.');
+}
+
+/** The pause switch for reading. Its person or the Owner pauses; resuming starts reading again, so it follows the rule of starting (assertMayStart). Audited. */
 export async function pauseMailbox(tx: Tx, viewer: MailActor, id: string, paused: boolean): Promise<void> {
-  await loadForChange(tx, viewer, id);
+  const mb = await loadForChange(tx, viewer, id);
+  if (!paused) assertMayStart(viewer, mb);
   await setPaused(tx, id, paused, actorOf(viewer));
 }
 
 /**
  * Starts reading a connected mailbox: mail that arrives from `since` (default: now; the API offers a look-back of 1, 3 or 7 days) on becomes RFQs or cards for a person, by every normal rule, and nothing is sent. Older mail is never read.
- * Until it is started a mailbox reads nothing ("preview"). The person who owns the mailbox (or the Owner) starts it, and it is audited.
+ * Until it is started a mailbox reads nothing ("preview"). A personal mailbox is started (and its look-back chosen) by its own person only; the Owner may pause or disconnect it,
+ * never start it. The common mailbox is started by the Owner. Audited.
  */
 export async function startReading(tx: Tx, viewer: MailActor, id: string, since?: Date | null): Promise<void> {
-  await loadForChange(tx, viewer, id);
+  const mb = await loadForChange(tx, viewer, id);
+  assertMayStart(viewer, mb);
   const r = await tx.query(`UPDATE mailbox SET sync_state = 'active', window_start = COALESCE($2, now()), cursor = NULL, cursor_validity = NULL, updated_at = now() WHERE id = $1 AND status = 'connected' RETURNING address`, [id, since ?? null]);
   if (!r.rowCount) throw new MailboxError('invalid_input', 'Connect the mailbox first.');
   await audit(tx, { actor: actorOf(viewer), action: 'mailbox.reading_started', entity: 'mailbox', entityId: id, data: { address: r.rows[0].address, since: since ?? null } });

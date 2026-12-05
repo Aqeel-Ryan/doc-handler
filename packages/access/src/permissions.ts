@@ -65,4 +65,21 @@ export function can(user: Person, permission: Permission, settings: SanctionsSet
   return false;
 }
 
-export const permissionsFor = (user: Person, settings: SanctionsSettings = {}): Permission[] => PERMISSIONS.filter((p) => can(user, p, settings));
+/**
+ * Customers and contacts (product owner, 5 Dec 2026): every sales user reads them and anyone may create one; only the customer's account owner and the Owner change it.
+ * A customer with no account owner is changed by any coordinator until one is set.
+ */
+export function canEditCustomer(user: { id: string; role: string }, accountOwnerId: string | null | undefined): boolean {
+  if (!isRole(user?.role)) return false;
+  if (user.role === 'owner') return true;
+  return accountOwnerId ? accountOwnerId === user.id : true;
+}
+
+/** Who sets the account owner: the Owner sets, changes or clears it on any customer; a coordinator may only make themselves the account owner of a customer that has none. */
+export function canSetAccountOwner(user: { id: string; role: string }, current: string | null | undefined, next: string | null): boolean {
+  if (!isRole(user?.role)) return false;
+  if (user.role === 'owner') return true;
+  return !current && next === user.id;
+}
+
+export const permissionsFor =(user: Person, settings: SanctionsSettings = {}): Permission[] => PERMISSIONS.filter((p) => can(user, p, settings));

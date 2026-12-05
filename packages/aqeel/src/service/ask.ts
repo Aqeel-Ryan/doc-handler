@@ -67,7 +67,7 @@ export async function ask(deps: AqeelDeps, tenantId: string, user: AqeelUser, in
 
   // 1. the cap and the context, in one transaction that also reserves the question
   const start = await run(async (tx) => {
-    const s = (await tx.query(`SELECT aqeel_enabled, whatsapp_prices_enabled FROM company_setting`)).rows[0];
+    const s = (await tx.query(`SELECT aqeel_enabled, whatsapp_prices_enabled, aqeel_polish_enabled FROM company_setting`)).rows[0];
     if (!s?.aqeel_enabled) throw new AqeelOff();
     await tx.query(`SELECT pg_advisory_xact_lock(hashtextextended($1::text, 27))`, [user.id]);
     const conversationId = await conversationFor(tx, user.id, channel, now);
@@ -76,7 +76,7 @@ export async function ask(deps: AqeelDeps, tenantId: string, user: AqeelUser, in
     const useModel = !ruled && !!deps.reader && !cap.reached;
     if (useModel) await tx.query(`INSERT INTO aqeel_question_log (tenant_id, user_id, asked_at) VALUES (app_current_tenant(), $1, $2)`, [user.id, now]);
     await tx.query(`INSERT INTO aqeel_message (tenant_id, conversation_id, user_id, role, text, language, counted, created_at) VALUES (app_current_tenant(), $1, $2, 'user', $3, $4, $5, $6)`, [conversationId, user.id, split.shown.slice(0, 4000), lang, useModel, now]);
-    return { conversationId, history, cap, useModel, pricesOnWhatsapp: !!s.whatsapp_prices_enabled };
+    return { conversationId, history, cap, useModel, pricesOnWhatsapp: !!s.whatsapp_prices_enabled, polishOn: s.aqeel_polish_enabled === true };
   });
   const known: KnownId[] = dedupe(start.history.flatMap((m) => (m.refs ?? []) as KnownId[])).slice(-REGISTRY_CAP);
   const lastTainted = [...start.history].reverse().find((m) => m.role === 'aqeel')?.tainted === true;
@@ -156,10 +156,11 @@ export async function ask(deps: AqeelDeps, tenantId: string, user: AqeelUser, in
   parts.push(...outs.filter((o) => !worded || !present.includes(o)).map((o) => o.out.lines(o.data, lang)));
   if (blockedByTaint) parts.push(taintedDraftAnswer(lang));
 
-  // 6. polish the person's own note (never in a turn that read outside text)
+  // 6. polish the person's own note: only where the company setting aqeel_polish_enabled is on (default off, database only: SPOT-PLAN.md), and never in a turn
+  //    that read outside text. Off, no polish model call is made and the note stays in the draft exactly as typed.
   const drafts = outs.flatMap((o) => o.out.drafts ?? []);
   for (const req of outs.map((o) => o.out.polish).filter((p): p is PolishRequest => !!p)) {
-    if (tainted || !start.useModel) continue;
+    if (!start.polishOn || tainted || !start.useModel) continue;
     const done = await polish(deps, tenantId, user, req, model);
     if (done) {
       const i = drafts.findIndex((d) => d.messageId === req.messageId);
@@ -190,7 +191,8 @@ export async function ask(deps: AqeelDeps, tenantId: string, user: AqeelUser, in
 /** Any doubt (no answer, a changed figure or name, the partner guard, the draft moved on) leaves the person's own words. */
 async function polish(deps: AqeelDeps, tenantId: string, user: AqeelUser, req: PolishRequest, model: (t: JsonTask) => Promise<unknown>): Promise<DraftOut | null> {
   const run = runIn(deps.db, tenantId);
-  if ((await run((tx) => capState(tx, user.id, deps.now(), 'en'))).usdReached) return null;
+  const stop = await run(async (tx) => (await tx.query(`SELECT aqeel_polish_enabled FROM company_setting`)).rows[0]?.aqeel_polish_enabled !== true || (await capState(tx, user.id, deps.now(), 'en')).usdReached);
+  if (stop) return null;   // off (the default) or over the allowance: no model call
   const raw = (await model(polishTask({ note: req.note, lang: req.lang, reference: req.reference }))) as { text?: unknown } | null;
   // the draft's own fields: what the rewrite may name besides the note
   const own = (await run((tx) => tx.query(`SELECT subject, body, to_addrs FROM rfq_message WHERE id = $1`, [req.messageId]))).rows[0] as { subject: string | null; body: string; to_addrs: string[] } | undefined;

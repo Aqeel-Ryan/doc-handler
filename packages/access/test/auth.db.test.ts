@@ -118,7 +118,7 @@ describe('lockout and throttle: parallel guesses cannot beat them', () => {
     expect(e.code).toBe('locked'); expect(e.message).toMatch(/Too many attempts from here/);
     expect(await outcome(beginSignIn(db, u.email, PASSWORD, { now: t0, ip: '10.4.4.5' }))).toBe('ok');
   });
-  it('after 10 failed attempts on an account its owner is told once, and not again for six hours; the account is not locked', async () => {
+  it('after 10 failed attempts on an account its owner is told once, and not again for six hours; the account is then locked for 15 minutes from every address (Round 11)', async () => {
     const u = await newUser(db, T, 'owner'); const told: number[] = [];
     const attempt = (i: number, now: Date) => beginSignIn(db, u.email, wrong, { now, ip: `10.5.5.${i}`, onManyFailures: async (a) => { told.push(a.count); expect(a.email).toBe(u.email); } }).catch(() => undefined);
     for (let i = 0; i < 9; i++) await attempt(i, t0);
@@ -126,7 +126,8 @@ describe('lockout and throttle: parallel guesses cannot beat them', () => {
     await attempt(9, t0); expect(told).toEqual([10]);
     await attempt(10, at(60)); expect(told).toEqual([10]);
     await attempt(11, new Date(t0.getTime() + 7 * 3_600_000)); expect(told.length).toBe(1);
-    expect(await outcome(beginSignIn(db, u.email, PASSWORD, { now: t0, ip: '10.5.5.200' }))).toBe('ok');
+    expect(await outcome(beginSignIn(db, u.email, PASSWORD, { now: at(60), ip: '10.5.5.200' }))).toBe('locked');
+    expect(await outcome(beginSignIn(db, u.email, PASSWORD, { now: at(16 * 60), ip: '10.5.5.200' }))).toBe('ok');
   });
   it('the signin_fail key is a hash of the address, not the address', async () => {
     const e = uniqueEmail('hashed');

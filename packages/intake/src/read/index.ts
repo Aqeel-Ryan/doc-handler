@@ -11,6 +11,7 @@ export * from './enquiry.ts';
 export * from './allot.ts';
 export * from './inside.ts';
 export * from './plain-request.ts';
+export * from './instruction-address.ts';
 export * from './customer-match.ts';
 export * from './duplicate.ts';
 export * from './triage.ts';

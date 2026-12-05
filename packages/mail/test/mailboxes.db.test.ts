@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createPool, withTenant, type Db } from '@spot/db';
 import {
-  connectImap, decryptJson, decryptTokens, disconnectMailbox, finishOAuth, listMailboxes, MailboxError, MailProblem, pauseMailbox, setAllowSend, startOAuth,
+  connectImap, decryptJson, decryptTokens, disconnectMailbox, finishOAuth, listMailboxes, MailboxError, MailProblem, pauseMailbox, setAllowSend, startOAuth, startReading,
   INSIDE_MAIL_NOTE, SEND_SCOPE, type MailActor, type OAuthConfigs,
 } from '../src/index.ts';
 import { FakeImap, FakeSmtp, makeCert, type TestCert } from './fake-imap.ts';
@@ -217,10 +217,16 @@ describe('pause and disconnect', () => {
     await inTenant(tenant, (tx) => setAllowSend(tx, sara, r.id, true, net()));
     await inTenant(tenant, (tx) => pauseMailbox(tx, sara, r.id, true));
     expect((await row(r.id)).paused).toBe(true);
-    await inTenant(tenant, (tx) => pauseMailbox(tx, boss, r.id, false));
+    // resuming starts reading again: the mailbox's own person only; the Owner may pause it, never start it
+    await expect(inTenant(tenant, (tx) => pauseMailbox(tx, boss, r.id, false))).rejects.toMatchObject({ code: 'forbidden' });
+    expect((await row(r.id)).paused).toBe(true);
+    await inTenant(tenant, (tx) => pauseMailbox(tx, sara, r.id, false));
     expect((await row(r.id)).paused).toBe(false);
-    expect((await audits('mailbox.paused', r.id)).length).toBe(1);
-    expect((await audits('mailbox.resumed', r.id)).length).toBe(1);
+    await inTenant(tenant, (tx) => pauseMailbox(tx, boss, r.id, true));
+    expect((await row(r.id)).paused).toBe(true);
+    await inTenant(tenant, (tx) => pauseMailbox(tx, sara, r.id, false));
+    expect((await audits('mailbox.paused', r.id)).length).toBe(2);
+    expect((await audits('mailbox.resumed', r.id)).length).toBe(2);
     await expect(inTenant(tenant, (tx) => pauseMailbox(tx, omar, r.id, true))).rejects.toMatchObject({ code: 'not_found' });
 
     expect(await inTenant(tenant, (tx) => disconnectMailbox(tx, omar, r.id))).toBe(false);
@@ -229,6 +235,21 @@ describe('pause and disconnect', () => {
     expect(m).toMatchObject({ status: 'disconnected', password_ciphertext: null, send_allowed: false });
     expect((await audits('mailbox.disconnected', r.id)).length).toBe(1);
     expect(await inTenant(tenant, (tx) => disconnectMailbox(tx, sara, r.id))).toBe(false);
+  });
+
+  it('starting to read and its look-back: a personal mailbox by its own person only (the Owner is refused, a colleague gets not found); the common one by the Owner', async () => {
+    const r = await inTenant(tenant, (tx) => connectImap(tx, imapInput(sara), net()));
+    await expect(inTenant(tenant, (tx) => startReading(tx, boss, r.id, new Date(Date.now() - 3 * 86_400_000)))).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(inTenant(tenant, (tx) => startReading(tx, omar, r.id))).rejects.toMatchObject({ code: 'not_found' });
+    expect((await row(r.id)).sync_state).toBe('preview');
+    await inTenant(tenant, (tx) => startReading(tx, sara, r.id));
+    expect((await row(r.id)).sync_state).toBe('active');
+    expect((await audits('mailbox.reading_started', r.id)).length).toBe(1);
+    await inTenant(tenant, (tx) => disconnectMailbox(tx, boss, r.id));   // the Owner may stop it
+    const c = await inTenant(tenant, (tx) => connectImap(tx, imapInput(boss, 'common', { address: 'rfq-common@spot-mail.test', username: ADDRESS }), net()));
+    await expect(inTenant(tenant, (tx) => startReading(tx, sara, c.id))).rejects.toMatchObject({ code: 'not_found' });
+    await inTenant(tenant, (tx) => startReading(tx, boss, c.id));
+    expect((await row(c.id)).sync_state).toBe('active');
   });
 });
 

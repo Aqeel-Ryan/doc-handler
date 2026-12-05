@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { optionalFieldCount, MAX_OPTIONAL_FIELDS } from '@spot/llm';
 import {
-  ANSWER_SCHEMA, checkPlan, checkPolish, filterAnswer, loadGuides, NEVER_REASONS, neverAnswer, PLAN_SCHEMA, planTask, rulesPlan, searchGuides, splitBulk, stripMoney, TOOL_NAMES, TOOLS, wrapUntrusted, type KnownId,
+  ANSWER_SCHEMA, checkPlan, checkPolish, filterAnswer, loadGuides, NEVER_REASONS, neverAnswer, PLAN_SCHEMA, planTask, rulesPlan, searchGuides, splitBulk, STARTERS, stripMoney, TOOL_NAMES, TOOLS, typedSpan, wrapUntrusted, type KnownId,
 } from '../src/index.ts';
 import { GUIDE_CASES, PLAN_CASES, POLISH_CASES, PRESENT_CASES, INTAKE_CASES } from '../../../fixtures/aqeel/index.ts';
 
@@ -151,5 +151,24 @@ describe('the recording fixtures', () => {
     expect(new Set(PLAN_CASES.map((c) => c.id)).size).toBe(110);
     expect(PLAN_CASES.filter((c) => c.lang === 'ar').length).toBe(50);
     for (const c of PLAN_CASES) for (const t of c.expect.tools) expect(TOOL_NAMES, c.id).toContain(t);
+  });
+});
+
+describe('the note as typed (polish off): cut from the person\'s own message', () => {
+  it('keeps their case, punctuation, digits and closing mark; null when the words are not theirs', () => {
+    const own = 'write to the partner on RFQ-2026-0042: Please confirm 14 FREE days, thanks!';
+    expect(typedSpan('please confirm 14 free days thanks', own)).toBe('Please confirm 14 FREE days, thanks!');
+    expect(typedSpan('نحتاج 14 يوم سماح', 'تابع RFQ-2026-0042: نحتاج ١٤ يوم سماح؟')).toBe('نحتاج ١٤ يوم سماح؟');
+    expect(typedSpan('please confirm 21 free days', own)).toBeNull();
+    expect(typedSpan('.', own)).toBeNull();
+  });
+});
+
+describe('polish is off in the starter prompts and the guides', () => {
+  it('no starter, guide passage or planner instruction offers to tidy or polish a note', () => {
+    const p = planTask({ question: 'x', today: '2026-12-05' });
+    expect(JSON.stringify(p)).not.toMatch(/polish|tidy|reword/i);
+    expect(JSON.stringify(STARTERS)).not.toMatch(/polish|tidy/i);
+    expect(loadGuides().filter((g) => /polish|tidy|tidies|tidied|as typed\*\*/i.test(g.text)).map((g) => `${g.file}: ${g.heading}`)).toEqual([]);
   });
 });

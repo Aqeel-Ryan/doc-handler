@@ -2,6 +2,7 @@ import type { Tx } from '@spot/db';
 import { sanctionsGuard, type HitView } from '@spot/sanctions/service';
 import { assertNoCustomer, SourcingError } from '@spot/sourcing/service';
 import { addTimeline, audit } from '@spot/kernel';
+import { ADDRESS_NOT_CONFIRMED, isCustomerKind, unconfirmedCustomerRecipient } from '@spot/intake/service';
 import { attachmentShaFor, messageHash } from './hash.ts';
 import { addSignatureForSend } from './signature.ts';
 import { isPartnerKind } from '../quotation/templates.ts';
@@ -52,6 +53,14 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
     const inside = [rfq.requested_by_email, rfq.forwarded_by_email].filter(Boolean).map((x: string) => x.toLowerCase());
     const hit = to.find((x) => inside.includes(x.toLowerCase()));
     if (hit) return refuse(422, 'inside_recipient', `${hit} is the person inside the company who passed this RFQ on, not the customer. Address it to the customer, or choose “send to the requester” on the RFQ.`);
+  }
+  if (isCustomerKind(m.kind)) {
+    // "address not confirmed": a customer address that did not come from a verified sender is not written to until a person confirms it (one click on the RFQ page)
+    const hit = await unconfirmedCustomerRecipient(tx, a.rfqId, [...to, ...cc]);
+    if (hit) {
+      await addTimeline(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, kind: 'message.blocked', data: { kind: m.kind, why: 'address_not_confirmed' } });
+      return refuse(409, 'address_not_confirmed', ADDRESS_NOT_CONFIRMED, { address: hit });
+    }
   }
   if (m.kind === 'quotation') {
     const q = (await tx.query(`SELECT status, to_char(valid_until, 'YYYY-MM-DD') AS valid_until FROM customer_quote WHERE message_id = $1 ORDER BY version DESC LIMIT 1`, [m.id])).rows[0];

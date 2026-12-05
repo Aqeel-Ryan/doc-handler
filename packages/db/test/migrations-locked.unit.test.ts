@@ -44,6 +44,9 @@ const PINNED: Record<string, string> = {
   '0026_image_rfq.sql': 'f19d9c86733a72843a2181231fc78515c97d7839dd1fa49d57cbfd8b18fb45e2',
   '0027_aqeel.sql': '9f82f66380be3e15a07647bdc24ef59962d6347339e8e9a1cfb8b5faa4cd9387',
   '0028_mail_visibility.sql': '23cde779db31772dbd320c9c3a773886a797e9de953f58e0e855a40baa9e2bca',
+  '0029_aqeel_polish_off.sql': 'cc1e734e81a4b29da1e42e6dfa7cb552ce1059e74d5ce4ddac3544ece158c1fc',
+  '0031_customer_address_and_kept_sentences.sql': 'db2b4a56505eb3cee35f1380f0c34d19f78190f7443ea095bf58cb4fb735eff0',
+  '0033_reply_file_not_stored.sql': '6a37afeafbeef554e9738cd0dc9d58aada86e038f87f555168d54155d3aac1da',
 };
 
 /** Edited once before any deployment: exempt from the git comparison (HEAD holds the older text), but pinned above at the CURRENT text, so any further change fails. */

@@ -239,7 +239,6 @@ export const UI_NAMES: Readonly<Record<string, readonly [en: string, ar: string]
   older_ones: ['Older ones', 'الأقدم'],
   on: ['On', 'مفعّلة'],
   on_delivery: ['On delivery', 'عند التسليم'],
-  open_it: ['Open it', 'فتحه'],
   open_sanctions_matches: ['Open sanctions matches', 'مطابقات العقوبات المفتوحة'],
   open_the_pdf_in_a_new_tab: ['Open the PDF in a new tab', 'فتح ملف PDF في تبويب جديد'],
   open_the_rfq: ['Open the RFQ', 'فتح طلب السعر'],
@@ -449,4 +448,6 @@ export const UI_NAMES: Readonly<Record<string, readonly [en: string, ar: string]
   open_mail_that_needs_a_person: ['Open Mail that needs a person', 'فتح البريد الذي يحتاج إلى شخص'],
   read: ['Read:', 'ما يُقرأ:'],
   kept: ['Kept:', 'ما يُحفظ:'],
+  an_rfq_was_made_from_your_mailbox: ['An RFQ was made from your mailbox', 'صُنع طلب تسعير من صندوق بريدك'],
+  the_customer_address_was_confirmed: ['The customer address was confirmed', 'تم تأكيد عنوان العميل'],
 };

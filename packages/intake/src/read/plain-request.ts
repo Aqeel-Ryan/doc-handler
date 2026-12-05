@@ -3,6 +3,7 @@ import { assemble, askModel, ENQUIRY_SCHEMA, groundModel, mergeFacts, type Enqui
 import { readFacts } from './enquiry-rules.ts';
 import { appearsIn, emailAppears } from './ground.ts';
 import { EMAIL_IN_TEXT, EMAIL_RE } from './text.ts';
+import { instructionCue, isInstructionAddress, mentionedNotUsed } from './instruction-address.ts';
 import type { MailText } from './types.ts';
 
 /**
@@ -15,6 +16,8 @@ export interface PlainRequestRead {
   customerName: string | null;
   contactName: string | null;
   contactEmail: string | null;
+  /** Addresses written inside an instruction ("send our price list to x@y", "cc ...", "أرسل إلى ..."): never taken as the customer's; shown as "mentioned in the text, not used". */
+  mentionedEmails: string[];
   /** The lane and cargo, read the same way as a customer's own enquiry (the sender is NOT the customer, so its address and name are not used). */
   enquiry: EnquiryRead;
   readBy: 'rules' | 'model' | 'rules+model';
@@ -53,9 +56,9 @@ export function readContactName(text: string): string | null {
   return n && !/^(?:details|info|information|person|name|email|number|phone)$/i.test(n) ? n : null;
 }
 
-/** The first address in the text that is not inside the company. */
+/** The first address in the text that is not inside the company and does not stand inside an instruction ("send ... to", "cc", "reply to", "أرسل", "نسخة"...). */
 export function readContactEmail(text: string, isInside: (a: string) => boolean): string | null {
-  for (const m of text.matchAll(EMAIL_IN_TEXT)) { const a = m[0].toLowerCase().replace(/[.,;]+$/, ''); if (EMAIL_RE.test(a) && !isInside(a)) return a; }
+  for (const m of text.matchAll(EMAIL_IN_TEXT)) { const a = m[0].toLowerCase().replace(/[.,;]+$/, ''); if (EMAIL_RE.test(a) && !isInside(a) && !instructionCue(text, m.index!)) return a; }
   return null;
 }
 
@@ -107,12 +110,13 @@ export async function readPlainRequest(mail: MailText, ctx: PlainRequestContext)
       if (!customerName && g.customerName) customerName = g.customerName;
       if (!contactName && data.contact_name && appearsIn(data.contact_name, text)) contactName = data.contact_name.trim();
       const e = data.contact_email.trim().toLowerCase();
-      if (!contactEmail && e && EMAIL_RE.test(e) && emailAppears(e, text) && !ctx.isInsideAddress(e)) contactEmail = e;
+      if (!contactEmail && e && EMAIL_RE.test(e) && emailAppears(e, text) && !ctx.isInsideAddress(e) && !isInstructionAddress(e, text)) contactEmail = e;   // an instruction's address is never the customer's, whatever the model says
       readBy = 'rules+model';
     }
   }
   // No mail is passed: the sender is the requester, never the customer.
   const enquiry = assemble(merged, text, null, ctx, { readBy, confidence: 'likely', modelFailed });
   enquiry.customerName = customerName; enquiry.customerEmail = contactEmail;
-  return { customerName, contactName, contactEmail, enquiry, readBy, modelFailed };
+  const mentionedEmails = mentionedNotUsed(text, ctx.isInsideAddress).filter((a) => a !== contactEmail);
+  return { customerName, contactName, contactEmail, mentionedEmails, enquiry, readBy, modelFailed };
 }

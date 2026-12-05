@@ -6,6 +6,8 @@ export function pasteView(pr: PlainRequestRead) {
   const e = pr.enquiry;
   return {
     customerName: pr.customerName, contactName: pr.contactName, contactEmail: pr.contactEmail,
+    // written inside an instruction ("send ... to", "cc", "أرسل"): never the customer's, shown as "mentioned in the text, not used"
+    mentionedEmails: pr.mentionedEmails ?? [],
     lane: { mode: e.mode, origin: e.origin, dest: e.dest, equipment: camelEquipment(e.equipment as Record<string, unknown>) },
     cargo: {
       goods: e.cargo.goods, weightKg: e.cargo.weightKg, volumeCbm: e.cargo.volumeCbm, pieces: pieceLines(e.cargo.pieces), dangerousGoods: e.cargo.dangerousGoods, reefer: e.cargo.reefer, outOfGauge: e.cargo.outOfGauge,

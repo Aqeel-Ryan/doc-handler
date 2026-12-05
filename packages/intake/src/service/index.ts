@@ -1,6 +1,7 @@
 export * from './assignment.ts';
 export * from './reference.ts';
 export * from './rfq.ts';
+export * from './customer-address.ts';
 export * from './unclaimed.ts';
 export * from './mail-access.ts';
 export * from './drafts.ts';

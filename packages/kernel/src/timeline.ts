@@ -18,9 +18,17 @@ export async function addTimeline(tx: Tx, e: TimelineInput): Promise<void> {
   );
 }
 
+/** Data kept on an entry that is not shown: the id of a possible duplicate (the reader may not be allowed to open that RFQ; its reference and person are on the RFQ itself). */
+const HIDDEN: Record<string, string[]> = { 'rfq.possible_duplicate': ['of'] };
+
 export async function timelineFor(tx: Tx, rfqId: string, limit = 200) {
-  return (await tx.query(
+  const rows = (await tx.query(
     `SELECT t.id, t.at, t.actor, t.automatic, t.kind, t.data, u.display_name AS actor_name
      FROM timeline_event t LEFT JOIN app_user u ON t.actor = 'user:' || u.id::text
      WHERE t.rfq_id = $1 ORDER BY t.id DESC LIMIT $2`, [rfqId, limit])).rows;
+  for (const r of rows) {
+    const hide = HIDDEN[r.kind];
+    if (hide && r.data && typeof r.data === 'object') r.data = Object.fromEntries(Object.entries(r.data as Record<string, unknown>).filter(([k]) => !hide.includes(k)));
+  }
+  return rows;
 }

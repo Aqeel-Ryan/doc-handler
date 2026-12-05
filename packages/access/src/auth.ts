@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 import { createMfaChallenge, MFA_LOCK_MINUTES } from './mfa.ts';
-import { ALERT_AFTER, clearSignIn, noteFailure, subjectOf, takeSignIn, throttleMessage, Throttled } from './signin-throttle.ts';
+import { ACCOUNT_LOCK_MINUTES, ALERT_AFTER, clearSignIn, noteFailure, subjectOf, takeSignIn, throttleText, Throttled } from './signin-throttle.ts';
 import type { Lockout } from './lockout.ts';
 import { withTenant, type Db, type Tx } from '@spot/db';
 import { audit, loadKeyring } from '@spot/kernel';
@@ -26,10 +26,12 @@ export const MIN_PASSWORD = 10;
 const ARGON = { algorithm: 2, memoryCost: 19_456, timeCost: 2, parallelism: 1 } as const;
 
 export class AuthError extends Error {
-  constructor(readonly code: 'invalid' | 'locked' | 'weak_password' | 'expired' | 'used' | 'exists' | 'last_owner' | 'not_found' | 'forbidden' | 'mfa_required', message: string, readonly reason?: string) {
+  constructor(readonly code: 'invalid' | 'locked' | 'weak_password' | 'expired' | 'used' | 'exists' | 'last_owner' | 'not_found' | 'forbidden' | 'mfa_required', message: string, readonly reason?: string, readonly params: Record<string, number> = {}) {
     super(message);
   }
 }
+/** A throttled attempt: the wait's template ("Wait {seconds} seconds, then try again.") and its number in params; the API sends both and the web fills it in, in English or Arabic. */
+const lockedError = (x: Throttled): AuthError => { const t = throttleText(x); return new AuthError('locked', t.text, undefined, t.params); };
 
 export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 export const newToken = () => randomBytes(32).toString('base64url');
@@ -69,7 +71,7 @@ export async function beginSignIn(db: Db, email: string, password: string, meta:
   const subject = subjectOf(e), ip = meta.ip ?? 'unknown';
   // The attempt is taken first, before anything slow or revealing, keyed on the address's hash so an unknown address is treated exactly like a known one.
   try { await takeSignIn(db, 'user', subject, ip, now); }
-  catch (x) { if (x instanceof Throttled) throw new AuthError('locked', throttleMessage(x)); throw x; }
+  catch (x) { if (x instanceof Throttled) throw lockedError(x); throw x; }
   const c = (await db.query(
     `SELECT user_id, tenant_id, password_hash, mfa_locked_until FROM auth_credential WHERE email = $1`, [e])).rows[0];
   if (c) {
@@ -79,9 +81,10 @@ export async function beginSignIn(db: Db, email: string, password: string, meta:
     c.status = u?.status; c.has_mfa = !!u?.has_mfa;
   }
   const fail = async (): Promise<never> => {
-    const { accountFailsLastHour } = await noteFailure(db, 'user', subject, ip, now);
+    const { accountFailsLastHour, lockedNow } = await noteFailure(db, 'user', subject, ip, now);
     if (c) {
       await auditTenant(db, c.tenant_id, { actor: `user:${c.user_id}`, action: 'auth.sign_in_failed', entity: 'user', entityId: c.user_id, data: { ip: meta.ip ?? null, failures_last_hour: accountFailsLastHour } });
+      if (lockedNow) await auditTenant(db, c.tenant_id, { actor: 'system:auth', action: 'auth.sign_in_locked', entity: 'user', entityId: c.user_id, data: { ip: meta.ip ?? null, minutes: ACCOUNT_LOCK_MINUTES } });
       // The owner of the account is told, once, when it is being guessed at (at most every six hours).
       if (accountFailsLastHour >= ALERT_AFTER && meta.onManyFailures) {
         const due = (await db.query(`UPDATE auth_credential SET fail_alert_at = $2 WHERE user_id = $1 AND (fail_alert_at IS NULL OR fail_alert_at < $2::timestamptz - interval '6 hours') RETURNING email`, [c.user_id, now])).rows[0];
@@ -114,7 +117,7 @@ export async function passwordMatches(db: Db, userId: string, password: string, 
   // the sign-in one, so guessing here slows down quickly and can never lock the real person out of signing in.
   const subject = subjectOf(`uid:${userId}`);
   try { await takeSignIn(db, 'user', subject, 'self', now); }
-  catch (x) { if (x instanceof Throttled) throw new AuthError('locked', throttleMessage(x)); throw x; }
+  catch (x) { if (x instanceof Throttled) throw lockedError(x); throw x; }
   const c = (await db.query(`SELECT password_hash FROM auth_credential WHERE user_id = $1`, [userId])).rows[0];
   const ok = !!c && (await verify(c.password_hash, password).catch(() => false));
   if (ok) await clearSignIn(db, 'user', subject, 'self');
@@ -132,10 +135,12 @@ export async function signIn(db: Db, email: string, password: string, meta: Sess
 export async function createSession(db: Db | Tx, userId: string, tenantId: string, meta: SessionMeta = {}): Promise<SignedIn> {
   const sessionToken = newToken();
   const csrfToken = newToken();
-  const expiresAt = new Date((meta.now ?? new Date()).getTime() + SESSION_ABSOLUTE_DAYS * 86_400_000);
+  const at = meta.now ?? new Date();
+  const expiresAt = new Date(at.getTime() + SESSION_ABSOLUTE_DAYS * 86_400_000);
+  // last seen = the sign-in, on the same clock as the absolute end (the idle check compares the two with the caller's clock)
   await db.query(
-    `INSERT INTO auth_session (token_hash, csrf_hash, user_id, tenant_id, expires_at, ip, user_agent) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [sha256(sessionToken), sha256(csrfToken), userId, tenantId, expiresAt, meta.ip ?? null, meta.userAgent?.slice(0, 300) ?? null]);
+    `INSERT INTO auth_session (token_hash, csrf_hash, user_id, tenant_id, expires_at, ip, user_agent, last_seen_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [sha256(sessionToken), sha256(csrfToken), userId, tenantId, expiresAt, meta.ip ?? null, meta.userAgent?.slice(0, 300) ?? null, at]);
   return { sessionToken, csrfToken, userId, tenantId, expiresAt };
 }
 

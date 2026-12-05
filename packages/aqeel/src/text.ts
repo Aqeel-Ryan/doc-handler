@@ -16,6 +16,28 @@ export function languageOf(question: string, fallback: Lang): Lang {
 export const squash = (s: string): string => westernDigits(s).toUpperCase().replace(/[^\p{L}\p{N}]+/gu, '');
 export const appearsIn = (value: string, text: string): boolean => squash(value).length >= 2 && squash(text).includes(squash(value));
 
+/**
+ * The words of `text` that `value` stands for (appearsIn compares letters and digits only), cut from `text` itself: what the person typed, character for character,
+ * from the first letter or digit to the last, with the sentence mark that follows it. Null when `value` does not appear in `text`.
+ */
+export function typedSpan(value: string, text: string): string | null {
+  const want = squash(value);
+  if (want.length < 2) return null;
+  let flat = '';
+  const at: number[] = [], end: number[] = [];
+  for (let i = 0; i < text.length;) {
+    const cp = String.fromCodePoint(text.codePointAt(i)!);
+    for (const ch of squash(cp)) { flat += ch; at.push(i); end.push(i + cp.length); }
+    i += cp.length;
+  }
+  const k = flat.indexOf(want);
+  if (k < 0) return null;
+  const from = at[k]!;
+  let to = end[k + want.length - 1]!;
+  while (to < text.length && /[.!?؟…]/.test(text[to]!)) to++;
+  return text.slice(from, to);
+}
+
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const REFERENCE_RE = /^RFQ-\d{4}-\d{4,}$/i;
 export const EMAIL_IN_TEXT = /[^\s@<>()[\]{}"',;:]+@[^\s@<>()[\]{}"',;:]+\.[^\s@<>()[\]{}"',;:.]+/g;

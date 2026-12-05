@@ -26,7 +26,9 @@ const PLACE_KINDS = ['port', 'airport', 'door'];
 export interface ReplyAttachment { filename: string; mime: string; bytes: Uint8Array }
 export interface ReplyInput { rfqId: string; partnerId: string; from: string | null; subject: string; body: string; messageId: string | null; receivedAt: Date; attachments: ReplyAttachment[]; /** A person pasting a reply on a two-lane RFQ may say which lane(s) it prices; otherwise the quote waits for that. */ laneIds?: string[] | null }
 export interface ReplyDeps { readReply: ReadPartnerReply; store: ObjectStorePort; scanner: ScannerPort; totalFor: TotalFor; reader: JsonReader | null; now?: Date; /** Reads page images (scanned PDFs, photos) when the text gave no quote: @spot/vision's makeReadImages. Absent = images are kept but not read. */ readImages?: ReadImages }
-export interface StoredFile { id: string | null; filename: string; status: 'stored' | 'refused_malware' | 'refused_limit' | 'refused_type'; reason: string | null; readStatus?: 'read' | 'not_read' | 'text' | null; readNote?: string | null }
+/** The reason shown for a file that passed its checks but could not be written because file storage was down. */
+export const FILE_NOT_STORED = 'File storage was not available, so this file was not kept. It is still in the partner’s mail.';
+export interface StoredFile { id: string | null; filename: string; status: 'stored' | 'refused_malware' | 'refused_limit' | 'refused_type' | 'not_stored'; reason: string | null; readStatus?: 'read' | 'not_read' | 'text' | null; readNote?: string | null }
 export interface ReplyResult { replyId: string; duplicate: boolean; outcome: ReplyOutcome; quoteId: string | null; /** A price was read but the request listed both lanes: a person must say which lane(s) it covers before it is compared. */ needsLane: boolean; truncated: boolean; files: StoredFile[]; notes: string[]; /** What happened to the page images: read (an image-read quote or options), unreadable, capped, or not tried (the text already gave a quote, or none attached). */ imageRead?: 'read' | 'unreadable' | 'capped' | 'skipped' | 'none' }
 export type ReplyOutcome = 'quote' | 'options' | 'declined' | 'question' | 'nothing';
 
@@ -263,6 +265,7 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
   const req = await requestFor(tx, input.rfqId, input.partnerId);
   const ctx = await loadRfqContext(tx, input.rfqId, req?.lane_id ?? null);
   const rfqLanes = await rfqLaneIdsOf(tx, input.rfqId);
+  if (input.laneIds?.length) cleanLaneIds(rfqLanes, input.laneIds);   // a lane named must be of this RFQ, one lane or two (never ignored)
   const lanes = input.laneIds?.length && rfqLanes.length > 1 ? { laneIds: cleanLaneIds(rfqLanes, input.laneIds) } : assignedFromRequest(rfqLanes, req);
   const hash = source === 'pasted' ? sha256(`paste:${input.body.trim()}`) : input.messageId ? sha256(input.messageId.trim().replace(/^<|>$/g, '').toLowerCase()) : null;
   if (hash) {
@@ -298,7 +301,9 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
     if (!scan) { await record(a, fileId, name, 'refused_malware', 'The file could not be scanned, so it was not kept.', null, `${deps.scanner.id}: failed`); continue; }
     if (!scan.clean) { await record(a, fileId, name, 'refused_malware', `The malware scan refused this file${scan.signature ? ` (${scan.signature})` : ''}.`, null, `${deps.scanner.id}: ${scan.signature ?? 'infected'}`); continue; }
     const key = `partner-replies/${tenantId}/${replyId}/${fileId}-${name.replace(/[^A-Za-z0-9._-]+/g, '_')}`;
-    await deps.store.put(key, a.bytes, clip(a.mime || 'application/octet-stream', 120));
+    // File storage down: the reply is still kept; this file is recorded as not stored, with the reason (FAILURE-BEHAVIOUR.md). It stays in the partner's mail.
+    try { await deps.store.put(key, a.bytes, clip(a.mime || 'application/octet-stream', 120)); }
+    catch { await record(a, fileId, name, 'not_stored', FILE_NOT_STORED, null, 'storage: unavailable'); continue; }
     await record(a, fileId, name, 'stored', null, key, `${deps.scanner.id}: ${scan.result}`);
     storedCount++; storedBytes += a.bytes.length; kept.push({ filename: name, bytes: a.bytes, id: fileId, mime: a.mime });
   }
@@ -409,6 +414,7 @@ export async function enterQuoteByHand(tx: Tx, actor: string, rfqId: string, par
   } else asked = assignedFromRequest(rfqLanes, await requestFor(tx, rfqId, partnerId));
   // a one-lane RFQ asks nothing; a two-lane RFQ takes the lane(s) the person names, else the lane the partner was asked about
   const named = q.laneIds?.length ? q.laneIds : q.laneId ? [q.laneId] : null;
+  if (named) cleanLaneIds(rfqLanes, named);   // a lane named must be of this RFQ, one lane or two (never ignored)
   const lanes: LaneAssignment = rfqLanes.length === 1 ? { laneIds: rfqLanes } : named ? { laneIds: cleanLaneIds(rfqLanes, named) } : asked.laneIds ? asked : (() => { throw new SourcingError('invalid', 'Say which lane or lanes this price covers.'); })();
   const ctx = await loadRfqContext(tx, rfqId, lanes.laneIds![0]);
   const now = opts.now ?? new Date();
@@ -450,6 +456,7 @@ export async function pickReplyOption(tx: Tx, actor: string, replyId: string, op
   const rfqLanes = await rfqLaneIdsOf(tx, rep.rfq_id);
   const req = rep.request_id ? ((await tx.query(`SELECT lane_id, lane_ids FROM rfq_message WHERE id = $1`, [rep.request_id])).rows[0] ?? null) : null;
   const asked = assignedFromRequest(rfqLanes, req);
+  if (deps.laneIds?.length) cleanLaneIds(rfqLanes, deps.laneIds);   // a lane named must be of this RFQ, one lane or two (never ignored)
   const lanes: LaneAssignment = rfqLanes.length === 1 ? { laneIds: rfqLanes } : deps.laneIds?.length ? { laneIds: cleanLaneIds(rfqLanes, deps.laneIds) } : asked.laneIds ? asked : (() => { throw new SourcingError('invalid', 'Say which lane or lanes the chosen price covers.'); })();
   const ctx = await loadRfqContext(tx, rep.rfq_id, lanes.laneIds![0]);
   const total = totalOf(deps.totalFor, q, ctx);
@@ -484,6 +491,7 @@ export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch
   // the lane(s): a person can change them (a quote that was waiting for its lane gets one here too)
   const rfqLanes = await rfqLaneIdsOf(tx, cur.rfq_id);
   const curLanes: string[] | null = cur.needs_lane ? null : ((cur.lane_ids as string[] | null) ?? (cur.lane_id ? [cur.lane_id] : rfqLanes.length === 1 ? rfqLanes : null));
+  if (patch.laneIds?.length) cleanLaneIds(rfqLanes, patch.laneIds);   // a lane named must be of this RFQ, one lane or two (never ignored)
   const newLanes = patch.laneIds !== undefined ? (rfqLanes.length === 1 ? rfqLanes : cleanLaneIds(rfqLanes, patch.laneIds)) : curLanes;
   const ctx = await loadRfqContext(tx, cur.rfq_id, newLanes?.[0] ?? cur.lane_id ?? null);
   const total = totalOf(opts.totalFor, merged, ctx);

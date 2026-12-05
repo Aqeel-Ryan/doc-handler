@@ -33,8 +33,18 @@ export interface NewRfq {
   threadMessageId?: string | null; threadSubject?: string | null;
   unverifiedSender?: boolean;
   possibleDuplicateOf?: string | null;
+  /** Where customerEmail came from. Only 'verified_sender' (the verified sender of the mail the RFQ is made from) is confirmed at once; every other source is "address not confirmed". */
+  customerEmailSource?: CustomerEmailSource | null;
+  /** Addresses written inside an instruction in the text: never the customer's, listed as "mentioned in the text, not used". */
+  mentionedEmails?: string[];
   now?: Date;
 }
+export type CustomerEmailSource = 'verified_sender' | 'unverified_sender' | 'forward_header' | 'forward_no_header' | 'inside_request' | 'pasted' | 'typed';
+
+/** Each kept sentence (a note that may quote the customer's words, an image read's evidence) is at most this long: "the full text of customer mail is not stored; short sentences that support a value are". */
+export const KEPT_SENTENCE_MAX = 300;
+export const keptSentence = (s: string): string => s.slice(0, KEPT_SENTENCE_MAX);
+const keptNotes = (notes: Note[] | undefined): Note[] => (notes ?? []).map((x) => ({ ...x, text: keptSentence(String(x.text ?? '')) }));
 
 /**
  * Our customer is the buyer on an import and the seller on an export (the company's country against the lane's ends). Cross-trade: unknown, the coordinator is asked.
@@ -59,17 +69,19 @@ export async function createRfq(tx: Tx, n: NewRfq): Promise<{ id: string; refere
         customer_role, customer_role_set_by, ready_date, needed_by, transshipment_pref, via_hub_locode, assignee_id, assigned_how, assigned_note, assigned_at,
         created_by_id, forwarded_by_id, forwarded_by_email, requested_by_id, requested_by_email, requested_by_name, source, source_mailbox_id, source_ledger_id,
         thread_message_id, thread_subject, flags, assumptions, open_questions, held_reason, customer_pick_needed, customer_email, customer_name_read, customer_ref,
-        unverified_sender, possible_duplicate_of)
+        unverified_sender, possible_duplicate_of, customer_email_source, customer_email_confirmed_at, mentioned_emails)
      VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30,
-        $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42)
+        $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45)
      RETURNING id`,
     [reference, n.customerId ?? null, n.contactId ?? null, n.goods ?? null, n.weightKg ?? null, n.volumeCbm ?? null, JSON.stringify(n.pieces ?? []), !!n.dangerousGoods, !!n.reefer, !!n.outOfGauge,
       n.incoterm ?? null, role, role ? 'default' : null, n.readyDate ?? null, n.neededBy ?? null, n.transshipmentPref ?? 'acceptable', n.viaHubLocode ?? null,
       a.assigneeId, a.how ?? (n.source === 'form' || n.source === 'paste' ? 'created' : null), a.note, a.assigneeId ? now : null,
       n.createdById ?? null, n.forwardedById ?? null, n.forwardedByEmail ?? null, n.requestedById ?? null, n.requestedByEmail ?? null, n.requestedByName ?? null,
       n.source, n.sourceMailboxId ?? null, n.sourceLedgerId ?? null, n.threadMessageId ?? null, n.threadSubject?.slice(0, 300) ?? null,
-      JSON.stringify(n.flags ?? []), JSON.stringify(n.assumptions ?? []), JSON.stringify(n.openQuestions ?? []), n.heldReason ?? null, n.customerPickNeeded ?? null,
-      n.customerEmail ?? null, n.customerNameRead ?? null, n.customerRef ?? null, !!n.unverifiedSender, n.possibleDuplicateOf ?? null])).rows[0];
+      JSON.stringify(keptNotes(n.flags)), JSON.stringify(keptNotes(n.assumptions)), JSON.stringify(keptNotes(n.openQuestions)), n.heldReason ?? null, n.customerPickNeeded ?? null,
+      n.customerEmail ?? null, n.customerNameRead ?? null, n.customerRef ?? null, !!n.unverifiedSender, n.possibleDuplicateOf ?? null,
+      n.customerEmail ? (n.customerEmailSource ?? 'typed') : null, n.customerEmail && n.customerEmailSource === 'verified_sender' ? now : null,
+      [...new Set((n.mentionedEmails ?? []).map((x) => x.toLowerCase()))].filter((x) => x !== n.customerEmail?.toLowerCase()).slice(0, 10)])).rows[0];
   await tx.query(
     `INSERT INTO rfq_lane (tenant_id, rfq_id, seq, mode, origin_locode, origin_text, dest_locode, dest_text, equipment, added_by) VALUES (app_current_tenant(), $1, 1, $2, $3, $4, $5, $6, $7, $8)`,
     [row.id, n.lane.mode, n.lane.originLocode, n.lane.originText, n.lane.destLocode, n.lane.destText, JSON.stringify(n.lane.equipment), n.actor]);
