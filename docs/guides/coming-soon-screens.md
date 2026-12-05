@@ -27,7 +27,7 @@ These entries sit under "Records" in the left menu (with Customers and Partners)
 
 ## Things people ask
 
-**Where do I set my markup on cost?** In "Markup rules" (rules by mode, country or customer) and "Default markup on cost (%)" in Settings (Owner only). See [markup-rules.md](markup-rules.md).
+**Where do I set my markup on cost?** In "Markup rules" (rules by mode, country or customer) and "Default markup on cost (%)" in Policy (Owner only). See [markup-rules.md](markup-rules.md).
 
 **Where do I enter our own rates?** In Rate sheets (see [rate-sheets.md](rate-sheets.md)); prices from partners come in under "Partner prices" and are entered or corrected by hand there.
 

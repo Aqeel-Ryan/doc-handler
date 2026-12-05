@@ -70,3 +70,7 @@ No customer argument exists: customers are reached only through an RFQ or the se
 **Holes found: none.** Every tool loads an RFQ through the one visibility rule (`loadVisibleRfq`, whose "not found" words are the same for a hidden and a missing RFQ), a draft only through its RFQ, partners and people inside the company only (row-level security keeps company B out), and the search and lists through the same visibility rule. The planner check also drops an option id that is not in the person's own conversation before any tool runs.
 
 Two things changed with this walk (owner item 1, polish off): the follow-up note is now cut from the person's own message (`typedSpan`), not the planner's copy, and the polish step runs only when `company_setting.aqeel_polish_enabled` is on (default off, database only).
+
+## Roles round (5 Dec 2026)
+
+Two fields were added to the id walk: `team.controller.ts#managerId` (the manager of a coordinator: another company's person, a coordinator who is not a manager and a deactivated person are all refused with 422; an active manager of the company succeeds) and the pass-on target (an active coordinator only: the Admin, a manager and the Owner are refused with 400). The reassign probes and the account-owner probes by the Owner are gone (the Owner no longer reassigns or sets account owners). Aqeel's `find_rfqs` has no `all` scope: a plan that says `all` is read as no scope, which is only what the person may see.

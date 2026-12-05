@@ -1,5 +1,25 @@
 # Access walk: every object, not only RFQs
 
+## Roles round (5 Dec 2026): the walk is generated for six people
+
+Four roles now (`docs/DECISIONS.md` 3 and 17): coordinator, manager, owner, admin; one role per login, and the Admin may mark an Owner "also a coordinator". The walk (`apps/api/test/access-walk.db.test.ts`, helpers in `access-walk.kit.ts`) reads the route table from the running app (a route or path parameter it cannot classify fails the first test) and gives every route a KIND. The kind, not a line per route, decides what each person may reach:
+
+| Kind | Examples | Sara (coordinator, owns it) | Omar (another coordinator) | Mina (Sara's manager) | Owner | Admin | Other company |
+|---|---|---|---|---|---|---|---|
+| `rfq` | every `/rfqs/:id...` route | reaches | 404, never 403 | GET reaches, anything that changes it 403; 404 on a coordinator she does not manage and on an unassigned RFQ | 404 (a role refusal first is 403) | 404 (or 403) | 404 |
+| `person` | a card, a "Not read as RFQs" row, an alert, an Aqeel card | reaches | 404 | refused | refused | refused | 404 |
+| `mailbox` | `/mailboxes/:id/...` | reaches | 404 | 404 | 404 | pause, switch off sending, disconnect (never read or start) | 404 |
+| `company` | partners, customers, rate sheets, place aliases | reaches | reaches | 403 | 403 (a customer: reads) | 403 | 404 |
+| `owner` | markup rules, tariff, sanctions reviewers | 403 | 403 | 403 | reaches | 403 | 403 (the Owner of another company 404) |
+| `admin` | domains, invitations, people, manager assignment | 403 | 403 | 403 | 403 | reaches | 403 (an Admin of another company 404) |
+| `reviewer` | decide a sanctions match | 403 (not named) | reaches (named) | 403 | 403 | 403 | 403 |
+
+Added tests in the same file: **a coordinator opens NO RFQ that is neither theirs nor unassigned**, on every route that carries an RFQ id (404, never 403; the unassigned RFQ is reachable to both coordinators; the manager gets nothing on one she does not manage or on an unassigned one; the Owner and the Admin get nothing on any); the routes with no id, each with the roles it admits (any other role gets exactly 403); the lists hold only what the person may see (RFQs, cards, rows, mailboxes: the Admin sees the mailbox list and no mail); the Admin's settings read holds no markup, payment-terms or margin field and the Owner's no system field. `access-walk-ids.db.test.ts` keeps the second pass (ids in bodies, queries and headers), with the manager assignment (`PUT /team/users/:id/manager`) added. `roles.db.test.ts` and `staff-mfa.db.test.ts` cover deactivation, "also a coordinator", the Managers switch, the invitations, the last-holder rules, sanctions reviewers and the second sign-in factor.
+
+What the Roles round removed from the walk: `POST /rfqs/:id/reassign`, the Owner's reach into colleagues' cards and rows (`notOwner`), `PATCH /settings` (now `/settings/policy` for the Owner and `/settings/system` for the Admin), and every "Owner sees all" expectation. What it added to the code: a manager's list shows `managersOff` when the switch is off; the original mail of an RFQ (`image-attachment`) is refused to a manager (404).
+
+The text below is the record of the first walk (4 Dec 2026), kept as it was: "the Owner" in it means the single role of that time.
+
 Test: `apps/api/test/access-walk.db.test.ts` (helpers in `access-walk.kit.ts`). It reads the route table from the running app. A route or path parameter it cannot classify fails it.
 Company A: the Owner, Sara (the parent is hers) and Omar (a coordinator with no relation; coordinators see only their own and unassigned). Company B: another company.
 

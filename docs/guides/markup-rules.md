@@ -1,7 +1,7 @@
 ---
 screen: Markup rules
-path: /margin-rules (and "Default markup on cost (%)" in Settings)
-who: Everyone who works RFQs can read the rules. Only the Owner changes them.
+path: /margin-rules (and "Default markup on cost (%)" in Policy)
+who: The Owner reads and changes them; coordinators read the rules they price with. Nobody else opens it.
 updated: 2026-12-03
 ---
 
@@ -20,7 +20,7 @@ Worked example: a markup on cost of 12% on a cost of 1,000.00 gives a selling pr
 3. **Reorder, switch on or off, remove (Owner).**
 4. **Set the minimum markup on cost per mode (Owner).** Optional. When the markup on a quotation is below the minimum for its mode, the quotation shows a warning. It never stops anyone. Empty means off.
 
-The company default is **Default markup on cost (%)** in Settings; it shows what it comes to beside it.
+The company default is **Default markup on cost (%)** in Policy; it shows what it comes to beside it.
 
 ## What Spot never does here
 
@@ -36,6 +36,6 @@ The company default is **Default markup on cost (%)** in Settings; it shows what
 
 ## Related screens
 
-The RFQ page (Compare and choose, Quotation), Settings.
+The RFQ page (Compare and choose, Quotation), Policy.
 
 <!-- verified against: apps/web/components/features/compare/MarginRules.tsx, MarkupNote.tsx; packages/quoting/src/margin/price.ts (markupResult), rules.ts, suggest.ts; apps/api/src/modules/compare/compare.controller.ts -->

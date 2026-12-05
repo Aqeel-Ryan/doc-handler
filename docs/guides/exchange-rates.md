@@ -1,7 +1,7 @@
 ---
 screen: Exchange rates
-path: /exchange-rates (and "Warn when an exchange rate is older than (days)" in Settings)
-who: Everyone who works RFQs can read the rates. The Owner and coordinators enter them. Only the Owner changes the age limit in Settings.
+path: /exchange-rates (and "Warn when an exchange rate is older than (days)" in Policy)
+who: Coordinators read the rates and enter them. Only the Owner changes the age limit, in Policy.
 updated: 2026-12-04
 ---
 
@@ -21,7 +21,7 @@ When partners quote in different currencies, Spot puts every price in the compan
 2. **Enter a rate.** Under **Enter a rate** choose **From** and **To** currencies, type the **Rate**, check the **As of** day (today to start with; it cannot be in the future) and, if you like, say where it came from (for example "QCB 3 Dec"). Under the form Spot writes the rate out as you type ("USD 1 = QAR 3.64") so you can see it is the right way round. Press **Save the rate**.
 3. **Correct a rate.** A rate is never changed. Enter it again for the same day: the latest entry wins, and the earlier one stays in the history, marked as replaced.
 4. **Read the history.** Under **History**, open a pair to see every entry with who entered it and when.
-5. **Set the age limit (Owner).** In Settings, **Warn when an exchange rate is older than (days)**: 1 to 365, 7 to start with.
+5. **Set the age limit (Owner).** In Policy, **Warn when an exchange rate is older than (days)**: 1 to 365, 7 to start with.
 
 ## What Spot does with an old rate
 
@@ -49,6 +49,6 @@ If a price needs two rates (for example EUR to USD, then USD to QAR), the warnin
 
 ## Related screens
 
-Compare and choose, Quotation (both on the RFQ page), Settings.
+Compare and choose, Quotation (both on the RFQ page), Policy.
 
 <!-- verified against: apps/web/components/features/fx/ExchangeRates.tsx, apps/web/lib/fx.ts; apps/api/src/modules/fx/fx.controller.ts; packages/quoting/src/fx/*.ts, compare/build.ts, quotation/service.ts (fxWarnings); packages/db/migrations/0017_fx_rates.sql -->

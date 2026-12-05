@@ -37,12 +37,12 @@ Press the round button with the ship in the bottom corner (bottom left in Arabic
 - **Why can it not find an RFQ?** Either it does not exist or you may not open it. The answer is the same for both.
 - **Why did it not write the draft?** Your question also asked it to read mail. Ask for the draft in a new message.
 - **Why does the card say it changed?** The draft or the RFQ changed after you read it. Read the new card.
-- **Where does the Owner switch it off?** On **Settings**, under **Aqeel, the assistant**: on or off, the daily limits, how many days conversations are kept, and each person's use.
+- **Where does the Admin switch it off?** On **Caps** (under Set-up), in **Aqeel, the assistant**: on or off, the daily limits, how many days conversations are kept, and each person's use.
 - **Can the Owner read my questions?** No. The Owner sees only how many calls each person made and their cost.
 - **Does it work without a model?** Only the starter buttons and an RFQ reference.
 
 ## Related screens
 
-RFQs, The RFQ page, Partner prices, Settings
+RFQs, The RFQ page, Partner prices, System set-up
 
 <!-- Checked against packages/aqeel and apps/api/src/modules/aqeel. -->

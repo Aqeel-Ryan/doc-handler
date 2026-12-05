@@ -1,7 +1,7 @@
 ---
 screen: RFQs
 path: /rfqs
-who: Owner and coordinators. A coordinator sees their own RFQs and the unassigned ones (or every RFQ, if the Owner chose that in Settings). The Owner sees all.
+who: Coordinators (and an Owner the Admin marked as also a coordinator) see their own RFQs and the unassigned ones, never anyone else's. A manager sees a read-only list of their coordinators' RFQs. The Owner and the Admin do not see RFQs.
 updated: 2026-12-03
 ---
 
@@ -15,14 +15,14 @@ This is the home screen. It lists the RFQs (requests for a freight quotation) th
 
 ## What you can do here
 
-1. **See your own work.** Choose **Mine** under "Whose RFQs". The other choices are **Unassigned** (nobody has taken it yet) and **All** (every RFQ you are allowed to see). Each choice shows a count.
-2. **Choose what to list.** Under "Which RFQs", **To do** shows RFQs that are yours or unassigned. **All** shows every RFQ in the chosen group, including ones other people are working on. The address of the page remembers your choice, so a reload or a shared link keeps it.
-3. **Claim an unassigned RFQ.** On a row with nobody in the Who column, press **Claim**. If someone else pressed it a moment earlier you see "Someone else claimed that RFQ a moment ago. It is theirs now." and the RFQ is theirs. Any coordinator or the Owner can claim.
+1. **See your own work.** Choose **Mine** under "Whose RFQs". The other choices are **Unassigned** (nobody has taken it yet) and **Passed on by me** (RFQs you handed to a colleague: you read them, you cannot change them). There is no "all RFQs" choice. Each choice shows a count.
+2. **Choose what to list.** Under "Which RFQs", **To do** shows RFQs that are yours or unassigned. **All** also lists the RFQs you may read in the chosen group, such as ones you created or passed on. The address of the page remembers your choice, so a reload or a shared link keeps it.
+3. **Claim an unassigned RFQ.** On a row with nobody in the Who column, press **Claim**. If someone else pressed it a moment earlier you see "Someone else claimed that RFQ a moment ago. It is theirs now." and the RFQ is theirs. Any coordinator can claim.
 4. **Open an RFQ.** Press its reference (the number in the Request column). The mode (sea, air, truck) is shown under it.
 5. **Find a row.** Press the filter icon. You can type in **Search** (reference, customer or lane), pick a **Mode**, pick a **Status**, and press **Clear filters** to reset. Filtering works only on the rows already loaded (at most the newest 200).
 6. **Change the order.** Press the sort icon and choose **Newest first**, **Status** (the ones that need you come first) or **Who**.
 7. **Deal with the amber banners.** They appear only when the number is above zero.
-   - "N unassigned" with **Show them** opens the Unassigned list with All selected.
+   - "N unassigned" with **Show them** opens the Unassigned list.
    - "N mails need a person" (or "1 mail needs a person") with **Show them** opens the list of mail cards right on the board, and **Hide them** closes it. See the guide "Mail that needs a person".
 8. **Start a new RFQ.** Press **New RFQ** at the top of the left menu.
 
@@ -32,17 +32,17 @@ The columns are Request, Customer, Lane, Status, Who and Arrived. A place shown 
 
 - Nothing is sent to anyone from this screen.
 - It never changes an RFQ except when you press Claim.
-- It never hides an RFQ from the Owner. A coordinator does not see RFQs that belong to other coordinators unless the Owner set "Every coordinator sees every RFQ" in Settings.
+- It never shows a coordinator an RFQ that belongs to another coordinator. There is no setting for that, and the Owner and the Admin see none at all. A manager signing in while Managers is off sees only "Managers are switched off."
 
 ## Things people ask
 
-**Why can't I see an RFQ my colleague has?** By default each coordinator sees their own RFQs and unassigned ones. The Owner can change this in Settings under "Who sees which RFQs". A coordinator who opens an RFQ they may not see gets the plain "not found" page.
+**Why can't I see an RFQ my colleague has?** Each coordinator sees their own RFQs and unassigned ones, and nobody can change that. A coordinator who opens an RFQ they may not see gets the plain "not found" page.
 
 **What does "To do" mean?** RFQs that are yours or nobody's. It does not mean "needs action". Mine plus To do is the same list as Mine plus All.
 
 **Why is the number beside RFQs in the left menu bigger than the rows I see?** That number adds your To do count and the two banner counts (unassigned, and mails needing a person), so an unassigned RFQ can be counted twice. It shows only when something needs a person.
 
-**Who can claim an RFQ?** Only an unassigned one. Once someone has it, it can be passed on by that person, or reassigned by the Owner, from the RFQ page.
+**Who can claim an RFQ?** Only an unassigned one. Once someone has it, it can be passed on by that person from the RFQ page. The Owner does not reassign it.
 
 **Where are won or lost RFQs?** Not on this board. They are in the Archive.
 

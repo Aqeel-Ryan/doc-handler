@@ -28,7 +28,7 @@ Your own details: your name, language and handle, your password, and two-step si
 
 ## What Spot never does here
 
-- It never lets you change your email or role (the Owner changes role on Team).
+- It never lets you change your email or role (the Admin changes role on Team).
 - It never shows the recovery codes again after you press "I have saved them".
 - It never turns two-step sign-in off without your password and a code.
 
@@ -48,6 +48,6 @@ Your own details: your name, language and handle, your password, and two-step si
 
 ## Related screens
 
-Sign in, Team, Settings, Language switch.
+Sign in, Team, Policy, Language switch.
 
 <!-- verified against: apps/web/app/(app)/account/page.tsx, components/features/account/AccountView.tsx; apps/api/src/modules/auth/auth.controller.ts; packages/access/src/team.ts (updateProfile, HANDLE_RE), mfa.ts (RECOVERY_CODE_COUNT), auth.ts (MIN_PASSWORD) -->

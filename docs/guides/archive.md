@@ -1,7 +1,7 @@
 ---
 screen: Archive
 path: /archive
-who: Owner and coordinators; you see closed RFQs you may see on the board (the Owner sees all). Reopen needs the RFQ to be yours.
+who: Coordinators see their own closed RFQs; a manager sees those of their coordinators, read only. The Owner and the Admin do not have an archive (the Owner reads reports). Reopen needs the RFQ to be yours.
 updated: 2026-12-03
 ---
 

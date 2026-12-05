@@ -1,7 +1,7 @@
 ---
 screen: Partners
 path: /partners
-who: Everyone signed in can read the list. The Owner and coordinators can add, change, switch on or off, and import partners and routes.
+who: Coordinators read, add, change, switch on or off, and import partners and routes. Nobody else opens it.
 updated: 2026-12-03
 ---
 
@@ -46,7 +46,7 @@ The template columns are: partner, email, kind, country, language, contact, orig
 
 **What does a problem line mean?** That row was skipped (for example no partner name, no valid email, an unknown kind or language, a country not recognised, or a place not in the places list). Fix the file and check it again.
 
-**Who can switch a partner Off?** Owner and coordinators.
+**Who can switch a partner Off?** Coordinators.
 
 ## Related screens
 

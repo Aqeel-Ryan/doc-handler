@@ -48,17 +48,20 @@ Every build round adds or updates the guide of each screen it changes, in the sa
 | Mail not read as RFQs | /triage/ignored | [mail-not-read-as-rfqs.md](mail-not-read-as-rfqs.md) |
 | Customers (and a customer's page) | /customers, /customers/&lt;id&gt; | [customers.md](customers.md) |
 | Partners | /partners | [partners.md](partners.md) |
-| Settings | /settings | [settings.md](settings.md) |
+| Settings (place aliases; a coordinator's) | /settings | [settings.md](settings.md) |
+| Policy (the Owner's) | /policy | [policy.md](policy.md) |
+| Reports (the Owner's; later) | /reports | [reports.md](reports.md) |
+| System set-up (the Admin's: domains, integrations, security, caps) | /system/<id> | [system.md](system.md) |
 | Mailboxes | /mailboxes | [mailboxes.md](mailboxes.md) |
 | Alerts (the bell) | /alerts | [alerts.md](alerts.md) |
-| Team | /team | [team.md](team.md) |
+| Team (the Admin's) | /team | [team.md](team.md) |
 | Sign in (with two-step sign-in and the invite page) | /sign-in, /invite/&lt;token&gt; | [sign-in.md](sign-in.md) |
 | Account (name, language, password, two-step sign-in) | /account | [account.md](account.md) |
 | Language switch | menu on your name | [language-switch.md](language-switch.md) |
-| Audit log (Owner only) | /audit | [audit-log.md](audit-log.md) |
+| Audit log (the Admin: security; the Owner: business) | /audit | [audit-log.md](audit-log.md) |
 | Rate sheets (upload and check a CSV, versions, activate; the "Use my rate sheets" button) | /rate-sheets | [rate-sheets.md](rate-sheets.md) |
 | Destination tariff (placeholder page) | /destination-tariff | [coming-soon-screens.md](coming-soon-screens.md) |
-| Markup rules and the markup on cost | /margin-rules, Settings | [markup-rules.md](markup-rules.md) |
+| Markup rules and the markup on cost | /margin-rules, Policy | [markup-rules.md](markup-rules.md) |
 | Outcome (step 4 of the RFQ page: won, lost, pause, cancel, reopen, hand-over sheet) | /rfqs/&lt;id&gt; | [outcome.md](outcome.md) |
 | Archive (closed RFQs and the numbers) | /archive | [archive.md](archive.md) |
 | Compare, choose and quotation (incomplete options, what a hand-entered price covers) | /rfqs/<id> | [compare-and-quotation.md](compare-and-quotation.md) |

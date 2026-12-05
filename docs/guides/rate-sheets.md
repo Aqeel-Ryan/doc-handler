@@ -1,7 +1,7 @@
 ---
 screen: Rate sheets
 path: /rate-sheets (and the "Use my rate sheets" button in the Partner prices section of /rfqs/<id>)
-who: Everyone signed in can read the sheets. The Owner and coordinators (permission rates.manage) upload, activate and throw away drafts.
+who: Coordinators (permission rates.manage) read, upload, activate and throw away drafts. Nobody else opens it.
 updated: 2026-12-04
 ---
 
@@ -58,7 +58,7 @@ In the Partner prices section of an RFQ, **Use my rate sheets** prices the RFQ's
 
 **I changed a rate. What do I do?** Upload the file again with the same name. It becomes the next version; activate it. Press the button again on the RFQs that should use it.
 
-**Who can change sheets?** The Owner and coordinators.
+**Who can change sheets?** Coordinators.
 
 ## Related screens
 

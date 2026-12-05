@@ -31,7 +31,7 @@ An alert holds a reference and a short line. It never holds a document, a custom
 
 **Do I see my colleagues' alerts?** No. You see only your own, and the Owner sees only the Owner's.
 
-**An alert's link says the RFQ cannot be found.** The alert is yours but the RFQ is no longer one you can see (for example it was reassigned and your company shows each coordinator only their own). The text of the alert stays; the RFQ page answers "not found" as usual.
+**An alert's link says the RFQ cannot be found.** The alert is yours but the RFQ is no longer one you can see (for example it was passed on and you may now only read it, or its person left and it is unassigned). The text of the alert stays; the RFQ page answers "not found" as usual.
 
 **There is nothing here.** "No alerts yet. When something needs you, it shows up here." Alerts appear as mail arrives and as RFQs are assigned.
 

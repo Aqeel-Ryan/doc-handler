@@ -1,7 +1,7 @@
 ---
 screen: Audit log
 path: /audit
-who: Owner only. It is listed in the left menu under Settings for the Owner. A coordinator does not see it and gets the plain "not found" page at the address.
+who: The Admin and the Owner, each reading their own half. A coordinator or a manager gets the plain "not found" page at the address.
 updated: 2026-12-03
 ---
 
@@ -11,7 +11,7 @@ Verified against the code on 2026-12-03.
 
 ## What this screen is for
 
-A record of who changed what, and when, newest first: for example changes to settings, people, mailboxes, partners, customers and RFQs. It is for the Owner to check history.
+A record of who changed what, and when, newest first: for example changes to settings, people, mailboxes, partners, customers and RFQs. The Admin reads the security and set-up events (people, invitations, sign-ins and lock-outs, mailboxes, settings, integrations); the Owner reads the business events (RFQs, quotations, customers, partners, markup, sanctions decisions, policy changes). Neither reads the other's, and mail handling is in nobody's.
 
 ## What you can do here
 
@@ -24,7 +24,8 @@ If nothing has been recorded you see "Nothing recorded yet."
 
 - It never lets anyone edit or delete a row.
 - It never shows the mail text or the details of what changed, only who, when and the action.
-- It never shows this screen to a coordinator.
+- It never shows this screen to a coordinator or a manager.
+- It never shows the Admin a business event or the Owner a security one.
 
 ## Things people ask
 
@@ -40,6 +41,6 @@ If nothing has been recorded you see "Nothing recorded yet."
 
 ## Related screens
 
-Settings, Team, The RFQ page.
+Policy, Team, The RFQ page.
 
 <!-- verified against: apps/web/app/(app)/audit/page.tsx, components/layout/Sidebar.tsx (AUDIT for owner); apps/api/src/modules/system/audit.controller.ts; audit() calls in settings, team, mailbox, customers, rfqs, partners controllers/services -->

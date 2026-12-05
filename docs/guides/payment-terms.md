@@ -1,5 +1,5 @@
 ---
-screen: Payment terms (optional, on Settings, a customer's page and the quotation)
+screen: Payment terms (optional, on Policy, a customer's page and the quotation)
 path: /settings, /customers/<id>, /rfqs/<id>
 who: Only the Owner switches it on, sets the company policy and writes a customer's terms. Coordinators read a customer's terms and choose terms on a quotation.
 updated: 2026-12-04
@@ -15,7 +15,7 @@ Payment and credit terms are optional. A company switch, **Offer payment terms o
 
 ## What you can do here
 
-1. **Switch it on (Owner).** In Settings, section **Payment terms**, tick **Offer payment terms on quotations**. The company policy appears: **Standard terms offered (days, separated by commas)** (0, 7, 15, 30, 45, 60 to start with), **Default for a new customer** (payment in advance to start with), **Most days a coordinator may offer a customer with no terms of their own** (0 to start with, which means no credit unless the Owner sets days on the customer), and an optional credit cost (see 6). Press **Save settings**.
+1. **Switch it on (Owner).** In Policy, section **Payment terms**, tick **Offer payment terms on quotations**. The company policy appears: **Standard terms offered (days, separated by commas)** (0, 7, 15, 30, 45, 60 to start with), **Default for a new customer** (payment in advance to start with), **Most days a coordinator may offer a customer with no terms of their own** (0 to start with, which means no credit unless the Owner sets days on the customer), and an optional credit cost (see 6). Press **Save settings**.
 2. **Give a customer terms (Owner).** Open the customer. The **Payment terms** card has **Terms** (none set, payment in advance, payment on delivery or credit), **Credit days**, **Credit limit** with its **Currency of the limit**, a **Note** and a **Review date**. All are optional. Press **Save payment terms**. A coordinator can read the card but not change it.
 3. **Choose terms on a quotation (coordinator).** Where you confirm the markup, **Payment terms** offers **No payment terms**, **In advance**, **On delivery** and **Credit**. For credit, **Days of credit** lists the standard days up to the days that customer may have (the customer's own days; the company's most when they have none). The form starts with the customer's own kind of terms, or the company's default for a new customer, but **No payment terms** is always there.
 4. **More than allowed is refused.** If the days are more than the customer may have, Spot says: "More days than this customer may have. The Owner sets the days this customer may have on the customer record." There is no approval step: ask the Owner to change the customer.
@@ -38,10 +38,10 @@ Payment and credit terms are optional. A company switch, **Offer payment terms o
 
 **What if I switch it off again?** Terms already on old quotations are kept but never shown: the PDF and the screens say nothing of them.
 
-**Can the standard list change?** Yes, in Settings. Customers keep their own days, but only days in the list can be chosen.
+**Can the standard list change?** Yes, in Policy. Customers keep their own days, but only days in the list can be chosen.
 
 ## Related screens
 
-Settings, Customers, Compare and choose, and the quotation, Markup rules.
+Policy, Customers, Compare and choose, and the quotation, Markup rules.
 
-<!-- verified against: apps/web/components/features/settings/SettingsForm.tsx, customers/CustomerView.tsx, quotation/Quotation.tsx; apps/api/src/modules/settings/settings.controller.ts, customers/customers.controller.ts, quotation/quotation.controller.ts; packages/quoting/src/quotation/terms.ts, service.ts, templates.ts; packages/quoting/src/pdf/html.ts; packages/intake/src/service/customer-terms.ts; packages/db/migrations/0001_spot.sql, 0024_payment_terms.sql -->
+<!-- verified against: apps/web/components/features/settings/PolicyForm.tsx, customers/CustomerView.tsx, quotation/Quotation.tsx; apps/api/src/modules/settings/settings.controller.ts, customers/customers.controller.ts, quotation/quotation.controller.ts; packages/quoting/src/quotation/terms.ts, service.ts, templates.ts; packages/quoting/src/pdf/html.ts; packages/intake/src/service/customer-terms.ts; packages/db/migrations/0001_spot.sql, 0024_payment_terms.sql -->

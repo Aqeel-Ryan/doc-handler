@@ -1,7 +1,7 @@
 ---
 screen: Mail that needs a person
 path: /triage
-who: Owner and coordinators. Cards from the common mailbox are everyone's; cards from a personal mailbox are seen by that person and the Owner. It is not in the left menu: open it from the amber banner on the RFQs board (which shows the same cards inline) or go to the address.
+who: Coordinators (and an Owner the Admin marked as also a coordinator). Cards from the common mailbox are the coordinators'; cards from a personal mailbox are that person's ONLY: no one else sees them, counts them, opens the mail or acts on them (not the Owner, a manager or the Admin). It is not in the left menu: open it from the amber banner on the RFQs board (which shows the same cards inline) or go to the address.
 updated: 2026-12-04
 ---
 
@@ -17,12 +17,12 @@ Spot reads the mailboxes you connect. Some mail it cannot safely turn into an RF
 
 | The card came from | Sees it | Make an RFQ / Not for us | Show mail |
 | --- | --- | --- | --- |
-| The common mailbox (or no mailbox) | Everyone signed in | Everyone signed in | Everyone signed in |
-| A person's own mailbox | That person and the Owner | That person and the Owner | That person only |
+| The common mailbox (or no mailbox) | Every coordinator | Every coordinator | Every coordinator |
+| A person's own mailbox | That person only | That person only | That person only |
 
 Anyone else does not see the card, it is not in their counts, and its address answers "not found". The banner and the badge count only the cards you can see. Aqeel counts the same way.
 
-If a card waits for a decision longer than the company's unclaimed time (Settings, working hours), every Owner gets one alert for it, once. The alert names no sender and no subject; for a personal mailbox it names the person.
+If a card waits for a decision longer than the company's unclaimed time (Policy, working hours), its person gets one alert for it, once (for a common-mailbox card, every coordinator). The alert names no sender, no subject and no colleague.
 
 ## What you can do here
 
@@ -55,7 +55,7 @@ If a card waits for a decision longer than the company's unclaimed time (Setting
 
 **Why is mail from my own colleague here?** Spot cannot always prove who really sent mail that looks internal (mail read through IMAP, or mail arriving through a mail gateway). Such mail goes to a person instead of being read.
 
-**Who can press these buttons?** On a common-mailbox card, anyone signed in. On a card from a personal mailbox, that person and the Owner. See "Who sees a card".
+**Who can press these buttons?** On a common-mailbox card, any coordinator. On a card from a personal mailbox, that person only. See "Who sees a card".
 
 **I pressed Not for us by mistake.** Press **Undo** in the message that appears for 10 seconds. After that the card cannot be brought back from the screen: use New RFQ to enter the request, or ask the sender to write again.
 

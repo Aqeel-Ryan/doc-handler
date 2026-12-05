@@ -55,7 +55,7 @@ Under the paste box, **Read an image** takes a photo, a screenshot or a scanned 
 
 - Spot fills the form like the paste box does, and shows each field it read with the sentence it copied from the picture. Check each one against the picture before you press **Create the RFQ**. Nothing is guessed: a value that is not in the sentence the model copied is dropped and left blank.
 - The RFQ you make is marked **Read from an image: check it against the attachment**, and partner requests wait until someone presses **Confirm these fields** on the RFQ page (see The RFQ page). The picture itself is not kept.
-- Each image or page counts against the company's daily limit for reading images (set in Settings; partner replies use the same limit). When it is used up, or the picture cannot be read, you get a plain message and the form stays open: type the request by hand as always.
+- Each image or page counts against the company's daily limit for reading images (set by the Admin under Caps; partner replies use the same limit). When it is used up, or the picture cannot be read, you get a plain message and the form stays open: type the request by hand as always.
 
 ## Related screens
 
