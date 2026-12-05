@@ -3,7 +3,8 @@ import path from 'node:path';
 import { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
 import { cspHeaders } from '../lib/csp';
-import { buildRows, countryName, daysSince, fileSize, frameDoc, isInvitation, listWhen, mayPoll, mergePage, newOnes, nextHref, MIN_GAP_MS, POLL_MS, POSSIBLE_WORDS, prependNew, senderName, shouldMarkRead, viewableKind, type InboxMessageSummary, type PossibleReason } from '../lib/inbox';
+import { buildRows, changeLine, RFQ_STATE_WORDS, countryName, daysSince, fileSize, frameDoc, isInvitation, listWhen, mayPoll, mergePage, newOnes, nextHref, MIN_GAP_MS, POLL_MS, POSSIBLE_WORDS, prependNew, senderName, shouldMarkRead, viewableKind, type InboxMessageSummary, type PossibleReason } from '../lib/inbox';
+import { translate } from '../lib/tr';
 import { homeFor, readsMail } from '../lib/roles';
 import { middleware } from '../middleware';
 
@@ -183,5 +184,34 @@ describe('words for the panel', () => {
     const panel = code('components/features/inbox/RfqPanel.tsx');
     expect(panel).toContain("look: '1'");
     expect(/onMouse|onPointer|onHover/.test(panel + view)).toBe(false);
+  });
+});
+
+describe('"Changed since you last looked" names the kinds with counts, in both languages', () => {
+  const ev = [{ code: 'partner_reply' as const, count: 1 }, { code: 'customer_answer' as const, count: 1 }, { code: 'customer_mail' as const, count: 2 }];
+  it('English and Arabic, with the right plural and dual in Arabic', () => {
+    expect(changeLine(ev, 'en')).toBe('1 reply from partners, 1 answer from the customer, 2 mails from the customer');
+    expect(changeLine(ev, 'ar')).toBe('رد واحد من الشركاء، إجابة واحدة من العميل، رسالتين من العميل');
+    expect(changeLine([{ code: 'customer_mail', count: 3 }, { code: 'approval_decided', count: 11 }], 'ar')).toBe('3 رسائل من العميل، 11 قرارًا من مديركم');
+    expect(changeLine([{ code: 'closed', count: 1 }], 'en')).toBe('The RFQ was closed');
+    expect(changeLine([], 'en')).toBe('');
+  });
+});
+
+describe('expiry is a visible state (its alerts are removed), and the bunch count is the server\'s', () => {
+  it('"Expired" is the chip state of an expired RFQ, in both languages', () => {
+    expect(RFQ_STATE_WORDS.expired).toBe('Expired');
+    expect(translate(RFQ_STATE_WORDS.expired!, 'ar')).toBe('انتهت مدته');
+  });
+  it('the row\'s mail count comes from the API field (rfq.mails), never from the rows loaded on the page; with no count from the server none is shown', () => {
+    const view = code('components/features/inbox/InboxView.tsx');
+    expect(view).toContain('r.rfq.mails');
+    expect(view).not.toMatch(/r\.count/);
+  });
+  it('new mail: inserted at the top without a pill when the list is at its top; otherwise the pill and the place is kept', () => {
+    const view = code('components/features/inbox/InboxView.tsx');
+    expect(view).toContain('if (atTop()) insertAtTop(fresh)');
+    expect(view).toContain('setPending((p) => [...fresh, ...p])');
+    expect(view).not.toMatch(/setSelected\([^)]*\)[^;]*insertAtTop|insertAtTop[^;]*setSelected/);
   });
 });

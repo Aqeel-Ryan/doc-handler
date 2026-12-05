@@ -4,12 +4,12 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import {
-  CHANGE_WORDS, countryName, daysSince, FIELD_WORDS, moodWords, NEXT_WORDS, nextHref, PARTY_WORDS, POSSIBLE_WORDS, RFQ_STAGE_WORDS, RFQ_STATE_WORDS, STATUS_BADGE_WORDS,
+  changeLine, countryName, daysSince, FIELD_WORDS, moodWords, NEXT_WORDS, nextHref, PARTY_WORDS, CANNOT_MAKE_WORDS, POSSIBLE_WORDS, RFQ_STAGE_WORDS, RFQ_STATE_WORDS, STATUS_BADGE_WORDS,
   type InboxPanel, type InboxPanelRfq, type MadeRfq, type PlaceView,
 } from '@/lib/inbox';
 import { flagEmoji, READINESS_WORDS } from '@/lib/rfq';
 import { Icon } from '@/components/ui';
-import { T, TD, useLang, useTr, useTrD } from '@/components/T';
+import { T, TD, useLang, useTr } from '@/components/T';
 
 /**
  * The right-hand panel, "What Aqeel found" (decision 30): only for the mail of ONE RFQ and for a Possible RFQ. Ordinary mail never gets here (the list's marks say so before anything is asked: no
@@ -70,7 +70,6 @@ const PlaceLine = ({ p }: { p: PlaceView | null }) => {
 
 function RfqBody({ p }: { p: InboxPanelRfq }) {
   const tr = useTr();
-  const trd = useTrD();
   const lang = useLang();
   const mood = (p.mood ?? []).filter((m) => m.sentence);
   const w = p.waiting;
@@ -140,7 +139,7 @@ function RfqBody({ p }: { p: InboxPanelRfq }) {
           ? <p className="small muted"><T>You have not opened this RFQ before.</T></p>
           : ch.events.length === 0
             ? <p className="small muted"><T>Nothing has changed.</T></p>
-            : <p className="small">{ch.events.slice(0, 2).map((e, i) => <span key={e.code}>{i > 0 ? '; ' : ''}{trd(CHANGE_WORDS[e.code])}: <b>{e.count}</b></span>)}{ch.events.length > 2 ? ` (+${ch.events.length - 2})` : ''}</p>}
+            : <p className="small" data-testid="changed-line">{changeLine(ch.events, lang)}</p>}
       </section>
 
       {(h.language || h.lanes.length > 0) && (
@@ -198,12 +197,12 @@ function PossibleBody({ p, mailboxId, messageId, onNotForUs }: { p: Extract<Inbo
     <div className="panel-body" data-testid="panel-possible">
       <p className="panel-why" data-testid="possible-reason"><TD>{POSSIBLE_WORDS[p.reason]}</TD></p>
       {p.probablyNot && <p className="small muted"><T>It reads more like a bill, an offer or a note from someone we know than a request.</T></p>}
-      <p className="small muted"><T>Nothing has been made from it. You decide.</T></p>
       {err && <p className="form-error" role="alert">{err}</p>}
+      {!p.canMakeRfq ? <p className="small muted" data-testid="cannot-make" data-reason={p.reasonKey}><TD>{CANNOT_MAKE_WORDS[p.reasonKey ?? 'bad_id']}</TD></p> : (
       <div className="panel-actions">
         <button type="button" className="button primary" disabled={busy !== null} onClick={() => void make()} data-testid="make-rfq"><T>Make an RFQ from it</T></button>
         <button type="button" className="button" disabled={busy !== null} onClick={() => void no()} data-testid="not-for-us"><T>Not for us</T></button>
-      </div>
+      </div>)}
     </div>
   );
 }

@@ -111,7 +111,7 @@ await withTenant(db, c.tenantId, async (tx) => {
   const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   await tx.query(`UPDATE mailbox SET send_allowed = true WHERE user_id = $1`, [sara]);
   // the approval specs use their own: 'Approval Send' (approved, then sent), 'Approval Decline' (declined with a reason, then asked again with a note), 'Approval Withdraw' (the coordinator takes the request back) and 'Approval Change' (the terms change, the approval is cancelled)
-  for (const kind of ['Quotation Ready', 'Approval Send', 'Approval Decline', 'Approval Withdraw', 'Approval Change']) for (const lang of ['en', 'ar']) {
+  for (const kind of ['Quotation Ready', 'Approval Send', 'Approval Decline', 'Approval Withdraw', 'Approval Change', 'Footer Ready']) for (const lang of ['en', 'ar']) {   // 'Footer Ready': the footer spec's own RFQ (a quotation draft and its Send, with the footer)
     const name = `${kind} ${lang}`, slug = kind.toLowerCase().replace(' ', '-');
     const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
     const contact = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2) RETURNING id`, [cust, `buyer@${slug}-${lang}.test`])).rows[0].id as string;
@@ -517,7 +517,7 @@ await withTenant(db, c.tenantId, async (tx) => {
   await tx.query(`UPDATE company_setting SET common_mailbox_address = 'rfq@e2e.test', send_hourly_cap = 200`);
   await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address, send_allowed) VALUES (app_current_tenant(), $1, 'personal', 'imap', 'khalid@e2e.test', true)`, [khalid]);
   // the inbox spec (e2e/specs/inbox.spec.ts): Sara's mailbox is connected with the manage tier (above), Omar's for reading only; the mail itself is the fake provider's (apps/api/src/modules/inbox/fake-inbox.ts)
-  await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address, mail_tier) VALUES (app_current_tenant(), (SELECT id FROM app_user WHERE email = 'omar@e2e.test'), 'personal', 'imap', 'omar@e2e.test', 'read')`);
+  await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address, mail_tier) VALUES (app_current_tenant(), (SELECT id FROM app_user WHERE email = 'omar@e2e.test'), 'personal', 'microsoft', 'omar@e2e.test', 'read')`);   // a Microsoft 365 mailbox on the read tier: the consent journey (e2e/specs/inbox-compose.spec.ts) allows managing it through the fake Microsoft sign-in (fake-inbox.ts)
   // the app registers a mailbox's company when it is connected through the screens (the inbox finds the company through it); these were inserted directly, so they are registered here
   await tx.query(`INSERT INTO mailbox_registry (mailbox_id, tenant_id) SELECT id, tenant_id FROM mailbox WHERE address IN ('sara@e2e.test', 'omar@e2e.test', 'rfq@e2e.test') ON CONFLICT DO NOTHING`);
   const road = (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, contact_name, created_by) VALUES (app_current_tenant(), 'E2E Gulf Road Haulage', 'e2e gulf road haulage', 'haulier', 'AE', ARRAY['dispatch@e2e-gulfroad.test'], 'en', 'Rashed Dispatch', 'system:e2e-seed') RETURNING id`)).rows[0].id as string;

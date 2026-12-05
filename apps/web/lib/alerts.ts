@@ -20,7 +20,7 @@ export const ALERT_KINDS: Record<string, AlertKindView> = {
   approval_needed: { label: uiText('Needs your approval'), icon: 'check' },
   approval_decided: { label: uiText('Your manager decided'), icon: 'check' },
   approval_reminder: { label: uiText('Still waiting for your approval'), icon: 'clock' },
-  approval_withdrawn: { label: uiText('A request was withdrawn'), icon: 'clock' },
+  approval_withdrawn: { label: uiText('Your approval request no longer stands'), icon: 'alert' },
 };
 export const UNKNOWN_ALERT: AlertKindView = { label: uiText('Alert'), icon: 'bell' };
 export const alertKind = (kind: string): AlertKindView => ALERT_KINDS[kind] ?? UNKNOWN_ALERT;
@@ -66,7 +66,13 @@ const APPROVAL_PATTERNS: Array<{ re: RegExp; text: string; vars: string[] }> = [
   { re: /^(\S+) needs your approval: skipping the protection document\.$/, text: uiText('{ref} needs your approval: skipping the protection document.'), vars: ['ref'] },
   { re: /^(\S+): your manager approved the request\.$/, text: uiText('{ref}: your manager approved the request.'), vars: ['ref'] },
   { re: /^(\S+): your manager declined the request\.$/, text: uiText('{ref}: your manager declined the request.'), vars: ['ref'] },
-  { re: /^(\S+): the request for your approval was withdrawn\.$/, text: uiText('{ref}: the request for your approval was withdrawn.'), vars: ['ref'] },
+  { re: /^(\S+): the approval request no longer stands: the terms changed\.$/, text: uiText('{ref}: the approval request no longer stands: the terms changed.'), vars: ['ref'] },
+  { re: /^(\S+): the approval request no longer stands: the quotation no longer needs it\.$/, text: uiText('{ref}: the approval request no longer stands: the quotation no longer needs it.'), vars: ['ref'] },
+  { re: /^(\S+): the approval request no longer stands: the quotation was replaced\.$/, text: uiText('{ref}: the approval request no longer stands: the quotation was replaced.'), vars: ['ref'] },
+  { re: /^(\S+): the approval request no longer stands: the quotation was withdrawn\.$/, text: uiText('{ref}: the approval request no longer stands: the quotation was withdrawn.'), vars: ['ref'] },
+  { re: /^(\S+): the approval request no longer stands: Managers were switched off\.$/, text: uiText('{ref}: the approval request no longer stands: Managers were switched off.'), vars: ['ref'] },
+  { re: /^(\S+): the approval request no longer stands: your manager was removed\.$/, text: uiText('{ref}: the approval request no longer stands: your manager was removed.'), vars: ['ref'] },
+  { re: /^(\S+): the RFQ was passed on to you; the earlier request was cancelled\.$/, text: uiText('{ref}: the RFQ was passed on to you; the earlier request was cancelled.'), vars: ['ref'] },
   { re: /^(\S+) has waited (\d+) working hours? for your approval\.$/, text: uiText('{ref} has waited {n|workhour} for your approval.'), vars: ['ref', 'n'] },
 ];
 PATTERNS.push(...APPROVAL_PATTERNS);

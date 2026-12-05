@@ -38,6 +38,9 @@ export const E2E_ENV: Record<string, string> = {
   E2E_FAKE_AQEEL: '1',   // Aqeel plans a few fixed sentences from memory (no model is called): only this stack sets it
   SPOT_TEST_SKIP_STAFF_MFA: '1',   // the Admin and the Owner must set up two-step sign-in; the seed's logins skip it (refused in production). A spec about it unsets it for itself.
   STRICT_WEB_ORIGIN: `http://127.0.0.1:${strict.web}`,   // the strict stack's address, for the spec that needs it
+  // the consent round trip ("Allow MARSA to manage this mailbox") runs the real start and callback against a fake Microsoft sign-in page and token endpoint inside the e2e API (apps/api/src/modules/inbox/fake-inbox.ts)
+  MICROSOFT_CLIENT_ID: 'e2e-client', MICROSOFT_CLIENT_SECRET: 'e2e-secret', MICROSOFT_REDIRECT_URI: `http://127.0.0.1:${ports.api}/mailboxes/microsoft/callback`,
+  MICROSOFT_AUTH_URL: `http://127.0.0.1:${ports.api}/__e2e/ms/authorize`, MICROSOFT_TOKEN_URL: `http://127.0.0.1:${ports.api}/__e2e/ms/token`, MICROSOFT_API_BASE: `http://127.0.0.1:${ports.api}/__e2e/ms`,
   E2E_FAKE_SEND: '1',   // the send door keeps mail in memory (GET /__e2e/outbox) instead of sending: only this stack sets it
   // the worker's test inbox (apps/worker/src/e2e-inbox.ts): a mail posted there goes through the real intake as a mailbox poll would; only this stack sets it
   E2E_INBOX_PORT: String(ports.api + 7), E2E_INBOX_URL: `http://127.0.0.1:${ports.api + 7}`,

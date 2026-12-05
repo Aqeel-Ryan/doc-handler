@@ -48,3 +48,9 @@ export async function errorText(r: Response): Promise<string> {
   if (m) return translate(m, pageLang(), b?.error?.params);
   return translate(uiText('Something went wrong ({status}).'), pageLang(), { status: r.status });
 }
+
+/** The same, with the error's code and params (a screen that needs to ACT on a refusal: a link beside it, a button). `text` is in the reader's language. */
+export async function errorInfo(r: Response): Promise<{ status: number; code: string | null; text: string; params: Record<string, unknown> }> {
+  const b = (await r.clone().json().catch(() => null)) as { error?: { code?: string; params?: Record<string, unknown> } } | null;
+  return { status: r.status, code: b?.error?.code ?? null, text: await errorText(r), params: b?.error?.params ?? {} };
+}

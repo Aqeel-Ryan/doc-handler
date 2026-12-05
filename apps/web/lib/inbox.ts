@@ -1,4 +1,4 @@
-import { uiText } from './tr';
+import { translate, uiText } from './tr';
 
 // The shapes the inbox routes answer with (apps/api/src/modules/inbox). Types only: the inbox screen is built on top of these in the next step.
 // Everything here is fetched live from the person's mail provider for one request and never stored; do not keep it anywhere but in the page's memory.
@@ -6,7 +6,7 @@ import { uiText } from './tr';
 export type InboxFolderKind = 'inbox' | 'sent' | 'drafts' | 'trash' | 'junk' | 'archive' | 'starred' | 'other';
 
 /** GET /inbox/mailboxes: the person's own mailboxes and the common mailbox (nothing else). `canManage`: read/unread, flag and archive are available (a personal mailbox connected with the manage tier). */
-export interface InboxMailbox { id: string; kind: 'personal' | 'common'; provider: 'google' | 'microsoft' | 'imap'; address: string; status: string; tier: 'read' | 'manage'; canManage: boolean }
+export interface InboxMailbox { id: string; kind: 'personal' | 'common'; provider: 'google' | 'microsoft' | 'imap'; address: string; status: string; tier: 'read' | 'manage'; canManage: boolean; /** Step 3c: the person's OWN connected mailbox that is still read-only (offer "Allow MARSA to manage this mailbox"). */ needsConsent?: boolean; /** Step 3c: managed and allowed to send. */ canSend?: boolean }
 
 /** GET /inbox/:mailboxId/folders. `unread` is the mailbox's own count. */
 export interface InboxFolder { id: string; name: string; kind: InboxFolderKind; unread: number; total: number }
@@ -23,6 +23,8 @@ export interface InboxMessageSummary {
   rfq?: InboxRfqMark;
   /** Step 3b. Present on a "Possible RFQ". Ordinary mail has neither `rfq` nor `possible`. */
   possible?: InboxPossibleMark;
+  /** On the list only. Whether "Make an RFQ from this mail" can work for this mail (the server's own check, the same one the route makes); `makeRfqWhy` is the reason when it cannot. */
+  canMakeRfq?: boolean; makeRfqWhy?: 'not_in_inbox' | 'bad_id';
 }
 export interface InboxPage { items: InboxMessageSummary[]; nextCursor: string | null }
 
@@ -121,7 +123,8 @@ export function listWhen(iso: string | null, lang: 'en' | 'ar', zone: string, no
 
 export type InboxRfqRole = 'customer' | 'partner' | 'inside' | 'sent' | 'draft';
 /** On a list row: the mail belongs to this RFQ. `role`: who wrote it (the customer's side, a partner, a colleague, or us). */
-export interface InboxRfqMark { id: string; reference: string; state: string; role: InboxRfqRole }
+/** `mails`: the true number of this RFQ's mails the product knows (not the number on the loaded page): `here` in mailboxes this person reads, `other` in other people's mailboxes. Absent: no count is shown. */
+export interface InboxRfqMark { id: string; reference: string; state: string; role: InboxRfqRole; mails?: { here: number; other: number } }
 export type PossibleReason = 'unreadable' | 'inside_other' | 'inside_unverified' | 'unverified_sender' | 'ambiguous_link' | 'processing_failed' | 'other' | 'live_sign';
 /** On a list row: the small "Possible RFQ" mark. `strong`: two of route, cargo figures and an ask. `probablyNot`: it reads like a bill, an offer or chat from a known sender: show it quietly. */
 export interface InboxPossibleMark { reason: PossibleReason; strong: boolean; probablyNot: boolean }
@@ -168,7 +171,7 @@ export interface InboxPanelRfq {
 }
 export type MoodKind = 'urgent' | 'reminder' | 'unhappy';
 export interface InboxMood { kind: MoodKind; /** English label text from the server; the screen words the kind itself, in its own language. */ label: string; sentence: string; reminderCount: number | null }
-export interface InboxPanelPossible { kind: 'possible'; reason: PossibleReason; strong: boolean; probablyNot: boolean; actions: ['make_rfq', 'not_for_us'] }
+export interface InboxPanelPossible { kind: 'possible'; reason: PossibleReason; probablyNot: boolean; actions: ['make_rfq', 'not_for_us']; canMakeRfq: boolean; reasonKey?: 'not_in_inbox' | 'bad_id' }
 export type InboxPanel = InboxPanelRfq | InboxPanelPossible;
 
 /** GET /inbox/bunch/:rfqId (look=0 does not set "last looked"): the merged conversation, oldest first, live from the provider. */
@@ -185,7 +188,6 @@ export type TodoReason = 'check_request' | 'review_price' | 'send_draft' | 'read
 export interface InboxTodo {
   counts: { total: number; check_request: number; review_price: number; send_draft: number; read_reply: number; approval_declined: number; possibleStrong: number; possibleOther: number };
   items: Array<{ rfqId: string; reference: string; customer: string | null; reasons: TodoReason[]; next: NextStep; since: string; mails: number }>;
-  includesPossible: 'none' | 'strong';
 }
 
 
@@ -265,11 +267,22 @@ export const FIELD_WORDS: Record<PanelField['key'], string> = {
 export const STATUS_BADGE_WORDS: Record<FieldStatus, string> = {
   from_mail: uiText('From the mail'), typed: uiText('Typed'), confirmed: uiText('Confirmed'), missing: uiText('Missing'),
 };
-export const CHANGE_WORDS: Record<ChangeCode, string> = {
-  partner_reply: uiText('Partner replies'), customer_answer: uiText('Customer answers'), customer_mail: uiText('Customer mails'), colleague_mail: uiText('Mails from colleagues'), partner_declined: uiText('Partners who declined'),
-  approval_decided: uiText('Approval decisions'), prices_compared: uiText('Price comparisons'), replies_closed: uiText('Replies closed'), assigned: uiText('Assignments'), closed: uiText('Closed it'),
+/** Each kind of change, as a phrase that names it and carries its count ("{n|mail}" is "2 mails" / "رسالتين", the right plural in each language). */
+export const CHANGE_PHRASES: Record<ChangeCode, string> = {
+  partner_reply: uiText('{n|reply} from partners'), customer_answer: uiText('{n|answer} from the customer'), customer_mail: uiText('{n|mail} from the customer'), colleague_mail: uiText('{n|mail} from colleagues'),
+  partner_declined: uiText('{n|reply} from partners that said no'), approval_decided: uiText('{n|decision} from your manager'), prices_compared: uiText('{n|comparison} of prices'),
+  replies_closed: uiText('{n|round} of partner replies closed'), assigned: uiText('{n|assignment} of the RFQ'), closed: uiText('The RFQ was closed'),
 };
+/** "2 mails from the customer, 1 reply from partners": the kinds, named, with counts, from the stored event types (no model). */
+export function changeLine(events: Array<{ code: ChangeCode; count: number }>, lang: 'en' | 'ar'): string {
+  return events.filter((e) => e.count > 0).map((e) => translate(CHANGE_PHRASES[e.code], lang, { n: e.count })).join(lang === 'ar' ? '، ' : ', ');
+}
 /** Why a mail is only a "Possible RFQ", in plain words (from the rule's code). */
+/** The one line shown in place of the two buttons when they cannot work for this mail (never an action that would answer an error). */
+export const CANNOT_MAKE_WORDS: Record<'not_in_inbox' | 'bad_id', string> = {
+  not_in_inbox: uiText('This mail is not in the Inbox folder, so an RFQ cannot be made from it here. Use the New RFQ form.'),
+  bad_id: uiText('An RFQ cannot be made from this mail here. Use the New RFQ form.'),
+};
 export const POSSIBLE_WORDS: Record<PossibleReason, string> = {
   live_sign: uiText('The subject or the sender looks like a request for a shipment, but nothing has been read from it yet.'),
   unreadable: uiText('It could not be read as an enquiry, but it may be one.'),

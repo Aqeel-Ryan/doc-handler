@@ -1,8 +1,11 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { apiFetch, errorText } from '@/lib/client';
-import { fileSize, inboxAttachmentUrl, isInvitation, ROLE_WORDS, senderName, viewableKind, type InboxAddress, type InboxBunch, type InboxChange, type InboxConversation, type InboxMailbox, type InboxMessage, type InboxMessageSummary, type InboxRfqRole } from '@/lib/inbox';
+import { CANNOT_MAKE_WORDS, fileSize, inboxAttachmentUrl, isInvitation, ROLE_WORDS, senderName, viewableKind, type InboxAddress, type InboxBunch, type InboxChange, type InboxConversation, type InboxMailbox, type InboxMessage, type InboxMessageSummary, type InboxRfqRole, type MadeRfq } from '@/lib/inbox';
 import { Icon } from '@/components/ui';
+import { uiText } from '@/lib/tr';
 import { T, TD, useLang, useTr, useZone } from '@/components/T';
 import { formatWhen } from '@/lib/rfq';
 import { MailFrame } from './MailFrame';
@@ -20,8 +23,10 @@ type Entry =
  * newest one are open, older ones are folded (a click opens one). A body is drawn in a sandboxed frame. NOTHING here changes the mailbox except the buttons the person presses; the frame
  * telling us a body was drawn is what lets the parent mark the opened mail read, once. A mail of the RFQ in a mailbox this person may not read is only said to exist (no sender, subject or text).
  */
-export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChange, busy, note }: {
+export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChange, busy, note, own, onCompose, onAllow, composeNote, composeBusy }: {
   mailbox: InboxMailbox;
+  /** The person's OWN personal mailbox (replies are written and sent from it, whichever mailbox the mail is in), and what writing needs: the explanation and the consent action when it is still read-only. */
+  own: InboxMailbox | null; onCompose: (kind: 'reply' | 'replyAll' | 'forward') => void; onAllow: () => void; composeNote: { text: string; code: string | null } | null; composeBusy: boolean;
   /** The list row's mail (what the buttons act on). For a bunch opened from "To do" there is none: nothing to mark or archive. */
   item: InboxMessageSummary | null;
   /** Set for a bunch: the merged conversation of this RFQ (GET /inbox/bunch/:rfqId). */
@@ -41,6 +46,9 @@ export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChan
   const [shown, setShown] = useState<Record<string, InboxMessage>>({});   // a message fetched again with its pictures
   const [picture, setPicture] = useState<string | null>(null);
   const seq = useRef(0);
+  const router = useRouter();
+  const [making, setMaking] = useState(false);
+  const [makeErr, setMakeErr] = useState<string | null>(null);
   const down = tr('The service is not answering. Try again in a moment.');
 
   const load = useCallback(async () => {
@@ -71,8 +79,21 @@ export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChan
     if (r?.ok) { const m = (await r.json()) as InboxMessage; setShown((s) => ({ ...s, [id]: m })); }
   }
 
+  /** "Make an RFQ from this mail": one click on any mail that is not already an RFQ's or marked as a Possible RFQ (that has its own two buttons), so a sorter miss costs a click. The same route as the Possible RFQ's button. */
+  async function makeRfq() {
+    if (!item) return;
+    setMaking(true); setMakeErr(null);
+    const r = await apiFetch(`/inbox/${mailbox.id}/messages/${encodeURIComponent(item.id)}/make-rfq`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
+    if (!r || !r.ok) { setMaking(false); return setMakeErr(r ? await errorText(r) : down); }
+    const made = (await r.json()) as MadeRfq;
+    router.push(`/rfqs/${made.id}`);
+  }
+  const offerMake = !!item && !bunch && !item.rfq && !item.possible && item.canMakeRfq !== undefined;
+
   const readOnlyWhy = tr('This mailbox is connected read-only.');
   const off = !mailbox.canManage || busy;
+  /** Writing needs the person's own mailbox to be allowed to manage mail: until it is, the buttons explain and offer the consent instead of failing. */
+  const needConsent = !!own && !own.canManage;
   const mails = (entries ?? []).filter((e): e is Extract<Entry, { kind: 'mail' }> => e.kind === 'mail');
   const last = mails.length ? mails[mails.length - 1]!.key : null;
   const subject = (bunch ? mails[mails.length - 1]?.message.subject : item?.subject) ?? '';
@@ -92,10 +113,28 @@ export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChan
             <button type="button" className="button small" disabled={off} aria-describedby={!mailbox.canManage ? 'ro-why' : undefined} onClick={() => onChange('archive')} data-testid="act-archive">
               <Icon name="archive" /><T>Archive</T>
             </button>
-            {/* Reply, Reply all and Forward come here in the step after this one: nothing is sent from this screen yet. */}
+            {offerMake && item!.canMakeRfq && (
+              <button type="button" className="button small" disabled={making || busy} onClick={() => void makeRfq()} data-testid="act-make-rfq">
+                <Icon name="plus" /><T>Make an RFQ from this mail</T>
+              </button>
+            )}
+            {([['reply', uiText('Reply'), 'arrowLeft'], ['replyAll', uiText('Reply all'), 'arrowLeft'], ['forward', uiText('Forward'), 'arrow']] as const).map(([k, label, icon]) => (
+              <button key={k} type="button" className="button small" disabled={composeBusy} aria-describedby={needConsent ? 'compose-why' : undefined}
+                onClick={() => (needConsent ? onAllow() : onCompose(k))} data-testid={`act-${k}`}><Icon name={icon} /><TD>{label}</TD></button>
+            ))}
           </div>
         )}
+        {offerMake && !item!.canMakeRfq && <p className="small muted" data-testid="cannot-make-toolbar" data-reason={item!.makeRfqWhy}><TD>{CANNOT_MAKE_WORDS[item!.makeRfqWhy ?? 'bad_id']}</TD></p>}
+        {makeErr && <p className="small danger-text" role="alert" data-testid="make-rfq-error">{makeErr}</p>}
         {item && !mailbox.canManage && <p id="ro-why" className="small muted ro-why" data-testid="ro-why">{readOnlyWhy}</p>}
+        {item && needConsent && (
+          <p id="compose-why" className="small ro-why" data-testid="compose-why"><T>Allow MARSA to manage this mailbox to write mail from here.</T>{' '}
+            <button type="button" className="link-btn" onClick={onAllow} data-testid="compose-allow"><T>Allow MARSA to manage this mailbox</T></button></p>
+        )}
+        {composeNote && (
+          <p className="small danger-text" role="alert" data-testid="compose-error" data-code={composeNote.code ?? ''}>{composeNote.text}
+            {(composeNote.code === 'need_own_mailbox' || composeNote.code === 'manage_needed') && <> <Link href="/mailboxes" data-testid="compose-mailboxes-link"><T>Open Mailboxes</T></Link></>}</p>
+        )}
         {note && <p className="small danger-text" role="alert" data-testid="act-error">{note}</p>}
       </div>
 

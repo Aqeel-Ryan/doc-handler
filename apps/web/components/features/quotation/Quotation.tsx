@@ -1,6 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { formatWhen } from '@/lib/rfq';
 import { creditCostPoints, EXCLUSION_WORDS, LANGUAGES, parsePct, type CreditWarning, type DraftView, type PaymentTerms, type QuotationData, type SanctionsHit } from '@/lib/quotation';
@@ -9,6 +9,7 @@ import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
 import { MarkupNote } from '@/components/features/compare/MarkupNote';
 import { ReasonText } from '../compare/ReasonText';
 import { StuckSending } from './StuckSending';
+import { DraftFooter } from './DraftFooter';
 
 interface Notice { kind: 'changed' | 'signature'; }
 type Said = { ok: boolean; text: string } | null;
@@ -240,8 +241,14 @@ function DraftCard({ rfqId, draft, canEdit, notice, setNotice }: { rfqId: string
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Said>(null);
   const [blocked, setBlocked] = useState<SanctionsHit[] | null>(draft.sanctions.blocked ? draft.sanctions.hits : null);
+  // the footer stored with the draft (decision 36): read-only under the words; a changed footer holds Send until the person has read the draft again
+  const [footerStale, setFooterStale] = useState(false);
+  const [footerKey, setFooterKey] = useState(0);
+  const onFooter = useCallback((s: { changed: boolean; hash: string }) => { setFooterStale(s.changed); if (!s.changed) setHash((h) => (dirtyRef.current ? h : s.hash)); }, []);
+  const dirtyRef = useRef(false);
   const list = (s: string) => s.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
   const dirty = subject !== draft.subject || body !== draft.body || list(to).join() !== draft.to.join() || list(cc).join() !== draft.cc.join();
+  dirtyRef.current = dirty;
   const down = tr('The service is not answering. Try again in a moment.');
 
   async function save() {
@@ -262,6 +269,7 @@ function DraftCard({ rfqId, draft, canEdit, notice, setNotice }: { rfqId: string
       setNotice({ kind: code === 'changed_read_again' ? 'changed' : 'signature' });
       return;
     }
+    if (code === 'footer_changed') { setFooterKey((k) => k + 1); setMsg({ ok: false, text: r.text }); return; }
     if (code === 'sanctions_blocked') { setBlocked((r.data?.error?.params?.hits as SanctionsHit[]) ?? []); return; }
     if (code === 'waiting_for_approval') { setMsg({ ok: false, text: r.text }); router.refresh(); return; }
     setMsg({ ok: false, text: r.text });
@@ -277,6 +285,7 @@ function DraftCard({ rfqId, draft, canEdit, notice, setNotice }: { rfqId: string
       <label className="field"><span><T>Cc</T></span><input className="input" name="quoteCc" dir="ltr" value={cc} onChange={(e) => setCc(e.target.value)} disabled={!canEdit} data-testid="draft-cc" /></label>
       <label className="field"><span><T>Subject</T></span><input className="input" name="quoteSubject" dir="auto" value={subject} onChange={(e) => setSubject(e.target.value)} disabled={!canEdit} data-testid="draft-subject" /></label>
       <label className="field"><span><T>Text</T></span><textarea className="input" name="quoteBody" dir="auto" rows={12} value={body} onChange={(e) => setBody(e.target.value)} disabled={!canEdit} data-testid="draft-body" /></label>
+      <DraftFooter rfqId={rfqId} id={draft.id} canEdit={canEdit && draft.status === 'draft'} reload={footerKey} onState={onFooter} />
       {draft.attachment && <p style={{ margin: 0 }} data-testid="draft-attachment"><Icon name="file" size={16} /> <T>Attached:</T> <Latin>{draft.attachment.filename}</Latin></p>}
 
       <div className="stack" data-testid="draft-sanctions">
@@ -296,7 +305,7 @@ function DraftCard({ rfqId, draft, canEdit, notice, setNotice }: { rfqId: string
           <button type="button" className="button" disabled={busy || !dirty} data-testid="draft-save" onClick={() => void save()}><T>Save changes</T></button>
           {draft.approval?.blocked
             ? <WaitingForApproval a={draft.approval} />
-            : <button type="button" className="button primary" disabled={busy || dirty || !!blocked || draft.status !== 'draft'} data-testid="draft-send" onClick={() => void send()}><Icon name="send" /><T>Send</T></button>}
+            : <button type="button" className="button primary" disabled={busy || dirty || !!blocked || footerStale || draft.status !== 'draft'} data-testid="draft-send" onClick={() => void send()}><Icon name="send" /><T>Send</T></button>}
           {dirty && !draft.approval?.blocked && <span className="muted small"><T>Save your changes before you send.</T></span>}
         </div>
       ) : <p className="muted" style={{ margin: 0 }}><T>This RFQ is not yours, so you can read the draft but not send it.</T></p>}

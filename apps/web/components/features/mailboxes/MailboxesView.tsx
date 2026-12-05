@@ -5,6 +5,7 @@ import { apiFetch, errorText, json } from '@/lib/client';
 import type { Mailbox } from '@/lib/types';
 import { Card, Icon, Latin, StatusPill, type Tone } from '@/components/ui';
 import { T, useTr } from '@/components/T';
+import { ConsentPanel } from './ConsentPanel';
 
 /** The Admin sees the list (address, kind, status: never mail, cards or rows), connects the common mailbox and may pause or disconnect any; a coordinator connects and runs their own personal mailbox. */
 export function MailboxesView({ boxes, meId, isAdmin, commonAddress }: { boxes: Mailbox[]; meId: string; isAdmin: boolean; commonAddress: string | null }) {
@@ -29,8 +30,8 @@ export function MailboxesView({ boxes, meId, isAdmin, commonAddress }: { boxes: 
         <h2 id="m-privacy"><T>What Spot reads, keeps and shows</T></h2>
         <p style={{ margin: 0 }}><b><T>Read:</T></b> <T>After you press Start reading, the mail that arrives in that mailbox, and older mail only as far back as you choose (at most 7 days): sender, subject, text and attachments. Where AI reading is switched on, text and attachments may be sent to an AI model (Anthropic’s Claude) to be read.</T></p>
         <p style={{ margin: 0 }}><b><T>Kept:</T></b> <T>For each mail: sender, subject, time and what became of it, with a short reason. The full text of customer mail is not stored; short sentences that support a value are (300 characters at most each), on the RFQ the mail became or belongs to, with the details read from it. A freight partner’s reply to a price request is kept with its text and files.</T></p>
-        <p style={{ margin: 0 }}><b><T>Common mailbox, who sees it:</T></b> <T>The coordinators see its mail that needs a person and its mail not read as RFQs, and can open the mail that needs a person. The Admin sees only that it exists and its status.</T></p>
-        <p style={{ margin: 0 }}><b><T>Your own mailbox, who sees it:</T></b> <T>Only you. Nobody else sees its mail that needs a person or its mail not read as RFQs, or opens the mail: not a colleague, not the Owner, not a manager, not the Admin. If a mail waits for a person longer than the company’s unclaimed time, you are alerted once. An RFQ made from a mail is seen like any other RFQ.</T></p>
+        <p style={{ margin: 0 }}><b><T>Common mailbox, who sees it:</T></b> <T>The coordinators see its mail in their inbox exactly as it is, and a mail that looks like an RFQ but could not be read is marked as a Possible RFQ. The Admin sees only that it exists and its status.</T></p>
+        <p style={{ margin: 0 }}><b><T>Your own mailbox, who sees it:</T></b> <T>Only you. Nobody else sees its mail or opens it: not a colleague, not the Owner, not a manager, not the Admin. If a Possible RFQ waits for a person longer than the company’s unclaimed time, you are alerted once. An RFQ made from a mail is seen like any other RFQ.</T></p>
       </Card>
 
       {!isAdmin && (
@@ -83,13 +84,13 @@ function BoxRow({ b, mine, isAdmin }: { b: Mailbox; mine: boolean; isAdmin: bool
               : !mayStart
               ? <p className="small muted" style={{ margin: 0, maxInlineSize: 280 }} data-testid="reading-not-yours"><T vars={{ name: b.ownerName ?? '' }}>{'Spot is not reading this mailbox. Only {name} can start reading it.'}</T></p>
               : <>
-                  <p className="small muted" style={{ margin: '0 0 6px', maxInlineSize: 280 }}><T>Spot is not reading this mailbox yet. Start reading and mail that arrives from now on becomes RFQs, or a card for a person. Mail older than your choice below is never read. Old mail follows every normal rule, and nothing is ever sent.</T></p>
+                  <p className="small muted" style={{ margin: '0 0 6px', maxInlineSize: 280 }}><T>Spot is not reading this mailbox yet. Start reading and mail that arrives from now on becomes RFQs, or a Possible RFQ for you to look at. Mail older than your choice below is never read. Old mail follows every normal rule, and nothing is ever sent.</T></p>
                   <label className="field" style={{ margin: '0 0 6px', maxInlineSize: 280 }}><span><T>Also read older mail</T></span>
                     <select className="input" name="lookback" value={lookback} onChange={(e) => setLookback(Number(e.target.value))}>
                       <option value={0}>{tr('No, only mail that arrives from now')}</option><option value={1}>{tr('Mail of the last day')}</option><option value={3}>{tr('Mail of the last 3 days')}</option><option value={7}>{tr('Mail of the last 7 days')}</option>
                     </select>
                   </label>
-                  <p className="small muted" style={{ margin: '0 0 6px', maxInlineSize: 280 }} data-testid="lookback-note"><T>The list of mail not read as RFQs keeps a mail for 14 days from when Spot took it in. Older mail that is read now starts its 14 days now, not on the day it was sent.</T></p>
+                  <p className="small muted" style={{ margin: '0 0 6px', maxInlineSize: 280 }} data-testid="lookback-note"><T>MARSA reads mail from the last 1, 3 or 7 days when you press Start reading. A Possible RFQ keeps its mark for 14 days from when MARSA took the mail in, so older mail that is read now starts its 14 days now, not on the day it was sent.</T></p>
                   <button className="button small primary" type="button" data-testid="start-reading" onClick={() => run(`/mailboxes/${encodeURIComponent(b.id)}/reading`, json('POST', { lookbackDays: lookback }))}>{tr('Start reading')}</button>
                 </>}
             {b.lastError && <p className="small muted" style={{ margin: '6px 0 0' }}><Latin>{b.lastError}</Latin></p>}
@@ -106,6 +107,15 @@ function BoxRow({ b, mine, isAdmin }: { b: Mailbox; mine: boolean; isAdmin: bool
           <div style={{ marginBlockStart: 8 }}>
             <p className="small muted" style={{ margin: '0 0 6px', maxInlineSize: 280 }}>{b.sendAllowed ? <T>Spot may send from this mailbox, only when you press send.</T> : <T>Spot reads this mailbox but does not send from it.</T>}</p>
             <button className="button small" type="button" onClick={() => run(`/mailboxes/${encodeURIComponent(b.id)}/allow-send`, json('POST', { allowed: !b.sendAllowed }))}>{b.sendAllowed ? tr('Stop allowing sending') : tr('Allow sending from this mailbox')}</button>
+          </div>
+        )}
+        {b.status === 'connected' && (
+          <div style={{ marginBlockStart: 8, maxInlineSize: 360 }} data-testid="manage-status" data-tier={b.kind === 'common' ? 'read' : b.tier ?? 'read'}>
+            {b.kind === 'common'
+              ? <p className="small muted" style={{ margin: 0 }} data-testid="manage-common"><T>MARSA only reads the common mailbox. It never changes or sends from it.</T></p>
+              : mine
+              ? <ConsentPanel box={{ id: b.id, provider: b.provider, address: b.address, tier: b.tier ?? 'read' }} onChanged={() => router.refresh()} />
+              : <p className="small muted" style={{ margin: 0 }} data-testid="manage-admin">{b.tier === 'manage' ? <T>MARSA may manage this mailbox.</T> : <T>MARSA can only read this mailbox.</T>} <T>Only the mailbox’s person can allow this.</T></p>}
           </div>
         )}
         {err && <p className="form-error" role="alert" style={{ margin: '6px 0 0' }}>{err}</p>}

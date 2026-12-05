@@ -61,6 +61,8 @@ export interface Mailbox {
   id: string; kind: 'personal' | 'common'; provider: string; address: string; status: string; statusReason: string | null;
   userId: string | null; ownerName: string | null; sendAllowed: boolean; paused: boolean; lastSyncAt: string | null; connectedAt: string | null;
   syncState?: 'preview' | 'active'; windowStart?: string | null; lastError?: string | null;
+  /** Step 3c: what the mailbox was connected with ('manage': MARSA may mark read, flag, archive, save drafts, send). `needsConsent`: the viewer's OWN connected mailbox that is still on 'read' (the Admin is never told this). */
+  tier?: 'read' | 'manage'; needsConsent?: boolean;
 }
 
 export type Tone = 'need' | 'wait' | 'ok' | 'neutral';

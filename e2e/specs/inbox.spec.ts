@@ -99,9 +99,14 @@ test('"To do" and "All" are the two tabs ("All" is open), with folders and a sea
   await expect(page.getByTestId('tab-todo')).toHaveAttribute('aria-selected', 'false');
   for (const k of ['inbox', 'sent', 'drafts', 'archive', 'junk']) await expect(page.getByTestId(`folder-${k}`)).toBeVisible();
   await expect(page.getByTestId('mail-search')).toBeVisible();
-  // no reply, forward or compose button anywhere in 3a: nothing is sent from here
+  // step 3c: the compose buttons are there (Reply, Reply all, Forward on a mail, New mail in the list header) but pressing none of them sends or changes anything: the only buttons that send are Send in an open editor
   await open(page, 'Plain unread enquiry');
-  await expect(page.locator('main').getByRole('button', { name: /^(Reply|Reply all|Forward|New mail|Compose|رد|إعادة توجيه|إنشاء)/ })).toHaveCount(0);
+  await expect(page.getByTestId('act-reply')).toBeVisible();
+  await expect(page.getByTestId('act-replyAll')).toBeVisible();
+  await expect(page.getByTestId('act-forward')).toBeVisible();
+  await expect(page.getByTestId('new-mail')).toBeVisible();
+  await expect(page.locator('main').getByRole('button', { name: /^(Send|إرسال)$/ })).toHaveCount(0);
+  await expect(page.getByTestId('compose')).toHaveCount(0);
 });
 
 test('merely loading, scrolling, searching, switching folders and mailboxes, refreshing, hovering and moving the keyboard focus marks NOTHING read', async ({ page }) => {
@@ -240,8 +245,11 @@ test('pictures from the internet are blocked until "Show images"', async ({ page
   await expect(ownFrame(page).locator('img[src^="https://images.e2e.invalid/"]')).toHaveCount(1);
   await expect(page.getByTestId('images-blocked')).toHaveCount(0);
   // a link shows where it really goes
-  await ownFrame(page).getByRole('link', { name: 'See the offer' }).hover();
-  await expect(page.getByTestId('link-target')).toContainText('https://example.com/offer?utm=1');
+  // (the picture that has just been shown can move the link under the pointer and end the hover: hover again until the address shows)
+  await expect(async () => {
+    await ownFrame(page).getByRole('link', { name: 'See the offer' }).hover();
+    await expect(page.getByTestId('link-target')).toContainText('https://example.com/offer?utm=1', { timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
   expect(await ownFrame(page).getByRole('link', { name: 'See the offer' }).getAttribute('target')).toBe('_blank');
   expect(await ownFrame(page).getByRole('link', { name: 'See the offer' }).getAttribute('rel')).toMatch(/noopener/);
   expect(await ownFrame(page).getByRole('link', { name: 'See the offer' }).getAttribute('rel')).toMatch(/noreferrer/);

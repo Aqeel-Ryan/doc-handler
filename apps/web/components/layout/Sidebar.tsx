@@ -49,6 +49,7 @@ const ADMIN_ITEMS: NavItem[] = [
 const WORK_SETTINGS: NavItem[] = [
   { href: '/settings', label: uiText('Place aliases'), icon: 'settings' },
   { href: '/mailboxes', label: uiText('Mailboxes'), icon: 'mail' },
+  { href: '/account/footer', label: uiText('My footer'), icon: 'mail' },
 ];
 
 /**

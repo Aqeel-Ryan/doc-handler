@@ -1,6 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { formatWhen, READINESS_WORDS } from '@/lib/rfq';
 import { CONFIDENCE_WORDS, coverageText, FILE_STATUS_WORDS, KIND_WORDS, MESSAGE_STATUS_WORDS, money, OUTCOME_WORDS, parseAmount, REQUEST_KIND_WORDS, routingText, UNIT_WORDS, UNITS } from '@/lib/sourcing';
@@ -10,6 +10,7 @@ import type { Partner, Sourcing as SourcingData, SourcingLane, SourcingQuote, So
 import { Card, Icon, Latin, StatusPill } from '@/components/ui';
 import { SheetSource } from '@/components/features/rates/SheetSource';
 import { UseSheets } from '@/components/features/rates/UseSheets';
+import { DraftFooter } from '@/components/features/quotation/DraftFooter';
 import { SheetBreakdown } from '@/components/features/rates/SheetBreakdown';
 import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
 import { StuckSending } from '@/components/features/quotation/StuckSending';
@@ -257,6 +258,10 @@ function RequestDraft({ rfqId, m, canEdit, lanes }: { rfqId: string; m: Sourcing
   const [msg, setMsg] = useState<{ ok: boolean; text: string; sanctions?: boolean } | null>(null);
   const dirty = subject !== m.subject || body !== m.body;
   const down = tr('The service is not answering. Try again in a moment.');
+  // the sender's own footer stored with this draft (decision 36): shown read-only; a changed footer holds Send until the person has read the draft again
+  const [footerStale, setFooterStale] = useState(false);
+  const [footerKey, setFooterKey] = useState(0);
+  const onFooter = useCallback((s: { changed: boolean; hash: string }) => setFooterStale(s.changed), []);
   async function save() {
     setBusy(true); setMsg(null);
     const r = await send(`/rfqs/${encodeURIComponent(rfqId)}/sourcing/drafts/${encodeURIComponent(m.id)}`, 'PATCH', { subject, body }, down);
@@ -280,6 +285,7 @@ function RequestDraft({ rfqId, m, canEdit, lanes }: { rfqId: string; m: Sourcing
     if (v.data.subject !== subject || v.data.body !== body) { setBusy(false); router.refresh(); return setMsg({ ok: false, text: tr('The message changed after you opened it. Read it again, then press Send.') }); }
     const r = await send(`${base}/send`, 'POST', { content_hash: v.data.hash }, down);
     setBusy(false);
+    if (!r.ok && r.code === 'footer_changed') { setFooterKey((k) => k + 1); return setMsg({ ok: false, text: r.text }); }
     if (!r.ok) { router.refresh(); return setMsg({ ok: false, text: r.code === 'sanctions_blocked' ? tr('A possible sanctions match must be reviewed before this can be sent.') + (r.noReviewer ? ' ' + tr('No sanctions reviewer is named: ask the Owner.') : '') : r.text, sanctions: r.code === 'sanctions_blocked' }); }
     setMsg({ ok: true, text: tr('Sent') }); router.refresh();
   }
@@ -300,13 +306,14 @@ function RequestDraft({ rfqId, m, canEdit, lanes }: { rfqId: string; m: Sourcing
       )}
       <label className="field"><span><T>Subject</T></span><input className="input" name="sdraftSubject" dir="auto" value={subject} readOnly={!canEdit || !isDraft} onChange={(e) => setSubject(e.target.value)} /></label>
       <label className="field"><span><T>Message</T></span><textarea name="sdraftBody" dir="auto" rows={9} value={body} readOnly={!canEdit || !isDraft} onChange={(e) => setBody(e.target.value)} /></label>
+      {isDraft && <DraftFooter rfqId={rfqId} id={m.id} canEdit={canEdit} reload={footerKey} onState={onFooter} />}
       {m.remindersSent > 0 && <p className="muted small" style={{ margin: 0 }}><T vars={{ n: m.remindersSent }}>{'Reminders sent: {n}'}</T></p>}
       {m.chaseStopped && <p className="muted small" style={{ margin: 0 }}><T>Reminders to this partner have stopped.</T></p>}
       {canEdit && isDraft && (
         <div className="save-row">
           <button type="button" className="button" disabled={busy || !dirty} data-testid="sdraft-save" onClick={() => void save()}><T>Save the draft</T></button>
           <button type="button" className="button danger" disabled={busy} data-testid="sdraft-discard" onClick={() => void discard()}><Icon name="x" size={16} /><T>Throw this draft away</T></button>
-          <button type="button" className="button primary" disabled={busy || dirty} data-testid="sdraft-send" onClick={() => void sendIt()}><Icon name="send" /><T>Send</T></button>
+          <button type="button" className="button primary" disabled={busy || dirty || footerStale} data-testid="sdraft-send" onClick={() => void sendIt()}><Icon name="send" /><T>Send</T></button>
           {dirty && <span className="muted small"><T>Save your changes before you send.</T></span>}
         </div>
       )}

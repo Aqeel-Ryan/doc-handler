@@ -33,7 +33,8 @@ test.describe('RFQ mail in the list', () => {
     await expect(chip).toContainText(rfq.reference);
     await expect(chip).toContainText(word(l, 'Partner'));   // the role of the newest mail (the partner's reply)
     await expect(chip).toContainText(word(l, 'Open'));      // the RFQ's state
-    await expect(b.getByTestId('bunch-count')).toHaveText(/^(2|رسالتين|رسالتان)/);
+    // the count is the server's true number from rfq_mail_ref (the seeded RFQ holds 4 mails in Sara's mailbox and 1 in a colleague's), not the 2 that happen to be on this page
+    await expect(b.getByTestId('bunch-count')).toHaveText(/^(4 mails|4 رسائل).*(1 more in other mailboxes|1 أخرى في صناديق بريد أخرى)$/);
     // the newest mail stands for the bunch: its sender and subject
     await expect(b.locator('.row-from')).toHaveText('Wei Rates');
     await expect(b.locator('.subj')).toContainText(`Re: Quotation request 2x40HC Shanghai to Hamad (bunch ${l})`);
@@ -355,6 +356,39 @@ test.describe('Possible RFQs', () => {
   });
 });
 
+test.describe('Make an RFQ from any mail (a sorter miss costs one click)', () => {
+  test('a mail the sorter called ordinary: no panel, but the header toolbar has "Make an RFQ from this mail"; ONE click makes the RFQ and opens it; nothing in the mailbox changes beyond what opening did', async ({ page }, info) => {
+    const l = lang(info);
+    const uid = 300 + (l === 'ar' ? 1 : 0);
+    const id = `${Buffer.from('INBOX').toString('base64url')}.1.${uid}`;
+    await arrive({ id, subject: `Thursday lunch ${l}`, from: `friend-${l}@elsewhere.test`, text: 'Hi Sara, are we still on? By the way my cousin needs 2 x 40HC of tiles moved from Shanghai to Hamad, can you help?' });
+    await goInbox(page);
+    const r = await findRow(page, `Thursday lunch ${l}`);
+    await expect(r.getByTestId('possible-mark')).toHaveCount(0);   // ordinary: no mark
+    await r.click();
+    await expect(page.getByTestId('conversation')).toBeVisible();
+    await expect(panel(page)).toHaveCount(0);                       // and no panel (decision 30)
+    const button = page.getByTestId('act-make-rfq');
+    await expect(button).toBeVisible();
+    await expect(button).toHaveText(word(l, 'Make an RFQ from this mail'));
+    await expect(page.getByTestId('cannot-make-toolbar')).toHaveCount(0);
+    await expect.poll(async () => flagsOf(await state(), 'sara@e2e.test')[id]).toBe('r:inbox');   // opening it by the person marked it read (that is the owner's open, not ours)
+    const before = await state();
+    let makes = 0;
+    page.on('request', (q) => { if (q.method() === 'POST' && /\/make-rfq$/.test(q.url())) makes++; });
+    await button.click();                                           // ONE click
+    await page.waitForURL(/\/rfqs\/[0-9a-f-]{36}$/);
+    await expect(page.getByTestId('rfq-page')).toBeVisible();
+    expect(makes).toBe(1);
+    const rfqId = page.url().split('/').pop()!;
+    const made = await apiGet<{ items: Array<{ id: string }> }>(page, '/rfqs?scope=mine&tab=all');
+    expect(made.items.some((i) => i.id === rfqId)).toBe(true);
+    const after = await state();
+    expect(after.writes).toEqual(before.writes);                    // no change asked of the mailbox by the click
+    expect(flagsOf(after, 'sara@e2e.test')[id]).toBe(flagsOf(before, 'sara@e2e.test')[id]);   // read state as the open left it
+  });
+});
+
 test.describe('To do', () => {
   test('lists only RFQ work waiting on this person, as bunches with their next step; the counts match the server', async ({ page }, info) => {
     const l = lang(info);
@@ -444,6 +478,45 @@ test.describe('new mail', () => {
     await expect(rows(page).nth(1)).toHaveAttribute('data-unread', '');
     // and still: only the one write the person made
     expect((await state()).writes).toEqual(before.writes);
+  });
+
+  test('scrolled to the TOP: new mail is inserted at the top, unread, with NO pill; the selected mail stays selected and open (not reloaded); the provider\'s read flags are unchanged and nothing was written', async ({ page }) => {
+    await page.clock.install();
+    const fetched: string[] = [];
+    page.on('request', (r) => { if (r.method() === 'GET' && /\/inbox\/[0-9a-f-]{36}\/(messages|threads)\/[^/?]+(\?|$)/.test(r.url())) fetched.push(r.url()); });
+    await goInbox(page);
+    const sara = 'sara@e2e.test';
+    await rowOf(page, 'Plain unread enquiry').click();
+    await expect(page.locator('[data-own] iframe')).toBeVisible();
+    await expect.poll(async () => (await state()).writes.length).toBe(1);   // the person's own click: the one write
+    const before = await state();
+    const readFlags = flagsOf(before, sara);
+    const selectedId = await page.locator('[data-testid="mail-row"][aria-current="true"]').getAttribute('data-id');
+    await page.getByTestId('conversation').evaluate((e) => { e.setAttribute('data-kept', 'yes'); });   // the very same element must still be there afterwards
+    const opened = fetched.length;
+    expect(await page.getByTestId('mail-panel').evaluate((e) => e.scrollTop)).toBe(0);
+    await arrive({ subject: 'Fresh at the top 1', from: 'fresh@sender.test', text: 'Just arrived.' });
+    await page.clock.fastForward(61_000);
+    await expect(rowOf(page, 'Fresh at the top 1')).toBeVisible();
+    await expect(page.getByTestId('new-pill')).toHaveCount(0);                         // no pill
+    await expect(rows(page).nth(0)).toContainText('Fresh at the top 1');                // on top
+    await expect(rows(page).nth(0)).toHaveAttribute('data-unread', '');                // unread
+    await expect(page.locator('[data-testid="mail-row"][aria-current="true"]')).toHaveAttribute('data-id', selectedId!);   // the same mail is still selected
+    await expect(page.getByTestId('conversation')).toHaveAttribute('data-kept', 'yes'); // the conversation was not rebuilt
+    await expect(page.locator('[data-own] iframe')).toBeVisible();
+    expect(fetched.length, 'the open conversation was not fetched again').toBe(opened);
+    // a second one, the same way
+    await arrive({ subject: 'Fresh at the top 2', from: 'fresh2@sender.test' });
+    await page.clock.fastForward(61_000);
+    await expect(rows(page).nth(0)).toContainText('Fresh at the top 2');
+    await expect(page.getByTestId('new-pill')).toHaveCount(0);
+    await expect(page.getByTestId('conversation')).toHaveAttribute('data-kept', 'yes');
+    // the provider's record: no read flag changed, no write beyond the person's own, the new mails are still unread there
+    const after = await state();
+    expect(after.writes).toEqual(before.writes);
+    const flags = flagsOf(after, sara);
+    for (const [id, v] of Object.entries(readFlags)) expect(flags[id], id).toBe(v);
+    expect(after.boxes[sara]!.messages.filter((m) => m.subject.startsWith('Fresh at the top')).map((m) => m.read)).toEqual([false, false]);
   });
 
   test('a poll every 60 seconds while the page is visible; one when the window gets focus; none while it is hidden', async ({ page }) => {
@@ -562,7 +635,7 @@ test.describe('urgency and mood', () => {
     // no score, no number, nothing about price in the panel
     expect(await p.getByTestId('panel-mood').innerText()).not.toMatch(/\d|USD|\$|price|سعر/);
     // the new mail changed the RFQ: "changed since you last looked"
-    await expect(p.getByTestId('panel-changed')).toContainText(word(l, 'Customer mails'));
+    await expect(p.getByTestId('panel-changed')).toContainText(l === 'ar' ? 'رسالة واحدة من العميل' : '1 mail from the customer');   // the kind is named, with its count
     // a calm mail: no label, no empty heading
     await page.getByTestId('mail-panel').evaluate((e) => { e.scrollTop = 0; });
     await (await findRow(page, `(mood calm ${l})`)).click();
