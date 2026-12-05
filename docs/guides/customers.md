@@ -1,7 +1,7 @@
 ---
 screen: Customers
 path: /customers (a customer's page is /customers/<id>)
-who: Owner and coordinators can read, add and change customers and contacts. Only the Owner can set the account owner.
+who: Everyone reads customers and contacts and anyone can add a customer. Only the customer's account owner and the Owner change it; a customer with no account owner can be changed by any coordinator until one is set. The Owner sets the account owner; a coordinator can only take a customer that has none.
 updated: 2026-12-04
 ---
 
@@ -18,17 +18,18 @@ The companies you quote, and the people to write to at each. An RFQ points at a 
 1. **Find a customer.** Type in **Search customers** and press Enter. It searches company names and contact names or emails. The list shows Name, Country, Language, Account owner and Contacts. It holds at most 200 customers (50 when you search).
 2. **Add a customer.** Press **New customer**. Fill **Company name**, **Country (two letters)** (for example QA, optional), **Language to write in** (English or العربية), and under **Contacts** the **Contact name**, **Email** and **Phone** of each person (**Add another contact** for more). Press **Save the customer**. A contact row with no name is ignored.
 3. **Open a customer.** Press the name. The page has **Details** and **Contacts**.
-4. **Change details.** Change **Company name**, **Country (two letters)** or **Language to write in** and press **Save**. Renaming is recorded.
-5. **Set the account owner (Owner only).** Choose a person (or Nobody) in **Account owner** and press **Save**. A coordinator sees the name but cannot change it. The hint says: "A new RFQ from this customer goes to the account owner. Only the Owner can set it."
+4. **Change details (account owner, the Owner, or anyone while nobody owns it).** Change **Company name**, **Country (two letters)** or **Language to write in** and press **Save**. Every change is recorded in the audit log. If someone else owns the customer you see its details as plain text and "Only {name} (the account owner) and the Owner can change this customer.", with no Save and no Add contact. The server refuses the change too: "Only this customer’s account owner and the Owner can change it."
+5. **Set the account owner.** The Owner chooses a person (or Nobody) in **Account owner** and presses **Save**. A coordinator sees the name; on a customer with no account owner they can press **Make me the account owner**, and from then on only they and the Owner change it. A coordinator cannot hand a customer to someone else or take it from its account owner. Each change of account owner is recorded.
 6. **Payment terms (only while the company has switched payment terms on in Settings).** The customer's page then has a **Payment terms** card: **Terms**, **Credit days**, **Credit limit**, **Currency of the limit**, **Note** and **Review date**, all optional. The Owner edits it and presses **Save payment terms**; a coordinator reads it. The note and the limit are for you only: they never appear on a quotation or an email. While the switch is off the card and these fields are not shown at all. See [payment-terms.md](payment-terms.md).
-7. **Add a contact.** In **Contacts** fill **Contact name**, **Email**, **Phone** and press **Add contact**. You see "Added".
+7. **Add a contact (whoever may change the customer).** In **Contacts** fill **Contact name**, **Email**, **Phone** and press **Add contact**. You see "Added".
 
 ## What Spot never does here
 
 - It does not delete customers or contacts; there is no delete button.
 - It does not send anything.
 - It does not merge two customers for you. A customer with the same name as an existing one is refused: "A customer with that name already exists."
-- It does not let a coordinator change the account owner or the customer's payment terms.
+- It does not let a coordinator change a customer someone else owns, change the account owner (except taking an unowned customer for themselves), or set payment terms.
+- When an RFQ is made for an existing customer from a new sender address, that sender is added as a contact as part of making the RFQ (anyone may do it), and it is recorded. Renaming the customer from an RFQ ("Confirm the customer name" with a new name) follows the rule above; confirming the name as it is does not.
 
 ## Things people ask
 

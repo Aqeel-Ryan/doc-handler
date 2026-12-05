@@ -16,7 +16,7 @@ Spot writes an alert when something needs you: a new RFQ for you, mail on one of
 ## What you can do here
 
 1. **See how many are unread.** The bell shows a number when there are unread alerts. It checks again every minute and whenever you come back to the window.
-2. **Read your alerts.** Open the bell. Each alert has an icon, a name for its kind (New RFQ for you, RFQ nobody has taken, New mail on your RFQ, A partner answered, Needs a person to read, Draft ready to review, Partner has not answered, Sanctions, Mail still waiting for a person), a line of text with the RFQ reference, and the time. Unread ones are marked **Unread**.
+2. **Read your alerts.** Open the bell. Each alert has an icon, a name for its kind (New RFQ for you, RFQ nobody has taken, New mail on your RFQ, A partner answered, Needs a person to read, Draft ready to review, Partner has not answered, Sanctions, Mail still waiting for a person, An RFQ was made from your mailbox), a line of text with the RFQ reference, and the time. Unread ones are marked **Unread**.
 3. **Open the RFQ.** An alert about an RFQ has **Open the RFQ**. Opening it marks that alert as read.
 4. **Mark all as read.** Press **Mark all as read**. The bell number goes away.
 5. **See older alerts.** The page shows the newest 30. Press **Show older alerts** for more.

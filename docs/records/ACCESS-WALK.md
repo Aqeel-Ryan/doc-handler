@@ -157,10 +157,10 @@ Not reached by the walk: the browser-test outbox (`/__e2e`, only with the fake s
 
 ## Open questions (no rule invented, nothing changed)
 
-1. Customers, contacts, partners and rate sheets are treated as company-wide: every coordinator reads and changes them (the Owner alone sets payment terms and account owner). Is that intended for customers and contacts?
-2. `GET /rfqs/:id` returns the id and reference of a possible duplicate even when the reader may not see that RFQ. Hide it?
+1. Answered 5 Dec 2026: customers and contacts are read by all; only the account owner and the Owner change them (no account owner: any coordinator); anyone creates; the Owner sets the account owner, a coordinator may only take an unowned customer for themselves. Partners and rate sheets unchanged. Tests: `owner-rules.db.test.ts`. The walk's positive control (Omar on an unowned customer) still passes.
+2. Answered 5 Dec 2026: the duplicate note carries only `{ reference, assigneeName }`; the id is also taken out of the timeline entry. Test asserts the exact keys and that the other RFQ's id appears nowhere on the page (`owner-rules.db.test.ts`).
 3. A sanctions reviewer sees every hit, including party name and RFQ reference of RFQs they may not otherwise open. A non-reviewer gets 403 (not 404) from "decide" whatever the id. Both are as built.
-4. The Owner may allow-send off, pause, start reading (with a look-back of up to 7 days) and disconnect a coordinator's personal mailbox. As built; confirm for "start reading".
-5. The Owner is refused "show mail" on a colleague's personal card but may press "Make an RFQ from it", which reads that mail into an RFQ. Confirm.
+4. Answered 5 Dec 2026: starting to read a personal mailbox (and choosing its look-back) is the mailbox's own person's only; the Owner may pause or disconnect it, never start it (resuming a pause counts as starting). The common mailbox is started by the Owner.
+5. Answered 5 Dec 2026: kept. It is audited (`rfq.made_from_colleague_mailbox`), shown on the RFQ timeline, and the mailbox's person gets one alert (`mail_made_rfq_by_other`). A personal "Not read as RFQs" row is that person's alone, so the Owner cannot reach this path from there (404); the same code covers it if that changes.
 6. Alerts already raised keep their text (with the RFQ reference) after the person loses access to the RFQ.
 7. "Make quotation" and the PDF route check file storage before access: with storage down anyone gets 503. Nothing is disclosed.

@@ -2,12 +2,12 @@
 screen: Aqeel (the assistant)
 path: every screen, the round button in the bottom corner
 who: Owner and coordinators, while the Owner keeps it switched on. Aqeel sees only what you may see.
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # Aqeel (عقيل)
 
-Verified against the code on 2026-12-04.
+Verified against the code on 2026-12-05.
 
 ## What this screen is for
 
@@ -19,7 +19,7 @@ Press the round button with the ship in the bottom corner (bottom left in Arabic
 
 1. **Ask about your work.** For example "What needs me today?", "Where is RFQ-2026-0042?", "Which partners have not replied?".
 2. **Ask how to do something.** Aqeel answers from these guides only, and says so when they do not cover it.
-3. **Ask for a draft.** Questions to the customer, a reminder, or a follow-up to a partner. You can give your own words for a follow-up; Aqeel may tidy them. **Use my words as typed** puts them back.
+3. **Ask for a draft.** Questions to the customer, a reminder, or a follow-up to a partner. You can give your own words for a follow-up: they go into the draft exactly as you typed them. Aqeel does not reword them.
 4. **Make an RFQ from pasted text.** Paste the request in your message, check what was read, then press **Create this RFQ**.
 5. **Act through a card.** Sending, claiming, passing on, giving partners more time, and recording won or lost appear as a card. Nothing happens until you press its button. A card shows everything it will do, and for a message the whole text. A card lasts 30 minutes; **Show again** makes a fresh one. If your signature is added when you first press **Send**, nothing is sent: press **Show again**, read the signed message and send it.
 6. **Clear your conversation.** Press **New chat**. Only you can see your conversation. It is deleted after the number of days the Owner set (30 to start with).
