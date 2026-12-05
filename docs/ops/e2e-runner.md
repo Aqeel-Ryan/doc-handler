@@ -19,3 +19,7 @@ At the very start (before the database is touched) the runner checks that every 
 ## Testing it
 
 `bash tools/dev/test-e2e-cleanup.sh` (or with one case: `held`, `normal`, `SIGTERM`, `SIGKILL`) starts the runner on spare ports 4125/3125 (and 4155/3155, inbox 4132; not 4190, a port that `fetch` refuses), with its own database `spot_e2e_cleanup`, waits for the API, ends the runner, and asserts within 15 seconds that the ports are free and that no process of that run (an `E2E_FAKE_*` variable with the run's own ports in its environment) is left. `held` checks that a second runner on a held port stops at once and leaves the holder alone. It needs the Spot containers and an existing web build (`E2E_SKIP_BUILD=1` is set by the script). `E2E_HOLD_FOR_TEST=1` (stay up) or `=exit` (leave when the stack is up) are test hooks of the runner and are not for normal use.
+
+## The fake mail provider (inbox specs)
+
+With `E2E_FAKE_MAIL=1` (and never in production) the API's inbox routes read a seeded mailbox held in the API process's memory (`apps/api/src/modules/inbox/fake-inbox.ts`): Sara (manage tier), Omar (read tier) and the common mailbox, with a thread, attachments, a remote-image mail, an Arabic mail, a script-payload mail and a meeting invitation. `GET /__e2e/inbox/state` lists every mail's read state and every change asked of the provider (the read-once evidence); `POST /__e2e/inbox/reset` restores the seed; `POST /__e2e/inbox/down {"on":true}` makes the provider fail. Those routes exist only on this stack and answer 404 otherwise.

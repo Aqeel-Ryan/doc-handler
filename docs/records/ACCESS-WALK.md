@@ -9,6 +9,7 @@ Four roles now (`docs/DECISIONS.md` 3 and 17): coordinator, manager, owner, admi
 | `rfq` | every `/rfqs/:id...` route | reaches | 404, never 403 | GET reaches, anything that changes it 403; 404 on a coordinator she does not manage and on an unassigned RFQ | 404 (a role refusal first is 403) | 404 (or 403) | 404 |
 | `person` | a card, a "Not read as RFQs" row, an alert, an Aqeel card | reaches | 404 | refused | refused | refused | 404 |
 | `mailbox` | `/mailboxes/:id/...` | reaches | 404 | 404 | 404 | pause, switch off sending, disconnect (never read or start) | 404 |
+| `inbox` | `/inbox/:mailboxId/...` (read, search, attachment, mark read or unread, flag, archive; live from the provider) | reaches (her own personal mailbox, and the common mailbox to read) | 404 on Sara's mailbox; reads the common mailbox | 404 (403 on `GET /inbox/mailboxes`) | 404 (403 on the list) | 404 (403 on the list) | 404 |
 | `company` | partners, customers, rate sheets, place aliases | reaches | reaches | 403 | 403 (a customer: reads) | 403 | 404 |
 | `owner` | markup rules, tariff, sanctions reviewers | 403 | 403 | 403 | reaches | 403 | 403 (the Owner of another company 404) |
 | `admin` | domains, invitations, people, manager assignment | 403 | 403 | 403 | 403 | reaches | 403 (an Admin of another company 404) |

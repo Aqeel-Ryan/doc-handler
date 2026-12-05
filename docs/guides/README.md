@@ -39,6 +39,7 @@ Every build round adds or updates the guide of each screen it changes, in the sa
 
 | Screen | Path | File |
 | --- | --- | --- |
+| Inbox (the coordinator's home: folders, list, conversation) | /inbox | [inbox.md](inbox.md) |
 | RFQs (the board) | /rfqs | [board.md](board.md) |
 | New RFQ | /rfqs/new | [new-rfq.md](new-rfq.md) |
 | The RFQ page | /rfqs/&lt;id&gt; | [rfq-page.md](rfq-page.md) |
@@ -53,6 +54,7 @@ Every build round adds or updates the guide of each screen it changes, in the sa
 | Reports (the Owner's; later) | /reports | [reports.md](reports.md) |
 | System set-up (the Admin's: domains, integrations, security, caps) | /system/<id> | [system.md](system.md) |
 | Mailboxes | /mailboxes | [mailboxes.md](mailboxes.md) |
+| The inbox and the read-state rule (what happens underneath) | /inbox | [inbox-read-state.md](inbox-read-state.md) |
 | Alerts (the bell) | /alerts | [alerts.md](alerts.md) |
 | Team (the Admin's) | /team | [team.md](team.md) |
 | Sign in (with two-step sign-in and the invite page) | /sign-in, /invite/&lt;token&gt; | [sign-in.md](sign-in.md) |

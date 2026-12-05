@@ -23,7 +23,7 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 10. **Manual steps wait until the end** (`docs/END-CHECKLIST.md`).
 11. **Aqeel answers and prepares;** job-related actions only, by confirm card. WhatsApp for lookups, intake and alerts. *(5 Dec 2026, second batch)* Customers' WhatsApp conversations can come into the inbox (see decision 27 and `docs/plans/WHATSAPP-INBOX.md`).
 12. **Visibility:** a coordinator sees their own RFQs and unassigned ones. There is no "all RFQs" option.
-13. **Ordinary mail** (no sign of being an RFQ) appears only in its own user's inbox, in an "Other" group. It is never a card, never the subject of an alert or reminder, and nobody is asked to review it. *(Replaces the earlier wording about "Not read as RFQs", 5 Dec 2026, second batch.)*
+13. **Mail that is not an RFQ is ordinary mail:** shown in the user's inbox exactly as it is, never grouped, never a card, never the subject of an alert, never sent to the model, and nothing about it is stored. *(Rewritten 5 Dec 2026, third batch; replaces the earlier "Other group" wording.)*
 14. **"Start reading"** keeps the optional look-back of 1, 3 or 7 days.
 15. **The product learns from reviews,** as in `docs/plans/LEARNING.md`.
 16. **Partner protection document:** an optional step before the booking confirmation. The Owner uploads the document once for the whole company. A partner sees the shipper's details only in the booking confirmation.
@@ -39,12 +39,23 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 23. **The checks between a new RFQ and a sent quotation are merged into two review screens** ("Check the request", "Review the price"). Both Send steps stay separate.
 24. **Aqeel is part of the product and on by default;** decision 2's "off by default" does not apply to it. The Admin can switch it off.
 25. **Email-first.** The product lives in the user's mail: either inside their Outlook, or as its own inbox that can replace their mail client, so they never switch between the app and email.
-26. **Mail is bunched by context, and RFQs are separated out,** so a user can respond and work from one place.
+26. **Mail is bunched by context, and RFQs are separated out,** so a user can respond and work from one place. *(Narrowed by decision 30: only RFQ mail is grouped.)*
 27. **WhatsApp gets the same treatment** as far as WhatsApp allows.
 28. **Name shielding:** customer names are replaced before text goes to the model and put back on return.
 29. **High social intelligence and simplicity guide every screen.** Small features are where the product stands out.
 
 *Decision 2 (second batch, 5 Dec 2026): ask-once choices (decision 18) are a code-level list, each with a question, its options and one line on what each does, in English and Arabic; allowed only where every option is safe and inside this file. Never a choice: Send by a person, approvals, role powers, visibility, sanctions and blocked-country checks, the no-customer-to-partner rule, the protection-document policy, the checks of what was read, Owner policy, Admin settings, anything about price.*
+
+## Decisions of 5 Dec 2026, third batch (after the four plans)
+
+30. **Only RFQ mail is grouped** (one bunch per RFQ) and gets the "What Aqeel found" panel. All other mail is shown as an ordinary inbox and handled as is. There are no "Partners" or "Other" groups: the inbox is one list in the mailbox's own order.
+31. **MARSA never changes a mail's read state by reading it.** A mail becomes read only when the user opens it or marks it.
+32. **Mail is sorted by rules,** mainly from the subject, the sender and the conversation (the body is opened by the rules only when those do not settle it). The model reads only RFQ mail.
+33. **WhatsApp message text may be kept, encrypted, for 30 days** (the Admin may set 7 to 90), then deleted. Email text stays unstored.
+34. **Outlook add-in:** Outlook's own Send is blocked on RFQ drafts where Microsoft allows it; everywhere else MARSA detects and records "sent outside MARSA". Soft block for a company's first month, then block. Microsoft 365 work mailboxes only, deployed by the Admin, no AppSource listing in the first version. Build order: MARSA's own inbox, then the read-only panel, then drafts and the guard.
+35. **The inbox covers mail only:** read, reply, reply all, forward, new mail, attachments, search, read and unread, flag, archive, folders, signatures, drafts. No calendar, mail rules, contact sync, offline use, categories or shared calendars. A meeting invitation shows as a mail with "Open in Outlook".
+
+*Other third-batch rulings:* a mail with a sign of being an RFQ that was not read as one stays in the ordinary list with a small "Possible RFQ" mark; selecting it shows a short panel with "Make an RFQ from it" and "Not for us" (this replaces "Mail that needs a person" and the "Not read as RFQs" list). "To do" holds only RFQ work waiting on this user. Social-intelligence signals: build only what the panel needs (the RFQ's state with who is waiting on whom, and one next-step button); the rest waits for the owner's word. WhatsApp: two numbers (a customer line and a staff line for Aqeel). Gmail stays internal-only until the owner decides on Google's verification and yearly assessment. Name shielding: the 40-call pilot is approved (cap USD 0.40), images stay as they are, no name-finder model. Sanctions: with lists loaded and no reviewer named, the Owner's policy page shows a plain warning, and a coordinator whose send is blocked by a match is told "No sanctions reviewer is named: ask the Owner."
 
 ## Role definitions (from the owner, 5 Dec 2026)
 

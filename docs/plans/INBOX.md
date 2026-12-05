@@ -12,6 +12,35 @@ No other conflict. **Not covered by a decision (for the owner to accept, section
 
 ---
 
+## Revised scope (5 Dec 2026, third batch)
+
+The owner's third-batch rulings (decisions 13, 30 to 35 and the "other third-batch rulings" line in `docs/DECISIONS.md`) make the Inbox simpler. They replace the sections marked **SUPERSEDED** below; those sections stay for the record. What now holds:
+
+- **One ordinary list**, in the mailbox's own order. No "Partners" or "Other" group. Mail of one RFQ is bunched per RFQ; nothing else is grouped. The right-hand panel ("What Aqeel found") shows only for RFQ mail.
+- **"Possible RFQ" mark** on a mail with a sign of being an RFQ that was not read as one. Selecting it shows a short panel with "Make an RFQ from it" and "Not for us". This replaces "Mail that needs a person" and "Not read as RFQs". "To do" holds only RFQ work waiting on this user.
+- **Sorting is by rules**: subject, sender and conversation first; the body is opened by the rules only when those do not settle it. The model reads only RFQ mail.
+- **Nothing is stored about non-RFQ mail**: no ledger row for it (intake stops writing one), and the sender and subject already stored on old non-RFQ rows (`outcome='noise'` and the like) are purged once (this is Q4, now decided by decision 13).
+- **Read state is never changed by reading** (decision 31). Each provider is read without marking: Graph `GET /me/messages/{id}` does not set `isRead`; Gmail `messages.get` does not remove `UNREAD`; IMAP uses `BODY.PEEK[]`, never `BODY[]`. A mail becomes read only when the user opens it in the product or marks it (a single-id write, so the Manage tier of section 7 is needed for that). A test per provider fetches a mail and checks the flag is unchanged.
+- **Out (decision 35)**: calendar, mail rules, contact sync, offline use, categories, shared calendars. A meeting invitation shows as an ordinary mail with an "Open in Outlook" link. Q1 is answered.
+- **Social-intelligence signals reduced** to what the panel needs: the RFQ's state with who is waiting on whom (signal 2) and one next-step button (signal 8, `nextStep()`), with signal 1 (who is who) only as far as the panel needs it to name the party. Signals 3 to 7 and the proposals P1 to P8 wait for the owner's word. Never about price (decision 19) still holds.
+- **Sending**: RFQ mail goes through the one Send route with every check; other mail is sent plainly by the second door of section 10 (unchanged).
+- **Real-time sync** (webhooks, Pub/Sub, IDLE, SSE) is not in this scope: the 30-second poll and a refresh on open and on action are enough for the first version.
+
+### New sizes (one developer, days include tests; provider verification and native Arabic review are outside)
+
+| Step | Work | Days |
+|---|---|---|
+| 3a | Inbox list and conversation view live from the mailbox, with the read-state rule: live mail port for the three providers (list, thread, search, folders, attachments, non-marking fetch, explicit read/flag/archive writes) 9; mail tier model, consent and reconnect, Admin "Mail tier", write allow-list 3; single-list shell, conversation pane, search, RTL and responsive 6; read-state tests per provider and refresh-on-open 2 | 20 |
+| 3b | RFQ bunching and the "What Aqeel found" panel with "Possible RFQ": `rfq_mail_ref`, bunch API, To-do query, `bunch_seen`, access-walk cases 4; rules-first sorting (subject, sender, conversation, then body) and the Possible RFQ mark with its two buttons 3; intake stops storing non-RFQ rows, old rows' sender and subject purged (migration, test) 1.5; the panel, `nextStep()`, who waits on whom (signals 1, 2, 8 as far as the panel needs) 3.5 | 12 |
+| 3c | Reply, reply all, forward, new mail, attachments, drafts, signature: RFQ mail through the one Send route, other mail through the plain door with its guard (409 "use the RFQ route") and the extended no-auto-send test | 8 |
+| 3d | The ask-once mechanism (8 starting questions, English and Arabic) and the two review screens inside the panel 10; then count the clicks by running the three journeys of section 17 (counter, budget test) 2 | 12 |
+| | Keyboard shortcuts, accessibility pass, e2e rework 3; performance guard (quota, throttling priority) 1 | 4 |
+| | **New total** | **56** |
+
+Against the 88-day plan (section 17) this drops 32 days: real-time sync (8), signals 3 to 7 (about 11 of the 16), the Partners and Other groups and the "This is an RFQ" recovery path for Other (part of items 1 and 5, about 4), single-key shortcuts beyond the basics and some migration work (about 3), and the leaner shell (about 6); the 12 days of proposals P1 to P8 are also out and are not part of either total. Build order: 3a, 3b, 3c, 3d as the owner ordered; roles and signs from `docs/plans/ROLES.md` (items 1 to 5) remain a prerequisite. Section 17's click target (7/8/8 or fewer) is unchanged and is measured at the end of 3d.
+
+---
+
 ## 1. What exists today (the starting point) [verified unless marked]
 
 - Reading: a worker pass `poll` every 30 s (`WORKER_POLL_SECONDS`, `apps/worker/src/main.ts:29`) calls `pollMailbox` per mailbox. Gmail reads by history id (`messageAdded` only; first read by `q=after:`), Microsoft by `GET /me/messages?$filter=receivedDateTime ge ...` (no delta, no webhook), IMAP by the last INBOX UID plus UIDVALIDITY. No push anywhere. Each mail goes in memory to a handler; the mailbox row keeps cursor, counters, errors. A daily cap (default 500 per mailbox) stops reading.
@@ -26,6 +55,8 @@ No other conflict. **Not covered by a decision (for the owner to accept, section
 The Inbox (`/inbox`) is the coordinator's home. Three panes: list (To do / All, search, bunched by group), conversation (reply, reply all, forward in place), and "What Aqeel found" (the fields read, what is missing, one next-step button). The two merged review screens of decision 23 open from that button. Mail that is not business (Other) is shown live from the user's own mailbox and the product keeps nothing about it. The RFQ page `/rfqs/[id]` stays as the full workspace and as every deep link (alerts, Aqeel cards, links in drafts). Managers keep `/rfqs` (RFQs, not mail; plus approvals); the Admin sees no mail; the Owner sees reports.
 
 ## 3. Groups ("bunches") and how mail gets in
+
+> **SUPERSEDED (5 Dec 2026, third batch): no Partners or Other groups and no Possible RFQs group; one list, RFQ mail bunched per RFQ, a "Possible RFQ" mark inside the list (decisions 13, 30). Plan A (rules first) stands; sorting is by subject, sender and conversation, then the body.**
 
 | Group | What it holds | Where the list comes from |
 |---|---|---|
@@ -57,6 +88,8 @@ The result is a small set of sign codes (`signs text[]`), stored only for mail t
 
 ## 5. What Other stores: nothing
 
+> **SUPERSEDED (5 Dec 2026, third batch): widened by decision 13: nothing is stored about any non-RFQ mail, and old rows are purged of sender and subject (Q4 answered yes). See the revised scope above.**
+
 - No `inbound_ledger` row for Other (today's rows carry sender and subject for all mail). Idempotency is not needed: the classification is a pure function with no side effects, and the cursor already prevents rereads. If the owner wants a counter, one daily integer per mailbox ("mails seen: n, with a sign: m"), no addresses.
 - The list, previews, unread state, flags, folders, search and the conversation come live from the provider on every request. What the product keeps for an RFQ-linked or possible-RFQ mail: the provider ids it needs (section 11). For Other: nothing, not even ids.
 - No server-side cache of Other text. The browser keeps the current page in memory only. A short-lived server cache would cut Gmail quota use (section 9) but is a copy of mail text; default no, ask in Q5.
@@ -64,6 +97,8 @@ The result is a small set of sign codes (`signs text[]`), stored only for mail t
 - Existing noise rows: ROLES.md Q12 already proposes hiding them; add a one-time purge of `from_addr` and `subject` on rows with `outcome='noise'` older than the 14-day window (question Q4).
 
 ## 6. Mail client scope
+
+> **SUPERSEDED (5 Dec 2026, third batch): Q1 answered by decision 35: the OUT list is confirmed; a meeting invitation shows as a mail with "Open in Outlook".**
 
 **IN** (mail only): read, reply, reply all, forward, new mail, attachments (view, download, attach), search, read and unread, flag, archive, folder list, signatures, conversation view, drafts.
 **OUT, for the owner's yes (Q1):** calendar, mail rules, contact sync, offline use, categories, shared calendars. Also left out unless asked: permanent delete, junk and spam handling, out-of-office settings, read receipts, S/MIME, snooze, labels editing (Gmail labels show as folders only), a second account in one window.
@@ -140,6 +175,8 @@ Design: the intake pass stays (it is the part that makes RFQs); a new lightweigh
 
 ## 14. Small features (decision 29): the 8 signals
 
+> **SUPERSEDED (5 Dec 2026, third batch): only signals 1, 2 and 8 are built, as far as the panel needs them; the rest, and proposals P1 to P8, wait for the owner (third-batch ruling).**
+
 Rule for all: **never about price (decision 19).** No signal reads, compares, rates, or advises on a price, markup or discount; no label says a price is high, low, fair or likely to win; a sentence is not labelled or quoted when its subject is price (words: price, rate, quote, discount, cheaper, markup and their Arabic forms), it is shown plainly in the conversation instead; "what changed" says "a partner price arrived" with no figure and no comparison; urgency may mention a date but never a rate. A unit test feeds price sentences through every signal and expects no label and no text.
 All signals work only on mail already in an RFQ bunch, or addresses of an RFQ's parties. Nothing is computed for Other.
 
@@ -180,6 +217,8 @@ All signals work only on mail already in an RFQ bunch, or addresses of an RFQ's 
 5. Existing mailboxes keep their tier (today's "read, plus send if allowed"). No one is asked for new consent until the Admin raises the tier; users then see "Reconnect to allow changes" (the existing reconnect flow).
 
 ## 17. Sizes, build order, and how clicks are measured
+
+> **SUPERSEDED (5 Dec 2026, third batch): the 88-day table and build order are replaced by the sizes in the revised scope at the top (56 days, steps 3a to 3d). The click-count method below still applies.**
 
 One developer, days include tests. Provider verification and native Arabic review are outside these numbers.
 
@@ -225,6 +264,8 @@ One developer, days include tests. Provider verification and native Arabic revie
 - IMAP IDLE (29 minutes): https://www.rfc-editor.org/rfc/rfc2177 ; related, not read: RFC 5256 SORT/THREAD, RFC 6851 MOVE, RFC 7162 CONDSTORE/QRESYNC, JMAP Mail RFC 8621 (rfc-editor.org).
 
 ## 19. Questions for the owner (each with my default)
+
+> **SUPERSEDED (5 Dec 2026, third batch): Q1, Q3, Q4, Q10 and Q12 are answered or moot by decisions 13, 30 to 35; Q2 is plan A; Q7 now means "To do" holds only RFQ work waiting on this user; Q13 is answered (Gmail stays internal-only).**
 
 - **Q1** Confirm the OUT list (calendar, mail rules, contact sync, offline, categories, shared calendars) and the extra exclusions in section 6. Default: all out.
 - **Q2** Plan A (rules first) or plan B (model reads every mail)? Default: A.

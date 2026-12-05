@@ -2,7 +2,7 @@
 screen: RFQs
 path: /rfqs
 who: Coordinators (and an Owner the Admin marked as also a coordinator) see their own RFQs and the unassigned ones, never anyone else's. A manager sees a read-only list of their coordinators' RFQs. The Owner and the Admin do not see RFQs.
-updated: 2026-12-03
+updated: 2026-12-05
 ---
 
 # RFQs (the board)
@@ -11,7 +11,7 @@ Verified against the code on 2026-12-03.
 
 ## What this screen is for
 
-This is the home screen. It lists the RFQs (requests for a freight quotation) that are still open or paused, newest first, with who has each one and what it is waiting for. A request that arrives in a mailbox Spot is reading, or that someone enters with New RFQ, shows up here. RFQs that are won, lost, expired or cancelled are not on this board (they are in the Archive).
+This is the RFQ board (the Inbox is the coordinator's home; the board is one click away under **RFQs** in the left menu). It lists the RFQs (requests for a freight quotation) that are still open or paused, newest first, with who has each one and what it is waiting for. A request that arrives in a mailbox Spot is reading, or that someone enters with New RFQ, shows up here. RFQs that are won, lost, expired or cancelled are not on this board (they are in the Archive).
 
 ## What you can do here
 
