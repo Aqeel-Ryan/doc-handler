@@ -49,7 +49,7 @@ The Send route (`apps/api/src/modules/send/send.controller.ts`) works in four st
 
 **What is not guaranteed:** that a mail that timed out did not reach the recipient. Spot uses its own Message-ID on every mail (and the provider message id where the provider returns one) so a person can find it in Sent, but SMTP gives no way to ask "did you take message X?", so Spot does not guess.
 
-**Known gap:** a message left in `sending` by a failed record has no button to release it. That is on purpose (releasing it is what could send a second copy), but it needs an operator: after checking Sent, set it to `sent` or `failed` in the database. The server log line `[send] message <id> was sent ... but could not be recorded` names it.
+**Fixed 5 Dec 2026 (owner item 5):** a message left in `sending` for 10 minutes (`packages/quoting/src/send/stuck.ts`) shows "This may or may not have gone: check your Sent folder" with two choices, **It went** (`POST /rfqs/:id/messages/:mid/mark-sent`: marked sent, nothing mailed) and **It did not go** (`.../release`: back to a draft with its text, then the normal Send route with all its checks). A person decides; nothing is retried by itself. Before the time both are refused (`too_early`).
 
 ## 3. The model is down
 

@@ -31,7 +31,7 @@ All keyed on a hash of the address typed, so an address with no account is treat
 | account + address | 3 free tries, then the wait doubles (4 s, 8 s, ... 15 min) per address; the right password clears that address only | "Wait {seconds} seconds, then try again." / "Wait {minutes} minutes, then try again." (template + `params`, so the web shows it in Arabic) |
 | address | 30 failures across all accounts in 10 min stop that address for a while (`SIGNIN_IP_FAILS_PER_10_MIN`) | "Too many attempts from here. Wait a few minutes and try again." |
 | account (new) | 10 failures on one account from anywhere within a 15-minute window lock it for 15 minutes from every address (`SIGNIN_ACCOUNT_FAILS_PER_15_MIN`); audited `auth.sign_in_locked` | "Too many wrong attempts on this account. It is locked for 15 minutes. Wait, then try again, or ask your Owner to help." |
-| alert | `beginSignIn` has a hook for 10 failures in an hour (once per 6 hours), but no caller passes it: Spot sends no mail by itself (no-auto-send), so nobody is emailed; the audit entries and the lock are what remain | - |
+| alert | No email, by the owner's rule (Spot sends no mail by itself). The lock is recorded (`account_lockout`, migration 0034) and told in the app only: to the person once at their next sign-in ("Your account was locked on <time> after N wrong attempts from n sources", English and Arabic; `GET /me/lockout-notice`, marked seen when read) and as an in-app alert (kind `account_locked`) to the Owner role (to the Admin once that role exists). The old `onManyFailures` hook in `beginSignIn` stays unused. A change of the lock rule itself is proposed in `docs/records/LOCKOUT-PROPOSAL.md` | - |
 | two-step code | 5 wrong codes per account lock the code step for 15 min | "Too many wrong codes. Try again in 15 minutes." |
 
 Every failure on a real account is audited `auth.sign_in_failed` with the count. An attempt is taken before the slow password check, atomically, so parallel guesses cannot multiply (tests: "30 wrong passwords at once ...", "PASSWORD_LOCKOUT: 30 parallel attempts ..."). Trade-off, stated: the account lock means someone guessing at an address can keep its real owner out for 15 minutes at a time; the limit (10) is far above mistyping.
@@ -88,6 +88,7 @@ GET and DELETE carry no body. "Session: none" routes are the public ones above.
 | `GET /invites/:token` | AuthController.invite | none | - | 60 / 10 min per address |
 | `POST /invites/:token/accept` | AuthController.accept | none | 1 MB | 20 / 10 min per address |
 | `GET /me` | AuthController.me | yes | - | - |
+| `GET /me/lockout-notice` | AuthController.lockoutNotice | yes | - | - |
 | `PATCH /me` | AuthController.patchMe | yes | 1 MB | - |
 | `POST /me/password` | AuthController.password | yes | 1 MB | 10 / 10 min per person |
 | `POST /me/mfa/start` | AuthController.mfaStart | yes | 1 MB | 10 / 10 min per person |

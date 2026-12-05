@@ -19,7 +19,7 @@ The caller is Sara (coordinator, company A) on her OWN RFQ, so the route itself 
 | `POST /rfqs/:id/sourcing/quotes/:qid/confirm-image` | `figures.laneIds` | 400 | 400 | n/a | 400 | |
 | `GET /rfqs/:id/image-attachment` | `?file` (a name) | 404 | n/a | n/a | n/a | matched only against this RFQ's own source mail |
 | `POST /rfqs/:id/sourcing/start` | `partnerIds` | company-wide | | | 404 (also mixed with own) | switched-off partner: 400 |
-| `POST /rfqs/:id/sourcing/replies`, `/quotes` | `partnerId` | company-wide | | | 404 | switched-off partner: accepted (open question 1) |
+| `POST /rfqs/:id/sourcing/replies`, `/quotes` | `partnerId` | company-wide | | | 404 | switched-off partner: 409 (decided 5 Dec 2026; also pick, correct and confirm-image) |
 | `POST /rfqs` | `customer.id` | company-wide | | | 422 | |
 | `POST /rfqs/:id/customer` | `customerId`, `contactId` | company-wide | | | 422, 422 | contact of another customer: 422 |
 | `POST /rfqs/:id/pass-on`, `/reassign` | `toUserId` | company-wide | | | 400 | deactivated colleague: 400 |
@@ -43,7 +43,7 @@ Nothing else: every other id in a body, query or header was refused (or, for the
 
 ### Open questions (no rule invented, nothing changed)
 
-1. A switched-off partner cannot be sent a new request (400), but a reply pasted for them or a quote typed for them is recorded. Kept, since a partner switched off after being asked may still answer. Confirm.
+1. *Decided 5 Dec 2026:* a switched-off partner cannot be sent a request (400) and a pasted reply or typed quote for them is refused (409, "switch the partner on first"). A reply that arrives by mail from them is still kept.
 
 ## Aqeel tool arguments
 

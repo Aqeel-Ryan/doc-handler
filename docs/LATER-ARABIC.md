@@ -9,3 +9,30 @@ AI-written Arabic is accepted for now. Everything below needs a native review be
 - Arabic forward headers (Outlook) are recognised; other Arabic mail clients' header wording is not tested.
 - The PDF quotation (Round 4) will need Arabic review too.
 - The "still missing" sentences the API writes in `rfqReadiness` (`packages/intake/src/service/readiness.ts`) are English; the RFQ page shows the field names in Arabic (apps/web `READINESS_WORDS`) and falls back to the English sentence for a field it does not know.
+
+## Server messages that carry a number or a name (found 5 Dec 2026; list only, nothing fixed)
+
+How it works today: the API sends `error.message` (English) and `error.params`; the web (`errorText` in `apps/web/lib/client.ts`) looks the message up in `apps/web/lib/ar-strings.ts` and fills `{name}` from `params`. A message with no Arabic entry shows in English on an Arabic page. A message that has the number or name written into the sentence on the server (a template string) can never match an entry, so it cannot be translated until the server sends a fixed template plus `params`.
+
+**No work now (owner, 5 Dec 2026).** Messages with a number inside, for example "This mailbox already sent 30 messages in the last hour. Try again later." (`packages/quoting/src/send/prepare.ts`, `hourly_cap`; it does send `params.cap`, but the sentence is built with the number in it), still show in English on Arabic pages.
+
+Same pattern, found by a quick grep of `Coded(`, `invalid(` and the packages' own error classes for messages that interpolate a value. Each needs: the template with `{name}` in the English text, `params` sent, an Arabic entry in `ar-strings.ts` (counted nouns with `{n|noun}` where a count is spoken), and a native review.
+
+| Message (English, shortened) | Where | Value written into the sentence |
+|---|---|---|
+| "This mailbox already sent N messages in the last hour." | `packages/quoting/src/send/prepare.ts` | the cap (params has `cap`, template unused) |
+| "Use at least 10 characters." | `packages/access/src/auth.ts` `checkPassword` | the minimum |
+| "{domain} is a public mail provider ..." | `apps/api/src/modules/settings/settings.controller.ts` | a domain |
+| "{code} is not a place in the UN/LOCODE table." | `apps/api/src/modules/rfqs/rfqs.controller.ts` | a place code (the web has an entry only for the sentence without the code) |
+| "{x} is not an Incoterm." / "This was already {status}." | `packages/answers/src/service/amend.ts` | a value, a status word |
+| "This RFQ is already closed as {status} ..." / "... so it cannot be paused." | `packages/outcome/src/service/outcome.ts` | a status word (English word inside an Arabic sentence) |
+| "Charge line {n}: give it a name / choose origin, freight ... / the currency must be ... / the amount must be ..." | `packages/sourcing/src/service/replies.ts` | the line number |
+| "A {status} quote cannot be corrected / confirmed / given a lane." | `packages/sourcing/src/service/replies.ts` | a status word |
+| "{N} quotes are waiting for a person to say which lane it prices ..." ; "... the deadline ({date}) has not passed" | `packages/sourcing/src/service/sourcing.ts` | a count, a date |
+| "{names} is / are not an address / addresses of this partner" | `packages/sourcing/src/service/sourcing.ts` | addresses, singular or plural chosen in English |
+| "{address} is the customer's (or the requester's) address. A partner message is never sent there." | `packages/sourcing/src/service/customer-guard.ts` | an address |
+| "The chosen option's price expired on {date} ..." ; "The chosen option cannot be quoted: {reasons}" ; "... not eligible. {reason}" | `packages/quoting/src/quotation/service.ts`, `packages/quoting/src/service/compare.ts` | a date, English reason sentences |
+| "{{placeholder}} is not a placeholder this email can use. You can use: ..." | `packages/quoting/src/quotation/templates.ts` | placeholder names |
+| "The kind must be one of: ..." ; "'{c}' is not a country ..." ; "The {what} place {code} is not in {cc}." | `packages/sourcing/src/service/partners.ts` | codes and names |
+| "{path}: {message}" request-shape errors | `apps/api/src/common/zod.ts` | the field name and zod's English text (only for requests the web form should never send) |
+| "{name} is switched off: switch it on first ..." | `packages/sourcing/src/service/sourcing.ts` | a partner name |
