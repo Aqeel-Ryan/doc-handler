@@ -1,6 +1,6 @@
 // Seeds the e2e database: reference places, one company, an Admin, a plain Owner (policy and reports only: no RFQ work), two coordinators (sara@ holds the seeded RFQs and mailbox, omar@ is the other person)
-// and a Manager (mina@; the Managers switch is OFF and nobody is assigned to her: the specs that need her turn it on as the Admin) with known passwords, and two cards under "Mail that needs a person"
-// (synthetic, test only). The starter place aliases are given to the company by createCompany when the places exist, so the places are loaded first.
+// and a Manager (mina@; the Managers switch is OFF and nobody is assigned to her: the specs that need her turn it on as the Admin) with known passwords, and the inbox scenarios (RFQ bunches, Possible
+// RFQs, urgency; synthetic, test only). The starter place aliases are given to the company by createCompany when the places exist, so the places are loaded first.
 import fs from 'node:fs';
 import pg from 'pg';
 import { acceptInvite, createCompany, createInvite } from '@spot/access';
@@ -35,32 +35,10 @@ await invite('sara@e2e.test', 'coordinator', 'Sara Coordinator', 'e2e-coordinato
 await invite('omar@e2e.test', 'coordinator', 'Omar Coordinator', 'e2e-coordinator-password-1');
 await invite('mina@e2e.test', 'manager', 'Mina Manager', 'e2e-manager-password-1');
 await withTenant(db, c.tenantId, (tx) => tx.query(`UPDATE app_user SET sanctions_reviewer = true WHERE email = 'sara@e2e.test'`));   // the Owner named Sara a sanctions reviewer (Omar is not one: only named reviewers clear a match)
-await withTenant(db, c.tenantId, async (tx) => {
-  for (const [kind, from, subject, reason] of [
-    ['inside_other', 'boss@e2e.test', 'FYI lunch', 'From inside the company and not a request or a forward.'],
-    ['unreadable', 'zed@carriers.test', 'Need a price', 'It could not be read as an enquiry, but it may be one.'],
-  ]) await tx.query(`INSERT INTO triage_item (tenant_id, kind, from_addr, subject, received_at, reason) VALUES (app_current_tenant(), $1, $2, $3, now(), $4)`, [kind, from, subject, reason]);
-  // a card the classifier labelled: it stays, shows the label and sorts last (the newest card of all, to prove the sort is by label first)
-  await tx.query(`INSERT INTO triage_item (tenant_id, kind, from_addr, subject, received_at, reason, label, model_kind) VALUES (app_current_tenant(), 'unreadable', 'rates@seaway.test', 'New rates effective 1 Dec', now(), 'It names a route and cargo, but could not be read as an enquiry.', 'probably_not_rfq', 'partner_rates')`);
-});
-// "Mail not read as RFQs": two noise rows per language project (an invoice and a thank-you), with no mailbox, so "Make an RFQ from it" is disabled on them
-await withTenant(db, c.tenantId, async (tx) => {
-  for (const lang of ['en', 'ar']) {
-    for (const [i, from, subject, reason] of [
-      [1, `billing-${lang}@invoices.test`, `Invoice 4471 ${lang}`, 'an invoice or receipt, not an enquiry'],
-      [2, `thanks-${lang}@carriers.test`, `Thank you ${lang}`, 'not an enquiry (a thank-you with no request)'],
-    ] as const) await tx.query(
-      `INSERT INTO inbound_ledger (tenant_id, message_key, from_addr, subject, received_at, outcome, reason, finished_at) VALUES (app_current_tenant(), $1, $2, $3, now(), 'noise', $4, now())`,
-      [`${lang === 'en' ? 'e' : 'a'}${i}`.padEnd(64, '0'), from, subject, reason]);
-  }
-});
-// Sara's own mailbox (not read), with one noise row per language: only she sees them; the Owner sees how many
+// Sara's own mailbox (connected with the manage tier; the mail itself is the fake provider's). Nothing is stored about ordinary mail (decision 13): no ledger rows with senders or subjects.
 await withTenant(db, c.tenantId, async (tx) => {
   const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
-  const box = (await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address, mail_tier) VALUES (app_current_tenant(), $1, 'personal', 'imap', 'sara@e2e.test', 'manage') RETURNING id`, [sara])).rows[0].id as string;
-  for (const lang of ['en', 'ar']) await tx.query(
-    `INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, from_addr, subject, received_at, outcome, reason, finished_at) VALUES (app_current_tenant(), $1, $2, $3, $4, now(), 'noise', 'not an enquiry', now())`,
-    [box, `seed-sara-${lang}`.padEnd(64, '0'), `private-${lang}@sara-only.test`, `Sara private ${lang}`]);
+  await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address, mail_tier) VALUES (app_current_tenant(), $1, 'personal', 'imap', 'sara@e2e.test', 'manage')`, [sara]);
 });
 // two RFQs whose customer name was made from a mail and is "not confirmed" (one to confirm with a click, one to correct)
 await withTenant(db, c.tenantId, async (tx) => {
@@ -478,7 +456,7 @@ await withTenant(db, c.tenantId, async (tx) => {
   for (const lang of ['en', 'ar']) for (const kind of ['image', 'gone']) {
     const name = `Attach ${kind} ${lang}`;
     const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
-    const ledger = (await tx.query(`INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, from_addr, subject, received_at, provider_ref, outcome, reason, finished_at) VALUES (app_current_tenant(), $1, $2, 'buyer@attach.test', 'Enquiry', now(), $3, 'rfq', 'seed', now()) RETURNING id`, [box, `seed-attach-${kind}-${lang}`, `e2e-${kind}-${lang}`])).rows[0].id as string;
+    const ledger = (await tx.query(`INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, received_at, provider_ref, outcome, reason, finished_at) VALUES (app_current_tenant(), $1, $2, now(), $3, 'rfq', 'seed', now()) RETURNING id`, [box, `seed-attach-${kind}-${lang}`, `e2e-${kind}-${lang}`])).rows[0].id as string;
     const rfq = await createRfq(tx, { source: 'own_mailbox', actor: 'system:e2e-seed', customerId: cust, sourceMailboxId: box, sourceLedgerId: ledger, goods: 'tiles', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
     await markImageRead(tx, rfq.id, [{ name: 'origin', value: 'Shanghai', evidence: '1 x 40HC from Shanghai to Hamad', attachmentId: 'request-scan.jpg', filename: 'request-scan.jpg' } as never], 'system:e2e-seed');
   }
@@ -548,5 +526,41 @@ await withTenant(db, c.tenantId, async (tx) => {
   const csv = 'ref,type,name,name_ar,aliases,country,dob,id_numbers,remarks\nJ-1,entity,Varkonyi Zelmar Trading LLC,,,HU,,,SYNTHETIC test entry: not a real company\nJ-2,entity,Kestrel Oberwald Shipping LLC,,,AT,,,SYNTHETIC test entry: not a real company\n';
   await importList(tx, `system:e2e-seed`, { name: 'E2E Journeys Watch', format: 'csv', bytes: new TextEncoder().encode(csv), listDate: yesterday });
 });
-console.log('e2e seed: places, company, owner@e2e.test, sara@e2e.test, two cards');
+
+// ── the inbox scenarios (e2e/specs/inbox-rfq.spec.ts; the mail itself is the fake provider's, apps/api/src/modules/inbox/fake-inbox.ts: ids `<uid base>+n`, English 100s, Arabic 200s) ──
+// Per language: (1) a BUNCH: an RFQ with a customer mail and a partner reply in Sara's inbox, a sent mail found by its Message-ID, a mail in Omar's mailbox (a colleague's: no content) and a mail
+// the mailbox no longer has; the customer waited 2 days; (2) a stored Possible RFQ (strong) and a quiet one (probably not); (3) two RFQs for the mood check.
+// The mails to make an RFQ from and to say "not for us" to carry live signs (their subjects), so they need no row at all.
+const imapRef = (uid: number) => `1:${uid}`;
+await withTenant(db, c.tenantId, async (tx) => {
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
+  const saraBox = (await tx.query(`SELECT id FROM mailbox WHERE address = 'sara@e2e.test'`)).rows[0].id as string;
+  const omarBox = (await tx.query(`SELECT id FROM mailbox WHERE address = 'omar@e2e.test'`)).rows[0].id as string;
+  const mk = async (name: string, email: string) => {
+    const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
+    const contact = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Buyer', $2) RETURNING id`, [cust, email])).rows[0].id as string;
+    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: email, goods: 'ceramic tiles', incoterm: 'FOB', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 2 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
+    await tx.query(`UPDATE rfq SET created_at = now() - interval '5 days' WHERE id = $1`, [rfq.id]);
+    return rfq;
+  };
+  const ref = (rfqId: string, box: string, providerId: string | null, messageId: string | null, role: string, direction: 'in' | 'out', ago: string) => tx.query(
+    `INSERT INTO rfq_mail_ref (tenant_id, rfq_id, mailbox_id, provider_id, message_id_header, role, direction, received_at) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, now() - $7::interval)`, [rfqId, box, providerId, messageId, role, direction, ago]);
+  for (const [lang, b] of [['en', 100], ['ar', 200]] as const) {
+    const bunch = await mk(`Bunch Trading ${lang}`, `buyer@bunch-${lang}.test`);
+    await ref(bunch.id, saraBox, imapRef(b + 1), null, 'customer', 'in', '2 days 1 hour');
+    await ref(bunch.id, saraBox, imapRef(b + 2), null, 'partner', 'in', '1 day');
+    await ref(bunch.id, saraBox, null, `<bunch-sent-${lang}@e2e.test>`, 'sent', 'out', '1 day 2 hours');
+    await ref(bunch.id, omarBox, imapRef(b + 3), null, 'inside', 'in', '2 days 6 hours');
+    await ref(bunch.id, saraBox, imapRef(b + 4), null, 'customer', 'in', '3 days');
+    // two Possible RFQs the intake stored (no sender, no subject: a rule code and the sign codes)
+    await tx.query(`INSERT INTO triage_item (tenant_id, mailbox_id, provider_ref, kind, received_at, reason, signs) VALUES (app_current_tenant(), $1, $2, 'unreadable', now(), 'It could not be read as an enquiry, but it may be one.', ARRAY['route', 'price_ask'])`, [saraBox, imapRef(b + 12)]);
+    await tx.query(`INSERT INTO triage_item (tenant_id, mailbox_id, provider_ref, kind, received_at, reason, signs, label, model_kind) VALUES (app_current_tenant(), $1, $2, 'unreadable', now(), 'It could not be read as an enquiry, but it may be one.', ARRAY['route'], 'probably_not_rfq', 'partner_rates')`, [saraBox, imapRef(b + 13)]);
+    // urgency and mood: an RFQ whose customer later writes urgently, and one whose customer writes calmly (the spec delivers the mails through the worker's test inbox)
+    for (const [kind, uid] of [['urgent', 20], ['calm', 21]] as const) {
+      const r = await mk(`Mood ${kind} ${lang}`, `buyer@mood-${kind}-${lang}.test`);
+      await ref(r.id, saraBox, imapRef(b + uid), null, 'customer', 'in', '3 hours');
+    }
+  }
+});
+console.log('e2e seed: places, company, owner@e2e.test, sara@e2e.test, the inbox scenarios');
 await db.end();

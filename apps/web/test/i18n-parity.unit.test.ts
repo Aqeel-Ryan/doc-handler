@@ -8,7 +8,7 @@ import { scan } from './i18n-scan';
 
 /** Every piece of interface text has both languages. The text written in the components (<T>…</T>, tr('…'), uiText('…')) is keyed by its English source and must have an Arabic entry, with the same placeholders, and no entry may be left over. */
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SAME_ON_PURPOSE = new Set(['English', 'العربية', 'IMAP', 'Google', 'Microsoft', 'SSL/TLS', 'STARTTLS', 'MARSA', 'SPOT', 'MARSA Spot', 'name@yourcompany.com', 'rfq@yourcompany.com', 'yourcompany.com', 'imap.example.com', 'smtp.example.com', '{n|day}', '{n|hour}']);
+const SAME_ON_PURPOSE = new Set(['English', 'العربية', 'IMAP', 'Google', 'Microsoft', 'SSL/TLS', 'STARTTLS', 'MARSA', 'SPOT', 'MARSA Spot', 'name@yourcompany.com', 'rfq@yourcompany.com', 'yourcompany.com', 'imap.example.com', 'smtp.example.com', '{n|day}', '{n|hour}', '{n|mail}']);
 const placeholders = (s: string) => (s.match(/\{[A-Za-z0-9_]+(?:\|[a-z]+)?\}/g) ?? []).sort().join(',');
 const { keys, problems } = scan(web);
 

@@ -5,7 +5,7 @@ import { asPerson } from './roles';
 
 // The product owner's answers of 5 Dec 2026, as people see them: the duplicate note (the other RFQ's reference and its person, nothing else), who changes a customer, and who starts reading a
 // personal mailbox. (The Owner's old "make an RFQ from a colleague's mailbox", with its timeline line and its alert, is gone by decision: a personal mailbox's mail is its person's alone;
-// the walk and ignored.spec.ts hold that.) The entries the app writes from mail are put in the database here (these journeys run no mail).
+// the walk and inbox-rfq.spec.ts hold that.) The entries the app writes from mail are put in the database here (these journeys run no mail).
 
 async function sql<T = Record<string, unknown>>(text: string, params: unknown[] = []): Promise<T[]> {
   const c = new pg.Client({ connectionString: process.env.DATABASE_URL });

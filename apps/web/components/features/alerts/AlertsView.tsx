@@ -67,7 +67,7 @@ export function AlertsView({ initial }: { initial: AlertList }) {
                   <div dir="auto" data-testid="alert-text">{alertLine(a.text, lang)}</div>
                   <span className="muted small">{formatWhen(a.createdAt, lang, zone)}</span>
                 </div>
-                {a.kind === 'mail_unhandled' && <Link className="button" href="/triage" onClick={() => void open(a)} data-testid="alert-mail-link"><T>Open Mail that needs a person</T></Link>}
+                {a.kind === 'mail_unhandled' && <Link className="button" href="/inbox?filter=possible" onClick={() => void open(a)} data-testid="alert-mail-link"><T>Open them in the inbox</T></Link>}
                 {a.rfqId && <Link className="button" href={`/rfqs/${a.rfqId}`} onClick={() => void open(a)} data-testid="alert-link"><T>Open the RFQ</T></Link>}
               </li>
             );

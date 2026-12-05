@@ -382,7 +382,7 @@ select.input { max-inline-size: 100%; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; } }
 @media print { .side-col { display: none; } }
 
-/* ── intake screens: board, triage, new RFQ, place field, RFQ page, customers, rules ── */
+/* ── intake screens: board, new RFQ, place field, RFQ page, customers, rules ── */
 .board-tools { display: flex; gap: 8px; justify-content: flex-end; }
 .icon-button { position: relative; inline-size: 44px; block-size: 44px; border-radius: var(--r-button); border: 1px solid var(--border-strong); background: var(--surface); display: inline-grid; place-items: center; cursor: pointer; }
 .icon-button[aria-expanded="true"] { background: var(--accent-12); border-color: var(--accent); }
@@ -395,14 +395,7 @@ select.input { max-inline-size: 100%; }
 .button.small { min-block-size: 44px; padding: 0 12px; font-size: 14px; }
 .stack-table td.action-col { inline-size: 1%; }
 .banner-block { display: grid; gap: 10px; }
-.triage-panel { display: grid; gap: 12px; }
-.triage-list, .plain-list, .pick-list, .place-options, .rule-list, .timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.triage-card { padding: 16px 18px; display: grid; gap: 10px; border-inline-start: 5px solid var(--need-icon); }
-.triage-top { display: flex; align-items: flex-start; gap: 12px; }
-.triage-top > svg { color: var(--need-icon); flex: none; margin-block-start: 3px; }
-.triage-who { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
-.triage-subject { font-weight: 600; }
-.triage-reason { margin: 0; color: var(--need-text); background: var(--need-bg); padding: 8px 12px; border-radius: var(--r-button); font-size: 15px; }
+.plain-list, .pick-list, .place-options, .rule-list, .timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .mail-panel { display: grid; gap: 10px; border-block-start: 1px solid var(--hairline); padding-block-start: 12px; }
 .mail-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--ground); border: 1px solid var(--hairline); border-radius: var(--r-button); padding: 12px 14px; font: inherit; max-block-size: 360px; overflow: auto; }
 .facts { display: grid; gap: 10px; margin: 0; }
@@ -550,6 +543,7 @@ select.input { max-inline-size: 100%; }
 .mail-row {
   position: relative; inline-size: 100%; display: grid; gap: 2px; padding: 10px 14px 10px 14px; padding-inline-start: 26px; border: 0; background: none; text-align: start; cursor: pointer; min-block-size: 64px;
 }
+.mail-row { grid-template-columns: minmax(0, 1fr); min-inline-size: 0; max-inline-size: 100%; overflow: hidden; }
 .mail-row:hover { background: var(--ground); }
 .mail-row[aria-current="true"] { background: var(--accent-12); }
 .mail-row .dot { position: absolute; inset-inline-start: 10px; inset-block-start: 17px; inline-size: 8px; block-size: 8px; border-radius: 50%; background: transparent; }
@@ -606,4 +600,68 @@ select.input { max-inline-size: 100%; }
   .only-narrow { display: inline-flex; }
   .msg-fold { grid-template-columns: minmax(0, 1fr) auto; }
   .msg-fold .msg-snip { display: none; }
+}
+
+/* ── the inbox, step 3b: RFQ bunches, Possible RFQ marks, To do, the new-mail pill and the right-hand panel "What Aqeel found" (logical properties only: it flips in Arabic) ── */
+.mail-tablist { display: inline-flex; gap: 4px; padding: 3px; background: var(--chip-bg); border-radius: 12px; }
+.mail-tablist .seg-btn { display: inline-flex; align-items: center; gap: 6px; min-block-size: 44px; padding: 0 14px; border: 0; border-radius: 9px; background: none; cursor: pointer; font-weight: 600; color: inherit; }
+.mail-tablist .seg-btn[aria-selected="true"] { background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); color: var(--accent); }
+.tab-count { min-inline-size: 20px; block-size: 20px; font-size: 12px; }
+.mail-filters { display: flex; gap: 8px; align-items: center; }
+.filter-chip { display: inline-flex; align-items: center; gap: 6px; min-block-size: 44px; padding: 0 12px; border: 1px solid var(--hairline); border-radius: 18px; background: var(--surface); cursor: pointer; font-weight: 500; }
+.filter-chip[aria-pressed="true"] { background: var(--accent-12); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.row-tags { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-block-start: 2px; }
+.rfq-chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 9px; border-radius: var(--r-chip); background: var(--wait-bg); color: var(--wait-text); font-size: 13px; font-weight: 600; }
+.rfq-chip .rfq-ref { font-weight: 700; }
+.possible-mark { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: var(--r-chip); background: var(--chip-bg); color: var(--ink-secondary); font-size: 12px; font-weight: 500; border: 1px dashed var(--hairline); }
+.possible-mark.strong { background: var(--need-bg); color: var(--need-text); border: 1px solid var(--need-icon); font-weight: 700; }
+.possible-mark.quiet { background: none; color: var(--ink-secondary); font-weight: 400; }
+/* the pill floats: it takes no room in the list, so showing it moves nothing (no scroll anchoring shift) */
+.new-pill-row { position: sticky; inset-block-start: 0; z-index: 2; block-size: 0; overflow: visible; display: grid; justify-items: center; }
+.new-pill { display: inline-flex; align-items: center; gap: 6px; min-block-size: 44px; padding: 0 16px; border: 0; border-radius: 18px; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; margin-block-start: 8px; box-shadow: 0 2px 8px rgba(0, 0, 0, .2); }
+.possible-line { margin: 0; padding: 10px 14px; border-block-end: 1px solid var(--hairline); }
+.link-btn { border: 0; background: none; padding: 0 4px; min-block-size: 44px; cursor: pointer; color: var(--accent); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.todo-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding-inline-end: 10px; }
+.todo-item .mail-row { padding-inline-start: 14px; }
+.convo-ref { margin-inline-end: 8px; vertical-align: middle; }
+.msg-head { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.msg-who, .msg-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; min-inline-size: 0; }
+.msg-head .msg-to { grid-column: 1 / -1; }
+.msg-other, .msg-gone { background: var(--ground); }
+[dir="rtl"] .undo-toast { transform: translateX(50%); }
+
+.inbox-panel { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card); padding: 14px 16px; min-inline-size: 0; min-block-size: 0; overflow-y: auto; display: grid; gap: 10px; align-content: start; }
+.panel-h { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+.panel-body { display: grid; gap: 12px; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.panel-head .ref { font-weight: 700; font-size: 18px; color: var(--accent); }
+.panel-sub { margin: 0 0 4px; font-size: 13px; text-transform: none; color: var(--ink-secondary); font-weight: 700; }
+.panel-route { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-weight: 600; }
+.panel-route .arrow { color: var(--ink-secondary); }
+.place { display: inline-flex; gap: 6px; align-items: center; }
+.flag { font-size: 18px; line-height: 1; }
+.panel-fields { margin: 0; display: grid; gap: 6px; }
+.pf { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: baseline; padding-block: 4px; border-block-end: 1px solid var(--hairline); }
+.pf dt { color: var(--ink-secondary); font-size: 13px; }
+.pf dd { margin: 0; display: grid; gap: 2px; min-inline-size: 0; }
+.pf-value { overflow-wrap: anywhere; font-weight: 500; }
+.pf-badge { justify-self: start; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: var(--r-chip); background: var(--chip-bg); color: var(--ink); }
+.pf-badge.missing { background: var(--need-bg); color: var(--need-text); }
+.pf-badge.confirmed { background: var(--ok-bg); color: var(--ok-text); }
+.pf-badge.from_mail { background: var(--wait-bg); color: var(--wait-text); }
+.panel-list, .who, .mood { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.panel-list.waiting li { display: flex; gap: 6px; align-items: center; font-weight: 600; }
+.who li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.who .who-new { background: var(--need-bg); color: var(--need-text); }
+.mood li { display: grid; gap: 4px; }
+.mood-label { justify-self: start; font-size: 12px; font-weight: 700; padding: 1px 9px; border-radius: var(--r-chip); background: var(--need-bg); color: var(--need-text); }
+.mood-label.unhappy { background: #FBE4E1; color: var(--danger); }
+.mood-sentence { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; font-style: italic; }
+.panel-next { justify-content: center; gap: 8px; }
+[dir="rtl"] .panel-next svg { transform: scaleX(-1); }
+.panel-why { margin: 0; font-weight: 600; }
+.panel-actions { display: grid; gap: 8px; }
+@media (max-width: 760px) {
+  .inbox[data-pane="list"] .inbox-panel { display: none; }
+  .inbox-panel { margin-block-start: 12px; overflow: visible; }
 }

@@ -38,6 +38,7 @@ const PATTERNS: Array<{ re: RegExp; text: string; vars: string[] }> = [
   { re: /^(\S+): the customer's mail names a second leg; a second-lane review is open\.$/, text: uiText("{ref}: the customer's mail names a second leg; a second-lane review is open."), vars: ['ref'] },
   { re: /^(\S+): a price stops short of the destination; a second-lane review is open\.$/, text: uiText('{ref}: a price stops short of the destination; a second-lane review is open.'), vars: ['ref'] },
   { re: /^(\S+) has waited (\d+) working hours? and nobody has claimed it\.$/, text: uiText('{ref} has waited {n|workhour} and nobody has claimed it.'), vars: ['ref', 'n'] },
+  { re: /^A mail could not be read\. Open your inbox: it is marked as a possible RFQ\.$/, text: uiText('A mail could not be read. Open your inbox: it is marked as a possible RFQ.'), vars: [] },
   { re: /^A mail that needs a person has waited (\d+) working hours? with no decision\.$/, text: uiText('A mail that needs a person has waited {n|workhour} with no decision.'), vars: ['n'] },
   { re: /^(\S+): (.+) has not answered after (\d+) reminders?\. Please call\.$/, text: uiText('{ref}: {partner} has not answered after {n|reminder}. Please call.'), vars: ['ref', 'partner', 'n'] },
   { re: /^(\S+): reminder (\d+) to (.+) is ready to review\.$/, text: uiText('{ref}: reminder {n} to {partner} is ready to review.'), vars: ['ref', 'n', 'partner'] },

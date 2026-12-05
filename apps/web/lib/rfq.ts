@@ -86,26 +86,6 @@ export function howArrivedText(h: HowArrived | undefined): { text: string; vars?
   }
 }
 
-/** Why a mail needs a person, in plain words by kind; a kind not listed shows the reason the API wrote. */
-export function triageReason(kind: string, reason: string): { text: string; plain: boolean } {
-  // a scan or a photo that Spot did not read (over the day's limit, not clear enough, no route in it): the card says so and points to the form
-  if (kind === 'unreadable' && reason.startsWith('Today’s limit for reading images')) return { text: uiText('Today’s limit for reading images has been reached, so this scan or photo was not read. Make an RFQ by hand.'), plain: false };
-  if (kind === 'unreadable' && reason.startsWith('Its only content is a scan or a photo, and no route')) return { text: uiText('Its only content is a scan or a photo, and no route could be read from it. Make an RFQ by hand.'), plain: false };
-  if (kind === 'unreadable' && reason.startsWith('Its only content is a scan or a photo that could not be read')) return { text: uiText('Its only content is a scan or a photo that could not be read. Make an RFQ by hand.'), plain: false };
-  switch (kind) {
-    case 'inside_unverified': return { text: uiText('It looks like it came from inside the company, but the sender could not be checked, so it was not read.'), plain: false };
-    case 'inside_other': return { text: uiText('From inside the company, and it is not a request or a forward.'), plain: false };
-    case 'processing_failed': return { text: uiText('Something went wrong while reading it, so a person should look at it.'), plain: false };
-    case 'unverified_sender': return { text: uiText('The sender could not be checked, so nothing was changed.'), plain: false };
-    case 'ambiguous_link': return { text: uiText('It could belong to more than one RFQ, so it was left for a person.'), plain: false };
-    case 'no_outside_sender': return { text: uiText('A forward, but no customer is named in it.'), plain: false };
-    case 'unreadable': return { text: uiText('It could not be read.'), plain: false };
-    case 'not_rfq': return { text: uiText('It does not look like a request for a quotation.'), plain: false };
-    case 'unclear': return { text: uiText('It is not clear what is being asked.'), plain: false };
-    default: return { text: reason, plain: true };
-  }
-}
-
 /** The place field's view of a resolution: what to show and what is offered. Nothing here chooses a place; only a person's click does. */
 export type PlaceView =
   | { kind: 'empty' }
@@ -245,15 +225,6 @@ export const ADDRESS_SOURCE_WORDS: Record<string, string> = {
   unverified_sender: uiText('the sender could not be verified'), forward_header: uiText('read from a forwarded mail'), forward_no_header: uiText('read from the text of a forward with no header'),
   inside_request: uiText('named in a request from inside'), pasted: uiText('from pasted text'), typed: uiText('typed in by a person'),
 };
-
-/** What the classifier said the mail is, in plain words (shown beside the "Probably not an RFQ" label). */
-export const MODEL_KIND_WORDS: Record<string, string> = {
-  answer_to_questions: uiText('a short answer to a question'), partner_rates: uiText('rates from a freight partner'), invoice_or_bill: uiText('an invoice or a bill'),
-  auto_reply: uiText('an automatic reply'), other_business: uiText('other business mail'),
-};
-
-/** True for the cards made from a scan or a photo that was not read: they offer "Make an RFQ by hand" (the New RFQ form is always open). */
-export const isImageCard = (kind: string, reason: string): boolean => kind === 'unreadable' && /^(?:Today’s limit for reading images|Its only content is a scan or a photo)/.test(reason);
 
 /** The fields read from an image, in plain words (the API's field names). */
 export const IMAGE_FIELD_WORDS: Record<string, string> = {

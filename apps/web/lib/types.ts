@@ -94,9 +94,6 @@ export type Resolution =
   | { status: 'empty'; text?: string };
 export type PlaceHit = { code: string; name: string; country: string; functions?: string };
 
-export interface TriageItem { id: string; kind: string; from: string; fromName: string | null; subject: string; receivedAt: string; reason: string; label?: 'probably_not_rfq' | null; modelKind?: string | null; mailbox?: string }
-export interface TriageList { items: TriageItem[]; count: number }
-export interface TriageMail { subject: string; from: string; date: string; text: string; truncated: boolean }
 
 export interface CustomerContact { id: string; name: string; email: string | null; phone?: string | null }
 export interface CustomerTerms { kind: 'advance' | 'on_delivery' | 'credit' | null; days: number | null; creditLimit: number | null; creditCurrency: string | null; note: string | null; reviewOn: string | null }
@@ -181,8 +178,6 @@ export interface SourcingReply { id: string; request_id: string | null; partner_
 export interface Sourcing {
   stage: string; startedAt: string | null; deadline: string | null; /** The server would allow "Close and compare" now. */ canClose: boolean; /** The RFQ's lanes in order. */ lanes: SourcingLane[]; suggestions: SourcingSuggestion[]; requests: SourcingRequest[]; replies: SourcingReply[]; quotes: SourcingQuote[]; holding: Array<{ partner_id: string; name: string; sent_at: string | null }>;
 }
-export interface IgnoredItem { id: string; from: string; subject: string; receivedAt: string; reason: string; canMake: boolean }
-export interface IgnoredList { items: IgnoredItem[]; count: number }
 
 /** The bell: a person's own alerts (GET /alerts). */
 export interface AlertItem { id: string; kind: string; rfqId: string | null; text: string; createdAt: string; read: boolean }

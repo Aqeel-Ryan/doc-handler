@@ -34,6 +34,7 @@ export const E2E_ENV: Record<string, string> = {
   S3_ENDPOINT: `http://127.0.0.1:${process.env.S3_PORT ?? 4576}`, S3_REGION: 'me-central-1', S3_BUCKET: 'spot-e2e', S3_ACCESS_KEY: 'spot-dev', S3_SECRET_KEY: 'spot-dev-secret',
   E2E_FAKE_VISION: '1',   // "Read an image" gets a canned reading (no model is called): only this stack sets it
   E2E_FAKE_MAIL: '1',   // a seeded mail's attachment is answered from memory (no mailbox is contacted): only this stack sets it
+  E2E_FAKE_MOOD: '1',   // a customer's mood is read by a fixed rule (an "urgent" sentence is the urgent label), no model is called: only this stack sets it
   E2E_FAKE_AQEEL: '1',   // Aqeel plans a few fixed sentences from memory (no model is called): only this stack sets it
   SPOT_TEST_SKIP_STAFF_MFA: '1',   // the Admin and the Owner must set up two-step sign-in; the seed's logins skip it (refused in production). A spec about it unsets it for itself.
   STRICT_WEB_ORIGIN: `http://127.0.0.1:${strict.web}`,   // the strict stack's address, for the spec that needs it

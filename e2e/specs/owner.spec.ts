@@ -34,7 +34,7 @@ test.describe('the Owner: policy', () => {
     await page.goto('/policy');
     const rail = page.locator('nav.sidebar .side-body, nav.sidebar #side-body').first();
     for (const href of ['/reports', '/policy', '/customers', '/margin-rules', '/destination-tariff', '/settings/email-templates', '/settings/sanctions', '/audit']) await expect(rail.locator(`a[href="${href}"]`)).toHaveCount(1);
-    for (const href of ['/rfqs', '/rfqs/new', '/partners', '/rate-sheets', '/archive', '/mailboxes', '/team', '/triage']) await expect(rail.locator(`a[href="${href}"]`), href).toHaveCount(0);
+    for (const href of ['/rfqs', '/rfqs/new', '/partners', '/rate-sheets', '/archive', '/mailboxes', '/team', '/inbox']) await expect(rail.locator(`a[href="${href}"]`), href).toHaveCount(0);
     for (const href of ['/margin-rules', '/destination-tariff', '/settings/email-templates', '/customers']) {
       await page.goto(href);
       await expect(page.locator('main h1')).toBeVisible();
@@ -89,11 +89,10 @@ test.describe('the Owner: no RFQ', () => {
       const r = await page.request.get(`/api/proxy${path}`);
       expect([403, 404], `GET ${path} answered ${r.status()}`).toContain(r.status());
     }
-    // mail that needs a person is the mailbox owner's: an empty list for the Owner, never a card
-    for (const path of ['/triage', '/triage/ignored']) {
+    // the inbox is for those who work RFQs: a plain Owner gets no mail, no panel and no To do (the Owner sees reports)
+    for (const path of ['/inbox/mailboxes', '/inbox/todo', `/inbox/panel?rfqId=${made.id}`, `/inbox/bunch/${made.id}`]) {
       const r = await page.request.get(`/api/proxy${path}`);
-      if (r.status() === 200) expect(((await r.json()) as { items: unknown[] }).items, path).toEqual([]);
-      else expect([403, 404]).toContain(r.status());
+      expect([403, 404], `GET ${path} answered ${r.status()}`).toContain(r.status());
     }
   });
 });

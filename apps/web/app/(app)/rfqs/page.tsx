@@ -6,7 +6,7 @@ import type { RfqList } from '@/lib/types';
 import { Banner, Icon, PageHead } from '@/components/ui';
 import { RfqFilters, type Scope, type Tab } from '@/components/features/rfqs/RfqFilters';
 import { RfqBoard } from '@/components/features/rfqs/RfqBoard';
-import { TriageBanner } from '@/components/features/triage/TriageList';
+import { TriageBanner } from '@/components/features/inbox/TriageBanner';
 import { T } from '@/components/T';
 
 const SCOPES: Scope[] = ['mine', 'unassigned', 'passed'];

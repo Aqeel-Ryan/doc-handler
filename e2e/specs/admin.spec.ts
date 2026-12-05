@@ -111,7 +111,7 @@ test.describe('the Admin: sees no RFQ, price, markup or report', () => {
     await sara.ctx.close();
     await page.goto('/rfqs');
     await page.waitForURL('**/team');
-    for (const path of [`/rfqs/${made.id}`, '/reports', '/policy', '/margin-rules', '/destination-tariff', '/archive', '/customers', '/partners', '/triage']) {
+    for (const path of [`/rfqs/${made.id}`, '/reports', '/policy', '/margin-rules', '/destination-tariff', '/archive', '/customers', '/partners', '/inbox']) {
       const r = await page.goto(path);
       expect(r?.status(), path).toBe(404);
     }
@@ -122,11 +122,10 @@ test.describe('the Admin: sees no RFQ, price, markup or report', () => {
       const r = await page.request.get(`/api/proxy${path}`);
       expect([403, 404], `GET ${path} answered ${r.status()}`).toContain(r.status());
     }
-    // mail that needs a person is the mailbox owner's: the Admin gets an empty list, never a card
-    for (const path of ['/triage', '/triage/ignored']) {
+    // the inbox (mail, bunches, the panel, To do) is for those who work RFQs: the Admin gets no mail, no panel and no To do, only a plain refusal
+    for (const path of ['/inbox/mailboxes', '/inbox/todo', `/inbox/panel?rfqId=${made.id}`, `/inbox/bunch/${made.id}`]) {
       const r = await page.request.get(`/api/proxy${path}`);
-      if (r.status() === 200) expect(((await r.json()) as { items: unknown[] }).items, path).toEqual([]);
-      else expect([403, 404]).toContain(r.status());
+      expect([403, 404], `GET ${path} answered ${r.status()}`).toContain(r.status());
     }
     // the settings the Admin reads carry no markup, payment-terms or margin field
     const settings = await apiGet<Record<string, unknown>>(page, '/settings');

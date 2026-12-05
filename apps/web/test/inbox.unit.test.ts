@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
 import { cspHeaders } from '../lib/csp';
-import { fileSize, frameDoc, isInvitation, listWhen, mergePage, senderName, shouldMarkRead, viewableKind, type InboxMessageSummary } from '../lib/inbox';
+import { buildRows, countryName, daysSince, fileSize, frameDoc, isInvitation, listWhen, mayPoll, mergePage, newOnes, nextHref, MIN_GAP_MS, POLL_MS, POSSIBLE_WORDS, prependNew, senderName, shouldMarkRead, viewableKind, type InboxMessageSummary, type PossibleReason } from '../lib/inbox';
 import { homeFor, readsMail } from '../lib/roles';
 import { middleware } from '../middleware';
 
@@ -31,7 +31,7 @@ describe('the read-state rule on the web side (decision 31)', () => {
 });
 
 describe('nothing about the mail is kept by the browser', () => {
-  const files = ['components/features/inbox/InboxView.tsx', 'components/features/inbox/Conversation.tsx', 'components/features/inbox/MailFrame.tsx', 'lib/inbox.ts', 'app/(app)/inbox/page.tsx'];
+  const files = ['components/features/inbox/InboxView.tsx', 'components/features/inbox/Conversation.tsx', 'components/features/inbox/MailFrame.tsx', 'components/features/inbox/RfqPanel.tsx', 'components/features/inbox/TriageBanner.tsx', 'lib/inbox.ts', 'app/(app)/inbox/page.tsx'];
   it('no localStorage, sessionStorage, IndexedDB, cache API, service worker, cookie or console in the inbox code', () => {
     for (const f of files) expect(/localStorage|sessionStorage|indexedDB|caches\.|serviceWorker|document\.cookie|console\./.test(code(f)), f).toBe(false);
   });
@@ -110,5 +110,78 @@ describe('the page policy and the attachment policy', () => {
   });
   it('a mail attachment keeps the policy that lets it do nothing', () => {
     expect(at('/api/proxy/inbox/0b1/messages/m1/attachments/a1').headers.get('content-security-policy')).toBe("default-src 'none'; frame-ancestors 'none'; sandbox");
+  });
+});
+
+describe('RFQ bunches in the list (decision 30)', () => {
+  const mail = (id: string, o: Partial<InboxMessageSummary> = {}): InboxMessageSummary => ({ id, threadId: null, folderId: 'inbox', subject: `s${id}`, from: null, preview: '', receivedAt: null, hasAttachments: false, read: true, flagged: false, ...o });
+  const rfq = (id: string) => ({ id, reference: `R-${id}`, state: 'open', role: 'customer' as const });
+  it('one row per RFQ, standing where its newest mail stands; ordinary mail keeps the mailbox order and is never grouped', () => {
+    const items = [mail('a'), mail('b', { rfq: rfq('1') }), mail('c'), mail('d', { rfq: rfq('1'), read: false }), mail('e'), mail('f', { rfq: rfq('2') })];
+    const rows = buildRows(items);
+    expect(rows.map((r) => r.key)).toEqual(['a', 'rfq:1', 'c', 'e', 'rfq:2']);
+    const b = rows[1]!;
+    expect(b.kind === 'bunch' && b.latest.id).toBe('b');   // the newest mail's sender, subject and preview stand for the bunch
+    expect(b.kind === 'bunch' && b.count).toBe(2);
+    expect(b.kind === 'bunch' && b.unread).toBe(true);     // any unread mail makes the bunch unread
+    // two ordinary mails of one sender are never merged
+    expect(buildRows([mail('x', { from: { name: 'A', address: 'a@x.test' } }), mail('y', { from: { name: 'A', address: 'a@x.test' } })]).map((r) => r.kind)).toEqual(['mail', 'mail']);
+  });
+  it('the Possible RFQs filter shows only marked mail, as a filter and not a group (no bunches in it)', () => {
+    const items = [mail('a', { possible: { reason: 'live_sign', strong: true, probablyNot: false } }), mail('b', { rfq: rfq('1') }), mail('c'), mail('d', { possible: { reason: 'other', strong: false, probablyNot: true } })];
+    expect(buildRows(items, { possibleOnly: true }).map((r) => r.key)).toEqual(['a', 'd']);
+  });
+  it('new mail goes on top once, and the check counts only mail the list does not hold', () => {
+    const a = mail('a'), b = mail('b'), c = mail('c');
+    expect(prependNew([a], [c, b, a]).map((m) => m.id)).toEqual(['c', 'b', 'a']);
+    expect(newOnes([a], [c, b, a], []).map((m) => m.id)).toEqual(['c', 'b']);
+    expect(newOnes([a], [c, b, a], [c]).map((m) => m.id)).toEqual(['b']);
+  });
+});
+
+describe('polling for new mail', () => {
+  it('every 60 seconds; never when the page is hidden; a focus and a timer in one breath are one call', () => {
+    expect(POLL_MS).toBe(60_000);
+    expect(mayPoll({ hidden: true, now: 1_000_000, last: null })).toBe(false);
+    expect(mayPoll({ hidden: false, now: 1_000_000, last: null })).toBe(true);
+    expect(mayPoll({ hidden: false, now: 1_000_000 + MIN_GAP_MS - 1, last: 1_000_000 })).toBe(false);
+    expect(mayPoll({ hidden: false, now: 1_000_000 + MIN_GAP_MS, last: 1_000_000 })).toBe(true);
+  });
+  it('the code polls only the change route, writes nothing, and never calls the read route', () => {
+    const view = code('components/features/inbox/InboxView.tsx');
+    const poll = view.slice(view.indexOf('const pollNow'), view.indexOf('const showNew'));
+    expect(poll).toContain('/changes?');
+    expect(/json\('POST'|method:|\/read\b|change\(/.test(poll)).toBe(false);
+    expect(view).toContain("window.addEventListener('focus'");
+    expect(view).toContain("document.addEventListener('visibilitychange'");
+    expect(poll).toContain('document.hidden');
+  });
+});
+
+describe('words for the panel', () => {
+  it('every reason code has plain words, and the days since a time are whole days, never negative', () => {
+    const codes: PossibleReason[] = ['unreadable', 'inside_other', 'inside_unverified', 'unverified_sender', 'ambiguous_link', 'processing_failed', 'other', 'live_sign'];
+    for (const c of codes) expect(POSSIBLE_WORDS[c], c).toBeTruthy();
+    const now = new Date('2026-12-05T12:00:00Z');
+    expect(daysSince('2026-12-03T11:00:00Z', now)).toBe(2);
+    expect(daysSince('2026-12-05T01:00:00Z', now)).toBe(0);
+    expect(daysSince('2027-01-01T00:00:00Z', now)).toBe(0);
+    expect(daysSince(null, now)).toBe(0);
+  });
+  it('a flag has accessible text: the country in the screen\'s language', () => {
+    expect(countryName('QA', 'en')).toBe('Qatar');
+    expect(countryName('cn', 'ar')).toBe('الصين');
+    expect(countryName(null, 'en')).toBe('');
+  });
+  it('the next-step button leads to the RFQ page at the section', () => {
+    expect(nextHref({ key: 'review_price', rfqId: 'r1', target: { section: 'compare', anchor: 'cmp-h' } })).toBe('/rfqs/r1#cmp-h');
+    expect(nextHref({ key: 'open', rfqId: 'r1', target: { section: 'top', anchor: '' } })).toBe('/rfqs/r1');
+  });
+  it('the panel is asked for only for RFQ mail and a Possible RFQ: never on hover, always with look=1', () => {
+    const view = code('components/features/inbox/InboxView.tsx');
+    expect(view).toContain("selected.kind === 'bunch' || !!selected.m.rfq || !!selected.m.possible");
+    const panel = code('components/features/inbox/RfqPanel.tsx');
+    expect(panel).toContain("look: '1'");
+    expect(/onMouse|onPointer|onHover/.test(panel + view)).toBe(false);
   });
 });

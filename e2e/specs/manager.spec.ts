@@ -267,7 +267,7 @@ test.describe.serial('the Manager', () => {
     await mina.page.reload();
     await expect(mina.page.getByTestId('approval-decide')).toHaveCount(0);
     const alerts = await apiGet<{ items: Array<{ kind: string }> }>(mina.page, '/alerts?limit=50');
-    expect(alerts.items.some((a) => a.kind === 'approval_withdrawn')).toBe(true);
+    expect(alerts.items.some((a) => a.kind === 'approval_withdrawn')).toBe(false);   // quiet by default: a withdrawn request no longer waits on the manager
 
     // Sara asks again, and Mina has the request back
     await sara.page.getByTestId('approval-ask').click();

@@ -17,6 +17,12 @@ export interface InboxAddress { name: string | null; address: string }
 export interface InboxMessageSummary {
   id: string; threadId: string | null; folderId: string | null; subject: string; from: InboxAddress | null; preview: string;
   receivedAt: string | null; hasAttachments: boolean; read: boolean; flagged: boolean;
+  /** Microsoft 365 only: Graph's `webLink`, "Open in Outlook" (https, an Outlook or Office host). Absent for Gmail (no documented link) and IMAP (none). */
+  webLink?: string | null;
+  /** Step 3b. Present when the mail is in an RFQ's bunch (and the person may see that RFQ). */
+  rfq?: InboxRfqMark;
+  /** Step 3b. Present on a "Possible RFQ". Ordinary mail has neither `rfq` nor `possible`. */
+  possible?: InboxPossibleMark;
 }
 export interface InboxPage { items: InboxMessageSummary[]; nextCursor: string | null }
 
@@ -108,3 +114,182 @@ export function listWhen(iso: string | null, lang: 'en' | 'ar', zone: string, no
     ? new Intl.DateTimeFormat(loc, { timeStyle: 'short', timeZone: zone }).format(d)
     : new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'short', timeZone: zone }).format(d);
 }
+
+
+// ───────────────────────── step 3b: bunches, the panel, To do, what changed (apps/api/src/modules/inbox, packages/intake/src/inbox) ─────────────────────────
+// Everything below is worked out from what the product already holds; mail text, senders and subjects always come live from the provider.
+
+export type InboxRfqRole = 'customer' | 'partner' | 'inside' | 'sent' | 'draft';
+/** On a list row: the mail belongs to this RFQ. `role`: who wrote it (the customer's side, a partner, a colleague, or us). */
+export interface InboxRfqMark { id: string; reference: string; state: string; role: InboxRfqRole }
+export type PossibleReason = 'unreadable' | 'inside_other' | 'inside_unverified' | 'unverified_sender' | 'ambiguous_link' | 'processing_failed' | 'other' | 'live_sign';
+/** On a list row: the small "Possible RFQ" mark. `strong`: two of route, cargo figures and an ask. `probablyNot`: it reads like a bill, an offer or chat from a known sender: show it quietly. */
+export interface InboxPossibleMark { reason: PossibleReason; strong: boolean; probablyNot: boolean }
+
+/** GET /inbox/:mailboxId/changes?folder&since=<the last token>: every 60 s while the inbox is open and on window focus. The token lives in the page's memory only. Never marks anything read. */
+export interface InboxChanges { token: string; newCount: number; newest: string[]; unread: number }
+
+/** POST /inbox/:mailboxId/messages/:id/make-rfq answers {id, reference}; .../not-for-us and .../not-for-us/undo answer {ok:true}. */
+export interface MadeRfq { id: string; reference: string }
+
+export type NextKey = 'check_request' | 'review_price' | 'send_draft' | 'read_reply' | 'open';
+/** ONE next step. `target.anchor` is the id of a heading on the RFQ page (/rfqs/:rfqId#anchor); '' = the top. In step 3d the two review screens replace the target. */
+export interface NextStep { key: NextKey; rfqId: string; target: { section: string; anchor: string } }
+
+export type FieldStatus = 'from_mail' | 'typed' | 'confirmed' | 'missing';
+export interface PlaceView { text: string | null; name: string | null; locode: string | null; /** ISO two letters, for the flag. */ country: string | null; known: boolean }
+export interface PanelField { key: 'customer' | 'shipper' | 'consignee' | 'mode' | 'route' | 'incoterm' | 'cargo' | 'ready_date'; value: string | null; status: FieldStatus }
+export type PartyRole = 'customer' | 'new' | 'partner' | 'colleague';
+export type ChangeCode = 'partner_reply' | 'customer_answer' | 'customer_mail' | 'colleague_mail' | 'partner_declined' | 'approval_decided' | 'prices_compared' | 'replies_closed' | 'assigned' | 'closed';
+
+/** GET /inbox/panel?mailbox&message (or ?rfqId): 200 for an RFQ mail, a Possible RFQ (kind 'possible'), 204 for ordinary mail (nothing is computed), 404 when the RFQ is not the person's to see. look=0: do not set "last looked". */
+export interface InboxPanelRfq {
+  kind: 'rfq'; rfqId: string; reference: string;
+  state: { status: string; stage: string };
+  route: { origin: PlaceView | null; destination: PlaceView | null; via: PlaceView | null; mode: string | null; lanes: number };
+  fields: PanelField[];
+  /** What the RFQ still needs (the existing readiness check): `field` names the field, `text` is English plain words. */
+  missing: Array<{ field: string; text: string }>;
+  waiting: {
+    customerWaitingOnUs: { since: string } | null;
+    usWaitingOnCustomer: { since: string } | null;
+    usWaitingOnPartners: { count: number; since: string } | null;
+  };
+  next: NextStep;
+  social: {
+    whoIsWho: Array<{ address: string; name: string | null; role: PartyRole }>;
+    /** firstLook: the person never opened it. `events`: counts by code ("2 partner replies, a customer answer"); word them in the screen's language. No figures, never about price. */
+    changedSince: { since: string | null; firstLook: boolean; events: Array<{ code: ChangeCode; count: number }> };
+    /** From the customer's OWN past RFQs, only with at least 3 earlier ones that agree. Email only (WhatsApp is not built). */
+    habits: { earlierRfqs: number; language: { value: 'en' | 'ar' | 'both'; rfqs: number } | null; lanes: Array<{ origin: string; destination: string; rfqs: number }>; channel: 'email' };
+  };
+  /** Urgency and mood from the customer's own words (packages/signals). Each label comes WITH the customer's sentence; never a score, never about price. Empty (or null): show nothing. For this person only. */
+  mood: InboxMood[] | null;
+}
+export type MoodKind = 'urgent' | 'reminder' | 'unhappy';
+export interface InboxMood { kind: MoodKind; /** English label text from the server; the screen words the kind itself, in its own language. */ label: string; sentence: string; reminderCount: number | null }
+export interface InboxPanelPossible { kind: 'possible'; reason: PossibleReason; strong: boolean; probablyNot: boolean; actions: ['make_rfq', 'not_for_us'] }
+export type InboxPanel = InboxPanelRfq | InboxPanelPossible;
+
+/** GET /inbox/bunch/:rfqId (look=0 does not set "last looked"): the merged conversation, oldest first, live from the provider. */
+export type InboxBunchItem =
+  | { kind: 'mail'; ref: string; role: InboxRfqRole; direction: 'in' | 'out'; receivedAt: string | null; mailboxId: string; message: InboxMessage }
+  /** A mail of this RFQ in a mailbox this person may not read: NO sender, subject or text. Say "a mail in {mailboxOwner}'s mailbox is part of this RFQ". */
+  | { kind: 'other_mailbox'; ref: string; role: InboxRfqRole; direction: 'in' | 'out'; receivedAt: string | null; mailboxId: string; mailboxOwner: string | null }
+  /** The mailbox no longer has it (moved or deleted). */
+  | { kind: 'gone'; ref: string; role: InboxRfqRole; direction: 'in' | 'out'; receivedAt: string | null; mailboxId: string };
+export interface InboxBunch { rfq: { id: string; reference: string; state: string }; items: InboxBunchItem[] }
+
+export type TodoReason = 'check_request' | 'review_price' | 'send_draft' | 'read_reply' | 'approval_declined';
+/** GET /inbox/todo: only RFQ work waiting on this person (403 for a Manager, Owner or Admin: their list is on the board). Possible RFQs are only counted. */
+export interface InboxTodo {
+  counts: { total: number; check_request: number; review_price: number; send_draft: number; read_reply: number; approval_declined: number; possibleStrong: number; possibleOther: number };
+  items: Array<{ rfqId: string; reference: string; customer: string | null; reasons: TodoReason[]; next: NextStep; since: string; mails: number }>;
+  includesPossible: 'none' | 'strong';
+}
+
+
+// ───────────────────────── step 3b, the screen: rows, bunches, new mail, panel words (pure, unit tested in test/inbox.unit.test.ts) ─────────────────────────
+
+/** One row of the list: an ordinary mail, or ONE row for a whole RFQ bunch (decision 30: only RFQ mail is grouped, ordinary mail never). */
+export type InboxRow =
+  | { kind: 'mail'; key: string; m: InboxMessageSummary }
+  | { kind: 'bunch'; key: string; rfq: InboxRfqMark; /** The newest mail of the RFQ in the loaded list: its sender, subject and preview stand for the bunch. */ latest: InboxMessageSummary; /** How many of this RFQ's mails are in the loaded list. */ count: number; unread: boolean };
+
+/**
+ * The list as rows, from the mailbox's own order (newest first). A bunch row stands where the RFQ's NEWEST mail stands, so bunch rows and ordinary rows interleave by time and ordinary mail
+ * keeps exactly the order the mailbox gave it. `possibleOnly`: the "Possible RFQs" filter: only mail with that mark (a filter, not a group).
+ */
+export function buildRows(items: InboxMessageSummary[], o: { possibleOnly?: boolean } = {}): InboxRow[] {
+  const out: InboxRow[] = [];
+  const bunches = new Map<string, Extract<InboxRow, { kind: 'bunch' }>>();
+  for (const m of items) {
+    if (m.rfq) {
+      const b = bunches.get(m.rfq.id);
+      if (b) { b.count++; b.unread = b.unread || !m.read; }
+      else if (!o.possibleOnly) { const row = { kind: 'bunch' as const, key: `rfq:${m.rfq.id}`, rfq: m.rfq, latest: m, count: 1, unread: !m.read }; bunches.set(m.rfq.id, row); out.push(row); }
+    } else if (!o.possibleOnly || m.possible) out.push({ kind: 'mail', key: m.id, m });
+  }
+  return out;
+}
+
+/** New mails go on top, in the order the provider gave them, and never twice. */
+export const prependNew = (have: InboxMessageSummary[], fresh: InboxMessageSummary[]): InboxMessageSummary[] => {
+  const seen = new Set(have.map((m) => m.id));
+  return [...fresh.filter((m) => !seen.has(m.id)), ...have];
+};
+/** The mails of a fresh first page that the list in view does not hold yet (the ones the change check counted). */
+export const newOnes = (have: InboxMessageSummary[], page: InboxMessageSummary[], pending: InboxMessageSummary[] = []): InboxMessageSummary[] => {
+  const seen = new Set([...have, ...pending].map((m) => m.id));
+  return page.filter((m) => !seen.has(m.id));
+};
+
+/** Polling rules: every 60 s while the page is visible, once when the window gets focus; never when hidden; never closer than `MIN_GAP_MS` (a focus and a timer in the same breath is one call). */
+export const POLL_MS = 60_000;
+export const MIN_GAP_MS = 2_000;
+export const mayPoll = (o: { hidden: boolean; now: number; last: number | null }): boolean => !o.hidden && (o.last === null || o.now - o.last >= MIN_GAP_MS);
+
+/** Whole days since an instant (0 = today); never negative. */
+export const daysSince = (iso: string | null | undefined, now: Date = new Date()): number => {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isNaN(t) ? 0 : Math.max(0, Math.floor((now.getTime() - t) / 86_400_000));
+};
+
+/** The name of a country in the screen's language (for the flag's accessible text). */
+export function countryName(code: string | null | undefined, lang: 'en' | 'ar'): string {
+  const c = (code ?? '').toUpperCase();
+  if (!/^[A-Z]{2}$/.test(c)) return '';
+  try { return new Intl.DisplayNames(lang === 'ar' ? 'ar' : 'en', { type: 'region' }).of(c) ?? c; } catch { return c; }
+}
+
+/** A short RFQ state for a chip: the status when the RFQ is no longer open, else "Open". */
+export const RFQ_STATE_WORDS: Record<string, string> = {
+  open: uiText('Open'), paused: uiText('Paused'), won: uiText('Won'), lost: uiText('Lost'), expired: uiText('Expired'), cancelled: uiText('Cancelled'),
+};
+/** The stage of an open RFQ (the panel is more exact than the list chip). */
+export const RFQ_STAGE_WORDS: Record<string, string> = {
+  new: uiText('To check'), sourcing: uiText('Getting partner prices'), compare: uiText('Compare the prices'), quote: uiText('Quote the customer'), awaiting: uiText('Waiting for the customer'), closed: uiText('Closed'),
+};
+export const ROLE_WORDS: Record<InboxRfqRole, string> = {
+  customer: uiText('Customer'), partner: uiText('Partner'), inside: uiText('Colleague'), sent: uiText('Sent by us'), draft: uiText('Draft'),
+};
+export const PARTY_WORDS: Record<PartyRole, string> = {
+  customer: uiText('Customer'), new: uiText('New person copied in'), partner: uiText('Partner'), colleague: uiText('Colleague'),
+};
+export const NEXT_WORDS: Record<NextKey, string> = {
+  check_request: uiText('Check the request'), review_price: uiText('Review the price'), send_draft: uiText('Send the draft'), read_reply: uiText('Read the reply'), open: uiText('Open'),
+};
+export const FIELD_WORDS: Record<PanelField['key'], string> = {
+  customer: uiText('Customer'), shipper: uiText('Shipper'), consignee: uiText('Consignee'), mode: uiText('Mode'), route: uiText('Route'), incoterm: uiText('Incoterm'), cargo: uiText('Cargo'), ready_date: uiText('Ready date'),
+};
+export const STATUS_BADGE_WORDS: Record<FieldStatus, string> = {
+  from_mail: uiText('From the mail'), typed: uiText('Typed'), confirmed: uiText('Confirmed'), missing: uiText('Missing'),
+};
+export const CHANGE_WORDS: Record<ChangeCode, string> = {
+  partner_reply: uiText('Partner replies'), customer_answer: uiText('Customer answers'), customer_mail: uiText('Customer mails'), colleague_mail: uiText('Mails from colleagues'), partner_declined: uiText('Partners who declined'),
+  approval_decided: uiText('Approval decisions'), prices_compared: uiText('Price comparisons'), replies_closed: uiText('Replies closed'), assigned: uiText('Assignments'), closed: uiText('Closed it'),
+};
+/** Why a mail is only a "Possible RFQ", in plain words (from the rule's code). */
+export const POSSIBLE_WORDS: Record<PossibleReason, string> = {
+  live_sign: uiText('The subject or the sender looks like a request for a shipment, but nothing has been read from it yet.'),
+  unreadable: uiText('It could not be read as an enquiry, but it may be one.'),
+  inside_other: uiText('A colleague sent this and it is not a forward or a request we could read.'),
+  inside_unverified: uiText('It says it is from a colleague, but the sender could not be verified, so it was not read.'),
+  unverified_sender: uiText('The sender could not be verified, so nothing was done with it.'),
+  ambiguous_link: uiText('It could belong to more than one RFQ.'),
+  processing_failed: uiText('Reading it failed, so a person has to look.'),
+  other: uiText('It needs a person to decide.'),
+};
+/** The label of a mood chip. A reminder says its number when the server could verify it. */
+export function moodWords(kind: MoodKind, n: number | null): string {
+  if (kind === 'urgent') return uiText('Urgent');
+  if (kind === 'unhappy') return uiText('Unhappy');
+  return n === 1 ? uiText('Reminder') : n === 2 ? uiText('Second reminder') : n === 3 ? uiText('Third reminder') : uiText('Reminder');
+}
+/** What waits on the person in a "To do" item. */
+export const TODO_WORDS: Record<TodoReason, string> = {
+  check_request: uiText('Check the request'), review_price: uiText('Review the price'), send_draft: uiText('Send the draft'), read_reply: uiText('Read the reply'), approval_declined: uiText('Approval declined'),
+};
+
+/** The RFQ page address of a next step: the section's heading when it has one. */
+export const nextHref = (n: NextStep): string => `/rfqs/${n.rfqId}${n.target.anchor ? `#${n.target.anchor}` : ''}`;

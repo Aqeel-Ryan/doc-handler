@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AR } from '../lib/ar-strings';
 import {
-  countryName, defaultCustomerRole, equipmentBody, flagEmoji, formatWhen, howArrivedText, initials, laneParts, modeView, placeText, placeView, statusTone, timelineWord, triageReason, piecesLines, transPref, hueOf,
+  countryName, defaultCustomerRole, equipmentBody, flagEmoji, formatWhen, howArrivedText, initials, laneParts, modeView, placeText, placeView, statusTone, timelineWord, piecesLines, transPref, hueOf,
 } from '../lib/rfq';
 import { translate } from '../lib/tr';
 import { cargoBody, emptyCargo } from '../components/features/rfqs/CargoFields';
@@ -55,17 +55,6 @@ describe('how it arrived', () => {
       const h = howArrivedText(k)!;
       expect(AR[h.text], h.text).toBeTruthy();
     }
-  });
-});
-
-describe('why a mail needs a person', () => {
-  it('known kinds are plain words with Arabic; an unknown kind shows the API reason', () => {
-    for (const k of ['inside_unverified', 'inside_other', 'no_outside_sender', 'unreadable', 'not_rfq', 'unclear']) {
-      const r = triageReason(k, 'x');
-      expect(r.plain).toBe(false);
-      expect(AR[r.text], r.text).toBeTruthy();
-    }
-    expect(triageReason('weird', 'The API says so')).toEqual({ text: 'The API says so', plain: true });
   });
 });
 

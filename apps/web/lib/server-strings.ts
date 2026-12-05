@@ -300,4 +300,9 @@ export const SERVER_LABELS: string[] = [
   uiText("This mailbox has no Archive folder."),
   uiText("The attachment could not be checked for malware, so it was not opened: open it in your mailbox."),
   uiText("The malware scan refused this attachment, so it was not opened."),
+  // step 3b (apps/api/src/modules/inbox, packages/intake alerts)
+  uiText("This mail is not in a folder where it can be made into an RFQ."),
+  uiText("The mailbox no longer has this mail, so an RFQ cannot be made from it. Use the New RFQ form."),
+  uiText("No RFQ could be made from that mail."),
+  uiText("A mail could not be read. Open your inbox: it is marked as a possible RFQ."),
 ];

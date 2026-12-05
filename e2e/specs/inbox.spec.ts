@@ -16,6 +16,24 @@ const flags = (s: State, address: string) => Object.fromEntries(s.boxes[address]
 /** The newest mails of Sara's inbox, in the provider's order (newest first). */
 const SARA_ORDER = ['Plain unread enquiry', 'Port schedule already read', 'Customs paperwork flagged', 'Re: Pricing for Jebel Ali', 'Documents attached', 'Offer with a picture', 'طلب عرض سعر شحن حاوية', 'Script payload test', 'Invitation: Weekly freight sync'];
 
+// What the seed holds (apps/api/src/modules/inbox/fake-inbox.ts): 51 mails in Sara's inbox (14 unread). RFQ mail is bunched, one row per RFQ (the English and the Arabic bunch each stand for two mails), so a
+// first page of 25 mails is 23 rows and all of it is 49 rows.
+const UNREAD0 = 14;
+/** The rows the list must show, worked out from the provider's own pages: one row per RFQ bunch, one per other mail (the RFQs other specs make from mail change which mails are bunched). */
+async function rowsExpected(page: Page, firstPageOnly: boolean): Promise<number> {
+  const box = ((await (await page.request.get('/api/proxy/inbox/mailboxes')).json()) as { items: Array<{ id: string; address: string }> }).items.find((m) => m.address === 'sara@e2e.test')!.id;
+  let cursor: string | null = null, n = 0;
+  const seen = new Set<string>();
+  do {
+    const r = await page.request.get(`/api/proxy/inbox/${box}/messages?folder=inbox${cursor ? `&cursor=${cursor}` : ''}`);
+    const body = (await r.json()) as { items: Array<{ rfq?: { id: string } }>; nextCursor: string | null };
+    for (const m of body.items) { if (!m.rfq) n++; else if (!seen.has(m.rfq.id)) { seen.add(m.rfq.id); n++; } }
+    cursor = firstPageOnly ? null : body.nextCursor;
+  } while (cursor);
+  return n;
+}
+/** Asks for older mail until there is no more (51 mails are three pages). */
+const loadAll = async (page: Page) => { for (let i = 0; i < 4 && (await page.getByTestId('older').count()); i++) { await page.getByTestId('older').click(); await page.waitForTimeout(400); } };
 const rows = (page: Page) => page.getByTestId('mail-row');
 const row = (page: Page, subject: string) => page.getByTestId('mail-row').filter({ hasText: subject }).first();
 const open = async (page: Page, subject: string) => { await row(page, subject).click(); await expect(page.getByTestId('conversation')).toBeVisible(); await expect(page.locator('[data-own] iframe')).toBeVisible(); };
@@ -47,10 +65,10 @@ test('the list is the mailbox\'s own order, its unread count equals the provider
   await go(page);
   const subjects = await rows(page).locator('.subj').allInnerTexts();
   expect(subjects.slice(0, SARA_ORDER.length)).toEqual(SARA_ORDER.slice(0, 3).concat(SARA_ORDER.slice(3)));
-  expect(await rows(page).count()).toBe(25);
+  expect(await rows(page).count()).toBe(await rowsExpected(page, true));
   const s = await state();
   await expect(badge(page)).toHaveText(String(s.boxes['sara@e2e.test']!.unread));
-  expect(s.boxes['sara@e2e.test']!.unread).toBe(7);
+  expect(s.boxes['sara@e2e.test']!.unread).toBe(UNREAD0);
   // unread: dot + bold; flagged and attachment marks; the sender's address on hover
   await expect(row(page, 'Plain unread enquiry')).toHaveAttribute('data-unread', '');
   await expect(row(page, 'Port schedule already read')).not.toHaveAttribute('data-unread', '');
@@ -61,8 +79,8 @@ test('the list is the mailbox\'s own order, its unread count equals the provider
   await expect(row(page, 'Plain unread enquiry').locator('.row-from')).toHaveAttribute('title', 'layla@carrier-one.test');
   await expect(row(page, 'Plain unread enquiry').locator('time')).toHaveText(/\d/);
   // older mail
-  await page.getByTestId('older').click();
-  await expect(rows(page)).toHaveCount(33);
+  await loadAll(page);
+  await expect(rows(page)).toHaveCount(await rowsExpected(page, false));
   await expect(page.getByTestId('older')).toHaveCount(0);
   expect((await rows(page).locator('.subj').allInnerTexts()).at(-1)).toBe('Weekly rates bulletin 22');
   // the chrome flips in Arabic: folders on the leading (right) side, the list in the middle, the conversation on the trailing side
@@ -74,10 +92,11 @@ test('the list is the mailbox\'s own order, its unread count equals the provider
   expect((await state()).writes).toEqual([]);
 });
 
-test('only "All" is offered (the "To do" tab is not faked), with folders and a search box', async ({ page }) => {
+test('"To do" and "All" are the two tabs ("All" is open), with folders and a search box', async ({ page }) => {
   await go(page);
-  await expect(page.getByRole('tab')).toHaveCount(1);
+  await expect(page.getByRole('tab')).toHaveCount(2);
   await expect(page.getByTestId('tab-all')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('tab-todo')).toHaveAttribute('aria-selected', 'false');
   for (const k of ['inbox', 'sent', 'drafts', 'archive', 'junk']) await expect(page.getByTestId(`folder-${k}`)).toBeVisible();
   await expect(page.getByTestId('mail-search')).toBeVisible();
   // no reply, forward or compose button anywhere in 3a: nothing is sent from here
@@ -90,8 +109,8 @@ test('merely loading, scrolling, searching, switching folders and mailboxes, ref
   await go(page);
   await rows(page).nth(3).hover();
   await page.getByTestId('mail-list').evaluate((e) => { e.parentElement!.scrollTop = e.scrollHeight; });
-  await page.getByTestId('older').click();
-  await expect(rows(page)).toHaveCount(33);
+  await loadAll(page);
+  await expect(rows(page)).toHaveCount(await rowsExpected(page, false));
   // search (the provider's own), clear, an empty result
   await page.getByTestId('mail-search').fill('Pricing');
   await page.getByTestId('mail-search').press('Enter');
@@ -132,15 +151,15 @@ test('opening a mail marks it read exactly once, after its body is shown, and th
   let calls = 0;
   await page.route('**/api/proxy/inbox/*/messages/*/read', async (route) => { calls++; shownAtCall = await frameText(page).catch(() => null); await route.continue(); });
   const first = await state();
-  expect(first.boxes['sara@e2e.test']!.unread).toBe(7);
+  expect(first.boxes['sara@e2e.test']!.unread).toBe(UNREAD0);
   await open(page, 'Plain unread enquiry');
   await expect.poll(async () => (await state()).writes.length).toBe(1);
   expect((await state()).writes).toEqual([{ address: 'sara@e2e.test', id: 'm-plain', op: 'read' }]);
   expect(shownAtCall).toContain('Can you confirm the sailing');   // the body was on the screen when the call was made
   await expect(row(page, 'Plain unread enquiry')).not.toHaveAttribute('data-unread', '');
-  await expect(badge(page)).toHaveText('6');
-  expect((await state()).boxes['sara@e2e.test']!.unread).toBe(6);
-  await expect(page.getByTestId('unread-said')).toContainText('6');   // the change is announced (aria-live)
+  await expect(badge(page)).toHaveText(String(UNREAD0 - 1));
+  expect((await state()).boxes['sara@e2e.test']!.unread).toBe(UNREAD0 - 1);
+  await expect(page.getByTestId('unread-said')).toContainText(String(UNREAD0 - 1));   // the change is announced (aria-live)
   expect(await page.getByTestId('unread-said').getAttribute('aria-live')).toBe('polite');
   // opening it again, another mail and back, and a reload: still exactly one call
   await open(page, 'Port schedule already read');   // already read: no call at all
@@ -155,7 +174,7 @@ test('opening a mail marks it read exactly once, after its body is shown, and th
   await open(page, 'Documents attached');
   await expect.poll(async () => (await state()).writes.length).toBe(2);
   expect((await state()).writes[1]).toEqual({ address: 'sara@e2e.test', id: 'm-attach', op: 'read' });
-  await expect(badge(page)).toHaveText('5');
+  await expect(badge(page)).toHaveText(String(UNREAD0 - 2));
 });
 
 test('a thread shows every message oldest first, older ones folded; opening an older one by hand is a click on that message only', async ({ page }) => {
@@ -181,10 +200,10 @@ test('a thread shows every message oldest first, older ones folded; opening an o
 test('mark unread, flag and archive work and the list follows without a reload', async ({ page }) => {
   await go(page);
   await open(page, 'Port schedule already read');
-  await expect(badge(page)).toHaveText('7');
+  await expect(badge(page)).toHaveText(String(UNREAD0));
   await page.getByTestId('act-read').click();   // "Mark unread"
   await expect(row(page, 'Port schedule already read')).toHaveAttribute('data-unread', '');
-  await expect(badge(page)).toHaveText('8');
+  await expect(badge(page)).toHaveText(String(UNREAD0 + 1));
   await page.getByTestId('act-flag').click();
   await expect(row(page, 'Port schedule already read').locator('.mark.flag')).toHaveCount(1);
   await expect(page.getByTestId('act-flag')).toHaveAttribute('aria-pressed', 'true');
