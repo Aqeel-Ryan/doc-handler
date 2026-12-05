@@ -8,11 +8,11 @@ import { T, useTr } from '@/components/T';
 
 export interface AqeelUsage { days: number; people: Array<{ userId: string; name: string; calls: number; costUsd: number }> }
 
-/** The assistant's switch and limits (the Owner edits), and how much each person used it: counts and cost, never what was asked. */
+/** The assistant's switch and limits (the Admin edits), and how much each person used it: counts and cost, never what was asked. Aqeel is on to start with. */
 export function AqeelSettings({ s, canEdit, usage }: { s: Settings; canEdit: boolean; usage: AqeelUsage | null }) {
   const tr = useTr();
   const router = useRouter();
-  const [f, setF] = useState({ aqeelEnabled: s.aqeelEnabled, aqeelDailyQuestions: String(s.aqeelDailyQuestions), aqeelDailyUsd: String(s.aqeelDailyUsd), aqeelRetentionDays: String(s.aqeelRetentionDays) });
+  const [f, setF] = useState({ aqeelEnabled: s.aqeelEnabled !== false, aqeelDailyQuestions: String(s.aqeelDailyQuestions ?? 60), aqeelDailyUsd: String(s.aqeelDailyUsd ?? 0.25), aqeelRetentionDays: String(s.aqeelRetentionDays ?? 30) });
   const [saved, setSaved] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f, v: string | boolean) => { setSaved(null); setF((x) => ({ ...x, [k]: v })); };
@@ -21,7 +21,7 @@ export function AqeelSettings({ s, canEdit, usage }: { s: Settings; canEdit: boo
     const q = Number(f.aqeelDailyQuestions), usd = Number(f.aqeelDailyUsd.replace(',', '.')), days = Number(f.aqeelRetentionDays);
     if (!(Number.isInteger(q) && q >= 0 && q <= 1000 && usd >= 0 && usd <= 100 && Number.isInteger(days) && days >= 1 && days <= 365)) return setSaved({ ok: false, text: tr('Give whole numbers of questions (0 to 1000) and days (1 to 365), and an amount from 0 to 100 US dollars.') });
     setBusy(true); setSaved(null);
-    const r = await apiFetch('/settings', json('PATCH', { aqeelEnabled: f.aqeelEnabled, aqeelDailyQuestions: q, aqeelDailyUsd: usd, aqeelRetentionDays: days }));
+    const r = await apiFetch('/settings/system', json('PATCH', { aqeelEnabled: f.aqeelEnabled, aqeelDailyQuestions: q, aqeelDailyUsd: usd, aqeelRetentionDays: days }));
     setBusy(false);
     if (!r.ok) return setSaved({ ok: false, text: await errorText(r) });
     setSaved({ ok: true, text: tr('Saved') });

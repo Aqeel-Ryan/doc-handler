@@ -1,4 +1,5 @@
 import { api, apiMaybe } from '@/lib/api';
+import { guard } from '@/lib/guard';
 import { PageHead } from '@/components/ui';
 import { T } from '@/components/T';
 import { MarginRules, type Rule } from '@/components/features/compare/MarginRules';
@@ -6,6 +7,7 @@ import type { MarkupNumbers } from '@/components/features/compare/MarkupNote';
 
 /** Margin rules: what is suggested to add to a partner's price. Coordinators read; the Owner changes (the API decides, the page only hides the controls). */
 export default async function Page() {
+  await guard('ownerOrWorks');
   const [data, customers] = await Promise.all([
     api<{ items: Rule[]; defaultPct: number; defaultExample: MarkupNumbers; exampleCost: number; minimumPct: Record<string, number | null>; canEdit: boolean }>('/margin-rules'),
     apiMaybe<Array<{ id: string; name: string }>>('/customers'),

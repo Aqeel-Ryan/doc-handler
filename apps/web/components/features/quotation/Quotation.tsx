@@ -132,7 +132,7 @@ function MarginForm({ rfqId, data, revise, onDone }: { rfqId: string; data: Quot
   const pol = data.paymentTerms ? (data.termsPolicy ?? null) : null;
   const firstDefault: 'none' | 'advance' | 'on_delivery' | 'credit' = pol ? (pol.newCustomerDefault === 'credit' && pol.allowedDays.length === 0 ? 'none' : pol.newCustomerDefault) : 'none';
   const [kind, setKind] = useState<'none' | 'advance' | 'on_delivery' | 'credit'>(firstDefault);
-  const [days, setDays] = useState<number>(pol?.allowedDays[0] ?? 0);
+  const [days, setDays] = useState<number>(pol?.allowedDays[0] ?? pol?.approvalDays?.[0] ?? 0);
   const costPct = pol ? (data.margin?.creditCostPctPer30 ?? null) : null;
   const points = kind === 'credit' && costPct != null && days > 0 ? creditCostPoints(costPct, days) : 0;
   const sug = base != null ? Math.round((base + points) * 100) / 100 : null;   // the SUGGESTED markup: the credit cost raises it, the person still confirms
@@ -171,14 +171,16 @@ function MarginForm({ rfqId, data, revise, onDone }: { rfqId: string; data: Quot
           <label className="field" style={{ maxInlineSize: 320 }}><span><T>Payment terms</T></span>
             <select className="input" name="quoteTerms" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} data-testid="terms-kind">
               <option value="none">{tr('No payment terms')}</option><option value="advance">{tr('In advance')}</option><option value="on_delivery">{tr('On delivery')}</option>
-              <option value="credit" disabled={pol.allowedDays.length === 0}>{tr('Credit')}</option>
+              <option value="credit" disabled={pol.allowedDays.length === 0 && (pol.approvalDays ?? []).length === 0}>{tr('Credit')}</option>
             </select></label>
           {kind === 'credit' && (
             <label className="field" style={{ maxInlineSize: 220 }}><span><T>Days of credit</T></span>
               <select className="input" name="quoteTermsDays" value={days} onChange={(e) => setDays(Number(e.target.value))} data-testid="terms-days">
                 {pol.allowedDays.map((d) => <option key={d} value={d}>{tr('{n|day}', { n: d })}</option>)}
+                {(pol.approvalDays ?? []).map((d) => <option key={d} value={d}>{tr('{n|day} (needs the manager’s approval)', { n: d })}</option>)}
               </select></label>
           )}
+          {kind === 'credit' && (pol.approvalDays ?? []).includes(days) && <p className="notice info" role="status" data-testid="credit-needs-approval"><Icon name="info" size={16} /> <T vars={{ name: data.approval?.manager ?? '', n: days }}>{'Credit of {n|day} is beyond what this customer may have. {name} must approve it before the quotation can be sent.'}</T></p>}
           {pol.allowedDays.length === 0 && <p className="muted small" style={{ margin: 0 }} data-testid="terms-no-credit"><T>No credit can be offered to this customer. The Owner sets the days this customer may have on the customer record.</T></p>}
           {points > 0 && <p className="note-box" data-testid="credit-cost-working"><Icon name="info" /><span><T vars={{ n: days, pts: String(points), pct: String(costPct) }}>{'Credit for {n|day} adds {pts} points to the suggested markup ({pct}% per 30 days). It is a suggestion: you confirm the markup.'}</T></span></p>}
           <p className="muted small" style={{ margin: 0 }}><T>Stating payment terms is your choice: a quotation can go out with none.</T></p>
@@ -196,6 +198,7 @@ function MarginForm({ rfqId, data, revise, onDone }: { rfqId: string; data: Quot
       {!confirmed && <p className="muted" style={{ margin: 0 }} data-testid="margin-unconfirmed"><T>The markup is yours to decide: press “Use this markup” or type one. The draft is not made until you do.</T></p>}
       {ready && cost != null && <MarkupNote cost={cost} pct={pct} currency={cur} testId="margin-preview" />}
       {below && <p className="notice" role="status" data-testid="margin-below-min"><T vars={{ min: String(min) }}>{'This markup on cost is below the company’s minimum of {min}%. You can still go on.'}</T></p>}
+      {data.approval && ((data.approval.markupPolicy === 'always' && pct != null) || (data.approval.markupPolicy === 'below_minimum' && below)) && <p className="notice info" role="status" data-testid="margin-needs-approval"><Icon name="info" size={16} /> <T vars={{ name: data.approval.manager }}>{'{name} is asked to approve this markup. The draft is made, and it can be sent once they approve.'}</T></p>}
       <div className="inline-form">
         <label className="field" style={{ maxInlineSize: 260 }}><span><T>Language of the quotation</T></span>
           <select className="input" name="quoteLanguage" value={language} onChange={(e) => setLanguage(e.target.value as 'en' | 'ar' | 'both')} data-testid="quotation-language">
@@ -260,6 +263,7 @@ function DraftCard({ rfqId, draft, canEdit, notice, setNotice }: { rfqId: string
       return;
     }
     if (code === 'sanctions_blocked') { setBlocked((r.data?.error?.params?.hits as SanctionsHit[]) ?? []); return; }
+    if (code === 'waiting_for_approval') { setMsg({ ok: false, text: r.text }); router.refresh(); return; }
     setMsg({ ok: false, text: r.text });
   }
   const s = draft.sanctions;
@@ -290,14 +294,28 @@ function DraftCard({ rfqId, draft, canEdit, notice, setNotice }: { rfqId: string
       {canEdit ? (
         <div className="row-wrap">
           <button type="button" className="button" disabled={busy || !dirty} data-testid="draft-save" onClick={() => void save()}><T>Save changes</T></button>
-          <button type="button" className="button primary" disabled={busy || dirty || !!blocked || draft.status !== 'draft'} data-testid="draft-send" onClick={() => void send()}><Icon name="send" /><T>Send</T></button>
-          {dirty && <span className="muted small"><T>Save your changes before you send.</T></span>}
+          {draft.approval?.blocked
+            ? <WaitingForApproval a={draft.approval} />
+            : <button type="button" className="button primary" disabled={busy || dirty || !!blocked || draft.status !== 'draft'} data-testid="draft-send" onClick={() => void send()}><Icon name="send" /><T>Send</T></button>}
+          {dirty && !draft.approval?.blocked && <span className="muted small"><T>Save your changes before you send.</T></span>}
         </div>
       ) : <p className="muted" style={{ margin: 0 }}><T>This RFQ is not yours, so you can read the draft but not send it.</T></p>}
       {msg && <p className={msg.ok ? 'muted' : 'form-error'} role={msg.ok ? 'status' : 'alert'} data-testid="draft-msg">{msg.text}</p>}
       {draft.status === 'failed' && <FailedLine rfqId={rfqId} id={draft.id} />}
       {draft.status === 'sending' && draft.stuck && <StuckSending rfqId={rfqId} id={draft.id} canEdit={canEdit} />}
     </div>
+  );
+}
+
+/** Where the Send button would be, while a manager's approval is missing. The quotation is ready; the person presses Send once it is approved. */
+function WaitingForApproval({ a }: { a: NonNullable<DraftView['approval']> }) {
+  return (
+    <p className="notice info" role="status" data-testid="draft-waiting-approval" data-code={a.code ?? ''} style={{ margin: 0 }}>
+      <Icon name="clock" size={16} />{' '}
+      {a.code === 'approval_declined' ? <T>The manager declined this as it is. Change the terms and make the quotation again.</T>
+        : a.code === 'approval_not_asked' ? <T>The manager has not been asked yet. Use “Ask the manager to approve” on this page.</T>
+        : <T vars={{ name: a.waitingFor ?? '' }}>{'Waiting for approval by {name}'}</T>}
+    </p>
   );
 }
 

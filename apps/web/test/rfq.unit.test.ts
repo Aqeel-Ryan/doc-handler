@@ -51,7 +51,7 @@ describe('how it arrived', () => {
     expect(howArrivedText('something_new')).toEqual({ text: 'something_new', plain: true });
   });
   it('every phrase it can return has Arabic', () => {
-    for (const k of ['allotted:A', 'allotted', 'forwarded:A', 'forwarded', 'requested:A', 'requested', 'common', 'created:A', 'created', 'own_mailbox:A', 'own_mailbox', 'account_owner', 'lane_rule', 'claimed', 'passed_on', 'reassigned']) {
+    for (const k of ['allotted:A', 'allotted', 'forwarded:A', 'forwarded', 'requested:A', 'requested', 'common', 'created:A', 'created', 'own_mailbox:A', 'own_mailbox', 'account_owner', 'lane_rule', 'claimed', 'passed_on']) {
       const h = howArrivedText(k)!;
       expect(AR[h.text], h.text).toBeTruthy();
     }
@@ -123,7 +123,7 @@ describe('small helpers', () => {
     expect(cargoBody({ ...emptyCargo, pref: 'via', viaHub: { text: 'Salalah', locode: 'OMSLL', resolution: null } })).toMatchObject({ viaHub: 'OMSLL' });
   });
   it('timeline words: known kinds have Arabic, an unknown kind is tidied', () => {
-    for (const k of ['rfq.created', 'rfq.assigned', 'rfq.unassigned', 'rfq.claimed', 'rfq.passed_on', 'rfq.reassigned', 'rfq.edited', 'rfq.customer_picked', 'rfq.possible_duplicate', 'rfq.unclaimed_alert', 'mail.arrived', 'draft.created', 'draft.edited', 'draft.readdressed', 'triage.not_for_us']) {
+    for (const k of ['rfq.created', 'rfq.assigned', 'rfq.unassigned', 'rfq.claimed', 'rfq.passed_on', 'rfq.released', 'rfq.edited', 'rfq.customer_picked', 'rfq.possible_duplicate', 'rfq.unclaimed_alert', 'mail.arrived', 'draft.created', 'draft.edited', 'draft.readdressed', 'triage.not_for_us']) {
       const w = timelineWord(k);
       expect(w.plain, k).toBe(false);
       expect(AR[w.text], k).toBeTruthy();

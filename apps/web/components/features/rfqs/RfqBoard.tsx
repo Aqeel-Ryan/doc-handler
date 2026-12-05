@@ -108,6 +108,7 @@ export function RfqBoard({ items }: { items: RfqItem[] }) {
                       <td>
                         <Link href={`/rfqs/${r.id}`} className="row-link ref"><Latin>{r.reference}</Latin></Link>
                         {r.imageUnconfirmed && <div><span className="chip flag-chip" data-testid="image-unconfirmed-marker"><Icon name="alert" size={14} /><T>Image read: confirm</T></span></div>}
+                        {r.waitingForMyApproval && <div><span className="chip flag-chip" data-testid="waiting-approval-marker"><Icon name="clock" size={14} /><T>Waiting for your approval</T></span></div>}
                         {r.reviewOpen && <div><span className="chip flag-chip" data-testid="review-open-marker"><Icon name="alert" size={14} /><T>Review open</T></span></div>}
                         {m && <div className="muted small mode-line"><Icon name={m.icon} size={16} />{m.known ? <TD>{m.label}</TD> : <span>{m.label}</span>}</div>}
                       </td>

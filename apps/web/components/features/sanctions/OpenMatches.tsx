@@ -8,7 +8,7 @@ import type { SanctionsHit } from './sanctions';
 
 export interface OpenMatch extends SanctionsHit { subjectKind: string; subjectId: string; reference: string | null; subjectName: string | null }
 
-/** Every open possible match of every subject (RFQs, customers, freight partners) for the Owner and the reviewers, each with the two decisions. */
+/** Every open possible match of every subject (RFQs, customers, freight partners) for the reviewers the Owner named, each with the two decisions. A reviewer sees the match, not the RFQ of a colleague: the reference is text, not a link. */
 export function OpenMatches({ items }: { items: OpenMatch[] }) {
   const router = useRouter();
   return (
@@ -19,7 +19,7 @@ export function OpenMatches({ items }: { items: OpenMatch[] }) {
           {items.map((h) => (
             <div key={h.id} className="stack" data-testid="open-match" data-kind={h.subjectKind}>
               <p className="muted small" style={{ margin: 0 }}>
-                {h.rfqId ? <Link href={`/rfqs/${h.rfqId}`} className="task-link" data-testid="open-match-link">{h.reference ?? <T>The RFQ</T>}</Link>
+                {h.rfqId ? <span data-testid="open-match-link">{h.reference ?? <T>The RFQ</T>}</span>
                   : h.subjectKind === 'partner' ? <Link href="/partners" className="task-link" data-testid="open-match-link"><T>Freight partner</T>{h.subjectName ? `: ${h.subjectName}` : ''}</Link>
                     : <Link href={`/customers/${h.subjectId}`} className="task-link" data-testid="open-match-link"><T>Customer</T>{h.subjectName ? `: ${h.subjectName}` : ''}</Link>}
               </p>

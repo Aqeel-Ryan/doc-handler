@@ -5,15 +5,17 @@ import { T, ZoneProvider } from '@/components/T';
 import { AssistantDock, AssistantProvider } from '@/components/assistant/Assistant';
 import type { AqeelStatus } from '@/lib/aqeel';
 import { LockoutNotice } from '@/components/layout/LockoutNotice';
+import { seesRfqs, worksRfqs } from '@/lib/roles';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const l = await lang();
   const me = await getMe();
   // The RFQs badge shows only what needs a person: the to-do count (it already holds the unassigned RFQs) plus the mail that needs a person. API down: the shell still renders.
-  const list = await api<RfqList>('/rfqs?scope=mine&tab=todo').catch(() => null);
+  // Only the people who see RFQs have a board and a badge, and only those who work them have Aqeel (the Owner, a manager and the Admin have neither).
+  const list = seesRfqs(me.user) && me.user.role !== 'manager' ? await api<RfqList>('/rfqs?scope=mine&tab=todo').catch(() => null) : null;
   const badge = list ? list.counts.todo + list.banners.needPerson : 0;
   const alerts = (await apiMaybe<{ unread: number }>('/alerts/count'))?.unread ?? 0;
-  const aqeel = await apiMaybe<AqeelStatus>('/aqeel/status');
+  const aqeel = worksRfqs(me.user) ? await apiMaybe<AqeelStatus>('/aqeel/status') : null;
   return (
     <ZoneProvider zone={me.settings.timezone ?? 'UTC'}>
     <AssistantProvider initial={aqeel}>

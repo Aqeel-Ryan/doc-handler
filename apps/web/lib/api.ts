@@ -18,6 +18,8 @@ export async function api<T>(path: string): Promise<T> {
   const res = await call(path);
   if (res.status === 401) redirect('/sign-in');
   if (res.status === 404 || res.status === 400) notFound();
+  // an Admin or Owner who has not set up two-step sign-in reaches only their account: send them there
+  if (res.status === 403 && (await res.clone().json().catch(() => null))?.error?.code === 'mfa_setup_required') redirect('/account');
   if (!res.ok) throw new Error(`API ${path}: ${res.status}`);
   return res.json() as Promise<T>;
 }

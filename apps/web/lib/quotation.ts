@@ -1,4 +1,5 @@
 import { uiText } from './tr';
+import type { DraftApproval } from './approval';
 
 export interface QuotationView {
   id: string; version: number; status: 'draft' | 'sent' | 'accepted' | 'rejected' | 'expired' | 'superseded' | 'withdrawn'; currency: string;
@@ -19,14 +20,18 @@ export interface DraftView {
   error: string | null; sentAt: string | null; signatureAdded: boolean;
   /** Claimed ('sending') for longer than the wait: the page asks the person whether it went. */
   stuck?: boolean;
+  /** A quotation waiting for a manager's approval: the Send button is replaced by a waiting line while `blocked`. */
+  approval?: DraftApproval | null;
 }
 export interface QuotationData {
   stage: string; status: string;
   chosen: { optionId: string; cost: number | null; currency: string; validUntil: string | null; routing: 'direct' | 'via_hub' | null; /** Two lanes: the quotes of the option in lane order (internal: partner names are for staff only). */ legs?: Array<{ quote_id: string; partner: string; lanes: number[]; transit_days: number | null; routing: 'direct' | 'via_hub' | null; via_port: string | null }>; through?: boolean; transitDays?: number | null; usable: boolean; unpriced: Array<{ component: 'origin' | 'destination'; text: string }>; acknowledgement: { by: string; at: string; components: string[] } | null } | null;
   margin: { suggestedPct: number; source: 'rule' | 'default'; note: string | null; minimumPct: number | null; mode: string; result: { cost: number; markupPct: number; sell: number; profit: number; marginOfSellPct: number } | null; /** Only while payment terms are on; null = no credit cost. */ creditCostPctPer30?: number | null } | null;
   quotation: QuotationView | null; history: QuotationView[]; draft: DraftView | null; paymentTerms: boolean;
+  /** Set only while the coordinator has a manager and Managers is on. */
+  approval?: { markupPolicy: 'none' | 'below_minimum' | 'always'; manager: string } | null;
   /** Only while payment terms are on: what may be chosen for this customer (allowedDays: the standard list up to their days; the Owner sets the days on the customer record). */
-  termsPolicy?: { standardDays: number[]; allowedDays: number[]; newCustomerDefault: 'advance' | 'on_delivery' | 'credit'; customerHasTerms: boolean; hasLimit: boolean } | null;
+  termsPolicy?: { standardDays: number[]; allowedDays: number[]; /** Days beyond the allowance: offered only when a manager can approve them. */ approvalDays?: number[]; newCustomerDefault: 'advance' | 'on_delivery' | 'credit'; customerHasTerms: boolean; hasLimit: boolean } | null;
   /** Exchange-rate warnings of the chosen option: shown on this screen, never a block, never on the PDF or in the mail. */
   fxWarnings?: Array<{ code: string; text: string; from: 'compare'; params: Record<string, string>; link?: { href: string; label: string } }>;
 }

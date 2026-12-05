@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { guard } from '@/lib/guard';
 import { api, getTr, lang as getLang, me as getMe } from '@/lib/api';
 import { formatWhen } from '@/lib/rfq';
 import { money, OUTCOME_FILTERS, OUTCOME_LABEL, reasonText, type ArchiveList, type ArchiveStats } from '@/lib/outcome';
@@ -11,6 +12,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Closed RFQs (won, lost, expired, cancelled) with filters, and the numbers read from them: win rate, why RFQs were lost, how fast quotes go out, how fast partners answer. */
 export default async function ArchivePage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string; from?: string; to?: string; before?: string }> }) {
+  await guard('sees');   // a coordinator's own closed RFQs, or a manager's coordinators' (read only): the Owner has reports, the Admin sees no RFQ
   const sp = await searchParams;
   const status = ['won', 'lost', 'expired', 'cancelled'].includes(sp.status ?? '') ? sp.status! : '';
   const from = DAY.test(sp.from ?? '') ? sp.from! : '', to = DAY.test(sp.to ?? '') ? sp.to! : '';

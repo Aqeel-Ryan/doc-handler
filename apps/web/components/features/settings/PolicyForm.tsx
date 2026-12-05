@@ -27,21 +27,22 @@ function Switch({ name, checked, onChange, disabled, title, hint }: { name: stri
   );
 }
 
-/** Company settings. The Owner edits; everyone else reads. One Save for the plain fields; domains and holidays save as they change. */
-export function SettingsForm({ s, canEdit }: { s: Settings; canEdit: boolean }) {
+/** The company's policy: what the Owner sets (docs/DECISIONS.md, role definitions). One Save for the plain fields; holidays save as they change. */
+export function PolicyForm({ s, canEdit }: { s: Settings; canEdit: boolean }) {
   const tr = useTr();
   const router = useRouter();
   const ro = !canEdit;
   const [f, setF] = useState({
-    rfqVisibility: s.rfqVisibility, commonMailboxAddress: s.commonMailboxAddress ?? '', unclaimedAlertHours: s.unclaimedAlertHours,
+    unclaimedAlertHours: s.unclaimedAlertHours ?? 4,
     workingDays: s.workingDays, workingStart: hhmm(s.workingStart), workingEnd: hhmm(s.workingEnd), timezone: s.timezone,
-    defaultMarginPct: s.defaultMarginPct, rfqWaitHours: s.rfqWaitHours, quoteCurrency: s.quoteCurrency, quoteValidDays: s.quoteValidDays,
-    fxMaxAgeDays: s.fxMaxAgeDays, volumetricDivisor: s.volumetricDivisor, imageReadsPerDay: s.imageReadsPerDay, sanctionsMaxAgeDays: s.sanctionsMaxAgeDays, coordinatorsMayClear: s.coordinatorsMayClear, mfaRequired: s.mfaRequired, mailViaGateway: s.mailViaGateway,
+    defaultMarginPct: s.defaultMarginPct ?? 12, rfqWaitHours: s.rfqWaitHours ?? 48, quoteCurrency: s.quoteCurrency ?? 'USD', quoteValidDays: s.quoteValidDays ?? 7,
+    fxMaxAgeDays: s.fxMaxAgeDays ?? 7, volumetricDivisor: s.volumetricDivisor ?? 6000,
+    approvalMarkupPolicy: s.approvalMarkupPolicy ?? 'none', approvalWaitHours: s.approvalWaitHours ?? 4,
   });
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   // payment terms: OPTIONAL, off by default; the policy fields exist only while the switch is on
   const [pt, setPt] = useState({
-    enabled: s.paymentTermsEnabled, days: (s.paymentTermsStandardDays ?? [0, 7, 15, 30, 45, 60]).join(', '), newCustomer: s.paymentTermsNewCustomer ?? 'advance',
+    enabled: s.paymentTermsEnabled === true, days: (s.paymentTermsStandardDays ?? [0, 7, 15, 30, 45, 60]).join(', '), newCustomer: s.paymentTermsNewCustomer ?? 'advance',
     maxDays: s.paymentTermsMaxDays ?? 0, costOn: s.creditCostPctPer30 != null, costPct: String(s.creditCostPctPer30 ?? 1),
   });
   const setP = <K extends keyof typeof pt>(k: K, v: (typeof pt)[K]) => setPt((x) => ({ ...x, [k]: v }));
@@ -59,34 +60,15 @@ export function SettingsForm({ s, canEdit }: { s: Settings; canEdit: boolean }) 
       if (pt.costOn && !(pct > 0 && pct <= 100)) { setBusy(false); return setSaved({ ok: false, text: tr('Give the credit cost as a percentage above 0 (for example 1.5).') }); }
       Object.assign(terms, { paymentTermsStandardDays: days, paymentTermsNewCustomer: pt.newCustomer, paymentTermsMaxDays: Math.max(0, Math.trunc(pt.maxDays) || 0), creditCostPctPer30: pt.costOn ? pct : null });
     }
-    const body = { ...f, ...terms, commonMailboxAddress: f.commonMailboxAddress.trim() === '' ? null : f.commonMailboxAddress.trim().toLowerCase(), quoteCurrency: f.quoteCurrency.trim().toUpperCase() };
-    const r = await apiFetch('/settings', json('PATCH', body));
+    const body = { ...f, ...terms, quoteCurrency: f.quoteCurrency.trim().toUpperCase() };
+    const r = await apiFetch('/settings/policy', json('PATCH', body));
     setBusy(false);
     if (!r.ok) return setSaved({ ok: false, text: await errorText(r) });
     setSaved({ ok: true, text: tr('Saved') });
     router.refresh();
   }
 
-  const [domain, setDomain] = useState('');
-  const [domainMsg, setDomainMsg] = useState<Saved>(null);
-  async function addDomain(e: React.FormEvent) {
-    e.preventDefault();
-    const d = domain.trim().toLowerCase();
-    if (!d) return setDomainMsg({ ok: false, text: tr('Type a company domain, for example yourcompany.com.') });
-    setDomainMsg(null);
-    const r = await apiFetch('/settings/domains', json('POST', { domain: d }));
-    if (r.status === 422) return setDomainMsg({ ok: false, text: tr('That is a public webmail domain, not a company one. Add your own company domain.') });
-    if (!r.ok) return setDomainMsg({ ok: false, text: await errorText(r) });
-    setDomain(''); setDomainMsg({ ok: true, text: tr('Added') });
-    router.refresh();
-  }
-  async function removeDomain(id: string) {
-    const r = await apiFetch(`/settings/domains/${encodeURIComponent(id)}`, { method: 'DELETE' });
-    if (!r.ok) return setDomainMsg({ ok: false, text: await errorText(r) });
-    router.refresh();
-  }
-
-  const [holidays, setHolidays] = useState(s.holidays.map((h) => ({ day: h.day.slice(0, 10), note: h.note ?? '' })));
+  const [holidays, setHolidays] = useState((s.holidays ?? []).map((h) => ({ day: h.day.slice(0, 10), note: h.note ?? '' })));
   const [hDay, setHDay] = useState('');
   const [hNote, setHNote] = useState('');
   const [hMsg, setHMsg] = useState<Saved>(null);
@@ -101,21 +83,11 @@ export function SettingsForm({ s, canEdit }: { s: Settings; canEdit: boolean }) 
   return (
     <div className="stack">
       <form onSubmit={save} className="stack" noValidate>
-        <Card as="section" className="section-card" aria-labelledby="s-vis">
-          <h2 id="s-vis"><T>Who sees which RFQs</T></h2>
-          <label className="field"><span><T>Visibility</T></span>
-            <select className="input" name="rfqVisibility" value={f.rfqVisibility} disabled={ro} onChange={(e) => set('rfqVisibility', e.target.value)}>
-              <option value="own_and_unassigned">{tr('Each coordinator sees their own RFQs and the unassigned ones')}</option>
-              <option value="all">{tr('Every coordinator sees every RFQ')}</option>
-            </select>
-            <span className="hint-text"><T>The Owner always sees all of them. A coordinator cannot open an RFQ they may not see.</T></span>
-          </label>
-          <label className="field"><span><T>Common mailbox address</T></span>
-            <input className="input" name="commonMailboxAddress" type="email" dir="ltr" value={f.commonMailboxAddress} disabled={ro} placeholder={tr('rfq@yourcompany.com')} onChange={(e) => set('commonMailboxAddress', e.target.value)} />
-            <span className="hint-text"><T>The shared address customers write to. Connect its mailbox on the Mailboxes page. Spot only reads it and never sends from it.</T></span>
-          </label>
+        <Card as="section" className="section-card" aria-labelledby="s-wait">
+          <h2 id="s-wait"><T>Waiting times</T></h2>
           <label className="field"><span><T>Alert when an RFQ is unclaimed for (working hours)</T></span>
             <input className="input" name="unclaimedAlertHours" type="number" min={1} max={240} value={f.unclaimedAlertHours} disabled={ro} onChange={(e) => set('unclaimedAlertHours', Number(e.target.value))} />
+            <span className="hint-text"><T>The coordinators are told once. Nobody else is.</T></span>
           </label>
         </Card>
 
@@ -147,9 +119,23 @@ export function SettingsForm({ s, canEdit }: { s: Settings; canEdit: boolean }) 
             <label className="field"><span><T>Quotation valid for (days)</T></span><input className="input" type="number" min={1} max={365} name="quoteValidDays" value={f.quoteValidDays} disabled={ro} onChange={(e) => set('quoteValidDays', Number(e.target.value))} /></label>
             <label className="field"><span><T>Warn when an exchange rate is older than (days)</T></span><input className="input" type="number" min={1} max={365} name="fxMaxAgeDays" value={f.fxMaxAgeDays} disabled={ro} onChange={(e) => set('fxMaxAgeDays', Number(e.target.value))} /></label>
             <label className="field"><span><T>Volumetric divisor (cm³ per kg)</T></span><input className="input" type="number" min={1000} max={20000} step={1} name="volumetricDivisor" dir="ltr" value={f.volumetricDivisor} disabled={ro} onChange={(e) => set('volumetricDivisor', Number(e.target.value))} /><span className="hint-text"><T>Air freight is charged on the greater of the actual weight and the volume divided by this number. 6000 is the usual value.</T></span></label>
-            <label className="field"><span><T>Image reads allowed per day; 0 switches reading images off</T></span><input className="input" type="number" min={0} max={1000} step={1} name="imageReadsPerDay" dir="ltr" value={f.imageReadsPerDay} disabled={ro} onChange={(e) => set('imageReadsPerDay', Number(e.target.value))} /></label>
           </div>
           <MarkupNote cost={1000} pct={Number.isFinite(f.defaultMarginPct) && f.defaultMarginPct >= 0 && f.defaultMarginPct < 100 ? f.defaultMarginPct : null} currency="" testId="default-markup-preview" />
+        </Card>
+
+        <Card as="section" className="section-card" aria-labelledby="s-appr" data-testid="approval-policy">
+          <h2 id="s-appr"><T>When a manager's approval is needed</T></h2>
+          <p className="lead"><T>Applies only while the Admin has switched Managers on and a coordinator has a manager. Approval itself arrives in a later round; this is the rule it will follow.</T></p>
+          <label className="field"><span><T>Approve the markup on a quotation</T></span>
+            <select className="input" name="approvalMarkupPolicy" value={f.approvalMarkupPolicy} disabled={ro} onChange={(e) => set('approvalMarkupPolicy', e.target.value as typeof f.approvalMarkupPolicy)}>
+              <option value="none">{tr('Never')}</option>
+              <option value="below_minimum">{tr('When the markup is below the minimum')}</option>
+              <option value="always">{tr('Always')}</option>
+            </select>
+          </label>
+          <label className="field" style={{ maxInlineSize: 260 }}><span><T>Remind the manager once after (working hours)</T></span>
+            <input className="input" type="number" min={1} max={240} name="approvalWaitHours" value={f.approvalWaitHours} disabled={ro} onChange={(e) => set('approvalWaitHours', Number(e.target.value))} />
+          </label>
         </Card>
 
         <Card as="section" className="section-card" aria-labelledby="s-terms" data-testid="payment-terms-settings">
@@ -178,53 +164,18 @@ export function SettingsForm({ s, canEdit }: { s: Settings; canEdit: boolean }) 
         </Card>
 
         <Card as="section" className="section-card" aria-labelledby="s-safe">
-          <h2 id="s-safe"><T>Safety checks</T></h2>
-          <label className="field"><span><T>Sanctions lists are too old after (days)</T></span><input className="input" type="number" min={1} max={365} name="sanctionsMaxAgeDays" value={f.sanctionsMaxAgeDays} disabled={ro} onChange={(e) => set('sanctionsMaxAgeDays', Number(e.target.value))} /></label>
-          <Switch name="coordinatorsMayClear" checked={f.coordinatorsMayClear} disabled={ro} onChange={(v) => set('coordinatorsMayClear', v)} title={tr('Coordinators may clear a sanctions hit')} hint={tr('Off, only the Owner and the people the Owner names as sanctions reviewers can clear one.')} />
-          <div>
-            <b><T>Blocked countries</T></b>
-            <p className="lead" style={{ margin: '4px 0 8px' }}><T>This list is the company's own and is empty to start. A route or party in a listed country opens a review. Editing the list arrives in a later round.</T></p>
-            {s.blockedCountries.length > 0 && <ul className="tag-list">{s.blockedCountries.map((c) => <li key={c}><Latin>{c}</Latin></li>)}</ul>}
-          </div>
-        </Card>
-
-        <Card as="section" className="section-card" aria-labelledby="s-sign">
-          <h2 id="s-sign"><T>Sign-in and mail</T></h2>
-          <Switch name="mfaRequired" checked={f.mfaRequired} disabled={ro} onChange={(v) => set('mfaRequired', v)} title={tr('Require two-step sign-in for everyone')} hint={tr('Each person is asked on their Account page to set it up. Nobody is stopped from signing in.')} />
-          <label className="check-row">
-            <input type="checkbox" name="mailViaGateway" checked={f.mailViaGateway} disabled={ro} onChange={(e) => set('mailViaGateway', e.target.checked)} />
-            <span><b><T>Our mail arrives through a mail gateway</T></b><br /><span className="small muted"><T>Tick this if a gateway sits in front of your mailboxes. Spot then cannot tell who really sent a mail, so mail from inside the company goes to a person.</T></span></span>
-          </label>
+          <h2 id="s-safe"><T>Blocked countries</T></h2>
+          <p className="lead" style={{ margin: '0 0 8px' }}><T>This list is the company's own and is empty to start. A route or party in a listed country opens a review. Editing the list arrives in a later round.</T></p>
+          {(s.blockedCountries ?? []).length > 0 && <ul className="tag-list">{(s.blockedCountries ?? []).map((c) => <li key={c}><Latin>{c}</Latin></li>)}</ul>}
         </Card>
 
         {canEdit ? (
           <div className="save-row">
-            <button className="button primary" type="submit" disabled={busy}>{busy ? tr('Saving…') : tr('Save settings')}</button>
+            <button className="button primary" type="submit" disabled={busy}>{busy ? tr('Saving…') : tr('Save policy')}</button>
             <Result r={saved} />
           </div>
-        ) : <div className="note-box"><Icon name="info" size={18} /><span><T>Only the Owner can change settings.</T></span></div>}
+        ) : <div className="note-box"><Icon name="info" size={18} /><span><T>Only the Owner can change policy.</T></span></div>}
       </form>
-
-      <Card as="section" className="section-card" aria-labelledby="s-dom">
-        <h2 id="s-dom"><T>Company domains</T></h2>
-        <p className="lead"><T>Mail from these domains counts as mail from inside your company. A public webmail domain such as gmail.com is refused.</T></p>
-        {s.domains.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No company domains yet.</T></p> : (
-          <ul className="tag-list" data-testid="domains">
-            {s.domains.map((d) => (
-              <li key={d.id}><span dir="ltr">{d.domain}</span>
-                {canEdit && <button type="button" className="button" aria-label={tr('Remove {domain}', { domain: d.domain })} onClick={() => removeDomain(d.id)}><Icon name="x" size={16} /></button>}
-              </li>
-            ))}
-          </ul>
-        )}
-        {canEdit && (
-          <form className="inline-form" onSubmit={addDomain} noValidate>
-            <label className="field"><span><T>Add a domain</T></span><input className="input" name="domain" dir="ltr" value={domain} placeholder={tr('yourcompany.com')} onChange={(e) => setDomain(e.target.value)} /></label>
-            <button className="button" type="submit"><Icon name="plus" /><T>Add domain</T></button>
-          </form>
-        )}
-        <Result r={domainMsg} />
-      </Card>
 
       <Card as="section" className="section-card" aria-labelledby="s-hol">
         <h2 id="s-hol"><T>Holidays</T></h2>

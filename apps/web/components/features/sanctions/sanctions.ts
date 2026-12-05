@@ -7,7 +7,7 @@ export interface SanctionsHit {
 }
 export interface SanctionsStatusData {
   blocked: boolean; openHits: SanctionsHit[]; confirmedHits: SanctionsHit[]; noLists: boolean; staleLists: Array<{ id: string; name: string; ageDays: number }>;
-  notScreenedLine: string | null; confirmedMatch: boolean; canDecide: boolean; rfqStatus: string; lastScreening: { at: string; result: string } | null;
+  notScreenedLine: string | null; confirmedMatch: boolean; canDecide: boolean; /** Nobody is named a sanctions reviewer yet: the page says to ask the Owner. */ noReviewer?: boolean; rfqStatus: string; lastScreening: { at: string; result: string } | null;
 }
 export interface SanctionsListRow { id: string; name: string; format: string; listDate: string | null; importedAt: string; importedBy: string; entryCount: number; ageDays: number; stale: boolean }
 export interface SanctionsListsData {

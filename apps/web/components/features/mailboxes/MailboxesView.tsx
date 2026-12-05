@@ -6,7 +6,8 @@ import type { Mailbox } from '@/lib/types';
 import { Card, Icon, Latin, StatusPill, type Tone } from '@/components/ui';
 import { T, useTr } from '@/components/T';
 
-export function MailboxesView({ boxes, meId, isOwner, commonAddress }: { boxes: Mailbox[]; meId: string; isOwner: boolean; commonAddress: string | null }) {
+/** The Admin sees the list (address, kind, status: never mail, cards or rows), connects the common mailbox and may pause or disconnect any; a coordinator connects and runs their own personal mailbox. */
+export function MailboxesView({ boxes, meId, isAdmin, commonAddress }: { boxes: Mailbox[]; meId: string; isAdmin: boolean; commonAddress: string | null }) {
   const common = boxes.find((b) => b.kind === 'common' && b.status !== 'disconnected');
   const mine = boxes.filter((b) => b.kind === 'personal' && b.userId === meId && b.status !== 'disconnected');
   return (
@@ -16,33 +17,35 @@ export function MailboxesView({ boxes, meId, isOwner, commonAddress }: { boxes: 
         {boxes.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No mailbox is connected yet.</T></p> : (
           <div className="table-wrap">
             <table className="stack-table" data-testid="mailbox-table">
-              <thead><tr><th><T>Address</T></th><th><T>Kind</T></th><th><T>Status</T></th><th><T>Owner</T></th><th><span className="visually-hidden"><T>Actions</T></span></th></tr></thead>
-              <tbody>{boxes.map((b) => <BoxRow key={b.id} b={b} mine={b.userId === meId} isOwner={isOwner} />)}</tbody>
+              <thead><tr><th><T>Address</T></th><th><T>Kind</T></th><th><T>Status</T></th><th><T>Whose</T></th><th><span className="visually-hidden"><T>Actions</T></span></th></tr></thead>
+              <tbody>{boxes.map((b) => <BoxRow key={b.id} b={b} mine={b.userId === meId} isAdmin={isAdmin} />)}</tbody>
             </table>
           </div>
         )}
-        {!isOwner && !common && <p className="muted" style={{ margin: 0 }}><T>No common mailbox is connected yet. The Owner connects it.</T></p>}
+        {!isAdmin && !common && <p className="muted" style={{ margin: 0 }}><T>No common mailbox is connected yet. The Admin connects it.</T></p>}
       </Card>
 
       <Card as="section" className="section-card" aria-labelledby="m-privacy" data-testid="mail-privacy">
         <h2 id="m-privacy"><T>What Spot reads, keeps and shows</T></h2>
         <p style={{ margin: 0 }}><b><T>Read:</T></b> <T>After you press Start reading, the mail that arrives in that mailbox, and older mail only as far back as you choose (at most 7 days): sender, subject, text and attachments. Where AI reading is switched on, text and attachments may be sent to an AI model (Anthropic’s Claude) to be read.</T></p>
         <p style={{ margin: 0 }}><b><T>Kept:</T></b> <T>For each mail: sender, subject, time and what became of it, with a short reason. The full text of customer mail is not stored; short sentences that support a value are (300 characters at most each), on the RFQ the mail became or belongs to, with the details read from it. A freight partner’s reply to a price request is kept with its text and files.</T></p>
-        <p style={{ margin: 0 }}><b><T>Common mailbox, who sees it:</T></b> <T>Everyone who signs in sees its mail that needs a person and its mail not read as RFQs, and can open the mail that needs a person.</T></p>
-        <p style={{ margin: 0 }}><b><T>Your own mailbox, who sees it:</T></b> <T>You and the Owner see its mail that needs a person, and either of you can make an RFQ from it or mark it not for us. Only you can open the mail itself. Only you see its mail not read as RFQs; the Owner sees only how many there are. If a mail waits for a person longer than the company’s unclaimed time, the Owner is alerted once. An RFQ made from a mail is seen like any other RFQ.</T></p>
+        <p style={{ margin: 0 }}><b><T>Common mailbox, who sees it:</T></b> <T>The coordinators see its mail that needs a person and its mail not read as RFQs, and can open the mail that needs a person. The Admin sees only that it exists and its status.</T></p>
+        <p style={{ margin: 0 }}><b><T>Your own mailbox, who sees it:</T></b> <T>Only you. Nobody else sees its mail that needs a person or its mail not read as RFQs, or opens the mail: not a colleague, not the Owner, not a manager, not the Admin. If a mail waits for a person longer than the company’s unclaimed time, you are alerted once. An RFQ made from a mail is seen like any other RFQ.</T></p>
       </Card>
 
-      <Card as="section" className="section-card" aria-labelledby="m-mine">
-        <h2 id="m-mine"><T>Connect your own mailbox</T></h2>
-        <p className="lead">{mine.length > 0 ? <T>You can have one personal mailbox. To use a different one, disconnect this one first. To fix this one, reconnect it.</T> : <T>Connect the mailbox you work from. Requests that arrive in it become RFQs assigned to you.</T>}</p>
-        <Connect kind="personal" haveOne={mine.some((b) => b.status === 'connected')} />
-      </Card>
+      {!isAdmin && (
+        <Card as="section" className="section-card" aria-labelledby="m-mine">
+          <h2 id="m-mine"><T>Connect your own mailbox</T></h2>
+          <p className="lead">{mine.length > 0 ? <T>You can have one personal mailbox. To use a different one, disconnect this one first. To fix this one, reconnect it.</T> : <T>Connect the mailbox you work from. Requests that arrive in it become RFQs assigned to you.</T>}</p>
+          <Connect kind="personal" haveOne={mine.some((b) => b.status === 'connected')} />
+        </Card>
+      )}
 
-      {isOwner && (
+      {isAdmin && (
         <Card as="section" className="section-card" aria-labelledby="m-common">
           <h2 id="m-common"><T>Common mailbox</T></h2>
           <p className="lead"><T>The shared address customers write to. Spot only reads it and never sends from it. Requests in it wait, unassigned, until a coordinator takes them.</T></p>
-          {commonAddress && <p style={{ margin: 0 }}><T>Address set in Settings:</T> <Latin>{commonAddress}</Latin></p>}
+          {commonAddress && <p style={{ margin: 0 }}><T>Address set under Integrations:</T> <Latin>{commonAddress}</Latin></p>}
           {common ? <p style={{ margin: 0 }}><StatusPill tone="ok"><T>Connected</T></StatusPill> <Latin>{common.address}</Latin></p> : <Connect kind="common" />}
         </Card>
       )}
@@ -50,7 +53,7 @@ export function MailboxesView({ boxes, meId, isOwner, commonAddress }: { boxes: 
   );
 }
 
-function BoxRow({ b, mine, isOwner }: { b: Mailbox; mine: boolean; isOwner: boolean }) {
+function BoxRow({ b, mine, isAdmin }: { b: Mailbox; mine: boolean; isAdmin: boolean }) {
   const tr = useTr();
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
@@ -63,9 +66,9 @@ function BoxRow({ b, mine, isOwner }: { b: Mailbox; mine: boolean; isOwner: bool
   };
   const status: { tone: Tone; text: string } = b.status === 'connected' ? (b.paused ? { tone: 'wait', text: tr('Paused') } : { tone: 'ok', text: tr('Connected') })
     : b.status === 'reconnect_needed' ? { tone: 'need', text: tr('Needs reconnecting') } : { tone: 'neutral', text: tr('Disconnected') };
-  const canAct = (mine || isOwner) && b.status !== 'disconnected';
-  // starting to read (and resuming) is the mailbox's own person's for a personal one, the Owner's for the common one; the Owner may pause or disconnect a colleague's
-  const mayStart = b.kind === 'personal' ? mine : isOwner;
+  const canAct = (mine || isAdmin) && b.status !== 'disconnected';
+  // starting to read (and resuming) is the mailbox's own person's for a personal one, the Admin's for the common one; the Admin may pause or disconnect a colleague's
+  const mayStart = b.kind === 'personal' ? mine : isAdmin;
   return (
     <tr>
       <td data-label={tr('Address')}><Latin>{b.address}</Latin><div className="small muted">{b.provider === 'imap' ? <T>IMAP</T> : b.provider === 'google' ? <T>Google</T> : <T>Microsoft</T>}</div></td>
@@ -80,12 +83,13 @@ function BoxRow({ b, mine, isOwner }: { b: Mailbox; mine: boolean; isOwner: bool
               : !mayStart
               ? <p className="small muted" style={{ margin: 0, maxInlineSize: 280 }} data-testid="reading-not-yours"><T vars={{ name: b.ownerName ?? '' }}>{'Spot is not reading this mailbox. Only {name} can start reading it.'}</T></p>
               : <>
-                  <p className="small muted" style={{ margin: '0 0 6px', maxInlineSize: 280 }}><T>Spot is not reading this mailbox yet. Start reading and mail that arrives from now on becomes RFQs, or a card for a person. Mail older than that is never read. Old mail follows every normal rule, and nothing is ever sent.</T></p>
+                  <p className="small muted" style={{ margin: '0 0 6px', maxInlineSize: 280 }}><T>Spot is not reading this mailbox yet. Start reading and mail that arrives from now on becomes RFQs, or a card for a person. Mail older than your choice below is never read. Old mail follows every normal rule, and nothing is ever sent.</T></p>
                   <label className="field" style={{ margin: '0 0 6px', maxInlineSize: 280 }}><span><T>Also read older mail</T></span>
                     <select className="input" name="lookback" value={lookback} onChange={(e) => setLookback(Number(e.target.value))}>
                       <option value={0}>{tr('No, only mail that arrives from now')}</option><option value={1}>{tr('Mail of the last day')}</option><option value={3}>{tr('Mail of the last 3 days')}</option><option value={7}>{tr('Mail of the last 7 days')}</option>
                     </select>
                   </label>
+                  <p className="small muted" style={{ margin: '0 0 6px', maxInlineSize: 280 }} data-testid="lookback-note"><T>The list of mail not read as RFQs keeps a mail for 14 days from when Spot took it in. Older mail that is read now starts its 14 days now, not on the day it was sent.</T></p>
                   <button className="button small primary" type="button" data-testid="start-reading" onClick={() => run(`/mailboxes/${encodeURIComponent(b.id)}/reading`, json('POST', { lookbackDays: lookback }))}>{tr('Start reading')}</button>
                 </>}
             {b.lastError && <p className="small muted" style={{ margin: '6px 0 0' }}><Latin>{b.lastError}</Latin></p>}

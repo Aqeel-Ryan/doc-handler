@@ -4,9 +4,10 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch, forgetCsrf, json } from '@/lib/client';
 import type { Me } from '@/lib/types';
+import { homeFor, ROLE_NAME, seesRfqs, worksRfqs } from '@/lib/roles';
 import { Icon, type IconName } from '@/components/ui';
 import { uiText } from '@/lib/tr';
-import { T, TD, useTr } from '@/components/T';
+import { T, TD, useTr, useTrD } from '@/components/T';
 import { BrandMark } from '@/components/layout/BrandMark';
 import { AlertBell } from '@/components/layout/AlertBell';
 
@@ -22,13 +23,33 @@ const RECORDS: NavItem[] = [
   { href: '/margin-rules', label: uiText('Markup rules'), icon: 'coins' },
   { href: '/archive', label: uiText('Archive'), icon: 'archive' },
 ];
-
-const SETTINGS: NavItem[] = [
-  { href: '/settings', label: uiText('Settings'), icon: 'settings' },
+/** What the Owner reads and sets: policy, the markup and tariff pages, the customers' standing terms, the business half of the audit log. The Owner has no RFQ, partner or rate-sheet pages. */
+const OWNER_ITEMS: NavItem[] = [
+  { href: '/reports', label: uiText('Reports'), icon: 'inbox' },
+  { href: '/policy', label: uiText('Policy'), icon: 'settings' },
+  { href: '/customers', label: uiText('Customers'), icon: 'users' },
+  { href: '/margin-rules', label: uiText('Markup rules'), icon: 'coins' },
+  { href: '/destination-tariff', label: uiText('Destination tariff'), icon: 'percent' },
+  { href: '/settings/email-templates', label: uiText('Email templates'), icon: 'mail' },
+  { href: '/settings/sanctions', label: uiText('Sanctions reviewers'), icon: 'shield' },
+  { href: '/audit', label: uiText('Audit log'), icon: 'history' },
+];
+/** What the Admin sets up: people, mailboxes (the list, never the mail), domains, integrations, security, caps, the sanctions list files, the security half of the audit log. */
+const ADMIN_ITEMS: NavItem[] = [
   { href: '/team', label: uiText('Team'), icon: 'users' },
   { href: '/mailboxes', label: uiText('Mailboxes'), icon: 'mail' },
+  { href: '/system/domains', label: uiText('Domains'), icon: 'anchor' },
+  { href: '/system/integrations', label: uiText('Integrations'), icon: 'table' },
+  { href: '/system/security', label: uiText('Security'), icon: 'shield' },
+  { href: '/system/caps', label: uiText('Caps'), icon: 'percent' },
+  { href: '/settings/sanctions', label: uiText('Sanctions lists'), icon: 'shield' },
+  { href: '/audit', label: uiText('Audit log'), icon: 'history' },
 ];
-const AUDIT: NavItem = { href: '/audit', label: uiText('Audit log'), icon: 'history' };
+/** A coordinator's own settings: the place aliases, their mailbox, the sanctions status. */
+const WORK_SETTINGS: NavItem[] = [
+  { href: '/settings', label: uiText('Place aliases'), icon: 'settings' },
+  { href: '/mailboxes', label: uiText('Mailboxes'), icon: 'mail' },
+];
 
 /**
  * The rail. The primary action first (+ New RFQ), then RFQs (the home), then two groups that remember on this device whether they were open (Records, Settings), then the person.
@@ -47,11 +68,18 @@ export function Sidebar({ me, badge, alerts = 0, lang }: { me: Me; badge: number
       {count ? <span className="badge" aria-label={tr('{n} need action', { n: count })}>{count}</span> : null}
     </Link>
   );
-  const settings = me.user.role === 'owner' ? [...SETTINGS, AUDIT] : SETTINGS;
+  const u = me.user;
+  const works = worksRfqs(u), sees = seesRfqs(u);
+  // each role gets its own rail: a coordinator (and an Owner marked also a coordinator) the RFQ work; a manager the read-only list and the archive; the Owner policy and reports; the Admin set-up
+  const groups: Array<{ id: string; name: string; items: NavItem[] }> = [];
+  if (works) groups.push({ id: 'records', name: tr('Records'), items: RECORDS }, { id: 'settings', name: tr('Settings'), items: WORK_SETTINGS });
+  else if (u.role === 'manager') groups.push({ id: 'records', name: tr('Records'), items: RECORDS.filter((r) => r.href === '/archive') });
+  if (u.role === 'owner') groups.push({ id: 'policy', name: tr('Policy'), items: OWNER_ITEMS });
+  if (u.role === 'admin') groups.push({ id: 'setup', name: tr('Set-up'), items: ADMIN_ITEMS });
   return (
     <nav className="sidebar" aria-label={tr('Main')} data-open={menu ? '' : undefined}>
       <div className="side-top">
-        <Link href="/rfqs" className="brand-row" aria-label={tr('MARSA Spot home')}>
+        <Link href={homeFor(me.user)} className="brand-row" aria-label={tr('MARSA Spot home')}>
           <BrandMark />
           <span className="brand-name"><T>MARSA</T><small><T>SPOT</T></small></span>
         </Link>
@@ -61,10 +89,9 @@ export function Sidebar({ me, badge, alerts = 0, lang }: { me: Me; badge: number
         </button>
       </div>
       <div className="side-body" id="side-body">
-        <Link href="/rfqs/new" className="button primary block"><Icon name="plus" /><T>New RFQ</T></Link>
-        <div className="side-nav" data-testid="side-main">{link({ href: '/rfqs', label: uiText('RFQs'), icon: 'inbox' }, badge)}</div>
-        <NavGroup id="records" name={tr('Records')} startOpen={RECORDS.some((r) => here(r.href))}>{RECORDS.map((r) => link(r))}</NavGroup>
-        <NavGroup id="settings" name={tr('Settings')} startOpen={settings.some((r) => here(r.href))}>{settings.map((r) => link(r))}</NavGroup>
+        {works && <Link href="/rfqs/new" className="button primary block"><Icon name="plus" /><T>New RFQ</T></Link>}
+        {sees && <div className="side-nav" data-testid="side-main">{link({ href: '/rfqs', label: uiText('RFQs'), icon: 'inbox' }, badge)}</div>}
+        {groups.map((g) => <NavGroup key={g.id} id={g.id} name={g.name} startOpen={g.items.some((r) => here(r.href)) || !sees}>{g.items.map((r) => link(r))}</NavGroup>)}
         <UserMenu me={me} lang={lang} />
       </div>
     </nav>
@@ -87,6 +114,7 @@ function NavGroup({ id, name, startOpen, children }: { id: string; name: string;
 
 function UserMenu({ me, lang }: { me: Me; lang: 'en' | 'ar' }) {
   const tr = useTr();
+  const trd = useTrD();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -125,7 +153,7 @@ function UserMenu({ me, lang }: { me: Me; lang: 'en' | 'ar' }) {
       )}
       <button type="button" className="user-chip" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="user-chip">
         <span className="avatar" aria-hidden>{name.slice(0, 1).toUpperCase()}</span>
-        <span className="who"><b dir="auto">{name}</b><span>{me.user.role === 'owner' ? tr('Owner') : tr('Coordinator')}</span></span>
+        <span className="who"><b dir="auto">{name}</b><span>{trd(ROLE_NAME[me.user.role])}{me.user.alsoCoordinator ? ` · ${tr('Coordinator')}` : ''}</span></span>
       </button>
     </div>
   );

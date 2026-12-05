@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
@@ -111,13 +110,13 @@ export function SanctionsSettings({ data }: { data: SanctionsListsData }) {
             )}
           </form>
         </Card>
-      ) : <p className="muted" data-testid="sanctions-owner-only"><T>Only the Owner loads or replaces a list.</T></p>}
+      ) : <p className="muted" data-testid="sanctions-owner-only"><T>Only the Admin loads or replaces a list.</T></p>}
 
       <Card as="section" className="section-card" aria-labelledby="sb-h">
         <h2 id="sb-h"><T>Blocked countries</T></h2>
         <p className="lead"><T>This list is the company's own and is empty to start. A route through a listed country opens the same review as a possible match.</T></p>
         {data.blockedCountries.length > 0 ? <ul className="tag-list" data-testid="sanctions-countries">{data.blockedCountries.map((c) => <li key={c}><Latin>{c}</Latin></li>)}</ul> : <p className="muted" style={{ margin: 0 }} data-testid="sanctions-countries-none"><T>No country is listed.</T></p>}
-        <p style={{ margin: 0 }}><Link href="/settings" className="task-link"><T>The list is kept with the other company settings</T></Link></p>
+        <p className="muted small" style={{ margin: 0 }}><T>The Owner keeps this list, in Policy.</T></p>
       </Card>
     </div>
   );

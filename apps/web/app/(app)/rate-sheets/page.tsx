@@ -1,11 +1,13 @@
 import { api } from '@/lib/api';
+import { guard } from '@/lib/guard';
 import { PageHead } from '@/components/ui';
 import { T } from '@/components/T';
 import { RatesView } from '@/components/features/rates/RatesView';
 import type { SheetRow } from '@/lib/rates';
 
-/** The company's own rate sheets: upload (checked first), activate, view the lines. Coordinators and the Owner manage (the API decides, the page only hides the controls). */
+/** The company's own rate sheets: upload (checked first), activate, view the lines. Coordinators manage them (the API decides, the page only hides the controls). */
 export default async function Page() {
+  await guard('works');
   const data = await api<{ items: SheetRow[]; canManage: boolean }>('/rates/sheets');
   const today = new Date().toISOString().slice(0, 10);
   return (

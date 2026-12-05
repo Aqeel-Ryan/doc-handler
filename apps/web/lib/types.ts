@@ -1,47 +1,60 @@
 /** Shapes of the Round 1 API (docs/records/API-ROUND1.md). */
-export type Role = 'owner' | 'coordinator';
+export type Role = 'owner' | 'coordinator' | 'manager' | 'admin';
 
 export interface Me {
-  user: { id: string; email: string; displayName: string; handle: string | null; role: Role; language: 'en' | 'ar'; sanctionsReviewer: boolean };
+  user: { id: string; email: string; displayName: string; handle: string | null; role: Role; alsoCoordinator: boolean; language: 'en' | 'ar'; sanctionsReviewer: boolean; mfaSetupRequired: boolean };
   company: { id: string; name: string; country: string };
   csrf: string;
   /** timezone: the company's (Settings), which every date and time is shown in, on the server and in the browser alike. */
-  settings: { rfqVisibility: string; commonMailbox: string | null; timezone?: string };
-  mfa: { enabled: boolean; pending: boolean; recoveryLeft: number; requiredByCompany: boolean };
+  settings: { commonMailbox: string | null; timezone?: string; managersEnabled: boolean; aqeelEnabled: boolean };
+  mfa: { enabled: boolean; pending: boolean; recoveryLeft: number; requiredByCompany: boolean; requiredForRole: boolean };
 }
 
-export interface TeamUser { id: string; email: string; displayName: string; handle: string | null; role: Role; status: string; sanctionsReviewer: boolean; createdAt: string }
-export interface TeamInvite { id: string; email: string; role: Role; expiresAt: string }
-export interface Team { users: TeamUser[]; invites: TeamInvite[]; suggestSecondOwner?: boolean }
+export interface TeamUser { id: string; email: string; displayName: string; handle: string | null; role: Role; status: string; sanctionsReviewer: boolean; alsoCoordinator: boolean; managerId: string | null; createdAt: string }
+export interface TeamInvite { id: string; email: string; role: Role; alsoCoordinator: boolean; expiresAt: string }
+export interface Team { users: TeamUser[]; invites: TeamInvite[]; managersEnabled?: boolean; suggestSecondOwner?: boolean; suggestSecondAdmin?: boolean }
+/** What a coordinator gets back from GET /team: only the people an RFQ can be passed to. */
+export interface Colleague { id: string; displayName: string; handle: string | null; role: Role; status: string }
 
+/**
+ * GET /settings: the company name and working calendar for everyone; the Owner's policy group (read only for a coordinator) and the Admin's system group (the Admin only).
+ * The Admin never gets a markup, payment-terms or margin field, and the Owner no system field.
+ */
 export interface Settings {
   company: { name: string; country: string };
-  rfqVisibility: string;
-  commonMailboxAddress: string | null;
-  unclaimedAlertHours: number;
   workingDays: number[];
   workingStart: string;
   workingEnd: string;
   timezone: string;
-  defaultMarginPct: number;
-  rfqWaitHours: number;
-  quoteCurrency: string;
-  quoteValidDays: number;
-  paymentTermsEnabled: boolean;
+  // policy (the Owner edits; coordinators read)
+  canEditPolicy?: boolean;
+  defaultMarginPct?: number;
+  minMarginPct?: Record<string, number | null>;
+  approvalMarkupPolicy?: 'none' | 'below_minimum' | 'always';
+  approvalWaitHours?: number;
+  unclaimedAlertHours?: number;
+  rfqWaitHours?: number;
+  quoteCurrency?: string;
+  quoteValidDays?: number;
+  fxMaxAgeDays?: number;
+  volumetricDivisor?: number;
+  paymentTermsEnabled?: boolean;
   /** The payment-terms policy: present for the Owner, and for everyone while the switch is on. */
   paymentTermsStandardDays?: number[]; paymentTermsNewCustomer?: 'advance' | 'on_delivery' | 'credit'; paymentTermsMaxDays?: number; creditCostPctPer30?: number | null;
-  fxMaxAgeDays: number;
-  volumetricDivisor: number;
+  blockedCountries?: string[];
+  holidays?: Array<{ day: string; note: string | null }>;
+  // system (the Admin)
+  canEditSystem?: boolean;
+  commonMailboxAddress?: string | null;
   /** Image reads allowed per day (each image or scanned page is one); 0 switches reading images off. */
-  imageReadsPerDay: number;
-  aqeelEnabled: boolean; aqeelDailyQuestions: number; aqeelDailyUsd: number; aqeelRetentionDays: number;
-  sanctionsMaxAgeDays: number;
-  coordinatorsMayClear: boolean;
-  blockedCountries: string[];
-  mfaRequired: boolean;
-  mailViaGateway: boolean;
-  domains: Array<{ id: string; domain: string }>;
-  holidays: Array<{ day: string; note: string | null }>;
+  imageReadsPerDay?: number;
+  sendHourlyCap?: number;
+  sanctionsMaxAgeDays?: number;
+  mfaRequired?: boolean;
+  mailViaGateway?: boolean;
+  aqeelEnabled?: boolean; aqeelDailyQuestions?: number; aqeelDailyUsd?: number; aqeelRetentionDays?: number;
+  managersEnabled?: boolean; partnerProtectionEnabled?: boolean; protectionCaseNewCustomer?: boolean; protectionCaseNewPartner?: boolean;
+  domains?: Array<{ id: string; domain: string }>;
 }
 
 export interface Mailbox {
@@ -60,13 +73,17 @@ export interface RfqItem {
   assignee: string | null; assigneeId: string | null; howArrived: HowArrived; canClaim: boolean; updatedAt: string;
   /** An open second-lane review (no quotation sent yet): the board marks the row. */
   reviewOpen?: boolean;
+  /** Manager's board only: a request for this manager's approval is waiting on this RFQ (navigation; the decision is made on the RFQ page). */
+  waitingForMyApproval?: boolean;
   /** Fields were read from an image and no person has confirmed them yet. */
   imageUnconfirmed?: boolean;
 }
 export interface RfqList {
   items: RfqItem[];
-  counts: { mine: number; unassigned: number; all: number; todo: number };
+  counts: { mine: number; unassigned: number; seen: number; todo: number };
   banners: { unassigned: number; needPerson: number; reviewsOpen?: number };
+  /** A manager signing in while the Managers switch is off. */
+  managersOff?: boolean;
 }
 
 /** A place, as the API resolves it (POST /places/resolve). `text` is the words that were written, when the API sends them. */
@@ -83,7 +100,7 @@ export interface TriageMail { subject: string; from: string; date: string; text:
 
 export interface CustomerContact { id: string; name: string; email: string | null; phone?: string | null }
 export interface CustomerTerms { kind: 'advance' | 'on_delivery' | 'credit' | null; days: number | null; creditLimit: number | null; creditCurrency: string | null; note: string | null; reviewOn: string | null }
-export interface Customer { id: string; name: string; country: string | null; language: string | null; accountOwner: { id: string; name: string } | null; contacts: CustomerContact[]; /** The reader may change it (its account owner, the Owner, or anyone while nobody owns it). */ canEdit?: boolean; /** A coordinator may make themselves its account owner (it has none). */ canTakeOwnership?: boolean; /** Only while the company's payment-terms switch is on. */ paymentTerms?: CustomerTerms }
+export interface Customer { id: string; name: string; country: string | null; language: string | null; accountOwner: { id: string; name: string } | null; contacts: CustomerContact[]; /** The reader may change it (its account owner, or any coordinator while nobody owns it). */ canEdit?: boolean; /** The reader may set its standing payment terms (the Owner). */ canSetTerms?: boolean; /** A coordinator may make themselves its account owner (it has none). */ canTakeOwnership?: boolean; /** Only while the company's payment-terms switch is on. */ paymentTerms?: CustomerTerms }
 
 export interface LanePlace { text: string | null; locode: string | null; name: string | null; status: 'known' | 'uncertain' | 'empty'; suggestions?: Suggestion[] }
 export interface RfqLane { id?: string; seq: number; mode: Mode; origin: LanePlace; dest: LanePlace; equipment: Record<string, unknown> | null }
@@ -165,7 +182,7 @@ export interface Sourcing {
   stage: string; startedAt: string | null; deadline: string | null; /** The server would allow "Close and compare" now. */ canClose: boolean; /** The RFQ's lanes in order. */ lanes: SourcingLane[]; suggestions: SourcingSuggestion[]; requests: SourcingRequest[]; replies: SourcingReply[]; quotes: SourcingQuote[]; holding: Array<{ partner_id: string; name: string; sent_at: string | null }>;
 }
 export interface IgnoredItem { id: string; from: string; subject: string; receivedAt: string; reason: string; canMake: boolean }
-export interface IgnoredList { items: IgnoredItem[]; count: number; othersCounts?: Array<{ userName: string; count: number }> }
+export interface IgnoredList { items: IgnoredItem[]; count: number }
 
 /** The bell: a person's own alerts (GET /alerts). */
 export interface AlertItem { id: string; kind: string; rfqId: string | null; text: string; createdAt: string; read: boolean }

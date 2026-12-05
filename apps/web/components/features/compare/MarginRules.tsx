@@ -53,7 +53,7 @@ export function MarginRules({ rules, defaultPct, defaultExample, exampleCost, mi
       if (!Number.isFinite(n) || n < 0 || n >= 100) return setMsg({ ok: false, text: tr('Give the markup on cost as a number from 0 up to 99.99.') });
       body[m] = n;
     }
-    await send('/settings', 'PATCH', { minMarginPct: body }, tr('Saved'));
+    await send('/settings/policy', 'PATCH', { minMarginPct: body }, tr('Saved'));
   }
   const when = (r: Rule): string => {
     const bits: string[] = [];

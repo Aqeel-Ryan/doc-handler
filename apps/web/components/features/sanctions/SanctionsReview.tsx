@@ -51,7 +51,7 @@ export function SanctionsReview({ rfqId, canDecide = false }: { rfqId: string; c
         <p className="notice" style={{ margin: 0 }} data-testid="sanctions-confirmed" role="status"><T>A match was confirmed. This RFQ is stopped: nothing can be sent for it, and the Owner has been told.</T></p>
       )}
       {data.confirmedHits.map((h) => <HitFacts key={h.id} hit={h} />)}
-      {data.openHits.map((h) => <Hit key={h.id} hit={h} canDecide={mayDecide} onDone={async () => { await load(); router.refresh(); }} />)}
+      {data.openHits.map((h) => <Hit key={h.id} hit={h} canDecide={mayDecide} noReviewer={data.noReviewer === true} onDone={async () => { await load(); router.refresh(); }} />)}
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
       <div><Button icon="search" disabled={busy} onClick={() => void screenNow()} data-testid="sanctions-screen"><T>Check now</T></Button></div>
     </Card>
@@ -81,7 +81,7 @@ function HitFacts({ hit }: { hit: SanctionsHit }) {
   );
 }
 
-export function Hit({ hit, canDecide, onDone }: { hit: SanctionsHit; canDecide: boolean; onDone: () => Promise<void> }) {
+export function Hit({ hit, canDecide, noReviewer = false, onDone }: { hit: SanctionsHit; canDecide: boolean; noReviewer?: boolean; onDone: () => Promise<void> }) {
   const tr = useTr();
   const [mode, setMode] = useState<'not_same' | 'confirmed' | null>(null);
   const [note, setNote] = useState('');
@@ -111,7 +111,7 @@ export function Hit({ hit, canDecide, onDone }: { hit: SanctionsHit; canDecide: 
           {mode && (
             <div className="stack">
               {mode === 'confirmed'
-                ? <p className="notice" style={{ margin: 0 }} data-testid="hit-confirm-warning"><T>Confirming a match stops this RFQ: nothing can be sent for it, and the Owner is alerted.</T></p>
+                ? <p className="notice" style={{ margin: 0 }} data-testid="hit-confirm-warning"><T>Confirming a match stops this RFQ: nothing can be sent for it, and the Owner and the reviewers are told.</T></p>
                 : <p className="muted" style={{ margin: 0 }}><T>This clears the possible match. It is not asked again unless the listed entry changes.</T></p>}
               <label className="field"><span><T>Why? (at least 10 characters; kept with your name)</T></span>
                 <textarea className="input" name="sanctionsNote" rows={3} value={note} onChange={(e) => setNote(e.target.value)} data-testid="hit-note" /></label>
@@ -123,7 +123,7 @@ export function Hit({ hit, canDecide, onDone }: { hit: SanctionsHit; canDecide: 
             </div>
           )}
         </>
-      ) : <p className="muted small" style={{ margin: 0 }} data-testid="hit-cannot"><Icon name="lock" size={16} /> <T>Only the Owner, or a person the Owner named, can decide this.</T></p>}
+      ) : <p className="muted small" style={{ margin: 0 }} data-testid="hit-cannot"><Icon name="lock" size={16} /> {noReviewer ? <T>Nobody is named to review sanctions matches yet. Ask the Owner to name a reviewer.</T> : <T>Only a person the Owner named can decide this.</T>}</p>}
     </div>
   );
 }

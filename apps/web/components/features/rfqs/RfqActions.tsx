@@ -10,11 +10,11 @@ import type { CustomerAddress } from '@/lib/types';
 
 export interface Person { id: string; name: string }
 
-/** Claim (unassigned), Pass on (your own RFQ, to another coordinator) and Reassign (Owner). A claim lost to someone else says so plainly. */
-export function AssigneeControls({ rfqId, assignee, canClaim, canPassOn, isOwner, people }: { rfqId: string; assignee: Person | null; canClaim: boolean; canPassOn: boolean; isOwner: boolean; people: Person[] }) {
+/** Claim (unassigned) and Pass on (your own RFQ, to another coordinator). Nobody reassigns: an RFQ goes back to unassigned only when its holder is deactivated. A claim lost to someone else says so plainly. */
+export function AssigneeControls({ rfqId, assignee, canClaim, canPassOn, people }: { rfqId: string; assignee: Person | null; canClaim: boolean; canPassOn: boolean; people: Person[] }) {
   const tr = useTr();
   const router = useRouter();
-  const [open, setOpen] = useState<null | 'pass-on' | 'reassign'>(null);
+  const [open, setOpen] = useState<null | 'pass-on'>(null);
   const [to, setTo] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -35,11 +35,10 @@ export function AssigneeControls({ rfqId, assignee, canClaim, canPassOn, isOwner
       <div className="row-wrap">
         {canClaim && <button type="button" className="button primary" disabled={busy} data-testid="claim" onClick={() => void post('claim')}><Icon name="check" /><T>Claim</T></button>}
         {canPassOn && <button type="button" className="button" aria-expanded={open === 'pass-on'} data-testid="pass-on" onClick={() => setOpen(open === 'pass-on' ? null : 'pass-on')}><Icon name="users" /><T>Pass on</T></button>}
-        {isOwner && !!assignee && <button type="button" className="button" aria-expanded={open === 'reassign'} data-testid="reassign" onClick={() => setOpen(open === 'reassign' ? null : 'reassign')}><Icon name="undo" /><T>Reassign</T></button>}
       </div>
       {open && (
         <div className="inline-form" data-testid="assign-panel">
-          <label className="field"><span>{open === 'pass-on' ? <T>Pass it on to</T> : <T>Reassign it to</T>}</span>
+          <label className="field"><span><T>Pass it on to</T></span>
             <select className="input" name="toUserId" value={to} onChange={(e) => setTo(e.target.value)}>
               <option value="">{tr('Choose a person')}</option>
               {others.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

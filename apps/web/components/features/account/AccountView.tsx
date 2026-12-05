@@ -5,7 +5,8 @@ import { apiFetch, errorText, json } from '@/lib/client';
 import type { Me } from '@/lib/types';
 import { Card, Icon, Latin } from '@/components/ui';
 import { PasswordInput } from '@/components/features/auth/PasswordInput';
-import { T, useTr } from '@/components/T';
+import { T, useTr, useTrD } from '@/components/T';
+import { ROLE_NAME } from '@/lib/roles';
 
 type Msg = { ok: boolean; text: string } | null;
 const Line = ({ m }: { m: Msg }) => m ? <p className={`status-line ${m.ok ? 'ok' : 'bad'}`} role={m.ok ? 'status' : 'alert'} style={{ margin: 0 }}><Icon name={m.ok ? 'check' : 'alert'} size={18} />{m.text}</p> : null;
@@ -22,6 +23,7 @@ export function AccountView({ me }: { me: Me }) {
 
 function Profile({ me }: { me: Me }) {
   const tr = useTr();
+  const trd = useTrD();
   const router = useRouter();
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
@@ -43,7 +45,7 @@ function Profile({ me }: { me: Me }) {
         setMsg({ ok: true, text: tr('Saved') });
         router.refresh();
       }}>
-        <p style={{ margin: 0 }}><Latin>{me.user.email}</Latin> <span className="muted">{me.user.role === 'owner' ? tr('Owner') : tr('Coordinator')}</span></p>
+        <p style={{ margin: 0 }}><Latin>{me.user.email}</Latin> <span className="muted">{trd(ROLE_NAME[me.user.role])}</span></p>
         <label className="field"><span><T>Your name</T></span><input className="input" name="displayName" defaultValue={me.user.displayName} dir="auto" /></label>
         <label className="field"><span><T>Language</T></span>
           <select className="input" name="language" defaultValue={me.user.language}><option value="en">{tr('English')}</option><option value="ar">{tr('العربية')}</option></select>
@@ -122,7 +124,7 @@ function TwoStep({ mfa }: { mfa: Me['mfa'] }) {
         void run(() => apiFetch('/me/mfa/disable', json('POST', { code, password })), () => setMsg({ ok: true, text: tr('Two-step sign-in is off.') }));
       }}>
         <p style={{ margin: 0 }}><T>On. You are asked for a code from your authenticator app each time you sign in.</T> <span className="muted"><T vars={{ n: mfa.recoveryLeft }}>{'{n} recovery codes left.'}</T></span></p>
-        {mfa.requiredByCompany ? <p className="note-box" style={{ margin: 0 }}><Icon name="info" size={18} /><span><T>Your company requires two-step sign-in, so it cannot be turned off.</T></span></p> : (
+        {mfa.requiredByCompany || mfa.requiredForRole ? <p className="note-box" style={{ margin: 0 }}><Icon name="info" size={18} /><span><T>Your company requires two-step sign-in, so it cannot be turned off.</T></span></p> : (
           <>
             <PasswordInput name="password" label={tr('Password (to turn it off)')} autoComplete="current-password" />
             <label className="field"><span><T>Current code or a recovery code</T></span><input className="input" name="code" inputMode="numeric" autoComplete="one-time-code" dir="ltr" /></label>
@@ -155,7 +157,7 @@ function TwoStep({ mfa }: { mfa: Me['mfa'] }) {
         if (!password) return setMsg({ ok: false, text: tr('Type your password to start.') });
         void run(() => apiFetch('/me/mfa/start', json('POST', { password })), (b) => setSetup({ secret: b.secret, otpauth: b.otpauth }));
       }}>
-        <p style={{ margin: 0 }}>{mfa.requiredByCompany ? <T>Your company requires two-step sign-in. Set it up to carry on.</T> : <T>Off. It adds a code from your phone to signing in, so a stolen password is not enough.</T>}</p>
+        <p style={{ margin: 0 }}>{mfa.requiredByCompany || mfa.requiredForRole ? <T>Your company requires two-step sign-in. Set it up to carry on.</T> : <T>Off. It adds a code from your phone to signing in, so a stolen password is not enough.</T>}</p>
         <PasswordInput name="password" label={tr('Your password (to start)')} autoComplete="current-password" />
         <div><button className="button primary" type="submit" disabled={busy}><T>Set up two-step sign-in</T></button></div>
       </form>

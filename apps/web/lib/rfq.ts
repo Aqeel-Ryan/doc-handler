@@ -82,7 +82,6 @@ export function howArrivedText(h: HowArrived | undefined): { text: string; vars?
     case 'lane_rule': case 'rule': return { text: uiText('by an assignment rule') };
     case 'claimed': return by ? { text: uiText('claimed by {name}'), vars: name } : { text: uiText('claimed') };
     case 'passed_on': return by ? { text: uiText('passed on by {name}'), vars: name } : { text: uiText('passed on') };
-    case 'reassigned': return by ? { text: uiText('reassigned by {name}'), vars: name } : { text: uiText('reassigned') };
     default: return { text: kind, plain: true };
   }
 }
@@ -137,13 +136,12 @@ export function defaultCustomerRole(destCode: string | null | undefined, originC
 /** Timeline words by the kind of entry the API sends (dotted: "rfq.passed_on"); a kind not listed shows as written, with its dots and underscores taken out. */
 export const TIMELINE_WORDS: Record<string, string> = {
   'rfq.created': uiText('RFQ created'), 'rfq.assigned': uiText('Assigned'), 'rfq.unassigned': uiText('Taken off its person'), 'rfq.claimed': uiText('Claimed'),
-  'rfq.passed_on': uiText('Passed on'), 'rfq.reassigned': uiText('Reassigned'), 'rfq.edited': uiText('Details changed'), 'rfq.parties_edited': uiText('Parties on the shipment changed'), 'rfq.customer_picked': uiText('Customer picked'),
+  'rfq.passed_on': uiText('Passed on'), 'rfq.released': uiText('Given back to unassigned: its person was turned off'), 'rfq.edited': uiText('Details changed'), 'rfq.parties_edited': uiText('Parties on the shipment changed'), 'rfq.customer_picked': uiText('Customer picked'),
   'rfq.customer_address_confirmed': uiText('The customer address was confirmed'), 'message.blocked': uiText('A message was not sent: a check stopped it'),
   'rfq.image_read': uiText('Fields were read from an image'), 'rfq.image_confirmed': uiText('The fields read from an image were confirmed'),
   'rfq.possible_duplicate': uiText('Marked as a possible duplicate'), 'rfq.unclaimed_alert': uiText('Nobody had taken it yet, so a reminder went out'),
   'mail.arrived': uiText('A mail arrived'), 'draft.created': uiText('Draft written'), 'draft.edited': uiText('Draft edited'), 'draft.readdressed': uiText('Draft sent to other addresses'),
   'triage.not_for_us': uiText('Marked as not for us'),
-  'rfq.made_from_colleague_mailbox': uiText('Made from a mail in a colleague’s own mailbox; they were told'),
   'rfq.won': uiText('Won: the customer accepted'), 'rfq.lost': uiText('Lost'), 'rfq.expired': uiText('Expired: the quotation ran out with no answer'), 'rfq.cancelled': uiText('Cancelled'),
   'rfq.paused': uiText('Paused'), 'rfq.resumed': uiText('Resumed'), 'rfq.reopened': uiText('Reopened'), 'handover.sheet': uiText('Hand-over sheet made'), 'quote.reminder_drafted': uiText('Reminder to the customer drafted'),
   'lane.added': uiText('Second lane added'), 'lane.removed': uiText('Second lane removed'), 'lane.edited': uiText('A lane was changed'),
@@ -156,6 +154,8 @@ export const TIMELINE_WORDS: Record<string, string> = {
   'sourcing.closed': uiText('Closed for replies'), 'message.sent': uiText('A message was sent'), 'message.failed': uiText('A message did not go'),
   'partner.replied': uiText('A partner replied'), 'quote.entered': uiText('A price was entered by hand'), 'quote.corrected': uiText('A price was corrected'),
   'quote.image_confirmed': uiText('The figures read from an image were confirmed'), 'compare.built': uiText('The prices were compared'), 'compare.chosen': uiText('An option was chosen'),
+  'approval.requested': uiText('A manager’s approval was asked for'), 'approval.approved': uiText('The manager approved'), 'approval.declined': uiText('The manager declined'),
+  'approval.cancelled': uiText('An approval request was cancelled'), 'approval.moved': uiText('An approval request moved to another manager'), 'approval.reminded': uiText('The manager was reminded'),
   'quotation.drafted': uiText('The quotation was drafted'), 'quotation.withdrawn': uiText('The quotation draft was withdrawn'), 'customer.answered': uiText('The customer answered'),
 };
 export const timelineWord = (kind: string): { text: string; plain: boolean } =>

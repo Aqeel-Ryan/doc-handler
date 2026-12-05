@@ -13,7 +13,7 @@ const SAMPLE = { ref1: 'RFQ-2026-0042', ref2: 'RFQ-2026-0041', c1: 'Gulf Star Tr
 
 export function Specimen() {
   const tr = useTr();
-  const [scope, setScope] = useState<'mine' | 'unassigned' | 'all'>('mine');
+  const [scope, setScope] = useState<'mine' | 'unassigned' | 'passed'>('mine');
   const [tab, setTab] = useState<'todo' | 'all'>('todo');
   return (
     <>
@@ -56,7 +56,7 @@ export function Specimen() {
       <div className="stack">
         <h2><T>Segmented controls</T></h2>
         <div className="controls-row">
-          <Segmented label={tr('Whose RFQs')} value={scope} onChange={setScope} options={[{ value: 'mine', label: tr('Mine'), count: 3 }, { value: 'unassigned', label: tr('Unassigned'), count: 2 }, { value: 'all', label: tr('All'), count: 9 }]} />
+          <Segmented label={tr('Whose RFQs')} value={scope} onChange={setScope} options={[{ value: 'mine', label: tr('Mine'), count: 3 }, { value: 'unassigned', label: tr('Unassigned'), count: 2 }, { value: 'passed', label: tr('Passed on by me'), count: 1 }]} />
           <Segmented label={tr('Which RFQs')} value={tab} onChange={setTab} options={[{ value: 'todo', label: tr('To do'), count: 4 }, { value: 'all', label: tr('All') }]} />
         </div>
       </div>

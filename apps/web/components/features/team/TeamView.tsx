@@ -4,23 +4,31 @@ import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import type { Role, Team, TeamUser } from '@/lib/types';
 import { Card, Icon, Latin, StatusPill } from '@/components/ui';
-import { T, useTr } from '@/components/T';
+import { T, useTr, useTrD } from '@/components/T';
+import { ROLE_NAME } from '@/lib/roles';
 
-export function TeamView({ team, meId, isOwner }: { team: Team; meId: string; isOwner: boolean }) {
+/** The Admin's people page: invitations (all four roles), who is also a coordinator, the Managers switch and who manages whom, deactivation. Nobody else opens it. */
+export function TeamView({ team, meId }: { team: Team; meId: string }) {
+  const managers = team.users.filter((u) => u.role === 'manager' && u.status === 'active');
+  const on = team.managersEnabled === true;
   return (
     <div className="stack">
-      {isOwner && team.suggestSecondOwner && (
+      {team.suggestSecondAdmin && (
+        <div className="note-box" data-testid="second-admin-hint" role="note"><Icon name="info" /><span><T>Add a second Admin so someone can always get in. Optional.</T></span></div>
+      )}
+      {team.suggestSecondOwner && (
         <div className="note-box" data-testid="second-owner-hint" role="note"><Icon name="info" /><span><T>Add a second Owner so someone can always get in. Optional.</T></span></div>
       )}
-      {isOwner && <InviteBox />}
-      {isOwner && team.invites.length > 0 && <PendingInvites invites={team.invites} />}
+      <InviteBox />
+      {team.invites.length > 0 && <PendingInvites invites={team.invites} />}
+      <ManagersSwitch on={on} />
       <div className="data-table">
         <div className="table-wrap">
           <table className="stack-table" data-testid="team-table">
             <thead><tr>
-              <th><T>Name</T></th>{isOwner && <th><T>Email</T></th>}<th><T>Role</T></th><th><T>Handle</T></th><th><T>Sanctions reviewer</T></th><th><T>Status</T></th>
+              <th><T>Name</T></th><th><T>Email</T></th><th><T>Role</T></th><th><T>Also a coordinator</T></th>{on && <th><T>Manager</T></th>}<th><T>Handle</T></th><th><T>Status</T></th>
             </tr></thead>
-            <tbody>{team.users.map((u) => <UserRow key={u.id} u={u} isOwner={isOwner} isMe={u.id === meId} />)}</tbody>
+            <tbody>{team.users.map((u) => <UserRow key={u.id} u={u} isMe={u.id === meId} managers={managers} managersOn={on} />)}</tbody>
           </table>
         </div>
       </div>
@@ -28,11 +36,37 @@ export function TeamView({ team, meId, isOwner }: { team: Team; meId: string; is
   );
 }
 
+/** The Managers switch (off to start with). Switched off, nobody can be given a manager and a manager sees only that Managers is off. */
+function ManagersSwitch({ on }: { on: boolean }) {
+  const tr = useTr();
+  const router = useRouter();
+  const [err, setErr] = useState<string | null>(null);
+  async function flip(v: boolean) {
+    setErr(null);
+    const r = await apiFetch('/settings/system', json('PATCH', { managersEnabled: v })).catch(() => null);
+    if (!r || !r.ok) return setErr(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.'));
+    router.refresh();
+  }
+  return (
+    <Card as="section" className="section-card" aria-labelledby="t-mgr" data-testid="managers-switch">
+      <h2 id="t-mgr"><T>Managers</T></h2>
+      <p className="lead"><T>Optional. A manager reads the RFQs of the coordinators they manage, with cost and markup, and changes nothing. Give each coordinator one manager, or none.</T></p>
+      <label className="switch-row">
+        <span className="switch"><input type="checkbox" name="managersEnabled" role="switch" checked={on} onChange={(e) => void flip(e.target.checked)} /><i /></span>
+        <span className="switch-text"><b>{tr('Managers are switched on')}</b></span>
+      </label>
+      {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
+    </Card>
+  );
+}
+
 function InviteBox() {
   const tr = useTr();
+  const trd = useTrD();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('coordinator');
+  const [also, setAlso] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -41,7 +75,7 @@ function InviteBox() {
     e.preventDefault();
     if (!email.trim()) return setErr(tr('Type the email address of the person you are inviting.'));
     setBusy(true); setErr(null); setLink(null); setCopied(false);
-    const r = await apiFetch('/team/invites', json('POST', { email: email.trim(), role }));
+    const r = await apiFetch('/team/invites', json('POST', { email: email.trim(), role, ...(role === 'owner' && also ? { alsoCoordinator: true } : {}) }));
     setBusy(false);
     if (!r.ok) return setErr(await errorText(r));
     const b = (await r.json()) as { token: string };
@@ -61,10 +95,10 @@ function InviteBox() {
         <label className="field"><span><T>Email</T></span><input className="input" type="email" name="inviteEmail" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={tr('name@yourcompany.com')} /></label>
         <label className="field" style={{ flex: '0 1 200px' }}><span><T>Role</T></span>
           <select className="input" name="inviteRole" value={role} onChange={(e) => setRole(e.target.value as Role)}>
-            <option value="coordinator">{tr('Coordinator')}</option>
-            <option value="owner">{tr('Owner')}</option>
+            {(['coordinator', 'manager', 'owner', 'admin'] as Role[]).map((r) => <option key={r} value={r}>{trd(ROLE_NAME[r])}</option>)}
           </select>
         </label>
+        {role === 'owner' && <label className="check-row"><input type="checkbox" name="inviteAlso" checked={also} onChange={(e) => setAlso(e.target.checked)} /><span><T>Also a coordinator (works RFQs like one)</T></span></label>}
         <button className="button primary" type="submit" disabled={busy}><Icon name="plus" /><T>Create invite link</T></button>
       </form>
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
@@ -83,6 +117,7 @@ function InviteBox() {
 
 function PendingInvites({ invites }: { invites: Team['invites'] }) {
   const tr = useTr();
+  const trd = useTrD();
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
   return (
@@ -91,7 +126,7 @@ function PendingInvites({ invites }: { invites: Team['invites'] }) {
       <ul className="people-list">
         {invites.map((i) => (
           <li key={i.id}>
-            <span><Latin>{i.email}</Latin> <StatusPill tone="wait" icon="clock">{i.role === 'owner' ? tr('Owner') : tr('Coordinator')}</StatusPill></span>
+            <span><Latin>{i.email}</Latin> <StatusPill tone="wait" icon="clock">{trd(ROLE_NAME[i.role])}{i.alsoCoordinator ? ` · ${tr('Coordinator')}` : ''}</StatusPill></span>
             <button className="button small" type="button" onClick={async () => {
               setErr(null);
               const r = await apiFetch(`/team/invites/${encodeURIComponent(i.id)}`, { method: 'DELETE' });
@@ -106,8 +141,9 @@ function PendingInvites({ invites }: { invites: Team['invites'] }) {
   );
 }
 
-function UserRow({ u, isOwner, isMe }: { u: TeamUser; isOwner: boolean; isMe: boolean }) {
+function UserRow({ u, isMe, managers, managersOn }: { u: TeamUser; isMe: boolean; managers: TeamUser[]; managersOn: boolean }) {
   const tr = useTr();
+  const trd = useTrD();
   const router = useRouter();
   const [handle, setHandle] = useState(u.handle ?? '');
   const [err, setErr] = useState<string | null>(null);
@@ -116,43 +152,55 @@ function UserRow({ u, isOwner, isMe }: { u: TeamUser; isOwner: boolean; isMe: bo
     setErr(null);
     const r = await apiFetch(`/team/users/${encodeURIComponent(u.id)}`, json('PATCH', body));
     if (!r.ok) {
-      if (r.status === 409) return setErr(tr('The last Owner cannot be changed or turned off.'));
+      if (r.status === 409) return setErr(u.role === 'admin' ? tr('The last Admin cannot be changed or turned off.') : tr('The last Owner cannot be changed or turned off.'));
       return setErr(await errorText(r));
     }
+    router.refresh();
+  }
+  async function setManager(managerId: string) {
+    setErr(null);
+    const r = await apiFetch(`/team/users/${encodeURIComponent(u.id)}/manager`, json('PUT', { managerId: managerId || null }));
+    if (!r.ok) return setErr(await errorText(r));
     router.refresh();
   }
   return (
     <tr>
       <td data-label={tr('Name')}><b dir="auto">{u.displayName}</b>{isMe && <> <span className="muted small"><T>(you)</T></span></>}</td>
-      {isOwner && <td data-label={tr('Email')}><Latin>{u.email}</Latin></td>}
+      <td data-label={tr('Email')}><Latin>{u.email}</Latin></td>
       <td data-label={tr('Role')}>
-        {isOwner ? (
-          <select className="input" aria-label={tr('Role of {name}', { name: u.displayName })} value={u.role} onChange={(e) => patch({ role: e.target.value })}>
-            <option value="coordinator">{tr('Coordinator')}</option>
-            <option value="owner">{tr('Owner')}</option>
-          </select>
-        ) : (u.role === 'owner' ? tr('Owner') : tr('Coordinator'))}
+        <select className="input" aria-label={tr('Role of {name}', { name: u.displayName })} value={u.role} onChange={(e) => patch({ role: e.target.value })}>
+          {(['coordinator', 'manager', 'owner', 'admin'] as Role[]).map((r) => <option key={r} value={r}>{trd(ROLE_NAME[r])}</option>)}
+        </select>
       </td>
-      <td data-label={tr('Handle')}>
-        {isOwner ? (
-          <div className="inline-form" style={{ flexWrap: 'nowrap' }}>
-            <input className="input" aria-label={tr('Handle of {name}', { name: u.displayName })} dir="ltr" value={handle} onChange={(e) => setHandle(e.target.value.toLowerCase())} style={{ minInlineSize: 110 }} />
-            {handle !== (u.handle ?? '') && <button className="button small" type="button" onClick={() => patch({ handle })}><T>Save</T></button>}
-          </div>
-        ) : <span dir="ltr">{u.handle ?? ''}</span>}
-      </td>
-      <td data-label={tr('Sanctions reviewer')}>
-        {isOwner ? (
+      <td data-label={tr('Also a coordinator')}>
+        {u.role === 'owner' ? (
           <label className="switch-row" style={{ minBlockSize: 0 }}>
-            <span className="switch"><input type="checkbox" role="switch" aria-label={tr('{name} is a sanctions reviewer', { name: u.displayName })} checked={u.sanctionsReviewer} onChange={(e) => patch({ sanctionsReviewer: e.target.checked })} /><i /></span>
+            <span className="switch"><input type="checkbox" role="switch" aria-label={tr('{name} is also a coordinator', { name: u.displayName })} checked={u.alsoCoordinator} onChange={(e) => patch({ alsoCoordinator: e.target.checked })} /><i /></span>
           </label>
-        ) : <StatusPill tone={u.sanctionsReviewer ? 'ok' : 'neutral'}>{u.sanctionsReviewer ? tr('Yes') : tr('No')}</StatusPill>}
+        ) : <span className="muted">{'—'}</span>}
+      </td>
+      {managersOn && (
+        <td data-label={tr('Manager')}>
+          {u.role === 'coordinator' ? (
+            <select className="input" aria-label={tr('Manager of {name}', { name: u.displayName })} value={u.managerId ?? ''} onChange={(e) => void setManager(e.target.value)}>
+              <option value="">{tr('None')}</option>
+              {managers.map((m) => <option key={m.id} value={m.id}>{m.displayName}</option>)}
+            </select>
+          ) : <span className="muted">{'—'}</span>}
+        </td>
+      )}
+      <td data-label={tr('Handle')}>
+        <div className="inline-form" style={{ flexWrap: 'nowrap' }}>
+          <input className="input" aria-label={tr('Handle of {name}', { name: u.displayName })} dir="ltr" value={handle} onChange={(e) => setHandle(e.target.value.toLowerCase())} style={{ minInlineSize: 110 }} />
+          {handle !== (u.handle ?? '') && <button className="button small" type="button" onClick={() => patch({ handle })}><T>Save</T></button>}
+        </div>
       </td>
       <td data-label={tr('Status')}>
         <div className="row-wrap">
           <StatusPill tone={active ? 'ok' : 'neutral'} icon={active ? 'check' : 'ban'}>{active ? tr('Active') : tr('Turned off')}</StatusPill>
-          {isOwner && !isMe && <button className="button small" type="button" onClick={() => patch({ status: active ? 'deactivated' : 'active' })}>{active ? tr('Turn off') : tr('Turn on')}</button>}
+          {!isMe && <button className="button small" type="button" onClick={() => patch({ status: active ? 'deactivated' : 'active' })}>{active ? tr('Turn off') : tr('Turn on')}</button>}
         </div>
+        {active && <p className="muted small" style={{ margin: '6px 0 0' }}><T>Turning someone off gives their open RFQs back to unassigned.</T></p>}
         {err && <p className="form-error" role="alert" style={{ margin: '6px 0 0' }}>{err}</p>}
       </td>
     </tr>

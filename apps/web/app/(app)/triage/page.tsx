@@ -1,11 +1,14 @@
 import Link from 'next/link';
-import { api } from '@/lib/api';
+import { notFound } from 'next/navigation';
+import { api, me as getMe } from '@/lib/api';
+import { worksRfqs } from '@/lib/roles';
 import type { TriageList as TriageData } from '@/lib/types';
 import { PageHead } from '@/components/ui';
 import { TriageList } from '@/components/features/triage/TriageList';
 import { T } from '@/components/T';
 
 export default async function TriagePage() {
+  if (!worksRfqs((await getMe()).user)) notFound();
   const data = await api<TriageData>('/triage');
   return (
     <div className="page">

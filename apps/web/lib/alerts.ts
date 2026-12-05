@@ -8,7 +8,6 @@ export const ALERT_KINDS: Record<string, AlertKindView> = {
   rfq_unclaimed: { label: uiText('RFQ nobody has taken'), icon: 'clock' },
   mail_unhandled: { label: uiText('Mail still waiting for a person'), icon: 'mail' },
   mail_on_rfq: { label: uiText('New mail on your RFQ'), icon: 'mail' },
-  mail_made_rfq_by_other: { label: uiText('An RFQ was made from your mailbox'), icon: 'mail' },
   partner_replied: { label: uiText('A partner answered'), icon: 'check' },
   review_open: { label: uiText('Needs a person to read'), icon: 'eye' },
   draft_ready: { label: uiText('Draft ready to review'), icon: 'fileText' },
@@ -18,6 +17,9 @@ export const ALERT_KINDS: Record<string, AlertKindView> = {
   rfq_expired: { label: uiText('Quotation expired'), icon: 'alert' },
   account_locked: { label: uiText('Account locked'), icon: 'alert' },
   customer_answered: { label: uiText('The customer answered'), icon: 'mail' },
+  approval_needed: { label: uiText('Needs your approval'), icon: 'check' },
+  approval_decided: { label: uiText('Your manager decided'), icon: 'check' },
+  approval_reminder: { label: uiText('Still waiting for your approval'), icon: 'clock' },
 };
 export const UNKNOWN_ALERT: AlertKindView = { label: uiText('Alert'), icon: 'bell' };
 export const alertKind = (kind: string): AlertKindView => ALERT_KINDS[kind] ?? UNKNOWN_ALERT;
@@ -27,17 +29,15 @@ export const alertKind = (kind: string): AlertKindView => ALERT_KINDS[kind] ?? U
  * names inside them untouched. A line that matches none of them (a sanctions line, a deadline in a draft alert) is shown as written.
  */
 const PATTERNS: Array<{ re: RegExp; text: string; vars: string[] }> = [
-  // goes to the Owner today, to the Admin once that role exists (packages/access/src/lockout-notice.ts)
+  // goes to the Admin (packages/access/src/lockout-notice.ts)
   { re: /^(.+): the account was locked after (\d+) wrong attempts? from (\d+) sources?\.$/, text: uiText('{person}: the account was locked after {n|attempt} from {s|source}.'), vars: ['person', 'n', 's'] },
   { re: /^(\S+): a new RFQ for you\.$/, text: uiText('{ref}: a new RFQ for you.'), vars: ['ref'] },
-  { re: /^(\S+): (.+) made an RFQ from a mail in your mailbox\.$/, text: uiText('{ref}: {person} made an RFQ from a mail in your mailbox.'), vars: ['ref', 'person'] },
   { re: /^(\S+): a new mail arrived on this RFQ\.$/, text: uiText('{ref}: a new mail arrived on this RFQ.'), vars: ['ref'] },
   { re: /^(\S+): a mail on this RFQ could not be read; please look at it\.$/, text: uiText('{ref}: a mail on this RFQ could not be read; please look at it.'), vars: ['ref'] },
   { re: /^(\S+): the customer's mail names a second leg; a second-lane review is open\.$/, text: uiText("{ref}: the customer's mail names a second leg; a second-lane review is open."), vars: ['ref'] },
   { re: /^(\S+): a price stops short of the destination; a second-lane review is open\.$/, text: uiText('{ref}: a price stops short of the destination; a second-lane review is open.'), vars: ['ref'] },
   { re: /^(\S+) has waited (\d+) working hours? and nobody has claimed it\.$/, text: uiText('{ref} has waited {n|workhour} and nobody has claimed it.'), vars: ['ref', 'n'] },
   { re: /^A mail that needs a person has waited (\d+) working hours? with no decision\.$/, text: uiText('A mail that needs a person has waited {n|workhour} with no decision.'), vars: ['n'] },
-  { re: /^A mail in the mailbox of (.+) has waited (\d+) working hours? with no decision\.$/, text: uiText('A mail in the mailbox of {person} has waited {n|workhour} with no decision.'), vars: ['person', 'n'] },
   { re: /^(\S+): (.+) has not answered after (\d+) reminders?\. Please call\.$/, text: uiText('{ref}: {partner} has not answered after {n|reminder}. Please call.'), vars: ['ref', 'partner', 'n'] },
   { re: /^(\S+): reminder (\d+) to (.+) is ready to review\.$/, text: uiText('{ref}: reminder {n} to {partner} is ready to review.'), vars: ['ref', 'n', 'partner'] },
   { re: /^(\S+): the reply from (.+) needs a person to read it\.$/, text: uiText('{ref}: the reply from {partner} needs a person to read it.'), vars: ['ref', 'partner'] },
@@ -58,6 +58,15 @@ const PATTERNS: Array<{ re: RegExp; text: string; vars: string[] }> = [
   { re: /^(\S+): the customer wrote something Spot could not read as an answer\.$/, text: uiText('{ref}: the customer wrote something Spot could not read as an answer.'), vars: ['ref'] },
   { re: /^(\S+): the customer answered\. Open the mail in the mailbox\.$/, text: uiText('{ref}: the customer answered. Open the mail in the mailbox.'), vars: ['ref'] },
 ];
+const APPROVAL_PATTERNS: Array<{ re: RegExp; text: string; vars: string[] }> = [
+  { re: /^(\S+) needs your approval: markup\.$/, text: uiText('{ref} needs your approval: markup.'), vars: ['ref'] },
+  { re: /^(\S+) needs your approval: credit terms\.$/, text: uiText('{ref} needs your approval: credit terms.'), vars: ['ref'] },
+  { re: /^(\S+) needs your approval: skipping the protection document\.$/, text: uiText('{ref} needs your approval: skipping the protection document.'), vars: ['ref'] },
+  { re: /^(\S+): your manager approved the request\.$/, text: uiText('{ref}: your manager approved the request.'), vars: ['ref'] },
+  { re: /^(\S+): your manager declined the request\.$/, text: uiText('{ref}: your manager declined the request.'), vars: ['ref'] },
+  { re: /^(\S+) has waited (\d+) working hours? for your approval\.$/, text: uiText('{ref} has waited {n|workhour} for your approval.'), vars: ['ref', 'n'] },
+];
+PATTERNS.push(...APPROVAL_PATTERNS);
 export function alertLine(text: string, lang: TrLang): string {
   if (lang === 'en') return text;
   for (const p of PATTERNS) {

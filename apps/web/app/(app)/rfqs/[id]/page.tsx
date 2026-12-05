@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { api, apiMaybe, getTr, lang as getLang, me as getMe } from '@/lib/api';
+import { worksRfqs } from '@/lib/roles';
 import { formatWhen, howArrivedText, piecesLines, statusTone, timelineWord, transPref } from '@/lib/rfq';
 import type { Partner, RfqDetail, Sourcing as SourcingData, Team } from '@/lib/types';
 import { Card, Icon, Latin, PageHead, StatusPill } from '@/components/ui';
@@ -15,6 +16,7 @@ import { QuotationPanel } from '@/components/features/quotation/QuotationPanel';
 import { ComparePanel } from '@/components/features/compare/ComparePanel';
 import { CustomerAnswer } from '@/components/features/answers/CustomerAnswer';
 import { SanctionsReview } from '@/components/features/sanctions/SanctionsReview';
+import { ApprovalPanel } from '@/components/features/approvals/ApprovalPanel';
 import { OutcomePanel } from '@/components/features/outcome/OutcomePanel';
 
 /** One RFQ. The API answers 404 for one that does not exist or that this person may not see; api() turns that into the plain not-found page. */
@@ -23,7 +25,7 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
   const detail = await api<RfqDetail>(`/rfqs/${encodeURIComponent(id)}`);
   const [me, team, tr, lang, sourcing, partnerList] = await Promise.all([getMe(), apiMaybe<Team>('/team'), getTr(), getLang(), apiMaybe<SourcingData>(`/rfqs/${encodeURIComponent(id)}/sourcing`), apiMaybe<{ items: Partner[] }>('/partners')]);
   const { rfq, lanes, messages, timeline, readiness } = detail;
-  const people = (team?.users ?? []).filter((u) => u.status === 'active').map((u) => ({ id: u.id, name: u.displayName }));
+  const people = (team?.users ?? []).filter((u) => u.status === 'active').map((u) => ({ id: u.id, name: u.displayName }));   // coordinators only: the people an RFQ can be passed to
   // Timeline entries carry people as ids (data.to, data.from); the names come from the team list and the current assignee.
   const names = new Map<string, string>([...people.map((u) => [u.id, u.name] as [string, string]), ...(rfq.assignee?.name ? [[rfq.assignee.id, rfq.assignee.name] as [string, string]] : [])]);
   const arrived = howArrivedText(rfq.howArrived ?? rfq.assignedHow);
@@ -109,7 +111,7 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
         <div className="stack">
           <Card as="section" className="section-card" aria-labelledby="who-h">
             <h2 id="who-h"><T>Who has it</T></h2>
-            <AssigneeControls rfqId={rfq.id} assignee={rfq.assignee} canClaim={rfq.canClaim} canPassOn={rfq.canPassOn} isOwner={me.user.role === 'owner'} people={people} />
+            <AssigneeControls rfqId={rfq.id} assignee={rfq.assignee} canClaim={rfq.canClaim} canPassOn={rfq.canPassOn} people={people} />
             {!rfq.assignee && rfq.assignedNote && <p className="notice" data-testid="assigned-note" style={{ margin: 0 }}>{rfq.assignedNote}</p>}
             <dl className="facts">
               {arrived && <div><dt><T>How it arrived</T></dt><dd data-testid="arrived">{arrived.plain ? arrived.text : <TD vars={arrived.vars}>{arrived.text}</TD>}</dd></div>}
@@ -126,11 +128,12 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
       <RfqParties rfqId={rfq.id} parties={detail.parties ?? []} canEdit={rfq.canEdit} />
 
       {/* read again when the parties change, and when anything new is on the timeline (a send the check stopped screens the RFQ: the card shows the match it found, not the earlier "no match") */}
-      <SanctionsReview key={`${(detail.parties ?? []).map((p) => `${p.role}:${p.name}:${p.country ?? ''}`).join('|')}#${timeline.length}`} rfqId={rfq.id} canDecide={me.user.role === 'owner' || me.user.sanctionsReviewer} />
+      <SanctionsReview key={`${(detail.parties ?? []).map((p) => `${p.role}:${p.name}:${p.country ?? ''}`).join('|')}#${timeline.length}`} rfqId={rfq.id} canDecide={worksRfqs(me.user) && me.user.sanctionsReviewer} />
 
       {sourcing && <Sourcing rfqId={rfq.id} canEdit={rfq.canEdit} data={sourcing} missing={readiness?.partnerRequests.ok === false ? readiness.partnerRequests.missing : []} partners={partnerList?.items ?? []} />}
       {sourcing && <ComparePanel rfqId={rfq.id} canEdit={rfq.canEdit} stage={sourcing.stage} />}
       <QuotationPanel rfqId={rfq.id} canEdit={rfq.canEdit} />
+      <ApprovalPanel rfqId={rfq.id} canEdit={rfq.canEdit} />
       <OutcomePanel rfqId={rfq.id} />
 
       <RfqEdit detail={detail} />

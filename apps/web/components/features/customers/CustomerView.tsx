@@ -9,12 +9,13 @@ import { T, useTr } from '@/components/T';
 type Saved = { ok: boolean; text: string } | null;
 
 /**
- * One customer: its details, the account owner (a new RFQ from this customer goes to that person), and its contacts. Everyone reads it; its account owner and the Owner change it
+ * One customer: its details, the account owner (a new RFQ from this customer goes to that person), and its contacts. Coordinators read it (and the Owner, for the standing terms); its account owner changes it
  * (nobody owns it: any coordinator). The server checks again; this only hides what the reader cannot do.
  */
-export function CustomerView({ customer, isOwner, meId, people }: { customer: Customer; isOwner: boolean; meId: string; people: Array<{ id: string; name: string }> }) {
+export function CustomerView({ customer, canSetTerms, meId, people }: { customer: Customer; canSetTerms: boolean; meId: string; people: Array<{ id: string; name: string }> }) {
   const tr = useTr();
-  const canEdit = customer.canEdit ?? isOwner;
+  const canEdit = customer.canEdit === true;
+  const iAmAccountOwner = customer.accountOwner?.id === meId;
   const router = useRouter();
   const [name, setName] = useState(customer.name);
   const [country, setCountry] = useState(customer.country ?? '');
@@ -30,7 +31,7 @@ export function CustomerView({ customer, isOwner, meId, people }: { customer: Cu
     if (!name.trim()) return setMsg({ ok: false, text: tr('Type the customer name.') });
     setBusy(true); setMsg(null);
     const body: Record<string, unknown> = { name: name.trim(), language, country: country.trim().toUpperCase() || undefined };
-    if (isOwner) body.accountOwnerId = owner || null;
+    if (iAmAccountOwner) body.accountOwnerId = owner || null;   // the account owner may hand the customer on (to another coordinator) or let it go
     const r = await apiFetch(`/customers/${encodeURIComponent(customer.id)}`, json('PATCH', body)).catch(() => null);
     setBusy(false);
     if (!r || !r.ok) return setMsg({ ok: false, text: r ? await errorText(r) : tr('The service is not answering. Try again in a moment.') });
@@ -49,7 +50,7 @@ export function CustomerView({ customer, isOwner, meId, people }: { customer: Cu
     const r = await apiFetch(`/customers/${encodeURIComponent(customer.id)}`, json('PATCH', { accountOwnerId: meId })).catch(() => null);
     setBusy(false);
     if (!r || !r.ok) return setMsg({ ok: false, text: r ? await errorText(r) : tr('The service is not answering. Try again in a moment.') });
-    setMsg({ ok: true, text: tr('Saved') }); router.refresh();
+    setOwner(meId); setMsg({ ok: true, text: tr('Saved') }); router.refresh();
   }
   // the Payment terms card: only while the company's switch is on (the API then sends customer.paymentTerms); the Owner edits, coordinators read
   const pt = customer.paymentTerms;
@@ -76,7 +77,7 @@ export function CustomerView({ customer, isOwner, meId, people }: { customer: Cu
         <h2 id="cd-h"><T>Details</T></h2>
         {!canEdit && (
           <>
-            <p className="notice" role="status" data-testid="customer-read-only"><T vars={{ name: customer.accountOwner?.name ?? '' }}>{'Only {name} (the account owner) and the Owner can change this customer.'}</T></p>
+            <p className="notice" role="status" data-testid="customer-read-only"><T vars={{ name: customer.accountOwner?.name ?? '' }}>{'Only {name} (the account owner) can change this customer.'}</T></p>
             <dl className="facts" data-testid="customer-details">
               <div><dt><T>Company name</T></dt><dd dir="auto">{customer.name}</dd></div>
               <div><dt><T>Country (two letters)</T></dt><dd><Latin>{customer.country ?? ''}</Latin></dd></div>
@@ -93,15 +94,15 @@ export function CustomerView({ customer, isOwner, meId, people }: { customer: Cu
               <select className="input" name="language" value={language} onChange={(e) => setLanguage(e.target.value)}><option value="en">{tr('English')}</option><option value="ar">{tr('العربية')}</option></select></label>
           </div>
           <label className="field"><span><T>Account owner</T></span>
-            {isOwner ? (
+            {iAmAccountOwner ? (
               <select className="input" name="accountOwnerId" value={owner} onChange={(e) => setOwner(e.target.value)}>
                 <option value="">{tr('Nobody')}</option>
                 {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             ) : <span dir="auto" data-testid="account-owner">{customer.accountOwner?.name ?? tr('Nobody')}</span>}
-            <span className="hint-text"><T>A new RFQ from this customer goes to the account owner, who changes this customer with the Owner. The Owner sets the account owner; a coordinator can take a customer that has none.</T></span>
+            <span className="hint-text"><T>A new RFQ from this customer goes to the account owner, who alone changes this customer and may hand it to another coordinator. A coordinator can take a customer that has none.</T></span>
           </label>
-          {!isOwner && customer.canTakeOwnership && <div><button type="button" className="button" disabled={busy} onClick={() => void takeIt()} data-testid="customer-take"><T>Make me the account owner</T></button></div>}
+          {!iAmAccountOwner && customer.canTakeOwnership && <div><button type="button" className="button" disabled={busy} onClick={() => void takeIt()} data-testid="customer-take"><T>Make me the account owner</T></button></div>}
           <div className="save-row"><button type="submit" className="button primary" disabled={busy} data-testid="customer-save"><T>Save</T></button><Result r={msg} /></div>
         </form>}
       </Card>
@@ -110,7 +111,7 @@ export function CustomerView({ customer, isOwner, meId, people }: { customer: Cu
         <Card as="section" className="section-card" aria-labelledby="pt-h" data-testid="customer-terms">
           <h2 id="pt-h"><T>Payment terms</T></h2>
           <p className="lead"><T>Optional. These are this customer’s own terms; only the Owner sets them. A coordinator picks terms on a quotation from the company’s standard list, up to the days set here.</T></p>
-          {isOwner ? (
+          {canSetTerms ? (
             <form className="form-stack" onSubmit={saveTerms} noValidate>
               <div className="row-2">
                 <label className="field"><span><T>Terms</T></span>

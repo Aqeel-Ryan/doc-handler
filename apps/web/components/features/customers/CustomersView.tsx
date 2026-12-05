@@ -10,7 +10,7 @@ import { T, useLang, useTr } from '@/components/T';
 
 interface ContactRow { name: string; email: string; phone: string }
 
-export function CustomersView({ customers, q }: { customers: Customer[]; q: string }) {
+export function CustomersView({ customers, q, canAdd = true }: { customers: Customer[]; q: string; canAdd?: boolean }) {
   const tr = useTr();
   const lang = useLang();
   const router = useRouter();
@@ -23,7 +23,7 @@ export function CustomersView({ customers, q }: { customers: Customer[]; q: stri
           <Icon name="search" size={18} />
           <input name="q" type="search" dir="auto" value={term} onChange={(e) => setTerm(e.target.value)} placeholder={tr('Search customers')} aria-label={tr('Search customers')} />
         </form>
-        <button type="button" className="button primary" aria-expanded={adding} data-testid="add-customer" onClick={() => setAdding(!adding)}><Icon name="plus" /><T>New customer</T></button>
+        {canAdd && <button type="button" className="button primary" aria-expanded={adding} data-testid="add-customer" onClick={() => setAdding(!adding)}><Icon name="plus" /><T>New customer</T></button>}
       </div>
       {adding && <CreateCustomer onDone={() => { setAdding(false); router.refresh(); }} />}
       {customers.length === 0 ? (
