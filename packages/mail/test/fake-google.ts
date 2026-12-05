@@ -11,7 +11,9 @@ export interface FakeMessage { id: string; threadId: string; raw: string; intern
 export class FakeGoogle {
   server!: Server;
   base = '';
-  requests: Array<{ method: string; path: string }> = [];
+  requests: Array<{ method: string; path: string; search?: string }> = [];
+  /** The next `count` authorized requests are answered with this quota error (a 403 "User rate limit exceeded", or a 429). */
+  throttle: { count: number; status: 403 | 429 } | null = null;
   messages: FakeMessage[] = [];
   sent: Array<{ raw: string; threadId?: string; id: string; messageId: string }> = [];
   history = 1000;
@@ -75,7 +77,7 @@ export class FakeGoogle {
 
   private async handle(req: IncomingMessage): Promise<[number, unknown]> {
     const url = new URL(req.url ?? '/', this.base);
-    this.requests.push({ method: req.method ?? '', path: url.pathname });
+    this.requests.push({ method: req.method ?? '', path: url.pathname, search: url.search });
     const raw = await this.body(req);
     if (url.pathname === '/token') {
       const p = new URLSearchParams(raw);
@@ -89,6 +91,10 @@ export class FakeGoogle {
     }
     if (url.pathname === '/revoke') return [200, {}];
     if (req.headers.authorization !== `Bearer ${this.accessToken}`) return [401, { error: 'unauthorized' }];
+    if (this.throttle && this.throttle.count > 0) {
+      this.throttle.count--;
+      return this.throttle.status === 429 ? [429, { error: { code: 429, message: 'Too many requests', status: 'RESOURCE_EXHAUSTED' } }] : [403, { error: { code: 403, message: 'User rate limit exceeded.', errors: [{ reason: 'userRateLimitExceeded', domain: 'usageLimits' }] } }];
+    }
     if (this.failNext > 0) { this.failNext--; return [503, { error: 'backend' }]; }
     const me = '/gmail/v1/users/me';
 

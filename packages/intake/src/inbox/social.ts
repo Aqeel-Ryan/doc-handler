@@ -57,7 +57,10 @@ export async function waitingOn(tx: Tx, rfqId: string): Promise<Waiting> {
   const st = (await tx.query(`SELECT status, created_at FROM rfq WHERE id = $1`, [rfqId])).rows[0];
   if (!st || st.status !== 'open') return { customerWaitingOnUs: null, usWaitingOnCustomer: null, usWaitingOnPartners: null };
   const inAt = (await tx.query(`SELECT max(received_at) AS t FROM rfq_mail_ref WHERE rfq_id = $1 AND direction = 'in' AND role IN ('customer', 'inside')`, [rfqId])).rows[0]?.t as Date | null;
-  const out = (await tx.query(`SELECT max(sent_at) AS t FROM rfq_message WHERE rfq_id = $1 AND status = 'sent' AND kind IN ('customer_questions', 'customer_reply', 'quotation', 'customer_reminder')`, [rfqId])).rows[0]?.t as Date | null;
+  const sentHere = (await tx.query(`SELECT max(sent_at) AS t FROM rfq_message WHERE rfq_id = $1 AND status = 'sent' AND kind IN ('customer_questions', 'customer_reply', 'quotation', 'customer_reminder')`, [rfqId])).rows[0]?.t as Date | null;
+  // an answer the person sent from their own mail client (read from the Sent folder and linked to this RFQ: role 'sent'): it counts as ours, the same as one sent here
+  const sentOutside = (await tx.query(`SELECT max(received_at) AS t FROM rfq_mail_ref WHERE rfq_id = $1 AND direction = 'out' AND role = 'sent'`, [rfqId])).rows[0]?.t as Date | null;
+  const out = sentHere && sentOutside ? (new Date(sentHere) > new Date(sentOutside) ? sentHere : sentOutside) : (sentHere ?? sentOutside);
   const asked = inAt ?? st.created_at as Date;   // an RFQ made by hand has no mail: it waits on us since it was made
   const iso = (d: Date) => new Date(d).toISOString();
   let customerWaitingOnUs: Waiting['customerWaitingOnUs'] = null, usWaitingOnCustomer: Waiting['usWaitingOnCustomer'] = null;

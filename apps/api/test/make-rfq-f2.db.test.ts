@@ -154,7 +154,6 @@ describe('F2 over HTTP', () => {
     expect((await call('GET', `/inbox/${g}/messages`, sara)).json.items[0]).toMatchObject({ canMakeRfq: true });
     const rows = (await call('GET', `/inbox/${imap}/messages`, sara)).json.items as Array<{ subject: string; canMakeRfq: boolean; makeRfqWhy?: string }>;
     expect(rows.find((r) => r.subject === 'In inbox')).toMatchObject({ canMakeRfq: true });
-    expect(rows.find((r) => r.subject === 'In archive')).toMatchObject({ canMakeRfq: false, makeRfqWhy: 'not_in_inbox' });
-    expect((await call('POST', `/inbox/${imap}/messages/${archive}.7.2/make-rfq`, sara)).status).toBe(409);
+    expect(rows.find((r) => r.subject === 'In archive')).toMatchObject({ canMakeRfq: true });   // G5: intake reads every folder but Drafts, Trash and Junk, so a mail in Archive can be made an RFQ
   });
 });

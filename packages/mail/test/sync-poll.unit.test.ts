@@ -399,12 +399,12 @@ describe('IMAP', () => {
     const c = collector();
     await pollWithStore(r.store, r.store.mb.id, c.handler, r.opts);
     expect(c.subjects()).toEqual(['one']);
-    expect(r.store.mb.cursor_validity).toBe(String(imap.folder().uidValidity));
+    expect(JSON.parse(r.store.mb.cursor!).f.INBOX.val).toBe(String(imap.folder().uidValidity));
     imap.renumber();
     c.got.length = 0;
     await pollWithStore(r.store, r.store.mb.id, c.handler, r.opts);
     expect(c.subjects()).toEqual(['one']);
-    expect(r.store.mb.cursor_validity).toBe(String(imap.folder().uidValidity));
+    expect(JSON.parse(r.store.mb.cursor!).f.INBOX.val).toBe(String(imap.folder().uidValidity));
   });
 
   it('opens the folder read-only and never changes a flag', async () => {
@@ -422,5 +422,77 @@ describe('IMAP', () => {
     (r.store.mb as unknown as { imap_port: number }).imap_port = 1;   // nothing listens here
     expect((await pollWithStore(r.store, r.store.mb.id, async () => {}, { ...r.opts, imap: { ...r.opts.imap, timeoutMs: 500 } })).stoppedBy).toBe('reconnect');
     expect(r.store.mb.status_reason).toBe('unreachable');
+  });
+});
+
+// SENT MAIL (owner's G4): the readers that read the Sent folder mark what they read from it, so the intake may only LINK it to an RFQ. IMAP: see imap-folders.unit.test.ts.
+describe('mail read from Sent is marked sent', () => {
+  it('gmail: the SENT label (and not INBOX) marks it; a mail the person sent to themselves (SENT and INBOX) is read as any other', async () => {
+    const r = rig('google', { window_start: new Date(ago(60)) });
+    google.add(mime({ subject: 'inbox one' }), { at: ago(50) });
+    google.add(mime({ subject: 'sent one' }), { at: ago(40), labelIds: ['SENT'] });
+    google.add(mime({ subject: 'to myself' }), { at: ago(30), labelIds: ['SENT', 'INBOX'] });
+    const c = collector();
+    await pollWithStore(r.store, r.store.mb.id, c.handler, r.opts);
+    expect(Object.fromEntries(c.got.map((g) => [g.subject, !!g.sent]))).toEqual({ 'inbox one': false, 'sent one': true, 'to myself': false });
+  });
+  it('microsoft: a mail in Sent Items is marked sent; Inbox mail is not', async () => {
+    const r = rig('microsoft', { window_start: new Date(ago(60)) });
+    graph.add(mime({ subject: 'inbox one' }), { at: ago(50) });
+    graph.add(mime({ subject: 'sent one' }), { at: ago(40), folder: 'sentitems' });
+    const c = collector();
+    await pollWithStore(r.store, r.store.mb.id, c.handler, r.opts);
+    expect(Object.fromEntries(c.got.map((g) => [g.subject, !!g.sent]))).toEqual({ 'inbox one': false, 'sent one': true });
+  });
+});
+
+// IMAP FOLDERS (owner's G5): every folder except Drafts, Trash and Junk (SPECIAL-USE flags, RFC 6154, with a name fallback); Sent is read only to link. EXAMINE and PEEK only.
+describe('IMAP intake reads every folder except Drafts, Trash and Junk; Sent only to link', () => {
+  const extra = [
+    { name: 'Clients', attrs: ['\\HasNoChildren'], uidValidity: 7000, uidNext: 1, mails: [] },
+    { name: 'Junk E-mail', attrs: ['\\HasNoChildren'], uidValidity: 7100, uidNext: 1, mails: [] },   // no flag: found by name
+    { name: 'Bin', attrs: ['\\HasNoChildren', '\\Trash'], uidValidity: 7200, uidNext: 1, mails: [] },
+    { name: '[Gmail]/All Mail', attrs: ['\\HasNoChildren', '\\All'], uidValidity: 7300, uidNext: 1, mails: [] },
+  ];
+  it('a mail filed by a rule into another folder is read; Drafts, Trash, Junk and All Mail are not; Sent is marked sent; the wire shows only EXAMINE and PEEK', async () => {
+    imap.folders.push(...extra.map((f) => ({ ...f, mails: [] as never[] })));
+    try {
+      const r = rig('imap', { window_start: new Date(ago(60)) });
+      imap.add(mime({ subject: 'in inbox' }), { at: new Date(ago(50)) });
+      imap.add(mime({ subject: 'filed by a rule' }), { at: new Date(ago(45)), folder: 'Clients' });
+      imap.add(mime({ subject: 'a draft' }), { at: new Date(ago(44)), folder: 'Drafts' });
+      imap.add(mime({ subject: 'in trash' }), { at: new Date(ago(43)), folder: 'Trash' });
+      imap.add(mime({ subject: 'junk by name' }), { at: new Date(ago(42)), folder: 'Junk E-mail' });
+      imap.add(mime({ subject: 'binned' }), { at: new Date(ago(41)), folder: 'Bin' });
+      imap.add(mime({ subject: 'all mail copy' }), { at: new Date(ago(40)), folder: '[Gmail]/All Mail' });
+      imap.add(mime({ subject: 'answered from outlook' }), { at: new Date(ago(30)), folder: 'Sent' });
+      const flags = imap.flagsSnapshot();
+      const c = collector();
+      await pollWithStore(r.store, r.store.mb.id, c.handler, r.opts);
+      expect(Object.fromEntries(c.got.map((g) => [g.subject, !!g.sent]))).toEqual({ 'in inbox': false, 'filed by a rule': false, 'answered from outlook': true });
+      expect(c.got.find((g) => g.subject === 'in inbox')!.providerId).toMatch(/^\d+:\d+$/);   // INBOX keeps the old id form
+      expect(c.got.find((g) => g.subject === 'filed by a rule')!.providerId).toMatch(/^[A-Za-z0-9_-]+\.7000\.1$/);
+      // the wire: read-only. Nothing is selected for writing, no flag changed, no fetch without PEEK
+      expect(imap.flagsSnapshot()).toBe(flags);
+      for (const v of imap.verbs()) expect(['CAPABILITY', 'LOGIN', 'LIST', 'STATUS', 'EXAMINE', 'UID FETCH', 'UID SEARCH', 'LOGOUT', 'NOOP', 'ID'], v).toContain(v);
+      for (const cmd of imap.commands.filter((x) => /FETCH/i.test(x))) expect(cmd).not.toMatch(/BODY\[(?!.*PEEK)/i);
+      // a second pass finds nothing new, and a new mail in the filed folder is the only one read
+      c.got.length = 0;
+      await pollWithStore(r.store, r.store.mb.id, c.handler, r.opts);
+      expect(c.got).toEqual([]);
+      imap.add(mime({ subject: 'filed again' }), { at: new Date(ago(2)), folder: 'Clients' });
+      await pollWithStore(r.store, r.store.mb.id, c.handler, r.opts);
+      expect(c.subjects()).toEqual(['filed again']);
+    } finally { imap.folders.splice(imap.folders.length - extra.length, extra.length); imap.folder('Sent').mails = []; imap.folder('Sent').uidNext = 1; imap.folder('Drafts').mails = []; imap.folder('Drafts').uidNext = 1; imap.folder('Trash').mails = []; imap.folder('Trash').uidNext = 1; }
+  });
+  it('a mailbox read before folders were read (a plain INBOX cursor) goes on from that UID', async () => {
+    const r = rig('imap', { window_start: new Date(ago(60)) });
+    imap.add(mime({ subject: 'old' }), { at: new Date(ago(50)) });
+    const old = imap.folder();
+    r.store.mb.cursor = '1'; r.store.mb.cursor_validity = String(old.uidValidity);
+    imap.add(mime({ subject: 'new' }), { at: new Date(ago(10)) });
+    const c = collector();
+    await pollWithStore(r.store, r.store.mb.id, c.handler, r.opts);
+    expect(c.subjects()).toEqual(['new']);
   });
 });

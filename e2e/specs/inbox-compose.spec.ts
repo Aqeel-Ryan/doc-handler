@@ -511,10 +511,14 @@ test.describe('allow MARSA to manage a mailbox (Omar: Microsoft 365, read tier)'
   test('the once-only notice shows exactly once; compose buttons explain and offer the consent; the round trip through the provider flips the mailbox, and then marking, flagging and writing work', async ({ page }, info) => {
     const lang = langOf(info);
     await goInbox(page);
-    await expect(page.getByTestId('manage-notice')).toContainText(t(lang, 'MARSA does not mark mail as read until you allow it to manage this mailbox.'));
+    await expect(page.getByTestId('manage-notice')).toContainText(t(lang, 'Until you allow MARSA to manage this mailbox, it does not mark mail as read, and you cannot write ordinary mail from here. Sending the mail of an RFQ does not need it.'));
     await page.reload();
     await expect(rows(page).first()).toBeVisible();
-    await expect(page.getByTestId('manage-notice')).toHaveCount(0);   // once only
+    await expect(page.getByTestId('manage-notice')).toBeVisible();   // owner's answer 12: a reload alone does not mark it seen
+    await page.getByTestId('manage-notice-dismiss').click();
+    await page.reload();
+    await expect(rows(page).first()).toBeVisible();
+    await expect(page.getByTestId('manage-notice')).toHaveCount(0);   // dismissed: once only
     // opening a mail leaves it unread; the buttons say why and the compose buttons explain
     await openRow(page, 'Omar private mail');
     await expect(page.getByTestId('act-read')).toBeDisabled();

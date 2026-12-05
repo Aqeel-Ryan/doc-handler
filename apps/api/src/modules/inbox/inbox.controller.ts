@@ -212,13 +212,16 @@ export class InboxController {
     this.noStore(res);
     const mb = await this.mailbox(req, mailboxId);
     const q = parse(listQuery, query);
+    let inSent = false;
     const page = await this.viaPort(mailboxId, async (p) => {
-      const folder = q.folder ?? (await p.folders()).find((f) => f.kind === 'inbox')?.id;
+      const folders = await p.folders();
+      const folder = q.folder ?? folders.find((f) => f.kind === 'inbox')?.id;
       if (!folder) throw new InboxNotFound('no inbox');
+      inSent = folders.find((f) => f.id === folder)?.kind === 'sent';   // Sent mail is never a Possible RFQ: its rows get no live sign
       return p.list(folder, { cursor: q.cursor ?? null, q: q.q?.trim() || null, limit: q.limit });
     });
     const marks = await withTenant(this.deps.db, req.tenantId, (tx) => marksForPage(tx, {
-      userId: req.session.id, viewer: this.viewer(req), mailboxId, provider: mb.provider as 'google' | 'microsoft' | 'imap', mailboxKind: mb.kind, mailboxAddress: mb.address,
+      userId: req.session.id, viewer: this.viewer(req), mailboxId, provider: mb.provider as 'google' | 'microsoft' | 'imap', mailboxKind: mb.kind, mailboxAddress: mb.address, inSent,
       items: page.items.map((m) => ({ id: m.id, threadId: m.threadId, subject: m.subject, from: m.from?.address ?? null, ...(m.bulk ? { bulk: m.bulk } : {}) })),
     }));
     // every row says whether "Make an RFQ from this mail" can work for it (the SAME check the route makes), so the toolbar of any mail can offer it or give the one-line reason

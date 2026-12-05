@@ -41,6 +41,8 @@ export interface MailItem {
   attachments: MailAttachmentItem[];
   /** From the existing senderCheck(): only an Authentication-Results our own mail provider stamped counts, and a Reply-To that differs from From is unverified. */
   senderCheck: { verified: boolean; note: string | null };
+  /** The mail was read from the mailbox's Sent folder (set by the reader that knows the folder). */
+  sent?: boolean;
 }
 
 const MAX_HEADER_BYTES = 256 * 1024;

@@ -233,7 +233,7 @@ export function footerOf(m: Record<string, any>): ClaimedFooter | null {
   return { text: String(m.footer_text ?? ''), html: String(m.footer_html ?? ''), logo: m.footer_logo_key ? { key: m.footer_logo_key, sha256: String(m.footer_logo_sha256 ?? '').trim(), type: String(m.footer_logo_type ?? 'image/png') } : null };
 }
 
-const htmlToPlain = (h: string) => h.replace(/<[^>]*>/g, ' ');
+export const htmlToPlain = (h: string) => h.replace(/<[^>]*>/g, ' ');
 
 /** The kind the footer code knows a message by. */
 export const footerKindOf = (kind: string): FooterDraftKind => `rfq.${kind}` as FooterDraftKind;

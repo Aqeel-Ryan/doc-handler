@@ -15,6 +15,9 @@ export interface InlineImage { contentId: string; type: string; name: string; by
 /** The parts of one mail's body. `html` is the sanitised HTML part, `text` the plain-text part of the SAME words; `inline` the cid pictures `html` uses. */
 export interface MailParts { text: string; html: string; inline: InlineImage[] }
 
+/** The footer's place in a plain-text part: the signature separator "-- " (RFC 3676: two hyphens and a SPACE, on a line of its own), then the footer's lines. The ONE place that writes it: creation (insertFooter) and every autosave (plainTextOf) both come here. */
+export const footerTextBlock = (lines: string): string => `-- \n${lines}`;
+
 const LEADING_BREAK = /^(\s*<div><br><\/div>)/;
 /** Puts the footer into a body: after the person's own blank line when the body starts with one (so a reply's quoted original stays below), else after <body>, else at the end. Never twice. */
 export function insertFooter(parts: MailParts, f: { html: string; text: string }, inline: InlineImage[], where: 'after_words' | 'before_quote' = 'before_quote'): MailParts {
@@ -26,7 +29,7 @@ export function insertFooter(parts: MailParts, f: { html: string; text: string }
   else if (lead) html = `${lead[1]}${f.html}${parts.html.slice(lead[1]!.length)}`;
   else if (body) html = `${parts.html.slice(0, body.index + body[0].length)}${f.html}${parts.html.slice(body.index + body[0].length)}`;
   else html = where === 'after_words' ? `${parts.html}${f.html}` : `${f.html}${parts.html}`;
-  const block = `-- \n${f.text}`;
+  const block = footerTextBlock(f.text);
   let text: string;
   if (!parts.text.trim()) text = `\n\n${block}`;
   else if (parts.text.startsWith('\n\n')) text = `\n\n${block}\n\n${parts.text.slice(2)}`;

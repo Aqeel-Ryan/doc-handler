@@ -4,7 +4,7 @@ import { apiFetch, errorText, json } from '@/lib/client';
 import { Icon } from '@/components/ui';
 import { T, useTr } from '@/components/T';
 
-interface View { hash: string; status: string; footerChanged: boolean; footer: { text: string; version: number; hasLogo: boolean; readAt: string | null; logoDataUrl: string | null } | null }
+interface View { hash: string; status: string; footerChanged: boolean; footerNamesCustomer?: boolean; footer: { text: string; version: number; hasLogo: boolean; readAt: string | null; logoDataUrl: string | null } | null }
 
 /**
  * The footer of an RFQ draft (decision 36), shown READ-ONLY under the words: it is the sender's own footer, stored with the draft, and the content hash covers it, so what is read here is what is sent.
@@ -34,9 +34,15 @@ export function DraftFooter({ rfqId, id, canEdit, reload = 0, onState }: { rfqId
     setV(b); onState?.({ changed: b.footerChanged, hash: b.hash });
     setMsg({ ok: true, text: tr('Your footer was updated in this draft. Read it, then send.') });
   }
-  if (!v || (!v.footer && !v.footerChanged)) return null;
+  if (!v || (!v.footer && !v.footerChanged && !v.footerNamesCustomer)) return null;
   return (
     <div className="stack" style={{ gap: 8 }} data-testid="draft-footer-box" data-changed={v.footerChanged ? '1' : '0'}>
+      {v.footerNamesCustomer && (
+        <p className="notice" role="alert" data-testid="notice-footer-names-customer">
+          <T>Your footer names this RFQ's customer, so this mail to a partner cannot be sent. Change your footer, then read the draft again.</T>{' '}
+          <a className="button" href="/account/footer" data-testid="edit-my-footer"><Icon name="edit" size={16} /><T>Edit my footer</T></a>
+        </p>
+      )}
       {v.footerChanged && (
         <p className="notice" role="alert" data-testid="notice-footer-changed">
           <T>Your footer changed after this draft was made. Read the draft again, then send.</T>{' '}

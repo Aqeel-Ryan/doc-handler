@@ -178,7 +178,7 @@ describe('a Possible RFQ keeps a short code, never mail', () => {
   });
 });
 
-describe('bulk-mail headers with a subject sign: a quiet "probably not RFQ" mark that stores nothing', () => {
+describe('mail with a list header (or auto-replied) is ordinary whatever the subject says; nothing is stored (no quiet mark exists)', () => {
   it('through the whole intake path: nothing is written, no model, no attachment or image reader, not counted in To do; the list marks it quietly (never strong); with no subject sign it stays ordinary', async () => {
     const w = await world();
     const secret = 'BULK-SECRET-7788';
@@ -207,7 +207,7 @@ describe('bulk-mail headers with a subject sign: a quiet "probably not RFQ" mark
       { id: 'b1', threadId: null, subject: 'Please quote 2 x 40HC Shanghai to Hamad', from: 'promo@carrier.test', bulk: { listUnsubscribe: true, listId: false, precedenceBulk: false, autoSubmitted: false } },
       { id: 'b2', threadId: null, subject: 'Please quote 2 x 40HC Shanghai to Hamad', from: 'buyer@elsewhere.test' },
       { id: 'b3', threadId: null, subject: 'Lunch', from: 'promo@carrier.test', bulk: { listUnsubscribe: true, listId: true, precedenceBulk: false, autoSubmitted: false } }] })));
-    expect(marks.get('b1')?.possible).toEqual({ reason: 'live_sign', strong: false, probablyNot: true });
+    expect(marks.get('b1')).toBeUndefined();   // a list header: ordinary, no mark of any kind
     expect(marks.get('b2')?.possible).toMatchObject({ strong: true, probablyNot: false });   // the same subject without the header is an ordinary sign
     expect(marks.get('b3')).toBeUndefined();
   });
@@ -249,7 +249,8 @@ describe('"Make an RFQ from it": the panel capability and the route agree', () =
     expect(makeRfqCapability('google', 'abc123')).toEqual({ ok: true, intakeId: 'abc123' });
     expect(makeRfqCapability('microsoft', 'AAMkAD=')).toEqual({ ok: true, intakeId: 'AAMkAD=' });
     expect(makeRfqCapability('imap', `${inbox}.77.5`)).toEqual({ ok: true, intakeId: '77:5' });
-    expect(makeRfqCapability('imap', `${archive}.77.5`)).toEqual({ ok: false, reasonKey: 'not_in_inbox' });
+    expect(makeRfqCapability('imap', `${archive}.77.5`)).toEqual({ ok: true, intakeId: `${archive}.77.5` });   // every folder intake reads has an intake id (G5)
+    expect(makeRfqCapability('imap', 'a.b')).toEqual({ ok: false, reasonKey: 'not_in_inbox' });
     expect(makeRfqCapability('google', 'bad id!')).toEqual({ ok: false, reasonKey: 'bad_id' });
   });
 });

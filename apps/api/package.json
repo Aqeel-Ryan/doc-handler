@@ -26,10 +26,11 @@
     "@spot/sanctions": "workspace:*",
     "@spot/signals": "workspace:*",
     "@spot/sourcing": "workspace:*",
-    "@spot/vision": "workspace:*",
     "@spot/storage": "workspace:*",
+    "@spot/vision": "workspace:*",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.1",
+    "sharp": "0.35.6",
     "zod": "4.6.7"
   },
   "devDependencies": {

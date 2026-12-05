@@ -303,3 +303,14 @@ One developer, days include tests. Provider verification and native Arabic revie
 ## Step 3c part 1 (5 Dec 2026): the consent flow and what the tenant admin must grant
 
 Built as `docs/records/INBOX-3C.md` describes. In short: "Allow managing mail" is one per-mailbox action by that mailbox's own person (never the Admin, never for the common mailbox). Microsoft 365 asks for `Mail.ReadWrite` and `Mail.Send` on top of `Mail.Read`; Google asks for `gmail.modify` (which covers read state, labels, archive, drafts and sending, so `gmail.send` is not also asked for) and stays Internal-only; IMAP is an explicit confirm click. **What the Microsoft 365 tenant admin must grant** (docs/END-CHECKLIST.md 3.7): tenant-wide consent for the delegated permissions `Mail.ReadWrite` and `Mail.Send` (plus the existing `User.Read`, `Mail.Read`, `offline_access`) to the MARSA Spot registration, once; where the tenant blocks user consent, a person's "Allow managing mail" ends on Microsoft's "Need admin approval" page and the mailbox stays read-only until the admin has granted it (the screen keeps saying why).
+
+## Added 6 Dec 2026 (G5 and G2 sizing)
+
+| # | Work | Size | Days |
+|---|---|---|---|
+| G5 | IMAP intake reads every folder but Drafts, Trash and Junk (per-folder cursor, STATUS skip, Sent read to link only), folder list refreshed every third check | S | 1.5 |
+| G4 | Sent mail only linked (reader marks for Gmail, Microsoft, IMAP; sorter rule; role "sent"; who-waits-on-whom) | S | 1 |
+| G2 | Gmail pacing (3,000 units a minute), backoff, metadata-first skip | S | 1 |
+| 3d (done) | The ask-once mechanism with its nine choices, inline question | M | 3 |
+| 3d (open) | The two merged review screens and the click count | L | 8 |
+

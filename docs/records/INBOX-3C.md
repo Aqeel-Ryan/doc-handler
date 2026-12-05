@@ -117,3 +117,14 @@ The footer is the user's own words, and on a partner message it is part of the t
 ## Interpretations and open points
 
 1. A system-made draft takes the footer of the RFQ's coordinator (`assignee_id`); if another person sends it, they get `footer_changed` and read it with their own footer (a draft never goes out with someone else's footer). 2. A footer that names the customer on a partner draft blocks Send, not the draft. 3. No image library: an oversize logo is refused, never shrunk. 4. Graph drafts are HTML only (no text part), as before. 5. "Update my footer in this draft" for provider drafts is not built. 6. The footer's version never goes down (a removed footer is an empty row), which is what keeps the "changed" test sound. 7. The `-- ` separator is in the text part; in the HTML it is a rule (`<hr>`).
+
+## Changes of 6 Dec 2026 (owner's answers after 3b and 3c; the 3d run)
+
+* The compose limit is **60 sends per 10 minutes** per person (was 20; item 8 above).
+* A plain draft whose mail became an RFQ is still refused at Send; the refusal now offers **"Continue in the RFQ draft"** (`POST /inbox/:mailbox/drafts/:id/continue-in-rfq`), which makes the RFQ's own draft with the person's own words (without the footer and the quoted original) and leaves the plain draft in Drafts. Nothing is lost. A person's click; nothing is sent. (Replaces item 5 above.)
+* The once-only consent notice is marked seen only when the person dismisses it or starts to grant the consent (not when it is shown).
+* The logo: up to 5 MB is accepted and shrunk to fit 600 x 200 pixels and 150 KB, re-encoded so no metadata survives, with **sharp** (libvips): it is the one image library already in the lockfile, it decodes in a native library with an explicit pixel limit, and it re-encodes instead of copying chunks (`apps/api/src/modules/footer/logo-shrink.ts`). An SVG is never decoded.
+* A partner draft whose footer names the customer shows the warning the moment it opens, with "Edit my footer"; the block at Send stays.
+* The "-- " separator survives autosave: `plainTextOf` (autosave) and `insertFooter` (creation) both write it with `footerTextBlock`.
+* "Update my footer in this draft" for provider drafts: not built (owner).
+* **Not built in this run:** item 10 of the owner's answers (a forward to recipients all inside the company carries the original mail, fetched at send, never stored). It needs the draft to remember which mail it forwards (a migration), the send door of each provider to fetch and attach the original (Graph's own forward call; a `message/rfc822` part for Gmail and IMAP), and the hash to cover it. A forward still carries only the person's own words, and the draft screen now says so. See `docs/records/INBOX-3D.md`.

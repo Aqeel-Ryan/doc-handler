@@ -12,6 +12,8 @@ import { EmptyState, Icon } from '@/components/ui';
 import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
 import { Dialog } from '@/components/ui/Dialog';
 import { ConsentPanel } from '@/components/features/mailboxes/ConsentPanel';
+import { AskOnce } from '@/components/features/choices/AskOnce';
+import { ASK_ON_COMMON_REPLY, ASK_ON_REPLY, type PendingAnswer, type PendingChoice } from '@/lib/choices';
 import { Conversation } from './Conversation';
 import { ComposeEditor, type ComposeResult, type ComposeTitle } from './ComposeEditor';
 import { RfqMailEditor } from './RfqMailEditor';
@@ -118,8 +120,9 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     return () => q.removeEventListener('change', on);
   }, []);
 
-  // THE ONCE-ONLY NOTICE: a person whose own mailbox cannot be managed yet is told, once, why opening a mail leaves it unread. It is marked seen the moment it is shown, so a reload never shows it again.
+  // THE ONCE-ONLY NOTICE: a person whose own mailbox cannot be managed yet is told, once, why opening a mail leaves it unread. It is marked seen only when the person dismisses it or starts to grant the consent (owner's answer 12, 5 Dec 2026): a reload before that shows it again.
   const noticeAsked = useRef(false);
+  const manageSeen = () => { void apiFetch(`/inbox/notices/${NOTICE_MANAGE}/seen`, json('POST')).catch(() => null); };
   useEffect(() => {
     if (!own?.needsConsent || noticeAsked.current) return;
     noticeAsked.current = true;
@@ -129,7 +132,6 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
       const n = (await r.json()) as NoticesAnswer;
       if (n.notices[NOTICE_MANAGE]?.seen) return;
       setBanner(true);
-      void apiFetch(`/inbox/notices/${NOTICE_MANAGE}/seen`, json('POST')).catch(() => null);
     })();
   }, [own?.needsConsent]);
 
@@ -202,6 +204,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
   useEffect(() => { flushIfTop(); }, [tab, pending.length]);
 
   // ── NEW MAIL: the change check (reads only) every 60 s while visible, and once when the window gets focus ──
+  const pollCount = useRef(0);
   const pollNow = useCallback(async () => {
     if (!mailboxId || !folderId || typeof document === 'undefined') return;
     if (!mayPoll({ hidden: document.hidden || document.visibilityState === 'hidden', now: Date.now(), last: lastPoll.current })) return;
@@ -214,6 +217,8 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     const c = (await r.json()) as InboxChanges;
     token.current = c.token;
     setFolders((fs) => fs.map((f) => (f.id === folderId ? { ...f, unread: c.unread } : f)));
+    // every third check (about three minutes) the whole folder list is read again, so mail that a rule of the person's filed into ANOTHER folder shows in that folder's unread count (the provider's own count; nothing is stored)
+    if (++pollCount.current % 3 === 0) void loadFolders(mailboxId, false);
     if (c.newCount > 0 && itemsRef.current && !q) {
       const first = await apiFetch(`/inbox/${mailboxId}/messages?${new URLSearchParams({ folder: folderId })}`).catch(() => null);
       if (!first || !first.ok || seq !== listSeq.current) return;
@@ -225,7 +230,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
       }
       void loadTodo();
     }
-  }, [mailboxId, folderId, q, loadTodo]);
+  }, [mailboxId, folderId, q, loadTodo, loadFolders]);
   useEffect(() => {
     if (!mailboxId || !folderId || items === null) return;
     void pollNow();   // the first answer is only the baseline (0 new)
@@ -322,7 +327,19 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     const [hints] = await Promise.all([hintsNow(), getLogo()]);
     setCompose({ kind: 'plain', title, draft: a.draft, fromCommon, hints });
   };
-  async function startReply(kind: Exclude<ComposeKind, 'new'>) {
+  /** The ask-once questions (decision 18) that apply to what the person just clicked and are not answered yet: asked first, then the click goes on. A question that cannot be loaded is not asked (the product's own default applies). */
+  const [asking, setAsking] = useState<{ choices: PendingChoice[]; go: () => void } | null>(null);
+  async function askFirst(keys: readonly string[], go: () => void) {
+    const r = await apiFetch(`/me/choices/pending?keys=${keys.join(',')}`).catch(() => null);
+    const p = r?.ok ? ((await r.json()) as PendingAnswer) : null;
+    if (!p || !p.choices.length) return go();
+    setAsking({ choices: p.choices, go });
+  }
+  function startReply(kind: Exclude<ComposeKind, 'new'>) {
+    if (starting) return;
+    void askFirst(mailbox?.kind === 'common' ? ASK_ON_COMMON_REPLY : ASK_ON_REPLY, () => void startReplyNow(kind));
+  }
+  async function startReplyNow(kind: Exclude<ComposeKind, 'new'>) {
     const id = selected?.kind === 'mail' ? selected.m.id : selected?.latest?.id;
     if (!mailboxId || !id || starting) return;
     setStarting(true); setComposeNote(null);
@@ -462,9 +479,9 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
 
       <section className="inbox-list" aria-label={tr('Mail list')}>
         {banner && own?.needsConsent && (
-          <div className="note-box" role="status" data-testid="manage-notice"><Icon name="info" /><span><T>MARSA does not mark mail as read until you allow it to manage this mailbox.</T>{' '}
-            <button type="button" className="link-btn" onClick={() => setConsentOpen(true)} data-testid="manage-notice-allow"><T>Allow it</T></button></span>
-            <button type="button" className="button small" onClick={() => setBanner(false)} data-testid="manage-notice-dismiss"><T>Dismiss</T></button></div>
+          <div className="note-box" role="status" data-testid="manage-notice"><Icon name="info" /><span><T>Until you allow MARSA to manage this mailbox, it does not mark mail as read, and you cannot write ordinary mail from here. Sending the mail of an RFQ does not need it.</T>{' '}
+            <button type="button" className="link-btn" onClick={() => { manageSeen(); setConsentOpen(true); }} data-testid="manage-notice-allow"><T>Allow it</T></button></span>
+            <button type="button" className="button small" onClick={() => { manageSeen(); setBanner(false); }} data-testid="manage-notice-dismiss"><T>Dismiss</T></button></div>
         )}
         <div className="row-wrap">
           <button type="button" className="button primary small" disabled={starting} onClick={() => void startNew()} data-testid="new-mail" aria-describedby={own && !own.canManage ? 'new-mail-why' : undefined}><Icon name="edit" size={16} /><T>New mail</T></button>
@@ -562,10 +579,11 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
       <div className="inbox-convo">
         {compose?.kind === 'plain' && own
           ? <ComposeEditor key={compose.draft.id} initial={compose.draft} title={compose.title} commonAddress={mailboxes?.find((m) => m.kind === 'common')?.address ?? null} fromCommon={compose.fromCommon}
-              footerOffer={compose.hints.footerOffer} logoDataUrl={logo.current ?? null} narrow={narrow} onClose={composed} onFooterOfferSeen={footerOfferSeen} />
+              footerOffer={compose.hints.footerOffer} logoDataUrl={logo.current ?? null} narrow={narrow} onClose={composed} onFooterOfferSeen={footerOfferSeen}
+              onContinueInRfq={(r) => { setCompose({ kind: 'rfq', rfqId: r.rfqId, messageId: r.messageId, reference: r.reference }); flash(tr('Your words are in the RFQ draft. The first draft is kept in Drafts.')); }} />
           : mailbox && selected
           ? <Conversation key={`${mailbox.id}:${selKey(selected)}`} mailbox={mailbox} item={selected.kind === 'mail' ? selected.m : selected.latest} bunch={selected.kind === 'bunch' ? { rfqId: selected.rfqId, reference: selected.reference } : undefined}
-              own={own} onCompose={(k) => void startReply(k)} onAllow={() => setConsentOpen(true)} composeNote={composeNote} composeBusy={starting}
+              own={own} onCompose={(k) => startReply(k)} onAllow={() => setConsentOpen(true)} composeNote={composeNote} composeBusy={starting}
               onBack={back} onBodyShown={onBodyShown} busy={busy} note={note} onChange={(op) => { const id = selected.kind === 'mail' ? selected.m.id : selected.latest?.id; if (id) void change(id, op, true); }} />
           : <div className="convo-empty" data-testid="convo-empty"><Icon name="mail" size={28} /><p><T>Select a mail to read it.</T></p>{folder && folder.unread > 0 && <p className="small muted">{folderName(folder)}: <T vars={{ n: folder.unread }}>{'{n} unread'}</T></p>}</div>}
       </div>
@@ -577,6 +595,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
       )}
 
       {compose?.kind === 'rfq' && <RfqMailEditor key={compose.messageId} rfqId={compose.rfqId} messageId={compose.messageId} reference={compose.reference} from={own?.address ?? null} onClose={(how) => composed(how === 'sent' ? 'rfq_sent' : 'rfq_kept')} />}
+      {asking && <AskOnce choices={asking.choices} onDone={() => { const go = asking.go; setAsking(null); go(); }} />}
       {consentOpen && (own || mailbox) && (
         <Dialog labelledBy="consent-h" testId="consent-dialog" onEscape={() => setConsentOpen(false)}>
           <div className="compose-bar"><h2 id="consent-h" style={{ margin: 0 }}><T>Manage this mailbox</T></h2><button type="button" className="button small compose-close" onClick={() => setConsentOpen(false)} data-testid="consent-close"><Icon name="x" size={16} /><T>Close</T></button></div>

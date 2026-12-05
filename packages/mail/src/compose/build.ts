@@ -2,6 +2,7 @@ import { htmlToText } from '../html.ts';
 import { sanitizeMailHtml } from '../html-sanitize.ts';
 import type { InboxAddress, InboxMessage } from '../inbox/types.ts';
 import { normaliseAddress } from '../parse.ts';
+import { footerTextBlock } from './footer.ts';
 import { ComposeInvalid, LIMIT, type DraftPatch, type StartArgs } from './types.ts';
 
 /** Pure helpers for the compose path: subjects, recipients, the quoted original, the two body parts. Nothing here reads a mailbox or sends. */
@@ -66,12 +67,29 @@ export function forwardedOriginal(m: InboxMessage): { html: string; text: string
 /** A typed text as the HTML of the same words (escaped, one `<br>` per line break, direction left to the reader's program). */
 export const textToHtml = (t: string): string => `<div dir="auto">${esc(t).replace(/\r?\n/g, '<br>')}</div>`;
 
+/**
+ * THE ONE FUNCTION that makes the plain-text part of an HTML body on autosave (creation builds it in insertFooter from the same `footerTextBlock`). The footer block of the HTML (`data-marsa-footer`)
+ * becomes "-- " and its lines, so the separator survives every save; the person's words and a quoted original keep their own text.
+ */
+export function plainTextOf(html: string): string {
+  const open = /<div\b[^>]*\bdata-marsa-footer\b[^>]*>/i.exec(html);
+  if (!open) return htmlToText(html);
+  let depth = 1, i = open.index + open[0].length;
+  const tag = /<(\/?)div\b[^>]*>/gi; tag.lastIndex = i;
+  let end = html.length, m: RegExpExecArray | null;
+  while ((m = tag.exec(html))) { depth += m[1] ? -1 : 1; if (depth === 0) { end = m.index; i = m.index + m[0].length; break; } }
+  const before = htmlToText(html.slice(0, open.index)).replace(/\s+$/, '');
+  const inner = htmlToText(html.slice(open.index + open[0].length, end).replace(/<hr\b[^>]*>/gi, '')).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join('\n');
+  const after = htmlToText(html.slice(depth === 0 ? i : html.length)).replace(/^\s+/, '');
+  return `${before ? `${before}\n\n` : '\n\n'}${footerTextBlock(inner)}${after ? `\n\n${after}` : ''}`;
+}
+
 /** The two body parts from what the editor sent: HTML is sanitised on the way in and its text twin generated; text alone becomes HTML. At least one is needed. */
 export function bodyParts(p: { html?: string; text?: string }): { html: string; text: string } {
   if (p.html !== undefined) {
     if (p.html.length > LIMIT.bodyChars) throw new ComposeInvalid('too_big', 'The text is too long.');
     const html = sanitizeMailHtml(p.html);
-    return { html, text: htmlToText(html) };
+    return { html, text: plainTextOf(html) };
   }
   const text = p.text ?? '';
   if (text.length > LIMIT.bodyChars) throw new ComposeInvalid('too_big', 'The text is too long.');

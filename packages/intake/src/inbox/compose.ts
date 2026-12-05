@@ -77,7 +77,7 @@ export async function makeRfqMailDraft(tx: Tx, a: { rfqId: string; userId: strin
   if (a.kind === 'forward') {
     rfqKind = 'rfq_forward'; basis = 'manual'; subject = forwardSubject(src.subject);
   } else {
-    const plan = replyRecipients(a.kind, { from: src.from, to: src.to, cc: src.cc }, { own, common: a.commonAddress, fromCommon: src.fromCommon, ccCommon: await ccCommonByDefault(a.userId) });
+    const plan = replyRecipients(a.kind, { from: src.from, to: src.to, cc: src.cc }, { own, common: a.commonAddress, fromCommon: src.fromCommon, ccCommon: await ccCommonByDefault(a.userId, { tx }) });
     subject = replySubject(src.subject);
     inReplyTo = src.messageIdHeader;
     refs = [...src.references, ...(src.messageIdHeader && !src.references.includes(src.messageIdHeader) ? [src.messageIdHeader] : [])].slice(-20);

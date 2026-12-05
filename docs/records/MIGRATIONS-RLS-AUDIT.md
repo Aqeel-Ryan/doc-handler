@@ -48,3 +48,7 @@ Counts: **14 data-changing statements at migration time** on company tables (002
 ## 5. Not verified
 
 Run only on paper and with the unit test; the two failing backfills were not run against a populated database (the 0038 database test shows the pattern but not the failure of 0022 and 0031). The claim that the owner role is filtered by FORCE RLS rests on the comment in 0038 and `purge-3b.db.test.ts`.
+
+## 6 Dec 2026: the owner's ruling on 0022 and 0031 (no corrective migration)
+
+**Migrations 0022 and 0031 are correct only on an empty database.** Their data-changing statements run before any company is set, so row-level security makes them change nothing on a database that already holds companies. The owner ruled (6 Dec 2026): **no corrective migration is written.** **No populated database older than 0040 exists** (every database so far is a development or test database that was created from empty), so nothing is left behind by them. Any development database that predates 0040 is **reseeded**, not repaired. This note is the record: if a database older than 0040 that holds real companies ever turns up, the lines marked "YES" in the table above are what would have to be redone by hand.

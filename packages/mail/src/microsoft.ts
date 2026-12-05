@@ -107,7 +107,7 @@ export async function freshMicrosoftTokens(cfg: MicrosoftConfig, tokens: Tokens,
   return next;
 }
 
-export interface OutlookMessageRef { id: string; conversationId: string | null; receivedAt: Date }
+export interface OutlookMessageRef { id: string; conversationId: string | null; receivedAt: Date; parentFolderId?: string | null }
 
 /** Folders whose mail is never read, like Gmail's DRAFT / SPAM / TRASH. */
 const SKIP_FOLDERS = ['junkemail', 'deleteditems', 'drafts'] as const;
@@ -287,6 +287,12 @@ export class Outlook {
     return String(me.mail || me.userPrincipalName || '');
   }
 
+  /** The id of the Sent Items folder (one GET, remembered for this client), or null when the mailbox has none. Used only to mark mail read from Sent, which may only be linked to an RFQ. */
+  private sentId: Promise<string | null> | null = null;
+  sentFolderId(): Promise<string | null> {
+    return (this.sentId ??= this.get('/v1.0/me/mailFolders/sentitems?$select=id').then((r) => (r?.id ? String(r.id) : null), (e) => { if (e instanceof ReconnectNeeded) throw e; return null; }));
+  }
+
   /** The folder ids to leave out. Remembered per mailbox for a while (see folderCache); a client without a cache key keeps them only for itself. */
   private async skipFolders(): Promise<Set<string>> {
     if (this.skip) return this.skip;
@@ -337,7 +343,7 @@ export class Outlook {
       const page: { value?: Array<Record<string, unknown>>; '@odata.nextLink'?: string } = await this.get(next);
       for (const m of page.value ?? []) {
         if (m.isDraft || skip.has(String(m.parentFolderId))) continue;
-        out.push({ id: String(m.id), conversationId: m.conversationId ? String(m.conversationId) : null, receivedAt: new Date(String(m.receivedDateTime)) });
+        out.push({ id: String(m.id), conversationId: m.conversationId ? String(m.conversationId) : null, receivedAt: new Date(String(m.receivedDateTime)), parentFolderId: m.parentFolderId ? String(m.parentFolderId) : null });
       }
       next = page['@odata.nextLink'];
     }

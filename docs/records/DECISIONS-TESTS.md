@@ -1,0 +1,46 @@
+# DECISIONS-TESTS: the tests that hold each decision
+
+Written 6 Dec 2026 (3d run, follow-up G1). For each decision 1 to 38 in `docs/DECISIONS.md`: the tests that prove it, or **no test** with the reason. A test is named by file; the file's own header says what it proves. "Partial" means the test proves a part of the decision, and the part left out is named.
+
+From now on the report's "Checked against DECISIONS.md" line names every decision the round touched that has no test (or only a partial one).
+
+| # | Decision | Tests | Note |
+|---|---|---|---|
+| 1 | Standalone product | no test | a statement of scope: there is nothing to run. The drift audit (`DRIFT-AUDIT.md`) is the check. |
+| 2 | Optional features are switches, off by default | partial: `apps/api/test/roles.db.test.ts` (the Managers switch, off by default) | other switches (partner protection, Aqeel's own) have no default-off test. |
+| 3 | Four roles | `packages/access/test/permissions.unit.test.ts`, `apps/api/test/roles.db.test.ts`, `apps/api/test/access-walk.db.test.ts` | |
+| 4 | One common repository; allot by email | `packages/intake/test/allot.unit.test.ts`, `packages/intake/test/possible-rfq.db.test.ts` (allot line becomes an RFQ), `packages/intake/test/sort.unit.test.ts` | |
+| 5 | A person presses Send | `apps/api/test/no-auto-send.unit.test.ts` (structural), `apps/api/test/send.db.test.ts`, `apps/api/test/compose-api.db.test.ts` | |
+| 6 | Credit terms optional | `packages/quoting/test/payment-terms.db.test.ts`, `apps/api/test/payment-terms-api.db.test.ts` | |
+| 7 | Modes FCL, LCL, air, road; second lane by a person | `packages/quoting/test/lanes.unit.test.ts`, `packages/quoting/test/compare-lanes.db.test.ts`, `apps/api/test/second-lane-api.db.test.ts` | |
+| 8 | Simple, step by step UI | no test | a design aim. `e2e/specs/journeys.spec.ts` counts clicks for three journeys (a measure, not a gate). |
+| 9 | Arabic built in | `apps/web/test/i18n-parity.unit.test.ts`, `apps/web/test/arabic-count-scan.unit.test.ts`, `packages/kernel/test/arabic-count.unit.test.ts`, the `ar` runs of every browser spec | native review is not a test (END-CHECKLIST). |
+| 10 | Manual steps wait until the end | no test | a rule about where manual steps are written (`docs/END-CHECKLIST.md`). |
+| 11 | Aqeel answers and prepares; confirm cards; job-related only | `packages/aqeel/test/aqeel.unit.test.ts`, `apps/api/test/aqeel-api.db.test.ts`, `apps/api/test/aqeel-scope-all.db.test.ts`, `apps/api/test/aqeel-tool-args.db.test.ts` | WhatsApp is not built: no test. |
+| 12 | Coordinator sees own and unassigned RFQs | `packages/kernel/test/visibility.unit.test.ts`, `apps/api/test/access-walk.db.test.ts`, `apps/api/test/mail-visibility.db.test.ts`, `e2e/specs/visibility.spec.ts` | |
+| 13 | Non-RFQ mail is ordinary: never grouped, never a card, never an alert, never to the model, nothing stored | `packages/intake/test/sort.unit.test.ts`, `packages/intake/test/possible-rfq.db.test.ts` (no write but codes, no model), `packages/intake/test/inbox-3b.db.test.ts` (list header: no write at all), `packages/intake/test/sent-mail.db.test.ts`, `apps/api/test/model-call-sites.unit.test.ts` (structural) | |
+| 14 | "Start reading" look-back of 1, 3 or 7 days | `packages/mail/test/mailboxes.db.test.ts`, `apps/worker/test/lookback.db.test.ts`, `apps/worker/test/lookback-sorted.db.test.ts` | |
+| 15 | The product learns from reviews | no test found by name in this run | `docs/plans/LEARNING.md` is the plan; check before the learning round. |
+| 16 | Partner protection document | `apps/api/test/access-walk.db.test.ts` (who may upload), `apps/api/test/partner-text-no-customer.db.test.ts` | the partner-sees-shipper-only-in-the-booking rule: partial. |
+| 17 | The Admin is always a separate account | `apps/api/test/roles.db.test.ts` | |
+| 18 | Ask-once choices | `packages/kernel/test/choices.unit.test.ts`, `apps/api/test/choices-api.db.test.ts` | the question on screen has no browser test; changing an answer through Aqeel is not built. |
+| 19 | The product does not advise on pricing | no test | an absence; the mood and signal code is checked by `packages/signals/test/mood.unit.test.ts` (no price in a label) only in part. |
+| 20 | Credit-limit warning, never blocks | `packages/quoting/test/payment-terms.db.test.ts` (partial) | |
+| 21 | Blocked-country list is the company's | `packages/sanctions/test/service.db.test.ts` (partial) | "the product ships no list of its own" has no test. |
+| 22 | Sanctions screening | `packages/sanctions/test/service.db.test.ts`, `packages/sanctions/test/parties.db.test.ts`, `apps/api/test/sanctions-api.db.test.ts`, `e2e/specs/sanctions.spec.ts` | |
+| 23 | Two merged review screens | no test | not built yet (INBOX-3D.md section 0). |
+| 24 | Aqeel on by default, Admin can switch off | `apps/api/test/aqeel-api.db.test.ts` (partial) | |
+| 25 | Email-first | `e2e/specs/inbox.spec.ts`, `apps/web/test/inbox.unit.test.ts` | the Outlook add-in is not built. |
+| 26 | Mail bunched by context, RFQs separated | `packages/intake/test/inbox-3b.db.test.ts`, `apps/api/test/inbox-3b-api.db.test.ts` | |
+| 27 | WhatsApp gets the same treatment | no test | not built. |
+| 28 | Name shielding | no test | not built (plan `NAME-SHIELD.md`). |
+| 29 | Social intelligence and simplicity guide every screen | no test | a design aim. |
+| 30 | Only RFQ mail is grouped | `packages/intake/test/inbox-3b.db.test.ts`, `apps/api/test/inbox-3b-api.db.test.ts` | |
+| 31 | Reading never changes read state | `packages/mail/test/inbox-read-state.db.test.ts` (the wire: EXAMINE and PEEK only), `packages/mail/test/sync-poll.unit.test.ts` (IMAP: no STORE, no SELECT), `apps/api/test/no-auto-send.unit.test.ts` | |
+| 32 | Mail is sorted by rules; the model reads only RFQ mail | `packages/intake/test/sort.unit.test.ts`, `packages/intake/test/sort-heldout.unit.test.ts` (sets A, B, C), `packages/intake/test/possible-rfq.db.test.ts`, `apps/api/test/model-call-sites.unit.test.ts` | |
+| 33 | WhatsApp text kept 30 days | no test | not built. |
+| 34 | Outlook add-in | no test | not built. |
+| 35 | The inbox covers mail only | `e2e/specs/inbox.spec.ts`, `e2e/specs/inbox-compose.spec.ts`, `apps/api/test/inbox-api.db.test.ts`, `apps/api/test/compose-api.db.test.ts` | "no calendar, rules, contacts..." is an absence: no test. |
+| 36 | Each coordinator's own footer | `packages/mail/test/footer-html.unit.test.ts`, `packages/quoting/test/footer-hash.unit.test.ts`, `apps/api/test/footer-api.db.test.ts`, `apps/api/test/footer-writers.unit.test.ts`, `e2e/specs/footer.spec.ts` | |
+| 37 | Eight social-intelligence behaviours on RFQ mail | `packages/signals/test/*.test.ts`, `packages/intake/test/mood-wiring.db.test.ts`, `apps/worker/test/mood.db.test.ts`, `apps/api/test/alerts-quiet.unit.test.ts`, `packages/intake/test/sent-mail.db.test.ts` (who waits on whom) | behaviours 5 (habits) and 6 (drafts from templates) are partial. |
+| 38 | "Passed on by me" | ask-once choice 1 is built in 3d; the board scope: `apps/api/test/api.db.test.ts` (partial) | the move at the chosen moment: no test (choice 1 has no consumer until step 4). |

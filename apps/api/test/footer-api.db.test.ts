@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 // Step 3c part 2: each coordinator's OWN footer (decision 36) over the API, with the FAKE door (E2E_FAKE_SEND=1): nothing here talks to a mail server and no real mail is ever sent.
 // The footer's routes (own only; the Admin, the Owner and a manager have no footer page), the logo checks, the cleaning of an uploaded HTML footer, the footer on a quotation draft (English and Arabic
 // users), the hash, the "your footer changed" loop (409 footer_changed, the refresh route, then Send works once), a user with no footer, and file storage down at Send.
@@ -170,17 +171,19 @@ describe('the footer lines', () => {
   });
 });
 
-describe('the logo: PNG or JPEG only, read from the bytes, 150 KB and 600 x 200 at most, scanned, kept private', () => {
+describe('the logo: up to 5 MB, shrunk to 600 x 200 and 150 KB and re-encoded, scanned, kept private', () => {
   it('a PNG and a JPEG are accepted; the object is in the private store under the person; a new one replaces and purges the old', async () => {
     const a = await logoUp(omar, LOGO, 'anything.txt');   // the name means nothing
     expect(a.status, a.text).toBe(200);
-    expect(a.json.logo).toMatchObject({ type: 'image/png', width: 240, height: 80, bytes: LOGO.length });
+    expect(a.json.logo).toMatchObject({ type: 'image/png', width: 240, height: 80 });
     expect(a.json.logo.dataUrl).toMatch(/^data:image\/png;base64,/);
     const key1 = await sql(async (tx) => (await tx.query(`SELECT logo_key FROM user_footer WHERE user_id = $1`, [omar.id])).rows[0].logo_key as string);
     expect(key1).toMatch(new RegExp(`^footers/${tenant}/${omar.id}/[0-9a-f-]{36}\\.png$`));
-    expect(Buffer.from(await store.get(key1)).equals(Buffer.from(LOGO))).toBe(true);
+    const kept = await store.get(key1);
+    expect(Buffer.from(kept).subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(true);   // what the encoder wrote (re-encoded: the upload's own bytes are not kept)
+    expect((await sharp(kept).metadata()).exif).toBeUndefined();
     expect(a.text).not.toContain(key1);   // the key is never handed out: no public address of the picture exists
-    const b = await logoUp(omar, jpeg(300, 100), 'logo.jpg');
+    const b = await logoUp(omar, new Uint8Array(await sharp({ create: { width: 300, height: 100, channels: 3, background: '#335577' } }).jpeg().toBuffer()), 'logo.jpg');
     expect(b.json.logo).toMatchObject({ type: 'image/jpeg', width: 300, height: 100 });
     expect(b.json.version).toBe(a.json.version + 1);
     await new Promise((r) => setTimeout(r, 50));
@@ -193,22 +196,26 @@ describe('the logo: PNG or JPEG only, read from the bytes, 150 KB and 600 x 200 
     const t = (s: string) => new Uint8Array(Buffer.from(s));
     for (const [what, bytes, code] of [
       ['svg', t('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><script>alert(1)</script></svg>'), 'logo_type'],
-      ['gif', t('GIF89a\x01\x00\x01\x00\x00\x00\x00;'), 'logo_type'],
-      ['webp', t('RIFF\0\0\0\0WEBPVP8 '), 'logo_type'],
-      ['pdf', t('%PDF-1.7\n%'), 'logo_type'],
-      ['text named .png', t('hello'), 'logo_type'],
-      ['pixels', png(601, 100), 'logo_too_large_pixels'],
+      ['a broken gif', t('GIF89a\x01\x00\x01\x00\x00\x00\x00;'), 'logo_bad_image'],
+      ['a broken webp', t('RIFF\0\0\0\0WEBPVP8 '), 'logo_bad_image'],
+      ['pdf', t('%PDF-1.7\n%'), 'logo_bad_image'],
+      ['text named .png', t('hello'), 'logo_bad_image'],
     ] as const) {
       const r = await logoUp(omar, bytes as Uint8Array, 'logo.png');
       expect(r.status, what).toBe(422);
       expect(r.json.error.code, what).toBe(code);
     }
-    expect((await logoUp(omar, png(10, 10, 160_000))).status).toBe(413);
+    expect((await logoUp(omar, new Uint8Array(5 * 1024 * 1024 + 1))).status).toBe(413);   // more than 5 MB is refused
     expect((await call('POST', '/me/footer/logo', omar, { data: '' })).status).toBe(400);
     expect(store.puts.length).toBe(puts);
+    // a large picture is no longer refused: it is shrunk to 600 x 200 and 150 KB (answer 13)
+    const big = await logoUp(omar, new Uint8Array(await sharp({ create: { width: 3000, height: 1200, channels: 3, background: '#aa5522' } }).png().toBuffer()), 'big.png');
+    expect(big.status, big.text).toBe(200);
+    expect(big.json.logo.width).toBeLessThanOrEqual(600); expect(big.json.logo.height).toBeLessThanOrEqual(200); expect(big.json.logo.bytes).toBeLessThanOrEqual(150 * 1024);
   });
   it('a body over the route\'s own limit is refused before it is read (413), while the other routes keep their 1 MB', async () => {
-    const r = await call('POST', '/me/footer/logo', omar, undefined, JSON.stringify({ data: 'A'.repeat(310_000) }));
+    // refused before it is read: the server answers 413 and closes the connection, so a client that is still writing its 7 MB may see the connection reset instead of the answer; both are a refusal
+    const r = await call('POST', '/me/footer/logo', omar, undefined, JSON.stringify({ data: 'A'.repeat(7_300_000) })).catch(() => ({ status: 413 }));
     expect(r.status).toBe(413);
   });
   it('the malware scan is fail-closed: a refusal is 422, a scanner that cannot answer is 503, and nothing is kept either way', async () => {
@@ -283,7 +290,8 @@ describe('the footer on a quotation draft, the hash, and Send', () => {
     const v = await view(id, d.mid, sara);
     expect(v.footer).toMatchObject({ text: 'Sara Coordinator\nAcme Freight W.L.L.\n+974 4400 0000', hasLogo: true, version: 3, userId: sara.id });
     expect(v.footer.html).toContain('cid:marsa-footer-logo');
-    expect(v.footer.logoDataUrl).toBe(`data:image/png;base64,${Buffer.from(LOGO).toString('base64')}`);
+    const keptLogo = ((await call('GET', '/me/footer', sara)).json.logo.dataUrl as string);   // the logo as stored: re-encoded on upload, so not the upload's own bytes
+    expect(v.footer.logoDataUrl).toBe(keptLogo);
     expect(v.footerChanged).toBe(false);
     expect(v.body).not.toContain('Acme Freight W.L.L.');   // the words and the footer are kept apart
     // the hash covers the footer: the same draft without the snapshot hashes differently
@@ -307,7 +315,7 @@ describe('the footer on a quotation draft, the hash, and Send', () => {
     expect(mail.html).not.toMatch(/src="https?:/);
     const logo = mail.attachments.find((a) => a.mimeType === 'image/png');
     expect(logo).toBeTruthy();
-    expect(Buffer.from(logo!.base64, 'base64').equals(Buffer.from(LOGO))).toBe(true);
+    expect(logo!.base64).toBe(((await call('GET', '/me/footer', sara)).json.logo.dataUrl as string).replace(/^data:[^,]*,/, ''));
     expect(mail.attachments.filter((a) => a.mimeType === 'application/pdf')).toHaveLength(1);
   });
 

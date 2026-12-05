@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-/** The logo: at most 150 KB, as base64 inside JSON that is about 200 KB, so POST /me/footer/logo reads up to 300 KB (every other route keeps the 1 MB parser; this route is smaller than that on purpose: a bigger body is refused before it is read). */
+/** The logo upload: at most 5 MB (shrunk to 600 x 200 and 150 KB on arrival), as base64 inside JSON that is about 7 MB, so POST /me/footer/logo reads up to 7.2 MB (every other route keeps the 1 MB parser; a bigger body is refused before it is read). */
 export const LOGO_PATH = /^\/me\/footer\/logo\/?$/;
-export const LOGO_BODY_LIMIT = 300 * 1024;
+export const LOGO_BODY_LIMIT = 7_200_000;
 
 type Req = IncomingMessage & { body?: unknown; _body?: boolean; method?: string; url?: string; originalUrl?: string; headers: IncomingMessage['headers'] };
 
@@ -15,7 +15,7 @@ export function footerLogoBodyParser(req: Req, res: ServerResponse, next: (err?:
     res.statusCode = 413;
     res.setHeader('content-type', 'application/json');
     res.setHeader('connection', 'close');   // the rest of the body is not read: the connection ends after this answer
-    res.end(JSON.stringify({ error: { code: 'too_big', message: 'The logo is larger than 150 KB. Make it smaller, then add it again.', params: {} } }));
+    res.end(JSON.stringify({ error: { code: 'too_big', message: 'The logo is larger than 5 MB. Choose a smaller picture, then add it again.', params: {} } }));
   };
   if (Number(req.headers['content-length'] ?? 0) > LOGO_BODY_LIMIT) return refuse();
   const chunks: Buffer[] = [];

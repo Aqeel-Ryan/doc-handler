@@ -158,9 +158,10 @@ test.describe('the panel "What Aqeel found"', () => {
     await expect(p.locator('.pf[data-field="shipper"]').getByTestId('status-shipper')).toHaveText(word(l, 'Missing'));
     await expect(p.locator('.pf[data-field="ready_date"]').getByTestId('status-ready_date')).toHaveText(word(l, 'Missing'));
     for (const f of ['customer', 'shipper', 'consignee', 'mode', 'route', 'incoterm', 'cargo', 'ready_date']) await expect(p.getByTestId(`status-${f}`)).not.toBeEmpty();
-    // waiting line: the customer waited two days (the partner lines are covered by the API tests and the words by the unit tests)
+    // waiting line: the seeded bunch holds a mail WE sent from our own client (Sent folder, 1 day 2 hours ago) after the customer's (2 days 1 hour ago), so since G4 we wait on the customer, for a day
+    // (the partner lines are covered by the API tests and the words by the unit tests)
     const waiting = p.getByTestId('panel-waiting');
-    await expect(waiting).toContainText(word(l, 'Customer waiting {n|day}').replace('{n|day}', l === 'ar' ? 'يومين' : '2 days'));
+    await expect(waiting).toContainText(word(l, 'Waiting on the customer {n|day}').replace('{n|day}', l === 'ar' ? 'يوم واحد' : '1 day'));
     // who is who: the selected mail is the partner's reply to Sara
     const who = p.getByTestId('panel-who');
     await expect(who.locator('[data-role="partner"]')).toHaveCount(1);

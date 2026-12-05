@@ -89,8 +89,7 @@ describe('mail with no shipping words that is not linked to an RFQ: where it cam
     expect((await go(w, mailOf(w, { from: { address: 'no-reply@carrier.test', name: 'Carrier' }, subject: 'Your container booking quote', text: 'Booking quote 40HC.' }))).outcome).toBe('noise');
     const inv = { subject: 'Invoice no. 7781', text: 'Please find our invoice no. 7781 for your records. Payment due in 30 days. Please remit to the account below.' };
     const inCommon = await go(w, mailOf(w, inv));
-    expect(inCommon.outcome).toBe('person');   // the common mailbox: an invoice is a sign, marked "probably not"
-    expect(await card(w, (inCommon as { triageId: string }).triageId)).toMatchObject({ label: 'probably_not_rfq' });
+    expect(inCommon.outcome).toBe('noise');   // owner's answer 3: an invoice in the common mailbox is ordinary unless the body asks for a rate
     expect((await go(w, mailOf(w, { ...inv, box: 'sara', from: stranger(8) }))).outcome).toBe('noise');   // a personal mailbox, no other sign: ordinary
     const both = await go(w, mailOf(w, { subject: 'Invoice no. 7781 and a new rate', text: 'Invoice no. 7781 is attached. Also please quote 2 x 40HC from Shanghai to Hamad, FOB, tiles.' }));
     expect(both.outcome).not.toBe('noise');   // an RFQ or a card, never noise

@@ -80,11 +80,12 @@ describe('the marks\' small rules', () => {
     expect(a).toBe(dismissKey(dismissPepper('t1', env(1)), 'mb', 'p'));   // stable
     expect(a).not.toBe(createHash('sha256').update('dismiss:mb:p').digest('hex'));
   });
-  it('ids: Graph and Gmail pass through; IMAP lists <folder>.<validity>.<uid> and the intake knows <validity>:<uid> for INBOX only', () => {
+  it('ids: Graph and Gmail pass through; IMAP lists <folder>.<validity>.<uid>; the intake knows <validity>:<uid> for INBOX and the folder id itself for every other folder (G5)', () => {
     expect(intakeIdOf('google', 'abc')).toBe('abc');
     const inbox = Buffer.from('INBOX').toString('base64url'), other = Buffer.from('Archive').toString('base64url');
     expect(intakeIdOf('imap', `${inbox}.77.5`)).toBe('77:5');
-    expect(intakeIdOf('imap', `${other}.77.5`)).toBeNull();
+    expect(intakeIdOf('imap', `${other}.77.5`)).toBe(`${other}.77.5`);
+    expect(portIdOf('imap', `${other}.77.5`)).toBe(`${other}.77.5`);
     expect(portIdOf('imap', '77:5')).toBe(`${inbox}.77.5`);
     expect(portIdOf('imap', 'garbage')).toBeNull();
   });

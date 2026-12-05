@@ -172,7 +172,9 @@ test.describe.serial('my footer', () => {
     expect(m.html).not.toMatch(/src="https?:/);
     const logo = m.attachments.find((a) => a.mimeType === 'image/png');
     expect(logo, 'the logo travels inside the mail').toBeTruthy();
-    expect(Buffer.from(logo!.base64, 'base64').equals(Buffer.from(LOGO))).toBe(true);
+    const sent = Buffer.from(logo!.base64, 'base64');   // the logo is re-encoded on upload (shrunk, no metadata): a PNG that fits the caps
+    expect(sent.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(true);
+    expect(sent.length).toBeLessThanOrEqual(150 * 1024);
     expect(m.attachments.some((a) => a.mimeType === 'application/pdf')).toBe(true);
   });
 

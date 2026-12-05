@@ -68,8 +68,7 @@ export async function handleInbound(db: Db, tenantId: string, mail: InboundMail,
   const key = messageKey(mail);
   // 0. SORT FIRST (reads only). Ordinary mail leaves nothing behind: no ledger row, no card, no alert, no model call.
   const sorted = await withTenant(db, tenantId, (tx) => sortInbound(tx, mail));
-  // `quiet` = bulk mail with a subject sign (rule bulk_header_sign): the list may mark it "probably not", but nothing is kept: no ledger row, no card, no model, no attachment read, not in To do
-  if (sorted.class === 'none' || sorted.quiet) return { outcome: 'noise', reason: `ordinary mail (${sorted.rule}): nothing was kept` };
+  if (sorted.class === 'none') return { outcome: 'noise', reason: `ordinary mail (${sorted.rule}): nothing was kept` };
   // A POSSIBLE RFQ (a sign the rules cannot settle: the owner's F2 rule, decisions 13 and 32): stored as codes only and NOT READ: no rules reader, no model (neither the enquiry reader nor the
   // classifier), no attachment reader, no image reader. "Make an RFQ from it" does the full read when a person asks for it (makeRfqFromMail below).
   if (sorted.verdict === 'possible') return storePossible(db, tenantId, mail, key, sorted);
@@ -160,7 +159,7 @@ export async function sortInbound(tx: Tx, mail: InboundMail): Promise<SortResult
     },
   };
   return sortMail({
-    facts: { mailboxKind: mb?.kind ?? 'unknown', mailboxAddress: mb?.address ?? null, from: mail.from.address || null, subject: mail.subject, attachmentNames: mail.attachments.map((a) => a.filename), ...(mail.headers ?? {}) },
+    facts: { mailboxKind: mb?.kind ?? 'unknown', mailboxAddress: mb?.address ?? null, from: mail.from.address || null, subject: mail.subject, attachmentNames: mail.attachments.map((a) => a.filename), ...(mail.headers ?? {}), ...(mail.sent ? { sent: true } : {}) },
     lookups, body: () => mail.text, resolver: () => loadPortResolver(tx),
   });
 }
@@ -237,12 +236,13 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   if (linked) {
     if (keys.messageId) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'message_id', $2) ON CONFLICT DO NOTHING`, [linked.id, keys.messageId]);
     if (keys.thread) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'thread', $2) ON CONFLICT DO NOTHING`, [linked.id, keys.thread]);
-    const role = await senderRole(tx, mail, ctx.isInside);
-    await linkMail(tx, mail, linked.id, role, hooks.mood);
-    await addTimeline(tx, { rfqId: linked.id, actor: AUTOMATION, kind: 'mail.arrived', data: { role, unverified: !mail.senderCheck.verified } });
+    // SENT MAIL (the person answered from their own client): role 'sent', direction 'out'. It is recorded so the bunch shows it and "who is waiting on whom" sees the answer; nothing reads it, nobody is alerted.
+    const role: RefRole = mail.sent ? 'sent' : await senderRole(tx, mail, ctx.isInside);
+    await linkMail(tx, mail, linked.id, role, hooks.mood, mail.sent ? 'out' : 'in');
+    if (!mail.sent) await addTimeline(tx, { rfqId: linked.id, actor: AUTOMATION, kind: 'mail.arrived', data: { role, unverified: !mail.senderCheck.verified } });
     let reason = `belongs to ${linked.reference} (${how}); nothing was changed on it`;
     let intent = 'linked';
-    if (onLinkedMail) {
+    if (onLinkedMail && !mail.sent) {
       await tx.query('SAVEPOINT linked_hook');
       try {
         const done = await onLinkedMail(tx, mail, linked);
@@ -256,7 +256,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
     }
     // QUIET BY DEFAULT (decision 37 item 7): one alert, and only when somebody is waiting on this person: an outside party's mail that no reader of ours already told them about
     // (a partner's reply and the customer's answer raise their own alert). A colleague's mail, or our own mail seen again, is not waiting on anybody.
-    if (linked.assignee_id && intent === 'linked' && role !== 'inside') await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'mail_on_rfq', $2, $3)`, [linked.assignee_id, linked.id, `${linked.reference}: a new mail arrived on this RFQ.`]);
+    if (linked.assignee_id && intent === 'linked' && role !== 'inside' && role !== 'sent') await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'mail_on_rfq', $2, $3)`, [linked.assignee_id, linked.id, `${linked.reference}: a new mail arrived on this RFQ.`]);
     await finish(tx, ledgerId, 'handled', reason, linked.id, intent);
     return { outcome: 'handled', rfqId: linked.id, reason };
   }
@@ -563,8 +563,8 @@ async function rfqFromCard(tx: Tx, triageId: string, mail: InboundMail, userId: 
  * from the customer's own words). Never for a partner, a colleague, a mail we sent, or mail that is on no RFQ. A mail already linked (read again) is not read again. The hook runs in a savepoint: a failure or
  * nothing from it changes nothing and never stops the intake.
  */
-async function linkMail(tx: Tx, mail: InboundMail, rfqId: string, role: RefRole, mood: MoodHook | undefined): Promise<void> {
-  const ref = await writeMailRef(tx, { rfqId, mailboxId: mail.mailboxId, providerId: mail.providerId, messageId: mail.messageId, threadId: mail.threadKey, role, direction: 'in', receivedAt: mail.receivedAt });
+async function linkMail(tx: Tx, mail: InboundMail, rfqId: string, role: RefRole, mood: MoodHook | undefined, direction: 'in' | 'out' = 'in'): Promise<void> {
+  const ref = await writeMailRef(tx, { rfqId, mailboxId: mail.mailboxId, providerId: mail.providerId, messageId: mail.messageId, threadId: mail.threadKey, role, direction, receivedAt: mail.receivedAt });
   if (!mood || !ref || role !== 'customer') return;
   await tx.query('SAVEPOINT mood_hook');
   try {

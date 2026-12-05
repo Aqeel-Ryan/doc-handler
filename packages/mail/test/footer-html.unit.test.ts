@@ -171,3 +171,21 @@ describe('the logo checks read the bytes, never the name', () => {
     expect(code(png(10, 10, 140_000))).toBe('ok');
   });
 });
+
+// THE "-- " SEPARATOR SURVIVES AUTOSAVE (owner's answer 13): creation and every autosave make the plain-text part from the same `footerTextBlock`.
+import { bodyParts, plainTextOf } from '../src/compose/build.ts';
+import { footerTextBlock, insertFooter } from '../src/compose/footer.ts';
+describe('the plain-text part of a draft with a footer', () => {
+  const f = { html: '<div data-marsa-footer="1"><hr><div dir="auto">Sara Khan</div><div dir="auto">Acme Freight</div></div>', text: 'Sara Khan\nAcme Freight' };
+  it('creation and autosave give the same separator and lines', () => {
+    const made = insertFooter({ text: '', html: '<div><br></div>', inline: [] }, f, [], 'before_quote');
+    expect(made.text).toContain(footerTextBlock('Sara Khan\nAcme Freight'));
+    const saved = bodyParts({ html: `<div>Dear Omar,</div><div>Thanks.</div>${f.html}` });
+    expect(saved.text).toBe('Dear Omar,\nThanks.\n\n-- \nSara Khan\nAcme Freight');
+    expect(saved.text).toContain('-- \n');   // two hyphens and a SPACE
+  });
+  it('a quoted original below the footer stays below it, and a draft without a footer is as before', () => {
+    expect(plainTextOf(`<div><br></div>${f.html}<blockquote>On Monday Omar wrote: hello</blockquote>`)).toMatch(/^\s*-- \nSara Khan\nAcme Freight\n\nOn Monday Omar wrote: hello/);
+    expect(plainTextOf('<div>Just words</div>')).toBe('Just words');
+  });
+});

@@ -25,9 +25,10 @@ export function greetingName(contact: string | null | undefined, company: string
  * The language of a draft for a customer. In order: what a person recorded on the customer (Arabic or both); the language the customer's earlier RFQs show (a habit, only with at least
  * HABIT_MIN_RFQS of them, worked out by the caller); the language of this customer's mail (Arabic script); otherwise English, the safe default (the ask-once question 8 comes in step 3d).
  */
-export function pickDraftLanguage(o: { customerLanguage: string | null | undefined; habit: DraftLanguage | null; mailIsArabic: boolean | null }): DraftLanguage {
+export function pickDraftLanguage(o: { customerLanguage: string | null | undefined; habit: DraftLanguage | null; mailIsArabic: boolean | null; /** The person's ask-once choice 8: the language when nothing at all says which (no customer language, no habit, no mail text). */ whenUnknown?: DraftLanguage }): DraftLanguage {
   if (o.customerLanguage === 'ar' || o.customerLanguage === 'both') return o.customerLanguage;
   if (o.habit) return o.habit;
   if (o.mailIsArabic) return 'ar';
+  if (o.mailIsArabic === null) return o.whenUnknown ?? 'en';
   return 'en';
 }

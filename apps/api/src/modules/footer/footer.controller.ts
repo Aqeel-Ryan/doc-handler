@@ -3,6 +3,7 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, Post, Put, Req } from 
 import { z } from 'zod';
 import { can } from '@spot/access';
 import { withTenant, type Tx } from '@spot/db';
+import { shrinkLogo } from './logo-shrink.ts';
 import { audit, FOOTER_LINE_MAX, FOOTER_LINES_MAX, LOGO_CID, renderFooter, cleanLines, logoRefOf, type FooterRow } from '@spot/kernel';
 import { cleanFooterHtml, FooterHtmlTooBig, FOOTER_HTML_INPUT_MAX, FOOTER_HTML_MAX, inspectLogo, LOGO_MAX_BYTES, LOGO_MAX_HEIGHT, LOGO_MAX_WIDTH, LogoError, reportTotal, type FooterCleanReport, type LogoInfo } from '@spot/mail';
 import type { ObjectStore } from '@spot/storage';
@@ -34,7 +35,7 @@ const putSchema = z.object({
   html: z.string().max(FOOTER_HTML_INPUT_MAX + 1000).optional(),
 }).strict();
 const previewSchema = putSchema;
-const logoSchema = z.object({ name: z.string().max(255).optional(), data: z.string().min(1).max(260_000) }).strict();
+const logoSchema = z.object({ name: z.string().max(255).optional(), data: z.string().min(1).max(7_200_000) }).strict();   // up to 5 MB as base64; shrunk to 600 x 200 and 150 KB on arrival (logo-shrink.ts)
 
 export interface FooterDto {
   exists: boolean; mode: 'lines' | 'html'; lines: string[]; html: string;
@@ -81,7 +82,7 @@ export class FooterController {
   /** Checks a picture's bytes (type from the bytes, size, pixels), scans it (no scanner or no answer: refused, nothing kept) and keeps it in the private store under the person. Returns the stored object's facts. */
   private async keepLogo(req: AuthedRequest, bytes: Uint8Array): Promise<{ key: string; sha256: string; info: LogoInfo }> {
     let info: LogoInfo;
-    try { info = inspectLogo(bytes); } catch (e) {
+    try { bytes = await shrinkLogo(bytes); info = inspectLogo(bytes); } catch (e) {
       if (e instanceof LogoError) throw new Coded(e.code === 'too_big' ? 413 : 422, e.code === 'too_big' ? 'too_big' : `logo_${e.code}`, ({ empty: FOOTER_TEXT.logoEmpty, type: FOOTER_TEXT.logoType, too_big: FOOTER_TEXT.logoTooBig, too_large_pixels: FOOTER_TEXT.logoPixels, bad_image: FOOTER_TEXT.logoBad })[e.code]);
       throw e;
     }

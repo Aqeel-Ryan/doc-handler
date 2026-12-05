@@ -58,6 +58,7 @@ const PINNED: Record<string, string> = {
   '0042_rfq_message_forward_kind.sql': '865f070887644fc3d6b6e519172bbd720c8c5014c3e3f47886d892cef73ff63d',
   '0043_rfq_message_footer_snapshot.sql': '5002691662fd9b71818927b913718275ffd40fb3dd261c704688f07c9e534bfd',
   '0044_user_footer.sql': '53b84834aee80cde5a3e968fa3712415f86511ad1e1598ee0671c611351cf322',
+  '0045_user_choice.sql': '944b8564b8535408575b1ad158382db5cc5ce4a4144e2c66fc15d1283b1db23e',
 };
 
 /** Edited once before any deployment: exempt from the git comparison (HEAD holds the older text), but pinned above at the CURRENT text, so any further change fails. */

@@ -562,5 +562,10 @@ await withTenant(db, c.tenantId, async (tx) => {
     }
   }
 });
+// the ask-once questions (decision 18) are answered for every seeded person, with what the product did before they existed, so that no other spec meets a question; choices.spec.ts clears them for its own checks
+await withTenant(db, c.tenantId, async (tx) => {
+  for (const [key, value] of [['cc_common', 'yes'], ['footer_on_replies', 'all'], ['quotation_routing', 'hide'], ['draft_language_unknown', 'en']] as const)
+    await tx.query(`INSERT INTO user_choice (tenant_id, user_id, key, value) SELECT app_current_tenant(), id, $1, $2 FROM app_user WHERE role = 'coordinator' OR also_coordinator ON CONFLICT DO NOTHING`, [key, value]);
+});
 console.log('e2e seed: places, company, owner@e2e.test, sara@e2e.test, the inbox scenarios');
 await db.end();

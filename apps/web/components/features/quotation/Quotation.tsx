@@ -1,6 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { formatWhen } from '@/lib/rfq';
 import { creditCostPoints, EXCLUSION_WORDS, LANGUAGES, parsePct, type CreditWarning, type DraftView, type PaymentTerms, type QuotationData, type SanctionsHit } from '@/lib/quotation';
@@ -10,6 +10,8 @@ import { MarkupNote } from '@/components/features/compare/MarkupNote';
 import { ReasonText } from '../compare/ReasonText';
 import { StuckSending } from './StuckSending';
 import { DraftFooter } from './DraftFooter';
+import { AskOnce } from '@/components/features/choices/AskOnce';
+import type { PendingAnswer, PendingChoice } from '@/lib/choices';
 
 interface Notice { kind: 'changed' | 'signature'; }
 type Said = { ok: boolean; text: string } | null;
@@ -141,6 +143,19 @@ function MarginForm({ rfqId, data, revise, onDone }: { rfqId: string; data: Quot
   const [confirmed, setConfirmed] = useState(false);   // the suggestion is only in the box: it counts once the person presses the button or types
   const [language, setLanguage] = useState<'en' | 'ar' | 'both'>('en');
   const [showRouting, setShowRouting] = useState(false);
+  const [asking, setAsking] = useState<PendingChoice[] | null>(null);
+  // ask-once choice 6 (decision 18): the first time a quotation is made, asked inline; the saved answer is the switch's starting position
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const r = await apiFetch('/me/choices/pending?keys=quotation_routing').catch(() => null);
+      if (!live || !r?.ok) return;
+      const p = (await r.json()) as PendingAnswer;
+      setShowRouting(p.values.quotation_routing === 'show');
+      if (p.choices.length) setAsking(p.choices);
+    })();
+    return () => { live = false; };
+  }, []);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Said>(null);
   const pct = parsePct(text);
@@ -187,6 +202,7 @@ function MarginForm({ rfqId, data, revise, onDone }: { rfqId: string; data: Quot
           <p className="muted small" style={{ margin: 0 }}><T>Stating payment terms is your choice: a quotation can go out with none.</T></p>
         </div>
       )}
+      {asking && <AskOnce inline choices={asking} onDone={() => { setAsking(null); void apiFetch('/me/choices/pending?keys=quotation_routing').then(async (r) => { if (r.ok) setShowRouting(((await r.json()) as PendingAnswer).values.quotation_routing === 'show'); }).catch(() => null); }} />}
       {sug != null && (
         <div className="row-wrap" data-testid="margin-suggestion">
           <span><T vars={{ pct: String(sug) }}>{'Suggested markup on cost: {pct}%'}</T>{data.margin?.source === 'rule' ? <> (<T>from a markup rule</T>)</> : <> (<T>the company’s usual</T>)</>}</span>

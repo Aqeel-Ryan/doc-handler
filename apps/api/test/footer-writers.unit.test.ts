@@ -105,7 +105,7 @@ describe('every kind of rfq_message draft has the footer, or a reason not to', (
   });
   it('the ask-once choice 9 has ONE decision point, footerOnReplies, and it is used for every kind that is not new mail', () => {
     const k = read('packages/kernel/src/footer.ts');
-    expect((k.match(/export function footerOnReplies/g) ?? []).length).toBe(1);
-    expect(k).toMatch(/NEW_MAIL_KINDS\.includes\(kind\) && !footerOnReplies\(userId\)/);
+    expect((k.match(/export async function footerOnReplies/g) ?? []).length).toBe(1);   // reads the person's saved answer (choice 9) through choiceValue
+    expect(k).toMatch(/NEW_MAIL_KINDS\.includes\(kind\) && !\(await footerOnReplies\(userId, ctx\)\)/);
   });
 });

@@ -13,7 +13,7 @@ export async function draftPartnerThreadReply(tx: Tx, a: {
   source: { from: { name: string | null; address: string } | null; to: Array<{ name: string | null; address: string }>; cc: Array<{ name: string | null; address: string }>; subject: string; messageIdHeader: string | null; references: string[] };
   kind: 'reply' | 'replyAll';
 }): Promise<{ messageId: string }> {
-  const plan = replyRecipients(a.kind, { from: a.source.from, to: a.source.to, cc: a.source.cc }, { own: a.senderAddress, common: null, fromCommon: false, ccCommon: await ccCommonByDefault(a.userId) });
+  const plan = replyRecipients(a.kind, { from: a.source.from, to: a.source.to, cc: a.source.cc }, { own: a.senderAddress, common: null, fromCommon: false, ccCommon: await ccCommonByDefault(a.userId, { tx }) });
   const subject = replySubject(a.source.subject).slice(0, 300);
   await assertNoCustomer(tx, a.rfqId, [subject], [...plan.to, ...plan.cc]);
   const refs = [...a.source.references, ...(a.source.messageIdHeader && !a.source.references.includes(a.source.messageIdHeader) ? [a.source.messageIdHeader] : [])].slice(-20);

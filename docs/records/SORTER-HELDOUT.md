@@ -233,3 +233,115 @@ The three partner replies of each set answer a rate request WE sent ("In-Reply-T
 ## Cost of the remaining errors
 
 Nothing is lost by a Possible RFQ that should be ordinary (a faint mark, no alert, nothing stored but codes). A lost RFQ (expected RFQ, sorted ORDINARY) costs one click: "Make an RFQ from this mail" is in the toolbar of every mail (`docs/records/INBOX-3B.md` section 3). Set A and set B each had 0.
+
+
+---
+
+# 6 Dec 2026: the owner's rulings on the sorter, and set C
+
+The owner's answers 2, 3 and 5 are now general rules; **set B is used** (it moved to the regression tests with set A: `sort-heldout.unit.test.ts`, 36 of 40 pinned with four known mismatches). **Set C** is new: 40 mails written blind by an agent that had not seen the rules or sets A and B (`packages/intake/test/fixtures/sort-heldout/set-c.json`), expected labels fixed before the run.
+
+## The rule changes (each general; no fixture string is in the code)
+
+1. **No quiet bulk mark** (answer 2). Three states only: RFQ, Possible RFQ, ordinary. A List-Unsubscribe, List-Id or Precedence bulk/list header makes the mail ordinary whatever the subject says. `Auto-Submitted: auto-replied` (anything but `no` and `auto-generated`) is ordinary. `Auto-Submitted: auto-generated` with none of the list headers and a sign **in the subject** is a Possible RFQ (rule `auto_generated_sign`, never settled, the body is not opened); with no subject sign it is ordinary. Rules removed: `bulk_header_sign`; the `quiet` field is gone from the result.
+2. **An invoice or statement in the common mailbox is ordinary unless the body asks for a rate** (answer 3). Invoice words alone are no longer a sign (rules `weak_in_common_mailbox` and `body_invoice_words` removed). Which rule makes such a mail Possible: when the body also asks for a rate, the rules that already settle or mark a request do (`strong_signs` settles it as an RFQ when the ask comes with a route or cargo; `sign_unsettled`/`body_words` marks it Possible when the ask stands alone). A mail that is only "see attached" with a PDF in the common mailbox stays Possible by `body_only_attachment` (answer 1: it waits for a click).
+3. **Shipping words are never matched inside an email address, a domain or a web address** (answer 5): `scrubAddresses` runs before the shipping, cargo and ask patterns.
+4. **"Do you ship to <place>?"** (and the Arabic forms) from an outside sender is a **Possible RFQ**: a new sign, `lane_question`, that counts as a sign but never settles. With cargo and a route in the same mail the usual paths settle it as an RFQ.
+
+## Set C, run once, untouched
+
+Counts: {'RFQ': 23, 'PARTNER_REPLY': 3, 'POSSIBLE_RFQ': 2, 'ORDINARY': 12}; languages {'en': 20, 'ar': 20}; mailboxes {'common': 20, 'personal': 20}. It includes, as asked: two purchasing-system mails (Auto-Submitted: auto-generated) with a real request, two newsletters with rate words in the subject, two invoices to the common mailbox, two "do you serve this lane" questions.
+
+**Verdict: 1 RFQ was sorted as ordinary (the stop rule was more than 2), so the run went on. 0 ordinary mails were sorted as an RFQ.** 19 of the 23 expected RFQs were sorted RFQ, 3 Possible RFQ, 1 ordinary.
+
+```
+SET C (40 mails)
+  ALL  (33/40 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                           19             3             0             1
+    POSSIBLE_RFQ                   0             2             0             0
+    PARTNER_REPLY                  0             0             3             0
+    ORDINARY                       0             3             0             9
+  COMMON mailbox  (18/20 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                            9             1             0             1
+    POSSIBLE_RFQ                   0             2             0             0
+    PARTNER_REPLY                  0             0             1             0
+    ORDINARY                       0             0             0             6
+  PERSONAL mailbox  (15/20 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                           10             2             0             0
+    PARTNER_REPLY                  0             0             2             0
+    ORDINARY                       0             3             0             3
+  language en, common mailbox  (9/10 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                            5             1             0             0
+    POSSIBLE_RFQ                   0             1             0             0
+    PARTNER_REPLY                  0             0             1             0
+    ORDINARY                       0             0             0             2
+  language en, personal mailbox  (8/10 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                            5             1             0             0
+    PARTNER_REPLY                  0             0             1             0
+    ORDINARY                       0             1             0             2
+  language ar, common mailbox  (9/10 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                            4             0             0             1
+    POSSIBLE_RFQ                   0             1             0             0
+    ORDINARY                       0             0             0             4
+  language ar, personal mailbox  (7/10 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                            5             1             0             0
+    PARTNER_REPLY                  0             0             1             0
+    ORDINARY                       0             2             0             1
+
+EVERY MISMATCH (id, mailbox, language, kind, expected, sorted, the rule that fired):
+  C07   common   en purchasing_system  expected RFQ           sorted POSSIBLE_RFQ  rule auto_generated_sign  signs [price_ask]
+  C12   personal en attachment_only    expected RFQ           sorted POSSIBLE_RFQ  rule body_words  signs [price_ask]
+  C20   personal en supplier_offer     expected ORDINARY      sorted POSSIBLE_RFQ  rule sign_unsettled  signs [shipping_words, cargo_figures]
+  C27   personal ar colleague_please_quote expected RFQ           sorted POSSIBLE_RFQ  rule sign_unsettled  signs [shipping_words, cargo_figures]
+  C28   common   ar purchasing_system  expected RFQ           sorted ORDINARY      rule automatic_header  signs []
+  C36   personal ar personal_chatter   expected ORDINARY      sorted POSSIBLE_RFQ  rule body_words  signs [shipping_words]
+  C39   personal ar status_update      expected ORDINARY      sorted POSSIBLE_RFQ  rule sign_unsettled  signs [shipping_words]
+
+RFQs SORTED AS ORDINARY: 1
+  C28 common ar purchasing_system: automatic_header
+ORDINARY SORTED AS RFQ: 0
+```
+
+**Disagreements and what they mean (no rule was changed after this run):**
+- **C28** (an Arabic purchasing-system mail, Auto-Submitted: auto-generated, with a real request, sorted ordinary by `automatic_header`): the subject carries no sign, so by the owner's own rule (answer 2: "plus a subject sign") it is ordinary. This is the one lost RFQ, and it is the rule working as written: a purchasing system whose subject is only a purchase-order number is not seen. Raising it is the owner's call (for example: opening the body of an auto-generated mail with no list header when the sender is a known customer).
+- **C07** (the English purchasing-system mail): Possible RFQ (`auto_generated_sign`), expected RFQ: by the same rule an auto-generated mail is never settled.
+- **C12, C27**: Possible RFQ, expected RFQ (a PDF-only enquiry and a colleague's "please quote" with no ask word the rules know).
+- **C20, C36, C39**: Possible RFQ, expected ordinary (a supplier's offer, personal chatter and an arrival notice that contain shipping words).
+
+Set B after the rule changes: 36 of 40; the four known: B24 to B26 (partner replies that cannot be linked: P4) and B31 (an auto-generated status update with a subject sign: a Possible RFQ by answer 2).
+
+```
+SET B (40 mails)
+  ALL  (36/40 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                           23             0             0             0
+    POSSIBLE_RFQ                   0             2             0             0
+    PARTNER_REPLY                  0             3             0             0
+    ORDINARY                       0             1             0            11
+  COMMON mailbox  (20/20 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                           14             0             0             0
+    ORDINARY                       0             0             0             6
+  PERSONAL mailbox  (16/20 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                            9             0             0             0
+    POSSIBLE_RFQ                   0             2             0             0
+    PARTNER_REPLY                  0             3             0             0
+    ORDINARY                       0             1             0             5
+  language en, common mailbox  (9/9 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                            6             0             0             0
+    ORDINARY                       0             0             0             3
+  language en, personal mailbox  (8/11 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                            5             0             0             0
+    POSSIBLE_RFQ                   0             1             0             0
+    PARTNER_REPLY                  0             2             0            
+```

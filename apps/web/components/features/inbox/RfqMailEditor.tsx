@@ -117,6 +117,7 @@ export function RfqMailEditor({ rfqId, messageId, reference, from, onClose }: { 
           {bad.length > 0 && <p className="form-error" role="alert" style={{ margin: 0 }} data-testid="compose-bad-address"><T>These are not email addresses:</T> <bdi dir="ltr">{bad.join(', ')}</bdi></p>}
           <label className="field"><span><T>Subject</T></span><input className="input" name="rfqSubject" dir="auto" value={subject} readOnly={!isDraft} onChange={(e) => setSubject(e.target.value)} data-testid="compose-subject" /></label>
           <label className="field"><span><T>Message</T></span><textarea className="input" name="rfqBody" dir="auto" rows={10} value={body} readOnly={!isDraft} onChange={(e) => setBody(e.target.value)} data-testid="compose-body" /></label>
+          {v.kind === 'rfq_forward' && isDraft && <p className="small muted" style={{ margin: 0 }} data-testid="forward-note"><T>This forward carries only your own words. The original mail is not attached to it.</T></p>}
           <DraftFooter rfqId={rfqId} id={messageId} canEdit={isDraft} reload={footerKey} onState={onFooter} />
           {v.sanctions.blocked && (
             <div className="notice" role="alert" data-testid="draft-blocked">

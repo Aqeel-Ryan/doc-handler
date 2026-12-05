@@ -29,9 +29,11 @@ const TITLES: Record<ComposeTitle, string> = { new: uiText('New mail'), reply: u
  *  - The footer is already in the draft (the data-marsa-footer block, its logo as cid:marsa-footer-logo): it is shown with the logo from the person's own footer, and saved back as it was.
  *  - Escape asks: keep the draft in Drafts, discard it, or keep writing.
  */
-export function ComposeEditor({ initial, title, commonAddress, fromCommon, footerOffer, logoDataUrl, narrow, onClose, onFooterOfferSeen }: {
+export function ComposeEditor({ initial, title, commonAddress, fromCommon, footerOffer, logoDataUrl, narrow, onClose, onFooterOfferSeen, onContinueInRfq }: {
   initial: ComposeDraft; title: ComposeTitle; commonAddress: string | null; fromCommon: boolean; footerOffer: boolean; logoDataUrl: string | null; narrow: boolean;
   onClose: (how: ComposeResult) => void; onFooterOfferSeen: () => void;
+  /** The plain draft's mail became an RFQ: its RFQ draft was made with the person's words; the screen opens it. */
+  onContinueInRfq?: (r: { rfqId: string; reference: string; messageId: string }) => void;
 }) {
   const tr = useTr();
   const trd = useTrD();
@@ -122,6 +124,21 @@ export function ComposeEditor({ initial, title, commonAddress, fromCommon, foote
   }
   const saveErrRef = useRef<string | null>(null);
   saveErrRef.current = saveErr;
+
+  /** "Continue in the RFQ draft": the RFQ's own draft is made with the person's words; the plain draft stays in Drafts, so nothing is lost. */
+  async function continueInRfq() {
+    if (!onContinueInRfq) return;
+    if (timer.current) clearTimeout(timer.current);
+    const done = await serial(async () => {
+      if (!(await saveNow())) return null;   // the latest words are saved first, so the RFQ draft carries them
+      const r = await apiFetch(`/inbox/${mb}/drafts/${encodeURIComponent(idRef.current)}/continue-in-rfq`, json('POST')).catch(() => null);
+      if (!r) return { f: { text: down, code: null as string | null, params: {} as Record<string, unknown> } };
+      if (!r.ok) { const i = await errorInfo(r); return { f: { text: i.text, code: i.code, params: i.params } }; }
+      return { made: (await r.json()) as { rfqId: string; reference: string; messageId: string } };
+    });
+    if (!done) return;
+    if ('made' in done && done.made) onContinueInRfq(done.made); else if ('f' in done && done.f) setFail(done.f as Failure);
+  }
 
   async function discard() {
     setAsking(null); setFail(null);
@@ -290,6 +307,7 @@ export function ComposeEditor({ initial, title, commonAddress, fromCommon, foote
         <div className="note-box error" role="alert" data-testid="compose-fail" data-code={fail.code ?? ''}>
           <Icon name="alert" /><span>{fail.text.replace('{reference}', String(fail.params.reference ?? ''))}</span>
           {failure === 'rfq_mail' && typeof fail.params.rfqId === 'string' && <Link className="button small" href={`/rfqs/${fail.params.rfqId}`}><T>Open the RFQ</T></Link>}
+          {failure === 'rfq_mail' && onContinueInRfq && <button type="button" className="button small primary" data-testid="continue-in-rfq" onClick={() => void continueInRfq()}><T>Continue in the RFQ draft</T></button>}
           {(failure === 'send_not_allowed' || failure === 'manage_needed' || failure === 'reconnect_needed') && <Link className="button small" href="/mailboxes"><T>Open Mailboxes</T></Link>}
           {gone && <button type="button" className="button small" onClick={() => onClose('kept')}><T>Close</T></button>}
         </div>

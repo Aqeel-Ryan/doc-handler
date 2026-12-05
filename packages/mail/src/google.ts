@@ -151,6 +151,52 @@ export async function revokeToken(cfg: GoogleConfig, token: string): Promise<voi
   await fetch(cfg.revokeUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token }).toString() }).catch(() => {});
 }
 
+/**
+ * GMAIL QUOTA (owner's G2, 5 Dec 2026). From Google's quota page, read 6 Dec 2026 (https://developers.google.com/workspace/gmail/api/reference/quota): messages.get costs 20 units with format metadata or
+ * minimal and 60 with full or raw; messages.list 5; history.list 2; threads.get 10; labels.get, labels.list and getProfile 1; the per-user limit is 6,000 units a minute; going over answers 403 "User rate
+ * limit exceeded" (some answers use 429); Google recommends truncated exponential backoff (https://developers.google.com/workspace/gmail/api/guides/handle-errors#exponential-backoff).
+ * MARSA keeps every mailbox to at most GMAIL_UNITS_PER_MINUTE (3,000: half the limit, look-back included), counted by this table before each call.
+ */
+export const GMAIL_UNITS_PER_MINUTE = 3000;
+export function gmailUnits(method: string, path: string): number {
+  const [route, query = ''] = path.split('?');
+  if (/\/messages\/send$/.test(route!)) return 100;
+  if (/\/messages\/[^/]+\/attachments\//.test(route!)) return 5;
+  if (/\/messages\/[^/]+$/.test(route!)) return /(?:^|&)format=(?:metadata|minimal)\b/.test(query) ? 20 : /(?:^|&)format=(?:full|raw)\b/.test(query) || !/format=/.test(query) ? 60 : 20;
+  if (/\/threads\/[^/]+$/.test(route!)) return 10;
+  if (/\/messages$/.test(route!)) return 5;
+  if (/\/history$/.test(route!)) return 2;
+  if (/\/(?:labels|profile)(?:\/[^/]+)?$/.test(route!)) return 1;
+  return 5;
+}
+/** A rolling one-minute budget per mailbox. `wait(units)` is how long to wait before the call fits; `spend` records it. The clock is replaceable so a test can run a week in a second. */
+export class GmailPacer {
+  private log: Array<{ at: number; units: number }> = [];
+  constructor(readonly limit = GMAIL_UNITS_PER_MINUTE, private readonly now: () => number = () => Date.now()) {}
+  private trim(t: number) { while (this.log.length && this.log[0]!.at <= t - 60_000) this.log.shift(); }
+  used(): number { const t = this.now(); this.trim(t); return this.log.reduce((a, b) => a + b.units, 0); }
+  wait(units: number): number {
+    const t = this.now(); this.trim(t);
+    let used = this.log.reduce((a, b) => a + b.units, 0);
+    if (used + units <= this.limit) return 0;
+    for (const e of this.log) { used -= e.units; if (used + units <= this.limit) return Math.max(0, e.at + 60_000 - t) + 1; }
+    return 60_000;
+  }
+  spend(units: number) { this.log.push({ at: this.now(), units }); }
+}
+const pacers = new Map<string, GmailPacer>();
+export const pacerFor = (key: string): GmailPacer => { let p = pacers.get(key); if (!p) pacers.set(key, p = new GmailPacer(undefined, gmailClock.now)); return p; };
+export const gmailClock: { now: () => number; sleep: (ms: number) => Promise<void> } = { now: () => Date.now(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
+/** For tests: a virtual clock, and forget the pacers. */
+export function setGmailClock(c: { now: () => number; sleep: (ms: number) => Promise<void> } | null) { gmailClock.now = c?.now ?? (() => Date.now()); gmailClock.sleep = c?.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))); pacers.clear(); }
+/** The budget for this pass is spent: the reader stops where it is (its progress is saved) and the next pass goes on. Never an error for the mailbox. */
+export class GmailPaced extends Error {}
+/** Google kept answering "User rate limit exceeded" (403) or 429 after the backoff: the same, stop and resume later. */
+export class GmailRateLimited extends Error {}
+const MAX_INLINE_WAIT_MS = 2000;
+const BACKOFF_TRIES = 5;
+const isRateLimit = (status: number, body: string) => status === 429 || (status === 403 && /rateLimitExceeded|userRateLimitExceeded|rate limit exceeded/i.test(body));
+
 /** How long one Gmail request may take. */
 const GMAIL_TIMEOUT_MS = Math.max(1000, Number(process.env.GMAIL_TIMEOUT_MS) || 20_000);
 
@@ -158,7 +204,7 @@ export interface GmailMessageRef { id: string; threadId: string; labelIds?: stri
 
 /** A Gmail client for one mailbox. Refreshes its access token and reports new tokens through onTokens. */
 export class Gmail {
-  constructor(private readonly cfg: GoogleConfig, private tokens: Tokens, private readonly onTokens: (t: Tokens) => Promise<void>) {}
+  constructor(private readonly cfg: GoogleConfig, private tokens: Tokens, private readonly onTokens: (t: Tokens) => Promise<void>, private readonly pace?: GmailPacer) {}
 
   private async access(): Promise<string> {
     if (this.tokens.expires_at - 60_000 > Date.now()) return this.tokens.access_token;
@@ -173,10 +219,27 @@ export class Gmail {
     if (method !== 'GET' && !(method === 'POST' && /^\/gmail\/v1\/users\/me\/messages\/send$/.test(path))) {
       throw new ForbiddenMailboxWrite(`${method} ${path} is not allowed: MARSA only reads, and sends when a person presses Send`);
     }
-    const r = await fetch(`${this.cfg.apiBase}${path}`, {
-      method, headers: { authorization: `Bearer ${await this.access()}`, ...(body ? { 'content-type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(GMAIL_TIMEOUT_MS),
-    });
+    const units = gmailUnits(method, path);
+    let r!: Response;
+    for (let attempt = 0; ; attempt++) {
+      if (this.pace) {
+        const w = this.pace.wait(units);
+        if (w > MAX_INLINE_WAIT_MS) throw new GmailPaced('this mailbox has used its share of the minute');
+        if (w > 0) await gmailClock.sleep(w);
+        this.pace.spend(units);
+      }
+      r = await fetch(`${this.cfg.apiBase}${path}`, {
+        method, headers: { authorization: `Bearer ${await this.access()}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(GMAIL_TIMEOUT_MS),
+      });
+      if (r.status !== 429 && r.status !== 403) break;
+      const text = await r.clone().text().catch(() => '');
+      if (!isRateLimit(r.status, text)) break;   // another 403 (a permission): not a quota matter
+      // truncated exponential backoff (1 s, 2 s, 4 s, 8 s ... with a little jitter, never more than 16 s), or the server's own Retry-After when it gives one
+      if (attempt + 1 >= BACKOFF_TRIES) throw new GmailRateLimited('Gmail asked us to slow down');
+      const ra = Number(r.headers.get('retry-after'));
+      await gmailClock.sleep(Math.min(Number.isFinite(ra) && ra > 0 ? ra * 1000 : 2 ** attempt * 1000 + Math.floor(Math.random() * 250), 16_000));
+    }
     if (r.status === 401) throw new ReconnectNeeded('access token refused');
     if (r.status === 404 && path.includes('/history')) throw new HistoryExpired('history cursor too old');
     if (r.status === 404) throw new MailNotFound(`Gmail ${method} ${path.split('?')[0]!.replace(/messages\/[^/]+/, 'messages/:id')} 404`);
@@ -215,9 +278,18 @@ export class Gmail {
     return { messages, historyId: last };
   }
 
-  async raw(id: string): Promise<{ raw: Uint8Array; threadId: string; internalDate: Date; historyId: string }> {
+  /** The headers and labels of one message, format=metadata (20 units, not the 60 of raw): what the sorter's first look needs. */
+  async head(id: string): Promise<{ headers: Record<string, string[]>; labelIds: string[]; threadId: string }> {
+    const names = ['From', 'Subject', 'List-Unsubscribe', 'List-Id', 'Precedence', 'Auto-Submitted'].map((h) => `metadataHeaders=${h}`).join('&');
+    const r = await this.request('GET', `/gmail/v1/users/me/messages/${encodeURIComponent(id)}?format=metadata&${names}`);
+    const headers: Record<string, string[]> = {};
+    for (const h of r.payload?.headers ?? []) (headers[String(h.name).toLowerCase()] ??= []).push(String(h.value));
+    return { headers, labelIds: Array.isArray(r.labelIds) ? r.labelIds.map(String) : [], threadId: String(r.threadId ?? '') };
+  }
+
+  async raw(id: string): Promise<{ raw: Uint8Array; threadId: string; internalDate: Date; historyId: string; labelIds: string[] }> {
     const r = await this.request('GET', `/gmail/v1/users/me/messages/${encodeURIComponent(id)}?format=raw`);
-    return { raw: new Uint8Array(Buffer.from(String(r.raw), 'base64url')), threadId: r.threadId, internalDate: new Date(Number(r.internalDate)), historyId: r.historyId };
+    return { raw: new Uint8Array(Buffer.from(String(r.raw), 'base64url')), threadId: r.threadId, internalDate: new Date(Number(r.internalDate)), historyId: r.historyId, labelIds: Array.isArray(r.labelIds) ? r.labelIds.map(String) : [] };
   }
 
   /** One message by its Message-ID header (any age, any label). */

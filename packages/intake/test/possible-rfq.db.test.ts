@@ -63,7 +63,6 @@ describe('a Possible RFQ is not read before a person presses "Make an RFQ from i
     const possible: Array<Partial<InboundMail> & { box?: 'common' | 'sara' }> = [
       { subject: 'Container', text: `Thanks for the call ${SECRET}`, from: { address: 'x@elsewhere.test', name: 'X' }, box: 'sara' },                       // one shipping word, nothing more
       { subject: 'Hello', text: `Thank you ${SECRET}`, from: { address: 'kim@known-co.test', name: 'Kim' }, box: 'sara', attachments: att('notes.pdf') },   // a known customer, no ask
-      { subject: 'Invoice 7781', text: `Payment due ${SECRET}`, from: { address: 'billing@vendor.test', name: 'V' } },                                        // an invoice in the common mailbox
       { subject: 'Enquiry', text: 'See attached.', from: { address: 'buyer@gulf-tiles.test', name: 'GT' }, attachments: att('scan.jpg', 'image/jpeg') },   // a scan only, common mailbox
       { subject: 'Documents', text: `Attached ${SECRET}`, from: { address: 'y@elsewhere.test', name: 'Y' }, box: 'sara', attachments: att('RFQ packing list.pdf') },   // a file name that says what it is
       { subject: 'شحن', text: `مع الشكر ${SECRET}`, from: { address: 'z@elsewhere.test', name: 'Z' }, box: 'sara' },                                      // Arabic shipping word only

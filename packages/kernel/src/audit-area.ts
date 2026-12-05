@@ -24,6 +24,8 @@ export const AUDIT_AREAS: ReadonlyArray<readonly [prefix: string, area: AuditAre
   ['mail.', 'none'],
   // 'footer.updated': a person's own footer changed (the version and which parts, never the words): nobody else reads it, the Admin and the Owner included (DECISIONS 36)
   ['footer.', 'none'],
+  // 'choice.saved': a person's own answer to an ask-once question (the key and the option, codes only): nobody else reads it (decision 18)
+  ['choice.', 'none'],
 ];
 
 /** The area of an action: the longest matching start, else 'none'. */

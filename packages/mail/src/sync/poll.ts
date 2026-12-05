@@ -6,7 +6,7 @@ import { microsoftConfig, type MicrosoftConfig } from '../microsoft.ts';
 import type { MailItem } from './item.ts';
 import {
   countImapSince, fetchGoogle, fetchImap, fetchMicrosoft, gmailFor, NotSetUp, outlookFor, Unreadable, readGoogle, readImap, readMicrosoft,
-  type ReadCtx, type UnreadableMail,
+  type HeadSkip, type ReadCtx, type UnreadableMail,
 } from './readers.ts';
 import { pgStore, runnerFor, type PollStore, type ReadRow } from './store.ts';
 
@@ -25,6 +25,8 @@ export interface PollOptions {
   /** IMAP network options (tests give their own certificate). */
   imap?: ImapOptions;
   /** A mail that could not be read at all (too large, damaged) is skipped so it never blocks the mailbox; this says which, without its text. */
+  /** The sorter's first look from Gmail headers alone: true = ordinary, do not fetch the full mail (see HeadSkip). */
+  headSkip?: HeadSkip;
   onUnreadable?: (u: UnreadableMail) => Promise<void> | void;
 }
 
@@ -113,7 +115,7 @@ export async function pollWithStore(store: PollStore, mailboxId: string, handler
 
   try {
     let end: { cursor?: string; validity: string | null };
-    if (mb.provider === 'google') end = await readGoogle(ctx, store, google!);
+    if (mb.provider === 'google') end = await readGoogle(ctx, store, google!, opts.headSkip);
     else if (mb.provider === 'microsoft') end = await readMicrosoft(ctx, store, microsoft!);
     else end = await readImap(ctx, opts.imap ?? {});
     await store.done(mailboxId, {

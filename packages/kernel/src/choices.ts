@@ -1,0 +1,97 @@
+import type { Tx } from '@spot/db';
+import { audit } from './audit.ts';
+
+/**
+ * ASK-ONCE CHOICES (decision 18; the second batch's decision 2; step 3d). Where companies differ in a way that is SAFE EITHER WAY, the product does not fix one answer: it asks the person the first time the choice
+ * applies, keeps the answer for that person (user_choice, migration 0045), does not show it in settings, and changes it when the person asks Aqeel.
+ *
+ * This list is the only place a choice exists. Each has a question, its options and one line on what each option does, in English and Arabic. A choice is allowed only where EVERY option is safe and inside
+ * DECISIONS.md. NEVER a choice (the owner's rule): Send by a person, approvals, role powers, visibility, sanctions and blocked-country checks, the no-customer-to-partner rule, the protection-document policy, the
+ * checks of what was read, Owner policy, Admin settings, anything about price. A test (packages/kernel/test/choices.unit.test.ts) fails when a key, a question or an option names one of those.
+ *
+ * `consumer`: where the answer is used. 'built' = code reads it today; 'later' = the thing it controls does not exist yet (the choice is on the list, can be asked and answered, and is read the day that
+ * step is built), with the step named.
+ */
+export interface ChoiceText { en: string; ar: string }
+export interface ChoiceOption { value: string; label: ChoiceText; line: ChoiceText }
+export interface ChoiceDef {
+  n: number; key: string; question: ChoiceText; options: ChoiceOption[];
+  /** What happens until the person has answered (and the answer the product used before the choice existed). */
+  fallback: string;
+  consumer: 'built' | `later: ${string}`;
+  /** Where the screen asks it: 'reply' = the first reply or forward; 'common_reply' = the first reply to mail in the common mailbox; 'quotation' = the first quotation; 'customer_draft' = the first draft to a customer whose language is not known; 'handover' = when step 4 or 5 first needs it. */
+  asked: 'reply' | 'common_reply' | 'quotation' | 'customer_draft' | 'later';
+}
+const o = (value: string, en: string, ar: string, lineEn: string, lineAr: string): ChoiceOption => ({ value, label: { en, ar }, line: { en: lineEn, ar: lineAr } });
+
+export const CHOICES: readonly ChoiceDef[] = [
+  { n: 1, key: 'passed_on_moment', asked: 'later', consumer: 'later: step 4 (decision 38)', fallback: 'partner_reply',
+    question: { en: 'When should an RFQ move to "Passed on by me"?', ar: 'متى ينتقل طلب عرض السعر إلى «ما سلّمته»؟' },
+    options: [o('partner_reply', 'After the partner replies', 'بعد رد الشريك', 'The RFQ moves as soon as the partner has answered.', 'ينتقل الطلب فور أن يردّ الشريك.'),
+      o('confirmation_sent', 'After I send the booking confirmation', 'بعد إرسالي تأكيد الحجز', 'The RFQ stays with you until the booking confirmation is sent.', 'يبقى الطلب لديكم إلى أن يُرسل تأكيد الحجز.')] },
+  { n: 2, key: 'shipper_details_in_booking', asked: 'later', consumer: 'later: step 5 (the booking confirmation; decision 16 holds either way)', fallback: 'with_contact',
+    question: { en: 'In the booking confirmation, how much of the shipper should the partner see?', ar: 'في تأكيد الحجز، ما مقدار بيانات الشاحن التي يراها الشريك؟' },
+    options: [o('with_contact', 'Name and contact details', 'الاسم وبيانات الاتصال', 'The partner gets the shipper’s name and how to reach them, only in the booking confirmation.', 'يحصل الشريك على اسم الشاحن وطريقة التواصل معه، في تأكيد الحجز فقط.'),
+      o('name_only', 'Name only', 'الاسم فقط', 'The partner gets the shipper’s name and nothing else.', 'يحصل الشريك على اسم الشاحن فقط.')] },
+  { n: 3, key: 'plain_yes_from_customer', asked: 'later', consumer: 'later: the customer-answer reader (the answers package records the answer; recording Won follows this choice when it is built)', fallback: 'ask_me',
+    question: { en: 'When a customer answers a quotation with a plain yes, what should happen?', ar: 'عندما يردّ العميل على عرض السعر بنعم صريحة، ماذا يحدث؟' },
+    options: [o('ask_me', 'Ask me first', 'اسألوني أولاً', 'You are shown the yes and decide whether to record the RFQ as won.', 'تُعرض عليكم النعم وتقرّرون هل يُسجَّل الطلب مكسوباً.'),
+      o('record_won', 'Record it as won at once', 'سجّلوه مكسوباً فوراً', 'A plain yes with no condition is recorded as won, and you can undo it.', 'تُسجَّل النعم الصريحة دون شرط مكسوبة، ويمكنكم التراجع.')] },
+  { n: 4, key: 'partner_deadline_passed', asked: 'later', consumer: 'later: step 4 (sourcing close)', fallback: 'wait_for_me',
+    question: { en: 'When the partners’ deadline passes, what should happen?', ar: 'عندما ينتهي الموعد المحدد للشركاء، ماذا يحدث؟' },
+    options: [o('wait_for_me', 'Wait for me', 'انتظروني', 'The RFQ waits until you press Compare.', 'ينتظر الطلب حتى تضغطوا «قارنوا».'),
+      o('compare_now', 'Compare the replies that came', 'قارنوا الردود الواصلة', 'The comparison opens by itself with the replies that arrived. Nothing is chosen or sent.', 'تُفتح المقارنة تلقائياً بالردود الواصلة. لا يُختار شيء ولا يُرسل شيء.')] },
+  { n: 5, key: 'cc_common', asked: 'common_reply', consumer: 'built', fallback: 'yes',
+    question: { en: 'When you reply to mail in the common mailbox, should the common mailbox be in Cc?', ar: 'عند الرد على بريد في صندوق البريد المشترك، هل يوضع صندوق البريد المشترك في النسخة (Cc)؟' },
+    options: [o('yes', 'Yes, put it in Cc', 'نعم، ضعوه في النسخة', 'The common mailbox keeps a copy of the thread. You can remove it from one mail.', 'يحتفظ صندوق البريد المشترك بنسخة من المحادثة. يمكنكم حذفه من رسالة واحدة.'),
+      o('no', 'No, leave it out', 'لا، اتركوه', 'Replies go from your own mailbox only.', 'تُرسل الردود من صندوق بريدكم وحده.')] },
+  { n: 6, key: 'quotation_routing', asked: 'quotation', consumer: 'built', fallback: 'hide',
+    question: { en: 'Should the quotation say how the cargo is routed (direct or with a transshipment)?', ar: 'هل يذكر عرض السعر مسار الشحنة (مباشر أم بنقل عبر ميناء وسيط)؟' },
+    options: [o('show', 'Yes, show the routing', 'نعم، اذكروا المسار', 'The quotation says whether it is direct, when the partner told us.', 'يذكر عرض السعر هل هو مباشر، عندما يبيّن الشريك ذلك.'),
+      o('hide', 'No, leave it out', 'لا، اتركوه', 'The quotation does not mention the routing.', 'لا يذكر عرض السعر المسار.')] },
+  { n: 7, key: 'quotation_layout', asked: 'later', consumer: 'later: the quotation PDF layout (one total or lines)', fallback: 'lines',
+    question: { en: 'Should the quotation show one total, or the lines?', ar: 'هل يعرض عرض السعر مجموعاً واحداً أم البنود؟' },
+    options: [o('lines', 'The lines', 'البنود', 'Each charge is on its own line.', 'يظهر كل بند في سطر مستقل.'),
+      o('total', 'One total', 'مجموع واحد', 'The customer sees one total per option.', 'يرى العميل مجموعاً واحداً لكل خيار.')] },
+  { n: 8, key: 'draft_language_unknown', asked: 'customer_draft', consumer: 'built', fallback: 'en',
+    question: { en: 'When the customer’s language is not known, which language should drafts be in?', ar: 'عندما لا تُعرف لغة العميل، بأي لغة تكون المسودات؟' },
+    options: [o('en', 'English', 'الإنجليزية', 'The draft is in English.', 'تأتي المسودة بالإنجليزية.'),
+      o('ar', 'Arabic', 'العربية', 'The draft is in Arabic.', 'تأتي المسودة بالعربية.'),
+      o('both', 'English and Arabic', 'الإنجليزية والعربية', 'The draft is in both languages.', 'تأتي المسودة بالإنجليزية والعربية.')] },
+  { n: 9, key: 'footer_on_replies', asked: 'reply', consumer: 'built', fallback: 'all',
+    question: { en: 'Should your footer go on replies and forwards too?', ar: 'هل يوضع تذييلكم على الردود والرسائل المحوّلة أيضاً؟' },
+    options: [o('all', 'Yes, on every mail', 'نعم، على كل رسالة', 'Your footer is under every mail you write.', 'يوضع تذييلكم أسفل كل رسالة تكتبونها.'),
+      o('new_only', 'Only on new mail', 'على الرسائل الجديدة فقط', 'Replies and forwards go without it.', 'تُرسل الردود والرسائل المحوّلة بدونه.')] },
+];
+
+export const CHOICE_KEYS = CHOICES.map((c) => c.key);
+export const choiceOf = (key: string): ChoiceDef | undefined => CHOICES.find((c) => c.key === key);
+/** Whether `value` is one of the options of `key`. */
+export const validChoice = (key: string, value: string): boolean => !!choiceOf(key)?.options.some((x) => x.value === value);
+
+/** What the code that reads a choice runs in: a tenant transaction, or a function that opens one (the plain path, where only the mailbox is at hand). */
+export interface ChoiceContext { tx?: Tx; run?: <T>(f: (tx: Tx) => Promise<T>) => Promise<T> }
+
+/** The saved answer, or null when the person has not answered. */
+export async function savedChoice(tx: Tx, userId: string, key: string): Promise<string | null> {
+  if (!choiceOf(key)) return null;
+  const v = (await tx.query(`SELECT value FROM user_choice WHERE user_id = $1 AND key = $2`, [userId, key])).rows[0]?.value as string | undefined;
+  return v && validChoice(key, v) ? v : null;
+}
+/** THE decision point of a choice: the saved answer, else what the product did before the choice existed (`fallback`). Without a database at hand it is the fallback. */
+export async function choiceValue(ctx: ChoiceContext, userId: string, key: string): Promise<string> {
+  const def = choiceOf(key);
+  if (!def) throw new Error(`not an ask-once choice: ${key}`);
+  const read = async (tx: Tx) => (await savedChoice(tx, userId, key)) ?? def.fallback;
+  if (ctx.tx) return read(ctx.tx);
+  if (ctx.run) return ctx.run(read);
+  return def.fallback;
+}
+/** The person's answer, saved (or changed: a change applies to what is done from then on). Only a key and an option of the list; the audit holds the two codes, never any text. */
+export async function saveChoice(tx: Tx, a: { userId: string; key: string; value: string; actor: string }): Promise<void> {
+  if (!validChoice(a.key, a.value)) throw new Error('not an option of that choice');
+  await tx.query(
+    `INSERT INTO user_choice (tenant_id, user_id, key, value) VALUES (app_current_tenant(), $1, $2, $3)
+     ON CONFLICT (tenant_id, user_id, key) DO UPDATE SET value = EXCLUDED.value, answered_at = now()`, [a.userId, a.key, a.value]);
+  await audit(tx, { actor: a.actor, action: 'choice.saved', entity: 'user_choice', entityId: a.userId, data: { key: a.key, value: a.value } });
+}

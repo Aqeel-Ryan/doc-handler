@@ -703,3 +703,8 @@ select.input { max-inline-size: 100%; }
   .inbox[data-composing] .inbox-list, .inbox[data-composing] .inbox-folders { display: none; }
   .compose-body { min-block-size: 160px; }
 }
+
+/* the ask-once question (step 3d): a radio, the option in bold, one line under it */
+.choice-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line, #d0d5dd); border-radius: 8px; cursor: pointer; }
+.choice-row:has(input:checked) { border-color: var(--accent, #1f4fd8); background: var(--accent-soft, #eef3ff); }
+.choice-row input { margin-block-start: 4px; }

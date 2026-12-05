@@ -16,7 +16,7 @@ import type { ComposePort } from './types.ts';
 export * from './types.ts';
 export { applyFooter, FooterUnavailable, type FooterContext, type FooterDraftKind, type FooterObjects, type InlineImage, type MailParts } from './footer.ts';
 export { COMMON_CC_DEFAULT, ccCommonByDefault } from './cc.ts';
-export { bodyParts, checkPatch, firstDraft } from './build.ts';
+export { bodyParts, checkPatch, firstDraft, plainTextOf } from './build.ts';
 export { replySubject, forwardSubject, replyRecipients, stripPrefixes } from './build.ts';
 export { withoutBcc, findDraftsFolder } from './imap.ts';
 

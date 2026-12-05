@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@spot/db';
+import { choiceValue, type ChoiceContext } from './choices.ts';
 
 /** The footer's caps and its one picture reference (the HTML cleaner of @spot/mail uses the same numbers). */
 export const FOOTER_LINES_MAX = 12;
@@ -25,11 +26,11 @@ export type FooterDraftKind =
 const NEW_MAIL_KINDS: readonly FooterDraftKind[] = ['plain.new', 'rfq.quotation', 'rfq.customer_questions', 'rfq.partner_request', 'rfq.partner_reminder', 'rfq.customer_reminder'];
 
 /**
- * THE decision point of the ask-once choice 9 (footer on replies and forwards too, or only on new mail). Step 3d replaces the BODY of this one function with the person's saved answer;
- * until then the answer is always yes: the footer goes on everything.
+ * THE decision point of the ask-once choice 9 (footer on replies and forwards too, or only on new mail): the person's saved answer (packages/kernel/src/choices.ts), else yes (the footer goes on everything,
+ * as it did before the choice existed).
  */
-export function footerOnReplies(_userId: string): boolean {
-  return true;
+export async function footerOnReplies(userId: string, ctx: ChoiceContext = {}): Promise<boolean> {
+  return (await choiceValue(ctx, userId, 'footer_on_replies')) === 'all';
 }
 
 /** Where the logo bytes are read from (the private object store). The API gives its store, guarded. */
@@ -94,7 +95,7 @@ async function loadRow(ctx: FooterContext, userId: string): Promise<FooterRow | 
 
 /** The footer to put on a draft of this kind for this person, or null (no footer, or the kind does not take one). */
 export async function footerSnapshot(kind: FooterDraftKind, userId: string, ctx: FooterContext = {}): Promise<FooterSnapshot | null> {
-  if (!NEW_MAIL_KINDS.includes(kind) && !footerOnReplies(userId)) return null;
+  if (!NEW_MAIL_KINDS.includes(kind) && !(await footerOnReplies(userId, ctx))) return null;
   const row = await loadRow(ctx, userId);
   if (!row) return null;
   const logo = logoRefOf(row);

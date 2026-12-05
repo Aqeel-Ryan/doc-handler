@@ -41,11 +41,12 @@ import { InboxController } from './modules/inbox/inbox.controller.ts';
 import { ComposeController } from './modules/inbox/compose.controller.ts';
 import { ComposeHintsController, NoticesController } from './modules/inbox/notices.controller.ts';
 import { FooterController } from './modules/footer/footer.controller.ts';
+import { ChoicesController } from './modules/choices/choices.controller.ts';
 import { LOGO_PATH, footerLogoBodyParser } from './modules/footer/footer-body.ts';
 import { ATTACH_PATH, composeAttachBodyParser } from './modules/inbox/compose-body.ts';
 import { E2eInboxController, E2eMicrosoftController, fakeInboxEnabled } from './modules/inbox/fake-inbox.ts';
 
-export const CONTROLLERS = [InboxController, ComposeController, NoticesController, ComposeHintsController, FooterController, AqeelController, HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, RatesController, FxController, SanctionsController, QuotationController, EmailTemplatesController, ApprovalsController, SendController, ReportsController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), ...(fakeInboxEnabled() ? [E2eInboxController, E2eMicrosoftController] : []), AuditController, AnswersController];
+export const CONTROLLERS = [InboxController, ComposeController, NoticesController, ComposeHintsController, FooterController, ChoicesController, AqeelController, HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, RatesController, FxController, SanctionsController, QuotationController, EmailTemplatesController, ApprovalsController, SendController, ReportsController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), ...(fakeInboxEnabled() ? [E2eInboxController, E2eMicrosoftController] : []), AuditController, AnswersController];
 
 export async function createApp(deps: Deps, extraControllers: (new (...args: never[]) => object)[] = []): Promise<NestExpressApplication> {
   @Module({
@@ -61,7 +62,7 @@ export async function createApp(deps: Deps, extraControllers: (new (...args: nev
   app.getHttpAdapter().getInstance().use(RATES_UPLOAD_MOUNT, ratesUploadBodyParser); // up to 14.5 MB for the rate-sheet upload (an .xlsx as base64); every other route keeps the 1 MB limit
   app.getHttpAdapter().getInstance().use(READ_IMAGE_MOUNT, readImageBodyParser); // up to 35 MB for "Read an image" on the New RFQ page (images as base64); every other route keeps the 1 MB limit
   app.getHttpAdapter().getInstance().use(ATTACH_PATH, composeAttachBodyParser); // up to 28 MB for a file added to a draft (base64 inside JSON); every other route keeps the 1 MB limit
-  app.getHttpAdapter().getInstance().use(LOGO_PATH, footerLogoBodyParser); // up to 300 KB for the footer's logo (a 150 KB picture as base64); every other route keeps the 1 MB limit
+  app.getHttpAdapter().getInstance().use(LOGO_PATH, footerLogoBodyParser); // up to 7.2 MB for the footer's logo upload (5 MB as base64; shrunk on arrival); every other route keeps the 1 MB limit
   app.useBodyParser('json', { limit: '1mb' });
   return app;
 }

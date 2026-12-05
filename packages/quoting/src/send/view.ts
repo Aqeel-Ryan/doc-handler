@@ -3,7 +3,9 @@ import { attachmentShaFor, messageHash } from './hash.ts';
 import { isStuckSending, stuckAfterMs } from './stuck.ts';
 import { sanctionsLines, type SanctionsLines } from './lines.ts';
 import { draftApproval, type DraftApproval } from '../approval/state.ts';
-import { footerChanged, footerOf, type ClaimedFooter } from './prepare.ts';
+import { footerChanged, footerOf, htmlToPlain, type ClaimedFooter } from './prepare.ts';
+import { assertNoCustomer, SourcingError } from '@spot/sourcing/service';
+import { isPartnerKind } from '../quotation/templates.ts';
 
 export interface DraftView {
   id: string; rfqId: string; kind: string; status: string; to: string[]; cc: string[]; subject: string; body: string; language: string; recipientBasis: string;
@@ -20,6 +22,8 @@ export interface DraftView {
   footer: (ClaimedFooter & { version: number; userId: string; readAt: Date | null; hasLogo: boolean }) | null;
   /** The viewer's own footer is not the one this draft carries: Send is refused (409 footer_changed) until `POST .../footer/refresh` puts the current one on it. Only for a draft the viewer may send. */
   footerChanged: boolean;
+  /** A PARTNER draft whose stored footer names the customer: shown as a warning the moment the draft opens (with "Edit my footer"), so the person finds out before Send. The block at Send stays. */
+  footerNamesCustomer: boolean;
 }
 
 /** One message as the person reads it, with the hash to send, its file and the sanctions lines. */
@@ -37,5 +41,14 @@ export async function draftView(tx: Tx, rfqId: string, messageId: string, now: D
     approval: m.kind === 'quotation' ? await draftApproval(tx, m.id) : null,
     footer: m.footer_version == null ? null : { ...footerOf(m)!, version: m.footer_version, userId: m.footer_user_id, readAt: m.footer_read_at ?? null, hasLogo: !!m.footer_logo_key },
     footerChanged: m.status === 'draft' && viewerId !== null ? await footerChanged(tx, m, viewerId) : false,
+    footerNamesCustomer: m.status === 'draft' && isPartnerKind(m.kind) && !!(m.footer_text || m.footer_html) ? await namesCustomer(tx, rfqId, m) : false,
   };
+}
+
+/** The same check Send makes, on the footer alone (the words are the person's to write; the footer is the part that arrives by itself). */
+async function namesCustomer(tx: Tx, rfqId: string, m: { footer_text: string | null; footer_html: string | null }): Promise<boolean> {
+  try { await assertNoCustomer(tx, rfqId, [m.footer_text ?? '', m.footer_html ? htmlToPlain(m.footer_html) : ''], []); return false; } catch (e) {
+    if (e instanceof SourcingError) return true;
+    throw e;
+  }
 }

@@ -100,6 +100,7 @@ const ROUTES: Record<string, Route> = {
   'POST /inbox/:mailboxId/drafts/:id/attachments': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }, () => ({ name: 'a.pdf', data: Buffer.from('%PDF-1.4 walk').toString('base64') })),
   'DELETE /inbox/:mailboxId/drafts/:id/attachments/:aid': inb({ mailboxId: 'inboxBox', id: 'inboxMsg', aid: 'inboxAtt' }),
   'POST /inbox/:mailboxId/drafts/:id/send': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
+  'POST /inbox/:mailboxId/drafts/:id/continue-in-rfq': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
   'POST /inbox/:mailboxId/send-new': inb({ mailboxId: 'inboxBox' }, () => ({ to: ['x@y.test'], subject: 'S', text: 'x' })),
   // "Allow managing mail": by the mailbox's OWN person only, the Admin included (404): the Admin sees the list and the status, nothing more
   'POST /mailboxes/:id/allow-manage': box({ id: 'mailbox' }, () => ({}), { grant: { admin: [404] } }),
@@ -234,6 +235,7 @@ const NOT_AN_ID: Record<string, string> = {
   'GET /mailboxes/:provider(google|microsoft)/start': 'provider is one of two words',
   'GET /mailboxes/:provider(google|microsoft)/callback': 'provider is one of two words; the state is signed and bound to the session',
   'POST /inbox/notices/:key/seen': 'a fixed word (the notice key), not an id: it marks the caller\'s own row only',
+  'PUT /me/choices/:key': 'a fixed word (the choice key), not an id: it saves the caller\'s own row only, and only a value of the fixed list (apps/api/test/choices-api.db.test.ts walks it)',
   'GET /invites/:token': 'public: the token is a secret, not an id',
   'POST /invites/:token/accept': 'public: the token is a secret, not an id',
   'PATCH /email-templates/:kind/:lang': 'a name, not an id: writes the caller\'s own company only (Owner)',
@@ -262,6 +264,7 @@ const NO_PARAM: Record<string, Open> = {
   'GET /places/search': open(EVERYONE), 'POST /places/resolve': open(EVERYONE), 'POST /places/confirm': open(['coord'], { body: () => ({}) }),
   'GET /inbox/notices': open(['coord']),
   // the person's OWN footer (step 3c part 2): a coordinator only; for everyone else there is no such page (404, the Admin, the Owner and a manager included); there is no id in any path, so no one can name another person's
+  'GET /me/choices/pending': open(['coord'], { denied: 404 }),
   'GET /me/footer': open(['coord'], { denied: 404 }), 'PUT /me/footer': open(['coord'], { denied: 404, body: () => ({ lines: ['Walk'] }) }), 'POST /me/footer/logo': open(['coord'], { denied: 404, body: () => ({ data: 'AAAA' }) }),
   'DELETE /me/footer/logo': open(['coord'], { denied: 404 }), 'DELETE /me/footer': open(['coord'], { denied: 404 }), 'POST /me/footer/preview': open(['coord'], { denied: 404, body: () => ({ lines: ['Walk'] }) }),
   'GET /inbox/compose-hints': open(['coord'], { denied: 404 }),
