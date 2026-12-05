@@ -12,8 +12,12 @@ export const isManager = (u: Who): boolean => u.role === 'manager';
 /** Sees RFQs at all (works them, or a manager reads them). The Owner and the Admin see none. */
 export const seesRfqs = (u: Who): boolean => worksRfqs(u) || isManager(u);
 
-/** Where a person lands: the board for those who see RFQs, their own page otherwise. */
+/** Reads mail in MARSA's own inbox: those who work RFQs (a coordinator, an Owner marked also a coordinator). A manager, a plain Owner and the Admin have no inbox. */
+export const readsMail = worksRfqs;
+
+/** Where a person lands: the inbox for those who work RFQs (decision 25: the product lives in the user's mail; the RFQ board stays one click away in the rail), the board for a manager, their own page otherwise. */
 export function homeFor(u: Who): string {
+  if (readsMail(u)) return '/inbox';
   if (seesRfqs(u)) return '/rfqs';
   return u.role === 'admin' ? '/team' : '/reports';
 }

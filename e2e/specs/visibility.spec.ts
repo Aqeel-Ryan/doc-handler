@@ -113,7 +113,7 @@ test.describe('deactivation', () => {
     await leaver.locator('input[name="name"]').fill('Leila Leaver');
     await leaver.locator('input[name="password"]').fill('e2e-leaver-password-1');
     await leaver.locator('form button[type="submit"]').click();
-    await leaver.waitForURL('**/rfqs**');
+    await leaver.waitForURL(/\/(inbox|rfqs)/);
     const made = await makeRfq(leaver);
     expect((await apiGet<{ rfq: { assignee: { id: string } | null } }>(leaver, `/rfqs/${made.id}`)).rfq.assignee).not.toBeNull();
     const sara = await asPerson(browser, 'sara', info);

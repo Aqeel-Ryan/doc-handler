@@ -23,7 +23,7 @@ export function AcceptInviteForm({ token }: { token: string }) {
       setBusy(false);
       if (!r.ok) return setErr(await errorText(r));
       forgetCsrf();
-      router.replace('/rfqs');
+      router.replace('/');
       router.refresh();
     }}>
       <label className="field"><span>{tr('Your name')}</span><input className="input" name="name" autoComplete="name" placeholder={tr('First and last name')} required autoFocus dir="auto" /></label>

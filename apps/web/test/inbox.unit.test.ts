@@ -1,0 +1,114 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { NextRequest } from 'next/server';
+import { describe, expect, it } from 'vitest';
+import { cspHeaders } from '../lib/csp';
+import { fileSize, frameDoc, isInvitation, listWhen, mergePage, senderName, shouldMarkRead, viewableKind, type InboxMessageSummary } from '../lib/inbox';
+import { homeFor, readsMail } from '../lib/roles';
+import { middleware } from '../middleware';
+
+const web = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const src = (f: string) => fs.readFileSync(path.join(web, f), 'utf8');
+const code = (f: string) => src(f).replace(/\/\*[\s\S]*?\*\/|(^|[^:])\/\/.*$/gm, '$1');
+
+describe('the read-state rule on the web side (decision 31)', () => {
+  const ok = { openedByPerson: true, bodyShown: true, unread: true, alreadyMarked: false, canManage: true };
+  it('a mail is marked read only when the person opened it, its body was shown, it is unread, not yet marked, and the mailbox may be changed', () => {
+    expect(shouldMarkRead(ok)).toBe(true);
+    for (const k of Object.keys(ok) as Array<keyof typeof ok>) expect(shouldMarkRead({ ...ok, [k]: k === 'unread' || k === 'alreadyMarked' ? k === 'unread' ? false : true : false }), k).toBe(false);
+  });
+  it('the page loading, a hover, a refresh or keyboard focus is not "opened by the person"', () => {
+    expect(shouldMarkRead({ ...ok, openedByPerson: false })).toBe(false);
+  });
+  it('the call that marks read exists in one place only: after the body was shown, from onBodyShown', () => {
+    const view = code('components/features/inbox/InboxView.tsx');
+    const calls = [...view.matchAll(/change\([^)]*'read'[^)]*\)/g)].map((m) => m[0]);
+    expect(calls).toEqual(["change(m.id, 'read')"]);
+    expect(view.slice(view.indexOf('const onBodyShown'), view.indexOf('const open ='))).toContain('shouldMarkRead');
+    // opening, focusing, hovering and the list never call it: no handler other than onBodyShown mentions it
+    expect(view.split("'read'").length - 1).toBe(2);   // the one call, and the branch of `change` that updates the list
+  });
+});
+
+describe('nothing about the mail is kept by the browser', () => {
+  const files = ['components/features/inbox/InboxView.tsx', 'components/features/inbox/Conversation.tsx', 'components/features/inbox/MailFrame.tsx', 'lib/inbox.ts', 'app/(app)/inbox/page.tsx'];
+  it('no localStorage, sessionStorage, IndexedDB, cache API, service worker, cookie or console in the inbox code', () => {
+    for (const f of files) expect(/localStorage|sessionStorage|indexedDB|caches\.|serviceWorker|document\.cookie|console\./.test(code(f)), f).toBe(false);
+  });
+  it('the app has no service worker or manifest that could cache a page', () => {
+    expect(fs.existsSync(path.join(web, 'public/sw.js'))).toBe(false);
+    expect(/serviceWorker/.test(src('app/layout.tsx'))).toBe(false);
+  });
+  it('the mail is never put in the address (no ?subject=, no selection in the URL)', () => {
+    expect(/router\.(push|replace)|history\./.test(code('components/features/inbox/InboxView.tsx'))).toBe(false);
+  });
+});
+
+describe('the frame a message is shown in', () => {
+  it('is sandboxed without scripts, and loads only the mail\'s own pictures until "Show images"', () => {
+    const f = src('components/features/inbox/MailFrame.tsx');
+    expect(f).toContain('sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"');
+    expect(/sandbox="[^"]*(allow-scripts|allow-top-navigation|allow-forms)/.test(f)).toBe(false);
+    expect(frameDoc({ html: '<p>x</p>', text: '' }, { imagesShown: false })).toContain("img-src data:;");
+    expect(frameDoc({ html: '<p>x</p>', text: '' }, { imagesShown: true })).toContain("img-src data: https:;");
+    expect(frameDoc({ html: '<p>x</p>', text: '' }, { imagesShown: true })).not.toMatch(/script-src|unsafe-eval|default-src [^;]*\*/);
+  });
+  it('gives every block its own direction (dir="auto"), and plain text becomes escaped paragraphs', () => {
+    expect(frameDoc({ html: '<p>مرحبا</p><div class="a">x</div><p dir="ltr">y</p>', text: '' }, { imagesShown: false })).toContain('<p dir="auto">مرحبا</p><div dir="auto" class="a">x</div><p dir="ltr">y</p>');
+    const t = frameDoc({ html: null, text: 'a <b>one</b>\n\nثانياً' }, { imagesShown: false });
+    expect(t).toContain('<p class="t" dir="auto">a &lt;b&gt;one&lt;/b&gt;</p><p class="t" dir="auto">ثانياً</p>');
+    expect(t).toContain('<body dir="auto">');
+  });
+});
+
+describe('small rules', () => {
+  const a = { id: '1' } as InboxMessageSummary, b = { id: '2' } as InboxMessageSummary;
+  it('a later page never repeats a mail', () => { expect(mergePage([a], [a, b]).map((m) => m.id)).toEqual(['1', '2']); });
+  it('the sender is the name, else the address', () => { expect(senderName({ name: 'Sara', address: 's@x.test' })).toBe('Sara'); expect(senderName({ name: ' ', address: 's@x.test' })).toBe('s@x.test'); expect(senderName(null)).toBe(''); });
+  it('times are written in the company zone: today by the clock, earlier by the day', () => {
+    const now = new Date('2026-12-04T22:30:00Z');
+    expect(listWhen('2026-12-04T20:05:00Z', 'en', 'Asia/Qatar', now)).toBe('4 Dec');   // 23:05 on the 4th in Qatar (UTC+3); "now" is 01:30 on the 5th there, so it is no longer today
+    expect(listWhen('2026-12-04T20:05:00Z', 'en', 'UTC', now)).toBe('20:05');
+    expect(listWhen('2026-12-05T20:05:00Z', 'en', 'UTC', new Date('2026-12-05T23:00:00Z'))).toBe('20:05');
+    expect(listWhen('2026-12-01T10:00:00Z', 'en', 'UTC', now)).toBe('1 Dec');
+    expect(listWhen(null, 'en', 'UTC')).toBe('');
+  });
+  it('knows a picture, a PDF, a meeting invitation and a size', () => {
+    expect(viewableKind({ name: 'a.PNG', type: 'application/octet-stream' })).toBe('image');
+    expect(viewableKind({ name: 'a.pdf', type: 'application/pdf' })).toBe('pdf');
+    expect(viewableKind({ name: 'a.docx', type: 'application/msword' })).toBeNull();
+    expect(isInvitation({ attachments: [{ id: '1', name: 'invite.ics', type: 'text/calendar', size: 1, inline: false }] })).toBe(true);
+    expect(isInvitation({ attachments: [] })).toBe(false);
+    expect(fileSize(2048, 'en')).toBe('2 KB');
+  });
+});
+
+describe('who has an inbox and where people land', () => {
+  it('a coordinator and an Owner who is also a coordinator land in the inbox; a manager on the board; a plain Owner and the Admin on their own pages', () => {
+    expect(homeFor({ role: 'coordinator', alsoCoordinator: false })).toBe('/inbox');
+    expect(homeFor({ role: 'owner', alsoCoordinator: true })).toBe('/inbox');
+    expect(homeFor({ role: 'manager', alsoCoordinator: false })).toBe('/rfqs');
+    expect(homeFor({ role: 'owner', alsoCoordinator: false })).toBe('/reports');
+    expect(homeFor({ role: 'admin', alsoCoordinator: false })).toBe('/team');
+    expect(readsMail({ role: 'manager', alsoCoordinator: false })).toBe(false);
+    expect(readsMail({ role: 'admin', alsoCoordinator: true })).toBe(false);
+  });
+  it('the rail offers the inbox only to those who read mail, and the board stays in the rail', () => {
+    const s = src('components/layout/Sidebar.tsx');
+    expect(s).toContain("readsMail(u) && link({ href: '/inbox'");
+    expect(s).toContain("href: '/rfqs', label: uiText('RFQs')");
+  });
+});
+
+describe('the page policy and the attachment policy', () => {
+  const at = (p: string) => middleware(new NextRequest(`http://localhost:3110${p}`, { headers: { cookie: 'spot_session=t' } }));
+  it('https pictures may load on the inbox page only (the frame\'s own policy refuses them until "Show images")', () => {
+    expect(cspHeaders('n', { dev: false, enforceScripts: false, mailImages: true }).enforced).toContain("img-src 'self' data: blob: https:");
+    expect(cspHeaders('n', { dev: false, enforceScripts: false }).enforced).toContain("img-src 'self' data: blob:;");
+    expect(at('/inbox').headers.get('content-security-policy')).toContain('https:');
+    expect(at('/rfqs').headers.get('content-security-policy')).not.toContain('https:');
+  });
+  it('a mail attachment keeps the policy that lets it do nothing', () => {
+    expect(at('/api/proxy/inbox/0b1/messages/m1/attachments/a1').headers.get('content-security-policy')).toBe("default-src 'none'; frame-ancestors 'none'; sandbox");
+  });
+});

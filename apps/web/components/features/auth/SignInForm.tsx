@@ -15,7 +15,7 @@ export function SignInForm({ next }: { next: string | null }) {
   const [challenge, setChallenge] = useState<string | null>(null);
   const done = () => {
     forgetCsrf();
-    router.replace(safeFrom(next, '/rfqs'));   // a path on this site only: not //host, not /\host
+    router.replace(safeFrom(next, '/'));   // a path on this site only: not //host, not /\host
     router.refresh();
   };
 

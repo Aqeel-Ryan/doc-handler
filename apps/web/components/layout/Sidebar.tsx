@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch, forgetCsrf, json } from '@/lib/client';
 import type { Me } from '@/lib/types';
-import { homeFor, ROLE_NAME, seesRfqs, worksRfqs } from '@/lib/roles';
+import { homeFor, readsMail, ROLE_NAME, seesRfqs, worksRfqs } from '@/lib/roles';
 import { Icon, type IconName } from '@/components/ui';
 import { uiText } from '@/lib/tr';
 import { T, TD, useTr, useTrD } from '@/components/T';
@@ -52,7 +52,7 @@ const WORK_SETTINGS: NavItem[] = [
 ];
 
 /**
- * The rail. The primary action first (+ New RFQ), then RFQs (the home), then two groups that remember on this device whether they were open (Records, Settings), then the person.
+ * The rail. The primary action first (+ New RFQ), then the Inbox (the coordinator's home) and RFQs (the board), then two groups that remember on this device whether they were open (Records, Settings), then the person.
  * The badge shows only when something needs a person, never a plain count. Under 900px the rail is a top bar with a Menu button.
  */
 export function Sidebar({ me, badge, alerts = 0, lang }: { me: Me; badge: number; alerts?: number; lang: 'en' | 'ar' }) {
@@ -90,7 +90,7 @@ export function Sidebar({ me, badge, alerts = 0, lang }: { me: Me; badge: number
       </div>
       <div className="side-body" id="side-body">
         {works && <Link href="/rfqs/new" className="button primary block"><Icon name="plus" /><T>New RFQ</T></Link>}
-        {sees && <div className="side-nav" data-testid="side-main">{link({ href: '/rfqs', label: uiText('RFQs'), icon: 'inbox' }, badge)}</div>}
+        {sees && <div className="side-nav" data-testid="side-main">{readsMail(u) && link({ href: '/inbox', label: uiText('Inbox'), icon: 'mail' })}{link({ href: '/rfqs', label: uiText('RFQs'), icon: 'inbox' }, badge)}</div>}
         {groups.map((g) => <NavGroup key={g.id} id={g.id} name={g.name} startOpen={g.items.some((r) => here(r.href)) || !sees}>{g.items.map((r) => link(r))}</NavGroup>)}
         <UserMenu me={me} lang={lang} />
       </div>

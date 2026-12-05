@@ -17,7 +17,7 @@ export function middleware(req: NextRequest) {
   const p = req.nextUrl.pathname;
   // A fresh random value per request. Next.js reads it from the policy on the REQUEST and puts it on the scripts it writes.
   const nonce = btoa(crypto.randomUUID());
-  const c = cspHeaders(nonce, { dev: process.env.NODE_ENV !== 'production', enforceScripts: process.env.CSP_SCRIPT_ENFORCE === '1' });
+  const c = cspHeaders(nonce, { dev: process.env.NODE_ENV !== 'production', enforceScripts: process.env.CSP_SCRIPT_ENFORCE === '1', mailImages: p === '/inbox' });
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('Content-Security-Policy', c.reportOnly ? c.reportOnly : c.enforced);
@@ -26,7 +26,7 @@ export function middleware(req: NextRequest) {
   if (ATTACHMENT.test(p)) { res.headers.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; sandbox"); return res; }
   return withCsp(res, c);
 }
-const ATTACHMENT = /^\/api\/proxy\/rfqs\/[^/]+\/image-attachment$/;
+const ATTACHMENT = /^\/api\/proxy\/(rfqs\/[^/]+\/image-attachment|inbox\/[^/]+\/messages\/[^/]+\/attachments\/[^/]+)$/;
 
 function gate(req: NextRequest, p: string, requestHeaders: Headers): NextResponse {
   const next = () => NextResponse.next({ request: { headers: requestHeaders } });
@@ -34,7 +34,7 @@ function gate(req: NextRequest, p: string, requestHeaders: Headers): NextRespons
   if (req.cookies.get('spot_session')) return next();
   if (p.startsWith('/api/')) return NextResponse.json({ error: { code: 'signed_out', message: 'Please sign in.', params: {} } }, { status: 401 });
   // Redirect to the address the browser used, not req.nextUrl (localhost behind a tunnel).
-  const search = p === '/' || p === '/rfqs' ? '' : `?next=${encodeURIComponent(p + req.nextUrl.search)}`;
+  const search = p === '/' || p === '/rfqs' || p === '/inbox' ? '' : `?next=${encodeURIComponent(p + req.nextUrl.search)}`;
   return NextResponse.redirect(new URL(`/sign-in${search}`, publicOrigin(req)));
 }
 

@@ -6,7 +6,7 @@ test.use({ viewport: { width: 390, height: 800 } });
 
 // each person's own pages (the rail is different for each role)
 const PAGES: Record<'sara' | 'owner' | 'admin' | 'mina', string[]> = {
-  sara: ['/rfqs', '/settings', '/mailboxes', '/account', '/design'],
+  sara: ['/inbox', '/rfqs', '/settings', '/mailboxes', '/account', '/design'],
   owner: ['/reports', '/policy', '/audit', '/account'],
   admin: ['/team', '/mailboxes', '/system/caps', '/audit', '/account'],
   mina: ['/rfqs', '/account'],

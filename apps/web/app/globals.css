@@ -519,3 +519,91 @@ select.input { max-inline-size: 100%; }
 @keyframes ship-bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-2px) rotate(-2deg); } }
 @keyframes ship-sail { from { transform: translateX(-30px); } to { transform: translateX(min(420px, 100vw)); } }
 @keyframes ship-sail-rtl { from { transform: translateX(30px); } to { transform: translateX(calc(-1 * min(420px, 100vw))); } }
+
+/* ── the inbox (/inbox): folders | list | conversation, and a place for the right-hand panel ──
+   Areas, not fixed columns: "panel" is declared but nothing renders in it yet (.inbox[data-panel] adds its column when "What Aqeel found" arrives), so there is no blank gap.
+   Logical properties only: the whole thing flips in Arabic. Under 1100px the folders sit above the list; under 760px it is two screens, list then conversation, with a back button. */
+.inbox-page { max-inline-size: none; }
+.inbox-h1 { font-size: 26px; }
+.inbox {
+  display: grid; gap: 12px; min-block-size: 520px; block-size: calc(100vh - 150px);
+  grid-template-columns: 210px minmax(300px, 380px) minmax(0, 1fr);
+  grid-template-areas: "folders list convo";
+}
+.inbox[data-panel] { grid-template-columns: 210px minmax(300px, 380px) minmax(0, 1fr) 300px; grid-template-areas: "folders list convo panel"; }
+.inbox-folders { grid-area: folders; display: grid; align-content: start; gap: 14px; min-inline-size: 0; }
+.inbox-list { grid-area: list; display: flex; flex-direction: column; gap: 10px; min-inline-size: 0; min-block-size: 0; }
+.inbox-convo { grid-area: convo; min-inline-size: 0; min-block-size: 0; overflow-y: auto; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card); }
+.inbox-panel { grid-area: panel; }
+.folder-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.folder-btn { inline-size: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-block-size: 44px; padding: 6px 12px; border: 0; border-radius: 10px; background: none; cursor: pointer; text-align: start; font-weight: 500; }
+.folder-btn:hover { background: var(--chip-bg); }
+.folder-btn[aria-current="true"] { background: var(--accent-12); font-weight: 700; color: var(--accent); }
+.mail-search { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.mail-search .search { flex: 1 1 200px; inline-size: auto; }
+.mail-tabs { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mail-tabs .refresh { margin-inline-start: auto; }
+.mail-panel { flex: 1; min-block-size: 0; overflow-y: auto; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card); }
+.mail-panel .pad { padding: 16px; margin: 0; }
+.mail-list { list-style: none; margin: 0; padding: 0; }
+.mail-list li + li { border-block-start: 1px solid var(--hairline); }
+.mail-row {
+  position: relative; inline-size: 100%; display: grid; gap: 2px; padding: 10px 14px 10px 14px; padding-inline-start: 26px; border: 0; background: none; text-align: start; cursor: pointer; min-block-size: 64px;
+}
+.mail-row:hover { background: var(--ground); }
+.mail-row[aria-current="true"] { background: var(--accent-12); }
+.mail-row .dot { position: absolute; inset-inline-start: 10px; inset-block-start: 17px; inline-size: 8px; block-size: 8px; border-radius: 50%; background: transparent; }
+.mail-row[data-unread] .dot { background: var(--accent); }
+.mail-row[data-unread] .row-from, .mail-row[data-unread] .row-subject { font-weight: 700; }
+.row-top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.row-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.row-time { color: var(--ink-secondary); white-space: nowrap; flex: none; }
+.row-subject { display: flex; align-items: center; gap: 6px; font-weight: 500; }
+.row-subject .subj { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
+.row-subject .mark { flex: none; color: var(--ink-secondary); display: inline-flex; }
+.row-subject .mark.flag { color: var(--danger); }
+.row-preview { color: var(--ink-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.more { padding: 12px; display: grid; justify-items: center; }
+.note-box.error { background: var(--danger-bg); color: var(--danger); align-items: center; flex-wrap: wrap; }
+.danger-text { color: var(--danger); margin: 0; }
+.convo-empty { block-size: 100%; display: grid; place-content: center; justify-items: center; gap: 6px; color: var(--ink-secondary); text-align: center; padding: 24px; }
+.convo-empty p { margin: 0; }
+.convo { padding: 16px 20px 24px; display: grid; gap: 12px; align-content: start; }
+.convo:focus { outline: none; }
+.convo-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.convo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.convo-actions .button[aria-pressed="true"] { background: var(--accent-12); border-color: var(--accent); }
+.ro-why { margin: 0; flex-basis: 100%; }
+.only-narrow { display: none; }
+.convo-subject { font-size: 21px; margin: 0; overflow-wrap: anywhere; }
+.msgs { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.msg { border: 1px solid var(--hairline); border-radius: var(--r-button); padding: 12px 14px; display: grid; gap: 10px; min-inline-size: 0; }
+.msg:not([data-open]) { padding: 0; }
+.msg-head { display: grid; gap: 2px; }
+.msg-head .msg-to { margin: 0; overflow-wrap: anywhere; }
+.msg-fold { inline-size: 100%; display: grid; grid-template-columns: minmax(80px, 160px) minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 10px 14px; border: 0; background: none; text-align: start; cursor: pointer; border-radius: var(--r-button); }
+.msg-fold:hover { background: var(--ground); }
+.msg-snip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-body { display: grid; gap: 4px; }
+.mail-body iframe { inline-size: 100%; border: 0; background: #fff; min-block-size: 60px; display: block; }
+.link-target { margin: 0; min-block-size: 20px; overflow-wrap: anywhere; }
+.attachments { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.attachments li { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; padding: 8px 10px; background: var(--ground); border-radius: var(--r-button); }
+.att-name { font-weight: 600; overflow-wrap: anywhere; }
+.att-picture { max-inline-size: 100%; max-block-size: 360px; flex-basis: 100%; object-fit: contain; border-radius: 8px; background: #fff; }
+@media (max-width: 1100px) {
+  .inbox { grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); grid-template-areas: "folders folders" "list convo"; grid-template-rows: auto minmax(0, 1fr); }
+  .inbox[data-panel] { grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); grid-template-areas: "folders folders" "list convo" "list panel"; }
+  .inbox-folders { grid-template-columns: minmax(180px, 260px) minmax(0, 1fr); align-items: end; }
+  .folder-list { display: flex; flex-wrap: wrap; gap: 4px; }
+  .folder-btn { inline-size: auto; gap: 8px; }
+}
+@media (max-width: 760px) {
+  .inbox { display: block; block-size: auto; min-block-size: 0; }
+  .inbox-folders { grid-template-columns: minmax(0, 1fr); margin-block-end: 12px; }
+  .inbox[data-pane="list"] .inbox-convo, .inbox[data-pane="convo"] .inbox-list, .inbox[data-pane="convo"] .inbox-folders { display: none; }
+  .mail-panel, .inbox-convo { overflow: visible; }
+  .only-narrow { display: inline-flex; }
+  .msg-fold { grid-template-columns: minmax(0, 1fr) auto; }
+  .msg-fold .msg-snip { display: none; }
+}

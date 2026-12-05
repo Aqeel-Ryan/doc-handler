@@ -24,7 +24,7 @@ for (const role of ['owner', 'admin'] as const) {
     await page.locator('input[name="name"]').fill(`First ${role}`);
     await page.locator('input[name="password"]').fill('e2e-first-signin-password-1');
     await page.locator('form button[type="submit"]').click();
-    await page.waitForURL(/\/(rfqs|reports|team)/);
+    await page.waitForURL(/\/(inbox|rfqs|reports|team)/);
 
     // everything but the account is refused, in words the API sends
     const me = (await (await page.request.get('/api/proxy/me')).json()) as { user: { mfaSetupRequired: boolean }; mfa: { enabled: boolean; requiredForRole: boolean } };

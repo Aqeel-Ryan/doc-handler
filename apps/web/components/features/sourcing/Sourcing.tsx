@@ -15,7 +15,7 @@ import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
 import { StuckSending } from '@/components/features/quotation/StuckSending';
 
 type Missing = Array<{ field: string; text: string }>;
-interface Reply<D = unknown> { ok: boolean; data: D | null; text: string; missing?: Missing; code?: string }
+interface Reply<D = unknown> { ok: boolean; data: D | null; text: string; missing?: Missing; code?: string; noReviewer?: boolean }
 
 /** One call to the API. A failure comes back as plain words in the reader's language; a refusal that lists missing fields (409 "not ready") also carries them. */
 async function send<D = unknown>(path: string, method: string, body: unknown, down: string): Promise<Reply<D>> {
@@ -24,8 +24,8 @@ async function send<D = unknown>(path: string, method: string, body: unknown, do
   if (r.ok) return { ok: true, data: (await r.json().catch(() => null)) as D | null, text: '' };
   const copy = r.clone();
   const text = await errorText(r);
-  const b = (await copy.json().catch(() => null)) as { error?: { code?: string; params?: { missing?: Missing } } } | null;
-  return { ok: false, data: null, text, missing: Array.isArray(b?.error?.params?.missing) ? b.error.params.missing : undefined, code: b?.error?.code };
+  const b = (await copy.json().catch(() => null)) as { error?: { code?: string; params?: { missing?: Missing; noReviewer?: boolean } } } | null;
+  return { ok: false, data: null, text, missing: Array.isArray(b?.error?.params?.missing) ? b.error.params.missing : undefined, code: b?.error?.code, noReviewer: b?.error?.params?.noReviewer === true };
 }
 
 /** "Lane 1: Shanghai to Jebel Ali" */
@@ -280,7 +280,7 @@ function RequestDraft({ rfqId, m, canEdit, lanes }: { rfqId: string; m: Sourcing
     if (v.data.subject !== subject || v.data.body !== body) { setBusy(false); router.refresh(); return setMsg({ ok: false, text: tr('The message changed after you opened it. Read it again, then press Send.') }); }
     const r = await send(`${base}/send`, 'POST', { content_hash: v.data.hash }, down);
     setBusy(false);
-    if (!r.ok) { router.refresh(); return setMsg({ ok: false, text: r.code === 'sanctions_blocked' ? tr('A possible sanctions match must be reviewed before this can be sent.') : r.text, sanctions: r.code === 'sanctions_blocked' }); }
+    if (!r.ok) { router.refresh(); return setMsg({ ok: false, text: r.code === 'sanctions_blocked' ? tr('A possible sanctions match must be reviewed before this can be sent.') + (r.noReviewer ? ' ' + tr('No sanctions reviewer is named: ask the Owner.') : '') : r.text, sanctions: r.code === 'sanctions_blocked' }); }
     setMsg({ ok: true, text: tr('Sent') }); router.refresh();
   }
   const kind = REQUEST_KIND_WORDS[m.kind];

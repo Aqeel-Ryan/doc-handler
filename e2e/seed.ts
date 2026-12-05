@@ -57,7 +57,7 @@ await withTenant(db, c.tenantId, async (tx) => {
 // Sara's own mailbox (not read), with one noise row per language: only she sees them; the Owner sees how many
 await withTenant(db, c.tenantId, async (tx) => {
   const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
-  const box = (await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), $1, 'personal', 'imap', 'sara@e2e.test') RETURNING id`, [sara])).rows[0].id as string;
+  const box = (await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address, mail_tier) VALUES (app_current_tenant(), $1, 'personal', 'imap', 'sara@e2e.test', 'manage') RETURNING id`, [sara])).rows[0].id as string;
   for (const lang of ['en', 'ar']) await tx.query(
     `INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, from_addr, subject, received_at, outcome, reason, finished_at) VALUES (app_current_tenant(), $1, $2, $3, $4, now(), 'noise', 'not an enquiry', now())`,
     [box, `seed-sara-${lang}`.padEnd(64, '0'), `private-${lang}@sara-only.test`, `Sara private ${lang}`]);
@@ -538,6 +538,10 @@ await withTenant(db, c.tenantId, async (tx) => {
   // the Owner's one mailbox sends for every spec and journey of both languages within minutes: the company's hourly cap (30 to start with) is raised, as a busy company may (1 to 500)
   await tx.query(`UPDATE company_setting SET common_mailbox_address = 'rfq@e2e.test', send_hourly_cap = 200`);
   await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address, send_allowed) VALUES (app_current_tenant(), $1, 'personal', 'imap', 'khalid@e2e.test', true)`, [khalid]);
+  // the inbox spec (e2e/specs/inbox.spec.ts): Sara's mailbox is connected with the manage tier (above), Omar's for reading only; the mail itself is the fake provider's (apps/api/src/modules/inbox/fake-inbox.ts)
+  await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address, mail_tier) VALUES (app_current_tenant(), (SELECT id FROM app_user WHERE email = 'omar@e2e.test'), 'personal', 'imap', 'omar@e2e.test', 'read')`);
+  // the app registers a mailbox's company when it is connected through the screens (the inbox finds the company through it); these were inserted directly, so they are registered here
+  await tx.query(`INSERT INTO mailbox_registry (mailbox_id, tenant_id) SELECT id, tenant_id FROM mailbox WHERE address IN ('sara@e2e.test', 'omar@e2e.test', 'rfq@e2e.test') ON CONFLICT DO NOTHING`);
   const road = (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, contact_name, created_by) VALUES (app_current_tenant(), 'E2E Gulf Road Haulage', 'e2e gulf road haulage', 'haulier', 'AE', ARRAY['dispatch@e2e-gulfroad.test'], 'en', 'Rashed Dispatch', 'system:e2e-seed') RETURNING id`)).rows[0].id as string;
   await tx.query(`INSERT INTO partner_route (tenant_id, partner_id, mode, origin_country, destination_country) VALUES (app_current_tenant(), $1, 'FTL', 'AE', 'QA')`, [road]);
   const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);

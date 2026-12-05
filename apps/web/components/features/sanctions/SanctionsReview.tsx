@@ -123,7 +123,7 @@ export function Hit({ hit, canDecide, noReviewer = false, onDone }: { hit: Sanct
             </div>
           )}
         </>
-      ) : <p className="muted small" style={{ margin: 0 }} data-testid="hit-cannot"><Icon name="lock" size={16} /> {noReviewer ? <T>Nobody is named to review sanctions matches yet. Ask the Owner to name a reviewer.</T> : <T>Only a person the Owner named can decide this.</T>}</p>}
+      ) : <p className="muted small" style={{ margin: 0 }} data-testid="hit-cannot"><Icon name="lock" size={16} /> {noReviewer ? <T>No sanctions reviewer is named: ask the Owner.</T> : <T>Only a person the Owner named can decide this.</T>}</p>}
     </div>
   );
 }

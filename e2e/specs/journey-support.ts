@@ -118,7 +118,7 @@ export async function signInPerson(browser: Browser, lang: Lang, who: { email: s
   await page.locator('input[name="email"]').fill(who.email);
   await page.locator('input[name="password"]').fill(who.password);
   await page.locator('form button[type="submit"]').click();
-  await page.waitForURL('**/rfqs**');
+  await page.waitForURL(/\/(inbox|rfqs)/);
   await startIn(page, lang);
   return { ctx, page };
 }

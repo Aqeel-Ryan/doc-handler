@@ -79,6 +79,7 @@ export const SERVER_LABELS: string[] = [
   uiText("The list date is in the future."),
   uiText("Say why, in a sentence (at least 10 characters). The reason is kept with your name."),
   uiText("You cannot decide a sanctions match. Ask the Owner."),
+  uiText("No sanctions reviewer is named: ask the Owner."),
   uiText("You cannot review sanctions matches. Ask the Owner."),
   uiText("A party needs a name; a country is the two-letter code."),
   uiText("A party name is at most 200 characters."),
@@ -290,4 +291,13 @@ export const SERVER_LABELS: string[] = [
   uiText("Only the account owner hands the account to another coordinator. A coordinator can make themselves the account owner of a customer that has none."),
   uiText("Only the person whose mailbox it is can start reading it. You can pause it or disconnect it."),
   uiText("Only the Admin can start reading the common mailbox."),
+  // the inbox (apps/api/src/modules/inbox)
+  uiText("That mail could not be found. It may have been moved or deleted."),
+  uiText("This is too large to open here: open it in your mailbox."),
+  uiText("This mailbox needs to be connected again."),
+  uiText("Your mailbox did not answer, so nothing could be shown. Nothing was lost: try again in a minute."),
+  uiText("This mailbox is connected read-only."),
+  uiText("This mailbox has no Archive folder."),
+  uiText("The attachment could not be checked for malware, so it was not opened: open it in your mailbox."),
+  uiText("The malware scan refused this attachment, so it was not opened."),
 ];

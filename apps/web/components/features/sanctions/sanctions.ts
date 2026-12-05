@@ -11,7 +11,7 @@ export interface SanctionsStatusData {
 }
 export interface SanctionsListRow { id: string; name: string; format: string; listDate: string | null; importedAt: string; importedBy: string; entryCount: number; ageDays: number; stale: boolean }
 export interface SanctionsListsData {
-  noLists: boolean; maxAgeDays: number; lists: SanctionsListRow[]; superseded: SanctionsListRow[]; staleLists: SanctionsListRow[]; blockedCountries: string[]; canImport: boolean; maxBytes: number;
+  noLists: boolean; maxAgeDays: number; lists: SanctionsListRow[]; superseded: SanctionsListRow[]; staleLists: SanctionsListRow[]; blockedCountries: string[]; /** No reviewer is named. */ noReviewer?: boolean; /** Lists are loaded and no reviewer is named: the Owner's policy page warns. */ reviewerWarning?: boolean; canImport: boolean; maxBytes: number;
 }
 export interface ImportResultData {
   listId: string; name: string; entries: number; listDate: string | null; supersedes: string | null; problems: Array<{ line: number; message: string }>;

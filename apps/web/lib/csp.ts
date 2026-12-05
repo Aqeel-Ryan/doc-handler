@@ -6,8 +6,8 @@
  * Content-Security-Policy-Report-Only with a report address, and the enforced policy keeps 'unsafe-inline' for scripts, exactly what the site allowed before. When the reports show no
  * violation, set CSP_SCRIPT_ENFORCE=1 and the strict rule is enforced. No 'unsafe-eval' outside development.
  */
-export function cspHeaders(nonce: string, o: { dev: boolean; enforceScripts: boolean }): { enforced: string; reportOnly: string | null } {
-  const rest = ["default-src 'self'", "img-src 'self' data: blob:", "font-src 'self' data:", "style-src 'self' 'unsafe-inline'", "connect-src 'self'", "frame-src 'self'", "media-src 'self'", "worker-src 'self' blob:",
+export function cspHeaders(nonce: string, o: { dev: boolean; enforceScripts: boolean; /** The inbox page only: a mail's https pictures may load, after the person pressed "Show images" (the frame's own policy still refuses them until then). */ mailImages?: boolean }): { enforced: string; reportOnly: string | null } {
+  const rest = ["default-src 'self'", `img-src 'self' data: blob:${o.mailImages ? ' https:' : ''}`, "font-src 'self' data:", "style-src 'self' 'unsafe-inline'", "connect-src 'self'", "frame-src 'self'", "media-src 'self'", "worker-src 'self' blob:",
     "manifest-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'"];
   const strict = `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${o.dev ? " 'unsafe-eval'" : ''}`;
   const loose = `script-src 'self' 'unsafe-inline'${o.dev ? " 'unsafe-eval'" : ''}`;
