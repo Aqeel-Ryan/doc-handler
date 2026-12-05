@@ -65,6 +65,7 @@ const ROUTES: Record<string, Route> = {
   'POST /rfqs/:id/reassign': priv(RFQ, () => ({ toUserId: sara.id }), { by: 'owner' }),
   'POST /rfqs/:id/customer': priv(RFQ, () => ({ customerId: f.customer, contactId: f.contact })),
   'POST /rfqs/:id/customer-name': priv(RFQ, empty),
+  'POST /rfqs/:id/customer-address/confirm': priv(RFQ, empty),
   'POST /rfqs/:id/release-hold': priv(RFQ, () => ({ note: 'checked by hand' })),
   'POST /rfqs/:id/confirm-image': priv(RFQ, empty),
   'GET /rfqs/:id/lanes-review': priv(RFQ),

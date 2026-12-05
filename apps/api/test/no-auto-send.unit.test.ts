@@ -99,3 +99,81 @@ describe('nothing sends without a person', () => {
     expect(smtpUsers.filter((f) => !f.startsWith('packages/mail/src/'))).toEqual([]);
   });
 });
+
+// Round 11: the same proof, package by package and app by app (Aqeel and the worker included), and for every scheduled job.
+const DIRS = ['packages', 'apps'].flatMap((top) => fs.readdirSync(path.join(root, top), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => `${top}/${e.name}`));
+const SEND_CALL = /\.sendRaw\(|\.sendMail\(|createTransport\(|\/me\/sendMail|\/messages\/send['"`]|from\s+['"]@spot\/mail\/send['"]|from\s+['"]nodemailer['"]/;
+/** The only files that may hold a send primitive: the door and its SMTP transport and Gmail client (definitions), the door builder (the fake door's definition) and THE Send route (the one call). */
+const MAY_HOLD_SEND = new Set(['packages/mail/src/send-door.ts', 'packages/mail/src/smtp.ts', 'packages/mail/src/google.ts', SEND_DOORS, SEND_ROUTE]);
+
+describe('nothing sends without a person: every package and app, every scheduled job', () => {
+  it('the sweep sees every package and app, Aqeel and the worker included', () => {
+    for (const d of ['packages/aqeel', 'packages/sourcing', 'packages/quoting', 'packages/intake', 'packages/outcome', 'packages/answers', 'packages/mail', 'apps/api', 'apps/worker', 'apps/web']) expect(DIRS, d).toContain(d);
+  });
+  for (const dir of DIRS) {
+    it(`${dir}: no send call, mail transport or send-door import outside the Send route and the door itself`, () => {
+      const mine = files.map(rel).filter((f) => f.startsWith(`${dir}/`));
+      expect(mine.length, dir).toBeGreaterThan(0);
+      expect(mine.filter((f) => SEND_CALL.test(text.get(path.join(root, f))!) && !MAY_HOLD_SEND.has(f))).toEqual([]);
+    });
+  }
+  it('in the door files themselves, .sendRaw( is CALLED only by the Send route (the others define it)', () => {
+    for (const f of [...MAY_HOLD_SEND].filter((f) => f !== SEND_ROUTE)) {
+      const calls = [...text.get(path.join(root, f))!.matchAll(/(?<!async )\b[\w.]*\.sendRaw\(/g)];
+      expect(calls.map((m) => m[0]), f).toEqual([]);
+    }
+  });
+
+  const workerMain = text.get(path.join(root, 'apps/worker/src/main.ts'))!;
+  it('the worker schedules exactly the known jobs, and none of them is a send', () => {
+    const jobs = [...workerMain.matchAll(/every\('([\w-]+)'/g)].map((m) => m[1]);
+    expect(jobs).toEqual(['poll', 'chase', 'unclaimed', 'sweep', 'aftersales', 'aqeel-purge']);
+    for (const j of jobs) expect(workerMain, j).toMatch(new RegExp(`job\\.name === '${j}'`));
+    expect(jobs.filter((j) => /send|mail-out|outbox|deliver/i.test(j!))).toEqual([]);
+  });
+  it('no scheduler, timer loop or queue worker exists on the server outside the worker main file (the web pages only poll the API for reading)', () => {
+    expect(where(/\bsetInterval\(|upsertJobScheduler\(|new Worker\(|new Queue\(|node-cron|\brepeat:\s*\{/).filter((f) => !f.startsWith('apps/web/'))).toEqual(['apps/worker/src/main.ts']);
+  });
+
+  /** Every file the worker can load (imports followed through @spot/<package>[/sub] exports and relative paths). */
+  const closure = (() => {
+    const exportsOf = new Map<string, Record<string, string>>();
+    const resolve = (from: string, spec: string): string | null => {
+      if (spec.startsWith('.')) { const p = path.resolve(path.dirname(from), spec); return fs.existsSync(p) ? p : null; }
+      const m = spec.match(/^@spot\/([\w-]+)(\/.*)?$/);
+      if (!m) return null;
+      const pkg = path.join(root, 'packages', m[1]!);
+      if (!exportsOf.has(pkg)) { const j = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8')); exportsOf.set(pkg, typeof j.exports === 'string' ? { '.': j.exports } : j.exports ?? { '.': j.main }); }
+      const target = exportsOf.get(pkg)![m[2] ? `.${m[2]}` : '.'];
+      return target ? path.join(pkg, target) : null;
+    };
+    const seen = new Set<string>();
+    const todo = [path.join(root, 'apps/worker/src/main.ts')];
+    while (todo.length) {
+      const f = todo.pop()!;
+      if (seen.has(f) || !/\.(ts|tsx|mjs)$/.test(f)) continue;
+      seen.add(f);
+      const t = text.get(f) ?? fs.readFileSync(f, 'utf8');
+      for (const m of t.matchAll(/(?:import|export)\s[^'"]*?from\s+['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g)) { const r = resolve(f, (m[1] ?? m[2])!); if (r) todo.push(r); }
+    }
+    return [...seen].map(rel).sort();
+  })();
+  it('every module a scheduled job can load (Aqeel, outcome, sourcing, intake, mail reading ...) reaches no send door and calls no send function', () => {
+    for (const must of ['apps/worker/src/intake.ts', 'packages/sourcing/src/service/chase.ts', 'packages/outcome/src/service/aftersales.ts', 'packages/aqeel/src/service/index.ts', 'packages/mail/src/sync/readers.ts']) expect(closure, must).toContain(must);
+    expect(closure.filter((f) => f === SEND_ROUTE || f === SEND_DOORS || f === 'packages/mail/src/send-door.ts')).toEqual([]);
+    // smtp.ts is loaded (the mailbox sign-in check verifies a transport); it never sends, and nothing else in reach builds a transport
+    for (const f of closure) expect(/\.sendRaw\(|\.sendMail\(|from\s+['"]@spot\/mail\/send['"]|from\s+['"][^'"]*modules\/send\//.test(text.get(path.join(root, f)) ?? ''), f).toBe(false);
+    expect(closure.filter((f) => /createTransport\(/.test(text.get(path.join(root, f)) ?? ''))).toEqual(closure.includes('packages/mail/src/smtp.ts') ? ['packages/mail/src/smtp.ts'] : []);
+  });
+
+  it('drafts only: nothing but the send records (packages/quoting/src/send/prepare.ts) marks a message sent or sending', () => {
+    const re = /UPDATE\s+rfq_message\s+SET\s+(?:(?!\bWHERE\b)[^;`])*?\bstatus\s*=\s*'(sent|sending)'/;
+    expect(where(re)).toEqual(['packages/quoting/src/send/prepare.ts']);
+    expect(where(/INSERT INTO rfq_message[^;]*'(sent|sending)'/s)).toEqual([]);
+  });
+  it('a quotation is marked sent only by the send records; the outcome reopen may only restore one that was sent before (sent_at IS NOT NULL)', () => {
+    const re = /UPDATE\s+customer_quote\s+SET\s+(?:(?!\bWHERE\b)[^;`])*?\bstatus\s*=\s*'sent'[^;`]*/g;
+    expect(where(new RegExp(re.source))).toEqual(['packages/outcome/src/service/outcome.ts', 'packages/quoting/src/send/prepare.ts']);
+    for (const m of text.get(path.join(root, 'packages/outcome/src/service/outcome.ts'))!.matchAll(re)) expect(m[0]).toMatch(/sent_at IS NOT NULL/);
+  });
+});

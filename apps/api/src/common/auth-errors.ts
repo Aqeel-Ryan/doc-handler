@@ -17,4 +17,4 @@ export function authHttp(e: unknown): never {
   }
   throw e;
 }
-const fail = (status: number, code: string, e: AuthError): never => { throw new Coded(status, code, e.message); };
+const fail = (status: number, code: string, e: AuthError): never => { throw new Coded(status, code, e.message, e.params ?? {}); };

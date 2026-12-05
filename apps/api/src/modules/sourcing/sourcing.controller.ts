@@ -15,13 +15,14 @@ import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
+import { guardedStore } from '../../common/storage.ts';
 import { sourcingError } from '../partners/partners.controller.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const UNITS = ['per_container', 'per_cbm', 'per_kg', 'per_truck', 'per_pallet', 'lump_sum'] as const;
 const laneIdsBody = z.array(z.string().uuid()).min(1).max(2);
 const quoteBody = z.object({
-  /** Which lane(s) the price covers: required on a two-lane RFQ (both = a through rate); ignored on a one-lane RFQ. */
+  /** Which lane(s) the price covers: required on a two-lane RFQ (both = a through rate); optional on a one-lane RFQ; any lane named must be a lane of this RFQ (else 400). */
   laneIds: laneIdsBody.optional(),
   currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/), unit_amount: z.number().positive().max(1e9), unit: z.enum(UNITS), unit_said: z.string().trim().max(60).nullable().optional(),
   transit_days: z.number().int().positive().max(365).nullable().optional(), etd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), valid_until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
@@ -157,7 +158,7 @@ export class SourcingController {
     if (!UUID.test(rid) || !UUID.test(fid)) throw notFound();
     const f = await this.run(req, id, false, (tx) => replyFile(tx, id, rid, fid));
     if (!this.deps.files) throw new Coded(503, 'no_storage', 'File storage is not available right now.');
-    const bytes = await this.deps.files.store.get(f.object_key);
+    const bytes = await guardedStore(this.deps.files.store).get(f.object_key);
     res.setHeader('Content-Type', f.mime_type);
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(f.filename)}`);
     res.setHeader('X-Content-Type-Options', 'nosniff');

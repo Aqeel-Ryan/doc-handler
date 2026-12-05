@@ -1,0 +1,72 @@
+import { CanActivate, ExecutionContext, Inject, Injectable } from '@nestjs/common';
+import type { Response } from 'express';
+import { rateLimit } from '@spot/db';
+import { clientIp, type AuthedRequest } from './auth.guard.ts';
+import { DEPS, type Deps } from './deps.ts';
+import { Coded } from './errors.ts';
+
+/**
+ * Request limits, route by route (docs/records/HARDENING-LIMITS.md is the table). Runs after the sign-in check (AuthGuard is registered first), so a limit `per: 'user'` counts the
+ * signed-in person; on a route without a session it counts the client address instead. The counter is the database one (@spot/db rateLimit: fixed windows shared by every instance).
+ * A request over a limit gets 429 `rate_limited` with one plain sentence (en + ar in the web) and a Retry-After header; nothing it asked for is done.
+ *
+ * The routes are named `Controller.handler`, so no controller carries a decorator and a renamed handler fails apps/api/test/limits.db.test.ts by name.
+ * SPOT_RATE_LIMIT_SCALE multiplies every max (tests and the browser stack sign in and ask far more often than a person: they raise it; production leaves it at 1).
+ * Sign-in has its own, finer limits on failures (packages/access/src/signin-throttle.ts); the per-address ceiling here counts every attempt, right or wrong.
+ */
+export interface Limit { name: string; per: 'ip' | 'user'; max: number; windowMs: number }
+const MIN = 60_000;
+const signinPerIp = (): number => { const v = Number(process.env.SIGNIN_LIMIT_PER_10_MIN); return Number.isFinite(v) && v > 0 ? v : 60; };
+
+export const LIMITS: Record<string, () => Limit[]> = {
+  // without a session
+  'AuthController.signIn': () => [{ name: 'signin', per: 'ip', max: signinPerIp(), windowMs: 10 * MIN }],
+  'AuthController.mfa': () => [{ name: 'mfa', per: 'ip', max: 30, windowMs: 10 * MIN }],
+  'AuthController.invite': () => [{ name: 'invite-view', per: 'ip', max: 60, windowMs: 10 * MIN }],
+  'AuthController.accept': () => [{ name: 'invite-accept', per: 'ip', max: 20, windowMs: 10 * MIN }],
+  // a password or a code offered by someone signed in
+  'AuthController.password': () => [{ name: 'password-change', per: 'user', max: 10, windowMs: 10 * MIN }],
+  'AuthController.mfaStart': () => [{ name: 'mfa-start', per: 'user', max: 10, windowMs: 10 * MIN }],
+  'AuthController.mfaConfirm': () => [{ name: 'mfa-confirm', per: 'user', max: 10, windowMs: 10 * MIN }],
+  'AuthController.mfaDisable': () => [{ name: 'mfa-disable', per: 'user', max: 10, windowMs: 10 * MIN }],
+  // the model, and big bodies
+  'AqeelController.ask': () => [{ name: 'aqeel-ask', per: 'user', max: 20, windowMs: MIN }, { name: 'aqeel-ask-hour', per: 'user', max: 300, windowMs: 60 * MIN }],
+  'RfqsController.readImage': () => [{ name: 'read-image', per: 'user', max: 10, windowMs: 10 * MIN }],
+  'SourcingController.paste': () => [{ name: 'reply-paste', per: 'user', max: 60, windowMs: 10 * MIN }],
+  'SourcingController.reread': () => [{ name: 'reply-reread', per: 'user', max: 30, windowMs: 10 * MIN }],
+  'RatesController.preview': () => [{ name: 'rates-upload', per: 'user', max: 30, windowMs: 10 * MIN }],
+  'RatesController.create': () => [{ name: 'rates-upload', per: 'user', max: 30, windowMs: 10 * MIN }],
+  'PartnersController.preview': () => [{ name: 'partners-import', per: 'user', max: 30, windowMs: 10 * MIN }],
+  'PartnersController.import': () => [{ name: 'partners-import', per: 'user', max: 30, windowMs: 10 * MIN }],
+  'SanctionsController.importFile': () => [{ name: 'sanctions-import', per: 'user', max: 10, windowMs: 60 * MIN }],
+  // mail: sending (the mailbox also has its hourly cap) and connecting (each try reaches out to a mail server)
+  'SendController.send': () => [{ name: 'send', per: 'user', max: 30, windowMs: 10 * MIN }],
+  'MailboxController.imap': () => [{ name: 'mailbox-connect', per: 'user', max: 10, windowMs: 10 * MIN }],
+  'MailboxController.start': () => [{ name: 'mailbox-oauth', per: 'user', max: 20, windowMs: 10 * MIN }],
+  'MailboxController.callback': () => [{ name: 'mailbox-oauth-callback', per: 'user', max: 20, windowMs: 10 * MIN }],
+};
+export const RATE_LIMITED = 'Too many requests in a short time. Wait a few minutes, then try again.';
+
+const scale = (): number => { const v = Number(process.env.SPOT_RATE_LIMIT_SCALE); return Number.isFinite(v) && v >= 1 ? v : 1; };
+
+@Injectable()
+export class RateLimitGuard implements CanActivate {
+  constructor(@Inject(DEPS) private readonly deps: Deps) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    const limits = LIMITS[`${ctx.getClass().name}.${ctx.getHandler().name}`]?.();
+    if (!limits) return true;
+    const req = ctx.switchToHttp().getRequest<AuthedRequest>();
+    const now = this.deps.now();
+    for (const l of limits) {
+      const who = l.per === 'user' && req.session ? `user:${req.session.id}` : `ip:${clientIp(req)}`;
+      const n = await rateLimit.hit(this.deps.db, `route:${l.name}:${who}`, l.windowMs, now);
+      if (n > l.max * scale()) {
+        const retry = Math.max(1, Math.ceil((Math.floor(now.getTime() / l.windowMs) * l.windowMs + l.windowMs - now.getTime()) / 1000));
+        ctx.switchToHttp().getResponse<Response>().setHeader('Retry-After', String(retry));
+        throw new Coded(429, 'rate_limited', RATE_LIMITED, { retryAfterSeconds: retry });
+      }
+    }
+    return true;
+  }
+}

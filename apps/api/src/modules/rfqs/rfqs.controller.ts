@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
 import { addTimeline, audit, canEditRfq, loadPortResolver, portModeOfLane, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
-import { cardVisibleSql, addSecondLane, answerReview, claimRfq, confirmCustomerName, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, reassignRfq, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead } from '@spot/intake/service';
+import { cardVisibleSql, addSecondLane, answerReview, claimRfq, confirmCustomerName, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, reassignRfq, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead, AddressError, confirmCustomerAddress, customerAddressView } from '@spot/intake/service';
 import { assemble, IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, readParties, readPlainRequest, type Facts, type ImageField } from '@spot/intake';
 import { makeReadEnquiryImages } from '@spot/vision';
 import { loadMailAttachment } from './attachment-view.ts';
@@ -17,6 +17,8 @@ import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
 import { ViaAqeel } from '../aqeel/via-aqeel.interceptor.ts';
+import { canEditCustomer } from '@spot/access';
+import { READ_ONLY_CUSTOMER } from '../customers/customers.controller.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MODES = ['FCL', 'LCL', 'AIR', 'FTL', 'LTL'] as const;
@@ -74,6 +76,8 @@ const createSchema = z.object({
   imageRead: z.object({ fields: z.record(z.string(), z.object({ evidence: z.string().trim().min(1).max(2000), attachmentId: z.string().trim().max(200).nullable().optional(), filename: z.string().trim().max(200).nullable().optional() })) }).optional(),
   customer: z.object({ id: z.string().uuid().optional(), name: z.string().trim().max(200).optional(), email: z.string().trim().toLowerCase().email().optional(), contactName: z.string().trim().max(120).optional() }).optional(),
   lane: laneSchema, source: z.enum(['form', 'paste']).default('form'), cargo: z.object(cargoShape).partial().optional(), incoterm: cargoShape.incoterm,
+  /** The addresses the paste reader found inside an instruction ("send ... to", "cc", "أرسل"): kept as "mentioned in the text, not used", never as the customer's. */
+  mentionedEmails: z.array(z.string().trim().toLowerCase().email()).max(10).optional(),
 });
 const patchSchema = z.object({ lane: laneSchema.partial().optional(), alsoUpdateNext: z.boolean().optional(), ...cargoShape }).strict();
 /** One file as the web sends it: base64 (never a file path or URL). */
@@ -253,7 +257,7 @@ export class RfqsController {
       const c = await readerContext(tx);
       const facts: Facts = { fromModel: new Set(Object.keys(out.read.facts)), assumptions: [], routeFound: false, ...out.read.facts };
       const enquiry = assemble(facts, out.read.evidenceText, null, { reader: null, resolver: c.resolver, companyCountry: c.companyCountry, today: now, volumetricDivisor: c.volumetricDivisor }, { readBy: 'model', confidence: 'unsure', modelFailed: false });
-      const view = pasteView({ customerName: out.read.facts.customerName ?? null, contactName: null, contactEmail: null, enquiry, readBy: 'model', modelFailed: false });
+      const view = pasteView({ customerName: out.read.facts.customerName ?? null, contactName: null, contactEmail: null, mentionedEmails: [], enquiry, readBy: 'model', modelFailed: false });
       return {
         status: 'read' as const, ...base, notes: out.notes,
         read: { ...view, parties: out.read.parties, partyNotes: [], imageRead: { fields: out.read.fields.map((f) => ({ name: f.name, value: f.value, evidence: f.evidence, attachmentId: f.attachmentId, filename: f.filename })) } },
@@ -274,7 +278,11 @@ export class RfqsController {
       const contactFor = async (cid: string) => {
         if (!c?.email) return null;
         const k = (await tx.query(`SELECT id FROM customer_contact WHERE customer_id = $1 AND email = $2`, [cid, c.email])).rows[0];
-        return (k?.id ?? (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, $2, $3) RETURNING id`, [cid, c.contactName || c.email, c.email])).rows[0].id) as string;
+        if (k) return k.id as string;
+        // the sender of a new RFQ is recorded as a contact (part of making the RFQ, which anyone may do), audited as every customer change is
+        const made = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, $2, $3) RETURNING id`, [cid, c.contactName || c.email, c.email])).rows[0].id as string;
+        await audit(tx, { actor: req.actor, action: 'customer.contact_added', entity: 'customer', entityId: cid, data: { contactId: made, name: c.contactName || c.email, email: c.email, via: 'new_rfq' } });
+        return made;
       };
       if (c?.id) {
         const cust = (await tx.query(`SELECT id FROM customer WHERE id = $1`, [c.id])).rows[0];
@@ -293,6 +301,8 @@ export class RfqsController {
       const incoterm = b.incoterm ?? cargo.incoterm ?? null;
       const { id, reference } = await createRfq(tx, {
         source: b.source, actor: req.actor, createdById: req.session.id, customerId, contactId, customerEmail: c?.email ?? null, customerNameRead: nameRead,
+        // pasted or typed: "address not confirmed" until a person confirms it on the RFQ page (only a verified sender of a mail is confirmed by itself)
+        customerEmailSource: b.source === 'paste' ? 'pasted' : 'typed', mentionedEmails: b.mentionedEmails ?? [],
         customerPickNeeded: !customerId && (c?.name || c?.email) ? 'customer' : null,
         goods: cargo.goods ?? null, weightKg: cargo.weightKg ?? null, volumeCbm: cargo.volumeCbm ?? null, pieces: cargo.pieces ?? [], dangerousGoods: cargo.dangerousGoods, reefer: cargo.reefer, outOfGauge: cargo.outOfGauge,
         incoterm, customerRole: cargo.customerRole, readyDate: cargo.readyDate ?? null, neededBy: cargo.neededBy ?? null, transshipmentPref: cargo.transshipmentPref, viaHubLocode: viaHub ?? null,
@@ -346,7 +356,7 @@ export class RfqsController {
   async one(@Req() req: AuthedRequest, @Param('id') id: string) {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
-      const nm = new Map((await tx.query(`SELECT id, display_name FROM app_user WHERE id = ANY($1::uuid[])`, [[r.assignee_id, r.created_by_id].filter(Boolean)])).rows.map((u) => [u.id as string, u.display_name as string]));
+      const nm = new Map((await tx.query(`SELECT id, display_name FROM app_user WHERE id = ANY($1::uuid[])`, [[r.assignee_id, r.created_by_id, r.customer_email_confirmed_by].filter(Boolean)])).rows.map((u) => [u.id as string, u.display_name as string]));
       const custRow = r.customer_id ? (await tx.query(`SELECT id, name, name_confirmed, name_source FROM customer WHERE id = $1`, [r.customer_id])).rows[0] : null;
       const cust = custRow ? { id: custRow.id, name: custRow.name, nameConfirmed: custRow.name_confirmed, nameSource: custRow.name_source } : null;
       const readiness = await rfqReadiness(tx, id);
@@ -366,7 +376,9 @@ export class RfqsController {
       // partner requests live in Partner prices, where the no-customer check runs
       const messages = (await tx.query(`SELECT id, kind, status, recipient_basis, to_addrs, cc_addrs, subject, body, language, in_reply_to, updated_at FROM rfq_message WHERE rfq_id = $1 AND kind NOT LIKE 'partner\\_%' ORDER BY created_at DESC`, [id])).rows
         .map((m) => ({ id: m.id, kind: m.kind, status: m.status, recipientBasis: m.recipient_basis, to: m.to_addrs, cc: m.cc_addrs, subject: m.subject, body: m.body, language: m.language, inReplyTo: m.in_reply_to, updatedAt: m.updated_at }));
-      const dup = r.possible_duplicate_of ? (await tx.query(`SELECT id, reference FROM rfq WHERE id = $1`, [r.possible_duplicate_of])).rows[0] : null;
+      // the other RFQ may be one the reader cannot open: its reference and its person's name, nothing else (product owner, 5 Dec 2026)
+      const dupRow = r.possible_duplicate_of ? (await tx.query(`SELECT d.reference, u.display_name AS assignee_name FROM rfq d LEFT JOIN app_user u ON u.id = d.assignee_id AND u.tenant_id = d.tenant_id WHERE d.id = $1`, [r.possible_duplicate_of])).rows[0] : null;
+      const dup = dupRow ? { reference: dupRow.reference as string, assigneeName: (dupRow.assignee_name as string | null) ?? null } : null;
       const timeline = (await timelineFor(tx, id)).map((t) => ({ id: t.id, at: t.at, actor: t.actor, actorName: t.actor_name ?? null, automatic: t.automatic, kind: t.kind, data: t.data }));
       const s = statusOf(r as { stage: string; status: string });
       return {
@@ -377,6 +389,7 @@ export class RfqsController {
           unverifiedSender: r.unverified_sender, howArrived: arrivedOf({ source: r.source, assigned_how: r.assigned_how, requested_by_name: r.requested_by_name, requested_by_email: r.requested_by_email, forwarded_by_email: r.forwarded_by_email, creator_name: nm.get(r.created_by_id) ?? null }),
           cargo: { goods: r.goods, weightKg: r.weight_kg, volumeCbm: r.volume_cbm, pieces: r.pieces, dangerousGoods: r.dangerous_goods, reefer: r.reefer, outOfGauge: r.out_of_gauge, incoterm: r.incoterm, customerRole: r.customer_role, readyDate: r.ready_date, neededBy: r.needed_by },
           transshipment: { pref: r.transshipment_pref, viaHub: r.via_hub_locode, viaHubName: r.via_hub_locode ? (resolver.ref(r.via_hub_locode)?.name ?? null) : null }, flags: r.flags, assumptions: r.assumptions, openQuestions: r.open_questions, heldReason: r.held_reason,
+          customerAddress: customerAddressView(r as never, r.customer_email_confirmed_by ? nm.get(r.customer_email_confirmed_by) ?? null : null),
           possibleDuplicateOf: dup, replyToRequester: r.reply_to_requester, canEdit: this.editable(req, r), canClaim: r.assignee_id === null, canPassOn: req.session.role === 'owner' || r.assignee_id === req.session.id,
         },
         lanes, messages, timeline, readiness, reviews, quotationSent: await quotationSent(tx, id), parties: await getRfqParties(tx, id), imageRead: await this.imageReadFor(tx, req, id, r),
@@ -522,8 +535,25 @@ export class RfqsController {
       const r = await this.visible(req, tx, id);
       this.mustEdit(req, r);
       if (!r.customer_id) throw new Coded(409, 'no_customer', 'Pick the customer first.');
+      // confirming the name as it is belongs to the RFQ; changing it is a change to the customer: its account owner and the Owner only (none set: any coordinator)
+      const cust = (await tx.query(`SELECT name, account_owner_id FROM customer WHERE id = $1`, [r.customer_id])).rows[0];
+      if (cust && b.name && b.name !== cust.name && !canEditCustomer(req.session, cust.account_owner_id)) throw forbidden(READ_ONLY_CUSTOMER);
       try { return await confirmCustomerName(tx, r.customer_id, { name: b.name, actor: req.actor, rfqId: id }); }
       catch (e) { if (e instanceof NameError) throw new Coded(e.code === 'exists' ? 409 : 422, e.code, e.message); throw e; }
+    });
+  }
+
+  /**
+   * "Confirm this address" (one click): the customer address did not come from a verified sender (pasted, typed, a plain request from inside, a forward, an unverified sender), so a quotation
+   * or questions cannot be sent to it until a person confirms it. Recorded with who and when (audit and timeline). 404 not visible, 403 not yours to change, 409 no address / already confirmed.
+   */
+  @Post(':id/customer-address/confirm') @HttpCode(200)
+  async confirmAddress(@Req() req: AuthedRequest, @Param('id') id: string) {
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await this.visible(req, tx, id);
+      this.mustEdit(req, r);
+      try { return await confirmCustomerAddress(tx, id, { userId: req.session.id, actor: req.actor, now: this.deps.now() }); }
+      catch (e) { if (e instanceof AddressError) throw new Coded(409, e.code, e.message); throw e; }
     });
   }
 

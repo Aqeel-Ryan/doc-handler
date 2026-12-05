@@ -226,7 +226,31 @@ describe('cards', () => {
   });
 });
 
-describe('polish', () => {
+describe('polish off (the default): no polish model call, the note as typed, no "Use my words as typed"', () => {
+  it('the planner\'s copy of the note is not used: the words go in as the person typed them', async () => {
+    expect((await rows(`SELECT aqeel_polish_enabled FROM company_setting`))[0]!.aqeel_polish_enabled).toBe(false);
+    polished = () => 'Kindly confirm the 14 free days at destination.';
+    const r = await seeded();
+    const typed = 'Please confirm 14 FREE days at destination, thanks!';
+    // the planner copies it with other case and punctuation: appearsIn accepts it, and the draft still gets what was typed
+    const a = (await ask(sara, `write to the partner on ${r.ref}: ${typed}`, calls(call_('prepare_partner_followup', { ref: r.ref, note: 'please confirm 14 free days at destination thanks' })))).json;
+    expect(seen.map((t) => t.name)).not.toContain('aqeel-polish');
+    expect((await drafts(r.id))[0]!.body).toContain(`\n\n${typed}`);
+    expect(a.drafts[0]).toMatchObject({ polished: false, canUseTypedWords: false });
+    expect(a.answer).not.toContain('tidied');
+    expect(await count('aqeel_polish')).toBe(0);
+  });
+  it('is not on the settings screen nor in PATCH /settings', async () => {
+    const s = (await call('GET', '/settings', owner)).json;
+    expect(JSON.stringify(s)).not.toMatch(/polish/i);
+    expect((await call('PATCH', '/settings', owner, { aqeelPolishEnabled: true })).status).toBe(400);
+    expect((await rows(`SELECT aqeel_polish_enabled FROM company_setting`))[0]!.aqeel_polish_enabled).toBe(false);
+  });
+});
+
+describe('polish, with the company setting forced on in the database (the code path kept behind it)', () => {
+  beforeAll(async () => { await db((tx) => tx.query(`UPDATE company_setting SET aqeel_polish_enabled = true`)); });
+  afterAll(async () => { await db((tx) => tx.query(`UPDATE company_setting SET aqeel_polish_enabled = false`)); });
   const note = 'please confirm 14 free days at destination';
   const run = async () => {
     const r = await seeded();

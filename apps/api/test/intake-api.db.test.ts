@@ -130,14 +130,14 @@ describe('the board, claim, pass on, reassign', () => {
 });
 
 describe('customers, places, triage, assignment rules', () => {
-  it('customers: create, find, add a contact; a duplicate name is refused; the account owner is Owner-only; every change is audited', async () => {
+  it('customers: create, find, add a contact; a duplicate name is refused; the Owner sets the account owner (a coordinator only takes an unowned one); every change is audited', async () => {
     const made = await call('POST', '/customers', sara, { name: 'Gulf Bridge LLC', language: 'ar', contacts: [{ name: 'Mona', email: 'mona@gulfbridge.test' }] });
     expect(made.status).toBe(201);
     expect((await call('POST', '/customers', sara, { name: 'gulf bridge llc' })).status).toBe(409);
     const found = (await call('GET', '/customers?q=bridge', sara)).json;
     expect(found[0]).toMatchObject({ name: 'Gulf Bridge LLC', language: 'ar', contacts: [{ email: 'mona@gulfbridge.test' }] });
     expect((await call('POST', `/customers/${made.json.id}/contacts`, sara, { name: 'Khaled', email: 'khaled@gulfbridge.test' })).status).toBe(201);
-    expect((await call('PATCH', `/customers/${made.json.id}`, sara, { accountOwnerId: sara.id })).status).toBe(403);
+    expect((await call('PATCH', `/customers/${made.json.id}`, sara, { accountOwnerId: omar.id })).status).toBe(403);   // a coordinator takes an unowned customer only for themselves
     expect((await call('PATCH', `/customers/${made.json.id}`, owner, { accountOwnerId: sara.id })).status).toBe(200);
     expect((await call('PATCH', `/customers/${made.json.id}`, sara, { name: 'Gulf Bridge Logistics' })).status).toBe(200);
     const audit = (await call('GET', '/audit', owner)).json.entries.map((e: { action: string }) => e.action);
@@ -212,11 +212,18 @@ describe('the paste box, the cards, and starting to read a mailbox', () => {
     expect(b.lanes[0]).toMatchObject({ mode: null, origin: { status: 'empty' }, dest: { status: 'empty' } });
     expect((await call('POST', `/triage/${await card('ref-4', 'Spam')}/not-for-us`, sara)).status).toBe(200);
   });
-  it('starting to read: the owner of the mailbox (or the Owner) switches it on; another coordinator cannot; it is audited', async () => {
+  it('starting to read: only the mailbox\'s own person switches it on and chooses the look-back; the Owner may pause or stop it, never start or resume it; it is audited', async () => {
     const mb = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), $1, 'personal', 'imap', $2) RETURNING id`, [omar.id, `omar-${Date.now()}@intake.test`])).rows[0].id as string);
     expect((await call('GET', '/mailboxes', omar)).json.items.find((m: { id: string }) => m.id === mb)).toMatchObject({ syncState: 'preview' });
     expect((await call('POST', `/mailboxes/${mb}/reading`, sara, {})).status).toBe(404);
+    const byOwner = await call('POST', `/mailboxes/${mb}/reading`, owner, { lookbackDays: 3 });
+    expect(byOwner.status).toBe(403);
+    expect(byOwner.json.error.message).toBe('Only the person whose mailbox it is can start reading it. You can pause it or disconnect it.');
+    expect((await call('GET', '/mailboxes', omar)).json.items.find((m: { id: string }) => m.id === mb)).toMatchObject({ syncState: 'preview' });
     expect((await call('POST', `/mailboxes/${mb}/reading`, omar, {})).status).toBe(200);
+    expect((await call('POST', `/mailboxes/${mb}/pause`, owner, { paused: true })).status).toBe(201);
+    expect((await call('POST', `/mailboxes/${mb}/pause`, owner, { paused: false })).status).toBe(403);
+    expect((await call('POST', `/mailboxes/${mb}/pause`, omar, { paused: false })).status).toBe(201);
     expect((await call('GET', '/mailboxes', omar)).json.items.find((m: { id: string }) => m.id === mb)).toMatchObject({ syncState: 'active' });
     expect((await call('GET', '/audit', owner)).json.entries.map((e: { action: string }) => e.action)).toContain('mailbox.reading_started');
   });

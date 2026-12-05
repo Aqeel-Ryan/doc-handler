@@ -14,6 +14,7 @@ import { Coded, forbidden, notFound } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
 import { quotingError, runOnRfq } from './rfq-access.ts';
 import { storeFor } from '../send/doors.ts';
+import { guardedStore } from '../../common/storage.ts';
 
 const quoteBody = z.object({
   marginPct: z.number().min(0).max(99.99), language: z.enum(['en', 'ar', 'both']), showRouting: z.boolean().default(false), note: z.string().trim().max(500).nullable().optional(),
@@ -26,7 +27,7 @@ const email = z.string().trim().toLowerCase().email();
 @Controller('rfqs/:id/quotation')
 export class QuotationController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
-  private store() { const s = storeFor(this.deps); if (!s) throw new Coded(503, 'no_storage', 'File storage is not available right now, so the quotation PDF cannot be kept.'); return s; }
+  private store() { const s = storeFor(this.deps); if (!s) throw new Coded(503, 'no_storage', 'File storage is not available right now, so the quotation PDF cannot be kept.'); return guardedStore(s); }
 
   /** The chosen option, the suggested margin (shown, never applied), the quotation, and its draft as the person reads it. Cost and margin are for the Owner and coordinators; the PDF has neither. */
   @Get()

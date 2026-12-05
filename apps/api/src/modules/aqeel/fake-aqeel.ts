@@ -11,7 +11,7 @@ export function fakeAqeelReader(): JsonReader {
   return {
     id: 'fake-aqeel', failures: 0,
     async readJson(task: JsonTask) {
-      // a canned polish: the person's note with a courtesy opening, which passes the real check
+      // a canned polish: the person's note with a courtesy opening, which passes the real check. Asked only while company_setting.aqeel_polish_enabled is on (default off)
       if (task.name === 'aqeel-polish') return { text: `${task.text.startsWith('Language: ar') ? 'نرجو التكرم بالعلم:' : 'Kindly note:'} ${task.text.split('Note:\n').pop()}` };
       if (task.name !== 'aqeel-plan') return null;   // the stored facts are shown as they are
       const q = task.text.split('Question:\n').pop() ?? '';

@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD, NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AuthGuard } from './common/auth.guard.ts';
+import { RateLimitGuard } from './common/rate-limit.guard.ts';
 import { DEPS, type Deps } from './common/deps.ts';
 import { CodedErrorFilter } from './common/errors.ts';
 import { AuthController } from './modules/auth/auth.controller.ts';
@@ -41,7 +42,8 @@ export const CONTROLLERS = [AqeelController, HealthController, AuthController, T
 export async function createApp(deps: Deps, extraControllers: (new (...args: never[]) => object)[] = []): Promise<NestExpressApplication> {
   @Module({
     controllers: [...CONTROLLERS, ...extraControllers] as never[],
-    providers: [{ provide: DEPS, useValue: deps }, { provide: APP_GUARD, useClass: AuthGuard }],
+    // AuthGuard first: the limits count the signed-in person (common/rate-limit.guard.ts)
+    providers: [{ provide: DEPS, useValue: deps }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: RateLimitGuard }],
   })
   class AppModule {}
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: process.env.SPOT_API_LOG === '1' || process.env.NODE_ENV !== 'test' ? ['error', 'warn'] : false });

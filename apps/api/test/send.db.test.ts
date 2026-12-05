@@ -37,8 +37,10 @@ const form = () => ({
   cargo: { goods: 'Tiles', weightKg: '24000' }, incoterm: 'FOB', source: 'form',
 });
 /** An RFQ of sara's with a chosen, complete, eligible option (cost 1000, a partner with a distinctive name). */
-async function rfqWithOption(who: Who = sara): Promise<string> {
+async function rfqWithOption(who: Who = sara, confirmAddress = true): Promise<string> {
   const id = (await call('POST', '/rfqs', who, form())).json.id as string;
+  // a typed address is "not confirmed" until a person confirms it (owner item 2): these tests confirm it first, the address test below does not
+  if (confirmAddress) expect((await call('POST', `/rfqs/${id}/customer-address/confirm`, who)).status).toBe(200);
   await sql(async (tx) => {
     const o = (await tx.query(
       `INSERT INTO quote_option (tenant_id, rfq_id, run_id, partner_quote_ids, partner_names, currency, price, complete, eligible, valid_until, transit_days, routing)
@@ -165,6 +167,45 @@ describe('the Send route', () => {
     });
     expect((await send(id, d.mid, d.hash)).json.error.code).toBe('already_sent');
     expect(fakeOutbox.mails).toHaveLength(1);
+  });
+
+  it('an address that is not confirmed: the quotation is refused 409 with a plain message and nothing is sent; one click confirms it (recorded), then it sends', async () => {
+    const before = fakeOutbox.mails.length;
+    const id = await rfqWithOption(sara, false);
+    expect((await call('GET', `/rfqs/${id}`, sara)).json.rfq.customerAddress).toMatchObject({ address: CUSTOMER_MAIL, source: 'typed', confirmed: false, mentioned: [] });
+    const d = await makeDraft(id);
+    const refused = await send(id, d.mid, d.hash);
+    expect(refused.status).toBe(409);
+    expect(refused.json.error).toMatchObject({ code: 'address_not_confirmed', params: { address: CUSTOMER_MAIL } });
+    expect(refused.json.error.message).toContain('is not confirmed');
+    expect((await status(d.mid)).status).toBe('draft');
+    expect(fakeOutbox.mails).toHaveLength(before);
+    expect((await call('POST', `/rfqs/${id}/customer-address/confirm`, omar)).status).toBe(404);   // not visible to him
+    const ok = await call('POST', `/rfqs/${id}/customer-address/confirm`, sara);
+    expect(ok.status, ok.text).toBe(200);
+    expect((await call('POST', `/rfqs/${id}/customer-address/confirm`, sara)).json.error.code).toBe('already_confirmed');
+    const view = (await call('GET', `/rfqs/${id}`, sara)).json.rfq.customerAddress;
+    expect(view).toMatchObject({ confirmed: true, confirmedBy: 'Sara Coordinator' });
+    await sql(async (tx) => {
+      expect((await tx.query(`SELECT 1 FROM timeline_event WHERE rfq_id = $1 AND kind = 'rfq.customer_address_confirmed' AND actor = $2`, [id, `user:${sara.id}`])).rowCount).toBe(1);
+      expect((await tx.query(`SELECT 1 FROM audit_entry WHERE entity_id = $1 AND action = 'rfq.customer_address_confirmed'`, [id])).rowCount).toBe(1);
+      expect((await tx.query(`SELECT 1 FROM timeline_event WHERE rfq_id = $1 AND kind = 'message.blocked' AND data->>'why' = 'address_not_confirmed'`, [id])).rowCount).toBe(1);
+    });
+    const sent = await send(id, d.mid, d.hash);
+    expect(sent.status, sent.text).toBe(200);
+    expect(fakeOutbox.mails).toHaveLength(before + 1);
+  });
+
+  it('the customer questions and a reminder are refused the same way; another address a person chose is not stopped by the address check', async () => {
+    const id = await rfqWithOption(sara, false);
+    const draft = (kind: string, to: string) => sql(async (tx) => (await tx.query(
+      `INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, recipient_basis, to_addrs, cc_addrs, subject, body, language, created_by) VALUES (app_current_tenant(), $1, $2, 'draft', 'customer', $3, '{}', 'About your request', 'Dear Quillon, a short note.', 'en', 'system:test') RETURNING id`,
+      [id, kind, [to]])).rows[0].id as string);
+    const tryIt = async (mid: string) => { const v = (await call('GET', `/rfqs/${id}/messages/${mid}`, sara)).json; return send(id, mid, v.hash); };
+    for (const kind of ['customer_questions', 'customer_reminder']) expect((await tryIt(await draft(kind, CUSTOMER_MAIL))).json.error.code, kind).toBe('address_not_confirmed');
+    // another address (a contact a person picked from the customer list) is the person's choice: the address check does not stop it
+    const other = await tryIt(await draft('customer_reminder', 'buyer.two@zebrafinch-trading.test'));
+    expect(other.json?.error?.code).not.toBe('address_not_confirmed');
   });
 
   it('a wrong hash is 409 changed_read_again with the current text, and nothing is sent', async () => {
@@ -298,10 +339,11 @@ describe('the Send route', () => {
     fakeOutbox.failNext = 'smtp exploded with the secret body text';
     const r = await send(id, d.mid, d.hash);
     expect(r.status).toBe(502);
-    expect(r.json.error.code).toBe('send_failed');
+    // an unknown error once the mail was handed to the door: it may have gone, and the person is told so (FAILURE-BEHAVIOUR.md)
+    expect(r.json.error.code).toBe('send_unsure');
     const row = await status(d.mid);
     expect(row.status).toBe('failed');
-    expect(row.error).toBe('The mail was not sent.');
+    expect(row.error).toBe('The mail server did not answer properly: the mail may have gone. Check your Sent folder before trying again.');
     expect(row.claimed_by).toBeNull();
     expect((await send(id, d.mid, d.hash)).json.error.code).toBe('not_a_draft');
     expect((await call('POST', `/rfqs/${id}/messages/${d.mid}/reopen`, sara)).status).toBe(200);

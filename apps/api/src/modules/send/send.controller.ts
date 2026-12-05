@@ -20,6 +20,7 @@ import { DoorUnavailable, openDoor, storeFor } from './doors.ts';
  *   1. the RFQ is visible (404) and editable by the person (403), and they may send (rfq.send);
  *   2. one transaction (prepareSend in @spot/quoting/send): the message is a draft of this RFQ; the hash is the one they read (409 changed_read_again); their signature is added at send
  *      and, if that changes the text, nothing is sent (409 signature_changed_show_again); the sanctions guard (409 sanctions_blocked); a partner message never names the customer (422);
+ *      a quotation, the customer questions or a customer reminder never goes to a customer address that is not confirmed (409 address_not_confirmed: it did not come from a verified sender);
  *      the mailbox is theirs and may send (a common mailbox never does); the hourly cap (429); then the CLAIM, an atomic UPDATE draft -> sending (a second click gets 409 already_sending);
  *   3. the mail is built (our own Message-ID, the PDF attached) and handed to the mailbox's door;
  *   4. a second transaction records the outcome: sent (with the ids replies link back by), or failed with a short reason and the claim released.
@@ -77,41 +78,53 @@ export class SendController {
 
     // 3: build the mail and hand it to the door.
     let sent: { providerMessageId: string | null; rfcId: string };
+    let handedOver = false;   // from here on the mail server may have taken the mail, even if we hear an error
     try {
       let attached: Array<{ filename: string; contentType: string; bytes: Uint8Array }> = [];
       if (attachment) {
         const store = storeFor(this.deps);
         if (!store) throw new SendFailed('The quotation PDF could not be read (no file storage).');
-        const bytes = await store.get(attachment.key);
+        const bytes = await store.get(attachment.key).catch(() => { throw new SendFailed(PDF_UNREADABLE); });
         if (sha256Hex(bytes) !== attachment.sha256) throw new SendFailed('The quotation PDF is not the one you read. Nothing was sent.');
         attached = [{ filename: attachment.filename, contentType: MIME_PDF, bytes }];
       }
-      sent = await this.deliver(req, message, mailbox, attached);
+      sent = await this.deliver(req, message, mailbox, attached, () => { handedOver = true; });
     } catch (e) {
       const known = e instanceof SendFailed || e instanceof DoorUnavailable;
       const reconnect = e instanceof ReconnectNeeded || (e instanceof MailProblem && e.kind === 'auth');
-      const refused = e instanceof MailProblem && !reconnect;
-      const reason = known ? e.message : reconnect ? 'The mailbox needs to be reconnected.' : refused ? 'The mail server did not accept the message.' : 'The mail was not sent.';   // short, never the mail text
+      // Refused before the mail was taken (a certificate, TLS or policy problem): it did not go. Anything else once the mail was handed over (a timeout, a dropped
+      // connection, an unknown error) may have reached the recipient: the person is told so, and checks their Sent folder before trying again.
+      const refused = e instanceof MailProblem && !reconnect && e.kind !== 'unreachable' && e.kind !== 'protocol';
+      const unsure = !known && !reconnect && !refused && handedOver;
+      const reason = known ? e.message : reconnect ? 'The mailbox needs to be reconnected.' : refused ? 'The mail server did not accept the message.' : unsure ? REASON_UNSURE : 'The mail was not sent.';   // short, never the mail text
       await withTenant(this.deps.db, req.tenantId, (tx) => recordFailed(tx, { messageId: mid, rfqId: id, userId, kind: message.kind, error: reason }));
       if (reconnect) await withTenant(this.deps.db, req.tenantId, (tx) => tx.query(`UPDATE mailbox SET status = 'reconnect_needed', status_reason = 'auth' WHERE id = $1`, [mailbox.id]));
       if (reconnect) throw new Coded(409, 'reconnect_needed', 'Your mailbox needs to be reconnected. Reconnect it, open the message again, then send.');
+      if (unsure) throw new Coded(502, 'send_unsure', FAIL_UNSURE);
       throw new Coded(502, 'send_failed', known ? e.message : refused ? 'The mail server did not accept the message. Open it again to decide whether to retry.' : FAIL_GENERIC);
     }
 
-    // 4: record.
-    await withTenant(this.deps.db, req.tenantId, (tx) => recordSent(tx, {
-      messageId: mid, rfqId: id, userId, kind: message.kind, to: message.to, hash: prepared.hash, providerMessageId: sent.providerMessageId, rfcMessageId: sent.rfcId, rfcMessageIdHash: hashMessageId(sent.rfcId), now: this.deps.now(),
-    }));
+    // 4: record. The mail server took the mail. If this write fails, the message stays claimed ('sending'): it can never be sent a second time from Spot,
+    // and the person is told plainly that it went (FAILURE-BEHAVIOUR.md).
+    try {
+      await withTenant(this.deps.db, req.tenantId, (tx) => recordSent(tx, {
+        messageId: mid, rfqId: id, userId, kind: message.kind, to: message.to, hash: prepared.hash, providerMessageId: sent.providerMessageId, rfcMessageId: sent.rfcId, rfcMessageIdHash: hashMessageId(sent.rfcId), now: this.deps.now(),
+      }));
+    } catch (e) {
+      console.error(`[send] message ${mid} was sent (provider id ${sent.providerMessageId ?? 'none'}) but could not be recorded: ${e instanceof Error ? e.message : 'failed'}`);
+      throw new Coded(500, 'sent_not_recorded', SENT_NOT_RECORDED);
+    }
     return { id: mid, status: 'sent', sentAt: this.deps.now(), to: message.to, warnings: prepared.warnings, notScreened: prepared.notScreened };
   }
 
   /** The one place a door is used. */
-  private async deliver(req: AuthedRequest, m: ClaimedMessage, mb: MailboxToUse, attachments: Array<{ filename: string; contentType: string; bytes: Uint8Array }>): Promise<{ providerMessageId: string | null; rfcId: string }> {
+  private async deliver(req: AuthedRequest, m: ClaimedMessage, mb: MailboxToUse, attachments: Array<{ filename: string; contentType: string; bytes: Uint8Array }>, handingOver: () => void): Promise<{ providerMessageId: string | null; rfcId: string }> {
     const door = openDoor(this.deps.db, req.tenantId, mb.row);
     const html = m.language === 'ar' || m.language === 'both' ? renderEmailHtml(m.body, m.language) : undefined;
     const mime = buildRfc822({ from: mb.address, to: m.to, cc: m.cc, subject: m.subject, body: m.body, html, inReplyTo: m.inReplyTo, references: m.references, attachments });
     const grant = { kind: GRANT_KIND, approvalId: `send:${m.id}` };
     const envelope = { from: mb.address, to: [...m.to, ...m.cc] };
+    handingOver();
     switch (door.kind) {
       case 'fake': { const r = await door.sender.sendRaw(grant, mime.bytes, envelope); return { providerMessageId: r.id, rfcId: mime.messageId }; }
       case 'imap': {
@@ -127,3 +140,7 @@ export class SendController {
 
 class SendFailed extends Error {}
 const FAIL_GENERIC = 'The mail was not sent. Nothing was recorded as sent: open it again to decide whether to retry.';
+const PDF_UNREADABLE = 'The quotation PDF could not be read from file storage. Nothing was sent. Try again in a few minutes.';
+const REASON_UNSURE = 'The mail server did not answer properly: the mail may have gone. Check your Sent folder before trying again.';
+const FAIL_UNSURE = 'The mail server did not answer properly, so the mail may have gone. Check your Sent folder before you open it again and send.';
+const SENT_NOT_RECORDED = 'The mail was sent, but Spot could not record it. Do not send it again: check your Sent folder. The message stays locked so it cannot go twice.';

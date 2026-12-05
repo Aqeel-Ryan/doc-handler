@@ -65,14 +65,14 @@ export class AuthController {
     const s = req.session;
     const [company, settings, mfa] = await Promise.all([
       withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT id, name, country FROM company`)).rows[0]),
-      withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT rfq_visibility, common_mailbox_address FROM company_setting`)).rows[0]),
+      withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT rfq_visibility, common_mailbox_address, timezone FROM company_setting`)).rows[0]),
       mfaStatus(this.deps.db, req.tenantId, s.id),
     ]);
     const csrf = csrfFor(req.sessionToken);
     return {
       user: { id: s.id, email: s.email, displayName: s.displayName, handle: s.handle, role: s.role, language: s.language, sanctionsReviewer: s.sanctionsReviewer },
       company, csrf,
-      settings: { rfqVisibility: settings?.rfq_visibility ?? 'own_and_unassigned', commonMailbox: settings?.common_mailbox_address ?? null },
+      settings: { rfqVisibility: settings?.rfq_visibility ?? 'own_and_unassigned', commonMailbox: settings?.common_mailbox_address ?? null, timezone: settings?.timezone ?? 'Asia/Qatar' },
       mfa: { enabled: mfa.enabled, pending: mfa.pending, recoveryLeft: mfa.recovery_left, requiredByCompany: mfa.required_by_company },
     };
   }
