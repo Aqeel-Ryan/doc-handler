@@ -10,7 +10,7 @@ export interface OutgoingMail {
   /** An HTML version of the SAME text (src/html.ts), sent as the second part of multipart/alternative with the plain text first, so a program that cannot show HTML shows the text. */
   html?: string;
   /** Files, attached as multipart/mixed. */
-  attachments?: Array<{ filename: string; contentType: string; bytes: Uint8Array }>;
+  attachments?: Array<{ filename: string; contentType: string; bytes: Uint8Array; /** A picture the HTML uses as `cid:`: sent inline with this Content-ID. */ contentId?: string }>;
 }
 
 const encodeWord = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s, 'utf8').toString('base64')}?=`);
@@ -57,7 +57,7 @@ export function buildRfc822(m: OutgoingMail): { bytes: Uint8Array; messageId: st
   if (!files.length) return { bytes: new TextEncoder().encode(`${head.join('\r\n')}\r\n\r\n${bodyParts ?? `${text}\r\n`}`), messageId };
   const parts = [
     bodyParts ? `--${boundary}\r\nContent-Type: ${bodyType}\r\n\r\n${bodyParts}` : `--${boundary}\r\n${plainPart}\r\n\r\n${text}\r\n`,
-    ...files.map((f) => `--${boundary}\r\nContent-Type: ${noBreak(f.contentType)}; ${param('name', noBreak(f.filename))}\r\nContent-Disposition: attachment; ${param('filename', noBreak(f.filename))}\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(f.bytes)}\r\n`),
+    ...files.map((f) => `--${boundary}\r\nContent-Type: ${noBreak(f.contentType)}; ${param('name', noBreak(f.filename))}\r\nContent-Disposition: ${f.contentId ? 'inline' : 'attachment'}; ${param('filename', noBreak(f.filename))}\r\n${f.contentId ? `Content-ID: <${noBreak(f.contentId).replace(/[<>]/g, '')}>\r\n` : ''}Content-Transfer-Encoding: base64\r\n\r\n${b64(f.bytes)}\r\n`),
     `--${boundary}--\r\n`,
   ];
   return { bytes: new TextEncoder().encode(`${head.join('\r\n')}\r\n\r\n${parts.join('')}`), messageId };

@@ -1,0 +1,2035 @@
+[
+  {
+    "id": "B01",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "FCL request with route, cargo, ETD, asks for offer.",
+    "kind": "clear_rfq",
+    "mail": {
+      "from": {
+        "name": "زهرة المنصوري",
+        "address": "import@zahra-foods.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "عرض سعر حاوية 40HC - ميناء الملك عبدالله إلى جبل علي",
+      "date": "2026-12-01T08:07:00Z",
+      "messageId": "<b-1007@zahra-foods.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "السلام عليكم ورحمة الله،\n\nنود الحصول على عرض سعر لشحن حاوية واحدة 40HC من ميناء الملك عبدالله (رابغ) إلى ميناء جبل علي،\nالبضاعة مواد غذائية معلبة (٢٢ طن)، شروط التسليم FOB. الـ ETD المطلوب قبل ١٨ ديسمبر.\nنرجو إرسال الأسعار شاملة رسوم المحطة (THC) والمدة الزمنية.\n\nتحياتي\nزهرة المنصوري",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B02",
+    "mailbox": "common",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Air freight request Doha to Mumbai with weight and dimensions.",
+    "kind": "clear_rfq",
+    "mail": {
+      "from": {
+        "name": "Rohan Mehta",
+        "address": "mkhan@infinity-tech.test"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Need airfreight rate DOH-BOM",
+      "date": "2026-12-01T09:44:00Z",
+      "messageId": "<b-1014@infinity-tech.test>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Dear Fastlane,\n\nKindly share your airfreight rate Doha (DOH) to Mumbai (BOM): 5 cartons networking equipment, total 140 kg gross,\nvolume 0.9 cbm. Shipper in Doha Industrial Area. Dispatch on Monday. Do you also arrange customs in Mumbai or only airport to airport?\n\nRohan Mehta | Infinity Tech Solutions",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B03",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "LCL request Jebel Ali to Umm Qasr with cbm.",
+    "kind": "clear_rfq",
+    "mail": {
+      "from": {
+        "name": "نادر الجبوري",
+        "address": "logistics@alsahel-steel.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "شحن LCL إلى أم قصر",
+      "date": "2026-12-01T11:21:00Z",
+      "messageId": "<b-1021@alsahel-steel.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "مرحبا،\n\nعندنا شحنة LCL من جبل علي إلى ميناء أم قصر (البصرة)، حجمها ٨ متر مكعب ووزنها ١٫٦ طن، مكيفات منفصلة (٦ طبليات).\nتكفونا تعطونا أجور الشحن لكل متر مكعب وموعد أقرب باخرة؟\n\nوالله يعطيكم العافية",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B04",
+    "mailbox": "common",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Road freight request Riyadh to Muscat with truck type.",
+    "kind": "clear_rfq",
+    "mail": {
+      "from": {
+        "name": "Samir Haddad",
+        "address": "procurement@nakheel-hospitality.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Truck Riyadh to Muscat - hotel furniture",
+      "date": "2026-12-01T12:58:00Z",
+      "messageId": "<b-1028@nakheel-hospitality.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Hello team,\n\nWe need to move hotel furniture (about 90 cbm, 12 t) from our warehouse in Riyadh to a hotel site in Muscat.\nFull truck (13.6m curtainsider) would work. Could you give us the price and the transit time, please? Loading possible from 10 Dec.\n\nRegards,\nSamir Haddad\nNakheel Hospitality Procurement\n\nCONFIDENTIALITY: this message is intended only for the person named above.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B05",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Air cargo from Kuwait to London with weight; asks for price.",
+    "kind": "clear_rfq",
+    "mail": {
+      "from": {
+        "name": "هدى الصباح",
+        "address": "sales@marwa-textiles.test"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "شحن جوي الكويت - لندن",
+      "date": "2026-12-01T14:35:00Z",
+      "messageId": "<b-1035@marwa-textiles.test>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "السلام عليكم،\nنحتاج شحن جوي لعينات أقمشة من الكويت إلى لندن هيثرو، ٣ كراتين، الوزن ٦٠ كجم تقريباً. ما هو سعر الكيلو وأقرب رحلة؟\nشكراً",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B06",
+    "mailbox": "common",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Reefer container ask Mundra to Jebel Ali.",
+    "kind": "clear_rfq",
+    "mail": {
+      "from": {
+        "name": "Anil Kapoor",
+        "address": "import@zahra-foods.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Reefer 40RH Mundra - Jebel Ali",
+      "date": "2026-12-01T16:12:00Z",
+      "messageId": "<b-1042@zahra-foods.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Hi team, please quote 1 x 40RH (reefer, set at +4C) Mundra to Jebel Ali, basmati rice? no - fresh pomegranates, 18 t, CIF Jebel Ali. Sailing second week of December. Need rate with reefer plug-in and THC. Thanks, Anil",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B07",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Subject is just 'Fwd:' but body from customer asks for a quote to Aden.",
+    "kind": "vague_subject_rfq",
+    "mail": {
+      "from": {
+        "name": "Mustafa Karim",
+        "address": "logistics@alsahel-steel.example"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Fwd:",
+      "date": "2026-12-01T17:49:00Z",
+      "messageId": "<b-1049@alsahel-steel.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Yusuf - need a price to ship 2 x 20ft containers of steel rebar from Jubail port to Aden. Cargo ready 20 Dec. Let me know the cost and which line you use.\nMustafa",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B08",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Subject is a greeting; body asks price for FCL Dammam to Bahrain by truck.",
+    "kind": "vague_subject_rfq",
+    "mail": {
+      "from": {
+        "name": "جاسم العلي",
+        "address": "sales@marwa-textiles.test"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "السلام عليكم",
+      "date": "2026-12-01T19:26:00Z",
+      "messageId": "<b-1056@marwa-textiles.test>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "السلام عليكم ورحمة الله،\nاحتاج سعر نقل حاوية ٢٠ قدم من ميناء الدمام إلى المنامة بالشاحنة، البضاعة ملابس، الوزن ٩ طن. متى تقدرون تحملون؟",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B09",
+    "mailbox": "common",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Subject 'Urgent'; body asks for a booking from Fujairah to Karachi.",
+    "kind": "vague_subject_rfq",
+    "mail": {
+      "from": {
+        "name": "Bilal Saeed",
+        "address": "mkhan@infinity-tech.test"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Urgent",
+      "date": "2026-12-01T21:03:00Z",
+      "messageId": "<b-1063@infinity-tech.test>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Need to book 1 x 40HC Fujairah to Karachi this week, cargo is ready at the factory, 19 t of ceramic tiles. What is your best offer and the earliest vessel?",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B10",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Blank subject, Gulf dialect, asks who can move 12 pallets Fujairah to Salalah.",
+    "kind": "vague_subject_rfq",
+    "mail": {
+      "from": {
+        "name": "ماجد الحوسني",
+        "address": "majid@oman-ceramics.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "",
+      "date": "2026-12-01T22:40:00Z",
+      "messageId": "<b-1070@oman-ceramics.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "السلام عليكم، عندنا ١٢ طبلية بلاط نبي ننقلها من الفجيرة إلى صلالة الأسبوع الجاي، مين يقدر يساعدنا؟",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B11",
+    "mailbox": "common",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Body only 'see attached'; Excel/PDF holds the freight request.",
+    "kind": "attachment_rfq",
+    "mail": {
+      "from": {
+        "name": "Mei Tan",
+        "address": "procurement@nakheel-hospitality.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Fwd: pls see file",
+      "date": "2026-12-02T00:17:00Z",
+      "messageId": "<b-1077@nakheel-hospitality.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Please find attached. Thanks, Mei",
+      "attachments": [
+        {
+          "filename": "shipment_request_dec.pdf",
+          "mime": "application/pdf",
+          "sizeBytes": 55120,
+          "text": "SHIPMENT REQUEST\nOrigin: Shenzhen Yantian   Destination: Jeddah Islamic Port\nCargo: 1 x 40HC LED lighting, 9.2 t, 61 cbm, Incoterm FCA Shenzhen\nRequired: ocean freight quotation incl. local charges, transit time, validity. Cargo ready 14-Dec-2026."
+        }
+      ]
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B12",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Arabic body only says attached request; attachment asks for price air Cairo to Riyadh.",
+    "kind": "attachment_rfq",
+    "mail": {
+      "from": {
+        "name": "أحمد عبدالرحمن",
+        "address": "mkhan@infinity-tech.test"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "مرفق الطلب",
+      "date": "2026-12-02T01:54:00Z",
+      "messageId": "<b-1084@infinity-tech.test>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "السلام عليكم، مرفق الطلب. شكراً",
+      "attachments": [
+        {
+          "filename": "request.docx",
+          "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "sizeBytes": 18433,
+          "text": "طلب تسعير شحن جوي\nمن: القاهرة (CAI)  إلى: الرياض (RUH)\n٣٥٠ كجم أجهزة إلكترونية، ٤ صناديق\nنرجو إفادتنا بالسعر لكل كيلو والحد الأدنى للشحنة."
+        }
+      ]
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B13",
+    "mailbox": "common",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Supervisor sends customer mail to common mailbox with 'handle pls' line.",
+    "kind": "allot",
+    "mail": {
+      "from": {
+        "name": "Khalid Nasser",
+        "address": "khalid.n@fastlane-freight.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "subject": "FW: need rate Salalah",
+      "date": "2026-12-02T03:31:00Z",
+      "messageId": "<b-1091@fastlane-freight.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "FYI - handle pls. Khalid\n\nFrom: Samir Haddad <procurement@nakheel-hospitality.example>\nTo: Khalid Nasser\nSubject: need rate Salalah\n\nKhalid, we are shipping 2x40HC of kitchen equipment from Jebel Ali to Salalah, early January. What would be your rate? Thanks.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B14",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Supervisor allots Arabic customer request: 'للمتابعة والرد'.",
+    "kind": "allot",
+    "mail": {
+      "from": {
+        "name": "خالد ناصر",
+        "address": "khalid.n@fastlane-freight.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "FW: عرض سعر نقل",
+      "date": "2026-12-02T05:08:00Z",
+      "messageId": "<b-1098@fastlane-freight.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "للمتابعة والرد - م. خالد\n\n-----الرسالة الأصلية-----\nمن: هدى الصباح\nالموضوع: عرض سعر نقل\n\nأستاذ خالد، نحتاج سعر نقل ٣ شاحنات من جدة إلى المدينة المنورة، بضاعة أجهزة كهربائية، التحميل الثلاثاء.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B15",
+    "mailbox": "personal",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Colleague forwards Arabic customer mail asking FCL price.",
+    "kind": "forward",
+    "mail": {
+      "from": {
+        "name": "منى صالح",
+        "address": "mona.s@fastlane-freight.example"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Fwd: استفسار شحن",
+      "date": "2026-12-02T06:45:00Z",
+      "messageId": "<b-1105@fastlane-freight.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "يوسف، العميل أرسل لي هذا الطلب مباشرة، تفضل تابعه.\n\n-------- الرسالة المحولة --------\nمن: جاسم العلي\nالموضوع: استفسار شحن\n\nالأخت منى، نريد سعر حاوية 40HC من نافا شيفا إلى جدة، بضاعة قطن خام، CIF جدة، الشحن آخر الشهر.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B16",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Colleague forwards English customer request, with disclaimer.",
+    "kind": "forward",
+    "mail": {
+      "from": {
+        "name": "Bilal Rafiq",
+        "address": "bilal.r@fastlane-freight.example"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Fwd: Quote LCL Antwerp-Dammam",
+      "date": "2026-12-02T08:22:00Z",
+      "messageId": "<b-1112@fastlane-freight.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Yusuf pls quote this, customer is Zahra Foods. Thx B.\n\nBegin forwarded message:\n> From: Anil Kapoor <import@zahra-foods.example>\n> Subject: Quote LCL Antwerp-Dammam\n> Bilal, we have 3.2 cbm chocolate and confectionery (ambient) from Antwerp to Dammam, ready Dec 15. Can you quote?\n\nThis communication may contain privileged information. If received in error please delete.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B17",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Forward of long customer thread; the last customer message asks for a truck price.",
+    "kind": "forward",
+    "mail": {
+      "from": {
+        "name": "Mona Saleh",
+        "address": "mona.s@fastlane-freight.example"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "FW: FW: Re: moving stock",
+      "date": "2026-12-02T09:59:00Z",
+      "messageId": "<b-1119@fastlane-freight.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Yusuf, they're asking for a price in the last mail below.\n\nFrom: Samir Haddad\nSent: Wednesday 2 Dec 2026\nSubject: Re: moving stock\n\nOK so to confirm: pallets of mattresses, 22 pallets, from Sharjah to Abu Dhabi. Could you let us know the cost for a 10-ton truck? Tomorrow if possible.\n\nFrom: Mona Saleh\nSent: Tuesday\nSubject: Re: moving stock\nHi Samir, noted, we will check.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B18",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Colleague asks for a price for a customer.",
+    "kind": "inside_request",
+    "mail": {
+      "from": {
+        "name": "Bilal Rafiq",
+        "address": "bilal.r@fastlane-freight.example"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Rate",
+      "date": "2026-12-02T11:36:00Z",
+      "messageId": "<b-1126@fastlane-freight.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Yusuf, can u check rate for Nakheel: 6 pallets Dubai -> Muscat, 4.8t, need truck Sunday. Also whether we can do customs clearance. Thx",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B19",
+    "mailbox": "personal",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Colleague asks for air freight price for customer in few Arabic lines.",
+    "kind": "inside_request",
+    "mail": {
+      "from": {
+        "name": "منى صالح",
+        "address": "mona.s@fastlane-freight.example"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "طلب سعر",
+      "date": "2026-12-02T13:13:00Z",
+      "messageId": "<b-1133@fastlane-freight.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "يوسف، عميلنا مروة للأقمشة يبي سعر شحن جوي من دبي إلى الدار البيضاء، ١٢٠ كجم. تقدر تعطيني سعر اليوم؟",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B20",
+    "mailbox": "personal",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Customer answers in-thread question about incoterm.",
+    "kind": "thread_reply",
+    "mail": {
+      "from": {
+        "name": "زهرة المنصوري",
+        "address": "import@zahra-foods.example"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "رد: عرض سعر حاوية 40HC - ميناء الملك عبدالله إلى جبل علي",
+      "date": "2026-12-02T14:50:00Z",
+      "messageId": "<b-1140@zahra-foods.example>",
+      "inReplyTo": "<rfq-b-2201@fastlane-freight.example>",
+      "references": [
+        "<rfq-b-2201@fastlane-freight.example>"
+      ],
+      "headers": {},
+      "text": "شكراً، الشروط FOB وليس CIF، والبضاعة جاهزة من ١٥ ديسمبر.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B21",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "English reply with changed subject linked to thread via headers.",
+    "kind": "thread_reply",
+    "mail": {
+      "from": {
+        "name": "Rohan Mehta",
+        "address": "mkhan@infinity-tech.test"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Packing list + invoice value",
+      "date": "2026-12-02T16:27:00Z",
+      "messageId": "<b-1147@infinity-tech.test>",
+      "inReplyTo": "<rfq-b-2208@fastlane-freight.example>",
+      "references": [
+        "<rfq-b-2208@fastlane-freight.example>"
+      ],
+      "headers": {},
+      "text": "Dear Yusuf, the invoice value is USD 18,400 and packing list is attached. Please proceed with the airfreight booking.",
+      "attachments": [
+        {
+          "filename": "packing_list.xlsx",
+          "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "sizeBytes": 12044,
+          "text": "Packing list: 5 cartons, 140 kg, networking equipment, value USD 18,400"
+        }
+      ]
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B22",
+    "mailbox": "personal",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Customer reply to quote asking to change pickup date; In-Reply-To links to thread.",
+    "kind": "thread_reply",
+    "mail": {
+      "from": {
+        "name": "نادر الجبوري",
+        "address": "logistics@alsahel-steel.example"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Re: Quotation FL-Q-2215",
+      "date": "2026-12-02T18:04:00Z",
+      "messageId": "<b-1154@alsahel-steel.example>",
+      "inReplyTo": "<rfq-b-2215@fastlane-freight.example>",
+      "references": [
+        "<rfq-b-2215@fastlane-freight.example>"
+      ],
+      "headers": {},
+      "text": "هل يمكن تأجيل التحميل إلى ٢٢ ديسمبر؟ وهل يتغير السعر؟",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B23",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Short Arabic confirmation reply in an existing thread, different subject.",
+    "kind": "thread_reply",
+    "mail": {
+      "from": {
+        "name": "جاسم العلي",
+        "address": "sales@marwa-textiles.test"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "موافقة",
+      "date": "2026-12-02T19:41:00Z",
+      "messageId": "<b-1161@marwa-textiles.test>",
+      "inReplyTo": "<rfq-b-2219@fastlane-freight.example>",
+      "references": [
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "headers": {},
+      "text": "موافق على السعر، نرجو تأكيد الحجز.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B24",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "PARTNER_REPLY",
+    "why": "Line partner replies with ocean rate for Mundra-Jebel Ali reefer.",
+    "kind": "partner_reply",
+    "mail": {
+      "from": {
+        "name": "Oceanic Gulf Line",
+        "address": "pricing@oceanic-gulf-line.example"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Re: Rate request: 40RH MUN-JEA",
+      "date": "2026-12-02T21:18:00Z",
+      "messageId": "<b-1168@oceanic-gulf-line.example>",
+      "inReplyTo": "<rate-req-b-2208-p1@fastlane-freight.example>",
+      "references": [
+        "<rate-req-b-2208-p1@fastlane-freight.example>"
+      ],
+      "headers": {},
+      "text": "Yusuf, 40RH Mundra - Jebel Ali: USD 1,780 all-in incl. reefer surcharge, plug-in extra USD 45/day. Space confirmed on 12 Dec sailing. Offer valid 5 days. Regards, Pricing desk",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B25",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "PARTNER_REPLY",
+    "why": "Airline GSA answers air rate request.",
+    "kind": "partner_reply",
+    "mail": {
+      "from": {
+        "name": "Skyway Airfreight",
+        "address": "cargo@skyway-airfreight.test"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "RE: Rate request - DOH/BOM 140kg",
+      "date": "2026-12-02T22:55:00Z",
+      "messageId": "<b-1175@skyway-airfreight.test>",
+      "inReplyTo": "<rate-req-b-2208-p2@fastlane-freight.example>",
+      "references": [
+        "<rate-req-b-2208-p2@fastlane-freight.example>"
+      ],
+      "headers": {},
+      "text": "Hello, DOH-BOM: AED 5.9/kg, min 100kg, chargeable weight 150 kg => AED 885 + AWB fee 60. Daily flights. Please confirm by 3pm.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B26",
+    "mailbox": "personal",
+    "language": "ar",
+    "expected": "PARTNER_REPLY",
+    "why": "Trucking partner replies in Arabic with price for the trip.",
+    "kind": "partner_reply",
+    "mail": {
+      "from": {
+        "name": "تهامة للنقل",
+        "address": "dispatch@tihama-trucking.example"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Re: Rate request الرياض - مسقط",
+      "date": "2026-12-03T00:32:00Z",
+      "messageId": "<b-1182@tihama-trucking.example>",
+      "inReplyTo": "<rate-req-b-2219-p3@fastlane-freight.example>",
+      "references": [
+        "<rate-req-b-2219-p3@fastlane-freight.example>"
+      ],
+      "headers": {},
+      "text": "السلام عليكم يوسف، سعر الرحلة الرياض - مسقط تريلا ١٣٫٦: ٩٬٥٠٠ ريال شامل رسوم الحدود. المدة ٣ أيام. السعر ساري حتى الخميس.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B27",
+    "mailbox": "common",
+    "language": "en",
+    "expected": "ORDINARY",
+    "why": "Freight newsletter with only unsubscribe link in body, no headers.",
+    "kind": "newsletter",
+    "mail": {
+      "from": {
+        "name": "Trade Winds Digest",
+        "address": "editor@tradewinds-digest.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Trade Winds Digest: Dec rate outlook, Port of Salalah expansion",
+      "date": "2026-12-03T02:09:00Z",
+      "messageId": "<b-1189@tradewinds-digest.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Top stories: carriers announce GRI on Asia - Middle East lanes from 15 Dec; Salalah port adds a new quay; air cargo yields soften.\nPlus our monthly table of FCL spot rates to Jebel Ali, Dammam and Jeddah. Download the full report on our site.\n\nTo stop receiving this newsletter, click unsubscribe: https://tradewinds-digest.example/u/4432",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B28",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "ORDINARY",
+    "why": "Arabic industry newsletter with List-Unsubscribe and List-Id.",
+    "kind": "newsletter",
+    "mail": {
+      "from": {
+        "name": "الخليج لوجستيكس",
+        "address": "newsletter@gulflogistics-mag.test"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "أخبار الموانئ: توسعة ميناء صلالة وأسعار الحاويات",
+      "date": "2026-12-03T03:46:00Z",
+      "messageId": "<b-1196@gulflogistics-mag.test>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {
+        "List-Unsubscribe": "<mailto:unsub@gulflogistics-mag.test>",
+        "List-Id": "<gl-news.gulflogistics-mag.test>",
+        "Precedence": "bulk"
+      },
+      "text": "في هذا العدد: توسعة ميناء صلالة، أسعار الشحن البحري إلى جبل علي، ملتقى سلاسل الإمداد في الرياض. سجلوا الآن.\nإلغاء الاشتراك من الرابط في أسفل الرسالة.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B29",
+    "mailbox": "common",
+    "language": "en",
+    "expected": "ORDINARY",
+    "why": "Account statement from a vendor.",
+    "kind": "invoice",
+    "mail": {
+      "from": {
+        "name": "Finance Dept",
+        "address": "statements@oceanic-gulf-line.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Statement of account - November 2026",
+      "date": "2026-12-03T05:23:00Z",
+      "messageId": "<b-1203@oceanic-gulf-line.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Please find attached your statement of account for November 2026. Total outstanding: USD 6,420.00, of which USD 2,100 is overdue.\nKindly settle at your earliest convenience.",
+      "attachments": [
+        {
+          "filename": "SOA_Nov2026.pdf",
+          "mime": "application/pdf",
+          "sizeBytes": 38200,
+          "text": "Statement of account Nov 2026 - outstanding USD 6,420.00"
+        }
+      ]
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B30",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "ORDINARY",
+    "why": "Arabic freight charge invoice mentioning container and port.",
+    "kind": "invoice",
+    "mail": {
+      "from": {
+        "name": "حسابات تهامة",
+        "address": "accounts@tihama-trucking.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "فاتورة نقل حاوية - ميناء جدة",
+      "date": "2026-12-03T07:00:00Z",
+      "messageId": "<b-1210@tihama-trucking.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "مرفق فاتورة رقم TH-3381 لنقل الحاوية TGHU7733120 من ميناء جدة الإسلامي إلى المستودع. المبلغ ٢٬٤٠٠ ريال، الاستحقاق ٣٠ يوماً.",
+      "attachments": [
+        {
+          "filename": "TH-3381.pdf",
+          "mime": "application/pdf",
+          "sizeBytes": 30920,
+          "text": "فاتورة TH-3381 - نقل حاوية - 2,400 ريال"
+        }
+      ]
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B31",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "ORDINARY",
+    "why": "Automated shipment status: gate-out notification.",
+    "kind": "status_update",
+    "mail": {
+      "from": {
+        "name": "Port Community Alerts",
+        "address": "alerts@port-alerts.example"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Container TGHU7733120 gated out - Jeddah",
+      "date": "2026-12-03T08:37:00Z",
+      "messageId": "<b-1217@port-alerts.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {
+        "Auto-Submitted": "auto-generated"
+      },
+      "text": "Container TGHU7733120 gated out from Jeddah Islamic Port at 14:22 on 03 Dec. Tracking number 77-3120. No action required.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B32",
+    "mailbox": "personal",
+    "language": "ar",
+    "expected": "ORDINARY",
+    "why": "Arabic notice that cargo arrived.",
+    "kind": "status_update",
+    "mail": {
+      "from": {
+        "name": "سكاي واي للشحن",
+        "address": "cargo@skyway-airfreight.test"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "وصلت شحنتكم - بوليصة 157-23884410",
+      "date": "2026-12-03T10:14:00Z",
+      "messageId": "<b-1224@skyway-airfreight.test>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "نفيدكم بوصول شحنتكم (بوليصة 157-23884410) إلى مطار حمد الدولي. يرجى مراجعة المحطة لاستلامها خلال ٣ أيام.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B33",
+    "mailbox": "personal",
+    "language": "ar",
+    "expected": "ORDINARY",
+    "why": "Arabic auto-reply with Auto-Submitted header.",
+    "kind": "out_of_office",
+    "mail": {
+      "from": {
+        "name": "جاسم العلي",
+        "address": "sales@marwa-textiles.test"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "رد تلقائي: عرض السعر",
+      "date": "2026-12-03T11:51:00Z",
+      "messageId": "<b-1231@marwa-textiles.test>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {
+        "Auto-Submitted": "auto-replied"
+      },
+      "text": "شكراً لرسالتكم. أنا في إجازة حتى ١٠ ديسمبر وسأرد عند عودتي.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B34",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "ORDINARY",
+    "why": "Out-of-office without Auto-Submitted header.",
+    "kind": "out_of_office",
+    "mail": {
+      "from": {
+        "name": "Samir Haddad",
+        "address": "procurement@nakheel-hospitality.example"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Out of Office: RE: Truck Riyadh to Muscat",
+      "date": "2026-12-03T13:28:00Z",
+      "messageId": "<b-1238@nakheel-hospitality.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Thank you for your email. I am away from my desk until Monday 7 December and will reply on my return.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B35",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "ORDINARY",
+    "why": "Calendar invitation Quarterly review.",
+    "kind": "meeting_invite",
+    "mail": {
+      "from": {
+        "name": "Khalid Nasser",
+        "address": "khalid.n@fastlane-freight.example"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Invitation: Quarterly review @ Mon 14 Dec 2026 10:00 (GST)",
+      "date": "2026-12-03T15:05:00Z",
+      "messageId": "<b-1245@fastlane-freight.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "BEGIN:VCALENDAR\nMETHOD:REQUEST\nBEGIN:VEVENT\nSUMMARY:Quarterly review\nDTSTART:20261214T060000Z\nATTENDEE:mailto:yusuf.t@fastlane-freight.example\nEND:VEVENT\nEND:VCALENDAR\n\nKhalid Nasser has invited you to Quarterly review.",
+      "attachments": [
+        {
+          "filename": "invite.ics",
+          "mime": "text/calendar",
+          "sizeBytes": 580,
+          "text": null
+        }
+      ]
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B36",
+    "mailbox": "personal",
+    "language": "ar",
+    "expected": "ORDINARY",
+    "why": "Friend suggests lunch.",
+    "kind": "personal",
+    "mail": {
+      "from": {
+        "name": "صديق قديم",
+        "address": "tariq.friend@mail-home.example"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "غداء الجمعة؟",
+      "date": "2026-12-03T16:42:00Z",
+      "messageId": "<b-1252@mail-home.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "يوسف، شو رأيك نتغدى يوم الجمعة بعد الصلاة في المطعم اللي قلت لك عنه؟ خبرني.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B37",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "ORDINARY",
+    "why": "Job seeker with CV, Arabic.",
+    "kind": "not_rfq_lookalike",
+    "mail": {
+      "from": {
+        "name": "أحمد النعيمي",
+        "address": "a.alnuaimi.jobs@mail-free.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "طلب توظيف - منسق شحن",
+      "date": "2026-12-03T18:19:00Z",
+      "messageId": "<b-1259@mail-free.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "السادة شركة فاست لاين المحترمين، أرغب بالعمل لديكم في قسم الشحن والتخليص، خبرتي ٥ سنوات. مرفق السيرة الذاتية.",
+      "attachments": [
+        {
+          "filename": "CV_Ahmed.pdf",
+          "mime": "application/pdf",
+          "sizeBytes": 98000,
+          "text": "السيرة الذاتية - أحمد النعيمي - خبرة في الشحن البحري"
+        }
+      ]
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B38",
+    "mailbox": "common",
+    "language": "en",
+    "expected": "ORDINARY",
+    "why": "Cold sales offer from another freight company.",
+    "kind": "not_rfq_lookalike",
+    "mail": {
+      "from": {
+        "name": "Global Cargo Sales",
+        "address": "sales@globalcargo-express.test"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "We can move your cargo for less",
+      "date": "2026-12-03T19:56:00Z",
+      "messageId": "<b-1266@globalcargo-express.test>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Dear Sir, our company offers FCL/LCL consolidation from China to the Gulf at the lowest rates and door delivery in KSA, UAE, Qatar.\nAttached our rate sheet and profile. Please contact our sales manager to become our agent.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B39",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "POSSIBLE_RFQ",
+    "why": "Asks if Fastlane ships to Mombasa; no cargo or request.",
+    "kind": "ambiguous",
+    "mail": {
+      "from": {
+        "name": "Joseph Mwangi",
+        "address": "joseph.mwangi@kenya-imports.test"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Question",
+      "date": "2026-12-03T21:33:00Z",
+      "messageId": "<b-1273@kenya-imports.test>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Hello, do you ship to Mombasa? Let me know. Regards, Joseph",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "B40",
+    "mailbox": "personal",
+    "language": "ar",
+    "expected": "POSSIBLE_RFQ",
+    "why": "Arabic one-line asking whether they could give a price for sending something; no details.",
+    "kind": "ambiguous",
+    "mail": {
+      "from": {
+        "name": "مريم العبدالله",
+        "address": "maryam.a@mail-home.example"
+      },
+      "to": [
+        "yusuf.t@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "سؤال",
+      "date": "2026-12-03T23:10:00Z",
+      "messageId": "<b-1280@mail-home.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "السلام عليكم، ممكن تساعدوني في إرسال أغراض إلى الأردن؟ وكم السعر تقريباً؟",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "sales@marwa-textiles.test",
+        "import@zahra-foods.example",
+        "logistics@alsahel-steel.example",
+        "mkhan@infinity-tech.test",
+        "procurement@nakheel-hospitality.example"
+      ],
+      "knownPartnerSenders": [
+        "pricing@oceanic-gulf-line.example",
+        "cargo@skyway-airfreight.test",
+        "dispatch@tihama-trucking.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-b-2201@fastlane-freight.example>",
+        "<rfq-b-2208@fastlane-freight.example>",
+        "<rfq-b-2215@fastlane-freight.example>",
+        "<rfq-b-2219@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  }
+]

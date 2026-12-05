@@ -4,7 +4,7 @@ import { findSentFolder, openImap, type Folder, type ImapClient, type ImapOption
 import { parseRawHeaders } from '../sync/item.ts';
 import { composeMessage, parseForInbox, pickAttachment, previewFromPartial } from './mime.ts';
 import {
-  CHANGES_NEWEST, InboxNotFound, InboxTooLarge, LIMITS, openToken, sealToken, type InboxChanges,
+  bulkHeadersOf, CHANGES_NEWEST, InboxNotFound, InboxTooLarge, LIMITS, openToken, sealToken, type InboxChanges,
   type FolderKind, type GetOptions, type InboxAddress, type InboxAttachmentBytes, type InboxConversation, type InboxFolder, type InboxMessage, type InboxMessageSummary, type InboxPage, type ListOptions, type MailReadPort,
 } from './types.ts';
 
@@ -91,7 +91,9 @@ export class ImapPort implements MailReadPort {
       const h = r.header ? parseRawHeaders(r.header) : {};
       const own = ids(h['message-id']?.[0])[0] ?? null;
       const root = ids(h.references?.[0])[0] ?? ids(h['in-reply-to']?.[0])[0] ?? own;
+      const bulk = bulkHeadersOf((n) => h[n]);
       out.push({
+        ...(bulk ? { bulk } : {}),
         id: imapMessageId(folder, validity, uid), threadId: root ? b64(root) : null, folderId: imapFolderId(folder),
         subject: decodeWords(h.subject?.[0] ?? ''), from: from(h.from?.[0]),
         preview: r.header && r.text ? await previewFromPartial(r.header, r.text) : '',

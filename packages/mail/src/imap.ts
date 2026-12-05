@@ -442,11 +442,14 @@ export class ImapClient {
   }
 
   /** Saves a copy of a sent message. Only the send path calls this, and only for the mailbox's Sent folder. */
-  async appendTo(folder: string, flags: string[], message: Uint8Array): Promise<void> {
+  async appendTo(folder: string, flags: string[], message: Uint8Array): Promise<{ uidValidity: string; uid: number } | null> {
     if (!this.opts.mayAppend) throw new ForbiddenMailboxWrite('IMAP APPEND is not allowed: this mailbox has not allowed sending');
     this.appendTarget = folder;
     try {
-      await this.ok('APPEND', this.mailboxArg(folder), `(${flags.join(' ')})`, Buffer.from(message));
+      const r = await this.ok('APPEND', this.mailboxArg(folder), `(${flags.join(' ')})`, Buffer.from(message));
+      // RFC 4315 (UIDPLUS): "[APPENDUID <uidvalidity> <uid>]" in the tagged answer, so a draft just saved can be found again without a search
+      const m = `${r.text} ${r.untagged.map((u) => u.text).join(' ')}`.match(/\[APPENDUID (\d+) (\d+)\]/i);
+      return m ? { uidValidity: m[1]!, uid: Number(m[2]) } : null;
     } finally {
       this.appendTarget = null;
     }
@@ -518,7 +521,7 @@ export class ImapClient {
    */
   async fetchForList(uids: number[], previewBytes: number): Promise<Array<{ uid: number; flags: string[]; internalDate: Date | null; size: number | null; header: Buffer | null; text: Buffer | null }>> {
     if (!uids.length) return [];
-    const head = 'BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES CONTENT-TYPE CONTENT-TRANSFER-ENCODING MIME-VERSION)]';
+    const head = 'BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES CONTENT-TYPE CONTENT-TRANSFER-ENCODING MIME-VERSION LIST-UNSUBSCRIBE LIST-ID PRECEDENCE AUTO-SUBMITTED)]';
     const items = `(UID FLAGS INTERNALDATE RFC822.SIZE ${head}${previewBytes > 0 ? ` BODY.PEEK[TEXT]<0.${Math.floor(previewBytes)}>` : ''})`;
     const r = await this.ok('UID FETCH', uids.join(','), items);
     const out: Array<{ uid: number; flags: string[]; internalDate: Date | null; size: number | null; header: Buffer | null; text: Buffer | null }> = [];
@@ -557,6 +560,13 @@ export class ImapClient {
   /** Sets or clears \\Seen or \\Flagged on ONE message. */
   async setFlag(uid: number, flag: '\\Seen' | '\\Flagged', on: boolean): Promise<void> {
     await this.ok('UID STORE', String(uid), `${on ? '+' : '-'}FLAGS.SILENT (${flag})`);
+  }
+
+  /** Deletes ONE message of the selected folder for good: \\Deleted, then a UID EXPUNGE of that one UID (needs UIDPLUS, else refused: a plain EXPUNGE would take other mail with it). Used only to remove a draft the person discarded or sent. */
+  async deleteOne(uid: number): Promise<void> {
+    if (!this.capabilities.has('UIDPLUS')) throw new MailProblem('protocol', 'This mail server cannot remove one message safely, so MARSA did not.');
+    await this.ok('UID STORE', String(uid), '+FLAGS.SILENT (\\Deleted)');
+    await this.ok('UID EXPUNGE', String(uid));
   }
 
   /** Moves ONE message to another folder: UID MOVE when the server has it (RFC 6851), else UID COPY, then \\Deleted and a UID EXPUNGE of that one UID (needs UIDPLUS, else refused). */

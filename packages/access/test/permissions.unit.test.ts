@@ -16,6 +16,7 @@ customer.work     | yes | no  | no  | no
 mailbox.own       | yes | no  | no  | no
 mail.read         | yes | no  | no  | no
 mail.manage       | yes | no  | no  | no
+footer.own        | yes | no  | no  | no
 policy.company    | no  | no  | yes | no
 margin.manage     | no  | no  | yes | no
 policy.manage     | no  | no  | yes | no
@@ -74,7 +75,7 @@ describe('permission matrix', () => {
     expect(can({} as never, 'rfq.view')).toBe(false);
   });
   it('permissionsFor lists what can() grants', () => {
-    expect(permissionsFor({ role: 'coordinator' })).toEqual(['rfq.view', 'rfq.work', 'rfq.send', 'aqeel.use', 'partner.manage', 'rates.manage', 'alias.manage', 'customer.work', 'mailbox.own', 'mail.read', 'mail.manage']);
+    expect(permissionsFor({ role: 'coordinator' })).toEqual(['rfq.view', 'rfq.work', 'rfq.send', 'aqeel.use', 'partner.manage', 'rates.manage', 'alias.manage', 'customer.work', 'mailbox.own', 'mail.read', 'footer.own', 'mail.manage']);
     expect(permissionsFor({ role: 'manager' })).toEqual(['rfq.view_managed', 'rfq.approve']);
   });
 });

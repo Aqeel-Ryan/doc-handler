@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { withTenant, type Db, type Tx } from '@spot/db';
 import { audit } from '@spot/kernel';
 import {
-  authorizeUrl, checkState, consumeState, encryptTokens, exchangeCode, Gmail, googleConfig, READ_SCOPES, ReconnectNeeded, SEND_SCOPE, signState, type GoogleConfig, type Tokens,
+  authorizeUrl, checkState, consumeState, encryptTokens, exchangeCode, Gmail, googleCanSend, googleConfig, MANAGE_SCOPE, READ_SCOPES, ReconnectNeeded, SEND_SCOPE, signState, type GoogleConfig, type Tokens,
 } from './google.ts';
 import {
-  actorOf, assertMayConnect, findExisting, mapDbError, MailboxError, verifyOwnEmail, type MailActor,
+  actorOf, assertMayConnect, findExisting, loadOwnForManage, mapDbError, MailboxError, verifyOwnEmail, type MailActor,
 } from './mailboxes.ts';
-import { exchangeMicrosoftCode, MICROSOFT_SEND_SCOPE, microsoftAuthorizeUrl, microsoftConfig, Outlook, type MicrosoftConfig } from './microsoft.ts';
+import { exchangeMicrosoftCode, MICROSOFT_MANAGE_SCOPE, MICROSOFT_SEND_SCOPE, microsoftAuthorizeUrl, microsoftConfig, Outlook, type MicrosoftConfig } from './microsoft.ts';
 import { normaliseAddress } from './parse.ts';
 
 /**
@@ -17,11 +17,12 @@ import { normaliseAddress } from './parse.ts';
  *                  person, the provider and the kind of mailbox, valid 10 minutes, and can be used once.
  *   finishOAuth -> the provider's callback: checks the state, spends it (oauth_state_use), swaps the code for tokens, reads the mailbox address, saves the tokens sealed.
  *
- * Connecting asks for READING only. Sending is a separate consent: startOAuth with purpose 'send' (never for a common mailbox).
+ * Connecting asks for READING only. Sending is a separate consent: startOAuth with purpose 'send' (never for a common mailbox). "Allow managing mail" (step 3c) is purpose 'manage':
+ * Microsoft Mail.ReadWrite + Mail.Send, Google gmail.modify (which includes sending); personal mailboxes only, started by the mailbox's own person, recorded from the granted scopes.
  */
 
 export type OAuthProvider = 'google' | 'microsoft';
-export type OAuthPurpose = 'read' | 'send';
+export type OAuthPurpose = 'read' | 'send' | 'manage';
 
 /** The provider settings, from the environment unless the caller hands them in (tests point them at a local fake). */
 export interface OAuthConfigs { google: GoogleConfig | null; microsoft: MicrosoftConfig | null }
@@ -47,16 +48,29 @@ export function startOAuth(
   const purpose = a.purpose ?? 'read';
   assertMayConnect(a.viewer, a.kind);
   if (purpose === 'send' && a.kind === 'common') throw new MailboxError('common_never_sends', 'The common mailbox never sends.');
+  if (purpose === 'manage' && a.kind === 'common') throw new MailboxError('common_never_manages', 'The common mailbox is read-only for everyone.');
   const cfg = cfgOf(provider, o);
   const state = signState(context(a.sessionId, a.viewer.userId, provider, a.kind), purpose, o.env, o.now);
   if (provider === 'google') {
     // Sending asks for the one extra scope; Google adds it to what was granted before.
-    return { url: authorizeUrl(cfg as GoogleConfig, state, purpose === 'send' ? [SEND_SCOPE] : READ_SCOPES, a.loginHint), state };
+    return { url: authorizeUrl(cfg as GoogleConfig, state, purpose === 'manage' ? [MANAGE_SCOPE] : purpose === 'send' ? [SEND_SCOPE] : READ_SCOPES, a.loginHint), state };
   }
   return { url: microsoftAuthorizeUrl(cfg as MicrosoftConfig, state, a.loginHint, purpose), state };
 }
 
-export interface OAuthResult { id: string; address: string; kind: 'personal' | 'common'; provider: OAuthProvider; sendAllowed: boolean }
+/**
+ * "Allow managing mail" for a mailbox that is already connected through Google or Microsoft: starts the incremental consent for THAT mailbox's own person. Anyone else's mailbox is 'not_found', the
+ * common mailbox 'common_never_manages', an IMAP mailbox 'invalid_input' (it has its own confirm step). The callback is the one every connection uses: it records the tier from the scopes granted.
+ */
+export async function startManage(tx: Tx, a: { viewer: MailActor; sessionId: string; mailboxId: string }, o: OAuthOptions = {}): Promise<{ url: string; state: string; provider: OAuthProvider }> {
+  const mb = await loadOwnForManage(tx, a.viewer, a.mailboxId);
+  if (mb.provider === 'imap') throw new MailboxError('invalid_input', 'This mailbox is connected with a password: use the confirm step.');
+  const provider = mb.provider as OAuthProvider;
+  const r = startOAuth(provider, { viewer: a.viewer, sessionId: a.sessionId, kind: 'personal', purpose: 'manage', loginHint: mb.address }, o);
+  return { ...r, provider };
+}
+
+export interface OAuthResult { id: string; address: string; kind: 'personal' | 'common'; provider: OAuthProvider; sendAllowed: boolean; tier: 'read' | 'manage' }
 
 /**
  * The provider's callback. Takes the pool, not a transaction: the state is spent on its own connection BEFORE the code is used, so it stays spent even when the rest fails
@@ -98,13 +112,14 @@ export async function finishOAuth(
 }
 
 async function save(tx: Tx, provider: OAuthProvider, viewer: MailActor, kind: 'personal' | 'common', purpose: OAuthPurpose, address: string, tokens: Tokens, scopes: string[], o: OAuthOptions): Promise<OAuthResult> {
-  const sendScope = provider === 'google' ? SEND_SCOPE : MICROSOFT_SEND_SCOPE;
   const existing = await findExisting(tx, viewer, kind, address);
   if (existing && existing.provider !== provider) throw new MailboxError('already_connected', 'This address is connected another way. Disconnect it first.');
   // Sending is on only for a personal mailbox, and only when the token carries the send scope and the person chose it (now, or when they did before).
-  const sendAllowed = kind === 'personal' && scopes.includes(sendScope) && (purpose === 'send' || !!existing?.send_allowed);
+  // Google: gmail.modify includes sending, so a manage grant carries it too. Microsoft: Mail.Send is asked for together with Mail.ReadWrite.
+  const canSend = provider === 'google' ? googleCanSend(scopes) : scopes.includes(MICROSOFT_SEND_SCOPE);
+  const sendAllowed = kind === 'personal' && canSend && (purpose === 'send' || purpose === 'manage' || !!existing?.send_allowed);
   // The tier of permission granted (docs/plans/INBOX.md section 7): 'manage' only when the token carries the write scope AND the mailbox is a personal one (the common mailbox stays on 'read').
-  const manageScope = provider === 'google' ? 'https://www.googleapis.com/auth/gmail.modify' : 'https://graph.microsoft.com/Mail.ReadWrite';
+  const manageScope = provider === 'google' ? MANAGE_SCOPE : MICROSOFT_MANAGE_SCOPE;
   const tier = kind === 'personal' && scopes.includes(manageScope) ? 'manage' : 'read';
   const id = existing?.id ?? randomUUID();   // the row address is known before the tokens are sealed: they are bound to it
   const sealed = encryptTokens(tokens, id, o.env);
@@ -120,8 +135,12 @@ async function save(tx: Tx, provider: OAuthProvider, viewer: MailActor, kind: 'p
   } catch (e) { mapDbError(e); }
   const verified = kind === 'personal' ? await verifyOwnEmail(tx, viewer.userId, address) : false;
   await audit(tx, { actor: actorOf(viewer), action: 'mailbox.connected', entity: 'mailbox', entityId: id, data: { address, kind, provider, scopes, email_verified: verified, reconnect: !!existing } });
+  if (tier === 'manage' && purpose === 'manage') {
+    // the person's own consent to manage mail: what was granted, never an address or a subject
+    await audit(tx, { actor: actorOf(viewer), action: 'mailbox.manage_granted', entity: 'mailbox', entityId: id, data: { address, provider, tier, can_send: sendAllowed, scopes } });
+  }
   if (sendAllowed && !existing?.send_allowed) {
     await audit(tx, { actor: actorOf(viewer), action: 'mailbox.send_allowed', entity: 'mailbox', entityId: id, data: { address, provider } });
   }
-  return { id, address, kind, provider, sendAllowed };
+  return { id, address, kind, provider, sendAllowed, tier };
 }

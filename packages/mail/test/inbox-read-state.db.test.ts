@@ -252,3 +252,38 @@ describe.each(['microsoft', 'google', 'imap'] as const)('%s: the read-state rule
     }
   });
 });
+
+/**
+ * The sender-side bulk headers (List-Unsubscribe, List-Id, Precedence bulk or list, Auto-Submitted) for the sorter: asked for in the SAME list call, as header fields, never the body, and never marking
+ * anything read. Gmail (metadataHeaders on the messages.get the list already makes) and IMAP (BODY.PEEK[HEADER.FIELDS (...)] on the list's own FETCH) supply them; Microsoft Graph does not in the list call
+ * (its internetMessageHeaders is the whole header block, only on $select: see docs/records/INBOX-3B.md), so there the signal is simply absent.
+ */
+describe.each(['microsoft', 'google', 'imap'] as const)('%s: bulk headers in the list call', (kind) => {
+  it('the list item carries the four header flags where the provider gives them; the extra fetch never marks anything read; no write; the IMAP list stays on BODY.PEEK header fields', async () => {
+    const id = await makeMailbox(kind);
+    const bulk = mime({ id: 'bulk-1@vendor.example', subject: 'Container rates this week', from: 'promo@vendor.example', extra: ['List-Unsubscribe: <mailto:u@vendor.example>', 'List-Id: <weekly.vendor.example>', 'Precedence: bulk', 'Auto-Submitted: auto-generated'] });
+    const plain = mime({ id: 'plain-1@customer.example', subject: 'Please quote', from: 'buyer@customer.example', extra: ['Auto-Submitted: no'] });
+    if (kind === 'google') { google.add(bulk, { labelIds: ['INBOX', 'UNREAD'], at: ago(10), threadId: 'b1' }); google.add(plain, { labelIds: ['INBOX', 'UNREAD'], at: ago(5), threadId: 'b2' }); }
+    else if (kind === 'microsoft') { graph.add(bulk, { at: ago(10), conversationId: 'b1' }); graph.add(plain, { at: ago(5), conversationId: 'b2' }); }
+    else { imap.add(bulk, { at: new Date(ago(10)) }); imap.add(plain, { at: new Date(ago(5)) }); }
+    const before = stateOf(kind);
+    imap.commands = []; graph.requests = []; google.requests = [];
+    const page = await withMailPort(db, id, opts, async (port) => port.list((await port.folders()).find((f) => f.kind === 'inbox')!.id, { limit: 10 }));
+    const b = page.items.find((m) => m.subject === 'Container rates this week')!, p = page.items.find((m) => m.subject === 'Please quote')!;
+    if (kind === 'microsoft') {
+      expect(b.bulk).toBeUndefined();   // not cheap in the list call: the sorter simply lacks the signal here
+      expect(graph.requests.some((r) => /internetMessageHeaders/i.test(r.path))).toBe(false);
+    } else {
+      expect(b.bulk).toEqual({ listUnsubscribe: true, listId: true, precedenceBulk: true, autoSubmitted: true });
+      expect(p.bulk).toBeUndefined();   // "Auto-Submitted: no" is not bulk
+    }
+    if (kind === 'imap') {
+      const fetches = imap.commands.filter((c) => /\bUID FETCH\b/.test(c));
+      expect(fetches.length).toBeGreaterThan(0);
+      for (const c of fetches) { expect(c).toMatch(/BODY\.PEEK\[HEADER\.FIELDS \([^)]*LIST-UNSUBSCRIBE LIST-ID PRECEDENCE AUTO-SUBMITTED\)\]/); expect(c).not.toMatch(/(^|[ (])BODY\[/); expect(c).not.toMatch(/RFC822(?!\.SIZE)/); }
+    }
+    expect(unreadInFake(kind)).toBe(2);
+    expect(stateOf(kind)).toBe(before);
+    expect(writesInFake(kind)).toEqual([]);
+  });
+});

@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { allKeys } from '@spot/kernel';
-import { requireGrant, requireManageGrant, type ApprovalGrant, type ManageGrant } from './grant.ts';
+import { requireComposeGrant, requireGrant, requireManageGrant, type ApprovalGrant, type ComposeGrant, type ManageGrant } from './grant.ts';
 import { decryptJson, encryptJson, mailKey } from './secret.ts';
 
 /**
@@ -14,6 +14,14 @@ import { decryptJson, encryptJson, mailKey } from './secret.ts';
 
 export const READ_SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.readonly'];
 export const SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
+/**
+ * "Allow managing mail" (step 3c): gmail.modify. Google's scope table (developers.google.com/workspace/gmail/api/auth/scopes, checked 5 Dec 2026) says it reads, composes AND sends, and only
+ * leaves out immediate permanent deletion; the reference pages of drafts.create, drafts.update, drafts.delete and drafts.send list gmail.modify among their scopes. So gmail.send is NOT also asked for.
+ * It is a RESTRICTED scope: the product stays INTERNAL-ONLY (a Google Workspace app of the company's own, "Internal" user type) until the owner decides on Google's verification. Nothing here claims verification.
+ */
+export const MANAGE_SCOPE = 'https://www.googleapis.com/auth/gmail.modify';
+/** Whether a stored grant lets MARSA send for the person: the narrow gmail.send, or gmail.modify (which includes sending). */
+export const googleCanSend = (scopes: readonly string[]): boolean => scopes.includes(SEND_SCOPE) || scopes.includes(MANAGE_SCOPE);
 
 export interface GoogleConfig {
   clientId: string;
@@ -71,16 +79,16 @@ export const STATE_MINUTES = 10;
 const stateKey = (key: Buffer): Buffer => createHmac('sha256', key).update('marsa:oauth-state:v2').digest();
 
 /** `purpose.nonce.issuedAt.mac`: the mac covers the session, the purpose, the random part and the time. */
-export function signState(sessionId: string, purpose: 'read' | 'send', env: NodeJS.ProcessEnv = process.env, now = Date.now()): string {
+export function signState(sessionId: string, purpose: 'read' | 'send' | 'manage', env: NodeJS.ProcessEnv = process.env, now = Date.now()): string {
   const nonce = randomBytes(16).toString('base64url');
   const iat = Math.floor(now / 1000).toString(36);
   const mac = createHmac('sha256', stateKey(tokenKey(env)!)).update(`${sessionId}.${purpose}.${nonce}.${iat}`).digest('base64url');
   return `${purpose}.${nonce}.${iat}.${mac}`;
 }
 
-export function checkState(state: string, sessionId: string, env: NodeJS.ProcessEnv = process.env, now = Date.now()): 'read' | 'send' | null {
+export function checkState(state: string, sessionId: string, env: NodeJS.ProcessEnv = process.env, now = Date.now()): 'read' | 'send' | 'manage' | null {
   const [purpose, nonce, iat, mac] = state.split('.');
-  if ((purpose !== 'read' && purpose !== 'send') || !nonce || !iat || !mac) return null;
+  if ((purpose !== 'read' && purpose !== 'send' && purpose !== 'manage') || !nonce || !iat || !mac) return null;
   const issued = parseInt(iat, 36) * 1000;
   if (!Number.isFinite(issued) || now - issued > STATE_MINUTES * 60_000 || issued - now > 60_000) return null;   // too old, or from the future
   // Any loaded key: a state signed just before a rotation still checks out.
@@ -257,6 +265,27 @@ export class Gmail {
     if (r.status === 404) throw new MailNotFound('Gmail modify 404');
     if (!r.ok) throw new Error(`Gmail modify ${r.status}`);
     await r.arrayBuffer().catch(() => undefined);
+  }
+
+
+  /**
+   * THE compose door of Gmail (step 3c): drafts.create (POST .../drafts), drafts.update (PUT .../drafts/{id}), drafts.delete (DELETE .../drafts/{id}) and drafts.send (POST .../drafts/send), each behind a
+   * ComposeGrant only '@spot/mail/compose' makes. gmail.modify covers all four (Google's reference pages list it). Anything else is refused before a request is made. Reads (drafts.list, drafts.get) are GETs through the
+   * ordinary door. A 403 is `ManageDenied`; a 404 is `MailNotFound` (for a send: the draft is gone, which is how a second click on Send is told "already sent").
+   */
+  async compose(grant: ComposeGrant, method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<any> {
+    requireComposeGrant(grant);
+    const ok = (method === 'POST' && /^\/gmail\/v1\/users\/me\/drafts(?:\/send)?$/.test(path)) || (method === 'PUT' && /^\/gmail\/v1\/users\/me\/drafts\/[A-Za-z0-9_-]{1,200}$/.test(path)) || (method === 'DELETE' && /^\/gmail\/v1\/users\/me\/drafts\/[A-Za-z0-9_-]{1,200}$/.test(path));
+    if (!ok) throw new ForbiddenMailboxWrite(`${method} ${path} is not allowed: MARSA composes only the person's own drafts`);
+    const r = await fetch(`${this.cfg.apiBase}${path}`, {
+      method, headers: { authorization: `Bearer ${await this.access()}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(GMAIL_TIMEOUT_MS),
+    });
+    if (r.status === 401) throw new ReconnectNeeded('access token refused');
+    if (r.status === 403) throw new ManageDenied('Google refused the change: the mailbox was not allowed to manage or send');
+    if (r.status === 404) throw new MailNotFound(`Gmail ${method} drafts 404`);
+    if (!r.ok) throw new Error(`Gmail ${method} drafts ${r.status}`);
+    const text = await r.text().catch(() => '');
+    return text ? JSON.parse(text) : null;
   }
 
   /** For tests of the whitelist: any other method is refused before the network. */

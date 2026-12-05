@@ -96,24 +96,42 @@ describe('mail with no shipping words that is not linked to an RFQ: where it cam
     expect(both.outcome).not.toBe('noise');   // an RFQ or a card, never noise
   });
 
-  it('an attachment with a text layer is checked for shipping words (file names too): it is read as a possible enquiry; without them the usual rules apply', async () => {
+  // F2: a mail whose only sign is a file name or an attachment is a Possible RFQ: the rules cannot settle it, so NOTHING is read for it (no attachment reader runs). The text layer is read when a person
+  // presses "Make an RFQ from it" (makeRfqFromMail), which is the full read; the PDF-only enquiry below makes its RFQ from the PDF then. Before F2 intake read the attachment itself.
+  it('an attachment with a text layer is NOT read at intake (a Possible RFQ, no reader call); "Make an RFQ from it" reads it, file names too; without any sign the usual rules apply', async () => {
     const w = await world();
-    const read = reading({ 'rfq.pdf': { text: 'Please quote 2 x 40HC from Shanghai to Hamad. Cargo: ceramic tiles. FOB.', scanned: false }, 'minutes.docx': { text: 'Minutes of the meeting. Lunch was good.', scanned: false } });
-    const yes = await go(w, mailOf(w, { subject: 'See attached', text: 'Please see the attached.', attachments: att('rfq.pdf') }), read);
-    expect(yes.outcome).toBe('rfq');
+    const files = { 'rfq.pdf': { text: 'Please quote 2 x 40HC from Shanghai to Hamad. Cargo: ceramic tiles. FOB.', scanned: false }, 'minutes.docx': { text: 'Minutes of the meeting. Lunch was good.', scanned: false } };
+    const asked: string[] = [];
+    const read: AttachmentReader = async (a) => { asked.push(a.filename); return reading(files)(a); };
+    const m1 = mailOf(w, { subject: 'See attached', text: 'Please see the attached.', attachments: att('rfq.pdf') });
+    const yes = await go(w, m1, read);
+    expect(yes.outcome).toBe('person');   // a sign (the file name), nothing settles it: a Possible RFQ
+    expect(asked).toEqual([]);            // and nothing was read
+    const made = await makeRfqFromMail(appDb(), w.t, m1, w.sara, { reader: null, now: NOW, readAttachment: read });
+    expect(asked).toEqual(['rfq.pdf']);
+    await withTenant(appDb(), w.t, async (tx) => {
+      const lane = (await tx.query(`SELECT origin_text, dest_text FROM rfq_lane WHERE rfq_id = $1`, [made.rfqId])).rows[0];
+      expect(lane).toMatchObject({ origin_text: 'Shanghai', dest_text: 'Hamad' });   // the fields came from the PDF: the mail's own text has none
+      expect((await tx.query(`SELECT goods FROM rfq WHERE id = $1`, [made.rfqId])).rows[0].goods).toMatch(/tiles/i);
+    });
     const no = await go(w, mailOf(w, { subject: 'Notes', text: 'The notes are attached.', box: 'sara', from: stranger(1), attachments: att('minutes.docx') }), read);
     expect(no.outcome).toBe('noise');   // a personal mailbox, nothing that signs an RFQ: ordinary mail
-    const named = await go(w, mailOf(w, { subject: 'Documents', text: 'Attached.', box: 'sara', from: stranger(2), attachments: att('RFQ container quote.pdf') }), reading({ 'RFQ container quote.pdf': { text: 'Shanghai to Hamad, 2 x 40HC, FOB, tiles.', scanned: false } }));
-    expect(named.outcome).toBe('rfq');
+    const m3 = mailOf(w, { subject: 'Documents', text: 'Attached.', box: 'sara', from: stranger(2), attachments: att('RFQ container quote.pdf') });
+    const named = await go(w, m3, reading({ 'RFQ container quote.pdf': { text: 'Shanghai to Hamad, 2 x 40HC, FOB, tiles.', scanned: false } }));
+    expect(named.outcome).toBe('person');
+    expect(asked).toEqual(['rfq.pdf']);   // still the one read made by the click
   });
 
-  it('a mail whose only content is an attachment that cannot be read (a scanned file) counts in the common mailbox (a Possible RFQ that says so); in a personal mailbox, from a stranger, it is ordinary mail', async () => {
+  it('a mail whose only content is an attachment that cannot be read (a scanned file) counts in the common mailbox (a Possible RFQ, nothing read); in a personal mailbox, from a stranger, it is ordinary mail', async () => {
     const w = await world();
-    const o = await go(w, mailOf(w, { subject: 'Scan', text: 'See attached.', from: stranger(3), attachments: att('scan.pdf') }), reading({ 'scan.pdf': { text: '', scanned: true } }));
+    const asked: string[] = [];
+    const read: AttachmentReader = async (a) => { asked.push(a.filename); return { text: '', scanned: true }; };
+    const o = await go(w, mailOf(w, { subject: 'Scan', text: 'See attached.', from: stranger(3), attachments: att('scan.pdf') }), read);
     expect(o.outcome).toBe('person');
-    expect(await card(w, (o as { triageId: string }).triageId)).toMatchObject({ kind: 'unreadable' });
-    const p = await go(w, mailOf(w, { subject: 'Scan', text: 'See attached.', box: 'sara', from: stranger(9), attachments: att('scan.pdf') }), reading({ 'scan.pdf': { text: '', scanned: true } }));
+    expect(await card(w, (o as { triageId: string }).triageId)).toMatchObject({ kind: 'other' });   // F2: before, the reader tried the file and the card said "unreadable"
+    const p = await go(w, mailOf(w, { subject: 'Scan', text: 'See attached.', box: 'sara', from: stranger(9), attachments: att('scan.pdf') }), read);
     expect(p.outcome).toBe('noise');
+    expect(asked).toEqual([]);
   });
 
   it('"Make an RFQ from it" on a mail that has only a live mark (nothing stored for it): the record is made at that moment, the RFQ is the person\'s, the mail is on the RFQ\'s bunch; a second try is refused', async () => {

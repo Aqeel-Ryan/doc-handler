@@ -84,7 +84,8 @@ export function summariseChanges(events: Array<{ kind: string; data: Record<stri
     switch (e.kind) {
       case 'partner.replied': add('partner_reply'); break;
       case 'customer.answered': add('customer_answer'); break;
-      case 'mail.arrived': add(e.data.role === 'customer' ? 'customer_mail' : e.data.role === 'inside' ? 'colleague_mail' : 'customer_mail'); break;
+      // a partner's mail is counted by its own reply event (partner.replied), our own sent mail is not news: neither is counted as a customer's mail
+      case 'mail.arrived': if (e.data.role === 'customer') add('customer_mail'); else if (e.data.role === 'inside') add('colleague_mail'); break;
       case 'approval.approved': case 'approval.declined': add('approval_decided'); break;
       case 'compare.built': add('prices_compared'); break;
       case 'sourcing.closed': add('replies_closed'); break;

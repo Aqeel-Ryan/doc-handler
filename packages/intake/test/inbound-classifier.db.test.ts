@@ -67,11 +67,13 @@ const card = (w: World, id: string) => withTenant(appDb(), w.t, async (tx) => (a
 const ledger = (w: World) => withTenant(appDb(), w.t, async (tx) => (await tx.query(`SELECT outcome FROM inbound_ledger ORDER BY created_at`)).rows.map((r) => r.outcome as string));
 const ROUTE_MAIL = 'Hello, could you tell me what it would cost to send a machine from Shanghai to Doha? About 6 tons.';
 
+// F2 (the owner's rule): only mail the RULES settle as an RFQ is read at intake, and so only that mail can reach the classifier. The mails below carry a clear ask for a price in the subject
+// ('Please quote ...': an ask plus a shipping word), which settles them; before F2 a mail with only some shipping words reached the classifier too (that case is now a Possible RFQ: see possible-rfq.db.test.ts).
 describe('the classifier in the intake: a card is labelled or promoted, never dropped', () => {
   it('"the model says not an enquiry" no longer drops the mail: it stays a card, labelled by what the classifier says it is', async () => {
     const w = await world();
     const r = reader(answer({ kind: 'invoice_or_bill' }));
-    const out = await asked(w, mailOf(w, { subject: 'Container invoice', text: 'Please find our container shipment paperwork attached for your records.' }), r);
+    const out = await asked(w, mailOf(w, { subject: 'Please quote: container invoice', text: 'Please find our container shipment paperwork attached for your records.' }), r);
     expect(out.outcome).toBe('person');
     expect(r.calls).toEqual(['enquiry', 'mail-classify']);
     expect(await card(w, (out as { triageId: string }).triageId)).toMatchObject({ kind: 'unreadable', label: 'probably_not_rfq', model_kind: 'invoice_or_bill', state: 'open' });
@@ -80,13 +82,13 @@ describe('the classifier in the intake: a card is labelled or promoted, never dr
 
   it('a card the classifier cannot place keeps no label; one that is "unclear" is a plain card', async () => {
     const w = await world();
-    const out = await asked(w, mailOf(w, { text: 'Container shipment, see the attached.' }), reader(answer({ kind: 'unclear' })));
+    const out = await asked(w, mailOf(w, { subject: 'Please quote the shipment', text: 'Container shipment, see the attached.' }), reader(answer({ kind: 'unclear' })));
     expect(await card(w, (out as { triageId: string }).triageId)).toMatchObject({ label: null, model_kind: 'unclear' });
   });
 
   it('a FAILED classifier call is not an opinion: the card is exactly what the rules made, with no label', async () => {
     const w = await world();
-    const out = await asked(w, mailOf(w, { text: 'Container shipment, see the attached.' }), reader('fail'));
+    const out = await asked(w, mailOf(w, { subject: 'Please quote the shipment', text: 'Container shipment, see the attached.' }), reader('fail'));
     expect(out.outcome).toBe('person');
     expect(await card(w, (out as { triageId: string }).triageId)).toMatchObject({ kind: 'unreadable', label: null, model_kind: null });
   });
@@ -115,8 +117,8 @@ describe('the classifier in the intake: a card is labelled or promoted, never dr
 
   it('the list of cards sorts a labelled card below the unlabelled ones, and no outcome of the classifier is noise', async () => {
     const w = await world();
-    await asked(w, mailOf(w, { subject: 'First', text: 'Container shipment, see the attached.' }), reader(answer({ kind: 'partner_rates' })));
-    await asked(w, mailOf(w, { subject: 'Second', text: 'Container shipment, details attached.' }), reader(answer({ kind: 'unclear' })));
+    await asked(w, mailOf(w, { subject: 'First: please quote', text: 'Container shipment, see the attached.' }), reader(answer({ kind: 'partner_rates' })));
+    await asked(w, mailOf(w, { subject: 'Second: please quote', text: 'Container shipment, details attached.' }), reader(answer({ kind: 'unclear' })));
     const rows = await withTenant(appDb(), w.t, async (tx) => (await tx.query(`SELECT provider_ref, label, subject FROM triage_item WHERE state = 'open' ORDER BY (label IS NOT NULL), created_at DESC`)).rows);
     expect(rows.map((x) => x.label)).toEqual([null, 'probably_not_rfq']);   // the unlabelled one first; no mark holds a subject
     expect(rows.every((x) => x.subject === null)).toBe(true);

@@ -296,6 +296,65 @@ describe('the manager, the switch and the RFQ move: what happens to a pending re
   });
 });
 
+describe('approval_withdrawn: the coordinator is told when a pending request they wait on no longer stands, never for their own click', () => {
+  async function pending() {
+    const s = await managed('always');
+    const made = await as(s.w, async (tx) => { const r = await mkRfq(tx, s.w, 'FCL'); await chosen(tx, r.id); const m = await draftQuotation(tx, actor(s.w), r.id, input, deps); return { rfq: r, made: m }; });
+    return { ...s, ...made };
+  }
+  const told = (tx: Tx) => tx.query(`SELECT user_id, text FROM alert WHERE kind = 'approval_withdrawn' ORDER BY created_at`).then((r) => r.rows as Array<{ user_id: string; text: string }>);
+  it('Managers switched off, the manager removed (or deactivated): the holder is told once, with the reason in fixed words', async () => {
+    const { w, rfq } = await pending();
+    await as(w, async (tx) => {
+      await tx.query(`UPDATE company_setting SET managers_enabled = false`);
+      await reconcileApprovals(tx, { actor: 'user:admin', now: NOW });
+      expect(await told(tx)).toEqual([{ user_id: w.user, text: `${rfq.reference}: the approval request no longer stands: Managers were switched off.` }]);
+    });
+    const b = await pending();
+    await as(b.w, async (tx) => {
+      await tx.query(`UPDATE app_user SET manager_id = NULL WHERE id = $1`, [b.w.user]);
+      await reconcileApprovals(tx, { actor: 'user:admin', now: NOW });
+      await reconcileApprovals(tx, { actor: 'user:admin', now: NOW });   // run again: nothing left to cancel, no second alert
+      expect(await told(tx)).toEqual([{ user_id: b.w.user, text: `${b.rfq.reference}: the approval request no longer stands: your manager was removed.` }]);
+    });
+  });
+  it('passed on: the NEW holder is told (and asked again of their manager); the earlier holder is not', async () => {
+    const { w, rfq } = await pending();
+    await as(w, async (tx) => {
+      const omar = await person(tx, 'coordinator', 'Omar'), mario = await person(tx, 'manager', 'Mario');
+      await tx.query(`UPDATE app_user SET manager_id = $2 WHERE id = $1`, [omar, mario]);
+      await tx.query(`UPDATE rfq SET assignee_id = $2, passed_from_id = $3 WHERE id = $1`, [rfq.id, omar, w.user]);
+      await reconcileApprovals(tx, { actor: 'user:admin', now: NOW });
+      expect((await told(tx)).map((a) => a.user_id)).toEqual([omar]);
+    });
+  });
+  it('an RFQ nobody holds: nobody is told', async () => {
+    const { w, rfq } = await pending();
+    await as(w, async (tx) => { await tx.query(`UPDATE rfq SET assignee_id = NULL WHERE id = $1`, [rfq.id]); await reconcileApprovals(tx, { now: NOW }); expect(await told(tx)).toEqual([]); });
+  });
+  it('the manager finding the terms changed tells the holder; the holder\'s own change of terms, own withdrawal, and an approved request cancelled do not', async () => {
+    const own = await pending();
+    await as(own.w, async (tx) => {
+      await reviseQuotation(tx, actor(own.w), own.rfq.id, { ...input, marginPct: 13 }, deps).catch(() => null);
+      await withdrawQuotation(tx, actor(own.w), own.rfq.id);
+      expect(await told(tx)).toEqual([]);
+    });
+    const w2 = await pending();
+    await as(w2.w, async (tx) => {
+      await withdrawApproval(tx, { rfqId: w2.rfq.id, requestId: (await tx.query(`SELECT id FROM approval_request WHERE rfq_id = $1`, [w2.rfq.id])).rows[0].id, userId: w2.w.user, now: NOW });
+      expect(await told(tx)).toEqual([]);   // their own click
+    });
+    const m = await pending();
+    await as(m.w, async (tx) => {
+      const rid = (await tx.query(`SELECT id FROM approval_request WHERE rfq_id = $1`, [m.rfq.id])).rows[0].id;
+      await tx.query(`UPDATE customer_quote SET valid_until = valid_until - 1 WHERE id = $1`, [m.made.quotation.id]);
+      expect(await decideApproval(tx, { rfqId: m.rfq.id, requestId: rid, userId: m.mina, decision: 'approve', now: NOW })).toMatchObject({ code: 'terms_changed' });
+      expect(await told(tx)).toEqual([{ user_id: m.w.user, text: `${m.rfq.reference}: the approval request no longer stands: the terms changed.` }]);
+      expect((await tx.query(`SELECT 1 FROM alert WHERE kind = 'approval_withdrawn' AND user_id = $1`, [m.mina])).rowCount).toBe(0);   // never the manager
+    });
+  });
+});
+
 describe('the one reminder, in working hours only', () => {
   it('after approval_wait_hours of WORKING time, once; none outside working time, none after approval; nothing is approved or declined by waiting', async () => {
     const { w, mina } = await managed('always');

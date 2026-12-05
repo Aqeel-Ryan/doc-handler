@@ -34,7 +34,7 @@ const mailOf = (w: World, o: Partial<InboundMail> & { box?: 'common' | 'sara' } 
   seq++;
   return {
     mailboxId: (o.box ?? 'common') === 'common' ? w.commonId : w.saraBox, providerId: `p${seq}`, messageId: `<img${seq}@test>`, inReplyTo: [], references: [], threadKey: null,
-    from: { address: 'buyer@gulf-tiles.test', name: 'Gulf Tiles' }, replyTo: null, to: [`rfq@${w.dom}`], cc: [], subject: 'Enquiry', receivedAt: NOW, text: 'See attached.', attachments: [jpg()], senderCheck: { verified: true }, ...o,
+    from: { address: 'buyer@gulf-tiles.test', name: 'Gulf Tiles' }, replyTo: null, to: [`rfq@${w.dom}`], cc: [], subject: 'Shipment quote request', receivedAt: NOW, text: 'See attached.', attachments: [jpg()], senderCheck: { verified: true }, ...o,
   };
 };
 const field = (name: string, value: string | number | boolean, evidence = LINE) => ({ name, value, evidence, attachmentId: 'photo.jpg', filename: 'photo.jpg' }) as never;

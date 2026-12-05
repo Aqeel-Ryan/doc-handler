@@ -10,3 +10,4 @@ export { VISION_QUOTE_SCHEMA, VISION_QUOTE_INSTRUCTIONS, VisionQuoteZ } from './
 export type { VisionQuote } from './model.ts';
 export { readEnquiryFromImages, readEnquiryFromImagesDetailed, makeReadEnquiryImages, groundImageRead, VISION_ENQUIRY_SCHEMA, VISION_ENQUIRY_INSTRUCTIONS, VisionEnquiryZ } from './enquiry.ts';
 export type { EnquiryVisionContext, EnquiryVisionResult } from './enquiry.ts';
+export { readAttachmentText } from './attachment-text.ts';

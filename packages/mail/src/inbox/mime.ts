@@ -96,6 +96,7 @@ export function composeMessage(base: InboxMessageSummary, p: ParsedForInbox, o: 
     from: base.from ?? p.from,
     to: p.to, cc: p.cc,
     messageIdHeader: p.messageId,
+    inReplyTo: p.inReplyTo, references: p.references,
     html: clean?.html ?? null,
     text: p.text,
     remoteImagesBlocked: clean?.remoteBlocked ?? 0,

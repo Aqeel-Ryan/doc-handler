@@ -1,0 +1,2026 @@
+[
+  {
+    "id": "A01",
+    "mailbox": "common",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Names route, cargo, container and asks for rate.",
+    "kind": "clear_rfq",
+    "mail": {
+      "from": {
+        "name": "Hassan Al-Noor",
+        "address": "buyer@alnoor-trading.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Rate request: Jebel Ali to Mombasa 1x40HC",
+      "date": "2026-12-01T08:07:00Z",
+      "messageId": "<a-1007@alnoor-trading.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Dear team,\n\nPlease quote your best all-in rate for 1 x 40HC from Jebel Ali to Mombasa, FOB Jebel Ali, cargo is\nused industrial generators (about 17 tons, non-hazardous). Ready for pickup on 12 December.\nKindly include transit time and free days at destination.\n\nBest regards,\nHassan Al-Noor\nAl Noor Trading LLC",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A02",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Air cargo from Dubai to Karachi with weight and request for price.",
+    "kind": "clear_rfq",
+    "mail": {
+      "from": {
+        "name": "فيصل العتيبي",
+        "address": "procurement@gulfbuild.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "طلب سعر شحن جوي دبي - كراتشي",
+      "date": "2026-12-01T09:44:00Z",
+      "messageId": "<a-1014@gulfbuild.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "السلام عليكم ورحمة الله وبركاته،\n\nنرجو تزويدنا بسعر الشحن الجوي من مطار دبي إلى كراتشي لشحنة قطع غيار وزنها ٤٥٠ كجم (٣ صناديق)،\nالأبعاد التقريبية ١٢٠×٨٠×٧٠ سم للصندوق. نحتاج الشحنة قبل نهاية الأسبوع القادم.\n\nشاكرين تعاونكم،\nفيصل العتيبي\nشركة الخليج للإنشاءات",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A03",
+    "mailbox": "common",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Air freight enquiry with weight, route, deadline.",
+    "kind": "clear_rfq",
+    "mail": {
+      "from": {
+        "name": "Priya Nair",
+        "address": "orders@desertpearl.test"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Air freight quote DXB - NBO, 320 kg",
+      "date": "2026-12-01T11:21:00Z",
+      "messageId": "<a-1021@desertpearl.test>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Hello,\n\nWe have 320 kg (2 pallets, temperature controlled 2-8C) of pharmaceutical samples going\nDubai to Nairobi. Could you send the airfreight cost per kg with the earliest departure and any\nhandling surcharges? Needed in Nairobi by Dec 14.\n\nThanks\nPriya\nDesert Pearl Pharma",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A04",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Arabic FCL request with CIF and 40HC terms.",
+    "kind": "clear_rfq",
+    "mail": {
+      "from": {
+        "name": "محمد السبيعي",
+        "address": "mansour@saqr-industries.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "سعر شحن حاوية من شنغهاي إلى جدة",
+      "date": "2026-12-01T12:58:00Z",
+      "messageId": "<a-1028@saqr-industries.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "السلام عليكم،\n\nنحتاج أفضل سعر لعدد 2 × 40HC من ميناء شنغهاي إلى ميناء جدة الإسلامي، الشروط CIF جدة.\nالبضاعة: أنابيب صلب (غير خطرة)، الـ ETD المتوقع من المورد ٢٠ ديسمبر.\nنرجو إفادتنا بسعر الشحن البحري وأجور المناولة في الميناء ومدة العبور.\n\nمع التحية،\nمحمد السبيعي\nمصانع الصقر",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A05",
+    "mailbox": "common",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "LCL request from Hamburg with cbm and weight.",
+    "kind": "clear_rfq",
+    "mail": {
+      "from": {
+        "name": "Katrin Vogel",
+        "address": "buyer@alnoor-trading.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "LCL Hamburg -> Jebel Ali",
+      "date": "2026-12-01T14:35:00Z",
+      "messageId": "<a-1035@alnoor-trading.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Hi,\n\nneed price for LCL, Hamburg to Jebel Ali, approx 6.5 cbm / 1,900 kg, 4 wooden crates, machine parts.\nCargo ready in Hamburg 9 Dec. Incoterm EXW. Pls advise rate per cbm and the next sailing.\n\nRgds,\nKatrin\n\nThis e-mail and any attachments are confidential and intended solely for the addressee. If you are not\nthe intended recipient please notify the sender and delete it immediately.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A06",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Road freight Riyadh to Kuwait, asks price.",
+    "kind": "clear_rfq",
+    "mail": {
+      "from": {
+        "name": "عبدالله الشمري",
+        "address": "procurement@gulfbuild.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "شحن بري الرياض - الكويت",
+      "date": "2026-12-01T16:12:00Z",
+      "messageId": "<a-1042@gulfbuild.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "مرحباً،\n\nنحتاج شاحنتين (تريلا ١٣.٦ متر) من الرياض إلى الكويت لنقل مواد بناء (بلاط وسيراميك) حوالي ٢٤ طن لكل شاحنة.\nالتحميل يوم الأحد القادم. ما هو سعركم للرحلة الواحدة شامل الجمارك على الحدود؟\n\nوشكراً",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A07",
+    "mailbox": "common",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Subject says only Enquiry but body asks FCL price Ningbo to Dammam.",
+    "kind": "vague_subject_rfq",
+    "mail": {
+      "from": {
+        "name": "Imran Siddiqui",
+        "address": "unknown.sourcing@brightline-furniture.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Enquiry",
+      "date": "2026-12-01T17:49:00Z",
+      "messageId": "<a-1049@brightline-furniture.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Good morning,\n\nwe are importing office furniture from Ningbo to Dammam port, one 20GP, around 11 tons. Can you tell me your\nrate and how many days it takes? We can ship around 15 Dec.\n\nImran\nBrightline Furniture",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A08",
+    "mailbox": "personal",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Subject only 'urgent' but body requests a price for a Dubai to Muscat truck.",
+    "kind": "vague_subject_rfq",
+    "mail": {
+      "from": {
+        "name": "خالد الراشد",
+        "address": "khaled.r@bahrain-medsupply.test"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "عاجل",
+      "date": "2026-12-01T19:26:00Z",
+      "messageId": "<a-1056@bahrain-medsupply.test>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "السلام عليكم أستاذة سارة،\n\nعندنا شحنة أدوية ومستلزمات طبية من دبي إلى مسقط، ٨ طبليات، تحتاج شاحنة مبردة غداً أو بعد غد.\nكم تكلفة الرحلة وهل يتوفر لديكم تبريد؟\n\nخالد",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A09",
+    "mailbox": "common",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Request phrased without quote/price words: 3 trucks of cement Dammam to Doha.",
+    "kind": "vague_subject_rfq",
+    "mail": {
+      "from": {
+        "name": "Faisal Qahtani",
+        "address": "ops@gulf-cement-supply.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Hi",
+      "date": "2026-12-01T21:03:00Z",
+      "messageId": "<a-1063@gulf-cement-supply.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Hi,\n\nwe have 3 trucks of cement (bagged, 28 t each) to move from Dammam to Doha next week, who can help?\nLoading at our plant in Dammam 2nd Industrial City. Please revert asap.\n\nFaisal",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A10",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Blank subject, Arabic body asks for shipping 2 containers from Salalah to Jebel Ali.",
+    "kind": "vague_subject_rfq",
+    "mail": {
+      "from": {
+        "name": "سالم البلوشي",
+        "address": "salem@oman-dates.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "",
+      "date": "2026-12-01T22:40:00Z",
+      "messageId": "<a-1070@oman-dates.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "السلام عليكم، نبغى نشحن حاويتين تمر (٢٠ قدم مبردة) من صلالة إلى جبل علي، الجاهزية بعد ١٠ أيام.\nتقدرون تفيدونا بالتكلفة؟ وشكراً.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A11",
+    "mailbox": "common",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Body only says see attached; the PDF carries route, cargo and rate ask.",
+    "kind": "attachment_rfq",
+    "mail": {
+      "from": {
+        "name": "Nadia Hamdan",
+        "address": "procurement@gulfbuild.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "RFQ attached",
+      "date": "2026-12-02T00:17:00Z",
+      "messageId": "<a-1077@gulfbuild.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Hello, please find attached.\n\nNadia",
+      "attachments": [
+        {
+          "filename": "RFQ_GB-2291.pdf",
+          "mime": "application/pdf",
+          "sizeBytes": 84213,
+          "text": "REQUEST FOR QUOTATION GB-2291\nFrom: Gulf Build Procurement\nTransport required: 1 x 40HC steel doors and frames, Port Klang to Khalifa Port, Abu Dhabi\nIncoterm: FOB Port Klang   Cargo weight: 21 tons   Ready: 18 Dec 2026\nPlease submit your lowest ocean freight rate, local charges and transit time by 8 Dec."
+        }
+      ]
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A12",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Body is just 'attached request'; attachment lists LCL cargo and asks for cost.",
+    "kind": "attachment_rfq",
+    "mail": {
+      "from": {
+        "name": "ليلى الحداد",
+        "address": "orders@desertpearl.test"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "طلب",
+      "date": "2026-12-02T01:54:00Z",
+      "messageId": "<a-1084@desertpearl.test>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "مرفق الطلب",
+      "attachments": [
+        {
+          "filename": "طلب_شحن.pdf",
+          "mime": "application/pdf",
+          "sizeBytes": 61877,
+          "text": "طلب عرض سعر شحن\nالمسار: من ميناء حمد - الدوحة إلى ميناء الدمام\nنوع الشحنة: LCL - ٩ متر مكعب - ١٢ طبلية مواد غذائية جافة\nتاريخ الجاهزية: ١٥ ديسمبر ٢٠٢٦\nالمطلوب: السعر الشامل ومدة العبور."
+        }
+      ]
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A13",
+    "mailbox": "common",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Supervisor allots customer request to common mailbox with an instruction.",
+    "kind": "allot",
+    "mail": {
+      "from": {
+        "name": "Omar Khoury",
+        "address": "omar.k@fastlane-freight.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Fwd: Container to Aqaba",
+      "date": "2026-12-02T03:31:00Z",
+      "messageId": "<a-1091@fastlane-freight.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Please handle - Omar\n\n---------- Forwarded message ----------\nFrom: Hamad Al-Mazrouei <hamad@alnoor-trading.example>\nDate: Mon, 30 Nov 2026 16:02\nSubject: Container to Aqaba\n\nOmar, kindly give us a rate for 1x20GP personal effects + furniture, Jebel Ali to Aqaba. Door delivery in Amman\nif possible. Thank you.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A14",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Supervisor distributes customer request with 'للتوزيع'.",
+    "kind": "allot",
+    "mail": {
+      "from": {
+        "name": "عمر الخوري",
+        "address": "omar.k@fastlane-freight.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "FW: طلب شحن إلى الكويت",
+      "date": "2026-12-02T05:08:00Z",
+      "messageId": "<a-1098@fastlane-freight.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "للتوزيع\n\n-------- رسالة محولة --------\nمن: سعد المطيري <saad@saqr-industries.example>\nالموضوع: طلب شحن إلى الكويت\n\nأخي عمر، نحتاج سعر لحاوية 40HC من الدمام إلى ميناء الشويخ، بضاعة قطع غيار سيارات. نرجو الرد.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A15",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Colleague forwards a customer's FCL request below.",
+    "kind": "forward",
+    "mail": {
+      "from": {
+        "name": "Layla Haddad",
+        "address": "layla.h@fastlane-freight.example"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Fwd: Request - 2x20 to Karachi",
+      "date": "2026-12-02T06:45:00Z",
+      "messageId": "<a-1105@fastlane-freight.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Sara, can you take this one? Customer is waiting.\n\nLayla\n\n-----Original Message-----\nFrom: Tariq Aziz <tariq@saqr-industries.example>\nSent: Tuesday, December 1, 2026 8:40 AM\nTo: Layla Haddad\nSubject: Request - 2x20 to Karachi\n\nHi Layla, we need 2 x 20GP from Jebel Ali to Karachi, rice bags on pallets? no, plastic granules, 25 t each.\nPlease send rates ASAP. Regards, Tariq",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A16",
+    "mailbox": "personal",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Colleague forwards Arabic customer email asking price for LCL to Jeddah.",
+    "kind": "forward",
+    "mail": {
+      "from": {
+        "name": "ريم الأحمد",
+        "address": "reem.a@fastlane-freight.example"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Fwd: طلب سعر LCL",
+      "date": "2026-12-02T08:22:00Z",
+      "messageId": "<a-1112@fastlane-freight.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "سارة، هذا العميل يطلب سعر، الرجاء الإفادة.\n\n---------- Forwarded message ----------\nFrom: يوسف الدوسري <yousef@desertpearl.test>\nSubject: طلب سعر LCL\n\nمرحبا ريم، نبي سعر LCL من جبل علي إلى جدة، ٤ متر مكعب، ملابس جاهزة، ETD قريب.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A17",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Forward with long quoted history, customer asks for road quote Dubai to Riyadh.",
+    "kind": "forward",
+    "mail": {
+      "from": {
+        "name": "Omar Khoury",
+        "address": "omar.k@fastlane-freight.example"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "FW: FW: urgent truck",
+      "date": "2026-12-02T09:59:00Z",
+      "messageId": "<a-1119@fastlane-freight.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "FYI, please respond to the customer directly. O.\n\nFrom: Rashid Saif <rashid@brightline-furniture.example>\nSent: 1 December 2026 07:15\nTo: Omar Khoury\nCc: accounts@brightline-furniture.example\nSubject: FW: urgent truck\n\nOmar - as discussed on the phone yesterday, we need one flatbed from Dubai (Al Quoz) to Riyadh for 2 CNC machines\n(5 t and 7 t). Pick up Thursday. What is your price?\n\n> On 30 Nov Rashid wrote:\n> Hi, do you do road freight to KSA?\n> > Thanks, Rashid\n\nPlease consider the environment before printing this email.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A18",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Colleague asks for a price for a customer in a few lines.",
+    "kind": "inside_request",
+    "mail": {
+      "from": {
+        "name": "Layla Haddad",
+        "address": "layla.h@fastlane-freight.example"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "price pls",
+      "date": "2026-12-02T11:36:00Z",
+      "messageId": "<a-1126@fastlane-freight.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Sara, price for customer Al Noor: 1x40HC Jebel Ali -> Aqaba, cargo tiles, 24t. Need before lunch tomorrow thx. L",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A19",
+    "mailbox": "personal",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Colleague asks for price quote for customer, Arabic short.",
+    "kind": "inside_request",
+    "mail": {
+      "from": {
+        "name": "ريم الأحمد",
+        "address": "reem.a@fastlane-freight.example"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "سعر لعميل",
+      "date": "2026-12-02T13:13:00Z",
+      "messageId": "<a-1133@fastlane-freight.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "سارة صباح الخير، العميل صقر يريد سعر شحن جوي من الدمام إلى القاهرة، ٢٠٠ كجم قطع غيار. ممكن تعطيني السعر اليوم؟",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A20",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Customer answers weight question on existing RFQ thread.",
+    "kind": "thread_reply",
+    "mail": {
+      "from": {
+        "name": "Hassan Al-Noor",
+        "address": "buyer@alnoor-trading.example"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Re: Rate request: Jebel Ali to Mombasa 1x40HC",
+      "date": "2026-12-02T14:50:00Z",
+      "messageId": "<a-1140@alnoor-trading.example>",
+      "inReplyTo": "<rfq-a-0141@fastlane-freight.example>",
+      "references": [
+        "<rfq-a-0141@fastlane-freight.example>"
+      ],
+      "headers": {},
+      "text": "Hi Sara, the gross weight is 17.4 tons and yes cargo is on pallets. Please go ahead with the quote.\n\nHassan\n\nOn Mon, 30 Nov 2026 Sara wrote:\n> Could you confirm gross weight and whether cargo is palletised?",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A21",
+    "mailbox": "personal",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Arabic reply with changed subject but In-Reply-To points to RFQ thread.",
+    "kind": "thread_reply",
+    "mail": {
+      "from": {
+        "name": "فيصل العتيبي",
+        "address": "procurement@gulfbuild.example"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "تأكيد البيانات",
+      "date": "2026-12-02T16:27:00Z",
+      "messageId": "<a-1147@gulfbuild.example>",
+      "inReplyTo": "<rfq-a-0152@fastlane-freight.example>",
+      "references": [
+        "<rfq-a-0152@fastlane-freight.example>"
+      ],
+      "headers": {},
+      "text": "شكراً على الاستفسار. الوزن الإجمالي ٤٥٢ كجم والبضاعة غير خطرة. نرجو المتابعة بالسعر.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A22",
+    "mailbox": "personal",
+    "language": "ar",
+    "expected": "RFQ",
+    "why": "Reply whose references (not In-Reply-To) contain the known thread id; subject changed.",
+    "kind": "thread_reply",
+    "mail": {
+      "from": {
+        "name": "محمد السبيعي",
+        "address": "mansour@saqr-industries.example"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "ملاحظة بخصوص التسليم",
+      "date": "2026-12-02T18:04:00Z",
+      "messageId": "<a-1154@saqr-industries.example>",
+      "inReplyTo": "<later-reply-4471@saqr-industries.example>",
+      "references": [
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<later-reply-4471@saqr-industries.example>"
+      ],
+      "headers": {},
+      "text": "مرحبا، الاستلام سيكون في ميناء جدة الإسلامي وليس ميناء الملك عبدالله. الرجاء تعديل العرض.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A23",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "RFQ",
+    "why": "Short 'yes please' reply linked to existing RFQ via In-Reply-To.",
+    "kind": "thread_reply",
+    "mail": {
+      "from": {
+        "name": "Faisal Qahtani",
+        "address": "ops@gulf-cement-supply.example"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Re: Quotation FL-Q-0163",
+      "date": "2026-12-02T19:41:00Z",
+      "messageId": "<a-1161@gulf-cement-supply.example>",
+      "inReplyTo": "<rfq-a-0163@fastlane-freight.example>",
+      "references": [
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "headers": {},
+      "text": "Yes please book it. Pickup Sunday 8am.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A24",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "PARTNER_REPLY",
+    "why": "Known ocean partner answers Rate request with figures.",
+    "kind": "partner_reply",
+    "mail": {
+      "from": {
+        "name": "SeaBridge Pricing",
+        "address": "rates@seabridge-lines.example"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Re: Rate request - JEA/MBA 1x40HC",
+      "date": "2026-12-02T21:18:00Z",
+      "messageId": "<a-1168@seabridge-lines.example>",
+      "inReplyTo": "<rate-req-a-0141-p1@fastlane-freight.example>",
+      "references": [
+        "<rate-req-a-0141-p1@fastlane-freight.example>"
+      ],
+      "headers": {},
+      "text": "Hi Sara,\n\nOur rate for 1x40HC Jebel Ali to Mombasa: USD 2,350 all-in ocean freight, valid until 15 Dec. THC origin AED 1,050.\nTransit 14 days, ETD 11 Dec, 14 days free at destination. Rgds, SeaBridge",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A25",
+    "mailbox": "personal",
+    "language": "ar",
+    "expected": "PARTNER_REPLY",
+    "why": "Known air partner replies in Arabic with per-kg rate.",
+    "kind": "partner_reply",
+    "mail": {
+      "from": {
+        "name": "هورايزن للشحن الجوي",
+        "address": "pricing@horizon-air-cargo.test"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Re: Rate request DXB-KHI 450kg",
+      "date": "2026-12-02T22:55:00Z",
+      "messageId": "<a-1175@horizon-air-cargo.test>",
+      "inReplyTo": "<rate-req-a-0152-p1@fastlane-freight.example>",
+      "references": [
+        "<rate-req-a-0152-p1@fastlane-freight.example>"
+      ],
+      "headers": {},
+      "text": "السلام عليكم،\n\nسعر الكيلو دبي - كراتشي: ٢.٨٠ دولار، الحد الأدنى ١٠٠ كجم، الوزن المحتسب ٤٦٠ كجم. إجمالي ١٬٢٨٨ دولار شامل الوقود. سارٍ حتى ٩ ديسمبر.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A26",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "PARTNER_REPLY",
+    "why": "Road haulier answers truck rate request with price per trip.",
+    "kind": "partner_reply",
+    "mail": {
+      "from": {
+        "name": "Najd Haulage Ops",
+        "address": "ops@najd-haulage.example"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "RE: Rate request: DMM-DOH 3 trucks",
+      "date": "2026-12-03T00:32:00Z",
+      "messageId": "<a-1182@najd-haulage.example>",
+      "inReplyTo": "<rate-req-a-0163-p2@fastlane-freight.example>",
+      "references": [
+        "<rate-req-a-0163-p2@fastlane-freight.example>"
+      ],
+      "headers": {},
+      "text": "Dear Sara, for 3 x 28t Dammam - Doha we offer SAR 6,200 per truck incl. Salwa border handling. Trucks available from Sunday. Regards",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A27",
+    "mailbox": "common",
+    "language": "en",
+    "expected": "ORDINARY",
+    "why": "Industry newsletter with List-Unsubscribe header.",
+    "kind": "newsletter",
+    "mail": {
+      "from": {
+        "name": "Gulf Shipping Weekly",
+        "address": "news@gulfshippingweekly.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Gulf Shipping Weekly: Jebel Ali volumes up, Red Sea rates ease",
+      "date": "2026-12-03T02:09:00Z",
+      "messageId": "<a-1189@gulfshippingweekly.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {
+        "List-Unsubscribe": "<https://gulfshippingweekly.example/unsub?u=88213>",
+        "Precedence": "bulk"
+      },
+      "text": "This week: Jebel Ali container throughput up 6%. Spot rates Asia - Gulf eased USD 120/TEU, Khalifa Port new\nberth opens in January. Our editors look at the outlook for 40HC availability.\n\nRead more on our website.\n\nYou are receiving this because you subscribed. Unsubscribe: https://gulfshippingweekly.example/unsub?u=88213",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A28",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "ORDINARY",
+    "why": "Arabic freight newsletter without headers, only unsubscribe link in body.",
+    "kind": "newsletter",
+    "mail": {
+      "from": {
+        "name": "النشرة اللوجستية",
+        "address": "info@logistics-bulletin.test"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "النشرة اللوجستية: أسعار الشحن وموانئ الخليج",
+      "date": "2026-12-03T03:46:00Z",
+      "messageId": "<a-1196@logistics-bulletin.test>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "أهلاً بكم في عدد ديسمبر. في هذا العدد: ارتفاع أسعار الحاويات من الصين إلى جدة، تطورات ميناء الدمام،\nوتوقعات سوق الشحن الجوي. لا تفوتكم ندوتنا القادمة.\n\nلإلغاء الاشتراك اضغط هنا: https://logistics-bulletin.test/unsubscribe",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A29",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "ORDINARY",
+    "why": "Freight invoice from a carrier: mentions container and port but is a bill.",
+    "kind": "invoice",
+    "mail": {
+      "from": {
+        "name": "SeaBridge Accounts",
+        "address": "accounts@seabridge-lines.example"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Invoice SB-77412 - MSKU4417720 Jebel Ali",
+      "date": "2026-12-03T05:23:00Z",
+      "messageId": "<a-1203@seabridge-lines.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Dear customer,\n\nPlease find invoice SB-77412 for ocean freight on container MSKU4417720 (1x40HC), Jebel Ali to Mombasa,\nB/L SBL55018. Amount due: USD 2,350. Payment terms 30 days.\n\nAccounts Receivable",
+      "attachments": [
+        {
+          "filename": "SB-77412.pdf",
+          "mime": "application/pdf",
+          "sizeBytes": 40112,
+          "text": "INVOICE SB-77412  Ocean freight 1x40HC JEA-MBA  USD 2,350  Due 31 Dec 2026"
+        }
+      ]
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A30",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "ORDINARY",
+    "why": "Plain office-supplies invoice in Arabic.",
+    "kind": "invoice",
+    "mail": {
+      "from": {
+        "name": "مكتبة النخبة",
+        "address": "sales@elite-stationery.test"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "فاتورة رقم 5521",
+      "date": "2026-12-03T07:00:00Z",
+      "messageId": "<a-1210@elite-stationery.test>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "مرفق فاتورة مستلزمات المكتب (ورق A4، أحبار طابعة، أقلام). المبلغ ٨٤٠ درهم. نرجو السداد خلال ١٥ يوماً.",
+      "attachments": [
+        {
+          "filename": "inv5521.pdf",
+          "mime": "application/pdf",
+          "sizeBytes": 23100,
+          "text": "فاتورة 5521 - ورق A4 x20 - أحبار - المجموع 840 درهم"
+        }
+      ]
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A31",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "ORDINARY",
+    "why": "Carrier arrival notice for existing shipment; not a request.",
+    "kind": "status_update",
+    "mail": {
+      "from": {
+        "name": "SeaBridge Notifications",
+        "address": "noreply@seabridge-lines.example"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Arrival notice: MV Horizon Star, B/L SBL55018",
+      "date": "2026-12-03T08:37:00Z",
+      "messageId": "<a-1217@seabridge-lines.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {
+        "Auto-Submitted": "auto-generated"
+      },
+      "text": "Arrival notice. Vessel MV Horizon Star arrives Mombasa 14 Dec 2026 (ETA). Container MSKU4417720.\nPlease arrange customs clearance and delivery order. This is an automated message.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A32",
+    "mailbox": "personal",
+    "language": "ar",
+    "expected": "ORDINARY",
+    "why": "Arabic tracking update for shipment.",
+    "kind": "status_update",
+    "mail": {
+      "from": {
+        "name": "تتبع الشحنات",
+        "address": "tracking@najd-haulage.example"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "تحديث حالة الشحنة رقم NH-90442",
+      "date": "2026-12-03T10:14:00Z",
+      "messageId": "<a-1224@najd-haulage.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "تم تحميل شحنتكم رقم NH-90442 وهي الآن في الطريق من الدمام إلى الدوحة. الوصول المتوقع غداً الساعة ٤ عصراً.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A33",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "ORDINARY",
+    "why": "Customer-facing notice: your shipment has arrived.",
+    "kind": "status_update",
+    "mail": {
+      "from": {
+        "name": "Horizon Air Cargo",
+        "address": "alerts@horizon-air-cargo.test"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Your shipment has arrived - AWB 176-55102233",
+      "date": "2026-12-03T11:51:00Z",
+      "messageId": "<a-1231@horizon-air-cargo.test>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Shipment AWB 176-55102233 has arrived at Dubai (DXB). You may collect from the cargo terminal. Tracking: https://horizon-air-cargo.test/t/55102233",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A34",
+    "mailbox": "personal",
+    "language": "ar",
+    "expected": "ORDINARY",
+    "why": "Auto-reply with Auto-Submitted header.",
+    "kind": "out_of_office",
+    "mail": {
+      "from": {
+        "name": "حمد المزروعي",
+        "address": "hamad@alnoor-trading.example"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "رد تلقائي: طلب سعر",
+      "date": "2026-12-03T13:28:00Z",
+      "messageId": "<a-1238@alnoor-trading.example>",
+      "inReplyTo": "<rfq-a-0141@fastlane-freight.example>",
+      "references": [],
+      "headers": {
+        "Auto-Submitted": "auto-replied"
+      },
+      "text": "أنا خارج المكتب حتى ٦ ديسمبر ولن أتمكن من الرد على البريد. للأمور العاجلة يرجى التواصل مع زميلي.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A35",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "ORDINARY",
+    "why": "Calendar invitation for review meeting.",
+    "kind": "meeting_invite",
+    "mail": {
+      "from": {
+        "name": "عمر الخوري",
+        "address": "omar.k@fastlane-freight.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "دعوة: المراجعة الربع سنوية",
+      "date": "2026-12-03T15:05:00Z",
+      "messageId": "<a-1245@fastlane-freight.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "BEGIN:VCALENDAR\nMETHOD:REQUEST\nBEGIN:VEVENT\nSUMMARY:المراجعة الربع سنوية\nDTSTART:20261210T070000Z\nDTEND:20261210T080000Z\nLOCATION:غرفة الاجتماعات 2\nEND:VEVENT\nEND:VCALENDAR\n\nأدعوكم إلى اجتماع المراجعة الربع سنوية يوم الخميس.",
+      "attachments": [
+        {
+          "filename": "invite.ics",
+          "mime": "text/calendar",
+          "sizeBytes": 612,
+          "text": null
+        }
+      ]
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A36",
+    "mailbox": "personal",
+    "language": "ar",
+    "expected": "ORDINARY",
+    "why": "Family message.",
+    "kind": "personal",
+    "mail": {
+      "from": {
+        "name": "والدة سارة",
+        "address": "mama.fam@mail-home.example"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "العشاء يوم الجمعة",
+      "date": "2026-12-03T16:42:00Z",
+      "messageId": "<a-1252@mail-home.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "يا سارة، لا تنسي العشاء عندنا يوم الجمعة، أخوكِ سيحضر مع الأولاد. أحضري الحلوى.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A37",
+    "mailbox": "personal",
+    "language": "en",
+    "expected": "ORDINARY",
+    "why": "Job seeker asking about opening in shipping department, not a freight request.",
+    "kind": "not_rfq_lookalike",
+    "mail": {
+      "from": {
+        "name": "Ahmed Farouk",
+        "address": "ahmed.farouk.cv@mail-free.example"
+      },
+      "to": [
+        "sara.m@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Application - freight forwarding coordinator",
+      "date": "2026-12-03T18:19:00Z",
+      "messageId": "<a-1259@mail-free.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Dear Sir/Madam, I have 4 years of experience in sea freight and customs clearance at Jebel Ali. Please find my CV attached\nand let me know if you have any vacancy. Thank you.",
+      "attachments": [
+        {
+          "filename": "Ahmed_Farouk_CV.pdf",
+          "mime": "application/pdf",
+          "sizeBytes": 150220,
+          "text": "CV - Ahmed Farouk - Freight Coordinator - Jebel Ali Port"
+        }
+      ]
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A38",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "ORDINARY",
+    "why": "Supplier cold sales offer of their own freight services.",
+    "kind": "not_rfq_lookalike",
+    "mail": {
+      "from": {
+        "name": "شركة الأفق للنقل",
+        "address": "sales@afaq-transport.test"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "عرض خاص لخدمات الشحن والتخليص",
+      "date": "2026-12-03T19:56:00Z",
+      "messageId": "<a-1266@afaq-transport.test>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "السادة المحترمين، تقدم شركتنا خدمات الشحن البري والتخليص الجمركي بأسعار تنافسية لجميع دول الخليج. يسعدنا التعاون معكم\nونرفق بروفايل الشركة. للتواصل: مدير المبيعات.",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A39",
+    "mailbox": "common",
+    "language": "en",
+    "expected": "POSSIBLE_RFQ",
+    "why": "Asks to quote 'as before' with no details and no thread link.",
+    "kind": "ambiguous",
+    "mail": {
+      "from": {
+        "name": "Hassan Al-Noor",
+        "address": "buyer@alnoor-trading.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "Next shipment",
+      "date": "2026-12-03T21:33:00Z",
+      "messageId": "<a-1273@alnoor-trading.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "Hi, please quote same as before for the next one. Thanks, Hassan",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  },
+  {
+    "id": "A40",
+    "mailbox": "common",
+    "language": "ar",
+    "expected": "POSSIBLE_RFQ",
+    "why": "Only asks 'كم السعر؟' without any detail.",
+    "kind": "ambiguous",
+    "mail": {
+      "from": {
+        "name": "مجهول",
+        "address": "contact@unknown-buyer.example"
+      },
+      "to": [
+        "rfq@fastlane-freight.example"
+      ],
+      "cc": [],
+      "subject": "استفسار",
+      "date": "2026-12-03T23:10:00Z",
+      "messageId": "<a-1280@unknown-buyer.example>",
+      "inReplyTo": null,
+      "references": [],
+      "headers": {},
+      "text": "كم السعر؟",
+      "attachments": []
+    },
+    "context": {
+      "knownCustomerSenders": [
+        "buyer@alnoor-trading.example",
+        "procurement@gulfbuild.example",
+        "orders@desertpearl.test",
+        "mansour@saqr-industries.example",
+        "khaled.r@bahrain-medsupply.test"
+      ],
+      "knownPartnerSenders": [
+        "rates@seabridge-lines.example",
+        "pricing@horizon-air-cargo.test",
+        "ops@najd-haulage.example"
+      ],
+      "existingRfqThreadMessageIds": [
+        "<rfq-a-0141@fastlane-freight.example>",
+        "<rfq-a-0152@fastlane-freight.example>",
+        "<rfq-a-0160@fastlane-freight.example>",
+        "<rfq-a-0163@fastlane-freight.example>"
+      ],
+      "companyDomains": [
+        "fastlane-freight.example"
+      ]
+    }
+  }
+]

@@ -54,6 +54,10 @@ const PINNED: Record<string, string> = {
   '0040_rfq_signal.sql': '55ec25caecda70db0cda5c7ffa91ba6e728f1309b23077528f8978504489bc3c',
   '0038_inbox_3b_refs_and_purge.sql': '418136d314bebb03dc0d26aacd4a65b7776293b2ec7d48d4acdc3dd0ca21ded2',
   '0039_rfq_user_view.sql': 'fc1a92cccf6da811ddaaefa3bc050e1aa5bc60f7b2f5992d1cf03e0c128423c7',
+  '0041_user_notice_seen.sql': '1977329cd004b3d1cca5a6836dc45b37ed572e0eeb671a36f9f3c0fd09ce795c',
+  '0042_rfq_message_forward_kind.sql': '865f070887644fc3d6b6e519172bbd720c8c5014c3e3f47886d892cef73ff63d',
+  '0043_rfq_message_footer_snapshot.sql': '5002691662fd9b71818927b913718275ffd40fb3dd261c704688f07c9e534bfd',
+  '0044_user_footer.sql': '53b84834aee80cde5a3e968fa3712415f86511ad1e1598ee0671c611351cf322',
 };
 
 /** Edited once before any deployment: exempt from the git comparison (HEAD holds the older text), but pinned above at the CURRENT text, so any further change fails. */

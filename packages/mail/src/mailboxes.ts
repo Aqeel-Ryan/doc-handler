@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Tx } from '@spot/db';
 import { audit, type Viewer } from '@spot/kernel';
 import { IMAP_PRESETS } from './autoconfig.ts';
-import { decryptTokens, revokeToken, SEND_SCOPE, type GoogleConfig } from './google.ts';
+import { decryptTokens, googleCanSend, revokeToken, type GoogleConfig } from './google.ts';
 import { findSentFolder, MailProblem, openImap, type ImapClient, type ImapOptions, type Security } from './imap.ts';
 import { imapEndpoint, imapLogin, passwordBind, smtpEndpoint, type ImapMailboxRow } from './imap-mailbox.ts';
 import { PUBLIC_MAILBOX_FIELDS, setPaused, type MailboxRow } from './mailbox-core.ts';
@@ -24,7 +24,7 @@ import { smtpVerify, type SmtpOptions } from './smtp.ts';
 
 export type MailboxErrorCode =
   | 'admin_only' | 'forbidden' | 'not_found' | 'common_never_sends' | 'common_exists' | 'already_connected' | 'address_in_use'
-  | 'invalid_input' | 'not_set_up' | 'bad_state' | 'consent_needed' | 'oauth_failed';
+  | 'invalid_input' | 'not_set_up' | 'bad_state' | 'consent_needed' | 'oauth_failed' | 'common_never_manages';
 
 /** A refusal with a stable code the HTTP layer maps (admin_only/forbidden 403, not_found 404, the conflicts 409, the rest 400/422). */
 export class MailboxError extends Error {
@@ -41,11 +41,19 @@ export interface MailboxView {
   userId: string; ownerName: string; sendAllowed: boolean; paused: boolean; lastSyncAt: Date | null; connectedAt: Date;
   /** 'preview' reads nothing; 'active' reads from windowStart on. */
   syncState: 'preview' | 'active'; windowStart: Date | null; lastError: string | null;
+  /** What the mailbox was connected with: 'read', or 'manage' (mark read or unread, flag, archive, drafts, send). The common mailbox is always 'read'. */
+  tier: 'read' | 'manage';
+  /**
+   * True on a connected personal mailbox that is still on 'read': the person has not yet allowed MARSA to manage their mail (the inbox cannot mark read, flag, archive, save drafts or send).
+   * Only the mailbox's OWN person is told this (the Admin sees the list and the status, never this prompt): see `needsConsentFor`.
+   */
+  needsConsent: boolean;
 }
 
-const VIEW_SQL = `SELECT m.id, m.kind, m.provider, m.address, m.status, m.status_reason, m.user_id, u.display_name, m.send_allowed, m.paused, m.last_sync_at, m.connected_at, m.sync_state, m.window_start, m.last_error
+const VIEW_SQL = `SELECT m.id, m.kind, m.provider, m.address, m.status, m.status_reason, m.user_id, u.display_name, m.send_allowed, m.paused, m.last_sync_at, m.connected_at, m.sync_state, m.window_start, m.last_error, m.mail_tier
   FROM mailbox m JOIN app_user u ON u.id = m.user_id`;
-const toView = (r: Record<string, any>): MailboxView => ({
+const toView = (r: Record<string, any>, viewerId?: string): MailboxView => ({
+  tier: r.mail_tier, needsConsent: r.kind === 'personal' && r.status === 'connected' && r.mail_tier === 'read' && !!viewerId && r.user_id === viewerId,
   id: r.id, kind: r.kind, provider: r.provider, address: r.address, status: r.status, statusReason: r.status_reason ?? null, userId: r.user_id, ownerName: r.display_name,
   sendAllowed: r.send_allowed, paused: r.paused, lastSyncAt: r.last_sync_at ?? null, connectedAt: r.connected_at, syncState: r.sync_state, windowStart: r.window_start ?? null, lastError: r.last_error ?? null,
 });
@@ -59,13 +67,13 @@ export async function listMailboxes(tx: Tx, viewer: MailActor): Promise<{ items:
   const rows = (await tx.query(
     `${VIEW_SQL} WHERE m.status <> 'disconnected' AND ($1 OR (m.kind = 'personal' AND m.user_id = $2)) ORDER BY m.kind DESC, u.display_name, m.address`, [owner, viewer.userId])).rows;
   const commonExists = (await tx.query(`SELECT 1 FROM mailbox WHERE kind = 'common' AND status <> 'disconnected' LIMIT 1`)).rowCount === 1;
-  return { items: rows.map(toView), commonExists };
+  return { items: rows.map((r) => toView(r, viewer.userId)), commonExists };
 }
 
 /** One mailbox the viewer may see (same rule as the list), or null. */
 export async function getMailbox(tx: Tx, viewer: MailActor, id: string): Promise<MailboxView | null> {
   const r = (await tx.query(`${VIEW_SQL} WHERE m.id = $1 AND ($2 OR (m.kind = 'personal' AND m.user_id = $3))`, [id, viewer.role === 'admin', viewer.userId])).rows[0];
-  return r ? toView(r) : null;
+  return r ? toView(r, viewer.userId) : null;
 }
 
 /** The mailbox fields that may leave the server (no token, no password), for a mailbox the viewer may see. */
@@ -231,7 +239,7 @@ export async function setAllowSend(tx: Tx, viewer: MailActor, id: string, allowe
   let sentFolder: string | null | undefined;
   if (allowed) {
     if (mb.status !== 'connected') throw new MailboxError('consent_needed', 'Reconnect the mailbox first.');
-    if (mb.provider === 'google' && !mb.scopes.includes(SEND_SCOPE)) throw new MailboxError('consent_needed', 'Google needs your consent to send. Start again from the Allow sending button.');
+    if (mb.provider === 'google' && !googleCanSend(mb.scopes)) throw new MailboxError('consent_needed', 'Google needs your consent to send. Start again from the Allow sending button.');
     if (mb.provider === 'microsoft' && !mb.scopes.includes(MICROSOFT_SEND_SCOPE)) throw new MailboxError('consent_needed', 'Microsoft needs your consent to send. Start again from the Allow sending button.');
     if (mb.provider === 'imap') {
       const m = mb as unknown as ImapMailboxRow;
@@ -292,4 +300,58 @@ export async function disconnectMailbox(tx: Tx, viewer: MailActor, id: string, o
   await tx.query(`UPDATE mailbox SET status = 'disconnected', token_ciphertext = NULL, password_ciphertext = NULL, send_allowed = false, updated_at = now() WHERE id = $1`, [id]);
   await audit(tx, { actor: actorOf(viewer), action: 'mailbox.disconnected', entity: 'mailbox', entityId: id, data: { address: mb.address, kind: mb.kind, provider: mb.provider } });
   return true;
+}
+
+
+// ───────────────────────── "Allow managing mail" (step 3c) ─────────────────────────
+
+/**
+ * The mailbox a person asks to manage: their OWN personal mailbox, connected. Anyone else's (the Admin included) is "not found" (404): only the mailbox's own person gives this consent.
+ * The common mailbox answers 'common_never_manages' (409) to a person who may see it: it is read-only for everyone, whatever any one person allows.
+ */
+export async function loadOwnForManage(tx: Tx, viewer: MailActor, id: string): Promise<MailboxRow> {
+  const mb = (await tx.query(`SELECT * FROM mailbox WHERE id = $1 AND status <> 'disconnected' FOR UPDATE`, [id])).rows[0] as MailboxRow | undefined;
+  if (!mb) throw new MailboxError('not_found', 'That mailbox was not found.');
+  if (mb.kind === 'common') {
+    if (viewer.role === 'admin' || viewer.role === 'coordinator' || (viewer.role === 'owner' && viewer.alsoCoordinator === true)) throw new MailboxError('common_never_manages', 'The common mailbox is read-only for everyone. Use your own mailbox to change mail.');
+    throw new MailboxError('not_found', 'That mailbox was not found.');
+  }
+  if (mb.user_id !== viewer.userId) throw new MailboxError('not_found', 'That mailbox was not found.');
+  assertMayConnect(viewer, 'personal');
+  return mb;
+}
+
+/**
+ * IMAP: the explicit opt-in. The mailbox's own person confirms (`confirm: true`, the click on a plain sentence that the login already allows changes and what MARSA will then do: mark read or unread,
+ * flag, archive, save drafts, send). There is no provider-side consent to ask for: an IMAP login already can do all of it. The SMTP sign-in is tested again (nothing is sent) and the Sent folder found,
+ * as for "Allow sending". Records tier 'manage' (and send on when the mailbox has an SMTP server). Audited as mailbox.manage_granted.
+ */
+export async function allowManageImap(tx: Tx, viewer: MailActor, id: string, confirm: boolean, opts: MailNetOptions = {}): Promise<{ tier: 'manage'; sendAllowed: boolean }> {
+  const mb = await loadOwnForManage(tx, viewer, id);
+  if (mb.provider !== 'imap') throw new MailboxError('invalid_input', 'This mailbox is connected through the provider\'s own sign-in: use the sign-in button.');
+  if (!confirm) throw new MailboxError('consent_needed', 'Confirm that you allow MARSA to change this mailbox when you ask it to.');
+  if (mb.status !== 'connected') throw new MailboxError('consent_needed', 'Reconnect the mailbox first.');
+  const m = mb as unknown as ImapMailboxRow;
+  let sendAllowed = false, sentFolder: string | null = null;
+  if (m.smtp_host) {
+    const login = imapLogin(m);
+    await smtpVerify(smtpEndpoint(m), login, opts);
+    const c: ImapClient = await openImap(imapEndpoint(m), login, opts);
+    try { sentFolder = findSentFolder(await c.list()); } finally { await c.logout(); }
+    sendAllowed = true;
+  }
+  await tx.query(`UPDATE mailbox SET mail_tier = 'manage', send_allowed = $2, sent_folder = COALESCE($3, sent_folder), updated_at = now() WHERE id = $1`, [id, sendAllowed, sentFolder]);
+  await audit(tx, { actor: actorOf(viewer), action: 'mailbox.manage_granted', entity: 'mailbox', entityId: id, data: { address: mb.address, provider: 'imap', tier: 'manage', can_send: sendAllowed } });
+  return { tier: 'manage', sendAllowed };
+}
+
+/**
+ * Takes managing back: the mailbox goes to 'read' and sending is switched off. MARSA's own use stops at once. The provider's consent is not withdrawn from here (Microsoft 365 and IMAP have no revoke call
+ * MARSA may use; the person removes the app's permission in their provider settings). Own person only. Audited as mailbox.manage_revoked.
+ */
+export async function revokeManage(tx: Tx, viewer: MailActor, id: string): Promise<{ tier: 'read' }> {
+  const mb = await loadOwnForManage(tx, viewer, id);
+  await tx.query(`UPDATE mailbox SET mail_tier = 'read', send_allowed = false, updated_at = now() WHERE id = $1`, [id]);
+  await audit(tx, { actor: actorOf(viewer), action: 'mailbox.manage_revoked', entity: 'mailbox', entityId: id, data: { address: mb.address, provider: mb.provider } });
+  return { tier: 'read' };
 }

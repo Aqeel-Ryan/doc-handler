@@ -17,6 +17,24 @@ export interface InboxFolder {
 
 export interface InboxAddress { name: string | null; address: string }
 
+/**
+ * The sender-side bulk-mail HEADERS of a mail (headers, not body: decision 32), read in the SAME list call the provider already answers, for the sorter only (never sent to the browser).
+ * List-Unsubscribe and List-Id present; Precedence bulk, list or junk; Auto-Submitted anything but "no". Absent on a provider that cannot give them cheaply in the list call (Microsoft Graph).
+ */
+export interface BulkHeaders { listUnsubscribe: boolean; listId: boolean; precedenceBulk: boolean; autoSubmitted: boolean }
+/** The four header names a list call asks for. */
+export const BULK_HEADER_NAMES = ['List-Unsubscribe', 'List-Id', 'Precedence', 'Auto-Submitted'] as const;
+/** From a header lookup (a name to its values) to the flags; `undefined` when none of them is present. */
+export function bulkHeadersOf(get: (lowerName: string) => string[] | undefined): BulkHeaders | undefined {
+  const has = (n: string) => (get(n) ?? []).some((v) => v.trim().length > 0);
+  const b: BulkHeaders = {
+    listUnsubscribe: has('list-unsubscribe'), listId: has('list-id'),
+    precedenceBulk: (get('precedence') ?? []).some((v) => /^(bulk|list|junk)\b/i.test(v.trim())),
+    autoSubmitted: (get('auto-submitted') ?? []).some((v) => v.trim() !== '' && !/^no\b/i.test(v.trim())),
+  };
+  return b.listUnsubscribe || b.listId || b.precedenceBulk || b.autoSubmitted ? b : undefined;
+}
+
 export interface InboxMessageSummary {
   /** Opaque, provider-specific message id; pass it back unchanged. */
   id: string;
@@ -36,6 +54,8 @@ export interface InboxMessageSummary {
    * Gmail documents no stable per-message link and IMAP has none, so for them this is absent. Never stored.
    */
   webLink?: string | null;
+  /** The bulk-mail headers, for the sorter (see BulkHeaders). The API strips this before answering the browser. */
+  bulk?: BulkHeaders;
 }
 
 export interface InboxPage { items: InboxMessageSummary[]; nextCursor: string | null }
@@ -46,6 +66,9 @@ export interface InboxMessage extends InboxMessageSummary {
   to: InboxAddress[];
   cc: InboxAddress[];
   messageIdHeader: string | null;
+  /** The mail's own In-Reply-To and References headers (what a reply must carry on to keep the thread). */
+  inReplyTo?: string | null;
+  references?: string[];
   /** Sanitised (see html.ts): no script, no remote content unless asked, inline pictures by cid already inside. null when the mail has no HTML part. */
   html: string | null;
   text: string;

@@ -27,7 +27,11 @@ export interface PanelRfq {
   /** EXTENSION POINT for urgency and mood (decision 37 item 3, built by the separate mood-reader package): stays null until that reader is wired in. It must carry a label and the sentence it points to, never a score, never about price. */
   mood: null;
 }
-export interface PanelPossible { kind: 'possible'; reason: PossibleReason; strong: boolean; actions: ['make_rfq', 'not_for_us'] }
+/**
+ * A Possible RFQ's panel: ONLY the reason the rules gave, the two actions, and whether they can work for this mail (`canMakeRfq`; when not, `reasonKey` says why and the screen hides the actions and shows
+ * the one-line reason). Nothing of the mail: no sender, subject, text, no model output; and none of the list's own flags (strong, probably not) other than as a reason code.
+ */
+export interface PanelPossible { kind: 'possible'; reason: PossibleReason; probablyNot: boolean; actions: ['make_rfq', 'not_for_us']; canMakeRfq: boolean; reasonKey?: 'not_in_inbox' | 'bad_id' }
 export type PossibleReason = TriageKind | 'live_sign';
 export const POSSIBLE_REASONS: readonly PossibleReason[] = [...TRIAGE_KINDS, 'live_sign'];
 

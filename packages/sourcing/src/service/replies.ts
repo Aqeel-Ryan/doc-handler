@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, loadPortResolver, type JsonReader } from '@spot/kernel';
+import { addTimeline, audit, footerOwner, loadPortResolver, stampFooter, type JsonReader } from '@spot/kernel';
 import { resolvePlace } from '@spot/intake';
 import type { Coverage, ObjectStorePort, ReadImages, PartnerReplyRead, QuoteCharge, QuoteReaderContext, QuoteUnit, ReadPartnerReply, ScannerPort, TotalFor } from '../contracts.ts';
 import { alertAssignee, companyInfo, loadRfqContext, loadRfqLanes, type RfqContext } from './context.ts';
@@ -676,6 +676,7 @@ export async function draftFollowup(tx: Tx, actor: string, replyId: string, text
     `INSERT INTO rfq_message (tenant_id, rfq_id, kind, recipient_basis, to_addrs, subject, body, language, mailbox_id, partner_id, lane_id, lane_ids, created_by)
      VALUES (app_current_tenant(), $1, 'partner_followup', 'partner', $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
     [rep.rfq_id, partner.emails, composed.subject, body, lang, ctx.sourceMailboxId, rep.partner_id, ctx.lane.id, askedIds.length ? askedIds : [ctx.lane.id], actor])).rows[0].id as string;
+  await stampFooter(tx, id, 'rfq.partner_followup', await footerOwner(tx, actor, rep.rfq_id));
   await addTimeline(tx, { rfqId: rep.rfq_id, actor, kind: 'draft.created', data: { kind: 'partner_followup', partner_id: rep.partner_id } });
   return { messageId: id, updated: false, asks };
 }

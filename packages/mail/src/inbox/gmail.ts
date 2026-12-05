@@ -1,8 +1,9 @@
 import { addressParser, decodeWords } from 'postal-mime';
 import { MailNotFound, type Gmail } from '../google.ts';
+import { parseRawHeaders } from '../sync/item.ts';
 import { composeMessage, parseForInbox, pickAttachment, previewOf } from './mime.ts';
 import {
-  CHANGES_NEWEST, InboxNotFound, InboxTooLarge, LIMITS, openToken, sealToken, type InboxChanges,
+  BULK_HEADER_NAMES, bulkHeadersOf, CHANGES_NEWEST, InboxNotFound, InboxTooLarge, LIMITS, openToken, sealToken, type InboxChanges,
   type FolderKind, type GetOptions, type InboxAddress, type InboxAttachmentBytes, type InboxConversation, type InboxFolder, type InboxMessage, type InboxMessageSummary, type InboxPage, type ListOptions, type MailReadPort,
 } from './types.ts';
 
@@ -14,7 +15,7 @@ import {
  */
 const SYSTEM: Array<[string, string, FolderKind]> = [['INBOX', 'Inbox', 'inbox'], ['STARRED', 'Starred', 'starred'], ['SENT', 'Sent', 'sent'], ['DRAFT', 'Drafts', 'drafts'], ['SPAM', 'Spam', 'junk'], ['TRASH', 'Trash', 'trash']];
 const SAFE_ID = /^[A-Za-z0-9_-]{1,200}$/;
-const META = ['From', 'Subject', 'Date'].map((h) => `metadataHeaders=${h}`).join('&');
+const META = ['From', 'Subject', 'Date', ...BULK_HEADER_NAMES].map((h) => `metadataHeaders=${h}`).join('&');
 
 function parseFrom(v: string | undefined): InboxAddress | null {
   if (!v) return null;
@@ -27,12 +28,14 @@ const header = (m: any, name: string): string | undefined => (m.payload?.headers
 
 function summaryOf(m: any, folderId: string | null): InboxMessageSummary {
   const labels: string[] = m.labelIds ?? [];
+  const bulk = bulkHeadersOf((n) => (m.payload?.headers ?? []).filter((h: { name: string }) => h.name.toLowerCase() === n).map((h: { value: string }) => String(h.value ?? '')));
   return {
     id: String(m.id), threadId: m.threadId ? String(m.threadId) : null, folderId,
     subject: decodeWords(header(m, 'Subject') ?? ''), from: parseFrom(header(m, 'From')), preview: previewOf(String(m.snippet ?? '').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')),
     receivedAt: m.internalDate ? new Date(Number(m.internalDate)).toISOString() : null,
     hasAttachments: String(m.payload?.mimeType ?? '').toLowerCase().startsWith('multipart/mixed'),
     read: !labels.includes('UNREAD'), flagged: labels.includes('STARRED'),
+    ...(bulk ? { bulk } : {}),
   };
 }
 
@@ -94,10 +97,12 @@ export class GmailPort implements MailReadPort {
   private async build(id: string, o: GetOptions): Promise<InboxMessage> {
     const { meta, bytes } = await this.raw(id);
     const p = await parseForInbox(bytes);
+    const hdr = parseRawHeaders(bytes), rawBulk = bulkHeadersOf((n) => hdr[n]);
     const base: InboxMessageSummary = {
       id: String(meta.id), threadId: meta.threadId ? String(meta.threadId) : null, folderId: null, subject: p.subject, from: p.from, preview: previewOf(p.text),
       receivedAt: meta.internalDate ? new Date(Number(meta.internalDate)).toISOString() : p.date?.toISOString() ?? null,
       hasAttachments: p.attachments.some((a) => !a.inline), read: !(meta.labelIds ?? []).includes('UNREAD'), flagged: (meta.labelIds ?? []).includes('STARRED'),
+      ...(rawBulk ? { bulk: rawBulk } : {}),
     };
     return composeMessage(base, p, o);
   }

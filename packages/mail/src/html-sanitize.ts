@@ -20,15 +20,16 @@ export function sanitizeMailHtml(html: string): string {
     allowedAttributes: {
       a: ['href', 'title', 'target', 'rel'],
       img: ['src', 'alt', 'title', 'width', 'height'],
-      '*': ['style', 'align', 'valign', 'colspan', 'rowspan', 'dir', 'lang', 'width', 'height', 'bgcolor', 'border', 'cellpadding', 'cellspacing', 'color', 'face', 'size'],
+      '*': ['style', 'align', 'valign', 'colspan', 'rowspan', 'dir', 'lang', 'width', 'height', 'bgcolor', 'border', 'cellpadding', 'cellspacing', 'color', 'face', 'size', 'data-marsa-footer'],
     },
     allowedStyles: { '*': Object.fromEntries(SAFE_STYLE_PROPS.map((p) => [p, [SAFE_VALUE]])) },
     allowedSchemes: ['http', 'https', 'mailto', 'tel'],
-    allowedSchemesByTag: { img: ['data'] },
+    allowedSchemesByTag: { img: ['data', 'cid'] },
     allowProtocolRelative: false,
     disallowedTagsMode: 'discard',
     nonTextTags: ['style', 'script', 'textarea', 'option', 'noscript', 'title', 'head'],
     transformTags: { a: (_t, a) => ({ tagName: 'a', attribs: { ...(a.href ? { href: a.href } : {}), ...(a.title ? { title: a.title } : {}), target: '_blank', rel: 'noreferrer noopener' } }) },
-    exclusiveFilter: (f) => f.tag === 'img' && !IMG_DATA.test(String(f.attribs.src ?? '')),
+    // the one cid picture allowed is the writer's own footer logo (a draft being edited keeps it; it is resolved only from the sender's own footer, never from the web)
+    exclusiveFilter: (f) => f.tag === 'img' && !IMG_DATA.test(String(f.attribs.src ?? '')) && String(f.attribs.src ?? '') !== 'cid:marsa-footer-logo',
   });
 }

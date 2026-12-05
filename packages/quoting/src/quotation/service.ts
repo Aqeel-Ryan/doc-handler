@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@spot/db';
 import { addressDraft } from '@spot/intake/service';
-import { addTimeline, audit, countText, greetingName } from '@spot/kernel';
+import { addTimeline, audit, countText, footerOwner, greetingName, stampFooter } from '@spot/kernel';
 import { equipmentLine } from '@spot/sourcing/service';
 import type { ObjectStore } from '@spot/storage';
 import { QuotingError } from '../errors.ts';
@@ -251,6 +251,7 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
     `INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, recipient_basis, to_addrs, cc_addrs, subject, body, language, in_reply_to, references_ids, created_by)
      VALUES (app_current_tenant(), $1, 'quotation', 'draft', $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
     [rfqId, basis, addr.to, addr.cc, subject, body, input.language, addr.inReplyTo, addr.references, actor])).rows[0].id as string;
+  await stampFooter(tx, messageId, 'rfq.quotation', await footerOwner(tx, actor, rfqId));   // the sender's own footer, stored beside the words; the PDF is unchanged
   await tx.query(`UPDATE customer_quote SET message_id = $2 WHERE id = $1`, [quoteId, messageId]);
   // a manager's approval, when the rules ask for it (markup by the Owner's policy, credit beyond the allowance): the step is prepared and the Send is blocked until the manager decides
   await ensureApprovals(tx, { quoteId, actor, now });

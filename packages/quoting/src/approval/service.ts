@@ -26,7 +26,7 @@ const userOf = (actor: string): string => {
 const WHAT: Record<ApprovalKind, string> = { markup: 'markup', credit: 'credit terms', protection_skip: 'skipping the protection document' };
 export const approvalWhat = (kind: ApprovalKind): string => WHAT[kind];
 
-async function noteAlert(tx: Tx, a: { userId: string; kind: 'approval_needed' | 'approval_decided' | 'approval_reminder'; rfqId: string; text: string }): Promise<void> {
+async function noteAlert(tx: Tx, a: { userId: string; kind: 'approval_needed' | 'approval_decided' | 'approval_reminder' | 'approval_withdrawn'; rfqId: string; text: string }): Promise<void> {
   await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, $2, $3, $4)`, [a.userId, a.kind, a.rfqId, a.text]);
 }
 
@@ -73,19 +73,49 @@ export async function requestApproval(tx: Tx, a: RequestInput): Promise<Requeste
 }
 
 interface CancelFilter { rfqId: string; kind?: ApprovalKind; subjectId?: string; exceptHash?: string; why: string; actor: string; statuses?: Array<'pending' | 'approved'>; ids?: string[] }
-/** Cancels requests (the history stays): pending ones, and with `statuses` approved ones too. Each is on the timeline and in the audit log. */
+
+/**
+ * The words the holder is told, by the reason the request was cancelled (docs/records/ALERTS-QUIET.md; the same sentences are in apps/web/lib/alerts.ts with their Arabic). 'rfq unassigned' has
+ * no holder to tell. Fixed sentences: no name, no price, no text of anyone.
+ */
+const NO_LONGER_STANDS: Record<string, string> = {
+  'terms changed': 'the terms changed',
+  'no longer needed': 'the quotation no longer needs it',
+  'quotation replaced': 'the quotation was replaced',
+  'quotation withdrawn': 'the quotation was withdrawn',
+  'managers switched off': 'Managers were switched off',
+  'manager removed': 'your manager was removed',
+};
+
+/**
+ * Cancels requests (the history stays): pending ones, and with `statuses` approved ones too. Each is on the timeline and in the audit log.
+ * Alert `approval_withdrawn` (decision 37 item 7: the coordinator believes the request stands and the customer is waiting on them): when a PENDING request is cancelled by anything other than the
+ * coordinator's own act, the RFQ's holder is told once per RFQ that it no longer stands. Never for their own act (their own edit of the terms, their own withdrawal: that has no alert). A request
+ * cancelled because the RFQ was passed on tells the NEW holder. An RFQ nobody holds tells nobody.
+ */
 async function cancelWhere(tx: Tx, f: CancelFilter): Promise<number> {
   const rows = (await tx.query(
     `UPDATE approval_request SET status = 'cancelled', cancelled_why = $2
       WHERE rfq_id = $1 AND status = ANY($3::text[]) AND ($4::text IS NULL OR kind = $4) AND ($5::uuid IS NULL OR subject_id = $5) AND ($6::text IS NULL OR terms_hash <> $6) AND ($7::uuid[] IS NULL OR id = ANY($7))
-      RETURNING id, kind, status, terms_hash, manager_id`,
+      RETURNING id, kind, status, terms_hash, manager_id, requested_by, (SELECT o.status FROM approval_request o WHERE o.id = approval_request.id) AS was`,
     [f.rfqId, f.why, f.statuses ?? ['pending'], f.kind ?? null, f.subjectId ?? null, f.exceptHash ?? null, f.ids ?? null])).rows;
   for (const r of rows) {
     await addTimeline(tx, { rfqId: f.rfqId, actor: f.actor, kind: 'approval.cancelled', data: { kind: r.kind, why: f.why, hash: String(r.terms_hash).trim() } });
     await audit(tx, { actor: f.actor, action: 'approval.cancelled', entity: 'approval_request', entityId: r.id, data: { rfq: f.rfqId, kind: r.kind, why: f.why, hash: String(r.terms_hash).trim() } });
   }
+  if (rows.some((r) => r.was === 'pending')) {
+    const rfq = (await tx.query(`SELECT reference, assignee_id FROM rfq WHERE id = $1`, [f.rfqId])).rows[0];
+    const holder: string | null = rfq?.assignee_id ?? null;
+    const ownAct = holder !== null && f.actor === `user:${holder}` && !(f.why in SYSTEM_REASONS);
+    const sentence = f.why === 'passed on' ? 'the RFQ was passed on to you; the earlier request was cancelled' : NO_LONGER_STANDS[f.why];
+    if (holder && !ownAct && sentence) {
+      await noteAlert(tx, { userId: holder, kind: 'approval_withdrawn', rfqId: f.rfqId, text: f.why === 'passed on' ? `${rfq.reference}: ${sentence}.` : `${rfq.reference}: the approval request no longer stands: ${sentence}.` });
+    }
+  }
   return rows.length;
 }
+/** Reasons that come from the system or from someone else's change, never from the coordinator's own edit (even when the coordinator's click, such as Send, is what noticed it). */
+const SYSTEM_REASONS: Record<string, true> = { 'managers switched off': true, 'manager removed': true, 'passed on': true, 'rfq unassigned': true };
 
 /** The quotation was replaced or withdrawn: its pending requests are cancelled. */
 export const cancelForQuotation = (tx: Tx, a: { rfqId: string; quoteId: string; why: string; actor: string }) => cancelWhere(tx, { rfqId: a.rfqId, subjectId: a.quoteId, why: a.why, actor: a.actor, statuses: ['pending'] });
@@ -138,7 +168,7 @@ export type Withdrawal =
 /**
  * The coordinator who holds the RFQ takes back their own pending request. Only the pending request is touched (an approved one is cancelled by a change of terms, not by this). The quotation stays a DRAFT, editable,
  * with nothing sent: the Send button says the manager has not been asked. Any other pending request for the same quotation is withdrawn with it (a quotation cannot wait on half of its approvals).
- * The manager is told (alert kind approval_withdrawn); the timeline and the audit log say 'approval.withdrawn'. The manager has no such power: this is the only way a person ends a request.
+ * No alert goes to anyone for this: the coordinator did it themselves, and the manager has nothing left to decide (docs/records/ALERTS-QUIET.md). The timeline and the audit log say 'approval.withdrawn'. The manager has no such power: this is the only way a person ends a request.
  */
 export async function withdrawApproval(tx: Tx, a: { rfqId: string; requestId: string; userId: string; now?: Date }): Promise<Withdrawal> {
   const actor = `user:${a.userId}`;

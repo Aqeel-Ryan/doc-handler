@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, addWorkingHours, audit, enCount, nextWorkingMoment } from '@spot/kernel';
+import { addTimeline, addWorkingHours, audit, enCount, footerOwner, nextWorkingMoment, stampFooter } from '@spot/kernel';
 import { alertAssignee, companyCalendar, companyInfo, loadRfqContext, loadRfqLanes } from './context.ts';
 import { SOURCING_ACTOR } from './errors.ts';
 import { partnerReminderMessage, toRequestInput, type RequestLane } from './request-text.ts';
@@ -53,10 +53,11 @@ export async function chaseTick(tx: Tx, now: Date): Promise<ChaseResult> {
     const laneIds = (m.lane_ids as string[] | null) ?? [];
     const lanes: RequestLane[] | undefined = laneIds.length > 1 ? (await loadRfqLanes(tx, m.rfq_id)).filter((l) => laneIds.includes(l.id)).map((l) => ({ mode: l.mode, origin: { name: l.originName, locode: l.originLocode ?? '' }, destination: { name: l.destName, locode: l.destLocode ?? '' }, equipment: l.equipment })) : undefined;
     const msg = partnerReminderMessage({ reference: ctx.reference, lane: input.lane, lanes, partner: { name: m.partner_name }, company: company.name, requestedOn: new Date(m.sent_at), step, language: m.language === 'ar' ? 'ar' : 'en', requestSubject: m.subject || null });
-    await tx.query(
+    const reminderId = (await tx.query(
       `INSERT INTO rfq_message (tenant_id, rfq_id, kind, recipient_basis, to_addrs, subject, body, language, mailbox_id, partner_id, lane_id, created_by)
-       VALUES (app_current_tenant(), $1, 'partner_reminder', 'partner', $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [m.rfq_id, m.partner_emails, msg.subject, msg.body, m.language === 'ar' ? 'ar' : 'en', m.mailbox_id, m.partner_id, m.lane_id, SOURCING_ACTOR]);
+       VALUES (app_current_tenant(), $1, 'partner_reminder', 'partner', $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+      [m.rfq_id, m.partner_emails, msg.subject, msg.body, m.language === 'ar' ? 'ar' : 'en', m.mailbox_id, m.partner_id, m.lane_id, SOURCING_ACTOR])).rows[0].id as string;
+    await stampFooter(tx, reminderId, 'rfq.partner_reminder', await footerOwner(tx, SOURCING_ACTOR, m.rfq_id));   // the RFQ's coordinator's own footer (the worker has none)
     await tx.query(`UPDATE rfq_message SET reminders_sent = $2, last_reminder_at = $3, updated_at = now() WHERE id = $1`, [m.id, step, now]);
     await addTimeline(tx, { rfqId: m.rfq_id, actor: SOURCING_ACTOR, kind: 'chase.reminder_drafted', data: { partner: m.partner_name, partner_id: m.partner_id, step } });
     await alertAssignee(tx, m.rfq_id, m.assignee_id, 'draft_ready', `${m.reference}: reminder ${step} to ${m.partner_name} is ready to review.`);

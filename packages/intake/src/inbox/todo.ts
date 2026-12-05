@@ -3,14 +3,12 @@ import { rfqReadiness } from '../service/readiness.ts';
 import { cardVisibleSql } from '../service/mail-access.ts';
 import { nextFactsOf } from './panel.ts';
 import { nextStep, type NextStep } from './nextstep.ts';
-import { dismissedHashSql } from './marks.ts';
-import { strongOf } from './marks.ts';
+import { dismissalsOf, strongOf } from './marks.ts';
 import type { SignCode } from '../sort/index.ts';
 
 /**
  * "To do": ONLY RFQ work that waits on this person (decision 37 items 7 and 8; the third-batch ruling). One item per RFQ (a bunch), with the reasons it waits and ONE next step.
- * Not here: ordinary mail, Possible RFQs (only their COUNTS are given, split into strong and other, so the list can say "3 possible RFQs"; the strong ones are in the To do list only when
- * the caller asks, `includeStrongPossible`), RFQs nobody holds (those are on the board), and RFQs of other people. Managers have no mail: their approvals are on their board, and the route
+ * Not here: ordinary mail, Possible RFQs (only their COUNTS are given, split into strong and other, so the list can say "3 possible RFQs"; no option lists them), RFQs nobody holds (those are on the board), and RFQs of other people. Managers have no mail: their approvals are on their board, and the route
  * answers them 404 before it gets here.
  */
 export type TodoReason = 'check_request' | 'review_price' | 'send_draft' | 'read_reply' | 'approval_declined';
@@ -48,7 +46,8 @@ export async function loadTodo(tx: Tx, userId: string, o: { limit?: number } = {
   }
   // Possible RFQs: counts only (the person's own marks, minus the ones they said "not for us" to)
   const possible = (await tx.query(
-    `SELECT t.signs FROM triage_item t WHERE t.state = 'open' AND t.kind <> 'processing_failed' AND ${cardVisibleSql('t', 1)} AND ${dismissedHashSql('t', 1)}`, [userId])).rows as Array<{ signs: SignCode[] }>;
-  for (const p of possible) if (strongOf(p.signs)) counts.possibleStrong++; else counts.possibleOther++;
+    `SELECT t.mailbox_id, t.provider_ref, t.signs FROM triage_item t WHERE t.state = 'open' AND t.kind <> 'processing_failed' AND ${cardVisibleSql('t', 1)}`, [userId])).rows as Array<{ mailbox_id: string; provider_ref: string; signs: SignCode[] }>;
+  const dismissed = await dismissalsOf(tx, userId);
+  for (const p of possible) if (dismissed.has(p.mailbox_id, p.provider_ref)) continue; else if (strongOf(p.signs)) counts.possibleStrong++; else counts.possibleOther++;
   return { counts, items };
 }

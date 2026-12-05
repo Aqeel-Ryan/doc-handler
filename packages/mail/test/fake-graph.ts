@@ -18,7 +18,9 @@ export interface FakeGraphMessage { id: string; conversationId: string; raw: str
   bodyHtml?: string; bodyText?: string;
   attachments?: FakeGraphAttachment[];
   /** What Graph returns as webLink (default: an Outlook on the web link). A test sets a hostile one to prove it is dropped. */
-  webLink?: string }
+  webLink?: string;
+  /** A draft made through the compose calls: its parts, from which `raw` is drawn again after every change. */
+  draft?: { from: string; to: string[]; cc: string[]; bcc: string[]; subject: string; inReplyTo?: string; references?: string } }
 export interface FakeGraphAttachment { id: string; name: string; contentType: string; isInline?: boolean; contentId?: string; bytes: Buffer }
 
 const FOLDERS = ['inbox', 'sentitems', 'junkemail', 'deleteditems', 'drafts', 'archive'] as const;
@@ -43,7 +45,8 @@ function inboxJson(m: FakeGraphMessage, expand: boolean) {
   const text = html ? plain(m.bodyHtml!) : bodyOf(m);
   return {
     id: m.id, conversationId: m.conversationId, subject: hdr(m.raw, 'Subject'), from: people(hdr(m.raw, 'From'))[0] ?? null,
-    toRecipients: people(hdr(m.raw, 'To')), ccRecipients: people(hdr(m.raw, 'Cc')), internetMessageId: m.internetMessageId ?? hdr(m.raw, 'Message-ID'),
+    toRecipients: people(hdr(m.raw, 'To')), ccRecipients: people(hdr(m.raw, 'Cc')), bccRecipients: people(hdr(m.raw, 'Bcc')),
+    ...(m.isDraft ? { internetMessageHeaders: [['In-Reply-To', hdr(m.raw, 'In-Reply-To')], ['References', hdr(m.raw, 'References')]].filter(([, v]) => v).map(([name, value]) => ({ name, value })) } : {}), internetMessageId: m.internetMessageId ?? hdr(m.raw, 'Message-ID'),
     receivedDateTime: new Date(m.received).toISOString().replace('.000Z', 'Z'), bodyPreview: text.slice(0, 255), hasAttachments: (m.attachments ?? []).some((a) => !a.isInline),
     isRead: !!m.isRead, webLink: m.webLink ?? `https://outlook.office.com/owa/?ItemID=${encodeURIComponent(m.id)}&exvsurl=1&viewmodel=ReadMessageItem`, flag: { flagStatus: m.flagged ? 'flagged' : 'notFlagged' }, parentFolderId: m.parentFolderId, isDraft: m.isDraft,
     body: html ? { contentType: 'html', content: m.bodyHtml } : { contentType: 'text', content: text },
@@ -75,10 +78,134 @@ export class FakeGraph {
   sent: Array<{ id: string; raw: string; internetMessageId: string; conversationId: string }> = [];
   /** Native reply-alls (POST /me/messages/{id}/replyAll): the message answered, the recipients and comment as posted, and the copy that appeared in Sent Items. */
   replyAlls: Array<{ to: string; body: { comment?: string; message?: { body?: { contentType: string; content: string }; toRecipients?: Array<{ emailAddress: { address: string } }>; ccRecipients?: Array<{ emailAddress: { address: string } }> } }; internetMessageId: string; conversationId: string }> = [];
+  /** createReply and friends mark the SOURCE read (the behaviour a Q&A report of May 2026 describes). The port must put the state back. */
+  createFlipsRead = false;
+  /** The next send of a draft fails with 503 (Graph down). */
+  failSend = false;
+  /** Pieces of a large file being uploaded: by draft id and file name. */
+  private uploads = new Map<string, { total: number; chunks: Buffer[]; contentType: string }>();
   /** Small pages so paging is exercised. */
   pageSize = 2;
   /** A paging link to another host (the client must refuse it). */
   hostileNextLink = false;
+
+
+  /** Draws a draft's MIME again from its parts (the fake keeps the structured form; a test reads `raw` or what was sent). */
+  private drawDraft(m: FakeGraphMessage): void {
+    const d = m.draft!;
+    const html = m.bodyHtml ?? '';
+    m.raw = [`From: ${d.from}`, `To: ${d.to.join(', ')}`, ...(d.cc.length ? [`Cc: ${d.cc.join(', ')}`] : []), ...(d.bcc.length ? [`Bcc: ${d.bcc.join(', ')}`] : []), `Subject: ${d.subject}`,
+      `Message-ID: ${m.internetMessageId ?? ''}`, ...(d.inReplyTo ? [`In-Reply-To: ${d.inReplyTo}`] : []), ...(d.references ? [`References: ${d.references}`] : []), 'Content-Type: text/html; charset=UTF-8', '', html].join('\r\n');
+  }
+
+  /** A new draft in the Drafts folder. */
+  private newDraft(o: { subject?: string; to?: string[]; cc?: string[]; bcc?: string[]; html?: string; conversationId?: string; inReplyTo?: string; references?: string; attachments?: FakeGraphAttachment[] }): FakeGraphMessage {
+    const m = this.add('', { folder: 'drafts', isDraft: true, isRead: true, bodyHtml: o.html ?? '', conversationId: o.conversationId });
+    m.internetMessageId = `<draft-${randomUUID().slice(0, 8)}@graph.example>`;
+    m.draft = { from: this.address, to: o.to ?? [], cc: o.cc ?? [], bcc: o.bcc ?? [], subject: o.subject ?? '', ...(o.inReplyTo ? { inReplyTo: o.inReplyTo } : {}), ...(o.references ? { references: o.references } : {}) };
+    if (o.attachments) m.attachments = o.attachments;
+    this.drawDraft(m);
+    return m;
+  }
+
+  /** A draft made from a MIME document (what "create a message from MIME" does). */
+  private draftFromMime(text: string): FakeGraphMessage {
+    const m = this.add(text, { folder: 'drafts', isDraft: true, isRead: true });
+    m.internetMessageId = hdr(text, 'Message-ID') || `<draft-${randomUUID().slice(0, 8)}@graph.example>`;
+    const html = text.match(/Content-Type: text\/html[^]*?\r?\n\r?\n([^]*?)(?:\r?\n--|$)/i)?.[1] ?? '';
+    m.bodyHtml = /Content-Transfer-Encoding:\s*base64/i.test(text.slice(0, text.indexOf(html) + 1)) ? Buffer.from(html.replace(/\s+/g, ''), 'base64').toString('utf8') : html;
+    return m;
+  }
+
+  /** The compose calls: drafts, replies, files, discard, send. Returns null when the request is not one of them. */
+  private compose(req: IncomingMessage, url: URL, raw: string): [number, unknown] | null {
+    const rw = this.grantedScope.includes('Mail.ReadWrite');
+    const deny: [number, unknown] = [403, { error: { code: 'ErrorAccessDenied' } }];
+    const draftOf = (id: string) => this.messages.find((x) => x.id === decodeURIComponent(id) && x.isDraft);
+    const asDraftJson = (m: FakeGraphMessage) => inboxJson(m, true);
+    if (req.method === 'POST' && url.pathname === '/v1.0/me/messages') {
+      if (!rw) return deny;
+      if (String(req.headers['content-type']).startsWith('application/json')) {
+        const b = JSON.parse(raw || '{}');
+        const addr = (xs: any[] | undefined) => (xs ?? []).map((r) => String(r.emailAddress.address));
+        const m = this.newDraft({ subject: b.subject, to: addr(b.toRecipients), cc: addr(b.ccRecipients), html: b.body?.content ?? '' });
+        return [201, asDraftJson(m)];
+      }
+      const m = this.draftFromMime(Buffer.from(raw, 'base64').toString('utf8'));
+      this.created.push({ id: m.id, raw: m.raw, internetMessageId: m.internetMessageId!, conversationId: m.conversationId });
+      return [201, asDraftJson(m)];
+    }
+    const verb = url.pathname.match(/^\/v1\.0\/me\/messages\/([^/]+)\/(createReply|createReplyAll|createForward)$/);
+    if (req.method === 'POST' && verb) {
+      if (!rw) return deny;
+      const orig = this.messages.find((x) => x.id === decodeURIComponent(verb[1]!));
+      if (!orig) return [404, { error: { code: 'ErrorItemNotFound' } }];
+      if (this.createFlipsRead) orig.isRead = true;
+      const from = people(hdr(orig.raw, 'From')).map((p) => p.emailAddress.address), to = people(hdr(orig.raw, 'To')).map((p) => p.emailAddress.address), cc = people(hdr(orig.raw, 'Cc')).map((p) => p.emailAddress.address);
+      const subj = hdr(orig.raw, 'Subject');
+      const quoted = `<br><br><div>From: ${from.join(', ')}<br>Subject: ${subj}</div><blockquote>${orig.bodyHtml ?? plain(bodyOf(orig))}</blockquote>`;
+      const id = hdr(orig.raw, 'Message-ID') || orig.internetMessageId || '';
+      const m = verb[2] === 'createForward'
+        ? this.newDraft({ subject: `FW: ${subj}`, html: quoted, attachments: (orig.attachments ?? []).map((a) => ({ ...a, id: `att-${randomUUID().slice(0, 6)}` })) })
+        : this.newDraft({ subject: `RE: ${subj}`, to: verb[2] === 'createReply' ? from : [...from, ...to.filter((a) => a !== this.address)], cc: verb[2] === 'createReplyAll' ? cc : [], html: quoted, conversationId: orig.conversationId, inReplyTo: id, references: [hdr(orig.raw, 'References'), id].filter(Boolean).join(' ') });
+      return [201, asDraftJson(m)];
+    }
+    const one = url.pathname.match(/^\/v1\.0\/me\/messages\/([^/]+)$/);
+    if (req.method === 'PATCH' && one && draftOf(one[1]!) && !!draftOf(one[1]!)!.draft) {
+      if (!rw) return deny;
+      const m = draftOf(one[1]!)!;
+      const b = JSON.parse(raw || '{}');
+      const addr = (xs: any[]) => xs.map((r) => String(r.emailAddress.address));
+      if (b.subject !== undefined) m.draft!.subject = b.subject;
+      if (b.toRecipients) m.draft!.to = addr(b.toRecipients);
+      if (b.ccRecipients) m.draft!.cc = addr(b.ccRecipients);
+      if (b.bccRecipients) m.draft!.bcc = addr(b.bccRecipients);
+      if (b.body) m.bodyHtml = b.body.content;
+      this.drawDraft(m);
+      return [200, asDraftJson(m)];
+    }
+    if (req.method === 'DELETE' && one) {
+      if (!rw) return deny;
+      const i = this.messages.findIndex((x) => x.id === decodeURIComponent(one[1]!));
+      if (i < 0) return [404, { error: { code: 'ErrorItemNotFound' } }];
+      this.messages.splice(i, 1);
+      return [204, ''];
+    }
+    const att = url.pathname.match(/^\/v1\.0\/me\/messages\/([^/]+)\/attachments(?:\/(createUploadSession|[^/]+))?$/);
+    if (att && req.method !== 'GET') {
+      if (!rw) return deny;
+      const m = draftOf(att[1]!);
+      if (!m) return [404, { error: { code: 'ErrorItemNotFound' } }];
+      if (req.method === 'POST' && !att[2]) {
+        const b = JSON.parse(raw);
+        const a = { id: `att-${randomUUID().slice(0, 6)}`, name: b.name, contentType: b.contentType, bytes: Buffer.from(b.contentBytes, 'base64'), ...(b.isInline ? { isInline: true, contentId: b.contentId } : {}) };
+        (m.attachments ??= []).push(a);
+        return [201, { id: a.id, name: a.name, size: a.bytes.length }];
+      }
+      if (req.method === 'POST' && att[2] === 'createUploadSession') {
+        const b = JSON.parse(raw).AttachmentItem;
+        const key = `${m.id}/${b.name}`;
+        this.uploads.set(key, { total: b.size, chunks: [], contentType: b.contentType ?? 'application/octet-stream' });
+        return [201, { uploadUrl: `${this.base}/upload/${encodeURIComponent(m.id)}/${encodeURIComponent(b.name)}` }];
+      }
+      if (req.method === 'DELETE' && att[2]) {
+        const i = (m.attachments ?? []).findIndex((x) => x.id === decodeURIComponent(att[2]!));
+        if (i < 0) return [404, { error: { code: 'ErrorItemNotFound' } }];
+        m.attachments!.splice(i, 1);
+        return [204, ''];
+      }
+    }
+    const send = url.pathname.match(/^\/v1\.0\/me\/messages\/([^/]+)\/send$/);
+    if (req.method === 'POST' && send && draftOf(send[1]!)) {
+      if (!this.grantedScope.includes('Mail.Send')) return deny;
+      if (this.failSend) return [503, { error: { code: 'ServiceUnavailable' } }];
+      const m = draftOf(send[1]!)!;
+      m.isDraft = false; m.parentFolderId = this.folderId('sentitems');
+      this.sent.push({ id: m.id, raw: m.raw, internetMessageId: m.internetMessageId ?? '', conversationId: m.conversationId });
+      return [202, ''];
+    }
+    return null;
+  }
 
   async start() {
     this.server = createServer((req, res) => this.handle(req).then(([status, body, type]) => {
@@ -138,10 +265,23 @@ export class FakeGraph {
       this.accessToken = `ms-at-${randomUUID().slice(0, 6)}`;
       return [200, { access_token: this.accessToken, refresh_token: `ms-rt-${randomUUID().slice(0, 6)}`, expires_in: 3600, scope: this.grantedScope }];
     }
+    // the upload URL Graph hands out is pre-authenticated: no bearer token
+    const upload = url.pathname.match(/^\/upload\/([^/]+)\/([^/]+)$/);
+    if (req.method === 'PUT' && upload) {
+      const key = `${decodeURIComponent(upload[1]!)}/${decodeURIComponent(upload[2]!)}`;
+      const u = this.uploads.get(key);
+      const m = this.messages.find((x) => x.id === decodeURIComponent(upload[1]!));
+      if (!u || !m) return [404, {}];
+      u.chunks.push(Buffer.from(raw, 'utf8'));
+      if (u.chunks.reduce((n, c) => n + c.length, 0) >= u.total) { (m.attachments ??= []).push({ id: `att-${randomUUID().slice(0, 6)}`, name: decodeURIComponent(upload[2]!), contentType: u.contentType, bytes: Buffer.concat(u.chunks) }); this.uploads.delete(key); return [201, {}]; }
+      return [200, { nextExpectedRanges: [`${u.chunks.reduce((n, c) => n + c.length, 0)}-`] }];
+    }
     if (req.headers.authorization !== `Bearer ${this.accessToken}`) return [401, { error: { code: 'InvalidAuthenticationToken' } }];
     if (this.delayNextMs > 0) { const d = this.delayNextMs; this.delayNextMs = 0; await new Promise<void>((r) => setTimeout(r, d)); }
     if (this.throttleNext > 0) { this.throttleNext--; return [429, { error: { code: 'TooManyRequests' } }]; }
     if (this.failNext > 0) { this.failNext--; return [503, { error: { code: 'ServiceUnavailable' } }]; }
+    const composed = this.compose(req, url, raw);
+    if (composed) return composed;
     // Sending with only Mail.Send, as Microsoft allows it: sendMail with the MIME. 202, no body; the copy appears in Sent Items.
     if (req.method === 'POST' && url.pathname === '/v1.0/me/sendMail') {
       if (!this.grantedScope.includes('Mail.Send')) return [403, { error: { code: 'ErrorAccessDenied' } }];

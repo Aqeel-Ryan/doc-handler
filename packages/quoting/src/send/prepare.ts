@@ -1,7 +1,7 @@
 import type { Tx } from '@spot/db';
 import { sanctionsGuard, type HitView } from '@spot/sanctions/service';
 import { assertNoCustomer, SourcingError } from '@spot/sourcing/service';
-import { addTimeline, audit } from '@spot/kernel';
+import { addTimeline, audit, footerSnapshot, stampFooter, type FooterDraftKind } from '@spot/kernel';
 import { ADDRESS_NOT_CONFIRMED, isCustomerKind, unconfirmedCustomerRecipient } from '@spot/intake/service';
 import { attachmentShaFor, messageHash } from './hash.ts';
 import { addSignatureForSend } from './signature.ts';
@@ -20,9 +20,12 @@ export type Prepared =
   | { kind: 'not_found' }
   | { kind: 'refused'; status: number; code: string; message: string; params?: Record<string, unknown> }
   | { kind: 'changed'; current: CurrentText }
+  | { kind: 'footer_changed'; current: CurrentText }
   | { kind: 'signature_changed'; current: CurrentText }
   | { kind: 'sanctions_blocked'; reason: string; hits: HitView[]; noReviewer: boolean };
-export interface ClaimedMessage { id: string; rfqId: string; kind: string; to: string[]; cc: string[]; subject: string; body: string; language: string; inReplyTo: string | null; references: string[]; reference: string }
+/** The footer snapshot stored with the draft (migration 0043): what the Send route builds the HTML part and the cid logo from. */
+export interface ClaimedFooter { text: string; html: string; logo: { key: string; sha256: string; type: string } | null }
+export interface ClaimedMessage { id: string; rfqId: string; kind: string; to: string[]; cc: string[]; subject: string; body: string; language: string; inReplyTo: string | null; references: string[]; reference: string; footer: ClaimedFooter | null }
 export interface MailboxToUse { id: string; provider: 'google' | 'microsoft' | 'imap'; address: string; row: Record<string, any> }
 
 const EMAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
@@ -36,9 +39,12 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
   if (m.status === 'sent') return refuse(409, 'already_sent', 'This message was already sent.');
   if (m.status !== 'draft') return refuse(409, 'not_a_draft', m.status === 'failed' ? 'This message failed to send. Open it again to decide whether to retry.' : 'This message is not a draft, so it cannot be sent.');
   const attachmentSha = await attachmentShaFor(tx, m.id);
-  const stored = messageHash({ to_addrs: m.to_addrs, cc_addrs: m.cc_addrs, subject: m.subject, body: m.body, attachment_sha256: attachmentSha });
+  const stored = messageHash({ ...m, to_addrs: m.to_addrs, cc_addrs: m.cc_addrs, subject: m.subject, body: m.body, attachment_sha256: attachmentSha });
   const current = (): CurrentText => ({ to: m.to_addrs, cc: m.cc_addrs, subject: m.subject, body: m.body, hash: stored });
   if (a.contentHash !== stored) return { kind: 'changed', current: current() };
+  // The footer is the SENDER'S OWN and is stored with the draft. When the sender's footer is not the one the draft carries (they changed it, or another person made the draft), nothing is sent until they
+  // have read the draft again (POST .../footer/refresh puts the CURRENT footer on it and gives a new hash).
+  if (await footerChanged(tx, m, a.userId)) return { kind: 'footer_changed', current: current() };
 
   const to: string[] = m.to_addrs, cc: string[] = m.cc_addrs;
   const bad = [...to, ...cc].find((x) => !EMAIL.test(x));
@@ -47,7 +53,7 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
   const partner = isPartnerKind(m.kind);
   if (partner) {
     // The partner-facing rule runs again at send: text edited anywhere (the database too) that names the customer is refused.
-    try { await assertNoCustomer(tx, a.rfqId, [m.subject, m.body], [...to, ...cc]); } catch (e) {
+    try { await assertNoCustomer(tx, a.rfqId, [m.subject, m.body, m.footer_text ?? '', m.footer_html ? htmlToPlain(m.footer_html) : ''], [...to, ...cc]); } catch (e) {
       if (e instanceof SourcingError) return refuse(422, 'customer_in_partner_message', e.message);
       throw e;
     }
@@ -56,7 +62,11 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
     const hit = to.find((x) => inside.includes(x.toLowerCase()));
     if (hit) return refuse(422, 'inside_recipient', `${hit} is the person inside the company who passed this RFQ on, not the customer. Address it to the customer, or choose “send to the requester” on the RFQ.`);
   }
-  if (isCustomerKind(m.kind)) {
+  if (m.kind === 'rfq_forward') {
+    // a forward of the RFQ's mail goes to people the person chose: never to a freight partner (the mail it is about holds the customer's details), and the customer's own address only once confirmed
+    if ((await tx.query(`SELECT 1 FROM freight_partner WHERE emails && $1::text[] LIMIT 1`, [[...to, ...cc].map((x) => x.toLowerCase())])).rowCount) return refuse(422, 'forward_to_partner', 'A forwarded RFQ mail cannot be sent to a freight partner: a partner never sees the customer.');
+  }
+  if (isCustomerKind(m.kind) || m.kind === 'rfq_forward') {
     // "address not confirmed": a customer address that did not come from a verified sender is not written to until a person confirms it (one click on the RFQ page)
     const hit = await unconfirmedCustomerRecipient(tx, a.rfqId, [...to, ...cc]);
     if (hit) {
@@ -109,7 +119,7 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
   await audit(tx, { actor: `user:${a.userId}`, action: 'message.send_claimed', entity: 'rfq_message', entityId: m.id, data: { kind: m.kind, mailbox: mailbox.id } });
   return {
     kind: 'claimed', hash: stored, attachment, warnings: guard.warnings, notScreened: guard.notScreened, mailbox,
-    message: { id: m.id, rfqId: a.rfqId, kind: m.kind, to, cc, subject: m.subject, body: m.body, language: m.language, inReplyTo: m.in_reply_to, references: m.references_ids ?? [], reference: rfq.reference },
+    message: { id: m.id, rfqId: a.rfqId, kind: m.kind, to, cc, subject: m.subject, body: m.body, language: m.language, inReplyTo: m.in_reply_to, references: m.references_ids ?? [], reference: rfq.reference, footer: footerOf(m) },
   };
 }
 
@@ -194,7 +204,7 @@ export async function markSentByPerson(tx: Tx, a: { messageId: string; rfqId: st
   const l = await lockStuck(tx, { ...a, now });
   if (!('row' in l)) return l;
   const m = l.row;
-  const hash = messageHash({ to_addrs: m.to_addrs, cc_addrs: m.cc_addrs, subject: m.subject, body: m.body, attachment_sha256: await attachmentShaFor(tx, m.id) });
+  const hash = messageHash({ ...m, to_addrs: m.to_addrs, cc_addrs: m.cc_addrs, subject: m.subject, body: m.body, attachment_sha256: await attachmentShaFor(tx, m.id) });
   await tx.query(`UPDATE rfq_message SET status = 'sent', sent_at = $2, content_hash = $3, approved_by = coalesce(claimed_by, $4), error = NULL, updated_at = now() WHERE id = $1`, [m.id, now, hash, a.userId]);
   if (m.kind === 'quotation') {
     await tx.query(`UPDATE customer_quote SET status = 'sent', sent_at = $2 WHERE message_id = $1 AND status = 'draft'`, [m.id, now]);
@@ -215,4 +225,50 @@ export async function releaseToDraft(tx: Tx, a: { messageId: string; rfqId: stri
   await addTimeline(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, kind: 'message.reopened', data: { kind: m.kind, from: 'sending' } });
   await audit(tx, { actor: `user:${a.userId}`, action: 'message.released_to_draft', entity: 'rfq_message', entityId: m.id, data: { kind: m.kind, claimed_by: m.claimed_by ?? null } });
   return { kind: 'ok', kind_of_message: m.kind };
+}
+
+/** The footer stored with a draft, or null. */
+export function footerOf(m: Record<string, any>): ClaimedFooter | null {
+  if (m.footer_version == null) return null;
+  return { text: String(m.footer_text ?? ''), html: String(m.footer_html ?? ''), logo: m.footer_logo_key ? { key: m.footer_logo_key, sha256: String(m.footer_logo_sha256 ?? '').trim(), type: String(m.footer_logo_type ?? 'image/png') } : null };
+}
+
+const htmlToPlain = (h: string) => h.replace(/<[^>]*>/g, ' ');
+
+/** The kind the footer code knows a message by. */
+export const footerKindOf = (kind: string): FooterDraftKind => `rfq.${kind}` as FooterDraftKind;
+
+/**
+ * Has the SENDER's footer changed since this draft took its snapshot? True when the draft's footer is not the sender's CURRENT footer for this kind of message: another person's footer, an older version,
+ * a footer added after the draft was made, or a footer removed. No footer on either side is "not changed".
+ */
+export async function footerChanged(tx: Tx, m: Record<string, any>, userId: string): Promise<boolean> {
+  const cur = await footerSnapshot(footerKindOf(m.kind), userId, { tx });
+  if (!cur) return m.footer_version != null;
+  return m.footer_version == null || m.footer_user_id !== userId || m.footer_version !== cur.version;
+}
+
+export type Refreshed = { kind: 'ok' } | { kind: 'not_found' } | { kind: 'not_draft'; status: string } | { kind: 'customer_in_footer'; message: string };
+
+/**
+ * "Read it again" after a footer change: puts the sender's CURRENT footer on the draft (or takes it off when they have none now), records when (footer_read_at) and returns. The draft's words are not touched;
+ * the hash changes (it covers the footer), so the next Send click must carry the hash of what the person now reads. A partner message is checked for the customer's name first: the footer is part of the
+ * partner text, so the same rule applies to it (the refresh is refused and the draft left as it was).
+ */
+export async function refreshFooter(tx: Tx, a: { rfqId: string; messageId: string; userId: string }): Promise<Refreshed> {
+  const m = (await tx.query(`SELECT * FROM rfq_message WHERE id = $1 AND rfq_id = $2 FOR UPDATE`, [a.messageId, a.rfqId])).rows[0];
+  if (!m) return { kind: 'not_found' };
+  if (m.status !== 'draft') return { kind: 'not_draft', status: m.status };
+  const snap = await footerSnapshot(footerKindOf(m.kind), a.userId, { tx });
+  if (snap && isPartnerKind(m.kind)) {
+    try { await assertNoCustomer(tx, a.rfqId, [m.subject, m.body, snap.text, htmlToPlain(snap.html)], [...m.to_addrs, ...m.cc_addrs]); } catch (e) {
+      if (e instanceof SourcingError) return { kind: 'customer_in_footer', message: e.message };
+      throw e;
+    }
+  }
+  await tx.query(`UPDATE rfq_message SET footer_user_id = NULL, footer_version = NULL, footer_text = NULL, footer_html = NULL, footer_logo_key = NULL, footer_logo_type = NULL, footer_logo_sha256 = NULL WHERE id = $1`, [m.id]);
+  if (snap) await stampFooter(tx, m.id, footerKindOf(m.kind), a.userId);
+  await tx.query(`UPDATE rfq_message SET footer_read_at = now(), updated_at = now() WHERE id = $1`, [m.id]);
+  await audit(tx, { actor: `user:${a.userId}`, action: 'message.footer_refreshed', entity: 'rfq_message', entityId: m.id, data: { kind: m.kind, version: snap?.version ?? null } });
+  return { kind: 'ok' };
 }

@@ -1,5 +1,5 @@
 import { withoutTenant, withTenant, type Db, type Tx } from '@spot/db';
-import { addTimeline, addWorkingHours, audit, nextWorkingMoment, greetingName } from '@spot/kernel';
+import { addTimeline, addWorkingHours, audit, footerOwner, nextWorkingMoment, greetingName, stampFooter } from '@spot/kernel';
 import { BOTH_DIVIDER, dayText, loadTemplate, renderTemplate, type TemplateLanguage } from '@spot/quoting/quotation';
 import { alertAssignee, companyCalendar, companyInfo } from '@spot/sourcing/service';
 import { recordOutcome } from './outcome.ts';
@@ -67,10 +67,11 @@ export async function afterSalesTenant(tx: Tx, now: Date): Promise<AfterSalesRes
     const subject = parts[0]!.subject;
     const body = parts.map((p) => p.body).join(`\n\n${BOTH_DIVIDER}\n\n`);
     const refs = [...(sent.references_ids ?? []), ...(sent.rfc_message_id ? [sent.rfc_message_id] : [])];
-    await tx.query(
+    const reminderId = (await tx.query(
       `INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, recipient_basis, to_addrs, cc_addrs, subject, body, language, in_reply_to, references_ids, mailbox_id, created_by)
-       VALUES (app_current_tenant(), $1, 'customer_reminder', 'draft', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-      [q.rfq_id, sent.recipient_basis, sent.to_addrs, sent.cc_addrs, subject, body, q.language, sent.rfc_message_id ?? null, refs, sent.mailbox_id, AFTERSALES_ACTOR]);
+       VALUES (app_current_tenant(), $1, 'customer_reminder', 'draft', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+      [q.rfq_id, sent.recipient_basis, sent.to_addrs, sent.cc_addrs, subject, body, q.language, sent.rfc_message_id ?? null, refs, sent.mailbox_id, AFTERSALES_ACTOR])).rows[0].id as string;
+    await stampFooter(tx, reminderId, 'rfq.customer_reminder', await footerOwner(tx, AFTERSALES_ACTOR, q.rfq_id));   // the RFQ's coordinator's own footer
     await tx.query(`UPDATE customer_quote SET reminders_sent = $2, last_reminder_at = $3 WHERE id = $1`, [q.id, n + 1, now]);
     await addTimeline(tx, { rfqId: q.rfq_id, actor: AFTERSALES_ACTOR, kind: 'quote.reminder_drafted', data: { step: n + 1, version: q.version } });
     await audit(tx, { actor: AFTERSALES_ACTOR, action: 'quote.reminder_drafted', entity: 'customer_quote', entityId: q.id, data: { step: n + 1 } });

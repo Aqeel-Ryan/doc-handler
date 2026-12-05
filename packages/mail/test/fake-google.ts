@@ -23,6 +23,10 @@ export class FakeGoogle {
   failNext = 0;
   /** User labels of the mailbox (the inbox tests). */
   userLabels: Array<{ id: string; name: string }> = [];
+  /** Drafts: Google's draft id to the id of the draft's message (the message carries the DRAFT label). */
+  drafts = new Map<string, string>();
+  /** The next draft send fails with 503 (Gmail down). */
+  failDraftSend = false;
   /** True: the mailbox holds none of what it sent (a mailbox that never saw the conversation). */
   hideSent = false;
 
@@ -57,6 +61,11 @@ export class FakeGoogle {
   forbiddenWrites() {
     return this.requests.filter((r) => r.method !== 'GET' && !['/token', '/revoke'].includes(r.path) && r.path !== '/gmail/v1/users/me/messages/send');
   }
+
+  /** Draft writes (drafts.create, update, delete, send). */
+  draftWrites() { return this.requests.filter((r) => r.method !== 'GET' && /\/drafts/.test(r.path)); }
+
+  private draftJson(did: string) { const m = this.messages.find((x) => x.id === this.drafts.get(did))!; return { id: did, message: { id: m.id, threadId: m.threadId, labelIds: m.labelIds } }; }
 
   private async body(req: IncomingMessage): Promise<string> {
     const chunks: Buffer[] = [];
@@ -120,6 +129,50 @@ export class FakeGoogle {
       const b = JSON.parse(raw || '{}') as { addLabelIds?: string[]; removeLabelIds?: string[] };
       m.labelIds = [...new Set([...m.labelIds, ...(b.addLabelIds ?? [])])].filter((l) => !(b.removeLabelIds ?? []).includes(l));
       return [200, { id: m.id, threadId: m.threadId, labelIds: m.labelIds }];
+    }
+    // ── drafts (drafts.list, create, update, delete, send): gmail.modify (or gmail.compose) is needed to write ──
+    const canDraft = this.grantedScope.includes('gmail.modify') || this.grantedScope.includes('gmail.compose');
+    if (req.method === 'GET' && url.pathname === `${me}/drafts`) return [200, { drafts: [...this.drafts.keys()].map((d) => this.draftJson(d)) }];
+    const dr = url.pathname.match(/^\/gmail\/v1\/users\/me\/drafts\/([^/]+)$/);
+    if (req.method === 'POST' && url.pathname === `${me}/drafts`) {
+      if (!canDraft) return [403, { error: { code: 403, status: 'PERMISSION_DENIED' } }];
+      const b = JSON.parse(raw) as { message: { raw: string; threadId?: string } };
+      const m = this.add(Buffer.from(b.message.raw, 'base64url').toString('utf8'), { labelIds: ['DRAFT'], threadId: b.message.threadId });
+      const did = `r${randomUUID().slice(0, 10)}`;
+      this.drafts.set(did, m.id);
+      return [200, this.draftJson(did)];
+    }
+    if (req.method === 'PUT' && dr) {
+      if (!canDraft) return [403, { error: { code: 403, status: 'PERMISSION_DENIED' } }];
+      const old = this.drafts.get(dr[1]!);
+      if (!old) return [404, {}];
+      const b = JSON.parse(raw) as { message: { raw: string; threadId?: string } };
+      this.messages = this.messages.filter((x) => x.id !== old);
+      const m = this.add(Buffer.from(b.message.raw, 'base64url').toString('utf8'), { labelIds: ['DRAFT'], threadId: b.message.threadId });
+      this.drafts.set(dr[1]!, m.id);
+      return [200, this.draftJson(dr[1]!)];
+    }
+    if (req.method === 'DELETE' && dr) {
+      if (!canDraft) return [403, { error: { code: 403, status: 'PERMISSION_DENIED' } }];
+      const old = this.drafts.get(dr[1]!);
+      if (!old) return [404, {}];
+      this.messages = this.messages.filter((x) => x.id !== old);
+      this.drafts.delete(dr[1]!);
+      return [200, {}];
+    }
+    if (req.method === 'POST' && url.pathname === `${me}/drafts/send`) {
+      if (!canDraft) return [403, { error: { code: 403, status: 'PERMISSION_DENIED' } }];
+      if (this.failDraftSend) return [503, { error: 'backend' }];
+      const did = String((JSON.parse(raw) as { id: string }).id);
+      const old = this.drafts.get(did);
+      const m = this.messages.find((x) => x.id === old);
+      if (!old || !m) return [404, {}];
+      const text = Buffer.from(m.raw, 'base64url').toString('utf8');
+      const id = `sent-${randomUUID().slice(0, 8)}`;
+      this.messages = this.messages.filter((x) => x.id !== old);
+      this.drafts.delete(did);
+      this.sent.push({ raw: text, threadId: m.threadId, id, messageId: text.match(/^Message-ID:\s*(.+)$/im)?.[1]?.trim() ?? `<${id}@mail.example.test>` });
+      return [200, { id, threadId: m.threadId, labelIds: ['SENT'] }];
     }
     if (req.method === 'GET' && url.pathname === `${me}/profile`) return [200, { emailAddress: this.address, historyId: String(this.history) }];
     if (req.method === 'GET' && url.pathname === `${me}/messages` && /rfc822msgid:/.test(url.searchParams.get('q') ?? '')) {

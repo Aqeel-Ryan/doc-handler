@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, addWorkingHours, audit } from '@spot/kernel';
+import { addTimeline, addWorkingHours, audit, footerOwner, stampFooter } from '@spot/kernel';
 import { assertCanStartPartnerRequests } from '@spot/intake/service';
 import { withdrawPartnerDrafts } from './chase.ts';
 import { alertAssignee, companyCalendar, companyInfo, loadRfqContext, loadRfqLanes, type LaneDetail, type RfqContext } from './context.ts';
@@ -58,6 +58,7 @@ async function draftForPartners(tx: Tx, actor: string, rfqId: string, ctx: RfqCo
       `INSERT INTO rfq_message (tenant_id, rfq_id, kind, recipient_basis, to_addrs, subject, body, language, in_reply_to, mailbox_id, partner_id, lane_id, lane_ids, created_by)
        VALUES (app_current_tenant(), $1, 'partner_request', 'partner', $2, $3, $4, $5, NULL, $6, $7, $8, $9, $10) RETURNING id`,
       [rfqId, p.emails, m.subject, m.body, p.language, ctx.sourceMailboxId, p.partnerId, asked.length === 1 ? asked[0]!.id : null, asked.map((l) => l.id), actor])).rows[0].id as string;
+    await stampFooter(tx, id, 'rfq.partner_request', await footerOwner(tx, actor, rfqId));   // the sender's own footer (their details and the company's, never the customer's), stored beside the words
     drafted.push({ messageId: id, partnerId: p.partnerId, partnerName: p.name, laneIds: asked.map((l) => l.id) });
   }
   return { drafted, alreadyDrafted };

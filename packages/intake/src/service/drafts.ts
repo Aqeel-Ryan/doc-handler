@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, greetingName, pickDraftLanguage } from '@spot/kernel';
+import { addTimeline, audit, footerOwner, greetingName, pickDraftLanguage, stampFooter } from '@spot/kernel';
 import { customerHabits } from '../inbox/habits.ts';
 import { hasArabic } from '../read/text.ts';
 
@@ -98,6 +98,7 @@ export async function upsertQuestionsDraft(tx: Tx, rfqId: string, actor = 'syste
     `INSERT INTO rfq_message (tenant_id, rfq_id, kind, recipient_basis, to_addrs, cc_addrs, subject, body, language, in_reply_to, references_ids, created_by)
      VALUES (app_current_tenant(), $1, 'customer_questions', $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
     [rfqId, basis, addr.to, addr.cc, addr.subject, body, language, addr.inReplyTo, addr.references, actor])).rows[0].id as string;
+  await stampFooter(tx, id, 'rfq.customer_questions', await footerOwner(tx, actor, rfqId));   // the coordinator's own footer, stored beside the words (migration 0043)
   await addTimeline(tx, { rfqId, actor, kind: 'draft.created', data: { kind: 'customer_questions', to_basis: basis } });
   return id;
 }

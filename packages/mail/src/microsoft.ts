@@ -1,5 +1,5 @@
 import { ForbiddenMailboxWrite, ManageDenied, ReconnectNeeded, type Tokens } from './google.ts';
-import { requireManageGrant, type ManageGrant } from './grant.ts';
+import { requireComposeGrant, requireManageGrant, type ComposeGrant, type ManageGrant } from './grant.ts';
 import { mailKey } from './secret.ts';
 
 /**
@@ -21,6 +21,16 @@ export const MICROSOFT_READ_SCOPES = ['openid', 'email', 'offline_access', 'http
 /** Asked for only by "Allow MARSA to send from this mailbox". */
 export const MICROSOFT_SEND_SCOPE = 'https://graph.microsoft.com/Mail.Send';
 export const MICROSOFT_SEND_SCOPES = [...MICROSOFT_READ_SCOPES, MICROSOFT_SEND_SCOPE];
+
+/**
+ * "Allow managing mail" (step 3c), for the signed-in person's OWN mailbox only: Mail.ReadWrite (mark read, flag, archive, drafts) and Mail.Send, on top of Mail.Read. Incremental consent: the
+ * person's own sign-in page shows what is added. Mail.ReadWrite, Mail.Send and Mail.Read are delegated permissions a user can consent to unless the tenant requires admin consent
+ * (docs/END-CHECKLIST.md 3.7). The common mailbox is never asked for them.
+ */
+export const MICROSOFT_MANAGE_SCOPE = 'https://graph.microsoft.com/Mail.ReadWrite';
+export const MICROSOFT_MANAGE_SCOPES = [...MICROSOFT_READ_SCOPES, MICROSOFT_MANAGE_SCOPE, MICROSOFT_SEND_SCOPE];
+export type ConsentPurpose = 'read' | 'send' | 'manage';
+export const microsoftScopesFor = (purpose: ConsentPurpose): string[] => (purpose === 'manage' ? MICROSOFT_MANAGE_SCOPES : purpose === 'send' ? MICROSOFT_SEND_SCOPES : MICROSOFT_READ_SCOPES);
 
 export interface MicrosoftConfig {
   clientId: string;
@@ -58,11 +68,11 @@ export function microsoftMissing(env: NodeJS.ProcessEnv = process.env): string[]
   return out;
 }
 
-export function microsoftAuthorizeUrl(cfg: MicrosoftConfig, state: string, loginHint?: string, purpose: 'read' | 'send' = 'read'): string {
+export function microsoftAuthorizeUrl(cfg: MicrosoftConfig, state: string, loginHint?: string, purpose: ConsentPurpose = 'read'): string {
   const u = new URL(cfg.authUrl);
   u.search = new URLSearchParams({
     client_id: cfg.clientId, redirect_uri: cfg.redirectUri, response_type: 'code', response_mode: 'query',
-    scope: (purpose === 'send' ? MICROSOFT_SEND_SCOPES : MICROSOFT_READ_SCOPES).join(' '), prompt: 'select_account', state, ...(loginHint ? { login_hint: loginHint } : {}),
+    scope: microsoftScopesFor(purpose).join(' '), prompt: 'select_account', state, ...(loginHint ? { login_hint: loginHint } : {}),
   }).toString();
   return u.toString();
 }
@@ -85,8 +95,8 @@ async function tokenCall(cfg: MicrosoftConfig, params: Record<string, string>, s
   };
 }
 
-export const exchangeMicrosoftCode = (cfg: MicrosoftConfig, code: string, purpose: 'read' | 'send' = 'read') =>
-  tokenCall(cfg, { code, grant_type: 'authorization_code', redirect_uri: cfg.redirectUri }, (purpose === 'send' ? MICROSOFT_SEND_SCOPES : MICROSOFT_READ_SCOPES).join(' '));
+export const exchangeMicrosoftCode = (cfg: MicrosoftConfig, code: string, purpose: ConsentPurpose = 'read') =>
+  tokenCall(cfg, { code, grant_type: 'authorization_code', redirect_uri: cfg.redirectUri }, microsoftScopesFor(purpose).join(' '));
 
 /** A usable access token, refreshing (and reporting the new tokens) when it is about to expire. Keeps the scopes the person granted. */
 export async function freshMicrosoftTokens(cfg: MicrosoftConfig, tokens: Tokens, onTokens: (t: Tokens) => Promise<void>): Promise<Tokens> {
@@ -221,6 +231,53 @@ export class Outlook {
     if (r.status === 403) throw new ManageDenied('Graph refused the change: the mailbox was connected read-only');
     if (r.status === 404) throw new GraphHttpError(404, new URL(`${this.cfg.apiBase}${path}`).pathname);
     if (!r.ok) throw new GraphHttpError(r.status, new URL(`${this.cfg.apiBase}${path}`).pathname);
+    await r.arrayBuffer().catch(() => undefined);
+  }
+
+
+  /**
+   * THE compose door of Graph (step 3c): the only calls MARSA makes to build and send a person's own mail from MARSA's inbox, each behind a ComposeGrant that only '@spot/mail/compose' makes.
+   * Allowed, and nothing else (anything outside is refused before a request is made): create a draft or a reply, reply-all or forward draft (POST /me/messages, .../createReply, .../createReplyAll,
+   * .../createForward), change or delete one draft (PATCH, DELETE /me/messages/{id}), add or remove a file on it (.../attachments, .../attachments/createUploadSession), and send it (.../send).
+   * Needs Mail.ReadWrite (and Mail.Send to send): a 403 comes back as `ManageDenied`. Never retried (none of these is safe to repeat). Returns the JSON answer, or null when there is none (202/204).
+   */
+  async compose(grant: ComposeGrant, req: { method: 'POST' | 'PATCH' | 'DELETE'; path: string; json?: unknown; mimeBase64?: string }): Promise<any> {
+    requireComposeGrant(grant);
+    const ID = '[^/?#]+';
+    const ok = new RegExp(`^/v1\\.0/me/messages(?:/${ID}(?:/(?:createReply|createReplyAll|createForward|send|attachments|attachments/createUploadSession|attachments/${ID}))?)?$`);
+    const bare = req.path.split('?')[0]!;
+    const allowed = ok.test(bare) && (
+      req.method === 'DELETE' ? new RegExp(`^/v1\\.0/me/messages/${ID}(?:/attachments/(?!createUploadSession)${ID})?$`).test(bare)
+      : req.method === 'PATCH' ? new RegExp(`^/v1\\.0/me/messages/${ID}$`).test(bare)
+      : !new RegExp(`^/v1\\.0/me/messages/${ID}$`).test(bare));
+    if (!allowed) throw new ForbiddenMailboxWrite(`${req.method} ${bare} is not allowed: MARSA composes only the person's own drafts`);
+    if (req.method === 'PATCH') {
+      // a draft's subject, body and recipients; or the one put-back of "unread" after createReply (the read-state rule). Never a flag, a folder or anything else of a mail.
+      const keys = Object.keys((req.json ?? {}) as object);
+      const restore = keys.length === 1 && keys[0] === 'isRead' && (req.json as { isRead?: unknown }).isRead === false;
+      if (!restore && !(keys.length > 0 && keys.every((k) => ['subject', 'body', 'toRecipients', 'ccRecipients', 'bccRecipients'].includes(k)))) throw new ForbiddenMailboxWrite('Graph PATCH may only change a draft\'s subject, body and recipients');
+    }
+    const url = `${this.cfg.apiBase}${req.path}`;
+    const r = await fetch(url, {
+      method: req.method, headers: { authorization: `Bearer ${await this.access()}`, 'content-type': req.mimeBase64 !== undefined ? 'text/plain' : 'application/json' },
+      body: req.mimeBase64 !== undefined ? req.mimeBase64 : req.json === undefined ? undefined : JSON.stringify(req.json), signal: AbortSignal.timeout(graphTimeoutMs(true)),
+    });
+    const where = new URL(url).pathname;
+    if (r.status === 401) throw new ReconnectNeeded('access token refused');
+    if (r.status === 403) throw new ManageDenied('Graph refused the change: the mailbox was not allowed to manage or send');
+    if (!r.ok) { await r.arrayBuffer().catch(() => undefined); throw new GraphHttpError(r.status, where); }
+    const text = await r.text().catch(() => '');
+    return text ? JSON.parse(text) : null;
+  }
+
+  /** One chunk of a large file to the upload URL Graph handed out (pre-authenticated; only an https URL on a Microsoft host, or on the configured Graph host, is used). */
+  async composeUploadChunk(grant: ComposeGrant, uploadUrl: string, chunk: Uint8Array, range: { from: number; to: number; total: number }): Promise<void> {
+    requireComposeGrant(grant);
+    const u = new URL(uploadUrl);
+    const sameHost = u.origin === new URL(this.cfg.apiBase).origin;
+    if (!sameHost && !(u.protocol === 'https:' && /(^|\.)(office\.com|office365\.com|outlook\.com|microsoft\.com|microsoftonline\.com)$/i.test(u.hostname))) throw new ForbiddenMailboxWrite('the upload URL is not a Microsoft host');
+    const r = await fetch(uploadUrl, { method: 'PUT', headers: { 'content-range': `bytes ${range.from}-${range.to}/${range.total}`, 'content-type': 'application/octet-stream' }, body: Buffer.from(chunk), signal: AbortSignal.timeout(graphTimeoutMs(true)) });
+    if (!r.ok) { await r.arrayBuffer().catch(() => undefined); throw new GraphHttpError(r.status, '/upload'); }
     await r.arrayBuffer().catch(() => undefined);
   }
 

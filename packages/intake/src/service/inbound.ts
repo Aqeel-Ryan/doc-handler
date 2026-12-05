@@ -68,7 +68,11 @@ export async function handleInbound(db: Db, tenantId: string, mail: InboundMail,
   const key = messageKey(mail);
   // 0. SORT FIRST (reads only). Ordinary mail leaves nothing behind: no ledger row, no card, no alert, no model call.
   const sorted = await withTenant(db, tenantId, (tx) => sortInbound(tx, mail));
-  if (sorted.class === 'none') return { outcome: 'noise', reason: `ordinary mail (${sorted.rule}): nothing was kept` };
+  // `quiet` = bulk mail with a subject sign (rule bulk_header_sign): the list may mark it "probably not", but nothing is kept: no ledger row, no card, no model, no attachment read, not in To do
+  if (sorted.class === 'none' || sorted.quiet) return { outcome: 'noise', reason: `ordinary mail (${sorted.rule}): nothing was kept` };
+  // A POSSIBLE RFQ (a sign the rules cannot settle: the owner's F2 rule, decisions 13 and 32): stored as codes only and NOT READ: no rules reader, no model (neither the enquiry reader nor the
+  // classifier), no attachment reader, no image reader. "Make an RFQ from it" does the full read when a person asks for it (makeRfqFromMail below).
+  if (sorted.verdict === 'possible') return storePossible(db, tenantId, mail, key, sorted);
   // 1. the ledger row, first and on its own: no sender and no subject
   const ledgerId = await withTenant(db, tenantId, async (tx) => {
     const r = await tx.query(
@@ -101,10 +105,30 @@ export async function handleInbound(db: Db, tenantId: string, mail: InboundMail,
   }
 }
 
+/**
+ * The Possible RFQ of a mail whose sign the rules could not settle: ONE transaction writes the ledger row (provider ref, time, outcome `person`, the rule's code as the reason) and the mark
+ * (`triage_item`: provider ref, kind `other`, the sign codes, the label `probably_not_rfq` when it reads as a bill or an offer or its only sign is a known sender, the standard sentence). No sender, name, subject or text, and
+ * nothing was read for it: this function takes the mail only for its mailbox, provider id and time. The same mail again is the same row.
+ */
+async function storePossible(db: Db, tenantId: string, mail: InboundMail, key: string, sorted: SortResult): Promise<InboundOutcome> {
+  return withTenant(db, tenantId, async (tx) => {
+    const r = await tx.query(
+      `INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, received_at, provider_ref) VALUES (app_current_tenant(), $1, $2, $3, $4)
+       ON CONFLICT (tenant_id, mailbox_id, message_key) DO NOTHING RETURNING id`, [mail.mailboxId, key, mail.receivedAt, mail.providerId]);
+    if (!r.rows[0]) return { outcome: 'duplicate_mail' as const, reason: 'This mail was already taken in.' };
+    const ledgerId = r.rows[0].id as string;
+    const n = { ...needsPerson('other'), label: sorted.probablyNot ? 'probably_not_rfq' as const : null };
+    const triageId = await openTriage(tx, ledgerId, mail, n, sorted.signs);
+    await finish(tx, ledgerId, 'person', `possible RFQ: ${sorted.rule}`);
+    return { outcome: 'person' as const, triageId, reason: n.reason };
+  });
+}
+
 /** The sign sort for one mail: the reads it needs (link keys, our reference, a known sender, the mailbox) and nothing else. Exported for the tests and for the live list. */
 export async function sortInbound(tx: Tx, mail: InboundMail): Promise<SortResult> {
   const mb = (await tx.query(`SELECT kind, address FROM mailbox WHERE id = $1`, [mail.mailboxId])).rows[0] as { kind: 'personal' | 'common'; address: string } | undefined;
   const keys = linkKeys(mail);
+  let inside: ReturnType<typeof makeInsideCheck> | undefined;
   const lookups: SortLookups = {
     linkedByKeys: async () => {
       for (const l of [...(keys.messageId ? [{ kind: 'message_id' as const, key: keys.messageId }] : []), ...keys.lookup]) {
@@ -125,6 +149,14 @@ export async function sortInbound(tx: Tx, mail: InboundMail): Promise<SortResult
       if ((await tx.query(`SELECT 1 FROM customer_contact WHERE lower(email) = $1 LIMIT 1`, [addr])).rowCount) return 'customer';
       if ((await tx.query(`SELECT 1 FROM freight_partner WHERE emails @> ARRAY[$1]::text[] LIMIT 1`, [addr])).rowCount) return 'partner';
       return null;
+    },
+    // a colleague: an active user's address or an address on a company domain (never public webmail): the same test the readers use (makeInsideCheck)
+    insideSender: async (addr) => {
+      inside ??= makeInsideCheck({
+        userEmails: (await tx.query(`SELECT email FROM app_user WHERE status = 'active'`)).rows.map((r) => r.email as string),
+        companyDomains: (await tx.query(`SELECT domain FROM company_domain`)).rows.map((r) => r.domain as string),
+      });
+      return inside(addr);
     },
   };
   return sortMail({
@@ -302,7 +334,9 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
     let res = await readEnquiry({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: mail.text }, ectx);
     // No shipping words in the body: look at the attachments' file names and text layer too (PDF, Word, Excel). A scanned file waits for Round 8.
     let onlyUnreadableAttachment = false;
-    if (!force && res.status === 'not_enquiry' && res.by === 'rules' && hooks.readAttachment) {
+    // (also when a person pressed "Make an RFQ from it": the Possible RFQ was not read before, so THIS is its full read: the attachments and the pictures are read here, as they are for settled mail)
+    let mergedBody: string | null = null;
+    if (((res.status === 'not_enquiry' && res.by === 'rules') || (force && res.status !== 'read' && res.status !== 'failed')) && hooks.readAttachment) {
       const docs = mail.attachments.filter((a) => DOC_FILE.test(a.filename)).slice(0, 5);
       if (docs.length) {
         const parts: string[] = [];
@@ -311,7 +345,8 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
           if (r && r.text.trim()) parts.push(`[${a.filename}]\n${r.text.slice(0, 20000)}`);
         }
         if (parts.length) {
-          const res2 = await readEnquiry({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: `${mail.text}\n\n${docs.map((a) => a.filename).join(' ')}\n${parts.join('\n\n')}` }, ectx);
+          mergedBody = `${mail.text}\n\n${docs.map((a) => a.filename).join(' ')}\n${parts.join('\n\n')}`;
+          const res2 = await readEnquiry({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: mergedBody }, ectx);
           if (res2.status !== 'not_enquiry') res = res2;
         } else onlyUnreadableAttachment = true;
       }
@@ -319,9 +354,9 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
     // No usable text, only a scan or a photo (the body is empty or says "see attached"): read the pictures. Only for the customer's own mail: the common mailbox or a contact we know.
     // The text rules decided first (this mail has no shipping words); a mail with text never spends an image read. Unreadable, over the daily cap or switched off: a labelled card.
     let imageWhy: string | null = null;
-    if (!force && hooks.readImages && ((res.status === 'not_enquiry' && res.by === 'rules') || res.status === 'unread') && mail.attachments.length && saysOnlySeeAttached(mail.text)) {
+    if (hooks.readImages && ((res.status === 'not_enquiry' && res.by === 'rules') || res.status === 'unread') && mail.attachments.length && saysOnlySeeAttached(mail.text)) {
       const sender = mail.from.address.toLowerCase();
-      const known = ctx.mailbox?.kind === 'common' || (await tx.query(`SELECT 1 FROM customer_contact WHERE lower(email) = $1 LIMIT 1`, [sender])).rowCount;
+      const known = !!force || ctx.mailbox?.kind === 'common' || (await tx.query(`SELECT 1 FROM customer_contact WHERE lower(email) = $1 LIMIT 1`, [sender])).rowCount;
       if (known) {
         const ir = await hooks.readImages(tx, mail.attachments.map((a) => ({ id: a.filename, filename: a.filename, mime: a.mime, bytes: a.bytes })), { today: now }, { now });
         if (ir.kind === 'capped') imageWhy = 'Today’s limit for reading images has been reached, so this scan or photo was not read. Make an RFQ by hand.';   // the plain message; the company can still type it in
@@ -337,7 +372,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
       read = assemble(f, imageRead.evidenceText, { from: mail.from.address, fromName: mail.from.name, subject: '', body: '' }, ectx, { readBy: 'model', confidence: 'unsure', modelFailed: false });
     } else if (force && res.status !== 'read') {
       // a person chose to make an RFQ from it: take what can be read (nothing guessed) and leave the rest blank
-      read = (await readPlainRequest({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: mail.text }, { ...ectx, isInsideAddress: ctx.isInside })).enquiry;
+      read = (await readPlainRequest({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: mergedBody ?? mail.text }, { ...ectx, isInsideAddress: ctx.isInside })).enquiry;
     } else if (res.status === 'failed') return person(needsPerson('processing_failed', res.reason));
     else if (res.status === 'read') read = res.read;
     else {
@@ -514,7 +549,8 @@ async function rfqFromCard(tx: Tx, triageId: string, mail: InboundMail, userId: 
   const ledgerId = card.ledger_id ?? (await tx.query(
     `INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, received_at, provider_ref) VALUES (app_current_tenant(), $1, $2, $3, $4)
      ON CONFLICT (tenant_id, mailbox_id, message_key) DO UPDATE SET provider_ref = EXCLUDED.provider_ref RETURNING id`, [mail.mailboxId, messageKey(mail), mail.receivedAt, mail.providerId])).rows[0].id;
-  const out = await processInbound(tx, mail, ledgerId, o.reader, o.now ?? new Date(), { userId });
+  // the full read: the same attachment and image readers intake uses for settled mail (a Possible RFQ was NOT read before this moment)
+  const out = await processInbound(tx, mail, ledgerId, o.reader, o.now ?? new Date(), { userId }, { readAttachment: o.readAttachment, readImages: o.readImages });
   if (out.outcome !== 'rfq') throw new Error('No RFQ could be made from that mail.');
   await tx.query(`UPDATE triage_item SET state = 'made_rfq', resolved_by = $2, resolved_at = now(), rfq_id = $3 WHERE id = $1`, [triageId, `user:${userId}`, out.rfqId]);
   await audit(tx, { actor: `user:${userId}`, action: 'triage.made_rfq', entity: 'triage_item', entityId: triageId, data: { rfqId: out.rfqId } });

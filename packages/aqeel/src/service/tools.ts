@@ -2,7 +2,7 @@
 // company goes in `untrusted` only. Prepare tools write drafts made from templates (never model prose). Act tools only build a card (cards.ts): they import no act.
 import type { Tx } from '@spot/db';
 import { can, canReviewSanctions } from '@spot/access';
-import { addTimeline, countText, loadPortResolver, portModeOfLane, rfqVisibleSql, workingMinutesBetween, type CountedNoun, type JsonReader, greetingName } from '@spot/kernel';
+import { addTimeline, stampFooter, countText, loadPortResolver, portModeOfLane, rfqVisibleSql, workingMinutesBetween, type CountedNoun, type JsonReader, greetingName } from '@spot/kernel';
 import { cardVisibleSql, readerContext, rfqReadiness, upsertQuestionsDraft, pasteView } from '@spot/intake/service';
 import { readPlainRequest } from '@spot/intake';
 import { runWithUsage } from '@spot/llm';
@@ -379,6 +379,7 @@ const prepare_reminder: Tool = (c, a) => c.run(async (tx) => {
       `INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, recipient_basis, to_addrs, cc_addrs, subject, body, language, in_reply_to, references_ids, mailbox_id, created_by)
        VALUES (app_current_tenant(), $1, 'customer_reminder', 'draft', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
       [r.id, q.recipient_basis, q.to_addrs, q.cc_addrs, parts[0]!.subject, parts.map((p) => p.body).join(`\n\n${BOTH_DIVIDER}\n\n`), q.language, q.rfc_message_id, [...(q.references_ids ?? []), ...(q.rfc_message_id ? [q.rfc_message_id] : [])], q.mailbox_id, actor(c.user)])).rows[0].id as string;
+    await stampFooter(tx, id, 'rfq.customer_reminder', c.user.id);   // the person's own footer, beside the words
     await addTimeline(tx, { rfqId: r.id, actor: actor(c.user), kind: 'draft.created', data: { kind: 'customer_reminder' } });
     return drafted(tx, r as never, id);
   }
@@ -397,6 +398,7 @@ const prepare_reminder: Tool = (c, a) => c.run(async (tx) => {
   const id = (await tx.query(
     `INSERT INTO rfq_message (tenant_id, rfq_id, kind, recipient_basis, to_addrs, subject, body, language, mailbox_id, partner_id, lane_id, created_by)
      VALUES (app_current_tenant(), $1, 'partner_reminder', 'partner', $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`, [r.id, m.emails, msg.subject, msg.body, language, m.mailbox_id, who, m.lane_id, actor(c.user)])).rows[0].id as string;
+  await stampFooter(tx, id, 'rfq.partner_reminder', c.user.id);   // the person's own footer, beside the words
   await addTimeline(tx, { rfqId: r.id, actor: actor(c.user), kind: 'draft.created', data: { kind: 'partner_reminder', partner_id: who } });
   return drafted(tx, r as never, id);
 });

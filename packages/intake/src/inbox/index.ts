@@ -6,3 +6,4 @@ export * from './panel.ts';
 export * from './todo.ts';
 export * from './marks.ts';
 export * from './bunch.ts';
+export * from './compose.ts';

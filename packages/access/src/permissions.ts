@@ -32,6 +32,7 @@ export const PERMISSIONS = [
   'customer.work',      // create and edit customers and contacts (rules: canEditCustomer)
   'mailbox.own',        // connect and manage a personal mailbox; see its cards and its "Not read as RFQs" rows
   'mail.read',          // the inbox: read the person's own mailbox and the common mailbox, live from the provider (nothing is stored). Never the Admin, the Manager, or an Owner who is not also a coordinator
+  'footer.own',         // the person's OWN email footer (set up on /account/footer; DECISIONS 36): only a coordinator, and only their own. Never the Admin, the Owner (unless also a coordinator) or a manager
   'mail.manage',        // in the inbox: mark read or unread, flag, archive on the person's OWN mailbox, when it was connected with the manage tier (the common mailbox is never changed)
   // Owner: policy and reports
   'policy.company',     // the company's policy settings (markup, approval, payment terms, quote, working hours, blocked countries)
@@ -73,6 +74,7 @@ export const MATRIX: Record<Permission, Record<Role, Grant>> = {
   'mailbox.own':       g('yes', 'no', 'no', 'no'),
   'mail.read':         g('yes', 'no', 'no', 'no'),
   'mail.manage':       g('yes', 'no', 'no', 'no'),
+  'footer.own':        g('yes', 'no', 'no', 'no'),
   'policy.company':    g('no', 'no', 'yes', 'no'),
   'margin.manage':     g('no', 'no', 'yes', 'no'),
   'policy.manage':     g('no', 'no', 'yes', 'no'),

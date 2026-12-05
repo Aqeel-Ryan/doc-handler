@@ -9,7 +9,7 @@
 // The digits stay the Western digits the product already writes in Arabic text.
 
 export type ArCase = 'nominative' | 'genitive' | 'accusative';
-export type CountedNoun = 'day' | 'hour' | 'workhour' | 'container' | 'piece' | 'pallet' | 'truck' | 'week' | 'month' | 'partner' | 'reminder' | 'row' | 'question' | 'rfq' | 'draft' | 'mail' | 'quote' | 'option' | 'attempt' | 'source';
+export type CountedNoun = 'day' | 'hour' | 'workhour' | 'container' | 'piece' | 'pallet' | 'truck' | 'week' | 'month' | 'partner' | 'reminder' | 'row' | 'question' | 'rfq' | 'draft' | 'mail' | 'quote' | 'option' | 'attempt' | 'source' | 'reply' | 'answer' | 'decision' | 'comparison' | 'assignment' | 'round';
 
 interface NounForms {
   one: string; // "one" of it: يوم واحد
@@ -41,6 +41,12 @@ export const AR_NOUNS: Record<CountedNoun, NounForms> = {
   quote: { one: 'عرض سعر واحد', dualNom: 'عرضا سعر', dualGen: 'عرضَي سعر', plural: 'عروض أسعار', acc: 'عرضَ سعر', en: ['quote', 'quotes'] },
   option: { one: 'خيار واحد', dualNom: 'خياران', dualGen: 'خيارين', plural: 'خيارات', acc: 'خيارًا', en: ['option', 'options'] },
   attempt: { one: 'محاولة واحدة', dualNom: 'محاولتان', dualGen: 'محاولتين', plural: 'محاولات', acc: 'محاولةً', en: ['attempt', 'attempts'] },
+  reply: { one: 'رد واحد', dualNom: 'ردان', dualGen: 'ردين', plural: 'ردود', acc: 'ردًّا', en: ['reply', 'replies'] },
+  answer: { one: 'إجابة واحدة', dualNom: 'إجابتان', dualGen: 'إجابتين', plural: 'إجابات', acc: 'إجابةً', en: ['answer', 'answers'] },
+  decision: { one: 'قرار واحد', dualNom: 'قراران', dualGen: 'قرارين', plural: 'قرارات', acc: 'قرارًا', en: ['decision', 'decisions'] },
+  comparison: { one: 'مقارنة واحدة', dualNom: 'مقارنتان', dualGen: 'مقارنتين', plural: 'مقارنات', acc: 'مقارنةً', en: ['comparison', 'comparisons'] },
+  assignment: { one: 'تكليف واحد', dualNom: 'تكليفان', dualGen: 'تكليفين', plural: 'تكليفات', acc: 'تكليفًا', en: ['assignment', 'assignments'] },
+  round: { one: 'جولة واحدة', dualNom: 'جولتان', dualGen: 'جولتين', plural: 'جولات', acc: 'جولةً', en: ['round', 'rounds'] },
   source: { one: 'مصدر واحد', dualNom: 'مصدران', dualGen: 'مصدرين', plural: 'مصادر', acc: 'مصدرًا', en: ['source', 'sources'] },
 };
 

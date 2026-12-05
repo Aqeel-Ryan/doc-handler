@@ -24,3 +24,14 @@ export function requireManageGrant(grant: unknown): asserts grant is ManageGrant
   const g = grant as Partial<ManageGrant> | null | undefined;
   if (!g || typeof g !== 'object' || g.kind !== 'user_click' || typeof g.userId !== 'string' || !g.userId) throw new GrantError('mailbox change refused: no person asked for it');
 }
+
+/**
+ * The proof that a PERSON asked to compose from their own mailbox (create, change or delete a draft, add a file, send a draft): nothing the worker, Aqeel or the intake can build. Handed to the
+ * provider clients' compose calls (google.ts, microsoft.ts, imap.ts); only '@spot/mail/compose' (compose/index.ts) makes one, and only the inbox compose routes import that.
+ */
+export interface ComposeGrant { readonly kind: 'compose_click'; readonly userId: string }
+
+export function requireComposeGrant(grant: unknown): asserts grant is ComposeGrant {
+  const g = grant as Partial<ComposeGrant> | null | undefined;
+  if (!g || typeof g !== 'object' || g.kind !== 'compose_click' || typeof g.userId !== 'string' || !g.userId) throw new GrantError('mail compose refused: no person asked for it');
+}

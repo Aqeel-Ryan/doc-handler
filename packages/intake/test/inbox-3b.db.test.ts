@@ -146,7 +146,7 @@ describe('a Possible RFQ keeps a short code, never mail', () => {
     expect(out.outcome).toBe('person');
     await withTenant(appDb(), w.t, async (tx) => {
       expect((await tx.query(`SELECT kind, label, signs, from_addr, from_name, subject, provider_ref, state FROM triage_item`)).rows).toEqual([{ kind: 'other', label: 'probably_not_rfq', signs: ['known_customer'], from_addr: null, from_name: null, subject: null, provider_ref: m.providerId, state: 'open' }]);
-      expect((await tx.query(`SELECT outcome, reason, from_addr, subject FROM inbound_ledger`)).rows).toEqual([{ outcome: 'person', reason: 'possible RFQ: other', from_addr: null, subject: null }]);
+      expect((await tx.query(`SELECT outcome, reason, from_addr, subject FROM inbound_ledger`)).rows).toEqual([{ outcome: 'person', reason: 'possible RFQ: sign_unsettled', from_addr: null, subject: null }]);   // F2: the ledger keeps the sorter's rule code (the rule that could not settle it)
       expect((await tx.query(`SELECT count(*)::int AS n FROM alert`)).rows[0].n).toBe(0);
     });
   });
@@ -175,5 +175,81 @@ describe('a Possible RFQ keeps a short code, never mail', () => {
     expect((await handleInbound(appDb(), w.t, m, { reader: null, now: NOW })).outcome).toBe('noise');
     const made = await makeRfqFromMail(appDb(), w.t, m, w.sara, { reader: null, now: NOW });
     await withTenant(appDb(), w.t, async (tx) => expect((await tx.query(`SELECT count(*)::int AS n FROM rfq_mail_ref WHERE rfq_id = $1`, [made.rfqId])).rows[0].n).toBe(1));
+  });
+});
+
+describe('bulk-mail headers with a subject sign: a quiet "probably not RFQ" mark that stores nothing', () => {
+  it('through the whole intake path: nothing is written, no model, no attachment or image reader, not counted in To do; the list marks it quietly (never strong); with no subject sign it stays ordinary', async () => {
+    const w = await world();
+    const secret = 'BULK-SECRET-7788';
+    const reader = new FakeReader({ is_enquiry: true });
+    const readAttachment: AttachmentReader = async () => { throw new Error('a bulk mail must not have its attachment read'); };
+    let imageReads = 0;
+    const withHeader: Array<NonNullable<InboundMail['headers']>> = [{ listUnsubscribe: true }, { listId: true }, { precedenceBulk: true }, { autoSubmitted: true }];
+    const before = await counts(w);
+    const todoBefore = await withTenant(appDb(), w.t, (tx) => import('../src/inbox/index.ts').then((m) => m.loadTodo(tx, w.sara)));
+    const spy = spyDb(appDb());
+    for (const headers of withHeader) {
+      const out = await handleInbound(spy.db, w.t, mailOf(w, { mailboxId: w.saraBox, subject: 'Please quote 2 x 40HC Shanghai to Hamad', text: secret, from: { address: 'promo@carrier.test', name: 'Promo' }, headers, attachments: [{ filename: 'rfq-list.pdf', mime: 'application/pdf', bytes: new Uint8Array([1]) }] }), { reader, now: NOW, readAttachment, readImages: async () => { imageReads++; throw new Error('no image read'); } });
+      expect(out).toMatchObject({ outcome: 'noise' });
+      // a bulk header with NO sign in the subject: ordinary, and the body is not opened for it
+      expect((await handleInbound(spy.db, w.t, mailOf(w, { mailboxId: w.saraBox, subject: 'Hello from the vendor', text: `Please quote 2 x 40HC from Shanghai to Hamad ${secret}`, from: { address: 'promo@carrier.test', name: 'Promo' }, headers }), { reader, now: NOW })).outcome).toBe('noise');
+    }
+    expect(reader.calls).toEqual([]);
+    expect(imageReads).toBe(0);
+    expect(spy.sql.filter((s) => /^\s*(INSERT|UPDATE|DELETE|TRUNCATE|SAVEPOINT)/i.test(s)), 'no write statement at all').toEqual([]);
+    for (const p of spy.params.flat()) if (typeof p === 'string') expect(p).not.toMatch(/BULK-SECRET|Shanghai|Promo/);
+    expect(await counts(w)).toEqual(before);
+    const todoAfter = await withTenant(appDb(), w.t, (tx) => import('../src/inbox/index.ts').then((m) => m.loadTodo(tx, w.sara)));
+    expect(todoAfter.counts).toEqual(todoBefore.counts);   // not counted in To do
+    // the list, live: quiet, never strong, "probably not"
+    const marks = await withTenant(appDb(), w.t, (tx) => import('../src/inbox/index.ts').then((m) => m.marksForPage(tx, { userId: w.sara, viewer: { userId: w.sara, role: 'coordinator', alsoCoordinator: false }, mailboxId: w.saraBox, provider: 'google', mailboxKind: 'personal', mailboxAddress: `sara@${w.dom}`, items: [
+      { id: 'b1', threadId: null, subject: 'Please quote 2 x 40HC Shanghai to Hamad', from: 'promo@carrier.test', bulk: { listUnsubscribe: true, listId: false, precedenceBulk: false, autoSubmitted: false } },
+      { id: 'b2', threadId: null, subject: 'Please quote 2 x 40HC Shanghai to Hamad', from: 'buyer@elsewhere.test' },
+      { id: 'b3', threadId: null, subject: 'Lunch', from: 'promo@carrier.test', bulk: { listUnsubscribe: true, listId: true, precedenceBulk: false, autoSubmitted: false } }] })));
+    expect(marks.get('b1')?.possible).toEqual({ reason: 'live_sign', strong: false, probablyNot: true });
+    expect(marks.get('b2')?.possible).toMatchObject({ strong: true, probablyNot: false });   // the same subject without the header is an ordinary sign
+    expect(marks.get('b3')).toBeUndefined();
+  });
+});
+
+describe('F2: a Possible RFQ before a person acts', () => {
+  it('handleInbound on a mail the rules call a Possible RFQ: no model call, no attachment reader, no image read; the rows hold codes only (no sender, subject or text); the panel gives only the reason and the actions', async () => {
+    const w = await world();
+    await withTenant(appDb(), w.t, async (tx) => {
+      const c = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm) VALUES (app_current_tenant(), 'Known Co', 'known co') RETURNING id`)).rows[0].id;
+      await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Kim', 'kim@known-co.test')`, [c]);
+    });
+    const reader = new FakeReader({ is_enquiry: true });
+    const readAttachment: AttachmentReader = async () => { throw new Error('a Possible RFQ must not have its attachment read'); };
+    let imageReads = 0;
+    const spy = spyDb(appDb());
+    const m = mailOf(w, { mailboxId: w.saraBox, from: { address: 'kim@known-co.test', name: 'Kim Secretname' }, subject: 'Thanks SUBJECT-4411', text: 'Thank you, see you soon. TEXT-4411', attachments: [{ filename: 'photo.jpg', mime: 'image/jpeg', bytes: new Uint8Array([1]) }] });
+    expect((await handleInbound(spy.db, w.t, m, { reader, now: NOW, readAttachment, readImages: async () => { imageReads++; throw new Error('no image read'); } })).outcome).toBe('person');
+    expect(reader.calls).toEqual([]);
+    expect(imageReads).toBe(0);
+    for (const [i, s] of spy.sql.entries()) if (/^\s*(INSERT|UPDATE)/i.test(s)) for (const p of spy.params[i]!) if (typeof p === 'string') expect(p).not.toMatch(/SUBJECT-4411|TEXT-4411|Secretname|kim@known-co/);
+    await withTenant(appDb(), w.t, async (tx) => {
+      expect((await tx.query(`SELECT kind, signs, from_addr, from_name, subject, model_kind FROM triage_item`)).rows).toEqual([{ kind: 'other', signs: ['known_customer'], from_addr: null, from_name: null, subject: null, model_kind: null }]);
+      expect(JSON.stringify((await tx.query(`SELECT * FROM triage_item`)).rows) + JSON.stringify((await tx.query(`SELECT * FROM inbound_ledger`)).rows)).not.toMatch(/SUBJECT-4411|TEXT-4411|Secretname|kim@known-co/);
+    });
+  });
+
+  it('the "Not for us" key is an HMAC under a per-company pepper: two companies give different keys for the same mailbox and message ids', async () => {
+    const { dismissKey, dismissPepper } = await import('../src/inbox/index.ts');
+    const env = { MAIL_TOKEN_KEY: Buffer.alloc(32, 9).toString('base64') } as NodeJS.ProcessEnv;
+    expect(dismissKey(dismissPepper('company-a', env), 'mb', 'p1')).not.toBe(dismissKey(dismissPepper('company-b', env), 'mb', 'p1'));
+  });
+});
+
+describe('"Make an RFQ from it": the panel capability and the route agree', () => {
+  it('Graph and Gmail ids and an IMAP INBOX id can; an IMAP id from another folder, or a bad id, cannot, with the reason', async () => {
+    const { makeRfqCapability } = await import('../src/inbox/index.ts');
+    const inbox = Buffer.from('INBOX').toString('base64url'), archive = Buffer.from('Archive').toString('base64url');
+    expect(makeRfqCapability('google', 'abc123')).toEqual({ ok: true, intakeId: 'abc123' });
+    expect(makeRfqCapability('microsoft', 'AAMkAD=')).toEqual({ ok: true, intakeId: 'AAMkAD=' });
+    expect(makeRfqCapability('imap', `${inbox}.77.5`)).toEqual({ ok: true, intakeId: '77:5' });
+    expect(makeRfqCapability('imap', `${archive}.77.5`)).toEqual({ ok: false, reasonKey: 'not_in_inbox' });
+    expect(makeRfqCapability('google', 'bad id!')).toEqual({ ok: false, reasonKey: 'bad_id' });
   });
 });

@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHmac, hkdfSync } from 'node:crypto';
 import type { Tx } from '@spot/db';
 import { sortMail, type SignCode, type SortLookups } from '../sort/index.ts';
 import type { PossibleReason } from './panel.ts';
@@ -11,17 +11,35 @@ export const strongOf = (signs: SignCode[]): boolean => {
   return n >= 2 || (signs.includes('price_ask') && signs.includes('shipping_words'));
 };
 
-/** The per-person "Not for us" key: a hash of the mailbox and the provider's id, nothing else. */
-export const dismissKey = (mailboxId: string, providerId: string): string => createHash('sha256').update(`dismiss:${mailboxId}:${providerId}`).digest('hex');
-/** SQL: the mark `alias` is NOT one this person (parameter `userParam`) dismissed. */
-export const dismissedHashSql = (alias: string, userParam: number): string =>
-  `NOT EXISTS (SELECT 1 FROM possible_dismissal d WHERE d.user_id = $${userParam}::uuid AND d.key_hash = encode(sha256(convert_to('dismiss:' || ${alias}.mailbox_id::text || ':' || ${alias}.provider_ref, 'UTF8')), 'hex'))`;
+/**
+ * The per-person "Not for us" key: an HMAC-SHA256 of `dismiss:<mailbox id>:<provider id>` under a per-company pepper. The pepper is derived with HKDF-SHA256 from the existing MAIL_TOKEN_KEY (salt = the
+ * company id, info = the purpose label below), so there is NO new secret to back up: whoever has the database but not that key cannot recompute a key from a mailbox and a message id, so a row cannot be
+ * tied to a message by guessing. Not a hash of the sender or the subject either (neither is an input). If MAIL_TOKEN_KEY is not set (a development machine with no mailbox set up) the pepper falls back to a
+ * public label and the key is then a plain, unkeyed hash of the ids; mailboxes cannot be connected without that key, so a real company never runs that way.
+ * Dismissals made before this change (an unkeyed sha256) are not carried over: none exist in production.
+ */
+export const DISMISS_PURPOSE = 'marsa-spot/not-for-us/v1';
+export function dismissPepper(tenantId: string, env: NodeJS.ProcessEnv = process.env): Buffer {
+  const raw = env.MAIL_TOKEN_KEY ? Buffer.from(env.MAIL_TOKEN_KEY, 'base64') : null;
+  const ikm = raw && raw.length >= 16 ? raw : Buffer.from('no-mail-key-set', 'utf8');
+  return Buffer.from(hkdfSync('sha256', ikm, Buffer.from(tenantId, 'utf8'), Buffer.from(DISMISS_PURPOSE, 'utf8'), 32));
+}
+export const dismissKey = (pepper: Buffer, mailboxId: string, providerId: string): string => createHmac('sha256', pepper).update(`dismiss:${mailboxId}:${providerId}`).digest('hex');
+const pepperOf = async (tx: Tx): Promise<Buffer> => dismissPepper(String((await tx.query(`SELECT app_current_tenant() AS t`)).rows[0].t));
+
+/** This person's dismissals, as a lookup by (mailbox id, provider id). */
+export interface Dismissals { has(mailboxId: string, providerId: string): boolean }
+export async function dismissalsOf(tx: Tx, userId: string): Promise<Dismissals> {
+  const pepper = await pepperOf(tx);
+  const keys = new Set((await tx.query(`SELECT key_hash FROM possible_dismissal WHERE user_id = $1`, [userId])).rows.map((r) => r.key_hash as string));
+  return { has: (m, p) => keys.has(dismissKey(pepper, m, p)) };
+}
 
 export async function dismiss(tx: Tx, userId: string, mailboxId: string, providerId: string): Promise<void> {
-  await tx.query(`INSERT INTO possible_dismissal (tenant_id, user_id, key_hash) VALUES (app_current_tenant(), $1, $2) ON CONFLICT DO NOTHING`, [userId, dismissKey(mailboxId, providerId)]);
+  await tx.query(`INSERT INTO possible_dismissal (tenant_id, user_id, key_hash) VALUES (app_current_tenant(), $1, $2) ON CONFLICT DO NOTHING`, [userId, dismissKey(await pepperOf(tx), mailboxId, providerId)]);
 }
 export async function undismiss(tx: Tx, userId: string, mailboxId: string, providerId: string): Promise<void> {
-  await tx.query(`DELETE FROM possible_dismissal WHERE user_id = $1 AND key_hash = $2`, [userId, dismissKey(mailboxId, providerId)]);
+  await tx.query(`DELETE FROM possible_dismissal WHERE user_id = $1 AND key_hash = $2`, [userId, dismissKey(await pepperOf(tx), mailboxId, providerId)]);
 }
 
 /**
@@ -34,6 +52,17 @@ export function intakeIdOf(provider: 'google' | 'microsoft' | 'imap', portId: st
   if (!m || Buffer.from(m[1]!, 'base64url').toString('utf8').toUpperCase() !== 'INBOX') return null;
   return `${m[2]}:${m[3]}`;
 }
+/**
+ * Whether "Make an RFQ from it" / "Not for us" can work for this mail: the SAME check the two routes make (the controller's `intakeId` calls this), so the panel can hide an action that would answer an error.
+ * `not_in_inbox`: an IMAP mail outside INBOX has no intake id (the intake reads INBOX only). `bad_id`: not an id of this provider.
+ */
+export type MakeRfqCapability = { ok: true; intakeId: string } | { ok: false; reasonKey: 'not_in_inbox' | 'bad_id' };
+export function makeRfqCapability(provider: 'google' | 'microsoft' | 'imap', portId: string): MakeRfqCapability {
+  if (!/^[A-Za-z0-9_=+.-]{1,400}$/.test(portId)) return { ok: false, reasonKey: 'bad_id' };
+  const i = intakeIdOf(provider, portId);
+  if (i) return { ok: true, intakeId: i };
+  return { ok: false, reasonKey: provider === 'imap' ? 'not_in_inbox' : 'bad_id' };
+}
 /** The reverse, for a live fetch: the inbox port id of an intake id. */
 export function portIdOf(provider: 'google' | 'microsoft' | 'imap', intakeId: string): string | null {
   if (provider !== 'imap') return intakeId;
@@ -41,8 +70,10 @@ export function portIdOf(provider: 'google' | 'microsoft' | 'imap', intakeId: st
   return m ? `${Buffer.from('INBOX', 'utf8').toString('base64url')}.${m[1]}.${m[2]}` : null;
 }
 
-export interface ListedMail { id: string; threadId: string | null; subject: string; from: string | null }
-export interface RfqMark { id: string; reference: string; state: string; role: string }
+/** `bulk`: the sender-side bulk headers the list call gave (Gmail, IMAP; Microsoft cannot give them cheaply there). For the sorter only. */
+export interface ListedMail { id: string; threadId: string | null; subject: string; from: string | null; bulk?: { listUnsubscribe: boolean; listId: boolean; precedenceBulk: boolean; autoSubmitted: boolean } }
+/** `mails`: the TRUE number of mails of this RFQ the product holds an identifier for (rfq_mail_ref), never the number loaded on the page: `here` in mailboxes this person may read, `other` in other people's mailboxes. */
+export interface RfqMark { id: string; reference: string; state: string; role: string; mails?: { here: number; other: number } }
 export interface PossibleMark { reason: PossibleReason; strong: boolean; probablyNot: boolean }
 export interface Marks { rfq?: RfqMark; possible?: PossibleMark }
 
@@ -73,22 +104,30 @@ export async function marksForPage(tx: Tx, o: { userId: string; viewer: Viewer; 
       if (!had || exact) out.set(id, { ...out.get(id), rfq: { id: x.rfq_id, reference: x.reference, state: x.status, role: exact ? x.role : (had?.role ?? 'customer') } });
     }
   }
+  const rfqIds = [...new Set([...out.values()].flatMap((m) => (m.rfq ? [m.rfq.id] : [])))];
+  if (rfqIds.length) {
+    const c = (await tx.query(
+      `SELECT x.rfq_id, count(*) FILTER (WHERE m.kind = 'common' OR m.user_id = $2::uuid)::int AS here, count(*) FILTER (WHERE NOT (m.kind = 'common' OR m.user_id = $2::uuid))::int AS other
+         FROM rfq_mail_ref x JOIN mailbox m ON m.id = x.mailbox_id AND m.tenant_id = x.tenant_id WHERE x.rfq_id = ANY($1::uuid[]) GROUP BY x.rfq_id`, [rfqIds, o.userId])).rows;
+    const by = new Map(c.map((r) => [r.rfq_id as string, { here: r.here as number, other: r.other as number }]));
+    for (const m of out.values()) if (m.rfq && by.has(m.rfq.id)) m.rfq.mails = by.get(m.rfq.id)!;
+  }
   for (const x of hidden) {
     for (const id of [...(x.provider_id && intake.has(x.provider_id) ? [intake.get(x.provider_id)!] : []), ...(x.thread_id ? threads.get(x.thread_id) ?? [] : [])]) if (!out.has(id)) out.set(id, {});
   }
+  const dismissed = await dismissalsOf(tx, o.userId);
   const stored = (await tx.query(
-    `SELECT t.provider_ref, t.kind, t.label, t.signs FROM triage_item t WHERE t.mailbox_id = $1 AND t.provider_ref = ANY($2) AND t.state = 'open' AND ${cardVisibleSql('t', 3)} AND ${dismissedHashSql('t', 3)}`,
-    [o.mailboxId, [...intake.keys()], o.userId])).rows;
+    `SELECT t.provider_ref, t.kind, t.label, t.signs FROM triage_item t WHERE t.mailbox_id = $1 AND t.provider_ref = ANY($2) AND t.state = 'open' AND ${cardVisibleSql('t', 3)}`,
+    [o.mailboxId, [...intake.keys()], o.userId])).rows.filter((t) => !dismissed.has(o.mailboxId, t.provider_ref as string));
   for (const t of stored) { const id = intake.get(t.provider_ref); if (id && !out.has(id)) out.set(id, { possible: { reason: t.kind, strong: strongOf(t.signs), probablyNot: t.label === 'probably_not_rfq' } }); }
   // live signs: subject and sender only, for mail with no mark yet and not dismissed
   const rest = o.items.filter((m) => !out.has(m.id));
   if (rest.length) {
-    const dismissed = new Set((await tx.query(`SELECT key_hash FROM possible_dismissal WHERE user_id = $1`, [o.userId])).rows.map((r) => r.key_hash as string));
     let resolver: Awaited<ReturnType<typeof loadPortResolver>> | undefined;
     const known = new Map<string, 'customer' | 'partner' | null>();
     for (const m of rest) {
       const i = intakeIdOf(o.provider, m.id);
-      if (!i || dismissed.has(dismissKey(o.mailboxId, i))) continue;
+      if (!i || dismissed.has(o.mailboxId, i)) continue;
       const from = m.from?.toLowerCase() ?? null;
       const lookups: SortLookups = {
         linkedByKeys: async () => null, linkedByRef: async () => null,
@@ -97,8 +136,8 @@ export async function marksForPage(tx: Tx, o: { userId: string; viewer: Viewer; 
           return known.get(a)!;
         },
       };
-      const r = await sortMail({ facts: { mailboxKind: o.mailboxKind, mailboxAddress: o.mailboxAddress, from, subject: m.subject, attachmentNames: [] }, lookups, body: () => '', resolver: async () => (resolver ??= await loadPortResolver(tx)) });
-      if (r.class === 'sign' || r.class === 'known_party') out.set(m.id, { possible: { reason: 'live_sign', strong: r.strong, probablyNot: r.billOrOffer } });
+      const r = await sortMail({ facts: { mailboxKind: o.mailboxKind, mailboxAddress: o.mailboxAddress, from, subject: m.subject, attachmentNames: [], ...(m.bulk ?? {}) }, lookups, body: () => '', resolver: async () => (resolver ??= await loadPortResolver(tx)) });
+      if (r.class === 'sign' || r.class === 'known_party') out.set(m.id, { possible: { reason: 'live_sign', strong: r.quiet ? false : r.strong, probablyNot: r.probablyNot } });
     }
   }
   return out;

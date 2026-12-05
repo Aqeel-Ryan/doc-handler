@@ -9,7 +9,7 @@ export type SignatureResult = { changed: false } | { changed: true; body: string
  * A body that already holds the signature is left alone (a template put it there). Reusable: the cards of other rounds call this too.
  */
 export async function addSignatureForSend(tx: Tx, messageId: string, senderUserId: string): Promise<SignatureResult> {
-  const m = (await tx.query(`SELECT id, to_addrs, cc_addrs, subject, body, signature_added FROM rfq_message WHERE id = $1 AND status = 'draft' FOR UPDATE`, [messageId])).rows[0];
+  const m = (await tx.query(`SELECT id, to_addrs, cc_addrs, subject, body, signature_added, footer_user_id, footer_version, footer_text, footer_html, footer_logo_key, footer_logo_sha256 FROM rfq_message WHERE id = $1 AND status = 'draft' FOR UPDATE`, [messageId])).rows[0];
   if (!m) return { changed: false };
   const sig = String((await tx.query(`SELECT signature FROM app_user WHERE id = $1`, [senderUserId])).rows[0]?.signature ?? '').trim();
   if (!sig) return { changed: false };
@@ -17,6 +17,6 @@ export async function addSignatureForSend(tx: Tx, messageId: string, senderUserI
   if (body.includes(sig)) return { changed: false };
   const next = `${body.trimEnd()}\n\n${sig}`;
   await tx.query(`UPDATE rfq_message SET body = $2, signature_added = true, updated_at = now() WHERE id = $1`, [messageId, next]);
-  const hash = messageHash({ to_addrs: m.to_addrs, cc_addrs: m.cc_addrs, subject: m.subject, body: next, attachment_sha256: await attachmentShaFor(tx, messageId) });
+  const hash = messageHash({ ...m, to_addrs: m.to_addrs, cc_addrs: m.cc_addrs, subject: m.subject, body: next, attachment_sha256: await attachmentShaFor(tx, messageId) });
   return { changed: true, body: next, hash };
 }

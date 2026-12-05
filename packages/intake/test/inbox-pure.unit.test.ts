@@ -1,9 +1,19 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { nextStep, NEXT_TARGETS, type NextFacts } from '../src/inbox/nextstep.ts';
 import { summariseChanges, whoIsWho } from '../src/inbox/social.ts';
-import { dismissKey, intakeIdOf, portIdOf, strongOf } from '../src/inbox/marks.ts';
+import { dismissKey, dismissPepper, intakeIdOf, portIdOf, strongOf } from '../src/inbox/marks.ts';
 
 const F = (o: Partial<NextFacts> = {}): NextFacts => ({ rfqId: 'r1', needsCheck: false, replyToRead: false, priceToReview: false, draftToSend: false, ...o });
+
+describe('what changed: kinds from stored event types', () => {
+  it('a customer mail, a colleague mail and a partner reply are counted as what they are; a partner\'s mail is not a customer mail; our own sent mail is not news', () => {
+    expect(summariseChanges([
+      { kind: 'mail.arrived', data: { role: 'customer' } }, { kind: 'mail.arrived', data: { role: 'customer' } }, { kind: 'mail.arrived', data: { role: 'inside' } },
+      { kind: 'mail.arrived', data: { role: 'partner' } }, { kind: 'mail.arrived', data: { role: 'sent' } }, { kind: 'partner.replied', data: {} },
+    ])).toEqual([{ code: 'partner_reply', count: 1 }, { code: 'customer_mail', count: 2 }, { code: 'colleague_mail', count: 1 }]);
+  });
+});
 
 describe('nextStep(): one obvious step, as a table (never model-chosen)', () => {
   const table: Array<[string, Partial<NextFacts>, string]> = [
@@ -59,8 +69,16 @@ describe('the marks\' small rules', () => {
     expect(strongOf(['known_customer'])).toBe(false);
   });
   it('the dismissal key is a hash of the mailbox and the id, nothing else', () => {
-    expect(dismissKey('mb1', 'p1')).toMatch(/^[0-9a-f]{64}$/);
-    expect(dismissKey('mb1', 'p1')).not.toBe(dismissKey('mb2', 'p1'));
+    const pep = dismissPepper('tenant-1', { MAIL_TOKEN_KEY: Buffer.alloc(32, 7).toString('base64') } as NodeJS.ProcessEnv);
+    expect(dismissKey(pep, 'mb1', 'p1')).toMatch(/^[0-9a-f]{64}$/);
+    expect(dismissKey(pep, 'mb1', 'p1')).not.toBe(dismissKey(pep, 'mb2', 'p1'));
+  });
+  it('the key is an HMAC under a per-company pepper derived (HKDF) from MAIL_TOKEN_KEY: another company, another key, or no key at all gives another value, and it is never the plain sha256 of the ids', () => {
+    const env = (k: number) => ({ MAIL_TOKEN_KEY: Buffer.alloc(32, k).toString('base64') }) as NodeJS.ProcessEnv;
+    const a = dismissKey(dismissPepper('t1', env(1)), 'mb', 'p'), b = dismissKey(dismissPepper('t2', env(1)), 'mb', 'p'), c = dismissKey(dismissPepper('t1', env(2)), 'mb', 'p'), d = dismissKey(dismissPepper('t1', {} as NodeJS.ProcessEnv), 'mb', 'p');
+    expect(new Set([a, b, c, d]).size).toBe(4);
+    expect(a).toBe(dismissKey(dismissPepper('t1', env(1)), 'mb', 'p'));   // stable
+    expect(a).not.toBe(createHash('sha256').update('dismiss:mb:p').digest('hex'));
   });
   it('ids: Graph and Gmail pass through; IMAP lists <folder>.<validity>.<uid> and the intake knows <validity>:<uid> for INBOX only', () => {
     expect(intakeIdOf('google', 'abc')).toBe('abc');
