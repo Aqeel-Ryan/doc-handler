@@ -157,8 +157,7 @@ const what_needs_me: Tool = (c) => c.run(async (tx) => {
     lane_reviews: await q(`${base} JOIN lane_review v ON v.rfq_id = r.id AND v.tenant_id = r.tenant_id WHERE ${mine} AND v.state = 'open' ORDER BY r.reference LIMIT 20`),
   };
   const mail = Number((await tx.query(`SELECT count(*) AS n FROM triage_item t WHERE state = 'open' AND ${cardVisibleSql('t', 1)}`, [c.user.id])).rows[0].n);
-  const settings = (await tx.query(`SELECT coordinators_may_clear FROM company_setting`)).rows[0];
-  const sanctions = canReviewSanctions(c.user, { coordinatorsMayClear: settings?.coordinators_may_clear }) ? Number((await tx.query(`SELECT count(*) AS n FROM sanction_hit WHERE status = 'open'`)).rows[0].n) : null;
+  const sanctions = canReviewSanctions(c.user) ? Number((await tx.query(`SELECT count(*) AS n FROM sanction_hit WHERE status = 'open'`)).rows[0].n) : null;
   const all = one(Object.values(buckets).flat());
   const data = { ...Object.fromEntries(Object.entries(buckets).map(([k, v]) => [k, v.map((r) => r.reference)])), mail_needing_a_person: mail, ...(sanctions === null ? {} : { sanctions_hits: sanctions }) };
   const NAMES: Record<string, [string, string]> = { drafts_to_send: ['Drafts to send', 'مسودات للإرسال'], unclaimed: ['Nobody has claimed', 'لم يستلمها أحد'], replies_unread: ['Partner replies to read', 'ردود شركاء للقراءة'], quotations_expiring: ['Quotations expiring soon', 'عروض تنتهي قريبًا'], lane_reviews: ['Second-lane reviews', 'مراجعات المسار الثاني'] };
@@ -492,7 +491,7 @@ const propose_claim: Tool = (c, a) => c.run(async (tx) => { const r = await load
 const propose_pass_on: Tool = (c, a) => c.run(async (tx) => {
   const r = await loadVisibleRfq(tx, c.user, a.ref);
   const want = squash(a.to_user);
-  const users = (await tx.query(`SELECT id, display_name, handle FROM app_user WHERE status = 'active'`)).rows;
+  const users = (await tx.query(`SELECT id, display_name, handle FROM app_user WHERE status = 'active' AND (role = 'coordinator' OR (role = 'owner' AND also_coordinator))`)).rows;
   let hit = users.filter((u) => squash(u.display_name) === want || (u.handle && squash(u.handle) === want));
   if (!hit.length) hit = users.filter((u) => String(u.display_name).split(/\s+/).some((w: string) => squash(w) === want));
   if (hit.length !== 1) throw new ToolRefusal(hit.length ? `More than one person is called “${a.to_user}”: give the full name.` : `There is no active person called “${a.to_user}”.`, hit.length ? `أكثر من شخص باسم «${a.to_user}»: اكتب الاسم كاملًا.` : `لا يوجد شخص نشط باسم «${a.to_user}».`);

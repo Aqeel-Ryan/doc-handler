@@ -2,20 +2,19 @@ import type { Tx } from '@spot/db';
 import { canReviewSanctions } from '@spot/access';
 import { audit, addTimeline } from '@spot/kernel';
 import { SanctionsError } from './errors.ts';
-import { getHit, rfqPartnerIds, type HitView } from './screen.ts';
+import { getHit, rfqPartnerIds, sanctionsRecipients, type HitView } from './screen.ts';
 
 export const HOLD_TEXT = 'A possible sanctions match was confirmed. This RFQ is stopped: nothing is sent for it. (A name check against the loaded lists, not clearance.)';
 
 export type Decision = 'not_same' | 'confirmed';
 
-/** May this actor decide a hit? The Owner; a person the Owner named as a sanctions reviewer (app_user.sanctions_reviewer); any coordinator when company_setting.coordinators_may_clear. System actors never. */
+/** May this actor decide a hit? Only a person the Owner named as a sanctions reviewer (app_user.sanctions_reviewer) who works RFQs (a coordinator, or an Owner marked also a coordinator). Not the Owner by role, not a Manager, not the Admin, not a system actor. */
 export async function actorMayDecide(tx: Tx, actor: string): Promise<boolean> {
   const id = /^user:([0-9a-f-]{36})$/i.exec(actor)?.[1];
   if (!id) return false;
-  const u = (await tx.query(`SELECT role, sanctions_reviewer FROM app_user WHERE id = $1 AND status = 'active'`, [id])).rows[0];
+  const u = (await tx.query(`SELECT role, sanctions_reviewer, also_coordinator FROM app_user WHERE id = $1 AND status = 'active'`, [id])).rows[0];
   if (!u) return false;
-  const coordinatorsMayClear = !!(await tx.query(`SELECT coordinators_may_clear FROM company_setting`)).rows[0]?.coordinators_may_clear;
-  return canReviewSanctions({ role: u.role, sanctionsReviewer: !!u.sanctions_reviewer }, { coordinatorsMayClear });
+  return canReviewSanctions({ role: u.role, sanctionsReviewer: !!u.sanctions_reviewer, alsoCoordinator: !!u.also_coordinator });
 }
 
 /** The open RFQs a hit touches: its own RFQ, a customer's open RFQs, a partner's open RFQs. */
@@ -56,9 +55,9 @@ export async function decideHit(tx: Tx, actor: string, hitId: string, d: { decis
   for (const rfqId of touched) await addTimeline(tx, { rfqId, actor, kind: d.decision === 'confirmed' ? 'sanctions.confirmed' : 'sanctions.cleared', data: { hit_id: hitId, role: hit.partyRole } });
   if (d.decision === 'confirmed') {
     for (const r of affected) await tx.query(`UPDATE rfq SET status = 'paused', held_reason = $2, updated_at = now() WHERE id = $1 AND status = 'open'`, [r.id, HOLD_TEXT]);
-    const owners = (await tx.query(`SELECT id FROM app_user WHERE role = 'owner' AND status = 'active'`)).rows;
+    const people = await sanctionsRecipients(tx);
     for (const r of affected.length ? affected : [{ id: null as string | null, reference: '' }]) {
-      for (const o of owners) await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'sanctions', $2, $3)`, [o.id, r.id, `${r.reference ? `${r.reference}: ` : ''}A sanctions match was confirmed${r.id ? ' and the RFQ is stopped' : ''}.`]);
+      for (const id of people) await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'sanctions', NULL, $2)`, [id, `${r.reference ? `${r.reference}: ` : ''}A sanctions match was confirmed${r.id ? ' and the RFQ is stopped' : ''}.`]);
     }
   }
   return hit;

@@ -1,0 +1,33 @@
+/**
+ * Which part of the audit log a person may read (docs/DECISIONS.md, role definitions): the Admin reads the SECURITY and setup events (users, sign-in, mailboxes, settings, integrations,
+ * sign-in lock events); the Owner reads the BUSINESS events (RFQs, quotations, customers, partners, rates, markup, sanctions decisions, policy changes). Neither reads the other's.
+ * The split is this one table, by the start of the action. The longest matching start wins. An action that no line matches belongs to NOBODY (default deny): a new audit action
+ * must be added here, and packages/kernel/test/audit-area.unit.test.ts fails until it is.
+ */
+export type AuditArea = 'security' | 'business' | 'none';
+
+export const AUDIT_AREAS: ReadonlyArray<readonly [prefix: string, area: AuditArea]> = [
+  // security and setup: the Admin
+  ['user.', 'security'], ['auth.', 'security'], ['mailbox.', 'security'], ['company.', 'security'], ['aqeel.', 'security'],
+  ['settings.mfa_required', 'security'], ['settings.domain_', 'security'], ['settings.system_changed', 'security'],
+  ['sanctions.list_imported', 'security'],
+  // business: the Owner
+  ['user.sanctions_reviewer_', 'business'],
+  ['rfq.', 'business'], ['approval.', 'business'], ['quote.', 'business'], ['quotation.', 'business'], ['compare.', 'business'], ['customer.', 'business'], ['partner.', 'business'], ['partners.', 'business'],
+  ['rates.', 'business'], ['fx.', 'business'], ['margin_rule.', 'business'], ['tariff.', 'business'], ['email_template.', 'business'], ['lane.', 'business'], ['review.', 'business'],
+  ['sourcing.', 'business'], ['amendment.', 'business'], ['handover.', 'business'], ['message.', 'business'], ['place.', 'business'], ['chase.', 'business'],
+  ['sanctions.', 'business'],
+  ['settings.policy_changed', 'business'], ['settings.holidays_replaced', 'business'], ['settings.assignment_rules_replaced', 'business'], ['settings.alias_', 'business'],
+  // nobody: mail handling is the mailbox owner's own business; 'settings.changed' is the old single settings entry (policy and system mixed: neither reads it)
+  ['triage.', 'none'], ['settings.changed', 'none'],
+];
+
+/** The area of an action: the longest matching start, else 'none'. */
+export function auditAreaOf(action: string): AuditArea {
+  let best: readonly [string, AuditArea] | null = null;
+  for (const r of AUDIT_AREAS) if (action.startsWith(r[0]) && (!best || r[0].length > best[0].length)) best = r;
+  return best ? best[1] : 'none';
+}
+
+/** Is there a line in the table for this action (so it was classified on purpose, not by default)? */
+export const isClassified = (action: string): boolean => AUDIT_AREAS.some(([p]) => action.startsWith(p));

@@ -50,7 +50,7 @@ export async function loadTermsPolicy(tx: Tx, rfqId: string | null): Promise<Ter
 }
 
 /** Checks what the coordinator chose against the policy and returns what is stored (null = none stated). Throws QuotingError: refused (422) or invalid (400). */
-export function validateTerms(input: unknown, p: TermsPolicy): QuoteTerms | null {
+export function validateTerms(input: unknown, p: TermsPolicy, o: { approvalAvailable?: boolean } = {}): QuoteTerms | null {
   if (input == null) return null;
   if (!p.enabled) throw new QuotingError('refused', 'Payment terms are switched off.');
   const t = input as { kind?: unknown; days?: unknown };
@@ -61,7 +61,8 @@ export function validateTerms(input: unknown, p: TermsPolicy): QuoteTerms | null
   }
   const days = t.days;
   if (typeof days !== 'number' || !Number.isInteger(days) || days < 1) throw new QuotingError('invalid', 'Give the number of days of credit, a whole number of 1 or more.');
-  if (days > customerCap(p)) throw new QuotingError('refused', OVER_DAYS, { allowedDays: allowedDays(p) });
+  // beyond the customer's allowance: refused, unless the company has a manager to ask (the quotation is then made and waits for the manager's approval of the credit terms)
+  if (days > customerCap(p) && !o.approvalAvailable) throw new QuotingError('refused', OVER_DAYS, { allowedDays: allowedDays(p) });
   if (!p.standardDays.includes(days)) throw new QuotingError('refused', 'The days must be one of the company’s standard payment terms.', { allowedDays: allowedDays(p) });
   return { kind: 'credit', days };
 }

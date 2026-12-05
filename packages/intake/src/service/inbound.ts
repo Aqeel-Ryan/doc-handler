@@ -95,13 +95,16 @@ const finish = (tx: Tx, ledgerId: string, outcome: 'handled' | 'rfq' | 'person' 
   tx.query(`UPDATE inbound_ledger SET outcome = $2, reason = $3, rfq_id = $4, intent = $5, finished_at = now() WHERE id = $1`, [ledgerId, outcome, cut(reason, 400), rfqId, intent]);
 
 /** What the company is, as the readers need it. */
+const works = (u: { role: string; also_coordinator: boolean }) => u.role === 'coordinator' || (u.role === 'owner' && u.also_coordinator);
+
 async function loadContext(tx: Tx, mail: InboundMail) {
   const company = (await tx.query(`SELECT trim(country) AS country FROM company`)).rows[0] as { country: string };
   const settings = (await tx.query(`SELECT common_mailbox_address FROM company_setting`)).rows[0] as { common_mailbox_address: string | null };
   const domains = (await tx.query(`SELECT domain FROM company_domain`)).rows.map((r) => r.domain as string);
-  const users = (await tx.query(`SELECT id, email, display_name, handle, role, status FROM app_user`)).rows as Array<{ id: string; email: string; display_name: string; handle: string | null; role: string; status: string }>;
+  const users = (await tx.query(`SELECT id, email, display_name, handle, role, status, also_coordinator FROM app_user`)).rows as Array<{ id: string; email: string; display_name: string; handle: string | null; role: string; status: string; also_coordinator: boolean }>;
   const mailbox = (await tx.query(`SELECT id, kind, user_id, address FROM mailbox WHERE id = $1`, [mail.mailboxId])).rows[0] as MailboxRow | undefined;
-  const allotUsers: AllotUser[] = users.map((u) => ({ id: u.id, email: u.email, name: u.display_name, handle: u.handle, active: u.status === 'active' }));
+  // an RFQ is allotted only to a person who works RFQs: a coordinator, or an Owner marked also a coordinator (never the Admin, a Manager or an Owner as such)
+  const allotUsers: AllotUser[] = users.map((u) => ({ id: u.id, email: u.email, name: u.display_name, handle: u.handle, active: u.status === 'active' && works(u) }));
   const isInside = makeInsideCheck({ userEmails: users.filter((u) => u.status === 'active').map((u) => u.email), companyDomains: domains });
   const resolver = (await loadPortResolver(tx));
   const divisor = await volumetricDivisor(tx);
@@ -359,7 +362,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   const decided = decideAssignment({
     allot, ownMailboxUserId: ctx.mailbox?.kind === 'personal' ? ctx.mailbox.user_id : null, accountOwnerId, rules, mode: r.mode,
     originCountry: await country(o.code), destCountry: await country(d.code), flags: { dangerousGoods: r.cargo.dangerousGoods, reefer: r.cargo.reefer, outOfGauge: r.cargo.outOfGauge },
-    activeUserIds: new Set(ctx.users.filter((u) => u.status === 'active').map((u) => u.id)),
+    activeUserIds: new Set(ctx.users.filter((u) => u.status === 'active' && works(u)).map((u) => u.id)),
   });
   // a person who made the RFQ from a card takes it
   const assignment = force ? { assigneeId: force.userId, how: 'manual' as const, note: null } : decided;
@@ -440,36 +443,13 @@ async function rfqFromCard(tx: Tx, triageId: string, mail: InboundMail, userId: 
   if (out.outcome !== 'rfq') throw new Error('No RFQ could be made from that mail.');
   await tx.query(`UPDATE triage_item SET state = 'made_rfq', resolved_by = $2, resolved_at = now(), rfq_id = $3 WHERE id = $1`, [triageId, `user:${userId}`, out.rfqId]);
   await audit(tx, { actor: `user:${userId}`, action: 'triage.made_rfq', entity: 'triage_item', entityId: triageId, data: { rfqId: out.rfqId } });
-  await noteColleagueMailbox(tx, card.mailbox_id ?? mail.mailboxId, out.rfqId, out.reference, userId, triageId);
   return { rfqId: out.rfqId, reference: out.reference };
 }
-
-export const MADE_FROM_COLLEAGUE_MAILBOX = 'rfq.made_from_colleague_mailbox';
-
-/**
- * The Owner made an RFQ from mail in a colleague's own mailbox (product owner, 5 Dec 2026: kept). It is audited, written on the RFQ's timeline, and the mailbox's person is alerted
- * once: the alert is written only if that person has none of this kind for this RFQ (a card is made into an RFQ once; the check keeps it once even if it ran again).
- */
-async function noteColleagueMailbox(tx: Tx, mailboxId: string | null, rfqId: string, reference: string, userId: string, triageId: string): Promise<void> {
-  if (!mailboxId) return;
-  const mb = (await tx.query(
-    `SELECT m.kind, m.user_id, o.display_name AS owner_name, (SELECT display_name FROM app_user WHERE id = $2) AS maker_name
-     FROM mailbox m JOIN app_user o ON o.id = m.user_id AND o.tenant_id = m.tenant_id WHERE m.id = $1`, [mailboxId, userId])).rows[0];
-  if (!mb || mb.kind !== 'personal' || mb.user_id === userId) return;
-  const data = { mailboxId, mailboxOwnerId: mb.user_id, mailboxOwnerName: mb.owner_name, triageId };
-  await audit(tx, { actor: `user:${userId}`, action: 'rfq.made_from_colleague_mailbox', entity: 'rfq', entityId: rfqId, data });
-  await addTimeline(tx, { rfqId, actor: `user:${userId}`, kind: MADE_FROM_COLLEAGUE_MAILBOX, data: { mailboxOwnerId: mb.user_id, mailboxOwnerName: mb.owner_name } });
-  await tx.query(
-    `INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) SELECT app_current_tenant(), $1, 'mail_made_rfq_by_other', $2, $3
-     WHERE NOT EXISTS (SELECT 1 FROM alert WHERE user_id = $1 AND kind = 'mail_made_rfq_by_other' AND rfq_id = $2)`,
-    [mb.user_id, rfqId, `${reference}: ${mb.maker_name ?? 'the Owner'} made an RFQ from a mail in your mailbox.`.slice(0, 300)]);
-}
-
 
 /**
  * "Not read as RFQs": a person makes an RFQ from mail the intake called noise (within 14 days). The mail is fetched again by the caller (never stored). A card is opened for it
  * (so the usual path and audit apply) and the RFQ is made from it as from any card.
- * ONE transaction: a failure leaves no card behind. A card of a personal mailbox is seen by the Owner too, and the noise row is that person's alone.
+ * ONE transaction: a failure leaves no card behind. The noise row and its card are the mailbox owner's alone.
  */
 export async function makeRfqFromNoise(db: Db, tenantId: string, ledgerId: string, mail: InboundMail, userId: string, o: InboundOptions): Promise<{ rfqId: string; reference: string }> {
   return withTenant(db, tenantId, async (tx) => {

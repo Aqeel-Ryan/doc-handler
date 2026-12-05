@@ -7,6 +7,7 @@ import { attachmentShaFor, messageHash } from './hash.ts';
 import { addSignatureForSend } from './signature.ts';
 import { isPartnerKind } from '../quotation/templates.ts';
 import { stuckAfterMs } from './stuck.ts';
+import { draftApproval, ensureApprovals, reconcileApprovals } from '../approval/index.ts';
 
 /**
  * Everything that must be true before a draft goes out, in the order the person would meet it, ending in the CLAIM (an atomic UPDATE draft -> sending). Runs in ONE transaction that the
@@ -67,6 +68,16 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
     const q = (await tx.query(`SELECT status, to_char(valid_until, 'YYYY-MM-DD') AS valid_until FROM customer_quote WHERE message_id = $1 ORDER BY version DESC LIMIT 1`, [m.id])).rows[0];
     if (!q || q.status !== 'draft') return refuse(409, 'quotation_not_current', 'This quotation was replaced or withdrawn. Open the current one.');
     if (q.valid_until < now.toISOString().slice(0, 10)) return refuse(409, 'quotation_expired', 'This quotation is past its validity date. Make a new one.');
+    // A manager's approval, evaluated HERE, at send, whatever changed the quotation and however it got here (docs/plans/ROLES.md 7.3): every kind the terms need must have an approved row with the hash the terms
+    // have now. Requests that no longer fit the manager or the terms are cancelled and the missing ones asked first (what is written stays: this function returns the reason, it never throws for a no).
+    const cur = (await tx.query(`SELECT id FROM customer_quote WHERE message_id = $1 AND status = 'draft' ORDER BY version DESC LIMIT 1`, [m.id])).rows[0];
+    await reconcileApprovals(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, now });
+    await ensureApprovals(tx, { quoteId: cur.id, actor: `user:${a.userId}`, now });
+    const ap = await draftApproval(tx, m.id);
+    if (ap?.blocked) {
+      await addTimeline(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, kind: 'message.blocked', data: { kind: m.kind, why: 'waiting_for_approval' } });
+      return refuse(409, 'waiting_for_approval', ap.code === 'approval_declined' ? 'The manager declined this quotation as it is. Change the terms, then ask again.' : ap.waitingFor ? 'Waiting for approval by {name}.' : 'Waiting for approval.', { name: ap.waitingFor, waitingFor: ap.waitingFor, code: ap.code, needs: ap.needs });
+    }
   }
 
   const sig = await addSignatureForSend(tx, m.id, a.userId);

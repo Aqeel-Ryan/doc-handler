@@ -2,6 +2,7 @@ import type { Tx } from '@spot/db';
 import { attachmentShaFor, messageHash } from './hash.ts';
 import { isStuckSending, stuckAfterMs } from './stuck.ts';
 import { sanctionsLines, type SanctionsLines } from './lines.ts';
+import { draftApproval, type DraftApproval } from '../approval/state.ts';
 
 export interface DraftView {
   id: string; rfqId: string; kind: string; status: string; to: string[]; cc: string[]; subject: string; body: string; language: string; recipientBasis: string;
@@ -12,6 +13,8 @@ export interface DraftView {
   error: string | null; sentAt: Date | null; signatureAdded: boolean;
   /** 'sending' for longer than the wait: the page asks the person whether it went. */
   stuck: boolean; claimedAt: Date | null; stuckAfterSeconds: number;
+  /** A quotation that needs a manager's approval: blocked until every needed kind is approved for the terms now (null for any other message). */
+  approval: DraftApproval | null;
 }
 
 /** One message as the person reads it, with the hash to send, its file and the sanctions lines. */
@@ -26,5 +29,6 @@ export async function draftView(tx: Tx, rfqId: string, messageId: string, now: D
     attachment: sha ? { filename: `Quotation-${m.reference}-v${q?.version ?? 1}.pdf`, sha256: sha } : null,
     sanctions: await sanctionsLines(tx, rfqId, now), error: m.error, sentAt: m.sent_at, signatureAdded: m.signature_added,
     stuck: isStuckSending(m.status, m.claimed_at, now), claimedAt: m.claimed_at ?? null, stuckAfterSeconds: Math.round(stuckAfterMs() / 1000),
+    approval: m.kind === 'quotation' ? await draftApproval(tx, m.id) : null,
   };
 }

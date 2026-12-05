@@ -7,6 +7,16 @@ import {
 } from '../src/index.ts';
 import { GUIDE_CASES, PLAN_CASES, POLISH_CASES, PRESENT_CASES, INTAKE_CASES } from '../../../fixtures/aqeel/index.ts';
 
+describe('there is no "all RFQs" scope', () => {
+  it('find_rfqs knows mine and unassigned; a plan that says all is read as no scope, which is only what the person may see', () => {
+    const args = TOOLS.find_rfqs.args;
+    expect(args.parse({ scope: 'mine' })).toEqual({ scope: 'mine' });
+    expect(args.parse({ scope: 'unassigned' })).toEqual({ scope: 'unassigned' });
+    expect(args.parse({ scope: 'all' })).toEqual({});
+    expect(args.safeParse({ scope: 'everyone' }).success).toBe(false);
+  });
+});
+
 const call = (tool: string, args: Record<string, string> = {}) => ({ tool, args: Object.entries(args).map(([name, value]) => ({ name, value })) });
 const plan = (calls: unknown[], none = '') => ({ calls, none });
 

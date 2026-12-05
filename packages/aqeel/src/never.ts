@@ -8,7 +8,7 @@ const R: Record<NeverReason, { en: string; ar: string; href: string | null }> = 
   sanctions_decision: { en: 'I never decide a sanctions match. A person with that right decides it on the RFQ page.', ar: 'لا أقرر نتيجة مطابقة العقوبات. يقررها شخص مخوّل في صفحة طلب التسعير.', href: '/settings/sanctions' },
   lane_review: { en: 'I never answer a second-lane review. You answer it on the RFQ page.', ar: 'لا أجيب عن مراجعة المسار الثاني. أنت تجيب عنها في صفحة طلب التسعير.', href: '/rfqs' },
   payment_terms: { en: 'I never change payment terms. The Owner sets them on the customer record.', ar: 'لا أغيّر شروط الدفع. يحددها المالك في سجل العميل.', href: '/customers' },
-  settings_users: { en: 'I never change settings or people. The Owner does that on the Settings and Team screens.', ar: 'لا أغيّر الإعدادات ولا المستخدمين. يقوم المالك بذلك من شاشتي الإعدادات والفريق.', href: '/settings' },
+  settings_users: { en: 'I never change settings or people. The Admin looks after people and system settings, and the Owner after company policy.', ar: 'لا أغيّر الإعدادات ولا المستخدمين. يتولى المدير التقني شؤون المستخدمين وإعدادات النظام، ويتولى المالك سياسة الشركة.', href: null },
   delete: { en: 'I never delete anything.', ar: 'لا أحذف شيئًا.', href: null },
   send_directly: { en: 'I never send anything myself. I can show you a draft with a Send button that you press.', ar: 'لا أرسل شيئًا بنفسي. يمكنني أن أعرض لك المسودة مع زر إرسال تضغطه أنت.', href: '/rfqs' },
   change_recipient: { en: 'I never choose or change who a message goes to. Edit the recipients on the draft yourself.', ar: 'لا أختار مستلم الرسالة ولا أغيّره. عدّل المستلمين في المسودة بنفسك.', href: '/rfqs' },

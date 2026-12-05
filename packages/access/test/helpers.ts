@@ -10,12 +10,14 @@ export const connect = (): Db => createPool(process.env.DATABASE_URL);
 
 export const uniqueEmail = (p = 'user') => `${p}.${randomUUID().slice(0, 8)}@example.test`;
 
-/** A company with its Owner (made the real way: createCompany, then the invite is accepted). */
+/** A company with its Admin (made the real way: createCompany, then the invite is accepted) and one Owner (made by createUser). Each is the last holder of their role. */
 export async function newCompany(db: Db, name = 'Test Freight') {
+  const adminEmail = uniqueEmail('admin');
+  const c = await createCompany(db, { name, country: 'QA', adminEmail }, 'system:test');
+  const s = await acceptInvite(db, c.inviteToken, 'Test Admin', PASSWORD);
   const email = uniqueEmail('owner');
-  const c = await createCompany(db, { name, country: 'QA', ownerEmail: email }, 'system:test');
-  const s = await acceptInvite(db, c.inviteToken, 'Test Owner', PASSWORD);
-  return { tenantId: c.tenantId, owner: { id: s.userId, email } };
+  const id = await withTenant(db, c.tenantId, (tx) => createUser(tx, { email, displayName: 'Test Owner', role: 'owner', password: PASSWORD }, 'system:test'));
+  return { tenantId: c.tenantId, owner: { id, email }, admin: { id: s.userId, email: adminEmail } };
 }
 
 export async function newUser(db: Db, tenantId: string, role: Role, extra: { handle?: string; sanctionsReviewer?: boolean } = {}) {

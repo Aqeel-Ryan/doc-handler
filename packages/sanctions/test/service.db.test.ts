@@ -13,13 +13,16 @@ const CSV_HEAD = 'ref,type,name,name_ar,aliases,country,dob,id_numbers,remarks';
 const list = (...rows: string[]) => enc([CSV_HEAD, ...rows].join('\n'));
 const RASHID = 'SYN-1,individual,Mohammed Al Rashid,محمد الراشد,Abu Rashid,QA,1970-01-01,P1234567,SYNTHETIC entry for tests';
 
-interface World { t: string; owner: string; sara: string; ownerActor: string; saraActor: string }
+/** `owner` here is the sanctions REVIEWER the Owner named (a coordinator): the one who decides. `boss` is the Owner by role, `admin` and `manager` the other roles: none of them may decide. */
+interface World { t: string; owner: string; sara: string; boss: string; admin: string; manager: string; ownerActor: string; saraActor: string }
 async function world(name = 'Sanctions Test Co'): Promise<World> {
   const t = await makeCompany(name);
   worlds.push(t);
   return withTenant(appDb(), t, async (tx) => {
-    const owner = await makeUser(tx, 'owner'), sara = await makeUser(tx, 'coordinator', 'sara');
-    return { t, owner, sara, ownerActor: `user:${owner}`, saraActor: `user:${sara}` };
+    const owner = await makeUser(tx, 'coordinator', 'reviewer'), sara = await makeUser(tx, 'coordinator', 'sara');
+    await tx.query(`UPDATE app_user SET sanctions_reviewer = true WHERE id = $1`, [owner]);
+    const [boss, admin, manager] = [await makeUser(tx, 'owner'), await makeUser(tx, 'admin'), await makeUser(tx, 'manager')];
+    return { t, owner, sara, boss, admin, manager, ownerActor: `user:${owner}`, saraActor: `user:${sara}` };
   });
 }
 const as = <T>(w: World, fn: (tx: Tx) => Promise<T>) => withTenant(appDb(), w.t, fn);
@@ -262,18 +265,23 @@ describe('deciding a hit', () => {
     });
   }
 
-  it('coordinators may not clear by default; the Owner may; a named reviewer may; the company setting opens it to every coordinator; the note needs 10 characters', async () => {
+  it('only a reviewer the Owner named may clear a match: not another coordinator, not the Owner by role, not a manager, not the Admin; the note needs 10 characters', async () => {
     const w = await world();
     const { hit } = await withHit(w);
     await as(w, async (tx) => {
       expect(await actorMayDecide(tx, w.saraActor)).toBe(false);
-      expect((await tx.query(`SELECT coordinators_may_clear FROM company_setting`)).rows[0].coordinators_may_clear).toBe(false);
+      for (const id of [w.boss, w.admin, w.manager]) { expect(await actorMayDecide(tx, `user:${id}`)).toBe(false); await expect(decideHit(tx, `user:${id}`, hit.id, { decision: 'not_same', note: 'A perfectly good reason.' })).rejects.toMatchObject({ code: 'forbidden' }); }
+      await tx.query(`UPDATE app_user SET also_coordinator = true WHERE id = $1`, [w.boss]);
+      expect(await actorMayDecide(tx, `user:${w.boss}`)).toBe(false);   // marked also a coordinator is not named a reviewer
+      await tx.query(`UPDATE app_user SET sanctions_reviewer = true WHERE id = $1`, [w.boss]);
+      expect(await actorMayDecide(tx, `user:${w.boss}`)).toBe(true);    // named, and works RFQs
+      await tx.query(`UPDATE app_user SET sanctions_reviewer = false, also_coordinator = false WHERE id = $1`, [w.boss]);
+      await tx.query(`UPDATE app_user SET sanctions_reviewer = false WHERE id = $1`, [w.owner]);
+      expect(await actorMayDecide(tx, w.ownerActor)).toBe(false);       // the reviewer is the only one who clears, and only while named
       await expect(decideHit(tx, w.saraActor, hit.id, { decision: 'not_same', note: 'A perfectly good reason.' })).rejects.toMatchObject({ code: 'forbidden' });
       await expect(decideHit(tx, 'system:test', hit.id, { decision: 'not_same', note: 'A perfectly good reason.' })).rejects.toMatchObject({ code: 'forbidden' });
+      await tx.query(`UPDATE app_user SET sanctions_reviewer = true WHERE id = $1`, [w.owner]);
       await expect(decideHit(tx, w.ownerActor, hit.id, { decision: 'not_same', note: 'too short' })).rejects.toMatchObject({ code: 'invalid' });
-      await tx.query(`UPDATE company_setting SET coordinators_may_clear = true`);
-      expect(await actorMayDecide(tx, w.saraActor)).toBe(true);
-      await tx.query(`UPDATE company_setting SET coordinators_may_clear = false`);
       await tx.query(`UPDATE app_user SET sanctions_reviewer = true WHERE id = $1`, [w.sara]);
       expect(await actorMayDecide(tx, w.saraActor)).toBe(true);
       await decideHit(tx, w.saraActor, hit.id, { decision: 'not_same', note: 'Named reviewer: a different person.' });
@@ -282,7 +290,7 @@ describe('deciding a hit', () => {
     });
   });
 
-  it('a confirmed match stops the RFQ (paused, held_reason, timeline), alerts the Owner, is audited, and keeps blocking', async () => {
+  it('a confirmed match stops the RFQ (paused, held_reason, timeline), alerts the Owner and the named reviewers, is audited, and keeps blocking', async () => {
     const w = await world();
     const { rfq, hit } = await withHit(w);
     await as(w, async (tx) => {
@@ -292,8 +300,8 @@ describe('deciding a hit', () => {
       expect(r.held_reason).toMatch(/stopped/);
       expect((await tx.query(`SELECT kind FROM timeline_event WHERE rfq_id = $1 AND kind = 'sanctions.confirmed'`, [rfq])).rowCount).toBe(1);
       const alerts = (await tx.query(`SELECT user_id, kind, rfq_id, text FROM alert WHERE kind = 'sanctions' AND text LIKE '%confirmed%'`)).rows;
-      expect(alerts).toHaveLength(1);
-      expect(alerts[0]).toMatchObject({ user_id: w.owner, rfq_id: rfq });
+      expect(alerts.map((a) => a.user_id).sort()).toEqual([w.owner, w.boss].sort());   // the reviewer and the Owner by role; never the Admin, a manager or an unnamed coordinator
+      expect(alerts.every((a) => a.rfq_id === null)).toBe(true);                          // no RFQ link: the Owner cannot open RFQs
       expect((await tx.query(`SELECT count(*)::int AS n FROM audit_entry WHERE action = 'sanctions.hit_confirmed'`)).rows[0].n).toBe(1);
       const s = await sanctionsStatus(tx, rfq, NOW);
       expect(s).toMatchObject({ blocked: true, confirmedMatch: true, openHits: [] });

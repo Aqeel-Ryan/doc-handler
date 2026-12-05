@@ -9,6 +9,7 @@
     "./quotation": "./src/quotation/index.ts",
     "./pdf": "./src/pdf/index.ts",
     "./send": "./src/send/index.ts",
+    "./approval": "./src/approval/index.ts",
     "./draft-view": "./src/send/view.ts"
   },
   "scripts": {

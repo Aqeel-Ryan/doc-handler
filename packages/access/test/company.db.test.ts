@@ -8,35 +8,35 @@ beforeAll(() => { db = connect(); });
 afterAll(async () => { await db.end(); });
 
 describe('createCompany', () => {
-  it('makes the company, its settings, its branding and an Owner invite, and audits it', async () => {
+  it('makes the company, its settings, its branding and an Admin invite, and audits it', async () => {
     const email = uniqueEmail('founder');
-    const c = await createCompany(db, { name: ' ABC Freight ', country: 'qa', ownerEmail: email.toUpperCase(), ownerName: 'A Founder' }, 'system:cli');
+    const c = await createCompany(db, { name: ' ABC Freight ', country: 'qa', adminEmail: email.toUpperCase(), adminName: 'A Founder' }, 'system:cli');
     expect(c.tenantId).toMatch(/^[0-9a-f-]{36}$/);
     expect(c.inviteExpiresAt.getTime()).toBeGreaterThan(Date.now() + 6 * 86_400_000);
     await withTenant(db, c.tenantId, async (tx) => {
       expect((await tx.query(`SELECT id, tenant_id, name, country FROM company`)).rows).toEqual([{ id: c.tenantId, tenant_id: c.tenantId, name: 'ABC Freight', country: 'QA' }]);
-      expect((await tx.query(`SELECT rfq_visibility, coordinators_may_clear, mfa_required FROM company_setting`)).rows).toEqual([{ rfq_visibility: 'own_and_unassigned', coordinators_may_clear: false, mfa_required: false }]);
+      expect((await tx.query(`SELECT managers_enabled, mfa_required, aqeel_enabled, approval_markup_policy, partner_protection_enabled FROM company_setting`)).rows).toEqual([{ managers_enabled: false, mfa_required: false, aqeel_enabled: true, approval_markup_policy: 'none', partner_protection_enabled: false }]);
       expect((await tx.query(`SELECT count(*)::int AS n FROM company_branding`)).rows[0].n).toBe(1);
       expect((await tx.query(`SELECT count(*)::int AS n FROM app_user`)).rows[0].n).toBe(0);
       const a = (await tx.query(`SELECT actor, data FROM audit_entry WHERE action = 'company.created'`)).rows[0];
       expect(a.actor).toBe('system:cli');
-      expect(a.data).toMatchObject({ name: 'ABC Freight', country: 'QA', owner_email: email, owner_name: 'A Founder' });
+      expect(a.data).toMatchObject({ name: 'ABC Freight', country: 'QA', admin_email: email, admin_name: 'A Founder' });
     });
     expect((await db.query(`SELECT 1 FROM company_directory WHERE tenant_id = $1`, [c.tenantId])).rowCount).toBe(1);
-    expect(await inviteInfo(db, c.inviteToken)).toMatchObject({ email, role: 'owner', tenantId: c.tenantId, companyName: 'ABC Freight' });
+    expect(await inviteInfo(db, c.inviteToken)).toMatchObject({ email, role: 'admin', tenantId: c.tenantId, companyName: 'ABC Freight' });
     const s = await acceptInvite(db, c.inviteToken, 'A Founder', PASSWORD);
-    expect(await sessionUser(db, s.sessionToken)).toMatchObject({ role: 'owner', email, displayName: 'A Founder', tenantId: c.tenantId });
+    expect(await sessionUser(db, s.sessionToken)).toMatchObject({ role: 'admin', email, displayName: 'A Founder', tenantId: c.tenantId });
     expect(await outcome(signIn(db, email, PASSWORD, { ip: '10.0.0.5' }))).toBe('ok');
   });
   it('refuses bad input and an email that already has an account; a failed creation leaves no company', async () => {
     const { owner } = await newCompany(db, 'Taken Co');
-    const bad = (c: Partial<Parameters<typeof createCompany>[1]>) => outcome(createCompany(db, { name: 'X', country: 'QA', ownerEmail: uniqueEmail(), ...c }, 'system:cli'));
+    const bad = (c: Partial<Parameters<typeof createCompany>[1]>) => outcome(createCompany(db, { name: 'X', country: 'QA', adminEmail: uniqueEmail(), ...c }, 'system:cli'));
     expect(await bad({ name: '   ' })).toBe('invalid');
     expect(await bad({ country: 'QAT' })).toBe('invalid');
-    expect(await bad({ ownerEmail: 'nope' })).toBe('invalid');
-    expect(await bad({ ownerEmail: owner.email })).toBe('exists');
+    expect(await bad({ adminEmail: 'nope' })).toBe('invalid');
+    expect(await bad({ adminEmail: owner.email })).toBe('exists');
     const before = Number((await db.query(`SELECT count(*) AS n FROM company_directory`)).rows[0].n);
-    expect(await bad({ ownerEmail: owner.email })).toBe('exists');
+    expect(await bad({ adminEmail: owner.email })).toBe('exists');
     expect(Number((await db.query(`SELECT count(*) AS n FROM company_directory`)).rows[0].n)).toBe(before);
   });
 });
@@ -80,7 +80,7 @@ describe('one company cannot see or write another', () => {
     await expect(db.query(`INSERT INTO app_user (tenant_id, email, display_name, role) VALUES ($1, $2, 'Nobody', 'owner')`, [A.tenantId, uniqueEmail('x')])).rejects.toThrow(/row-level security/);
   });
   it('the invite of a new company is for that company, and a person of A signs in to A', async () => {
-    const info = await inviteInfo(db, (await createCompany(db, { name: 'Company C', country: 'AE', ownerEmail: uniqueEmail('c') }, 'system:test')).inviteToken);
+    const info = await inviteInfo(db, (await createCompany(db, { name: 'Company C', country: 'AE', adminEmail: uniqueEmail('c') }, 'system:test')).inviteToken);
     expect(info.tenantId).not.toBe(A.tenantId);
     const s = await signIn(db, A.owner.email, PASSWORD, { ip: '10.0.0.6' });
     expect((await sessionUser(db, s.sessionToken))?.tenantId).toBe(A.tenantId);
@@ -93,7 +93,7 @@ describe('a new company starts with the starter place aliases', () => {
     const own = createPool(process.env.DATABASE_OWNER_URL);
     // the test database holds only a few UN/LOCODE rows: add two of the starter places for this test (owner role; shared reference data), and remove them again below
     await own.query(`INSERT INTO ref_unlocode (code, country, name, functions, source) VALUES ('OMSOH','OM','Sohar','1-------','test'), ('SAJUB','SA','Jubail','1-------','test') ON CONFLICT DO NOTHING`);
-    const c = await createCompany(db, { name: 'Starter Co', country: 'QA', ownerEmail: uniqueEmail('starter') }, 'system:test');
+    const c = await createCompany(db, { name: 'Starter Co', country: 'QA', adminEmail: uniqueEmail('starter') }, 'system:test');
     const rows = await withTenant(db, c.tenantId, async (tx) => (await tx.query(`SELECT alias_norm, locode, source FROM company_port_alias ORDER BY alias_norm`)).rows);
     await withTenant(db, c.tenantId, (tx) => tx.query(`DELETE FROM company_port_alias`));
     await own.query(`DELETE FROM ref_unlocode WHERE source = 'test' AND code IN ('OMSOH','SAJUB')`);

@@ -5,7 +5,7 @@ import { FakeGraph } from './fake-graph.ts';
 
 /** The OAuth start: who may begin it, what it asks for, and the signed state. Against local fakes; no provider is contacted. */
 let google: FakeGoogle, graph: FakeGraph;
-const owner = { userId: '11111111-1111-4111-8111-111111111111', role: 'owner' as const };
+const owner = { userId: '11111111-1111-4111-8111-111111111111', role: 'admin' as const };
 const coordinator = { userId: '22222222-2222-4222-8222-222222222222', role: 'coordinator' as const };
 const configs = () => ({
   google: { clientId: 'c', clientSecret: 's', redirectUri: 'http://localhost/cb', authUrl: `${google.base}/auth`, tokenUrl: `${google.base}/token`, revokeUrl: `${google.base}/revoke`, apiBase: google.base },
@@ -33,7 +33,7 @@ describe('startOAuth', () => {
   });
 
   it('only an Owner starts a common mailbox', () => {
-    expect(() => startOAuth('microsoft', { viewer: coordinator, sessionId: 's1', kind: 'common' }, { configs: configs() })).toThrowError(expect.objectContaining({ code: 'owner_only' }));
+    expect(() => startOAuth('microsoft', { viewer: coordinator, sessionId: 's1', kind: 'common' }, { configs: configs() })).toThrowError(expect.objectContaining({ code: 'admin_only' }));
     expect(startOAuth('microsoft', { viewer: owner, sessionId: 's1', kind: 'common' }, { configs: configs() }).url).toContain(graph.base);
   });
 

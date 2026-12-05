@@ -5,8 +5,7 @@ import { ACCOUNT_LOCK_KEY, ACCOUNT_LOCK_MINUTES, accountFailLimit } from './sign
  * The owner's rule: NO sign-in alert email (Spot sends no mail by itself). When an account is locked by wrong attempts (packages/access/src/signin-throttle.ts, audited as
  * auth.sign_in_locked) it is recorded in `account_lockout` (migration 0034) and told in the app only:
  *  - to the person, at their next sign-in: "Your account was locked on <time> after N wrong attempts from <n> sources", once (takeLockoutNotice marks it seen);
- *  - to the Owner role, as an in-app alert (kind 'account_locked'). TODAY that is the Owner; the roles are being redesigned, and once the Admin role exists this alert goes to the Admin
- *    (change the one query in recordLockout that picks the recipients).
+ *  - to the Admin role, as an in-app alert (kind 'account_locked'): sign-in lock events are the Admin's (security events), not the Owner's.
  * The record holds counts and times only: no address, no password, no network address. It does not change the lock rule.
  */
 export interface LockoutNotice { lockedAt: string; lockedUntil: string; failures: number; sources: number }
@@ -24,7 +23,7 @@ export async function lockoutSources(db: Db, subject: string, now: Date): Promis
   return Math.max(1, Number(r?.n ?? 0));
 }
 
-/** Writes the record and the Owners' alerts, once per lock (the caller calls it only for the attempt that set the lock). */
+/** Writes the record and the Admins' alerts, once per lock (the caller calls it only for the attempt that set the lock). */
 export async function recordLockout(db: Db, tenantId: string, userId: string, subject: string, now: Date): Promise<void> {
   const failures = accountFailLimit();
   const sources = await lockoutSources(db, subject, now);
@@ -34,9 +33,8 @@ export async function recordLockout(db: Db, tenantId: string, userId: string, su
       [userId, now, ACCOUNT_LOCK_MINUTES, failures, sources]);
     const who = (await tx.query(`SELECT display_name FROM app_user WHERE id = $1`, [userId])).rows[0]?.display_name ?? '';
     const text = lockoutAlertText(who, failures, sources);
-    // Recipients: the Owner role today; the Admin role once it exists.
-    const owners = (await tx.query(`SELECT id FROM app_user WHERE role = 'owner' AND status = 'active'`)).rows;
-    for (const o of owners) await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'account_locked', NULL, $2)`, [o.id, text]);
+    const admins = (await tx.query(`SELECT id FROM app_user WHERE role = 'admin' AND status = 'active'`)).rows;
+    for (const o of admins) await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'account_locked', NULL, $2)`, [o.id, text]);
   });
 }
 

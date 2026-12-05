@@ -52,8 +52,8 @@ beforeAll(async () => {
   graph = await new FakeGraph().start();
   const a = await makeCompany('Acme Freight');
   tenant = a.t;
-  ids.boss = await a.user('owner', 'Boss'); ids.sara = await a.user('coordinator', 'Sara'); ids.omar = await a.user('coordinator', 'Omar');
-  boss = { userId: ids.boss, role: 'owner' }; sara = { userId: ids.sara, role: 'coordinator' }; omar = { userId: ids.omar, role: 'coordinator' };
+  ids.boss = await a.user('admin', 'Boss'); ids.sara = await a.user('coordinator', 'Sara'); ids.omar = await a.user('coordinator', 'Omar');
+  boss = { userId: ids.boss, role: 'admin' }; sara = { userId: ids.sara, role: 'coordinator' }; omar = { userId: ids.omar, role: 'coordinator' };
   otherTenant = (await makeCompany('Other Co')).t;
 });
 afterAll(async () => {
@@ -122,8 +122,8 @@ describe('connectImap', () => {
 });
 
 describe('the common mailbox', () => {
-  it('only an Owner connects it, and it never sends', async () => {
-    await expect(inTenant(tenant, (tx) => connectImap(tx, imapInput(sara, 'common'), net()))).rejects.toMatchObject({ code: 'owner_only' });
+  it('only the Admin connects it, and it never sends', async () => {
+    await expect(inTenant(tenant, (tx) => connectImap(tx, imapInput(sara, 'common'), net()))).rejects.toMatchObject({ code: 'admin_only' });
     const r = await inTenant(tenant, (tx) => connectImap(tx, imapInput(boss, 'common', { smtpHost: undefined }), net()));
     expect(r.kind).toBe('common');
     expect(smtp.authAttempts).toBe(0);   // a mailbox that never sends is not signed in to SMTP
@@ -146,7 +146,7 @@ describe('the common mailbox', () => {
     // the index alone refuses too
     await expect(inTenant(tenant, (tx) => tx.query(
       `INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), $1, 'common', 'imap', 'rfq3@acme.example')`, [ids.boss]))).rejects.toMatchObject({ code: '23505', constraint: 'mailbox_one_common_uq' });
-    const b = await asOwner(otherTenant, async (tx) => (await tx.query(`INSERT INTO app_user (tenant_id, email, display_name, role) VALUES ($1, $2, 'B2', 'owner') RETURNING id`, [otherTenant, `b2-${randomUUID().slice(0, 6)}@other.example`])).rows[0].id as string);
+    const b = await asOwner(otherTenant, async (tx) => (await tx.query(`INSERT INTO app_user (tenant_id, email, display_name, role) VALUES ($1, $2, 'B2', 'admin') RETURNING id`, [otherTenant, `b2-${randomUUID().slice(0, 6)}@other.example`])).rows[0].id as string);
     await withTenant(app, otherTenant, (tx) => tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), $1, 'common', 'imap', 'rfq@other.example')`, [b]));
   });
 
@@ -167,7 +167,7 @@ describe('sending is its own consent', () => {
     expect(smtp.authAttempts).toBeGreaterThan(before);
     expect(smtp.sent).toEqual([]);
     expect((await row(r.id)).send_allowed).toBe(true);
-    // only the person whose mailbox it is gives the consent; an Owner may switch it off; another coordinator cannot even see it
+    // only the person whose mailbox it is gives the consent; the Admin may switch it off; another coordinator cannot even see it
     await expect(inTenant(tenant, (tx) => setAllowSend(tx, boss, r.id, true, net()))).rejects.toMatchObject({ code: 'forbidden' });
     await expect(inTenant(tenant, (tx) => setAllowSend(tx, omar, r.id, false, net()))).rejects.toMatchObject({ code: 'not_found' });
     await inTenant(tenant, (tx) => setAllowSend(tx, boss, r.id, false, net()));
@@ -184,8 +184,18 @@ describe('sending is its own consent', () => {
   });
 });
 
+describe('who may connect a personal mailbox', () => {
+  it('a coordinator, or an Owner marked also a coordinator; never the Admin, a manager or an Owner as such; a coordinator never connects the common one', async () => {
+    for (const role of ['admin', 'manager', 'owner'] as const) {
+      await expect(inTenant(tenant, (tx) => connectImap(tx, imapInput({ userId: ids.boss, role }, 'personal'), net())), role).rejects.toMatchObject({ code: 'forbidden' });
+    }
+    await expect(inTenant(tenant, (tx) => connectImap(tx, imapInput(sara, 'common'), net()))).rejects.toMatchObject({ code: 'admin_only' });
+    expect(() => startOAuth('google', { viewer: { userId: ids.boss, role: 'admin' }, sessionId: 's', kind: 'personal' }, { configs: configs() })).toThrowError(expect.objectContaining({ code: 'forbidden' }));
+  });
+});
+
 describe('listMailboxes', () => {
-  it('the Owner sees all; a coordinator sees only their own personal mailbox, and whether a common one exists', async () => {
+  it('the Admin sees all (the list: address and status); a coordinator sees only their own personal mailbox, and whether a common one exists', async () => {
     imap.username = smtp.username = 'sara@zoho-test.example';
     await inTenant(tenant, (tx) => connectImap(tx, imapInput(sara, 'personal', { address: 'sara@zoho-test.example' }), net()));
     imap.username = smtp.username = 'omar@zoho-test.example';
@@ -207,7 +217,7 @@ describe('listMailboxes', () => {
     await inTenant(tenant, (tx) => disconnectMailbox(tx, boss, all.items.find((m) => m.kind === 'common')!.id));
     expect((await inTenant(tenant, (tx) => listMailboxes(tx, sara))).commonExists).toBe(false);
     // another company sees nothing of it
-    expect((await inTenant(otherTenant, (tx) => listMailboxes(tx, { userId: ids.boss, role: 'owner' }))).items).toEqual([]);
+    expect((await inTenant(otherTenant, (tx) => listMailboxes(tx, { userId: ids.boss, role: 'admin' }))).items).toEqual([]);
   });
 });
 
@@ -217,7 +227,7 @@ describe('pause and disconnect', () => {
     await inTenant(tenant, (tx) => setAllowSend(tx, sara, r.id, true, net()));
     await inTenant(tenant, (tx) => pauseMailbox(tx, sara, r.id, true));
     expect((await row(r.id)).paused).toBe(true);
-    // resuming starts reading again: the mailbox's own person only; the Owner may pause it, never start it
+    // resuming starts reading again: the mailbox's own person only; the Admin may pause it, never start it
     await expect(inTenant(tenant, (tx) => pauseMailbox(tx, boss, r.id, false))).rejects.toMatchObject({ code: 'forbidden' });
     expect((await row(r.id)).paused).toBe(true);
     await inTenant(tenant, (tx) => pauseMailbox(tx, sara, r.id, false));
@@ -237,7 +247,7 @@ describe('pause and disconnect', () => {
     expect(await inTenant(tenant, (tx) => disconnectMailbox(tx, sara, r.id))).toBe(false);
   });
 
-  it('starting to read and its look-back: a personal mailbox by its own person only (the Owner is refused, a colleague gets not found); the common one by the Owner', async () => {
+  it('starting to read and its look-back: a personal mailbox by its own person only (the Admin is refused, a colleague gets not found); the common one by the Admin', async () => {
     const r = await inTenant(tenant, (tx) => connectImap(tx, imapInput(sara), net()));
     await expect(inTenant(tenant, (tx) => startReading(tx, boss, r.id, new Date(Date.now() - 3 * 86_400_000)))).rejects.toMatchObject({ code: 'forbidden' });
     await expect(inTenant(tenant, (tx) => startReading(tx, omar, r.id))).rejects.toMatchObject({ code: 'not_found' });
@@ -245,7 +255,7 @@ describe('pause and disconnect', () => {
     await inTenant(tenant, (tx) => startReading(tx, sara, r.id));
     expect((await row(r.id)).sync_state).toBe('active');
     expect((await audits('mailbox.reading_started', r.id)).length).toBe(1);
-    await inTenant(tenant, (tx) => disconnectMailbox(tx, boss, r.id));   // the Owner may stop it
+    await inTenant(tenant, (tx) => disconnectMailbox(tx, boss, r.id));   // the Admin may stop it
     const c = await inTenant(tenant, (tx) => connectImap(tx, imapInput(boss, 'common', { address: 'rfq-common@spot-mail.test', username: ADDRESS }), net()));
     await expect(inTenant(tenant, (tx) => startReading(tx, sara, c.id))).rejects.toMatchObject({ code: 'not_found' });
     await inTenant(tenant, (tx) => startReading(tx, boss, c.id));
@@ -305,7 +315,7 @@ describe('OAuth (Google and Microsoft, local fakes)', () => {
     expect((await row(read.id)).send_allowed).toBe(false);
   });
 
-  it('Microsoft: same rules, Owner-only common mailbox, never sends', async () => {
+  it('Microsoft: same rules, Admin-only common mailbox, never sends', async () => {
     await expect(finishOAuth(app, tenant, 'microsoft', { viewer: sara, sessionId: 'sess-1', state: start('microsoft', boss, 'common').state, code: 'good-code' }, { configs: configs() })).rejects.toMatchObject({ code: 'bad_state' });
     graph.address = 'rfq@acme.example';
     const r = await finishOAuth(app, tenant, 'microsoft', { viewer: boss, sessionId: 'sess-1', state: start('microsoft', boss, 'common').state, code: 'good-code' }, { configs: configs() });

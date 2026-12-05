@@ -1,4 +1,5 @@
 export * from './audit.ts';
+export * from './audit-area.ts';
 export * from './keyring.ts';
 export * from './timeline.ts';
 export * from './visibility.ts';

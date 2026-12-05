@@ -14,8 +14,8 @@ import { smtpVerify, type SmtpOptions } from './smtp.ts';
 /**
  * The mailbox service: connect, list, allow sending, pause, disconnect. Plain functions over a tenant transaction (withTenant), no framework.
  * Rules (product spec, API-ROUND1 Mailboxes):
- *   - a 'personal' mailbox is a coordinator's own: read, and send from it once its owner has consented to sending (a separate step);
- *   - a 'common' mailbox is the company's RFQ mailbox: only an Owner connects it, at most one per company, read only, it NEVER sends
+ *   - a 'personal' mailbox is a coordinator's own (or an Owner's who is also a coordinator): read, and send from it once its owner has consented to sending (a separate step);
+ *   - a 'common' mailbox is the company's RFQ mailbox: only the Admin connects it, at most one per company, read only, it NEVER sends
  *     (refused here, and the table's mailbox_common_never_sends check refuses it again);
  *   - connecting asks to READ only. Sending is its own consent (setAllowSend, or startOAuth with purpose 'send');
  *   - tokens and passwords are sealed with the mail key, bound to the row address, and never returned.
@@ -23,17 +23,17 @@ import { smtpVerify, type SmtpOptions } from './smtp.ts';
  */
 
 export type MailboxErrorCode =
-  | 'owner_only' | 'forbidden' | 'not_found' | 'common_never_sends' | 'common_exists' | 'already_connected' | 'address_in_use'
+  | 'admin_only' | 'forbidden' | 'not_found' | 'common_never_sends' | 'common_exists' | 'already_connected' | 'address_in_use'
   | 'invalid_input' | 'not_set_up' | 'bad_state' | 'consent_needed' | 'oauth_failed';
 
-/** A refusal with a stable code the HTTP layer maps (owner_only/forbidden 403, not_found 404, the conflicts 409, the rest 400/422). */
+/** A refusal with a stable code the HTTP layer maps (admin_only/forbidden 403, not_found 404, the conflicts 409, the rest 400/422). */
 export class MailboxError extends Error {
   constructor(readonly code: MailboxErrorCode, message: string) { super(message); }
 }
 
 export const INSIDE_MAIL_NOTE = 'This mailbox does not tell us who really sent a mail, so mail from inside your company will go to a person.';
 
-export type MailActor = Pick<Viewer, 'userId' | 'role'>;
+export type MailActor = Pick<Viewer, 'userId' | 'role' | 'alsoCoordinator'>;
 export const actorOf = (v: MailActor) => `user:${v.userId}`;
 
 export interface MailboxView {
@@ -51,11 +51,11 @@ const toView = (r: Record<string, any>): MailboxView => ({
 });
 
 /**
- * The Owner sees every mailbox of the company. A coordinator sees their own personal mailbox, and only whether a common one exists
- * (`commonExists`): not its address, not who connected it.
+ * The Admin sees the list of every mailbox of the company (address and status: never mail, cards or rows). A coordinator sees their own personal mailbox, and only whether a common one exists
+ * (`commonExists`): not its address, not who connected it. Anyone else sees none.
  */
 export async function listMailboxes(tx: Tx, viewer: MailActor): Promise<{ items: MailboxView[]; commonExists: boolean }> {
-  const owner = viewer.role === 'owner';
+  const owner = viewer.role === 'admin';
   const rows = (await tx.query(
     `${VIEW_SQL} WHERE m.status <> 'disconnected' AND ($1 OR (m.kind = 'personal' AND m.user_id = $2)) ORDER BY m.kind DESC, u.display_name, m.address`, [owner, viewer.userId])).rows;
   const commonExists = (await tx.query(`SELECT 1 FROM mailbox WHERE kind = 'common' AND status <> 'disconnected' LIMIT 1`)).rowCount === 1;
@@ -64,18 +64,19 @@ export async function listMailboxes(tx: Tx, viewer: MailActor): Promise<{ items:
 
 /** One mailbox the viewer may see (same rule as the list), or null. */
 export async function getMailbox(tx: Tx, viewer: MailActor, id: string): Promise<MailboxView | null> {
-  const r = (await tx.query(`${VIEW_SQL} WHERE m.id = $1 AND ($2 OR (m.kind = 'personal' AND m.user_id = $3))`, [id, viewer.role === 'owner', viewer.userId])).rows[0];
+  const r = (await tx.query(`${VIEW_SQL} WHERE m.id = $1 AND ($2 OR (m.kind = 'personal' AND m.user_id = $3))`, [id, viewer.role === 'admin', viewer.userId])).rows[0];
   return r ? toView(r) : null;
 }
 
 /** The mailbox fields that may leave the server (no token, no password), for a mailbox the viewer may see. */
 export async function publicMailboxFor(tx: Tx, viewer: MailActor, id: string) {
-  return (await tx.query(`SELECT ${PUBLIC_MAILBOX_FIELDS} FROM mailbox WHERE id = $1 AND ($2 OR (kind = 'personal' AND user_id = $3))`, [id, viewer.role === 'owner', viewer.userId])).rows[0] ?? null;
+  return (await tx.query(`SELECT ${PUBLIC_MAILBOX_FIELDS} FROM mailbox WHERE id = $1 AND ($2 OR (kind = 'personal' AND user_id = $3))`, [id, viewer.role === 'admin', viewer.userId])).rows[0] ?? null;
 }
 
 export function assertMayConnect(viewer: MailActor, kind: 'personal' | 'common'): void {
   if (kind !== 'personal' && kind !== 'common') throw new MailboxError('invalid_input', 'The kind of mailbox must be personal or common.');
-  if (kind === 'common' && viewer.role !== 'owner') throw new MailboxError('owner_only', 'Only an Owner can connect the company\'s common mailbox.');
+  if (kind === 'common' && viewer.role !== 'admin') throw new MailboxError('admin_only', 'Only the Admin can connect the company\'s common mailbox.');
+  if (kind === 'personal' && !(viewer.role === 'coordinator' || (viewer.role === 'owner' && viewer.alsoCoordinator === true))) throw new MailboxError('forbidden', 'Only a coordinator connects a personal mailbox.');
 }
 
 /** The mailbox this connection would replace: the person's own personal one, or the company's common one. Anything else with the same address is refused. */
@@ -209,17 +210,17 @@ export async function connectImap(tx: Tx, i: ImapConnectInput, opts: MailNetOpti
 
 // ───────────────────────── who may change a mailbox ─────────────────────────
 
-/** Loads a connected mailbox for a change, locking the row. Its owner or an Owner may change it; anyone else gets "not found". */
+/** Loads a connected mailbox for a change, locking the row. Its person or the Admin may change it; anyone else gets "not found". */
 async function loadForChange(tx: Tx, viewer: MailActor, id: string): Promise<MailboxRow> {
   const mb = (await tx.query(`SELECT * FROM mailbox WHERE id = $1 AND status <> 'disconnected' FOR UPDATE`, [id])).rows[0] as MailboxRow | undefined;
-  if (!mb || (viewer.role !== 'owner' && !(mb.kind === 'personal' && mb.user_id === viewer.userId))) throw new MailboxError('not_found', 'That mailbox was not found.');
+  if (!mb || (viewer.role !== 'admin' && !(mb.kind === 'personal' && mb.user_id === viewer.userId))) throw new MailboxError('not_found', 'That mailbox was not found.');
   return mb;
 }
 
 // ───────────────────────── sending: its own consent ─────────────────────────
 
 /**
- * "Allow MARSA to send from this mailbox", or take it back. A common mailbox refuses, always (it never sends). Only the mailbox's own person gives the consent; an Owner may
+ * "Allow MARSA to send from this mailbox", or take it back. A common mailbox refuses, always (it never sends). Only the mailbox's own person gives the consent; the Admin may
  * switch it off. IMAP: the SMTP sign-in is tested again (nothing is sent) and the Sent folder found. Google and Microsoft: the stored consent must already carry the send scope,
  * else MailboxError 'consent_needed' and the caller starts startOAuth(..., purpose 'send').
  */
@@ -250,14 +251,14 @@ export async function setAllowSend(tx: Tx, viewer: MailActor, id: string, allowe
 
 // ───────────────────────── pause, disconnect ─────────────────────────
 
-/** Starting to read a mailbox (and resuming it after a pause): a personal one by its own person only, the common one by the Owner (product owner, 5 Dec 2026). */
+/** Starting to read a mailbox (and resuming it after a pause): a personal one by its own person only, the common one by the Admin (product owner, 5 Dec 2026). */
 export const ONLY_OWN_PERSON_STARTS = 'Only the person whose mailbox it is can start reading it. You can pause it or disconnect it.';
 function assertMayStart(viewer: MailActor, mb: MailboxRow): void {
   if (mb.kind === 'personal' && mb.user_id !== viewer.userId) throw new MailboxError('forbidden', ONLY_OWN_PERSON_STARTS);
-  if (mb.kind === 'common' && viewer.role !== 'owner') throw new MailboxError('owner_only', 'Only an Owner can start reading the common mailbox.');
+  if (mb.kind === 'common' && viewer.role !== 'admin') throw new MailboxError('admin_only', 'Only the Admin can start reading the common mailbox.');
 }
 
-/** The pause switch for reading. Its person or the Owner pauses; resuming starts reading again, so it follows the rule of starting (assertMayStart). Audited. */
+/** The pause switch for reading. Its person or the Admin pauses; resuming starts reading again, so it follows the rule of starting (assertMayStart). Audited. */
 export async function pauseMailbox(tx: Tx, viewer: MailActor, id: string, paused: boolean): Promise<void> {
   const mb = await loadForChange(tx, viewer, id);
   if (!paused) assertMayStart(viewer, mb);
@@ -266,8 +267,8 @@ export async function pauseMailbox(tx: Tx, viewer: MailActor, id: string, paused
 
 /**
  * Starts reading a connected mailbox: mail that arrives from `since` (default: now; the API offers a look-back of 1, 3 or 7 days) on becomes RFQs or cards for a person, by every normal rule, and nothing is sent. Older mail is never read.
- * Until it is started a mailbox reads nothing ("preview"). A personal mailbox is started (and its look-back chosen) by its own person only; the Owner may pause or disconnect it,
- * never start it. The common mailbox is started by the Owner. Audited.
+ * Until it is started a mailbox reads nothing ("preview"). A personal mailbox is started (and its look-back chosen) by its own person only; the Admin may pause or disconnect it,
+ * never start it. The common mailbox is started by the Admin. Audited.
  */
 export async function startReading(tx: Tx, viewer: MailActor, id: string, since?: Date | null): Promise<void> {
   const mb = await loadForChange(tx, viewer, id);

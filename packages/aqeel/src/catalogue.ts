@@ -20,7 +20,10 @@ const def = (kind: ToolKind, shape: z.ZodRawShape, doc: string, o: { money?: str
   ({ kind, args: z.object(shape).strict() as unknown as z.ZodType<Record<string, unknown>>, doc, money: o.money ?? [], readsOutside: o.readsOutside });
 
 export const TOOLS = {
-  find_rfqs: def('read', { text: word(80).optional(), scope: z.enum(['mine', 'unassigned', 'all']).optional(), stage: z.enum(['new', 'sourcing', 'compare', 'quote', 'awaiting', 'closed']).optional(), status: z.enum(['open', 'paused', 'won', 'lost', 'expired', 'cancelled']).optional(), mode: MODE.optional(), limit: int(1, 10).optional() },
+  // There is no "all RFQs" scope (docs/DECISIONS.md 12): the scopes are mine and unassigned, and no scope means what the person may see (rfqVisibleSql: own and unassigned).
+  // NOTE: the doc line below still names `all` because that line is part of the planner prompt, which the replay cassettes key on (changing it changes every aqeel-plan cassette hash:
+  // a re-recording, which needs a live key). Until then a plan that says scope `all` is read as no scope at all: it can never widen what the person sees.
+  find_rfqs: def('read', { text: word(80).optional(), scope: z.preprocess((v) => (v === 'all' ? undefined : v), z.enum(['mine', 'unassigned']).optional()), stage: z.enum(['new', 'sourcing', 'compare', 'quote', 'awaiting', 'closed']).optional(), status: z.enum(['open', 'paused', 'won', 'lost', 'expired', 'cancelled']).optional(), mode: MODE.optional(), limit: int(1, 10).optional() },
     'List or search RFQs. text = a reference, customer, partner or place. args: text?, scope? mine|unassigned|all, stage? new|sourcing|compare|quote|awaiting|closed, status? open|paused|won|lost|expired|cancelled, mode?, limit? 1-10'),
   rfq_status: def('read', { ref }, 'Where one RFQ stands and what it waits on. args: ref'),
   what_needs_me: def('read', {}, 'What waits for the person today: drafts to send, unclaimed RFQs, mail needing a person, replies, expiring quotations, reviews. no args'),

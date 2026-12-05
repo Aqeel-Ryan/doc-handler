@@ -5,14 +5,13 @@ import { can } from '@spot/access';
 import { canEditRfq, rfqVisibleSql, type Viewer } from '@spot/kernel';
 import { REFERENCE_RE, t, UUID_RE, type Lang } from '../text.ts';
 
-export interface AqeelUser { id: string; role: 'owner' | 'coordinator'; sanctionsReviewer?: boolean; language?: string }
+export interface AqeelUser { id: string; role: 'owner' | 'coordinator' | 'manager' | 'admin'; sanctionsReviewer?: boolean; alsoCoordinator?: boolean; language?: string }
 
 /** A "no" with words for the person, in both languages. */
 export class ToolRefusal extends Error { constructor(readonly en: string, readonly ar: string) { super(en); } say(l: Lang): string { return t(l, this.en, this.ar); } }
 
-export async function viewerOf(tx: Tx, user: AqeelUser): Promise<Viewer> {
-  const v = (await tx.query(`SELECT rfq_visibility FROM company_setting`)).rows[0]?.rfq_visibility ?? 'own_and_unassigned';
-  return { userId: user.id, role: user.role, visibility: v };
+export async function viewerOf(_tx: Tx, user: AqeelUser): Promise<Viewer> {
+  return { userId: user.id, role: user.role, alsoCoordinator: user.alsoCoordinator };
 }
 
 /** A hidden RFQ and a missing one give the identical words. */
@@ -30,7 +29,7 @@ export async function loadVisibleRfq(tx: Tx, user: AqeelUser, idOrReference: str
 }
 
 export const mayEdit = (user: AqeelUser, r: Record<string, any>): boolean =>
-  canEditRfq({ userId: user.id, role: user.role }, { assignee_id: r.assignee_id, created_by_id: r.created_by_id, forwarded_by_id: r.forwarded_by_id, requested_by_id: r.requested_by_id, passed_from_id: r.passed_from_id });
+  canEditRfq({ userId: user.id, role: user.role, alsoCoordinator: user.alsoCoordinator }, { assignee_id: r.assignee_id, created_by_id: r.created_by_id, forwarded_by_id: r.forwarded_by_id, requested_by_id: r.requested_by_id, passed_from_id: r.passed_from_id });
 
 export function mustWork(user: AqeelUser, r: Record<string, any>): void {
   if (!can(user, 'rfq.work') || !mayEdit(user, r)) throw new ToolRefusal(`${r.reference} is not yours to change.`, `${r.reference} ليس من صلاحيتك تعديله.`);

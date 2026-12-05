@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
-import { createMfaChallenge, MFA_LOCK_MINUTES } from './mfa.ts';
+import { createMfaChallenge, MFA_LOCK_MINUTES, needsStaffMfa } from './mfa.ts';
 import { ACCOUNT_LOCK_MINUTES, ALERT_AFTER, clearSignIn, noteFailure, subjectOf, takeSignIn, throttleText, Throttled } from './signin-throttle.ts';
 import type { Lockout } from './lockout.ts';
 import { recordLockout } from './lockout-notice.ts';
@@ -27,7 +27,7 @@ export const MIN_PASSWORD = 10;
 const ARGON = { algorithm: 2, memoryCost: 19_456, timeCost: 2, parallelism: 1 } as const;
 
 export class AuthError extends Error {
-  constructor(readonly code: 'invalid' | 'locked' | 'weak_password' | 'expired' | 'used' | 'exists' | 'last_owner' | 'not_found' | 'forbidden' | 'mfa_required', message: string, readonly reason?: string, readonly params: Record<string, number> = {}) {
+  constructor(readonly code: 'invalid' | 'locked' | 'weak_password' | 'expired' | 'used' | 'exists' | 'last_owner' | 'last_admin' | 'manager_invalid' | 'not_found' | 'forbidden' | 'mfa_required', message: string, readonly reason?: string, readonly params: Record<string, number> = {}) {
     super(message);
   }
 }
@@ -150,7 +150,9 @@ export async function createSession(db: Db | Tx, userId: string, tenantId: strin
 }
 
 export interface SessionUser {
-  id: string; tenantId: string; role: Role; email: string; displayName: string; handle: string | null; language: 'en' | 'ar'; sanctionsReviewer: boolean;
+  id: string; tenantId: string; role: Role; email: string; displayName: string; handle: string | null; language: 'en' | 'ar'; sanctionsReviewer: boolean; alsoCoordinator: boolean;
+  /** Admin or Owner without a confirmed second factor: only the account and two-step setup routes work until it is set up. */
+  mfaSetupRequired: boolean;
   csrfHash: string; sessionId: string;
 }
 
@@ -162,9 +164,10 @@ export async function sessionUser(db: Db, token: string, now = new Date()): Prom
      RETURNING id, csrf_hash, user_id, tenant_id`, [sha256(token), now, SESSION_IDLE_HOURS])).rows[0];
   if (!s) return null;
   const u = await withTenant(db, s.tenant_id, async (tx) => (await tx.query(
-    `SELECT id, role, email, display_name, handle, language, sanctions_reviewer, status FROM app_user WHERE id = $1`, [s.user_id])).rows[0]);
+    `SELECT id, role, email, display_name, handle, language, sanctions_reviewer, also_coordinator, status,
+            EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = app_user.id AND m.confirmed_at IS NOT NULL) AS has_mfa FROM app_user WHERE id = $1`, [s.user_id])).rows[0]);
   if (!u || u.status !== 'active' || !isRole(u.role)) return null;
-  return { id: u.id, tenantId: s.tenant_id, role: u.role, email: u.email, displayName: u.display_name, handle: u.handle ?? null, language: u.language, sanctionsReviewer: !!u.sanctions_reviewer, csrfHash: s.csrf_hash, sessionId: s.id };
+  return { id: u.id, tenantId: s.tenant_id, role: u.role, email: u.email, displayName: u.display_name, handle: u.handle ?? null, language: u.language, sanctionsReviewer: !!u.sanctions_reviewer, alsoCoordinator: !!u.also_coordinator && u.role === 'owner', mfaSetupRequired: needsStaffMfa(u.role) && !u.has_mfa, csrfHash: s.csrf_hash, sessionId: s.id };
 }
 
 export async function signOut(db: Db, token: string): Promise<void> {
@@ -191,6 +194,7 @@ export function assertSafeAuthConfig(env: NodeJS.ProcessEnv = process.env): void
   const problems: string[] = [];
   if (env.COOKIE_INSECURE_DEV) problems.push('COOKIE_INSECURE_DEV is a development setting');
   try { loadKeyring('MFA', env); } catch (e) { problems.push(e instanceof Error ? e.message : 'the MFA keys are unreadable'); }
+  if (env.SPOT_TEST_SKIP_STAFF_MFA) problems.push('SPOT_TEST_SKIP_STAFF_MFA is a test setting: the Admin and the Owner must have two-step sign-in');
   if (!env.WEB_ORIGIN?.startsWith('https://')) problems.push('WEB_ORIGIN must be the https address of the web service');
   if (/\/\/(?:postgres:postgres|spot_app:spot_app|spot_owner:spot_owner)@/.test(env.DATABASE_URL ?? '')) problems.push('DATABASE_URL carries one of the development passwords from packages/db/bootstrap/roles.sql');
   if (problems.length) throw new Error(`Refusing to start in production:\n - ${problems.join('\n - ')}`);
@@ -198,7 +202,7 @@ export function assertSafeAuthConfig(env: NodeJS.ProcessEnv = process.env): void
 
 // ── people ──
 
-export interface NewUser { email: string; displayName: string; role: Role; password: string; handle?: string | null; sanctionsReviewer?: boolean; verified?: boolean }
+export interface NewUser { email: string; displayName: string; role: Role; password: string; handle?: string | null; sanctionsReviewer?: boolean; alsoCoordinator?: boolean; verified?: boolean }
 
 /** Inside a company transaction (withTenant). Returns the new user's id. */
 export async function createUser(tx: Tx, u: NewUser, createdBy: string): Promise<string> {
@@ -211,9 +215,9 @@ export async function createUser(tx: Tx, u: NewUser, createdBy: string): Promise
   if (!EMAIL_RE.test(email)) throw new AuthError('invalid', 'That does not look like an email address.');
   if ((await tx.query(`SELECT 1 FROM auth_credential WHERE email = $1`, [email])).rows[0]) throw new AuthError('exists', 'Someone already uses that email.');
   const id = (await tx.query(
-    `INSERT INTO app_user (tenant_id, email, email_verified_at, display_name, handle, role, sanctions_reviewer, created_by)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-    [email, u.verified ? new Date() : null, name, u.handle ?? null, u.role, u.sanctionsReviewer ?? false, createdBy])).rows[0].id as string;
+    `INSERT INTO app_user (tenant_id, email, email_verified_at, display_name, handle, role, sanctions_reviewer, also_coordinator, created_by)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [email, u.verified ? new Date() : null, name, u.handle ?? null, u.role, u.sanctionsReviewer ?? false, u.role === 'owner' && u.alsoCoordinator === true, createdBy])).rows[0].id as string;
   await tx.query(`INSERT INTO auth_credential (user_id, tenant_id, email, password_hash) VALUES ($1, app_current_tenant(), $2, $3)`, [id, email, await hashPassword(u.password)]);
   await audit(tx, { actor: createdBy, action: 'user.created', entity: 'user', entityId: id, data: { email, role: u.role } });
   return id;
@@ -221,7 +225,7 @@ export async function createUser(tx: Tx, u: NewUser, createdBy: string): Promise
 
 // ── invites (copied by the Owner; never emailed) ──
 
-export async function createInvite(tx: Tx, email: string, role: Role, actor: string, now = new Date()): Promise<{ id: string; token: string; expiresAt: Date }> {
+export async function createInvite(tx: Tx, email: string, role: Role, actor: string, now = new Date(), o: { alsoCoordinator?: boolean } = {}): Promise<{ id: string; token: string; expiresAt: Date }> {
   if (!isRole(role)) throw new AuthError('invalid', 'Unknown role.');
   const e = normaliseEmail(email);
   if (!EMAIL_RE.test(e)) throw new AuthError('invalid', 'That does not look like an email address.');
@@ -231,20 +235,20 @@ export async function createInvite(tx: Tx, email: string, role: Role, actor: str
   const token = newToken();
   const expiresAt = new Date(now.getTime() + INVITE_DAYS * 86_400_000);
   const id = (await tx.query(
-    `INSERT INTO auth_token (token_hash, purpose, tenant_id, email, role, created_by, expires_at) VALUES ($1, 'invite', app_current_tenant(), $2, $3, $4, $5) RETURNING id`,
-    [sha256(token), e, role, actor, expiresAt])).rows[0].id as string;
-  await audit(tx, { actor, action: 'user.invited', entity: 'user', entityId: null, data: { email: e, role, expires_at: expiresAt } });
+    `INSERT INTO auth_token (token_hash, purpose, tenant_id, email, role, also_coordinator, created_by, expires_at) VALUES ($1, 'invite', app_current_tenant(), $2, $3, $4, $5, $6) RETURNING id`,
+    [sha256(token), e, role, role === 'owner' && o.alsoCoordinator === true, actor, expiresAt])).rows[0].id as string;
+  await audit(tx, { actor, action: 'user.invited', entity: 'user', entityId: null, data: { email: e, role, also_coordinator: role === 'owner' && o.alsoCoordinator === true, expires_at: expiresAt } });
   return { id, token, expiresAt };
 }
 
 export async function inviteInfo(db: Db, token: string, now = new Date()) {
   const t = (await db.query(
-    `SELECT email, role, tenant_id, expires_at, used_at, revoked_at FROM auth_token WHERE token_hash = $1 AND purpose = 'invite'`, [sha256(token)])).rows[0];
+    `SELECT email, role, also_coordinator, tenant_id, expires_at, used_at, revoked_at FROM auth_token WHERE token_hash = $1 AND purpose = 'invite'`, [sha256(token)])).rows[0];
   if (!t || t.revoked_at) throw new AuthError('not_found', 'This invite link is not valid.');
   if (t.used_at) throw new AuthError('used', 'This invite link was already used.');
-  if (new Date(t.expires_at) <= now) throw new AuthError('expired', 'This invite link has expired. Ask your Owner for a new one.');
+  if (new Date(t.expires_at) <= now) throw new AuthError('expired', 'This invite link has expired. Ask your Admin for a new one.');
   const companyName = await withTenant(db, t.tenant_id, async (tx) => (await tx.query(`SELECT name FROM company LIMIT 1`)).rows[0]?.name ?? '');
-  return { email: t.email as string, role: t.role as Role, tenantId: t.tenant_id as string, companyName: companyName as string };
+  return { email: t.email as string, role: t.role as Role, alsoCoordinator: !!t.also_coordinator, tenantId: t.tenant_id as string, companyName: companyName as string };
 }
 
 /** Consumes the invite atomically and creates the account. A second use fails. */
@@ -257,7 +261,7 @@ export async function acceptInvite(db: Db, token: string, displayName: string, p
     const used = await tx.query(`UPDATE auth_token SET used_at = $2 WHERE token_hash = $1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > $2 RETURNING id`, [sha256(token), now]);
     if (!used.rowCount) throw new AuthError('used', 'This invite link was already used.');
     // The link went to this address, so following it confirms it.
-    const id = await createUser(tx, { email: info.email, displayName, role: info.role, password, verified: true }, 'system:invite');
+    const id = await createUser(tx, { email: info.email, displayName, role: info.role, password, alsoCoordinator: info.alsoCoordinator, verified: true }, 'system:invite');
     await audit(tx, { actor: `user:${id}`, action: 'user.invite_accepted', entity: 'user', entityId: id, data: { role: info.role } });
     return id;
   });

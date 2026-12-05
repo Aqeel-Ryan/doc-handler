@@ -28,7 +28,7 @@ export const ACCOUNT_LOCK_MINUTES = 15;
 export const accountFailLimit = (env: NodeJS.ProcessEnv = process.env): number => { const v = Number(env.SIGNIN_ACCOUNT_FAILS_PER_15_MIN); return Number.isFinite(v) && v > 0 ? v : ACCOUNT_FAILS_PER_15_MIN; };
 /** The row in signin_fail that holds the account-wide lock (no real address looks like this). */
 export const ACCOUNT_LOCK_KEY = '*account-lock*';
-export const ACCOUNT_LOCKED = 'Too many wrong attempts on this account. It is locked for 15 minutes. Wait, then try again, or ask your Owner to help.';
+export const ACCOUNT_LOCKED = 'Too many wrong attempts on this account. It is locked for 15 minutes. Wait, then try again, or ask your Admin to help.';
 export const subjectOf = (value: string): string => createHash('sha256').update(value.trim().toLowerCase()).digest('hex');
 export const delaySeconds = (fails: number): number => (fails <= FREE_TRIES ? 0 : Math.min(MAX_WAIT_SECONDS, 2 ** (fails - 2)));
 

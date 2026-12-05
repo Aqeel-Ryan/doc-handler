@@ -99,13 +99,24 @@ export async function disableMfa(db: Db, tenantId: string, userId: string, code:
 }
 
 /**
- * Lost authenticator, second way: another Owner of the same company resets it, after giving their OWN password and a current code from THEIR authenticator. Both are checked
+ * Two-step sign-in is REQUIRED for the Admin and the Owner (docs/DECISIONS.md, role definitions): after the invite is accepted the person sets it up before using the app.
+ * `SPOT_TEST_SKIP_STAFF_MFA=1` lifts the requirement in tests and in the browser-test stack only; it is ignored (and refused at start-up, assertSafeAuthConfig) in production.
+ */
+export const STAFF_MFA_ROLES = ['owner', 'admin'] as const;
+export function staffMfaEnforced(env: NodeJS.ProcessEnv = process.env): boolean {
+  if ((env.NODE_ENV ?? '').trim().toLowerCase() === 'production') return true;
+  return env.SPOT_TEST_SKIP_STAFF_MFA !== '1';
+}
+export const needsStaffMfa = (role: string, env: NodeJS.ProcessEnv = process.env): boolean => (STAFF_MFA_ROLES as readonly string[]).includes(role) && staffMfaEnforced(env);
+
+/**
+ * Lost authenticator, second way: an Admin of the same company resets it, after giving their OWN password and a current code from THEIR authenticator. Both are checked
  * under the usual limits. Their sessions end, the reset is in the company's audit log with who did it, and the person is told by email (the caller sends it from the returned address).
  * The first way is the person's own recovery code at sign-in. A sole Owner who loses both has no way back inside the app.
  */
 export async function resetMfaForUser(db: Db, tenantId: string, actor: { userId: string; role: string }, targetUserId: string, password: string, code: string, now = new Date()): Promise<{ email: string; displayName: string; by: string }> {
-  if (actor.role !== 'owner') throw new AuthError('forbidden', 'Only an Owner can reset someone else\'s two-step sign-in.');
-  if (actor.userId === targetUserId) throw new AuthError('invalid', 'Use your own recovery code, or ask another Owner to reset yours.');
+  if (actor.role !== 'admin') throw new AuthError('forbidden', 'Only an Admin can reset someone else\'s two-step sign-in.');
+  if (actor.userId === targetUserId) throw new AuthError('invalid', 'Use your own recovery code, or ask another Admin to reset yours.');
   if (!(await userHasMfa(db, tenantId, actor.userId))) throw new AuthError('forbidden', 'Turn on your own two-step sign-in first: a reset needs a code from your authenticator.');
   if (!(await passwordMatches(db, actor.userId, password, now))) throw new AuthError('invalid', 'Your password is not right.');
   await requireOwnCode(db, tenantId, actor.userId, code, now);

@@ -57,7 +57,7 @@ async function read(tx: Tx, user: AqeelUser, c: CardSpec, now: Date, lang: Lang)
     base.digest = sha([r.assignee_id, to?.status ?? null]);
     base.body = { toUserId: p.toUserId };
     fact('Pass to', 'يُمرَّر إلى', to?.display_name ?? '?');
-    if (user.role !== 'owner' && r.assignee_id !== user.id) no('You can pass on only an RFQ that is yours.', 'يمكنك تمرير الطلب الذي بعهدتك فقط.');
+    if (r.assignee_id !== user.id) no('You can pass on only an RFQ that is yours.', 'يمكنك تمرير الطلب الذي بعهدتك فقط.');
     if (!to || to.status !== 'active') no('That person is not active.', 'هذا الشخص غير نشط.');
     if (r.assignee_id === p.toUserId) no('That person already has this RFQ.', 'هذا الطلب بعهدة هذا الشخص بالفعل.');
   } else if (c.action === 'extend') {

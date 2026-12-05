@@ -22,7 +22,7 @@ export async function makeCompany(name = `Test Co ${randomUUID().slice(0, 6)}`):
 
 let n = 0;
 /** A user row (no credential) for tests that only need an actor. */
-export async function makeUser(tx: Tx, role: 'owner' | 'coordinator' = 'coordinator', handle?: string): Promise<string> {
+export async function makeUser(tx: Tx, role: 'owner' | 'coordinator' | 'manager' | 'admin' = 'coordinator', handle?: string): Promise<string> {
   n += 1;
   return (await tx.query(
     `INSERT INTO app_user (tenant_id, email, display_name, role, handle) VALUES (app_current_tenant(), $1, $2, $3, $4) RETURNING id`,
@@ -37,4 +37,25 @@ export async function makeRfq(tx: Tx, o: { assignee?: string | null; createdBy?:
     [ref, o.assignee ?? null, o.createdBy ?? null])).rows[0].id as string;
   await tx.query(`INSERT INTO rfq_lane (tenant_id, rfq_id, seq, mode) VALUES (app_current_tenant(), $1, 1, 'FCL')`, [id]);
   return id;
+}
+
+/**
+ * A company the way the product makes one now: an ADMIN invite from createCompany (accepted here, with a hidden admin account `admin-<local>@<domain>`), then an OWNER invite
+ * for `ownerEmail`, marked "also a coordinator" so the account works RFQs under the coordinator rules (own and unassigned) as well as holding the Owner's policy.
+ * Returns the Owner's invite token as `inviteToken`: the test accepts it exactly as it once accepted the company's first invite. `inviteVia` makes further invites (the Admin's job).
+ */
+export async function bootCompany(db: Db, c: { name: string; country: string; ownerEmail: string; alsoCoordinator?: boolean }, password = 'correct-horse-battery'): Promise<{ tenantId: string; inviteToken: string; inviteExpiresAt: Date; adminEmail: string }> {
+  const { acceptInvite, createCompany, createInvite } = await import('../../packages/access/src/index.ts');
+  const [local, domain] = c.ownerEmail.split('@');
+  const adminEmail = `admin-${local}@${domain}`;
+  const base = await createCompany(db, { name: c.name, country: c.country, adminEmail }, 'system:test');
+  await acceptInvite(db, base.inviteToken, 'Ada Admin', password);
+  const inv = await withTenant(db, base.tenantId, (tx) => createInvite(tx, c.ownerEmail, 'owner', 'system:test', new Date(), { alsoCoordinator: c.alsoCoordinator ?? true }));
+  return { tenantId: base.tenantId, inviteToken: inv.token, inviteExpiresAt: inv.expiresAt, adminEmail };
+}
+
+/** An invite made directly (the Admin's invite route is tested on its own). Returns what POST /team/invites returns. */
+export async function inviteVia(db: Db, tenantId: string, email: string, role: 'owner' | 'coordinator' | 'manager' | 'admin', o: { alsoCoordinator?: boolean } = {}): Promise<{ id: string; token: string; expiresAt: Date }> {
+  const { createInvite } = await import('../../packages/access/src/index.ts');
+  return withTenant(db, tenantId, (tx) => createInvite(tx, email, role, 'system:test', new Date(), o));
 }

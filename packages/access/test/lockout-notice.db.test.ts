@@ -4,10 +4,10 @@ import { withTenant, type Db } from '@spot/db';
 import { connect, newCompany, newUser, outcome, PASSWORD, uniqueEmail, wrong } from './helpers.ts';
 
 /** Owner's rule: no sign-in alert email. A lock is recorded, told to the person once at their next sign-in, and raised as an in-app alert for the Owner role (the Admin once it exists). */
-let db: Db, T: string, OWNER: { id: string; email: string };
+let db: Db, T: string, OWNER: { id: string; email: string }, ADMIN: { id: string; email: string };
 const t0 = new Date();
 const at = (sec: number) => new Date(t0.getTime() + sec * 1000);
-beforeAll(async () => { db = connect(); ({ tenantId: T, owner: OWNER } = await newCompany(db, 'Lockout Notice Co')); });
+beforeAll(async () => { db = connect(); ({ tenantId: T, owner: OWNER, admin: ADMIN } = await newCompany(db, 'Lockout Notice Co')); });
 afterAll(async () => { await db.end(); });
 
 const lockIt = async (email: string, sources: number, ipBase: string, now: Date) => {
@@ -16,16 +16,17 @@ const lockIt = async (email: string, sources: number, ipBase: string, now: Date)
 const rows = (tenant: string, sql: string, args: unknown[] = []) => withTenant(db, tenant, async (tx) => (await tx.query(sql, args)).rows);
 
 describe('the lock is recorded and told in the app, never by email', () => {
-  it('records the lock with its counts and raises an alert for the Owner; the person is told once at their next sign-in', async () => {
+  it('records the lock with its counts and raises an alert for the Admin (not the Owner); the person is told once at their next sign-in', async () => {
     const u = await newUser(db, T, 'coordinator');
     await lockIt(u.email, 10, '10.60.1', t0);
     expect(await outcome(beginSignIn(db, u.email, PASSWORD, { now: at(60), ip: '10.60.1.99' }))).toBe('locked');
     const rec = await rows(T, `SELECT failures, sources, seen_at, locked_until > locked_at AS later FROM account_lockout WHERE user_id = $1`, [u.id]);
     expect(rec).toHaveLength(1);
     expect(rec[0]).toMatchObject({ failures: ACCOUNT_FAILS_PER_15_MIN, sources: 10, seen_at: null, later: true });
-    // the Owner's alert: counts and the person's name, no address
+    // the Admin's alert: counts and the person's name, no address
     const name = (await rows(T, `SELECT display_name FROM app_user WHERE id = $1`, [u.id]))[0]!.display_name as string;
-    const alerts = await rows(T, `SELECT kind, text, read_at FROM alert WHERE user_id = $1 AND kind = 'account_locked' AND text LIKE $2`, [OWNER.id, `${name}:%`]);
+    const alerts = await rows(T, `SELECT kind, text, read_at FROM alert WHERE user_id = $1 AND kind = 'account_locked' AND text LIKE $2`, [ADMIN.id, `${name}:%`]);
+    expect(await rows(T, `SELECT 1 FROM alert WHERE user_id = $1 AND kind = 'account_locked'`, [OWNER.id])).toHaveLength(0);
     expect(alerts).toHaveLength(1);
     expect(alerts[0]!.text).toBe(lockoutAlertText(name, ACCOUNT_FAILS_PER_15_MIN, 10));
     expect(alerts[0]!.text).not.toContain('@');

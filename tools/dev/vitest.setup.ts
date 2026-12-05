@@ -24,6 +24,8 @@ for (const k of ['DATABASE_URL', 'DATABASE_OWNER_URL'] as const) {
 }
 for (const k of DEV_ONLY_ENV) process.env[k] = '';
 process.env.NODE_ENV = 'test';
+// Admin and Owner accounts need a second sign-in factor (packages/access/src/mfa.ts, staffMfaEnforced); tests that are not about it run without. The tests about it delete this.
+process.env.SPOT_TEST_SKIP_STAFF_MFA = '1';
 process.env.SIGNIN_LIMIT_PER_10_MIN = '100000';
 process.env.SPOT_RATE_LIMIT_SCALE = '1000';   // the route limits (apps/api/src/common/rate-limit.guard.ts); apps/api/test/limits.db.test.ts puts it back to 1
 // Fixed keys for tests only (32 bytes, base64).

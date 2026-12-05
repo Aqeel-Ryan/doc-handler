@@ -13,7 +13,7 @@ const BAD = 'SYN-1,entity,Zafar Shipping Holdings,,,QA,,,SYNTHETIC entry for tes
 interface World { t: string; owner: string; actor: string }
 async function world(): Promise<World> {
   const t = await makeCompany('Parties Sanctions Co'); worlds.push(t);
-  return withTenant(appDb(), t, async (tx) => { const owner = await makeUser(tx, 'owner'); return { t, owner, actor: `user:${owner}` }; });
+  return withTenant(appDb(), t, async (tx) => { const owner = await makeUser(tx, 'coordinator', 'reviewer'); await tx.query(`UPDATE app_user SET sanctions_reviewer = true WHERE id = $1`, [owner]); return { t, owner, actor: `user:${owner}` }; });
 }
 const as = <T>(w: World, fn: (tx: Tx) => Promise<T>) => withTenant(appDb(), w.t, fn);
 const load = (tx: Tx, w: World, rows: string[], date = '2026-11-01') => importList(tx, w.actor, { name: 'Gulf Watch', format: 'csv', bytes: enc([HEAD, ...rows].join('\n')), listDate: date, now: NOW });

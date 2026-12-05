@@ -1,4 +1,5 @@
 import type { Tx } from '@spot/db';
+import { auditAreaOf } from './audit-area.ts';
 
 export interface AuditInput {
   actor: string; // user:<id> | system:<component>
@@ -27,11 +28,20 @@ export async function actorNames(tx: Tx, actors: string[]): Promise<Map<string, 
   return out;
 }
 
-/** Newest audit entries first, 200 at a time. */
-export async function auditEntries(tx: Tx, before: string | null) {
-  const rows = (await tx.query(
-    `SELECT a.id, a.at, a.actor, a.action, a.entity, a.entity_id, a.data FROM audit_entry a
-     WHERE ($1::bigint IS NULL OR a.id < $1) ORDER BY a.id DESC LIMIT 200`, [before])).rows;
-  const names = await actorNames(tx, rows.map((r) => r.actor));
-  return rows.map((r) => ({ ...r, actor_name: names.get(r.actor) }));
+/** Newest audit entries first, 200 at a time, only the ones of `area` (the Admin's security events or the Owner's business events). */
+export async function auditEntries(tx: Tx, before: string | null, area: 'security' | 'business') {
+  type Row = { id: string | number; at: Date; actor: string; action: string; entity: string; entity_id: string | null; data: Record<string, unknown> };
+  const out: Row[] = [];
+  let cursor = before;
+  for (let page = 0; page < 40 && out.length < 200; page++) {
+    const rows = (await tx.query(
+      `SELECT a.id, a.at, a.actor, a.action, a.entity, a.entity_id, a.data FROM audit_entry a
+       WHERE ($1::bigint IS NULL OR a.id < $1) ORDER BY a.id DESC LIMIT 500`, [cursor])).rows;
+    if (!rows.length) break;
+    for (const r of rows as Row[]) if (out.length < 200 && auditAreaOf(r.action) === area) out.push(r);
+    cursor = String(rows[rows.length - 1]!.id);
+    if (rows.length < 500) break;
+  }
+  const names = await actorNames(tx, out.map((r) => r.actor));
+  return out.map((r) => ({ ...r, actor_name: names.get(r.actor) }));
 }

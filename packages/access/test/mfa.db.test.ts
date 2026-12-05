@@ -12,7 +12,7 @@ const min = (n: number) => new Date(t0.getTime() + n * 60_000);
 beforeAll(async () => { db = connect(); ({ tenantId: T, owner: OWNER } = await newCompany(db, 'Mfa Co')); });
 afterAll(async () => { await db.end(); });
 
-async function withMfa(role: 'owner' | 'coordinator' = 'coordinator') {
+async function withMfa(role: 'owner' | 'admin' | 'coordinator' = 'coordinator') {
   const u = await newUser(db, T, role);
   const { secret, otpauth } = await startMfaSetup(db, T, u.id, u.email, PASSWORD);
   const recovery = await confirmMfaSetup(db, T, u.id, totp(secret, t0), t0);
@@ -133,13 +133,13 @@ describe('the second step is limited per account, not per challenge', () => {
   });
 });
 
-describe('an Owner resetting someone else', () => {
-  it('needs the Owner role, an enrolled Owner, their password and a current code; ends the person\'s sessions', async () => {
-    const owner = await withMfa('owner');
+describe('an Admin resetting someone else', () => {
+  it('needs the Admin role, an enrolled Admin, their password and a current code; ends the person\'s sessions', async () => {
+    const owner = await withMfa('admin');
     const target = await withMfa();
     const ch = await challenge(target.email, min(1));
     const s = await completeMfaSignIn(db, ch, totp(target.secret, min(1)), { now: min(1) });
-    const by = { userId: owner.id, role: 'owner' };
+    const by = { userId: owner.id, role: 'admin' };
     expect(await outcome(resetMfaForUser(db, T, { userId: target.id, role: 'coordinator' }, owner.id, PASSWORD, totp(owner.secret, min(2)), min(2)))).toBe('forbidden');
     expect(await outcome(resetMfaForUser(db, T, by, target.id, wrong, totp(owner.secret, min(2)), min(2)))).toBe('invalid');
     expect(await outcome(resetMfaForUser(db, T, by, owner.id, PASSWORD, totp(owner.secret, min(2)), min(2)))).toBe('invalid');

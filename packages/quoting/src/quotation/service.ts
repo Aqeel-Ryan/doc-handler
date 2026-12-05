@@ -16,6 +16,7 @@ import { BOTH_DIVIDER, defaultTemplate, placeholdersIn, renderTemplate, type Tem
 import { addDaysIso, daysBetweenIso, dayText, moneyText, todayIso } from './price-format.ts';
 import { companyRateBook } from '../fx/service.ts';
 import { ageDays, isStale, staleWarning, type UsedRate } from '../fx/convert.ts';
+import { approvalState, approvalContext, cancelForQuotation, ensureApprovals, type ApprovalState } from '../approval/index.ts';
 import { creditLimitWarnings, loadTermsPolicy, storedTerms, termsLine, validateTerms, type CreditWarning, type QuoteTerms } from './terms.ts';
 
 /**
@@ -138,7 +139,7 @@ async function makePdf(tx: Tx, quoteId: string, tenantId: string, version: numbe
 /** The HTML of the PDF, for a quotation (used by the layout test and nowhere that sends). */
 export async function quotationHtml(tx: Tx, quoteId: string): Promise<string> { return quoteHtml(await quotePdfData(tx, quoteId, null)); }
 
-async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: QuotationInput, deps: QuotationDeps, revise: boolean): Promise<{ quotation: QuotationView; messageId: string; warnings: string[]; creditWarnings: CreditWarning[] }> {
+async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: QuotationInput, deps: QuotationDeps, revise: boolean): Promise<{ quotation: QuotationView; messageId: string; warnings: string[]; creditWarnings: CreditWarning[]; approval: ApprovalState }> {
   const uid = userId(actor);
   const now = deps.now ?? new Date();
   if (typeof input.marginPct !== 'number' || !Number.isFinite(input.marginPct) || input.marginPct < 0 || input.marginPct >= 100) throw new QuotingError('invalid', 'Confirm the markup on cost: a number from 0 up to (not including) 100 percent.');
@@ -172,7 +173,8 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
 
   const cs = (await tx.query(`SELECT quote_valid_days FROM company_setting`)).rows[0];
   const policy = await loadTermsPolicy(tx, rfqId);
-  const terms = validateTerms(input.terms ?? null, policy);   // refused (nothing is changed yet) when switched off, not in the company's list, or beyond what this customer may have
+  const approver = await approvalContext(tx, rfqId);
+  const terms = validateTerms(input.terms ?? null, policy, { approvalAvailable: !!approver?.manager });   // refused (nothing is changed yet) when switched off, not in the company's list, or beyond what this customer may have (unless the manager can approve it)
   const cost = Number(o.price), currency = String(o.currency).trim();
   const sell = markupResult(cost, marginPct).sell;
   const byDays = addDaysIso(today, Number(cs.quote_valid_days));
@@ -185,6 +187,7 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   for (const q of live) {
     await tx.query(`UPDATE customer_quote SET status = 'superseded' WHERE id = $1`, [q.id]);
     if (q.status === 'draft' && q.message_id) await tx.query(`UPDATE rfq_message SET status = 'cancelled', updated_at = now() WHERE id = $1 AND status = 'draft'`, [q.message_id]);
+    if (q.status === 'draft') await cancelForQuotation(tx, { rfqId, quoteId: q.id, why: 'quotation replaced', actor });
   }
   const version = Number((await tx.query(`SELECT coalesce(max(version), 0) + 1 AS v FROM customer_quote WHERE rfq_id = $1`, [rfqId])).rows[0].v);
   const tenantId = String((await tx.query(`SELECT app_current_tenant() AS t`)).rows[0].t);
@@ -249,6 +252,8 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
      VALUES (app_current_tenant(), $1, 'quotation', 'draft', $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
     [rfqId, basis, addr.to, addr.cc, subject, body, input.language, addr.inReplyTo, addr.references, actor])).rows[0].id as string;
   await tx.query(`UPDATE customer_quote SET message_id = $2 WHERE id = $1`, [quoteId, messageId]);
+  // a manager's approval, when the rules ask for it (markup by the Owner's policy, credit beyond the allowance): the step is prepared and the Send is blocked until the manager decides
+  await ensureApprovals(tx, { quoteId, actor, now });
 
   const data = { version, option_id: o.id, margin_pct: marginPct, below_minimum: below, language: input.language, revised: revise && live.some((q) => q.status === 'sent'), ...(policy.enabled ? { terms } : {}) };
   await addTimeline(tx, { rfqId, actor, kind: 'quotation.drafted', data });
@@ -257,7 +262,7 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   const view = toView(q, minimum, mode, policy.enabled);
   const creditWarnings = policy.enabled ? await creditLimitWarnings(tx, { rfqId, sell, currency, now }) : [];
   if (policy.enabled) view.warnings = creditWarnings;
-  return { quotation: view, messageId, warnings: below && minimum != null ? [minimumWarningText(mode, marginPct, minimum)] : [], creditWarnings };
+  return { quotation: view, messageId, warnings: below && minimum != null ? [minimumWarningText(mode, marginPct, minimum)] : [], creditWarnings, approval: await approvalState(tx, rfqId, uid) };
 }
 
 /** Drafts the quotation (a new version when an older draft stands). Refused while a sent one stands: revise it instead. */
@@ -271,6 +276,7 @@ export async function withdrawQuotation(tx: Tx, actor: string, rfqId: string): P
   if (!q) throw new QuotingError('not_found', 'There is no quotation to withdraw.');
   if (q.status !== 'draft') throw new QuotingError('conflict', 'This quotation was already sent. Only a draft can be withdrawn.');
   await tx.query(`UPDATE customer_quote SET status = 'withdrawn' WHERE id = $1`, [q.id]);
+  await cancelForQuotation(tx, { rfqId, quoteId: q.id, why: 'quotation withdrawn', actor });
   if (q.message_id) await tx.query(`UPDATE rfq_message SET status = 'cancelled', updated_at = now() WHERE id = $1 AND status = 'draft'`, [q.message_id]);
   await addTimeline(tx, { rfqId, actor, kind: 'quotation.withdrawn', data: { version: q.version } });
   await audit(tx, { actor, action: 'quotation.withdrawn', entity: 'customer_quote', entityId: q.id, data: { version: q.version } });

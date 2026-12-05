@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   AuthError, acceptInvite, beginSignIn, changePassword, clearAttempts, createInvite, inviteInfo, listTeam, normaliseEmail, PASSWORD_LOCKOUT, LOCK_AFTER_FAILURES, revokeInvite,
-  sessionUser, SIGN_IN_FAILED, signIn, signOut, signOutEverywhere, subjectOf, takeAttempt, updateUser, updateProfile, INVITE_DAYS, SESSION_IDLE_HOURS,
+  sessionUser, setSanctionsReviewer, SIGN_IN_FAILED, signIn, signOut, signOutEverywhere, subjectOf, takeAttempt, updateUser, updateProfile, INVITE_DAYS, SESSION_IDLE_HOURS,
 } from '../src/index.ts';
 import { withTenant, type Db } from '@spot/db';
 import { auditCount, connect, newCompany, newUser, outcome, PASSWORD, tally, uniqueEmail, wrong } from './helpers.ts';
@@ -224,8 +224,9 @@ describe('team changes', () => {
     const u = await newUser(db, T, 'coordinator');
     const s = await signIn(db, u.email, PASSWORD, { ip: '10.0.3.1' });
     const actor = `user:${OWNER.id}`;
-    const r = await withTenant(db, T, (tx) => updateUser(tx, u.id, { handle: 'omar', sanctionsReviewer: true }, actor));
-    expect(r).toMatchObject({ handle: 'omar', sanctions_reviewer: true, role: 'coordinator' });
+    const r = await withTenant(db, T, (tx) => updateUser(tx, u.id, { handle: 'omar' }, actor));
+    expect(r).toMatchObject({ handle: 'omar', role: 'coordinator' });
+    await withTenant(db, T, (tx) => setSanctionsReviewer(tx, u.id, true, actor));   // the Owner names reviewers; the Admin's team routes cannot
     expect((await sessionUser(db, s.sessionToken))?.sanctionsReviewer).toBe(true);
     expect(await auditCount(db, T, u.id, 'user.sanctions_reviewer_granted')).toBe(1);
     expect(await outcome(withTenant(db, T, (tx) => updateUser(tx, u.id, { handle: 'Bad Handle' }, actor)))).toBe('invalid');

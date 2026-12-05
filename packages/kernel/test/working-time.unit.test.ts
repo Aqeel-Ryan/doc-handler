@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CALENDAR, addWorkingHours, addWorkingMinutes, nextWorkingMoment, workingHoursPassed, workingMinutesBetween, type WorkingCalendar } from '../src/working-time.ts';
+import { DEFAULT_CALENDAR, addWorkingHours, addWorkingMinutes, isWorkingNow, nextWorkingMoment, workingHoursPassed, workingMinutesBetween, workingMinutesBetweenByDay, type WorkingCalendar } from '../src/working-time.ts';
 
 // Qatar is UTC+3 all year. Thursday 3 Dec 2026 08:00 local = 05:00 UTC.
 const at = (iso: string) => new Date(iso);
@@ -74,5 +74,40 @@ describe('adding working time (the inverse of counting it)', () => {
   });
   it('a calendar with no working days falls back to clock time rather than looping', () => {
     expect(iso(addWorkingHours(at('2026-12-03T05:00:00Z'), 2, { ...cal, workingDays: [] }))).toBe('2026-12-03T07:00:00.000Z');
+  });
+});
+
+describe('workingMinutesBetweenByDay: the same answer, a day at a time', () => {
+  const zones: WorkingCalendar[] = [
+    { ...cal, holidays: new Set(['2026-12-06', '2026-12-14']) },
+    { workingDays: [1, 2, 3, 4, 5], start: '09:30', end: '18:00', timeZone: 'America/New_York', holidays: new Set(['2026-11-26']) },
+    { workingDays: [0, 1, 2, 3, 4, 5, 6], start: '00:00', end: '24:00', timeZone: 'Asia/Qatar' },
+    { workingDays: [1, 2, 3, 4, 5, 6], start: '07:00', end: '15:00', timeZone: 'Asia/Kolkata' },
+  ];
+  it('agrees with the minute-by-minute count on moments of whole minutes, over four hundred random spans in four calendars', () => {
+    let seed = 7;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+    for (const c of zones) {
+      for (let i = 0; i < 100; i++) {
+        const from = new Date(Date.UTC(2026, 10, 1) + Math.floor(rnd() * 40 * 1440) * 60_000);
+        const to = new Date(from.getTime() + Math.floor(rnd() * 6 * 1440) * 60_000);
+        expect(workingMinutesBetweenByDay(from, to, c), `${c.timeZone} ${from.toISOString()} to ${to.toISOString()}`).toBe(workingMinutesBetween(from, to, c));
+      }
+    }
+  });
+  it('is 0 when the span is empty or backwards, and for a calendar with no working time', () => {
+    expect(workingMinutesBetweenByDay(at('2026-12-03T05:00:00Z'), at('2026-12-03T05:00:00Z'), cal)).toBe(0);
+    expect(workingMinutesBetweenByDay(at('2026-12-03T09:00:00Z'), at('2026-12-03T05:00:00Z'), cal)).toBe(0);
+    expect(workingMinutesBetweenByDay(at('2026-12-03T05:00:00Z'), at('2026-12-10T05:00:00Z'), { ...cal, workingDays: [] })).toBe(0);
+  });
+});
+
+describe('isWorkingNow', () => {
+  it('is true only inside the working hours of a working day that is not a holiday', () => {
+    expect(isWorkingNow(at('2026-12-03T05:00:00Z'), cal)).toBe(true);    // Thu 08:00 local
+    expect(isWorkingNow(at('2026-12-03T13:59:00Z'), cal)).toBe(true);    // 16:59
+    expect(isWorkingNow(at('2026-12-03T14:00:00Z'), cal)).toBe(false);   // 17:00
+    expect(isWorkingNow(at('2026-12-04T06:00:00Z'), cal)).toBe(false);   // Friday
+    expect(isWorkingNow(at('2026-12-06T06:00:00Z'), { ...cal, holidays: new Set(['2026-12-06']) })).toBe(false);
   });
 });

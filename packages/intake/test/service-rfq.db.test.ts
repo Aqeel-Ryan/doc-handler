@@ -1,13 +1,14 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { withTenant } from '@spot/db';
 import { appDb, closeDbs, makeCompany, makeUser, ownerDb } from '../../../tools/dev/testkit.ts';
-import { alertUnclaimed, claimRfq, createRfq, passOnRfq, reassignRfq, RfqError, type NewRfq } from '../src/service/index.ts';
+import * as intake from '../src/service/index.ts';
+import { alertUnclaimed, claimRfq, createRfq, passOnRfq, RfqError, type NewRfq } from '../src/service/index.ts';
 
 afterAll(closeDbs);
 const lane = { mode: 'FCL' as const, originText: 'Shanghai', originLocode: null, destText: 'Hamad', destLocode: null, equipment: { container_type: '40HC', count: 2 } };
 const mk = (o: Partial<NewRfq> = {}): NewRfq => ({ source: 'form', actor: 'system:test', lane, assignment: { assigneeId: null, how: null, note: null }, ...o });
 
-describe('RFQ create, claim, pass on, reassign', () => {
+describe('RFQ create, claim, pass on', () => {
   it('numbers RFQ-YYYY-NNNN per company, in order, with one lane and a timeline', async () => {
     const t = await makeCompany(), other = await makeCompany();
     const now = new Date('2026-12-03T10:00:00Z');
@@ -52,37 +53,40 @@ describe('RFQ create, claim, pass on, reassign', () => {
       expect((await tx.query(`SELECT count(*)::int AS n FROM audit_entry WHERE action = 'rfq.claimed'`)).rows[0].n).toBe(1);
     });
   });
-  it('pass on: the assignee may; another coordinator may not; the Owner may; the former assignee becomes read-only (passed_from)', async () => {
+  it('pass on: the assignee may; another coordinator may not; the Owner, a manager and the Admin may not; the former assignee becomes read-only (passed_from); there is no reassign', async () => {
     const t = await makeCompany();
     const x = await withTenant(appDb(), t, async (tx) => {
-      const [sara, omar, nadia, owner] = [await makeUser(tx), await makeUser(tx), await makeUser(tx), await makeUser(tx, 'owner')];
+      const [sara, omar, nadia, owner, manager, admin] = [await makeUser(tx), await makeUser(tx), await makeUser(tx), await makeUser(tx, 'owner'), await makeUser(tx, 'manager'), await makeUser(tx, 'admin')];
       const rfq = await createRfq(tx, mk({ assignment: { assigneeId: sara, how: 'own_mailbox', note: null } }));
-      return { sara, omar, nadia, owner, rfq };
+      return { sara, omar, nadia, owner, manager, admin, rfq };
     });
-    await expect(withTenant(appDb(), t, (tx) => passOnRfq(tx, x.rfq.id, { id: x.omar, role: 'coordinator' }, x.nadia))).rejects.toMatchObject({ code: 'forbidden' });
-    await withTenant(appDb(), t, (tx) => passOnRfq(tx, x.rfq.id, { id: x.sara, role: 'coordinator' }, x.omar));
+    const pass = (by: { id: string; role: string; alsoCoordinator?: boolean }, to: string) => withTenant(appDb(), t, (tx) => passOnRfq(tx, x.rfq.id, by, to));
+    for (const by of [{ id: x.omar, role: 'coordinator' }, { id: x.owner, role: 'owner' }, { id: x.manager, role: 'manager' }, { id: x.admin, role: 'admin' }, { id: x.sara, role: 'owner' }]) await expect(pass(by, x.nadia), by.role).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(pass({ id: x.sara, role: 'coordinator' }, x.owner)).rejects.toMatchObject({ code: 'invalid' });   // only to a coordinator
+    await expect(pass({ id: x.sara, role: 'coordinator' }, x.admin)).rejects.toMatchObject({ code: 'invalid' });
+    await pass({ id: x.sara, role: 'coordinator' }, x.omar);
     await withTenant(appDb(), t, async (tx) => {
       const r = (await tx.query(`SELECT assignee_id, passed_from_id, assigned_how FROM rfq WHERE id = $1`, [x.rfq.id])).rows[0];
       expect(r).toEqual({ assignee_id: x.omar, passed_from_id: x.sara, assigned_how: 'passed_on' });
+      expect((await tx.query(`SELECT kind FROM timeline_event WHERE rfq_id = $1 AND kind = 'rfq.passed_on'`, [x.rfq.id])).rowCount).toBe(1);
+      expect((await tx.query(`SELECT count(*)::int AS n FROM audit_entry WHERE action = 'rfq.passed_on'`)).rows[0].n).toBe(1);
     });
-    await expect(withTenant(appDb(), t, (tx) => reassignRfq(tx, x.rfq.id, { id: x.omar, role: 'coordinator' }, x.nadia))).rejects.toMatchObject({ code: 'forbidden' });
-    await withTenant(appDb(), t, (tx) => reassignRfq(tx, x.rfq.id, { id: x.owner, role: 'owner' }, x.nadia));
-    await withTenant(appDb(), t, async (tx) => {
-      expect((await tx.query(`SELECT assignee_id, assigned_how FROM rfq WHERE id = $1`, [x.rfq.id])).rows[0]).toEqual({ assignee_id: x.nadia, assigned_how: 'reassigned' });
-      const kinds = (await tx.query(`SELECT kind FROM timeline_event WHERE rfq_id = $1 ORDER BY id`, [x.rfq.id])).rows.map((r) => r.kind);
-      expect(kinds).toEqual(expect.arrayContaining(['rfq.passed_on', 'rfq.reassigned']));
-      expect((await tx.query(`SELECT count(*)::int AS n FROM audit_entry WHERE action IN ('rfq.passed_on','rfq.reassigned')`)).rows[0].n).toBe(2);
-    });
+    expect((intake as Record<string, unknown>).reassignRfq).toBeUndefined();
+    // an Owner the Admin marked as also a coordinator may pass on, and be passed to, like a coordinator
+    const flagged = await withTenant(appDb(), t, async (tx) => (await tx.query(`INSERT INTO app_user (tenant_id, email, display_name, role, also_coordinator) VALUES (app_current_tenant(), 'flag@x.test', 'Flag', 'owner', true) RETURNING id`)).rows[0].id as string);
+    await pass({ id: x.omar, role: 'coordinator' }, flagged);
+    await pass({ id: flagged, role: 'owner', alsoCoordinator: true }, x.nadia);
   });
 });
 
 describe('the unclaimed alert fires once, in working hours', () => {
-  it('alerts every active person after the set working hours, once, never for an assigned RFQ, and not before', async () => {
+  it('alerts every coordinator (and an Owner who is also a coordinator) after the set working hours, once, never the Owner, a manager or the Admin, never for an assigned RFQ, and not before', async () => {
     const t = await makeCompany();
     // Thursday 3 Dec 2026 08:00 local (Qatar, UTC+3) = 05:00 UTC. Default: 4 working hours.
     const created = new Date('2026-12-03T05:00:00Z');
     const ids = await withTenant(appDb(), t, async (tx) => {
-      const [owner, sara] = [await makeUser(tx, 'owner'), await makeUser(tx)];
+      const [owner, sara] = [await makeUser(tx, 'coordinator'), await makeUser(tx)];
+      for (const role of ['owner', 'manager', 'admin'] as const) await makeUser(tx, role);   // do not work RFQs: never alerted
       const open = await createRfq(tx, mk({ now: created }));
       const taken = await createRfq(tx, mk({ now: created, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } }));
       await tx.query(`UPDATE rfq SET created_at = $1`, [created]);

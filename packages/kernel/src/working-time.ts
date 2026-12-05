@@ -49,6 +49,40 @@ export function workingMinutesBetween(from: Date, to: Date, cal: WorkingCalendar
   return n;
 }
 
+/**
+ * The same answer as workingMinutesBetween for whole-minute moments, worked out a DAY at a time instead of a minute at a time (a report over hundreds of RFQs cannot walk every minute).
+ * For moments that are not on a whole minute the two can differ by under one minute. A day's window is placed with the time zone's offset at that day's noon (right for a zone without a
+ * change inside the day; Qatar has none).
+ */
+export function workingMinutesBetweenByDay(from: Date, to: Date, cal: WorkingCalendar = DEFAULT_CALENDAR): number {
+  if (to <= from) return 0;
+  const f = formatter(cal.timeZone), s = minutesOf(cal.start), e = minutesOf(cal.end);
+  if (e <= s || !cal.workingDays.length) return 0;
+  const parts = (ms: number) => { const p: Record<string, string> = {}; for (const x of f.formatToParts(new Date(ms))) p[x.type] = x.value; return p; };
+  const a = parts(from.getTime());
+  const fromMs = Math.floor(from.getTime() / 60_000) * 60_000, toMs = Math.floor(to.getTime() / 60_000) * 60_000;
+  let total = 0;
+  for (let day = Date.UTC(Number(a.year), Number(a.month) - 1, Number(a.day)); ; day += 86_400_000) {
+    const d = new Date(day);
+    // local midnight of this date in UTC: the date's own wall clock minus the zone's offset, read at noon UTC of that date
+    const probe = day + 12 * 3_600_000, pp = parts(probe);
+    const offsetMin = Math.round((Date.UTC(Number(pp.year), Number(pp.month) - 1, Number(pp.day), Number(pp.hour), Number(pp.minute)) - probe) / 60_000);   // local wall clock minus UTC, in minutes
+    const midnight = day - offsetMin * 60_000;
+    if (midnight >= toMs) break;
+    const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+    if (!cal.workingDays.includes(d.getUTCDay()) || cal.holidays?.has(key)) continue;
+    const lo = Math.max(fromMs, midnight + s * 60_000), hi = Math.min(toMs, midnight + e * 60_000);
+    if (hi > lo) total += (hi - lo) / 60_000;
+  }
+  return total;
+}
+
+/** Is this very minute inside the company's working time (a working day, not a holiday, between start and end)? */
+export function isWorkingNow(now: Date, cal: WorkingCalendar = DEFAULT_CALENDAR): boolean {
+  const from = Math.floor(now.getTime() / 60_000) * 60_000;
+  return workingMinutesBetween(new Date(from), new Date(from + 60_000), cal) === 1;
+}
+
 /** Has `hours` working hours passed since `from`? */
 export const workingHoursPassed = (from: Date, now: Date, hours: number, cal: WorkingCalendar = DEFAULT_CALENDAR): boolean => workingMinutesBetween(from, now, cal, hours * 60) >= hours * 60;
 
