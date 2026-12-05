@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { formatWhen, isImageCard, MODEL_KIND_WORDS, triageReason } from '@/lib/rfq';
 import type { TriageItem, TriageList as TriageData, TriageMail } from '@/lib/types';
 import { Icon, Latin, StatusPill } from '@/components/ui';
-import { T, TD, useLang, useTr } from '@/components/T';
+import { T, TD, useLang, useTr, useZone } from '@/components/T';
 
 /**
  * Mail that needs a person: amber cards, newest first. Each says who sent it, the subject, when, and why it was not made into an RFQ by itself. "Show mail" reads the original from the mailbox
@@ -15,6 +15,7 @@ import { T, TD, useLang, useTr } from '@/components/T';
 export function TriageList({ initial }: { initial?: TriageItem[] }) {
   const tr = useTr();
   const lang = useLang();
+  const zone = useZone();
   const router = useRouter();
   const [items, setItems] = useState<TriageItem[] | null>(initial ?? null);
   const [err, setErr] = useState<string | null>(null);
@@ -62,7 +63,7 @@ export function TriageList({ initial }: { initial?: TriageItem[] }) {
   return (
     <>
       <ul className="triage-list" data-testid="triage-list">
-        {items.map((m) => <TriageCard key={m.id} m={m} when={formatWhen(m.receivedAt, lang)} onDone={(id, how) => { setItems((x) => (x ? x.filter((i) => i.id !== id) : x)); if (how === 'not-for-us') offer(m); router.refresh(); }} />)}
+        {items.map((m) => <TriageCard key={m.id} m={m} when={formatWhen(m.receivedAt, lang, zone)} onDone={(id, how) => { setItems((x) => (x ? x.filter((i) => i.id !== id) : x)); if (how === 'not-for-us') offer(m); router.refresh(); }} />)}
       </ul>
       {toast}
     </>

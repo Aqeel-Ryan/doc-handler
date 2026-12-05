@@ -28,7 +28,7 @@ test('the screen states what is read, what is kept and who sees it', async ({ pa
   await page.goto('/mailboxes');
   const box = page.getByTestId('mail-privacy');
   const ar = info.project.name === 'ar';
-  await expect(box).toContainText(ar ? 'لا يُحفظ نص الرسالة' : 'The text of the mail is not kept');
+  await expect(box).toContainText(ar ? 'لا يُحفظ النص الكامل لبريد العملاء؛ تُحفظ الجمل القصيرة التي تدعم قيمةً ما' : 'The full text of customer mail is not stored; short sentences that support a value are');
   await expect(box).toContainText(ar ? 'ويرى المالك عدده فقط' : 'the Owner sees only how many there are');
   await expect(box).toContainText(ar ? 'Anthropic' : 'Anthropic’s Claude');
 });

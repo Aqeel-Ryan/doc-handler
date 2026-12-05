@@ -11,6 +11,16 @@ export function LangProvider({ lang, children }: { lang: TrLang; children: React
 
 export const useLang = (): TrLang => useContext(LangContext);
 
+/**
+ * The company's time zone (Settings), set in the app layout from GET /me: every date and time a client component shows is written in it. The server renders the first HTML and the browser
+ * then hydrates it; both must write the same time, so neither may use its own clock's zone (the server runs in UTC, the person's browser in theirs).
+ */
+const ZoneContext = createContext<string>('UTC');
+export function ZoneProvider({ zone, children }: { zone: string; children: React.ReactNode }) {
+  return <ZoneContext.Provider value={zone}>{children}</ZoneContext.Provider>;
+}
+export const useZone = (): string => useContext(ZoneContext);
+
 /** For text that is not a JSX child (a placeholder, a title, an aria-label, a label in a list): `const tr = useTr(); placeholder={tr('Search')}`. */
 export function useTr() {
   const lang = useLang();

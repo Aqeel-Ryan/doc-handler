@@ -138,10 +138,12 @@ export function defaultCustomerRole(destCode: string | null | undefined, originC
 export const TIMELINE_WORDS: Record<string, string> = {
   'rfq.created': uiText('RFQ created'), 'rfq.assigned': uiText('Assigned'), 'rfq.unassigned': uiText('Taken off its person'), 'rfq.claimed': uiText('Claimed'),
   'rfq.passed_on': uiText('Passed on'), 'rfq.reassigned': uiText('Reassigned'), 'rfq.edited': uiText('Details changed'), 'rfq.parties_edited': uiText('Parties on the shipment changed'), 'rfq.customer_picked': uiText('Customer picked'),
+  'rfq.customer_address_confirmed': uiText('The customer address was confirmed'), 'message.blocked': uiText('A message was not sent: a check stopped it'),
   'rfq.image_read': uiText('Fields were read from an image'), 'rfq.image_confirmed': uiText('The fields read from an image were confirmed'),
   'rfq.possible_duplicate': uiText('Marked as a possible duplicate'), 'rfq.unclaimed_alert': uiText('Nobody had taken it yet, so a reminder went out'),
   'mail.arrived': uiText('A mail arrived'), 'draft.created': uiText('Draft written'), 'draft.edited': uiText('Draft edited'), 'draft.readdressed': uiText('Draft sent to other addresses'),
   'triage.not_for_us': uiText('Marked as not for us'),
+  'rfq.made_from_colleague_mailbox': uiText('Made from a mail in a colleague’s own mailbox; they were told'),
   'rfq.won': uiText('Won: the customer accepted'), 'rfq.lost': uiText('Lost'), 'rfq.expired': uiText('Expired: the quotation ran out with no answer'), 'rfq.cancelled': uiText('Cancelled'),
   'rfq.paused': uiText('Paused'), 'rfq.resumed': uiText('Resumed'), 'rfq.reopened': uiText('Reopened'), 'handover.sheet': uiText('Hand-over sheet made'), 'quote.reminder_drafted': uiText('Reminder to the customer drafted'),
   'lane.added': uiText('Second lane added'), 'lane.removed': uiText('Second lane removed'), 'lane.edited': uiText('A lane was changed'),
@@ -149,6 +151,12 @@ export const TIMELINE_WORDS: Record<string, string> = {
   'compare.acknowledged': uiText('Acknowledged what is not priced in the chosen option'),
   'compare.coverage_confirmed': uiText('Said whether the chosen rate covers delivery to the destination'),
   'sanctions.confirmed': uiText('Sanctions match confirmed: RFQ stopped'), 'sanctions.cleared': uiText('Sanctions match cleared: not the same party'),
+  // the steps of a journey from the partner requests to the customer's answer (until Round 11 these showed as their English code words on an Arabic page)
+  'customer.name_confirmed': uiText('The customer name was confirmed'), 'sourcing.started': uiText('Requests to partners were drafted'), 'sourcing.extended': uiText('The wait for partner replies was extended'),
+  'sourcing.closed': uiText('Closed for replies'), 'message.sent': uiText('A message was sent'), 'message.failed': uiText('A message did not go'),
+  'partner.replied': uiText('A partner replied'), 'quote.entered': uiText('A price was entered by hand'), 'quote.corrected': uiText('A price was corrected'),
+  'quote.image_confirmed': uiText('The figures read from an image were confirmed'), 'compare.built': uiText('The prices were compared'), 'compare.chosen': uiText('An option was chosen'),
+  'quotation.drafted': uiText('The quotation was drafted'), 'quotation.withdrawn': uiText('The quotation draft was withdrawn'), 'customer.answered': uiText('The customer answered'),
 };
 export const timelineWord = (kind: string): { text: string; plain: boolean } =>
   TIMELINE_WORDS[kind] ? { text: TIMELINE_WORDS[kind]!, plain: false } : { text: kind.replace(/[._]/g, ' ').replace(/^./, (c) => c.toUpperCase()), plain: true };
@@ -230,6 +238,12 @@ export const READINESS_WORDS: Record<string, string> = {
 };
 export const NAME_SOURCE_WORDS: Record<string, string> = {
   domain: uiText('taken from the email address'), contact: uiText('taken from the sender\'s name'), signature: uiText('read from the mail'), request: uiText('named in the request'),
+};
+
+/** Where an address that is not confirmed came from (rfq.customer_email_source). */
+export const ADDRESS_SOURCE_WORDS: Record<string, string> = {
+  unverified_sender: uiText('the sender could not be verified'), forward_header: uiText('read from a forwarded mail'), forward_no_header: uiText('read from the text of a forward with no header'),
+  inside_request: uiText('named in a request from inside'), pasted: uiText('from pasted text'), typed: uiText('typed in by a person'),
 };
 
 /** What the classifier said the mail is, in plain words (shown beside the "Probably not an RFQ" label). */

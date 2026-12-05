@@ -5,7 +5,8 @@ export interface Me {
   user: { id: string; email: string; displayName: string; handle: string | null; role: Role; language: 'en' | 'ar'; sanctionsReviewer: boolean };
   company: { id: string; name: string; country: string };
   csrf: string;
-  settings: { rfqVisibility: string; commonMailbox: string | null };
+  /** timezone: the company's (Settings), which every date and time is shown in, on the server and in the browser alike. */
+  settings: { rfqVisibility: string; commonMailbox: string | null; timezone?: string };
   mfa: { enabled: boolean; pending: boolean; recoveryLeft: number; requiredByCompany: boolean };
 }
 
@@ -82,7 +83,7 @@ export interface TriageMail { subject: string; from: string; date: string; text:
 
 export interface CustomerContact { id: string; name: string; email: string | null; phone?: string | null }
 export interface CustomerTerms { kind: 'advance' | 'on_delivery' | 'credit' | null; days: number | null; creditLimit: number | null; creditCurrency: string | null; note: string | null; reviewOn: string | null }
-export interface Customer { id: string; name: string; country: string | null; language: string | null; accountOwner: { id: string; name: string } | null; contacts: CustomerContact[]; /** Only while the company's payment-terms switch is on. */ paymentTerms?: CustomerTerms }
+export interface Customer { id: string; name: string; country: string | null; language: string | null; accountOwner: { id: string; name: string } | null; contacts: CustomerContact[]; /** The reader may change it (its account owner, the Owner, or anyone while nobody owns it). */ canEdit?: boolean; /** A coordinator may make themselves its account owner (it has none). */ canTakeOwnership?: boolean; /** Only while the company's payment-terms switch is on. */ paymentTerms?: CustomerTerms }
 
 export interface LanePlace { text: string | null; locode: string | null; name: string | null; status: 'known' | 'uncertain' | 'empty'; suggestions?: Suggestion[] }
 export interface RfqLane { id?: string; seq: number; mode: Mode; origin: LanePlace; dest: LanePlace; equipment: Record<string, unknown> | null }
@@ -102,6 +103,7 @@ export interface RfqParty { role: 'consignee' | 'shipper' | 'notify'; name: stri
 /** What was read from a scan or a photo (GET /rfqs/:id). `evidence` and `attachmentId` are empty for a person who may not edit the RFQ. */
 export interface ImageReadField { name: string; value: string | number | boolean | null; readValue: string | number | boolean | null; evidence: string; attachmentId: string | null; filename: string | null; by: 'image' | 'person'; editable: boolean }
 export interface ImageReadView { fields: ImageReadField[]; confirmedBy: { id: string; name: string | null } | null; confirmedAt: string | null; confirmed: boolean; fromMailbox?: boolean }
+export interface CustomerAddress { address: string | null; source: string | null; confirmed: boolean; confirmedAt: string | null; confirmedBy: string | null; mentioned: string[] }
 export interface RfqDetail {
   rfq: {
     id: string; reference: string; stage: string; status: string; statusLabel?: string; statusTone?: Tone; howArrived?: HowArrived;
@@ -111,8 +113,10 @@ export interface RfqDetail {
     cargo: { goods: string | null; weightKg: number | null; volumeCbm: number | null; pieces: Array<string | Record<string, unknown>> | string | null; dangerousGoods: boolean; reefer: boolean; outOfGauge: boolean; incoterm: string | null; customerRole: 'buyer' | 'seller' | null; readyDate: string | null; neededBy: string | null };
     transshipment: { pref: string; viaHub: string | null; viaHubName?: string | null };
     flags: Array<{ kind: string; text: string }>; assumptions: Array<{ field: string; text: string }>; openQuestions: Array<{ field: string; text: string; options?: string[] }>;
-    heldReason: string | null; possibleDuplicateOf: { id: string; reference: string } | null; replyToRequester: boolean;
+    heldReason: string | null; /** Only the other RFQ's reference and its person's name: the reader may not be allowed to open it. */ possibleDuplicateOf: { reference: string; assigneeName: string | null } | null; replyToRequester: boolean;
     canEdit: boolean; canClaim: boolean; canPassOn: boolean;
+    /** The customer's address: confirmed only when it was the verified sender of a mail, or a person confirmed it; and the addresses written inside an instruction ("mentioned in the text, not used"). */
+    customerAddress?: CustomerAddress;
   };
   lanes: RfqLane[]; messages: RfqMessage[]; timeline: TimelineEntry[];
   /** The second-lane reviews of this RFQ, and whether a quotation was sent (then the lanes and the reviews are locked). */

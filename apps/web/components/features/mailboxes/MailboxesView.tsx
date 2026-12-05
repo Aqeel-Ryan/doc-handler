@@ -27,7 +27,7 @@ export function MailboxesView({ boxes, meId, isOwner, commonAddress }: { boxes: 
       <Card as="section" className="section-card" aria-labelledby="m-privacy" data-testid="mail-privacy">
         <h2 id="m-privacy"><T>What Spot reads, keeps and shows</T></h2>
         <p style={{ margin: 0 }}><b><T>Read:</T></b> <T>After you press Start reading, the mail that arrives in that mailbox, and older mail only as far back as you choose (at most 7 days): sender, subject, text and attachments. Where AI reading is switched on, text and attachments may be sent to an AI model (Anthropic’s Claude) to be read.</T></p>
-        <p style={{ margin: 0 }}><b><T>Kept:</T></b> <T>For each mail: sender, subject, time and what became of it, with a short reason. The text of the mail is not kept. When a mail becomes or belongs to an RFQ, the details read from it are kept on that RFQ, with some short sentences copied from it to check. A freight partner’s reply to a price request is kept with its text and files.</T></p>
+        <p style={{ margin: 0 }}><b><T>Kept:</T></b> <T>For each mail: sender, subject, time and what became of it, with a short reason. The full text of customer mail is not stored; short sentences that support a value are (300 characters at most each), on the RFQ the mail became or belongs to, with the details read from it. A freight partner’s reply to a price request is kept with its text and files.</T></p>
         <p style={{ margin: 0 }}><b><T>Common mailbox, who sees it:</T></b> <T>Everyone who signs in sees its mail that needs a person and its mail not read as RFQs, and can open the mail that needs a person.</T></p>
         <p style={{ margin: 0 }}><b><T>Your own mailbox, who sees it:</T></b> <T>You and the Owner see its mail that needs a person, and either of you can make an RFQ from it or mark it not for us. Only you can open the mail itself. Only you see its mail not read as RFQs; the Owner sees only how many there are. If a mail waits for a person longer than the company’s unclaimed time, the Owner is alerted once. An RFQ made from a mail is seen like any other RFQ.</T></p>
       </Card>
@@ -64,6 +64,8 @@ function BoxRow({ b, mine, isOwner }: { b: Mailbox; mine: boolean; isOwner: bool
   const status: { tone: Tone; text: string } = b.status === 'connected' ? (b.paused ? { tone: 'wait', text: tr('Paused') } : { tone: 'ok', text: tr('Connected') })
     : b.status === 'reconnect_needed' ? { tone: 'need', text: tr('Needs reconnecting') } : { tone: 'neutral', text: tr('Disconnected') };
   const canAct = (mine || isOwner) && b.status !== 'disconnected';
+  // starting to read (and resuming) is the mailbox's own person's for a personal one, the Owner's for the common one; the Owner may pause or disconnect a colleague's
+  const mayStart = b.kind === 'personal' ? mine : isOwner;
   return (
     <tr>
       <td data-label={tr('Address')}><Latin>{b.address}</Latin><div className="small muted">{b.provider === 'imap' ? <T>IMAP</T> : b.provider === 'google' ? <T>Google</T> : <T>Microsoft</T>}</div></td>
@@ -75,6 +77,8 @@ function BoxRow({ b, mine, isOwner }: { b: Mailbox; mine: boolean; isOwner: bool
           <div style={{ marginBlockEnd: 8 }}>
             {b.syncState === 'active'
               ? <p className="small muted" style={{ margin: 0 }} data-testid="reading-on"><T>Spot is reading new mail in this mailbox.</T></p>
+              : !mayStart
+              ? <p className="small muted" style={{ margin: 0, maxInlineSize: 280 }} data-testid="reading-not-yours"><T vars={{ name: b.ownerName ?? '' }}>{'Spot is not reading this mailbox. Only {name} can start reading it.'}</T></p>
               : <>
                   <p className="small muted" style={{ margin: '0 0 6px', maxInlineSize: 280 }}><T>Spot is not reading this mailbox yet. Start reading and mail that arrives from now on becomes RFQs, or a card for a person. Mail older than that is never read. Old mail follows every normal rule, and nothing is ever sent.</T></p>
                   <label className="field" style={{ margin: '0 0 6px', maxInlineSize: 280 }}><span><T>Also read older mail</T></span>
@@ -89,7 +93,8 @@ function BoxRow({ b, mine, isOwner }: { b: Mailbox; mine: boolean; isOwner: bool
         )}
         {canAct && (
           <div className="row-wrap">
-            <button className="button small" type="button" onClick={() => run(`/mailboxes/${encodeURIComponent(b.id)}/pause`, json('POST', { paused: !b.paused }))}>{b.paused ? tr('Resume') : tr('Pause')}</button>
+            {b.paused && !mayStart && <span className="small muted" data-testid="resume-not-yours"><T vars={{ name: b.ownerName ?? '' }}>{'Only {name} can resume it.'}</T></span>}
+            {(!b.paused || mayStart) && <button className="button small" type="button" data-testid="mailbox-pause" onClick={() => run(`/mailboxes/${encodeURIComponent(b.id)}/pause`, json('POST', { paused: !b.paused }))}>{b.paused ? tr('Resume') : tr('Pause')}</button>}
             <button className="button small danger" type="button" onClick={() => { if (confirm(tr('Disconnect {address}? Spot stops reading it.', { address: b.address }))) void run(`/mailboxes/${encodeURIComponent(b.id)}`, { method: 'DELETE' }); }}>{tr('Disconnect')}</button>
           </div>
         )}

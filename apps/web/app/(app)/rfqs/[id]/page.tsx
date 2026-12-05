@@ -4,7 +4,7 @@ import { formatWhen, howArrivedText, piecesLines, statusTone, timelineWord, tran
 import type { Partner, RfqDetail, Sourcing as SourcingData, Team } from '@/lib/types';
 import { Card, Icon, Latin, PageHead, StatusPill } from '@/components/ui';
 import { T, TD } from '@/components/T';
-import { AssigneeControls, CustomerPick, NameConfirm, Readiness } from '@/components/features/rfqs/RfqActions';
+import { AddressConfirm, AssigneeControls, CustomerPick, NameConfirm, Readiness } from '@/components/features/rfqs/RfqActions';
 import { RfqEdit } from '@/components/features/rfqs/RfqEdit';
 import { RfqParties } from '@/components/features/rfqs/RfqParties';
 import { ImageRead } from '@/components/features/rfqs/ImageRead';
@@ -53,12 +53,15 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
       {dupe && (
         <div className="notice" data-testid="duplicate-note" role="status">
           <T vars={{ ref: dupe.reference }}>{'Possible duplicate of {ref}: same customer, route and shipment within 14 days. Freight partners are not asked until you decide.'}</T>{' '}
-          <Link href={`/rfqs/${dupe.id}`} className="task-link"><T>Open it</T></Link>
+          {dupe.assigneeName
+            ? <span data-testid="duplicate-assignee"><T vars={{ name: dupe.assigneeName }}>{'It is with {name}.'}</T></span>
+            : <span data-testid="duplicate-assignee"><T>Nobody has it yet.</T></span>}
         </div>
       )}
       {rfq.heldReason && <div className="notice" data-testid="held-reason" role="status">{rfq.heldReason}</div>}
       {rfq.customerPickNeeded && <CustomerPick rfqId={rfq.id} need={rfq.customerPickNeeded} customer={rfq.customer} />}
       {rfq.customer && rfq.customer.nameConfirmed === false && <NameConfirm rfqId={rfq.id} name={rfq.customer.name} source={rfq.customer.nameSource} canEdit={rfq.canEdit} />}
+      {rfq.customerAddress && <AddressConfirm rfqId={rfq.id} view={rfq.customerAddress} canEdit={rfq.canEdit} />}
       {detail.imageRead && <ImageRead rfqId={rfq.id} view={detail.imageRead} canEdit={rfq.canEdit} />}
       {readiness && !readiness.partnerRequests.ok && <Readiness rfqId={rfq.id} missing={readiness.partnerRequests.missing} canEdit={rfq.canEdit} />}
 
@@ -122,7 +125,8 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
 
       <RfqParties rfqId={rfq.id} parties={detail.parties ?? []} canEdit={rfq.canEdit} />
 
-      <SanctionsReview key={(detail.parties ?? []).map((p) => `${p.role}:${p.name}:${p.country ?? ''}`).join('|')} rfqId={rfq.id} canDecide={me.user.role === 'owner' || me.user.sanctionsReviewer} />
+      {/* read again when the parties change, and when anything new is on the timeline (a send the check stopped screens the RFQ: the card shows the match it found, not the earlier "no match") */}
+      <SanctionsReview key={`${(detail.parties ?? []).map((p) => `${p.role}:${p.name}:${p.country ?? ''}`).join('|')}#${timeline.length}`} rfqId={rfq.id} canDecide={me.user.role === 'owner' || me.user.sanctionsReviewer} />
 
       {sourcing && <Sourcing rfqId={rfq.id} canEdit={rfq.canEdit} data={sourcing} missing={readiness?.partnerRequests.ok === false ? readiness.partnerRequests.missing : []} partners={partnerList?.items ?? []} />}
       {sourcing && <ComparePanel rfqId={rfq.id} canEdit={rfq.canEdit} stage={sourcing.stage} />}
@@ -140,8 +144,9 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
               const w = timelineWord(t.kind);
               return (
                 <li key={t.id}>
-                  <span className="muted small">{formatWhen(t.at, lang)}</span>
+                  <span className="muted small">{formatWhen(t.at, lang, me.settings.timezone)}</span>
                   <span>{w.plain ? w.text : <TD>{w.text}</TD>}</span>
+                  {t.kind === 'rfq.made_from_colleague_mailbox' && typeof t.data?.mailboxOwnerName === 'string' && <span className="small" data-testid="timeline-mailbox-owner"><T vars={{ name: t.data.mailboxOwnerName }}>{'Mailbox of {name}'}</T></span>}
                   {typeof t.data?.to === 'string' && names.get(t.data.to) && <span className="who-cell"><Icon name="arrow" size={14} /><span dir="auto">{names.get(t.data.to)}</span></span>}
                   {t.automatic ? <span className="chip"><T>Automatic</T></span> : t.actorName ? <span className="muted small" dir="auto">{t.actorName}</span> : null}
                 </li>

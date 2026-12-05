@@ -5,7 +5,8 @@ import { apiFetch, errorText, json } from '@/lib/client';
 import type { Customer } from '@/lib/types';
 import { Icon, Latin } from '@/components/ui';
 import { T, TD, useTr } from '@/components/T';
-import { NAME_SOURCE_WORDS, READINESS_WORDS } from '@/lib/rfq';
+import { ADDRESS_SOURCE_WORDS, NAME_SOURCE_WORDS, READINESS_WORDS } from '@/lib/rfq';
+import type { CustomerAddress } from '@/lib/types';
 
 export interface Person { id: string; name: string }
 
@@ -137,6 +138,45 @@ export function NameConfirm({ rfqId, name, source, canEdit }: { rfqId: string; n
         <div className="row-wrap">
           <label className="field" style={{ margin: 0 }}><span className="visually-hidden"><T>Customer name</T></span><input className="input" name="customerName" dir="auto" value={value} onChange={(e) => setValue(e.target.value)} /></label>
           <button type="button" className="button primary" data-testid="name-save" disabled={busy || !value.trim()} onClick={() => void confirm({ name: value.trim() })}><T>Save and confirm</T></button>
+        </div>
+      )}
+      {err && <p className="form-error" role="alert" style={{ margin: '8px 0 0' }}>{err}</p>}
+    </div>
+  );
+}
+
+/**
+ * "Address not confirmed": the customer's address did not come from a verified sender, so a quotation or questions cannot be sent to it until a person confirms it (one click, recorded).
+ * And "address mentioned in the text, not used": the addresses written inside an instruction ("send ... to", "cc", "أرسل"), never taken as the customer's.
+ */
+export function AddressConfirm({ rfqId, view, canEdit }: { rfqId: string; view: CustomerAddress; canEdit: boolean }) {
+  const tr = useTr();
+  const router = useRouter();
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function confirm() {
+    setBusy(true); setErr(null);
+    const r = await apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/customer-address/confirm`, json('POST')).catch(() => null);
+    setBusy(false);
+    if (!r || !r.ok) return setErr(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.'));
+    router.refresh();
+  }
+  const how = view.source ? ADDRESS_SOURCE_WORDS[view.source] : undefined;
+  const unconfirmed = !!view.address && !view.confirmed;
+  if (!unconfirmed && !view.mentioned.length) return null;
+  return (
+    <div className="notice" data-testid="address-confirm" role="status">
+      {unconfirmed && (
+        <>
+          <p style={{ margin: '0 0 8px', display: 'flex', gap: 8, alignItems: 'center' }}><Icon name="alert" />
+            <span><b><T>Address not confirmed:</T></b> <Latin>{view.address}</Latin>{how ? <> (<TD>{how}</TD>)</> : null}. <T>A quotation or questions cannot be sent to it until you confirm it.</T></span></p>
+          {canEdit && <div className="row-wrap"><button type="button" className="button primary" data-testid="address-ok" disabled={busy} onClick={() => void confirm()}><T>This address is right</T></button></div>}
+        </>
+      )}
+      {view.mentioned.length > 0 && (
+        <div data-testid="address-mentioned" style={{ marginTop: unconfirmed ? 8 : 0 }}>
+          <span className="muted"><T>Address mentioned in the text, not used:</T></span>{' '}
+          {view.mentioned.map((a, i) => <span key={a}>{i ? ', ' : ''}<Latin>{a}</Latin></span>)}
         </div>
       )}
       {err && <p className="form-error" role="alert" style={{ margin: '8px 0 0' }}>{err}</p>}

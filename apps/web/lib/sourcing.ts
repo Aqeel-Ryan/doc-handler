@@ -21,6 +21,7 @@ export const OUTCOME_WORDS: Record<string, string> = {
 export const CONFIDENCE_WORDS: Record<string, string> = { certain: uiText('Sure'), likely: uiText('Probably right'), unsure: uiText('Not sure') };
 export const FILE_STATUS_WORDS: Record<string, string> = {
   refused_malware: uiText('Not kept: it may harm the computer'), refused_limit: uiText('Not kept: too many or too large'), refused_type: uiText('Not kept: this kind of file is not accepted'),
+  not_stored: uiText('Not kept: file storage was not available. It is still in the partner’s mail.'),
 };
 
 /** The routing of a quote as a plain word: { text, vars } for <TD>. */

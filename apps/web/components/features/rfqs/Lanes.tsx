@@ -5,16 +5,16 @@ import { apiFetch, errorText, json } from '@/lib/client';
 import { equipmentBody, equipmentText, flagEmoji, MODE_META, placeText } from '@/lib/rfq';
 import type { LaneReviewView, LanePlace, Mode, RfqLane } from '@/lib/types';
 import { Card, Icon, Latin } from '@/components/ui';
-import { T, TD, useLang, useTr } from '@/components/T';
+import { T, TD, useLang, useTr, useZone } from '@/components/T';
 import { PlaceField, emptyPlace, type PlaceValue } from '@/components/features/places/PlaceField';
 import { ModePicker } from '@/components/features/rfqs/ModePicker';
 import { EquipmentFields } from '@/components/features/rfqs/CargoFields';
 
 /** "4 Dec" in the reader's language (Latin digits in both). */
-function dayMonth(iso: string | null, lang: 'en' | 'ar'): string {
+function dayMonth(iso: string | null, lang: 'en' | 'ar', timeZone: string): string {
   if (!iso) return '';
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat(lang === 'ar' ? 'ar-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short' }).format(d);
+  return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat(lang === 'ar' ? 'ar-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', timeZone }).format(d);
 }
 
 function Place({ p }: { p: LanePlace }) {
@@ -33,6 +33,7 @@ const placeValueOf = (p: LanePlace | undefined): PlaceValue => (p && p.status ==
 export function Lanes({ rfqId, canEdit, lanes, reviews, quotationSent, transshipment }: { rfqId: string; canEdit: boolean; lanes: RfqLane[]; reviews: LaneReviewView[]; quotationSent: boolean; transshipment: string }) {
   const tr = useTr();
   const lang = useLang();
+  const zone = useZone();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -103,8 +104,8 @@ export function Lanes({ rfqId, canEdit, lanes, reviews, quotationSent, transship
           <Icon name="check" size={18} />
           <span dir="auto">
             {rv.answer === 'one_lane_enough'
-              ? <T vars={{ name: rv.answeredByName ?? '', date: dayMonth(rv.answeredAt, lang) }}>{'Answered by {name} on {date}: one lane is enough'}</T>
-              : <T vars={{ name: rv.answeredByName ?? '', date: dayMonth(rv.answeredAt, lang) }}>{'Answered by {name} on {date}: a second lane is needed'}</T>}
+              ? <T vars={{ name: rv.answeredByName ?? '', date: dayMonth(rv.answeredAt, lang, zone) }}>{'Answered by {name} on {date}: one lane is enough'}</T>
+              : <T vars={{ name: rv.answeredByName ?? '', date: dayMonth(rv.answeredAt, lang, zone) }}>{'Answered by {name} on {date}: a second lane is needed'}</T>}
             {rv.kind === 'price_stops_short' && rv.stopsAt && <> (<T vars={{ place: rv.stopsAt.name }}>{'the rate stops at {place}'}</T>)</>}
           </span>
           {can && <button type="button" className="button small" data-testid="review-change" disabled={busy !== null} onClick={() => void reopen(rv)}><T>Change my answer</T></button>}

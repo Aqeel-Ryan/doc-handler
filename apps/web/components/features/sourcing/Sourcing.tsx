@@ -11,10 +11,10 @@ import { Card, Icon, Latin, StatusPill } from '@/components/ui';
 import { SheetSource } from '@/components/features/rates/SheetSource';
 import { UseSheets } from '@/components/features/rates/UseSheets';
 import { SheetBreakdown } from '@/components/features/rates/SheetBreakdown';
-import { T, TD, useLang, useTr, useTrD } from '@/components/T';
+import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
 
 type Missing = Array<{ field: string; text: string }>;
-interface Reply<D = unknown> { ok: boolean; data: D | null; text: string; missing?: Missing }
+interface Reply<D = unknown> { ok: boolean; data: D | null; text: string; missing?: Missing; code?: string }
 
 /** One call to the API. A failure comes back as plain words in the reader's language; a refusal that lists missing fields (409 "not ready") also carries them. */
 async function send<D = unknown>(path: string, method: string, body: unknown, down: string): Promise<Reply<D>> {
@@ -23,8 +23,8 @@ async function send<D = unknown>(path: string, method: string, body: unknown, do
   if (r.ok) return { ok: true, data: (await r.json().catch(() => null)) as D | null, text: '' };
   const copy = r.clone();
   const text = await errorText(r);
-  const b = (await copy.json().catch(() => null)) as { error?: { params?: { missing?: Missing } } } | null;
-  return { ok: false, data: null, text, missing: Array.isArray(b?.error?.params?.missing) ? b.error.params.missing : undefined };
+  const b = (await copy.json().catch(() => null)) as { error?: { code?: string; params?: { missing?: Missing } } } | null;
+  return { ok: false, data: null, text, missing: Array.isArray(b?.error?.params?.missing) ? b.error.params.missing : undefined, code: b?.error?.code };
 }
 
 /** "Lane 1: Shanghai to Jebel Ali" */
@@ -77,6 +77,7 @@ function Snippet({ q, k, also }: { q: SourcingQuote; k: string; /** Show a secon
 /** "Partner prices": who to ask, the requests (as drafts: nothing is sent from here), the replies, and the prices read from them. Edit controls show only when the RFQ is the person's. */
 export function Sourcing({ rfqId, canEdit, data, missing, partners }: { rfqId: string; canEdit: boolean; data: SourcingData; missing: Missing; partners: Partner[] }) {
   const lang = useLang();
+  const zone = useZone();
   const quotes = data.quotes.filter((q) => q.status === 'received');
   return (
     <Card as="section" className="section-card" aria-labelledby="src-h" data-testid="sourcing">
@@ -85,8 +86,8 @@ export function Sourcing({ rfqId, canEdit, data, missing, partners }: { rfqId: s
         {data.stage === 'sourcing' && <StatusPill tone="wait" icon="clock"><T>Asking partners</T></StatusPill>}
         {data.stage === 'compare' && <StatusPill tone="ok"><T>Closed for replies</T></StatusPill>}
       </div>
-      <p className="note-box" data-testid="sourcing-no-send"><Icon name="info" /><span><T>Nothing is sent from here: the requests wait as drafts. A request never names the customer.</T></span></p>
-      {data.deadline && data.stage !== 'new' && <Deadline rfqId={rfqId} deadline={formatWhen(data.deadline, lang)} canEdit={canEdit} stage={data.stage} />}
+      <p className="note-box" data-testid="sourcing-no-send"><Icon name="info" /><span><T>The requests wait as drafts: one goes only when you press Send on it, from your own mailbox. A request never names the customer.</T></span></p>
+      {data.deadline && data.stage !== 'new' && <Deadline rfqId={rfqId} deadline={formatWhen(data.deadline, lang, zone)} canEdit={canEdit} stage={data.stage} />}
 
       <Suggestions rfqId={rfqId} canEdit={canEdit} suggestions={data.suggestions} lanes={data.lanes ?? []} missing={missing} />
       <Requests rfqId={rfqId} canEdit={canEdit} requests={data.requests} holding={data.holding} lanes={data.lanes ?? []} />
@@ -231,6 +232,7 @@ function Suggestions({ rfqId, canEdit, suggestions, lanes, missing }: { rfqId: s
 /** The requests to partners: drafts first (edit or throw away), then those already sent. */
 function Requests({ rfqId, canEdit, requests, holding, lanes }: { rfqId: string; canEdit: boolean; requests: SourcingRequest[]; holding: SourcingData['holding']; lanes: SourcingLane[] }) {
   const lang = useLang();
+  const zone = useZone();
   return (
     <div className="stack" data-testid="requests">
       <h3><T>Requests to partners</T></h3>
@@ -238,7 +240,7 @@ function Requests({ rfqId, canEdit, requests, holding, lanes }: { rfqId: string;
         <ul className="stack plain-list">{requests.map((m) => <li key={m.id}><RequestDraft rfqId={rfqId} m={m} canEdit={canEdit} lanes={lanes} /></li>)}</ul>
       )}
       {holding.length > 0 && (
-        <p className="muted" style={{ margin: 0 }} data-testid="holding"><T>Asked, and no reply yet:</T> {holding.map((h, i) => <span key={h.partner_id}>{i > 0 && ', '}<b dir="auto">{h.name}</b>{h.sent_at ? <span className="small"> ({formatWhen(h.sent_at, lang)})</span> : null}</span>)}</p>
+        <p className="muted" style={{ margin: 0 }} data-testid="holding"><T>Asked, and no reply yet:</T> {holding.map((h, i) => <span key={h.partner_id}>{i > 0 && ', '}<b dir="auto">{h.name}</b>{h.sent_at ? <span className="small"> ({formatWhen(h.sent_at, lang, zone)})</span> : null}</span>)}</p>
       )}
     </div>
   );
@@ -251,7 +253,7 @@ function RequestDraft({ rfqId, m, canEdit, lanes }: { rfqId: string; m: Sourcing
   const [subject, setSubject] = useState(m.subject);
   const [body, setBody] = useState(m.body);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string; sanctions?: boolean } | null>(null);
   const dirty = subject !== m.subject || body !== m.body;
   const down = tr('The service is not answering. Try again in a moment.');
   async function save() {
@@ -267,6 +269,18 @@ function RequestDraft({ rfqId, m, canEdit, lanes }: { rfqId: string; m: Sourcing
     setBusy(false);
     if (!r.ok) return setMsg({ ok: false, text: r.text });
     router.refresh();
+  }
+  /** Send: the hash of the text on screen goes with the click (the one Send route checks it, the customer guard, the sanctions check and the mailbox), so what goes is what was read. */
+  async function sendIt() {
+    setBusy(true); setMsg(null);
+    const base = `/rfqs/${encodeURIComponent(rfqId)}/messages/${encodeURIComponent(m.id)}`;
+    const v = await send<{ hash: string; subject: string; body: string }>(base, 'GET', undefined, down);
+    if (!v.ok || !v.data) { setBusy(false); return setMsg({ ok: false, text: v.text }); }
+    if (v.data.subject !== subject || v.data.body !== body) { setBusy(false); router.refresh(); return setMsg({ ok: false, text: tr('The message changed after you opened it. Read it again, then press Send.') }); }
+    const r = await send(`${base}/send`, 'POST', { content_hash: v.data.hash }, down);
+    setBusy(false);
+    if (!r.ok) { router.refresh(); return setMsg({ ok: false, text: r.code === 'sanctions_blocked' ? tr('A possible sanctions match must be reviewed before this can be sent.') : r.text, sanctions: r.code === 'sanctions_blocked' }); }
+    setMsg({ ok: true, text: tr('Sent') }); router.refresh();
   }
   const kind = REQUEST_KIND_WORDS[m.kind];
   const status = MESSAGE_STATUS_WORDS[m.status];
@@ -291,9 +305,12 @@ function RequestDraft({ rfqId, m, canEdit, lanes }: { rfqId: string; m: Sourcing
         <div className="save-row">
           <button type="button" className="button" disabled={busy || !dirty} data-testid="sdraft-save" onClick={() => void save()}><T>Save the draft</T></button>
           <button type="button" className="button danger" disabled={busy} data-testid="sdraft-discard" onClick={() => void discard()}><Icon name="x" size={16} /><T>Throw this draft away</T></button>
+          <button type="button" className="button primary" disabled={busy || dirty} data-testid="sdraft-send" onClick={() => void sendIt()}><Icon name="send" /><T>Send</T></button>
+          {dirty && <span className="muted small"><T>Save your changes before you send.</T></span>}
         </div>
       )}
-      {msg && <p className={`status-line ${msg.ok ? 'ok' : 'bad'}`} style={{ margin: 0 }} role={msg.ok ? 'status' : 'alert'} data-testid="sdraft-msg"><Icon name={msg.ok ? 'check' : 'alert'} size={18} />{msg.text}</p>}
+      {msg && <p className={`status-line ${msg.ok ? 'ok' : 'bad'}`} style={{ margin: 0 }} role={msg.ok ? 'status' : 'alert'} data-testid="sdraft-msg"><Icon name={msg.ok ? 'check' : 'alert'} size={18} />{msg.text}
+        {msg.sanctions && <> <a className="task-link" href="#sanc-h" data-testid="sdraft-review-link"><T>Go to the sanctions check</T></a></>}</p>}
     </article>
   );
 }
@@ -330,6 +347,7 @@ function ReplyCard({ rfqId, r, canEdit, lanes, asked }: { rfqId: string; r: Sour
   const tr = useTr();
   const trd = useTrD();
   const lang = useLang();
+  const zone = useZone();
   const router = useRouter();
   const [ask, setAsk] = useState(false);
   const [text, setText] = useState('');
@@ -372,7 +390,7 @@ function ReplyCard({ rfqId, r, canEdit, lanes, asked }: { rfqId: string; r: Sour
   return (
     <article className="draft" data-testid="reply" data-partner={r.partner_name}>
       <p className="draft-to">
-        <Icon name="mail" size={18} /><span><b dir="auto">{r.partner_name}</b> · <span className="muted small">{formatWhen(r.received_at, lang)}</span></span>{' '}
+        <Icon name="mail" size={18} /><span><b dir="auto">{r.partner_name}</b> · <span className="muted small">{formatWhen(r.received_at, lang, zone)}</span></span>{' '}
         <StatusPill tone={r.outcome === 'quote' ? 'ok' : r.outcome === 'declined' ? 'neutral' : 'need'}>{outcome ? <TD>{outcome}</TD> : r.outcome}</StatusPill>
         <span className="chip">{r.source === 'pasted' ? <T>Pasted in</T> : <T>Mail</T>}</span>
       </p>
@@ -517,6 +535,7 @@ function ImageRead({ rfqId, q, canEdit }: { rfqId: string; q: SourcingQuote; can
   const tr = useTr();
   const trd = useTrD();
   const lang = useLang();
+  const zone = useZone();
   const router = useRouter();
   const [currency, setCurrency] = useState(q.currency);
   const [amount, setAmount] = useState(String(q.unit_amount));
@@ -554,7 +573,7 @@ function ImageRead({ rfqId, q, canEdit }: { rfqId: string; q: SourcingQuote; can
   return (
     <div className="stack" data-testid="image-read" data-confirmed={confirmed ? 'yes' : 'no'}>
       {confirmed
-        ? <div className="small" data-testid="image-confirmed"><StatusPill tone="ok" icon="check"><T vars={{ name: q.image_confirmed_by_name ?? '', when: q.image_confirmed_at ? formatWhen(q.image_confirmed_at, lang) : '' }}>{'Read from an image, confirmed by {name} on {when}'}</T></StatusPill>{q.image_corrected && <span className="small muted"> <T>The figures were corrected.</T></span>}</div>
+        ? <div className="small" data-testid="image-confirmed"><StatusPill tone="ok" icon="check"><T vars={{ name: q.image_confirmed_by_name ?? '', when: q.image_confirmed_at ? formatWhen(q.image_confirmed_at, lang, zone) : '' }}>{'Read from an image, confirmed by {name} on {when}'}</T></StatusPill>{q.image_corrected && <span className="small muted"> <T>The figures were corrected.</T></span>}</div>
         : <div data-testid="image-label"><StatusPill tone="wait" icon="alert"><T>Read from an image: check it against the attachment</T></StatusPill></div>}
       {files.length > 0 && <div className="small" data-testid="image-files">{files.map((f) => <a key={f.id} className="task-link" data-testid="image-file" href={`/api/proxy/rfqs/${encodeURIComponent(rfqId)}/sourcing/replies/${encodeURIComponent(q.reply_id!)}/files/${encodeURIComponent(f.id!)}`} download={f.filename}><Icon name="paperclip" size={16} /> <Latin>{f.filename}</Latin></a>)}</div>}
       {lines.length > 0 && !confirmed && (
@@ -587,6 +606,7 @@ function Quotes({ rfqId, canEdit, quotes, partners, lanes }: { rfqId: string; ca
   const tr = useTr();
   const trd = useTrD();
   const lang = useLang();
+  const zone = useZone();
   const [form, setForm] = useState<{ quote: SourcingQuote | null } | null>(null);
   const day = (d: string | null) => (d ? d : tr('Not stated'));
   return (
@@ -611,7 +631,7 @@ function Quotes({ rfqId, canEdit, quotes, partners, lanes }: { rfqId: string; ca
                   <td data-label={tr('Valid until')}><Latin>{day(q.valid_until)}</Latin><Snippet q={q} k="validity" /></td>
                   <td data-label={tr('Route')}><span data-testid="quote-routing"><Said s={routingText(q)} /></span><Snippet q={q} k="routing" /></td>
                   <td data-label={tr('Where the price stops')}><span data-testid="quote-coverage"><Said s={coverageText(q.coverage)} /></span><Snippet q={q} k="coverage" /></td>
-                  <td data-label={tr('Where it came from')}>{q.source === 'read' ? <T>Read from a reply</T> : q.source === 'sheet' ? <T>Your rate sheet</T> : <T>Typed in</T>}<div className="small muted">{formatWhen(q.received_at, lang)}</div></td>
+                  <td data-label={tr('Where it came from')}>{q.source === 'read' ? <T>Read from a reply</T> : q.source === 'sheet' ? <T>Your rate sheet</T> : <T>Typed in</T>}<div className="small muted">{formatWhen(q.received_at, lang, zone)}</div></td>
                   <td data-label={tr('How sure')}>{CONFIDENCE_WORDS[q.confidence] ? <TD>{CONFIDENCE_WORDS[q.confidence]!}</TD> : q.confidence}</td>
                   {canEdit && <td className="action-col">{q.source !== 'sheet' && <button type="button" className="button small" data-testid="quote-correct" onClick={() => setForm({ quote: q })}><Icon name="edit" size={16} /><T>Correct</T></button>}</td>}
                 </tr>

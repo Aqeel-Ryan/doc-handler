@@ -67,8 +67,9 @@ test('"send to the requester instead" re-addresses the draft and is recorded on 
   const ids = (await apiGet<{ items: Array<{ id: string }> }>(page, '/rfqs?scope=all&tab=all')).items.map((i) => i.id);
   let found: string | null = null;
   for (const id of ids) {
-    const d = await apiGet<{ rfq: { requestedBy: unknown }; messages: unknown[] }>(page, `/rfqs/${id}`);
-    if (d.rfq.requestedBy && d.messages.length) { found = id; break; }
+    // a reply draft (the Drafts card): a quotation is not one, and a message already sent cannot be re-addressed
+    const d = await apiGet<{ rfq: { requestedBy: unknown }; messages: Array<{ kind: string; status: string }> }>(page, `/rfqs/${id}`);
+    if (d.rfq.requestedBy && d.messages.some((m) => m.kind !== 'quotation' && m.status === 'draft')) { found = id; break; }
   }
   test.skip(!found, 'needs an RFQ with a requester and a draft in the seed');
   await page.goto(`/rfqs/${found}`);

@@ -28,7 +28,7 @@ test('a customer name made from a mail is "not confirmed": one click confirms it
   await expect(page.getByTestId('name-confirm')).toHaveCount(0);
   await page.reload();
   await expect(page.getByTestId('name-confirm')).toHaveCount(0);
-  await expect(page.getByTestId('timeline')).toContainText(/confirmed|Customer/i);
+  await expect(page.getByTestId('timeline')).toContainText(langOf(info) === 'ar' ? 'تم تأكيد اسم العميل' : 'The customer name was confirmed');   // in the page's language (Round 11)
 });
 
 test('the name can be corrected instead: the new name is kept and confirmed', async ({ page }, info) => {

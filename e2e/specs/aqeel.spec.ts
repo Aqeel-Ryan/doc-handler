@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import pg from 'pg';
 import { apiGet, apiSend, langOf, makeRfq } from './intake-support';
 import { expectNoSidewaysScroll } from './support';
 
@@ -109,21 +110,53 @@ test('a send card shows the whole message, and pressing Send sends exactly that 
   expect(mails.at(-1)!.text.replace(/\r/g, '').trim()).toBe(shown);
 });
 
-test('a note is tidied, and “Use my words as typed” puts the typed words back in the draft', async ({ page }, info) => {
+/** The polish step is off by default and has no screen or route (SPOT-PLAN.md): the one test that runs it switches it on in the database, and off again. */
+async function setPolish(on: boolean) {
+  const c = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await c.connect();
+  try {
+    await c.query('BEGIN');
+    const tenant = (await c.query(`SELECT tenant_id FROM company_directory LIMIT 1`)).rows[0].tenant_id as string;
+    await c.query(`SELECT set_config('app.tenant_id', $1, true)`, [tenant]);
+    await c.query(`UPDATE company_setting SET aqeel_polish_enabled = $1`, [on]);
+    await c.query('COMMIT');
+  } finally { await c.end(); }
+}
+async function polishRfq(page: Page, lang: string) {
+  const list = await apiGet<{ items: Array<{ id: string; reference: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+  return list.items.find((r) => r.customer === `Aqeel Polish ${lang}`)!;
+}
+const polishNote = (lang: string) => (lang === 'ar' ? 'نحتاج 14 يوم سماح في الوجهة' : 'we need 14 free days at destination');
+const polishedNote = (lang: string) => `${lang === 'ar' ? 'نرجو التكرم بالعلم:' : 'Kindly note:'} ${polishNote(lang)}`;
+
+test('polish off (the default): the note goes into the draft as typed, and there is no “Use my words as typed”', async ({ page }, info) => {
   await fresh(page);
   const lang = langOf(info);
-  const list = await apiGet<{ items: Array<{ id: string; reference: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
-  const rfq = list.items.find((r) => r.customer === `Aqeel Polish ${lang}`)!;
-  const note = lang === 'ar' ? 'نحتاج 14 يوم سماح في الوجهة' : 'we need 14 free days at destination';
-  const polished = `${lang === 'ar' ? 'نرجو التكرم بالعلم:' : 'Kindly note:'} ${note}`;
+  const rfq = await polishRfq(page, lang);
   await openDock(page);
-  await ask(page, `follow up on ${rfq.reference}: ${note}`);
+  await ask(page, `follow up on ${rfq.reference}: ${polishNote(lang)}`);
   const body = page.getByTestId('assistant-draft').locator('pre');
-  await expect(body).toContainText(polished);
-  await page.getByTestId('assistant-use-typed').click();
-  await expect(body).not.toContainText(polished);
-  await expect(body).toContainText(note);
+  await expect(body).toContainText(polishNote(lang));
+  await expect(body).not.toContainText(polishedNote(lang));
   await expect(page.getByTestId('assistant-use-typed')).toHaveCount(0);
+});
+
+test('with the hidden setting on: a note is tidied, and “Use my words as typed” puts the typed words back in the draft', async ({ page }, info) => {
+  await setPolish(true);
+  try {
+    await fresh(page);
+    const lang = langOf(info);
+    const rfq = await polishRfq(page, lang);
+    const note = polishNote(lang), polished = polishedNote(lang);
+    await openDock(page);
+    await ask(page, `follow up on ${rfq.reference}: ${note}`);
+    const body = page.getByTestId('assistant-draft').locator('pre');
+    await expect(body).toContainText(polished);
+    await page.getByTestId('assistant-use-typed').click();
+    await expect(body).not.toContainText(polished);
+    await expect(body).toContainText(note);
+    await expect(page.getByTestId('assistant-use-typed')).toHaveCount(0);
+  } finally { await setPolish(false); }
 });
 
 test('pasted text gives a New-RFQ card that shows what it will create, and creates it once pressed', async ({ page }) => {

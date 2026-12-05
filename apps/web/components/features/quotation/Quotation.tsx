@@ -5,7 +5,7 @@ import { apiFetch, errorText, json } from '@/lib/client';
 import { formatWhen } from '@/lib/rfq';
 import { creditCostPoints, EXCLUSION_WORDS, LANGUAGES, parsePct, type CreditWarning, type DraftView, type PaymentTerms, type QuotationData, type SanctionsHit } from '@/lib/quotation';
 import { Card, Icon, Latin } from '@/components/ui';
-import { T, TD, useLang, useTr, useTrD } from '@/components/T';
+import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
 import { MarkupNote } from '@/components/features/compare/MarkupNote';
 import { ReasonText } from '../compare/ReasonText';
 
@@ -50,6 +50,7 @@ export function Quotation({ rfqId, canEdit, data }: { rfqId: string; canEdit: bo
 
 function Summary({ q, rfqId }: { q: NonNullable<QuotationData['quotation']>; rfqId: string }) {
   const lang = useLang();
+  const zone = useZone();
   const trd = useTrD();
   const money = (n: number) => `${q.currency} ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return (
@@ -70,7 +71,7 @@ function Summary({ q, rfqId }: { q: NonNullable<QuotationData['quotation']>; rfq
       {q.terms && <p style={{ margin: 0 }} data-testid="quotation-terms"><b><T>Payment terms</T>:</b> <TermsWords t={q.terms} /></p>}
       {(q.warnings ?? []).map((w) => <CreditLimitWarning key={w.code} w={w} />)}
       {q.belowMinimum && q.minimumWarning && <p className="notice" role="status" data-testid="quotation-below-min"><T>The markup on cost is below the company’s minimum. You can still go on.</T></p>}
-      <p className="muted small" style={{ margin: 0 }}>{formatWhen(q.createdAt, lang)}</p>
+      <p className="muted small" style={{ margin: 0 }}>{formatWhen(q.createdAt, lang, zone)}</p>
     </div>
   );
 }
@@ -96,7 +97,8 @@ function CreditLimitWarning({ w }: { w: CreditWarning }) {
 
 function SentLine({ q }: { q: NonNullable<QuotationData['quotation']> }) {
   const lang = useLang();
-  return <p className="notice" role="status" data-testid="quotation-sent"><Icon name="check" /> <T vars={{ when: q.sentAt ? formatWhen(q.sentAt, lang) : '' }}>{'Sent on {when}.'}</T></p>;
+  const zone = useZone();
+  return <p className="notice" role="status" data-testid="quotation-sent"><Icon name="check" /> <T vars={{ when: q.sentAt ? formatWhen(q.sentAt, lang, zone) : '' }}>{'Sent on {when}.'}</T></p>;
 }
 
 function Withdraw({ rfqId }: { rfqId: string }) {

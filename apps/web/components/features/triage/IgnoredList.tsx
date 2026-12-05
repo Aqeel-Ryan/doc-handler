@@ -5,12 +5,13 @@ import { apiFetch, errorText, json } from '@/lib/client';
 import { formatWhen } from '@/lib/rfq';
 import type { IgnoredItem, IgnoredList as IgnoredData } from '@/lib/types';
 import { EmptyState, Icon, Latin } from '@/components/ui';
-import { T, useLang, useTr } from '@/components/T';
+import { T, useLang, useTr, useZone } from '@/components/T';
 
 /** "Not read as RFQs": the mail the intake called noise in the last 14 days (sender, subject, time, why; never the text), searchable, each with "Make an RFQ from it". */
 export function IgnoredList({ initial, othersCounts }: { initial?: IgnoredItem[]; othersCounts?: IgnoredData['othersCounts'] }) {
   const tr = useTr();
   const lang = useLang();
+  const zone = useZone();
   const [term, setTerm] = useState('');
   const [items, setItems] = useState<IgnoredItem[] | null>(initial ?? null);
   const [err, setErr] = useState<string | null>(null);
@@ -51,7 +52,7 @@ export function IgnoredList({ initial, othersCounts }: { initial?: IgnoredItem[]
       {items && items.length === 0 && <div className="card" data-testid="ignored-empty"><EmptyState title={<T>Nothing here.</T>} icon="mail"><p style={{ margin: 0 }}>{term.trim() ? <T>No mail matches that search.</T> : <T>No mail has been set aside in the last 14 days.</T>}</p></EmptyState></div>}
       {items && items.length > 0 && (
         <ul className="triage-list" data-testid="ignored-list">
-          {items.map((m) => <IgnoredRow key={m.id} m={m} when={m.receivedAt ? formatWhen(m.receivedAt, lang) : ''} />)}
+          {items.map((m) => <IgnoredRow key={m.id} m={m} when={m.receivedAt ? formatWhen(m.receivedAt, lang, zone) : ''} />)}
         </ul>
       )}
     </div>

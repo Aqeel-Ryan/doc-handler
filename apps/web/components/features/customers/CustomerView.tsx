@@ -8,9 +8,13 @@ import { T, useTr } from '@/components/T';
 
 type Saved = { ok: boolean; text: string } | null;
 
-/** One customer: its details, the account owner (the Owner sets it; a new RFQ from this customer goes to that person), and its contacts. */
-export function CustomerView({ customer, isOwner, people }: { customer: Customer; isOwner: boolean; people: Array<{ id: string; name: string }> }) {
+/**
+ * One customer: its details, the account owner (a new RFQ from this customer goes to that person), and its contacts. Everyone reads it; its account owner and the Owner change it
+ * (nobody owns it: any coordinator). The server checks again; this only hides what the reader cannot do.
+ */
+export function CustomerView({ customer, isOwner, meId, people }: { customer: Customer; isOwner: boolean; meId: string; people: Array<{ id: string; name: string }> }) {
   const tr = useTr();
+  const canEdit = customer.canEdit ?? isOwner;
   const router = useRouter();
   const [name, setName] = useState(customer.name);
   const [country, setCountry] = useState(customer.country ?? '');
@@ -40,6 +44,13 @@ export function CustomerView({ customer, isOwner, people }: { customer: Customer
     if (!r || !r.ok) return setCMsg({ ok: false, text: r ? await errorText(r) : tr('The service is not answering. Try again in a moment.') });
     setC({ name: '', email: '', phone: '' }); setCMsg({ ok: true, text: tr('Added') }); router.refresh();
   }
+  async function takeIt() {
+    setBusy(true); setMsg(null);
+    const r = await apiFetch(`/customers/${encodeURIComponent(customer.id)}`, json('PATCH', { accountOwnerId: meId })).catch(() => null);
+    setBusy(false);
+    if (!r || !r.ok) return setMsg({ ok: false, text: r ? await errorText(r) : tr('The service is not answering. Try again in a moment.') });
+    setMsg({ ok: true, text: tr('Saved') }); router.refresh();
+  }
   // the Payment terms card: only while the company's switch is on (the API then sends customer.paymentTerms); the Owner edits, coordinators read
   const pt = customer.paymentTerms;
   const [t, setT] = useState({ kind: pt?.kind ?? '', days: pt?.days != null ? String(pt.days) : '', limit: pt?.creditLimit != null ? String(pt.creditLimit) : '', currency: pt?.creditCurrency ?? '', note: pt?.note ?? '', reviewOn: pt?.reviewOn ?? '' });
@@ -63,7 +74,18 @@ export function CustomerView({ customer, isOwner, people }: { customer: Customer
     <div className="stack">
       <Card as="section" className="section-card" aria-labelledby="cd-h">
         <h2 id="cd-h"><T>Details</T></h2>
-        <form className="form-stack" onSubmit={save} noValidate data-testid="customer-edit">
+        {!canEdit && (
+          <>
+            <p className="notice" role="status" data-testid="customer-read-only"><T vars={{ name: customer.accountOwner?.name ?? '' }}>{'Only {name} (the account owner) and the Owner can change this customer.'}</T></p>
+            <dl className="facts" data-testid="customer-details">
+              <div><dt><T>Company name</T></dt><dd dir="auto">{customer.name}</dd></div>
+              <div><dt><T>Country (two letters)</T></dt><dd><Latin>{customer.country ?? ''}</Latin></dd></div>
+              <div><dt><T>Language to write in</T></dt><dd>{customer.language === 'ar' ? tr('العربية') : tr('English')}</dd></div>
+              <div><dt><T>Account owner</T></dt><dd dir="auto" data-testid="account-owner">{customer.accountOwner?.name ?? tr('Nobody')}</dd></div>
+            </dl>
+          </>
+        )}
+        {canEdit && <form className="form-stack" onSubmit={save} noValidate data-testid="customer-edit">
           <label className="field"><span><T>Company name</T></span><input className="input" name="name" dir="auto" value={name} onChange={(e) => setName(e.target.value)} /></label>
           <div className="row-2">
             <label className="field"><span><T>Country (two letters)</T></span><input className="input" name="country" dir="ltr" maxLength={2} value={country} onChange={(e) => setCountry(e.target.value)} /></label>
@@ -77,10 +99,11 @@ export function CustomerView({ customer, isOwner, people }: { customer: Customer
                 {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             ) : <span dir="auto" data-testid="account-owner">{customer.accountOwner?.name ?? tr('Nobody')}</span>}
-            <span className="hint-text"><T>A new RFQ from this customer goes to the account owner. Only the Owner can set it.</T></span>
+            <span className="hint-text"><T>A new RFQ from this customer goes to the account owner, who changes this customer with the Owner. The Owner sets the account owner; a coordinator can take a customer that has none.</T></span>
           </label>
+          {!isOwner && customer.canTakeOwnership && <div><button type="button" className="button" disabled={busy} onClick={() => void takeIt()} data-testid="customer-take"><T>Make me the account owner</T></button></div>}
           <div className="save-row"><button type="submit" className="button primary" disabled={busy} data-testid="customer-save"><T>Save</T></button><Result r={msg} /></div>
-        </form>
+        </form>}
       </Card>
 
       {pt && (
@@ -122,12 +145,12 @@ export function CustomerView({ customer, isOwner, people }: { customer: Customer
         {customer.contacts.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No contacts yet.</T></p> : (
           <ul className="plain-list" data-testid="contacts">{customer.contacts.map((p) => <li key={p.id}><b dir="auto">{p.name}</b> {p.email && <Latin>{p.email}</Latin>} {p.phone && <span dir="ltr" className="muted">{p.phone}</span>}</li>)}</ul>
         )}
-        <form className="inline-form" onSubmit={addContact} noValidate>
+        {canEdit && <form className="inline-form" onSubmit={addContact} noValidate data-testid="contact-add">
           <label className="field"><span><T>Contact name</T></span><input className="input" name="contactName" dir="auto" value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} /></label>
           <label className="field"><span><T>Email</T></span><input className="input" type="email" name="contactEmail" dir="ltr" value={c.email} onChange={(e) => setC({ ...c, email: e.target.value })} /></label>
           <label className="field"><span><T>Phone</T></span><input className="input" name="contactPhone" dir="ltr" value={c.phone} onChange={(e) => setC({ ...c, phone: e.target.value })} /></label>
           <button type="submit" className="button"><Icon name="plus" /><T>Add contact</T></button>
-        </form>
+        </form>}
         <Result r={cMsg} />
       </Card>
     </div>

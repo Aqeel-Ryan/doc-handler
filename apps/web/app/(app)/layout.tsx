@@ -1,7 +1,7 @@
 import { Sidebar } from '@/components/layout/Sidebar';
 import { api, apiMaybe, lang, me as getMe } from '@/lib/api';
 import type { RfqList } from '@/lib/types';
-import { T } from '@/components/T';
+import { T, ZoneProvider } from '@/components/T';
 import { AssistantDock, AssistantProvider } from '@/components/assistant/Assistant';
 import type { AqeelStatus } from '@/lib/aqeel';
 
@@ -14,6 +14,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const alerts = (await apiMaybe<{ unread: number }>('/alerts/count'))?.unread ?? 0;
   const aqeel = await apiMaybe<AqeelStatus>('/aqeel/status');
   return (
+    <ZoneProvider zone={me.settings.timezone ?? 'UTC'}>
     <AssistantProvider initial={aqeel}>
       <a className="skip-link" href="#main"><T>Skip to content</T></a>
       <div className="shell">
@@ -22,5 +23,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </div>
       <AssistantDock />
     </AssistantProvider>
+    </ZoneProvider>
   );
 }

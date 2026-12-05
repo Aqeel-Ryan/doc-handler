@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { api, getTr, lang as getLang } from '@/lib/api';
+import { api, getTr, lang as getLang, me as getMe } from '@/lib/api';
 import { formatWhen } from '@/lib/rfq';
 import { money, OUTCOME_FILTERS, OUTCOME_LABEL, reasonText, type ArchiveList, type ArchiveStats } from '@/lib/outcome';
 import { Card, EmptyState, Latin, PageHead, StatusPill, type Tone } from '@/components/ui';
@@ -17,7 +17,7 @@ export default async function ArchivePage({ searchParams }: { searchParams: Prom
   const q = (sp.q ?? '').trim().slice(0, 100);
   const qs = new URLSearchParams();
   if (status) qs.set('status', status); if (q) qs.set('q', q); if (from) qs.set('from', from); if (to) qs.set('to', to);
-  const [tr, lang] = await Promise.all([getTr(), getLang()]);
+  const [tr, lang, me] = await Promise.all([getTr(), getLang(), getMe()]);
   const sq = new URLSearchParams(); if (from) sq.set('from', from); if (to) sq.set('to', to);
   const withBefore = new URLSearchParams(qs); if (sp.before) withBefore.set('before', sp.before);
   const [list, stats] = await Promise.all([api<ArchiveList>(`/archive?${withBefore}`), api<ArchiveStats>(`/archive/stats?${sq}`)]);
@@ -67,7 +67,7 @@ export default async function ArchivePage({ searchParams }: { searchParams: Prom
                 <span dir="auto">{r.customer ?? ''}</span>
                 {r.lane && <Latin>{r.lane}</Latin>}
                 <StatusPill tone={TONE[r.outcome] ?? 'neutral'}><TD>{OUTCOME_LABEL[r.outcome] ?? r.outcome}</TD></StatusPill>
-                <span className="muted small">{formatWhen(r.closedAt, lang)}</span>
+                <span className="muted small">{formatWhen(r.closedAt, lang, me.settings.timezone)}</span>
                 {r.outcome === 'lost' && r.reasonCode && <span className="muted small">{reasonText(list.reasons, r.reasonCode, lang)}</span>}
                 {r.sell && <b data-testid="archive-sell"><Latin>{money(r.sell.amount, r.sell.currency)}</Latin></b>}
                 {r.canEdit && <ReopenButton rfqId={r.id} reference={r.reference} />}

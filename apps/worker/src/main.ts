@@ -7,7 +7,9 @@ import { installUsageSink, jsonReaderFromEnv } from '@spot/llm';
 import { objectStoreFromEnv, scannerFromEnv } from '@spot/storage';
 import { afterSalesTick } from '@spot/outcome/service';
 import { purgeAqeel } from '@spot/aqeel/service';
-import { alertUnclaimedAll, alertUnhandledMailAll, chaseAll, pollAll, sweepAll } from './intake.ts';
+import { alertUnclaimedAll, alertUnhandledMailAll, chaseAll, pollAll, sweepAll, type PollAllOptions } from './intake.ts';
+import { startE2eInbox } from './e2e-inbox.ts';
+import { fakeVisionEnabled, fakeVisionReader } from './fake-vision.ts';
 
 loadEnv();
 const connection = { url: process.env.REDIS_URL ?? 'redis://127.0.0.1:6389', maxRetriesPerRequest: null as null };
@@ -19,6 +21,10 @@ const reader = jsonReaderFromEnv(); // null unless a model is switched on: then 
 let files = null;
 try { files = { store: objectStoreFromEnv(process.env), scanner: scannerFromEnv(process.env) }; await files.store.ensureReady(); } catch (e) { console.error(`[worker] file storage is not available: ${(e as Error).message}. Partner replies are kept as text; their attachments are not.`); files = null; }
 
+// What every mail is read with. The browser-test stack alone reads a partner's scan with the fake image reader, and opens its test inbox (both off in production).
+const readWith: PollAllOptions = { reader, files, ...(fakeVisionEnabled() ? { imageReader: fakeVisionReader() } : {}) };
+const inbox = startE2eInbox(db, readWith);
+
 const every = (name: string, seconds: number) => ({ name, seconds });
 const PASSES = [every('poll', Number(process.env.WORKER_POLL_SECONDS ?? 30)), every('chase', Number(process.env.WORKER_CHASE_SECONDS ?? 900)), every('unclaimed', Number(process.env.WORKER_UNCLAIMED_SECONDS ?? 300)), every('sweep', Number(process.env.WORKER_SWEEP_SECONDS ?? 300)), every('aftersales', Number(process.env.WORKER_AFTERSALES_SECONDS ?? 900)), every('aqeel-purge', Number(process.env.WORKER_AQEEL_PURGE_SECONDS ?? 86400))];
 const queue = new Queue('spot', { connection: { ...connection } });
@@ -29,7 +35,7 @@ const worker = new Worker('spot', async (job) => {
   if (job.name === 'poll') {
     if (polling) return;
     polling = true;
-    try { const n = await pollAll(db, { reader, files }); if (n && process.env.WORKER_LOG === '1') console.log(`[worker] ${n} mail(s) handled`); } finally { polling = false; }
+    try { const n = await pollAll(db, readWith); if (n && process.env.WORKER_LOG === '1') console.log(`[worker] ${n} mail(s) handled`); } finally { polling = false; }
   } else if (job.name === 'unclaimed') { await alertUnclaimedAll(db); await alertUnhandledMailAll(db); }
   else if (job.name === 'sweep') await sweepAll(db);
   else if (job.name === 'chase') await chaseAll(db);
@@ -39,6 +45,6 @@ const worker = new Worker('spot', async (job) => {
 worker.on('failed', (j, e) => console.error(`[worker] ${j?.name} failed: ${e.message}`));
 console.log('worker started');
 
-const stop = async () => { await worker.close(); await queue.close(); await db.end(); process.exit(0); };
+const stop = async () => { inbox?.close(); await worker.close(); await queue.close(); await db.end(); process.exit(0); };
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);

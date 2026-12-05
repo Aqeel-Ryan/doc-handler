@@ -1,7 +1,7 @@
 // Intake passes. The worker READS mail and writes drafts, cards, alerts and timeline entries. It never sends: it cannot reach the send door
 // (apps/api/test/no-auto-send.unit.test.ts proves it).
 import { withoutTenant, withTenant, type Db } from '@spot/db';
-import { pollMailbox, type PollOptions } from '@spot/mail';
+import { pollMailbox, type MailItem, type PollOptions } from '@spot/mail';
 import type { JsonReader } from '@spot/kernel';
 import { alertUnclaimedAll, alertUnhandledMailAll, handleInbound, sweepAll, toInbound } from '@spot/intake/service';
 import { extractText } from '@spot/filetext';
@@ -10,7 +10,7 @@ import { readPartnerReply, totalFor } from '@spot/sourcing/quote';
 import { chaseTick, partnerForSender, recordPartnerReply } from '@spot/sourcing/service';
 import { makeReadEnquiryImages, makeReadImages } from '@spot/vision';
 import type { MalwareScanner, ObjectStore } from '@spot/storage';
-import type { LinkedMailHook } from '@spot/intake/service';
+import type { InboundOptions, InboundOutcome, LinkedMailHook } from '@spot/intake/service';
 import type { InboundMail } from '@spot/intake';
 import { combineLinkedMail, customerReplyHook } from './customer-reply.ts';
 
@@ -31,13 +31,14 @@ export const readAttachmentText = async (a: { filename: string; mime: string; by
   return { text: r.text, scanned: r.scanned || !r.text.trim() };
 };
 
-export interface PollAllOptions { reader: JsonReader | null; poll?: PollOptions; now?: Date; files?: { store: ObjectStore; scanner: MalwareScanner } | null }
+/** `imageReader`: what reads a partner's scanned or photographed rate (default: `reader`). Only the browser-test stack sets it, to the fake (fake-vision.ts). */
+export interface PollAllOptions { reader: JsonReader | null; poll?: PollOptions; now?: Date; files?: { store: ObjectStore; scanner: MalwareScanner } | null; imageReader?: JsonReader | null }
 
 /**
  * A mail that belongs to an RFQ and comes from a freight partner we know, with the sender verified, is stored as that partner's reply and its quote read.
  * A sender that could not be verified is never read as a quote (a stranger could otherwise set a price). No file store: the text is kept and the files are not.
  */
-export function partnerReplyHook(o: Pick<PollAllOptions, 'reader' | 'files' | 'now'>): LinkedMailHook {
+export function partnerReplyHook(o: Pick<PollAllOptions, 'reader' | 'files' | 'now' | 'imageReader'>): LinkedMailHook {
   return async (tx, mail: InboundMail, rfq) => {
     const p = await partnerForSender(tx, mail.from.address);
     if (!p || !p.active) return null;
@@ -45,7 +46,7 @@ export function partnerReplyHook(o: Pick<PollAllOptions, 'reader' | 'files' | 'n
     const res = await recordPartnerReply(tx, {
       rfqId: rfq.id, partnerId: p.id, from: mail.from.address, subject: mail.subject, body: mail.text, messageId: mail.messageId ?? `${mail.mailboxId}:${mail.providerId}`, receivedAt: mail.receivedAt,
       attachments: o.files ? mail.attachments : [],
-    }, { readReply: readPartnerReply, totalFor, store: o.files?.store as never, scanner: o.files?.scanner as never, reader: o.reader, readImages: makeReadImages(o.reader), now: o.now });
+    }, { readReply: readPartnerReply, totalFor, store: o.files?.store as never, scanner: o.files?.scanner as never, reader: o.reader, readImages: makeReadImages(o.imageReader ?? o.reader), now: o.now });
     const lost = !o.files && mail.attachments.length ? ` (${mail.attachments.length} attachment(s) not kept: no file storage)` : '';
     return { reason: `a reply from partner ${p.name}: ${res.duplicate ? 'already held' : res.outcome}${lost}`, intent: 'partner_reply' };
   };
@@ -66,17 +67,25 @@ export async function pollAll(db: Db, o: PollAllOptions): Promise<number> {
   let delivered = 0;
   for (const { tenantId, mailboxId } of await readableMailboxes(db)) {
     try {
-      const res = await pollMailbox(db, mailboxId, async (item) => {
-        const mail = await toInbound(item);
-        // handleInbound catches its own failures and turns them into a card for a person; only a database outage reaches here, and then the mail is read again.
-        await runWithUsage({ tenantId }, () => handleInbound(db, tenantId, mail, { reader: o.reader, now: o.now, onLinkedMail: combineLinkedMail(partnerReplyHook(o), customerReplyHook({ reader: o.reader, now: o.now })), readAttachment: readAttachmentText, readImages: makeReadEnquiryImages(o.reader) }));
-      }, o.poll);
+      // handleInbound catches its own failures and turns them into a card for a person; only a database outage reaches here, and then the mail is read again.
+      const res = await pollMailbox(db, mailboxId, async (item) => { await deliverItem(db, tenantId, item, o); }, o.poll);
       delivered += res.delivered;
     } catch (e) {
       console.error(`[worker] mailbox ${mailboxId}: ${e instanceof Error ? e.message : 'failed'}`);
     }
   }
   return delivered;
+}
+
+/** What the intake is given for every mail: the partner's reply and the customer's answer hooks, the attachment text reader and the enquiry image reader. */
+export function inboundOptions(o: PollAllOptions): InboundOptions {
+  return { reader: o.reader, now: o.now, onLinkedMail: combineLinkedMail(partnerReplyHook(o), customerReplyHook({ reader: o.reader, now: o.now })), readAttachment: readAttachmentText, readImages: makeReadEnquiryImages(o.reader) };
+}
+
+/** One mail a mailbox read handed over, through the intake, exactly as a poll does it (the browser tests' inbox, e2e-inbox.ts, calls this too). */
+export async function deliverItem(db: Db, tenantId: string, item: MailItem, o: PollAllOptions): Promise<InboundOutcome> {
+  const mail = await toInbound(item);
+  return runWithUsage({ tenantId }, () => handleInbound(db, tenantId, mail, inboundOptions(o)));
 }
 
 export { alertUnclaimedAll, alertUnhandledMailAll, sweepAll, toInbound };

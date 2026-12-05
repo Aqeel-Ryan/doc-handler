@@ -15,7 +15,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   return (
     <div className="page narrow">
       <PageHead title={<Latin>{customer.name}</Latin>} lead={<Link href="/customers" className="task-link"><T>Back to customers</T></Link>} />
-      <CustomerView customer={customer} isOwner={owner} people={people} />
+      <CustomerView customer={customer} isOwner={owner} meId={me.user.id} people={people} />
     </div>
   );
 }

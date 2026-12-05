@@ -5,7 +5,7 @@ import { apiFetch, errorText, json } from '@/lib/client';
 import { formatWhen, IMAGE_FIELD_WORDS } from '@/lib/rfq';
 import type { ImageReadField, ImageReadView } from '@/lib/types';
 import { Card, Icon, Latin } from '@/components/ui';
-import { T, TD, useLang, useTr } from '@/components/T';
+import { T, TD, useLang, useTr, useZone } from '@/components/T';
 import { ImageAttachment } from './ImageAttachment';
 
 const MODES = ['FCL', 'LCL', 'AIR', 'FTL', 'LTL'];
@@ -20,6 +20,7 @@ const show = (v: ImageReadField['value']) => (v === null || v === undefined ? ''
 export function ImageRead({ rfqId, view, canEdit }: { rfqId: string; view: ImageReadView; canEdit: boolean }) {
   const tr = useTr();
   const lang = useLang();
+  const zone = useZone();
   const router = useRouter();
   const [vals, setVals] = useState<Record<string, string>>(() => Object.fromEntries(view.fields.map((f) => [f.name, show(f.value)])));
   const [busy, setBusy] = useState(false);
@@ -40,7 +41,7 @@ export function ImageRead({ rfqId, view, canEdit }: { rfqId: string; view: Image
       <h2 id="image-h"><span className="chip flag-chip" data-testid="image-read-label"><Icon name="alert" size={16} /><T>Read from an image: check it against the attachment</T></span></h2>
       {view.confirmed ? (
         <p className="status-line ok" role="status" data-testid="rfq-image-confirmed"><Icon name="check" size={18} />
-          <span><T>The fields read from the image were checked by</T> <b dir="auto">{view.confirmedBy?.name ?? ''}</b>{view.confirmedAt ? <> · <span className="muted small">{formatWhen(view.confirmedAt, lang)}</span></> : null}.</span></p>
+          <span><T>The fields read from the image were checked by</T> <b dir="auto">{view.confirmedBy?.name ?? ''}</b>{view.confirmedAt ? <> · <span className="muted small">{formatWhen(view.confirmedAt, lang, zone)}</span></> : null}.</span></p>
       ) : (
         <p className="lead" style={{ margin: 0 }}><T>Spot read these from a scan or a photo and cannot check them against any text. Compare each one with the attachment, correct what is wrong, then confirm. Partner requests wait until you do.</T></p>
       )}

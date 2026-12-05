@@ -5,7 +5,7 @@ import { apiFetch, errorText, json } from '@/lib/client';
 import { formatWhen } from '@/lib/rfq';
 import { money, OUTCOME_LABEL, reasonText, type OutcomeData } from '@/lib/outcome';
 import { Card, Icon, Latin, StatusPill, type Tone } from '@/components/ui';
-import { T, TD, useLang, useTr } from '@/components/T';
+import { T, TD, useLang, useTr, useZone } from '@/components/T';
 
 type Panel = null | 'won' | 'lost' | 'pause' | 'cancel' | 'reopen';
 const TONE: Record<string, Tone> = { open: 'wait', paused: 'need', won: 'ok', lost: 'neutral', expired: 'neutral', cancelled: 'neutral' };
@@ -14,6 +14,7 @@ const TONE: Record<string, Tone> = { open: 'wait', paused: 'need', won: 'ok', lo
 export function Outcome({ rfqId, data }: { rfqId: string; data: OutcomeData }) {
   const tr = useTr();
   const lang = useLang();
+  const zone = useZone();
   const router = useRouter();
   const [panel, setPanel] = useState<Panel>(null);
   const [reason, setReason] = useState('');
@@ -39,8 +40,8 @@ export function Outcome({ rfqId, data }: { rfqId: string; data: OutcomeData }) {
       <h2 id="outcome-h"><span className="step-n">4</span> <T>Outcome</T></h2>
       <div className="row-wrap" data-testid="outcome-state">
         <StatusPill tone={TONE[data.status] ?? 'neutral'} large><TD>{OUTCOME_LABEL[data.status] ?? data.status}</TD></StatusPill>
-        {closed && data.closedAt && <span className="muted small">{formatWhen(data.closedAt, lang)}</span>}
-        {paused && data.pausedAt && <span className="muted small">{formatWhen(data.pausedAt, lang)}</span>}
+        {closed && data.closedAt && <span className="muted small">{formatWhen(data.closedAt, lang, zone)}</span>}
+        {paused && data.pausedAt && <span className="muted small">{formatWhen(data.pausedAt, lang, zone)}</span>}
       </div>
       {open && <p className="muted" style={{ margin: 0 }}><T>Still in play. Record how it ends when the customer answers.</T></p>}
       {paused && (
@@ -129,7 +130,7 @@ export function Outcome({ rfqId, data }: { rfqId: string; data: OutcomeData }) {
       ) : <p className="muted" style={{ margin: 0 }}><T>This RFQ is not yours, so you can read it but not change how it ends.</T></p>}
       {data.history.some((h) => h.reopenedAt) && (
         <details data-testid="outcome-history"><summary><T>Earlier outcomes</T></summary>
-          <ul className="plain-list">{data.history.filter((h) => h.reopenedAt).map((h) => <li key={h.id}><TD>{OUTCOME_LABEL[h.outcome] ?? h.outcome}</TD> <span className="muted small">{formatWhen(h.recordedAt, lang)}</span> {reasonOf(h.reasonCode)}</li>)}</ul>
+          <ul className="plain-list">{data.history.filter((h) => h.reopenedAt).map((h) => <li key={h.id}><TD>{OUTCOME_LABEL[h.outcome] ?? h.outcome}</TD> <span className="muted small">{formatWhen(h.recordedAt, lang, zone)}</span> {reasonOf(h.reasonCode)}</li>)}</ul>
         </details>
       )}
     </Card>

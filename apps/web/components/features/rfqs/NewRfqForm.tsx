@@ -15,6 +15,8 @@ import { emptyParties, PARTY_ROLES, PartyFields, type PartyDraft } from '@/compo
 /** What the paste reader returns (POST /rfqs/read-text). Every field may be missing: a missing one is left blank, never guessed. */
 interface ReadResult {
   customerName?: string | null; contactName?: string | null; contactEmail?: string | null;
+  /** Addresses written inside an instruction ("send ... to", "cc", "أرسل"): never put in the contact email. */
+  mentionedEmails?: string[];
   lane?: { mode?: string | null; origin?: Resolution | null; dest?: Resolution | null; equipment?: Record<string, unknown> | null } | null;
   cargo?: Partial<Record<'goods' | 'weightKg' | 'volumeCbm' | 'pieces' | 'dangerousGoods' | 'reefer' | 'outOfGauge' | 'incoterm' | 'readyDate' | 'neededBy' | 'transshipmentPref' | 'viaHub', unknown>> | null;
   incoterm?: string | null; flags?: unknown[]; assumptions?: unknown[]; questions?: unknown[];
@@ -65,6 +67,7 @@ export function NewRfqForm({ home }: { home: string }) {
   const [partiesRead, setPartiesRead] = useState<Record<string, string>>({});   // role -> the name the reader found, so an unchanged one is kept as read
   // paste
   const [paste, setPaste] = useState('');
+  const [mentioned, setMentioned] = useState<string[]>([]);   // "address mentioned in the text, not used"
   const [reading, setReading] = useState(false);
   const [readErr, setReadErr] = useState<string | null>(null);
   const [summary, setSummary] = useState<null | { filled: string[]; blank: string[]; notes: string[]; questions: string[] }>(null);
@@ -140,6 +143,7 @@ export function NewRfqForm({ home }: { home: string }) {
     setSummary({ filled, blank, notes: [...(read.flags ?? []), ...(read.assumptions ?? [])].map(asText).filter(Boolean), questions: (read.questions ?? []).map(asText).filter(Boolean) });
     setSource('paste');
     setSecondLeg(read.possibleSecondLeg?.evidence?.slice(0, 200) ?? null);
+    setMentioned(read.mentionedEmails ?? []);
     const pd = emptyParties(); const pr: Record<string, string> = {};
     for (const p of read.parties ?? []) { pd[p.role] = { name: p.name, country: '' }; pr[p.role] = p.name; }
     setParties(pd); setPartiesRead(pr);
@@ -177,6 +181,7 @@ export function NewRfqForm({ home }: { home: string }) {
       customer, source,
       lane: { mode, originText: origin.text.trim(), originLocode: origin.locode ?? undefined, destText: dest.text.trim(), destLocode: dest.locode ?? undefined, equipment: equipmentBody(mode, equip) },
       cargo: cargoBody({ ...cargo, customerRole: role }), incoterm: cargo.incoterm || undefined, possibleSecondLeg: secondLeg ? { evidence: secondLeg } : undefined,
+      mentionedEmails: source === 'paste' && mentioned.length ? mentioned : undefined,
       imageRead: imageRead ? { fields: Object.fromEntries(imageRead.filter((f) => f.evidence).map((f) => [f.name, { evidence: f.evidence, attachmentId: f.attachmentId, filename: f.filename }])) } : undefined,
       parties: Object.fromEntries(PARTY_ROLES.filter((r) => parties[r].name.trim()).map((r) => [r, { name: parties[r].name.trim(), country: parties[r].country.trim() || undefined, fromMail: partiesRead[r] === parties[r].name.trim() }])),
     };
@@ -266,6 +271,8 @@ export function NewRfqForm({ home }: { home: string }) {
               <label className="field"><span><T>Contact name</T></span><input className="input" name="contactName" dir="auto" value={fresh.contactName} onChange={(e) => setFresh({ ...fresh, contactName: e.target.value })} /></label>
               <label className="field"><span><T>Contact email</T></span><input className="input" type="email" name="contactEmail" dir="ltr" value={fresh.email} onChange={(e) => setFresh({ ...fresh, email: e.target.value })} /></label>
             </div>
+            {fresh.email.trim() && <p className="muted" data-testid="address-unconfirmed-hint" style={{ margin: 0 }}><T>Address not confirmed until you confirm it on the RFQ page: a quotation or questions cannot be sent to it before.</T></p>}
+            {mentioned.length > 0 && <p className="muted" data-testid="paste-mentioned" style={{ margin: 0 }}><T>Address mentioned in the text, not used:</T> {mentioned.map((a, i) => <span key={a}>{i ? ', ' : ''}<Latin>{a}</Latin></span>)}</p>}
           </div>
         )}
       </Card>

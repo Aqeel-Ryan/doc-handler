@@ -6,13 +6,14 @@ import { alertKind, alertLine } from '@/lib/alerts';
 import { formatWhen } from '@/lib/rfq';
 import type { AlertItem, AlertList } from '@/lib/types';
 import { Icon } from '@/components/ui';
-import { T, TD, useLang, useTr } from '@/components/T';
+import { T, TD, useLang, useTr, useZone } from '@/components/T';
 import { ALERTS_CHANGED } from '@/components/layout/AlertBell';
 
 /** Your alerts, newest first: the kind in plain words with its icon, the line, the time and a link to the RFQ. Mark all as read. Older ones load on request. */
 export function AlertsView({ initial }: { initial: AlertList }) {
   const tr = useTr();
   const lang = useLang();
+  const zone = useZone();
   const [items, setItems] = useState<AlertItem[]>(initial.items);
   const [unread, setUnread] = useState(initial.unread);
   const [next, setNext] = useState<string | null>(initial.next);
@@ -64,7 +65,7 @@ export function AlertsView({ initial }: { initial: AlertList }) {
                 <div className="alert-body">
                   <b><TD>{k.label}</TD>{!a.read && <span className="chip alert-new"><T>Unread</T></span>}</b>
                   <div dir="auto" data-testid="alert-text">{alertLine(a.text, lang)}</div>
-                  <span className="muted small">{formatWhen(a.createdAt, lang)}</span>
+                  <span className="muted small">{formatWhen(a.createdAt, lang, zone)}</span>
                 </div>
                 {a.kind === 'mail_unhandled' && <Link className="button" href="/triage" onClick={() => void open(a)} data-testid="alert-mail-link"><T>Open Mail that needs a person</T></Link>}
                 {a.rfqId && <Link className="button" href={`/rfqs/${a.rfqId}`} onClick={() => void open(a)} data-testid="alert-link"><T>Open the RFQ</T></Link>}

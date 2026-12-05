@@ -8,6 +8,7 @@ export const ALERT_KINDS: Record<string, AlertKindView> = {
   rfq_unclaimed: { label: uiText('RFQ nobody has taken'), icon: 'clock' },
   mail_unhandled: { label: uiText('Mail still waiting for a person'), icon: 'mail' },
   mail_on_rfq: { label: uiText('New mail on your RFQ'), icon: 'mail' },
+  mail_made_rfq_by_other: { label: uiText('An RFQ was made from your mailbox'), icon: 'mail' },
   partner_replied: { label: uiText('A partner answered'), icon: 'check' },
   review_open: { label: uiText('Needs a person to read'), icon: 'eye' },
   draft_ready: { label: uiText('Draft ready to review'), icon: 'fileText' },
@@ -26,6 +27,7 @@ export const alertKind = (kind: string): AlertKindView => ALERT_KINDS[kind] ?? U
  */
 const PATTERNS: Array<{ re: RegExp; text: string; vars: string[] }> = [
   { re: /^(\S+): a new RFQ for you\.$/, text: uiText('{ref}: a new RFQ for you.'), vars: ['ref'] },
+  { re: /^(\S+): (.+) made an RFQ from a mail in your mailbox\.$/, text: uiText('{ref}: {person} made an RFQ from a mail in your mailbox.'), vars: ['ref', 'person'] },
   { re: /^(\S+): a new mail arrived on this RFQ\.$/, text: uiText('{ref}: a new mail arrived on this RFQ.'), vars: ['ref'] },
   { re: /^(\S+): a mail on this RFQ could not be read; please look at it\.$/, text: uiText('{ref}: a mail on this RFQ could not be read; please look at it.'), vars: ['ref'] },
   { re: /^(\S+): the customer's mail names a second leg; a second-lane review is open\.$/, text: uiText("{ref}: the customer's mail names a second leg; a second-lane review is open."), vars: ['ref'] },
