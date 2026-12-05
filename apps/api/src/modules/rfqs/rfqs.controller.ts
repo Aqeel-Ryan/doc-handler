@@ -221,7 +221,7 @@ export class RfqsController {
           reviewOpen: r.review_open === true, imageUnconfirmed: r.image_unconfirmed === true, ...(managed ? { waitingForMyApproval: r.waiting_for_me === true } : {}), assignee: r.assignee_name ?? null, assigneeId: r.assignee_id, howArrived: arrivedOf(r), canClaim: r.assignee_id === null, updatedAt: r.updated_at,
         };
       });
-      const needPerson = managed ? 0 : Number((await tx.query(`SELECT count(*)::int AS n FROM triage_item t WHERE state = 'open' AND ${cardVisibleSql('t', 1)}`, [me])).rows[0].n);
+      const needPerson = managed ? 0 : Number((await tx.query(`SELECT count(*)::int AS n FROM triage_item t WHERE state = 'open' AND t.kind = 'processing_failed' AND ${cardVisibleSql('t', 1)}`, [me])).rows[0].n);
       return {
         items, ...(managersOff ? { managersOff: true } : {}),
         counts: { mine: await n(`AND r.assignee_id = $1::uuid`), unassigned: await n(`AND r.assignee_id IS NULL`), seen: await n(''), todo: await n(`AND (r.assignee_id IS NULL OR r.assignee_id = $1::uuid)`) },

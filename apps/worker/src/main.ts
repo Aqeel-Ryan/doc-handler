@@ -10,6 +10,7 @@ import { purgeAqeel } from '@spot/aqeel/service';
 import { alertUnclaimedAll, alertUnhandledMailAll, remindApprovalsAll, chaseAll, pollAll, sweepAll, type PollAllOptions } from './intake.ts';
 import { startE2eInbox } from './e2e-inbox.ts';
 import { fakeVisionEnabled, fakeVisionReader } from './fake-vision.ts';
+import { fakeMoodEnabled, fakeMoodReader } from './mood.ts';
 
 loadEnv();
 const connection = { url: process.env.REDIS_URL ?? 'redis://127.0.0.1:6389', maxRetriesPerRequest: null as null };
@@ -21,8 +22,8 @@ const reader = jsonReaderFromEnv(); // null unless a model is switched on: then 
 let files = null;
 try { files = { store: objectStoreFromEnv(process.env), scanner: scannerFromEnv(process.env) }; await files.store.ensureReady(); } catch (e) { console.error(`[worker] file storage is not available: ${(e as Error).message}. Partner replies are kept as text; their attachments are not.`); files = null; }
 
-// What every mail is read with. The browser-test stack alone reads a partner's scan with the fake image reader, and opens its test inbox (both off in production).
-const readWith: PollAllOptions = { reader, files, ...(fakeVisionEnabled() ? { imageReader: fakeVisionReader() } : {}) };
+// What every mail is read with. The browser-test stack alone reads a partner's scan with the fake image reader, reads a customer's mood with the fake mood reader, and opens its test inbox (both off in production).
+const readWith: PollAllOptions = { reader, files, ...(fakeVisionEnabled() ? { imageReader: fakeVisionReader() } : {}), ...(fakeMoodEnabled() ? { moodReader: fakeMoodReader() } : {}) };
 const inbox = startE2eInbox(db, readWith);
 
 const every = (name: string, seconds: number) => ({ name, seconds });

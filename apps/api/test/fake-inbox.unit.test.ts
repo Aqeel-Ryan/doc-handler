@@ -16,11 +16,12 @@ describe('the fake mail provider (E2E_FAKE_MAIL)', () => {
     expect(() => c.get()).toThrow();
     expect(() => c.reset()).toThrow();
     expect(() => c.down({ on: true })).toThrow();
+    expect(() => c.add({ subject: 'x' })).toThrow();
   });
   it('main.ts hands it to the app only behind the guard', async () => {
     const fs = await import('node:fs');
     const main = fs.readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
-    expect(main).toMatch(/fakeInboxEnabled\(\) \? \{ inbox: fakeInboxDeps\(\) \} : \{\}/);
+    expect(main).toMatch(/fakeInboxEnabled\(\) \? \{ inbox: fakeInboxDeps\(\), fetchOriginal: fakeInboxFetch \} : \{\}/);
     expect(typeof fakeInboxDeps().withPort).toBe('function');
   });
 });

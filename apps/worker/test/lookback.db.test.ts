@@ -50,8 +50,8 @@ describe('a look-back of 3 days', () => {
     expect(await pollAll(appDb(), { reader: null, poll: POLL() })).toBe(3);   // the 4-day-old mail is outside the window
 
     await q(async (tx) => {
-      const led = (await tx.query(`SELECT subject, outcome, reason FROM inbound_ledger ORDER BY received_at`)).rows;
-      expect(led.map((r) => [r.subject, r.outcome])).toEqual([['Rates please', 'rfq'], ['Re: Rates please', 'handled'], ['Same again', 'rfq']]);
+      const led = (await tx.query(`SELECT outcome, reason FROM inbound_ledger ORDER BY received_at`)).rows;
+      expect(led.map((r) => r.outcome)).toEqual(['rfq', 'handled', 'rfq']);
       expect(led[1].reason).toContain('belongs to RFQ-');                       // link-first held on old mail: the reply made no second RFQ
       const rfqs = (await tx.query(`SELECT reference, possible_duplicate_of, held_reason FROM rfq ORDER BY created_at`)).rows;
       expect(rfqs).toHaveLength(2);

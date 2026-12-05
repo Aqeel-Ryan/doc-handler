@@ -39,7 +39,7 @@ afterAll(async () => {
 const q = <T>(f: Parameters<typeof withTenant<T>>[2]) => withTenant(appDb(), tenant, f);
 
 describe('the worker pass: a mailbox in, RFQs and cards out', () => {
-  it('reads each mail once, and every mail ends as an RFQ, a card for a person, a link, or noise, with a reason; the text is kept nowhere', async () => {
+  it('reads each mail once; an RFQ\'s mail ends as an RFQ or a link, a mail with a sign that was not read is a Possible RFQ, ordinary mail leaves no row at all; no text, sender or subject is kept anywhere', async () => {
     imap.add(mime({ id: 'enq1@abc', from: 'ahmed@abc-trading.test', fromName: 'ABC Trading', to: 'rfq@wk.test', subject: 'Rates please', body: 'Please quote 2 x 40HC from Shanghai to Hamad.\nCargo: ceramic tiles, ready 20 December 2026. FOB. SECRET-BODY-4471' }), { at: mins(100) });
     imap.add(mime({ id: 'news@x', from: 'no-reply@vendor.test', to: 'rfq@wk.test', subject: 'Our newsletter', body: 'Unsubscribe here' }), { at: mins(90) });
     imap.add(mime({ id: 'boss@wk', from: 'olivia@wk.test', fromName: 'Olivia Owner', to: 'rfq@wk.test', subject: 'Quote for ABC', body: 'Please quote Gulf Bridge, 1 x 20GP Shanghai to Hamad, contact Mona mona@gulfbridge.test' }), { at: mins(80) });
@@ -48,13 +48,12 @@ describe('the worker pass: a mailbox in, RFQs and cards out', () => {
     const n = await pollAll(appDb(), { reader: null, poll: POLL() });
     expect(n).toBe(5);
     await q(async (tx) => {
-      const rows = (await tx.query(`SELECT subject, outcome, reason FROM inbound_ledger ORDER BY received_at`)).rows;
-      expect(rows.map((r) => [r.subject, r.outcome])).toEqual([
-        ['Rates please', 'rfq'], ['Our newsletter', 'noise'], ['Quote for ABC', 'person'], ['Re: Rates please', 'handled'], ['Hello', expect.stringMatching(/noise|person/)],
-      ]);
+      const rows = (await tx.query(`SELECT subject, from_addr, outcome, reason FROM inbound_ledger ORDER BY received_at`)).rows;
+      // the newsletter and "Hello" are ordinary mail: no row. The other three are kept, without a sender or a subject.
+      expect(rows.map((r) => [r.subject, r.from_addr, r.outcome])).toEqual([[null, null, 'rfq'], [null, null, 'person'], [null, null, 'handled']]);
       for (const r of rows) expect(r.reason).toBeTruthy();
-      // the sender of "Quote for ABC" is inside the company, and IMAP stamps no sender check: so it is NOT read, it goes to a person
-      expect((await tx.query(`SELECT kind FROM triage_item WHERE subject = 'Quote for ABC'`)).rows[0].kind).toBe('inside_unverified');
+      // the sender of "Quote for ABC" is inside the company, and IMAP stamps no sender check: so it is NOT read, it is a Possible RFQ
+      expect((await tx.query(`SELECT kind, subject FROM triage_item`)).rows).toEqual([{ kind: 'inside_unverified', subject: null }]);
       const rfqs = (await tx.query(`SELECT reference, customer_email, source, assignee_id FROM rfq`)).rows;
       expect(rfqs).toHaveLength(1); expect(rfqs[0]).toMatchObject({ customer_email: 'ahmed@abc-trading.test', source: 'common_mailbox', assignee_id: null });
       for (const table of ['inbound_ledger', 'triage_item', 'timeline_event', 'audit_entry', 'alert', 'rfq_mail_link', 'llm_usage']) {

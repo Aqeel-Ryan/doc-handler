@@ -196,7 +196,7 @@ describe('no customer file reaches the object store', () => {
   it('the code a customer image passes through does not import the storage package', () => {
     const root = resolve(import.meta.dirname, '../../..');
     const files = (p: string): string[] => (statSync(p).isDirectory() ? readdirSync(p).flatMap((f) => files(join(p, f))) : [p]);
-    const path = ['packages/intake/src', 'packages/vision/src', 'packages/mail/src', 'apps/api/src/modules/rfqs', 'apps/api/src/modules/triage', 'apps/web/components/features/rfqs'].flatMap((p) => files(join(root, p)));
+    const path = ['packages/intake/src', 'packages/vision/src', 'packages/mail/src', 'apps/api/src/modules/rfqs', 'apps/api/src/modules/inbox', 'apps/web/components/features/rfqs'].flatMap((p) => files(join(root, p)));
     expect(path.length).toBeGreaterThan(20);
     expect(path.filter((f) => /['"](@spot\/storage|[./]*\/storage\/src)/.test(readFileSync(f, 'utf8')))).toEqual([]);
   });

@@ -40,6 +40,7 @@ const BODY_FIELDS: Record<string, string> = {
   'modules/sourcing/sourcing.controller.ts#partnerIds': 'walked: start sourcing (company-wide partners, active)',
   'modules/sourcing/sourcing.controller.ts#partnerId': 'walked: paste a reply, quote by hand (company-wide partner)',
   'modules/sourcing/sourcing.controller.ts#replyId': 'walked: quote by hand on a reply (of this RFQ and partner)',
+  'modules/inbox/inbox.controller.ts#rfqId': 'checked: the panel\'s ?rfqId goes through the usual RFQ visibility (own and unassigned; 404 for anyone else, a Manager included): walked in access-walk.db.test.ts and inbox-3b-api.db.test.ts',
   'modules/sourcing/sourcing.controller.ts#laneIds': 'walked: paste, pick, quote by hand, quote lanes, quote correction, confirm image figures (lanes of this RFQ)',
 };
 /** file?name -> what it is. */
@@ -61,7 +62,6 @@ const QUERY_NAMES: Record<string, string> = {
   'modules/archive/archive.controller.ts?from': 'not an id: a date',
   'modules/archive/archive.controller.ts?to': 'not an id: a date',
   'modules/customers/customers.controller.ts?q': 'not an id: search text',
-  'modules/triage/triage.controller.ts?q': 'not an id: search text',
   'modules/places/places.controller.ts?q': 'not an id: search text',
   'modules/places/places.controller.ts?mode': 'not an id: a word',
   'modules/places/places.controller.ts?country': 'not an id: a country code',

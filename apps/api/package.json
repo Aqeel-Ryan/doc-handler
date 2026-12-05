@@ -24,6 +24,7 @@
     "@spot/quoting": "workspace:*",
     "@spot/rates": "workspace:*",
     "@spot/sanctions": "workspace:*",
+    "@spot/signals": "workspace:*",
     "@spot/sourcing": "workspace:*",
     "@spot/vision": "workspace:*",
     "@spot/storage": "workspace:*",

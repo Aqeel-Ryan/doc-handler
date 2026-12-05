@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -162,14 +163,24 @@ describe('customers, places, triage, assignment rules', () => {
     const air = (await call('POST', '/places/resolve', sara, { text: 'DOH', mode: 'air' })).json;
     expect(air).toMatchObject({ status: 'known', code: 'QADOH', via: 'airport_code' });
   });
-  it('triage: the open list and "not for us" are audited; an unknown id is 404', async () => {
-    const id = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`INSERT INTO triage_item (tenant_id, kind, from_addr, subject, reason) VALUES (app_current_tenant(), 'inside_other', 'boss@intake.test', 'FYI', 'A plain note from inside the company that is not a request.') RETURNING id`)).rows[0].id as string);
-    const list = (await call('GET', '/triage', sara)).json;
-    expect(list.count).toBeGreaterThan(0); expect(list.items[0]).toMatchObject({ from: 'boss@intake.test' });
-    expect((await call('GET', '/rfqs', sara)).json.banners.needPerson).toBe(list.count);
-    expect((await call('POST', `/triage/${id}/not-for-us`, sara)).status).toBe(200);
-    expect((await call('POST', `/triage/${id}/not-for-us`, sara)).status).toBe(404);
-    expect((await call('GET', '/triage', sara)).json.count).toBe(list.count - 1);
+  it('Possible RFQ: "Not for us" stores only a per-person hash key (no mail text); a second press is harmless; Undo removes it; another coordinator\'s own mailbox is a 404; the banner counts only mail whose reading failed', async () => {
+    const mb = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), $1, 'personal', 'google', $2) RETURNING id`, [sara.id, `sara-nfu-${Date.now()}@intake.test`])).rows[0].id as string);
+    await withTenant(appDb(), tenant, (tx) => tx.query(`INSERT INTO triage_item (tenant_id, mailbox_id, provider_ref, kind, reason) VALUES (app_current_tenant(), $1, 'ref-nfu', 'other', 'It needs a person.')`, [mb]));
+    const keys = () => withTenant(appDb(), tenant, async (tx) => (await tx.query(`SELECT user_id, key_hash FROM possible_dismissal`)).rows);
+    expect((await call('POST', `/inbox/${mb}/messages/ref-nfu/not-for-us`, sara)).status).toBe(200);
+    expect((await call('POST', `/inbox/${mb}/messages/ref-nfu/not-for-us`, sara)).status).toBe(200);
+    const rows = await keys();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ user_id: sara.id });
+    expect(rows[0]!.key_hash).toBe(createHash('sha256').update(`dismiss:${mb}:ref-nfu`).digest('hex'));
+    expect((await call('POST', `/inbox/${mb}/messages/ref-nfu/not-for-us`, omar)).status).toBe(404);   // not Omar's mailbox
+    expect((await call('POST', `/inbox/${mb}/messages/ref-nfu/not-for-us`, admin)).status).toBe(404);
+    expect((await call('POST', `/inbox/${mb}/messages/ref-nfu/not-for-us/undo`, sara)).status).toBe(200);
+    expect(await keys()).toHaveLength(0);
+    // the banner on the board counts only a mail whose reading failed (a person must look); other Possible RFQs are quiet
+    const before = (await call('GET', '/rfqs', sara)).json.banners.needPerson;
+    await withTenant(appDb(), tenant, (tx) => tx.query(`INSERT INTO triage_item (tenant_id, mailbox_id, provider_ref, kind, reason) VALUES (app_current_tenant(), $1, 'ref-fail', 'processing_failed', 'Reading it failed, so a person has to look.')`, [mb]));
+    expect((await call('GET', '/rfqs', sara)).json.banners.needPerson).toBe(before + 1);
   });
   it('assignment rules: the Owner replaces them; a coordinator cannot; an inactive or unknown assignee is refused', async () => {
     const rules = [{ mode: 'AIR', assigneeId: omar.id }, { mode: 'FCL', originCountry: 'CN', destCountry: 'QA', assigneeId: sara.id, enabled: true }];
@@ -193,31 +204,33 @@ describe('the paste box, the cards, and starting to read a mailbox', () => {
     expect(await withTenant(appDb(), tenant, async (tx) => (await tx.query(`SELECT (SELECT count(*) FROM rfq)::int AS r, (SELECT count(*) FROM inbound_ledger)::int AS l`)).rows[0])).toEqual(before);
     expect((await call('POST', '/rfqs/read-text', sara, { text: 'hi' })).status).toBe(400);
   });
-  it('a card: show the mail (fetched now, not kept), make an RFQ from it (the person takes it), or not for us', async () => {
-    const mb = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), $1, 'personal', 'imap', $2) RETURNING id`, [sara.id, `sara-${Date.now()}@intake.test`])).rows[0].id as string);
-    const card = async (ref: string, subject: string) => withTenant(appDb(), tenant, async (tx) => (await tx.query(
-      `INSERT INTO triage_item (tenant_id, mailbox_id, provider_ref, kind, from_addr, subject, reason) VALUES (app_current_tenant(), $1, $2, 'unreadable', 'zed@carriers.test', $3, 'It could not be read as an enquiry, but it may be one.') RETURNING id`, [mb, ref, subject])).rows[0].id as string);
-    const item = (subject: string, text: string): MailItem => ({ mailboxId: mb, providerId: 'x', messageId: `<${subject}@t>`, inReplyTo: null, references: [], threadKey: null, from: { address: 'zed@carriers.test', name: 'Zed Trading' }, replyTo: null, to: [], cc: [], subject, receivedAt: new Date(), text, rawHeaders: {}, senderCheck: { verified: true, note: null }, attachments: [] } as unknown as MailItem);
-    const id1 = await card('ref-1', 'Need price'); fakeMail['ref-1'] = item('Need price', 'We want a price for 2 x 40HC from Shanghai to Hamad Port, tiles.');
-    // another person's personal mailbox: nobody else sees the card or its mail (404): not a colleague, not the Owner, not the Admin
-    for (const who of [omar, owner, admin]) expect((await call('GET', `/triage/${id1}/mail`, who)).status).toBe(404);
-    const shown = (await call('GET', `/triage/${id1}/mail`, sara)).json;
-    expect(shown).toMatchObject({ subject: 'Need price', from: 'zed@carriers.test', truncated: false }); expect(shown.text).toContain('2 x 40HC');
-    const made = await call('POST', `/triage/${id1}/make-rfq`, sara);
+  it('a Possible RFQ: make an RFQ from the mail (fetched again now, never stored; the person takes it), even one that cannot be read; a mail the mailbox no longer has is a plain 404; a mail already on an RFQ is refused', async () => {
+    const mb = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), $1, 'personal', 'google', $2) RETURNING id`, [sara.id, `sara-${Date.now()}@intake.test`])).rows[0].id as string);
+    const item = (subject: string, text: string, providerId = subject): MailItem => ({ mailboxId: mb, providerId, messageId: `<${subject}@t>`, inReplyTo: null, references: [], threadKey: null, from: { address: 'zed@carriers.test', name: 'Zed Trading' }, replyTo: null, to: [], cc: [], subject, receivedAt: new Date(),
+      text, rawHeaders: {}, attachments: [], senderCheck: { verified: true, note: null } });
+    fakeMail['ref-1'] = item('Need price', 'We want a price for 2 x 40HC from Shanghai to Hamad Port, tiles.', 'ref-1');
+    // another person's personal mailbox: nobody else reaches it (404 for a colleague, the Admin and an Owner who is not a coordinator)
+    for (const who of [omar, owner]) expect((await call('POST', `/inbox/${mb}/messages/ref-1/make-rfq`, who)).status).toBe(404);
+    expect((await call('POST', `/inbox/${mb}/messages/ref-1/make-rfq`, admin)).status).toBe(404);
+    const made = await call('POST', `/inbox/${mb}/messages/ref-1/make-rfq`, sara);
     expect(made.status).toBe(200);
     const one = (await call('GET', `/rfqs/${made.json.id}`, sara)).json;
     expect(one.rfq).toMatchObject({ assignee: { id: sara.id }, assignedHow: 'manual' });
-    expect((await call('POST', `/triage/${id1}/make-rfq`, sara)).status).toBe(404);    // the card is closed
+    expect((await call('POST', `/inbox/${mb}/messages/ref-1/make-rfq`, sara)).status).toBe(409);    // already on an RFQ
     // a mail the mailbox no longer has: a plain answer, nothing guessed
-    const id2 = await card('ref-gone', 'Gone'); fakeMail['ref-gone'] = null;
-    const gone = await call('GET', `/triage/${id2}/mail`, sara);
+    fakeMail['ref-gone'] = null;
+    const gone = await call('POST', `/inbox/${mb}/messages/ref-gone/make-rfq`, sara);
     expect(gone.status).toBe(404); expect(gone.json.error.code).toBe('mail_gone');
     // an unreadable mail still makes an RFQ when a person says so, with the lane left blank (nothing is guessed)
-    const id3 = await card('ref-3', 'Hmm'); fakeMail['ref-3'] = item('Hmm', 'Can you help me with something? Thanks.');
-    const blank = (await call('POST', `/triage/${id3}/make-rfq`, sara)).json;
+    fakeMail['ref-3'] = item('Hmm', 'Can you help me with something? Thanks.', 'ref-3');
+    const blank = (await call('POST', `/inbox/${mb}/messages/ref-3/make-rfq`, sara)).json;
     const b = (await call('GET', `/rfqs/${blank.id}`, sara)).json;
     expect(b.lanes[0]).toMatchObject({ mode: null, origin: { status: 'empty' }, dest: { status: 'empty' } });
-    expect((await call('POST', `/triage/${await card('ref-4', 'Spam')}/not-for-us`, sara)).status).toBe(200);
+    // what was kept: identifiers only
+    await withTenant(appDb(), tenant, async (tx) => {
+      expect((await tx.query(`SELECT count(*)::int AS n FROM inbound_ledger WHERE mailbox_id = $1 AND (from_addr IS NOT NULL OR subject IS NOT NULL)`, [mb])).rows[0].n).toBe(0);
+      expect((await tx.query(`SELECT count(*)::int AS n FROM rfq_mail_ref WHERE mailbox_id = $1`, [mb])).rows[0].n).toBe(2);
+    });
   });
   it('starting to read: only the mailbox\'s own person switches it on and chooses the look-back; the Admin may pause or stop it, never start or resume it; it is audited', async () => {
     const mb = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), $1, 'personal', 'imap', $2) RETURNING id`, [omar.id, `omar-${Date.now()}@intake.test`])).rows[0].id as string);

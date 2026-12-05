@@ -13,6 +13,7 @@ import type { MalwareScanner, ObjectStore } from '@spot/storage';
 import type { InboundOptions, InboundOutcome, LinkedMailHook } from '@spot/intake/service';
 import type { InboundMail } from '@spot/intake';
 import { combineLinkedMail, customerReplyHook } from './customer-reply.ts';
+import { moodHook } from './mood.ts';
 
 /** The mailboxes that are connected, switched on for reading and not paused, company by company. */
 export async function readableMailboxes(db: Db): Promise<Array<{ tenantId: string; mailboxId: string }>> {
@@ -32,7 +33,8 @@ export const readAttachmentText = async (a: { filename: string; mime: string; by
 };
 
 /** `imageReader`: what reads a partner's scanned or photographed rate (default: `reader`). Only the browser-test stack sets it, to the fake (fake-vision.ts). */
-export interface PollAllOptions { reader: JsonReader | null; poll?: PollOptions; now?: Date; files?: { store: ObjectStore; scanner: MalwareScanner } | null; imageReader?: JsonReader | null }
+/** `moodReader`: what reads a customer's mood (default: `reader`). Only the browser-test stack sets it, to the fake (mood.ts). */
+export interface PollAllOptions { reader: JsonReader | null; poll?: PollOptions; now?: Date; files?: { store: ObjectStore; scanner: MalwareScanner } | null; imageReader?: JsonReader | null; moodReader?: JsonReader | null }
 
 /**
  * A mail that belongs to an RFQ and comes from a freight partner we know, with the sender verified, is stored as that partner's reply and its quote read.
@@ -77,9 +79,9 @@ export async function pollAll(db: Db, o: PollAllOptions): Promise<number> {
   return delivered;
 }
 
-/** What the intake is given for every mail: the partner's reply and the customer's answer hooks, the attachment text reader and the enquiry image reader. */
+/** What the intake is given for every mail: the partner's reply and the customer's answer hooks, the attachment text reader, the enquiry image reader and the mood hook (customer mail on an RFQ only: packages/intake/src/service/inbound.ts linkMail). */
 export function inboundOptions(o: PollAllOptions): InboundOptions {
-  return { reader: o.reader, now: o.now, onLinkedMail: combineLinkedMail(partnerReplyHook(o), customerReplyHook({ reader: o.reader, now: o.now })), readAttachment: readAttachmentText, readImages: makeReadEnquiryImages(o.reader) };
+  return { reader: o.reader, now: o.now, onLinkedMail: combineLinkedMail(partnerReplyHook(o), customerReplyHook({ reader: o.reader, now: o.now })), readAttachment: readAttachmentText, readImages: makeReadEnquiryImages(o.reader), mood: moodHook(o.moodReader ?? o.reader) };
 }
 
 /** One mail a mailbox read handed over, through the intake, exactly as a poll does it (the browser tests' inbox, e2e-inbox.ts, calls this too). */

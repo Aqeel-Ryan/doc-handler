@@ -140,26 +140,3 @@ describe('a hub typed as a name', () => {
   });
 });
 
-describe('triage: Undo of "Not for us"', () => {
-  const card = async () => (await sql<{ id: string }>(`INSERT INTO triage_item (tenant_id, kind, from_addr, subject, reason) VALUES (app_current_tenant(), 'inside_other', 'x@round5.test', 'FYI', 'A plain note.') RETURNING id`))[0]!.id;
-  it('the same person reopens the card within 10 minutes; it is audited; a second undo is 404', async () => {
-    const id = await card();
-    expect((await call('POST', `/triage/${id}/not-for-us`, sara)).status).toBe(200);
-    expect((await call('GET', '/triage', sara)).json.items.map((i: { id: string }) => i.id)).not.toContain(id);
-    expect((await call('POST', `/triage/${id}/reopen`, sara)).status).toBe(200);
-    expect((await call('GET', '/triage', sara)).json.items.map((i: { id: string }) => i.id)).toContain(id);
-    expect((await sql(`SELECT state, resolved_by FROM triage_item WHERE id = $1`, [id]))[0]).toMatchObject({ state: 'open', resolved_by: null });
-    expect((await sql(`SELECT 1 FROM audit_entry WHERE action = 'triage.reopened' AND entity_id = $1`, [id])).length).toBe(1);
-    expect((await call('POST', `/triage/${id}/reopen`, sara)).status).toBe(404);
-  });
-  it('another person cannot reopen it, nor can anyone after 10 minutes, nor a card made into an RFQ', async () => {
-    const id = await card();
-    await call('POST', `/triage/${id}/not-for-us`, sara);
-    expect((await call('POST', `/triage/${id}/reopen`, omar)).status).toBe(404);
-    await sql(`UPDATE triage_item SET resolved_at = now() - interval '11 minutes' WHERE id = $1`, [id]);
-    expect((await call('POST', `/triage/${id}/reopen`, sara)).status).toBe(404);
-    const open = await card();
-    expect((await call('POST', `/triage/${open}/reopen`, sara)).status).toBe(404);
-    expect((await call('POST', `/triage/not-an-id/reopen`, sara)).status).toBe(404);
-  });
-});

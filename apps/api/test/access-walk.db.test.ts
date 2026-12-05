@@ -54,6 +54,8 @@ const walkPort = {
   list: async () => ({ items: [walkMsg], nextCursor: null }),
   message: async () => ({ ...walkMsg, to: [], cc: [], messageIdHeader: null, html: null, text: 'Hi', remoteImagesBlocked: 0, imagesShown: false, attachments: [] }),
   conversation: async () => ({ id: 't', messages: [], truncated: false }),
+  findByMessageId: async () => null,
+  changes: async () => ({ token: 't', newCount: 0, newest: [], unread: 1 }),
   attachment: async () => ({ name: 'a.pdf', type: 'application/pdf', bytes: new TextEncoder().encode('%PDF-1.4 walk') }),
 };
 
@@ -80,12 +82,13 @@ const ROUTES: Record<string, Route> = {
   'POST /inbox/:mailboxId/messages/:id/flag': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
   'POST /inbox/:mailboxId/messages/:id/unflag': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
   'POST /inbox/:mailboxId/messages/:id/archive': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
-  // mail that needs a person (triage card of Sara's personal mailbox) and "Not read as RFQs" (ledger row)
-  'GET /triage/:id/mail': person({ id: 'card' }),
-  'POST /triage/:id/make-rfq': person({ id: 'card2' }, empty, { last: true }),
-  'POST /triage/:id/not-for-us': person({ id: 'card' }, empty, { last: true }),
-  'POST /triage/:id/reopen': person({ id: 'closedCard' }, empty),
-  'POST /triage/ignored/:id/make-rfq': person({ id: 'ledgerRow' }, empty, { last: true }),
+  // 3b: what changed (polled every 60 s), a Possible RFQ's two buttons, and the bunch of an RFQ. The old triage routes are gone (a plain 404).
+  'GET /inbox/:mailboxId/changes': inb({ mailboxId: 'inboxBox' }),
+  'POST /inbox/:mailboxId/messages/:id/make-rfq': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
+  'POST /inbox/:mailboxId/messages/:id/not-for-us': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
+  'POST /inbox/:mailboxId/messages/:id/not-for-us/undo': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
+  // the bunch of an RFQ is mail: the coordinator who may see the RFQ reaches it; the Manager reads the RFQ page but NEVER its mail (404); nobody else sees the RFQ
+  'GET /inbox/bunch/:rfqId': priv({ rfqId: 'rfq' }, undefined, { grant: { mina: [404] } }),
   // the RFQ and what hangs on it
   'GET /rfqs/:id': priv(RFQ),
   'PATCH /rfqs/:id': priv(RFQ, () => ({ goods: 'Tiles' })),
@@ -233,7 +236,7 @@ const NO_PARAM: Record<string, Open> = {
   'GET /settings/assignment-rules': open(['owner']), 'PUT /settings/assignment-rules': open(['owner'], { body: () => [], refs: true }),
   'GET /customers': open(['coord', 'owner']), 'POST /customers': open(['coord'], { body: () => ({ name: 'Nobody Ltd' }) }),
   'GET /places/search': open(EVERYONE), 'POST /places/resolve': open(EVERYONE), 'POST /places/confirm': open(['coord'], { body: () => ({}) }),
-  'GET /triage': open('filtered'), 'GET /triage/ignored': open('filtered'),
+  'GET /inbox/todo': open(['coord']), 'GET /inbox/panel': open(['coord']),
   'GET /rfqs': open(['coord', 'mgr']), 'POST /rfqs': open(['coord'], { body: () => ({ lane: { mode: 'FCL' } }), refs: true }),
   'POST /rfqs/read-text': open(['coord'], { body: () => ({ text: 'Please quote Shanghai to Doha' }) }), 'POST /rfqs/read-image': open(['coord'], { body: () => ({ files: [] }) }),
   'GET /partners': open(['coord']), 'GET /partners/template': open(['coord']), 'POST /partners': open(['coord'], { body: () => ({ name: 'No Lines', emails: ['x@nolines.test'] }) }),
@@ -489,15 +492,16 @@ describe('the access walk', () => {
     expect(mRefs).toContain(f.rfq); expect(mRefs).not.toContain(f.omarRfq); expect(mRefs).not.toContain(f.uRfq);
     expect((await call('GET', '/rfqs?scope=all', sara)).status).toBe(400);   // there is no "all RFQs"
     for (const who of [owner, admin]) expect((await call('GET', '/rfqs', who)).status).toBe(403);
-    // mail: Sara's cards and rows are hers alone
-    const triage = async (who: Who, path: string) => (await call('GET', path, who)).json;
-    expect((await triage(sara, '/triage')).items.map((i: { id: string }) => i.id)).toContain(f.card);
-    for (const who of [omar, mina, owner, admin]) {
-      expect((await triage(who, '/triage')).items).toEqual([]);
-      const ignored = await triage(who, '/triage/ignored');
-      expect(ignored.items).toEqual([]);
-      expect(ignored.othersCounts).toBeUndefined();
-    }
+    // mail: the To do list is RFQ work and nothing else; only a coordinator has one (the others are refused, a Manager included: their list is on the board)
+    expect((await call('GET', '/inbox/todo', sara)).json.counts.total).toBeGreaterThanOrEqual(0);
+    for (const who of [mina, owner, admin]) expect((await call('GET', '/inbox/todo', who)).status).toBe(403);
+    // the old "Mail that needs a person" and "Not read as RFQs" routes answer 404 for everybody
+    for (const who of [sara, omar, mina, owner, admin]) for (const path of ['/triage', '/triage/ignored']) expect((await call('GET', path, who)).status, path).toBe(404);
+    // an RFQ the person may not see has no panel and no bunch (404), a Manager's included
+    for (const who of [omar, mina, owner, admin]) expect((await call('GET', `/inbox/panel?rfqId=${f.rfq}`, who)).status, 'panel').toBe(who === omar ? 404 : 403);
+    for (const who of [omar, mina, owner, admin]) expect((await call('GET', `/inbox/bunch/${f.rfq}`, who)).status, 'bunch').toBe(404);
+    expect((await call('GET', `/inbox/panel?rfqId=${f.rfq}`, sara)).status).toBe(200);
+    expect((await call('GET', `/inbox/bunch/${f.rfq}`, sara)).status).toBe(200);
     // mailboxes: the Admin sees the list (address and status), the Owner and the Manager none, a coordinator her own
     expect(((await call('GET', '/mailboxes', admin)).json.items as Array<{ id: string }>).map((m) => m.id)).toContain(f.mailbox);
     expect((await call('GET', '/mailboxes', omar)).json.items).toEqual([]);

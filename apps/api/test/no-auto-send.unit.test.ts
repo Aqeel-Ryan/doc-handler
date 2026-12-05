@@ -138,7 +138,7 @@ const MAY_HOLD_SEND = new Set(['packages/mail/src/send-door.ts', 'packages/mail/
 
 describe('nothing sends without a person: every package and app, every scheduled job', () => {
   it('the sweep sees every package and app, Aqeel and the worker included', () => {
-    for (const d of ['packages/aqeel', 'packages/sourcing', 'packages/quoting', 'packages/intake', 'packages/outcome', 'packages/answers', 'packages/mail', 'apps/api', 'apps/worker', 'apps/web']) expect(DIRS, d).toContain(d);
+    for (const d of ['packages/aqeel', 'packages/sourcing', 'packages/quoting', 'packages/intake', 'packages/outcome', 'packages/answers', 'packages/signals', 'packages/mail', 'apps/api', 'apps/worker', 'apps/web']) expect(DIRS, d).toContain(d);
   });
   for (const dir of DIRS) {
     it(`${dir}: no send call, mail transport or send-door import outside the Send route and the door itself`, () => {

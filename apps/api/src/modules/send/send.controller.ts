@@ -139,7 +139,7 @@ export class SendController {
     // and the person is told plainly that it went (FAILURE-BEHAVIOUR.md).
     try {
       await withTenant(this.deps.db, req.tenantId, (tx) => recordSent(tx, {
-        messageId: mid, rfqId: id, userId, kind: message.kind, to: message.to, hash: prepared.hash, providerMessageId: sent.providerMessageId, rfcMessageId: sent.rfcId, rfcMessageIdHash: hashMessageId(sent.rfcId), now: this.deps.now(),
+        messageId: mid, rfqId: id, userId, kind: message.kind, to: message.to, hash: prepared.hash, providerMessageId: sent.providerMessageId, rfcMessageId: sent.rfcId, rfcMessageIdHash: hashMessageId(sent.rfcId), mailboxId: mailbox.id, now: this.deps.now(),
       }));
     } catch (e) {
       console.error(`[send] message ${mid} was sent (provider id ${sent.providerMessageId ?? 'none'}) but could not be recorded: ${e instanceof Error ? e.message : 'failed'}`);

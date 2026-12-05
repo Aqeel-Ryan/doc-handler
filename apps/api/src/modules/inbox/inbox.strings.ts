@@ -10,6 +10,9 @@ export const INBOX_TEXT = {
   readOnly: 'This mailbox is connected read-only.',
   noArchive: 'This mailbox has no Archive folder.',
   scanUnavailable: 'The attachment could not be checked for malware, so it was not opened: open it in your mailbox.',
+  notHere: 'This mail is not in a folder where it can be made into an RFQ.',
+  noRfqFromGone: 'The mailbox no longer has this mail, so an RFQ cannot be made from it. Use the New RFQ form.',
+  notMade: 'No RFQ could be made from that mail.',
   scanRefused: 'The malware scan refused this attachment, so it was not opened.',
 } as const;
 

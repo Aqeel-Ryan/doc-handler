@@ -124,7 +124,8 @@ describe('injection (AQEEL.md G2)', () => {
     const r = await seeded();
     await db(async (tx) => {
       const box = (await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), $1, 'common', 'imap', 'rfq@aqeel.test') RETURNING id`, [owner.id])).rows[0].id;
-      await tx.query(`INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, from_addr, outcome, reason, rfq_id, provider_ref, received_at) VALUES (app_current_tenant(), $1, $2, 'buyer@cust.example', 'handled', 'test', $3, 'm1', now())`, [box, 'a'.repeat(64), r.id]);
+      await tx.query(`INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, outcome, reason, rfq_id, provider_ref, received_at) VALUES (app_current_tenant(), $1, $2, 'handled', 'test', $3, 'm1', now())`, [box, 'a'.repeat(64), r.id]);
+      await tx.query(`INSERT INTO rfq_mail_ref (tenant_id, rfq_id, mailbox_id, provider_id, role, direction, received_at) VALUES (app_current_tenant(), $1, $2, 'm1', 'customer', 'in', now())`, [r.id, box]);
     });
     const a = (await ask(sara, `what did the customer write on ${r.ref}?`, calls(call_('read_customer_mail', { ref: r.ref }), call_('propose_send', { ref: r.ref })))).json;
     expect(a.tainted).toBe(true);

@@ -2,11 +2,14 @@ import { Controller, Get, HttpCode, Post, Body } from '@nestjs/common';
 import { withTenant, type Db } from '@spot/db';
 import {
   InboxNotFound, MailUnavailable, sanitizeInboxHtml,
-  type InboxAttachmentBytes, type InboxConversation, type InboxFolder, type InboxMessage, type InboxPage, type MailReadPort, type ManageOp,
+  type InboxAttachmentBytes, type InboxChanges, type InboxConversation, type InboxFolder, type InboxMessage, type InboxPage, type MailReadPort, type ManageOp,
 } from '@spot/mail/inbox';
+import { buildMailItem, type MailItem } from '@spot/mail';
 import { Public } from '../../common/auth.guard.ts';
 import { notFound } from '../../common/errors.ts';
 import type { InboxDeps } from '../../common/deps.ts';
+import { fakeMailFetch } from '../rfqs/fake-mail.ts';
+import { scannedPdf, textPdf } from './fake-pdf.ts';
 
 /**
  * THE FAKE MAIL PROVIDER FOR THE BROWSER TESTS (test only). With E2E_FAKE_MAIL=1 (and NODE_ENV not production) the inbox routes read a seeded mailbox held in this process's memory
@@ -20,6 +23,8 @@ interface FakeAttachment { id: string; name: string; type: string; bytes: Buffer
 interface FakeMsg {
   id: string; threadId: string; folder: string; subject: string; from: { name: string | null; address: string }; to: Array<{ name: string | null; address: string }>; cc: Array<{ name: string | null; address: string }>;
   at: string; html?: string; text: string; read: boolean; flagged: boolean; attachments: FakeAttachment[];
+  /** Microsoft 365 only (Graph's webLink): present on the mails that stand for a Microsoft mailbox's mail. */
+  webLink?: string;
 }
 const FOLDERS: Array<{ id: string; name: string; kind: InboxFolder['kind'] }> = [
   { id: 'inbox', name: 'Inbox', kind: 'inbox' }, { id: 'sent', name: 'Sent Items', kind: 'sent' }, { id: 'drafts', name: 'Drafts', kind: 'drafts' },
@@ -28,6 +33,10 @@ const FOLDERS: Array<{ id: string; name: string; kind: InboxFolder['kind'] }> = 
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
+/** The IMAP form of a mail's id in the INBOX (UIDVALIDITY 1): what the list shows, and what the intake and the RFQ refs hold is `1:<uid>`. */
+export const imapId = (uid: number): string => `${Buffer.from('INBOX', 'utf8').toString('base64url')}.1.${uid}`;
+/** The first uid of each language's seeded RFQ mails (e2e/seed.ts uses the same numbers): English 100s, Arabic 200s. */
+export const UID_BASE = { en: 100, ar: 200 } as const;
 const ICS = Buffer.from('BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nSUMMARY:Weekly freight sync\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n');
 
 const T0 = Date.parse('2026-12-04T12:00:00Z');
@@ -55,6 +64,27 @@ function saraMessages(): FakeMsg[] {
     { ...base, id: 'm-invite', threadId: 't-invite', subject: 'Invitation: Weekly freight sync', from: a('Calendar', 'calendar@carrier-one.test'), at: ago(85), read: false, text: 'You are invited to the Weekly freight sync on Monday at 10:00.',
       attachments: [{ id: 'a-ics', name: 'invite.ics', type: 'text/calendar', bytes: ICS }] },
   ];
+  // the PDFs of the "View" check (tools generate them: no binary is committed): a text PDF with a known word, and a scan (a picture of print, no text)
+  m.push({ ...base, id: 'm-pdfs', threadId: 't-pdfs', subject: 'PDF files for viewing', from: a('Docs Desk', 'docs@carrier-one.test'), at: ago(95), read: false, text: 'A booking confirmation (text) and a scanned packing list (a picture of print) are attached.',
+    attachments: [{ id: 'a-text', name: 'Booking-text.pdf', type: 'application/pdf', bytes: textPdf() }, { id: 'a-scan', name: 'Packing-list-scan.pdf', type: 'application/pdf', bytes: scannedPdf() }] });
+  // a mail that stands for a Microsoft 365 mailbox's mail: Graph's webLink ("Open in Outlook"); the others (Gmail, IMAP) have none
+  m.push({ ...base, id: 'm-ms', threadId: 't-ms', subject: 'Invitation from Microsoft 365: Carrier review', from: a('Outlook Calendar', 'calendar@carrier-two.test'), at: ago(105), read: true, text: 'You are invited to the Carrier review on Tuesday at 14:00.',
+    webLink: 'https://outlook.office.com/mail/id/AAMkAD-e2e-carrier-review', attachments: [{ id: 'a-ics2', name: 'review.ics', type: 'text/calendar', bytes: ICS }] });
+  // the browser tests' RFQ scenarios, one set per language project (e2e/seed.ts makes the RFQs and refs that match these ids)
+  for (const [L, b] of Object.entries(UID_BASE) as Array<['en' | 'ar', number]>) {
+    const buyer = a(`Bunch Buyer ${L}`, `buyer@bunch-${L}.test`);
+    m.push({ ...base, id: imapId(b + 1), threadId: `t-bunch-${L}`, subject: `Quotation request 2x40HC Shanghai to Hamad (bunch ${L})`, from: buyer, at: ago(125), read: false, text: `Hello, we need a price for 2 x 40HC from Shanghai to Hamad, ready next month. Please confirm.\n\nRegards, Bunch Buyer ${L}` });
+    m.push({ ...base, id: imapId(b + 2), threadId: `t-bunch-${L}`, subject: `Re: Quotation request 2x40HC Shanghai to Hamad (bunch ${L})`, from: a('Wei Rates', 'rates@e2e-seaway.test'), at: ago(115), read: false, text: `Hi, we can offer this lane. Our rates are attached in the portal. Wei` });
+    m.push({ id: `bunch-sent-${L}`, threadId: `t-bunch-${L}`, folder: 'sent', subject: `Re: Quotation request 2x40HC Shanghai to Hamad (bunch ${L})`, from: SARA, to: [buyer], cc: [], at: ago(110), text: 'Thank you, we are asking our partners and will come back.', read: true, flagged: false, attachments: [] });
+    // Possible RFQs: one the person can turn into an RFQ, one they can say "not for us" to (and undo)
+    m.push({ ...base, id: imapId(b + 10), threadId: `t-make-${L}`, subject: `Quotation request 1x40HC Shanghai to Hamad (make ${L})`, from: a(`New Buyer ${L}`, `newbuyer-${L}@possible.test`), at: ago(135), read: false, text: `Hello, please quote 1 x 40HC from Shanghai to Hamad, ready next month. Cargo: ceramic tiles.\n\nRegards, New Buyer ${L}` });
+    m.push({ ...base, id: imapId(b + 11), threadId: `t-nfu-${L}`, subject: `Rate request 1x20GP Shanghai to Hamad (not for us ${L})`, from: a(`Maybe Buyer ${L}`, `maybe-${L}@possible.test`), at: ago(145), read: true, text: 'Could you give me your rate for one 20GP from Shanghai to Hamad?' });
+    m.push({ ...base, id: imapId(b + 12), threadId: `t-stored-${L}`, subject: `Needs a look: shipment request (stored ${L})`, from: a(`Stored Sender ${L}`, `stored-${L}@possible.test`), at: ago(155), read: true, text: 'Please see the attachment for the request.' });
+    m.push({ ...base, id: imapId(b + 13), threadId: `t-quiet-${L}`, subject: `New rates effective 1 Dec (quiet ${L})`, from: a(`Rates Desk ${L}`, `rates-${L}@possible.test`), at: ago(165), read: true, text: 'Our new rates for the Shanghai to Hamad lane are in the portal.' });
+    // urgency and mood: two RFQs of the customer's mail (the browser test then delivers a new urgent / a calm mail through the intake)
+    m.push({ ...base, id: imapId(b + 20), threadId: `t-mood-${L}`, subject: `Shipment question (mood urgent ${L})`, from: a(`Mood Buyer ${L}`, `buyer@mood-urgent-${L}.test`), at: ago(175), read: true, text: 'Hello, a question about our shipment.' });
+    m.push({ ...base, id: imapId(b + 21), threadId: `t-calm-${L}`, subject: `Shipment question (mood calm ${L})`, from: a(`Calm Buyer ${L}`, `buyer@mood-calm-${L}.test`), at: ago(185), read: true, text: 'Hello, a question about our shipment.' });
+  }
   // older filler (read), so the list is more than one page (25) and "Older" has something to load
   for (let i = 1; i <= 22; i++) m.push({ ...base, id: `m-old-${String(i).padStart(2, '0')}`, threadId: `t-old-${i}`, subject: `Weekly rates bulletin ${i}`, from: a('Rates Bulletin', 'bulletin@rates.test'), at: ago(1000 + i * 60), text: `Rates bulletin number ${i}.`, read: true });
   return m;
@@ -66,7 +96,7 @@ function omarMessages(): FakeMsg[] {
     { id: 'o-2', threadId: 'ot-2', folder: 'inbox', subject: 'Omar second mail', from: a('Dina', 'dina@elsewhere.test'), to: [o], cc: [], at: ago(20), text: 'Another one.', read: true, flagged: false, attachments: [] },
   ];
 }
-function commonMessages(): FakeMsg[] {
+function commonMessages(): FakeMsg[] {  // (the common mailbox)
   const c = a('RFQ desk', 'rfq@e2e.test');
   return [
     { id: 'c-1', threadId: 'ct-1', folder: 'inbox', subject: 'Common mailbox request', from: a('New Customer', 'newcustomer@buyer.test'), to: [c], cc: [], at: ago(8), text: 'Please quote 1x20GP Shanghai to Hamad.', read: false, flagged: false, attachments: [] },
@@ -75,9 +105,10 @@ function commonMessages(): FakeMsg[] {
 }
 
 interface Write { address: string; id: string; op: string }
-interface FakeState { boxes: Map<string, FakeMsg[]>; writes: Write[]; reads: { lists: number; opens: number; folders: number; attachments: number }; down: boolean; slowMs: number }
-const fresh = (): FakeState => ({ boxes: new Map([['sara@e2e.test', saraMessages()], ['omar@e2e.test', omarMessages()], ['rfq@e2e.test', commonMessages()]]), writes: [], reads: { lists: 0, opens: 0, folders: 0, attachments: 0 }, down: false, slowMs: 0 });
+interface FakeState { boxes: Map<string, FakeMsg[]>; writes: Write[]; reads: { lists: number; opens: number; folders: number; attachments: number; changes: number }; down: boolean; slowMs: number }
+const fresh = (): FakeState => ({ boxes: new Map([['sara@e2e.test', saraMessages()], ['omar@e2e.test', omarMessages()], ['rfq@e2e.test', commonMessages()]]), writes: [], reads: { lists: 0, opens: 0, folders: 0, attachments: 0, changes: 0 }, down: false, slowMs: 0 });
 let state = fresh();
+let arrivals = 0;
 export const resetFakeInbox = (): void => { state = fresh(); };
 
 const addrOfCache = new Map<string, string>();
@@ -93,7 +124,7 @@ async function addressOf(db: Db, mailboxId: string): Promise<string> {
   return address;
 }
 
-const summary = (m: FakeMsg) => ({ id: m.id, threadId: m.threadId, folderId: m.folder, subject: m.subject, from: m.from, preview: m.text.replace(/\s+/g, ' ').slice(0, 160), receivedAt: m.at, hasAttachments: m.attachments.some((x) => !x.inline), read: m.read, flagged: m.flagged });
+const summary = (m: FakeMsg) => ({ id: m.id, threadId: m.threadId, folderId: m.folder, subject: m.subject, from: m.from, preview: m.text.replace(/\s+/g, ' ').slice(0, 160), receivedAt: m.at, hasAttachments: m.attachments.some((x) => !x.inline), read: m.read, flagged: m.flagged, ...(m.webLink ? { webLink: m.webLink } : {}) });
 function full(m: FakeMsg, showImages: boolean): InboxMessage {
   const san = m.html !== undefined ? sanitizeInboxHtml(m.html, { showImages }) : null;
   return {
@@ -131,6 +162,19 @@ class FakePort implements MailReadPort {
     if (!ms.length) throw new InboxNotFound('gone');
     return { id: threadId, messages: ms.map((m) => full(m, !!o.showImages)), truncated: false };
   }
+  async findByMessageId(header: string): Promise<string | null> {
+    await this.gate();
+    return this.msgs().find((m) => `<${m.id}@e2e.test>` === header)?.id ?? null;
+  }
+  /** The fake's "what changed": the token is the ids seen, so a mail added since shows as new. Never changes a mail. */
+  async changes(folderId: string, token: string | null): Promise<InboxChanges> {
+    await this.gate(); state.reads.changes++;
+    const inF = this.msgs().filter((m) => m.folder === folderId).sort((x, y) => y.at.localeCompare(x.at));
+    let seen: string[] | null = null;
+    try { seen = token ? (JSON.parse(Buffer.from(token, 'base64url').toString('utf8')) as string[]) : null; } catch { seen = null; }
+    const fresh = seen ? inF.filter((m) => !seen!.includes(m.id)) : [];
+    return { token: Buffer.from(JSON.stringify(inF.map((m) => m.id)), 'utf8').toString('base64url'), newCount: fresh.length, newest: fresh.slice(0, 25).map((m) => m.id), unread: inF.filter((m) => !m.read).length };
+  }
   async attachment(messageId: string, attachmentId: string): Promise<InboxAttachmentBytes> {
     await this.gate(); state.reads.attachments++;
     const at = this.msgs().find((x) => x.id === messageId)?.attachments.find((x) => x.id === attachmentId);
@@ -164,5 +208,36 @@ export class E2eInboxController {
     return { boxes, writes: state.writes, reads: state.reads, down: state.down };
   }
   @Public() @Post('reset') @HttpCode(200) reset() { if (!fakeInboxEnabled()) throw notFound(); resetFakeInbox(); return { ok: true }; }
+  /**
+   * A mail ARRIVES in a mailbox of the fake provider (as if it had been delivered): newest of all, unread, in the inbox. The browser test uses it for "new mail appears within a poll".
+   * Optional: `read` (default false), `at` (ISO), `webLink`. Returns its id. Changes nothing else.
+   */
+  @Public() @Post('add') @HttpCode(200) add(@Body() b: { address?: string; id?: string; subject?: string; from?: string; fromName?: string; text?: string; read?: boolean; at?: string; webLink?: string }) {
+    if (!fakeInboxEnabled()) throw notFound();
+    const address = b?.address ?? 'sara@e2e.test';
+    const box = state.boxes.get(address);
+    if (!box) throw notFound();
+    const id = b?.id ?? `m-new-${++arrivals}`;
+    box.push({ id, threadId: `t-${id}`, folder: 'inbox', subject: b?.subject ?? 'A new mail', from: a(b?.fromName ?? 'New Sender', b?.from ?? 'new@sender.test'), to: [a(null, address)], cc: [], at: b?.at ?? new Date().toISOString(), text: b?.text ?? 'A new mail has arrived.', read: b?.read === true, flagged: false, attachments: [], ...(b?.webLink ? { webLink: b.webLink } : {}) });
+    return { id };
+  }
   @Public() @Post('down') @HttpCode(200) down(@Body() b: { on?: boolean }) { if (!fakeInboxEnabled()) throw notFound(); state.down = b?.on === true; return { down: state.down }; }
+}
+
+/**
+ * What a "Make an RFQ from it" fetches again, for the browser tests: a mail of the fake mailbox by its INTAKE id (`<UIDVALIDITY>:<UID>`), built as the real fetch builds it (RFC 822 through the real parser and
+ * sender check; the company's own mail server stamped the checks). Any other id is answered as before (apps/api/src/modules/rfqs/fake-mail.ts).
+ */
+export async function fakeInboxFetch(db: Db, mailboxId: string, providerId: string): Promise<MailItem | null> {
+  const m = /^(\d+):(\d+)$/.exec(providerId);
+  if (!m) return fakeMailFetch(db, mailboxId, providerId);
+  const found = (state.boxes.get(await addressOf(db, mailboxId)) ?? []).find((x) => x.id === imapId(Number(m[2])));
+  if (!found) return null;
+  const domain = found.from.address.split('@')[1] ?? 'e2e.test';
+  const raw = [
+    `Authentication-Results: mx.e2e.test; spf=pass smtp.mailfrom=${domain}; dkim=pass header.d=${domain}; dmarc=pass`,
+    `From: ${found.from.name ? `"${found.from.name}" ` : ''}<${found.from.address}>`, `To: ${found.to.map((t) => t.address).join(', ')}`, `Subject: ${found.subject}`, `Date: ${new Date(found.at).toUTCString().replace('GMT', '+0000')}`,
+    `Message-ID: <${found.id}@e2e.test>`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '', Buffer.from(found.text, 'utf8').toString('base64'),
+  ].join('\r\n');
+  return buildMailItem({ mailboxId, provider: 'imap', providerId, raw: new Uint8Array(Buffer.from(raw, 'utf8')) });
 }

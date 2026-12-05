@@ -214,7 +214,7 @@ describe('the coordinator withdraws their own pending request; the manager has n
     expect(((await call('GET', `/rfqs/${id}/timeline`, sara)).json.events as Array<{ kind: string }>).map((t) => t.kind)).toContain('approval.withdrawn');
     expect((await q(A, `SELECT action FROM audit_entry WHERE action = 'approval.withdrawn' AND data->>'rfq' = $1`, [id])).length).toBe(1);
     const alerts = (await call('GET', '/alerts', mina)).json.items as Array<{ kind: string; text: string; rfqId: string }>;
-    expect(alerts.find((x) => x.kind === 'approval_withdrawn' && x.rfqId === id)!.text).toMatch(/^RFQ-\S+: the request for your approval was withdrawn\.$/);
+    expect(alerts.find((x) => x.kind === 'approval_withdrawn' && x.rfqId === id)).toBeUndefined();   // quiet: nothing waits on the manager any more
   });
 
   it('asking again after a withdrawal is the coordinator\'s own act and needs no note', async () => {
