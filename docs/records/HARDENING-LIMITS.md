@@ -125,6 +125,18 @@ GET and DELETE carry no body. "Session: none" routes are the public ones above.
 | `GET /mailboxes/:provider(google\|microsoft)/start` | MailboxController.start | yes | - | 20 / 10 min per person |
 | `GET /mailboxes/:provider(google\|microsoft)/callback` | MailboxController.callback | yes | - | 20 / 10 min per person |
 | `POST /mailboxes/:id/allow-send` | MailboxController.allowSend | yes | 1 MB | - |
+| `POST /mailboxes/:id/allow-manage` | MailboxController.allowManage | yes | 1 MB | 20 / 10 min per person (with the sign-in start) |
+| `POST /mailboxes/:id/revoke-manage` | MailboxController.revokeManage | yes | 1 MB | 20 / 10 min per person |
+| `GET /inbox/notices`, `POST /inbox/notices/:key/seen` | NoticesController | yes | 1 MB | 120 / min reads, 300 / 10 min marks |
+| `POST /inbox/:mailboxId/messages/:id/reply`, `/reply-all`, `/forward`, `POST /inbox/:mailboxId/drafts` | ComposeController.reply, replyAll, forward, newDraft | yes | 1 MB | 60 / 10 min per person together |
+| `GET`, `PUT`, `DELETE /inbox/:mailboxId/drafts/:id`, `DELETE .../attachments/:aid` | ComposeController.getDraft, saveDraft, deleteDraft, detach | yes | 1 MB | 300 / 10 min per person together |
+| `POST /inbox/:mailboxId/drafts/:id/attachments` | ComposeController.attach | yes | 28 MB (a 20 MB file as base64; the one raised parser, `compose-body.ts`) | 40 / 10 min per person |
+| `POST /inbox/:mailboxId/drafts/:id/send`, `POST /inbox/:mailboxId/send-new` | ComposeController.send, sendNew | yes | 1 MB | **20 / 10 min per person together** (on top of the provider's own limits) |
+| `GET /me/footer`, `GET /inbox/compose-hints` | FooterController.get, ComposeHintsController.hints | yes | - | 120 / min per person |
+| `PUT /me/footer`, `DELETE /me/footer/logo`, `DELETE /me/footer` | FooterController.put, removeLogo, remove | yes | 1 MB | 60 / 10 min per person together |
+| `POST /me/footer/logo` | FooterController.logo | yes | **300 KB** (a 150 KB picture as base64; its own parser, `footer-body.ts`, refuses a bigger body before reading it) | 20 / 10 min per person |
+| `POST /me/footer/preview` | FooterController.preview | yes | 1 MB | 120 / min per person |
+| `POST /rfqs/:id/messages/:mid/footer/refresh` | SendController.refresh | yes | - | 60 / 10 min per person (with mark-sent and release) |
 | `POST /mailboxes/:id/pause` | MailboxController.pause | yes | 1 MB | - |
 | `POST /mailboxes/:id/reading` | MailboxController.reading | yes | 1 MB | - |
 | `DELETE /mailboxes/:id` | MailboxController.disconnect | yes | - | - |

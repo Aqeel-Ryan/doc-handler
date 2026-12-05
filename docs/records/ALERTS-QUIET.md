@@ -22,15 +22,18 @@ Audited: every `INSERT INTO alert`, `alertAssignee(...)` and `noteAlert(...)` in
 | `account_locked` | raised | the Admin | a person is locked out and waits for the Admin |
 | `quote_expiring` | removed | (was: the RFQ's assignee) | nobody is waiting: it only said a date was near. The reminder DRAFT after the wait time (`draft_ready`) is what waits on the person. The count is still kept (`expiry_alerted_at`). |
 | `rfq_expired` | removed | (was: the RFQ's assignee) | nobody is waiting: the RFQ closed itself and the timeline, the archive and the outcome say so |
-| `approval_withdrawn` | removed | (was: the manager) | a withdrawn request no longer waits on the manager; the timeline and the audit log say it was withdrawn |
+| `approval_withdrawn` | raised, **restored for the coordinator** (owner ruling, 5 Dec 2026) | the coordinator who holds the RFQ (after a pass-on, the NEW holder); never the manager | the coordinator believes the quotation is waiting on a manager and the customer is waiting on them, but the request no longer stands: the manager was removed or deactivated, Managers were switched off, the terms were changed by someone else (the manager's check that found them changed, or anyone but the holder), the quotation was replaced or withdrawn by someone else, or the RFQ was passed on. Once per RFQ per change, in fixed words with the reason. NOT raised when the coordinator themselves withdraws, edits the terms or replaces the quotation, for an RFQ nobody holds, or for an approved request. |
 
 ## Reasons for each change
 
 - **`mail_on_rfq`** was the loudest: it fired for every linked mail, including a colleague's copy and a mail our own mailbox saw again, and it doubled the partner and customer alerts. It now fires only when an outside party wrote and nothing else told the person.
 - **`mail_unhandled`** told people about cards of mail "that needs a person". Those cards are gone (decision 13 and the third-batch ruling): a mail with a sign of being an RFQ is a small "Possible RFQ" mark in the list, with no alert. Only a mail that FAILED to be read raises one plain alert, so nothing is lost.
 - **`draft_ready` at "start sourcing"**: the person pressed the button a moment ago.
-- **`quote_expiring`, `rfq_expired`, `approval_withdrawn`**: information with no one waiting.
+- **`quote_expiring`, `rfq_expired`**: information with no one waiting. The expiry is a visible STATE instead: the "Expired" chip on the RFQ's inbox row and the board's list state (tests: `apps/api/test/inbox-3b-api.db.test.ts`, `e2e/specs/board.spec.ts`, `e2e/specs/inbox-rfq.spec.ts`).
+- **`approval_withdrawn`** was removed with the others and the owner restored it, for the one person it concerns (decision 37 item 7): the coordinator who thinks their request is with a manager. Cancelled by anything but their own click, they would wait for a decision that can never come. Sent by `cancelWhere` (`packages/quoting/src/approval/service.ts`); tests in `packages/quoting/test/approval.db.test.ts` ("approval_withdrawn: ..."). **The manager is not told when the coordinator withdraws:** judged not to meet the rule: at that moment nothing is left for the manager to decide (their "needs your approval" item goes away by itself), so nobody is waiting on them; the timeline and the audit log say it. (Owner may overrule.)
 
 Not alerts, on purpose (shown quietly): a Possible RFQ mark; a new mail in the list (the inbox's own "what changed" call, `GET /inbox/:mailboxId/changes`, and the unread count); the "what changed since you last looked" line in the panel; the To do count.
+
+**F2 (Possible RFQs are not read before a person presses "Make an RFQ from it"): no alert changed.** `mail_unhandled` is still raised only for a mail that FAILED to be read; since a Possible RFQ is not read at all it cannot fail, so the alert now concerns mail the rules settled as an RFQ and the readers then failed on (`processing_failed`).
 
 No alert names a sender, a subject or a colleague; none carries mail text, a price or an address.

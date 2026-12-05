@@ -6,7 +6,7 @@ Who: **Owner** (you), **Developer**, **Arabic reviewer** (a native speaker who k
 
 **Start these first, they wait on others:** 3.1 and 3.6 Google verification and the CASA decision (weeks, only if the app is External), 3.7 Microsoft 365 admin consent (the customer IT admin), 4.1 Anthropic terms, 4.6 zero data retention, 5.4 and 5.5 lawyer review, 10.10 Tech Provider process, 7.x Arabic reviewer (book them), 10.1 Meta business verification (days; only for Round 10, but can start any time).
 
-Rough totals (work time): phase 0 half a day; 1 one day; 2 two to three days; 3 two to three days plus waits; 4 half a day; 5 one day plus lawyer; 6 half a day; 7 four to six days of reviewer time; 8 one to two days; 9 two to four weeks of calendar time; 10 two to three days plus Meta waits.
+Rough totals (work time): phase 0 half a day; 1 one day; 2 two to three days; 3 two to three days plus waits; 4 half a day; 5 one day plus lawyer; 6 half a day; 7 four to six days of reviewer time; 8 one to two days; 9 two to four weeks of calendar time plus one hour for the browser check (9.6); 10 two to three days plus Meta waits.
 
 ---
 
@@ -112,7 +112,8 @@ Book one native Arabic speaker who knows freight. Check PDFs by eye: Chrome's PD
 - [ ] **9.3 Take a backup just before the pilot starts.** How: `tools/ops/db-backup.sh` plus the bucket mirror, kept apart from the routine ones. Who: Developer. Time: 15 minutes.
 - [ ] **9.4 Run real RFQs end to end for two to four weeks.** Why: every reader was measured on synthetic mail. How: one lane first, then two-lane RFQs; check every partner price read against the mail, every coverage confirmation, every image read; note each wrong or blank reading. Real two-lane replies decide whether "which lane does this price cover" is taught to the reader (Round 8). Who: coordinators, Owner reviews weekly, Developer fixes. Time: calendar 2 to 4 weeks; 1 hour a week for the Owner review.
 - [ ] **9.5 Watch cost and caps.** How: model usage per day and per user, image reads against the daily cap, the Anthropic Console spend. Who: Owner. Time: 15 minutes a week.
-- [ ] **9.6 Go / no-go.** How: wrong prices taken (target 0), blanks a person had to fill, sanctions screening on real lists, sends, backups running, restore rehearsed (2.7). Who: Owner. Time: 1 hour.
+- [ ] **9.6 Check the PDF "View" in Safari and Firefox** (headless Chromium renders it; the other two are untested). Why: the quotation PDF is made by headless Chromium and shown with "View" in the browser; no test has opened it in Safari or Firefox, and Arabic text and the fonts are where browsers differ. How: with a real quotation (English, Arabic and both), press "View" in Safari (Mac, and iPhone if staff use it) and in Firefox; check the text is readable and not scrambled, the Arabic runs right to left, the sell price shows and no cost or margin, and that "Download" also works. Write pass or fail per browser in `docs/records/`. Who: Owner or a coordinator, Developer fixes. Time: 1 hour.
+- [ ] **9.7 Go / no-go.** How: wrong prices taken (target 0), blanks a person had to fill, sanctions screening on real lists, sends, backups running, restore rehearsed (2.7). Who: Owner. Time: 1 hour.
 
 ## Phase 10. WhatsApp and Aqeel on WhatsApp (Round 10, later)
 
@@ -177,3 +178,4 @@ Not built yet. Meta's screens change often; `docs/plans/AQEEL.md` section K has 
 | Anthropic zero data retention; lawyer on Meta Terms 4.1 and 4.7 | 4.6, 5.5 (new) |
 | Tech Provider process; Arabic and English utility templates; two numbers and display names | 10.10, 10.11, 10.12 (new) |
 | AQEEL L4 hand-off (Meta steps, `WA_PHONE_KEY`, `WA_WEB_URL`, privacy text, cassettes, Arabic review, Aqeel settings) | 10.1 to 10.9, 5.1, 4.3, 7.5, 7.6, 8.2 |
+| PDF "View" checked in Safari and Firefox (decisions: Accepted details, known limits) | 9.6 (new, 5 Dec 2026); the old 9.6 Go / no-go is now 9.7 |

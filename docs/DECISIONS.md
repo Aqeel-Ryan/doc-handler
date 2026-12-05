@@ -84,4 +84,12 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 - **Approvals:** a manager approves or declines only (no cancel). A coordinator may withdraw their own pending request; the quotation returns to a draft and the timeline records it. After a decline the coordinator may ask again with a note, with or without changing the terms; the manager's earlier reason stays visible.
 - **Sanctions alerts** go to the named reviewers only; the Owner gets none.
 - **Managers** do not see unassigned RFQs.
+- **Mood label sentence** (at most 300 characters) is kept until its RFQ is removed; the "calm" marker row; "Not for us" is per person (accepted 5 Dec 2026, after step 3b).
+- **Mood cap:** 200 reads per company per hour, counted in the existing model usage log; at the cap no label is shown and the mail is not queued for later.
+- **"To do":** counts only for Possible RFQs (no list, no flag).
+- **Quiet mark for bulk mail:** a freight newsletter or other bulk mail with a subject sign becomes a quiet "probably not RFQ" mark that stores nothing, calls no model and is not counted in "To do". Sender-side bulk headers (List-Unsubscribe, List-Id, Precedence bulk or list, Auto-Submitted) are used by the sorter; they are headers, not body, so they sit inside decision 32.
+- **New mail in the open inbox:** scrolled to the top, new mail is inserted at the top, unread, with the selected mail staying selected and open; scrolled down, the user's place is kept and a pill is shown. Neither marks anything read.
+- **Alerts:** `quote_expiring` and `rfq_expired` stay removed provided expiry shows as a state on the RFQ's inbox row and on the board; `approval_withdrawn` is restored (the coordinator believes the quotation is ready and the customer is waiting on them: decision 37 item 7).
+- **Known limits:** an IMAP sent mail's list row carries no RFQ mark; where "Make an RFQ from it" cannot work the action is hidden with a one-line reason (never offered to return an error); the PDF "View" is to be checked in Safari and Firefox (END-CHECKLIST).
+- **Proposals, not built until the owner says:** P1 in the common RFQ mailbox only, mail the rules cannot settle becomes a Possible RFQ instead of ordinary mail; P2 in the common RFQ mailbox only, "Not for us" applies to everyone, shows who dismissed it and anyone can undo it; P3 intake reads every folder except Sent, Drafts, Deleted and Junk (depends on the cost figures in the F3 report).
 

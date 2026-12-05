@@ -62,4 +62,16 @@ Only when you open it. Spot marks a mail read once, after you pressed it and its
 
 RFQs, Mailboxes, Possible RFQ, Aqeel.
 
-<!-- verified against: apps/web/app/(app)/inbox/page.tsx, components/features/inbox/{InboxView,Conversation,MailFrame,RfqPanel,TriageBanner}.tsx, lib/inbox.ts, lib/roles.ts, components/layout/Sidebar.tsx; apps/api/src/modules/inbox/inbox.controller.ts; docs/records/INBOX-READ-STATE.md -->
+<!-- verified against: apps/web/app/(app)/inbox/page.tsx, components/features/inbox/{InboxView,Conversation,MailFrame,RfqPanel,TriageBanner,ComposeEditor,RfqMailEditor}.tsx, lib/compose.ts, lib/inbox.ts, lib/roles.ts, components/layout/Sidebar.tsx; apps/api/src/modules/inbox/inbox.controller.ts; docs/records/INBOX-READ-STATE.md -->
+
+
+## Writing mail
+
+In the list header press **New mail**; on a mail press **Reply**, **Reply all** or **Forward**. The middle pane becomes the editor (on a narrow screen it is a full-screen dialog) and the right panel goes away while you write. Spot decides the way for each mail:
+
+- **Ordinary mail** opens the plain editor: **From** (your own mailbox), **To**, **Cc**, **Add Bcc**, **Subject**, the text with bold, italic, lists and a link, and **Add files** (or drop them; 20 MB a file, 25 MB together). Your footer is already in the text. Spot saves the draft in your mailbox's Drafts folder about two seconds after you stop typing and says **Saved**; if it cannot, it says **Could not save: your text is still here**. Above **Send** you see who it goes to and the subject. **Send** is your click, once: pressing it twice sends once, and there is no keyboard shortcut for it. **Discard** deletes the draft after you confirm; **Open in drafts** leaves it there; **Escape** asks whether to keep the draft or discard it. A draft from the **Drafts** folder opens in the same editor.
+- **A mail that belongs to an RFQ** opens the RFQ's draft editor with the note "This mail belongs to RFQ {reference}: it is sent from the RFQ with all its checks." It is saved and sent through the RFQ, with its sanctions, approval and address checks; your footer shows read-only (use **Use my current footer** if you changed it). A forward of it cannot go to a freight partner.
+- **Which mailbox sends.** Always your own. For mail in the common mailbox your reply goes from your own mailbox with the common address already in Cc, and the editor says so. Without your own connected mailbox, Spot says so and links to **Mailboxes**.
+- **Before you allow managing mail**, Reply and the others explain "Allow MARSA to manage this mailbox to write mail from here." and offer the consent; nothing fails. Opening a mail leaves it unread, and the inbox says why once.
+- **First time, no footer.** The editor offers **Set up your footer** once.
+- If your mailbox does not answer when you press Send, nothing is lost: the draft stays in Drafts and a second press sends it once. Only the mail text, subject and addresses on your screen and in your own Drafts folder exist: Spot keeps none of it in the browser.

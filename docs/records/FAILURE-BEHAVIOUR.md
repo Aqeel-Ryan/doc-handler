@@ -51,6 +51,23 @@ The Send route (`apps/api/src/modules/send/send.controller.ts`) works in four st
 
 **Fixed 5 Dec 2026 (owner item 5):** a message left in `sending` for 10 minutes (`packages/quoting/src/send/stuck.ts`) shows "This may or may not have gone: check your Sent folder" with two choices, **It went** (`POST /rfqs/:id/messages/:mid/mark-sent`: marked sent, nothing mailed) and **It did not go** (`.../release`: back to a draft with its text, then the normal Send route with all its checks). A person decides; nothing is retried by itself. Before the time both are refused (`too_early`).
 
+## 2b. Sending ordinary mail from the inbox (step 3c)
+
+Ordinary mail (not linked to an RFQ) is sent from the person's OWN mailbox through the compose routes (`apps/api/src/modules/inbox/compose.controller.ts`). **MARSA stores nothing about it**, so the unit of "at most once" is the provider's own draft: sending hands that draft to the provider, which consumes it.
+
+| Situation | What the person sees | What is left | Test |
+|---|---|---|---|
+| A second click on Send (after it went) | 409 `already_sent`: "This draft is not in your Drafts any more: it was most likely already sent." | nothing: exactly one message was sent | `packages/mail/test/compose.db.test.ts` (per provider), `apps/api/test/compose-api.db.test.ts` |
+| The provider is down or slow at Send | 503 `send_failed`: "Your mailbox did not answer, so the mail was not sent. Your draft is still in Drafts: try again in a minute. If the draft is gone from Drafts, look in your Sent folder first." | the draft, unchanged | same tests ("with the provider down the draft stays") |
+| "Send new" in one go fails | the same; the answer carries the draft id (`params.draftId`); the click key is released so the same click can be tried again | the draft | `compose-api.db.test.ts` |
+| A double click on "Send new" with the same click key | the second is 409 `already_sent` (the key is held in memory for 10 minutes: one server process; with several processes the draft route, whose unit is the provider's draft, is the safe one) | one message | `compose-api.db.test.ts` |
+| IMAP: the mail went, the draft could not be removed from Drafts | the person is told it went; the next click first looks in Sent for the draft's own Message-ID and finds it: "already sent", the draft is tidied away | the Sent copy | `packages/mail/src/compose/imap.ts` (`sendDraft`) |
+| Graph and Gmail | `POST /me/messages/{id}/send` and `drafts.send` move the draft out of Drafts atomically: a second call finds no draft (404) | | `compose.db.test.ts` |
+| The mailbox is read-only (not allowed to manage), or the common mailbox | 409 `manage_needed` "Allow managing mail first..." / `read_only`; nothing reaches the provider | | `compose.db.test.ts`, `compose-api.db.test.ts` |
+| The mail belongs to an RFQ | 409 `rfq_mail` "This mail belongs to RFQ {reference}: send it from the RFQ." The server decides: the draft's In-Reply-To, References or thread links to an RFQ. Nothing is sent | the draft | `compose-api.db.test.ts` |
+
+RFQ mail keeps everything in section 2: it goes only through the Send route (claim, hash, checks).
+
 ## 3. The model is down
 
 | Situation | What happens | Test |
