@@ -11,7 +11,7 @@ Verified against the code on 2026-12-04.
 
 ## What this screen is for
 
-Spot reads the mailboxes you connect, so a request that arrives in one becomes an RFQ (or a card under "Mail that needs a person"). It does not read anything until you press **Start reading**. A mailbox can be the company's common mailbox (read only) or a coordinator's personal mailbox.
+Spot reads the mailboxes you connect, so a request that arrives in one becomes an RFQ (or stays in your Inbox with a Possible RFQ mark). It does not read anything until you press **Start reading**. A mailbox can be the company's common mailbox (read only) or a coordinator's personal mailbox.
 
 ## What is read, kept and seen
 
@@ -19,8 +19,8 @@ The screen states this above the connect buttons.
 
 - **Read:** after Start reading, new mail (and older mail only as far back as you chose): sender, subject, text, attachments. Where AI reading is switched on, text and attachments may be sent to Anthropic's Claude to be read.
 - **Kept:** sender, subject, time and outcome with a short reason. The rule: the full text of customer mail is not stored; short sentences that support a value are (300 characters at most each), on the RFQ, with the details read from the mail. A freight partner's reply to a price request is kept with its text and files.
-- **Common mailbox:** the coordinators see its cards and its "Not read as RFQs" rows. The Admin sees only that it exists and its status.
-- **Personal mailbox:** its cards and its "Not read as RFQs" rows belong to its person ONLY: nobody else sees them, counts them, opens the mail or acts on them (not a colleague, the Owner, a manager or the Admin). A card waiting past the unclaimed time alerts its person once (for the common mailbox, every coordinator). An RFQ made from a mail is seen like any other RFQ.
+- **Common mailbox:** the coordinators see its mail and its Possible RFQ marks. The Admin sees only that it exists and its status.
+- **Personal mailbox:** its mail and its marks belong to its person ONLY: nobody else sees them, counts them, opens the mail or acts on them (not a colleague, the Owner, a manager or the Admin). A mail Spot could not read alerts its person once (for the common mailbox, every coordinator). An RFQ made from a mail is seen like any other RFQ.
 
 ## What you can do here
 
@@ -61,6 +61,6 @@ The screen states this above the connect buttons.
 
 ## Related screens
 
-System set-up, Mail that needs a person, Mail not read as RFQs, RFQs, Team.
+System set-up, Inbox, Possible RFQ, RFQs, Team.
 
 <!-- verified against: apps/web/app/(app)/mailboxes/page.tsx, components/features/mailboxes/MailboxesView.tsx; apps/api/src/modules/mailbox/mailbox.controller.ts; packages/mail/src/mailboxes.ts (assertMayConnect, findExisting, startReading, pauseMailbox, setAllowSend, disconnectMailbox); docs/plans/SPOT-PLAN.md (decisions, third batch) -->

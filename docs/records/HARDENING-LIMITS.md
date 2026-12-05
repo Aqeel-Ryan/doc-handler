@@ -22,6 +22,15 @@ There is no password-reset route (an Owner resets with `pnpm owner:reset` on the
 
 Other limits that already existed and stay: the mailbox hourly send cap (`company_setting.send_hourly_cap`, default 30, 429 `hourly_cap`), Aqeel's daily question and money allowance per person (`capState`, packages/aqeel/src/service/ask.ts), the mail sync daily cap per mailbox, and the model usage caps.
 
+### Step 3b additions
+
+| Route | Limit |
+|---|---|
+| `GET /inbox/:mailboxId/changes` | 10 / minute per person (the screen polls once a minute while the inbox is open and on window focus; a person with two tabs makes 4 a minute, focus events on top) |
+| `GET /inbox/panel`, `GET /inbox/bunch/:rfqId`, `GET /inbox/todo` | 240, 60 and 120 / minute per person (`inbox-open`, `inbox-bunch`, `inbox-list`) |
+| `POST .../make-rfq` | 30 / 10 minutes per person |
+| `POST .../not-for-us` and `.../undo` | 300 / 10 minutes per person (with the other inbox changes) |
+
 ## Sign-in lock (no account enumeration)
 
 All keyed on a hash of the address typed, so an address with no account is treated exactly like one with an account: same sentence ("Email or password is incorrect."), same waits, same lock.

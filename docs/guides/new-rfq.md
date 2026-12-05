@@ -59,6 +59,6 @@ Under the paste box, **Read an image** takes a photo, a screenshot or a scanned 
 
 ## Related screens
 
-RFQs, The RFQ page, Customers, Mail that needs a person.
+RFQs, The RFQ page, Customers, Inbox.
 
 <!-- verified against: apps/web/app/(app)/rfqs/new/page.tsx, components/features/rfqs/NewRfqForm.tsx, CargoFields.tsx, ModePicker.tsx, components/features/places/PlaceField.tsx, lib/rfq.ts; apps/api/src/modules/rfqs/rfqs.controller.ts (create, read-text, read-image, createSchema) -->

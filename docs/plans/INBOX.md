@@ -28,14 +28,14 @@ The owner's third-batch rulings (decisions 13, 30 to 35 and the "other third-bat
 
 ### New sizes (one developer, days include tests; provider verification and native Arabic review are outside)
 
-| Step | Work | Days |
-|---|---|---|
-| 3a | Inbox list and conversation view live from the mailbox, with the read-state rule: live mail port for the three providers (list, thread, search, folders, attachments, non-marking fetch, explicit read/flag/archive writes) 9; mail tier model, consent and reconnect, Admin "Mail tier", write allow-list 3; single-list shell, conversation pane, search, RTL and responsive 6; read-state tests per provider and refresh-on-open 2 | 20 |
-| 3b | RFQ bunching and the "What Aqeel found" panel with "Possible RFQ": `rfq_mail_ref`, bunch API, To-do query, `bunch_seen`, access-walk cases 4; rules-first sorting (subject, sender, conversation, then body) and the Possible RFQ mark with its two buttons 3; intake stops storing non-RFQ rows, old rows' sender and subject purged (migration, test) 1.5; the panel, `nextStep()`, who waits on whom (signals 1, 2, 8 as far as the panel needs) 3.5 | 12 |
-| 3c | Reply, reply all, forward, new mail, attachments, drafts, signature: RFQ mail through the one Send route, other mail through the plain door with its guard (409 "use the RFQ route") and the extended no-auto-send test | 8 |
-| 3d | The ask-once mechanism (8 starting questions, English and Arabic) and the two review screens inside the panel 10; then count the clicks by running the three journeys of section 17 (counter, budget test) 2 | 12 |
-| | Keyboard shortcuts, accessibility pass, e2e rework 3; performance guard (quota, throttling priority) 1 | 4 |
-| | **New total** | **56** |
+| Step | Work | Days | State (5 Dec 2026) |
+|---|---|---|---|
+| 3a | Inbox list and conversation live from the mailbox, with the read-state rule (live mail port, tier and consent, single-list shell, conversation pane, search, RTL and responsive, read-state tests) | 20 | done |
+| 3b | RFQ bunching and the "What Aqeel found" panel with "Possible RFQ": backend (`rfq_mail_ref`, bunch API, To-do query, rules-first sorting, no storage of ordinary mail, purge, the panel, `nextStep()`, who waits on whom, quiet alerts, change polling, `webLink`) about 7; web (RFQ chip and bunches, panel, Possible RFQ buttons with Undo, To do, new-mail pill and polling, Open in Outlook, mood labels and their one wiring, PDF "View" check, English and Arabic specs, clean-up of the old triage screens) about 5 | 12 | **done** (planned 12, took 12) |
+| 3c | Reply, reply all, forward, new mail, attachments, drafts, signature: RFQ mail through the one Send route, other mail through the plain door with its guard and the extended no-auto-send test | 8 | remains |
+| 3d | The ask-once mechanism (8 starting questions, English and Arabic) and the two review screens inside the panel 10; then count the clicks by running the three journeys of section 17 (counter, budget test) 2 | 12 | remains |
+| | Keyboard shortcuts, accessibility pass, e2e rework 3; performance guard (quota, throttling priority) 1 | 4 | remains |
+| | **New total** | **56** | 32 done, **24 remain** (3c 8, 3d 12, shortcuts and performance 4) |
 
 Against the 88-day plan (section 17) this drops 32 days: real-time sync (8), signals 3 to 7 (about 11 of the 16), the Partners and Other groups and the "This is an RFQ" recovery path for Other (part of items 1 and 5, about 4), single-key shortcuts beyond the basics and some migration work (about 3), and the leaner shell (about 6); the 12 days of proposals P1 to P8 are also out and are not part of either total. Build order: 3a, 3b, 3c, 3d as the owner ordered; roles and signs from `docs/plans/ROLES.md` (items 1 to 5) remain a prerequisite. Section 17's click target (7/8/8 or fewer) is unchanged and is measured at the end of 3d.
 

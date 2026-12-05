@@ -57,6 +57,14 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 
 *Other third-batch rulings:* a mail with a sign of being an RFQ that was not read as one stays in the ordinary list with a small "Possible RFQ" mark; selecting it shows a short panel with "Make an RFQ from it" and "Not for us" (this replaces "Mail that needs a person" and the "Not read as RFQs" list). "To do" holds only RFQ work waiting on this user. Social-intelligence signals: build only what the panel needs (the RFQ's state with who is waiting on whom, and one next-step button); the rest waits for the owner's word. WhatsApp: two numbers (a customer line and a staff line for Aqeel). Gmail stays internal-only until the owner decides on Google's verification and yearly assessment. Name shielding: the 40-call pilot is approved (cap USD 0.40), images stay as they are, no name-finder model. Sanctions: with lists loaded and no reviewer named, the Owner's policy page shows a plain warning, and a coordinator whose send is blocked by a match is told "No sanctions reviewer is named: ask the Owner."
 
+## Decisions of 5 Dec 2026, fourth batch (after step 3a)
+
+36. **Each coordinator has their own email footer:** their details, the company's details and a logo. They upload it themselves. Every mail they draft carries it. Only the user edits their own footer; the Owner's company templates for email wording are unchanged.
+37. **All eight social-intelligence behaviours are built, on RFQ mail only** (who is who; who is waiting on whom and for how long; urgency and mood from the customer's own words, each label pointing to a sentence in the mail; what changed since the user last looked; the customer's habits from their own past actions; drafts from templates in the customer's language, no model-written prose; quiet by default; one obvious next step on every item). Shown to the person, never acted on, never about price. A failed model call shows nothing.
+38. **"Passed on by me"** is the list of a user's own RFQs after hand-over. An RFQ moves there at the moment the user chose: after the partner's reply, or after sending the booking confirmation (ask-once choice 1). The user is asked on first use and can change it through Aqeel; a change applies to later RFQs only. *(Replaces the earlier meaning, an RFQ handed to another coordinator, which is removed when step 4 is built.)*
+
+*Fourth-batch rulings on step 3a:* coordinators and also-coordinator Owners land on /inbox and the RFQ board stays in the rail; images are allowed only on /inbox and blocked in the frame until "Show images"; only the selected message is marked read; `mail.read` and `mail.manage` for coordinators, the common mailbox read-only for everyone with no per-user "seen" table; the IMAP manage tier is an explicit opt-in per mailbox by that mailbox's own user; "Open in Outlook" uses Microsoft Graph's message web link (Gmail and IMAP: a note only unless the provider documents a stable link). The consent flow for the manage permissions moves to step 3c. Ask-once choice 9: add the footer to replies and forwards too, or only to new mail (until the mechanism exists, the footer goes on everything).
+
 ## Role definitions (from the owner, 5 Dec 2026)
 
 - **Sales coordinator:** all RFQ work as built. Partners and rate sheets as now. Sees own and unassigned RFQs only. A personal mailbox's cards and 'Not read as RFQs' rows belong to that mailbox's user only; no other role sees or acts on them.
@@ -68,7 +76,7 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 
 ## Accepted details (5 Dec 2026, after step 1)
 
-- **"Passed on by me"** (a read-only board scope): kept for now, **to confirm** by the owner; not to be extended.
+- **"Passed on by me"** (a read-only board scope): *superseded by decision 38* (its meaning changes when step 4 is built).
 - **The Owner reading the team list** to name assignees for assignment rules: accepted (names only).
 - **The manager's board mark and the approvals route** (`/rfqs/:id/approvals/ask`): accepted, part of approvals.
 - **Templates:** the Owner holds the company templates and their locks (`templates.manage`); coordinators keep their own templates.

@@ -74,7 +74,7 @@ A customer's request can come as a photo, a screenshot or a scanned PDF with not
 - At the top you see **Read from an image: check it against the attachment**, then each field it read, the sentence the model copied from the picture for it, and the file it came from. The board shows **Image read: confirm** on the row. Spot does not keep the attachment (see below).
 - Spot cannot check these fields against any text, so **partner requests cannot start** (the **Draft the requests** button stays off and the page says *Fields were read from an image: confirm them before asking partners*) until you press **Confirm these fields**. You can correct a value in its box first; a corrected value goes through the same checks as Edit details, and is marked *Corrected by a person*. The confirmation records who and when.
 - Only people who may edit the RFQ see the copied sentences. They are the customer's own words from the attachment, kept short (300 characters at most each).
-- A mail that has text uses the text and spends no image read. If the pictures cannot be read, the daily limit for reading images is used up (the limit is shared with the images in partner replies), or reading images is off, the mail stays under **Mail that needs a person** with the reason and a **Make an RFQ by hand** button. The New RFQ form is always open.
+- A mail that has text uses the text and spends no image read. If the pictures cannot be read, the daily limit for reading images is used up (the limit is shared with the images in partner replies), or reading images is off, the mail stays in your Inbox as a Possible RFQ. The New RFQ form is always open.
 
 **Seeing the attachment.** Beside the values read, the panel shows the picture, fetched from the mailbox at that moment (a PDF gets **Open the PDF in a new tab**). After the fields are confirmed, press **Show the attachment**. Spot stores no copy.
 
@@ -85,6 +85,6 @@ A customer's request can come as a photo, a screenshot or a scanned PDF with not
 
 ## Related screens
 
-RFQs, New RFQ, Partner prices, Customers, Settings, Mail that needs a person.
+RFQs, New RFQ, Partner prices, Customers, Settings, Inbox.
 
 <!-- verified against: apps/web/components/features/rfqs/Lanes.tsx, apps/web/app/(app)/rfqs/[id]/page.tsx, components/features/rfqs/RfqActions.tsx, RfqEdit.tsx, Drafts.tsx, lib/rfq.ts (READINESS_WORDS, TIMELINE_WORDS, NAME_SOURCE_WORDS); apps/api/src/modules/rfqs/rfqs.controller.ts (confirm-image); components/features/rfqs/ImageRead.tsx; packages/intake/src/service/image-rfq.ts; packages/kernel/src/visibility.ts; packages/intake/src/service/readiness.ts, rfq.ts, customer-name.ts, unclaimed.ts -->

@@ -17,7 +17,7 @@ How your company works in MARSA Spot: waiting times, working days and hours, mar
 
 The sections above Holidays save together with one **Save policy** button ("Saved" confirms). Holidays and assignment rules save on their own buttons.
 
-1. **Waiting times.** **Alert when an RFQ is unclaimed for (working hours)**: 1 to 240, 4 to start with. The coordinators are told once; nobody else is. The same time applies to a card under Mail that needs a person: past it, the mailbox's own person (or every coordinator, for the common mailbox) is alerted once.
+1. **Waiting times.** **Alert when an RFQ is unclaimed for (working hours)**: 1 to 240, 4 to start with. The coordinators are told once; nobody else is. A mail that only looks like a request raises no alert.
 2. **Working days and hours.** Tick the days (Friday and Saturday are off to start with), set **Starts** and **Ends**, and the **Time zone**. Waiting times and alerts count only these hours.
 3. **Sales defaults.** **Default markup on cost (%)**, **Wait for partner replies (hours)**, **Quotation currency**, **Quotation valid for (days)**, **Warn when an exchange rate is older than (days)** and **Volumetric divisor (cm³ per kg)** (6000 to start with). The minimum markup per mode is set on the Markup rules page. The markup is only a suggestion on the quotation: a coordinator confirms it.
 4. **When a manager's approval is needed.** **Approve the markup on a quotation**: Never (the start), When the markup is below the minimum, or Always; and **Remind the manager once after (working hours)**. It applies only while the Admin has switched Managers on and a coordinator has a manager. The approval step itself arrives in a later round.

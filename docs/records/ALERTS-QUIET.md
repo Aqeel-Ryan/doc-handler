@@ -1,0 +1,36 @@
+# Quiet by default: every alert kind, who gets it, and who is waiting
+
+Written 5 Dec 2026, step 3b (decision 37, item 7). The rule: **an alert is raised only when someone is waiting on that person.** Anything else is not an alert: it is a mark in the list, a line in the timeline, or nothing. `apps/api/test/alerts-quiet.unit.test.ts` reads the source and fails if a kind is raised that is not in the first column of this table (or listed here as raised and no longer in the code), so a new kind cannot arrive without its reason.
+
+Audited: every `INSERT INTO alert`, `alertAssignee(...)` and `noteAlert(...)` in `packages/*`, `apps/api` and `apps/worker` (kernel has none; `packages/access`, `answers`, `intake`, `outcome`, `quoting`, `sanctions`, `sourcing`).
+
+| Kind | Status | Who receives it | Someone is waiting on that person because... |
+|---|---|---|---|
+| `rfq_new` | raised | the coordinator the RFQ was given to | a customer's request is now theirs and nobody else will do it |
+| `rfq_unclaimed` | raised, once | every coordinator (and an Owner who is also a coordinator) | a customer has waited the company's unclaimed time and nobody holds the RFQ |
+| `mail_on_rfq` | raised, **narrowed** | the RFQ's assignee | an OUTSIDE party wrote on their RFQ and no reader of ours already told them (a partner's reply and the customer's answer raise their own alert). A colleague's mail, or our own mail seen again, no longer alerts. Before: every linked mail. |
+| `partner_replied` | raised | the RFQ's assignee | a partner answered and the reply is waiting to be read |
+| `customer_answered` | raised | the RFQ's assignee | the customer answered a quotation, or wrote before one was sent |
+| `review_open` | raised | the RFQ's assignee | a reading needs a person (a reply, a mail, a second-lane review that nobody can decide for them) |
+| `draft_ready` | raised, **narrowed** | the RFQ's assignee | a draft was made by the clock or by someone else (a chase reminder after the wait time, a customer reminder after the wait time) and waits for them. NOT raised for the drafts a person just asked for by pressing "start sourcing" (they are looking at them). |
+| `chase_exhausted` | raised | the RFQ's assignee | a partner did not answer after the last reminder: a person must call |
+| `mail_unhandled` | raised, **narrowed** | the mailbox's person (the common mailbox: every coordinator) | a mail could not be read at all (reason `processing_failed`): a person must look. Raised when it happens, once. No other Possible RFQ alerts: nobody is waiting on a mail that only looks like an RFQ. Before: every card, after the unclaimed time. |
+| `approval_needed` | raised | the manager the request is addressed to | a coordinator cannot send until they decide |
+| `approval_reminder` | raised, once | the same manager | the request waited the company's approval time |
+| `approval_decided` | raised | the coordinator who asked | they cannot send, or must change the terms, until they read the decision |
+| `sanctions` | raised | the people the Owner named as sanctions reviewers (never the Owner as such) | a possible or confirmed match stops an RFQ until a reviewer decides |
+| `account_locked` | raised | the Admin | a person is locked out and waits for the Admin |
+| `quote_expiring` | removed | (was: the RFQ's assignee) | nobody is waiting: it only said a date was near. The reminder DRAFT after the wait time (`draft_ready`) is what waits on the person. The count is still kept (`expiry_alerted_at`). |
+| `rfq_expired` | removed | (was: the RFQ's assignee) | nobody is waiting: the RFQ closed itself and the timeline, the archive and the outcome say so |
+| `approval_withdrawn` | removed | (was: the manager) | a withdrawn request no longer waits on the manager; the timeline and the audit log say it was withdrawn |
+
+## Reasons for each change
+
+- **`mail_on_rfq`** was the loudest: it fired for every linked mail, including a colleague's copy and a mail our own mailbox saw again, and it doubled the partner and customer alerts. It now fires only when an outside party wrote and nothing else told the person.
+- **`mail_unhandled`** told people about cards of mail "that needs a person". Those cards are gone (decision 13 and the third-batch ruling): a mail with a sign of being an RFQ is a small "Possible RFQ" mark in the list, with no alert. Only a mail that FAILED to be read raises one plain alert, so nothing is lost.
+- **`draft_ready` at "start sourcing"**: the person pressed the button a moment ago.
+- **`quote_expiring`, `rfq_expired`, `approval_withdrawn`**: information with no one waiting.
+
+Not alerts, on purpose (shown quietly): a Possible RFQ mark; a new mail in the list (the inbox's own "what changed" call, `GET /inbox/:mailboxId/changes`, and the unread count); the "what changed since you last looked" line in the panel; the To do count.
+
+No alert names a sender, a subject or a colleague; none carries mail text, a price or an address.

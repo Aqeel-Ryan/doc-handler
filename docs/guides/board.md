@@ -23,7 +23,7 @@ This is the RFQ board (the Inbox is the coordinator's home; the board is one cli
 6. **Change the order.** Press the sort icon and choose **Newest first**, **Status** (the ones that need you come first) or **Who**.
 7. **Deal with the amber banners.** They appear only when the number is above zero.
    - "N unassigned" with **Show them** opens the Unassigned list.
-   - "N mails need a person" (or "1 mail needs a person") with **Show them** opens the list of mail cards right on the board, and **Hide them** closes it. See the guide "Mail that needs a person".
+   - A line saying how many mails could not be read, with **Open them in the inbox**: it opens the Inbox with the filter **Possible RFQs** on. Only mail whose reading failed is counted here. See the guide Possible RFQ.
 8. **Start a new RFQ.** Press **New RFQ** at the top of the left menu.
 
 The columns are Request, Customer, Lane, Status, Who and Arrived. A place shown with a small "to confirm" tag has been written but not yet confirmed as a real port, airport or town. Statuses you will see: To check, Getting partner prices, Compare the prices, Quote the customer, Waiting for the customer, Paused, Closed. "Arrived" says how it came, for example "from the common mailbox", "in a coordinator's own mailbox", "allotted by Sara", "forwarded by a colleague", "requested by a colleague", "created by you", "by an assignment rule" or "the customer's account owner".
@@ -40,7 +40,7 @@ The columns are Request, Customer, Lane, Status, Who and Arrived. A place shown 
 
 **What does "To do" mean?** RFQs that are yours or nobody's. It does not mean "needs action". Mine plus To do is the same list as Mine plus All.
 
-**Why is the number beside RFQs in the left menu bigger than the rows I see?** That number adds your To do count and the two banner counts (unassigned, and mails needing a person), so an unassigned RFQ can be counted twice. It shows only when something needs a person.
+**Why is the number beside RFQs in the left menu bigger than the rows I see?** That number adds your To do count and the two banner counts (unassigned, and mails that could not be read), so an unassigned RFQ can be counted twice. It shows only when something needs a person.
 
 **Who can claim an RFQ?** Only an unassigned one. Once someone has it, it can be passed on by that person from the RFQ page. The Owner does not reassign it.
 
@@ -48,10 +48,10 @@ The columns are Request, Customer, Lane, Status, Who and Arrived. A place shown 
 
 **Why does a lane show "to confirm"?** The place was typed but never matched to a known place. Open the RFQ and pick the place under Edit details before partners can be asked.
 
-**Does a new mail become an RFQ right away?** Only when its mailbox has been started with **Start reading**, and only if Spot can read it as a request. Otherwise it waits as a card under "Mail that needs a person".
+**Does a new mail become an RFQ right away?** Only when its mailbox has been started with **Start reading**, and only if Spot can read it as a request. Otherwise it stays in your Inbox with a small mark, Possible RFQ, when it looks like a request.
 
 ## Related screens
 
-New RFQ, The RFQ page, Mail that needs a person, Mail not read as RFQs, Mailboxes, Settings.
+New RFQ, The RFQ page, Inbox, Possible RFQ, Mailboxes, Settings.
 
 <!-- verified against: apps/web/app/(app)/rfqs/page.tsx, components/features/rfqs/RfqBoard.tsx, RfqFilters.tsx, components/layout/Sidebar.tsx, app/(app)/layout.tsx, lib/rfq.ts; apps/api/src/modules/rfqs/rfqs.controller.ts (list, statusOf, arrivedOf); packages/kernel/src/visibility.ts; packages/intake/src/service/rfq.ts (claimRfq) -->

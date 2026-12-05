@@ -23,7 +23,7 @@ Spot writes an alert when something needs you: a new RFQ for you, mail on one of
 
 **Sanctions (the named reviewers only).** A possible match waiting for review, and a confirmed match, are told to the people the Owner named as sanctions reviewers. The Owner gets no sanctions alert.
 
-**Mail still waiting for a person (Owner only).** A card under Mail that needs a person that nobody decided within the company's unclaimed time (working hours) raises one alert, once. It names no sender or subject; for a personal mailbox it names the person. The button on the alert goes to the cards.
+**A mail that could not be read.** When Spot could not read a mail at all (reading it failed), one plain alert goes to the mailbox's person (for the common mailbox, every coordinator). It names no sender or subject. The button on the alert opens the Inbox with the filter **Possible RFQs** on. A mail that only looks like a request raises no alert: it is a small mark in the Inbox list.
 
 ## What Spot never does here
 
@@ -41,6 +41,6 @@ An alert holds a reference and a short line. It never holds a document, a custom
 
 ## Related screens
 
-RFQs, The RFQ page, Mail that needs a person.
+RFQs, The RFQ page, Inbox, Possible RFQ.
 
 <!-- verified against: apps/api/src/modules/alerts/alerts.controller.ts, apps/web/app/(app)/alerts/page.tsx, components/features/alerts/AlertsView.tsx, components/layout/AlertBell.tsx, lib/alerts.ts -->

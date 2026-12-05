@@ -56,3 +56,14 @@ Subjects, senders, previews and bodies are fetched from the provider for the one
 - **IMAP conversations** are found by `SEARCH` on Message-ID, References and In-Reply-To in the Inbox and the Sent folder (the IMAP `THREAD` command is not on every server). A thread whose root is in another folder shows what is in these two.
 - **Graph search** returns its own relevance order and cannot be paged with `$skip`: each page is shown newest first, and the next page follows Graph's own link.
 - **Graph folders**: the top level and one level of subfolders.
+
+
+## Step 3b additions (5 Dec 2026)
+
+**"What changed" never marks anything read.** `GET /inbox/:mailboxId/changes` (polled every 60 s while the inbox is open) uses only reads: Graph `GET` of the folder resource and of the folder's messages with `$select=id,receivedDateTime`; Gmail `GET` of the label resource and `users.history.list` (or `users.getProfile`); IMAP `STATUS (UIDNEXT UIDVALIDITY UNSEEN)` and, when UIDNEXT moved, `EXAMINE` and `UID SEARCH`. Proof per provider: `packages/mail/test/inbox-changes.db.test.ts`.
+**"Open in Outlook".** Microsoft Graph's message resource has the property **`webLink`**: "The URL to open the message in Outlook on the web" (https://learn.microsoft.com/en-us/graph/api/resources/message). The Graph read port requests it with `$select` and returns it as `webLink` on the message, only when it is an https URL on an Outlook or Office host (never http, never a password in the URL, never another host). It is returned for meeting invitations too (they are messages). Gmail documents no stable per-message link (https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages), so none is returned; IMAP has none. The link is never stored.
+
+## PDF "View" (step 3b web, 5 Dec 2026)
+
+Checked in a browser (`e2e/specs/inbox-pdf.spec.ts`, Chromium in its new headless mode, through the real web proxy): "View" on a PDF attachment opens a new tab that draws the page, for a text PDF and for a scanned (image-only) PDF; a screenshot's pixels show a white page with ink on it, and a blank page fails the same check. The inline response keeps `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and byte-sniffing: that policy did NOT blank Chrome's viewer here (Chrome 158 and Playwright's Chromium 1243, top-level tab), so it was not relaxed. Not checked: Safari and Firefox. What does fail: Playwright's default headless shell has no PDF viewer at all (the PDF becomes a download), so the spec asks for the full Chromium. HTML and SVG are never shown inline (a non-picture, non-PDF file is a download whatever `view=1` says; tested).
+

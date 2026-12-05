@@ -45,8 +45,7 @@ Every build round adds or updates the guide of each screen it changes, in the sa
 | The RFQ page | /rfqs/&lt;id&gt; | [rfq-page.md](rfq-page.md) |
 | Partner prices (a section of the RFQ page) | /rfqs/&lt;id&gt; | [partner-prices.md](partner-prices.md) |
 | Customer answer (a section of the RFQ page) | /rfqs/&lt;id&gt; | [customer-answers.md](customer-answers.md) |
-| Mail that needs a person | /triage | [mail-needs-a-person.md](mail-needs-a-person.md) |
-| Mail not read as RFQs | /triage/ignored | [mail-not-read-as-rfqs.md](mail-not-read-as-rfqs.md) |
+| Possible RFQ (the mark in the Inbox list, with Make an RFQ from it and Not for us) | /inbox | [possible-rfq.md](possible-rfq.md) |
 | Customers (and a customer's page) | /customers, /customers/&lt;id&gt; | [customers.md](customers.md) |
 | Partners | /partners | [partners.md](partners.md) |
 | Settings (place aliases; a coordinator's) | /settings | [settings.md](settings.md) |

@@ -185,3 +185,8 @@ Not reached by the walk: the browser-test outbox (`/__e2e`, only with the fake s
 5. Answered 5 Dec 2026: kept. It is audited (`rfq.made_from_colleague_mailbox`), shown on the RFQ timeline, and the mailbox's person gets one alert (`mail_made_rfq_by_other`). A personal "Not read as RFQs" row is that person's alone, so the Owner cannot reach this path from there (404); the same code covers it if that changes.
 6. Alerts already raised keep their text (with the RFQ reference) after the person loses access to the RFQ.
 7. "Make quotation" and the PDF route check file storage before access: with storage down anyone gets 503. Nothing is disclosed.
+
+
+## Step 3b additions (5 Dec 2026)
+
+The `/triage*` routes are gone (the old addresses answer 404 in the API; the web pages redirect to the Inbox). New routes, all walked in `access-walk.db.test.ts`: `GET /inbox/:mailboxId/changes`, `POST /inbox/:mailboxId/messages/:id/make-rfq`, `.../not-for-us`, `.../not-for-us/undo` (kind `inbox`: Sara on her own mailbox only; everyone else 404); `GET /inbox/todo` and `GET /inbox/panel` (coordinators; 403 for the Manager, the plain Owner and the Admin); `GET /inbox/bunch/:rfqId` (the coordinator who may see the RFQ; **the Manager gets 404 although she reads the RFQ page: no mail**; Omar 404 on Sara's RFQ). The panel's `?rfqId` query goes through the same RFQ visibility (second pass: classified in `access-walk-ids.db.test.ts`).
