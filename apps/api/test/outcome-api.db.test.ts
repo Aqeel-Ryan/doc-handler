@@ -1,10 +1,10 @@
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { acceptInvite, createCompany } from '@spot/access';
+import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
 import { pdfEngineAvailable } from '@spot/quoting/pdf';
-import { appDb, closeDbs, makeRfq } from '../../../tools/dev/testkit.ts';
+import { appDb, closeDbs, makeRfq, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 
 // Round 5, after sending: the outcome of an RFQ, the hand-over sheet and the archive, through the API.
@@ -34,12 +34,12 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const c = await createCompany(appDb(), { name: 'Outcome Freight', country: 'QA', ownerEmail: 'owner@outcome.test' }, 'system:test');
+  const c = await bootCompany(appDb(), { name: 'Outcome Freight', country: 'QA', ownerEmail: 'owner@outcome.test' });
   tenant = c.tenantId;
   await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
   owner = await signIn('owner@outcome.test');
   for (const [email, name, key] of [['sara@outcome.test', 'Sara Coordinator', 'sara'], ['omar@outcome.test', 'Omar Coordinator', 'omar']] as const) {
-    const inv = (await call('POST', '/team/invites', owner, { email, role: 'coordinator' })).json;
+    const inv = await inviteVia(appDb(), tenant, email, 'coordinator');
     await acceptInvite(appDb(), inv.token, name, PW);
     if (key === 'sara') sara = await signIn(email); else omar = await signIn(email);
   }
@@ -108,7 +108,7 @@ describe('outcome, hand-over and archive over HTTP', () => {
     await call('POST', `/rfqs/${mine}/outcome`, sara, { outcome: 'lost', reason_code: 'competitor' });
     const names = async (who: Who, q = '') => ((await call('GET', `/archive${q}`, who)).json.items as Array<{ id: string }>).map((i) => i.id);
     expect(await names(sara)).toContain(mine);
-    expect(await names(owner)).toContain(mine);
+    expect(await names(owner)).not.toContain(mine);   // nobody sees all: the Owner has no archive (they read aggregate reports)
     expect(await names(omar)).not.toContain(mine);
     expect(await names(sara, '?status=lost')).toContain(mine);
     expect(await names(sara, '?status=won')).not.toContain(mine);

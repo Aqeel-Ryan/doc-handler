@@ -3,12 +3,12 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { acceptInvite, createCompany } from '@spot/access';
+import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
 import { handleInbound } from '@spot/intake/service';
 import type { ImageEnquiryResult, InboundMail } from '@spot/intake';
 import type { MailItem } from '@spot/mail';
-import { appDb, closeDbs, ownerDb } from '../../../tools/dev/testkit.ts';
+import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { partnerReplyHook } from '../../worker/src/intake.ts';
 import { createApp } from '../src/app.module.ts';
 import { fakeMailEnabled } from '../src/modules/rfqs/fake-mail.ts';
@@ -91,12 +91,12 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const c = await createCompany(appDb(), { name: 'Attachment Freight', country: 'QA', ownerEmail: 'owner@att.test' }, 'system:test');
+  const c = await bootCompany(appDb(), { name: 'Attachment Freight', country: 'QA', ownerEmail: 'owner@att.test' });
   tenant = c.tenantId;
   await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
   owner = await signIn('owner@att.test');
   for (const [email, name] of [['sara@att.test', 'Sara Coordinator'], ['omar@att.test', 'Omar Coordinator']] as const) {
-    const inv = (await call('POST', '/team/invites', owner, { email, role: 'coordinator' })).json;
+    const inv = await inviteVia(appDb(), tenant, email, 'coordinator');
     await acceptInvite(appDb(), inv.token, name, PW);
   }
   sara = await signIn('sara@att.test'); omar = await signIn('omar@att.test');
@@ -130,8 +130,9 @@ describe('the attachment beside the values read', () => {
     expect(r.headers.get('cache-control')).toBe('no-store');
     expect(r.headers.get('content-security-policy')).toContain('sandbox');
     expect(scans.length).toBe(before + 1);
-    expect((await view(id, owner)).status).toBe(200);
-    expect((await audits(id)).sort()).toEqual([`user:${owner.id}`, `user:${sara.id}`].sort());
+    expect((await view(id, omar)).status).toBe(404);   // another coordinator: the RFQ is not theirs
+    expect((await view(id, owner)).status).toBe(404);
+    expect((await audits(id)).sort()).toEqual([`user:${sara.id}`]);
   });
 
   it("a personal mailbox: only its owner; anyone else, an unseen RFQ, an unknown file or an unknown RFQ all answer the same 404 and the mailbox is not touched", async () => {

@@ -39,6 +39,10 @@ export const LIMITS: Record<string, () => Limit[]> = {
   'PartnersController.preview': () => [{ name: 'partners-import', per: 'user', max: 30, windowMs: 10 * MIN }],
   'PartnersController.import': () => [{ name: 'partners-import', per: 'user', max: 30, windowMs: 10 * MIN }],
   'SanctionsController.importFile': () => [{ name: 'sanctions-import', per: 'user', max: 10, windowMs: 60 * MIN }],
+  // approvals: a person asking or deciding (reads are not limited)
+  'ApprovalsController.ask': () => [{ name: 'approval-ask', per: 'user', max: 60, windowMs: 10 * MIN }],
+  'ApprovalsController.approve': () => [{ name: 'approval-decide', per: 'user', max: 60, windowMs: 10 * MIN }],
+  'ApprovalsController.decline': () => [{ name: 'approval-decide', per: 'user', max: 60, windowMs: 10 * MIN }],
   // mail: sending (the mailbox also has its hourly cap) and connecting (each try reaches out to a mail server)
   'SendController.send': () => [{ name: 'send', per: 'user', max: 30, windowMs: 10 * MIN }],
   'SendController.markSent': () => [{ name: 'send-decide', per: 'user', max: 60, windowMs: 10 * MIN }],

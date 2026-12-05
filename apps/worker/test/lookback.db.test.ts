@@ -20,7 +20,7 @@ beforeAll(async () => {
   tenant = await makeCompany('Lookback Co');
   mailboxId = randomUUID();
   await q(async (tx) => {
-    owner = await makeUser(tx, 'owner');
+    owner = await makeUser(tx, 'admin');
     await tx.query(`UPDATE company_setting SET common_mailbox_address = 'rfq@lb.test'`);
     await tx.query(
       `INSERT INTO mailbox (id, tenant_id, user_id, kind, provider, address, status, password_ciphertext, imap_host, imap_port, imap_security, username)
@@ -46,7 +46,7 @@ describe('a look-back of 3 days', () => {
 
     // before "Start reading" a mailbox reads nothing
     expect(await pollAll(appDb(), { reader: null, poll: POLL() })).toBe(0);
-    await q((tx) => startReading(tx, { userId: owner, role: 'owner' }, mailboxId, days(3)));
+    await q((tx) => startReading(tx, { userId: owner, role: 'admin' }, mailboxId, days(3)));
     expect(await pollAll(appDb(), { reader: null, poll: POLL() })).toBe(3);   // the 4-day-old mail is outside the window
 
     await q(async (tx) => {

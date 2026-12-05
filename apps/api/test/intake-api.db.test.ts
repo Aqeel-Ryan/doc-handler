@@ -1,15 +1,15 @@
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { acceptInvite, createCompany } from '@spot/access';
+import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
-import { appDb, closeDbs, ownerDb } from '../../../tools/dev/testkit.ts';
+import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 
 import type { MailItem } from '@spot/mail';
 const fakeMail: Record<string, MailItem | null> = {};
 let server: Server, base = '', tenant = '';
-let owner = { cookie: '', csrf: '', id: '' }, sara = { cookie: '', csrf: '', id: '' }, omar = { cookie: '', csrf: '', id: '' };
+let owner = { cookie: '', csrf: '', id: '' }, admin = { cookie: '', csrf: '', id: '' }, sara = { cookie: '', csrf: '', id: '' }, omar = { cookie: '', csrf: '', id: '' };
 const PW = 'correct-horse-battery';
 const cookieOf = (h: Headers) => (h.get('set-cookie') ?? '').split(';')[0]!;
 async function call(method: string, path: string, who?: { cookie: string; csrf: string }, body?: unknown) {
@@ -30,12 +30,13 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const c = await createCompany(appDb(), { name: 'Intake API Freight', country: 'QA', ownerEmail: 'owner@intake.test' }, 'system:test');
+  const c = await bootCompany(appDb(), { name: 'Intake API Freight', country: 'QA', ownerEmail: 'owner@intake.test' });
   tenant = c.tenantId;
   await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
   owner = await signIn('owner@intake.test');
+  admin = await signIn(c.adminEmail);
   for (const [email, name, key] of [['sara@intake.test', 'Sara Coordinator', 'sara'], ['omar@intake.test', 'Omar Coordinator', 'omar']] as const) {
-    const inv = (await call('POST', '/team/invites', owner, { email, role: 'coordinator' })).json;
+    const inv = await inviteVia(appDb(), tenant, email, 'coordinator');
     await acceptInvite(appDb(), inv.token, name, PW);
     if (key === 'sara') sara = await signIn(email); else omar = await signIn(email);
   }
@@ -109,7 +110,7 @@ describe('the board, claim, pass on, reassign', () => {
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     expect([a.json?.error?.code, b.json?.error?.code].filter(Boolean)).toEqual(['taken']);
   });
-  it('the assignee passes it on; the former assignee can then read but not edit; another coordinator cannot pass it; the Owner can reassign', async () => {
+  it('the assignee passes it on; the former assignee can then read but not edit; another coordinator cannot pass it; nobody reassigns', async () => {
     const mine = (await call('POST', '/rfqs', sara, form())).json.id as string;
     expect((await call('POST', `/rfqs/${mine}/pass-on`, omar, { toUserId: omar.id })).status).toBe(404);   // omar cannot even see it: 404, not 403
     expect((await call('POST', `/rfqs/${mine}/pass-on`, sara, { toUserId: omar.id })).status).toBe(200);
@@ -117,10 +118,15 @@ describe('the board, claim, pass on, reassign', () => {
     expect(asSara).toMatchObject({ canEdit: false, assignee: { id: omar.id } });
     expect((await call('PATCH', `/rfqs/${mine}`, sara, { goods: 'changed' })).status).toBe(403);
     expect((await call('PATCH', `/rfqs/${mine}`, omar, { goods: 'Marble' })).status).toBe(200);
-    expect((await call('POST', `/rfqs/${mine}/reassign`, omar, { toUserId: sara.id })).status).toBe(403);
-    expect((await call('POST', `/rfqs/${mine}/reassign`, owner, { toUserId: sara.id })).status).toBe(200);
+    // there is no reassign: not for the Owner (even one who is also a coordinator and not the holder), not for anyone
+    for (const who of [omar, owner, admin]) expect((await call('POST', `/rfqs/${mine}/reassign`, who, { toUserId: sara.id })).status).toBe(404);
+    expect((await call('POST', `/rfqs/${mine}/pass-on`, owner, { toUserId: sara.id })).status).toBe(404);
+    expect((await call('POST', `/rfqs/${mine}/pass-on`, omar, { toUserId: owner.id })).status).toBe(200);   // an Owner who is also a coordinator may be passed an RFQ, like a coordinator
+    expect((await call('POST', `/rfqs/${mine}/pass-on`, owner, { toUserId: admin.id })).status).toBe(400);   // never to the Admin
+    expect((await call('POST', `/rfqs/${mine}/pass-on`, owner, { toUserId: sara.id })).status).toBe(200);
     const audit = (await call('GET', '/audit', owner)).json.entries.map((e: { action: string }) => e.action);
-    expect(audit).toEqual(expect.arrayContaining(['rfq.passed_on', 'rfq.reassigned', 'rfq.edited', 'rfq.claimed']));
+    expect(audit).toEqual(expect.arrayContaining(['rfq.passed_on', 'rfq.edited', 'rfq.claimed']));
+    expect(audit).not.toContain('rfq.reassigned');
   });
   it('editing details keeps the one questions draft in step; "send to the requester" needs a requester', async () => {
     const id = (await call('POST', '/rfqs', sara, form())).json.id as string;
@@ -130,7 +136,7 @@ describe('the board, claim, pass on, reassign', () => {
 });
 
 describe('customers, places, triage, assignment rules', () => {
-  it('customers: create, find, add a contact; a duplicate name is refused; the Owner sets the account owner (a coordinator only takes an unowned one); every change is audited', async () => {
+  it('customers: create, find, add a contact; a duplicate name is refused; a coordinator takes an unowned customer for themselves and nobody else does it for them; every change is audited', async () => {
     const made = await call('POST', '/customers', sara, { name: 'Gulf Bridge LLC', language: 'ar', contacts: [{ name: 'Mona', email: 'mona@gulfbridge.test' }] });
     expect(made.status).toBe(201);
     expect((await call('POST', '/customers', sara, { name: 'gulf bridge llc' })).status).toBe(409);
@@ -138,7 +144,8 @@ describe('customers, places, triage, assignment rules', () => {
     expect(found[0]).toMatchObject({ name: 'Gulf Bridge LLC', language: 'ar', contacts: [{ email: 'mona@gulfbridge.test' }] });
     expect((await call('POST', `/customers/${made.json.id}/contacts`, sara, { name: 'Khaled', email: 'khaled@gulfbridge.test' })).status).toBe(201);
     expect((await call('PATCH', `/customers/${made.json.id}`, sara, { accountOwnerId: omar.id })).status).toBe(403);   // a coordinator takes an unowned customer only for themselves
-    expect((await call('PATCH', `/customers/${made.json.id}`, owner, { accountOwnerId: sara.id })).status).toBe(200);
+    expect((await call('PATCH', `/customers/${made.json.id}`, admin, { accountOwnerId: sara.id })).status).toBe(403);
+    expect((await call('PATCH', `/customers/${made.json.id}`, sara, { accountOwnerId: sara.id })).status).toBe(200);
     expect((await call('PATCH', `/customers/${made.json.id}`, sara, { name: 'Gulf Bridge Logistics' })).status).toBe(200);
     const audit = (await call('GET', '/audit', owner)).json.entries.map((e: { action: string }) => e.action);
     expect(audit).toEqual(expect.arrayContaining(['customer.created', 'customer.contact_added', 'customer.renamed']));
@@ -168,7 +175,8 @@ describe('customers, places, triage, assignment rules', () => {
     const rules = [{ mode: 'AIR', assigneeId: omar.id }, { mode: 'FCL', originCountry: 'CN', destCountry: 'QA', assigneeId: sara.id, enabled: true }];
     expect((await call('PUT', '/settings/assignment-rules', sara, rules)).status).toBe(403);
     expect((await call('PUT', '/settings/assignment-rules', owner, rules)).status).toBe(200);
-    const got = (await call('GET', '/settings/assignment-rules', sara)).json.rules;
+    expect((await call('GET', '/settings/assignment-rules', sara)).status).toBe(403);
+    const got = (await call('GET', '/settings/assignment-rules', owner)).json.rules;
     expect(got.map((r: { position: number; mode: string }) => [r.position, r.mode])).toEqual([[1, 'AIR'], [2, 'FCL']]);
     expect((await call('PUT', '/settings/assignment-rules', owner, [{ assigneeId: '00000000-0000-4000-8000-000000000000' }])).status).toBe(422);
   });
@@ -191,9 +199,8 @@ describe('the paste box, the cards, and starting to read a mailbox', () => {
       `INSERT INTO triage_item (tenant_id, mailbox_id, provider_ref, kind, from_addr, subject, reason) VALUES (app_current_tenant(), $1, $2, 'unreadable', 'zed@carriers.test', $3, 'It could not be read as an enquiry, but it may be one.') RETURNING id`, [mb, ref, subject])).rows[0].id as string);
     const item = (subject: string, text: string): MailItem => ({ mailboxId: mb, providerId: 'x', messageId: `<${subject}@t>`, inReplyTo: null, references: [], threadKey: null, from: { address: 'zed@carriers.test', name: 'Zed Trading' }, replyTo: null, to: [], cc: [], subject, receivedAt: new Date(), text, rawHeaders: {}, senderCheck: { verified: true, note: null }, attachments: [] } as unknown as MailItem);
     const id1 = await card('ref-1', 'Need price'); fakeMail['ref-1'] = item('Need price', 'We want a price for 2 x 40HC from Shanghai to Hamad Port, tiles.');
-    // another person's personal mailbox: a colleague gets 404 (the card is not theirs to see); the Owner sees the card but is refused the original
-    expect((await call('GET', `/triage/${id1}/mail`, omar)).status).toBe(404);
-    expect((await call('GET', `/triage/${id1}/mail`, owner)).status).toBe(403);
+    // another person's personal mailbox: nobody else sees the card or its mail (404): not a colleague, not the Owner, not the Admin
+    for (const who of [omar, owner, admin]) expect((await call('GET', `/triage/${id1}/mail`, who)).status).toBe(404);
     const shown = (await call('GET', `/triage/${id1}/mail`, sara)).json;
     expect(shown).toMatchObject({ subject: 'Need price', from: 'zed@carriers.test', truncated: false }); expect(shown.text).toContain('2 x 40HC');
     const made = await call('POST', `/triage/${id1}/make-rfq`, sara);
@@ -212,20 +219,21 @@ describe('the paste box, the cards, and starting to read a mailbox', () => {
     expect(b.lanes[0]).toMatchObject({ mode: null, origin: { status: 'empty' }, dest: { status: 'empty' } });
     expect((await call('POST', `/triage/${await card('ref-4', 'Spam')}/not-for-us`, sara)).status).toBe(200);
   });
-  it('starting to read: only the mailbox\'s own person switches it on and chooses the look-back; the Owner may pause or stop it, never start or resume it; it is audited', async () => {
+  it('starting to read: only the mailbox\'s own person switches it on and chooses the look-back; the Admin may pause or stop it, never start or resume it; it is audited', async () => {
     const mb = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), $1, 'personal', 'imap', $2) RETURNING id`, [omar.id, `omar-${Date.now()}@intake.test`])).rows[0].id as string);
     expect((await call('GET', '/mailboxes', omar)).json.items.find((m: { id: string }) => m.id === mb)).toMatchObject({ syncState: 'preview' });
     expect((await call('POST', `/mailboxes/${mb}/reading`, sara, {})).status).toBe(404);
-    const byOwner = await call('POST', `/mailboxes/${mb}/reading`, owner, { lookbackDays: 3 });
+    expect((await call('POST', `/mailboxes/${mb}/reading`, owner, { lookbackDays: 3 })).status).toBe(404);
+    const byOwner = await call('POST', `/mailboxes/${mb}/reading`, admin, { lookbackDays: 3 });
     expect(byOwner.status).toBe(403);
     expect(byOwner.json.error.message).toBe('Only the person whose mailbox it is can start reading it. You can pause it or disconnect it.');
     expect((await call('GET', '/mailboxes', omar)).json.items.find((m: { id: string }) => m.id === mb)).toMatchObject({ syncState: 'preview' });
     expect((await call('POST', `/mailboxes/${mb}/reading`, omar, {})).status).toBe(200);
-    expect((await call('POST', `/mailboxes/${mb}/pause`, owner, { paused: true })).status).toBe(201);
-    expect((await call('POST', `/mailboxes/${mb}/pause`, owner, { paused: false })).status).toBe(403);
+    expect((await call('POST', `/mailboxes/${mb}/pause`, admin, { paused: true })).status).toBe(201);
+    expect((await call('POST', `/mailboxes/${mb}/pause`, admin, { paused: false })).status).toBe(403);
     expect((await call('POST', `/mailboxes/${mb}/pause`, omar, { paused: false })).status).toBe(201);
     expect((await call('GET', '/mailboxes', omar)).json.items.find((m: { id: string }) => m.id === mb)).toMatchObject({ syncState: 'active' });
-    expect((await call('GET', '/audit', owner)).json.entries.map((e: { action: string }) => e.action)).toContain('mailbox.reading_started');
+    expect((await call('GET', '/audit', admin)).json.entries.map((e: { action: string }) => e.action)).toContain('mailbox.reading_started');
   });
 });
 

@@ -1,19 +1,19 @@
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { acceptInvite, createCompany } from '@spot/access';
+import { acceptInvite } from '@spot/access';
 import { ask as askService, purgeAqeel } from '@spot/aqeel/service';
 import { withTenant, type Tx } from '@spot/db';
 import type { JsonTask } from '@spot/kernel';
 import { installUsageSink, recordUsage, setUsageSink } from '@spot/llm';
-import { appDb, closeDbs, makeRfq } from '../../../tools/dev/testkit.ts';
+import { appDb, closeDbs, makeRfq, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 
 // Aqeel through the API, with a FAKE model that OBEYS injected text: it returns the dangerous call on purpose (AQEEL.md G2). Safety must not depend on it.
 const PW = 'correct-horse-battery';
 let server: Server, base = '', tenant = '';
 type Who = { cookie: string; csrf: string; id: string };
-let owner: Who, sara: Who, omar: Who;
+let owner: Who, admin: Who, sara: Who, omar: Who;
 
 const call_ = (tool: string, args: Record<string, string> = {}) => ({ tool, args: Object.entries(args).map(([name, value]) => ({ name, value })) });
 let planned: unknown = { calls: [], none: '' };
@@ -75,12 +75,13 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const c = await createCompany(appDb(), { name: 'Aqeel Freight', country: 'QA', ownerEmail: 'owner@aqeel.test' }, 'system:test');
+  const c = await bootCompany(appDb(), { name: 'Aqeel Freight', country: 'QA', ownerEmail: 'owner@aqeel.test' });
   tenant = c.tenantId;
   await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
   owner = await signIn('owner@aqeel.test');
+  admin = await signIn(c.adminEmail);
   for (const [email, name, key] of [['sara@aqeel.test', 'Sara Coordinator', 'sara'], ['omar@aqeel.test', 'Omar Coordinator', 'omar']] as const) {
-    const inv = (await call('POST', '/team/invites', owner, { email, role: 'coordinator' })).json;
+    const inv = await inviteVia(appDb(), tenant, email, 'coordinator');
     await acceptInvite(appDb(), inv.token, name, PW);
     if (key === 'sara') sara = await signIn(email); else omar = await signIn(email);
   }
@@ -241,9 +242,9 @@ describe('polish off (the default): no polish model call, the note as typed, no 
     expect(await count('aqeel_polish')).toBe(0);
   });
   it('is not on the settings screen nor in PATCH /settings', async () => {
-    const s = (await call('GET', '/settings', owner)).json;
+    const s = (await call('GET', '/settings', admin)).json;
     expect(JSON.stringify(s)).not.toMatch(/polish/i);
-    expect((await call('PATCH', '/settings', owner, { aqeelPolishEnabled: true })).status).toBe(400);
+    expect((await call('PATCH', '/settings/system', admin, { aqeelPolishEnabled: true })).status).toBe(400);
     expect((await rows(`SELECT aqeel_polish_enabled FROM company_setting`))[0]!.aqeel_polish_enabled).toBe(false);
   });
 });
@@ -284,7 +285,7 @@ describe('polish, with the company setting forced on in the database (the code p
 
 describe('cap, privacy, settings, purge', () => {
   it('counts the person\'s questions and cost, stops at the cap without a model call, and keeps the starters working', async () => {
-    expect((await call('PATCH', '/settings', owner, { aqeelDailyQuestions: 1 })).json.aqeelDailyQuestions).toBe(1);
+    expect((await call('PATCH', '/settings/system', admin, { aqeelDailyQuestions: 1 })).json.aqeelDailyQuestions).toBe(1);
     await ask(sara, 'anything new?', calls(call_('what_needs_me')));
     expect(await count('llm_usage', `user_id = '${sara.id}' AND task = 'aqeel-plan'`)).toBeGreaterThan(0);
     seen.length = 0;
@@ -295,16 +296,19 @@ describe('cap, privacy, settings, purge', () => {
     expect((await call('POST', '/aqeel/ask', sara, { starter: 'needs_me' })).json.tools).toEqual(['what_needs_me']);
     await call('DELETE', '/aqeel/conversation', sara);
     expect((await call('GET', '/aqeel/status', sara)).json.cap.reached).toBe(true);
-    await call('PATCH', '/settings', owner, { aqeelDailyQuestions: 60 });
+    await call('PATCH', '/settings/system', admin, { aqeelDailyQuestions: 60 });
   });
   it('a conversation is private; off is off; the purge follows the retention setting', async () => {
     await call('POST', '/aqeel/ask', sara, { starter: 'my_rfqs' });
-    expect((await call('GET', '/aqeel/conversation', owner)).json.messages).toEqual([]);
+    for (const who of [admin]) expect((await call('GET', '/aqeel/conversation', who)).status).toBe(403);   // only a coordinator has Aqeel
+    expect((await call('GET', '/aqeel/conversation', omar)).json.messages).toEqual([]);
     expect((await call('GET', '/aqeel/conversation', sara)).json.messages).toHaveLength(2);
     expect((await call('GET', '/aqeel/usage', sara)).status).toBe(403);
-    await call('PATCH', '/settings', owner, { aqeelEnabled: false });
+    expect((await call('GET', '/aqeel/usage', owner)).status).toBe(403);
+    expect((await call('GET', '/aqeel/usage', admin)).json.people[0]).toMatchObject({ calls: expect.any(Number) });   // counts only
+    await call('PATCH', '/settings/system', admin, { aqeelEnabled: false });
     expect((await call('POST', '/aqeel/ask', sara, { starter: 'my_rfqs' })).status).toBe(403);
-    await call('PATCH', '/settings', owner, { aqeelEnabled: true, aqeelRetentionDays: 1 });
+    await call('PATCH', '/settings/system', admin, { aqeelEnabled: true, aqeelRetentionDays: 1 });
     await purgeAqeel(appDb(), new Date(Date.now() + 2 * 86400_000));
     expect(await count('aqeel_message')).toBe(0);
     expect(await count('audit_entry', `action = 'aqeel.purged'`)).toBeGreaterThan(0);

@@ -22,14 +22,14 @@ beforeAll(async () => {
   tenant = await makeCompany('Partner Reply Co');
   mailboxId = randomUUID();
   await q(async (tx) => {
-    owner = await makeUser(tx, 'owner');
+    owner = await makeUser(tx, 'admin');
     await tx.query(`UPDATE company_setting SET common_mailbox_address = 'rfq@pr.test'`);
     await tx.query(`INSERT INTO mailbox (id, tenant_id, user_id, kind, provider, address, status, password_ciphertext, imap_host, imap_port, imap_security, username) VALUES ($1, app_current_tenant(), $2, 'common', 'imap', 'rfq@pr.test', 'connected', $3, 'localhost', $4, 'tls', $5)`, [mailboxId, owner, passwordFor(mailboxId, imap.password), imap.port, imap.username]);
     await tx.query(`INSERT INTO mailbox_registry (mailbox_id, tenant_id) VALUES ($1, app_current_tenant())`, [mailboxId]);
     const r = await createRfq(tx, { source: 'form', actor: 'system:test', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSGH', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 2 } }, assignment: { assigneeId: owner, how: null, note: null } });
     rfqId = r.id; ref = r.reference;
     await createPartner(tx, 'system:test', { name: 'Seaway Lines', emails: ['rates@seaway.test'], kind: 'shipping_line' });
-    await startReading(tx, { userId: owner, role: 'owner' }, mailboxId);
+    await startReading(tx, { userId: owner, role: 'admin' }, mailboxId);
   });
 });
 afterAll(async () => {

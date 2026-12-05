@@ -30,7 +30,7 @@ export class TriageController {
 
   /**
    * "Not read as RFQs": mail the intake called noise in the last 14 days, so a person can check it. Sender, subject, time and why; never the text. Searchable.
-   * Rows of the common mailbox are everyone's; rows of a personal mailbox are that person's only. The Owner also gets `othersCounts`: how many each other person has, with no sender or subject.
+   * Rows of the common mailbox are the coordinators'; rows of a personal mailbox are that person's only. Nobody else gets rows or counts: not the Owner, not a Manager, not the Admin.
    */
   @Get('ignored')
   async ignored(@Req() req: AuthedRequest, @Query('q') q = '') {
@@ -43,14 +43,7 @@ export class TriageController {
            AND ($1 = '' OR l.from_addr ILIKE $2 OR l.subject ILIKE $2 OR l.reason ILIKE $2) AND ${ignoredVisibleSql('l', 3)}
          ORDER BY l.created_at DESC LIMIT 200`, [term, like, req.session.id])).rows;
       const items = rows.map((r) => ({ id: r.id, from: r.from_addr, subject: r.subject, receivedAt: r.received_at, reason: r.reason, canMake: r.can_make }));
-      if (req.session.role !== 'owner') return { items, count: rows.length };
-      // counts only, never narrowed by the search (a search must not tell what a colleague's mail says)
-      const others = (await tx.query(
-        `SELECT u.display_name AS name, count(*)::int AS n FROM inbound_ledger l
-         JOIN mailbox m ON m.id = l.mailbox_id AND m.tenant_id = l.tenant_id AND m.kind = 'personal' AND m.user_id <> $1
-         JOIN app_user u ON u.id = m.user_id AND u.tenant_id = m.tenant_id
-         WHERE l.outcome = 'noise' AND l.created_at > now() - interval '14 days' GROUP BY u.id, u.display_name ORDER BY u.display_name, u.id`, [req.session.id])).rows;
-      return { items, count: rows.length, othersCounts: others.map((r) => ({ userName: r.name as string, count: r.n as number })) };
+      return { items, count: rows.length };
     });
   }
 
@@ -68,15 +61,13 @@ export class TriageController {
     return { id: made.rfqId, reference: made.reference };
   }
 
-  /** The original, fetched from its mailbox now. It is shown, not kept. Only mail from the common mailbox or the person's own: the Owner, who sees a colleague's card, is refused its mail; anyone else gets 404. */
+  /** The original, fetched from its mailbox now. It is shown, not kept. Only mail from the common mailbox or the person's own; for anyone else the card is not there (404). */
   @Get(':id/mail')
   async mail(@Req() req: AuthedRequest, @Param('id') id: string) {
     if (!UUID.test(id)) throw notFound();
     const card = await withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(
-      `SELECT t.mailbox_id, t.provider_ref, (m.kind = 'common' OR m.user_id = $2) AS may_open FROM triage_item t JOIN mailbox m ON m.id = t.mailbox_id AND m.tenant_id = t.tenant_id
-       WHERE t.id = $1 AND t.state = 'open' AND ${cardVisibleSql('t', 2)}`, [id, req.session.id])).rows[0]);
+      `SELECT t.mailbox_id, t.provider_ref FROM triage_item t WHERE t.id = $1 AND t.state = 'open' AND ${cardVisibleSql('t', 2)}`, [id, req.session.id])).rows[0]);
     if (!card || !card.mailbox_id || !card.provider_ref) throw notFound();
-    if (!card.may_open) throw new Coded(403, 'not_your_mailbox', 'This mail is in a colleague’s own mailbox. Only they can open it.');
     const item = await (this.deps.fetchOriginal ?? realFetch)(this.deps.db, card.mailbox_id, card.provider_ref).catch(() => null);
     if (!item) throw new Coded(404, 'mail_gone', 'The mailbox no longer has this mail.');
     const text = item.text.length > 20000 ? item.text.slice(0, 20000) : item.text;

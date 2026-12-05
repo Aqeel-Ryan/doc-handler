@@ -15,6 +15,9 @@ export interface AuthedRequest extends Request { session: SessionUser; tenantId:
 /** The CSRF token is derived from the (HttpOnly) session token, so every tab gets the same one and a page script cannot compute it. */
 export const csrfFor = (sessionToken: string) => createHmac('sha256', 'spot-csrf-v1').update(sessionToken).digest('base64url');
 
+/** What an Admin or Owner without two-step sign-in may still reach: their own account (including the setup) and sign-out. */
+const MFA_SETUP_ROUTES = /^\/(me(\/.*)?|auth\/sign-out)$/;
+
 export const PUBLIC_KEY = 'spot:public';
 /** Marks a route that needs no session (health, sign-in, invite accept). */
 export const Public = () => SetMetadata(PUBLIC_KEY, true);
@@ -51,6 +54,8 @@ export class AuthGuard implements CanActivate {
       const presented = String(req.headers['x-csrf-token'] ?? '');
       if (!presented || !sameHash(presented, csrfFor(cookie))) throw new Coded(403, 'csrf', 'Your page is out of date. Reload it and try again.');
     }
+    // Admin and Owner must have a second sign-in factor: until it is set up only the account routes (set it up, sign out, the person's own page) work.
+    if (s.mfaSetupRequired && !MFA_SETUP_ROUTES.test(String(req.path ?? req.url).split('?')[0]!)) throw new Coded(403, 'mfa_setup_required', 'Set up two-step sign-in first. Owners and Admins need it before they can use the app.');
     Object.assign(req, { session: s, tenantId: s.tenantId, actor: `user:${s.id}`, sessionToken: cookie });
     return true;
   }

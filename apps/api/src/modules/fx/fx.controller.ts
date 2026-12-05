@@ -18,7 +18,7 @@ const body = z.object({
 }).strict();
 
 /**
- * The company's own exchange rates (Spot never fetches one). Anyone signed in reads them; the Owner and coordinators (rates.manage) enter them. A rate is never changed or deleted:
+ * The company's own exchange rates (Spot never fetches one). Coordinators (rates.manage) read and enter them. A rate is never changed or deleted:
  * a correction is a new entry for the same day (the latest entry wins) and the history stays. There is no DELETE.
  */
 @Controller('fx')
@@ -27,6 +27,7 @@ export class FxController {
   private in<T>(req: AuthedRequest, fn: (tx: Tx) => Promise<T>) { return withTenant(this.deps.db, req.tenantId, fn).catch(quotingError); }
 
   @Get() list(@Req() req: AuthedRequest) {
+    if (!can(req.session, 'rates.manage')) throw forbidden('You cannot see exchange rates.');
     return this.in(req, async (tx) => ({ ...(await listRates(tx, { now: this.deps.now() })), canEdit: can(req.session, 'rates.manage') }));
   }
 

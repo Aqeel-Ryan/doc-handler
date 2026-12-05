@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Param, Post, Q
 import { z } from 'zod';
 import { can } from '@spot/access';
 import { withTenant, type Tx } from '@spot/db';
-import { canEditRfq, rfqVisibleSql, type Viewer } from '@spot/kernel';
+import { canEditRfq, rfqVisibleSql } from '@spot/kernel';
 import { SHEET_MODES, templateCsv, type SheetMode } from '@spot/rates';
 import { activateSheet, createSheet, discardDraft, getSheet, listSheets, previewUpload, RatesError, sheetQuotesFor } from '@spot/rates/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
@@ -10,6 +10,7 @@ import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
 import { RATES_XLSX_BASE64_MAX } from './upload-body.ts';
+import { peopleOf, viewerOf } from '../quotation/rfq-access.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ratesError = (e: unknown): never => {
@@ -22,7 +23,7 @@ const sheetBody = z.object({
   validFrom: date.nullable().optional(), validTo: date.nullable().optional(), note: z.string().trim().max(300).nullable().optional(), skipProblems: z.boolean().optional(),
 }).strict().refine((x) => (x.csv === undefined) !== (x.xlsx === undefined), { message: 'Send either the CSV text or an Excel file.' });
 
-/** The company's own rate sheets: anyone signed in reads them; the Owner and coordinators (rates.manage) upload, activate and throw away drafts. A sheet never prices a quotation on its own: it becomes a quote on an RFQ only when a person presses "Use my rate sheets". */
+/** The company's own rate sheets: coordinators (rates.manage) read them, upload, activate and throw away drafts. A sheet never prices a quotation on its own: it becomes a quote on an RFQ only when a person presses "Use my rate sheets". */
 @Controller()
 export class RatesController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
@@ -36,11 +37,13 @@ export class RatesController {
   private in<T>(req: AuthedRequest, fn: (tx: Tx) => Promise<T>) { return withTenant(this.deps.db, req.tenantId, fn).catch(ratesError); }
 
   @Get('rates/sheets') list(@Req() req: AuthedRequest) {
+    this.must(req);
     return this.in(req, async (tx) => ({ items: await listSheets(tx), canManage: can(req.session, 'rates.manage') }));
   }
 
   @Get('rates/template') @Header('Content-Type', 'text/csv; charset=utf-8')
-  template(@Query('mode') mode: string) {
+  template(@Req() req: AuthedRequest, @Query('mode') mode: string) {
+    this.must(req);
     if (!(SHEET_MODES as readonly string[]).includes(mode)) throw new Coded(400, 'invalid', 'Choose the mode of the sheet: FCL, LCL, AIR, FTL or LTL.');
     return templateCsv(mode as SheetMode);
   }
@@ -62,6 +65,7 @@ export class RatesController {
   }
 
   @Get('rates/sheets/:id') one(@Req() req: AuthedRequest, @Param('id') id: string) {
+    this.must(req);
     if (!UUID.test(id)) throw notFound();
     return this.in(req, (tx) => getSheet(tx, id));
   }
@@ -90,11 +94,10 @@ export class RatesController {
   sheetQuotes(@Req() req: AuthedRequest, @Param('id') id: string) {
     if (!UUID.test(id)) throw notFound();
     return this.in(req, async (tx) => {
-      const vis = (await tx.query(`SELECT rfq_visibility FROM company_setting`)).rows[0]?.rfq_visibility ?? 'own_and_unassigned';
-      const v: Viewer = { userId: req.session.id, role: req.session.role, visibility: vis };
+      const v = viewerOf(req);
       const r = (await tx.query(`SELECT r.* FROM rfq r WHERE r.id = $2 AND ${rfqVisibleSql(v, 1)}`, [req.session.id, id])).rows[0] as Record<string, any> | undefined;
       if (!r) throw notFound();
-      if (!canEditRfq({ userId: req.session.id, role: req.session.role }, { assignee_id: r.assignee_id, created_by_id: r.created_by_id, forwarded_by_id: r.forwarded_by_id, requested_by_id: r.requested_by_id, passed_from_id: r.passed_from_id })) throw forbidden('This RFQ is not yours to change.');
+      if (!canEditRfq(v, peopleOf(r))) throw forbidden('This RFQ is not yours to change.');
       return sheetQuotesFor(tx, id, { actor: req.actor, now: this.deps.now() });
     });
   }

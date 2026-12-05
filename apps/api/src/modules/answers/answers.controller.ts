@@ -1,11 +1,12 @@
 import { Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
 import { withTenant, type Tx } from '@spot/db';
-import { canEditRfq, rfqVisibleSql, type Viewer } from '@spot/kernel';
+import { canEditRfq, rfqVisibleSql } from '@spot/kernel';
 import { AnswerError, applyAmendment, confirmCancellation, dismissAmendment, listAnswers, markHandled, resumeAfterCancellation, type OutcomePorts } from '@spot/answers/service';
 import { cancelRfq, recordOutcome, resumeRfq, pauseRfq } from '@spot/outcome/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
+import { peopleOf, viewerOf } from '../quotation/rfq-access.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PORTS: OutcomePorts = {
@@ -23,11 +24,10 @@ export class AnswersController {
     if (!UUID.test(id)) throw notFound();
     try {
       return await withTenant(this.deps.db, req.tenantId, async (tx) => {
-        const vis = (await tx.query(`SELECT rfq_visibility FROM company_setting`)).rows[0]?.rfq_visibility ?? 'own_and_unassigned';
-        const v: Viewer = { userId: req.session.id, role: req.session.role, visibility: vis };
+        const v = viewerOf(req);
         const r = (await tx.query(`SELECT r.* FROM rfq r WHERE r.id = $2 AND ${rfqVisibleSql(v, 1)}`, [req.session.id, id])).rows[0] as Record<string, any> | undefined;
         if (!r) throw notFound();
-        if (edit && !canEditRfq({ userId: req.session.id, role: req.session.role }, { assignee_id: r.assignee_id, created_by_id: r.created_by_id, forwarded_by_id: r.forwarded_by_id, requested_by_id: r.requested_by_id, passed_from_id: r.passed_from_id })) throw forbidden('This RFQ is not yours to change.');
+        if (edit && !canEditRfq(v, peopleOf(r))) throw forbidden('This RFQ is not yours to change.');
         return fn(tx);
       });
     } catch (e) {

@@ -5,11 +5,11 @@ process.env.E2E_FAKE_SEND = '1';
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { acceptInvite, createCompany } from '@spot/access';
+import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
 import { setPdfRendererForTests } from '@spot/quoting/pdf';
 import { MemoryObjectStore } from '@spot/storage';
-import { appDb, closeDbs, ownerDb } from '../../../tools/dev/testkit.ts';
+import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 
 let server: Server, base = '', tenant = '';
@@ -48,7 +48,7 @@ async function rfqWithOption(): Promise<{ id: string; customerId: string }> {
   return { id, customerId };
 }
 const quote = (id: string, extra: Record<string, unknown> = {}) => call('POST', `/rfqs/${id}/quotation`, sara, { marginPct: 10, language: 'en', showRouting: false, ...extra });
-const settings = (patch: Record<string, unknown>) => call('PATCH', '/settings', owner, patch);
+const settings = (patch: Record<string, unknown>) => call('PATCH', '/settings/policy', owner, patch);
 const bodyOf = (mid: string) => sql(async (tx) => String((await tx.query(`SELECT body FROM rfq_message WHERE id = $1`, [mid])).rows[0].body));
 const TERMS_KEYS = ['paymentTerms', 'terms', 'warnings', 'creditLimit', 'creditDays', 'allowedDays', 'termsPolicy'];
 
@@ -59,11 +59,11 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const c = await createCompany(appDb(), { name: 'Terms API Freight', country: 'QA', ownerEmail: OWNER_EMAIL }, 'system:test');
+  const c = await bootCompany(appDb(), { name: 'Terms API Freight', country: 'QA', ownerEmail: OWNER_EMAIL });
   tenant = c.tenantId;
   await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
   owner = await signIn(OWNER_EMAIL);
-  const inv = (await call('POST', '/team/invites', owner, { email: SARA_EMAIL, role: 'coordinator' })).json;
+  const inv = await inviteVia(appDb(), tenant, SARA_EMAIL, 'coordinator');
   await acceptInvite(appDb(), inv.token, 'Sara Coordinator', PW);
   sara = await signIn(SARA_EMAIL);
 });
@@ -114,7 +114,7 @@ describe('payment terms: switched off (the default)', () => {
 describe('payment terms: who may write', () => {
   it('a coordinator cannot change the settings or a customer’s terms (403); the Owner can', async () => {
     const { customerId } = await rfqWithOption();
-    expect((await call('PATCH', '/settings', sara, { paymentTermsEnabled: true })).status).toBe(403);
+    expect((await call('PATCH', '/settings/policy', sara, { paymentTermsEnabled: true })).status).toBe(403);
     expect((await call('PATCH', `/customers/${customerId}`, sara, { paymentTerms: { kind: 'advance' } })).status).toBe(403);
     expect((await settings({ paymentTermsEnabled: false })).status).toBe(200);
   });

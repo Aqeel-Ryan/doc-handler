@@ -4,9 +4,9 @@ import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { acceptInvite, createCompany } from '@spot/access';
+import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
-import { appDb, closeDbs } from '../../../tools/dev/testkit.ts';
+import { appDb, closeDbs, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp, CONTROLLERS } from '../src/app.module.ts';
 import { PUBLIC_KEY } from '../src/common/auth.guard.ts';
 import { LIMITS, RATE_LIMITED } from '../src/common/rate-limit.guard.ts';
@@ -21,7 +21,7 @@ const later = (ms: number) => { clock = new Date(clock.getTime() + ms); };
 const PW = 'correct-horse-battery';
 const ip = () => `10.77.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
 type Who = { cookie: string; csrf: string; id: string; ip: string };
-let owner: Who, sara: Who;
+let owner: Who, admin: Who, sara: Who;
 const OWNER_MAIL = `owner-${randomUUID().slice(0, 6)}@limits.test`, SARA_MAIL = `sara-${randomUUID().slice(0, 6)}@limits.test`;
 
 async function call(method: string, path: string, o: { who?: { cookie: string; csrf: string }; ip?: string; body?: unknown; raw?: string } = {}) {
@@ -49,11 +49,12 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const c = await createCompany(appDb(), { name: 'Limits Freight', country: 'QA', ownerEmail: OWNER_MAIL }, 'system:test');
+  const c = await bootCompany(appDb(), { name: 'Limits Freight', country: 'QA', ownerEmail: OWNER_MAIL });
   tenant = c.tenantId;
   await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
   owner = await signIn(OWNER_MAIL);
-  const inv = (await call('POST', '/team/invites', { who: owner, body: { email: SARA_MAIL, role: 'coordinator' } })).json;
+  admin = await signIn(c.adminEmail);
+  const inv = await inviteVia(appDb(), tenant, SARA_MAIL, 'coordinator');
   await acceptInvite(appDb(), inv.token, 'Sara Coordinator', PW);
   sara = await signIn(SARA_MAIL);
 });
@@ -151,7 +152,8 @@ describe('sign-in lock', () => {
     const notice = (await call('GET', '/me/lockout-notice', { who })).json.notice;
     expect(notice).toMatchObject({ failures: 10, sources: 10 });
     expect((await call('GET', '/me/lockout-notice', { who })).json.notice).toBeNull();
-    const alerts = (await call('GET', '/alerts', { who: owner })).json.items as Array<{ kind: string; text: string }>;
+    const alerts = (await call('GET', '/alerts', { who: admin })).json.items as Array<{ kind: string; text: string }>;   // the lock alert is the Admin's
+    expect(((await call('GET', '/alerts', { who: owner })).json.items as Array<{ kind: string }>).some((a) => a.kind === 'account_locked')).toBe(false);
     expect(alerts.some((a) => a.kind === 'account_locked' && /^Sara Coordinator: the account was locked after 10 wrong attempts from 10 sources\.$/.test(a.text))).toBe(true);
     expect(alerts.filter((a) => a.kind === 'account_locked').every((a) => !a.text.includes('@'))).toBe(true);
   });

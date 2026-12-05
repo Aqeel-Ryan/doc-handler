@@ -4,17 +4,17 @@ process.env.E2E_FAKE_SEND = '1';
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { acceptInvite, createCompany } from '@spot/access';
+import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
 import { setPdfRendererForTests } from '@spot/quoting/pdf';
 import { MemoryObjectStore } from '@spot/storage';
-import { appDb, closeDbs, ownerDb } from '../../../tools/dev/testkit.ts';
+import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 import { fakeOutbox } from '../src/modules/send/doors.ts';
 
 let server: Server, base = '', tenant = '';
 type Who = { cookie: string; csrf: string; id: string };
-let owner: Who, sara: Who, omar: Who;
+let owner: Who, admin: Who, sara: Who, omar: Who;
 const PW = 'correct-horse-battery';
 const cookieOf = (h: Headers) => (h.get('set-cookie') ?? '').split(';')[0]!;
 async function call(method: string, path: string, who?: { cookie: string; csrf: string }, body?: unknown) {
@@ -64,12 +64,13 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const c = await createCompany(appDb(), { name: 'Send API Freight', country: 'QA', ownerEmail: 'owner@send.test' }, 'system:test');
+  const c = await bootCompany(appDb(), { name: 'Send API Freight', country: 'QA', ownerEmail: 'owner@send.test' });
   tenant = c.tenantId;
   await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
   owner = await signIn('owner@send.test');
+  admin = await signIn(c.adminEmail);
   for (const [email, name, key] of [['sara@send.test', 'Sara Coordinator', 'sara'], ['omar@send.test', 'Omar Coordinator', 'omar']] as const) {
-    const inv = (await call('POST', '/team/invites', owner, { email, role: 'coordinator' })).json;
+    const inv = await inviteVia(appDb(), tenant, email, 'coordinator');
     await acceptInvite(appDb(), inv.token, name, PW);
     if (key === 'sara') sara = await signIn(email); else omar = await signIn(email);
   }
@@ -285,9 +286,9 @@ describe('the Send route', () => {
     const id = await rfqWithOption(sara);
     const d = await makeDraft(id);
     expect((await send(id, d.mid, d.hash, omar)).status).toBe(404);
-    await sql((tx) => tx.query(`UPDATE company_setting SET rfq_visibility = 'all'`));
+    await sql((tx) => tx.query(`UPDATE rfq SET passed_from_id = $2 WHERE id = $1`, [id, omar.id]));   // Omar once held it
     expect((await send(id, d.mid, d.hash, omar)).status).toBe(403);
-    await sql((tx) => tx.query(`UPDATE company_setting SET rfq_visibility = 'own_and_unassigned'`));
+    await sql((tx) => tx.query(`UPDATE rfq SET passed_from_id = NULL WHERE id = $1`, [id]));
     expect((await send('00000000-0000-4000-8000-000000000000', d.mid, d.hash)).status).toBe(404);
     expect((await call('POST', `/rfqs/${id}/messages/00000000-0000-4000-8000-000000000000/send`, sara, { content_hash: d.hash })).status).toBe(404);
     expect((await call('POST', `/rfqs/${id}/messages/${d.mid}/send`, undefined, { content_hash: d.hash })).status).toBe(401);
@@ -352,7 +353,7 @@ describe('the Send route', () => {
 
   it('stale lists add a warning (not a block); a list that matches blocks with the hits and sends nothing', async () => {
     const csv = (name: string) => `ref,type,name,name_ar,aliases,country,dob,id_numbers,remarks\nSYN-1,entity,${name},,,,,,SYNTHETIC\n`;
-    const imp = (name: string, listDate: string, content: string) => call('POST', '/sanctions/lists/import', owner, { name, format: 'csv', content, listDate });
+    const imp = (name: string, listDate: string, content: string) => call('POST', '/sanctions/lists/import', admin, { name, format: 'csv', content, listDate });
     expect((await imp('Old Watch', '2026-01-01', csv('Nobody Matches Ltd'))).status).toBe(200);
     const id = await rfqWithOption();
     const d = await makeDraft(id);
@@ -451,9 +452,9 @@ describe('a message stuck in sending: the person decides', () => {
   it('only someone who may send for this RFQ: not seen is 404, seen but not theirs is 403, signed out 401', async () => {
     const s = await stuck(11);
     for (const which of ['mark-sent', 'release'] as const) expect((await decide(s.id, s.mid, which, omar)).status).toBe(404);
-    await sql((tx) => tx.query(`UPDATE company_setting SET rfq_visibility = 'all'`));
+    await sql((tx) => tx.query(`UPDATE rfq SET passed_from_id = $2 WHERE id = $1`, [s.id, omar.id]));
     for (const which of ['mark-sent', 'release'] as const) expect((await decide(s.id, s.mid, which, omar)).status).toBe(403);
-    await sql((tx) => tx.query(`UPDATE company_setting SET rfq_visibility = 'own_and_unassigned'`));
+    await sql((tx) => tx.query(`UPDATE rfq SET passed_from_id = NULL WHERE id = $1`, [s.id]));
     expect((await call('POST', `/rfqs/${s.id}/messages/${s.mid}/release`)).status).toBe(401);
     expect((await call('POST', `/rfqs/${s.id}/messages/00000000-0000-4000-8000-000000000000/release`, sara)).status).toBe(404);
     expect((await status(s.mid)).status).toBe('sending');

@@ -1,13 +1,13 @@
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { acceptInvite, createCompany } from '@spot/access';
+import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
-import { appDb, closeDbs, ownerDb } from '../../../tools/dev/testkit.ts';
+import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 
 let server: Server, base = '', tenant = '';
-let owner = { cookie: '', csrf: '', id: '' }, sara = { cookie: '', csrf: '', id: '' }, omar = { cookie: '', csrf: '', id: '' };
+let sara = { cookie: '', csrf: '', id: '' }, omar = { cookie: '', csrf: '', id: '' };
 const PW = 'correct-horse-battery';
 const cookieOf = (h: Headers) => (h.get('set-cookie') ?? '').split(';')[0]!;
 async function call(method: string, path: string, who?: { cookie: string; csrf: string }, body?: unknown) {
@@ -29,12 +29,11 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const c = await createCompany(appDb(), { name: 'Answers API Freight', country: 'QA', ownerEmail: 'owner@answers.test' }, 'system:test');
+  const c = await bootCompany(appDb(), { name: 'Answers API Freight', country: 'QA', ownerEmail: 'owner@answers.test' });
   tenant = c.tenantId;
   await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
-  owner = await signIn('owner@answers.test');
   for (const [email, name, key] of [['sara@answers.test', 'Sara Coordinator', 'sara'], ['omar@answers.test', 'Omar Coordinator', 'omar']] as const) {
-    const inv = (await call('POST', '/team/invites', owner, { email, role: 'coordinator' })).json;
+    const inv = await inviteVia(appDb(), tenant, email, 'coordinator');
     await acceptInvite(appDb(), inv.token, name, PW);
     if (key === 'sara') sara = await signIn(email); else omar = await signIn(email);
   }
@@ -71,11 +70,11 @@ describe('customer answers API', () => {
     expect((await call('GET', `/rfqs/${id}/answers`, omar)).status).toBe(404);
     expect((await call('POST', `/rfqs/${id}/amendments/${p}/apply`, omar, {})).status).toBe(404);
     expect((await call('GET', `/rfqs/not-a-uuid/answers`, sara)).status).toBe(404);
-    await q((tx) => tx.query(`UPDATE company_setting SET rfq_visibility = 'all'`));
+    await q((tx) => tx.query(`UPDATE rfq SET passed_from_id = $2 WHERE id = $1`, [id, omar.id]));   // Omar once held it: he may read it, never change it
     expect((await call('GET', `/rfqs/${id}/answers`, omar)).status).toBe(200);
     expect((await call('POST', `/rfqs/${id}/amendments/${p}/apply`, omar, {})).status).toBe(403);
     expect((await call('POST', `/rfqs/${id}/answers/${a}/handled`, omar, {})).status).toBe(403);
-    await q((tx) => tx.query(`UPDATE company_setting SET rfq_visibility = 'own_and_unassigned'`));
+    await q((tx) => tx.query(`UPDATE rfq SET passed_from_id = NULL WHERE id = $1`, [id]));
   });
   it('applying twice is 409; dismiss and handled work; confirm without a cancellation is 409', async () => {
     const id = (await call('POST', '/rfqs', sara, form('Apply Co'))).json.id as string;

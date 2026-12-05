@@ -1,10 +1,10 @@
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { acceptInvite, createCompany } from '@spot/access';
+import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
 import { volumetricDivisor } from '@spot/kernel';
-import { appDb, closeDbs, ownerDb } from '../../../tools/dev/testkit.ts';
+import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 
 import type { MailItem } from '@spot/mail';
@@ -31,12 +31,12 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const c = await createCompany(appDb(), { name: 'Fx API Freight', country: 'QA', ownerEmail: 'owner@fxapi.test' }, 'system:test');
+  const c = await bootCompany(appDb(), { name: 'Fx API Freight', country: 'QA', ownerEmail: 'owner@fxapi.test' });
   tenant = c.tenantId;
   await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
   owner = await signIn('owner@fxapi.test');
   for (const [email, name, key] of [['sara@fxapi.test', 'Sara Coordinator', 'sara'], ['omar@fxapi.test', 'Omar Coordinator', 'omar']] as const) {
-    const inv = (await call('POST', '/team/invites', owner, { email, role: 'coordinator' })).json;
+    const inv = await inviteVia(appDb(), tenant, email, 'coordinator');
     await acceptInvite(appDb(), inv.token, name, PW);
     if (key === 'sara') sara = await signIn(email); else omar = await signIn(email);
   }
@@ -106,22 +106,22 @@ describe('exchange rates over the API', () => {
   });
   it('the limit is a company setting: only the Owner changes it, 1 to 365 days', async () => {
     expect((await call('GET', '/settings', sara)).json.fxMaxAgeDays).toBe(7);
-    expect((await call('PATCH', '/settings', sara, { fxMaxAgeDays: 3 })).status).toBe(403);
-    expect((await call('PATCH', '/settings', owner, { fxMaxAgeDays: 0 })).status).toBe(400);
-    expect((await call('PATCH', '/settings', owner, { fxMaxAgeDays: 400 })).status).toBe(400);
-    expect((await call('PATCH', '/settings', owner, { fxMaxAgeDays: 10 })).json.fxMaxAgeDays).toBe(10);
+    expect((await call('PATCH', '/settings/policy', sara, { fxMaxAgeDays: 3 })).status).toBe(403);
+    expect((await call('PATCH', '/settings/policy', owner, { fxMaxAgeDays: 0 })).status).toBe(400);
+    expect((await call('PATCH', '/settings/policy', owner, { fxMaxAgeDays: 400 })).status).toBe(400);
+    expect((await call('PATCH', '/settings/policy', owner, { fxMaxAgeDays: 10 })).json.fxMaxAgeDays).toBe(10);
     expect((await call('GET', '/fx', sara)).json.maxAgeDays).toBe(10);
-    expect((await call('PATCH', '/settings', owner, { fxMaxAgeDays: 7 })).json.fxMaxAgeDays).toBe(7);
+    expect((await call('PATCH', '/settings/policy', owner, { fxMaxAgeDays: 7 })).json.fxMaxAgeDays).toBe(7);
   });
   it('the volumetric divisor: 6000 to start with, 1000..20000, the Owner only, and the loader reads it', async () => {
     expect((await call('GET', '/settings', sara)).json.volumetricDivisor).toBe(6000);
-    expect((await call('PATCH', '/settings', sara, { volumetricDivisor: 5000 })).status).toBe(403);
-    expect((await call('PATCH', '/settings', owner, { volumetricDivisor: 999 })).status).toBe(400);
-    expect((await call('PATCH', '/settings', owner, { volumetricDivisor: 20001 })).status).toBe(400);
-    expect((await call('PATCH', '/settings', owner, { volumetricDivisor: 5000 })).json.volumetricDivisor).toBe(5000);
+    expect((await call('PATCH', '/settings/policy', sara, { volumetricDivisor: 5000 })).status).toBe(403);
+    expect((await call('PATCH', '/settings/policy', owner, { volumetricDivisor: 999 })).status).toBe(400);
+    expect((await call('PATCH', '/settings/policy', owner, { volumetricDivisor: 20001 })).status).toBe(400);
+    expect((await call('PATCH', '/settings/policy', owner, { volumetricDivisor: 5000 })).json.volumetricDivisor).toBe(5000);
     expect((await call('GET', '/settings', sara)).json.volumetricDivisor).toBe(5000);
     expect(await withTenant(appDb(), tenant, (tx) => volumetricDivisor(tx))).toBe(5000);
-    expect((await call('PATCH', '/settings', owner, { volumetricDivisor: 6000 })).json.volumetricDivisor).toBe(6000);
+    expect((await call('PATCH', '/settings/policy', owner, { volumetricDivisor: 6000 })).json.volumetricDivisor).toBe(6000);
   });
   it('a stale rate: the comparison and the quotation draft carry a non-blocking warning', async () => {
     await call('POST', '/fx', owner, { base: 'EUR', quote: 'USD', rate: 1.1, asOf: daysAgo(12) });

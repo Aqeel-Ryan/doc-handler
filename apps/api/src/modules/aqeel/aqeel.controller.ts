@@ -4,6 +4,7 @@ import { withTenant, type Tx } from '@spot/db';
 import { STARTERS } from '@spot/aqeel';
 import { AqeelOff, ask, capState, clearConversation, conversation, dismissCard, QUESTION_MAX, showAgain, showCard, ToolRefusal, usageByUser, useTypedWords, type AqeelUser } from '@spot/aqeel/service';
 import { fetchOriginal as realFetch } from '@spot/mail';
+import { can } from '@spot/access';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
@@ -19,7 +20,9 @@ const askBody = z.object({ question: z.string().trim().min(1).max(QUESTION_MAX).
 export class AqeelController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
 
-  private who(req: AuthedRequest): AqeelUser { return { id: req.session.id, role: req.session.role, sanctionsReviewer: (req.session as { sanctionsReviewer?: boolean }).sanctionsReviewer, language: requestLang(req) }; }
+  private who(req: AuthedRequest): AqeelUser { this.use(req); return { id: req.session.id, role: req.session.role, sanctionsReviewer: req.session.sanctionsReviewer, alsoCoordinator: req.session.alsoCoordinator, language: requestLang(req) }; }
+  /** Aqeel works as the person on their RFQs: coordinators (and an Owner marked also a coordinator). The Manager, the Owner and the Admin have none. */
+  private use(req: AuthedRequest) { if (!can(req.session, 'aqeel.use')) throw forbidden('Aqeel is for coordinators.'); }
   /** The model, or null. The browser-test stack alone swaps in a fake one. */
   private reader() { return fakeAqeelEnabled() ? fakeAqeelReader() : (this.deps.reader ?? null); }
   private aq() { return { db: this.deps.db, reader: this.reader(), now: this.deps.now, fetchOriginal: this.deps.fetchOriginal ?? realFetch }; }
@@ -27,6 +30,7 @@ export class AqeelController {
 
   @Get('status')
   async status(@Req() req: AuthedRequest) {
+    this.use(req);
     const lang = requestLang(req);
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const enabled = !!(await tx.query(`SELECT aqeel_enabled FROM company_setting`)).rows[0]?.aqeel_enabled;
@@ -46,15 +50,18 @@ export class AqeelController {
 
   @Get('conversation')
   async list(@Req() req: AuthedRequest) {
+    this.use(req);
     return withTenant(this.deps.db, req.tenantId, async (tx) => { await this.on(tx); return { messages: await conversation(tx, req.session.id) }; });
   }
 
   @Delete('conversation') @HttpCode(200)
   async clear(@Req() req: AuthedRequest) {
+    this.use(req);
     return withTenant(this.deps.db, req.tenantId, (tx) => clearConversation(tx, req.session.id));
   }
 
   private async card<T>(req: AuthedRequest, id: string, fn: (tx: Tx) => Promise<T | null>): Promise<T> {
+    this.use(req);
     if (!UUID.test(id)) throw notFound();
     try {
       const out = await withTenant(this.deps.db, req.tenantId, async (tx) => { await this.on(tx); return fn(tx); });
@@ -83,6 +90,7 @@ export class AqeelController {
 
   @Post('drafts/:messageId/use-typed') @HttpCode(200)
   async typed(@Req() req: AuthedRequest, @Param('messageId') messageId: string) {
+    this.use(req);
     if (!UUID.test(messageId)) throw notFound();
     const draft = await useTypedWords(this.aq(), req.tenantId, this.who(req), messageId);
     if (draft === 'not_found') throw notFound();
@@ -91,10 +99,10 @@ export class AqeelController {
     return { draft };
   }
 
-  /** The Owner sees how much each person used and what it cost, never what they asked. */
+  /** The Admin sees how many questions each person asked and what it cost (counts only), never what they asked. */
   @Get('usage')
   async usage(@Req() req: AuthedRequest) {
-    if (req.session.role !== 'owner') throw forbidden('Only the Owner can see usage.');
+    if (!can(req.session, 'aqeel.usage')) throw forbidden('Only the Admin can see usage.');
     return withTenant(this.deps.db, req.tenantId, async (tx) => ({ days: 30, people: await usageByUser(tx, this.deps.now()) }));
   }
 }

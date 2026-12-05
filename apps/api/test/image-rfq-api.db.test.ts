@@ -1,14 +1,14 @@
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { acceptInvite, createCompany } from '@spot/access';
+import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
-import { appDb, closeDbs, ownerDb } from '../../../tools/dev/testkit.ts';
+import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 
 
 let server: Server, base = '', tenant = '';
-let owner = { cookie: '', csrf: '', id: '' }, sara = { cookie: '', csrf: '', id: '' }, omar = { cookie: '', csrf: '', id: '' };
+let sara = { cookie: '', csrf: '', id: '' }, omar = { cookie: '', csrf: '', id: '' };
 const PW = 'correct-horse-battery';
 const cookieOf = (h: Headers) => (h.get('set-cookie') ?? '').split(';')[0]!;
 async function call(method: string, path: string, who?: { cookie: string; csrf: string }, body?: unknown) {
@@ -29,12 +29,11 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const c = await createCompany(appDb(), { name: 'Image RFQ Freight', country: 'QA', ownerEmail: 'owner@imagerfq.test' }, 'system:test');
+  const c = await bootCompany(appDb(), { name: 'Image RFQ Freight', country: 'QA', ownerEmail: 'owner@imagerfq.test' });
   tenant = c.tenantId;
   await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
-  owner = await signIn('owner@imagerfq.test');
   for (const [email, name, key] of [['sara@imagerfq.test', 'Sara Coordinator', 'sara'], ['omar@imagerfq.test', 'Omar Coordinator', 'omar']] as const) {
-    const inv = (await call('POST', '/team/invites', owner, { email, role: 'coordinator' })).json;
+    const inv = await inviteVia(appDb(), tenant, email, 'coordinator');
     await acceptInvite(appDb(), inv.token, name, PW);
     if (key === 'sara') sara = await signIn(email); else omar = await signIn(email);
   }

@@ -5,11 +5,11 @@ process.env.E2E_FAKE_SEND = '1';
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { acceptInvite, createCompany } from '@spot/access';
+import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
 import { setPdfRendererForTests } from '@spot/quoting/pdf';
 import { MemoryObjectStore } from '@spot/storage';
-import { appDb, closeDbs, ownerDb } from '../../../tools/dev/testkit.ts';
+import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 import { fakeOutbox } from '../src/modules/send/doors.ts';
 import { STORAGE_DOWN } from '../src/common/storage.ts';
@@ -26,7 +26,7 @@ const downReader = { id: 'down', async readJson(): Promise<unknown> { throw new 
 
 let server: Server, base = '', tenant = '';
 type Who = { cookie: string; csrf: string; id: string };
-let owner: Who, sara: Who;
+let sara: Who;
 const PW = 'correct-horse-battery';
 const cookieOf = (h: Headers) => (h.get('set-cookie') ?? '').split(';')[0]!;
 async function call(method: string, path: string, who?: { cookie: string; csrf: string }, body?: unknown) {
@@ -71,11 +71,10 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const c = await createCompany(appDb(), { name: 'Failure Freight', country: 'QA', ownerEmail: 'owner@fail.test' }, 'system:test');
+  const c = await bootCompany(appDb(), { name: 'Failure Freight', country: 'QA', ownerEmail: 'owner@fail.test' });
   tenant = c.tenantId;
   await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
-  owner = await signIn('owner@fail.test');
-  const inv = (await call('POST', '/team/invites', owner, { email: 'sara@fail.test', role: 'coordinator' })).json;
+  const inv = await inviteVia(appDb(), tenant, 'sara@fail.test', 'coordinator');
   await acceptInvite(appDb(), inv.token, 'Sara Coordinator', PW);
   sara = await signIn('sara@fail.test');
   await sql(async (tx) => {

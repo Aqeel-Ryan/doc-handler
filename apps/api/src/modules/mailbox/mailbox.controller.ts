@@ -12,7 +12,7 @@ import { parse } from '../../common/zod.ts';
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const STATUS: Record<string, number> = {
-  owner_only: 403, forbidden: 403, not_found: 404, common_never_sends: 409, common_exists: 409, already_connected: 409, address_in_use: 409,
+  admin_only: 403, forbidden: 403, not_found: 404, common_never_sends: 409, common_exists: 409, already_connected: 409, address_in_use: 409,
   invalid_input: 400, not_set_up: 400, bad_state: 400, consent_needed: 409, oauth_failed: 400,
 };
 /** Mailbox and connection problems as coded HTTP errors; anything else is rethrown. */
@@ -37,7 +37,7 @@ const imapSchema = z.object({
 export class MailboxController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
 
-  private who = (req: AuthedRequest) => ({ userId: req.session.id, role: req.session.role });
+  private who = (req: AuthedRequest) => ({ userId: req.session.id, role: req.session.role, alsoCoordinator: req.session.alsoCoordinator });
 
   @Get()
   async list(@Req() req: AuthedRequest) {

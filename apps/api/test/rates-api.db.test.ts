@@ -1,16 +1,16 @@
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { acceptInvite, createCompany } from '@spot/access';
+import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
-import { appDb, closeDbs, ownerDb } from '../../../tools/dev/testkit.ts';
+import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 import { buildXlsx, type SheetSpec } from '../../../packages/filetext/test/xlsx-build.ts';
 
 import type { MailItem } from '@spot/mail';
 const fakeMail: Record<string, MailItem | null> = {};
 let server: Server, base = '', tenant = '';
-let owner = { cookie: '', csrf: '', id: '' }, sara = { cookie: '', csrf: '', id: '' }, omar = { cookie: '', csrf: '', id: '' };
+let sara = { cookie: '', csrf: '', id: '' }, omar = { cookie: '', csrf: '', id: '' };
 const PW = 'correct-horse-battery';
 const cookieOf = (h: Headers) => (h.get('set-cookie') ?? '').split(';')[0]!;
 async function call(method: string, path: string, who?: { cookie: string; csrf: string }, body?: unknown) {
@@ -31,12 +31,11 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const c = await createCompany(appDb(), { name: 'Rates API Freight', country: 'QA', ownerEmail: 'owner@ratesapi.test' }, 'system:test');
+  const c = await bootCompany(appDb(), { name: 'Rates API Freight', country: 'QA', ownerEmail: 'owner@ratesapi.test' });
   tenant = c.tenantId;
   await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
-  owner = await signIn('owner@ratesapi.test');
   for (const [email, name, key] of [['sara@ratesapi.test', 'Sara Coordinator', 'sara'], ['omar@ratesapi.test', 'Omar Coordinator', 'omar']] as const) {
-    const inv = (await call('POST', '/team/invites', owner, { email, role: 'coordinator' })).json;
+    const inv = await inviteVia(appDb(), tenant, email, 'coordinator');
     await acceptInvite(appDb(), inv.token, name, PW);
     if (key === 'sara') sara = await signIn(email); else omar = await signIn(email);
   }
@@ -108,11 +107,11 @@ describe('"Use my rate sheets" on an RFQ', () => {
     expect([200, 201]).toContain(run.status);
     const cmp = (await call('GET', `/rfqs/${id}/compare`, sara)).json;
     expect(cmp.options[0]).toMatchObject({ partners: ['Your rate sheet: Shanghai FCL Q4'], sheets: [{ name: 'Shanghai FCL Q4', version: 1, lineNo: 2 }] });
-    // visible to everyone now, but sara's: omar may look and not change
-    await sql(async (q) => { await q(`UPDATE company_setting SET rfq_visibility = 'all'`); });
+    // Omar once held it: he may look and not change
+    await sql(async (q) => { await q(`UPDATE rfq SET passed_from_id = $2 WHERE id = $1`, [id, omar.id]); });
     expect((await call('GET', `/rfqs/${id}/sourcing`, omar)).status).toBe(200);
     expect((await call('POST', `/rfqs/${id}/sourcing/sheet-quotes`, omar, {})).status).toBe(403);
-    await sql(async (q) => { await q(`UPDATE company_setting SET rfq_visibility = 'own_and_unassigned'`); });
+    await sql(async (q) => { await q(`UPDATE rfq SET passed_from_id = NULL WHERE id = $1`, [id]); });
   });
 });
 

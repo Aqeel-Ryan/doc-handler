@@ -2,8 +2,8 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Pu
 import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
-import { addTimeline, audit, canEditRfq, loadPortResolver, portModeOfLane, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
-import { cardVisibleSql, addSecondLane, answerReview, claimRfq, confirmCustomerName, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, reassignRfq, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead, AddressError, confirmCustomerAddress, customerAddressView } from '@spot/intake/service';
+import { addTimeline, audit, canEditRfq, canPassOn, loadPortResolver, portModeOfLane, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
+import { cardVisibleSql, addSecondLane, answerReview, claimRfq, confirmCustomerName, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead, AddressError, confirmCustomerAddress, customerAddressView } from '@spot/intake/service';
 import { assemble, IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, readParties, readPlainRequest, type Facts, type ImageField } from '@spot/intake';
 import { makeReadEnquiryImages } from '@spot/vision';
 import { loadMailAttachment } from './attachment-view.ts';
@@ -11,13 +11,15 @@ import { fakeVisionEnabled, fakeVisionReader } from './fake-vision.ts';
 import { requestLang } from '../../common/lang.ts';
 import { getRfqParties, PARTY_ROLES, SanctionsError, setRfqParties } from '@spot/sanctions/service';
 import { QuotingError, runComparison } from '@spot/quoting/service';
+import { reconcileApprovals } from '@spot/quoting/approval';
 import { runWithUsage } from '@spot/llm';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
 import { ViaAqeel } from '../aqeel/via-aqeel.interceptor.ts';
-import { canEditCustomer } from '@spot/access';
+import { can, canEditCustomer } from '@spot/access';
+import { peopleOf, viewerOf } from '../quotation/rfq-access.ts';
 import { READ_ONLY_CUSTOMER } from '../customers/customers.controller.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -138,22 +140,21 @@ const laneHttp = (e: unknown): never => {
 export class RfqsController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
 
-  private async viewer(req: AuthedRequest, tx: Tx): Promise<Viewer> {
-    const v = (await tx.query(`SELECT rfq_visibility FROM company_setting`)).rows[0]?.rfq_visibility ?? 'own_and_unassigned';
-    return { userId: req.session.id, role: req.session.role, visibility: v };
-  }
+  private viewer(req: AuthedRequest): Viewer { return viewerOf(req); }
+  /** Starting an RFQ, reading a pasted text or an image, claiming, passing on: the work of a coordinator (an Owner marked also a coordinator included). */
+  private mustWork(req: AuthedRequest) { if (!can(req.session, 'rfq.work')) throw forbidden('You cannot work RFQs.'); }
 
   /** One RFQ the person may see, or 404 (never 403). */
   private async visible(req: AuthedRequest, tx: Tx, id: string) {
     if (!UUID.test(id)) throw notFound();
-    const v = await this.viewer(req, tx);
+    const v = this.viewer(req);
     const r = (await tx.query(`SELECT r.* FROM rfq r WHERE r.id = $2 AND ${rfqVisibleSql(v, 1)}`, [req.session.id, id])).rows[0];
     if (!r) throw notFound();
     return r as Record<string, any>;
   }
 
   private editable(req: AuthedRequest, r: Record<string, any>): boolean {
-    return canEditRfq({ userId: req.session.id, role: req.session.role }, { assignee_id: r.assignee_id, created_by_id: r.created_by_id, forwarded_by_id: r.forwarded_by_id, requested_by_id: r.requested_by_id, passed_from_id: r.passed_from_id });
+    return canEditRfq(viewerOf(req), peopleOf(r));
   }
   private mustEdit(req: AuthedRequest, r: Record<string, any>) { if (!this.editable(req, r)) throw forbidden('This RFQ is not yours to change.'); }
 
@@ -186,18 +187,26 @@ export class RfqsController {
 
   @Get()
   async list(@Req() req: AuthedRequest, @Query('scope') scope?: string, @Query('tab') tab?: string) {
+    // there is no "all RFQs": the scope is mine, unassigned or passed on by me (or none: what this person may see); a manager's list is their coordinators' RFQs, read only
+    if (scope !== undefined && scope !== '' && scope !== 'mine' && scope !== 'unassigned' && scope !== 'passed') throw new Coded(400, 'invalid', 'The scope is mine, unassigned or passed.');
+    if (!can(req.session, 'rfq.view') && !can(req.session, 'rfq.view_managed')) throw forbidden('You do not see RFQs.');
+    const managed = !can(req.session, 'rfq.view');
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
-      const vis = rfqVisibleSql(await this.viewer(req, tx), 1);
+      const vis = rfqVisibleSql(this.viewer(req), 1);
       const me = req.session.id;
       const where = [vis, `r.status IN ('open', 'paused')`];
       if (scope === 'mine') where.push(`r.assignee_id = $1::uuid`);
       else if (scope === 'unassigned') where.push(`r.assignee_id IS NULL`);
-      if (tab !== 'all') where.push(`(r.assignee_id IS NULL OR r.assignee_id = $1::uuid)`);
-      const rows = (await tx.query(
+      else if (scope === 'passed') where.push(`r.passed_from_id = $1::uuid AND r.assignee_id IS NOT NULL`);   // the ones this person passed on: read only
+      if (tab !== 'all' && !managed) where.push(`(r.assignee_id IS NULL OR r.assignee_id = $1::uuid)`);
+      // a manager signing in while the Managers switch is off sees nothing but that it is off
+      const managersOff = managed && !(await tx.query(`SELECT managers_enabled FROM company_setting`)).rows[0]?.managers_enabled;
+      const rows = managersOff ? [] : (await tx.query(
         `SELECT r.id, r.reference, r.stage, r.status, r.assignee_id, r.assigned_how, r.source, r.requested_by_name, r.requested_by_email, r.forwarded_by_email, r.updated_at,
                 r.customer_name_read, c.name AS customer_name, u.display_name AS assignee_name, cu.display_name AS creator_name,
                 (SELECT l.mode FROM rfq_lane l WHERE l.rfq_id = r.id ORDER BY l.seq LIMIT 1) AS mode,
                 (r.image_read_fields <> '{}'::jsonb AND r.image_confirmed_at IS NULL) AS image_unconfirmed,
+                EXISTS (SELECT 1 FROM approval_request ap WHERE ap.rfq_id = r.id AND ap.status = 'pending' AND ap.manager_id = $1::uuid) AS waiting_for_me,
                 (EXISTS (SELECT 1 FROM lane_review v WHERE v.rfq_id = r.id AND v.state = 'open') AND NOT EXISTS (SELECT 1 FROM customer_quote cq WHERE cq.rfq_id = r.id AND cq.status IN ('sent', 'accepted'))) AS review_open,
                 (SELECT string_agg(coalesce(l.origin_locode, l.origin_text || '?', '?') || ' > ' || coalesce(l.dest_locode, l.dest_text || '?', '?'), ', ' ORDER BY l.seq) FROM rfq_lane l WHERE l.rfq_id = r.id) AS lane
          FROM rfq r LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id
@@ -209,13 +218,13 @@ export class RfqsController {
         const s = statusOf(r);
         return {
           id: r.id, reference: r.reference, customer: r.customer_name ?? r.customer_name_read, lane: r.lane, mode: r.mode, status: s.label, statusTone: s.tone,
-          reviewOpen: r.review_open === true, imageUnconfirmed: r.image_unconfirmed === true, assignee: r.assignee_name ?? null, assigneeId: r.assignee_id, howArrived: arrivedOf(r), canClaim: r.assignee_id === null, updatedAt: r.updated_at,
+          reviewOpen: r.review_open === true, imageUnconfirmed: r.image_unconfirmed === true, ...(managed ? { waitingForMyApproval: r.waiting_for_me === true } : {}), assignee: r.assignee_name ?? null, assigneeId: r.assignee_id, howArrived: arrivedOf(r), canClaim: r.assignee_id === null, updatedAt: r.updated_at,
         };
       });
-      const needPerson = Number((await tx.query(`SELECT count(*)::int AS n FROM triage_item t WHERE state = 'open' AND ${cardVisibleSql('t', 1)}`, [me])).rows[0].n);
+      const needPerson = managed ? 0 : Number((await tx.query(`SELECT count(*)::int AS n FROM triage_item t WHERE state = 'open' AND ${cardVisibleSql('t', 1)}`, [me])).rows[0].n);
       return {
-        items,
-        counts: { mine: await n(`AND r.assignee_id = $1::uuid`), unassigned: await n(`AND r.assignee_id IS NULL`), all: await n(''), todo: await n(`AND (r.assignee_id IS NULL OR r.assignee_id = $1::uuid)`) },
+        items, ...(managersOff ? { managersOff: true } : {}),
+        counts: { mine: await n(`AND r.assignee_id = $1::uuid`), unassigned: await n(`AND r.assignee_id IS NULL`), seen: await n(''), todo: await n(`AND (r.assignee_id IS NULL OR r.assignee_id = $1::uuid)`) },
         banners: { unassigned: await n(`AND r.assignee_id IS NULL`), needPerson, reviewsOpen: await n(`AND (r.assignee_id IS NULL OR r.assignee_id = $1::uuid) AND EXISTS (SELECT 1 FROM lane_review v WHERE v.rfq_id = r.id AND v.state = 'open') AND NOT EXISTS (SELECT 1 FROM customer_quote cq WHERE cq.rfq_id = r.id AND cq.status IN ('sent', 'accepted'))`) },
       };
     });
@@ -224,6 +233,7 @@ export class RfqsController {
   /** The paste box: reads text pasted from WhatsApp, a phone note or an email. Nothing is stored; the model is asked only for what the rules cannot read. */
   @Post('read-text') @HttpCode(200)
   async readText(@Req() req: AuthedRequest, @Body() body: unknown) {
+    this.mustWork(req);
     const { text } = parse(z.object({ text: z.string().trim().min(3).max(20000) }), body);
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const c = await readerContext(tx);
@@ -239,6 +249,7 @@ export class RfqsController {
    */
   @Post('read-image') @HttpCode(200)
   async readImage(@Req() req: AuthedRequest, @Body() body: unknown) {
+    this.mustWork(req);
     const b = parse(readImageSchema, body, 'Choose the images (up to 5) or one scanned PDF to read.');
     const files = b.files.map((f, i) => {
       const clean = f.base64.replace(/^data:[^,]*,/, '').replace(/\s+/g, '');
@@ -267,6 +278,7 @@ export class RfqsController {
 
   @Post() @HttpCode(201) @ViaAqeel('create_rfq')
   async create(@Req() req: AuthedRequest, @Body() body: unknown) {
+    this.mustWork(req);
     const b = parse(createSchema, body);
     const cargo = b.cargo ?? {};
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
@@ -390,7 +402,7 @@ export class RfqsController {
           cargo: { goods: r.goods, weightKg: r.weight_kg, volumeCbm: r.volume_cbm, pieces: r.pieces, dangerousGoods: r.dangerous_goods, reefer: r.reefer, outOfGauge: r.out_of_gauge, incoterm: r.incoterm, customerRole: r.customer_role, readyDate: r.ready_date, neededBy: r.needed_by },
           transshipment: { pref: r.transshipment_pref, viaHub: r.via_hub_locode, viaHubName: r.via_hub_locode ? (resolver.ref(r.via_hub_locode)?.name ?? null) : null }, flags: r.flags, assumptions: r.assumptions, openQuestions: r.open_questions, heldReason: r.held_reason,
           customerAddress: customerAddressView(r as never, r.customer_email_confirmed_by ? nm.get(r.customer_email_confirmed_by) ?? null : null),
-          possibleDuplicateOf: dup, replyToRequester: r.reply_to_requester, canEdit: this.editable(req, r), canClaim: r.assignee_id === null, canPassOn: req.session.role === 'owner' || r.assignee_id === req.session.id,
+          possibleDuplicateOf: dup, replyToRequester: r.reply_to_requester, canEdit: this.editable(req, r), canClaim: r.assignee_id === null && can(req.session, 'rfq.work'), canPassOn: canPassOn(viewerOf(req), { assignee_id: r.assignee_id }),
         },
         lanes, messages, timeline, readiness, reviews, quotationSent: await quotationSent(tx, id), parties: await getRfqParties(tx, id), imageRead: await this.imageReadFor(tx, req, id, r),
       };
@@ -414,6 +426,7 @@ export class RfqsController {
     const name = typeof file === 'string' ? file : '';
     const src = await withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
+      if (!can(req.session, 'rfq.work')) throw notFound();   // the original mail is the coordinator's: a manager reads the RFQ, never its mail
       const named = Object.values((r.image_read_fields ?? {}) as Record<string, { attachmentId?: string | null }>).some((f) => f.attachmentId === name);
       if (!name || !named || !r.source_ledger_id) throw notFound();
       const m = (await tx.query(
@@ -466,7 +479,7 @@ export class RfqsController {
     await upsertQuestionsDraft(tx, id, req.actor);   // what the RFQ still asks may have changed: keep the one open questions draft in step
   }
 
-  private actorOf = (req: AuthedRequest) => ({ id: req.session.id, role: req.session.role });
+  private actorOf = (req: AuthedRequest) => ({ id: req.session.id, role: req.session.role, alsoCoordinator: req.session.alsoCoordinator });
   private rfqHttp(e: unknown): never {
     if (e instanceof RfqError) throw new Coded(e.code === 'not_found' ? 404 : e.code === 'taken' ? 409 : e.code === 'forbidden' ? 403 : 400, e.code, e.message);
     throw e;
@@ -476,6 +489,7 @@ export class RfqsController {
   async claim(@Req() req: AuthedRequest, @Param('id') id: string) {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       await this.visible(req, tx, id);
+      this.mustWork(req);
       try { await claimRfq(tx, id, req.session.id); } catch (e) { return this.rfqHttp(e); }
       return { ok: true };
     });
@@ -486,17 +500,9 @@ export class RfqsController {
     const { toUserId } = parse(z.object({ toUserId: z.string().uuid() }), body);
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       await this.visible(req, tx, id);
+      this.mustWork(req);
       try { await passOnRfq(tx, id, this.actorOf(req), toUserId); } catch (e) { return this.rfqHttp(e); }
-      return { ok: true };
-    });
-  }
-
-  @Post(':id/reassign') @HttpCode(200)
-  async reassign(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
-    const { toUserId } = parse(z.object({ toUserId: z.string().uuid() }), body);
-    return withTenant(this.deps.db, req.tenantId, async (tx) => {
-      await this.visible(req, tx, id);
-      try { await reassignRfq(tx, id, this.actorOf(req), toUserId); } catch (e) { return this.rfqHttp(e); }
+      await reconcileApprovals(tx, { rfqId: id, actor: req.actor, now: this.deps.now() });   // what waited on the old assignee's manager is cancelled and asked again of the new one
       return { ok: true };
     });
   }

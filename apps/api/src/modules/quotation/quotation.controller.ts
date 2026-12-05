@@ -5,7 +5,8 @@ import { withTenant } from '@spot/db';
 import { can } from '@spot/access';
 import { addTimeline } from '@spot/kernel';
 import { ackSatisfied, unpricedItems } from '@spot/quoting';
-import { allowedDays, draftQuotation, fxWarnings, loadTermsPolicy, getQuotation, listTemplates, marginPreview, previewTemplate, quotationPdf, restoreTemplate, reviseQuotation, saveTemplate, withdrawQuotation } from '@spot/quoting/service';
+import { approvalContext } from '@spot/quoting/approval';
+import { allowedDays, customerCap, draftQuotation, fxWarnings, loadTermsPolicy, getQuotation, listTemplates, marginPreview, previewTemplate, quotationPdf, restoreTemplate, reviseQuotation, saveTemplate, withdrawQuotation } from '@spot/quoting/service';
 import { draftView } from '@spot/quoting/send';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
@@ -29,7 +30,7 @@ export class QuotationController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
   private store() { const s = storeFor(this.deps); if (!s) throw new Coded(503, 'no_storage', 'File storage is not available right now, so the quotation PDF cannot be kept.'); return guardedStore(s); }
 
-  /** The chosen option, the suggested margin (shown, never applied), the quotation, and its draft as the person reads it. Cost and margin are for the Owner and coordinators; the PDF has neither. */
+  /** The chosen option, the suggested margin (shown, never applied), the quotation, and its draft as the person reads it. Cost and markup are for the coordinator and, read only, their manager; the PDF has neither. */
   @Get()
   one(@Req() req: AuthedRequest, @Param('id') id: string) {
     return runOnRfq(this.deps, req, id, false, async (tx, r) => {
@@ -42,12 +43,15 @@ export class QuotationController {
       const unpriced = u?.items ?? [];
       const draft = q.current?.messageId ? await draftView(tx, id, q.current.messageId, this.deps.now()) : null;
       const policy = await loadTermsPolicy(tx, id);
+      const ap = await approvalContext(tx, id);   // who would be asked to approve, and when (the Owner's policy): the form says so before the draft is made
       return {
         stage: r.stage, status: r.status, chosen: opt ? { unpriced, optionId: opt.id, cost: opt.price, currency: opt.currency, validUntil: opt.valid_until, routing: opt.routing, transitDays: opt.transit_days, through: opt.components?.through === true, legs: opt.components?.legs ?? [], usable: opt.eligible && opt.status === 'current' && opt.price != null && (opt.complete || incompleteUsable), acknowledgement: r.chosen_ack ?? null } : null,
         margin: preview ? { suggestedPct: preview.suggestion.pct, source: preview.suggestion.source, note: preview.suggestion.note ?? null, minimumPct: preview.minimum, mode: preview.suggestion.mode, result: preview.result, ...(policy.enabled ? { creditCostPctPer30: policy.creditCostPctPer30 } : {}) } : null,
         quotation: q.current, history: q.history, draft, paymentTerms: policy.enabled,
+        /** Only while the coordinator has a manager and Managers is on: the Owner's markup policy and the manager's name (null = nobody is asked: today's rules). */
+        approval: ap?.manager ? { markupPolicy: ap.markupPolicy, manager: ap.manager.name } : null,
         /** Only while the company switch is on (null otherwise): what the coordinator may choose for this customer. The Owner sets the days on the customer record. */
-        termsPolicy: policy.enabled ? { standardDays: policy.standardDays, allowedDays: allowedDays(policy), newCustomerDefault: policy.customer.kind ?? policy.newCustomer, customerHasTerms: policy.customer.kind != null, hasLimit: policy.customer.limit != null } : null,
+        termsPolicy: policy.enabled ? { standardDays: policy.standardDays, allowedDays: allowedDays(policy), approvalDays: ap?.manager ? policy.standardDays.filter((d) => d >= 1 && d > customerCap(policy)) : [], newCustomerDefault: policy.customer.kind ?? policy.newCustomer, customerHasTerms: policy.customer.kind != null, hasLimit: policy.customer.limit != null } : null,
         /** Exchange-rate warnings of the chosen option (a rate older than the company's limit): shown here, never a block, never on the PDF or in the mail. */
         fxWarnings: await fxWarnings(tx, r.chosen_option_id ?? null, { now: this.deps.now(), lang: requestLang(req) }),
       };
@@ -117,11 +121,11 @@ export class QuotationController {
   }
 }
 
-/** The company's wording of the mail it writes (Settings > Email templates). The Owner only (settings.manage). */
+/** The company's wording of the mail it writes (Policy > Email templates). The Owner only (templates.manage). */
 @Controller('email-templates')
 export class EmailTemplatesController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
-  private must(req: AuthedRequest) { if (!can(req.session, 'settings.manage')) throw forbidden('Only the Owner changes the wording of emails.'); }
+  private must(req: AuthedRequest) { if (!can(req.session, 'templates.manage')) throw forbidden('Only the Owner changes the wording of emails.'); }
   private key(kind: string, lang: string) { if (!/^[a-z_]+$/.test(kind) || !/^(en|ar)$/.test(lang)) throw notFound(); }
 
   @Get() list(@Req() req: AuthedRequest) { this.must(req); return withTenant(this.deps.db, req.tenantId, async (tx) => ({ items: await listTemplates(tx) })); }

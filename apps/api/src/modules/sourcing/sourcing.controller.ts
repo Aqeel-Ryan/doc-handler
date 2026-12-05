@@ -3,7 +3,7 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Req, Res }
 import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
-import { canEditRfq, rfqVisibleSql, type Viewer } from '@spot/kernel';
+import { canEditRfq, rfqVisibleSql } from '@spot/kernel';
 import { NotReady } from '@spot/intake/service';
 import { runWithUsage } from '@spot/llm';
 import { readPartnerReply, totalFor } from '@spot/sourcing/quote';
@@ -15,6 +15,7 @@ import {
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
+import { peopleOf, viewerOf } from '../quotation/rfq-access.ts';
 import { parse } from '../../common/zod.ts';
 import { guardedStore } from '../../common/storage.ts';
 import { sourcingError } from '../partners/partners.controller.ts';
@@ -50,14 +51,12 @@ export class SourcingController {
 
   private async visible(req: AuthedRequest, tx: Tx, id: string) {
     if (!UUID.test(id)) throw notFound();
-    const vis = (await tx.query(`SELECT rfq_visibility FROM company_setting`)).rows[0]?.rfq_visibility ?? 'own_and_unassigned';
-    const v: Viewer = { userId: req.session.id, role: req.session.role, visibility: vis };
-    const r = (await tx.query(`SELECT r.* FROM rfq r WHERE r.id = $2 AND ${rfqVisibleSql(v, 1)}`, [req.session.id, id])).rows[0];
+    const r = (await tx.query(`SELECT r.* FROM rfq r WHERE r.id = $2 AND ${rfqVisibleSql(viewerOf(req), 1)}`, [req.session.id, id])).rows[0];
     if (!r) throw notFound();
     return r as Record<string, any>;
   }
   private mustEdit(req: AuthedRequest, r: Record<string, any>) {
-    if (!canEditRfq({ userId: req.session.id, role: req.session.role }, { assignee_id: r.assignee_id, created_by_id: r.created_by_id, forwarded_by_id: r.forwarded_by_id, requested_by_id: r.requested_by_id, passed_from_id: r.passed_from_id })) throw forbidden('This RFQ is not yours to change.');
+    if (!canEditRfq(viewerOf(req), peopleOf(r))) throw forbidden('This RFQ is not yours to change.');
   }
   private async run<T>(req: AuthedRequest, id: string, edit: boolean, fn: (tx: Tx, rfq: Record<string, any>) => Promise<T>): Promise<T> {
     try {

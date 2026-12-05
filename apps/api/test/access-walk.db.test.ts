@@ -3,66 +3,75 @@ import type { Server } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appDb, closeDbs, ownerDb } from '../../../tools/dev/testkit.ts';
+import { withTenant } from '@spot/db';
+import { commercialTermsOf } from '@spot/quoting/approval';
 import { createApp } from '../src/app.module.ts';
 import { call, card, company, fakeMail, ins, mailbox, must, noise, q, rfq, server, snapshot, type Who } from './access-walk.kit.ts';
 
-// The access walk. The route table comes from the RUNNING app. EVERY route must be classified below: a new route or a new parameter fails the first test.
-// Company A: the Owner, Sara (the parent is hers) and Omar (no relation; coordinators see only their own). Company B: another company's Owner and coordinator.
+// The access walk, GENERATED from the running app. The route table comes from Nest itself; EVERY route must be classified below (a new route or a new parameter fails the first test).
+// The expectations are not written route by route: each route has a KIND, and the kind says what each of the people below may reach (docs/plans/ROLES.md section 3, as the owner amended it).
+// Company A: Sara and Omar (coordinators), Mina (Sara's manager; Managers on), the Owner (policy and aggregate reports only: no RFQ), the Admin. Company B: its Admin, its Owner (also a coordinator) and a coordinator.
 // docs/records/ACCESS-WALK.md holds the same table in words.
 
 /**
- * private : the parent is a person's. Omar and company B get 404; `by` (who may see it) does not.
- * company : company-wide by design. Company B gets 404; any coordinator reaches it (positive control by Omar).
- * owner   : company-wide, Owner only. A coordinator gets 403 (role); the other company's Owner gets 404.
+ * rfq      : the parent is a coordinator's RFQ (Sara's). Sara reaches it; Omar (another coordinator) gets 404, never 403; Mina (Sara's manager) READS (GET) and is refused (403) anything that changes it;
+ *            the Owner and the Admin do not see RFQs (404, or 403 where the role is refused first); no one of another company reaches it.
+ * person   : the parent is one person's own (a card, a "Not read as RFQs" row, an alert, an Aqeel card). Only that person; every other role and company is refused.
+ * mailbox  : a personal mailbox: its person; the Admin may pause, switch off sending and disconnect it (never read it or start it); nobody else.
+ * company  : company-wide objects the coordinators work (partners, customers, rate sheets, aliases). Both coordinators reach it; the Manager, the Owner and the Admin do not (403); another company: 404.
+ * owner    : the Owner's policy objects (markup rules, the destination tariff, sanctions reviewers). Only the Owner (403 for every other role); another company's Owner: 404.
+ * admin    : the Admin's objects (domains, invitations, people). Only the Admin (403 for every other role); another company's Admin: 404.
+ * reviewer : decide a sanctions match: only a person the Owner named a reviewer (here: Omar).
+ * approver : decide an approval request: ONLY the manager it is addressed to (here: Mina, on Sara's RFQ); every other role is refused (403) before the RFQ is looked at. The six-person proof, with a second manager, is apps/api/test/approvals-api.db.test.ts.
  */
-type Access = 'private' | 'company' | 'owner';
+type Kind = 'rfq' | 'person' | 'mailbox' | 'company' | 'owner' | 'admin' | 'reviewer' | 'approver';
+type U = 'sara' | 'omar' | 'mina' | 'owner' | 'admin' | 'bCoord' | 'bOwner' | 'bAdmin';
+/** 'ok' = reached (any answer but 401, 403, 404 or a server error); a list = one of these statuses. */
+type Want = 'ok' | number[];
 interface Route {
-  access: Access;
+  kind: Kind;
   /** path parameter -> the fixture that fills it (a key of `f`; the object kind is its name) */
   ids: Record<string, string>;
   body?: () => unknown;
   query?: () => string;
-  /** the positive control (default sara for private, omar for company, owner for owner) */
-  by?: 'sara' | 'owner';
-  /** also refused to company A's Owner (the object is one person's alone) */
-  notOwner?: boolean;
-  /** the positive control destroys or closes something: it runs after the others */
+  /** replaces the kind's expectation for some people */
+  grant?: Partial<Record<U, Want>>;
+  /** the positive control destroys or closes something: it runs after the others, once */
   last?: boolean;
 }
 
 const f: Record<string, string> = {};
 let app: any, http: Server, A = '', B = '';
-let owner: Who, sara: Who, omar: Who, bOwner: Who, bCoord: Who;
+let owner: Who, admin: Who, mina: Who, sara: Who, omar: Who, bOwner: Who, bAdmin: Who, bCoord: Who;
 const blobs = new Map<string, Uint8Array>();
 
-const priv = (ids: Record<string, string>, body?: () => unknown, more: Partial<Route> = {}): Route => ({ access: 'private', ids, body, ...more });
-const wide = (ids: Record<string, string>, body?: () => unknown, more: Partial<Route> = {}): Route => ({ access: 'company', ids, body, ...more });
-const own = (ids: Record<string, string>, body?: () => unknown, more: Partial<Route> = {}): Route => ({ access: 'owner', ids, body, ...more });
+const mk = (kind: Kind) => (ids: Record<string, string>, body?: () => unknown, more: Partial<Route> = {}): Route => ({ kind, ids, body, ...more });
+const priv = mk('rfq'), person = mk('person'), box = mk('mailbox'), wide = mk('company'), own = mk('owner'), adm = mk('admin'), reviewer = mk('reviewer'), approver = mk('approver');
 const RFQ = { id: 'rfq' };
 const empty = () => ({});
 const quote = () => ({ currency: 'USD', unit_amount: 100, unit: 'per_container', laneIds: [f.lane1] });
 
 const ROUTES: Record<string, Route> = {
-  // mailbox: a personal one is its person's (and the Owner's to manage)
-  'POST /mailboxes/:id/allow-send': priv({ id: 'mailbox' }, () => ({ allowed: false })),
-  'POST /mailboxes/:id/pause': priv({ id: 'mailbox' }, () => ({ paused: false })),
-  'POST /mailboxes/:id/reading': priv({ id: 'mailbox' }, () => ({ lookbackDays: 0 })),
-  'DELETE /mailboxes/:id': priv({ id: 'mailbox' }, undefined, { last: true }),
+  // mailbox: a personal one is its person's (the Admin pauses, switches off sending and disconnects it; never reads it or starts it)
+  'POST /mailboxes/:id/allow-send': box({ id: 'mailbox' }, () => ({ allowed: false })),
+  'POST /mailboxes/:id/pause': box({ id: 'mailbox' }, () => ({ paused: false }), { grant: { admin: [403] } }),
+  'POST /mailboxes/:id/reading': box({ id: 'mailbox' }, () => ({ lookbackDays: 0 }), { grant: { admin: [403] } }),
+  'DELETE /mailboxes/:id': box({ id: 'mailbox' }, undefined, { last: true }),
   // mail that needs a person (triage card of Sara's personal mailbox) and "Not read as RFQs" (ledger row)
-  'GET /triage/:id/mail': priv({ id: 'card' }),
-  'POST /triage/:id/make-rfq': priv({ id: 'card2' }, empty, { last: true }),
-  'POST /triage/:id/not-for-us': priv({ id: 'card' }, empty, { last: true }),
-  'POST /triage/:id/reopen': priv({ id: 'closedCard' }, empty),
-  'POST /triage/ignored/:id/make-rfq': priv({ id: 'ledgerRow' }, empty, { notOwner: true, last: true }),
+  'GET /triage/:id/mail': person({ id: 'card' }),
+  'POST /triage/:id/make-rfq': person({ id: 'card2' }, empty, { last: true }),
+  'POST /triage/:id/not-for-us': person({ id: 'card' }, empty, { last: true }),
+  'POST /triage/:id/reopen': person({ id: 'closedCard' }, empty),
+  'POST /triage/ignored/:id/make-rfq': person({ id: 'ledgerRow' }, empty, { last: true }),
   // the RFQ and what hangs on it
   'GET /rfqs/:id': priv(RFQ),
   'PATCH /rfqs/:id': priv(RFQ, () => ({ goods: 'Tiles' })),
   'GET /rfqs/:id/parties': priv(RFQ),
   'PUT /rfqs/:id/parties': priv(RFQ, () => ({ notify: { name: 'Quiet Notify Co' } })),
-  'GET /rfqs/:id/image-attachment': priv(RFQ, undefined, { query: () => '?file=scan.png' }),
+  // the original mail is the coordinator's: a manager reads the RFQ, never its mail
+  'GET /rfqs/:id/image-attachment': priv(RFQ, undefined, { query: () => '?file=scan.png', grant: { mina: [404] } }),
   'POST /rfqs/:id/claim': priv(RFQ, empty),
   'POST /rfqs/:id/pass-on': priv(RFQ, () => ({ toUserId: omar.id }), { last: true }),
-  'POST /rfqs/:id/reassign': priv(RFQ, () => ({ toUserId: sara.id }), { by: 'owner' }),
   'POST /rfqs/:id/customer': priv(RFQ, () => ({ customerId: f.customer, contactId: f.contact })),
   'POST /rfqs/:id/customer-name': priv(RFQ, empty),
   'POST /rfqs/:id/customer-address/confirm': priv(RFQ, empty),
@@ -83,6 +92,11 @@ const ROUTES: Record<string, Route> = {
   'POST /rfqs/:id/messages/:mid/mark-sent': priv({ id: 'rfq', mid: 'stuckMessage' }, empty),
   'POST /rfqs/:id/messages/:mid/release': priv({ id: 'rfq', mid: 'stuckMessage2' }, empty),
   'POST /rfqs/:id/messages/:mid/send': priv({ id: 'rfq', mid: 'customerDraft' }, () => ({ content_hash: '0'.repeat(64) })),
+  // approvals: anyone who may read the RFQ reads them; the coordinator asks again; only the addressed manager decides (the decisions run before 'ask', which would cancel the fixtures)
+  'GET /rfqs/:id/approvals': priv(RFQ),
+  'POST /rfqs/:id/approvals/:aid/approve': approver({ id: 'rfq', aid: 'approval' }, () => ({ note: 'Fine.' }), { last: true }),
+  'POST /rfqs/:id/approvals/:aid/decline': approver({ id: 'rfq', aid: 'approval2' }, () => ({ reason: 'The markup is too thin for this lane.' }), { last: true }),
+  'POST /rfqs/:id/approvals/ask': priv(RFQ, empty, { last: true }),
   // partner requests, replies, files, quotes
   'GET /rfqs/:id/sourcing': priv(RFQ),
   'POST /rfqs/:id/sourcing/start': priv(RFQ, empty),
@@ -127,35 +141,41 @@ const ROUTES: Record<string, Route> = {
   'POST /rfqs/:id/cancellation/resume': priv(RFQ, empty, { last: true }),
   'GET /rfqs/:id/sanctions': priv(RFQ),
   'POST /rfqs/:id/sanctions/screen': priv(RFQ, empty),
-  'GET /sanctions/hits/:id': priv({ id: 'hit' }),
-  // reviewer-only: a coordinator who is not a reviewer gets 403 whatever the id (a role refusal)
-  'POST /sanctions/hits/:id/decide': own({ id: 'hit' }, () => ({ decision: 'not_same', note: 'a different person entirely' }), { last: true }),
+  // a hit: its RFQ's people read it (Mina too), and so does a named reviewer (Omar, who sees the match, not the RFQ)
+  'GET /sanctions/hits/:id': priv({ id: 'hit' }, undefined, { grant: { omar: 'ok' } }),
+  // reviewer-only: anyone the Owner has not named gets 403 whatever the id (a role refusal)
+  'POST /sanctions/hits/:id/decide': reviewer({ id: 'hit' }, () => ({ decision: 'not_same', note: 'a different person entirely' }), { last: true }),
   // a person's alone: not even the Owner
-  'POST /alerts/:id/read': priv({ id: 'alert' }, empty, { notOwner: true }),
-  'GET /aqeel/cards/:id': priv({ id: 'aqeelCard' }, undefined, { notOwner: true }),
-  'POST /aqeel/cards/:id/show-again': priv({ id: 'aqeelCard' }, empty, { notOwner: true, last: true }),
-  'POST /aqeel/cards/:id/dismiss': priv({ id: 'aqeelCard' }, empty, { notOwner: true, last: true }),
-  'POST /aqeel/drafts/:messageId/use-typed': priv({ messageId: 'polished' }, empty, { notOwner: true }),
+  'POST /alerts/:id/read': person({ id: 'alert' }, empty),
+  'GET /aqeel/cards/:id': person({ id: 'aqeelCard' }),
+  'POST /aqeel/cards/:id/show-again': person({ id: 'aqeelCard' }, empty, { last: true }),
+  'POST /aqeel/cards/:id/dismiss': person({ id: 'aqeelCard' }, empty, { last: true }),
+  'POST /aqeel/drafts/:messageId/use-typed': person({ messageId: 'polished' }, empty),
   // company-wide: partners, customers and contacts, rate sheets
   'GET /partners/:id': wide({ id: 'partner' }),
   'PATCH /partners/:id': wide({ id: 'partner' }, () => ({ contact_name: 'Ali' })),
   'POST /partners/:id/routes': wide({ id: 'partner' }, () => ({ origin_country: 'CN', destination_country: 'QA' })),
   'DELETE /partners/routes/:routeId': wide({ routeId: 'route' }, undefined, { last: true }),
-  'GET /customers/:id': wide({ id: 'customer' }),
+  // the Owner reads a customer (to set its standing terms) and changes nothing else
+  'GET /customers/:id': wide({ id: 'customer' }, undefined, { grant: { owner: 'ok' } }),
   'PATCH /customers/:id': wide({ id: 'customer' }, () => ({ country: 'QA' })),
   'POST /customers/:id/contacts': wide({ id: 'customer' }, () => ({ name: 'Second Contact' })),
   'GET /rates/sheets/:id': wide({ id: 'sheet' }),
   'POST /rates/sheets/:id/activate': wide({ id: 'sheet' }, empty, { last: true }),
   'DELETE /rates/sheets/:id': wide({ id: 'draftSheet' }, undefined, { last: true }),
-  // Owner only
+  // Owner only (policy)
   'PATCH /margin-rules/:rid': own({ rid: 'marginRule' }, () => ({ note: 'checked' })),
   'DELETE /margin-rules/:rid': own({ rid: 'marginRule' }, undefined, { last: true }),
   'PATCH /tariff/:lid': own({ lid: 'tariffLine' }, () => ({ note: 'checked' })),
   'DELETE /tariff/:lid': own({ lid: 'tariffLine' }, undefined, { last: true }),
-  'DELETE /settings/domains/:id': own({ id: 'domain' }, undefined, { last: true }),
-  'DELETE /settings/aliases/:id': own({ id: 'alias' }, undefined, { last: true }),
-  'DELETE /team/invites/:id': own({ id: 'invite' }, undefined, { last: true }),
-  'PATCH /team/users/:id': own({ id: 'user' }, () => ({ status: 'active' })),
+  'PATCH /sanctions/reviewers/:id': own({ id: 'reviewerCandidate' }, () => ({ sanctionsReviewer: true })),
+  // Admin only
+  'DELETE /settings/domains/:id': adm({ id: 'domain' }, undefined, { last: true }),
+  'DELETE /team/invites/:id': adm({ id: 'invite' }, undefined, { last: true }),
+  'PATCH /team/users/:id': adm({ id: 'user' }, () => ({ status: 'active' })),
+  'PUT /team/users/:id/manager': adm({ id: 'user' }, () => ({ managerId: mina.id })),
+  // place aliases are the coordinators' (confirm and add)
+  'DELETE /settings/aliases/:id': wide({ id: 'alias' }, undefined, { last: true }),
 };
 
 /** Path parameters that are not the id of a company's object. Each has its own check below. */
@@ -168,16 +188,42 @@ const NOT_AN_ID: Record<string, string> = {
   'DELETE /email-templates/:kind/:lang': 'a name, not an id: writes the caller\'s own company only (Owner)',
 };
 
-/** Routes with no path parameter. 'refs' = it takes the id of an object in its query, body or headers: walked in the "ids in query, body and headers" test. */
-const NO_PARAM: Record<string, 'no id' | 'refs'> = Object.fromEntries([
-  ...['GET /health', 'POST /auth/sign-in', 'POST /auth/mfa', 'POST /auth/sign-out', 'GET /me', 'GET /me/lockout-notice', 'PATCH /me', 'POST /me/password', 'POST /me/mfa/start', 'POST /me/mfa/confirm', 'POST /me/mfa/disable',
-    'GET /team', 'POST /team/invites', 'GET /mailboxes', 'POST /mailboxes/imap', 'GET /settings', 'PATCH /settings', 'POST /settings/domains', 'PUT /settings/holidays', 'GET /settings/aliases', 'POST /settings/aliases', 'GET /settings/assignment-rules',
-    'GET /customers', 'POST /customers', 'GET /places/search', 'POST /places/resolve', 'POST /places/confirm', 'GET /triage', 'GET /triage/ignored', 'GET /rfqs', 'POST /rfqs/read-text', 'POST /rfqs/read-image',
-    'GET /partners', 'GET /partners/template', 'POST /partners', 'POST /partners/import/preview', 'POST /partners/import', 'GET /margin-rules', 'GET /margin-rules/preview', 'GET /tariff', 'POST /tariff', 'GET /fx', 'POST /fx',
-    'GET /rates/sheets', 'GET /rates/template', 'POST /rates/sheets/preview', 'POST /rates/sheets', 'GET /sanctions/lists', 'POST /sanctions/lists/import', 'GET /sanctions/open-hits', 'GET /email-templates', 'POST /email-templates/preview',
-    'GET /alerts/count', 'GET /archive', 'GET /archive/stats', 'GET /audit', 'GET /aqeel/status', 'POST /aqeel/ask', 'GET /aqeel/conversation', 'DELETE /aqeel/conversation', 'GET /aqeel/usage'].map((k) => [k, 'no id']),
-  ...['GET /alerts', 'POST /alerts/read', 'POST /rfqs', 'PUT /settings/assignment-rules', 'POST /margin-rules', 'PUT /margin-rules/order'].map((k) => [k, 'refs']),
-]) as Record<string, 'no id' | 'refs'>;
+type Role = 'coord' | 'mgr' | 'owner' | 'admin';
+const EVERYONE: Role[] = ['coord', 'mgr', 'owner', 'admin'];
+/**
+ * Routes with no path parameter, and who may reach them (the matrix, as code). `allow`: the roles that pass the role check; every other role gets 403 (a role refusal, with a body that would be valid).
+ * 'public': no session. 'filtered': every role may ask, and what comes back is only what the person may see (an empty list for the roles that have none). `body` for the routes that take one.
+ */
+interface Open { allow: Role[] | 'public' | 'filtered'; body?: () => unknown; refs?: boolean }
+const open = (allow: Open['allow'], more: Partial<Open> = {}): Open => ({ allow, ...more });
+const NO_PARAM: Record<string, Open> = {
+  'GET /health': open('public'), 'POST /auth/sign-in': open('public'), 'POST /auth/mfa': open('public'),
+  'POST /auth/sign-out': open(EVERYONE), 'GET /me': open(EVERYONE), 'GET /me/lockout-notice': open(EVERYONE), 'PATCH /me': open(EVERYONE), 'POST /me/password': open(EVERYONE),
+  'POST /me/mfa/start': open(EVERYONE), 'POST /me/mfa/confirm': open(EVERYONE), 'POST /me/mfa/disable': open(EVERYONE),
+  'GET /team': open(['coord', 'owner', 'admin']), 'POST /team/invites': open(['admin'], { body: () => ({ email: 'nobody@walk-a.test', role: 'coordinator' }) }),
+  'GET /mailboxes': open('filtered'), 'POST /mailboxes/imap': open(['coord'], { body: () => ({ kind: 'personal', address: 'x@walk-a.test' }) }),
+  'GET /settings': open(EVERYONE), 'PATCH /settings/policy': open(['owner'], { body: () => ({}) }), 'PATCH /settings/system': open(['admin'], { body: () => ({}) }),
+  'POST /settings/domains': open(['admin'], { body: () => ({ domain: 'walk-a-more.test' }) }), 'PUT /settings/holidays': open(['owner'], { body: () => [] }),
+  'GET /settings/aliases': open(['coord']), 'POST /settings/aliases': open(['coord'], { body: () => ({ written: 'nowhere', locode: 'ZZWKB' }) }),
+  'GET /settings/assignment-rules': open(['owner']), 'PUT /settings/assignment-rules': open(['owner'], { body: () => [], refs: true }),
+  'GET /customers': open(['coord', 'owner']), 'POST /customers': open(['coord'], { body: () => ({ name: 'Nobody Ltd' }) }),
+  'GET /places/search': open(EVERYONE), 'POST /places/resolve': open(EVERYONE), 'POST /places/confirm': open(['coord'], { body: () => ({}) }),
+  'GET /triage': open('filtered'), 'GET /triage/ignored': open('filtered'),
+  'GET /rfqs': open(['coord', 'mgr']), 'POST /rfqs': open(['coord'], { body: () => ({ lane: { mode: 'FCL' } }), refs: true }),
+  'POST /rfqs/read-text': open(['coord'], { body: () => ({ text: 'Please quote Shanghai to Doha' }) }), 'POST /rfqs/read-image': open(['coord'], { body: () => ({ files: [] }) }),
+  'GET /partners': open(['coord']), 'GET /partners/template': open(['coord']), 'POST /partners': open(['coord'], { body: () => ({ name: 'No Lines', emails: ['x@nolines.test'] }) }),
+  'POST /partners/import/preview': open(['coord'], { body: () => ({ csv: 'name,email\n' }) }), 'POST /partners/import': open(['coord'], { body: () => ({ csv: 'name,email\n' }) }),
+  'GET /margin-rules': open(['owner', 'coord']), 'GET /margin-rules/preview': open(EVERYONE), 'POST /margin-rules': open(['owner'], { body: () => ({ marginPct: 1 }), refs: true }), 'PUT /margin-rules/order': open(['owner'], { body: () => ({ ids: [] }), refs: true }),
+  'GET /tariff': open(['owner', 'coord']), 'POST /tariff': open(['owner'], { body: () => ({}) }),
+  'GET /fx': open(['coord']), 'POST /fx': open(['coord'], { body: () => ({}) }),
+  'GET /rates/sheets': open(['coord']), 'GET /rates/template': open(['coord']), 'POST /rates/sheets/preview': open(['coord'], { body: () => ({}) }), 'POST /rates/sheets': open(['coord'], { body: () => ({}) }),
+  'GET /sanctions/lists': open(['coord', 'owner', 'admin']), 'POST /sanctions/lists/import': open(['admin'], { body: () => ({}) }), 'GET /sanctions/open-hits': open([]),
+  'GET /sanctions/reviewers': open(['owner']),
+  'GET /email-templates': open(['owner']), 'POST /email-templates/preview': open(['owner'], { body: () => ({ kind: 'x', language: 'en', subject: 's', body: 'b' }) }),
+  'GET /alerts': open(EVERYONE, { refs: true }), 'GET /alerts/count': open(EVERYONE), 'POST /alerts/read': open(EVERYONE, { refs: true }),
+  'GET /reports': open(['owner']), 'GET /archive': open(['coord', 'mgr']), 'GET /archive/stats': open(['coord', 'mgr']), 'GET /audit': open(['owner', 'admin']),
+  'GET /aqeel/status': open(['coord']), 'POST /aqeel/ask': open(['coord'], { body: () => ({ question: 'what needs me?' }) }), 'GET /aqeel/conversation': open(['coord']), 'DELETE /aqeel/conversation': open(['coord']), 'GET /aqeel/usage': open(['admin']),
+};
 
 const registered = (): string[] => {
   const stack = (app.getHttpAdapter().getInstance() as any)._router.stack as Array<{ route?: { path: string; methods: Record<string, boolean> } }>;
@@ -185,11 +231,15 @@ const registered = (): string[] => {
 };
 
 async function fixtures() {
-  const a = await company('Walk A Freight', 'walk-a.test', ['sara', 'omar']);
+  const a = await company('Walk A Freight', 'walk-a.test', ['sara', 'omar'], { owner: 'plain', manager: 'mina' });   // Mina is Sara's manager (Managers on); the Owner is a plain Owner
   [A, owner, sara, omar] = [a.tenant, ...a.who] as [string, Who, Who, Who];
-  const b = await company('Walk B Freight', 'walk-b.test', ['bella']);
+  admin = a.admin; mina = a.manager!;
+  const b = await company('Walk B Freight', 'walk-b.test', ['bella']);   // its Owner is also a coordinator: it makes company B's partners and customers
   [B, bOwner, bCoord] = [b.tenant, ...b.who] as [string, Who, Who];
+  bAdmin = b.admin;
   f.user = sara.id;
+  f.reviewerCandidate = omar.id;
+  await must(call('PATCH', `/sanctions/reviewers/${omar.id}`, owner, { sanctionsReviewer: true }));   // the Owner names Omar a sanctions reviewer
 
   f.mailbox = await mailbox(A, sara.id, 'personal');
   f.card = await card(A, f.mailbox);
@@ -198,11 +248,11 @@ async function fixtures() {
   await q(A, `UPDATE triage_item SET state = 'not_for_us', resolved_by = $2, resolved_at = now() WHERE id = $1`, [f.closedCard, `user:${sara.id}`]);
   f.ledgerRow = (await noise(A, f.mailbox)).id;
 
-  f.partner = (await must(call('POST', '/partners', owner, { name: 'Seaway Lines', emails: ['rates@seaway.test'] }))).id;
-  f.route = (await must(call('POST', `/partners/${f.partner}/routes`, owner, { origin_country: 'CN', destination_country: 'QA' }))).id;
-  f.customer = (await must(call('POST', '/customers', owner, { name: 'Acme Trading', contacts: [{ name: 'Ahmed', email: 'ahmed@acme.test' }] }))).id;
+  f.partner = (await must(call('POST', '/partners', sara, { name: 'Seaway Lines', emails: ['rates@seaway.test'] }))).id;
+  f.route = (await must(call('POST', `/partners/${f.partner}/routes`, sara, { origin_country: 'CN', destination_country: 'QA' }))).id;
+  f.customer = (await must(call('POST', '/customers', sara, { name: 'Acme Trading', contacts: [{ name: 'Ahmed', email: 'ahmed@acme.test' }] }))).id;
   f.contact = (await q(A, `SELECT id FROM customer_contact WHERE customer_id = $1`, [f.customer]))[0]!.id;
-  f.otherCustomer = (await must(call('POST', '/customers', owner, { name: 'Other Customer', contacts: [{ name: 'Oto' }] }))).id;
+  f.otherCustomer = (await must(call('POST', '/customers', sara, { name: 'Other Customer', contacts: [{ name: 'Oto' }] }))).id;
   f.otherContact = (await q(A, `SELECT id FROM customer_contact WHERE customer_id = $1`, [f.otherCustomer]))[0]!.id;
 
   const attLedger = (await noise(A, f.mailbox));
@@ -224,6 +274,10 @@ async function fixtures() {
   blobs.set('walk/quotation.pdf', new Uint8Array([37, 80, 68, 70]));
   f.customerQuote = await ins(A, 'customer_quote', { rfq_id: f.rfq, version: 1, option_id: f.option, currency: 'USD', cost_amount: 900, margin_pct: 10, sell_amount: 990, margin_confirmed_by: sara.id, valid_until: '2027-12-31', message_id: quotationMessage, pdf_key: 'walk/quotation.pdf', pdf_sha256: createHash('sha256').update(blobs.get('walk/quotation.pdf')!).digest('hex'), created_by: sara.id });
   await q(A, `UPDATE rfq SET chosen_option_id = $2 WHERE id = $1`, [f.rfq, f.option]);
+  // two pending approval requests addressed to Mina (Sara's manager), for the terms this quotation has now
+  const terms = await withTenant(appDb(), A, (tx) => commercialTermsOf(tx, f.customerQuote!));
+  f.approval = await ins(A, 'approval_request', { rfq_id: f.rfq, kind: 'markup', subject_id: f.customerQuote, terms_hash: terms!.hash, requested_by: sara.id, manager_id: mina.id });
+  f.approval2 = await ins(A, 'approval_request', { rfq_id: f.rfq, kind: 'credit', subject_id: f.customerQuote, terms_hash: terms!.hash, requested_by: sara.id, manager_id: mina.id });
   f.review = await ins(A, 'lane_review', { rfq_id: f.rfq, kind: 'price_stops_short', evidence_key: 'one', state: 'open' });
   f.answeredReview = await ins(A, 'lane_review', { rfq_id: f.rfq, kind: 'price_stops_short', evidence_key: 'two', state: 'answered', answer: 'one_lane_enough', answered_by: `user:${sara.id}` });
   f.answer = await ins(A, 'customer_answer', { rfq_id: f.rfq, intent: 'question', read_by: 'rules' });
@@ -235,19 +289,19 @@ async function fixtures() {
   f.aqeelCard = await ins(A, 'aqeel_card', { user_id: sara.id, conversation_id: conversation, action: 'claim', rfq_id: f.rfq, expires_at: new Date(Date.now() + 3_600_000) });
   await q(A, `INSERT INTO aqeel_polish (message_id, tenant_id, user_id, typed_body, polished_body) VALUES ($1, app_current_tenant(), $2, 'Typed words', 'Polished words')`, [f.polished, sara.id]);
 
-  await must(call('POST', '/sanctions/lists/import', owner, { name: 'Walk list', format: 'csv', content: 'ref,type,name,name_ar,aliases,country,dob,id_numbers,remarks\nSYN-1,individual,Mohammed Al Rashid,,,QA,1970-01-01,P1,SYNTHETIC test entry\n' }));
+  await must(call('POST', '/sanctions/lists/import', admin, { name: 'Walk list', format: 'csv', content: 'ref,type,name,name_ar,aliases,country,dob,id_numbers,remarks\nSYN-1,individual,Mohammed Al Rashid,,,QA,1970-01-01,P1,SYNTHETIC test entry\n' }));
   await must(call('PUT', `/rfqs/${f.rfq}/parties`, sara, { consignee: { name: 'Mohammed Al Rashid' } }));
   f.hit = (await q(A, `SELECT id FROM sanction_hit WHERE rfq_id = $1 AND status = 'open' LIMIT 1`, [f.rfq]))[0]!.id;
 
   const csv = ['type,origin,destination,equipment,basis,rate,label,section', 'rate,ZZWKA,ZZWKB,40HC,per container,2400,Ocean freight,freight'].join('\n');
-  f.sheet = (await must(call('POST', '/rates/sheets', owner, { name: 'Walk sheet', mode: 'FCL', currency: 'USD', csv, validFrom: '2026-01-01', validTo: '2099-12-31' }))).id;
-  f.draftSheet = (await must(call('POST', '/rates/sheets', owner, { name: 'Walk draft', mode: 'FCL', currency: 'USD', csv, validFrom: '2026-01-01', validTo: '2099-12-31' }))).id;
+  f.sheet = (await must(call('POST', '/rates/sheets', sara, { name: 'Walk sheet', mode: 'FCL', currency: 'USD', csv, validFrom: '2026-01-01', validTo: '2099-12-31' }))).id;
+  f.draftSheet = (await must(call('POST', '/rates/sheets', sara, { name: 'Walk draft', mode: 'FCL', currency: 'USD', csv, validFrom: '2026-01-01', validTo: '2099-12-31' }))).id;
   f.marginRule = (await must(call('POST', '/margin-rules', owner, { marginPct: 15 }))).id;
   f.tariffLine = (await must(call('POST', '/tariff', owner, { locode: 'ZZWKB', mode: 'FCL', label: 'THC', amount: 100, currency: 'QAR', basis: 'per_container', validFrom: '2026-01-01' }))).id;
-  f.domain = (await must(call('POST', '/settings/domains', owner, { domain: 'walk-a-freight.test' }))).id;
-  await must(call('POST', '/settings/aliases', owner, { written: 'walk port', locode: 'ZZWKB' }));
+  f.domain = (await must(call('POST', '/settings/domains', admin, { domain: 'walk-a-freight.test' }))).id;
+  await must(call('POST', '/settings/aliases', sara, { written: 'walk port', locode: 'ZZWKB' }));
   f.alias = (await q(A, `SELECT id FROM company_port_alias WHERE alias_norm ILIKE 'walk%'`))[0]!.id;
-  await must(call('POST', '/team/invites', owner, { email: 'invited@walk-a.test', role: 'coordinator' }));
+  await must(call('POST', '/team/invites', admin, { email: 'invited@walk-a.test', role: 'coordinator' }));
   f.invite = (await q(A, `SELECT id FROM auth_token WHERE email = 'invited@walk-a.test'`))[0]!.id;
 
   // the callers' own parents, for the swapped-parent and foreign-reference calls
@@ -255,6 +309,7 @@ async function fixtures() {
   f.omarRfq = omars.id; f.omarLane = omars.laneIds[0]!;
   f.omarQuote = await ins(A, 'partner_quote', { rfq_id: f.omarRfq, partner_id: f.partner, currency: 'USD', unit_amount: 800, unit: 'per_container', needs_lane: true });
   f.omarPlainRfq = (await rfq(A, omar.id)).id;
+  f.uRfq = (await rfq(A, sara.id, { assignee_id: null, created_by_id: null })).id;   // unassigned: both coordinators see it, the manager and the Owner do not
   f.bRfq = (await rfq(B, bOwner.id, { stage: 'quote' })).id;
   f.bPartner = (await must(call('POST', '/partners', bOwner, { name: 'B Partner', emails: ['b@partner.test'] }))).id;
   f.bCustomer = (await must(call('POST', '/customers', bOwner, { name: 'B Customer', contacts: [{ name: 'Bo' }] }))).id;
@@ -286,9 +341,40 @@ afterAll(async () => {
 
 const split = (key: string) => key.split(' ') as [string, string];
 const urlOf = (key: string, r: Route, over: Record<string, string> = {}) => split(key)[1].replace(/:([A-Za-z]+)/g, (_m, p: string) => over[p] ?? f[r.ids[p]!]!) + (r.query?.() ?? '');
-const hit = (key: string, r: Route, who: Who, over: Record<string, string> = {}, headers: Record<string, string> = {}) => call(split(key)[0], urlOf(key, r, over), who, r.body?.(), headers);
+/** Calls made per person (the report of the walk: how many routes each of the six people was tried on). */
+const tally = new Map<string, number>();
+const count = (who: Who) => tally.set(who.id, (tally.get(who.id) ?? 0) + 1);
+const hit = (key: string, r: Route, who: Who, over: Record<string, string> = {}, headers: Record<string, string> = {}) => { count(who); return call(split(key)[0], urlOf(key, r, over), who, r.body?.(), headers); };
+const people = (): Record<U, Who> => ({ sara, omar, mina, owner, admin, bCoord, bOwner, bAdmin });
+const ORDER: U[] = ['sara', 'omar', 'mina', 'owner', 'admin', 'bCoord', 'bOwner', 'bAdmin'];
+const REFUSED_ANY = [403, 404];
+
+/** What each person may reach on a route, from its kind (the matrix). `GET` is a read: the manager reads what is his coordinators', and changes nothing. */
+function expected(key: string, r: Route): Record<U, Want> {
+  const read = split(key)[0] === 'GET';
+  const base: Record<U, Want> = (() => {
+    switch (r.kind) {
+      case 'rfq': return { sara: 'ok', omar: [404], mina: read ? 'ok' : [403], owner: read ? [404] : REFUSED_ANY, admin: read ? [404] : REFUSED_ANY, bCoord: [404], bOwner: [404], bAdmin: read ? [404] : REFUSED_ANY };
+      case 'person': return { sara: 'ok', omar: [404], mina: REFUSED_ANY, owner: REFUSED_ANY, admin: REFUSED_ANY, bCoord: [404], bOwner: [404], bAdmin: REFUSED_ANY };
+      case 'mailbox': return { sara: 'ok', omar: [404], mina: [404], owner: [404], admin: 'ok', bCoord: [404], bOwner: [404], bAdmin: [404] };
+      case 'company': return { sara: 'ok', omar: 'ok', mina: [403], owner: [403], admin: [403], bCoord: [404], bOwner: [404], bAdmin: [403] };
+      case 'owner': return { sara: [403], omar: [403], mina: [403], owner: 'ok', admin: [403], bCoord: [403], bOwner: [404], bAdmin: [403] };
+      case 'admin': return { sara: [403], omar: [403], mina: [403], owner: [403], admin: 'ok', bCoord: [403], bOwner: [403], bAdmin: [404] };
+      case 'approver': return { sara: [403], omar: [403], mina: 'ok', owner: [403], admin: [403], bCoord: [403], bOwner: [403], bAdmin: [403] };
+      case 'reviewer': return { sara: [403], omar: 'ok', mina: [403], owner: [403], admin: [403], bCoord: [403], bOwner: [403], bAdmin: [403] };
+    }
+  })();
+  return { ...base, ...r.grant };
+}
+const reached = (status: number) => ![401, 403, 404].includes(status) && status < 500;
+const judge = (got: number, want: Want) => (want === 'ok' ? reached(got) : want.includes(got));
 
 describe('the access walk', () => {
+  afterAll(() => {
+    const names = people();
+    console.log(`ACCESS-WALK routes: ${Object.keys(ROUTES).length} with an object id, ${Object.keys(NO_PARAM).length} without, ${Object.keys(NOT_AN_ID).length} not an id; calls per person: ${ORDER.map((u) => `${u} ${tally.get(names[u].id) ?? 0}`).join(', ')}`);
+  });
+
   it('classifies every route of the running app, and every path parameter of it', () => {
     const live = registered().filter((k) => !k.includes('/__e2e/'));
     expect(live.length).toBeGreaterThan(100);
@@ -299,33 +385,105 @@ describe('the access walk', () => {
       expect([...split(k)[1].matchAll(/:([A-Za-z]+)/g)].map((m) => m[1]), `parameters of ${k}`).toEqual(Object.keys(r.ids));
       for (const key of Object.values(r.ids)) expect(f[key], `${k}: no fixture "${key}"`).toMatch(/^[0-9a-f-]{36}$/);
     }
+    // no route offers "all RFQs", a reassign, or the old single settings write
+    expect(live.filter((k) => /reassign|^PATCH \/settings$/.test(k))).toEqual([]);
   });
 
-  it('refuses a colleague and another company with 404, and changes nothing', async () => {
-    const before = await snapshot(A);
+  it('refuses every person what the matrix refuses, on every route with an object id, and changes nothing', async () => {
+    const before = await snapshot(A), bBefore = await snapshot(B);
     const holes: string[] = [];
-    const expectStatus = async (label: string, p: Promise<{ status: number }>, want: number) => { const got = (await p).status; if (got !== want) holes.push(`${label}: ${got}, wanted ${want}`); };
     for (const [key, r] of Object.entries(ROUTES)) {
-      await expectStatus(`${key} as the other company's Owner`, hit(key, r, bOwner), 404);
-      if (r.access === 'private') {
-        await expectStatus(`${key} as a colleague`, hit(key, r, omar), 404);
-        await expectStatus(`${key} as the other company's coordinator`, hit(key, r, bCoord), 404);
-        if (r.notOwner) await expectStatus(`${key} as the company's Owner`, hit(key, r, owner), 404);
-      } else if (r.access === 'owner') {
-        await expectStatus(`${key} as a coordinator (role)`, hit(key, r, omar), 403);
-      } else {
-        await expectStatus(`${key} as the other company's coordinator`, hit(key, r, bCoord), 404);
+      const want = expected(key, r);
+      for (const u of ORDER) {
+        if (want[u] === 'ok' && (split(key)[0] !== 'GET' || u === 'sara' || u === 'omar' || u === 'admin')) continue;   // a person's own reach is run below, after the refusals (it changes things)
+        const got = (await hit(key, r, people()[u])).status;
+        if (!judge(got, want[u])) holes.push(`${key} as ${u}: ${got}, wanted ${want[u] === 'ok' ? 'a reach' : (want[u] as number[]).join(' or ')}`);
       }
     }
     expect(holes).toEqual([]);
     expect(await snapshot(A)).toEqual(before);
-  }, 180_000);
+    expect(await snapshot(B)).toEqual(bBefore);
+  }, 300_000);
+
+  it('a coordinator opens NO RFQ that is neither theirs nor unassigned, on any route that carries an RFQ id', async () => {
+    const holes: string[] = [];
+    const before = await snapshot(A);
+    for (const [key, r] of Object.entries(ROUTES)) {
+      if (r.kind !== 'rfq' || r.ids.id !== 'rfq' || Object.keys(r.ids).length !== 1) continue;
+      // Sara on Omar's RFQ, Omar on Sara's: 404 (never 403) on every route
+      for (const [who, name, id] of [[sara, 'Sara', f.omarRfq!], [omar, 'Omar', f.rfq!]] as const) {
+        const got = (await hit(key, r, who, { id })).status;
+        if (got !== 404) holes.push(`${key} as ${name} on the other's RFQ: ${got}`);
+      }
+      // the manager on a coordinator he does not manage, and on an unassigned RFQ: nothing (404 on a read)
+      for (const [id, label] of [[f.omarRfq!, 'a coordinator he does not manage'], [f.uRfq!, 'an unassigned RFQ']] as const) {
+        const got = (await hit(key, r, mina, { id })).status;
+        if (!(split(key)[0] === 'GET' ? [404] : REFUSED_ANY).includes(got)) holes.push(`${key} as Mina on ${label}: ${got}`);
+      }
+      // the Owner and the Admin on any RFQ at all, unassigned included
+      for (const [who, name] of [[owner, 'the Owner'], [admin, 'the Admin']] as const) {
+        const got = (await hit(key, r, who, { id: f.uRfq! })).status;
+        if (!(split(key)[0] === 'GET' ? [404] : REFUSED_ANY).includes(got)) holes.push(`${key} as ${name} on an unassigned RFQ: ${got}`);
+      }
+    }
+    expect(holes).toEqual([]);
+    expect(await snapshot(A)).toEqual(before);
+    // an unassigned RFQ IS reachable to both coordinators (they may claim it)
+    for (const who of [sara, omar]) expect((await call('GET', `/rfqs/${f.uRfq}`, who)).status).toBe(200);
+  }, 300_000);
+
+  it('the routes without an id: each role gets in or is refused with 403, as the matrix says; the lists hold only what the person may see', async () => {
+    const holes: string[] = [];
+    const as: Array<[Role, Who]> = [['coord', sara], ['mgr', mina], ['owner', owner], ['admin', admin]];
+    for (const [key, o] of Object.entries(NO_PARAM)) {
+      if (o.allow === 'public') continue;
+      const [method, path] = split(key);
+      for (const [role, who] of as) {
+        const mayEnter = o.allow === 'filtered' || (o.allow as Role[]).includes(role);
+        if (mayEnter && method !== 'GET') continue;
+        if (mayEnter && !(path === '/rfqs' || path.startsWith('/archive') || path === '/audit')) continue;   // positive reads of the lists below are checked separately
+        count(who);
+        const got = (await call(method, path, who, o.body?.())).status;
+        if (!mayEnter && got !== 403) holes.push(`${key} as the ${role}: ${got}, wanted 403`);
+        if (mayEnter && !reached(got)) holes.push(`${key} as the ${role}: ${got}, wanted a reach`);
+      }
+    }
+    expect(holes).toEqual([]);
+    // who sees which RFQs (Sara's S, Omar's O, the unassigned U)
+    const refs = async (who: Who) => ((await call('GET', '/rfqs?tab=all', who)).json.items as Array<{ id: string }>).map((i) => i.id);
+    const sRefs = await refs(sara), oRefs = await refs(omar), mRefs = await refs(mina);
+    expect(sRefs).toContain(f.rfq); expect(sRefs).toContain(f.uRfq); expect(sRefs).not.toContain(f.omarRfq);
+    expect(oRefs).toContain(f.omarRfq); expect(oRefs).toContain(f.uRfq); expect(oRefs).not.toContain(f.rfq);
+    expect(mRefs).toContain(f.rfq); expect(mRefs).not.toContain(f.omarRfq); expect(mRefs).not.toContain(f.uRfq);
+    expect((await call('GET', '/rfqs?scope=all', sara)).status).toBe(400);   // there is no "all RFQs"
+    for (const who of [owner, admin]) expect((await call('GET', '/rfqs', who)).status).toBe(403);
+    // mail: Sara's cards and rows are hers alone
+    const triage = async (who: Who, path: string) => (await call('GET', path, who)).json;
+    expect((await triage(sara, '/triage')).items.map((i: { id: string }) => i.id)).toContain(f.card);
+    for (const who of [omar, mina, owner, admin]) {
+      expect((await triage(who, '/triage')).items).toEqual([]);
+      const ignored = await triage(who, '/triage/ignored');
+      expect(ignored.items).toEqual([]);
+      expect(ignored.othersCounts).toBeUndefined();
+    }
+    // mailboxes: the Admin sees the list (address and status), the Owner and the Manager none, a coordinator her own
+    expect(((await call('GET', '/mailboxes', admin)).json.items as Array<{ id: string }>).map((m) => m.id)).toContain(f.mailbox);
+    expect((await call('GET', '/mailboxes', omar)).json.items).toEqual([]);
+    for (const who of [owner, mina]) expect((await call('GET', '/mailboxes', who)).json.items).toEqual([]);
+    // settings: the Admin never receives a markup, payment-terms or margin field; the Owner no system field
+    const adminSettings = (await call('GET', '/settings', admin)).json, ownerSettings = (await call('GET', '/settings', owner)).json;
+    for (const k of ['defaultMarginPct', 'minMarginPct', 'paymentTermsEnabled', 'approvalMarkupPolicy', 'quoteCurrency']) expect(adminSettings[k], `Admin gets ${k}`).toBeUndefined();
+    for (const k of ['mfaRequired', 'aqeelEnabled', 'managersEnabled', 'domains', 'imageReadsPerDay']) expect(ownerSettings[k], `Owner gets ${k}`).toBeUndefined();
+    expect(adminSettings.mfaRequired).toBe(false); expect(ownerSettings.defaultMarginPct).toBeDefined();
+    expect((await call('GET', '/settings', mina)).json.defaultMarginPct).toBeUndefined();
+  }, 300_000);
 
   it('refuses another parent\'s child under the caller\'s own RFQ (404, nothing changes)', async () => {
     const before = await snapshot(A);
     const holes: string[] = [];
     for (const [key, r] of Object.entries(ROUTES)) {
       if (Object.keys(r.ids).length < 2 || r.ids.id !== 'rfq') continue;
+      if (r.kind === 'approver') continue;   // a coordinator is refused (403) before any RFQ is looked at; a manager's swapped parent is walked in approvals-api.db.test.ts
       for (const [label, who, own_] of [['colleague', omar, f.omarRfq!], ['other company', bOwner, f.bRfq!]] as const) {
         const got = (await hit(key, r, who, { id: own_ })).status;
         if (got !== 404) holes.push(`${key} with the ${label}'s own RFQ and Sara's child: ${got}`);
@@ -366,8 +524,7 @@ describe('the access walk', () => {
     await refused('pick a contact of another customer', omar, 'POST', `${mine}/customer`, { customerId: f.customer, contactId: f.otherContact }, [422]);
     await refused('pick another company\'s contact', omar, 'POST', `${mine}/customer`, { customerId: f.customer, contactId: f.bContact }, [422]);
     await refused('pass on to another company\'s person', omar, 'POST', `${mine}/pass-on`, { toUserId: bCoord.id }, [400]);
-    await refused('reassign to another company\'s person', owner, 'POST', `${mine}/reassign`, { toUserId: bCoord.id }, [400]);
-    await refused('account owner from another company', owner, 'PATCH', `/customers/${f.customer}`, { accountOwnerId: bCoord.id }, [422]);
+    await refused('account owner from another company', sara, 'PATCH', `/customers/${f.customer}`, { accountOwnerId: bCoord.id }, [403, 422]);
     await refused('assignment rule for another company\'s person', owner, 'PUT', '/settings/assignment-rules', [{ assigneeId: bCoord.id }], [422]);
     await refused('markup rule for another company\'s customer', owner, 'POST', '/margin-rules', { marginPct: 3, customerId: f.bCustomer }, [400]);
     await refused('markup rule changed to another company\'s customer', owner, 'PATCH', `/margin-rules/${f.marginRule}`, { customerId: f.bCustomer }, [400]);
@@ -415,15 +572,19 @@ describe('the access walk', () => {
     expect((await snapshot(A)).email_template).toBe(before.email_template);
   });
 
-  it('lets the person who may see each object reach it (so a 404 above means something)', async () => {
+  it('lets the people the matrix names reach each object (so a refusal above means something)', async () => {
     const wrong: string[] = [];
     const rank = ([k, r]: [string, Route]) => (k.endsWith('/pass-on') ? 3 : k === 'DELETE /rfqs/:id/quotation' ? 1 : r.last ? 2 : 0);   // withdraw the quotation before the lane goes; passing the RFQ on ends Sara's right to change it
     const ordered = Object.entries(ROUTES).sort((a, b) => rank(a) - rank(b));
     for (const [key, r] of ordered) {
-      const who = r.by === 'owner' || r.access === 'owner' ? owner : r.by === 'sara' || r.access === 'private' ? sara : omar;
-      const got = await hit(key, r, who);
-      if ([401, 403, 404].includes(got.status) || got.status >= 500) wrong.push(`${key}: ${got.status} ${JSON.stringify(got.json).slice(0, 160)}`);
+      const want = expected(key, r);
+      for (const u of ORDER) {
+        if (want[u] !== 'ok' || (split(key)[0] === 'GET' && u !== 'sara' && u !== 'omar' && u !== 'admin')) continue;   // other people's reads were run with the refusals
+        const got = await hit(key, r, people()[u]);
+        if (!reached(got.status)) wrong.push(`${key} as ${u}: ${got.status} ${JSON.stringify(got.json).slice(0, 160)}`);
+        if (r.last) break;
+      }
     }
     expect(wrong).toEqual([]);
-  }, 180_000);
+  }, 300_000);
 });

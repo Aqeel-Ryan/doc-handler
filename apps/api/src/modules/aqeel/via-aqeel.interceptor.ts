@@ -19,7 +19,7 @@ function interceptorFor(action: CardAction): Type<NestInterceptor> {
       const req = ctx.switchToHttp().getRequest<AuthedRequest>();
       const id = String(req.headers[CARD_HEADER] ?? '');
       if (!UUID.test(id)) return next.handle();
-      const user = { id: req.session.id, role: req.session.role };
+      const user = { id: req.session.id, role: req.session.role, alsoCoordinator: req.session.alsoCoordinator };
       const params = req.params as { id?: string; mid?: string };
       const claim = await withTenant(this.deps.db, req.tenantId, (tx) => claimCard(tx, user, id, { action, rfqId: params.id, messageId: params.mid, body: (req.body ?? {}) as Record<string, unknown> }, { now: this.deps.now(), lang: requestLang(req) }));
       if (claim.kind === 'none') return next.handle();

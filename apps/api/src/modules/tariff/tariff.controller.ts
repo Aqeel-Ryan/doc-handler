@@ -21,7 +21,7 @@ const body = z.object({
   note: z.string().trim().max(300).nullable().optional(), active: z.boolean().optional(),
 }).strict();
 
-/** The company's own destination charges (the destination tariff). Anyone signed in reads it; only the Owner (tariff.manage) writes. It fills a destination gap in the comparison and says "our tariff". */
+/** The company's own destination charges (the destination tariff). The Owner (tariff.manage) reads and writes it; coordinators read it; nobody else. It fills a destination gap in the comparison and says "our tariff". */
 @Controller('tariff')
 export class TariffController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
@@ -29,6 +29,7 @@ export class TariffController {
   private in<T>(req: AuthedRequest, fn: (tx: Tx) => Promise<T>) { return withTenant(this.deps.db, req.tenantId, fn).catch(quotingError); }
 
   @Get() list(@Req() req: AuthedRequest) {
+    if (!can(req.session, 'tariff.manage') && !can(req.session, 'rfq.work')) throw forbidden('You cannot see the destination tariff.');
     return this.in(req, async (tx) => ({ items: await listTariff(tx), canEdit: can(req.session, 'tariff.manage') }));
   }
   @Post() create(@Req() req: AuthedRequest, @Body() b: unknown) {

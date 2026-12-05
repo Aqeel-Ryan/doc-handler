@@ -22,6 +22,8 @@ import { HealthController } from './modules/system/health.controller.ts';
 import { TeamController } from './modules/team/team.controller.ts';
 import { EmailTemplatesController, QuotationController } from './modules/quotation/quotation.controller.ts';
 import { SendController } from './modules/send/send.controller.ts';
+import { ReportsController } from './modules/reports/reports.controller.ts';
+import { ApprovalsController } from './modules/approvals/approvals.controller.ts';
 import { E2eOutboxController } from './modules/send/e2e-outbox.controller.ts';
 import { fakeSendEnabled } from './modules/send/doors.ts';
 import { SanctionsController } from './modules/sanctions/sanctions.controller.ts';
@@ -37,7 +39,7 @@ import { ArchiveController } from './modules/archive/archive.controller.ts';
 
 import { AqeelController } from './modules/aqeel/aqeel.controller.ts';
 
-export const CONTROLLERS = [AqeelController, HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, TriageController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, RatesController, FxController, SanctionsController, QuotationController, EmailTemplatesController, SendController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), AuditController, AnswersController];
+export const CONTROLLERS = [AqeelController, HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, TriageController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, RatesController, FxController, SanctionsController, QuotationController, EmailTemplatesController, ApprovalsController, SendController, ReportsController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), AuditController, AnswersController];
 
 export async function createApp(deps: Deps, extraControllers: (new (...args: never[]) => object)[] = []): Promise<NestExpressApplication> {
   @Module({

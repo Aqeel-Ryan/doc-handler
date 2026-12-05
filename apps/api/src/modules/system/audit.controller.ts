@@ -1,5 +1,6 @@
 import { Controller, Get, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import { withTenant } from '@spot/db';
+import { can } from '@spot/access';
 import { auditEntries } from '@spot/kernel';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
@@ -11,10 +12,12 @@ export class AuditController {
 
   @Get('audit')
   async audit(@Req() req: AuthedRequest, @Query('before') before?: string) {
-    if (req.session.role !== 'owner') throw forbidden('Only the Owner can read the audit log.');
+    // the Admin reads the security and setup events, the Owner the business events; neither reads the other's (packages/kernel/src/audit-area.ts)
+    const area = can(req.session, 'audit.security') ? 'security' : can(req.session, 'audit.business') ? 'business' : null;
+    if (!area) throw forbidden('You cannot read the audit log.');
     const b = before && /^\d+$/.test(before) ? before : null;
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
-      const rows = await auditEntries(tx, b);
+      const rows = await auditEntries(tx, b, area);
       const entries = rows.map((r) => ({ ...r, actor: r.actor_name ?? r.actor, summary: `${r.action}${r.entity_id ? '' : ''} (${r.entity})` }));
       return { entries, items: entries, next: rows.length === 200 ? String(rows[rows.length - 1]!.id) : null };
     });

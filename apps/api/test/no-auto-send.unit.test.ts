@@ -177,3 +177,56 @@ describe('nothing sends without a person: every package and app, every scheduled
     for (const m of text.get(path.join(root, 'packages/outcome/src/service/outcome.ts'))!.matchAll(re)) expect(m[0]).toMatch(/sent_at IS NOT NULL/);
   });
 });
+
+// Roles round 2: the approval engine (packages/quoting/src/approval). Approval is a person's decision on the RFQ page; it never sends, and Aqeel can neither ask for it nor decide it.
+describe('approvals send nothing and Aqeel never approves', () => {
+  const inApproval = files.map(rel).filter((f) => f.startsWith('packages/quoting/src/approval/'));
+  const assistant = () => files.map(rel).filter((f) => f.split('/').some((seg) => ['aqeel', 'whatsapp'].includes(seg.toLowerCase())));
+  const APPROVAL_CALLS = ['decideApproval', 'ensureApprovals', 'requestApproval', 'reconcileApprovals', 'cancelForQuotation', 'approvalState', 'approvalContext', 'needsOf', 'draftApproval'];
+  it('the approval module exists and holds no send call, no mail import and no write to a message\'s sent state', () => {
+    expect(inApproval.length).toBeGreaterThanOrEqual(5);
+    for (const f of inApproval) {
+      const t = text.get(path.join(root, f))!;
+      expect(SEND_CALL.test(t) || /@spot\/mail|send-door|\.\.\/send\/|rfq_message/.test(t), f).toBe(false);
+    }
+  });
+  it('the files that only read (hash, context, state) write nothing', () => {
+    for (const f of ['hash.ts', 'context.ts', 'state.ts']) expect(/INSERT |UPDATE |DELETE /.test(text.get(path.join(root, 'packages/quoting/src/approval', f))!), f).toBe(false);
+  });
+  it('no file under Aqeel (or WhatsApp) imports the approval module or names an approval function', () => {
+    expect(assistant().length).toBeGreaterThan(8);
+    for (const f of assistant()) {
+      const t = text.get(path.join(root, f))!;
+      expect(/approval\/|@spot\/quoting\/approval|approval_request|\/approvals/.test(t), `${f} reaches the approval module, its table or its route`).toBe(false);
+      for (const name of APPROVAL_CALLS) expect(new RegExp(`\\b${name}\\b`).test(t), `${f} names ${name}`).toBe(false);
+    }
+  });
+  it('Aqeel\'s catalogue of tools and cards has nothing to do with approving', async () => {
+    const { CARD_ROUTES } = await import('../../../packages/aqeel/src/service/cards.ts');
+    expect(Object.values(CARD_ROUTES).filter((r) => /approv/i.test(r.path))).toEqual([]);
+    const catalogue = text.get(path.join(root, 'packages/aqeel/src/catalogue.ts')) ?? '';
+    expect(/approv/i.test(catalogue)).toBe(false);
+  });
+  it('the approval module is reached only from the places that need it, and no assistant or worker file is among them', () => {
+    const users = where(/from\s+['"]@spot\/quoting\/approval['"]/).sort();
+    expect(users).toEqual([
+      'apps/api/src/modules/approvals/approvals.controller.ts', 'apps/api/src/modules/quotation/quotation.controller.ts', 'apps/api/src/modules/rfqs/rfqs.controller.ts', 'apps/api/src/modules/settings/settings.controller.ts', 'apps/api/src/modules/team/team.controller.ts',
+    ]);
+    // inside the package: the quotation service and the send guard use it; nothing else
+    const inner = where(/from\s+['"]\.\.\/approval\/[\w-]+(\.ts)?['"]/).sort();
+    expect(inner).toEqual(['packages/quoting/src/quotation/service.ts', 'packages/quoting/src/send/prepare.ts', 'packages/quoting/src/send/view.ts']);
+  });
+  it('only the approvals route decides: decideApproval is called by that controller and nowhere else', () => {
+    expect(where(/\bdecideApproval\(/).sort()).toEqual(['apps/api/src/modules/approvals/approvals.controller.ts', 'packages/quoting/src/approval/service.ts']);
+    // the decision route checks the permission, refuses an Aqeel card, and never opens a send door
+    const c = text.get(path.join(root, 'apps/api/src/modules/approvals/approvals.controller.ts'))!;
+    expect(c).toMatch(/can\(req\.session, 'rfq\.approve'\)/);
+    expect(c).toMatch(/CARD_HEADER/);
+    expect(/modules\/send|prepareSend|recordSent|@spot\/mail/.test(c)).toBe(false);
+  });
+  it('the reminder pass only writes an alert and a timeline line: no approve, no decline, no send', () => {
+    const u = text.get(path.join(root, 'packages/intake/src/service/unclaimed.ts'))!;
+    const reminder = u.slice(u.indexOf('export async function remindApprovals('));
+    expect(reminder).not.toMatch(/status\s*=\s*'(approved|declined)'|decideApproval|sendRaw|sendMail/);
+  });
+});

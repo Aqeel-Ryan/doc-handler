@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant } from '@spot/db';
 import {
-  acceptInvite, beginSignIn, changePassword, completeMfaSignIn, confirmMfaSetup, disableMfa, inviteInfo, mfaStatus, signOut, startMfaSetup, takeLockoutNotice, updateProfile,
+  acceptInvite, beginSignIn, needsStaffMfa, changePassword, completeMfaSignIn, confirmMfaSetup, disableMfa, inviteInfo, mfaStatus, signOut, startMfaSetup, takeLockoutNotice, updateProfile,
   type SignedIn,
 } from '@spot/access';
 import { clearSessionCookie, clientIp as ip, csrfFor, Public, setSessionCookie, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -65,15 +65,15 @@ export class AuthController {
     const s = req.session;
     const [company, settings, mfa] = await Promise.all([
       withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT id, name, country FROM company`)).rows[0]),
-      withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT rfq_visibility, common_mailbox_address, timezone FROM company_setting`)).rows[0]),
+      withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT common_mailbox_address, timezone, managers_enabled, aqeel_enabled FROM company_setting`)).rows[0]),
       mfaStatus(this.deps.db, req.tenantId, s.id),
     ]);
     const csrf = csrfFor(req.sessionToken);
     return {
-      user: { id: s.id, email: s.email, displayName: s.displayName, handle: s.handle, role: s.role, language: s.language, sanctionsReviewer: s.sanctionsReviewer },
+      user: { id: s.id, email: s.email, displayName: s.displayName, handle: s.handle, role: s.role, alsoCoordinator: s.alsoCoordinator, language: s.language, sanctionsReviewer: s.sanctionsReviewer, mfaSetupRequired: s.mfaSetupRequired },
       company, csrf,
-      settings: { rfqVisibility: settings?.rfq_visibility ?? 'own_and_unassigned', commonMailbox: settings?.common_mailbox_address ?? null, timezone: settings?.timezone ?? 'Asia/Qatar' },
-      mfa: { enabled: mfa.enabled, pending: mfa.pending, recoveryLeft: mfa.recovery_left, requiredByCompany: mfa.required_by_company },
+      settings: { commonMailbox: s.role === 'admin' || s.role === 'coordinator' || s.alsoCoordinator ? settings?.common_mailbox_address ?? null : null, timezone: settings?.timezone ?? 'Asia/Qatar', managersEnabled: !!settings?.managers_enabled, aqeelEnabled: settings?.aqeel_enabled !== false },
+      mfa: { enabled: mfa.enabled, pending: mfa.pending, recoveryLeft: mfa.recovery_left, requiredByCompany: mfa.required_by_company, requiredForRole: needsStaffMfa(s.role) },
     };
   }
 
@@ -112,6 +112,7 @@ export class AuthController {
   @Post('me/mfa/disable') @HttpCode(200)
   async mfaDisable(@Req() req: AuthedRequest, @Body() body: unknown) {
     const b = parse(z.object({ code: z.string().max(40), password: z.string().max(400) }), body);
+    if (needsStaffMfa(req.session.role)) throw new Coded(403, 'mfa_required_for_role', 'Two-step sign-in cannot be turned off for an Owner or an Admin.');
     // the password is re-checked first (a stolen session proves nothing about it)
     const { passwordMatches } = await import('@spot/access');
     if (!(await passwordMatches(this.deps.db, req.session.id, b.password, this.deps.now()))) throw new Coded(401, 'invalid', 'Your password is not right.');

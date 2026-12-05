@@ -1,9 +1,9 @@
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { acceptInvite, createCompany } from '@spot/access';
+import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
-import { appDb, closeDbs, ownerDb } from '../../../tools/dev/testkit.ts';
+import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 
 import type { MailItem } from '@spot/mail';
@@ -30,12 +30,12 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const c = await createCompany(appDb(), { name: 'Compare API Freight', country: 'QA', ownerEmail: 'owner@compare.test' }, 'system:test');
+  const c = await bootCompany(appDb(), { name: 'Compare API Freight', country: 'QA', ownerEmail: 'owner@compare.test' });
   tenant = c.tenantId;
   await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
   owner = await signIn('owner@compare.test');
   for (const [email, name, key] of [['sara@compare.test', 'Sara Coordinator', 'sara'], ['omar@compare.test', 'Omar Coordinator', 'omar']] as const) {
-    const inv = (await call('POST', '/team/invites', owner, { email, role: 'coordinator' })).json;
+    const inv = await inviteVia(appDb(), tenant, email, 'coordinator');
     await acceptInvite(appDb(), inv.token, name, PW);
     if (key === 'sara') sara = await signIn(email); else omar = await signIn(email);
   }
@@ -178,12 +178,13 @@ describe('comparing prices over the API', () => {
     expect((await call('POST', `/rfqs/${id}/compare/run`, omar)).status).toBe(404);
     expect((await call('GET', `/rfqs/${id}/margin`, omar)).status).toBe(404);
     expect((await call('GET', `/rfqs/${id}/compare`)).status).toBe(401);
-    await sql(async (q) => { await q(`UPDATE company_setting SET rfq_visibility = 'all'`); });
+    await sql(async (q) => { await q(`UPDATE rfq SET passed_from_id = $2 WHERE id = $1`, [id, omar.id]); });   // Omar once held it: read only
     expect((await call('GET', `/rfqs/${id}/compare`, omar)).status).toBe(200);
     expect((await call('POST', `/rfqs/${id}/compare/run`, omar)).status).toBe(403);
     expect((await call('POST', `/rfqs/${id}/compare/choose`, omar, { coverage: { answer: 'yes' }, optionId: '00000000-0000-4000-8000-000000000000' })).status).toBe(403);
-    expect((await call('POST', `/rfqs/${id}/compare/run`, owner)).status).toBe(200);
-    await sql(async (q) => { await q(`UPDATE company_setting SET rfq_visibility = 'own_and_unassigned'`); });
+    expect((await call('POST', `/rfqs/${id}/compare/run`, owner)).status).toBe(404);   // the Owner (here also a coordinator) has no hold on Sara's RFQ either
+    expect((await call('POST', `/rfqs/${id}/compare/run`, sara)).status).toBe(200);
+    await sql(async (q) => { await q(`UPDATE rfq SET passed_from_id = NULL WHERE id = $1`, [id]); });
   });
 });
 
@@ -252,9 +253,9 @@ describe('the coverage question over the API', () => {
   it('an RFQ the person may not see is 404; one they may see but not change is 403', async () => {
     const { id, options } = await rfqWithQuotes();
     expect((await choose(id, omar, { optionId: options[0]!.id, coverage: { answer: 'yes' } })).status).toBe(404);
-    await sql(async (q) => { await q(`UPDATE company_setting SET rfq_visibility = 'all'`); });
+    await sql(async (q) => { await q(`UPDATE rfq SET passed_from_id = $2 WHERE id = $1`, [id, omar.id]); });
     expect((await choose(id, omar, { optionId: options[0]!.id, coverage: { answer: 'yes' } })).status).toBe(403);
-    await sql(async (q) => { await q(`UPDATE company_setting SET rfq_visibility = 'own_and_unassigned'`); });
+    await sql(async (q) => { await q(`UPDATE rfq SET passed_from_id = NULL WHERE id = $1`, [id]); });
   });
 });
 
@@ -320,11 +321,11 @@ describe('margin rules over the API', () => {
     expect((await call('GET', '/margin-rules')).status).toBe(401);
   });
   it('the minimum margin is saved through the settings, per mode, and shows in the preview as a warning input', async () => {
-    expect((await call('PATCH', '/settings', sara, { minMarginPct: { FCL: 10 } })).status).toBe(403);
-    const s = await call('PATCH', '/settings', owner, { minMarginPct: { FCL: 10, AIR: null } });
+    expect((await call('PATCH', '/settings/policy', sara, { minMarginPct: { FCL: 10 } })).status).toBe(403);
+    const s = await call('PATCH', '/settings/policy', owner, { minMarginPct: { FCL: 10, AIR: null } });
     expect(s.status).toBe(200);
     expect(s.json.minMarginPct).toEqual({ FCL: 10, AIR: null });
-    expect((await call('PATCH', '/settings', owner, { minMarginPct: { SEA: 3 } })).status).toBe(400);
+    expect((await call('PATCH', '/settings/policy', owner, { minMarginPct: { SEA: 3 } })).status).toBe(400);
     const { id } = await rfqWithQuotes();
     expect((await call('GET', `/rfqs/${id}/margin`, sara)).json).toMatchObject({ minimum: 10, below: false });
   });

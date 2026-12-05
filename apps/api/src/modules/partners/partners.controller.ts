@@ -28,16 +28,16 @@ const routeBody = z.object({
   destination_country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/), destination_locode: z.string().trim().toUpperCase().regex(/^[A-Z]{2}[A-Z2-9]{3}$/).nullable().optional(),
 });
 
-/** Freight partners and the routes they serve. Anyone signed in can read the list; owners and coordinators change it (partner.manage). */
+/** Freight partners and the routes they serve. Coordinators read and change them (partner.manage); nobody else. */
 @Controller('partners')
 export class PartnersController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
   private must(req: AuthedRequest) { if (!can(req.session, 'partner.manage')) throw forbidden('You cannot change freight partners.'); }
 
-  @Get() list(@Req() req: AuthedRequest) { return withTenant(this.deps.db, req.tenantId, async (tx) => ({ items: await listPartners(tx) })); }
+  @Get() list(@Req() req: AuthedRequest) { this.must(req); return withTenant(this.deps.db, req.tenantId, async (tx) => ({ items: await listPartners(tx) })); }
 
   @Get('template') @Header('Content-Type', 'text/csv; charset=utf-8')
-  template() { return PARTNER_TEMPLATE_CSV; }
+  template(@Req() req: AuthedRequest) { this.must(req); return PARTNER_TEMPLATE_CSV; }
 
   @Post() async create(@Req() req: AuthedRequest, @Body() body: unknown) {
     this.must(req);
@@ -68,6 +68,7 @@ export class PartnersController {
   }
 
   @Get(':id') async one(@Req() req: AuthedRequest, @Param('id') id: string) {
+    this.must(req);
     if (!UUID.test(id)) throw notFound();
     const p = await withTenant(this.deps.db, req.tenantId, (tx) => getPartner(tx, id));
     if (!p) throw notFound();

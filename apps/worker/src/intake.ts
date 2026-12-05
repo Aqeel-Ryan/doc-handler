@@ -3,7 +3,7 @@
 import { withoutTenant, withTenant, type Db } from '@spot/db';
 import { pollMailbox, type MailItem, type PollOptions } from '@spot/mail';
 import type { JsonReader } from '@spot/kernel';
-import { alertUnclaimedAll, alertUnhandledMailAll, handleInbound, sweepAll, toInbound } from '@spot/intake/service';
+import { alertUnclaimedAll, alertUnhandledMailAll, handleInbound, remindApprovalsAll, sweepAll, toInbound } from '@spot/intake/service';
 import { extractText } from '@spot/filetext';
 import { runWithUsage } from '@spot/llm';
 import { readPartnerReply, totalFor } from '@spot/sourcing/quote';
@@ -88,4 +88,4 @@ export async function deliverItem(db: Db, tenantId: string, item: MailItem, o: P
   return runWithUsage({ tenantId }, () => handleInbound(db, tenantId, mail, inboundOptions(o)));
 }
 
-export { alertUnclaimedAll, alertUnhandledMailAll, sweepAll, toInbound };
+export { alertUnclaimedAll, alertUnhandledMailAll, remindApprovalsAll, sweepAll, toInbound };

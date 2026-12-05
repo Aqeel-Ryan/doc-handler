@@ -13,31 +13,37 @@ import { parse } from '../../common/zod.ts';
 const UUID = /^[0-9a-f-]{36}$/i;
 export const normName = (s: string) => s.toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim();
 /** The refusals of a read-only customer: plain words, listed in the web's server strings. */
-export const READ_ONLY_CUSTOMER = 'Only this customer’s account owner and the Owner can change it.';
-export const ACCOUNT_OWNER_RULE = 'Only the Owner changes a customer’s account owner. A coordinator can only make themselves the account owner of a customer that has none.';
+export const READ_ONLY_CUSTOMER = 'Only this customer’s account owner can change it.';
+export const ACCOUNT_OWNER_RULE = 'Only the account owner hands the account to another coordinator. A coordinator can make themselves the account owner of a customer that has none.';
 const contactSchema = z.object({ name: z.string().trim().min(1).max(120), email: z.string().trim().toLowerCase().email().optional(), phone: z.string().trim().max(40).optional() });
 
-type Who = { id: string; role: string };
+type Who = { id: string; role: string; alsoCoordinator?: boolean };
+/** The account owner who still counts: a person who has left (deactivated) is no account owner, so any coordinator may change the customer and take the account. */
+const effectiveOwner = (r: Record<string, any>): string | null => (r.account_owner_id && r.owner_status === 'active' ? r.account_owner_id : null);
 async function shape(tx: Tx, rows: Array<Record<string, any>>, who: Who) {
   const termsOn = await paymentTermsOn(tx);   // switched off: no credit field in any answer
   const ids = rows.map((r) => r.id);
   const contacts = ids.length ? (await tx.query(`SELECT id, customer_id, name, email, phone FROM customer_contact WHERE customer_id = ANY($1::uuid[]) ORDER BY name`, [ids])).rows : [];
   return rows.map((r) => ({
-    id: r.id, name: r.name, country: r.country, language: r.language, accountOwner: r.account_owner_id ? { id: r.account_owner_id, name: r.owner_name } : null,
+    id: r.id, name: r.name, country: r.country, language: r.language, accountOwner: effectiveOwner(r) ? { id: r.account_owner_id, name: r.owner_name } : null,
     ...(termsOn ? { paymentTerms: customerTermsOf(r) } : {}),
     // what the reader may do here (the server checks again on every change)
-    canEdit: canEditCustomer(who, r.account_owner_id), canTakeOwnership: who.role !== 'owner' && !r.account_owner_id && canSetAccountOwner(who, null, who.id),
+    canEdit: canEditCustomer(who, effectiveOwner(r)), canTakeOwnership: !effectiveOwner(r) && canSetAccountOwner(who, null, who.id), canSetTerms: can(who as never, 'policy.manage'),
     contacts: contacts.filter((k) => k.customer_id === r.id).map((k) => ({ id: k.id, name: k.name, email: k.email, phone: k.phone })),
   }));
 }
-const SELECT = `SELECT c.*, ${TERMS_COLUMNS}, u.display_name AS owner_name FROM customer c LEFT JOIN app_user u ON u.id = c.account_owner_id AND u.tenant_id = c.tenant_id`;
+const SELECT = `SELECT c.*, ${TERMS_COLUMNS}, u.display_name AS owner_name, u.status AS owner_status FROM customer c LEFT JOIN app_user u ON u.id = c.account_owner_id AND u.tenant_id = c.tenant_id`;
 
 @Controller('customers')
 export class CustomersController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
 
+  /** Customers are read by the people who work RFQs and by the Owner (who sets standing terms). A Manager and the Admin do not see them. */
+  private mayRead(req: AuthedRequest) { if (!can(req.session, 'customer.work') && !can(req.session, 'policy.manage')) throw forbidden('You cannot see customers.'); }
+
   @Get()
   async list(@Req() req: AuthedRequest, @Query('q') q?: string) {
+    this.mayRead(req);
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const term = (q ?? '').trim();
       const rows = term
@@ -49,6 +55,7 @@ export class CustomersController {
 
   @Get(':id')
   async one(@Req() req: AuthedRequest, @Param('id') id: string) {
+    this.mayRead(req);
     if (!UUID.test(id)) throw notFound();
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = (await tx.query(`${SELECT} WHERE c.id = $1`, [id])).rows;
@@ -59,6 +66,7 @@ export class CustomersController {
 
   @Post() @HttpCode(201)
   async create(@Req() req: AuthedRequest, @Body() body: unknown) {
+    if (!can(req.session, 'customer.work')) throw forbidden('You cannot create customers.');
     const b = parse(z.object({ name: z.string().trim().min(1).max(200), country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).optional(), language: z.enum(['en', 'ar', 'both']).optional(), contacts: z.array(contactSchema).max(20).optional() }), body);
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const norm = normName(b.name);
@@ -80,12 +88,16 @@ export class CustomersController {
       creditCurrency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).nullable().optional(), note: z.string().max(1000).nullable().optional(), reviewOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
     }).strict().optional() }).strict(), body);
     if (b.paymentTerms !== undefined && !can(req.session, 'policy.manage')) throw forbidden('Only the Owner sets a customer’s payment terms.');
+    const { paymentTerms: termsOnly, ...otherFields } = b;
+    const touchesCustomer = Object.keys(otherFields).length > 0;
+    if (touchesCustomer && !can(req.session, 'customer.work')) throw forbidden(READ_ONLY_CUSTOMER);
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
-      const before = (await tx.query(`SELECT name, country, language, account_owner_id FROM customer WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+      const before = (await tx.query(`SELECT name, country, language, account_owner_id, (SELECT a.status FROM app_user a WHERE a.id = customer.account_owner_id) AS owner_status FROM customer WHERE id = $1 FOR UPDATE`, [id])).rows[0];
       if (!before) throw notFound();
-      if (!canEditCustomer(req.session, before.account_owner_id)) throw forbidden(READ_ONLY_CUSTOMER);
-      if (b.accountOwnerId !== undefined && b.accountOwnerId !== before.account_owner_id && !canSetAccountOwner(req.session, before.account_owner_id, b.accountOwnerId)) throw forbidden(ACCOUNT_OWNER_RULE);
-      if (b.accountOwnerId && !(await tx.query(`SELECT 1 FROM app_user WHERE id = $1 AND status = 'active'`, [b.accountOwnerId])).rowCount) throw new Coded(422, 'unknown_user', 'Choose an active person.');
+      // the Owner sets standing terms only; the rest of the customer is the coordinators' (the account owner's, or anyone's while there is none)
+      if (touchesCustomer && !canEditCustomer(req.session, effectiveOwner(before))) throw forbidden(READ_ONLY_CUSTOMER);
+      if (b.accountOwnerId !== undefined && b.accountOwnerId !== effectiveOwner(before) && !canSetAccountOwner(req.session, effectiveOwner(before), b.accountOwnerId)) throw forbidden(ACCOUNT_OWNER_RULE);
+      if (b.accountOwnerId && !(await tx.query(`SELECT 1 FROM app_user WHERE id = $1 AND status = 'active' AND (role = 'coordinator' OR (role = 'owner' AND also_coordinator))`, [b.accountOwnerId])).rowCount) throw new Coded(422, 'unknown_user', 'Choose an active coordinator.');
       const set: string[] = []; const vals: unknown[] = [];
       const add = (c: string, v: unknown) => { if (v !== undefined) { set.push(`${c} = $${vals.length + 2}`); vals.push(v); } };
       add('name', b.name); if (b.name) add('name_norm', normName(b.name)); add('country', b.country); add('language', b.language); add('account_owner_id', b.accountOwnerId);
@@ -95,7 +107,7 @@ export class CustomersController {
         await saveCustomerTerms(tx, req.actor, id, { kind: t.kind ?? null, days: t.days ?? null, creditLimit: t.creditLimit ?? null, creditCurrency: t.creditCurrency ?? null, note: t.note ?? null, reviewOn: t.reviewOn ?? null })
           .catch((e: unknown) => { if (e instanceof TermsError) throw e.code === 'not_found' ? notFound() : new Coded(e.code === 'off' ? 422 : 400, e.code === 'off' ? 'terms_off' : 'invalid', e.message); throw e; });
       }
-      const { paymentTerms: _t, ...plain } = b;
+      const plain = otherFields; void termsOnly;
       await audit(tx, { actor: req.actor, action: b.name && b.name !== before.name ? 'customer.renamed' : 'customer.changed', entity: 'customer', entityId: id, data: { before, after: plain } });
       if (b.accountOwnerId !== undefined && b.accountOwnerId !== before.account_owner_id) {
         await audit(tx, { actor: req.actor, action: 'customer.account_owner_changed', entity: 'customer', entityId: id, data: { from: before.account_owner_id, to: b.accountOwnerId } });
@@ -107,12 +119,13 @@ export class CustomersController {
 
   @Post(':id/contacts') @HttpCode(201)
   async addContact(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    if (!can(req.session, 'customer.work')) throw forbidden(READ_ONLY_CUSTOMER);
     if (!UUID.test(id)) throw notFound();
     const b = parse(contactSchema, body);
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
-      const c = (await tx.query(`SELECT account_owner_id FROM customer WHERE id = $1`, [id])).rows[0];
+      const c = (await tx.query(`SELECT account_owner_id, (SELECT a.status FROM app_user a WHERE a.id = customer.account_owner_id) AS owner_status FROM customer WHERE id = $1`, [id])).rows[0];
       if (!c) throw notFound();
-      if (!canEditCustomer(req.session, c.account_owner_id)) throw forbidden(READ_ONLY_CUSTOMER);
+      if (!canEditCustomer(req.session, effectiveOwner(c))) throw forbidden(READ_ONLY_CUSTOMER);
       const cid = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email, phone) VALUES (app_current_tenant(), $1, $2, $3, $4) RETURNING id`, [id, b.name, b.email ?? null, b.phone ?? null])).rows[0].id;
       await audit(tx, { actor: req.actor, action: 'customer.contact_added', entity: 'customer', entityId: id, data: { contactId: cid, name: b.name, email: b.email ?? null } });
       return { id: cid };

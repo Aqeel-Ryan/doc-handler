@@ -7,7 +7,7 @@ import { installUsageSink, jsonReaderFromEnv } from '@spot/llm';
 import { objectStoreFromEnv, scannerFromEnv } from '@spot/storage';
 import { afterSalesTick } from '@spot/outcome/service';
 import { purgeAqeel } from '@spot/aqeel/service';
-import { alertUnclaimedAll, alertUnhandledMailAll, chaseAll, pollAll, sweepAll, type PollAllOptions } from './intake.ts';
+import { alertUnclaimedAll, alertUnhandledMailAll, remindApprovalsAll, chaseAll, pollAll, sweepAll, type PollAllOptions } from './intake.ts';
 import { startE2eInbox } from './e2e-inbox.ts';
 import { fakeVisionEnabled, fakeVisionReader } from './fake-vision.ts';
 
@@ -36,7 +36,7 @@ const worker = new Worker('spot', async (job) => {
     if (polling) return;
     polling = true;
     try { const n = await pollAll(db, readWith); if (n && process.env.WORKER_LOG === '1') console.log(`[worker] ${n} mail(s) handled`); } finally { polling = false; }
-  } else if (job.name === 'unclaimed') { await alertUnclaimedAll(db); await alertUnhandledMailAll(db); }
+  } else if (job.name === 'unclaimed') { await alertUnclaimedAll(db); await alertUnhandledMailAll(db); await remindApprovalsAll(db); }
   else if (job.name === 'sweep') await sweepAll(db);
   else if (job.name === 'chase') await chaseAll(db);
   else if (job.name === 'aftersales') await afterSalesTick(db, new Date());

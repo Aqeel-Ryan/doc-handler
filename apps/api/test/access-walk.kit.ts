@@ -32,18 +32,32 @@ export async function signIn(email: string): Promise<Who> {
   const me = (await call('GET', '/me', { cookie, csrf: '', id: '' })).json;
   return { cookie, csrf: me.csrf, id: me.user.id };
 }
-/** A company with its Owner and the coordinators named; coordinators see only their own RFQs. */
-export async function company(name: string, domain: string, people: string[]): Promise<{ tenant: string; who: Who[] }> {
-  const c = await createCompany(appDb(), { name, country: 'QA', ownerEmail: `owner@${domain}` }, 'system:test');
-  await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
-  const who = [await signIn(`owner@${domain}`)];
-  for (const p of people) {
-    const inv = await must(call('POST', '/team/invites', who[0], { email: `${p}@${domain}`, role: 'coordinator' }));
-    await acceptInvite(appDb(), inv.token, `${p} Coordinator`, PW);
-    who.push(await signIn(`${p}@${domain}`));
+/**
+ * A company the way the product makes one: an Admin from createCompany, then the Admin's invites for the Owner, the coordinators and (when `manager` is named) a Manager whose coordinator is the first one named
+ * (the Managers switch is turned on and the assignment made through the Admin's own routes). `owner: 'also'` marks the Owner as also a coordinator (the account the older walks use to make partners and customers);
+ * the default is a plain Owner (policy and aggregate reports only). `who` is [owner, ...coordinators] for the callers that count that way.
+ */
+export interface Staffed { tenant: string; who: Who[]; admin: Who; manager?: Who }
+export async function company(name: string, domain: string, people: string[], o: { owner?: 'also' | 'plain'; manager?: string } = {}): Promise<Staffed> {
+  const c = await createCompany(appDb(), { name, country: 'QA', adminEmail: `admin@${domain}` }, 'system:test');
+  await acceptInvite(appDb(), c.inviteToken, 'Ada Admin', PW);
+  const admin = await signIn(`admin@${domain}`);
+  const invite = async (email: string, role: 'owner' | 'coordinator' | 'manager', display: string, alsoCoordinator = false) => {
+    const inv = await must(call('POST', '/team/invites', admin, { email, role, ...(alsoCoordinator ? { alsoCoordinator: true } : {}) }));
+    await acceptInvite(appDb(), inv.token, display, PW);
+    return signIn(email);
+  };
+  const owner = await invite(`owner@${domain}`, 'owner', 'Olivia Owner', (o.owner ?? 'also') === 'also');
+  const who = [owner];
+  for (const p of people) who.push(await invite(`${p}@${domain}`, 'coordinator', `${p} Coordinator`));
+  await q(c.tenantId, `UPDATE company_setting SET aqeel_enabled = true`);
+  let manager: Who | undefined;
+  if (o.manager) {
+    manager = await invite(`${o.manager}@${domain}`, 'manager', `${o.manager} Manager`);
+    await must(call('PATCH', '/settings/system', admin, { managersEnabled: true }));
+    await must(call('PUT', `/team/users/${who[1]!.id}/manager`, admin, { managerId: manager.id }));
   }
-  await q(c.tenantId, `UPDATE company_setting SET aqeel_enabled = true, rfq_visibility = 'own_and_unassigned'`);
-  return { tenant: c.tenantId, who };
+  return { tenant: c.tenantId, who, admin, manager };
 }
 
 let seq = 0;
@@ -70,7 +84,7 @@ export async function noise(tenant: string, box: string): Promise<{ id: string; 
 /** Everything of a company a refused call must leave as it was. */
 const WATCHED = ['company_setting', 'company_domain', 'company_port_alias', 'app_user', 'mailbox', 'customer', 'customer_contact', 'freight_partner', 'partner_route', 'rate_sheet', 'rate_line', 'margin_rule', 'destination_tariff', 'email_template', 'assignment_rule',
   'rfq', 'rfq_lane', 'rfq_message', 'rfq_party', 'rfq_outcome', 'partner_reply', 'partner_reply_file', 'partner_quote', 'quote_option', 'customer_quote', 'lane_review', 'customer_answer', 'amendment_proposal', 'timeline_event',
-  'triage_item', 'inbound_ledger', 'alert', 'aqeel_card', 'aqeel_conversation', 'aqeel_message', 'aqeel_polish', 'sanction_hit', 'sanction_screening'];
+  'triage_item', 'inbound_ledger', 'approval_request', 'alert', 'aqeel_card', 'aqeel_conversation', 'aqeel_message', 'aqeel_polish', 'sanction_hit', 'sanction_screening'];
 export async function snapshot(tenant: string): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   for (const t of WATCHED) out[t] = (await q<{ h: string }>(tenant, `SELECT md5(coalesce(string_agg(x::text, ',' ORDER BY x::text), '')) AS h FROM ${t} x`))[0]!.h;

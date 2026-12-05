@@ -26,9 +26,10 @@ const ID_LIKE = /^(id|ids)$|Id$|Ids$|_id$|_ids$/;
 const BODY_FIELDS: Record<string, string> = {
   'modules/rfqs/rfqs.controller.ts#id': 'walked: POST /rfqs customer.id (company-wide customer)',
   'modules/rfqs/rfqs.controller.ts#attachmentId': 'not an id: a file name; a new RFQ has no source mail, and the image route matches names only against the RFQ\'s own mail (see ?file)',
-  'modules/rfqs/rfqs.controller.ts#toUserId': 'walked: pass on / reassign (a person of the company, active)',
+  'modules/rfqs/rfqs.controller.ts#toUserId': 'walked: pass on (a person of the company, active)',
   'modules/rfqs/rfqs.controller.ts#customerId': 'walked: pick customer (company-wide)',
   'modules/rfqs/rfqs.controller.ts#contactId': 'walked: pick customer (the contact must be of that customer)',
+  'modules/team/team.controller.ts#managerId': 'walked: give a coordinator a manager (an active manager of the company)',
   'modules/customers/customers.controller.ts#accountOwnerId': 'walked: customer account owner (a person of the company, active)',
   'modules/settings/settings.controller.ts#assigneeId': 'walked: assignment rules (a person of the company, active)',
   'modules/alerts/alerts.controller.ts#ids': 'walked: mark alerts read (a person\'s own)',
@@ -46,6 +47,8 @@ const QUERY_NAMES: Record<string, string> = {
   'modules/rfqs/rfqs.controller.ts?file': 'walked: an attachment NAME, only ever matched against the RFQ\'s own source mail',
   'modules/rfqs/rfqs.controller.ts?scope': 'not an id: a word',
   'modules/rfqs/rfqs.controller.ts?tab': 'not an id: a word',
+  'modules/reports/reports.controller.ts?from': 'not an id: a date (the Owner\'s report range; aggregates only)',
+  'modules/reports/reports.controller.ts?to': 'not an id: a date (the Owner\'s report range; aggregates only)',
   'modules/alerts/alerts.controller.ts?before': 'walked: an alert id cursor (the person\'s own)',
   'modules/alerts/alerts.controller.ts?limit': 'not an id: a number',
   'modules/quotation/quotation.controller.ts?version': 'not an id: a version number within the RFQ of the path',
@@ -71,6 +74,7 @@ const QUERY_NAMES: Record<string, string> = {
 };
 /** file[header] -> what it is. */
 const HEADERS: Record<string, string> = {
+  'modules/approvals/approvals.controller.ts[CARD_HEADER]': 'refused: a decision that carries an Aqeel card is 403 aqeel_cannot_approve (approvals-api.db.test.ts)',
   'modules/aqeel/via-aqeel.interceptor.ts[CARD_HEADER]': 'walked: x-aqeel-card (the person\'s own card, for this route and RFQ)',
   'common/auth.guard.ts[\'x-csrf-token\']': 'not an id: the session\'s CSRF token',
   'common/auth.guard.ts[\'x-spot-proxy-secret\']': 'not an id: the proxy secret',
@@ -102,7 +106,7 @@ function scan() {
 
 const f: Record<string, string> = {};
 let app: any, http: Server, A = '', B = '';
-let owner: Who, sara: Who, omar: Who, gone: Who, bOwner: Who, bCoord: Who;
+let owner: Who, admin: Who, mina: Who, sara: Who, omar: Who, gone: Who, bOwner: Who, bCoord: Who;
 const blobs = new Map<string, Uint8Array>();
 
 /** One RFQ with what hangs on it: a reply, a quote, an option and a SENT quotation of that option. */
@@ -120,11 +124,12 @@ async function rfqWithObjects(t: string, assignee: string, partner: string | und
 }
 
 async function fixtures() {
-  const a = await company('Ids A Freight', 'ids-a.test', ['sara', 'omar', 'gone']);
+  const a = await company('Ids A Freight', 'ids-a.test', ['sara', 'omar', 'gone'], { manager: 'mina' });
   [A, owner, sara, omar, gone] = [a.tenant, ...a.who] as [string, Who, Who, Who, Who];
+  admin = a.admin; mina = a.manager!;   // the Owner here is also a coordinator (the account that makes partners and customers); a.admin deactivates
   const b = await company('Ids B Freight', 'ids-b.test', ['bella']);
   [B, bOwner, bCoord] = [b.tenant, ...b.who] as [string, Who, Who];
-  await must(call('PATCH', `/team/users/${gone.id}`, owner, { status: 'deactivated' }));
+  await must(call('PATCH', `/team/users/${gone.id}`, a.admin, { status: 'deactivated' }));
 
   // company-wide: partners (one switched off), customers and contacts, a markup rule; and company B's
   f.partner = (await must(call('POST', '/partners', owner, { name: 'Ids Seaway', emails: ['rates@ids-seaway.test'] }))).id;
@@ -133,6 +138,7 @@ async function fixtures() {
   f.partnerOff = (await must(call('POST', '/partners', owner, { name: 'Ids Switched Off', emails: ['rates@ids-off.test'] }))).id;
   await must(call('PATCH', `/partners/${f.partnerOff}`, owner, { active: false }));
   f.customer = (await must(call('POST', '/customers', owner, { name: 'Ids Acme', contacts: [{ name: 'Ahmed', email: 'ahmed@ids-acme.test' }] }))).id;
+  await must(call('PATCH', `/customers/${f.customer}`, owner, { accountOwnerId: owner.id }));   // owned: the account owner may hand it on, and only to an active coordinator of the company
   f.contact = (await q(A, `SELECT id FROM customer_contact WHERE customer_id = $1`, [f.customer]))[0]!.id;
   f.otherCustomer = (await must(call('POST', '/customers', owner, { name: 'Ids Other', contacts: [{ name: 'Oto' }] }))).id;
   f.otherContact = (await q(A, `SELECT id FROM customer_contact WHERE customer_id = $1`, [f.otherCustomer]))[0]!.id;
@@ -250,8 +256,9 @@ add('4', 'POST /rfqs/:id/customer', 'contactId', { label: 'company B\'s contact'
 add('parent', 'POST /rfqs/:id/customer', 'contactId', { label: 'contact of another customer', method: 'POST', path: () => `${S1()}/customer`, body: () => ({ customerId: f.customer, contactId: f.otherContact }) });
 add('4', 'POST /rfqs/:id/pass-on', 'toUserId', { label: 'company B\'s person', method: 'POST', path: () => `/rfqs/${f.passRfq}/pass-on`, body: () => ({ toUserId: bCoord.id }) });
 add('active', 'POST /rfqs/:id/pass-on', 'toUserId', { label: 'deactivated colleague', method: 'POST', path: () => `/rfqs/${f.passRfq}/pass-on`, body: () => ({ toUserId: gone.id }) });
-add('4', 'POST /rfqs/:id/reassign', 'toUserId', { label: 'company B\'s person', who: () => owner, method: 'POST', path: () => `/rfqs/${f.passRfq}/reassign`, body: () => ({ toUserId: bCoord.id }) });
-add('active', 'POST /rfqs/:id/reassign', 'toUserId', { label: 'deactivated colleague', who: () => owner, method: 'POST', path: () => `/rfqs/${f.passRfq}/reassign`, body: () => ({ toUserId: gone.id }) });
+add('4', 'PUT /team/users/:id/manager', 'managerId', { label: 'company B\'s person', who: () => admin, method: 'PUT', path: () => `/team/users/${omar.id}/manager`, body: () => ({ managerId: bCoord.id }) });
+add('active', 'PUT /team/users/:id/manager', 'managerId', { label: 'a coordinator, not a manager', who: () => admin, method: 'PUT', path: () => `/team/users/${omar.id}/manager`, body: () => ({ managerId: sara.id }) });
+add('active', 'PUT /team/users/:id/manager', 'managerId', { label: 'a deactivated person', who: () => admin, method: 'PUT', path: () => `/team/users/${omar.id}/manager`, body: () => ({ managerId: gone.id }) });
 add('4', 'PATCH /customers/:id', 'accountOwnerId', { label: 'company B\'s person', who: () => owner, method: 'PATCH', path: () => `/customers/${f.customer}`, body: () => ({ accountOwnerId: bCoord.id }) });
 add('active', 'PATCH /customers/:id', 'accountOwnerId', { label: 'deactivated colleague', who: () => owner, method: 'PATCH', path: () => `/customers/${f.customer}`, body: () => ({ accountOwnerId: gone.id }) });
 add('4', 'PUT /settings/assignment-rules', 'assigneeId', { label: 'company B\'s person', who: () => owner, method: 'PUT', path: () => '/settings/assignment-rules', body: () => [{ assigneeId: bCoord.id }] });
@@ -277,12 +284,11 @@ const CONTROLS: Array<[string, Probe]> = [
   ['GET /rfqs/:id/image-attachment', { label: 'own mail\'s attachment', who: () => sara, method: 'GET', path: () => `${S1()}/image-attachment?file=scan.png` }],
   ['POST /rfqs/:id/customer', { label: 'own customer and contact', who: () => sara, method: 'POST', path: () => `${S1()}/customer`, body: () => ({ customerId: f.customer, contactId: f.contact }) }],
   ['POST /rfqs', { label: 'own customer', who: () => sara, method: 'POST', path: () => '/rfqs', body: () => ({ lane: { mode: 'FCL' }, customer: { id: f.customer } }) }],
+  ['PUT /team/users/:id/manager', { label: 'an active manager of the company', who: () => admin, method: 'PUT', path: () => `/team/users/${omar.id}/manager`, body: () => ({ managerId: mina.id }) }],
   ['PATCH /customers/:id', { label: 'active colleague', who: () => owner, method: 'PATCH', path: () => `/customers/${f.customer}`, body: () => ({ accountOwnerId: sara.id }) }],
   ['PUT /settings/assignment-rules', { label: 'active colleague', who: () => owner, method: 'PUT', path: () => '/settings/assignment-rules', body: () => [{ assigneeId: sara.id }] }],
   ['POST /margin-rules', { label: 'own customer', who: () => owner, method: 'POST', path: () => '/margin-rules', body: () => ({ marginPct: 3, customerId: f.customer }) }],
   ['PATCH /margin-rules/:rid', { label: 'own customer', who: () => owner, method: 'PATCH', path: () => `/margin-rules/${f.marginRule}`, body: () => ({ customerId: f.otherCustomer }) }],
-  ['POST /rfqs/:id/reassign', { label: 'active colleague', who: () => owner, method: 'POST', path: () => `/rfqs/${f.passRfq}/reassign`, body: () => ({ toUserId: omar.id }) }],
-  ['POST /rfqs/:id/pass-on', { label: 'active colleague (by the Owner)', who: () => owner, method: 'POST', path: () => `/rfqs/${f.passRfq}/pass-on`, body: () => ({ toUserId: sara.id }) }],
   ['POST /rfqs/:id/outcome', { label: 'own sent quotation', who: () => sara, method: 'POST', path: () => `/rfqs/${f.wonRfq}/outcome`, body: () => ({ outcome: 'won', quote_id: f.wonCq }) }],
 ];
 

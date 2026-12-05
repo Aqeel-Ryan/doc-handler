@@ -1,15 +1,15 @@
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { acceptInvite, createCompany } from '@spot/access';
+import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
-import { appDb, closeDbs, ownerDb } from '../../../tools/dev/testkit.ts';
+import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 
 import type { MailItem } from '@spot/mail';
 const fakeMail: Record<string, MailItem | null> = {};
 let server: Server, base = '', tenant = '';
-let owner = { cookie: '', csrf: '', id: '' }, sara = { cookie: '', csrf: '', id: '' }, omar = { cookie: '', csrf: '', id: '' };
+let owner = { cookie: '', csrf: '', id: '' }, admin = { cookie: '', csrf: '', id: '' }, sara = { cookie: '', csrf: '', id: '' }, omar = { cookie: '', csrf: '', id: '' };
 const PW = 'correct-horse-battery';
 const cookieOf = (h: Headers) => (h.get('set-cookie') ?? '').split(';')[0]!;
 async function call(method: string, path: string, who?: { cookie: string; csrf: string }, body?: unknown) {
@@ -30,12 +30,13 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const c = await createCompany(appDb(), { name: 'Sanctions API Freight', country: 'QA', ownerEmail: 'owner@sanctions.test' }, 'system:test');
+  const c = await bootCompany(appDb(), { name: 'Sanctions API Freight', country: 'QA', ownerEmail: 'owner@sanctions.test' });
   tenant = c.tenantId;
   await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
   owner = await signIn('owner@sanctions.test');
+  admin = await signIn(c.adminEmail);
   for (const [email, name, key] of [['sara@sanctions.test', 'Sara Coordinator', 'sara'], ['omar@sanctions.test', 'Omar Coordinator', 'omar']] as const) {
-    const inv = (await call('POST', '/team/invites', owner, { email, role: 'coordinator' })).json;
+    const inv = await inviteVia(appDb(), tenant, email, 'coordinator');
     await acceptInvite(appDb(), inv.token, name, PW);
     if (key === 'sara') sara = await signIn(email); else omar = await signIn(email);
   }
@@ -58,27 +59,28 @@ const CSV = 'ref,type,name,name_ar,aliases,country,dob,id_numbers,remarks\nSYN-1
 const importBody = (over: Record<string, unknown> = {}) => ({ name: 'Gulf Watch', format: 'csv', content: CSV, listDate: '2026-11-10', ...over });
 
 describe('the lists', () => {
-  it('anyone signed in reads the status; only the Owner imports; the same file twice and an older one are refused; a newer supersedes', async () => {
+  it('coordinators, the Owner and the Admin read the status; only the Admin imports; the same file twice and an older one are refused; a newer supersedes', async () => {
     const none = await call('GET', '/sanctions/lists', sara);
     expect(none.status).toBe(200);
     expect(none.json).toMatchObject({ noLists: true, lists: [], blockedCountries: [], canImport: false, maxAgeDays: 7 });
     expect((await call('GET', '/sanctions/lists')).status).toBe(401);
     expect((await call('POST', '/sanctions/lists/import', sara, importBody())).status).toBe(403);
-    expect((await call('POST', '/sanctions/lists/import', owner, { name: '', format: 'csv', content: 'x' })).status).toBe(400);
-    const ok = await call('POST', '/sanctions/lists/import', owner, importBody());
+    expect((await call('POST', '/sanctions/lists/import', admin, { name: '', format: 'csv', content: 'x' })).status).toBe(400);
+    const ok = await call('POST', '/sanctions/lists/import', admin, importBody());
     expect(ok.status).toBe(200);
     expect(ok.json).toMatchObject({ entries: 1, listDate: '2026-11-10', supersedes: null });
-    expect((await call('POST', '/sanctions/lists/import', owner, importBody())).status).toBe(409);
-    const older = await call('POST', '/sanctions/lists/import', owner, importBody({ listDate: '2026-11-01', content: CSV + 'SYN-2,entity,Other Co\n' }));
+    expect((await call('POST', '/sanctions/lists/import', admin, importBody())).status).toBe(409);
+    const older = await call('POST', '/sanctions/lists/import', admin, importBody({ listDate: '2026-11-01', content: CSV + 'SYN-2,entity,Other Co\n' }));
     expect(older.status).toBe(409);
     const b64 = Buffer.from(CSV + 'SYN-2,entity,Other Co\n').toString('base64');
-    const newer = await call('POST', '/sanctions/lists/import', owner, importBody({ listDate: '2026-11-11', content: b64, encoding: 'base64' }));
+    const newer = await call('POST', '/sanctions/lists/import', admin, importBody({ listDate: '2026-11-11', content: b64, encoding: 'base64' }));
     expect(newer.json).toMatchObject({ entries: 2, supersedes: ok.json.listId });
     const st = await call('GET', '/sanctions/lists', sara);
     expect(st.json.lists).toHaveLength(1);
     expect(st.json.superseded).toHaveLength(1);
     expect(st.json.lists[0]).toMatchObject({ name: 'Gulf Watch', entryCount: 2 });
-    expect((await call('GET', '/sanctions/lists', owner)).json.canImport).toBe(true);
+    expect((await call('GET', '/sanctions/lists', admin)).json.canImport).toBe(true);
+    expect((await call('POST', '/sanctions/lists/import', owner, importBody())).status).toBe(403);   // the list files are the Admin's, not the Owner's
   });
 
   it('a file bigger than the 1 MB the other routes allow is read here (up to 20 MB), and one over 20 MB is refused with 413', async () => {
@@ -86,11 +88,11 @@ describe('the lists', () => {
     const rows = Array.from({ length: 30000 }, (_, i) => `BIG-${i},entity,Quite Ordinary Trading ${i} Company`).join('\n');
     const big = 'ref,type,name\n' + filler + rows;
     expect(big.length).toBeGreaterThan(1_200_000);
-    const r = await call('POST', '/sanctions/lists/import', owner, importBody({ name: 'Big list', content: big, listDate: null }));
+    const r = await call('POST', '/sanctions/lists/import', admin, importBody({ name: 'Big list', content: big, listDate: null }));
     expect(r.status).toBe(200);
     expect(r.json.entries).toBeGreaterThan(29000);
     const huge = 'x'.repeat(21 * 1024 * 1024);
-    const t = await call('POST', '/sanctions/lists/import', owner, importBody({ name: 'Huge list', content: huge }));
+    const t = await call('POST', '/sanctions/lists/import', admin, importBody({ name: 'Huge list', content: huge }));
     expect(t.status).toBe(413);
     // the other routes still stop at 1 MB
     expect((await call('POST', '/customers', owner, { name: 'x'.repeat(1_200_000) })).status).toBeGreaterThanOrEqual(400);
@@ -118,23 +120,32 @@ describe('an RFQ and its hits', () => {
     const scr = await call('POST', `/rfqs/${id}/sanctions/screen`, sara);
     expect(scr.status).toBe(200);
     const s = await call('GET', `/rfqs/${id}/sanctions`, sara);
-    expect(s.json).toMatchObject({ blocked: true, noLists: false, canDecide: false, confirmedMatch: false });
+    expect(s.json).toMatchObject({ blocked: true, noLists: false, canDecide: false, confirmedMatch: false, noReviewer: true });   // nobody is named: the page says "ask the Owner to name a reviewer"
     expect(s.json.openHits.length).toBeGreaterThan(0);
     const hit = s.json.openHits.find((h: { partyRole: string }) => h.partyRole === 'customer') ?? s.json.openHits[0];
     expect(hit).toMatchObject({ listName: 'Gulf Watch', entryRef: 'SYN-1', remarks: 'SYNTHETIC test entry' });
     expect((await call('GET', `/sanctions/hits/${hit.id}`, omar)).status).toBe(404);
     expect((await call('GET', `/sanctions/hits/${hit.id}`, sara)).status).toBe(200);
     expect((await call('POST', `/sanctions/hits/${hit.id}/decide`, sara, { decision: 'not_same', note: 'Not him, surely.' })).status).toBe(403);
-    expect((await call('POST', `/sanctions/hits/${hit.id}/decide`, owner, { decision: 'not_same', note: 'short' })).status).toBe(400);
-    expect((await call('POST', `/sanctions/hits/${hit.id}/decide`, owner, { decision: 'maybe', note: 'A long enough note.' })).status).toBe(400);
-    const done = await call('POST', `/sanctions/hits/${hit.id}/decide`, owner, { decision: 'not_same', note: 'Different person: checked.' });
+    // the Owner (here also a coordinator, but not named), the Admin and the manager never clear; naming is the Owner's, and not the Admin's
+    for (const who of [owner, admin]) expect((await call('POST', `/sanctions/hits/${hit.id}/decide`, who, { decision: 'not_same', note: 'Different person: checked.' })).status).toBe(403);
+    expect((await call('PATCH', `/sanctions/reviewers/${omar.id}`, admin, { sanctionsReviewer: true })).status).toBe(403);
+    expect((await call('PATCH', `/team/users/${omar.id}`, admin, { sanctionsReviewer: true })).status).toBe(400);   // not an Admin field
+    expect((await call('PATCH', `/sanctions/reviewers/${omar.id}`, owner, { sanctionsReviewer: true })).status).toBe(200);
+    expect((await call('GET', `/rfqs/${id}/sanctions`, sara)).json.noReviewer).toBe(false);
+    expect((await call('POST', `/sanctions/hits/${hit.id}/decide`, omar, { decision: 'not_same', note: 'short' })).status).toBe(400);
+    expect((await call('POST', `/sanctions/hits/${hit.id}/decide`, omar, { decision: 'maybe', note: 'A long enough note.' })).status).toBe(400);
+    const done = await call('POST', `/sanctions/hits/${hit.id}/decide`, omar, { decision: 'not_same', note: 'Different person: checked.' });
     expect(done.status).toBe(200);
     expect(done.json.status).toBe('not_same');
-    expect((await call('POST', `/sanctions/hits/${hit.id}/decide`, owner, { decision: 'not_same', note: 'Deciding it twice.' })).status).toBe(409);
+    expect((await call('POST', `/sanctions/hits/${hit.id}/decide`, omar, { decision: 'not_same', note: 'Deciding it twice.' })).status).toBe(409);
   });
 
   it('the Owner naming a reviewer gives that coordinator the right (canDecide), and a confirmed match pauses the RFQ', async () => {
-    await call('PATCH', `/team/users/${omar.id}`, owner, { sanctionsReviewer: true });
+    // Omar was named above; naming can be taken back, and then he cannot decide
+    expect((await call('PATCH', `/sanctions/reviewers/${omar.id}`, owner, { sanctionsReviewer: false })).status).toBe(200);
+    expect((await call('GET', '/sanctions/open-hits', omar)).status).toBe(403);
+    await call('PATCH', `/sanctions/reviewers/${omar.id}`, owner, { sanctionsReviewer: true });
     const id = (await call('POST', '/rfqs', omar, form('Muhammad Al-Rashid Logistics'))).json.id as string;
     await call('POST', `/rfqs/${id}/sanctions/screen`, omar);
     const s = await call('GET', `/rfqs/${id}/sanctions`, omar);

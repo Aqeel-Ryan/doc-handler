@@ -1,15 +1,15 @@
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { acceptInvite, createCompany } from '@spot/access';
+import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
-import { appDb, closeDbs, ownerDb } from '../../../tools/dev/testkit.ts';
+import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 
 import type { MailItem } from '@spot/mail';
 const fakeMail: Record<string, MailItem | null> = {};
 let server: Server, base = '', tenant = '';
-let owner = { cookie: '', csrf: '', id: '' }, sara = { cookie: '', csrf: '', id: '' }, omar = { cookie: '', csrf: '', id: '' };
+let owner = { cookie: '', csrf: '', id: '' }, admin = { cookie: '', csrf: '', id: '' }, sara = { cookie: '', csrf: '', id: '' }, omar = { cookie: '', csrf: '', id: '' };
 const PW = 'correct-horse-battery';
 const cookieOf = (h: Headers) => (h.get('set-cookie') ?? '').split(';')[0]!;
 async function call(method: string, path: string, who?: { cookie: string; csrf: string }, body?: unknown) {
@@ -30,12 +30,13 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const c = await createCompany(appDb(), { name: 'Parties API Freight', country: 'QA', ownerEmail: 'owner@parties.test' }, 'system:test');
+  const c = await bootCompany(appDb(), { name: 'Parties API Freight', country: 'QA', ownerEmail: 'owner@parties.test' });
   tenant = c.tenantId;
   await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
   owner = await signIn('owner@parties.test');
+  admin = await signIn(c.adminEmail);
   for (const [email, name, key] of [['sara@parties.test', 'Sara Coordinator', 'sara'], ['omar@parties.test', 'Omar Coordinator', 'omar']] as const) {
-    const inv = (await call('POST', '/team/invites', owner, { email, role: 'coordinator' })).json;
+    const inv = await inviteVia(appDb(), tenant, email, 'coordinator');
     await acceptInvite(appDb(), inv.token, name, PW);
     if (key === 'sara') sara = await signIn(email); else omar = await signIn(email);
   }
@@ -58,7 +59,7 @@ const CSV = 'ref,type,name,name_ar,aliases,country,dob,id_numbers,remarks\nSYN-1
 
 describe('the parties named on the shipment', () => {
   it('GET and PUT: 404 when the RFQ is not visible, 403 when it is not the person\'s to change; an edit sets source person and screens again', async () => {
-    expect((await call('POST', '/sanctions/lists/import', owner, { name: 'Gulf Watch', format: 'csv', content: CSV, listDate: '2026-11-10' })).status).toBe(200);
+    expect((await call('POST', '/sanctions/lists/import', admin, { name: 'Gulf Watch', format: 'csv', content: CSV, listDate: '2026-11-10' })).status).toBe(200);
     const id = (await call('POST', '/rfqs', sara, form('Plain Trading Co'))).json.id as string;
     expect((await call('GET', `/rfqs/${id}/parties`, omar)).status).toBe(404);
     expect((await call('PUT', `/rfqs/${id}/parties`, omar, { consignee: { name: 'X' } })).status).toBe(404);
@@ -78,8 +79,8 @@ describe('the parties named on the shipment', () => {
     expect(st.json.openHits[0]).toMatchObject({ partyRole: 'notify', partyName: 'Zafar Shipping Holdings LLC' });
     expect((await call('PUT', `/rfqs/${id}/parties`, sara, { notify: null })).status).toBe(200);
     expect((await call('GET', `/rfqs/${id}/sanctions`, sara)).json.blocked).toBe(false);
-    // the Owner hands it to Omar: Sara (its creator) can still read, but may not change
-    expect((await call('POST', `/rfqs/${id}/reassign`, owner, { toUserId: omar.id })).status).toBe(200);
+    // Sara passes it to Omar: she (its creator) can still read, but may not change
+    expect((await call('POST', `/rfqs/${id}/pass-on`, sara, { toUserId: omar.id })).status).toBe(200);
     expect((await call('GET', `/rfqs/${id}/parties`, sara)).json.canEdit).toBe(false);
     expect((await call('PUT', `/rfqs/${id}/parties`, sara, { consignee: null })).status).toBe(403);
     expect((await call('PUT', `/rfqs/${id}/parties`, omar, { consignee: null })).status).toBe(200);
@@ -95,14 +96,17 @@ describe('the parties named on the shipment', () => {
 });
 
 describe('partners imported through the API are screened', () => {
-  it('the result counts the partners screened and the possible matches; the open matches list is for the Owner and reviewers', async () => {
+  it('the result counts the partners screened and the possible matches; the open matches list is for the reviewers the Owner named, nobody else', async () => {
     const csv = 'partner,email,kind,country,language\nZafar Shipping Holdings,z@zafar.test,agent,QA,en\nClean Lines,c@clean.test,agent,CN,en\n';
     const done = await call('POST', '/partners/import', owner, { csv });
     expect(done.status).toBe(200);
     expect(done.json).toMatchObject({ partners_added: 2, screened: 2, hits: 1 });
     expect((await call('POST', '/partners/import', owner, { csv })).json).toMatchObject({ partners_added: 0, screened: 0, hits: 0 });
     expect((await call('GET', '/sanctions/open-hits', sara)).status).toBe(403);
-    const open = await call('GET', '/sanctions/open-hits', owner);
+    expect((await call('GET', '/sanctions/open-hits', owner)).status).toBe(403);   // the Owner names reviewers; the Owner does not review
+    expect((await call('GET', '/sanctions/open-hits', admin)).status).toBe(403);
+    expect((await call('PATCH', `/sanctions/reviewers/${sara.id}`, owner, { sanctionsReviewer: true })).status).toBe(200);
+    const open = await call('GET', '/sanctions/open-hits', sara);
     expect(open.status).toBe(200);
     expect(open.json.items.some((h: { subjectKind: string; subjectName: string }) => h.subjectKind === 'partner' && h.subjectName === 'Zafar Shipping Holdings')).toBe(true);
   });

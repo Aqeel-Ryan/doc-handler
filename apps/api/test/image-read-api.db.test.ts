@@ -1,15 +1,15 @@
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { acceptInvite, createCompany } from '@spot/access';
+import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
-import { appDb, closeDbs, ownerDb } from '../../../tools/dev/testkit.ts';
+import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 
 import type { MailItem } from '@spot/mail';
 const fakeMail: Record<string, MailItem | null> = {};
 let server: Server, base = '', tenant = '';
-let owner = { cookie: '', csrf: '', id: '' }, sara = { cookie: '', csrf: '', id: '' }, omar = { cookie: '', csrf: '', id: '' };
+let admin = { cookie: '', csrf: '', id: '' }, sara = { cookie: '', csrf: '', id: '' }, omar = { cookie: '', csrf: '', id: '' };
 const PW = 'correct-horse-battery';
 const cookieOf = (h: Headers) => (h.get('set-cookie') ?? '').split(';')[0]!;
 async function call(method: string, path: string, who?: { cookie: string; csrf: string }, body?: unknown) {
@@ -30,12 +30,12 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const c = await createCompany(appDb(), { name: 'Image API Freight', country: 'QA', ownerEmail: 'owner@imageapi.test' }, 'system:test');
+  const c = await bootCompany(appDb(), { name: 'Image API Freight', country: 'QA', ownerEmail: 'owner@imageapi.test' });
   tenant = c.tenantId;
   await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
-  owner = await signIn('owner@imageapi.test');
+  admin = await signIn(c.adminEmail);
   for (const [email, name, key] of [['sara@imageapi.test', 'Sara Coordinator', 'sara'], ['omar@imageapi.test', 'Omar Coordinator', 'omar']] as const) {
-    const inv = (await call('POST', '/team/invites', owner, { email, role: 'coordinator' })).json;
+    const inv = await inviteVia(appDb(), tenant, email, 'coordinator');
     await acceptInvite(appDb(), inv.token, name, PW);
     if (key === 'sara') sara = await signIn(email); else omar = await signIn(email);
   }
@@ -59,7 +59,7 @@ const form = (extra: Record<string, unknown> = {}) => ({
 
 
 describe('quotes read from an image, over the API', () => {
-  it('confirm-image: 404 for another coordinator, 400 for a bad correction, 200 for the owner of the RFQ (recorded), 409 the second time and for a quote that was not read from an image; settings cap is Owner only and 0..1000', async () => {
+  it('confirm-image: 404 for another coordinator, 400 for a bad correction, 200 for the owner of the RFQ (recorded), 409 the second time and for a quote that was not read from an image; settings cap is Admin only and 0..1000', async () => {
     const id = (await call('POST', '/rfqs', sara, { ...form(), customer: { name: 'Image Co', email: 'x@imageco.test' } })).json.id as string;
     const partner = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, created_by) VALUES (app_current_tenant(), 'Img Lines', 'img lines', 'shipping_line', 'CN', ARRAY['r@img.test'], 'en', 'system:test') RETURNING id`)).rows[0].id as string);
     const typed = (await call('POST', `/rfqs/${id}/sourcing/quotes`, sara, { partnerId: partner, currency: 'USD', unit_amount: 1500, unit: 'per_container' })).json.quoteId as string;
@@ -78,12 +78,12 @@ describe('quotes read from an image, over the API', () => {
     expect(q).toMatchObject({ read_from_image: true, image_confirmed_by: sara.id, image_confirmed_by_name: 'Sara Coordinator', unit_amount: 880 });
     expect((await call('POST', path, sara, {})).status).toBe(409);
 
-    expect((await call('PATCH', '/settings', sara, { imageReadsPerDay: 10 })).status).toBe(403);
-    expect((await call('PATCH', '/settings', owner, { imageReadsPerDay: 1001 })).status).toBe(400);
-    expect((await call('PATCH', '/settings', owner, { imageReadsPerDay: -1 })).status).toBe(400);
-    const set = await call('PATCH', '/settings', owner, { imageReadsPerDay: 0 });
+    expect((await call('PATCH', '/settings/system', sara, { imageReadsPerDay: 10 })).status).toBe(403);
+    expect((await call('PATCH', '/settings/system', admin, { imageReadsPerDay: 1001 })).status).toBe(400);
+    expect((await call('PATCH', '/settings/system', admin, { imageReadsPerDay: -1 })).status).toBe(400);
+    const set = await call('PATCH', '/settings/system', admin, { imageReadsPerDay: 0 });
     expect(set.status).toBe(200);
     expect(set.json.imageReadsPerDay).toBe(0);
-    expect((await call('GET', '/settings', owner)).json.imageReadsPerDay).toBe(0);
+    expect((await call('GET', '/settings', admin)).json.imageReadsPerDay).toBe(0);
   });
 });

@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Pu
 import { z } from 'zod';
 import { can } from '@spot/access';
 import { withTenant, type Tx } from '@spot/db';
-import { canEditRfq, rfqVisibleSql, type Viewer } from '@spot/kernel';
+import { canEditRfq, rfqVisibleSql } from '@spot/kernel';
 import { chooseOption, createMarginRule, deleteMarginRule, EXAMPLE_COST, getComparison, listMarginRules, marginPreview, QuotingError, reorderMarginRules, runComparison, updateMarginRule } from '@spot/quoting/service';
 import { markupResult } from '@spot/quoting';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
@@ -10,6 +10,7 @@ import { DEPS, type Deps } from '../../common/deps.ts';
 import { requestLang } from '../../common/lang.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
+import { viewerOf } from '../quotation/rfq-access.ts';
 
 const COVERAGE_ANSWER = z.discriminatedUnion('answer', [z.object({ answer: z.literal('yes') }).strict(), z.object({ answer: z.literal('no'), place: z.string().trim().min(2).max(120) }).strict()]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -34,11 +35,10 @@ export class CompareController {
     if (!UUID.test(id)) throw notFound();
     try {
       return await withTenant(this.deps.db, req.tenantId, async (tx) => {
-        const vis = (await tx.query(`SELECT rfq_visibility FROM company_setting`)).rows[0]?.rfq_visibility ?? 'own_and_unassigned';
-        const v: Viewer = { userId: req.session.id, role: req.session.role, visibility: vis };
+        const v = viewerOf(req);
         const r = (await tx.query(`SELECT r.assignee_id, r.created_by_id, r.forwarded_by_id, r.requested_by_id, r.passed_from_id FROM rfq r WHERE r.id = $2 AND ${rfqVisibleSql(v, 1)}`, [req.session.id, id])).rows[0];
         if (!r) throw notFound();
-        if (edit && !canEditRfq({ userId: req.session.id, role: req.session.role }, r)) throw forbidden('This RFQ is not yours to change.');
+        if (edit && !canEditRfq(v, r)) throw forbidden('This RFQ is not yours to change.');
         return fn(tx);
       });
     } catch (e) { return quotingError(e); }
@@ -76,7 +76,7 @@ const ruleBody = z.object({
   customerId: z.string().uuid().nullable().optional(), marginPct: z.number().min(0).lt(100).optional(), enabled: z.boolean().optional(), note: z.string().trim().max(300).nullable().optional(),
 }).strict();
 
-/** The company's margin rules. Anyone signed in who works RFQs reads them; only the Owner (margin.manage) changes them. */
+/** The company's markup rules. The Owner (margin.manage) changes and reads them; coordinators read them (they price with them); nobody else. */
 @Controller('margin-rules')
 export class MarginRulesController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
@@ -84,6 +84,7 @@ export class MarginRulesController {
   private in<T>(req: AuthedRequest, fn: (tx: Tx) => Promise<T>) { return withTenant(this.deps.db, req.tenantId, fn).catch(quotingError); }
 
   @Get() async list(@Req() req: AuthedRequest) {
+    if (!can(req.session, 'margin.manage') && !can(req.session, 'rfq.work')) throw forbidden('You cannot see markup rules.');
     return this.in(req, async (tx) => {
       const s = (await tx.query(`SELECT default_margin_pct, min_margin_pct FROM company_setting`)).rows[0] ?? {};
       const defaultPct = Number(s.default_margin_pct ?? 12);
