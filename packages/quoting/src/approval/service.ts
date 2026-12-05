@@ -26,7 +26,7 @@ const userOf = (actor: string): string => {
 const WHAT: Record<ApprovalKind, string> = { markup: 'markup', credit: 'credit terms', protection_skip: 'skipping the protection document' };
 export const approvalWhat = (kind: ApprovalKind): string => WHAT[kind];
 
-async function noteAlert(tx: Tx, a: { userId: string; kind: 'approval_needed' | 'approval_decided' | 'approval_reminder' | 'approval_withdrawn'; rfqId: string; text: string }): Promise<void> {
+async function noteAlert(tx: Tx, a: { userId: string; kind: 'approval_needed' | 'approval_decided' | 'approval_reminder'; rfqId: string; text: string }): Promise<void> {
   await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, $2, $3, $4)`, [a.userId, a.kind, a.rfqId, a.text]);
 }
 
@@ -155,7 +155,8 @@ export async function withdrawApproval(tx: Tx, a: { rfqId: string; requestId: st
     await addTimeline(tx, { rfqId: a.rfqId, actor, kind: 'approval.withdrawn', data: { kind: w.kind, hash } });
     await audit(tx, { actor, action: 'approval.withdrawn', entity: 'approval_request', entityId: w.id, data: { rfq: a.rfqId, kind: w.kind, subject: r.subject_id, hash, manager: w.manager_id } });
   }
-  for (const m of new Set(rows.map((w) => w.manager_id as string))) await noteAlert(tx, { userId: m, kind: 'approval_withdrawn', rfqId: a.rfqId, text: `${ctx?.reference ?? ''}: the request for your approval was withdrawn.` });
+  // no alert to the manager: a request that is withdrawn no longer waits on them (the timeline and the audit log say so): docs/records/ALERTS-QUIET.md
+  void ctx;
   return { kind: 'withdrawn', id: r.id, ids: rows.map((w) => w.id as string) };
 }
 

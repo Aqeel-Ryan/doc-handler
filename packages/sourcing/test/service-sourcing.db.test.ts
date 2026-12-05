@@ -50,7 +50,7 @@ describe('starting sourcing drafts one request per partner, for every mode, and 
         expect(tl[0]!.data).toMatchObject({ drafts: 1, partners: [`${mode} Partner`] });
         expect((await tx.query(`SELECT 1 FROM audit_entry WHERE action = 'sourcing.started' AND entity_id = $1`, [rfq.id])).rowCount).toBe(1);
         const al = (await tx.query(`SELECT user_id, kind, text FROM alert WHERE rfq_id = $1`, [rfq.id])).rows;
-        expect(al).toEqual([{ user_id: w.user, kind: 'draft_ready', text: expect.stringContaining(rfq.reference) }]);
+        expect(al).toEqual([]);   // quiet: the person who started sourcing is looking at the drafts; no alert
         // nothing was sent: no message other than a draft exists
         expect((await tx.query(`SELECT 1 FROM rfq_message WHERE status <> 'draft'`)).rowCount).toBe(0);
       });

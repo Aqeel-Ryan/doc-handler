@@ -1,0 +1,16 @@
+{
+  "task": "mood-read",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1305,
+  "output_tokens": 61,
+  "answer": {
+    "labels": [
+      {
+        "kind": "unhappy",
+        "sentence": "نحن غير راضين عن طريقة التعامل مع طلبنا.",
+        "reminder_count": 0
+      }
+    ]
+  },
+  "recorded_at": "2026-12-05T17:00:28.753Z"
+}

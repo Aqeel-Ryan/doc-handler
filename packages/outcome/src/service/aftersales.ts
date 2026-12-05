@@ -1,5 +1,5 @@
 import { withoutTenant, withTenant, type Db, type Tx } from '@spot/db';
-import { addTimeline, addWorkingHours, audit, nextWorkingMoment } from '@spot/kernel';
+import { addTimeline, addWorkingHours, audit, nextWorkingMoment, greetingName } from '@spot/kernel';
 import { BOTH_DIVIDER, dayText, loadTemplate, renderTemplate, type TemplateLanguage } from '@spot/quoting/quotation';
 import { alertAssignee, companyCalendar, companyInfo } from '@spot/sourcing/service';
 import { recordOutcome } from './outcome.ts';
@@ -41,13 +41,13 @@ export async function afterSalesTenant(tx: Tx, now: Date): Promise<AfterSalesRes
   for (const q of quotes) {
     if (today > q.valid_until) {   // (c) the validity ended with no answer
       await recordOutcome(tx, AFTERSALES_ACTOR, q.rfq_id, { outcome: 'expired', how: 'system', quoteId: q.id, now });
-      await alertAssignee(tx, q.rfq_id, q.assignee_id, 'rfq_expired', `${q.reference}: the quotation ran out with no answer, so the RFQ was closed as expired.`);
+      // no alert: nobody is waiting on the person (the RFQ closed itself, and the timeline and the archive say so): decision 37 item 7, docs/records/ALERTS-QUIET.md
       out.expired++; out.actions.push(`expired: ${q.reference}`);
       continue;
     }
     if (!q.expiry_alerted_at && q.valid_until <= addDays(today, EXPIRY_ALERT_DAYS)) {   // (a) once
       await tx.query(`UPDATE customer_quote SET expiry_alerted_at = $2 WHERE id = $1`, [q.id, now]);
-      await alertAssignee(tx, q.rfq_id, q.assignee_id, 'quote_expiring', `${q.reference}: the quotation runs out on ${q.valid_until}.`);
+      // no alert: informational (the reminder DRAFT after the wait is what waits on the person): docs/records/ALERTS-QUIET.md
       out.expiring++; out.actions.push(`expiring: ${q.reference}`);
     }
     // (b) a reminder draft
@@ -62,7 +62,7 @@ export async function afterSalesTenant(tx: Tx, now: Date): Promise<AfterSalesRes
     const sent = (await tx.query(`SELECT to_addrs, cc_addrs, recipient_basis, rfc_message_id, references_ids, mailbox_id FROM rfq_message WHERE id = $1`, [q.message_id])).rows[0];
     if (!sent || !sent.to_addrs?.length) continue;
     const langs: TemplateLanguage[] = q.language === 'both' ? ['en', 'ar'] : [q.language === 'ar' ? 'ar' : 'en'];
-    const vars = { customer_name: q.contact_name ?? q.customer_name ?? '', reference: q.reference, route: q.route ?? '', valid_until: dayText(q.valid_until), signature: String(q.signature ?? '').trim(), company_name: company.name };
+    const vars = { customer_name: greetingName(q.contact_name, q.customer_name), reference: q.reference, route: q.route ?? '', valid_until: dayText(q.valid_until), signature: String(q.signature ?? '').trim(), company_name: company.name };
     const parts = await Promise.all(langs.map(async (l) => renderTemplate('customer_reminder', l, vars, await loadTemplate(tx, 'customer_reminder', l))));
     const subject = parts[0]!.subject;
     const body = parts.map((p) => p.body).join(`\n\n${BOTH_DIVIDER}\n\n`);

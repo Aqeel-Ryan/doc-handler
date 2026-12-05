@@ -51,6 +51,9 @@ const PINNED: Record<string, string> = {
   '0035_roles.sql': 'c21dbb3ac99397e568e6ca4df87123fc4103b4e9282753bb43fca411e706d643',
   '0036_approvals.sql': '477dfea9917d494147b42a26156578527b54f8daadd52db134c4978aa11a2108',
   '0037_mailbox_mail_tier.sql': '82866b2743bca034f8b8b46a524551660c2c8c23507532c7df80662581d32b9d',
+  '0040_rfq_signal.sql': '55ec25caecda70db0cda5c7ffa91ba6e728f1309b23077528f8978504489bc3c',
+  '0038_inbox_3b_refs_and_purge.sql': '418136d314bebb03dc0d26aacd4a65b7776293b2ec7d48d4acdc3dd0ca21ded2',
+  '0039_rfq_user_view.sql': 'fc1a92cccf6da811ddaaefa3bc050e1aa5bc60f7b2f5992d1cf03e0c128423c7',
 };
 
 /** Edited once before any deployment: exempt from the git comparison (HEAD holds the older text), but pinned above at the CURRENT text, so any further change fails. */

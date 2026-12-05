@@ -135,7 +135,7 @@ export async function pickMailbox(tx: Tx, userId: string, draftMailboxId: string
 }
 
 /** The mail server accepted it. */
-export async function recordSent(tx: Tx, a: { messageId: string; rfqId: string; userId: string; kind: string; to: string[]; hash: string; providerMessageId: string | null; rfcMessageId: string; rfcMessageIdHash: string; now?: Date }): Promise<void> {
+export async function recordSent(tx: Tx, a: { messageId: string; rfqId: string; userId: string; kind: string; to: string[]; hash: string; providerMessageId: string | null; rfcMessageId: string; rfcMessageIdHash: string; mailboxId?: string | null; now?: Date }): Promise<void> {
   const now = a.now ?? new Date();
   await tx.query(
     `UPDATE rfq_message SET status = 'sent', sent_at = $2, provider_message_id = $3, rfc_message_id = $4, rfc_message_id_hash = $5, content_hash = $6, approved_by = $7, error = NULL, updated_at = now() WHERE id = $1`,
@@ -145,6 +145,14 @@ export async function recordSent(tx: Tx, a: { messageId: string; rfqId: string; 
   if (a.kind === 'quotation') {
     await tx.query(`UPDATE customer_quote SET status = 'sent', sent_at = $2 WHERE message_id = $1 AND status = 'draft'`, [a.messageId, now]);
     await tx.query(`UPDATE rfq SET stage = 'awaiting', updated_at = now() WHERE id = $1 AND stage IN ('quote', 'compare', 'sourcing', 'awaiting')`, [a.rfqId]);
+  }
+  // the sent mail joins the RFQ's bunch: identifiers only (the provider's id when it gave one we can fetch with, else the Message-ID header), never a subject, a recipient or text
+  const box = a.mailboxId ? (await tx.query(`SELECT provider FROM mailbox WHERE id = $1`, [a.mailboxId])).rows[0] : null;
+  if (box && (a.providerMessageId || a.rfcMessageId)) {
+    const fetchable = box.provider !== 'imap' && !!a.providerMessageId && !a.providerMessageId.startsWith('<') && !a.providerMessageId.startsWith('fake-');
+    await tx.query(
+      `INSERT INTO rfq_mail_ref (tenant_id, rfq_id, mailbox_id, provider_id, message_id_header, role, direction, received_at) VALUES (app_current_tenant(), $1, $2, $3, $4, 'sent', 'out', $5) ON CONFLICT DO NOTHING`,
+      [a.rfqId, a.mailboxId, fetchable ? a.providerMessageId : null, a.rfcMessageId.slice(0, 300), now]);
   }
   await addTimeline(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, kind: 'message.sent', data: { kind: a.kind, recipients: a.to.length } });
   await audit(tx, { actor: `user:${a.userId}`, action: 'message.sent', entity: 'rfq_message', entityId: a.messageId, data: { kind: a.kind, rfc_message_id_hash: a.rfcMessageIdHash } });

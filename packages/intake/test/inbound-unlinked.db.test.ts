@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant } from '@spot/db';
 import { appDb, closeDbs, makeCompany, ownerDb } from '../../../tools/dev/testkit.ts';
-import { handleInbound, makeRfqFromNoise, type AttachmentReader } from '../src/service/index.ts';
+import { handleInbound, makeRfqFromMail, type AttachmentReader } from '../src/service/index.ts';
 import type { InboundMail } from '../src/index.ts';
 
 // Places the tests use (shared reference data: added here, removed at the end)
@@ -59,14 +59,17 @@ const THANKS = { subject: 'Hello again', text: 'Thanks for the call yesterday, w
 const partnerAt = (w: World, email: string) => withTenant(appDb(), w.t, (tx) => tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, emails) VALUES (app_current_tenant(), 'Seaway', 'seaway', $1)`, [[email]]));
 
 describe('mail with no shipping words that is not linked to an RFQ: where it came from decides', () => {
-  it('common mailbox: every mail from an outside person is a labelled card', async () => {
+  it('common mailbox: a stranger\'s chat with no sign is ordinary mail: nothing is kept (no row, no mark)', async () => {
     const w = await world();
     const out = await go(w, mailOf(w, THANKS));
-    expect(out.outcome).toBe('person');
-    expect(await card(w, (out as { triageId: string }).triageId)).toMatchObject({ kind: 'other', label: 'probably_not_rfq' });
+    expect(out.outcome).toBe('noise');
+    await withTenant(appDb(), w.t, async (tx) => {
+      expect((await tx.query(`SELECT count(*)::int AS n FROM inbound_ledger`)).rows[0].n).toBe(0);
+      expect((await tx.query(`SELECT count(*)::int AS n FROM triage_item`)).rows[0].n).toBe(0);
+    });
   });
 
-  it('personal mailbox: a stranger is noise; a known customer contact and a known partner address are labelled cards', async () => {
+  it('personal mailbox: a stranger is ordinary mail; a known customer contact and a known partner address are a Possible RFQ marked "probably not"', async () => {
     const w = await world();
     expect((await go(w, mailOf(w, { ...THANKS, box: 'sara', from: stranger(6) }))).outcome).toBe('noise');
     await withTenant(appDb(), w.t, async (tx) => {
@@ -79,12 +82,16 @@ describe('mail with no shipping words that is not linked to an RFQ: where it cam
     for (const o of [c1, c2]) { expect(o.outcome).toBe('person'); expect(await card(w, (o as { triageId: string }).triageId)).toMatchObject({ label: 'probably_not_rfq' }); }
   });
 
-  it('automatic or bulk mail is noise even in the common mailbox; a plain invoice stays noise in every mailbox; an invoice that also asks for a quote is never noise', async () => {
+  it('automatic or bulk mail is ordinary mail even in the common mailbox (and even when a sign is in it); an invoice counts only in the common mailbox or with another sign; an invoice that also asks for a quote is never ordinary', async () => {
     const w = await world();
     expect((await go(w, mailOf(w, { subject: 'Weekly newsletter', text: 'News. Unsubscribe here.' }))).outcome).toBe('noise');
+    expect((await go(w, mailOf(w, { subject: 'Container rates this week', text: 'Freight news.', headers: { listUnsubscribe: true } }))).outcome).toBe('noise');   // a List-Unsubscribe header: automatic, even with shipping words in the subject
+    expect((await go(w, mailOf(w, { from: { address: 'no-reply@carrier.test', name: 'Carrier' }, subject: 'Your container booking quote', text: 'Booking quote 40HC.' }))).outcome).toBe('noise');
     const inv = { subject: 'Invoice no. 7781', text: 'Please find our invoice no. 7781 for your records. Payment due in 30 days. Please remit to the account below.' };
-    expect((await go(w, mailOf(w, inv))).outcome).toBe('noise');
-    expect((await go(w, mailOf(w, { ...inv, box: 'sara' }))).outcome).toBe('noise');
+    const inCommon = await go(w, mailOf(w, inv));
+    expect(inCommon.outcome).toBe('person');   // the common mailbox: an invoice is a sign, marked "probably not"
+    expect(await card(w, (inCommon as { triageId: string }).triageId)).toMatchObject({ label: 'probably_not_rfq' });
+    expect((await go(w, mailOf(w, { ...inv, box: 'sara', from: stranger(8) }))).outcome).toBe('noise');   // a personal mailbox, no other sign: ordinary
     const both = await go(w, mailOf(w, { subject: 'Invoice no. 7781 and a new rate', text: 'Invoice no. 7781 is attached. Also please quote 2 x 40HC from Shanghai to Hamad, FOB, tiles.' }));
     expect(both.outcome).not.toBe('noise');   // an RFQ or a card, never noise
   });
@@ -95,31 +102,33 @@ describe('mail with no shipping words that is not linked to an RFQ: where it cam
     const yes = await go(w, mailOf(w, { subject: 'See attached', text: 'Please see the attached.', attachments: att('rfq.pdf') }), read);
     expect(yes.outcome).toBe('rfq');
     const no = await go(w, mailOf(w, { subject: 'Notes', text: 'The notes are attached.', box: 'sara', from: stranger(1), attachments: att('minutes.docx') }), read);
-    expect(no.outcome).toBe('noise');
+    expect(no.outcome).toBe('noise');   // a personal mailbox, nothing that signs an RFQ: ordinary mail
     const named = await go(w, mailOf(w, { subject: 'Documents', text: 'Attached.', box: 'sara', from: stranger(2), attachments: att('RFQ container quote.pdf') }), reading({ 'RFQ container quote.pdf': { text: 'Shanghai to Hamad, 2 x 40HC, FOB, tiles.', scanned: false } }));
     expect(named.outcome).toBe('rfq');
   });
 
-  it('a mail whose only content is an attachment that cannot be read (a scanned file), from an outside person, is a card that says so, in any mailbox', async () => {
+  it('a mail whose only content is an attachment that cannot be read (a scanned file) counts in the common mailbox (a Possible RFQ that says so); in a personal mailbox, from a stranger, it is ordinary mail', async () => {
     const w = await world();
-    const o = await go(w, mailOf(w, { subject: 'Scan', text: 'See attached.', box: 'sara', from: stranger(3), attachments: att('scan.pdf') }), reading({ 'scan.pdf': { text: '', scanned: true } }));
+    const o = await go(w, mailOf(w, { subject: 'Scan', text: 'See attached.', from: stranger(3), attachments: att('scan.pdf') }), reading({ 'scan.pdf': { text: '', scanned: true } }));
     expect(o.outcome).toBe('person');
-    expect((await card(w, (o as { triageId: string }).triageId)).reason).toMatch(/attachment Spot could not read/);
+    expect(await card(w, (o as { triageId: string }).triageId)).toMatchObject({ kind: 'unreadable' });
+    const p = await go(w, mailOf(w, { subject: 'Scan', text: 'See attached.', box: 'sara', from: stranger(9), attachments: att('scan.pdf') }), reading({ 'scan.pdf': { text: '', scanned: true } }));
+    expect(p.outcome).toBe('noise');
   });
 
-  it('"Not read as RFQs": a person makes an RFQ from a noise row within 14 days; an older row is refused; the row then shows as an RFQ', async () => {
+  it('"Make an RFQ from it" on a mail that has only a live mark (nothing stored for it): the record is made at that moment, the RFQ is the person\'s, the mail is on the RFQ\'s bunch; a second try is refused', async () => {
     const w = await world();
     const m = mailOf(w, { ...THANKS, box: 'sara', from: stranger(4) });
     expect((await go(w, m)).outcome).toBe('noise');
-    const lid = await withTenant(appDb(), w.t, async (tx) => (await tx.query(`SELECT id, provider_ref FROM inbound_ledger WHERE outcome = 'noise'`)).rows[0]);
-    expect(lid.provider_ref).toBe(m.providerId);
-    const made = await makeRfqFromNoise(appDb(), w.t, lid.id, m, w.sara, { reader: null, now: NOW });
+    await withTenant(appDb(), w.t, async (tx) => expect((await tx.query(`SELECT count(*)::int AS n FROM inbound_ledger`)).rows[0].n).toBe(0));
+    const made = await makeRfqFromMail(appDb(), w.t, m, w.sara, { reader: null, now: NOW });
     expect(made.reference).toMatch(/^RFQ-/);
-    expect(await withTenant(appDb(), w.t, async (tx) => (await tx.query(`SELECT outcome FROM inbound_ledger WHERE id = $1`, [lid.id])).rows[0].outcome)).toBe('rfq');
-    const old = mailOf(w, { ...THANKS, box: 'sara', from: stranger(5) });
-    await go(w, old);
-    await withTenant(appDb(), w.t, (tx) => tx.query(`UPDATE inbound_ledger SET created_at = now() - interval '20 days' WHERE outcome = 'noise'`));
-    const row = await withTenant(appDb(), w.t, async (tx) => (await tx.query(`SELECT id FROM inbound_ledger WHERE outcome = 'noise'`)).rows[0]);
-    await expect(makeRfqFromNoise(appDb(), w.t, row.id, old, w.sara, { reader: null, now: NOW })).rejects.toThrow(/not in the "Not read as RFQs" list/);
+    await withTenant(appDb(), w.t, async (tx) => {
+      expect((await tx.query(`SELECT outcome, from_addr, subject FROM inbound_ledger`)).rows).toEqual([{ outcome: 'rfq', from_addr: null, subject: null }]);
+      expect((await tx.query(`SELECT state, from_addr, subject FROM triage_item`)).rows).toEqual([{ state: 'made_rfq', from_addr: null, subject: null }]);
+      expect((await tx.query(`SELECT assignee_id, assigned_how FROM rfq WHERE id = $1`, [made.rfqId])).rows[0]).toMatchObject({ assignee_id: w.sara, assigned_how: 'manual' });
+      expect((await tx.query(`SELECT provider_id, role FROM rfq_mail_ref WHERE rfq_id = $1`, [made.rfqId])).rows).toEqual([{ provider_id: m.providerId, role: 'customer' }]);
+    });
+    await expect(makeRfqFromMail(appDb(), w.t, m, w.sara, { reader: null, now: NOW })).rejects.toThrow(/already on RFQ-/);
   });
 });

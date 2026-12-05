@@ -16,7 +16,9 @@ export interface FakeGraphMessage { id: string; conversationId: string; raw: str
   isRead?: boolean; flagged?: boolean;
   /** What Graph returns as the body (default: the text after the headers of `raw`, as text). */
   bodyHtml?: string; bodyText?: string;
-  attachments?: FakeGraphAttachment[] }
+  attachments?: FakeGraphAttachment[];
+  /** What Graph returns as webLink (default: an Outlook on the web link). A test sets a hostile one to prove it is dropped. */
+  webLink?: string }
 export interface FakeGraphAttachment { id: string; name: string; contentType: string; isInline?: boolean; contentId?: string; bytes: Buffer }
 
 const FOLDERS = ['inbox', 'sentitems', 'junkemail', 'deleteditems', 'drafts', 'archive'] as const;
@@ -43,7 +45,7 @@ function inboxJson(m: FakeGraphMessage, expand: boolean) {
     id: m.id, conversationId: m.conversationId, subject: hdr(m.raw, 'Subject'), from: people(hdr(m.raw, 'From'))[0] ?? null,
     toRecipients: people(hdr(m.raw, 'To')), ccRecipients: people(hdr(m.raw, 'Cc')), internetMessageId: m.internetMessageId ?? hdr(m.raw, 'Message-ID'),
     receivedDateTime: new Date(m.received).toISOString().replace('.000Z', 'Z'), bodyPreview: text.slice(0, 255), hasAttachments: (m.attachments ?? []).some((a) => !a.isInline),
-    isRead: !!m.isRead, flag: { flagStatus: m.flagged ? 'flagged' : 'notFlagged' }, parentFolderId: m.parentFolderId, isDraft: m.isDraft,
+    isRead: !!m.isRead, webLink: m.webLink ?? `https://outlook.office.com/owa/?ItemID=${encodeURIComponent(m.id)}&exvsurl=1&viewmodel=ReadMessageItem`, flag: { flagStatus: m.flagged ? 'flagged' : 'notFlagged' }, parentFolderId: m.parentFolderId, isDraft: m.isDraft,
     body: html ? { contentType: 'html', content: m.bodyHtml } : { contentType: 'text', content: text },
     ...(expand ? { attachments: (m.attachments ?? []).map((a) => ({ id: a.id, name: a.name, contentType: a.contentType, size: a.bytes.length, isInline: !!a.isInline, contentId: a.contentId ?? null })) } : {}),
   };
@@ -100,12 +102,12 @@ export class FakeGraph {
   folderId(f: Folder) { return `folder-${f}`; }
 
   /** Adds a mail to the mailbox (newest last). Arrival time is kept to the second, as Graph reports it. */
-  add(raw: string, o: { at?: number; folder?: Folder; conversationId?: string; isDraft?: boolean; headers?: FakeGraphMessage['headers']; transport?: string; isRead?: boolean; flagged?: boolean; bodyHtml?: string; bodyText?: string; attachments?: FakeGraphAttachment[] } = {}): FakeGraphMessage {
+  add(raw: string, o: { webLink?: string; at?: number; folder?: Folder; conversationId?: string; isDraft?: boolean; headers?: FakeGraphMessage['headers']; transport?: string; isRead?: boolean; flagged?: boolean; bodyHtml?: string; bodyText?: string; attachments?: FakeGraphAttachment[] } = {}): FakeGraphMessage {
     const m = {
       id: `AAMk${randomUUID().replace(/-/g, '').slice(0, 16)}`, conversationId: o.conversationId ?? `conv-${randomUUID().slice(0, 8)}`,
       raw, received: Math.floor((o.at ?? Date.now()) / 1000) * 1000, parentFolderId: this.folderId(o.folder ?? 'inbox'), isDraft: o.isDraft ?? false,
       ...(o.headers !== undefined ? { headers: o.headers } : {}), ...(o.transport ? { transport: o.transport } : {}),
-      isRead: o.isRead ?? false, flagged: o.flagged ?? false, ...(o.bodyHtml !== undefined ? { bodyHtml: o.bodyHtml } : {}), ...(o.bodyText !== undefined ? { bodyText: o.bodyText } : {}), ...(o.attachments ? { attachments: o.attachments } : {}),
+      isRead: o.isRead ?? false, flagged: o.flagged ?? false, ...(o.webLink ? { webLink: o.webLink } : {}), ...(o.bodyHtml !== undefined ? { bodyHtml: o.bodyHtml } : {}), ...(o.bodyText !== undefined ? { bodyText: o.bodyText } : {}), ...(o.attachments ? { attachments: o.attachments } : {}),
     };
     this.messages.push(m);
     return m;
@@ -196,11 +198,20 @@ export class FakeGraph {
       }) }];
     }
     if (req.method === 'GET' && /^\/v1\.0\/me\/mailFolders\/[^/]+\/childFolders$/.test(url.pathname)) return [200, { value: [] }];
+    // one folder by its id (the "what changed" call reads its unread count)
+    const folderOne = url.pathname.match(/^\/v1\.0\/me\/mailFolders\/(folder-[a-z]+)$/);
+    if (req.method === 'GET' && folderOne) {
+      const fid = inboxFolder(folderOne[1]!);
+      if (!fid) return [404, {}];
+      const inF = this.messages.filter((m) => m.parentFolderId === fid);
+      return [200, { id: fid, unreadItemCount: inF.filter((m) => !m.isRead).length, totalItemCount: inF.length }];
+    }
     const lister = url.pathname.match(/^\/v1\.0\/me\/mailFolders\/([^/]+)\/messages$/);
-    if (req.method === 'GET' && lister && !url.searchParams.get('$filter')) {
+    const sinceFilter = (url.searchParams.get('$filter') ?? '').match(/^receivedDateTime ge (\S+)$/)?.[1];
+    if (req.method === 'GET' && lister && (!url.searchParams.get('$filter') || sinceFilter)) {
       const fid = inboxFolder(decodeURIComponent(lister[1]!));
       if (!fid) return [404, { error: { code: 'ErrorItemNotFound' } }];
-      let list = this.messages.filter((m) => m.parentFolderId === fid);
+      let list = this.messages.filter((m) => m.parentFolderId === fid && (!sinceFilter || m.received >= Date.parse(sinceFilter)));
       const search = url.searchParams.get('$search')?.replace(/^"|"$/g, '').toLowerCase();
       if (search) list = list.filter((m) => `${hdr(m.raw, 'Subject')} ${hdr(m.raw, 'From')} ${m.bodyHtml ? plain(m.bodyHtml) : bodyOf(m)}`.toLowerCase().includes(search));
       else list = list.sort((a, b) => b.received - a.received);

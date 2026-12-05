@@ -42,9 +42,9 @@ export async function alertUnclaimed(tx: Tx, now = new Date()): Promise<number> 
 }
 
 /**
- * A card under "Mail that needs a person" that nobody has decided for the company's unclaimed time (working hours, from when the card was made) alerts ONCE per card
- * (triage_item.unhandled_alerted_at, set by the statement that decides): the mailbox's own person for a personal mailbox, every coordinator for the common mailbox. Never the Owner, a Manager
- * or the Admin: the card is not theirs. The line names no sender, no subject and no colleague.
+ * A Possible RFQ whose reason is "reading it failed" gets its alert when it is made (inbound.ts alertProcessingFailed). This pass is the safety net: one that somehow has no alert yet, and
+ * has waited the company's unclaimed time (working hours), alerts ONCE (triage_item.unhandled_alerted_at, set by the statement that decides): the mailbox's own person for a personal
+ * mailbox, every coordinator for the common mailbox. Never the Owner, a Manager or the Admin. Every other Possible RFQ is quiet: nobody is waiting on it (decision 37 item 7). No sender, no subject.
  */
 export async function alertUnhandledMailAll(db: Db, now = new Date()): Promise<number> {
   const tenants = await withoutTenant(db, async (tx) => (await tx.query(`SELECT tenant_id FROM company_directory`)).rows.map((r) => r.tenant_id as string));
@@ -60,7 +60,7 @@ export async function alertUnhandledMail(tx: Tx, now = new Date()): Promise<numb
   const open = (await tx.query(
     `SELECT t.id, t.created_at, m.kind AS mailbox_kind, m.user_id AS mailbox_user FROM triage_item t
      LEFT JOIN mailbox m ON m.id = t.mailbox_id AND m.tenant_id = t.tenant_id
-     WHERE t.state = 'open' AND t.unhandled_alerted_at IS NULL ORDER BY t.created_at`)).rows;
+     WHERE t.state = 'open' AND t.kind = 'processing_failed' AND t.unhandled_alerted_at IS NULL ORDER BY t.created_at`)).rows;
   let sent = 0;
   for (const r of open) {
     if (!workingHoursPassed(new Date(r.created_at), now, clock.hours, clock.cal)) continue;
@@ -68,7 +68,7 @@ export async function alertUnhandledMail(tx: Tx, now = new Date()): Promise<numb
     if (!won.rowCount) continue;
     const to = r.mailbox_kind === 'personal' ? [r.mailbox_user as string] : workers;
     for (const id of to) {
-      await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, text) VALUES (app_current_tenant(), $1, 'mail_unhandled', $2)`, [id, `A mail that needs a person has waited ${enCount(clock.hours, 'workhour')} with no decision.`]);
+      await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, text) VALUES (app_current_tenant(), $1, 'mail_unhandled', $2)`, [id, 'A mail could not be read. Open your inbox: it is marked as a possible RFQ.']);
     }
     sent++;
   }

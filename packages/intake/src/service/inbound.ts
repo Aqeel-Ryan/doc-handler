@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { withTenant, type Db, type Tx } from '@spot/db';
 import { addTimeline, AUTOMATION, audit, loadPortResolver, volumetricDivisor, type JsonReader } from '@spot/kernel';
 import {
-  classifyInside, classifyMail, isOfferOrBill, KIND_WORDS, insideStanding, likelyDuplicate, linkKeys, makeInsideCheck, matchCustomer, mightBeEnquiry, needsPerson, noiseReason, readEnquiry, readPlainRequest,
+  classifyInside, classifyMail, KIND_WORDS, insideStanding, likelyDuplicate, linkKeys, makeInsideCheck, matchCustomer, mightBeEnquiry, needsPerson, readEnquiry, readPlainRequest,
   readParties, refsInNewText, assemble, readContactEmail, mentionedNotUsed, newTextOf, type Facts, type ImageEnquiryRead, type ReadEnquiryImages, type AllotUser, type CustomerCandidate, type DupRfq, type EnquiryRead, type InboundMail, type ReadPlace, type TriageKind,
 } from '../read/index.ts';
 import { decideAssignment, type AllotResult, type AssignmentRule } from './assignment.ts';
@@ -12,12 +12,17 @@ import { createRfq, type CustomerEmailSource, type Mode, type NewLane, type Note
 import { deriveNames, type Derived, type NameSource } from './customer-name.ts';
 import { storeMailParties } from './rfq-parties.ts';
 import { markImageRead, saysOnlySeeAttached, storeImageParties } from './image-rfq.ts';
+import { sortMail, type SortLookups, type SortResult, type SignCode } from '../sort/index.ts';
+import { writeMailRef, type RefRole } from '../inbox/refs.ts';
 
 /**
- * Every mail ends as handled, RFQ, person or noise, with a stated reason; none is dropped (product spec, section 4 and 6).
- * The ledger row is written FIRST (outcome "received") in its own transaction, so a crash never leaves a mail with no trace; the mail is then
- * processed in a second transaction, and a failure there turns the row into a card for a person, with the error. The text of the mail is read in
- * memory and never stored: the ledger and the cards keep sender, subject, time and the outcome only.
+ * STEP 3b (decisions 13, 30, 32): every mail is SORTED FIRST, by rules, in memory, with reads only (sort/sort.ts). Ordinary mail ("none") is never written anywhere and never read by the model: this
+ * function returns 'noise' for it and nothing else happens. A mail that belongs to an RFQ, or that has a sign of being one, goes on:
+ * the ledger row is written FIRST (outcome "received") in its own transaction, so a crash never leaves such a mail with no trace; it is then processed in a second transaction.
+ * The ledger row holds NO sender and NO subject (they come live from the provider): the hash of the provider's id, the provider id (to fetch it again), the time, the outcome, a short
+ * reason, the intent and the RFQ. A mail with a sign that was not read as an RFQ becomes a "Possible RFQ": a triage_item row with the provider ref, a short rule code (kind) and the sign
+ * codes, no sender, no subject, no text; the list shows the mark and a person decides ("Make an RFQ from it" or "Not for us"). A failure while processing is such a mark too, with the
+ * reason processing_failed and one plain alert to the mailbox's person. The text of the mail is read in memory and never stored.
  */
 export type InboundOutcome =
   | { outcome: 'rfq'; rfqId: string; reference: string; reason: string }
@@ -35,7 +40,13 @@ export type LinkedMailHook = (tx: Tx, mail: InboundMail, rfq: { id: string; refe
 /** Reads the text layer of a PDF, Word or Excel attachment (the worker supplies it). `scanned` = pages but no text: Round 8 reads those. */
 export type AttachmentReader = (a: { filename: string; mime: string; bytes: Uint8Array }) => Promise<{ text: string; scanned: boolean }>;
 /** `readImages`: reads a customer's enquiry that arrived as a scan or a photo (packages/vision supplies it; tests a fake). Absent: such a mail becomes a labelled card, as before. */
-export interface InboundOptions { reader: JsonReader | null; now?: Date; onLinkedMail?: LinkedMailHook; readAttachment?: AttachmentReader; readImages?: ReadEnquiryImages }
+/**
+ * Urgency and mood (decision 37 item 3): called ONCE per customer mail that is linked to an RFQ (`linkMail` below, the only place), with the mail's plain text as the provider gave it, the number of
+ * customer mails already on the RFQ before this one, and the `rfq_mail_ref` id. The worker supplies it (apps/worker/src/mood.ts); this package imports nothing of the mood reader. It may fail or do nothing:
+ * a failure is rolled back to a savepoint and never breaks the intake.
+ */
+export type MoodHook = (tx: Tx, input: { rfqId: string; mailRef: string; mailText: string; earlierCustomerMails: number }) => Promise<void>;
+export interface InboundOptions { reader: JsonReader | null; now?: Date; onLinkedMail?: LinkedMailHook; readAttachment?: AttachmentReader; readImages?: ReadEnquiryImages; mood?: MoodHook }
 const DOC_FILE = /\.(?:pdf|docx?|xlsx?|xlsm|csv|txt)$/i;
 interface MailboxRow { id: string; kind: 'personal' | 'common'; user_id: string; address: string }
 
@@ -55,14 +66,17 @@ export const RETRY_MINUTES = 10;
 export async function handleInbound(db: Db, tenantId: string, mail: InboundMail, o: InboundOptions): Promise<InboundOutcome> {
   const now = o.now ?? new Date();
   const key = messageKey(mail);
-  // 1. the ledger row, first and on its own
+  // 0. SORT FIRST (reads only). Ordinary mail leaves nothing behind: no ledger row, no card, no alert, no model call.
+  const sorted = await withTenant(db, tenantId, (tx) => sortInbound(tx, mail));
+  if (sorted.class === 'none') return { outcome: 'noise', reason: `ordinary mail (${sorted.rule}): nothing was kept` };
+  // 1. the ledger row, first and on its own: no sender and no subject
   const ledgerId = await withTenant(db, tenantId, async (tx) => {
     const r = await tx.query(
-      `INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, from_addr, subject, received_at, provider_ref) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6)
-       ON CONFLICT (tenant_id, mailbox_id, message_key) DO NOTHING RETURNING id`, [mail.mailboxId, key, cut(mail.from.address, 320).toLowerCase(), cut(mail.subject, 300), mail.receivedAt, mail.providerId]);
+      `INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, received_at, provider_ref) VALUES (app_current_tenant(), $1, $2, $3, $4)
+       ON CONFLICT (tenant_id, mailbox_id, message_key) DO NOTHING RETURNING id`, [mail.mailboxId, key, mail.receivedAt, mail.providerId]);
     if (r.rows[0]) return r.rows[0].id as string;
-    // The same mail again. An earlier try that never finished (the database failed before even the card could be written, so the mailbox handed it over again) is
-    // tried once more while it is young; after RETRY_MINUTES the stale-ledger sweep (sweep.ts) turns it into a card for a person instead. Nothing is dropped.
+    // The same mail again. An earlier try that never finished (the database failed before even the mark could be written, so the mailbox handed it over again) is
+    // tried once more while it is young; after RETRY_MINUTES the stale-ledger sweep (sweep.ts) turns it into a Possible RFQ instead. Nothing is dropped.
     const stuck = await tx.query(
       `SELECT id FROM inbound_ledger WHERE mailbox_id = $1 AND message_key = $2 AND outcome = 'received' AND created_at > now() - make_interval(mins => $3)`, [mail.mailboxId, key, RETRY_MINUTES]);
     return (stuck.rows[0]?.id as string | undefined) ?? null;
@@ -72,23 +86,68 @@ export async function handleInbound(db: Db, tenantId: string, mail: InboundMail,
   try {
     return await withTenant(db, tenantId, async (tx) => {
       if (!(await tx.query(`SELECT 1 FROM inbound_ledger WHERE id = $1 AND outcome = 'received' FOR UPDATE SKIP LOCKED`, [ledgerId])).rowCount) return { outcome: 'duplicate_mail' as const, reason: 'This mail was already taken in.' };
-      return processInbound(tx, mail, ledgerId, o.reader, now, undefined, { onLinkedMail: o.onLinkedMail, readAttachment: o.readAttachment, readImages: o.readImages });
+      return processInbound(tx, mail, ledgerId, o.reader, now, undefined, { onLinkedMail: o.onLinkedMail, readAttachment: o.readAttachment, readImages: o.readImages, mood: o.mood }, sorted);
     });
   } catch (err) {
-    const reason = `Processing failed: ${cut(err instanceof Error ? err.message : String(err), 200)}`;
+    // Only the kind of error is kept (never its text: a database error can quote the mail). The mark says "reading it failed"; the mailbox's person gets one plain alert.
+    const why = needsPerson('processing_failed');
+    void err;
     return withTenant(db, tenantId, async (tx) => {
-      const triageId = await openTriage(tx, ledgerId, mail, needsPerson('processing_failed', reason.slice(0, 250)));
-      await tx.query(`UPDATE inbound_ledger SET outcome = 'person', reason = $2, finished_at = now() WHERE id = $1`, [ledgerId, cut(reason, 400)]);
-      return { outcome: 'person' as const, triageId, reason };
+      const triageId = await openTriage(tx, ledgerId, mail, why, sorted.signs);
+      await tx.query(`UPDATE inbound_ledger SET outcome = 'person', reason = $2, finished_at = now() WHERE id = $1`, [ledgerId, `possible RFQ: ${why.kind}`]);
+      await alertProcessingFailed(tx, triageId, mail.mailboxId);
+      return { outcome: 'person' as const, triageId, reason: why.reason };
     });
   }
 }
 
-async function openTriage(tx: Tx, ledgerId: string, mail: InboundMail, n: { kind: TriageKind; reason: string; label?: 'probably_not_rfq' | null; modelKind?: string | null }): Promise<string> {
+/** The sign sort for one mail: the reads it needs (link keys, our reference, a known sender, the mailbox) and nothing else. Exported for the tests and for the live list. */
+export async function sortInbound(tx: Tx, mail: InboundMail): Promise<SortResult> {
+  const mb = (await tx.query(`SELECT kind, address FROM mailbox WHERE id = $1`, [mail.mailboxId])).rows[0] as { kind: 'personal' | 'common'; address: string } | undefined;
+  const keys = linkKeys(mail);
+  const lookups: SortLookups = {
+    linkedByKeys: async () => {
+      for (const l of [...(keys.messageId ? [{ kind: 'message_id' as const, key: keys.messageId }] : []), ...keys.lookup]) {
+        const r = (await tx.query(`SELECT rfq_id FROM rfq_mail_link WHERE kind = $1 AND key_hash = $2`, [l.kind, l.key])).rows[0];
+        if (r) return r.rfq_id as string;
+      }
+      const ref = (await tx.query(`SELECT rfq_id FROM rfq_mail_ref WHERE mailbox_id = $1 AND provider_id = $2`, [mail.mailboxId, mail.providerId])).rows[0];
+      return (ref?.rfq_id as string | undefined) ?? null;
+    },
+    linkedByRef: async (text) => {
+      for (const ref of refsInNewText(text)) {
+        const r = (await tx.query(`SELECT id FROM rfq WHERE reference = $1`, [ref])).rows[0];
+        if (r) return r.id as string;
+      }
+      return null;
+    },
+    knownSender: async (addr) => {
+      if ((await tx.query(`SELECT 1 FROM customer_contact WHERE lower(email) = $1 LIMIT 1`, [addr])).rowCount) return 'customer';
+      if ((await tx.query(`SELECT 1 FROM freight_partner WHERE emails @> ARRAY[$1]::text[] LIMIT 1`, [addr])).rowCount) return 'partner';
+      return null;
+    },
+  };
+  return sortMail({
+    facts: { mailboxKind: mb?.kind ?? 'unknown', mailboxAddress: mb?.address ?? null, from: mail.from.address || null, subject: mail.subject, attachmentNames: mail.attachments.map((a) => a.filename), ...(mail.headers ?? {}) },
+    lookups, body: () => mail.text, resolver: () => loadPortResolver(tx),
+  });
+}
+
+/** One plain alert to the mailbox's person (the common mailbox: every coordinator) that a mail could not be read. No sender, no subject, no text. Once: the mark remembers. */
+export async function alertProcessingFailed(tx: Tx, triageId: string, mailboxId: string | null): Promise<void> {
+  const mb = mailboxId ? (await tx.query(`SELECT kind, user_id FROM mailbox WHERE id = $1`, [mailboxId])).rows[0] as { kind: string; user_id: string } | undefined : undefined;
+  const to = mb?.kind === 'personal' ? [mb.user_id] : (await tx.query(`SELECT id FROM app_user WHERE status = 'active' AND (role = 'coordinator' OR (role = 'owner' AND also_coordinator))`)).rows.map((r) => r.id as string);
+  const won = await tx.query(`UPDATE triage_item SET unhandled_alerted_at = now() WHERE id = $1 AND unhandled_alerted_at IS NULL RETURNING id`, [triageId]);
+  if (!won.rowCount) return;
+  for (const id of to) await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, text) VALUES (app_current_tenant(), $1, 'mail_unhandled', $2)`, [id, 'A mail could not be read. Open your inbox: it is marked as a possible RFQ.']);
+}
+
+/** A "Possible RFQ": the provider ref, a short rule code and the sign codes. Never a sender, a name, a subject or any text of the mail. */
+async function openTriage(tx: Tx, ledgerId: string, mail: Pick<InboundMail, 'mailboxId' | 'providerId' | 'receivedAt'>, n: { kind: TriageKind; label?: 'probably_not_rfq' | null; modelKind?: string | null }, signs: SignCode[] = []): Promise<string> {
   const row = (await tx.query(
-    `INSERT INTO triage_item (tenant_id, ledger_id, mailbox_id, provider_ref, kind, from_addr, from_name, subject, received_at, reason, label, model_kind)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
-    [ledgerId, mail.mailboxId, mail.providerId, n.kind, cut(mail.from.address, 320).toLowerCase(), cut(mail.from.name, 200) || null, cut(mail.subject, 300), mail.receivedAt, n.reason, n.label ?? null, n.modelKind ?? null])).rows[0];
+    `INSERT INTO triage_item (tenant_id, ledger_id, mailbox_id, provider_ref, kind, received_at, reason, label, model_kind, signs)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [ledgerId, mail.mailboxId, mail.providerId, n.kind, mail.receivedAt, needsPerson(n.kind).reason, n.label ?? null, n.modelKind ?? null, signs])).rows[0];
   return row.id as string;
 }
 const finish = (tx: Tx, ledgerId: string, outcome: 'handled' | 'rfq' | 'person' | 'noise', reason: string, rfqId: string | null = null, intent: string | null = null) =>
@@ -112,21 +171,22 @@ async function loadContext(tx: Tx, mail: InboundMail) {
 }
 
 /** `force`: a person pressed "make an RFQ from it" on a card. They decide, so the sender check, the noise rules and link-first are not applied, and what cannot be read stays blank. */
-async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reader: JsonReader | null, now: Date, force?: { userId: string }, hooks: { onLinkedMail?: LinkedMailHook; readAttachment?: AttachmentReader; readImages?: ReadEnquiryImages } = {}): Promise<InboundOutcome> {
+async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reader: JsonReader | null, now: Date, force?: { userId: string }, hooks: { onLinkedMail?: LinkedMailHook; readAttachment?: AttachmentReader; readImages?: ReadEnquiryImages; mood?: MoodHook } = {}, sorted?: SortResult): Promise<InboundOutcome> {
   const onLinkedMail = hooks.onLinkedMail;
   // one mail at a time per company: two mailboxes holding the same mail must not both make an RFQ
   await tx.query(`SELECT pg_advisory_xact_lock(hashtext(app_current_tenant()::text || ':inbound'))`);
   const ctx = await loadContext(tx, mail);
-  const person = async (n: { kind: TriageKind; reason: string; label?: 'probably_not_rfq' | null; modelKind?: string | null }): Promise<InboundOutcome> => {
-    const triageId = await openTriage(tx, ledgerId, mail, n);
-    await finish(tx, ledgerId, 'person', n.reason);
-    return { outcome: 'person', triageId, reason: n.reason };
+  const signs: SignCode[] = sorted?.signs ?? [];
+  /** A Possible RFQ: the mail has a sign and was not read as an RFQ. Only a short code is kept (see openTriage); the detail the reader gave is shown to nobody and stored nowhere. */
+  const person = async (n: { kind: TriageKind; reason?: string; label?: 'probably_not_rfq' | null; modelKind?: string | null }): Promise<InboundOutcome> => {
+    const triageId = await openTriage(tx, ledgerId, mail, n, signs);
+    const code = needsPerson(n.kind).reason;
+    await finish(tx, ledgerId, 'person', `possible RFQ: ${n.kind}`);
+    if (n.kind === 'processing_failed') await alertProcessingFailed(tx, triageId, mail.mailboxId);
+    return { outcome: 'person', triageId, reason: code };
   };
 
-  // our own mail is never an enquiry
-  if (!force && ctx.mailbox && mail.from.address.toLowerCase() === ctx.mailbox.address.toLowerCase()) { const reason = 'our own mail (sent from this mailbox)'; await finish(tx, ledgerId, 'noise', reason); return { outcome: 'noise', reason }; }
-  const noise = force ? null : noiseReason({ from: mail.from.address, subject: mail.subject, body: mail.text });
-  if (noise) { await finish(tx, ledgerId, 'noise', noise); return { outcome: 'noise', reason: noise }; }
+  // (our own mail and automatic mail never get here: the sort files them as ordinary mail before anything is written. A person who chose "make an RFQ from it" bypasses the rules.)
 
   // LINK FIRST: a mail that belongs to an RFQ never makes a second one
   const keys = linkKeys(mail);
@@ -145,8 +205,9 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   if (linked) {
     if (keys.messageId) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'message_id', $2) ON CONFLICT DO NOTHING`, [linked.id, keys.messageId]);
     if (keys.thread) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'thread', $2) ON CONFLICT DO NOTHING`, [linked.id, keys.thread]);
-    await addTimeline(tx, { rfqId: linked.id, actor: AUTOMATION, kind: 'mail.arrived', data: { from: mail.from.address, subject: cut(mail.subject, 200), unverified: !mail.senderCheck.verified } });
-    if (linked.assignee_id) await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'mail_on_rfq', $2, $3)`, [linked.assignee_id, linked.id, `${linked.reference}: a new mail arrived on this RFQ.`]);
+    const role = await senderRole(tx, mail, ctx.isInside);
+    await linkMail(tx, mail, linked.id, role, hooks.mood);
+    await addTimeline(tx, { rfqId: linked.id, actor: AUTOMATION, kind: 'mail.arrived', data: { role, unverified: !mail.senderCheck.verified } });
     let reason = `belongs to ${linked.reference} (${how}); nothing was changed on it`;
     let intent = 'linked';
     if (onLinkedMail) {
@@ -157,10 +218,13 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
         if (done) { reason = `belongs to ${linked.reference} (${how}); ${done.reason}`; intent = done.intent; }
       } catch (err) {
         await tx.query('ROLLBACK TO SAVEPOINT linked_hook');
-        reason = `belongs to ${linked.reference} (${how}); it could not be read further: ${cut(err instanceof Error ? err.message : String(err), 120)}`;
+        reason = `belongs to ${linked.reference} (${how}); it could not be read further: ${cut(err instanceof Error ? err.name : String(err), 60)}`;
         if (linked.assignee_id) await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'review_open', $2, $3)`, [linked.assignee_id, linked.id, `${linked.reference}: a mail on this RFQ could not be read; please look at it.`]);
       }
     }
+    // QUIET BY DEFAULT (decision 37 item 7): one alert, and only when somebody is waiting on this person: an outside party's mail that no reader of ours already told them about
+    // (a partner's reply and the customer's answer raise their own alert). A colleague's mail, or our own mail seen again, is not waiting on anybody.
+    if (linked.assignee_id && intent === 'linked' && role !== 'inside') await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'mail_on_rfq', $2, $3)`, [linked.assignee_id, linked.id, `${linked.reference}: a new mail arrived on this RFQ.`]);
     await finish(tx, ledgerId, 'handled', reason, linked.id, intent);
     return { outcome: 'handled', rfqId: linked.id, reason };
   }
@@ -282,20 +346,11 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
       // the model's own "not an enquiry" never drops mail: it stays a card (the classifier then labels it)
       const maybe = res.status === 'not_enquiry' ? (res.by === 'model' ? 'The model read it as not a request to move cargo, but a person should confirm.' : mightBeEnquiry({ from: mail.from.address, subject: mail.subject, body: mail.text }, resolver)) : null;
       if (res.status === 'not_enquiry' && !maybe) {
-        // What is left is mail with no shipping words. Where it came from decides: a person to the common mailbox, an unreadable attachment, or someone we know gets a card; the rest is noise.
-        const sender = mail.from.address.toLowerCase();
-        const offer = isOfferOrBill(`${mail.subject}\n${mail.text.slice(0, 4000)}`);
-        if (!offer) {
-          if (imageWhy) return person({ ...needsPerson('unreadable', imageWhy), label: null });
-          if (onlyUnreadableAttachment) return person({ ...needsPerson('unreadable', 'Its only content is an attachment Spot could not read (a scanned file, which a later version reads).'), label: null });
-          if (ctx.mailbox?.kind === 'common') return person({ ...needsPerson('other', 'An outside person wrote to the common mailbox and it does not read as an enquiry.'), label: 'probably_not_rfq' });
-          if (ctx.mailbox?.kind === 'personal') {
-            const customer = (await tx.query(`SELECT 1 FROM customer_contact WHERE lower(email) = $1 LIMIT 1`, [sender])).rowCount;
-            const partner = (await tx.query(`SELECT 1 FROM freight_partner WHERE emails @> ARRAY[$1]::text[] LIMIT 1`, [sender])).rowCount;
-            if (customer || partner) return person({ ...needsPerson('other', `It is from ${customer ? 'a customer contact' : 'a freight partner'} we know and does not read as an enquiry.`), label: 'probably_not_rfq' });
-          }
-        }
-        const reason = `not an enquiry (${res.reason})`; await finish(tx, ledgerId, 'noise', reason); return { outcome: 'noise', reason };
+        // The mail has a sign (a known sender, invoice words, only an attachment) but nothing in it reads as a request: a Possible RFQ, labelled "probably not" so the list shows it quietly.
+        // The old "noise" rows and the "common mailbox" cards are gone: mail with no sign was already filed as ordinary mail by the sort.
+        if (imageWhy) return person({ ...needsPerson('unreadable', imageWhy), label: null });
+        if (onlyUnreadableAttachment) return person({ ...needsPerson('unreadable'), label: null });
+        return person({ ...needsPerson('other'), label: 'probably_not_rfq' });
       }
       if (imageWhy) return person({ ...needsPerson('unreadable', imageWhy), label: null });
       const cls = await classifyMail({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: mail.text }, ectx);
@@ -397,7 +452,8 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   // the keys that tie later mail to this RFQ (hashes only)
   if (keys.messageId) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'message_id', $2) ON CONFLICT DO NOTHING`, [created.id, keys.messageId]);
   if (keys.thread) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'thread', $2) ON CONFLICT DO NOTHING`, [created.id, keys.thread]);
-  await upsertQuestionsDraft(tx, created.id, 'system:intake');
+  await linkMail(tx, mail, created.id, source === 'inside_mail' ? 'inside' : 'customer', hooks.mood);
+  await upsertQuestionsDraft(tx, created.id, 'system:intake', { mailText: partyText || mail.text });
   if (r.possibleSecondLeg) await raiseCustomerLegReview(tx, created.id, r.possibleSecondLeg.evidence);   // one review, once; the lane is never made by the reader
   if (assignment.assigneeId) await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'rfq_new', $2, $3)`, [assignment.assigneeId, created.id, `${created.reference}: a new RFQ for you.`]);
   const reason = `made ${created.reference} (${force ? 'by a person from a card' : source === 'inside_mail' ? 'from a colleague' : imageRead ? 'from the customer, read from an image: a person confirms it before partners are asked' : 'from the customer'}; ${assignment.assigneeId ? `assigned: ${assignment.how}` : `unassigned${assignment.note ? ': ' + assignment.note : ''}`})`;
@@ -426,19 +482,38 @@ async function loadExisting(tx: Tx, customerId: string | null, email: string | n
 
 
 /**
- * "Make an RFQ from it" on a card under Mail that needs a person. The caller fetched the mail again from its mailbox (never stored). The RFQ goes to the person who
- * pressed the button; what could not be read stays blank. The card and the ledger row are updated, audited.
+ * "Make an RFQ from it" on a Possible RFQ. The caller fetched the mail again from its mailbox (never stored). The RFQ goes to the person who pressed the button; what could not be
+ * read stays blank. The mark and the ledger row are updated, audited.
  */
 export async function makeRfqFromCard(db: Db, tenantId: string, triageId: string, mail: InboundMail, userId: string, o: InboundOptions): Promise<{ rfqId: string; reference: string }> {
   return withTenant(db, tenantId, (tx) => rfqFromCard(tx, triageId, mail, userId, o));
 }
 
+/**
+ * "Make an RFQ from it" on a mail that carries a live Possible RFQ mark but no stored record (the list works the sign out from the subject and the sender, nothing is stored for it).
+ * One transaction: the record is made now, then used as any other. A mail that is already on an RFQ is refused, plainly.
+ */
+export async function makeRfqFromMail(db: Db, tenantId: string, mail: InboundMail, userId: string, o: InboundOptions): Promise<{ rfqId: string; reference: string }> {
+  return withTenant(db, tenantId, async (tx) => {
+    const ref = (await tx.query(`SELECT r.reference FROM rfq_mail_ref x JOIN rfq r ON r.id = x.rfq_id AND r.tenant_id = x.tenant_id WHERE x.mailbox_id = $1 AND x.provider_id = $2`, [mail.mailboxId, mail.providerId])).rows[0];
+    if (ref) throw new Error(`That mail is already on ${ref.reference}.`);
+    let card = (await tx.query(`SELECT id FROM triage_item WHERE mailbox_id = $1 AND provider_ref = $2 AND state = 'open' ORDER BY created_at LIMIT 1`, [mail.mailboxId, mail.providerId])).rows[0] as { id: string } | undefined;
+    if (!card) {
+      const ledgerId = (await tx.query(
+        `INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, received_at, provider_ref) VALUES (app_current_tenant(), $1, $2, $3, $4)
+         ON CONFLICT (tenant_id, mailbox_id, message_key) DO UPDATE SET provider_ref = EXCLUDED.provider_ref RETURNING id`, [mail.mailboxId, messageKey(mail), mail.receivedAt, mail.providerId])).rows[0].id as string;
+      card = { id: await openTriage(tx, ledgerId, mail, needsPerson('other')) };
+    }
+    return rfqFromCard(tx, card.id, mail, userId, o);
+  });
+}
+
 async function rfqFromCard(tx: Tx, triageId: string, mail: InboundMail, userId: string, o: InboundOptions): Promise<{ rfqId: string; reference: string }> {
   const card = (await tx.query(`SELECT id, ledger_id, mailbox_id FROM triage_item WHERE id = $1 AND state = 'open' FOR UPDATE`, [triageId])).rows[0];
-  if (!card) throw new Error('That card is already closed.');
+  if (!card) throw new Error('That mark is already closed.');
   const ledgerId = card.ledger_id ?? (await tx.query(
-    `INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, from_addr, subject, received_at) VALUES (app_current_tenant(), $1, $2, $3, $4, $5)
-     ON CONFLICT (tenant_id, mailbox_id, message_key) DO UPDATE SET from_addr = EXCLUDED.from_addr RETURNING id`, [mail.mailboxId, messageKey(mail), cut(mail.from.address, 320).toLowerCase(), cut(mail.subject, 300), mail.receivedAt])).rows[0].id;
+    `INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, received_at, provider_ref) VALUES (app_current_tenant(), $1, $2, $3, $4)
+     ON CONFLICT (tenant_id, mailbox_id, message_key) DO UPDATE SET provider_ref = EXCLUDED.provider_ref RETURNING id`, [mail.mailboxId, messageKey(mail), mail.receivedAt, mail.providerId])).rows[0].id;
   const out = await processInbound(tx, mail, ledgerId, o.reader, o.now ?? new Date(), { userId });
   if (out.outcome !== 'rfq') throw new Error('No RFQ could be made from that mail.');
   await tx.query(`UPDATE triage_item SET state = 'made_rfq', resolved_by = $2, resolved_at = now(), rfq_id = $3 WHERE id = $1`, [triageId, `user:${userId}`, out.rfqId]);
@@ -446,18 +521,29 @@ async function rfqFromCard(tx: Tx, triageId: string, mail: InboundMail, userId: 
   return { rfqId: out.rfqId, reference: out.reference };
 }
 
+/** Who wrote a mail that belongs to an RFQ: a freight partner, someone inside the company (a colleague, or our own mail seen again), or the customer's side. */
 /**
- * "Not read as RFQs": a person makes an RFQ from mail the intake called noise (within 14 days). The mail is fetched again by the caller (never stored). A card is opened for it
- * (so the usual path and audit apply) and the RFQ is made from it as from any card.
- * ONE transaction: a failure leaves no card behind. The noise row and its card are the mailbox owner's alone.
+ * THE ONE PLACE a mail is tied to an RFQ (a new RFQ's first mail and every later mail): writes its `rfq_mail_ref` and, only for a CUSTOMER mail that came in, hands it to the mood hook (urgency and mood
+ * from the customer's own words). Never for a partner, a colleague, a mail we sent, or mail that is on no RFQ. A mail already linked (read again) is not read again. The hook runs in a savepoint: a failure or
+ * nothing from it changes nothing and never stops the intake.
  */
-export async function makeRfqFromNoise(db: Db, tenantId: string, ledgerId: string, mail: InboundMail, userId: string, o: InboundOptions): Promise<{ rfqId: string; reference: string }> {
-  return withTenant(db, tenantId, async (tx) => {
-    const row = (await tx.query(`SELECT id FROM inbound_ledger WHERE id = $1 AND outcome = 'noise' AND created_at > now() - interval '14 days' FOR UPDATE`, [ledgerId])).rows[0];
-    if (!row) throw new Error('That mail is not in the "Not read as RFQs" list any more.');
-    const triageId = await openTriage(tx, ledgerId, mail, { ...needsPerson('other', 'Made into an RFQ by a person from the "Not read as RFQs" list.'), label: null });
-    return rfqFromCard(tx, triageId, mail, userId, o);
-  });
+async function linkMail(tx: Tx, mail: InboundMail, rfqId: string, role: RefRole, mood: MoodHook | undefined): Promise<void> {
+  const ref = await writeMailRef(tx, { rfqId, mailboxId: mail.mailboxId, providerId: mail.providerId, messageId: mail.messageId, threadId: mail.threadKey, role, direction: 'in', receivedAt: mail.receivedAt });
+  if (!mood || !ref || role !== 'customer') return;
+  await tx.query('SAVEPOINT mood_hook');
+  try {
+    const earlier = Number((await tx.query(`SELECT count(*)::int AS n FROM rfq_mail_ref WHERE rfq_id = $1 AND role = 'customer' AND direction = 'in' AND id <> $2`, [rfqId, ref])).rows[0]?.n ?? 0);
+    await mood(tx, { rfqId, mailRef: ref, mailText: mail.text, earlierCustomerMails: earlier });
+    await tx.query('RELEASE SAVEPOINT mood_hook');
+  } catch {
+    await tx.query('ROLLBACK TO SAVEPOINT mood_hook');
+  }
+}
+
+async function senderRole(tx: Tx, mail: InboundMail, isInside: (a: string) => boolean): Promise<RefRole> {
+  const addr = mail.from.address.toLowerCase();
+  if (addr && (await tx.query(`SELECT 1 FROM freight_partner WHERE emails @> ARRAY[$1]::text[] LIMIT 1`, [addr])).rowCount) return 'partner';
+  return addr && isInside(addr) ? 'inside' : 'customer';
 }
 
 /** Pieces as the lines a person types ("3 x 120 x 80 x 100 cm, 150 kg each"). */

@@ -139,10 +139,10 @@ describe('when the images are not read', () => {
     if (bad.outcome !== 'person') throw new Error(bad.outcome);
     const c1 = await withTenant(appDb(), w.t, async (tx) => (await tx.query(`SELECT kind, reason, label FROM triage_item WHERE id = $1`, [bad.triageId])).rows[0]);
     expect(c1).toMatchObject({ kind: 'unreadable', label: null });
-    expect(c1.reason).toMatch(/blurred/); expect(c1.reason).toMatch(/Make an RFQ by hand/);
+    expect(c1.reason).toBe('It could not be read as an enquiry, but it may be one.');   // only the short rule code's sentence is kept: no image text, no mail text
     const cap = await go(w, mailOf(w), fake({ kind: 'capped', message: 'Today’s limit for reading images has been reached. Enter the figures by hand.', files: [], notes: [] }).fn);
     if (cap.outcome !== 'person') throw new Error(cap.outcome);
-    expect((await withTenant(appDb(), w.t, async (tx) => (await tx.query(`SELECT reason FROM triage_item WHERE id = $1`, [cap.triageId])).rows[0])).reason).toMatch(/limit for reading images/);
+    expect((await withTenant(appDb(), w.t, async (tx) => (await tx.query(`SELECT kind FROM triage_item WHERE id = $1`, [cap.triageId])).rows[0])).kind).toBe('unreadable');
   });
   it('a reading with no route is a card, not an RFQ; with no reader injected it is a card as before', async () => {
     const w = await world();

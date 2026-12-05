@@ -1,0 +1,16 @@
+{
+  "task": "mood-read",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1304,
+  "output_tokens": 76,
+  "answer": {
+    "labels": [
+      {
+        "kind": "reminder",
+        "sentence": "كما ذكرت في رسالتي السابقة، نرجو إفادتنا بمدة العبور إلى جدة.",
+        "reminder_count": 1
+      }
+    ]
+  },
+  "recorded_at": "2026-12-05T17:00:41.444Z"
+}

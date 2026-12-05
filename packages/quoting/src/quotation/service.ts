@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@spot/db';
 import { addressDraft } from '@spot/intake/service';
-import { addTimeline, audit, countText } from '@spot/kernel';
+import { addTimeline, audit, countText, greetingName } from '@spot/kernel';
 import { equipmentLine } from '@spot/sourcing/service';
 import type { ObjectStore } from '@spot/storage';
 import { QuotingError } from '../errors.ts';
@@ -222,7 +222,7 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   const me = (await tx.query(`SELECT signature FROM app_user WHERE id = $1`, [uid])).rows[0];
   const company = String((await tx.query(`SELECT name FROM company WHERE id = app_current_tenant()`)).rows[0].name);
   const vars = {
-    customer_name: r.contact_name ?? r.customer_name ?? '', reference: r.reference, route: `${route.origin ?? ''} → ${route.dest ?? ''}`.trim(), price: moneyText(sell, currency),
+    customer_name: greetingName(r.contact_name, r.customer_name), reference: r.reference, route: `${route.origin ?? ''} → ${route.dest ?? ''}`.trim(), price: moneyText(sell, currency),
     valid_until: dayText(validUntil), signature: String(me?.signature ?? '').trim(), company_name: company,
   };
   const langs: TemplateLanguage[] = input.language === 'both' ? ['en', 'ar'] : [input.language];

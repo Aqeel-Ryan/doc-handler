@@ -31,6 +31,7 @@ afterAll(async () => {
 
 const mail = (subject: string): InboundMail => {
   seq++;
+  byProvider.set(subject, `r${seq}`);
   return {
     mailboxId: box, providerId: `r${seq}`, messageId: `<retry${seq}@test>`, inReplyTo: [], references: [], threadKey: null,
     from: { address: 'ahmed@abc-trading.test', name: 'ABC Trading' }, replyTo: null, to: ['rfq@retry.test'], cc: [], subject, receivedAt: NOW, text: BODY, attachments: [], senderCheck: { verified: true },
@@ -39,9 +40,9 @@ const mail = (subject: string): InboundMail => {
 const run = (m: InboundMail) => handleInbound(appDb(), t, m, { reader: null, now: NOW });
 
 /** Makes both the RFQ insert and the card insert fail for one subject: the database is "down" for this mail only. */
-async function breakFor(subject: string) {
+async function breakFor(subject: string, providerId = '') {
   const o = ownerDb();
-  await o.query(`CREATE OR REPLACE FUNCTION spot_test_down() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF coalesce(to_jsonb(NEW)->>'thread_subject', to_jsonb(NEW)->>'subject') = '${subject}' THEN RAISE EXCEPTION 'database unavailable'; END IF; RETURN NEW; END $$`);
+  await o.query(`CREATE OR REPLACE FUNCTION spot_test_down() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF coalesce(to_jsonb(NEW)->>'thread_subject', to_jsonb(NEW)->>'provider_ref') IN ('${subject}', '${providerId}') THEN RAISE EXCEPTION 'database unavailable'; END IF; RETURN NEW; END $$`);
   for (const table of ['rfq', 'triage_item']) {
     await o.query(`DROP TRIGGER IF EXISTS spot_test_down ON ${table}`);
     await o.query(`CREATE TRIGGER spot_test_down BEFORE INSERT ON ${table} FOR EACH ROW EXECUTE FUNCTION spot_test_down()`);
@@ -52,12 +53,14 @@ async function mend() {
   for (const table of ['rfq', 'triage_item']) await o.query(`DROP TRIGGER IF EXISTS spot_test_down ON ${table}`);
   await o.query(`DROP FUNCTION IF EXISTS spot_test_down()`);
 }
-const ledger = (subject: string) => q(async (tx) => (await tx.query(`SELECT id, outcome, reason FROM inbound_ledger WHERE subject = $1`, [subject])).rows);
+/** The ledger rows of a test mail: found by its provider id (the ledger holds no subject). */
+const ledger = (subject: string) => q(async (tx) => (await tx.query(`SELECT id, outcome, reason FROM inbound_ledger WHERE provider_ref = $1`, [byProvider.get(subject)])).rows);
+const byProvider = new Map<string, string>();
 
 describe('mail taken in while the database fails', () => {
   it('the ledger stays received, the mailbox read hands it over again and it becomes ONE RFQ then', async () => {
     const m = mail('Quote DBDOWN one');
-    await breakFor(m.subject);
+    await breakFor(m.subject, m.providerId);
     try { await expect(run(m)).rejects.toThrow(/database unavailable/); } finally { await mend(); }
     expect(await ledger(m.subject)).toMatchObject([{ outcome: 'received' }]);   // the handler threw, so the mailbox keeps its cursor and backs off (sync-poll.db.test.ts)
     const again = await run(m);
@@ -69,22 +72,22 @@ describe('mail taken in while the database fails', () => {
 
   it('two deliveries of the unfinished mail at the same moment make one RFQ', async () => {
     const m = mail('Quote DBDOWN race');
-    await breakFor(m.subject);
+    await breakFor(m.subject, m.providerId);
     try { await expect(run(m)).rejects.toThrow(); } finally { await mend(); }
     const outs = await Promise.all([run(m), run(m)]);
     expect(outs.map((o) => o.outcome).sort()).toEqual(['duplicate_mail', 'rfq']);
     expect(await q(async (tx) => (await tx.query(`SELECT count(*)::int AS n FROM rfq WHERE thread_subject = $1`, [m.subject])).rows[0].n)).toBe(1);
   });
 
-  it('after the retry window it is not tried again: the sweep turns it into a card for a person with the reason', async () => {
+  it('after the retry window it is not tried again: the sweep turns it into a Possible RFQ with the reason', async () => {
     const m = mail('Quote DBDOWN late');
-    await breakFor(m.subject);
+    await breakFor(m.subject, m.providerId);
     try { await expect(run(m)).rejects.toThrow(); } finally { await mend(); }
-    await q((tx) => tx.query(`UPDATE inbound_ledger SET created_at = now() - interval '11 minutes' WHERE subject = $1`, [m.subject]));
+    await q((tx) => tx.query(`UPDATE inbound_ledger SET created_at = now() - interval '11 minutes' WHERE provider_ref = $1`, [byProvider.get(m.subject)]));
     expect(await run(m)).toMatchObject({ outcome: 'duplicate_mail' });
     expect(await q((tx) => sweepStaleLedger(tx, 10))).toBeGreaterThanOrEqual(1);
-    expect(await ledger(m.subject)).toMatchObject([{ outcome: 'person', reason: 'Processing did not finish. A person should look at it.' }]);
-    expect(await q(async (tx) => (await tx.query(`SELECT kind FROM triage_item t JOIN inbound_ledger l ON l.id = t.ledger_id WHERE l.subject = $1`, [m.subject])).rows)).toEqual([{ kind: 'processing_failed' }]);
+    expect(await ledger(m.subject)).toMatchObject([{ outcome: 'person', reason: 'possible RFQ: processing_failed' }]);
+    expect(await q(async (tx) => (await tx.query(`SELECT kind FROM triage_item t JOIN inbound_ledger l ON l.id = t.ledger_id WHERE l.provider_ref = $1`, [byProvider.get(m.subject)])).rows)).toEqual([{ kind: 'processing_failed' }]);
   });
 });
 

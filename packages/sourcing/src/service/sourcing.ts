@@ -111,7 +111,8 @@ export async function startSourcing(tx: Tx, actor: string, rfqId: string, opts: 
     const names = drafted.map((d) => d.partnerName);
     await addTimeline(tx, { rfqId, actor, kind: 'sourcing.started', data: { drafts: drafted.length, partners: names, already_drafted: alreadyDrafted.length, deadline: deadline.toISOString(), lanes: lanes.length } });
     await audit(tx, { actor, action: 'sourcing.started', entity: 'rfq', entityId: rfqId, data: { partners: names, deadline: deadline.toISOString() } });
-    await alertAssignee(tx, rfqId, ctx.assigneeId, 'draft_ready', `${ctx.reference}: ${drafted.length} partner request draft${drafted.length === 1 ? '' : 's'} ready to review. Replies are expected by ${fmtDeadline(deadline, company.zone)}.`);
+    // quiet by default: the person who pressed the button is looking at the drafts; only drafts made by someone or something else wait on them
+    if (actor !== `user:${ctx.assigneeId}`) await alertAssignee(tx, rfqId, ctx.assigneeId, 'draft_ready', `${ctx.reference}: ${drafted.length} partner request draft${drafted.length === 1 ? '' : 's'} ready to review. Replies are expected by ${fmtDeadline(deadline, company.zone)}.`);
   }
   return { drafted, alreadyDrafted, noPartners: false, match, matchByLane, deadline };
 }
@@ -167,7 +168,7 @@ export async function reviseRequests(tx: Tx, actor: string, rfqId: string, opts:
   out.drafted = (await draftForPartners(tx, actor, rfqId, ctx, lanes, plan, deadline, company)).drafted;
   await addTimeline(tx, { rfqId, actor, kind: 'sourcing.requests_revised', data: { superseded: out.superseded.length, drafted: out.drafted.length, already_asked: out.alreadyAskedAboutOldLanes.map((a) => a.partnerName) } });
   await audit(tx, { actor, action: 'sourcing.requests_revised', entity: 'rfq', entityId: rfqId, data: { superseded: out.superseded.length, drafted: out.drafted.length } });
-  if (out.drafted.length) await alertAssignee(tx, rfqId, ctx.assigneeId, 'draft_ready', `${ctx.reference}: the lanes changed, so ${out.drafted.length} partner request draft${out.drafted.length === 1 ? ' was' : 's were'} written again. Please review them.`);
+  if (out.drafted.length && actor !== `user:${ctx.assigneeId}`) await alertAssignee(tx, rfqId, ctx.assigneeId, 'draft_ready', `${ctx.reference}: the lanes changed, so ${out.drafted.length} partner request draft${out.drafted.length === 1 ? ' was' : 's were'} written again. Please review them.`);
   return out;
 }
 

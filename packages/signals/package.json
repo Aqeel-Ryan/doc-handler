@@ -1,0 +1,20 @@
+{
+  "name": "@spot/signals",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./service": "./src/service/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "dependencies": {
+    "@spot/db": "workspace:*",
+    "@spot/intake": "workspace:*",
+    "@spot/kernel": "workspace:*",
+    "@spot/mail": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

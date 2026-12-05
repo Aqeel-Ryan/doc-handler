@@ -1,0 +1,16 @@
+{
+  "task": "mood-read",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1277,
+  "output_tokens": 48,
+  "answer": {
+    "labels": [
+      {
+        "kind": "urgent",
+        "sentence": "Urgent: please confirm the booking today.",
+        "reminder_count": 0
+      }
+    ]
+  },
+  "recorded_at": "2026-12-05T17:00:21.093Z"
+}

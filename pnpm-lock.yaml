@@ -88,6 +88,9 @@ importers:
       '@spot/sanctions':
         specifier: workspace:*
         version: link:../../packages/sanctions
+      '@spot/signals':
+        specifier: workspace:*
+        version: link:../../packages/signals
       '@spot/sourcing':
         specifier: workspace:*
         version: link:../../packages/sourcing
@@ -168,6 +171,9 @@ importers:
       '@spot/outcome':
         specifier: workspace:*
         version: link:../../packages/outcome
+      '@spot/signals':
+        specifier: workspace:*
+        version: link:../../packages/signals
       '@spot/sourcing':
         specifier: workspace:*
         version: link:../../packages/sourcing
@@ -459,6 +465,24 @@ importers:
       '@spot/kernel':
         specifier: workspace:*
         version: link:../kernel
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
+  packages/signals:
+    dependencies:
+      '@spot/db':
+        specifier: workspace:*
+        version: link:../db
+      '@spot/intake':
+        specifier: workspace:*
+        version: link:../intake
+      '@spot/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@spot/mail':
+        specifier: workspace:*
+        version: link:../mail
       zod:
         specifier: 4.6.7
         version: 4.6.7

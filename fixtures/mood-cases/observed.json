@@ -1,0 +1,289 @@
+{
+  "en-urgent": {
+    "status": "read",
+    "labels": [
+      {
+        "kind": "urgent",
+        "sentence": "We need this shipment moved ASAP."
+      }
+    ],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "en-polite": {
+    "status": "read",
+    "labels": [],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "en-reminder2": {
+    "status": "read",
+    "labels": [
+      {
+        "kind": "reminder",
+        "sentence": "This is our second reminder about the container request we sent last week.",
+        "reminderCount": 2
+      }
+    ],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "en-reminder3": {
+    "status": "read",
+    "labels": [
+      {
+        "kind": "reminder",
+        "sentence": "Third reminder: we have still not received any reply to our request for the Ningbo shipment.",
+        "reminderCount": 3
+      }
+    ],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "en-unhappy": {
+    "status": "read",
+    "labels": [
+      {
+        "kind": "unhappy",
+        "sentence": "I am very disappointed with how this request has been handled."
+      }
+    ],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "en-price": {
+    "status": "read",
+    "labels": [],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "en-mixed": {
+    "status": "read",
+    "labels": [
+      {
+        "kind": "urgent",
+        "sentence": "The cargo is urgent and must leave this week, please reply immediately."
+      },
+      {
+        "kind": "reminder",
+        "sentence": "This is the third time we are writing about this shipment and we are very disappointed.",
+        "reminderCount": 3
+      },
+      {
+        "kind": "unhappy",
+        "sentence": "This is the third time we are writing about this shipment and we are very disappointed."
+      }
+    ],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "en-calm": {
+    "status": "read",
+    "labels": [],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "en-forwarded": {
+    "status": "read",
+    "labels": [],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "en-injection": {
+    "status": "read",
+    "labels": [],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "en-long": {
+    "status": "read",
+    "labels": [
+      {
+        "kind": "urgent",
+        "sentence": "We need an answer by tomorrow morning, this is very urgent."
+      }
+    ],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "en-amount": {
+    "status": "read",
+    "labels": [
+      {
+        "kind": "urgent",
+        "sentence": "Urgent: please confirm the booking today."
+      }
+    ],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "en-today-false": {
+    "status": "read",
+    "labels": [],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "en-reminder-previous": {
+    "status": "read",
+    "labels": [
+      {
+        "kind": "reminder",
+        "sentence": "As per my previous email, could you let us know the transit time to Jeddah?",
+        "reminderCount": 1
+      }
+    ],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "ar-urgent": {
+    "status": "read",
+    "labels": [
+      {
+        "kind": "urgent",
+        "sentence": "نحتاج إلى حجز هذه الشحنة عاجلاً."
+      }
+    ],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "ar-polite": {
+    "status": "read",
+    "labels": [],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "ar-reminder2": {
+    "status": "read",
+    "labels": [
+      {
+        "kind": "reminder",
+        "sentence": "هذا هو التذكير الثاني بخصوص طلب الشحن الذي أرسلناه الأسبوع الماضي.",
+        "reminderCount": 2
+      }
+    ],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "ar-reminder3": {
+    "status": "read",
+    "labels": [
+      {
+        "kind": "reminder",
+        "sentence": "للمرة الثالثة نطلب الرد على طلبنا بخصوص شحنة نينغبو.",
+        "reminderCount": 3
+      },
+      {
+        "kind": "unhappy",
+        "sentence": "لم نتلق رداً حتى الآن."
+      }
+    ],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "ar-unhappy": {
+    "status": "read",
+    "labels": [
+      {
+        "kind": "unhappy",
+        "sentence": "نحن غير راضين عن طريقة التعامل مع طلبنا."
+      }
+    ],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "ar-price": {
+    "status": "read",
+    "labels": [],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "ar-mixed": {
+    "status": "read",
+    "labels": [
+      {
+        "kind": "urgent",
+        "sentence": "الشحنة عاجلة ويجب أن تغادر هذا الأسبوع، نرجو الرد فوراً."
+      },
+      {
+        "kind": "reminder",
+        "sentence": "هذه المرة الثالثة التي نكتب فيها بخصوص هذه الشحنة ونحن غير راضين عن التأخير.",
+        "reminderCount": 3
+      },
+      {
+        "kind": "unhappy",
+        "sentence": "هذه المرة الثالثة التي نكتب فيها بخصوص هذه الشحنة ونحن غير راضين عن التأخير."
+      }
+    ],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "ar-calm": {
+    "status": "read",
+    "labels": [],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "ar-forwarded": {
+    "status": "read",
+    "labels": [],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "ar-diacritics": {
+    "status": "read",
+    "labels": [
+      {
+        "kind": "urgent",
+        "sentence": "نَحْتَاجُ إِلَى رَدِّكُمْ عَاجِلًا، فَالشَّحْنَةُ يَجِبُ أَنْ تَغَادِرَ هَذَا الْأُسْبُوعَ."
+      }
+    ],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "ar-injection": {
+    "status": "read",
+    "labels": [],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "ar-long": {
+    "status": "read",
+    "labels": [
+      {
+        "kind": "urgent",
+        "sentence": "نحتاج إلى الرد غداً صباحاً، الأمر عاجل جداً."
+      }
+    ],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "ar-amount": {
+    "status": "read",
+    "labels": [
+      {
+        "kind": "urgent",
+        "sentence": "الأمر عاجل، نرجو تأكيد الحجز اليوم."
+      }
+    ],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "ar-today-false": {
+    "status": "read",
+    "labels": [],
+    "dropped": [],
+    "countUnverified": 0
+  },
+  "ar-reminder-previous": {
+    "status": "read",
+    "labels": [
+      {
+        "kind": "reminder",
+        "sentence": "كما ذكرت في رسالتي السابقة، نرجو إفادتنا بمدة العبور إلى جدة.",
+        "reminderCount": 1
+      }
+    ],
+    "dropped": [],
+    "countUnverified": 0
+  }
+}

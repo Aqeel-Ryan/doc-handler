@@ -197,15 +197,15 @@ describe('inside mail: three shapes', () => {
       expect((await tx.query(`SELECT count(*)::int AS n FROM timeline_event WHERE rfq_id = $1 AND kind = 'draft.readdressed'`, [r.id])).rows[0].n).toBe(1);
     });
   });
-  it('anything else from inside is "Mail that needs a person"; an inside mail that fails the sender check is not read', async () => {
+  it('ordinary mail from inside is ordinary mail (nothing kept); an inside mail with a sign that fails the sender check is a Possible RFQ and is not read', async () => {
     const w = await world();
     const a = await run(w, mailOf(w, { from: { address: `olivia@${w.dom}`, name: 'Olivia Owner' }, subject: 'Lunch?', text: 'Are we still on for lunch on Thursday?' }));
-    expect(a.outcome).toBe('person');
+    expect(a.outcome).toBe('noise');
     const b = await run(w, mailOf(w, { from: { address: `olivia@${w.dom}`, name: 'Olivia Owner' }, subject: 'Quote', text: 'Please quote 2 x 40HC Shanghai to Hamad', senderCheck: { verified: false, note: 'authentication failed' } }));
     expect(b.outcome).toBe('person');
     await withTenant(appDb(), w.t, async (tx) => {
       const kinds = (await tx.query(`SELECT kind FROM triage_item ORDER BY created_at`)).rows.map((r) => r.kind);
-      expect(kinds).toEqual(['inside_other', 'inside_unverified']);
+      expect(kinds).toEqual(['inside_unverified']);
       expect((await tx.query(`SELECT count(*)::int AS n FROM rfq`)).rows[0].n).toBe(0);
     });
   });
@@ -241,29 +241,29 @@ describe('link first, the duplicate guard, the ledger', () => {
     const weekly = await rfqOf(w, await run(w, mailOf(w, { subject: 'Next shipment', text: BODY.replace('20 December 2026', '27 December 2026') })));
     expect(weekly.possible_duplicate_of).toBeNull();
   });
-  it('every mail ends as handled, RFQ, person or noise with a reason; none stays "received"; no mail text is kept anywhere', async () => {
+  it('every mail that is kept ends as handled, RFQ or person with a reason; none stays "received"; ordinary mail leaves no row; no mail text, sender or subject is kept anywhere', async () => {
     const w = await world();
     const secret = 'ZEBRA-SECRET-PHRASE-9917';
     
     const outs = [
       await run(w, mailOf(w, { text: `${BODY}\n${secret}` })),                                                         // rfq
       await run(w, mailOf(w, { from: { address: 'no-reply@vendor.test', name: 'Vendor' }, subject: 'Newsletter', text: `Unsubscribe here ${secret}` })),   // noise
-      await run(w, mailOf(w, { from: { address: `olivia@${w.dom}`, name: 'Olivia Owner' }, subject: 'Lunch', text: `Lunch ${secret}?` })),                              // person
+      await run(w, mailOf(w, { from: { address: `olivia@${w.dom}`, name: 'Olivia Owner' }, subject: 'Lunch', text: `Lunch ${secret}?` })),                              // ordinary mail
       await run(w, mailOf(w, { from: { address: `rfq@${w.dom}`, name: 'us' }, subject: 'sent copy', text: secret })),  // noise: our own
-      await run(w, mailOf(w, { subject: 'Hello', text: `Just saying hello ${secret}` })),                                // not an enquiry
+      await run(w, mailOf(w, { subject: 'Hello', text: `Just saying hello ${secret}` })),                                // a known customer's chat
     ];
-    expect(outs.map((o) => o.outcome)).toEqual(['rfq', 'noise', 'person', 'noise', expect.stringMatching(/noise|person/)]);
+    expect(outs.map((o) => o.outcome)).toEqual(['rfq', 'noise', 'noise', 'noise', 'person']);   // the last is from the customer the first mail made: a known sender is a sign, so it is a Possible RFQ
     await withTenant(appDb(), w.t, async (tx) => {
-      const rows = (await tx.query(`SELECT outcome, reason, subject FROM inbound_ledger`)).rows;
-      expect(rows).toHaveLength(5);
-      for (const r of rows) { expect(['handled', 'rfq', 'person', 'noise']).toContain(r.outcome); expect(r.reason).toBeTruthy(); expect(r.subject.length).toBeLessThanOrEqual(300); }
-      for (const table of ['inbound_ledger', 'triage_item', 'timeline_event', 'audit_entry', 'alert', 'rfq_mail_link']) {
+      const rows = (await tx.query(`SELECT outcome, reason, subject, from_addr FROM inbound_ledger`)).rows;
+      expect(rows).toHaveLength(2);   // the RFQ's mail and the Possible RFQ: the three ordinary mails left no row at all
+      for (const r of rows) { expect(['handled', 'rfq', 'person']).toContain(r.outcome); expect(r.reason).toBeTruthy(); expect(r.subject).toBeNull(); expect(r.from_addr).toBeNull(); }
+      for (const table of ['inbound_ledger', 'triage_item', 'timeline_event', 'audit_entry', 'alert', 'rfq_mail_link', 'rfq_mail_ref']) {
         const hit = (await tx.query(`SELECT count(*)::int AS n FROM ${table} t WHERE t::text LIKE $1`, [`%${secret}%`])).rows[0].n;
         expect(hit, `${table} must not hold the mail text`).toBe(0);
       }
     });
   });
-  it('a failure while processing is never silent: the mail becomes a card for a person with the error, and the ledger says so', async () => {
+  it('a failure while processing is never silent: the mail becomes a Possible RFQ (reason processing_failed, no error text kept), one plain alert goes to the mailbox person, and the ledger says so', async () => {
     const w = await world();
     const owner = ownerDb();
     await owner.query(`CREATE OR REPLACE FUNCTION spot_test_explode() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.thread_subject = 'Quote EXPLODE' THEN RAISE EXCEPTION 'boom'; END IF; RETURN NEW; END $$`);
@@ -274,7 +274,7 @@ describe('link first, the duplicate guard, the ledger', () => {
       expect(out.outcome).toBe('person');
     } finally { await owner.query(`DROP TRIGGER IF EXISTS spot_test_explode ON rfq`); await owner.query(`DROP FUNCTION IF EXISTS spot_test_explode()`); }
     await withTenant(appDb(), w.t, async (tx: Tx) => {
-      expect((await tx.query(`SELECT outcome, reason FROM inbound_ledger`)).rows[0]).toMatchObject({ outcome: 'person', reason: expect.stringContaining('Processing failed') });
+      expect((await tx.query(`SELECT outcome, reason FROM inbound_ledger`)).rows[0]).toMatchObject({ outcome: 'person', reason: 'possible RFQ: processing_failed' });
       expect((await tx.query(`SELECT kind FROM triage_item`)).rows[0].kind).toBe('processing_failed');
       expect((await tx.query(`SELECT count(*)::int AS n FROM rfq`)).rows[0].n).toBe(0);
     });

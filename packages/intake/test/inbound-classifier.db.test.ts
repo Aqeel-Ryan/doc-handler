@@ -117,8 +117,9 @@ describe('the classifier in the intake: a card is labelled or promoted, never dr
     const w = await world();
     await asked(w, mailOf(w, { subject: 'First', text: 'Container shipment, see the attached.' }), reader(answer({ kind: 'partner_rates' })));
     await asked(w, mailOf(w, { subject: 'Second', text: 'Container shipment, details attached.' }), reader(answer({ kind: 'unclear' })));
-    const rows = await withTenant(appDb(), w.t, async (tx) => (await tx.query(`SELECT subject, label FROM triage_item WHERE state = 'open' ORDER BY (label IS NOT NULL), created_at DESC`)).rows);
-    expect(rows.map((x) => x.subject)).toEqual(['Second', 'First']);
+    const rows = await withTenant(appDb(), w.t, async (tx) => (await tx.query(`SELECT provider_ref, label, subject FROM triage_item WHERE state = 'open' ORDER BY (label IS NOT NULL), created_at DESC`)).rows);
+    expect(rows.map((x) => x.label)).toEqual([null, 'probably_not_rfq']);   // the unlabelled one first; no mark holds a subject
+    expect(rows.every((x) => x.subject === null)).toBe(true);
     expect(await ledger(w)).not.toContain('noise');
   });
 });

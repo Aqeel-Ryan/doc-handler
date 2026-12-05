@@ -12,14 +12,14 @@ const reminders = (tx: Tx, rfqId: string) => tx.query(`SELECT * FROM rfq_message
 const alerts = (tx: Tx, rfqId: string, kind: string) => tx.query(`SELECT text FROM alert WHERE rfq_id = $1 AND kind = $2`, [rfqId, kind]).then((r) => r.rows);
 
 describe('after sales: expiry, reminders (drafts only)', () => {
-  it('a quote_expiring alert once when validity is within 2 days', async () => {
+  it('an expiring quotation is counted once when validity is within 2 days, and raises NO alert (nobody is waiting on the person)', async () => {
     const w = await world(worlds);
     await as(w, async (tx) => {
       const rfq = await mkRfq(tx, w, 'FCL');
       const s = await sentQuote(tx, w, rfq.id, { sentAt: NOW, validUntil: '2026-11-14' });
       expect((await afterSalesTenant(tx, at(1))).expiring).toBe(1);
       expect((await afterSalesTenant(tx, at(2))).expiring).toBe(0);
-      expect(await alerts(tx, rfq.id, 'quote_expiring')).toHaveLength(1);
+      expect(await alerts(tx, rfq.id, 'quote_expiring')).toHaveLength(0);   // quiet by default
       expect((await tx.query(`SELECT expiry_alerted_at FROM customer_quote WHERE id = $1`, [s.quoteId])).rows[0].expiry_alerted_at).not.toBeNull();
       const far = await mkRfq(tx, w, 'FCL');
       await sentQuote(tx, w, far.id, { sentAt: NOW, validUntil: '2026-12-31' });
@@ -109,7 +109,7 @@ describe('after sales: expiry, reminders (drafts only)', () => {
       expect((await tx.query(`SELECT status, stage FROM rfq WHERE id = $1`, [rfq.id])).rows[0]).toEqual({ status: 'expired', stage: 'closed' });
       expect((await tx.query(`SELECT status FROM customer_quote WHERE id = $1`, [s.quoteId])).rows[0].status).toBe('expired');
       expect((await tx.query(`SELECT outcome, how, recorded_by FROM rfq_outcome WHERE rfq_id = $1`, [rfq.id])).rows[0]).toEqual({ outcome: 'expired', how: 'system', recorded_by: 'system:aftersales' });
-      expect(await alerts(tx, rfq.id, 'rfq_expired')).toHaveLength(1);
+      expect(await alerts(tx, rfq.id, 'rfq_expired')).toHaveLength(0);   // the RFQ closed itself: no alert
       expect(await reminders(tx, rfq.id)).toHaveLength(0);
       expect((await afterSalesTenant(tx, at(1)))).toMatchObject({ expired: 0 });
     });

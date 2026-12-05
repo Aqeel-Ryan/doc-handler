@@ -19,6 +19,11 @@ export async function toInbound(i: MailItem): Promise<InboundMail> {
   return {
     mailboxId: i.mailboxId, providerId: i.providerId, messageId: i.messageId, inReplyTo: i.inReplyTo ? [i.inReplyTo] : [], references: i.references, threadKey: i.threadKey,
     from: { address: i.from.address ?? '', name: i.from.name }, replyTo: i.replyTo, to: i.to, cc: i.cc, subject: i.subject, receivedAt: i.receivedAt ?? new Date(),
-    text: i.text, attachments, senderCheck: { verified: i.senderCheck.verified, ...(i.senderCheck.note ? { note: i.senderCheck.note } : {}) },
+    text: i.text, attachments,
+    headers: {
+      listUnsubscribe: !!i.rawHeaders['list-unsubscribe']?.length,
+      precedenceBulk: (i.rawHeaders.precedence ?? []).some((v) => /^(bulk|list|junk)\b/i.test(v.trim())),
+      autoSubmitted: (i.rawHeaders['auto-submitted'] ?? []).some((v) => !/^no\b/i.test(v.trim())),
+    }, senderCheck: { verified: i.senderCheck.verified, ...(i.senderCheck.note ? { note: i.senderCheck.note } : {}) },
   };
 }

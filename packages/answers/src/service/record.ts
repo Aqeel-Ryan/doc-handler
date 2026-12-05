@@ -7,7 +7,7 @@ import { buildChanges, loadCurrent } from './current.ts';
 import type { OutcomePorts } from './ports.ts';
 
 export interface HookRfq { id: string; reference: string; assignee_id: string | null }
-export interface HookMail { from: { address: string }; subject: string; text: string; receivedAt: Date; senderCheck: { verified: boolean } }
+export interface HookMail { mailboxId?: string; providerId?: string; from: { address: string }; subject: string; text: string; receivedAt: Date; senderCheck: { verified: boolean } }
 export interface RecordDeps { reader: JsonReader | null; ports: OutcomePorts; now?: Date }
 
 /** What an answer was read as, in words for the alert and the timeline. Never the customer's words. */
@@ -46,7 +46,8 @@ export async function handleCustomerMail(tx: Tx, mail: HookMail, rfq: HookRfq, d
     return { reason: 'the customer wrote before a quotation was sent; the assignee was told', intent: 'customer_answer_early' };
   }
   const read: AnswerRead = await readCustomerAnswer({ subject: mail.subject, body: mail.text }, { reader: deps.reader, today: now, quote: { sellAmount: quote.sell } });
-  const ledger = (await tx.query(`SELECT id FROM inbound_ledger WHERE from_addr = $1 AND outcome = 'received' ORDER BY created_at DESC LIMIT 1`, [mail.from.address])).rows[0]?.id ?? null;
+  // the ledger row of THIS mail: by its mailbox and provider id (the ledger no longer holds the sender)
+  const ledger = mail.mailboxId && mail.providerId ? (await tx.query(`SELECT id FROM inbound_ledger WHERE mailbox_id = $1 AND provider_ref = $2 AND outcome = 'received' ORDER BY created_at DESC LIMIT 1`, [mail.mailboxId, mail.providerId])).rows[0]?.id ?? null : null;
   const readBy = read.readBy;
   const answerId = (await tx.query(
     `INSERT INTO customer_answer (tenant_id, rfq_id, ledger_id, quote_id, intent, plain_yes, read_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6) RETURNING id`,

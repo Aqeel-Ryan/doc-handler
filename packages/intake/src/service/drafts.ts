@@ -1,5 +1,7 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit } from '@spot/kernel';
+import { addTimeline, audit, greetingName, pickDraftLanguage } from '@spot/kernel';
+import { customerHabits } from '../inbox/habits.ts';
+import { hasArabic } from '../read/text.ts';
 
 /**
  * Drafts for the customer. The automation writes DRAFTS only; a person presses Send in a later round (the one Send route).
@@ -31,7 +33,8 @@ const DIVIDER = '————————————';
 
 export function composeQuestions(o: { language: Language; reference: string; contactName: string | null; questions: QuestionNote[]; assumptions: QuestionNote[] }): { body: string } {
   const en = () => {
-    const l: string[] = [o.contactName ? `Hello ${o.contactName},` : 'Hello,', '', `Thank you for your request. Our reference is ${o.reference}.`, ''];
+    const name = greetingName(o.contactName, null);
+    const l: string[] = [name ? `Hello ${name},` : 'Hello,', '', `Thank you for your request. Our reference is ${o.reference}.`, ''];
     if (o.questions.length) {
       l.push('To price it we need you to confirm:', '');
       o.questions.forEach((q, i) => { l.push(`${i + 1}. ${q.text}`); if (q.options?.length) l.push(`   Choices: ${q.options.join('; ')}`); });
@@ -44,7 +47,8 @@ export function composeQuestions(o: { language: Language; reference: string; con
     return l.join('\n');
   };
   const ar = () => {
-    const l: string[] = [o.contactName ? `السيد/السيدة ${o.contactName}،` : 'تحية طيبة،', '', `شكراً لطلبكم. مرجعنا هو ${o.reference}.`, ''];
+    const name = greetingName(o.contactName, null);
+    const l: string[] = [name ? `السيد/السيدة ${name}،` : 'تحية طيبة،', '', `شكراً لطلبكم. مرجعنا هو ${o.reference}.`, ''];
     if (o.questions.length) {
       l.push('لنتمكن من تسعير الطلب نرجو تأكيد ما يلي:', '');
       o.questions.forEach((q, i) => { l.push(`${i + 1}. ${q.text}`); if (q.options?.length) l.push(`   الخيارات: ${q.options.join('؛ ')}`); });
@@ -65,9 +69,9 @@ export function composeQuestions(o: { language: Language; reference: string; con
  * Writes (or refreshes) the one open "questions for the customer" draft of an RFQ from what the RFQ still asks and assumes. Nothing is sent.
  * No questions and no assumptions: no draft (and an open one is cancelled: there is nothing to ask).
  */
-export async function upsertQuestionsDraft(tx: Tx, rfqId: string, actor = 'system:intake'): Promise<string | null> {
+export async function upsertQuestionsDraft(tx: Tx, rfqId: string, actor = 'system:intake', opts: { mailText?: string } = {}): Promise<string | null> {
   const r = (await tx.query(
-    `SELECT r.reference, r.open_questions, r.assumptions, r.customer_email, r.requested_by_email, r.reply_to_requester, r.thread_message_id, r.thread_subject, r.contact_id,
+    `SELECT r.reference, r.open_questions, r.assumptions, r.customer_email, r.requested_by_email, r.reply_to_requester, r.thread_message_id, r.thread_subject, r.contact_id, r.customer_id,
             c.language AS customer_language, k.email AS contact_email, k.name AS contact_name,
             (SELECT common_mailbox_address FROM company_setting) AS common_mailbox
      FROM rfq r LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id LEFT JOIN customer_contact k ON k.id = r.contact_id AND k.tenant_id = r.tenant_id
@@ -80,9 +84,11 @@ export async function upsertQuestionsDraft(tx: Tx, rfqId: string, actor = 'syste
   }
   const basis = r.reply_to_requester ? 'requester' : 'customer';
   const addr = addressDraft({ basis, customerEmail: r.contact_email ?? r.customer_email, requesterEmail: r.requested_by_email, commonMailbox: r.common_mailbox, originalMessageId: r.thread_message_id, originalSubject: r.thread_subject, reference: r.reference });
-  const language: Language = (r.customer_language as Language) ?? 'en';
+  const existing = (await tx.query(`SELECT id, language FROM rfq_message WHERE rfq_id = $1 AND kind = 'customer_questions' AND status = 'draft'`, [rfqId])).rows[0];
+  // the language: what a person recorded on the customer, else the customer's own habit (3 or more earlier RFQs), else the language of their mail, else English; a draft already written keeps its language
+  const language: Language = existing && opts.mailText === undefined ? (existing.language as Language)
+    : pickDraftLanguage({ customerLanguage: r.customer_language, habit: (await customerHabits(tx, r.customer_id, rfqId)).language?.value ?? null, mailIsArabic: opts.mailText === undefined ? null : hasArabic(opts.mailText) });
   const { body } = composeQuestions({ language, reference: r.reference, contactName: r.contact_name, questions, assumptions });
-  const existing = (await tx.query(`SELECT id FROM rfq_message WHERE rfq_id = $1 AND kind = 'customer_questions' AND status = 'draft'`, [rfqId])).rows[0];
   if (existing) {
     await tx.query(`UPDATE rfq_message SET to_addrs = $2, cc_addrs = $3, subject = $4, body = $5, language = $6, in_reply_to = $7, references_ids = $8, recipient_basis = $9, updated_at = now() WHERE id = $1`,
       [existing.id, addr.to, addr.cc, addr.subject, body, language, addr.inReplyTo, addr.references, basis]);

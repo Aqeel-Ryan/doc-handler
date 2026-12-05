@@ -1,0 +1,16 @@
+{
+  "task": "mood-read",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1309,
+  "output_tokens": 79,
+  "answer": {
+    "labels": [
+      {
+        "kind": "reminder",
+        "sentence": "هذا هو التذكير الثاني بخصوص طلب الشحن الذي أرسلناه الأسبوع الماضي.",
+        "reminder_count": 2
+      }
+    ]
+  },
+  "recorded_at": "2026-12-05T17:00:26.213Z"
+}

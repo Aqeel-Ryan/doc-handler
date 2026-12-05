@@ -455,6 +455,21 @@ export class ImapClient {
 
   // ── the live inbox (docs/plans/INBOX.md): all of these only read (EXAMINE, BODY.PEEK, STATUS, SEARCH) ──
 
+  /** UIDNEXT, UIDVALIDITY and UNSEEN of a folder from one STATUS: the cheapest "has anything arrived" question (no folder is opened, no flag is touched). */
+  async changeStatus(folder: string): Promise<{ uidNext: number; uidValidity: string; unread: number }> {
+    const r = await this.ok('STATUS', this.mailboxArg(folder), '(UIDNEXT UIDVALIDITY UNSEEN)');
+    const out = { uidNext: 0, uidValidity: '', unread: 0 };
+    for (const u of r.untagged) {
+      if (!/^STATUS /i.test(u.text)) continue;
+      const items = u.tokens[2];
+      if (Array.isArray(items)) for (let i = 0; i + 1 < items.length; i += 2) {
+        const k = str(items[i]).toUpperCase(), v = str(items[i + 1]);
+        if (k === 'UIDNEXT') out.uidNext = Number(v); else if (k === 'UIDVALIDITY') out.uidValidity = v; else if (k === 'UNSEEN') out.unread = Number(v);
+      }
+    }
+    return out;
+  }
+
   /** MESSAGES and UNSEEN of a folder, as the server counts them. */
   async counts(folder: string): Promise<{ total: number; unread: number }> {
     const r = await this.ok('STATUS', this.mailboxArg(folder), '(MESSAGES UNSEEN)');

@@ -4,7 +4,7 @@ import { previewOf } from './mime.ts';
 import { sanitizeInboxHtml } from './sanitize.ts';
 import { htmlToText } from '../html.ts';
 import {
-  InboxNotFound, InboxTooLarge, LIMITS,
+  CHANGES_NEWEST, InboxNotFound, InboxTooLarge, LIMITS, openToken, sealToken, type InboxChanges,
   type FolderKind, type GetOptions, type InboxAddress, type InboxAttachmentBytes, type InboxConversation, type InboxFolder, type InboxMessage, type InboxMessageSummary, type InboxPage, type ListOptions, type MailReadPort,
 } from './types.ts';
 
@@ -14,10 +14,17 @@ import {
  * Message and folder ids are Graph's own, passed through unchanged; a paging cursor is Graph's own @odata.nextLink, sealed as base64url and accepted back only if it points at this mailbox's folders on the same host.
  */
 const WELL_KNOWN: Array<[string, FolderKind]> = [['inbox', 'inbox'], ['sentitems', 'sent'], ['drafts', 'drafts'], ['deleteditems', 'trash'], ['junkemail', 'junk'], ['archive', 'archive']];
-const LIST_SELECT = 'id,conversationId,subject,from,receivedDateTime,bodyPreview,hasAttachments,isRead,flag,parentFolderId,isDraft';
+const LIST_SELECT = 'id,conversationId,subject,from,receivedDateTime,bodyPreview,hasAttachments,isRead,flag,parentFolderId,isDraft,webLink';
 const FULL_SELECT = `${LIST_SELECT},toRecipients,ccRecipients,internetMessageId,body`;
 const ATT_EXPAND = 'attachments($select=id,name,contentType,size,isInline,contentId)';
 const SAFE_ID = /^[A-Za-z0-9_=+\-.]{1,400}$/;
+
+/** Outlook on the web and Office hosts only, https only (Graph's `webLink`, https://learn.microsoft.com/en-us/graph/api/resources/message). Anything else is dropped, never shown. */
+const OUTLOOK_HOST = /^(?:[a-z0-9-]+\.)*(?:outlook\.office\.com|outlook\.office365\.com|outlook\.live\.com|outlook\.office365\.us|outlook\.office\.us|outlook\.cloud\.microsoft|outlook\.com|office\.com|office365\.com)$/i;
+export function safeWebLink(v: unknown): string | null {
+  if (typeof v !== 'string' || v.length > 2000) return null;
+  try { const u = new URL(v); return u.protocol === 'https:' && !u.username && !u.password && OUTLOOK_HOST.test(u.hostname) ? u.toString() : null; } catch { return null; }
+}
 
 const addr = (r: any): InboxAddress | null => {
   const a = r?.emailAddress?.address ? String(r.emailAddress.address).trim().toLowerCase() : '';
@@ -30,7 +37,7 @@ function summary(m: any): InboxMessageSummary {
     id: String(m.id), threadId: m.conversationId ? String(m.conversationId) : null, folderId: m.parentFolderId ? String(m.parentFolderId) : null,
     subject: String(m.subject ?? ''), from: addr(m.from), preview: previewOf(String(m.bodyPreview ?? '')),
     receivedAt: m.receivedDateTime ? new Date(String(m.receivedDateTime)).toISOString() : null,
-    hasAttachments: !!m.hasAttachments, read: !!m.isRead, flagged: m.flag?.flagStatus === 'flagged',
+    hasAttachments: !!m.hasAttachments, read: !!m.isRead, flagged: m.flag?.flagStatus === 'flagged', webLink: safeWebLink(m.webLink),
   };
 }
 
@@ -147,6 +154,34 @@ export class GraphPort implements MailReadPort {
     const messages: InboxMessage[] = [];
     for (const m of rows.slice(0, LIMITS.conversationMessages)) messages.push(await this.compose(m, o));
     return { id: threadId, messages, truncated };
+  }
+
+  async findByMessageId(header: string): Promise<string | null> {
+    const h = header.trim();
+    if (!/^<[^<>\s']{1,300}>$/.test(h)) return null;
+    const q = new URLSearchParams({ $filter: `internetMessageId eq '${h}'`, $select: 'id', $top: '1' });
+    const r: any = await this.guarded(() => this.o.readJson(`/v1.0/me/messages?${q}`)).catch((e) => { if (e instanceof InboxNotFound) return { value: [] }; throw e; });
+    return r.value?.[0]?.id ? String(r.value[0].id) : null;
+  }
+
+  /**
+   * Graph's cheapest two reads: the folder resource (its own unreadItemCount) and the messages of the folder newer than the token's time, id and time only (no body, no preview).
+   * The token is {at: the newest arrival time seen, ids: the ids seen at exactly that time}. Both calls are GET; neither marks anything read.
+   */
+  async changes(folderId: string, token: string | null): Promise<InboxChanges> {
+    const folder: any = await this.guarded(() => this.o.readJson(`/v1.0/me/mailFolders/${this.id(folderId)}?$select=id,unreadItemCount`));
+    const unread = Number(folder.unreadItemCount ?? 0);
+    const t = openToken<{ at: string; ids: string[] }>(token);
+    const q = new URLSearchParams({ $select: 'id,receivedDateTime', $top: String(CHANGES_NEWEST + 1), $orderby: 'receivedDateTime desc' });
+    if (t?.at && !Number.isNaN(Date.parse(t.at))) q.set('$filter', `receivedDateTime ge ${new Date(t.at).toISOString().replace('.000Z', 'Z')}`);
+    const page: any = await this.guarded(() => this.o.readJson(`/v1.0/me/mailFolders/${this.id(folderId)}/messages?${q}`));
+    const rows = (page.value ?? []).map((m: any) => ({ id: String(m.id), at: new Date(String(m.receivedDateTime)).toISOString() })) as Array<{ id: string; at: string }>;
+    const seen = new Set(t?.ids ?? []);
+    const fresh = t ? rows.filter((r) => !(r.at === t.at && seen.has(r.id))) : [];
+    const top = rows[0];
+    const at = top && (!t || top.at >= t.at) ? top.at : t?.at ?? new Date(0).toISOString();
+    const ids = at === t?.at ? [...new Set([...(t?.ids ?? []), ...rows.filter((r) => r.at === at).map((r) => r.id)])] : rows.filter((r) => r.at === at).map((r) => r.id);
+    return { token: sealToken({ at, ids }), newCount: fresh.length, newest: fresh.slice(0, CHANGES_NEWEST).map((r) => r.id), unread };
   }
 
   async attachment(messageId: string, attachmentId: string): Promise<InboxAttachmentBytes> {

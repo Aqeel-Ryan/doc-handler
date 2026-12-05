@@ -1,0 +1,16 @@
+{
+  "task": "mood-read",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 4625,
+  "output_tokens": 66,
+  "answer": {
+    "labels": [
+      {
+        "kind": "urgent",
+        "sentence": "نحتاج إلى الرد غداً صباحاً، الأمر عاجل جداً.",
+        "reminder_count": 0
+      }
+    ]
+  },
+  "recorded_at": "2026-12-05T17:00:37.450Z"
+}

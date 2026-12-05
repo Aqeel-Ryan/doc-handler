@@ -359,7 +359,7 @@ describe('the coordinator withdraws a pending request; the manager can only deci
       // the history: timeline, audit (a business event), one alert to the manager
       expect((await tx.query(`SELECT kind FROM timeline_event WHERE rfq_id = $1 AND kind LIKE 'approval.%' ORDER BY id`, [rfq.id])).rows.map((r) => r.kind)).toEqual(['approval.requested', 'approval.withdrawn']);
       expect((await tx.query(`SELECT action FROM audit_entry WHERE action LIKE 'approval.%' ORDER BY id`)).rows.map((r) => r.action)).toEqual(['approval.requested', 'approval.withdrawn']);
-      expect((await tx.query(`SELECT user_id, text FROM alert WHERE kind = 'approval_withdrawn'`)).rows).toMatchObject([{ user_id: mina, text: expect.stringMatching(/^RFQ-\S+: the request for your approval was withdrawn\.$/) }]);
+      expect((await tx.query(`SELECT user_id, text FROM alert WHERE kind = 'approval_withdrawn'`)).rows).toEqual([]);   // quiet: a withdrawn request no longer waits on the manager
       // asking on purpose asks again, with no note
       expect((await askApprovalAgain(tx, { quoteId: made.quotation.id, actor: actor(w), now: NOW })).requested).toBe(1);
       expect((await requests(tx, rfq.id)).map((r) => r.status).sort()).toEqual(['cancelled', 'pending']);

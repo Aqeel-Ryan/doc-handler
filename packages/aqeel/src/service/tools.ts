@@ -2,7 +2,7 @@
 // company goes in `untrusted` only. Prepare tools write drafts made from templates (never model prose). Act tools only build a card (cards.ts): they import no act.
 import type { Tx } from '@spot/db';
 import { can, canReviewSanctions } from '@spot/access';
-import { addTimeline, countText, loadPortResolver, portModeOfLane, rfqVisibleSql, workingMinutesBetween, type CountedNoun, type JsonReader } from '@spot/kernel';
+import { addTimeline, countText, loadPortResolver, portModeOfLane, rfqVisibleSql, workingMinutesBetween, type CountedNoun, type JsonReader, greetingName } from '@spot/kernel';
 import { cardVisibleSql, readerContext, rfqReadiness, upsertQuestionsDraft, pasteView } from '@spot/intake/service';
 import { readPlainRequest } from '@spot/intake';
 import { runWithUsage } from '@spot/llm';
@@ -156,7 +156,7 @@ const what_needs_me: Tool = (c) => c.run(async (tx) => {
     quotations_expiring: await q(`${base} JOIN customer_quote k ON k.rfq_id = r.id AND k.tenant_id = r.tenant_id WHERE ${mine} AND k.status = 'sent' AND k.valid_until <= current_date + 3 ORDER BY r.reference LIMIT 20`),
     lane_reviews: await q(`${base} JOIN lane_review v ON v.rfq_id = r.id AND v.tenant_id = r.tenant_id WHERE ${mine} AND v.state = 'open' ORDER BY r.reference LIMIT 20`),
   };
-  const mail = Number((await tx.query(`SELECT count(*) AS n FROM triage_item t WHERE state = 'open' AND ${cardVisibleSql('t', 1)}`, [c.user.id])).rows[0].n);
+  const mail = Number((await tx.query(`SELECT count(*) AS n FROM triage_item t WHERE state = 'open' AND t.kind = 'processing_failed' AND ${cardVisibleSql('t', 1)}`, [c.user.id])).rows[0].n);
   const sanctions = canReviewSanctions(c.user) ? Number((await tx.query(`SELECT count(*) AS n FROM sanction_hit WHERE status = 'open'`)).rows[0].n) : null;
   const all = one(Object.values(buckets).flat());
   const data = { ...Object.fromEntries(Object.entries(buckets).map(([k, v]) => [k, v.map((r) => r.reference)])), mail_needing_a_person: mail, ...(sanctions === null ? {} : { sanctions_hits: sanctions }) };
@@ -311,8 +311,8 @@ const read_customer_mail: Tool = async (c, a) => {
     // only a mail of the common mailbox or of the person's own mailbox; never another person's, never a partner's
     const row = (await tx.query(
       `SELECT l.mailbox_id, l.provider_ref FROM inbound_ledger l JOIN mailbox m ON m.id = l.mailbox_id AND m.tenant_id = l.tenant_id
-       WHERE l.rfq_id = $1 AND l.provider_ref IS NOT NULL AND (m.kind = 'common' OR m.user_id = $2) AND coalesce(l.intent, '') <> 'partner_reply'
-         AND NOT EXISTS (SELECT 1 FROM freight_partner p WHERE lower(l.from_addr) = ANY(p.emails))
+       WHERE l.rfq_id = $1 AND l.provider_ref IS NOT NULL AND (m.kind = 'common' OR m.user_id = $2) AND coalesce(l.intent, '') NOT LIKE 'partner_reply%'
+         AND EXISTS (SELECT 1 FROM rfq_mail_ref x WHERE x.rfq_id = l.rfq_id AND x.mailbox_id = l.mailbox_id AND x.provider_id = l.provider_ref AND x.role = 'customer')
        ORDER BY l.received_at DESC NULLS LAST LIMIT 1`, [r.id, c.user.id])).rows[0] as { mailbox_id: string; provider_ref: string } | undefined;
     return { r, row };
   });
@@ -372,7 +372,7 @@ const prepare_reminder: Tool = (c, a) => c.run(async (tx) => {
        FROM customer_quote q JOIN rfq_message m ON m.id = q.message_id AND m.tenant_id = q.tenant_id WHERE q.rfq_id = $1 AND q.status = 'sent' ORDER BY q.version DESC LIMIT 1`, [r.id, r.customer_id, r.contact_id, c.user.id])).rows[0];
     if (!q || !q.to_addrs?.length) throw new ToolRefusal('No quotation was sent on this RFQ, so there is nothing to remind the customer about.', 'لم يُرسل عرض سعر على هذا الطلب، فلا يوجد ما نذكّر العميل به.');
     const langs: TemplateLanguage[] = q.language === 'both' ? ['en', 'ar'] : [q.language === 'ar' ? 'ar' : 'en'];
-    const vars = { customer_name: q.contact_name ?? q.customer_name ?? '', reference: r.reference, route: q.route ?? '', valid_until: dayText(q.valid_until), signature: String(q.signature ?? '').trim(), company_name: company.name };
+    const vars = { customer_name: greetingName(q.contact_name, q.customer_name), reference: r.reference, route: q.route ?? '', valid_until: dayText(q.valid_until), signature: String(q.signature ?? '').trim(), company_name: company.name };
     const parts = [];
     for (const l of langs) parts.push(renderTemplate('customer_reminder', l, vars, await loadTemplate(tx, 'customer_reminder', l)));
     const id = (await tx.query(

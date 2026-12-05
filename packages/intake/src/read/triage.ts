@@ -27,9 +27,9 @@ export function needsPerson(kind: TriageKind, detail?: string): { kind: TriageKi
   return { kind, reason: reason.slice(0, 400) };
 }
 
-const ARABIC_SHIPPING = /عرض سعر|سعر الشحن|أسعار|شحن|شحنة|حاوية|حاويات|ميناء|بوليصة|تخليص|حجز|كونتينر|جمارك/;
-const NO_REPLY = /(^|[^a-z])(no-?reply|donotreply|mailer-daemon|postmaster|notifications?)@/i;
-const NOISE = /\b(unsubscribe|newsletter|out of office|automatic reply|auto-?reply|delivery status notification|undeliverable)\b|إلغاء الاشتراك|رد تلقائي|خارج المكتب/i;
+export const ARABIC_SHIPPING = /عرض سعر|سعر الشحن|أسعار|شحن|شحنة|حاوية|حاويات|ميناء|بوليصة|تخليص|حجز|كونتينر|جمارك/;
+export const NO_REPLY = /(^|[^a-z])(no-?reply|donotreply|mailer-daemon|postmaster|notifications?)@/i;
+export const NOISE = /\b(unsubscribe|newsletter|out of office|automatic reply|auto-?reply|delivery status notification|undeliverable)\b|إلغاء الاشتراك|رد تلقائي|خارج المكتب/i;
 
 /** Automatic or bulk mail that is never a request to us: a no-reply sender, a newsletter, an auto-reply, a bounce. Null when it might be a person writing. */
 export function noiseReason(mail: Pick<MailText, 'from' | 'subject' | 'body'>): string | null {

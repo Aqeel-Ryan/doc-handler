@@ -24,7 +24,7 @@ function check(file) {
     const spec = m[1] ?? m[2];
     if (/NewGenOS|^@marsa\//.test(spec)) violations.push(`${path.relative(root, file)}: imports the old system ("${spec}")`);
     if ((owner === 'kernel' || owner === 'db') && /^@spot\/(api|web|worker|access|mail)/.test(spec)) violations.push(`${path.relative(root, file)}: ${owner} imports "${spec}"`);
-    if (owner === 'app:web' && /^@spot\/(db|access|mail|kernel)/.test(spec) && !/\/test\//.test(file)) violations.push(`${path.relative(root, file)}: the web app talks to the API only, not "${spec}"`);
+    if (owner === 'app:web' && /^@spot\/(db|access|mail|kernel|signals)/.test(spec) && !/\/test\//.test(file)) violations.push(`${path.relative(root, file)}: the web app talks to the API only, not "${spec}"`);
   }
 }
 for (const d of ['packages', 'apps', 'tools', 'e2e']) if (fs.existsSync(path.join(root, d))) walk(path.join(root, d));

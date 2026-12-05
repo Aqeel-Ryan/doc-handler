@@ -4,7 +4,7 @@ import { findSentFolder, openImap, type Folder, type ImapClient, type ImapOption
 import { parseRawHeaders } from '../sync/item.ts';
 import { composeMessage, parseForInbox, pickAttachment, previewFromPartial } from './mime.ts';
 import {
-  InboxNotFound, InboxTooLarge, LIMITS,
+  CHANGES_NEWEST, InboxNotFound, InboxTooLarge, LIMITS, openToken, sealToken, type InboxChanges,
   type FolderKind, type GetOptions, type InboxAddress, type InboxAttachmentBytes, type InboxConversation, type InboxFolder, type InboxMessage, type InboxMessageSummary, type InboxPage, type ListOptions, type MailReadPort,
 } from './types.ts';
 
@@ -187,6 +187,45 @@ export class ImapPort implements MailReadPort {
         messages.push(composeMessage(f.summary, p, o));
       }
       return { id: threadId, messages, truncated: found.length > messages.length };
+    });
+  }
+
+  async findByMessageId(header: string): Promise<string | null> {
+    const h = header.trim();
+    if (!/^<[^<>\s]{1,300}>$/.test(h)) return null;
+    return this.with(async (c) => {
+      const names = ['INBOX'];
+      const sent = findSentFolder(await c.list());
+      if (sent && sent.toUpperCase() !== 'INBOX') names.push(sent);
+      for (const folder of names) {
+        const box = await c.examine(folder).catch(() => null);
+        if (!box) continue;
+        const uids = await c.searchThread(h);
+        for (const uid of uids.slice().reverse()) {
+          const id = imapMessageId(folder, box.uidValidity, uid);
+          const m = (await this.summaries(c, folder, box.uidValidity, [uid]))[0];
+          if (m) return id;
+        }
+      }
+      return null;
+    });
+  }
+
+  /**
+   * IMAP's cheapest read: one STATUS (UIDNEXT UIDVALIDITY UNSEEN), which opens nothing and touches no flag. Only when UIDNEXT moved is the folder EXAMINEd (read-only) and UID SEARCHed for the new UIDs.
+   * The token is {v: UIDVALIDITY, n: UIDNEXT}; a changed UIDVALIDITY starts again. No STORE, no SELECT, no BODY[] without PEEK (the client's command door refuses them).
+   */
+  async changes(folderId: string, token: string | null): Promise<InboxChanges> {
+    const folder = unb64(folderId);
+    if (!folder || folder.length > 300) throw new InboxNotFound('bad folder');
+    const t = openToken<{ v: string; n: number }>(token);
+    return this.with(async (c) => {
+      const st = await c.changeStatus(folder).catch(() => { throw new InboxNotFound('no such folder'); });
+      const next = sealToken({ v: st.uidValidity, n: st.uidNext });
+      if (!t || t.v !== st.uidValidity || !Number.isInteger(t.n) || st.uidNext <= t.n) return { token: next, newCount: 0, newest: [], unread: st.unread };
+      await c.examine(folder).catch(() => { throw new InboxNotFound('no such folder'); });
+      const uids = (await c.searchRange(t.n, st.uidNext - 1)).filter((u) => u >= t.n).sort((a, b) => b - a);
+      return { token: next, newCount: uids.length, newest: uids.slice(0, CHANGES_NEWEST).map((u) => imapMessageId(folder, st.uidValidity, u)), unread: st.unread };
     });
   }
 

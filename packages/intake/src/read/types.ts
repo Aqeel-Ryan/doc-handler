@@ -27,6 +27,8 @@ export interface InboundMail {
   text: string;
   attachments: Array<{ filename: string; mime: string; bytes: Uint8Array }>;
   senderCheck: { verified: boolean; note?: string };
+  /** What the headers say about automatic mail (never a sign of an RFQ by itself): a List-Unsubscribe header, Precedence bulk or list, an Auto-Submitted header. Absent: unknown. */
+  headers?: { listUnsubscribe?: boolean; precedenceBulk?: boolean; autoSubmitted?: boolean };
 }
 
 /** A place as the resolver read it, with the text as the customer wrote it (kept so a person can confirm it later). */

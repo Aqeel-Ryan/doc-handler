@@ -2,7 +2,7 @@ import { addressParser, decodeWords } from 'postal-mime';
 import { MailNotFound, type Gmail } from '../google.ts';
 import { composeMessage, parseForInbox, pickAttachment, previewOf } from './mime.ts';
 import {
-  InboxNotFound, InboxTooLarge, LIMITS,
+  CHANGES_NEWEST, InboxNotFound, InboxTooLarge, LIMITS, openToken, sealToken, type InboxChanges,
   type FolderKind, type GetOptions, type InboxAddress, type InboxAttachmentBytes, type InboxConversation, type InboxFolder, type InboxMessage, type InboxMessageSummary, type InboxPage, type ListOptions, type MailReadPort,
 } from './types.ts';
 
@@ -113,6 +113,37 @@ export class GmailPort implements MailReadPort {
     const messages: InboxMessage[] = [];
     for (const r of refs.slice(0, LIMITS.conversationMessages)) messages.push(await this.build(r.id, o));
     return { id: threadId, messages, truncated: refs.length > LIMITS.conversationMessages };
+  }
+
+  async findByMessageId(header: string): Promise<string | null> {
+    const h = header.trim().replace(/^<|>$/g, '');
+    if (!/^[^<>\s'"]{1,300}$/.test(h)) return null;
+    const q = new URLSearchParams({ q: `rfc822msgid:${h}`, maxResults: '1', includeSpamTrash: 'false' });
+    const r: any = await this.guarded(() => this.g.readJson(`/gmail/v1/users/me/messages?${q}`)).catch((e) => { if (e instanceof InboxNotFound) return {}; throw e; });
+    return r.messages?.[0]?.id ? String(r.messages[0].id) : null;
+  }
+
+  /**
+   * Gmail's cheapest reads: the label resource (its own messagesUnread) and users.history.list from the token's history id (messageAdded only; 2 quota units), or users.getProfile for the first
+   * history id. All GET; nothing is marked read. A history id that Gmail no longer holds starts again (the answer says 0 new, with a fresh token).
+   */
+  async changes(folderId: string, token: string | null): Promise<InboxChanges> {
+    if (!SAFE_ID.test(folderId)) throw new InboxNotFound('bad folder');
+    const label: any = await this.guarded(() => this.g.readJson(`/gmail/v1/users/me/labels/${this.id(folderId)}`));
+    const unread = Number(label.messagesUnread ?? 0);
+    const t = openToken<{ h: string }>(token);
+    if (!t || !/^\d{1,20}$/.test(t.h ?? '')) {
+      const p = await this.g.profile();
+      return { token: sealToken({ h: p.historyId }), newCount: 0, newest: [], unread };
+    }
+    let page: any;
+    try { page = await this.g.readJson(`/gmail/v1/users/me/history?${new URLSearchParams({ startHistoryId: t.h, historyTypes: 'messageAdded', labelId: folderId, maxResults: '100' })}`); } catch (e) {
+      if (e instanceof MailNotFound) { const p = await this.g.profile(); return { token: sealToken({ h: p.historyId }), newCount: 0, newest: [], unread }; }
+      throw e;
+    }
+    const added: string[] = [];
+    for (const h of page.history ?? []) for (const a of h.messagesAdded ?? []) if ((a.message?.labelIds ?? [folderId]).includes(folderId) && a.message?.id && !added.includes(String(a.message.id))) added.push(String(a.message.id));
+    return { token: sealToken({ h: String(page.historyId ?? t.h) }), newCount: added.length, newest: added.reverse().slice(0, CHANGES_NEWEST), unread };
   }
 
   async attachment(messageId: string, attachmentId: string): Promise<InboxAttachmentBytes> {

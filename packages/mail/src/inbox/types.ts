@@ -31,6 +31,11 @@ export interface InboxMessageSummary {
   hasAttachments: boolean;
   read: boolean;
   flagged: boolean;
+  /**
+   * Microsoft 365 only: Graph's `webLink` ("the URL to open the message in Outlook on the web", docs/records/INBOX-READ-STATE.md), kept only when it is an https URL on an Outlook or Office host.
+   * Gmail documents no stable per-message link and IMAP has none, so for them this is absent. Never stored.
+   */
+  webLink?: string | null;
 }
 
 export interface InboxPage { items: InboxMessageSummary[]; nextCursor: string | null }
@@ -54,6 +59,17 @@ export interface InboxMessage extends InboxMessageSummary {
 export interface InboxConversation { id: string; messages: InboxMessage[]; truncated: boolean }
 
 export interface InboxAttachmentBytes { name: string; type: string; bytes: Uint8Array }
+
+/** What GET /inbox/:mailboxId/changes answers. The token is opaque, lives in the client's memory only, and is handed back on the next call. */
+export interface InboxChanges {
+  token: string;
+  /** How many messages arrived in the folder since the token was made (the first call, with no token, answers 0). */
+  newCount: number;
+  /** Ids (as the list shows them) of up to 25 of them, newest first. */
+  newest: string[];
+  /** The folder's own unread count. */
+  unread: number;
+}
 
 export interface ListOptions { cursor?: string | null; limit?: number; q?: string | null }
 export interface GetOptions { showImages?: boolean }
@@ -82,6 +98,10 @@ export interface MailReadPort {
   message(id: string, o?: GetOptions): Promise<InboxMessage>;
   conversation(threadId: string, o?: GetOptions): Promise<InboxConversation>;
   attachment(messageId: string, attachmentId: string): Promise<InboxAttachmentBytes>;
+  /** The id (as the list shows it) of the mail with this Message-ID header, or null. A search, never a change. */
+  findByMessageId(messageIdHeader: string): Promise<string | null>;
+  /** "What changed" with the provider's cheapest read call. Never marks anything read. `token`: the one the last answer gave, or null the first time. */
+  changes(folderId: string, token: string | null): Promise<InboxChanges>;
 }
 
 /** The explicit, user-triggered writes. Only the 'manage' tier has them; only the inbox write routes call them (apps/api/test/no-auto-send.unit.test.ts keeps it so). */
@@ -104,3 +124,8 @@ export class MailUnavailable extends Error {}
 export class MailNeedsReconnect extends Error {}
 /** A change was asked for on a mailbox connected for reading only. */
 export class MailReadOnly extends Error {}
+
+export const CHANGES_NEWEST = 25;
+/** Opaque tokens: base64url JSON the client hands back untouched. A token that does not parse is a first call. */
+export const sealToken = (o: unknown): string => Buffer.from(JSON.stringify(o), 'utf8').toString('base64url');
+export function openToken<T>(t: string | null | undefined): T | null { if (!t || t.length > 2000) return null; try { return JSON.parse(Buffer.from(t, 'base64url').toString('utf8')) as T; } catch { return null; } }
