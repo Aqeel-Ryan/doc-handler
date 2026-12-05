@@ -102,7 +102,7 @@ export class SendController {
       case 'refused': throw new Coded(prepared.status, prepared.code, prepared.message, prepared.params ?? {});
       case 'changed': throw new Coded(409, 'changed_read_again', 'The message changed after you opened it. Read it again before sending.', { current: prepared.current });
       case 'signature_changed': throw new Coded(409, 'signature_changed_show_again', 'Your signature was added to the message. Read it again, then send.', { current: prepared.current });
-      case 'sanctions_blocked': throw new Coded(409, 'sanctions_blocked', prepared.reason, { hits: prepared.hits });
+      case 'sanctions_blocked': throw new Coded(409, 'sanctions_blocked', prepared.reason, { hits: prepared.hits, noReviewer: prepared.noReviewer });
       case 'claimed': break;
     }
     const { message, mailbox, attachment } = prepared;

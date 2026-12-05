@@ -22,6 +22,36 @@ const where = (re: RegExp) => files.filter((f) => re.test(text.get(f)!)).map(rel
 const SEND_ROUTE = 'apps/api/src/modules/send/send.controller.ts';
 const SEND_DOORS = 'apps/api/src/modules/send/doors.ts';   // builds the doors (never calls one); imported by the Send route, which holds the one call
 
+const INBOX_ROUTE = 'apps/api/src/modules/inbox/inbox.controller.ts';
+const MANAGE_DOOR = 'packages/mail/src/inbox/manage.ts';
+
+// The inbox's own writes (decision 31: nothing changes a mail's state but a person's click): mark read or unread, flag, archive. Same shape of proof as for sending.
+describe('nothing changes a mail without a person', () => {
+  it("'@spot/mail/manage' is imported only by the inbox routes", () => {
+    expect(where(/from\s+['"]@spot\/mail\/manage['"]/)).toEqual([INBOX_ROUTE]);
+  });
+  it('the calls that change a mailbox live in the manage door only', () => {
+    expect(where(/\.manage\(/)).toEqual([MANAGE_DOOR]);
+    expect(where(/\.(setFlag|moveOne|selectForWrite)\(/)).toEqual([MANAGE_DOOR]);
+    expect(where(/mayManage:\s*true/)).toEqual([MANAGE_DOOR]);
+    expect(where(/\buserClick\(/)).toEqual([MANAGE_DOOR]);
+    expect(where(/\bmanageMessage\(/).filter((f) => f !== INBOX_ROUTE && f !== MANAGE_DOOR)).toEqual([]);
+  });
+  it('the read port and the sync can never write: they hold none of the write words', () => {
+    const reads = files.map(rel).filter((f) => /^packages\/mail\/src\/(inbox\/(graph|gmail|imap|mime|open|sanitize|types)|sync\/[a-z]+)\.ts$/.test(f));
+    expect(reads.length).toBeGreaterThan(8);
+    for (const f of reads) {
+      const t = text.get(path.join(root, f))!;
+      expect(/UID STORE|\+FLAGS|-FLAGS|UID MOVE|UID COPY|EXPUNGE|isRead:|\/modify|method:\s*'(PATCH|POST|PUT|DELETE)'|mayManage:\s*true/.test(t.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), f).toBe(false);
+    }
+  });
+  it('the worker, the intake, Aqeel and WhatsApp have no import path to the manage door', () => {
+    for (const f of files.map(rel).filter((f) => /^(apps\/worker|packages\/intake|packages\/aqeel)\//.test(f) || f.split('/').some((seg) => ['aqeel', 'whatsapp'].includes(seg.toLowerCase())))) {
+      expect(/@spot\/mail\/manage|inbox\/manage|manageMessage|ManageGrant/.test(text.get(path.join(root, f))!), f).toBe(false);
+    }
+  });
+});
+
 describe('nothing sends without a person', () => {
   it('.sendRaw( is called only by the Send route (and defined in the door)', () => {
     const callers = where(/\.sendRaw\(/);

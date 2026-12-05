@@ -38,8 +38,10 @@ import { OutcomeController } from './modules/outcome/outcome.controller.ts';
 import { ArchiveController } from './modules/archive/archive.controller.ts';
 
 import { AqeelController } from './modules/aqeel/aqeel.controller.ts';
+import { InboxController } from './modules/inbox/inbox.controller.ts';
+import { E2eInboxController, fakeInboxEnabled } from './modules/inbox/fake-inbox.ts';
 
-export const CONTROLLERS = [AqeelController, HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, TriageController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, RatesController, FxController, SanctionsController, QuotationController, EmailTemplatesController, ApprovalsController, SendController, ReportsController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), AuditController, AnswersController];
+export const CONTROLLERS = [InboxController, AqeelController, HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, TriageController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, RatesController, FxController, SanctionsController, QuotationController, EmailTemplatesController, ApprovalsController, SendController, ReportsController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), ...(fakeInboxEnabled() ? [E2eInboxController] : []), AuditController, AnswersController];
 
 export async function createApp(deps: Deps, extraControllers: (new (...args: never[]) => object)[] = []): Promise<NestExpressApplication> {
   @Module({

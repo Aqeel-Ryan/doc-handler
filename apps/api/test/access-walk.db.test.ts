@@ -18,13 +18,15 @@ import { call, card, company, fakeMail, ins, mailbox, must, noise, q, rfq, serve
  *            the Owner and the Admin do not see RFQs (404, or 403 where the role is refused first); no one of another company reaches it.
  * person   : the parent is one person's own (a card, a "Not read as RFQs" row, an alert, an Aqeel card). Only that person; every other role and company is refused.
  * mailbox  : a personal mailbox: its person; the Admin may pause, switch off sending and disconnect it (never read it or start it); nobody else.
+ * inbox    : the live inbox of a personal mailbox (/inbox/:mailboxId/...): its person reads and changes it, nobody else, not even the Admin, the Manager or an Owner who is not also a coordinator: 404 everywhere.
+ *            The common mailbox (read by every coordinator, changed by none) is walked in its own test below.
  * company  : company-wide objects the coordinators work (partners, customers, rate sheets, aliases). Both coordinators reach it; the Manager, the Owner and the Admin do not (403); another company: 404.
  * owner    : the Owner's policy objects (markup rules, the destination tariff, sanctions reviewers). Only the Owner (403 for every other role); another company's Owner: 404.
  * admin    : the Admin's objects (domains, invitations, people). Only the Admin (403 for every other role); another company's Admin: 404.
  * reviewer : decide a sanctions match: only a person the Owner named a reviewer (here: Omar).
  * approver : decide an approval request: ONLY the manager it is addressed to (here: Mina, on Sara's RFQ); every other role is refused (403) before the RFQ is looked at. The six-person proof, with a second manager, is apps/api/test/approvals-api.db.test.ts.
  */
-type Kind = 'rfq' | 'person' | 'mailbox' | 'company' | 'owner' | 'admin' | 'reviewer' | 'approver';
+type Kind = 'rfq' | 'person' | 'mailbox' | 'inbox' | 'company' | 'owner' | 'admin' | 'reviewer' | 'approver';
 type U = 'sara' | 'omar' | 'mina' | 'owner' | 'admin' | 'bCoord' | 'bOwner' | 'bAdmin';
 /** 'ok' = reached (any answer but 401, 403, 404 or a server error); a list = one of these statuses. */
 type Want = 'ok' | number[];
@@ -44,9 +46,19 @@ const f: Record<string, string> = {};
 let app: any, http: Server, A = '', B = '';
 let owner: Who, admin: Who, mina: Who, sara: Who, omar: Who, bOwner: Who, bAdmin: Who, bCoord: Who;
 const blobs = new Map<string, Uint8Array>();
+/** A mail port that serves one made-up mail: the walk is about WHO may reach the inbox, not about a provider (the providers are walked against their fakes in inbox-api.db.test.ts and packages/mail). */
+const walkMsg = { id: 'm', threadId: 't', folderId: 'inbox', subject: 'Hello', from: { name: null, address: 'a@b.test' }, preview: 'Hi', receivedAt: new Date().toISOString(), hasAttachments: true, read: false, flagged: false };
+const walkPort = {
+  provider: 'imap' as const,
+  folders: async () => [{ id: 'inbox', name: 'Inbox', kind: 'inbox' as const, unread: 1, total: 1 }],
+  list: async () => ({ items: [walkMsg], nextCursor: null }),
+  message: async () => ({ ...walkMsg, to: [], cc: [], messageIdHeader: null, html: null, text: 'Hi', remoteImagesBlocked: 0, imagesShown: false, attachments: [] }),
+  conversation: async () => ({ id: 't', messages: [], truncated: false }),
+  attachment: async () => ({ name: 'a.pdf', type: 'application/pdf', bytes: new TextEncoder().encode('%PDF-1.4 walk') }),
+};
 
 const mk = (kind: Kind) => (ids: Record<string, string>, body?: () => unknown, more: Partial<Route> = {}): Route => ({ kind, ids, body, ...more });
-const priv = mk('rfq'), person = mk('person'), box = mk('mailbox'), wide = mk('company'), own = mk('owner'), adm = mk('admin'), reviewer = mk('reviewer'), approver = mk('approver');
+const priv = mk('rfq'), person = mk('person'), box = mk('mailbox'), inb = mk('inbox'), wide = mk('company'), own = mk('owner'), adm = mk('admin'), reviewer = mk('reviewer'), approver = mk('approver');
 const RFQ = { id: 'rfq' };
 const empty = () => ({});
 const quote = () => ({ currency: 'USD', unit_amount: 100, unit: 'per_container', laneIds: [f.lane1] });
@@ -57,6 +69,17 @@ const ROUTES: Record<string, Route> = {
   'POST /mailboxes/:id/pause': box({ id: 'mailbox' }, () => ({ paused: false }), { grant: { admin: [403] } }),
   'POST /mailboxes/:id/reading': box({ id: 'mailbox' }, () => ({ lookbackDays: 0 }), { grant: { admin: [403] } }),
   'DELETE /mailboxes/:id': box({ id: 'mailbox' }, undefined, { last: true }),
+  // the inbox, live from the provider (a fake port stands in for it here): Sara's own mailbox; every other role and company 404. Message, thread and attachment ids are opaque (any UUID will do for the fake)
+  'GET /inbox/:mailboxId/folders': inb({ mailboxId: 'inboxBox' }),
+  'GET /inbox/:mailboxId/messages': inb({ mailboxId: 'inboxBox' }),
+  'GET /inbox/:mailboxId/messages/:id': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
+  'GET /inbox/:mailboxId/threads/:tid': inb({ mailboxId: 'inboxBox', tid: 'inboxThread' }),
+  'GET /inbox/:mailboxId/messages/:id/attachments/:aid': inb({ mailboxId: 'inboxBox', id: 'inboxMsg', aid: 'inboxAtt' }),
+  'POST /inbox/:mailboxId/messages/:id/read': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
+  'POST /inbox/:mailboxId/messages/:id/unread': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
+  'POST /inbox/:mailboxId/messages/:id/flag': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
+  'POST /inbox/:mailboxId/messages/:id/unflag': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
+  'POST /inbox/:mailboxId/messages/:id/archive': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
   // mail that needs a person (triage card of Sara's personal mailbox) and "Not read as RFQs" (ledger row)
   'GET /triage/:id/mail': person({ id: 'card' }),
   'POST /triage/:id/make-rfq': person({ id: 'card2' }, empty, { last: true }),
@@ -203,7 +226,7 @@ const NO_PARAM: Record<string, Open> = {
   'POST /auth/sign-out': open(EVERYONE), 'GET /me': open(EVERYONE), 'GET /me/lockout-notice': open(EVERYONE), 'PATCH /me': open(EVERYONE), 'POST /me/password': open(EVERYONE),
   'POST /me/mfa/start': open(EVERYONE), 'POST /me/mfa/confirm': open(EVERYONE), 'POST /me/mfa/disable': open(EVERYONE),
   'GET /team': open(['coord', 'owner', 'admin']), 'POST /team/invites': open(['admin'], { body: () => ({ email: 'nobody@walk-a.test', role: 'coordinator' }) }),
-  'GET /mailboxes': open('filtered'), 'POST /mailboxes/imap': open(['coord'], { body: () => ({ kind: 'personal', address: 'x@walk-a.test' }) }),
+  'GET /inbox/mailboxes': open(['coord']), 'GET /mailboxes': open('filtered'), 'POST /mailboxes/imap': open(['coord'], { body: () => ({ kind: 'personal', address: 'x@walk-a.test' }) }),
   'GET /settings': open(EVERYONE), 'PATCH /settings/policy': open(['owner'], { body: () => ({}) }), 'PATCH /settings/system': open(['admin'], { body: () => ({}) }),
   'POST /settings/domains': open(['admin'], { body: () => ({ domain: 'walk-a-more.test' }) }), 'PUT /settings/holidays': open(['owner'], { body: () => [] }),
   'GET /settings/aliases': open(['coord']), 'POST /settings/aliases': open(['coord'], { body: () => ({ written: 'nowhere', locode: 'ZZWKB' }) }),
@@ -244,6 +267,10 @@ async function fixtures() {
   await must(call('PATCH', `/sanctions/reviewers/${omar.id}`, owner, { sanctionsReviewer: true }));   // the Owner names Omar a sanctions reviewer
 
   f.mailbox = await mailbox(A, sara.id, 'personal');
+  // the inbox: Sara's own mailbox connected with the manage tier, and opaque ids for what the fake port serves
+  f.inboxBox = await mailbox(A, sara.id, 'personal');
+  await q(A, `UPDATE mailbox SET mail_tier = 'manage' WHERE id = $1`, [f.inboxBox]);
+  f.inboxMsg = randomUUID(); f.inboxThread = randomUUID(); f.inboxAtt = randomUUID();
   f.card = await card(A, f.mailbox);
   f.card2 = await card(A, f.mailbox);
   f.closedCard = await card(A, f.mailbox);
@@ -326,6 +353,7 @@ beforeAll(async () => {
   app = await createApp({
     db: appDb(), now: () => new Date(), fetchOriginal: async (_db, _mb, ref) => fakeMail[ref] ?? fakeMail[ref.replace(/^att-/, '')] ?? null,
     scanner: { scan: async () => ({ clean: true }) },
+    inbox: { withPort: async (_db, _mb, _o, run) => run(walkPort, {} as never), manage: async () => undefined },
     files: { store: { ensureReady: async () => {}, put: async (k, v) => { blobs.set(k, v); return { versionId: null }; }, get: async (k) => blobs.get(k)!, purge: async () => 0 }, scanner: { scan: async () => ({ clean: true }) } as never },
   });
   await app.listen(0, '127.0.0.1');
@@ -360,6 +388,7 @@ function expected(key: string, r: Route): Record<U, Want> {
       case 'rfq': return { sara: 'ok', omar: [404], mina: read ? 'ok' : [403], owner: read ? [404] : REFUSED_ANY, admin: read ? [404] : REFUSED_ANY, bCoord: [404], bOwner: [404], bAdmin: read ? [404] : REFUSED_ANY };
       case 'person': return { sara: 'ok', omar: [404], mina: REFUSED_ANY, owner: REFUSED_ANY, admin: REFUSED_ANY, bCoord: [404], bOwner: [404], bAdmin: REFUSED_ANY };
       case 'mailbox': return { sara: 'ok', omar: [404], mina: [404], owner: [404], admin: 'ok', bCoord: [404], bOwner: [404], bAdmin: [404] };
+      case 'inbox': return { sara: 'ok', omar: [404], mina: [404], owner: [404], admin: [404], bCoord: [404], bOwner: [404], bAdmin: [404] };
       case 'company': return { sara: 'ok', omar: 'ok', mina: [403], owner: [403], admin: [403], bCoord: [404], bOwner: [404], bAdmin: [403] };
       case 'owner': return { sara: [403], omar: [403], mina: [403], owner: 'ok', admin: [403], bCoord: [403], bOwner: [404], bAdmin: [403] };
       case 'admin': return { sara: [403], omar: [403], mina: [403], owner: [403], admin: 'ok', bCoord: [403], bOwner: [403], bAdmin: [404] };
@@ -574,6 +603,43 @@ describe('the access walk', () => {
     }
     expect((await snapshot(A)).email_template).toBe(before.email_template);
   });
+
+  it('the inbox lists only the person\'s own mailbox and the common one; the common mailbox is read by both coordinators and changed by none; everyone else and the other company get nothing', async () => {
+    const common = await ins(A, 'mailbox', { user_id: admin.id, kind: 'common', provider: 'imap', address: `common-${randomUUID().slice(0, 6)}@walk-a.test` });
+    try {
+      const ids = async (who: Who) => ((await call('GET', '/inbox/mailboxes', who)).json.items as Array<{ id: string; kind: string; canManage: boolean }>);
+      const s = await ids(sara), o = await ids(omar);
+      expect(s.map((m) => m.id).sort()).toEqual([f.mailbox!, f.inboxBox!, common].sort());   // her two personal mailboxes and the common one
+      expect(s.find((m) => m.id === f.inboxBox)!.canManage).toBe(true);
+      expect(s.find((m) => m.id === common)!.canManage).toBe(false);
+      expect(o.map((m) => m.id)).toEqual([common]);   // Sara's personal mailbox is not Omar's, ever
+      for (const who of [mina, owner, admin, bCoord, bOwner, bAdmin]) {
+        const got = (await call('GET', '/inbox/mailboxes', who)).status;
+        expect([403, 200]).toContain(got);
+        if (got === 200) expect((await call('GET', '/inbox/mailboxes', who)).json.items.map((m: { id: string }) => m.id)).not.toContain(common);
+      }
+      for (const [who, name] of [[sara, 'sara'], [omar, 'omar']] as const) {
+        for (const p of [`/inbox/${common}/folders`, `/inbox/${common}/messages`, `/inbox/${common}/messages/${f.inboxMsg}`, `/inbox/${common}/threads/${f.inboxThread}`, `/inbox/${common}/messages/${f.inboxMsg}/attachments/${f.inboxAtt}`]) {
+          expect((await call('GET', p, who)).status, `${name} ${p}`).toBe(200);
+        }
+        for (const verb of ['read', 'unread', 'flag', 'unflag', 'archive']) {
+          const r = await call('POST', `/inbox/${common}/messages/${f.inboxMsg}/${verb}`, who);
+          expect([r.status, r.json?.error?.message], `${name} ${verb} on the common mailbox`).toEqual([409, 'This mailbox is connected read-only.']);
+        }
+      }
+      for (const [who, name] of [[mina, 'mina'], [owner, 'owner'], [admin, 'admin'], [bCoord, 'bCoord'], [bOwner, 'bOwner'], [bAdmin, 'bAdmin']] as const) {
+        for (const [m, p] of [['GET', `/inbox/${common}/folders`], ['GET', `/inbox/${common}/messages`], ['GET', `/inbox/${common}/messages/${f.inboxMsg}`], ['POST', `/inbox/${common}/messages/${f.inboxMsg}/read`]] as const) {
+          expect((await call(m, p, who)).status, `${name} ${m} ${p}`).toBe(404);
+        }
+      }
+      // Sara's personal mailbox: Omar 404 on every read and every change, and nothing was touched
+      for (const p of [`/inbox/${f.inboxBox}/folders`, `/inbox/${f.inboxBox}/messages`]) expect((await call('GET', p, omar)).status).toBe(404);
+      expect((await call('POST', `/inbox/${f.inboxBox}/messages/${f.inboxMsg}/read`, omar)).status).toBe(404);
+      // a mailbox that is not a UUID, or does not exist, is the same 404
+      expect((await call('GET', '/inbox/not-a-uuid/folders', sara)).status).toBe(404);
+      expect((await call('GET', `/inbox/${randomUUID()}/folders`, sara)).status).toBe(404);
+    } finally { await q(A, `UPDATE mailbox SET status = 'disconnected' WHERE id = $1`, [common]); }
+  }, 120_000);
 
   it('lets the people the matrix names reach each object (so a refusal above means something)', async () => {
     const wrong: string[] = [];

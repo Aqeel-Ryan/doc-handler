@@ -5,7 +5,7 @@ import { teamHttp } from '../../common/auth-errors.ts';
 import { withTenant, type Tx } from '@spot/db';
 import { rfqVisibleSql } from '@spot/kernel';
 import { LIST_FORMATS } from '@spot/sanctions';
-import { actorMayDecide, decideHit, getHit, importList, listsStatus, MAX_LIST_BYTES, NAME_CHECK_NOTE, openHitsOverview, SanctionsError, sanctionsStatus, screenRfq } from '@spot/sanctions/service';
+import { actorMayDecide, decideHit, getHit, importList, listsStatus, MAX_LIST_BYTES, NAME_CHECK_NOTE, noReviewerNamed, openHitsOverview, SanctionsError, sanctionsStatus, screenRfq } from '@spot/sanctions/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
@@ -52,7 +52,8 @@ export class SanctionsController {
       const s = await listsStatus(tx, this.deps.now());
       const bc = (await tx.query(`SELECT blocked_countries FROM company_setting`)).rows[0]?.blocked_countries;
       const blockedCountries = (Array.isArray(bc) ? bc : []).map((c: string) => c.trim());
-      return { ...s, blockedCountries, canImport: can(req.session, 'sanctions.manage'), maxBytes: MAX_LIST_BYTES, note: NAME_CHECK_NOTE };
+      const noReviewer = await noReviewerNamed(tx);
+      return { ...s, blockedCountries, noReviewer, reviewerWarning: !s.noLists && noReviewer, canImport: can(req.session, 'sanctions.manage'), maxBytes: MAX_LIST_BYTES, note: NAME_CHECK_NOTE };
     });
   }
 
@@ -93,7 +94,7 @@ export class SanctionsController {
     return this.run(req, async (tx) => {
       const r = await this.visible(req, tx, id);
       const s = await sanctionsStatus(tx, r.id, this.deps.now());
-      return { ...s, rfqStatus: r.status, canDecide: await actorMayDecide(tx, req.actor), noReviewer: !(await tx.query(`SELECT 1 FROM app_user WHERE sanctions_reviewer AND status = 'active' LIMIT 1`)).rowCount, note: NAME_CHECK_NOTE };
+      return { ...s, rfqStatus: r.status, canDecide: await actorMayDecide(tx, req.actor), noReviewer: await noReviewerNamed(tx), note: NAME_CHECK_NOTE };
     });
   }
 

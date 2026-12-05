@@ -62,7 +62,7 @@ describe('the lists', () => {
   it('coordinators, the Owner and the Admin read the status; only the Admin imports; the same file twice and an older one are refused; a newer supersedes', async () => {
     const none = await call('GET', '/sanctions/lists', sara);
     expect(none.status).toBe(200);
-    expect(none.json).toMatchObject({ noLists: true, lists: [], blockedCountries: [], canImport: false, maxAgeDays: 7 });
+    expect(none.json).toMatchObject({ noLists: true, lists: [], blockedCountries: [], canImport: false, maxAgeDays: 7, noReviewer: true, reviewerWarning: false });   // no lists: nothing to warn about yet
     expect((await call('GET', '/sanctions/lists')).status).toBe(401);
     expect((await call('POST', '/sanctions/lists/import', sara, importBody())).status).toBe(403);
     expect((await call('POST', '/sanctions/lists/import', admin, { name: '', format: 'csv', content: 'x' })).status).toBe(400);
@@ -79,6 +79,8 @@ describe('the lists', () => {
     expect(st.json.lists).toHaveLength(1);
     expect(st.json.superseded).toHaveLength(1);
     expect(st.json.lists[0]).toMatchObject({ name: 'Gulf Watch', entryCount: 2 });
+    expect(st.json).toMatchObject({ noLists: false, noReviewer: true, reviewerWarning: true });   // lists loaded, nobody named: the Owner's policy page warns
+    expect((await call('GET', '/sanctions/lists', owner)).json.reviewerWarning).toBe(true);
     expect((await call('GET', '/sanctions/lists', admin)).json.canImport).toBe(true);
     expect((await call('POST', '/sanctions/lists/import', owner, importBody())).status).toBe(403);   // the list files are the Admin's, not the Owner's
   });
@@ -133,6 +135,7 @@ describe('an RFQ and its hits', () => {
     expect((await call('PATCH', `/team/users/${omar.id}`, admin, { sanctionsReviewer: true })).status).toBe(400);   // not an Admin field
     expect((await call('PATCH', `/sanctions/reviewers/${omar.id}`, owner, { sanctionsReviewer: true })).status).toBe(200);
     expect((await call('GET', `/rfqs/${id}/sanctions`, sara)).json.noReviewer).toBe(false);
+    expect((await call('GET', '/sanctions/lists', owner)).json).toMatchObject({ noReviewer: false, reviewerWarning: false });
     expect((await call('POST', `/sanctions/hits/${hit.id}/decide`, omar, { decision: 'not_same', note: 'short' })).status).toBe(400);
     expect((await call('POST', `/sanctions/hits/${hit.id}/decide`, omar, { decision: 'maybe', note: 'A long enough note.' })).status).toBe(400);
     const done = await call('POST', `/sanctions/hits/${hit.id}/decide`, omar, { decision: 'not_same', note: 'Different person: checked.' });

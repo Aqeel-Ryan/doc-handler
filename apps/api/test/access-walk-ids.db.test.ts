@@ -53,6 +53,8 @@ const QUERY_NAMES: Record<string, string> = {
   'modules/alerts/alerts.controller.ts?limit': 'not an id: a number',
   'modules/quotation/quotation.controller.ts?version': 'not an id: a version number within the RFQ of the path',
   'modules/system/audit.controller.ts?before': 'not an object id: a numeric cursor of the Owner\'s own company audit log (row-level security)',
+  'modules/inbox/inbox.controller.ts?images': 'not an id: a flag (1 = show remote pictures of this one mail)',
+  'modules/inbox/inbox.controller.ts?view': 'not an id: a flag (1 = show a picture or PDF attachment inline; the folder, cursor, q and limit of the list are opaque provider values checked in the zod schema, and the mailbox of the path decides whose they are)',
   'modules/archive/archive.controller.ts?before': 'not an id: a date',
   'modules/archive/archive.controller.ts?status': 'not an id: a word',
   'modules/archive/archive.controller.ts?q': 'not an id: search text',
