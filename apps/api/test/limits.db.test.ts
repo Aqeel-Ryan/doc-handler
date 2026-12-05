@@ -131,6 +131,19 @@ describe('route limits answer 429 with one plain sentence and Retry-After; nothi
   });
 });
 
+describe('composing ordinary mail (step 3c): a modest limit per person', () => {
+  it('sending a draft or new mail: 20 per person in 10 minutes together; drafts 300; files 40; a reply or forward starting 60; another person is not held up', async () => {
+    const box = randomUUID();
+    for (let i = 0; i < 20; i++) expect((await call('POST', `/inbox/${box}/drafts/d${i}/send`, { who: sara, body: {} })).status).not.toBe(429);
+    expect429(await call('POST', `/inbox/${box}/send-new`, { who: sara, body: { to: ['a@b.test'] } }));   // the same budget: a send is a send
+    expect((await call('POST', `/inbox/${box}/send-new`, { who: owner, body: { to: ['a@b.test'] } })).status).not.toBe(429);
+    for (let i = 0; i < 40; i++) expect((await call('POST', `/inbox/${box}/drafts/d1/attachments`, { who: sara, body: {} })).status).not.toBe(429);
+    expect429(await call('POST', `/inbox/${box}/drafts/d1/attachments`, { who: sara, body: {} }));
+    for (let i = 0; i < 60; i++) expect((await call('POST', `/inbox/${box}/messages/m1/reply`, { who: sara, body: {} })).status).not.toBe(429);
+    expect429(await call('POST', `/inbox/${box}/messages/m1/forward`, { who: sara, body: {} }));
+  });
+});
+
 describe('sign-in lock', () => {
   it('10 failures on one account from 10 addresses lock it for 15 minutes everywhere, audited; an address with no account behaves the same; the lock ends', async () => {
     const ghost = `ghost-${randomUUID().slice(0, 6)}@limits.test`;

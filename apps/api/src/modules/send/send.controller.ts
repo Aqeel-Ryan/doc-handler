@@ -3,8 +3,8 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nest
 import { z } from 'zod';
 import { withTenant } from '@spot/db';
 import { can } from '@spot/access';
-import { buildRfc822, hashMessageId, MailProblem, ReconnectNeeded, renderEmailHtml } from '@spot/mail';
-import { draftView, markSentByPerson, prepareSend, recordFailed, recordSent, releaseToDraft, reopenFailed, type Released, type ClaimedMessage, type MailboxToUse } from '@spot/quoting/send';
+import { buildRfc822, fetchLogo, FooterUnavailable, hashMessageId, LOGO_CID, MailProblem, ReconnectNeeded, renderEmailHtml } from '@spot/mail';
+import { draftView, markSentByPerson, prepareSend, refreshFooter, recordFailed, recordSent, releaseToDraft, reopenFailed, type Released, type ClaimedMessage, type MailboxToUse } from '@spot/quoting/send';
 import { sha256Hex } from './bytes.ts';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
@@ -36,9 +36,34 @@ export class SendController {
   @Get()
   async view(@Req() req: AuthedRequest, @Param('id') id: string, @Param('mid') mid: string) {
     if (!UUID.test(mid)) throw notFound();
-    const v = await runOnRfq(this.deps, req, id, false, (tx) => draftView(tx, id, mid, this.deps.now()));
+    const v = await runOnRfq(this.deps, req, id, false, (tx) => draftView(tx, id, mid, this.deps.now(), req.session.id));
     if (!v) throw notFound();
-    return v;
+    // the footer's logo, for the page to show under the words (read from the private store; never a public address). Without a logo, or when the store is down, the words are still shown.
+    let logoDataUrl: string | null = null;
+    if (v.footer?.logo) {
+      const store = storeFor(this.deps);
+      if (store) logoDataUrl = await fetchLogo(store, v.footer.logo).then((b) => `data:${v.footer!.logo!.type};base64,${Buffer.from(b).toString('base64')}`).catch(() => null);
+    }
+    return { ...v, footer: v.footer ? { ...v.footer, logoDataUrl } : null };
+  }
+
+  /**
+   * "Read it again" after the footer changed (or was made by someone else): puts the CURRENT footer of the person pressing it on the draft, records that they re-read it, and gives the draft back with its new
+   * hash. Their words are untouched. Only the sender of this RFQ may do it (the same rules as Send), and only for a draft. A partner message is refused when the footer names the customer (422).
+   */
+  @Post('footer/refresh') @HttpCode(200)
+  async refresh(@Req() req: AuthedRequest, @Param('id') id: string, @Param('mid') mid: string) {
+    if (!UUID.test(mid)) throw notFound();
+    const r = await withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const rfq = await visibleRfq(req, tx, id);
+      mustEdit(req, rfq, 'This RFQ is not yours to send for.');
+      if (!can(req.session, 'rfq.send')) throw forbidden('You cannot send mail.');
+      return refreshFooter(tx, { rfqId: id, messageId: mid, userId: req.session.id });
+    });
+    if (r.kind === 'not_found') throw notFound();
+    if (r.kind === 'not_draft') throw new Coded(409, 'not_a_draft', 'This message is not a draft, so its footer cannot be changed.');
+    if (r.kind === 'customer_in_footer') throw new Coded(422, 'customer_in_partner_message', r.message);
+    return this.view(req, id, mid);
   }
 
   /** A person decided to try a failed message again: it is a draft once more. It may have reached the recipient, so nothing is sent until they press Send. */
@@ -100,6 +125,7 @@ export class SendController {
     switch (prepared.kind) {
       case 'not_found': throw notFound();
       case 'refused': throw new Coded(prepared.status, prepared.code, prepared.message, prepared.params ?? {});
+      case 'footer_changed': throw new Coded(409, 'footer_changed', 'Your footer changed after this draft was made. Read the draft again, then send.', { current: prepared.current });
       case 'changed': throw new Coded(409, 'changed_read_again', 'The message changed after you opened it. Read it again before sending.', { current: prepared.current });
       case 'signature_changed': throw new Coded(409, 'signature_changed_show_again', 'Your signature was added to the message. Read it again, then send.', { current: prepared.current });
       case 'sanctions_blocked': throw new Coded(409, 'sanctions_blocked', prepared.reason, { hits: prepared.hits, noReviewer: prepared.noReviewer });
@@ -111,13 +137,20 @@ export class SendController {
     let sent: { providerMessageId: string | null; rfcId: string };
     let handedOver = false;   // from here on the mail server may have taken the mail, even if we hear an error
     try {
-      let attached: Array<{ filename: string; contentType: string; bytes: Uint8Array }> = [];
+      let attached: Array<{ filename: string; contentType: string; bytes: Uint8Array; contentId?: string }> = [];
       if (attachment) {
         const store = storeFor(this.deps);
         if (!store) throw new SendFailed('The quotation PDF could not be read (no file storage).');
         const bytes = await store.get(attachment.key).catch(() => { throw new SendFailed(PDF_UNREADABLE); });
         if (sha256Hex(bytes) !== attachment.sha256) throw new SendFailed('The quotation PDF is not the one you read. Nothing was sent.');
         attached = [{ filename: attachment.filename, contentType: MIME_PDF, bytes }];
+      }
+      // the footer's logo, from the private store, inside the mail as a cid picture (never a link). Storage down: nothing is sent and the draft stays as it is (failed, to be opened again).
+      if (message.footer?.logo) {
+        const store = storeFor(this.deps);
+        if (!store) throw new SendFailed(LOGO_UNREADABLE);
+        const bytes = await fetchLogo(store, message.footer.logo).catch((e) => { if (e instanceof FooterUnavailable) throw new SendFailed(LOGO_UNREADABLE); throw e; });
+        attached = [...attached, { filename: message.footer.logo.type === 'image/png' ? 'logo.png' : 'logo.jpg', contentType: message.footer.logo.type, bytes, contentId: LOGO_CID }];
       }
       sent = await this.deliver(req, message, mailbox, attached, () => { handedOver = true; });
     } catch (e) {
@@ -149,10 +182,18 @@ export class SendController {
   }
 
   /** The one place a door is used. */
-  private async deliver(req: AuthedRequest, m: ClaimedMessage, mb: MailboxToUse, attachments: Array<{ filename: string; contentType: string; bytes: Uint8Array }>, handingOver: () => void): Promise<{ providerMessageId: string | null; rfcId: string }> {
+  private async deliver(req: AuthedRequest, m: ClaimedMessage, mb: MailboxToUse, attachments: Array<{ filename: string; contentType: string; bytes: Uint8Array; contentId?: string }>, handingOver: () => void): Promise<{ providerMessageId: string | null; rfcId: string }> {
     const door = openDoor(this.deps.db, req.tenantId, mb.row);
-    const html = m.language === 'ar' || m.language === 'both' ? renderEmailHtml(m.body, m.language) : undefined;
-    const mime = buildRfc822({ from: mb.address, to: m.to, cc: m.cc, subject: m.subject, body: m.body, html, inReplyTo: m.inReplyTo, references: m.references, attachments });
+    // Every mail goes as multipart/alternative: the plain text the person read, and the HTML made from the SAME words (renderEmailHtml: nothing added). The content hash covers the text, so it covers both.
+    let html = renderEmailHtml(m.body, m.language === 'ar' || m.language === 'both' ? m.language : 'en');
+    let text = m.body;
+    // the sender's own footer, stored with the draft and covered by the hash the person read: after the words, in both parts ('-- ' then its lines in the text part)
+    if (m.footer) {
+      const f = m.footer.html;
+      html = html.replace('</body>', () => `${f}</body>`);
+      text = `${m.body.replace(/\s+$/, '')}\n\n-- \n${m.footer.text}`;
+    }
+    const mime = buildRfc822({ from: mb.address, to: m.to, cc: m.cc, subject: m.subject, body: text, html, inReplyTo: m.inReplyTo, references: m.references, attachments });
     const grant = { kind: GRANT_KIND, approvalId: `send:${m.id}` };
     const envelope = { from: mb.address, to: [...m.to, ...m.cc] };
     handingOver();
@@ -171,6 +212,7 @@ export class SendController {
 
 class SendFailed extends Error {}
 const FAIL_GENERIC = 'The mail was not sent. Nothing was recorded as sent: open it again to decide whether to retry.';
+const LOGO_UNREADABLE = 'Your footer\u2019s logo could not be read from file storage. Nothing was sent. Try again in a few minutes.';
 const PDF_UNREADABLE = 'The quotation PDF could not be read from file storage. Nothing was sent. Try again in a few minutes.';
 const REASON_UNSURE = 'The mail server did not answer properly: the mail may have gone. Check your Sent folder before trying again.';
 const FAIL_UNSURE = 'The mail server did not answer properly, so the mail may have gone. Check your Sent folder before you open it again and send.';

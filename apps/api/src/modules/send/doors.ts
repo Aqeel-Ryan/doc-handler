@@ -16,7 +16,7 @@ export type Door =
   | { kind: 'google'; sender: Gmail };
 
 export interface FakeMail {
-  id: string; at: string; from: string; to: string[]; cc: string[]; subject: string; text: string; messageId: string | null; inReplyTo: string[];
+  id: string; at: string; from: string; to: string[]; cc: string[]; subject: string; text: string; /** The HTML part: every mail goes as text plus HTML (multipart/alternative). */ html: string | null; messageId: string | null; inReplyTo: string[];
   attachments: Array<{ filename: string; mimeType: string; size: number; base64: string }>;
 }
 export const fakeOutbox: { mails: FakeMail[]; /** The next send fails with this text (tests). */ failNext: string | null } = { mails: [], failNext: null };
@@ -28,7 +28,7 @@ export class FakeSender {
     if (fakeOutbox.failNext) { const why = fakeOutbox.failNext; fakeOutbox.failNext = null; throw new Error(why); }
     const p = await parseEml(rfc822);
     fakeOutbox.mails.push({
-      id: `fake-${fakeOutbox.mails.length + 1}`, at: new Date().toISOString(), from: envelope?.from ?? p.from ?? '', to: p.to, cc: p.cc, subject: p.subject, text: p.bodyText, messageId: p.messageId, inReplyTo: p.inReplyTo,
+      id: `fake-${fakeOutbox.mails.length + 1}`, at: new Date().toISOString(), from: envelope?.from ?? p.from ?? '', to: p.to, cc: p.cc, subject: p.subject, text: p.bodyText, html: p.bodyHtml ?? null, messageId: p.messageId, inReplyTo: p.inReplyTo,
       attachments: p.attachments.map((a) => ({ filename: a.filename, mimeType: a.mimeType, size: a.bytes.length, base64: Buffer.from(a.bytes).toString('base64') })),
     });
     return { id: `fake-${fakeOutbox.mails.length}`, internetMessageId: p.messageId };

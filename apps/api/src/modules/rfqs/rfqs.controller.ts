@@ -194,7 +194,8 @@ export class RfqsController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const vis = rfqVisibleSql(this.viewer(req), 1);
       const me = req.session.id;
-      const where = [vis, `r.status IN ('open', 'paused')`];
+      // Open and paused RFQs, and the ones that CLOSED AS EXPIRED in the last 14 days: the expiry has no alert (docs/records/ALERTS-QUIET.md), so it is shown here as the state "Expired".
+      const where = [vis, `(r.status IN ('open', 'paused') OR (r.status = 'expired' AND r.closed_at > now() - interval '14 days'))`];
       if (scope === 'mine') where.push(`r.assignee_id = $1::uuid`);
       else if (scope === 'unassigned') where.push(`r.assignee_id IS NULL`);
       else if (scope === 'passed') where.push(`r.passed_from_id = $1::uuid AND r.assignee_id IS NOT NULL`);   // the ones this person passed on: read only
@@ -218,7 +219,7 @@ export class RfqsController {
         const s = statusOf(r);
         return {
           id: r.id, reference: r.reference, customer: r.customer_name ?? r.customer_name_read, lane: r.lane, mode: r.mode, status: s.label, statusTone: s.tone,
-          reviewOpen: r.review_open === true, imageUnconfirmed: r.image_unconfirmed === true, ...(managed ? { waitingForMyApproval: r.waiting_for_me === true } : {}), assignee: r.assignee_name ?? null, assigneeId: r.assignee_id, howArrived: arrivedOf(r), canClaim: r.assignee_id === null, updatedAt: r.updated_at,
+          reviewOpen: r.review_open === true, imageUnconfirmed: r.image_unconfirmed === true, ...(managed ? { waitingForMyApproval: r.waiting_for_me === true } : {}), assignee: r.assignee_name ?? null, assigneeId: r.assignee_id, howArrived: arrivedOf(r), canClaim: r.assignee_id === null && r.status !== 'expired', updatedAt: r.updated_at,
         };
       });
       const needPerson = managed ? 0 : Number((await tx.query(`SELECT count(*)::int AS n FROM triage_item t WHERE state = 'open' AND t.kind = 'processing_failed' AND ${cardVisibleSql('t', 1)}`, [me])).rows[0].n);
@@ -711,18 +712,20 @@ export class RfqsController {
 
   @Patch(':id/messages/:mid')
   async editMessage(@Req() req: AuthedRequest, @Param('id') id: string, @Param('mid') mid: string, @Body() body: unknown) {
-    const b = parse(z.object({ subject: z.string().max(300).optional(), body: z.string().max(20000).optional(), language: z.enum(['en', 'ar', 'both']).optional(), cc: z.array(z.string().trim().toLowerCase().email()).max(10).optional() }).strict(), body);
+    const b = parse(z.object({ subject: z.string().max(300).optional(), body: z.string().max(20000).optional(), language: z.enum(['en', 'ar', 'both']).optional(), cc: z.array(z.string().trim().toLowerCase().email()).max(10).optional(), to: z.array(z.string().trim().toLowerCase().email()).min(1).max(10).optional() }).strict(), body);
     if (!UUID.test(mid)) throw notFound();
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
       this.mustEdit(req, r);
-      const m = (await tx.query(`SELECT id, status, kind FROM rfq_message WHERE id = $1 AND rfq_id = $2`, [mid, id])).rows[0];
+      const m = (await tx.query(`SELECT id, status, kind, recipient_basis FROM rfq_message WHERE id = $1 AND rfq_id = $2`, [mid, id])).rows[0];
       if (!m) throw notFound();
+      // the recipients of a message made from the inbox (a forward, or a reply the person addressed by hand) are typed by the person; the other kinds keep the customer's or requester's address (one click: reply-to)
+      if (b.to && !(m.kind === 'rfq_forward' || (m.kind === 'customer_reply' && m.recipient_basis === 'manual'))) throw new Coded(409, 'to_fixed', 'The recipient of this message is the customer or the requester. Choose one with “send to the requester”.');
       if (String(m.kind).startsWith('partner_')) throw new Coded(409, 'partner_draft', 'A message to a freight partner is edited under Partner prices, where the check that keeps the customer out of it runs.');
       if (m.status !== 'draft') throw new Coded(409, 'not_a_draft', 'Only a draft can be edited.');
       const set: string[] = []; const vals: unknown[] = [];
       const add = (c: string, v: unknown) => { if (v !== undefined) { set.push(`${c} = $${vals.length + 2}`); vals.push(v); } };
-      add('subject', b.subject); add('body', b.body); add('language', b.language); add('cc_addrs', b.cc);
+      add('subject', b.subject); add('body', b.body); add('language', b.language); add('cc_addrs', b.cc); add('to_addrs', b.to);
       if (set.length) await tx.query(`UPDATE rfq_message SET ${set.join(', ')}, content_hash = NULL, updated_at = now() WHERE id = $1`, [mid, ...vals]);
       await addTimeline(tx, { rfqId: id, actor: req.actor, kind: 'draft.edited', data: { messageId: mid } });
       return { ok: true };

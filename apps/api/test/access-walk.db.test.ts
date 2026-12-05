@@ -59,6 +59,13 @@ const walkPort = {
   attachment: async () => ({ name: 'a.pdf', type: 'application/pdf', bytes: new TextEncoder().encode('%PDF-1.4 walk') }),
 };
 
+/** A compose port that holds one made-up draft: the walk is about WHO may compose, not about a provider (the providers are walked against their fakes in packages/mail/test/compose.db.test.ts, the rules in compose-api.db.test.ts). */
+const walkDraft = { id: 'd', mailboxId: 'm', from: 'a@b.test', to: ['x@y.test'], cc: [], bcc: [], subject: 'S', html: '<p>x</p>', text: 'x', attachments: [], attachmentBytes: 0, inReplyTo: null, references: [], threadId: null, messageIdHeader: '<d@t>' };
+const walkCompose = {
+  provider: 'imap' as const, mailboxId: 'm', address: 'a@b.test',
+  start: async () => walkDraft, get: async () => walkDraft, save: async () => walkDraft, addAttachment: async () => walkDraft, removeAttachment: async () => walkDraft, remove: async () => undefined, sendDraft: async () => undefined,
+};
+
 const mk = (kind: Kind) => (ids: Record<string, string>, body?: () => unknown, more: Partial<Route> = {}): Route => ({ kind, ids, body, ...more });
 const priv = mk('rfq'), person = mk('person'), box = mk('mailbox'), inb = mk('inbox'), wide = mk('company'), own = mk('owner'), adm = mk('admin'), reviewer = mk('reviewer'), approver = mk('approver');
 const RFQ = { id: 'rfq' };
@@ -82,6 +89,21 @@ const ROUTES: Record<string, Route> = {
   'POST /inbox/:mailboxId/messages/:id/flag': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
   'POST /inbox/:mailboxId/messages/:id/unflag': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
   'POST /inbox/:mailboxId/messages/:id/archive': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
+  // 3c: composing, from the person's OWN manage-tier mailbox: its person only; everyone else (the Admin, a Manager, a plain Owner, the other company) 404
+  'POST /inbox/:mailboxId/messages/:id/reply': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }, empty),
+  'POST /inbox/:mailboxId/messages/:id/reply-all': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }, empty),
+  'POST /inbox/:mailboxId/messages/:id/forward': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }, empty),
+  'POST /inbox/:mailboxId/drafts': inb({ mailboxId: 'inboxBox' }, () => ({ kind: 'new' })),
+  'GET /inbox/:mailboxId/drafts/:id': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
+  'PUT /inbox/:mailboxId/drafts/:id': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }, () => ({ subject: 'Hello' })),
+  'DELETE /inbox/:mailboxId/drafts/:id': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
+  'POST /inbox/:mailboxId/drafts/:id/attachments': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }, () => ({ name: 'a.pdf', data: Buffer.from('%PDF-1.4 walk').toString('base64') })),
+  'DELETE /inbox/:mailboxId/drafts/:id/attachments/:aid': inb({ mailboxId: 'inboxBox', id: 'inboxMsg', aid: 'inboxAtt' }),
+  'POST /inbox/:mailboxId/drafts/:id/send': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
+  'POST /inbox/:mailboxId/send-new': inb({ mailboxId: 'inboxBox' }, () => ({ to: ['x@y.test'], subject: 'S', text: 'x' })),
+  // "Allow managing mail": by the mailbox's OWN person only, the Admin included (404): the Admin sees the list and the status, nothing more
+  'POST /mailboxes/:id/allow-manage': box({ id: 'mailbox' }, () => ({}), { grant: { admin: [404] } }),
+  'POST /mailboxes/:id/revoke-manage': box({ id: 'mailbox' }, undefined, { grant: { admin: [404] } }),
   // 3b: what changed (polled every 60 s), a Possible RFQ's two buttons, and the bunch of an RFQ. The old triage routes are gone (a plain 404).
   'GET /inbox/:mailboxId/changes': inb({ mailboxId: 'inboxBox' }),
   'POST /inbox/:mailboxId/messages/:id/make-rfq': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
@@ -116,6 +138,7 @@ const ROUTES: Record<string, Route> = {
   'GET /rfqs/:id/messages/:mid': priv({ id: 'rfq', mid: 'customerDraft' }),
   'POST /rfqs/:id/messages/:mid/reopen': priv({ id: 'rfq', mid: 'failedMessage' }, empty),
   'POST /rfqs/:id/messages/:mid/mark-sent': priv({ id: 'rfq', mid: 'stuckMessage' }, empty),
+  'POST /rfqs/:id/messages/:mid/footer/refresh': priv({ id: 'rfq', mid: 'stuckMessage' }, empty),
   'POST /rfqs/:id/messages/:mid/release': priv({ id: 'rfq', mid: 'stuckMessage2' }, empty),
   'POST /rfqs/:id/messages/:mid/send': priv({ id: 'rfq', mid: 'customerDraft' }, () => ({ content_hash: '0'.repeat(64) })),
   // approvals: anyone who may read the RFQ reads them; the coordinator asks again; only the addressed manager decides (the decisions run before 'ask', which would cancel the fixtures)
@@ -210,6 +233,7 @@ const ROUTES: Record<string, Route> = {
 const NOT_AN_ID: Record<string, string> = {
   'GET /mailboxes/:provider(google|microsoft)/start': 'provider is one of two words',
   'GET /mailboxes/:provider(google|microsoft)/callback': 'provider is one of two words; the state is signed and bound to the session',
+  'POST /inbox/notices/:key/seen': 'a fixed word (the notice key), not an id: it marks the caller\'s own row only',
   'GET /invites/:token': 'public: the token is a secret, not an id',
   'POST /invites/:token/accept': 'public: the token is a secret, not an id',
   'PATCH /email-templates/:kind/:lang': 'a name, not an id: writes the caller\'s own company only (Owner)',
@@ -222,7 +246,7 @@ const EVERYONE: Role[] = ['coord', 'mgr', 'owner', 'admin'];
  * Routes with no path parameter, and who may reach them (the matrix, as code). `allow`: the roles that pass the role check; every other role gets 403 (a role refusal, with a body that would be valid).
  * 'public': no session. 'filtered': every role may ask, and what comes back is only what the person may see (an empty list for the roles that have none). `body` for the routes that take one.
  */
-interface Open { allow: Role[] | 'public' | 'filtered'; body?: () => unknown; refs?: boolean }
+interface Open { allow: Role[] | 'public' | 'filtered'; body?: () => unknown; refs?: boolean; /** the status the roles that may not enter get when it is not 403 (a page that does not exist for them: 404) */ denied?: number }
 const open = (allow: Open['allow'], more: Partial<Open> = {}): Open => ({ allow, ...more });
 const NO_PARAM: Record<string, Open> = {
   'GET /health': open('public'), 'POST /auth/sign-in': open('public'), 'POST /auth/mfa': open('public'),
@@ -236,6 +260,11 @@ const NO_PARAM: Record<string, Open> = {
   'GET /settings/assignment-rules': open(['owner']), 'PUT /settings/assignment-rules': open(['owner'], { body: () => [], refs: true }),
   'GET /customers': open(['coord', 'owner']), 'POST /customers': open(['coord'], { body: () => ({ name: 'Nobody Ltd' }) }),
   'GET /places/search': open(EVERYONE), 'POST /places/resolve': open(EVERYONE), 'POST /places/confirm': open(['coord'], { body: () => ({}) }),
+  'GET /inbox/notices': open(['coord']),
+  // the person's OWN footer (step 3c part 2): a coordinator only; for everyone else there is no such page (404, the Admin, the Owner and a manager included); there is no id in any path, so no one can name another person's
+  'GET /me/footer': open(['coord'], { denied: 404 }), 'PUT /me/footer': open(['coord'], { denied: 404, body: () => ({ lines: ['Walk'] }) }), 'POST /me/footer/logo': open(['coord'], { denied: 404, body: () => ({ data: 'AAAA' }) }),
+  'DELETE /me/footer/logo': open(['coord'], { denied: 404 }), 'DELETE /me/footer': open(['coord'], { denied: 404 }), 'POST /me/footer/preview': open(['coord'], { denied: 404, body: () => ({ lines: ['Walk'] }) }),
+  'GET /inbox/compose-hints': open(['coord'], { denied: 404 }),
   'GET /inbox/todo': open(['coord']), 'GET /inbox/panel': open(['coord']),
   'GET /rfqs': open(['coord', 'mgr']), 'POST /rfqs': open(['coord'], { body: () => ({ lane: { mode: 'FCL' } }), refs: true }),
   'POST /rfqs/read-text': open(['coord'], { body: () => ({ text: 'Please quote Shanghai to Doha' }) }), 'POST /rfqs/read-image': open(['coord'], { body: () => ({ files: [] }) }),
@@ -357,6 +386,7 @@ beforeAll(async () => {
     db: appDb(), now: () => new Date(), fetchOriginal: async (_db, _mb, ref) => fakeMail[ref] ?? fakeMail[ref.replace(/^att-/, '')] ?? null,
     scanner: { scan: async () => ({ clean: true }) },
     inbox: { withPort: async (_db, _mb, _o, run) => run(walkPort, {} as never), manage: async () => undefined },
+    compose: { withPort: (async (_db: unknown, mb: string, _u: string, _o: unknown, run: (p: unknown, m: unknown, r: unknown) => Promise<unknown>) => run(walkCompose, { id: mb, address: 'a@b.test', sendAllowed: true, sendPaused: false }, walkPort)) as never },
     files: { store: { ensureReady: async () => {}, put: async (k, v) => { blobs.set(k, v); return { versionId: null }; }, get: async (k) => blobs.get(k)!, purge: async () => 0 }, scanner: { scan: async () => ({ clean: true }) } as never },
   });
   await app.listen(0, '127.0.0.1');
@@ -479,7 +509,7 @@ describe('the access walk', () => {
         if (mayEnter && !(path === '/rfqs' || path.startsWith('/archive') || path === '/audit')) continue;   // positive reads of the lists below are checked separately
         count(who);
         const got = (await call(method, path, who, o.body?.())).status;
-        if (!mayEnter && got !== 403) holes.push(`${key} as the ${role}: ${got}, wanted 403`);
+        if (!mayEnter && got !== (o.denied ?? 403)) holes.push(`${key} as the ${role}: ${got}, wanted ${o.denied ?? 403}`);
         if (mayEnter && !reached(got)) holes.push(`${key} as the ${role}: ${got}, wanted a reach`);
       }
     }

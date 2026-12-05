@@ -5,17 +5,19 @@ import { can, type Person } from '@spot/access';
 import { withTenant } from '@spot/db';
 import { fetchOriginal as realFetch } from '@spot/mail';
 import type { Viewer } from '@spot/kernel';
-import { dismiss, intakeIdOf, loadBunchRefs, loadPanel, loadTodo, marksForPage, portIdOf, undismiss, markLooked, type Marks } from '@spot/intake/inbox';
+import { dismiss, loadBunchRefs, makeRfqCapability, loadPanel, loadTodo, marksForPage, portIdOf, undismiss, markLooked, type Marks } from '@spot/intake/inbox';
 import { makeRfqFromMail, toInbound } from '@spot/intake/service';
 import { runWithUsage } from '@spot/llm';
 import { moodForRfq } from '@spot/signals/service';
 import { InboxNotFound, InboxTooLarge, InboxUnsupported, MailNeedsReconnect, MailReadOnly, MailUnavailable, withMailPort, type MailReadPort, type ManageOp } from '@spot/mail/inbox';
 import { manageMessage } from '@spot/mail/manage';
-import { sniff } from '@spot/vision';
+import { makeReadEnquiryImages, readAttachmentText, sniff } from '@spot/vision';
+import { fakeVisionEnabled, fakeVisionReader } from '../rfqs/fake-vision.ts';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, notFound } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
+import { requestLang } from '../../common/lang.ts';
 import { INBOX_TEXT } from './inbox.strings.ts';
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -25,7 +27,8 @@ const VIEWABLE: Record<string, string> = { jpeg: 'image/jpeg', png: 'image/png',
 
 const changesQuery = z.object({ folder: z.string().regex(OPAQUE).optional(), since: z.string().max(2000).optional() }).strict();
 const panelQuery = z.object({ mailbox: z.string().regex(UUID).optional(), message: z.string().regex(OPAQUE).optional(), rfqId: z.string().regex(UUID).optional(), look: z.enum(['0', '1']).optional() }).strict();
-const todoQuery = z.object({ includeStrongPossible: z.enum(['0', '1']).optional() }).strict();
+/** "To do" takes no options at all: a Possible RFQ is only ever COUNTED there (decision 37 item 8, the owner's ruling), so there is no flag that could list one. */
+const todoQuery = z.object({}).strict();
 const bunchQuery = z.object({ look: z.enum(['0', '1']).optional() }).strict();
 
 const listQuery = z.object({
@@ -34,6 +37,9 @@ const listQuery = z.object({
   q: z.string().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),
 }).strict();
+
+/** The sender-side bulk headers are for the sorter only: they never go to the browser. */
+const noBulk = <T extends { bulk?: unknown }>(m: T): Omit<T, 'bulk'> => { const { bulk: _b, ...rest } = m; return rest; };
 
 /** The marks of one message as response fields (nothing for ordinary mail). */
 const pick = (m: Marks | undefined): Partial<Marks> => ({ ...(m?.rfq ? { rfq: m.rfq } : {}), ...(m?.possible ? { possible: m.possible } : {}) });
@@ -83,11 +89,14 @@ export class InboxController {
     this.noStore(res);
     if (!can(this.person(req), 'mail.read')) throw new Coded(403, 'forbidden', 'You cannot do that.');
     const rows = await withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(
-      `SELECT id, kind, provider, address, status, mail_tier FROM mailbox WHERE status <> 'disconnected' AND (kind = 'common' OR user_id = $1) ORDER BY kind, address`, [req.session.id])).rows);
+      `SELECT id, kind, provider, address, status, mail_tier, send_allowed FROM mailbox WHERE status <> 'disconnected' AND (kind = 'common' OR user_id = $1) ORDER BY kind, address`, [req.session.id])).rows);
     return {
       items: rows.map((m) => ({
         id: m.id, kind: m.kind, provider: m.provider, address: m.address, status: m.status,
         tier: m.mail_tier, canManage: m.kind === 'personal' && m.mail_tier === 'manage' && can(this.person(req), 'mail.manage'),
+        // the person's OWN mailbox that is still read-only: the screen says why, once (GET /inbox/notices, key manage_consent_needed), and offers "Allow managing mail"
+        needsConsent: m.kind === 'personal' && m.status === 'connected' && m.mail_tier === 'read' && can(this.person(req), 'mail.manage'),
+        canSend: m.kind === 'personal' && m.mail_tier === 'manage' && !!m.send_allowed && can(this.person(req), 'mail.manage'),
       })),
     };
   }
@@ -100,11 +109,8 @@ export class InboxController {
   async todo(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response, @Query() query: unknown) {
     this.noStore(res);
     this.mayWork(req);
-    const q = parse(todoQuery, query);
-    return withTenant(this.deps.db, req.tenantId, async (tx) => {
-      const t = await loadTodo(tx, req.session.id);
-      return { ...t, includesPossible: q.includeStrongPossible === '1' ? 'strong' : 'none' };
-    });
+    parse(todoQuery, query);
+    return withTenant(this.deps.db, req.tenantId, (tx) => loadTodo(tx, req.session.id));
   }
 
   /**
@@ -133,7 +139,7 @@ export class InboxController {
     if (!q.mailbox || !q.message) throw new Coded(400, 'bad_request', 'Say which mail, or which RFQ.');
     const mb = await this.mailbox(req, q.mailbox);
     const msg = await this.viaPort(q.mailbox, (p) => p.message(q.message!, { showImages: false }));
-    const item = { id: msg.id, threadId: msg.threadId, subject: msg.subject, from: msg.from?.address ?? null };
+    const item = { id: msg.id, threadId: msg.threadId, subject: msg.subject, from: msg.from?.address ?? null, ...(msg.bulk ? { bulk: msg.bulk } : {}) };
     const marks = (await withTenant(this.deps.db, req.tenantId, (tx) => marksForPage(tx, { userId: req.session.id, viewer: v, mailboxId: q.mailbox!, provider: mb.provider as 'google' | 'microsoft' | 'imap', mailboxKind: mb.kind, mailboxAddress: mb.address, items: [item] }))).get(msg.id);
     if (marks?.rfq) {
       const participants = [msg.from, ...msg.to, ...msg.cc].filter((a): a is { name: string | null; address: string } => !!a);
@@ -141,7 +147,10 @@ export class InboxController {
       if (!got) { res.status(204); return; }
       return got;
     }
-    if (marks?.possible) return { kind: 'possible', reason: marks.possible.reason, strong: marks.possible.strong, probablyNot: marks.possible.probablyNot, actions: ['make_rfq', 'not_for_us'] };
+    if (marks?.possible) {
+      const cap = makeRfqCapability(mb.provider as 'google' | 'microsoft' | 'imap', msg.id);   // the same check the two buttons' routes make
+      return { kind: 'possible', reason: marks.possible.reason, probablyNot: marks.possible.probablyNot, actions: ['make_rfq', 'not_for_us'], canMakeRfq: cap.ok, ...(cap.ok ? {} : { reasonKey: cap.reasonKey }) };
+    }
     res.status(204);
     return;
   }
@@ -172,7 +181,7 @@ export class InboxController {
           try {
             const portId = r.providerId ? portIdOf(r.mailboxProvider, r.providerId) : r.messageIdHeader ? await p.findByMessageId(r.messageIdHeader) : null;
             const id = portId ?? (r.messageIdHeader ? await p.findByMessageId(r.messageIdHeader) : null);
-            live.set(r.id, id ? await p.message(id, { showImages: false }) : null);
+            live.set(r.id, id ? noBulk(await p.message(id, { showImages: false })) : null);
           } catch (e) { if (e instanceof InboxNotFound) live.set(r.id, null); else throw e; }
         }
       });
@@ -210,9 +219,11 @@ export class InboxController {
     });
     const marks = await withTenant(this.deps.db, req.tenantId, (tx) => marksForPage(tx, {
       userId: req.session.id, viewer: this.viewer(req), mailboxId, provider: mb.provider as 'google' | 'microsoft' | 'imap', mailboxKind: mb.kind, mailboxAddress: mb.address,
-      items: page.items.map((m) => ({ id: m.id, threadId: m.threadId, subject: m.subject, from: m.from?.address ?? null })),
+      items: page.items.map((m) => ({ id: m.id, threadId: m.threadId, subject: m.subject, from: m.from?.address ?? null, ...(m.bulk ? { bulk: m.bulk } : {}) })),
     }));
-    return { ...page, items: page.items.map((m) => ({ ...m, ...pick(marks.get(m.id)) })) };
+    // every row says whether "Make an RFQ from this mail" can work for it (the SAME check the route makes), so the toolbar of any mail can offer it or give the one-line reason
+    const can = (id: string) => { const c = makeRfqCapability(mb.provider as 'google' | 'microsoft' | 'imap', id); return { canMakeRfq: c.ok, ...(c.ok ? {} : { makeRfqWhy: c.reasonKey }) }; };
+    return { ...page, items: page.items.map((m) => ({ ...noBulk(m), ...pick(marks.get(m.id)), ...can(m.id) })) };
   }
 
   /** What changed in a folder, with the provider's cheapest call. The client calls it every 60 seconds while the inbox is open and when the window gets focus. Never marks anything read; the token is the client's alone. */
@@ -233,7 +244,7 @@ export class InboxController {
     this.noStore(res);
     await this.mailbox(req, mailboxId);
     if (!OPAQUE.test(id)) throw notFound(INBOX_TEXT.notFound);
-    return this.viaPort(mailboxId, (p) => p.message(id, { showImages: images === '1' }));
+    return this.viaPort(mailboxId, async (p) => noBulk(await p.message(id, { showImages: images === '1' })));
   }
 
   @Get(':mailboxId/threads/:tid')
@@ -241,7 +252,7 @@ export class InboxController {
     this.noStore(res);
     await this.mailbox(req, mailboxId);
     if (!OPAQUE.test(tid)) throw notFound(INBOX_TEXT.notFound);
-    return this.viaPort(mailboxId, (p) => p.conversation(tid, { showImages: images === '1' }));
+    return this.viaPort(mailboxId, async (p) => { const c = await p.conversation(tid, { showImages: images === '1' }); return { ...c, messages: c.messages.map(noBulk) }; });
   }
 
   /**
@@ -272,12 +283,16 @@ export class InboxController {
   // ── a Possible RFQ: the two buttons. Nothing of the mail is stored by either (the mail is fetched again for the first; the second stores only a per-person key) ──
 
   private intakeId(mb: { provider: string }, id: string): string {
-    const i = OPAQUE.test(id) ? intakeIdOf(mb.provider as 'google' | 'microsoft' | 'imap', id) : null;
-    if (!i) throw new Coded(409, 'not_here', INBOX_TEXT.notHere);
-    return i;
+    const cap = makeRfqCapability(mb.provider as 'google' | 'microsoft' | 'imap', id);
+    if (!cap.ok) throw new Coded(409, 'not_here', INBOX_TEXT.notHere);
+    return cap.intakeId;
   }
 
-  /** "Make an RFQ from it": the mail is fetched again (never stored), read as far as it can be, and the RFQ is the person's. */
+  /**
+   * "Make an RFQ from it" (on a Possible RFQ, and on ANY other mail: a sorter miss costs a click). THIS is the full read the Possible RFQ was spared (the owner's F2 rule): the mail is fetched again WITH its
+   * attachments (live, never stored), then read exactly as intake reads settled mail: the rules, the model when one is switched on, the text of a PDF, Word or Excel attachment, and a scan or a photo
+   * through the image reader. The RFQ is the person's; what could not be read stays blank. It changes nothing in the mailbox (not even the read state).
+   */
   @Post(':mailboxId/messages/:id/make-rfq') @HttpCode(200)
   async makeRfq(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('id') id: string) {
     const mb = await this.mailbox(req, mailboxId);
@@ -285,7 +300,10 @@ export class InboxController {
     const item = await (this.deps.fetchOriginal ?? realFetch)(this.deps.db, mailboxId, pid).catch(() => null);
     if (!item) throw new Coded(404, 'mail_gone', INBOX_TEXT.noRfqFromGone);
     const inbound = await toInbound(item);
-    const made = await runWithUsage({ tenantId: req.tenantId }, () => makeRfqFromMail(this.deps.db, req.tenantId, inbound, req.session.id, { reader: this.deps.reader ?? null, now: this.deps.now() }))
+    const made = await runWithUsage({ tenantId: req.tenantId }, () => makeRfqFromMail(this.deps.db, req.tenantId, inbound, req.session.id, {
+      reader: this.deps.reader ?? null, now: this.deps.now(), readAttachment: this.deps.readAttachment ?? readAttachmentText,
+      readImages: makeReadEnquiryImages(fakeVisionEnabled() ? fakeVisionReader() : this.deps.imageReader ?? this.deps.reader ?? null, requestLang(req)),
+    }))
       .catch((e: unknown) => { throw new Coded(409, 'not_made', INBOX_TEXT.notMade, { why: e instanceof Error ? e.message.slice(0, 120) : '' }); });
     return { id: made.rfqId, reference: made.reference };
   }

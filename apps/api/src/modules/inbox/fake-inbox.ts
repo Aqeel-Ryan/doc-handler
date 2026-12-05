@@ -1,13 +1,16 @@
-import { Controller, Get, HttpCode, Post, Body } from '@nestjs/common';
+import { Controller, Get, Headers, HttpCode, Post, Body, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { withTenant, type Db } from '@spot/db';
 import {
   InboxNotFound, MailUnavailable, sanitizeInboxHtml,
   type InboxAttachmentBytes, type InboxChanges, type InboxConversation, type InboxFolder, type InboxMessage, type InboxPage, type MailReadPort, type ManageOp,
 } from '@spot/mail/inbox';
-import { buildMailItem, type MailItem } from '@spot/mail';
+import {
+  applyFooter, buildMailItem, checkPatch, COMPOSE_LIMIT, ComposeGone, ComposeInvalid, firstDraft, type ComposeDraft, type ComposePort, type DraftPatch, type FooterContext, type FooterDraftKind, type MailItem, type StartArgs,
+} from '@spot/mail';
 import { Public } from '../../common/auth.guard.ts';
 import { notFound } from '../../common/errors.ts';
-import type { InboxDeps } from '../../common/deps.ts';
+import type { ComposeDeps, InboxDeps } from '../../common/deps.ts';
 import { fakeMailFetch } from '../rfqs/fake-mail.ts';
 import { scannedPdf, textPdf } from './fake-pdf.ts';
 
@@ -25,7 +28,13 @@ interface FakeMsg {
   at: string; html?: string; text: string; read: boolean; flagged: boolean; attachments: FakeAttachment[];
   /** Microsoft 365 only (Graph's webLink): present on the mails that stand for a Microsoft mailbox's mail. */
   webLink?: string;
+  /** The headers a mail answering another carries (the fake's `add` can set them): they tie it to an RFQ's mail. */
+  inReplyTo?: string; references?: string[];
+  /** Set on a message that is a DRAFT the person is writing (folder 'drafts'): what a provider keeps besides the words. */
+  draft?: DraftExtra;
 }
+interface DraftFile { name: string; type: string; bytes: Uint8Array; inline: boolean; contentId: string | null }
+interface DraftExtra { bcc: string[]; inReplyTo: string | null; references: string[]; messageId: string; threadId: string | null; files: DraftFile[] }
 const FOLDERS: Array<{ id: string; name: string; kind: InboxFolder['kind'] }> = [
   { id: 'inbox', name: 'Inbox', kind: 'inbox' }, { id: 'sent', name: 'Sent Items', kind: 'sent' }, { id: 'drafts', name: 'Drafts', kind: 'drafts' },
   { id: 'archive', name: 'Archive', kind: 'archive' }, { id: 'junk', name: 'Junk Email', kind: 'junk' },
@@ -105,8 +114,20 @@ function commonMessages(): FakeMsg[] {  // (the common mailbox)
 }
 
 interface Write { address: string; id: string; op: string }
-interface FakeState { boxes: Map<string, FakeMsg[]>; writes: Write[]; reads: { lists: number; opens: number; folders: number; attachments: number; changes: number }; down: boolean; slowMs: number }
-const fresh = (): FakeState => ({ boxes: new Map([['sara@e2e.test', saraMessages()], ['omar@e2e.test', omarMessages()], ['rfq@e2e.test', commonMessages()]]), writes: [], reads: { lists: 0, opens: 0, folders: 0, attachments: 0, changes: 0 }, down: false, slowMs: 0 });
+/** Every mail the fake provider was asked to SEND from a draft (the plain compose path), as the provider would hold it. Read it at GET /__e2e/inbox/outbox. */
+export interface SentRecord {
+  id: string; at: string; from: string; to: string[]; cc: string[]; bcc: string[]; subject: string; text: string; html: string; messageId: string; inReplyTo: string | null; references: string[];
+  attachments: Array<{ name: string; type: string; size: number; inline: boolean; contentId: string | null }>;
+}
+interface FakeState {
+  boxes: Map<string, FakeMsg[]>; writes: Write[]; reads: { lists: number; opens: number; folders: number; attachments: number; changes: number }; down: boolean; slowMs: number;
+  /** Compose: the calls asked of the fake (the browser test proves HOW OFTEN), the mail it sent, and the failure switches. */
+  compose: { calls: Array<{ address: string; op: string }>; outbox: SentRecord[]; sendDown: boolean; saveDown: boolean; sendDelayMs: number };
+}
+const fresh = (): FakeState => ({
+  boxes: new Map([['sara@e2e.test', saraMessages()], ['omar@e2e.test', omarMessages()], ['rfq@e2e.test', commonMessages()]]), writes: [], reads: { lists: 0, opens: 0, folders: 0, attachments: 0, changes: 0 }, down: false, slowMs: 0,
+  compose: { calls: [], outbox: [], sendDown: false, saveDown: false, sendDelayMs: 0 },
+});
 let state = fresh();
 let arrivals = 0;
 export const resetFakeInbox = (): void => { state = fresh(); };
@@ -129,7 +150,7 @@ function full(m: FakeMsg, showImages: boolean): InboxMessage {
   const san = m.html !== undefined ? sanitizeInboxHtml(m.html, { showImages }) : null;
   return {
     ...summary(m), to: m.to, cc: m.cc, messageIdHeader: `<${m.id}@e2e.test>`, html: san ? san.html : null, text: m.text,
-    remoteImagesBlocked: san ? san.remoteBlocked : 0, imagesShown: showImages && !!san,
+    ...(m.inReplyTo ? { inReplyTo: m.inReplyTo } : {}), ...(m.references ? { references: m.references } : {}), remoteImagesBlocked: san ? san.remoteBlocked : 0, imagesShown: showImages && !!san,
     attachments: m.attachments.map((x) => ({ id: x.id, name: x.name, type: x.type, size: x.bytes.length, inline: !!x.inline })),
   };
 }
@@ -198,6 +219,150 @@ export function fakeInboxDeps(): InboxDeps {
   };
 }
 
+// ───────────────────────── composing: drafts, files, Send (step 3c part 3) ─────────────────────────
+// The fake provider's Drafts folder is the same memory as its other folders: a draft is a message with `folder: 'drafts'`, so the Drafts list shows it live. Like Gmail and IMAP every save REPLACES the message
+// (a new id), and Send CONSUMES the draft (a second send finds none: ComposeGone). A sent mail is recorded once in `state.compose.outbox` and a copy appears in Sent.
+
+let draftSeq = 0;
+const tenantCache = new Map<string, string>();
+async function tenantOf(db: Db, mailboxId: string): Promise<string> {
+  const hit = tenantCache.get(mailboxId);
+  if (hit) return hit;
+  const t = (await db.query(`SELECT tenant_id FROM mailbox_registry WHERE mailbox_id = $1`, [mailboxId])).rows[0]?.tenant_id as string | undefined;
+  if (!t) throw new InboxNotFound('no such mailbox');
+  tenantCache.set(mailboxId, t);
+  return t;
+}
+const lowerAddr = (x: string) => x.trim().toLowerCase();
+
+class FakeCompose implements ComposePort {
+  readonly provider = 'imap' as const;
+  constructor(readonly mailboxId: string, readonly address: string, private readonly userId: string, private readonly footer: FooterContext) {}
+  private box = (): FakeMsg[] => { let b = state.boxes.get(this.address); if (!b) { b = []; state.boxes.set(this.address, b); } return b; };
+  private note(op: string) { state.compose.calls.push({ address: this.address, op }); }
+  private async gate(write = true) {
+    if (state.down) throw new MailUnavailable('the fake provider is switched off');
+    if (write && state.compose.saveDown) throw new MailUnavailable('the fake provider cannot save drafts now');
+    if (state.slowMs) await new Promise((r) => setTimeout(r, state.slowMs));
+  }
+  private find(id: string): FakeMsg & { draft: DraftExtra } {
+    const m = this.box().find((x) => x.id === id && x.folder === 'drafts' && x.draft);
+    if (!m) throw new ComposeGone('no such draft');
+    return m as FakeMsg & { draft: DraftExtra };
+  }
+  private view(m: FakeMsg & { draft: DraftExtra }): ComposeDraft {
+    const d = m.draft;
+    return {
+      id: m.id, mailboxId: this.mailboxId, from: this.address, to: m.to.map((x) => x.address), cc: m.cc.map((x) => x.address), bcc: d.bcc, subject: m.subject, html: m.html ?? '', text: m.text,
+      attachments: d.files.map((f, i) => ({ id: `a${i}`, name: f.name, type: f.type, size: f.bytes.length, inline: f.inline })),
+      attachmentBytes: d.files.filter((f) => !(f.inline && f.contentId)).reduce((n, f) => n + f.bytes.length, 0),
+      inReplyTo: d.inReplyTo, references: d.references, threadId: d.threadId, messageIdHeader: d.messageId,
+    };
+  }
+  /** Writes (or replaces) the draft message: the new id is the answer (a save replaces the message, as on Gmail and IMAP). */
+  private write(oldId: string | null, c: { to: string[]; cc: string[]; bcc: string[]; subject: string; html: string; text: string; inReplyTo: string | null; references: string[]; messageId: string; threadId: string | null; files: DraftFile[] }): FakeMsg & { draft: DraftExtra } {
+    const box = this.box();
+    if (oldId) { const i = box.findIndex((x) => x.id === oldId); if (i >= 0) box.splice(i, 1); }
+    const id = `d-${++draftSeq}`;
+    const m: FakeMsg & { draft: DraftExtra } = {
+      id, threadId: `t-draft-${id}`, folder: 'drafts', subject: c.subject, from: a(null, this.address), to: c.to.map((x) => a(null, x)), cc: c.cc.map((x) => a(null, x)), at: new Date().toISOString(), html: c.html, text: c.text, read: true, flagged: false,
+      attachments: c.files.map((f, i) => ({ id: `a${i}`, name: f.name, type: f.type, bytes: Buffer.from(f.bytes), inline: f.inline && !!f.contentId })),
+      draft: { bcc: c.bcc, inReplyTo: c.inReplyTo, references: c.references, messageId: c.messageId, threadId: c.threadId, files: c.files },
+    };
+    box.push(m);
+    return m;
+  }
+  private kindOf(x: StartArgs): FooterDraftKind { return x.kind === 'new' ? 'plain.new' : x.kind === 'reply' ? 'plain.reply' : x.kind === 'replyAll' ? 'plain.replyAll' : 'plain.forward'; }
+  private room(files: DraftFile[], add: { bytes: Uint8Array }) {
+    if (add.bytes.length > COMPOSE_LIMIT.fileBytes) throw new ComposeInvalid('too_big', 'That file is larger than 20 MB.');
+    const have = files.filter((f) => !(f.inline && f.contentId)).reduce((n, f) => n + f.bytes.length, 0);
+    if (have + add.bytes.length > COMPOSE_LIMIT.totalBytes) throw new ComposeInvalid('too_big', 'The files together would be larger than 25 MB.');
+    if (files.length >= 20) throw new ComposeInvalid('too_many', 'Too many files.');
+  }
+
+  async start(x: StartArgs): Promise<ComposeDraft> {
+    await this.gate(); this.note(`start:${x.kind}`);
+    const msgId = `<fake-${++draftSeq}@e2e.test>`;
+    if (x.kind === 'new') {
+      const parts = await applyFooter('plain.new', this.userId, { text: x.initial?.text ?? '', html: x.initial?.html ?? '', inline: [] }, this.footer);
+      return this.view(this.write(null, { to: [], cc: [], bcc: [], subject: '', html: parts.html, text: parts.text, inReplyTo: null, references: [], messageId: msgId, threadId: null,
+        files: parts.inline.map((i) => ({ name: i.name, type: i.type, bytes: i.bytes, inline: true, contentId: i.contentId })) }));
+    }
+    const first = firstDraft(x, this.address);
+    const parts = await applyFooter(this.kindOf(x), this.userId, { text: first.text, html: first.html, inline: [] }, this.footer);
+    const files: DraftFile[] = [];
+    if (x.kind === 'forward') {
+      for (const att of x.source.message.attachments.filter((y) => !y.inline)) {
+        const got = await x.source.fetchAttachment(att.id);
+        this.room(files, got);
+        files.push({ name: got.name, type: got.type, bytes: got.bytes, inline: false, contentId: null });
+      }
+    }
+    for (const i of parts.inline) files.push({ name: i.name, type: i.type, bytes: i.bytes, inline: true, contentId: i.contentId });
+    return this.view(this.write(null, { to: first.to, cc: first.cc, bcc: [], subject: first.subject, html: parts.html, text: parts.text, inReplyTo: first.inReplyTo, references: first.references, messageId: msgId,
+      threadId: x.source.sameMailbox ? x.source.message.threadId : null, files }));
+  }
+  async get(id: string): Promise<ComposeDraft> { await this.gate(false); return this.view(this.find(id)); }
+  async save(id: string, patch: DraftPatch): Promise<ComposeDraft> {
+    await this.gate(); this.note('save');
+    const m = this.find(id);
+    const p = checkPatch(patch);
+    return this.view(this.write(id, {
+      to: p.to ?? m.to.map((x) => x.address), cc: p.cc ?? m.cc.map((x) => x.address), bcc: p.bcc ?? m.draft.bcc, subject: p.subject ?? m.subject, html: p.body?.html ?? m.html ?? '', text: p.body?.text ?? m.text,
+      inReplyTo: m.draft.inReplyTo, references: m.draft.references, messageId: m.draft.messageId, threadId: m.draft.threadId, files: m.draft.files,
+    }));
+  }
+  async addAttachment(id: string, f: { name: string; type: string; bytes: Uint8Array }): Promise<ComposeDraft> {
+    await this.gate(); this.note('attach');
+    const m = this.find(id);
+    this.room(m.draft.files, f);
+    return this.view(this.write(id, { to: m.to.map((x) => x.address), cc: m.cc.map((x) => x.address), subject: m.subject, html: m.html ?? '', text: m.text, ...m.draft, files: [...m.draft.files, { name: f.name, type: f.type, bytes: f.bytes, inline: false, contentId: null }] }));
+  }
+  async removeAttachment(id: string, aid: string): Promise<ComposeDraft> {
+    await this.gate(); this.note('detach');
+    const m = this.find(id);
+    const i = /^a(\d{1,3})$/.test(aid) ? Number(aid.slice(1)) : -1;
+    if (!m.draft.files[i]) throw new ComposeGone('no such file');
+    return this.view(this.write(id, { to: m.to.map((x) => x.address), cc: m.cc.map((x) => x.address), subject: m.subject, html: m.html ?? '', text: m.text, ...m.draft, files: m.draft.files.filter((_f, k) => k !== i) }));
+  }
+  async remove(id: string): Promise<void> {
+    await this.gate(); this.note('discard');
+    this.find(id);
+    const box = this.box();
+    box.splice(box.findIndex((x) => x.id === id), 1);
+  }
+  /** Hands the draft to the "provider": recorded once in the outbox, the draft consumed (a second call: ComposeGone), a copy in Sent. Called only by the Send route, after a person's click. */
+  async sendDraft(id: string): Promise<void> {
+    await this.gate(false);
+    if (state.compose.sendDown) throw new MailUnavailable('the fake provider cannot send now');
+    if (state.compose.sendDelayMs) await new Promise((r) => setTimeout(r, state.compose.sendDelayMs));
+    const m = this.find(id);   // no await between this and the removal below: exactly once
+    const to = m.to.map((x) => lowerAddr(x.address)), cc = m.cc.map((x) => lowerAddr(x.address)), bcc = m.draft.bcc;
+    if (!to.length && !cc.length && !bcc.length) throw new ComposeInvalid('no_recipient', 'Add an address to send this to.');
+    const box = this.box();
+    box.splice(box.findIndex((x) => x.id === id), 1);
+    this.note('send');
+    const rec: SentRecord = {
+      id: `sent-${state.compose.outbox.length + 1}`, at: new Date().toISOString(), from: this.address, to, cc, bcc, subject: m.subject, text: m.text, html: m.html ?? '', messageId: m.draft.messageId, inReplyTo: m.draft.inReplyTo, references: m.draft.references,
+      attachments: m.draft.files.map((f) => ({ name: f.name, type: f.type, size: f.bytes.length, inline: f.inline, contentId: f.contentId })),
+    };
+    state.compose.outbox.push(rec);
+    box.push({ id: rec.id, threadId: m.draft.threadId ?? `t-${rec.id}`, folder: 'sent', subject: m.subject, from: a(null, this.address), to: m.to, cc: m.cc, at: rec.at, html: m.html, text: m.text, read: true, flagged: false, attachments: m.attachments });
+  }
+}
+
+/** The seam the compose routes take (Deps.compose): the fake port for a mailbox of the fake provider. The footer is read from the database as in production; the logo from the object store. */
+export function fakeComposeDeps(): ComposeDeps {
+  return {
+    withPort: (async (db: Db, mailboxId: string, userId: string, o: { footerObjects?: FooterContext['objects'] }, f: (p: ComposePort, mb: unknown, read: unknown) => Promise<unknown>) => {
+      const tenant = await tenantOf(db, mailboxId);
+      const address = await addressOf(db, mailboxId);
+      const ctx: FooterContext = { run: (fn) => withTenant(db, tenant, fn), objects: o.footerObjects ?? null };
+      return f(new FakeCompose(mailboxId, address, userId, ctx), { id: mailboxId, address, provider: 'imap', sendAllowed: true, sendPaused: false }, new FakePort(address));
+    }) as unknown as ComposeDeps['withPort'],
+  };
+}
+
 /** What the fake holds and what was asked of it, for the browser tests. Registered ONLY when E2E_FAKE_MAIL=1 and NODE_ENV is not production (app.module.ts); 404 otherwise as well. */
 @Controller('__e2e/inbox')
 export class E2eInboxController {
@@ -210,18 +375,65 @@ export class E2eInboxController {
   @Public() @Post('reset') @HttpCode(200) reset() { if (!fakeInboxEnabled()) throw notFound(); resetFakeInbox(); return { ok: true }; }
   /**
    * A mail ARRIVES in a mailbox of the fake provider (as if it had been delivered): newest of all, unread, in the inbox. The browser test uses it for "new mail appears within a poll".
-   * Optional: `read` (default false), `at` (ISO), `webLink`. Returns its id. Changes nothing else.
+   * Optional: `read` (default false), `at` (ISO), `webLink`, `to` and `cc` (more people on the mail). Returns its id. Changes nothing else.
    */
-  @Public() @Post('add') @HttpCode(200) add(@Body() b: { address?: string; id?: string; subject?: string; from?: string; fromName?: string; text?: string; read?: boolean; at?: string; webLink?: string }) {
+  @Public() @Post('add') @HttpCode(200) add(@Body() b: { address?: string; id?: string; subject?: string; from?: string; fromName?: string; text?: string; read?: boolean; at?: string; webLink?: string; /** More people on To (besides the mailbox) and on Cc: for "reply all". */ to?: string[]; cc?: string[]; inReplyTo?: string; references?: string[]; threadId?: string }) {
     if (!fakeInboxEnabled()) throw notFound();
     const address = b?.address ?? 'sara@e2e.test';
     const box = state.boxes.get(address);
     if (!box) throw notFound();
     const id = b?.id ?? `m-new-${++arrivals}`;
-    box.push({ id, threadId: `t-${id}`, folder: 'inbox', subject: b?.subject ?? 'A new mail', from: a(b?.fromName ?? 'New Sender', b?.from ?? 'new@sender.test'), to: [a(null, address)], cc: [], at: b?.at ?? new Date().toISOString(), text: b?.text ?? 'A new mail has arrived.', read: b?.read === true, flagged: false, attachments: [], ...(b?.webLink ? { webLink: b.webLink } : {}) });
+    box.push({ id, threadId: b?.threadId ?? `t-${id}`, ...(b?.inReplyTo ? { inReplyTo: b.inReplyTo } : {}), ...(b?.references ? { references: b.references } : {}), folder: 'inbox', subject: b?.subject ?? 'A new mail', from: a(b?.fromName ?? 'New Sender', b?.from ?? 'new@sender.test'), to: [a(null, address), ...(b?.to ?? []).map((x) => a(null, x))], cc: (b?.cc ?? []).map((x) => a(null, x)), at: b?.at ?? new Date().toISOString(), text: b?.text ?? 'A new mail has arrived.', read: b?.read === true, flagged: false, attachments: [], ...(b?.webLink ? { webLink: b.webLink } : {}) });
     return { id };
   }
   @Public() @Post('down') @HttpCode(200) down(@Body() b: { on?: boolean }) { if (!fakeInboxEnabled()) throw notFound(); state.down = b?.on === true; return { down: state.down }; }
+
+  /** The mail the fake provider SENT from drafts (the plain compose path), newest last, and every compose call asked of it. RFQ mail goes through the send door's own outbox (GET /__e2e/outbox). */
+  @Public() @Get('outbox') outbox() { if (!fakeInboxEnabled()) throw notFound(); return { mails: state.compose.outbox, calls: state.compose.calls }; }
+  /** Failure switches for composing: `send` makes Send fail like a provider that does not answer (the draft stays); `save` makes saving a draft fail; `sendDelayMs` holds a send (a double click happens inside it). */
+  @Public() @Post('compose-down') @HttpCode(200) composeDown(@Body() b: { send?: boolean; save?: boolean; sendDelayMs?: number }) {
+    if (!fakeInboxEnabled()) throw notFound();
+    if (b?.send !== undefined) state.compose.sendDown = b.send === true;
+    if (b?.save !== undefined) state.compose.saveDown = b.save === true;
+    if (b?.sendDelayMs !== undefined) state.compose.sendDelayMs = Math.max(0, Math.min(5000, Number(b.sendDelayMs) || 0));
+    return { send: state.compose.sendDown, save: state.compose.saveDown, sendDelayMs: state.compose.sendDelayMs };
+  }
+}
+
+/**
+ * A FAKE MICROSOFT SIGN-IN for the consent round trip (test only; the same switch). MICROSOFT_AUTH_URL, MICROSOFT_TOKEN_URL and MICROSOFT_API_BASE of the e2e stack point here, so "Allow MARSA to manage this mailbox"
+ * runs the REAL start and callback code: start -> this consent page -> the callback records the tier from the scopes the token carries. The page offers three answers: allow all, allow reading only (a company
+ * that blocks the write permission) and cancel. Nothing leaves the machine.
+ */
+@Controller('__e2e/ms')
+export class E2eMicrosoftController {
+  @Public() @Get('authorize') authorize(@Res() res: Response, @Query() q: Record<string, string>) {
+    if (!fakeInboxEnabled()) throw notFound();
+    const redirect = q.redirect_uri ?? '';
+    const go = (extra: Record<string, string>) => { const u = new URL(redirect); for (const [k, v] of Object.entries({ state: q.state ?? '', ...extra })) u.searchParams.set(k, v); return u.toString(); };
+    const code = (scope: string) => Buffer.from(JSON.stringify({ scope, who: q.login_hint ?? '' }), 'utf8').toString('base64url');
+    const full = String(q.scope ?? '');
+    const readOnly = full.split(' ').filter((x) => !/Mail\.ReadWrite|Mail\.Send/.test(x)).join(' ');
+    const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fake Microsoft sign-in</title></head><body><main>
+<h1>Fake Microsoft sign-in (test only)</h1>
+<p>MARSA Spot asks for: <code data-testid="fake-ms-scopes">${esc(full)}</code></p>
+<p><a id="allow" href="${esc(go({ code: code(full) }))}">Accept</a></p>
+<p><a id="allow-read-only" href="${esc(go({ code: code(readOnly) }))}">Accept reading only</a></p>
+<p><a id="cancel" href="${esc(go({ error: 'access_denied' }))}">Cancel</a></p>
+</main></body></html>`);
+  }
+  @Public() @Post('token') @HttpCode(200) token(@Body() b: { code?: string; scope?: string }) {
+    if (!fakeInboxEnabled()) throw notFound();
+    let who = '', scope = String(b?.scope ?? '');
+    try { const c = JSON.parse(Buffer.from(String(b?.code ?? ''), 'base64url').toString('utf8')) as { scope?: string; who?: string }; who = c.who ?? ''; scope = c.scope ?? scope; } catch { /* a refresh: the scope asked for */ }
+    return { access_token: `e2e-token-${who}`, refresh_token: 'e2e-refresh', expires_in: 3600, scope, token_type: 'Bearer' };
+  }
+  /** The signed-in address: the one the login hint named (the access token carries it). */
+  @Public() @Get('v1.0/me') me(@Headers('authorization') auth?: string) {
+    if (!fakeInboxEnabled()) throw notFound();
+    return { mail: String(auth ?? '').replace(/^Bearer e2e-token-/, '') };
+  }
 }
 
 /**

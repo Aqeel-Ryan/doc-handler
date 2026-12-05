@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { dismissKey, dismissPepper } from '@spot/intake/inbox';
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -172,7 +173,8 @@ describe('customers, places, triage, assignment rules', () => {
     const rows = await keys();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ user_id: sara.id });
-    expect(rows[0]!.key_hash).toBe(createHash('sha256').update(`dismiss:${mb}:ref-nfu`).digest('hex'));
+    expect(rows[0]!.key_hash).toBe(dismissKey(dismissPepper(tenant), mb, 'ref-nfu'));   // an HMAC under a per-company pepper, not a plain hash
+    expect(rows[0]!.key_hash).not.toBe(createHash('sha256').update(`dismiss:${mb}:ref-nfu`).digest('hex'));
     expect((await call('POST', `/inbox/${mb}/messages/ref-nfu/not-for-us`, omar)).status).toBe(404);   // not Omar's mailbox
     expect((await call('POST', `/inbox/${mb}/messages/ref-nfu/not-for-us`, admin)).status).toBe(404);
     expect((await call('POST', `/inbox/${mb}/messages/ref-nfu/not-for-us/undo`, sara)).status).toBe(200);

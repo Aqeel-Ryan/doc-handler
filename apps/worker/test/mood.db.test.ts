@@ -7,6 +7,7 @@ import type { JsonReader, JsonTask } from '@spot/kernel';
 import { handleInbound } from '@spot/intake/service';
 import type { InboundMail } from '@spot/intake';
 import { moodForRfq } from '@spot/signals/service';
+import { installUsageSink, recordUsage, runWithUsage, setUsageSink } from '@spot/llm';
 import { appDb, closeDbs, makeCompany, ownerDb } from '../../../tools/dev/testkit.ts';
 import { inboundOptions } from '../src/intake.ts';
 import { fakeMoodEnabled, fakeMoodReader, languageHint, moodHook } from '../src/mood.ts';
@@ -15,6 +16,7 @@ const PLACES = [['CNSGH', 'CN', 'Shanghai', '12345---'], ['QAHMD', 'QA', 'BGN/PC
 beforeAll(async () => { for (const [code, c, name, fn] of PLACES) await ownerDb().query(`INSERT INTO ref_unlocode (code, country, name, functions, source) VALUES ($1,$2,$3,$4,'test') ON CONFLICT DO NOTHING`, [code, c, name, fn]); });
 const worlds: string[] = [];
 afterAll(async () => {
+  setUsageSink(null);
   for (const t of worlds) await withTenant(appDb(), t, (tx) => tx.query(`DELETE FROM rfq_lane`)).catch(() => undefined);
   await ownerDb().query(`DELETE FROM ref_unlocode WHERE source = 'test' AND code = ANY($1)`, [PLACES.map((p) => p[0])]).catch(() => undefined);
   await closeDbs();
@@ -94,16 +96,41 @@ describe('the worker builds the mood hook for the intake', () => {
     expect(reader.calls.length).toBe(before);
   });
 
-  it('the company\'s cap: once MOOD_MAX_PER_HOUR mails were read in the last hour no more are sent to the reader', async () => {
-    const w = await world();
-    const reader = stub(urgent);
+  it('the company\'s cap is a count of the model usage log (task mood-read, last hour, this company): at the cap no label, nothing queued; an hour later it reads again; another company is unaffected', async () => {
+    installUsageSink(appDb());
+    const w = await world(), other = await world();
+    // a reader that, like the real one, writes every read to the usage log
+    const logged = () => { const r = stub(urgent); const inner = r.readJson.bind(r); r.readJson = async (t) => { await recordUsage({ task: t.name, model: 'stub', status: 'ok', input: 10, output: 5 }); return inner(t); }; return r; };
+    const reader = logged();
     const env = { ...process.env, MOOD_MAX_PER_HOUR: '2' } as NodeJS.ProcessEnv;
-    const hook = moodHook(reader, env)!;
-    const opts = { reader: null, now: NOW, mood: hook };
-    const first = await handleInbound(appDb(), w.t, mailOf(w), opts);
+    const opts = { reader: null, now: NOW, mood: moodHook(reader, env)! };
+    const run = (c: { t: string; dom: string; commonId: string }, o: Partial<InboundMail> = {}) => runWithUsage({ tenantId: c.t }, () => handleInbound(appDb(), c.t, mailOf(c, o), opts));
+    const usage = (t: string) => withTenant(appDb(), t, async (tx) => Number((await tx.query(`SELECT count(*)::int AS n FROM llm_usage WHERE task = 'mood-read'`)).rows[0].n));
+    const first = await run(w, { text: `${BODY}\nurgent please` });
     if (first.outcome !== 'rfq') throw new Error(first.outcome);
-    for (const text of ['one more', 'and another', 'and a fourth']) await handleInbound(appDb(), w.t, mailOf(w, { subject: 'Re: Rates please', text }), opts);
+    await run(w, { subject: 'Re: Rates please', text: 'one more urgent' });
+    expect(await usage(w.t)).toBe(2);                       // the cap is reached by log rows
+    await run(w, { subject: 'Re: Rates please', text: 'a third urgent one' });
+    await run(w, { subject: 'Re: Rates please', text: 'and a fourth urgent one' });
+    expect(reader.calls.length).toBe(2);                    // the third and fourth were never read
+    expect(await usage(w.t)).toBe(2);
+    expect((await withTenant(appDb(), w.t, (tx) => moodForRfq(tx, first.rfqId))).length).toBeLessThanOrEqual(1);
+    // nothing is queued: no table of ours holds a pending reading; time passing reads none of the mails that met the cap
+    const own = await ownerDb().connect();   // the table owner is filtered by row-level security too: the company is set first
+    try { await own.query('BEGIN'); await own.query(`SELECT set_config('app.tenant_id', $1, true)`, [w.t]); await own.query(`UPDATE llm_usage SET at = at - interval '2 hours'`); await own.query('COMMIT'); } finally { own.release(); }
     expect(reader.calls.length).toBe(2);
+    await run(w, { subject: 'Re: Rates please', text: 'a fifth, after the hour' });
+    expect(reader.calls.length).toBe(3);                    // the next hour works, and only for the new mail
+    expect(await usage(w.t)).toBe(3);
+    // another company is unaffected by this company's rows (the count is per company by row-level security)
+    await run(w, { subject: 'Re: Rates please', text: 'sixth' }); await run(w, { subject: 'Re: Rates please', text: 'seventh' });
+    expect(await usage(w.t)).toBe(4);                       // 2 old rows + the fifth + one more, then the cap holds again
+    const o1 = await run(other, { text: `${BODY}\nurgent please` });
+    if (o1.outcome !== 'rfq') throw new Error(o1.outcome);
+    expect(await usage(other.t)).toBe(1);
+    // the old separate counter is gone
+    const fs = await import('node:fs');
+    expect(fs.readFileSync(new URL('../src/mood.ts', import.meta.url), 'utf8')).not.toMatch(/FROM rfq_signal/);
   });
 
   it('the language hint is the mail\'s script, nothing more', () => {

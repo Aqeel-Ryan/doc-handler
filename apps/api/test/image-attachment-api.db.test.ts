@@ -72,7 +72,7 @@ async function arrive(box: string, content: Uint8Array | 'gone' | 'down' = JPG, 
   mailbox.set(providerId, content);
   const mail: InboundMail = {
     mailboxId: box, providerId, messageId: `<att${seq}@test>`, inReplyTo: [], references: [], threadKey: null, from: { address: `buyer${seq}@gulf-tiles.test`, name: 'Gulf Tiles' }, replyTo: null,
-    to: ['rfq@att.test'], cc: [], subject: `Enquiry ${seq}`, receivedAt: new Date(), text: 'See attached.', attachments: [{ filename: 'photo.jpg', mime: 'image/jpeg', bytes: JPG }], senderCheck: { verified: true }, ...extra,
+    to: ['rfq@att.test'], cc: [], subject: `Shipment quote request ${seq}`, receivedAt: new Date(), text: 'See attached.', attachments: [{ filename: 'photo.jpg', mime: 'image/jpeg', bytes: JPG }], senderCheck: { verified: true }, ...extra,
   };
   const out = await handleInbound(appDb(), tenant, mail, { reader: null, readImages: async () => READ, onLinkedMail: partnerReplyHook({ reader: null, files: { store, scanner } }) });
   return { out, providerId, mail };

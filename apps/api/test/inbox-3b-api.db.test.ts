@@ -152,7 +152,9 @@ describe('the panel "What Aqeel found"', () => {
     hold(common, { id: 'm-x', subject: 'Re: theirs', from: 'k@customer.test' });
     const omarRfq = await rfqOf(omar.id); await ref(omarRfq, common, 'm-x');
     const p = await call('GET', `/inbox/panel?mailbox=${common}&message=m-p`, sara);
-    expect(p.json).toMatchObject({ kind: 'possible', reason: 'live_sign', strong: true, actions: ['make_rfq', 'not_for_us'] });
+    // ONLY the reason, the two actions and whether they can work: nothing of the mail, no list flags (F2)
+    expect(p.json).toEqual({ kind: 'possible', reason: 'live_sign', probablyNot: false, actions: ['make_rfq', 'not_for_us'], canMakeRfq: true });
+    expect(JSON.stringify(p.json)).not.toMatch(/prospect|Shanghai|quote/i);
     expect((await call('GET', `/inbox/panel?mailbox=${common}&message=m-o`, sara)).status).toBe(204);
     expect((await call('GET', `/inbox/panel?mailbox=${common}&message=m-x`, sara)).status).toBe(204);
     expect((await call('GET', `/inbox/panel?mailbox=${common}&message=m-x`, omar)).json).toMatchObject({ kind: 'rfq', rfqId: omarRfq });
@@ -215,8 +217,46 @@ describe('To do: only RFQ work that waits on this person', () => {
     expect(t.items.map((i: { rfqId: string }) => i.rfqId)).not.toContain(nobody);
     expect(t.counts.possibleStrong).toBe(1); expect(t.counts.possibleOther).toBe(1);
     expect(t.items.every((i: Record<string, unknown>) => !('subject' in i) && !('from' in i))).toBe(true);
-    expect(t.includesPossible).toBe('none');
+    expect('includesPossible' in t).toBe(false);
+    // no option can list Possible RFQs in To do: the old flag, and any other, is a 400; items hold only RFQs
+    for (const qs of ['?includeStrongPossible=1', '?includePossible=1', '?possible=1', '?limit=5']) expect((await call('GET', `/inbox/todo${qs}`, sara)).status).toBe(400);
+    expect(JSON.stringify(t.items)).not.toContain('td-p');
     expect((await call('GET', '/inbox/todo', omar)).json.items.map((i: { rfqId: string }) => i.rfqId)).not.toContain(mine);
+  });
+});
+
+describe('an expired RFQ is a visible state (the alerts for expiry are removed: docs/records/ALERTS-QUIET.md)', () => {
+  it('its mail in the inbox list carries the RFQ chip with state "expired", and the board lists it as "Expired" (not claimable); one closed long ago is no longer on the board', async () => {
+    const r = await rfqOf(sara.id, { ago: 90 });
+    await q(`UPDATE rfq SET status = 'expired', closed_at = now() WHERE id = $1`, [r]);
+    const old = await rfqOf(sara.id, { ago: 90 });
+    await q(`UPDATE rfq SET status = 'expired', closed_at = now() - interval '20 days' WHERE id = $1`, [old]);
+    hold(saras, { id: 'm-exp', threadId: 't-exp', subject: 'Quote please', from: 'who@x.test', at: new Date().toISOString() });
+    await ref(r, saras, 'm-exp');
+    await ref(r, saras, 'm-exp-2'); await ref(r, omars, 'm-exp-3');   // two in Sara's mailbox (one is not on this page), one in a colleague's
+    const row = (await call('GET', `/inbox/${saras}/messages`, sara)).json.items.find((i: { id: string }) => i.id === 'm-exp');
+    expect(row.rfq).toMatchObject({ id: r, state: 'expired', mails: { here: 2, other: 1 } });   // the true numbers from rfq_mail_ref, not the page
+    const board = (await call('GET', '/rfqs?scope=mine&tab=all', sara)).json.items as Array<{ id: string; status: string; canClaim: boolean }>;
+    expect(board.find((b) => b.id === r)).toMatchObject({ status: 'Expired', canClaim: false });
+    expect(board.find((b) => b.id === old)).toBeUndefined();
+  });
+});
+
+describe('the panel capability and the make-rfq route use the same check', () => {
+  it('for each provider and folder case: the route never answers 409 "not here" where the capability says yes, and always does where it says no (so the screen never offers an action that errors)', async () => {
+    const { makeRfqCapability } = await import('@spot/intake/inbox');
+    const imapBox = (await q<{ id: string }>(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), $1, 'personal', 'imap', $2) RETURNING id`, [sara.id, `imap-${Date.now()}@inbox3b.test`]))[0]!.id;
+    const inbox = Buffer.from('INBOX').toString('base64url'), archive = Buffer.from('Archive').toString('base64url');
+    const cases: Array<[string, 'google' | 'microsoft' | 'imap', string, string]> = [
+      ['google', 'google', saras, 'g-123'], ['imap INBOX', 'imap', imapBox, `${inbox}.77.5`], ['imap Archive folder', 'imap', imapBox, `${archive}.77.5`], ['imap odd id', 'imap', imapBox, 'x.y'],
+    ];
+    for (const [name, provider, box, id] of cases) {
+      const cap = makeRfqCapability(provider, id);
+      for (const route of ['make-rfq', 'not-for-us']) {
+        const r = await call('POST', `/inbox/${box}/messages/${id}/${route}`, sara);
+        expect(r.status === 409 && r.json?.error?.code === 'not_here', `${name} ${route}: status ${r.status}`).toBe(!cap.ok);
+      }
+    }
   });
 });
 

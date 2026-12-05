@@ -59,6 +59,19 @@ describe('every writer of a mail\'s text is known, and only the guarded ones wri
     }
     expect(/from\s+['"]@spot\/db['"]|tx\.query|SELECT /.test(src('packages/sourcing/src/service/request-text.ts').replace(/^\s*\/\/.*$/gm, ''))).toBe(false);
   });
+  it('the footer (decision 36): every writer that MAKES a draft stores the sender\'s own footer with it (stampFooter), every other one is marked as keeping it or writing no draft', () => {
+    for (const w of [...PARTNER_TEXT_WRITERS, ...CUSTOMER_TEXT_WRITERS]) {
+      const t = src(w.file);
+      const start = t.search(new RegExp(`(?:function\\s+${w.fn}\\b|const\\s+${w.fn}\\b)`));
+      if (start < 0 && w.footer !== 'stamps') continue;   // a controller method: it edits words, it makes no draft
+      expect(start, key(w)).toBeGreaterThanOrEqual(0);
+      const next = t.slice(start + 1).search(/^(?:export\s+)?(?:async\s+)?function\s|^(?:export\s+)?const\s/m);
+      const body = t.slice(start, next > 0 ? start + 1 + next : undefined);
+      if (w.footer === 'stamps') expect(body.includes('stampFooter('), `${key(w)} makes a draft and must call stampFooter`).toBe(true);
+      else expect(body.includes('stampFooter('), `${key(w)} is marked ${w.footer}`).toBe(false);
+      expect(['stamps', 'keeps', 'none']).toContain(w.footer);
+    }
+  });
   it('the delegates write only through the listed writers', () => {
     for (const d of PARTNER_TEXT_DELEGATES) {
       const t = src(d.file);
@@ -72,7 +85,8 @@ describe('every writer of a mail\'s text is known, and only the guarded ones wri
   });
   it('the Send route checks every partner kind once more (422 customer_in_partner_message)', () => {
     const t = src('packages/quoting/src/send/prepare.ts');
-    expect(t).toMatch(/if \(partner\) \{[\s\S]{0,300}assertNoCustomer\(tx, a\.rfqId, \[m\.subject, m\.body\], \[\.\.\.to, \.\.\.cc\]\)/);
+    // the FOOTER is part of the partner text: the check covers the subject, the body AND the footer's text and HTML (decision 36: the footer block is the user's own words and the no-customer rule still applies to the whole text)
+    expect(t).toMatch(/if \(partner\) \{[\s\S]{0,300}assertNoCustomer\(tx, a\.rfqId, \[m\.subject, m\.body, m\.footer_text \?\? '', m\.footer_html \? htmlToPlain\(m\.footer_html\) : ''\], \[\.\.\.to, \.\.\.cc\]\)/);
     expect(t).toContain("'customer_in_partner_message'");
   });
 });

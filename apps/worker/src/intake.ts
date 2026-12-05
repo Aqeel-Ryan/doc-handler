@@ -4,11 +4,10 @@ import { withoutTenant, withTenant, type Db } from '@spot/db';
 import { pollMailbox, type MailItem, type PollOptions } from '@spot/mail';
 import type { JsonReader } from '@spot/kernel';
 import { alertUnclaimedAll, alertUnhandledMailAll, handleInbound, remindApprovalsAll, sweepAll, toInbound } from '@spot/intake/service';
-import { extractText } from '@spot/filetext';
 import { runWithUsage } from '@spot/llm';
 import { readPartnerReply, totalFor } from '@spot/sourcing/quote';
 import { chaseTick, partnerForSender, recordPartnerReply } from '@spot/sourcing/service';
-import { makeReadEnquiryImages, makeReadImages } from '@spot/vision';
+import { makeReadEnquiryImages, makeReadImages, readAttachmentText } from '@spot/vision';
 import type { MalwareScanner, ObjectStore } from '@spot/storage';
 import type { InboundOptions, InboundOutcome, LinkedMailHook } from '@spot/intake/service';
 import type { InboundMail } from '@spot/intake';
@@ -26,11 +25,7 @@ export async function readableMailboxes(db: Db): Promise<Array<{ tenantId: strin
   return out;
 }
 
-/** The text layer of an attachment (PDF, Word, Excel). A file with no text, or a type Spot cannot open yet, counts as unreadable: Round 8 reads scans. */
-export const readAttachmentText = async (a: { filename: string; mime: string; bytes: Uint8Array }) => {
-  const r = await extractText(a);
-  return { text: r.text, scanned: r.scanned || !r.text.trim() };
-};
+export { readAttachmentText };
 
 /** `imageReader`: what reads a partner's scanned or photographed rate (default: `reader`). Only the browser-test stack sets it, to the fake (fake-vision.ts). */
 /** `moodReader`: what reads a customer's mood (default: `reader`). Only the browser-test stack sets it, to the fake (mood.ts). */

@@ -24,6 +24,11 @@ const SEND_DOORS = 'apps/api/src/modules/send/doors.ts';   // builds the doors (
 
 const INBOX_ROUTE = 'apps/api/src/modules/inbox/inbox.controller.ts';
 const MANAGE_DOOR = 'packages/mail/src/inbox/manage.ts';
+// Step 3c: composing ordinary mail from the person's own mailbox. The compose door (packages/mail/src/compose, exported as '@spot/mail/compose') is imported only by the compose routes.
+const COMPOSE_ROUTE = 'apps/api/src/modules/inbox/compose.controller.ts';
+const COMPOSE_DIR = 'packages/mail/src/compose/';
+const COMPOSE_IMAP = 'packages/mail/src/compose/imap.ts';   // the IMAP draft's send: the one place besides the Send route that hands a mail to SMTP
+const COMPOSE_PURE = new Set(['packages/mail/src/compose/footer.ts', 'packages/mail/src/compose/cc.ts', 'packages/mail/src/compose/build.ts', 'packages/mail/src/compose/types.ts']);   // pure helpers the package index exports
 
 // The inbox's own writes (decision 31: nothing changes a mail's state but a person's click): mark read or unread, flag, archive. Same shape of proof as for sending.
 describe('nothing changes a mail without a person', () => {
@@ -32,8 +37,8 @@ describe('nothing changes a mail without a person', () => {
   });
   it('the calls that change a mailbox live in the manage door only', () => {
     expect(where(/\.manage\(/)).toEqual([MANAGE_DOOR]);
-    expect(where(/\.(setFlag|moveOne|selectForWrite)\(/)).toEqual([MANAGE_DOOR]);
-    expect(where(/mayManage:\s*true/)).toEqual([MANAGE_DOOR]);
+    expect(where(/\.(setFlag|moveOne|selectForWrite)\(/)).toEqual([COMPOSE_IMAP, MANAGE_DOOR].sort());   // the compose door removes a discarded IMAP draft (selectForWrite + deleteOne)
+    expect(where(/mayManage:\s*true/)).toEqual([COMPOSE_IMAP, MANAGE_DOOR].sort());
     expect(where(/\buserClick\(/)).toEqual([MANAGE_DOOR]);
     expect(where(/\bmanageMessage\(/).filter((f) => f !== INBOX_ROUTE && f !== MANAGE_DOOR)).toEqual([]);
   });
@@ -55,13 +60,13 @@ describe('nothing changes a mail without a person', () => {
 describe('nothing sends without a person', () => {
   it('.sendRaw( is called only by the Send route (and defined in the door)', () => {
     const callers = where(/\.sendRaw\(/);
-    expect(callers.filter((f) => ![SEND_ROUTE].includes(f))).toEqual([]);
+    expect(callers.filter((f) => ![SEND_ROUTE, COMPOSE_IMAP].includes(f))).toEqual([]);   // COMPOSE_IMAP: sending an IMAP draft, behind the compose route (tested below)
   });
   it('nodemailer sendMail, the Graph sendMail call and IMAP APPEND live in the send door only', () => {
     expect(where(/\.sendMail\(/)).toEqual(['packages/mail/src/send-door.ts']);
     expect(where(/\/me\/sendMail/)).toEqual(['packages/mail/src/send-door.ts']);
-    expect(where(/mayAppend:\s*true/)).toEqual(['packages/mail/src/send-door.ts']);
-    expect(where(/\.appendTo\(/)).toEqual(['packages/mail/src/send-door.ts']);
+    expect(where(/mayAppend:\s*true/)).toEqual([COMPOSE_IMAP, 'packages/mail/src/send-door.ts'].sort());   // the compose door saves IMAP drafts (APPEND with \Draft)
+    expect(where(/\.appendTo\(/)).toEqual([COMPOSE_IMAP, 'packages/mail/src/send-door.ts'].sort());
   });
   it("'@spot/mail/send' is imported only by the Send route and the door builder next to it", () => {
     expect(where(/from\s+['"]@spot\/mail\/send['"]/).filter((f) => f !== SEND_ROUTE && f !== SEND_DOORS)).toEqual([]);
@@ -90,7 +95,7 @@ describe('nothing sends without a person', () => {
     }
   });
   it('the Send route is the only file that opens a send door and the only caller of the mail door classes', () => {
-    expect(where(/\bnew (ImapSender|OutlookSender)\(/).filter((f) => f !== 'apps/api/src/modules/send/doors.ts')).toEqual([]);
+    expect(where(/\bnew (ImapSender|OutlookSender)\(/).filter((f) => f !== 'apps/api/src/modules/send/doors.ts' && f !== COMPOSE_IMAP)).toEqual([]);
     expect(where(/from\s+['"][^'"]*modules\/send\/doors\.ts['"]|from\s+['"]\.\/doors\.ts['"]/).filter((f) => !/^apps\/api\/src\/modules\/(send|quotation)\//.test(f) && f !== 'apps/api/src/app.module.ts')).toEqual([]);
   });
   it('the folders of the assistant (Aqeel), the assistant channels and WhatsApp get no import path to the send code', () => {
@@ -134,7 +139,7 @@ describe('nothing sends without a person', () => {
 const DIRS = ['packages', 'apps'].flatMap((top) => fs.readdirSync(path.join(root, top), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => `${top}/${e.name}`));
 const SEND_CALL = /\.sendRaw\(|\.sendMail\(|createTransport\(|\/me\/sendMail|\/messages\/send['"`]|from\s+['"]@spot\/mail\/send['"]|from\s+['"]nodemailer['"]/;
 /** The only files that may hold a send primitive: the door and its SMTP transport and Gmail client (definitions), the door builder (the fake door's definition) and THE Send route (the one call). */
-const MAY_HOLD_SEND = new Set(['packages/mail/src/send-door.ts', 'packages/mail/src/smtp.ts', 'packages/mail/src/google.ts', SEND_DOORS, SEND_ROUTE]);
+const MAY_HOLD_SEND = new Set(['packages/mail/src/send-door.ts', 'packages/mail/src/smtp.ts', 'packages/mail/src/google.ts', SEND_DOORS, SEND_ROUTE, COMPOSE_IMAP]);
 
 describe('nothing sends without a person: every package and app, every scheduled job', () => {
   it('the sweep sees every package and app, Aqeel and the worker included', () => {
@@ -148,7 +153,7 @@ describe('nothing sends without a person: every package and app, every scheduled
     });
   }
   it('in the door files themselves, .sendRaw( is CALLED only by the Send route (the others define it)', () => {
-    for (const f of [...MAY_HOLD_SEND].filter((f) => f !== SEND_ROUTE)) {
+    for (const f of [...MAY_HOLD_SEND].filter((f) => f !== SEND_ROUTE && f !== COMPOSE_IMAP)) {
       const calls = [...text.get(path.join(root, f))!.matchAll(/(?<!async )\b[\w.]*\.sendRaw\(/g)];
       expect(calls.map((m) => m[0]), f).toEqual([]);
     }
@@ -191,6 +196,8 @@ describe('nothing sends without a person: every package and app, every scheduled
   it('every module a scheduled job can load (Aqeel, outcome, sourcing, intake, mail reading ...) reaches no send door and calls no send function', () => {
     for (const must of ['apps/worker/src/intake.ts', 'packages/sourcing/src/service/chase.ts', 'packages/outcome/src/service/aftersales.ts', 'packages/aqeel/src/service/index.ts', 'packages/mail/src/sync/readers.ts']) expect(closure, must).toContain(must);
     expect(closure.filter((f) => f === SEND_ROUTE || f === SEND_DOORS || f === 'packages/mail/src/send-door.ts')).toEqual([]);
+    // step 3c: nothing of the compose door, and not the compose routes, can be loaded by a scheduled job (only the pure helpers the package index exports: the footer point, the Cc rule, the address maths)
+    expect(closure.filter((f) => (f.startsWith(COMPOSE_DIR) && !COMPOSE_PURE.has(f)) || f === COMPOSE_ROUTE)).toEqual([]);
     // smtp.ts is loaded (the mailbox sign-in check verifies a transport); it never sends, and nothing else in reach builds a transport
     for (const f of closure) expect(/\.sendRaw\(|\.sendMail\(|from\s+['"]@spot\/mail\/send['"]|from\s+['"][^'"]*modules\/send\//.test(text.get(path.join(root, f)) ?? ''), f).toBe(false);
     expect(closure.filter((f) => /createTransport\(/.test(text.get(path.join(root, f)) ?? ''))).toEqual(closure.includes('packages/mail/src/smtp.ts') ? ['packages/mail/src/smtp.ts'] : []);
@@ -258,5 +265,65 @@ describe('approvals send nothing and Aqeel never approves', () => {
     const u = text.get(path.join(root, 'packages/intake/src/service/unclaimed.ts'))!;
     const reminder = u.slice(u.indexOf('export async function remindApprovals('));
     expect(reminder).not.toMatch(/status\s*=\s*'(approved|declined)'|decideApproval|sendRaw|sendMail/);
+  });
+});
+
+
+// ───────────────────────── Step 3c: composing ordinary mail (reply, reply all, forward, new mail, drafts, send) ─────────────────────────
+describe('nothing composes or sends ordinary mail without a person (step 3c)', () => {
+  const nonType = /import\s+(?!type\b)[^;]*?from\s+['"]@spot\/mail\/compose['"]/;
+  const ctl = () => text.get(path.join(root, COMPOSE_ROUTE))!;
+  it("'@spot/mail/compose' is imported (for values) only by the compose routes", () => {
+    expect(where(nonType)).toEqual([COMPOSE_ROUTE]);
+    expect(files.map(rel).filter((f) => /^(apps\/worker|packages\/intake|packages\/aqeel|packages\/quoting|packages\/sourcing|packages\/outcome|packages\/signals)\//.test(f) && /@spot\/mail\/compose|mail\/src\/compose\/(?!footer|cc|build)/.test(text.get(path.join(root, f))!))).toEqual([]);
+  });
+  it('the compose functions are called only inside the compose door and the compose routes', () => {
+    const outside = (re: RegExp) => where(re).filter((f) => !f.startsWith(COMPOSE_DIR));
+    expect(outside(/\.sendDraft\(/)).toEqual([COMPOSE_ROUTE]);
+    expect(outside(/\.(addAttachment|removeAttachment)\(/)).toEqual([COMPOSE_ROUTE]);
+    expect(outside(/\bwithComposePort\(/)).toEqual([]);   // the route reaches it through deps.compose?.withPort ?? withComposePort (a reference, not a call)
+    expect(where(/\bcomposeClick\(/)).toEqual([COMPOSE_DIR + 'index.ts']);
+    expect(where(/kind:\s*'compose_click'/).sort()).toEqual(['packages/mail/src/compose/index.ts', 'packages/mail/src/grant.ts'].sort());
+    // the provider doors: the compose methods of the Graph and Gmail clients are called only by the compose door
+    expect(where(/\.compose\(this\.grant|\.compose\(grant/)).toEqual([COMPOSE_DIR + 'graph.ts', COMPOSE_DIR + 'gmail.ts'].sort());
+    expect(where(/composeUploadChunk\(/).sort()).toEqual([COMPOSE_DIR + 'graph.ts', 'packages/mail/src/microsoft.ts'].sort());
+  });
+  it('the draft calls of each provider live in one file each (Graph draft send, Gmail drafts.send, IMAP APPEND and delete)', () => {
+    expect(where(/\/send`/).filter((f) => f.startsWith('packages/mail/src/'))).toEqual([COMPOSE_DIR + 'graph.ts']);
+    expect(where(/drafts\/send/).filter((f) => f.startsWith('packages/mail/src/')).sort()).toEqual([COMPOSE_DIR + 'gmail.ts', 'packages/mail/src/google.ts'].sort());
+    expect(where(/\.deleteOne\(/)).toEqual([COMPOSE_IMAP]);
+    const imap = text.get(path.join(root, COMPOSE_IMAP))!;
+    expect([...imap.matchAll(/\.sendRaw\(/g)]).toHaveLength(1);
+    expect(imap.indexOf('.sendRaw(')).toBeGreaterThan(imap.indexOf('async sendDraft('));
+  });
+  it('every compose route that changes anything is a POST, PUT or DELETE (CSRF-checked, rate-limited), and Send is two POSTs only', () => {
+    const t = ctl();
+    const routes = [...t.matchAll(/@(Get|Post|Put|Delete)\('([^']*)'\)[^\n]*\n\s+(?:async )?(\w+)\(/g)].map((m) => `${m[1]} ${m[2]} ${m[3]}`);
+    expect(routes.filter((r) => r.startsWith('Get'))).toEqual(["Get :mailboxId/drafts/:id getDraft"]);
+    const sends = [...t.matchAll(/this\.sendNow\(/g)].length;
+    expect(sends).toBe(2);   // the send route and the send-new route, nothing else
+    expect(routes).toEqual(expect.arrayContaining(['Post :mailboxId/drafts/:id/send send', 'Post :mailboxId/send-new sendNew']));
+    expect(t).not.toMatch(/setInterval|setTimeout|@Cron|Interval\(|Timeout\(/);
+    // the rate limits cover every route that sends or writes a draft
+    const limits = text.get(path.join(root, 'apps/api/src/common/rate-limit.guard.ts'))!;
+    for (const h of ['reply', 'replyAll', 'forward', 'newDraft', 'saveDraft', 'deleteDraft', 'attach', 'detach', 'send', 'sendNew']) expect(limits, h).toContain(`'ComposeController.${h}'`);
+  });
+  it('the server refuses the plain route for RFQ mail before it sends, and sends nothing without a recipient check first', () => {
+    const t = ctl();
+    const send = t.slice(t.indexOf('private async sendNow('));
+    expect(send.indexOf('this.rfqOf(')).toBeGreaterThan(-1);
+    expect(send.indexOf('this.refuseRfq(')).toBeLessThan(send.indexOf('p.sendDraft('));
+    expect(send.indexOf('send_allowed')).toBeLessThan(send.indexOf('p.sendDraft('));
+  });
+  it('the compose door holds no database access and keeps nothing of a mail', () => {
+    for (const f of files.map(rel).filter((f) => f.startsWith(COMPOSE_DIR))) {
+      const t = text.get(path.join(root, f))!.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+      expect(/\bINSERT\s+INTO|\bUPDATE\s+\w+\s+SET|\bDELETE\s+FROM|writeFile|appendFile|createWriteStream|localStorage/i.test(t), f).toBe(false);
+    }
+  });
+  it('the RFQ draft maker writes only a draft (never sent or sending) and sends nothing', () => {
+    const t = text.get(path.join(root, 'packages/intake/src/inbox/compose.ts'))!;
+    expect(/'(sent|sending)'|\.sendRaw\(|@spot\/mail\/(send|compose)/.test(t.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''))).toBe(false);
+    expect(t).toMatch(/VALUES \(app_current_tenant\(\), \$1, \$2, 'draft'/);
   });
 });
