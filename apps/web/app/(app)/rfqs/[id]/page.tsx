@@ -149,7 +149,6 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
                 <li key={t.id}>
                   <span className="muted small">{formatWhen(t.at, lang, me.settings.timezone)}</span>
                   <span>{w.plain ? w.text : <TD>{w.text}</TD>}</span>
-                  {t.kind === 'rfq.made_from_colleague_mailbox' && typeof t.data?.mailboxOwnerName === 'string' && <span className="small" data-testid="timeline-mailbox-owner"><T vars={{ name: t.data.mailboxOwnerName }}>{'Mailbox of {name}'}</T></span>}
                   {typeof t.data?.to === 'string' && names.get(t.data.to) && <span className="who-cell"><Icon name="arrow" size={14} /><span dir="auto">{names.get(t.data.to)}</span></span>}
                   {t.automatic ? <span className="chip"><T>Automatic</T></span> : t.actorName ? <span className="muted small" dir="auto">{t.actorName}</span> : null}
                 </li>

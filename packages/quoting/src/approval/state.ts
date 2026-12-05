@@ -76,7 +76,7 @@ export async function draftApproval(tx: Tx, messageId: string): Promise<DraftApp
   if (!q) return null;
   const { ctx, quote, needs } = await needsOf(tx, q.id);
   if (!quote || !needs.length) return { blocked: false, code: null, waitingFor: null, needs: [] };
-  const rows = (await tx.query(`SELECT kind, status FROM approval_request WHERE subject_id = $1 AND terms_hash = $2 AND status IN ('pending', 'approved', 'declined')`, [q.id, quote.hash])).rows;
+  const rows = (await tx.query(`SELECT kind, status FROM approval_request WHERE subject_id = $1 AND terms_hash = $2 AND status IN ('pending', 'approved', 'declined') ORDER BY requested_at DESC, id`, [q.id, quote.hash])).rows;   // the latest first: a new request after a decline stands for the kind
   const view = needs.map((n) => ({ kind: n.kind as string, code: n.code as string, params: n.params, status: (rows.find((x) => x.kind === n.kind)?.status ?? 'none') as string, text: needText(n) }));
   if (view.every((v) => v.status === 'approved')) return { blocked: false, code: null, waitingFor: null, needs: view };
   const code: BlockCode = view.some((v) => v.status === 'declined') ? 'approval_declined' : view.some((v) => v.status === 'none') ? 'approval_not_asked' : 'waiting_for_approval';

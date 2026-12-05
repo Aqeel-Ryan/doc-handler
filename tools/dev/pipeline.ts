@@ -1,5 +1,5 @@
 // The full pipeline in one run: lint, typecheck, unit, database, browser (English and Arabic). Stops at the first failure.
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { keepAwake } from './keep-awake.ts';
 
 keepAwake();
@@ -11,14 +11,19 @@ const steps: [string, string[]][] = [
   ['browser (en + ar)', ['pnpm', 'test:browser']],
 ];
 const results: string[] = [];
+// A signal to the pipeline reaches the step that is running (it was a blocking call before, which held the signal until the step ended): the step stops its own servers (e2e/run.ts), then the pipeline ends.
+let running: import('node:child_process').ChildProcess | null = null;
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => { running?.kill(sig); setTimeout(() => process.exit(128), 20_000).unref(); });
 for (const [name, cmd] of steps) {
   console.log(`\n=== ${name} ===`);
   const t = Date.now();
-  const r = spawnSync(cmd[0]!, cmd.slice(1), { stdio: 'inherit' });
+  running = spawn(cmd[0]!, cmd.slice(1), { stdio: 'inherit' });
+  const status = await new Promise<number | null>((resolve) => running!.on('exit', (code, sig) => resolve(sig ? 128 : code)));
   const secs = ((Date.now() - t) / 1000).toFixed(0);
-  if (r.status !== 0) { console.error(`\nPIPELINE FAILED at ${name} (exit ${r.status}, ${secs}s)`); process.exit(r.status ?? 1); }
+  if (status !== 0) { console.error(`\nPIPELINE FAILED at ${name} (exit ${status}, ${secs}s)`); process.exit(status ?? 1); }
   results.push(`${name}: ok (${secs}s)`);
 }
+running = null;
 // Housekeeping at the end of a good run: test databases of earlier runs that were killed (nothing is running now), and the browser run's reports.
 async function housekeeping(): Promise<string> {
   const notes: string[] = [];

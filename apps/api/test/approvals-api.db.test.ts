@@ -144,8 +144,12 @@ describe('a markup below the minimum waits for the manager, and approval never s
     expect(mine.requests[0]).toMatchObject({ status: 'declined', reason: 'Please go to at least eight percent.' });
     const s = await send(id, d, sara);
     expect(s.status).toBe(409); expect(s.json.error.message).toMatch(/declined/);
-    const ask = await call('POST', `/rfqs/${id}/approvals/ask`, sara);
-    expect(ask.status).toBe(409); expect(ask.json.error.code).toBe('declined_change_terms');
+    // asking again after a decline needs a note of 10 to 500 characters (asked in the next block); without one it is refused and nothing is asked
+    for (const note of [undefined, '', 'short', 'x'.repeat(501)]) {
+      const ask = await call('POST', `/rfqs/${id}/approvals/ask`, sara, note === undefined ? {} : { note });
+      expect(ask.status, String(note)).toBe(400); expect(ask.json.error.code).toBe('invalid');
+    }
+    expect((await q(A, `SELECT 1 FROM approval_request WHERE rfq_id = $1 AND status = 'pending'`, [id])).length).toBe(0);
     const alerts = (await call('GET', '/alerts', sara)).json.items as Array<{ kind: string; text: string }>;
     expect(alerts.find((x) => x.kind === 'approval_decided')!.text).toMatch(/^RFQ-\S+: your manager declined the request\.$/);
   });
@@ -169,6 +173,102 @@ describe('a markup below the minimum waits for the manager, and approval never s
     expect(((await call('GET', `/rfqs/${id}/timeline`, sara)).json.events as Array<{ kind: string }>).map((t) => t.kind)).toEqual(expect.arrayContaining(['approval.requested', 'approval.declined', 'approval.approved', 'message.sent']));
     const audit = await q<{ action: string }>(A, `SELECT action FROM audit_entry WHERE action LIKE 'approval.%' AND data->>'rfq' = $1 ORDER BY id`, [id]);
     expect(audit.map((x) => x.action)).toEqual(expect.arrayContaining(['approval.requested', 'approval.declined', 'approval.approved']));
+  });
+});
+
+describe('the coordinator withdraws their own pending request; the manager has no cancel', () => {
+  let id = '', d: any, aid = '';
+  it('only the coordinator who holds the RFQ may withdraw: not the manager, not another coordinator, not the Owner, not the Admin, not another company', async () => {
+    id = await rfqFor(sara);
+    d = (await draft(id, sara, 6)).json;
+    aid = await pendingId(id);
+    expect((await call('POST', `/rfqs/${id}/approvals/${aid}/withdraw`, mina)).status).toBe(403);       // a manager approves or declines, nothing else
+    for (const who of [omar, bCoord]) expect((await call('POST', `/rfqs/${id}/approvals/${aid}/withdraw`, who)).status, 'not theirs to see').toBe(404);
+    for (const who of [mario, bManager]) expect((await call('POST', `/rfqs/${id}/approvals/${aid}/withdraw`, who)).status, 'another manager: refused before the RFQ is looked at').toBe(403);
+    for (const who of [owner, admin, bAdmin]) expect([403, 404]).toContain((await call('POST', `/rfqs/${id}/approvals/${aid}/withdraw`, who)).status);
+    expect((await call('POST', `/rfqs/${id}/approvals/not-an-id/withdraw`, sara)).status).toBe(404);
+    expect((await call('POST', `/rfqs/${id}/approvals/00000000-0000-0000-0000-000000000000/withdraw`, sara)).status).toBe(404);
+    expect((await q(A, `SELECT status FROM approval_request WHERE id = $1`, [aid]))[0]!.status).toBe('pending');
+  });
+
+  it('a manager cannot cancel, in any way: there is no cancel route, and a decision is the only thing they can do to a request', async () => {
+    for (const path of ['cancel', 'withdraw-request', 'revoke']) for (const verb of ['POST', 'DELETE']) expect([404, 403, 405], `${verb} ${path}`).toContain((await call(verb, `/rfqs/${id}/approvals/${aid}/${path}`, mina)).status);
+    expect([404, 403, 405]).toContain((await call('DELETE', `/rfqs/${id}/approvals/${aid}`, mina)).status);
+    expect([404, 403, 405]).toContain((await call('PATCH', `/rfqs/${id}/approvals/${aid}`, mina, { status: 'cancelled' })).status);
+    expect((await q(A, `SELECT status FROM approval_request WHERE id = $1`, [aid]))[0]!.status).toBe('pending');
+  });
+
+  it('the coordinator withdraws: the request is cancelled as withdrawn, the quotation is a draft again (editable, nothing sent), the timeline and the audit log say so, and the manager is told', async () => {
+    fakeOutbox.mails.length = 0;
+    const r = await call('POST', `/rfqs/${id}/approvals/${aid}/withdraw`, sara);
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(r.json.requests[0]).toMatchObject({ id: aid, status: 'cancelled', cancelledWhy: 'withdrawn', canDecide: false });
+    expect((await call('POST', `/rfqs/${id}/approvals/${aid}/withdraw`, sara)).status).toBe(409);        // once
+    expect((await decide(id, aid, mina, 'approve')).status).toBe(409);                                    // the manager can no longer decide it
+    expect((await q(A, `SELECT status FROM customer_quote WHERE rfq_id = $1 ORDER BY version DESC LIMIT 1`, [id]))[0]!.status).toBe('draft');
+    const s = await send(id, d, sara);                                                                    // pressing Send does not ask again behind their back, and sends nothing
+    expect(s.status).toBe(409); expect(s.json.error.code).toBe('waiting_for_approval'); expect(s.json.error.params.code).toBe('approval_not_asked');
+    expect((await q(A, `SELECT 1 FROM approval_request WHERE rfq_id = $1 AND status = 'pending'`, [id])).length).toBe(0);
+    expect(fakeOutbox.mails).toHaveLength(0);
+    expect((await call('PATCH', `/rfqs/${id}/quotation/message`, sara, { subject: 'Your quotation, edited' })).status).toBe(200);   // still a draft the coordinator can edit
+    expect(((await call('GET', `/rfqs/${id}/timeline`, sara)).json.events as Array<{ kind: string }>).map((t) => t.kind)).toContain('approval.withdrawn');
+    expect((await q(A, `SELECT action FROM audit_entry WHERE action = 'approval.withdrawn' AND data->>'rfq' = $1`, [id])).length).toBe(1);
+    const alerts = (await call('GET', '/alerts', mina)).json.items as Array<{ kind: string; text: string; rfqId: string }>;
+    expect(alerts.find((x) => x.kind === 'approval_withdrawn' && x.rfqId === id)!.text).toMatch(/^RFQ-\S+: the request for your approval was withdrawn\.$/);
+  });
+
+  it('asking again after a withdrawal is the coordinator\'s own act and needs no note', async () => {
+    const r = await call('POST', `/rfqs/${id}/approvals/ask`, sara);
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(r.json.requests[0]).toMatchObject({ status: 'pending', canDecide: false });
+    expect((await call('GET', `/rfqs/${id}/approvals`, mina)).json.requests[0]).toMatchObject({ status: 'pending', canDecide: true });
+  });
+});
+
+describe('after a decline the coordinator asks again with a note, and the manager\'s earlier reason stays', () => {
+  it('the note is required (10 to 500 characters), the new request carries it, and the declined one and its reason stay in the history', async () => {
+    const id = await rfqFor(sara);
+    const d = (await draft(id, sara, 6)).json;
+    const first = await pendingId(id);
+    expect((await decide(id, first, mina, 'decline', { reason: 'Please go to at least eight percent.' })).status).toBe(200);
+    // same terms, no note: refused; a note too short or too long: refused
+    for (const body of [{}, { note: 'too short' }, { note: 'y'.repeat(501) }]) expect((await call('POST', `/rfqs/${id}/approvals/ask`, sara, body)).status).toBe(400);
+    // only the coordinator asks
+    expect((await call('POST', `/rfqs/${id}/approvals/ask`, mina, { note: 'I would like to ask again, please.' })).status).toBe(403);
+    expect((await call('POST', `/rfqs/${id}/approvals/ask`, omar, { note: 'I would like to ask again, please.' })).status).toBe(404);
+    const note = 'The customer is new and this lane is hard to win; please reconsider.';
+    const again = await call('POST', `/rfqs/${id}/approvals/ask`, sara, { note });
+    expect(again.status, JSON.stringify(again.json)).toBe(200);
+    expect(again.json.requests.map((r: any) => r.status)).toEqual(['pending', 'declined']);
+    expect(again.json.requests[0].snapshot).toMatchObject({ askNote: note, askedAgainOf: first });
+    expect(again.json.requests[1]).toMatchObject({ id: first, status: 'declined', reason: 'Please go to at least eight percent.' });   // the earlier reason is still there
+    expect(again.json.needs[0]).toMatchObject({ status: 'pending' }); expect(again.json.declined).toBe(false);
+    // the manager reads the note with the request and the earlier reason, and decides the new one
+    const m = (await call('GET', `/rfqs/${id}/approvals`, mina)).json;
+    expect(m.requests[0]).toMatchObject({ status: 'pending', canDecide: true, snapshot: { askNote: note } });
+    expect(m.requests[1]).toMatchObject({ status: 'declined', reason: 'Please go to at least eight percent.' });
+    const timeline = ((await call('GET', `/rfqs/${id}/timeline`, sara)).json.events as Array<{ kind: string; data: Record<string, unknown> }>).filter((t) => t.kind === 'approval.requested');
+    expect(timeline.map((t) => t.data.again ?? false).sort()).toEqual([false, true]);
+    expect((await q(A, `SELECT 1 FROM audit_entry WHERE action = 'approval.requested' AND data->>'again' = 'true' AND data->>'rfq' = $1`, [id])).length).toBe(1);
+    // approval of the new request lets the person press Send; the earlier decline does not block
+    fakeOutbox.mails.length = 0;
+    const ok = await decide(id, await pendingId(id), mina, 'approve', { note: 'Fine, this once.' });
+    expect(ok.status, JSON.stringify(ok.json)).toBe(200); expect(ok.json.blocked).toBe(false);
+    expect(fakeOutbox.mails).toHaveLength(0);
+    expect((await send(id, d, sara)).status).toBe(200);
+  });
+
+  it('asking again with a note works when the terms changed too (the new draft is the new subject), and a note is optional when nothing was declined', async () => {
+    const id = await rfqFor(sara);
+    await draft(id, sara, 6);
+    expect((await decide(id, await pendingId(id), mina, 'decline', { reason: 'Not at six percent for this one.' })).status).toBe(200);
+    const r = await draft(id, sara, 7);   // other terms: the manager is asked about the new terms, as before
+    expect(r.json.approval.needs[0]).toMatchObject({ status: 'pending' });
+    const free = await rfqFor(sara);
+    await draft(free, sara, 6);
+    await call('POST', `/rfqs/${free}/approvals/${await pendingId(free)}/withdraw`, sara);
+    expect((await call('POST', `/rfqs/${free}/approvals/ask`, sara, { note: 'short' })).status).toBe(400);   // a note, if given, still has its length
+    expect((await call('POST', `/rfqs/${free}/approvals/ask`, sara, {})).status).toBe(200);
   });
 });
 

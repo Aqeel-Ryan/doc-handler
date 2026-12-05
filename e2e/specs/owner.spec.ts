@@ -107,6 +107,10 @@ test.describe.serial('the Owner: sanctions reviewers', () => {
     const sara = await asPerson(browser, 'sara', info);
     const made = await makeRfq(sara.page, { customer: lang === 'ar' ? 'Mohamed Alrashid' : 'Muhammad Al Rashid' });   // a spelling of the one entry on the company's list that no other spec uses, so the match is open
     await apiSend(sara.page, 'POST', `/rfqs/${made.id}/sanctions/screen`, {});
+    // the alert about a possible match goes to the named reviewers (Sara) and never to the Owner
+    const kindsOf = async (p: typeof page) => (await apiGet<{ items: Array<{ kind: string }> }>(p, '/alerts?limit=100')).items.map((a) => a.kind);
+    expect(await kindsOf(sara.page)).toContain('sanctions');
+    expect((await kindsOf(page)).filter((k) => k === 'sanctions')).toEqual([]);
     await apiSend(sara.page, 'POST', `/rfqs/${made.id}/pass-on`, { toUserId: omarId });
     await sara.ctx.close();
 

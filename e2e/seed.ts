@@ -132,8 +132,8 @@ await withTenant(db, c.tenantId, async (tx) => {
 await withTenant(db, c.tenantId, async (tx) => {
   const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   await tx.query(`UPDATE mailbox SET send_allowed = true WHERE user_id = $1`, [sara]);
-  // the approval specs use their own: 'Approval Send' (approved, then sent), 'Approval Decline' (declined with a reason) and 'Approval Change' (the terms change, the approval is cancelled)
-  for (const kind of ['Quotation Ready', 'Approval Send', 'Approval Decline', 'Approval Change']) for (const lang of ['en', 'ar']) {
+  // the approval specs use their own: 'Approval Send' (approved, then sent), 'Approval Decline' (declined with a reason, then asked again with a note), 'Approval Withdraw' (the coordinator takes the request back) and 'Approval Change' (the terms change, the approval is cancelled)
+  for (const kind of ['Quotation Ready', 'Approval Send', 'Approval Decline', 'Approval Withdraw', 'Approval Change']) for (const lang of ['en', 'ar']) {
     const name = `${kind} ${lang}`, slug = kind.toLowerCase().replace(' ', '-');
     const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
     const contact = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2) RETURNING id`, [cust, `buyer@${slug}-${lang}.test`])).rows[0].id as string;

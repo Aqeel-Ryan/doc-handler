@@ -312,7 +312,7 @@ function WaitingForApproval({ a }: { a: NonNullable<DraftView['approval']> }) {
   return (
     <p className="notice info" role="status" data-testid="draft-waiting-approval" data-code={a.code ?? ''} style={{ margin: 0 }}>
       <Icon name="clock" size={16} />{' '}
-      {a.code === 'approval_declined' ? <T>The manager declined this as it is. Change the terms and make the quotation again.</T>
+      {a.code === 'approval_declined' ? <T>The manager declined this as it is. Change the terms and make the quotation again, or ask the manager again with a note on this page.</T>
         : a.code === 'approval_not_asked' ? <T>The manager has not been asked yet. Use “Ask the manager to approve” on this page.</T>
         : <T vars={{ name: a.waitingFor ?? '' }}>{'Waiting for approval by {name}'}</T>}
     </p>

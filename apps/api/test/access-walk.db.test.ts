@@ -96,6 +96,8 @@ const ROUTES: Record<string, Route> = {
   'GET /rfqs/:id/approvals': priv(RFQ),
   'POST /rfqs/:id/approvals/:aid/approve': approver({ id: 'rfq', aid: 'approval' }, () => ({ note: 'Fine.' }), { last: true }),
   'POST /rfqs/:id/approvals/:aid/decline': approver({ id: 'rfq', aid: 'approval2' }, () => ({ reason: 'The markup is too thin for this lane.' }), { last: true }),
+  // the coordinator who holds the RFQ takes back their own pending request (the manager is refused 403: a manager approves or declines, nothing else); the ask route comes last and cancels nothing this one needs
+  'POST /rfqs/:id/approvals/:aid/withdraw': priv({ id: 'rfq', aid: 'approval3' }, empty, { last: true }),
   'POST /rfqs/:id/approvals/ask': priv(RFQ, empty, { last: true }),
   // partner requests, replies, files, quotes
   'GET /rfqs/:id/sourcing': priv(RFQ),
@@ -278,6 +280,7 @@ async function fixtures() {
   const terms = await withTenant(appDb(), A, (tx) => commercialTermsOf(tx, f.customerQuote!));
   f.approval = await ins(A, 'approval_request', { rfq_id: f.rfq, kind: 'markup', subject_id: f.customerQuote, terms_hash: terms!.hash, requested_by: sara.id, manager_id: mina.id });
   f.approval2 = await ins(A, 'approval_request', { rfq_id: f.rfq, kind: 'credit', subject_id: f.customerQuote, terms_hash: terms!.hash, requested_by: sara.id, manager_id: mina.id });
+  f.approval3 = await ins(A, 'approval_request', { rfq_id: f.rfq, kind: 'protection_skip', subject_id: f.customerQuote, terms_hash: terms!.hash, requested_by: sara.id, manager_id: mina.id });
   f.review = await ins(A, 'lane_review', { rfq_id: f.rfq, kind: 'price_stops_short', evidence_key: 'one', state: 'open' });
   f.answeredReview = await ins(A, 'lane_review', { rfq_id: f.rfq, kind: 'price_stops_short', evidence_key: 'two', state: 'answered', answer: 'one_lane_enough', answered_by: `user:${sara.id}` });
   f.answer = await ins(A, 'customer_answer', { rfq_id: f.rfq, intent: 'question', read_by: 'rules' });

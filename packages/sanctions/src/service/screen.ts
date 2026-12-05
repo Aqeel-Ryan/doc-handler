@@ -111,9 +111,9 @@ async function pseudoListId(tx: Tx): Promise<string> {
 
 interface Found { party: Party; listId: string; entryId: string | null; entryName: string; entryHash: string; score: number }
 
-/** Who is told of a possible match: the Owner (who names the reviewers) and the reviewers the Owner named. The alert carries no RFQ link: the Owner cannot open RFQs, and a reviewer reads the match on the Sanctions page. */
+/** Who is told of a possible match: the sanctions reviewers the Owner named, and nobody else (owner's answer, 5 Dec 2026: the Owner gets no sanctions alert). The alert carries no RFQ link: the Owner cannot open RFQs, and a reviewer reads the match on the Sanctions page. */
 export async function sanctionsRecipients(tx: Tx): Promise<string[]> {
-  return (await tx.query(`SELECT id FROM app_user WHERE status = 'active' AND (role = 'owner' OR (sanctions_reviewer AND (role = 'coordinator' OR (role = 'owner' AND also_coordinator))))`)).rows.map((r) => r.id as string);
+  return (await tx.query(`SELECT id FROM app_user WHERE status = 'active' AND sanctions_reviewer AND (role = 'coordinator' OR (role = 'owner' AND also_coordinator))`)).rows.map((r) => r.id as string);
 }
 async function ownerAlert(tx: Tx, _rfqId: string | null, text: string): Promise<void> {
   for (const id of await sanctionsRecipients(tx)) await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'sanctions', NULL, $2)`, [id, text]);

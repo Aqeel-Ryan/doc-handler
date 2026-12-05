@@ -33,7 +33,7 @@ async function rfqsOf(tx: Tx, h: HitView): Promise<Array<{ id: string; reference
 /**
  * Decides one open hit. A note of at least 10 characters is required (kept with the person's name).
  *  - 'not_same': the party is not the listed one. The hit is cleared and is not asked again unless the listed entry changes.
- *  - 'confirmed': the match is real. Every open RFQ it touches is STOPPED (status 'paused', held_reason set, a 'sanctions.confirmed' line on its timeline) and the Owner is alerted (alert kind 'sanctions').
+ *  - 'confirmed': the match is real. Every open RFQ it touches is STOPPED (status 'paused', held_reason set, a 'sanctions.confirmed' line on its timeline) and the named reviewers are alerted (alert kind 'sanctions'; the Owner is not).
  * Both are audited and on the timeline of the RFQs they touch.
  */
 export async function decideHit(tx: Tx, actor: string, hitId: string, d: { decision: Decision; note: string }): Promise<HitView> {

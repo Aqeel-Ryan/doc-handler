@@ -290,7 +290,7 @@ describe('deciding a hit', () => {
     });
   });
 
-  it('a confirmed match stops the RFQ (paused, held_reason, timeline), alerts the Owner and the named reviewers, is audited, and keeps blocking', async () => {
+  it('a confirmed match stops the RFQ (paused, held_reason, timeline), alerts the named reviewers only (never the Owner), is audited, and keeps blocking', async () => {
     const w = await world();
     const { rfq, hit } = await withHit(w);
     await as(w, async (tx) => {
@@ -300,7 +300,7 @@ describe('deciding a hit', () => {
       expect(r.held_reason).toMatch(/stopped/);
       expect((await tx.query(`SELECT kind FROM timeline_event WHERE rfq_id = $1 AND kind = 'sanctions.confirmed'`, [rfq])).rowCount).toBe(1);
       const alerts = (await tx.query(`SELECT user_id, kind, rfq_id, text FROM alert WHERE kind = 'sanctions' AND text LIKE '%confirmed%'`)).rows;
-      expect(alerts.map((a) => a.user_id).sort()).toEqual([w.owner, w.boss].sort());   // the reviewer and the Owner by role; never the Admin, a manager or an unnamed coordinator
+      expect(alerts.map((a) => a.user_id)).toEqual([w.owner]);   // the named reviewer only; never the Owner by role (w.boss), the Admin, a manager or an unnamed coordinator
       expect(alerts.every((a) => a.rfq_id === null)).toBe(true);                          // no RFQ link: the Owner cannot open RFQs
       expect((await tx.query(`SELECT count(*)::int AS n FROM audit_entry WHERE action = 'sanctions.hit_confirmed'`)).rows[0].n).toBe(1);
       const s = await sanctionsStatus(tx, rfq, NOW);

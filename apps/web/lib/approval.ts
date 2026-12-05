@@ -4,9 +4,9 @@ import { uiText } from './tr';
 export type ApprovalStatus = 'none' | 'pending' | 'approved' | 'declined' | 'cancelled';
 export interface ApprovalNeed { kind: 'markup' | 'credit'; code: string; params: Record<string, string | number>; text: string; status: ApprovalStatus; requestId: string | null }
 export interface ApprovalRequest {
-  id: string; kind: 'markup' | 'credit' | 'protection_skip'; status: Exclude<ApprovalStatus, 'none'>; requestedAt: string; managerName: string | null; decidedAt: string | null; decidedByName: string | null;
+  id: string; subjectId: string; kind: 'markup' | 'credit' | 'protection_skip'; status: Exclude<ApprovalStatus, 'none'>; requestedAt: string; managerName: string | null; decidedAt: string | null; decidedByName: string | null;
   reason: string | null; cancelledWhy: string | null; reminded: boolean; current: boolean; canDecide: boolean;
-  snapshot: { reasonCode?: string; reasonParams?: Record<string, string | number>; version?: number; cost?: number; currency?: string; markupPct?: number; sell?: number; validUntil?: string; paymentTerms?: { kind: string; days?: number } | null };
+  snapshot: { askNote?: string; askedAgainOf?: string; reasonCode?: string; reasonParams?: Record<string, string | number>; version?: number; cost?: number; currency?: string; markupPct?: number; sell?: number; validUntil?: string; paymentTerms?: { kind: string; days?: number } | null };
 }
 export interface ApprovalState {
   managersOn: boolean; manager: { id: string; name: string } | null; quotation: { id: string; version: number; status: string } | null;
@@ -17,6 +17,9 @@ export interface DraftApproval { blocked: boolean; code: 'waiting_for_approval' 
 
 export const DECLINE_MIN = 10;
 export const DECLINE_MAX = 500;
+/** The note that goes with asking again after a decline (the server checks the same length). */
+export const ASK_NOTE_MIN = 10;
+export const ASK_NOTE_MAX = 500;
 
 export const KIND_WORDS: Record<string, string> = { markup: uiText('The markup'), credit: uiText('The credit terms'), protection_skip: uiText('Skipping the protection document') };
 
@@ -38,4 +41,5 @@ export const CANCELLED_WORDS: Record<string, string> = {
   'manager removed': uiText('The manager was removed.'),
   'passed on': uiText('The RFQ was passed on to someone else.'),
   'rfq unassigned': uiText('The RFQ is no longer assigned to anyone.'),
+  withdrawn: uiText('The coordinator withdrew this request.'),
 };

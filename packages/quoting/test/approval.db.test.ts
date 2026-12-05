@@ -5,7 +5,7 @@ import type { Tx } from '@spot/db';
 import { remindApprovals } from '@spot/intake/service';
 import { addPlaces, appDb, cleanup, mkRfq, NOW, withTenant, workWeek, world, type World } from '../../sourcing/test/service-kit.ts';
 import { draftQuotation, reviseQuotation, withdrawQuotation } from '../src/service/index.ts';
-import { approvalState, commercialHash, decideApproval, draftApproval, ensureApprovals, reconcileApprovals, requestApproval } from '../src/approval/index.ts';
+import { approvalState, askApprovalAgain, commercialHash, decideApproval, draftApproval, ensureApprovals, reconcileApprovals, requestApproval, withdrawApproval } from '../src/approval/index.ts';
 import { draftView, prepareSend } from '../src/send/index.ts';
 
 // The approval engine (docs/plans/ROLES.md section 7): when it asks, what it blocks, who decides, what cancels it, the one reminder. Nothing here sends: prepareSend only ever claims.
@@ -328,6 +328,102 @@ describe('the one reminder, in working hours only', () => {
       await draftQuotation(tx, actor(w), rfq.id, input, deps);
       await tx.query(`UPDATE approval_request SET requested_at = '2026-11-12T05:00:00Z' WHERE rfq_id = $1`, [rfq.id]);
       expect(await remindApprovals(tx, new Date('2026-11-13T08:00:00Z'))).toBe(0);   // Friday 11:00 in Doha
+    });
+  });
+});
+
+describe('the coordinator withdraws a pending request; the manager can only decide', () => {
+  it('only the coordinator who holds the RFQ withdraws their pending request; the quotation stays a draft; a Send does not ask again; the manager is told; the history says so', async () => {
+    const { w, mina } = await managed('always');
+    await as(w, async (tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL'); await chosen(tx, rfq.id);
+      const made = await draftQuotation(tx, actor(w), rfq.id, input, deps);
+      const rid = (await tx.query(`SELECT id FROM approval_request WHERE rfq_id = $1`, [rfq.id])).rows[0].id as string;
+      const other = await person(tx, 'coordinator', 'Omar');
+      // nobody else: not the manager, not another coordinator
+      expect(await withdrawApproval(tx, { rfqId: rfq.id, requestId: rid, userId: mina })).toMatchObject({ kind: 'refused', status: 403, code: 'not_yours_to_withdraw' });
+      expect(await withdrawApproval(tx, { rfqId: rfq.id, requestId: rid, userId: other })).toMatchObject({ kind: 'refused', status: 403 });
+      expect(await withdrawApproval(tx, { rfqId: rfq.id, requestId: randomUUID(), userId: w.user })).toEqual({ kind: 'not_found' });
+      expect((await requests(tx, rfq.id))[0]!.status).toBe('pending');
+      // the coordinator does
+      expect(await withdrawApproval(tx, { rfqId: rfq.id, requestId: rid, userId: w.user, now: NOW })).toMatchObject({ kind: 'withdrawn', id: rid });
+      expect(await requests(tx, rfq.id)).toMatchObject([{ status: 'cancelled', cancelled_why: 'withdrawn' }]);
+      expect(await withdrawApproval(tx, { rfqId: rfq.id, requestId: rid, userId: w.user })).toMatchObject({ kind: 'refused', status: 409, code: 'not_pending' });
+      expect(await decideApproval(tx, { rfqId: rfq.id, requestId: rid, userId: mina, decision: 'approve', now: NOW })).toMatchObject({ kind: 'refused', code: 'not_pending' });
+      expect((await tx.query(`SELECT status FROM customer_quote WHERE id = $1`, [made.quotation.id])).rows[0].status).toBe('draft');   // still a draft, nothing sent
+      // pressing Send does not ask again behind the coordinator's back: the draft says the manager has not been asked
+      expect(await draftApproval(tx, made.messageId)).toMatchObject({ blocked: true, code: 'approval_not_asked' });
+      expect(await trySend(tx, w, rfq.id, made.messageId)).toMatchObject({ kind: 'refused', code: 'waiting_for_approval' });
+      expect((await requests(tx, rfq.id)).map((r) => r.status)).toEqual(['cancelled']);
+      expect((await ensureApprovals(tx, { quoteId: made.quotation.id, actor: actor(w), now: NOW })).requested).toBe(0);
+      // the history: timeline, audit (a business event), one alert to the manager
+      expect((await tx.query(`SELECT kind FROM timeline_event WHERE rfq_id = $1 AND kind LIKE 'approval.%' ORDER BY id`, [rfq.id])).rows.map((r) => r.kind)).toEqual(['approval.requested', 'approval.withdrawn']);
+      expect((await tx.query(`SELECT action FROM audit_entry WHERE action LIKE 'approval.%' ORDER BY id`)).rows.map((r) => r.action)).toEqual(['approval.requested', 'approval.withdrawn']);
+      expect((await tx.query(`SELECT user_id, text FROM alert WHERE kind = 'approval_withdrawn'`)).rows).toMatchObject([{ user_id: mina, text: expect.stringMatching(/^RFQ-\S+: the request for your approval was withdrawn\.$/) }]);
+      // asking on purpose asks again, with no note
+      expect((await askApprovalAgain(tx, { quoteId: made.quotation.id, actor: actor(w), now: NOW })).requested).toBe(1);
+      expect((await requests(tx, rfq.id)).map((r) => r.status).sort()).toEqual(['cancelled', 'pending']);
+    });
+  });
+
+  it('there is nothing a manager can call to end a request but a decision (no cancel or withdraw by anyone but the coordinator)', async () => {
+    const { w, mina } = await managed('always');
+    await as(w, async (tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL'); await chosen(tx, rfq.id);
+      await draftQuotation(tx, actor(w), rfq.id, input, deps);
+      const rid = (await tx.query(`SELECT id FROM approval_request WHERE rfq_id = $1`, [rfq.id])).rows[0].id as string;
+      // the manager's one door: decideApproval. A manager who tries the coordinator's door is refused, whatever they are.
+      expect(await withdrawApproval(tx, { rfqId: rfq.id, requestId: rid, userId: mina })).toMatchObject({ kind: 'refused', code: 'not_yours_to_withdraw' });
+      expect((await requests(tx, rfq.id))[0]!.status).toBe('pending');
+      const engine = await import('../src/approval/index.ts');
+      expect(Object.keys(engine).filter((k) => /cancel/i.test(k)).sort()).toEqual(['cancelForQuotation']);   // the quotation's own replace/withdraw, never a person's act on a request
+    });
+  });
+});
+
+describe('after a decline the coordinator may ask again, with a note, whether or not the terms changed', () => {
+  it('a note of 10 to 500 characters is required; the new request carries it and points at the declined one, whose reason stays', async () => {
+    const { w, mina } = await managed('always');
+    await as(w, async (tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL'); await chosen(tx, rfq.id);
+      const first = await draftQuotation(tx, actor(w), rfq.id, input, deps);
+      const rid = (await tx.query(`SELECT id FROM approval_request WHERE rfq_id = $1`, [rfq.id])).rows[0].id as string;
+      await decideApproval(tx, { rfqId: rfq.id, requestId: rid, userId: mina, decision: 'decline', reason: 'Please go to fourteen percent.', now: NOW });
+      // no note, a short one, a long one: refused, nothing asked
+      for (const note of [undefined, '', '   ', 'too short', 'n'.repeat(501)]) await expect(askApprovalAgain(tx, { quoteId: first.quotation.id, actor: actor(w), note, now: NOW }), String(note)).rejects.toMatchObject({ code: 'invalid' });
+      expect((await requests(tx, rfq.id)).map((r) => r.status)).toEqual(['declined']);
+      // with a note, on the SAME terms
+      const note = 'The customer is new; please look at it again.';
+      expect((await askApprovalAgain(tx, { quoteId: first.quotation.id, actor: actor(w), note, now: new Date(NOW.getTime() + 60_000) })).requested).toBe(1);
+      const rows = await requests(tx, rfq.id);
+      expect(rows.map((r) => r.status).sort()).toEqual(['declined', 'pending']);
+      expect(rows.find((r) => r.status === 'declined')).toMatchObject({ decision_reason: 'Please go to fourteen percent.' });   // the earlier reason is untouched
+      const st = await approvalState(tx, rfq.id, mina);
+      expect(st.requests.map((r) => r.status)).toEqual(['pending', 'declined']);
+      expect(st.requests[0]!.snapshot).toMatchObject({ askNote: note, askedAgainOf: rid });
+      expect(st.requests[1]).toMatchObject({ status: 'declined', reason: 'Please go to fourteen percent.' });
+      expect(st.needs[0]).toMatchObject({ status: 'pending' }); expect(st.declined).toBe(false);
+      expect(await draftApproval(tx, first.messageId)).toMatchObject({ blocked: true, code: 'waiting_for_approval' });
+      // a Send alone never asks again after a decline (only the coordinator's note does)
+      const again = await draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: 14 }, deps);   // other terms: a new draft, asked as before with no note
+      expect((await requests(tx, rfq.id)).map((r) => r.status).filter((x) => x === 'pending')).toHaveLength(1);
+      expect(again.quotation.id).not.toBe(first.quotation.id);
+      expect((await tx.query(`SELECT data->>'again' AS again FROM audit_entry WHERE action = 'approval.requested' ORDER BY id`)).rows.map((r) => r.again)).toEqual([null, 'true', null]);
+      expect((await tx.query(`SELECT data->>'again' AS again FROM timeline_event WHERE kind = 'approval.requested' ORDER BY id`)).rows.map((r) => r.again)).toEqual([null, 'true', null]);
+    });
+  });
+
+  it('after a decline the note is required when the terms changed on the same quotation too: a declined request on the quotation is enough', async () => {
+    const { w, mina } = await managed('always');
+    await as(w, async (tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL'); await chosen(tx, rfq.id);
+      const made = await draftQuotation(tx, actor(w), rfq.id, input, deps);
+      const rid = (await tx.query(`SELECT id FROM approval_request WHERE rfq_id = $1`, [rfq.id])).rows[0].id as string;
+      await decideApproval(tx, { rfqId: rfq.id, requestId: rid, userId: mina, decision: 'decline', reason: 'Please go to fourteen percent.', now: NOW });
+      await tx.query(`UPDATE customer_quote SET margin_pct = 14, sell_amount = round(cost_amount * 1.14, 2) WHERE id = $1`, [made.quotation.id]);   // the terms changed under the same draft: a new hash
+      await expect(askApprovalAgain(tx, { quoteId: made.quotation.id, actor: actor(w), now: NOW })).rejects.toMatchObject({ code: 'invalid' });
+      expect((await askApprovalAgain(tx, { quoteId: made.quotation.id, actor: actor(w), note: 'Raised to fourteen percent as you asked.', now: NOW })).requested).toBe(1);
+      expect((await requests(tx, rfq.id)).map((r) => r.status).sort()).toEqual(['declined', 'pending']);
     });
   });
 });

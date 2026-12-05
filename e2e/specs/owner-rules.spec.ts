@@ -32,7 +32,6 @@ test('the duplicate note names only the other RFQ and its person, and nothing el
   await expect(note.getByTestId('duplicate-assignee')).toContainText('Omar Coordinator');
   await expect(note.locator('a')).toHaveCount(0);   // no link to an RFQ the reader may not open
   expect((await page.request.get(`/api/proxy/rfqs/${first.id}`)).status()).toBe(404);
-  await expect(page.getByTestId('timeline-mailbox-owner')).toHaveCount(0);
 });
 
 test('a coordinator reads a customer another coordinator owns but cannot change it, takes an unowned one, and starts reading only her own mailbox', async ({ page, browser }, info) => {

@@ -189,6 +189,94 @@ test.describe.serial('the Manager', () => {
     await sara.ctx.close(); await mina.ctx.close();
   });
 
+  test('after a decline Sara asks again WITH a note (10 to 500 characters); Mina reads the note and her own earlier reason, and approves; the earlier decline stays in the history', async ({ browser }, info) => {
+    const lang = langOf(info);
+    const sara = await asPerson(browser, 'sara', info);
+    const rfq = await rfqOf(sara.page, `Approval Decline ${lang}`);
+    const reason = say(lang, 'The markup is too low for this customer.', 'نسبة الربح منخفضة لهذا العميل.');
+    await sara.page.goto(`/rfqs/${rfq.id}`);
+    await expect(sara.page.getByTestId('approval-declined')).toContainText(reason);
+    const ask = sara.page.getByTestId('approval-ask');
+    await expect(ask).toBeDisabled();                                                     // a note is needed, even with the same terms
+    await sara.page.getByTestId('approval-ask-text').fill(say(lang, 'too short', 'قصيرة'));
+    await expect(ask).toBeDisabled();                                                     // under 10 characters
+    const note = say(lang, 'This customer is new and the lane is hard to win; please reconsider.', 'هذا العميل جديد والمسار صعب الفوز به؛ أرجو إعادة النظر.');
+    await sara.page.getByTestId('approval-ask-text').fill(note);
+    await expect(ask).toBeEnabled();
+    const before = (await outbox()).length;
+    await ask.click();
+    await expect(sara.page.getByTestId('approval-waiting')).toBeVisible();
+    await expect(sara.page.getByTestId('approval-ask-note')).toContainText(note);
+    await expect(sara.page.getByTestId('approval-earlier')).toContainText(reason);        // the manager's earlier reason stays on the card
+    await expect(sara.page.getByTestId('approval-history').locator('li[data-status="declined"]')).toHaveCount(1);   // and in the history
+    await expect(sara.page.getByTestId('draft-waiting-approval')).toHaveAttribute('data-code', 'waiting_for_approval');
+    expect((await outbox()).length).toBe(before);                                         // asking sends nothing
+
+    const mina = await asPerson(browser, 'mina', info);
+    await mina.page.goto(`/rfqs/${rfq.id}`);
+    const decide = mina.page.getByTestId('approval-decide');
+    await expect(decide).toBeVisible();
+    await expect(decide.getByTestId('approval-ask-note')).toContainText(note);
+    await expect(decide.getByTestId('approval-earlier')).toContainText(reason);
+    await mina.page.getByTestId('approval-text').fill(say(lang, 'Fine, this once.', 'حسناً، هذه المرة.'));
+    await decide.getByTestId('approval-approve').click();
+    await expect(mina.page.getByTestId('approval-decide')).toHaveCount(0);
+    await sara.page.reload();
+    await expect(sara.page.getByTestId('approval-approved')).toBeVisible();
+    await expect(sara.page.getByTestId('approval-history').locator('[data-testid="approval-history-reason"]')).toContainText(reason);
+    expect((await outbox()).length).toBe(before);                                         // approving sends nothing: Sara still presses Send
+    await sara.ctx.close(); await mina.ctx.close();
+  });
+
+  test('Sara withdraws her own waiting request: the quotation stays a draft, nothing is sent, Mina has no cancel and is told; Sara may ask again', async ({ browser }, info) => {
+    const lang = langOf(info);
+    await policy(browser, info, { approvalMarkupPolicy: 'always' });
+    const sara = await asPerson(browser, 'sara', info);
+    const rfq = await rfqOf(sara.page, `Approval Withdraw ${lang}`);
+    await sara.page.goto(`/rfqs/${rfq.id}`);
+    await makeDraft(sara.page, lang);
+    await expect(sara.page.getByTestId('approval-waiting')).toBeVisible();
+    const before = (await outbox()).length;
+
+    // Mina decides or reads: she has no withdraw or cancel, in the page or in the API
+    const mina = await asPerson(browser, 'mina', info);
+    await mina.page.goto(`/rfqs/${rfq.id}`);
+    await expect(mina.page.getByTestId('approval-decide')).toBeVisible();
+    await expect(mina.page.getByTestId('approval-withdraw')).toHaveCount(0);
+    await expect(mina.page.getByRole('button', { name: /cancel|withdraw|إلغاء|سحب/i })).toHaveCount(0);
+    const asked = await apiGet<{ requests: Array<{ id: string; status: string }> }>(mina.page, `/rfqs/${rfq.id}/approvals`);
+    const pending = asked.requests.find((r) => r.status === 'pending')!;
+    const csrf = ((await (await mina.page.request.get('/api/proxy/me')).json()) as { csrf: string }).csrf;
+    for (const path of ['withdraw', 'cancel']) {
+      const r = await mina.page.request.fetch(`/api/proxy/rfqs/${rfq.id}/approvals/${pending.id}/${path}`, { method: 'POST', headers: { 'x-csrf-token': csrf, 'content-type': 'application/json' }, data: '{}' });
+      expect([403, 404], `a manager cannot ${path}`).toContain(r.status());
+    }
+
+    // Sara takes it back
+    await sara.page.getByTestId('approval-withdraw').click();
+    await expect(sara.page.getByTestId('approval-waiting')).toHaveCount(0);
+    await expect(sara.page.getByTestId('approval-history').locator('li[data-status="cancelled"]')).toHaveCount(1);
+    await expect(sara.page.getByTestId('draft-waiting-approval')).toHaveAttribute('data-code', 'approval_not_asked');
+    await expect(sara.page.getByTestId('draft-send')).toHaveCount(0);                      // not sendable: nobody has approved
+    await expect(sara.page.getByTestId('quotation-withdraw')).toBeVisible();               // still a draft she can work on
+    await expect(sara.page.getByTestId('approval-ask')).toBeEnabled();                     // asking again needs no note after a withdrawal
+    expect((await outbox()).length).toBe(before);
+    await expect(sara.page.getByTestId('timeline')).toContainText(say(lang, 'The request for approval was withdrawn', 'سُحب طلب الموافقة'));
+
+    // Mina has nothing left to decide, and an alert that it was withdrawn
+    await mina.page.reload();
+    await expect(mina.page.getByTestId('approval-decide')).toHaveCount(0);
+    const alerts = await apiGet<{ items: Array<{ kind: string }> }>(mina.page, '/alerts?limit=50');
+    expect(alerts.items.some((a) => a.kind === 'approval_withdrawn')).toBe(true);
+
+    // Sara asks again, and Mina has the request back
+    await sara.page.getByTestId('approval-ask').click();
+    await expect(sara.page.getByTestId('approval-waiting')).toBeVisible();
+    await mina.page.reload();
+    await expect(mina.page.getByTestId('approval-decide')).toBeVisible();
+    await sara.ctx.close(); await mina.ctx.close();
+  });
+
   test('changing the terms cancels the request: the old one is kept as cancelled, the manager is asked about the new terms only', async ({ browser }, info) => {
     const lang = langOf(info);
     await policy(browser, info, { approvalMarkupPolicy: 'always' });

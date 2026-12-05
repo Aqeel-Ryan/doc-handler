@@ -48,7 +48,7 @@ export function SanctionsReview({ rfqId, canDecide = false }: { rfqId: string; c
         <p key={l.id} className="notice" style={{ margin: 0 }} data-testid="sanctions-stale" role="status"><T vars={{ name: l.name, days: l.ageDays }}>{'The list “{name}” is {days|day} old, older than you allow. The check may miss recent additions.'}</T></p>
       ))}
       {data.confirmedMatch && (
-        <p className="notice" style={{ margin: 0 }} data-testid="sanctions-confirmed" role="status"><T>A match was confirmed. This RFQ is stopped: nothing can be sent for it, and the Owner has been told.</T></p>
+        <p className="notice" style={{ margin: 0 }} data-testid="sanctions-confirmed" role="status"><T>A match was confirmed. This RFQ is stopped: nothing can be sent for it, and the named reviewers have been told.</T></p>
       )}
       {data.confirmedHits.map((h) => <HitFacts key={h.id} hit={h} />)}
       {data.openHits.map((h) => <Hit key={h.id} hit={h} canDecide={mayDecide} noReviewer={data.noReviewer === true} onDone={async () => { await load(); router.refresh(); }} />)}
@@ -111,7 +111,7 @@ export function Hit({ hit, canDecide, noReviewer = false, onDone }: { hit: Sanct
           {mode && (
             <div className="stack">
               {mode === 'confirmed'
-                ? <p className="notice" style={{ margin: 0 }} data-testid="hit-confirm-warning"><T>Confirming a match stops this RFQ: nothing can be sent for it, and the Owner and the reviewers are told.</T></p>
+                ? <p className="notice" style={{ margin: 0 }} data-testid="hit-confirm-warning"><T>Confirming a match stops this RFQ: nothing can be sent for it, and the named reviewers are told.</T></p>
                 : <p className="muted" style={{ margin: 0 }}><T>This clears the possible match. It is not asked again unless the listed entry changes.</T></p>}
               <label className="field"><span><T>Why? (at least 10 characters; kept with your name)</T></span>
                 <textarea className="input" name="sanctionsNote" rows={3} value={note} onChange={(e) => setNote(e.target.value)} data-testid="hit-note" /></label>

@@ -5,7 +5,9 @@ export const SERVER_LABELS: string[] = [
   // approvals and reports (packages/quoting/src/approval, apps/api/src/modules/approvals, packages/quoting/src/send/prepare.ts, apps/api/src/modules/reports)
   uiText("Waiting for approval by {name}."),
   uiText("Waiting for approval."),
-  uiText("The manager declined this quotation as it is. Change the terms, then ask again."),
+  uiText("The manager declined this quotation as it is. Change the terms, or ask again with a note."),
+  uiText("Only the coordinator who holds this RFQ can withdraw its request."),
+  uiText("Give a note of 10 to 500 characters to ask again."),
   uiText("This request was cancelled. Read the page again."),
   uiText("This request was already decided."),
   uiText("Nobody approves their own work."),
@@ -18,7 +20,6 @@ export const SERVER_LABELS: string[] = [
   uiText("Only the manager of this coordinator decides this."),
   uiText("Aqeel never approves. The manager decides on the RFQ page."),
   uiText("There is no draft quotation to ask about."),
-  uiText("The manager declined these terms. Change the terms, then ask again."),
   uiText("The note is not valid."),
   uiText("Only the Owner reads the reports."),
   uiText("Give the first and last day as dates (YYYY-MM-DD)."),

@@ -21,18 +21,19 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const rep = await api<Reports>(`/reports?${qs}`).catch(() => null);
   const hours = (n: number | null) => (n == null ? '-' : tr('{n|hour}', { n }));
   const pct = (n: number | null) => (n == null ? '-' : `${n}%`);
-  const partner = (p: PartnerFigure) => (p.asked === 0 ? '-' : tr('{replied} of {asked} answered ({pct}), median {h}', { replied: p.replied, asked: p.asked, pct: pct(p.replyRatePct), h: hours(p.medianHours) }));
+  const two = (working: number | null, calendar: number | null) => (<><div><T vars={{ h: hours(working) }}>{'Working: {h}'}</T></div><div><T vars={{ h: hours(calendar) }}>{'Calendar: {h}'}</T></div></>);
+  const partner = (p: PartnerFigure) => (p.asked === 0 ? '-' : <><div>{tr('{replied} of {asked} answered ({pct})', { replied: p.replied, asked: p.asked, pct: pct(p.replyRatePct) })}</div>{two(p.medianHours, p.medianCalendarHours)}</>);
   const reasons = (p: PersonReport) => (p.lostReasons.length ? p.lostReasons.map((r) => `${reasonText(rep?.reasons ?? [], r.code, lang) ?? r.code}: ${r.count}`).join(' · ') : '-');
   const row = (p: PersonReport, total = false) => (
     <tr key={p.id ?? 'all'} data-testid={total ? 'report-total' : 'report-person'} data-id={p.id ?? ''}>
       <th scope="row" dir="auto">{total ? <T>The whole company</T> : <>{p.name}{!p.active && <> (<T>no longer active</T>)</>}</>}</th>
-      <td><Latin>{p.taken}</Latin></td>
       <td><Latin>{p.handled}</Latin></td>
-      <td data-testid="report-time">{p.timeToQuote.count === 0 ? '-' : <T vars={{ h: hours(p.timeToQuote.medianHours), n: p.timeToQuote.count }}>{'{h} (of {n} RFQs)'}</T>}</td>
+      <td data-testid="report-time">{p.timeToQuote.count === 0 ? '-' : <>{two(p.timeToQuote.medianHours, p.timeToQuote.medianCalendarHours)}<div className="muted small"><T vars={{ n: p.timeToQuote.count }}>{'of {n} RFQs'}</T></div></>}</td>
       <td data-testid="report-win">{p.win.decided === 0 ? '-' : <T vars={{ pct: pct(p.win.ratePct), won: p.win.won, decided: p.win.decided }}>{'{pct} ({won} of {decided})'}</T>}</td>
       <td data-testid="report-lost" dir="auto">{reasons(p)}</td>
       <td data-testid="report-markup">{p.markup.count === 0 ? '-' : <T vars={{ pct: pct(p.markup.averagePct), n: p.markup.count, below: p.markup.belowMinimum }}>{'{pct} on {n} sent, {below} below the minimum'}</T>}</td>
       <td data-testid="report-partner">{partner(p.partnerResponse)}</td>
+      <td data-testid="report-sanctions">{p.sanctions.cleared + p.sanctions.confirmed === 0 ? '-' : <T vars={{ c: p.sanctions.cleared, f: p.sanctions.confirmed }}>{'{c} cleared, {f} confirmed'}</T>}</td>
     </tr>
   );
   return (
@@ -49,21 +50,31 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <div className="data-table table-wrap">
           <table data-testid="reports-table">
             <thead><tr>
-              <th scope="col"><T>Person</T></th><th scope="col"><T>RFQs taken in</T></th><th scope="col"><T>RFQs handled</T></th><th scope="col"><T>Time to quote (working hours, median)</T></th>
-              <th scope="col"><T>Win rate</T></th><th scope="col"><T>Lost reasons</T></th><th scope="col"><T>Markup on sent quotations</T></th><th scope="col"><T>Freight partners’ answers</T></th>
+              <th scope="col"><T>Person</T></th><th scope="col"><T>RFQs handled</T></th><th scope="col"><T>Time to quote (median)</T></th>
+              <th scope="col"><T>Win rate</T></th><th scope="col"><T>Lost reasons</T></th><th scope="col"><T>Markup on sent quotations</T></th><th scope="col"><T>Freight partners’ answers</T></th><th scope="col"><T>Sanctions matches decided</T></th>
             </tr></thead>
             <tbody>{rep.people.map((p) => row(p))}{row(rep.total, true)}</tbody>
           </table>
         </div>
+      )}
+      {rep && (
+        <Card as="section" className="section-card" aria-labelledby="sanctions-h" data-testid="reports-sanctions">
+          <h2 id="sanctions-h"><T>Sanctions matches in this period</T></h2>
+          <ul className="plain-list">
+            <li data-testid="reports-sanctions-opened"><T vars={{ n: rep.sanctions.opened }}>{'Opened: {n}'}</T></li>
+            <li data-testid="reports-sanctions-cleared"><T vars={{ n: rep.sanctions.cleared }}>{'Cleared (not the same party): {n}'}</T></li>
+            <li data-testid="reports-sanctions-confirmed"><T vars={{ n: rep.sanctions.confirmed }}>{'Confirmed: {n}'}</T></li>
+          </ul>
+        </Card>
       )}
       {rep && rep.partners.length > 0 && (
         <Card as="section" className="section-card" aria-labelledby="partners-h">
           <h2 id="partners-h"><T>By freight partner</T></h2>
           <div className="data-table table-wrap">
             <table data-testid="reports-partners">
-              <thead><tr><th scope="col"><T>Partner</T></th><th scope="col"><T>Asked</T></th><th scope="col"><T>Answered</T></th><th scope="col"><T>Answer rate</T></th><th scope="col"><T>Median working hours to the first answer</T></th></tr></thead>
+              <thead><tr><th scope="col"><T>Partner</T></th><th scope="col"><T>Asked</T></th><th scope="col"><T>Answered</T></th><th scope="col"><T>Answer rate</T></th><th scope="col"><T>Median working hours to the first answer</T></th><th scope="col"><T>Median calendar hours to the first answer</T></th></tr></thead>
               <tbody>{rep.partners.map((p) => (
-                <tr key={p.name} data-testid="report-partner-row"><th scope="row" dir="auto">{p.name}</th><td><Latin>{p.asked}</Latin></td><td><Latin>{p.replied}</Latin></td><td><Latin>{pct(p.replyRatePct)}</Latin></td><td><Latin>{hours(p.medianHours)}</Latin></td></tr>
+                <tr key={p.name} data-testid="report-partner-row"><th scope="row" dir="auto">{p.name}</th><td><Latin>{p.asked}</Latin></td><td><Latin>{p.replied}</Latin></td><td><Latin>{pct(p.replyRatePct)}</Latin></td><td><Latin>{hours(p.medianHours)}</Latin></td><td data-testid="report-partner-calendar"><Latin>{hours(p.medianCalendarHours)}</Latin></td></tr>
               ))}</tbody>
             </table>
           </div>

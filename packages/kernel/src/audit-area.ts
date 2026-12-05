@@ -13,7 +13,7 @@ export const AUDIT_AREAS: ReadonlyArray<readonly [prefix: string, area: AuditAre
   ['sanctions.list_imported', 'security'],
   // business: the Owner
   ['user.sanctions_reviewer_', 'business'],
-  ['rfq.', 'business'], ['approval.', 'business'], ['quote.', 'business'], ['quotation.', 'business'], ['compare.', 'business'], ['customer.', 'business'], ['partner.', 'business'], ['partners.', 'business'],
+  ['rfq.', 'business'], ['approval.', 'business'], ['approval.withdrawn', 'business'], ['quote.', 'business'], ['quotation.', 'business'], ['compare.', 'business'], ['customer.', 'business'], ['partner.', 'business'], ['partners.', 'business'],
   ['rates.', 'business'], ['fx.', 'business'], ['margin_rule.', 'business'], ['tariff.', 'business'], ['email_template.', 'business'], ['lane.', 'business'], ['review.', 'business'],
   ['sourcing.', 'business'], ['amendment.', 'business'], ['handover.', 'business'], ['message.', 'business'], ['place.', 'business'], ['chase.', 'business'],
   ['sanctions.', 'business'],

@@ -8,10 +8,14 @@ import { commercialTermsOf } from './hash.ts';
  * The approval engine's writes. Everything here is a row in approval_request, a timeline line, an audit entry and an alert; NOTHING here sends anything. Approving a request only lets a person press Send:
  * the one Send route checks the approvals again at send (prepareSend), and the person still presses the button on a draft they read.
  *
- * The manager decides two things: approve (with an optional note) or decline (a reason of 10 to 500 characters). Nothing else: no edit, no price change, no send.
+ * The manager decides two things: approve (with an optional note) or decline (a reason of 10 to 500 characters). Nothing else: no edit, no price change, no send, and NO CANCEL (there is no route or
+ * function for the manager to cancel or withdraw: a request ends by a decision, by the coordinator withdrawing it (withdrawApproval) or by the system when the facts change (reconcileApprovals).
+ * The coordinator may withdraw their own pending request, and after a decline may ask again WITH a note (10 to 500 characters), whether or not the terms changed.
  */
 export const DECLINE_MIN = 10;
 export const DECLINE_MAX = 500;
+export const ASK_NOTE_MIN = 10;
+export const ASK_NOTE_MAX = 500;
 
 const userOf = (actor: string): string => {
   const m = /^user:([0-9a-f-]{36})$/i.exec(actor);
@@ -22,7 +26,7 @@ const userOf = (actor: string): string => {
 const WHAT: Record<ApprovalKind, string> = { markup: 'markup', credit: 'credit terms', protection_skip: 'skipping the protection document' };
 export const approvalWhat = (kind: ApprovalKind): string => WHAT[kind];
 
-async function noteAlert(tx: Tx, a: { userId: string; kind: 'approval_needed' | 'approval_decided' | 'approval_reminder'; rfqId: string; text: string }): Promise<void> {
+async function noteAlert(tx: Tx, a: { userId: string; kind: 'approval_needed' | 'approval_decided' | 'approval_reminder' | 'approval_withdrawn'; rfqId: string; text: string }): Promise<void> {
   await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, $2, $3, $4)`, [a.userId, a.kind, a.rfqId, a.text]);
 }
 
@@ -30,14 +34,19 @@ export interface RequestInput {
   rfqId: string; kind: ApprovalKind; subjectId: string; hash: string; snapshot: Record<string, unknown>;
   /** The person asking: a user: actor. */
   actor: string; now?: Date;
+  /** The coordinator pressed "ask": a request they withdrew for these same terms is asked again (a Send never re-asks a withdrawn one). */
+  explicit?: boolean;
+  /** The note that goes with asking again after a decline (10 to 500 characters, checked by askApprovalAgain); kept in the request's snapshot, with the declined request it follows. */
+  note?: string;
 }
-export type Requested = { kind: 'requested'; id: string } | { kind: 'kept'; id: string; status: 'pending' | 'approved' | 'declined' } | { kind: 'no_manager' };
+export type Requested = { kind: 'requested'; id: string } | { kind: 'kept'; id: string; status: 'pending' | 'approved' | 'declined' | 'withdrawn' } | { kind: 'no_manager' };
 
 /**
  * Asks the RFQ's manager to approve ONE thing for ONE subject at ONE hash. The engine call the protection-document screens will use for kind 'protection_skip' (a later round: the subject is then the
  * booking leg and the hash is the hash of its terms); the quotation's kinds come here through ensureApprovals.
  *  - no manager (Managers off, none assigned): { kind: 'no_manager' } and nothing is written (the caller follows the no-manager rules);
- *  - an open or decided request for the same terms is kept as it is (a declined one is not asked again: the terms must change first);
+ *  - an open or decided request for the same terms is kept as it is; a DECLINED one is asked again only with a note (a.note: the coordinator's own act, `askApprovalAgain`), and one the coordinator
+ *    WITHDREW only when they ask on purpose (a.explicit), never by a Send;
  *  - a request for other terms of the same subject is cancelled ("terms changed") and a new one is made.
  */
 export async function requestApproval(tx: Tx, a: RequestInput): Promise<Requested> {
@@ -46,14 +55,19 @@ export async function requestApproval(tx: Tx, a: RequestInput): Promise<Requeste
   const ctx = await approvalContext(tx, a.rfqId);
   if (!ctx?.manager) return { kind: 'no_manager' };
   const same = (await tx.query(
-    `SELECT id, status FROM approval_request WHERE rfq_id = $1 AND kind = $2 AND subject_id = $3 AND terms_hash = $4 AND status IN ('pending', 'approved', 'declined') ORDER BY requested_at DESC LIMIT 1`, [a.rfqId, a.kind, a.subjectId, a.hash])).rows[0];
-  if (same) return { kind: 'kept', id: same.id, status: same.status };
+    `SELECT id, status, cancelled_why FROM approval_request WHERE rfq_id = $1 AND kind = $2 AND subject_id = $3 AND terms_hash = $4
+        AND (status IN ('pending', 'approved', 'declined') OR (status = 'cancelled' AND cancelled_why = 'withdrawn')) ORDER BY requested_at DESC, id LIMIT 1`, [a.rfqId, a.kind, a.subjectId, a.hash])).rows[0];
+  if (same && same.status === 'cancelled') { if (!a.explicit) return { kind: 'kept', id: same.id, status: 'withdrawn' }; }
+  else if (same && !(same.status === 'declined' && a.note)) return { kind: 'kept', id: same.id, status: same.status };
+  // the decline this request follows (on the same quotation, whatever its terms were): its reason stays on the card and in the history
+  const prior = a.note ? (await tx.query(`SELECT id FROM approval_request WHERE rfq_id = $1 AND kind = $2 AND subject_id = $3 AND status = 'declined' ORDER BY decided_at DESC NULLS LAST LIMIT 1`, [a.rfqId, a.kind, a.subjectId])).rows[0] : null;
+  const snapshot = a.note ? { ...a.snapshot, askNote: a.note, ...(prior ? { askedAgainOf: prior.id as string } : {}) } : a.snapshot;
   await cancelWhere(tx, { rfqId: a.rfqId, kind: a.kind, subjectId: a.subjectId, exceptHash: a.hash, why: 'terms changed', actor: a.actor, statuses: ['pending', 'approved'] });
   const ins = (await tx.query(
     `INSERT INTO approval_request (tenant_id, rfq_id, kind, subject_id, terms_hash, snapshot, requested_by, requested_at, manager_id) VALUES (app_current_tenant(), $1, $2, $3, $4, $5::jsonb, $6, $7, $8) RETURNING id`,
-    [a.rfqId, a.kind, a.subjectId, a.hash, JSON.stringify(a.snapshot), requester, now, ctx.manager.id])).rows[0];
-  await addTimeline(tx, { rfqId: a.rfqId, actor: a.actor, kind: 'approval.requested', data: { kind: a.kind, manager: ctx.manager.id, hash: a.hash } });
-  await audit(tx, { actor: a.actor, action: 'approval.requested', entity: 'approval_request', entityId: ins.id, data: { rfq: a.rfqId, kind: a.kind, subject: a.subjectId, hash: a.hash, manager: ctx.manager.id } });
+    [a.rfqId, a.kind, a.subjectId, a.hash, JSON.stringify(snapshot), requester, now, ctx.manager.id])).rows[0];
+  await addTimeline(tx, { rfqId: a.rfqId, actor: a.actor, kind: 'approval.requested', data: { kind: a.kind, manager: ctx.manager.id, hash: a.hash, ...(a.note ? { again: true, note: a.note } : {}) } });
+  await audit(tx, { actor: a.actor, action: 'approval.requested', entity: 'approval_request', entityId: ins.id, data: { rfq: a.rfqId, kind: a.kind, subject: a.subjectId, hash: a.hash, manager: ctx.manager.id, ...(a.note ? { again: true, note: a.note, after: prior?.id ?? null } : {}) } });
   await noteAlert(tx, { userId: ctx.manager.id, kind: 'approval_needed', rfqId: a.rfqId, text: `${ctx.reference} needs your approval: ${WHAT[a.kind]}.` });
   return { kind: 'requested', id: ins.id };
 }
@@ -86,7 +100,7 @@ export interface EnsureResult { needs: Need[]; requested: number; hash: string |
  * Makes the requests a quotation needs, now, and cancels the ones that no longer match. Called when the draft is made and when the coordinator asks again. It evaluates the rules on the server
  * (needsOf) and never trusts the page. A quotation that needs nothing (no manager, or within policy) gets no request.
  */
-export async function ensureApprovals(tx: Tx, a: { quoteId: string; actor: string; now?: Date }): Promise<EnsureResult> {
+export async function ensureApprovals(tx: Tx, a: { quoteId: string; actor: string; now?: Date; explicit?: boolean; note?: string }): Promise<EnsureResult> {
   const { quote, needs } = await needsOf(tx, a.quoteId);
   if (!quote) return { needs: [], requested: 0, hash: null };
   // requests for other terms of this quotation, and for kinds no longer needed, are cancelled (an approved one too: the terms it approved are gone)
@@ -96,10 +110,53 @@ export async function ensureApprovals(tx: Tx, a: { quoteId: string; actor: strin
   }
   let requested = 0;
   for (const n of needs) {
-    const r = await requestApproval(tx, { rfqId: quote.rfqId, kind: n.kind, subjectId: quote.quoteId, hash: quote.hash, snapshot: snapshotOf(quote, n), actor: a.actor, now: a.now });
+    const r = await requestApproval(tx, { rfqId: quote.rfqId, kind: n.kind, subjectId: quote.quoteId, hash: quote.hash, snapshot: snapshotOf(quote, n), actor: a.actor, now: a.now, explicit: a.explicit, note: a.note });
     if (r.kind === 'requested') requested++;
   }
   return { needs, requested, hash: quote.hash };
+}
+
+/**
+ * The coordinator asks on purpose ("Ask the manager to approve"). After a DECLINE on this quotation a note is required (10 to 500 characters), whether or not the terms changed; the note goes to the
+ * manager with the new request, and the manager's earlier reason stays on the card and in the history. Without a decline a note is optional (the same length rule). Sends nothing.
+ */
+export async function askApprovalAgain(tx: Tx, a: { quoteId: string; actor: string; note?: string | null; now?: Date }): Promise<EnsureResult & { declinedBefore: boolean }> {
+  userOf(a.actor);
+  const quote = (await tx.query(`SELECT id FROM customer_quote WHERE id = $1 AND status = 'draft'`, [a.quoteId])).rows[0];
+  if (!quote) throw new QuotingError('conflict', 'There is no draft quotation to ask about.');
+  const declinedBefore = ((await tx.query(`SELECT 1 FROM approval_request WHERE subject_id = $1 AND status = 'declined' LIMIT 1`, [a.quoteId])).rowCount ?? 0) > 0;
+  const note = (a.note ?? '').trim();
+  if ((declinedBefore || note) && (note.length < ASK_NOTE_MIN || note.length > ASK_NOTE_MAX)) throw new QuotingError('invalid', `Give a note of ${ASK_NOTE_MIN} to ${ASK_NOTE_MAX} characters to ask again.`);
+  return { ...(await ensureApprovals(tx, { quoteId: a.quoteId, actor: a.actor, now: a.now, explicit: true, note: note || undefined })), declinedBefore };
+}
+
+export type Withdrawal =
+  | { kind: 'withdrawn'; id: string; ids: string[] }
+  | { kind: 'not_found' }
+  | { kind: 'refused'; status: number; code: string; message: string };
+
+/**
+ * The coordinator who holds the RFQ takes back their own pending request. Only the pending request is touched (an approved one is cancelled by a change of terms, not by this). The quotation stays a DRAFT, editable,
+ * with nothing sent: the Send button says the manager has not been asked. Any other pending request for the same quotation is withdrawn with it (a quotation cannot wait on half of its approvals).
+ * The manager is told (alert kind approval_withdrawn); the timeline and the audit log say 'approval.withdrawn'. The manager has no such power: this is the only way a person ends a request.
+ */
+export async function withdrawApproval(tx: Tx, a: { rfqId: string; requestId: string; userId: string; now?: Date }): Promise<Withdrawal> {
+  const actor = `user:${a.userId}`;
+  const r = (await tx.query(`SELECT * FROM approval_request WHERE id = $1 AND rfq_id = $2 FOR UPDATE`, [a.requestId, a.rfqId])).rows[0];
+  if (!r) return { kind: 'not_found' };
+  if (r.status !== 'pending') return { kind: 'refused', status: 409, code: 'not_pending', message: r.status === 'cancelled' ? 'This request was cancelled. Read the page again.' : 'This request was already decided.' };
+  const rfq = (await tx.query(`SELECT assignee_id FROM rfq WHERE id = $1`, [a.rfqId])).rows[0];
+  if (!rfq || rfq.assignee_id !== a.userId || r.requested_by !== a.userId) return { kind: 'refused', status: 403, code: 'not_yours_to_withdraw', message: 'Only the coordinator who holds this RFQ can withdraw its request.' };
+  const ctx = await approvalContext(tx, a.rfqId);
+  const rows = (await tx.query(
+    `UPDATE approval_request SET status = 'cancelled', cancelled_why = 'withdrawn' WHERE rfq_id = $1 AND subject_id = $2 AND status = 'pending' RETURNING id, kind, terms_hash, manager_id`, [a.rfqId, r.subject_id])).rows;
+  for (const w of rows) {
+    const hash = String(w.terms_hash).trim();
+    await addTimeline(tx, { rfqId: a.rfqId, actor, kind: 'approval.withdrawn', data: { kind: w.kind, hash } });
+    await audit(tx, { actor, action: 'approval.withdrawn', entity: 'approval_request', entityId: w.id, data: { rfq: a.rfqId, kind: w.kind, subject: r.subject_id, hash, manager: w.manager_id } });
+  }
+  for (const m of new Set(rows.map((w) => w.manager_id as string))) await noteAlert(tx, { userId: m, kind: 'approval_withdrawn', rfqId: a.rfqId, text: `${ctx?.reference ?? ''}: the request for your approval was withdrawn.` });
+  return { kind: 'withdrawn', id: r.id, ids: rows.map((w) => w.id as string) };
 }
 
 export type Decision =

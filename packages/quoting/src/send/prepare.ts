@@ -76,7 +76,7 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
     const ap = await draftApproval(tx, m.id);
     if (ap?.blocked) {
       await addTimeline(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, kind: 'message.blocked', data: { kind: m.kind, why: 'waiting_for_approval' } });
-      return refuse(409, 'waiting_for_approval', ap.code === 'approval_declined' ? 'The manager declined this quotation as it is. Change the terms, then ask again.' : ap.waitingFor ? 'Waiting for approval by {name}.' : 'Waiting for approval.', { name: ap.waitingFor, waitingFor: ap.waitingFor, code: ap.code, needs: ap.needs });
+      return refuse(409, 'waiting_for_approval', ap.code === 'approval_declined' ? 'The manager declined this quotation as it is. Change the terms, or ask again with a note.' : ap.waitingFor ? 'Waiting for approval by {name}.' : 'Waiting for approval.', { name: ap.waitingFor, waitingFor: ap.waitingFor, code: ap.code, needs: ap.needs });
     }
   }
 

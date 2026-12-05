@@ -31,18 +31,18 @@ describe('GET /reports', () => {
   it('the Owner (also a coordinator) reads aggregates for the default 30 days and for a range; a bad range is a plain 400', async () => {
     const r = await call('GET', '/reports', owner);
     expect(r.status).toBe(200);
-    expect(r.json).toMatchObject({ hours: 'working', range: { timezone: expect.any(String) } });
-    expect(r.json.total.taken).toBe(1);   // this company's one RFQ; the other company's two are not counted
+    expect(r.json).toMatchObject({ hours: 'working_and_calendar', range: { timezone: expect.any(String) } });
+    expect(r.json.total.handled).toBe(1);   // this company's one RFQ; the other company's two are not counted
     expect(r.json.people.map((p: { name: string }) => p.name)).toContain('sara Coordinator');
     expect(JSON.stringify(r.json)).not.toMatch(/RFQ-\d{4}-/);
-    expect((await call('GET', '/reports?from=2020-01-01&to=2020-01-31', owner)).json.total.taken).toBe(0);
+    expect((await call('GET', '/reports?from=2020-01-01&to=2020-01-31', owner)).json.total.handled).toBe(0);
     const bad = await call('GET', '/reports?from=2026-02-01&to=2026-01-01', owner);
     expect(bad.status).toBe(400); expect(bad.json.error.code).toBe('invalid_range');
     expect((await call('GET', '/reports')).status).toBe(401);
   });
   it('another company\'s Owner reads only their own company', async () => {
     const r = await call('GET', '/reports', bOwner);
-    expect(r.json.total.taken).toBe(2);
+    expect(r.json.total.handled).toBe(2);
     expect(r.json.people.map((p: { name: string }) => p.name)).not.toContain('sara Coordinator');
   });
 });

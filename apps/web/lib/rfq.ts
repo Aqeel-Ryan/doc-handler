@@ -155,7 +155,7 @@ export const TIMELINE_WORDS: Record<string, string> = {
   'partner.replied': uiText('A partner replied'), 'quote.entered': uiText('A price was entered by hand'), 'quote.corrected': uiText('A price was corrected'),
   'quote.image_confirmed': uiText('The figures read from an image were confirmed'), 'compare.built': uiText('The prices were compared'), 'compare.chosen': uiText('An option was chosen'),
   'approval.requested': uiText('A manager’s approval was asked for'), 'approval.approved': uiText('The manager approved'), 'approval.declined': uiText('The manager declined'),
-  'approval.cancelled': uiText('An approval request was cancelled'), 'approval.moved': uiText('An approval request moved to another manager'), 'approval.reminded': uiText('The manager was reminded'),
+  'approval.cancelled': uiText('An approval request was cancelled'), 'approval.withdrawn': uiText('The request for approval was withdrawn: the quotation is a draft again'), 'approval.moved': uiText('An approval request moved to another manager'), 'approval.reminded': uiText('The manager was reminded'),
   'quotation.drafted': uiText('The quotation was drafted'), 'quotation.withdrawn': uiText('The quotation draft was withdrawn'), 'customer.answered': uiText('The customer answered'),
 };
 export const timelineWord = (kind: string): { text: string; plain: boolean } =>
