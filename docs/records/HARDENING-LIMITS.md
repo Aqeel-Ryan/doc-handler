@@ -196,6 +196,7 @@ GET and DELETE carry no body. "Session: none" routes are the public ones above.
 | `POST /rfqs/:id/messages/:mid/reopen` | SendController.reopen | yes | 1 MB | - |
 | `POST /rfqs/:id/messages/:mid/send` | SendController.send | yes | 1 MB | 30 / 10 min per person |
 | `POST /rfqs/:id/approvals/ask` | ApprovalsController.ask | yes | 1 MB | 60 / 10 min per person |
+| `POST /rfqs/:id/approvals/:aid/withdraw` | ApprovalsController.withdraw | yes | - | 60 / 10 min per person |
 | `POST /rfqs/:id/approvals/:aid/approve` | ApprovalsController.approve | yes | 1 MB | 60 / 10 min per person (shared with decline) |
 | `POST /rfqs/:id/approvals/:aid/decline` | ApprovalsController.decline | yes | 1 MB | 60 / 10 min per person (shared with approve) |
 | `GET /rfqs/:id/approvals` | ApprovalsController.state | yes | - | - |

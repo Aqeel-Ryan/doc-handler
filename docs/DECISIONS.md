@@ -54,3 +54,15 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 - **Admin (IT):** users and invitations, deactivation, mailboxes and the common mailbox, company domains, mail and WhatsApp integration, security settings, sanctions list files, caps, the Managers switch and the manager-to-coordinator assignments, the partner-protection switch and its two cases (new customers; existing customers booked with a new partner), backups and export. The Admin sees no RFQs, prices, markups or reports.
 
 **Second-batch additions to the role definitions (5 Dec 2026):** an Owner marked as also a coordinator works RFQs under the coordinator rules (own and unassigned) and still sees only aggregate reports as Owner; nobody approves their own work. The Owner's "reassign" goes: coordinators pass on their own RFQs; when the Admin deactivates a person their open RFQs go to unassigned and nothing else releases an RFQ. Sanctions matches are cleared only by users the Owner has named as sanctions reviewers. The Owner also holds assignment rules, working hours and holidays, and the blocked-country list; place aliases stay with coordinators; Aqeel usage counts for the caps are the Admin's (counts only). The audit log: the Admin sees security and setup events, the Owner sees business events, neither sees the other's. A second sign-in factor is required for Admin and Owner accounts.
+
+## Accepted details (5 Dec 2026, after step 1)
+
+- **"Passed on by me"** (a read-only board scope): kept for now, **to confirm** by the owner; not to be extended.
+- **The Owner reading the team list** to name assignees for assignment rules: accepted (names only).
+- **The manager's board mark and the approvals route** (`/rfqs/:id/approvals/ask`): accepted, part of approvals.
+- **Templates:** the Owner holds the company templates and their locks (`templates.manage`); coordinators keep their own templates.
+- **Reports:** time to quote and partner response are shown in both working hours and calendar hours. Each act is credited to the person who did it: time to quote and markup to whoever sent the quotation; won, lost and expired to whoever held the RFQ when it closed; "RFQs handled" counts a person once for each RFQ they held. The Owner's reports show counts of sanctions matches opened, cleared and confirmed.
+- **Approvals:** a manager approves or declines only (no cancel). A coordinator may withdraw their own pending request; the quotation returns to a draft and the timeline records it. After a decline the coordinator may ask again with a note, with or without changing the terms; the manager's earlier reason stays visible.
+- **Sanctions alerts** go to the named reviewers only; the Owner gets none.
+- **Managers** do not see unassigned RFQs.
+
