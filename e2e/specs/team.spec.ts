@@ -1,6 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './roles';
 
-test('the Owner creates an invite and sees the link', async ({ page }) => {
+test.use({ who: 'admin' });
+
+test('the Admin creates an invite and sees the link', async ({ page }) => {
   await page.goto('/team');
   await page.locator('input[name="inviteEmail"]').fill(`new-${Date.now()}@e2e.test`);
   await page.locator('select[name="inviteRole"]').selectOption('coordinator');

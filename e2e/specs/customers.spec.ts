@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { asPerson, expect, test } from './roles';
 import { expectDirection } from './support';
 import { langOf, unique } from './intake-support';
 
@@ -36,32 +36,38 @@ test('a search that finds nothing says so', async ({ page }) => {
   await expect(page.getByTestId('customers-empty')).toBeVisible();
 });
 
-test('the Owner sets the account owner and it is kept', async ({ page }) => {
+test.describe.serial('the account owner', () => {
   const name = unique('E2E Owned');
-  await page.goto('/customers');
-  await page.getByTestId('add-customer').click();
-  await page.getByTestId('customer-form').locator('input[name="name"]').fill(name);
-  await page.getByTestId('customer-save').click();
-  await expect(page.getByTestId('customer-form')).toHaveCount(0);
-  await page.goto(`/customers?q=${encodeURIComponent(name)}`);
-  await page.getByTestId('customer-row').filter({ hasText: name }).locator('a.row-link').click();
-  const select = page.locator('select[name="accountOwnerId"]');
-  await select.selectOption({ label: 'Sara Coordinator' });
-  await page.getByTestId('customer-edit').locator('button[type="submit"]').click();
-  await expect(page.getByTestId('customer-edit').locator('.status-line.ok')).toBeVisible();
-  await page.reload();
-  await expect(page.locator('select[name="accountOwnerId"] option:checked')).toHaveText('Sara Coordinator');
+  test('a coordinator takes a customer nobody owns, and it is kept', async ({ page }) => {
+    await page.goto('/customers');
+    await page.getByTestId('add-customer').click();
+    await page.getByTestId('customer-form').locator('input[name="name"]').fill(name);
+    await page.getByTestId('customer-save').click();
+    await expect(page.getByTestId('customer-form')).toHaveCount(0);
+    await page.goto(`/customers?q=${encodeURIComponent(name)}`);
+    await page.getByTestId('customer-row').filter({ hasText: name }).locator('a.row-link').click();
+    await page.getByTestId('customer-take').click();
+    await expect(page.getByTestId('customer-take')).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('select[name="accountOwnerId"] option:checked')).toHaveText('Sara Coordinator');
+  });
+
+  test('another coordinator sees the account owner but cannot change it', async ({ browser }, info) => {
+    const { ctx, page } = await asPerson(browser, 'omar', info);
+    await page.goto(`/customers?q=${encodeURIComponent(name)}`);
+    await page.getByTestId('customer-row').filter({ hasText: name }).locator('a.row-link').click();
+    await expect(page.locator('select[name="accountOwnerId"]')).toHaveCount(0);
+    await expect(page.getByTestId('account-owner')).toContainText('Sara Coordinator');
+    await expect(page.getByTestId('customer-edit')).toHaveCount(0);
+    await ctx.close();
+  });
 });
 
-test('a coordinator sees the account owner but cannot change it', async ({ browser }, info) => {
-  const { signInAs, COORDINATOR } = await import('./intake-support');
-  const { ctx, page } = await signInAs(browser, langOf(info), COORDINATOR.email, COORDINATOR.password);
-  await page.goto('/customers');
-  await expect(page.getByTestId('add-customer')).toBeVisible();
-  const first = page.getByTestId('customer-row').first();
-  test.skip((await page.getByTestId('customer-row').count()) === 0, 'no customer yet');
-  await first.locator('a.row-link').click();
-  await expect(page.locator('select[name="accountOwnerId"]')).toHaveCount(0);
-  await expect(page.getByTestId('account-owner')).toBeVisible();
-  await ctx.close();
+test.describe('the Owner and customers', () => {
+  test.use({ who: 'owner' });
+  test('reads the customers (to set their standing terms) and cannot add one', async ({ page }) => {
+    await page.goto('/customers');
+    await expect(page.getByTestId('customer-row').first()).toBeVisible();
+    await expect(page.getByTestId('add-customer')).toHaveCount(0);
+  });
 });

@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import { asPerson, policy } from './roles';
 import { SEEDED_PHOTO } from '../seed-files';
-import { apiGet, apiSend, langOf } from './intake-support';
+import { apiGet, langOf } from './intake-support';
 import { expectNoSidewaysScroll, type Lang } from './support';
 import {
-  COMMON_MAILBOX, KHALID, OWNER_MAILBOX, deliver, pdfTextOf, previewPdf, replyTo, sendOne, sendsNothing, signInPerson, startIn, watchConsole, type OutMail,
+  COMMON_MAILBOX, KHALID, SARA_MAILBOX, deliver, pdfTextOf, previewPdf, replyTo, sendOne, sendsNothing, signInPerson, startIn, watchConsole, type OutMail,
 } from './journey-support';
 
 // Round 11: whole journeys through the browser, in English and in Arabic (each test runs once per language project; Arabic is reached with the language switch and reads right to left).
@@ -12,7 +13,7 @@ import {
 
 const SEAWAY = { name: 'E2E Seaway Lines', email: 'rates@e2e-seaway.test' };
 const ROAD = { name: 'E2E Gulf Road Haulage', email: 'dispatch@e2e-gulfroad.test' };
-const SARA = 'sara@e2e.test';
+const COLLEAGUE = 'omar@e2e.test';   // a colleague of the company who writes to Sara's mailbox
 const tag = (lang: Lang) => `${lang}${Date.now().toString(36).slice(-5)}`;
 const ar = (lang: Lang) => lang === 'ar';
 /** Words as the page shows them in each language. */
@@ -32,8 +33,10 @@ async function finish(page: Page, lang: Lang, errors: () => string[]) {
   expect(errors()).toEqual([]);
 }
 
-async function openFromBoard(page: Page, reference: string, scope: 'unassigned' | 'all' = 'all') {
+/** Finds the RFQ on the board: under Mine, else under Unassigned (there is no list of everything). */
+async function openFromBoard(page: Page, reference: string, scope: 'unassigned' | 'mine' = 'mine') {
   await page.goto(`/rfqs?scope=${scope}&tab=all`);
+  if (scope === 'mine' && (await page.getByTestId('board-row').filter({ hasText: reference }).count()) === 0) await page.goto('/rfqs?scope=unassigned&tab=all');
   const row = page.getByTestId('board-row').filter({ hasText: reference });
   await expect(row).toHaveCount(1);
   await row.locator('a.row-link').click();
@@ -188,12 +191,12 @@ test.describe('journeys', () => {
     const forwarded = ar(lang)
       ? `للتنفيذ من فضلكم.\n\nمن: عمر حداد <${customerMail}>\nتم الإرسال: الثلاثاء، 1 ديسمبر 2026 9:15 ص\nإلى: سارة\nالموضوع: عرض سعر شحن\n\nنرجو تسعير حاوية واحدة 40HC من شنغهاي إلى حمد، FOB.\nمع التحية، عمر حداد`
       : `Please handle.\n\n---------- Forwarded message ---------\nFrom: Omar Haddad <${customerMail}>\nSent: Tuesday, December 1, 2026 9:15 AM\nTo: Sara\nSubject: RFQ Shanghai to Hamad\n\nDear Sara,\nPlease quote 1 x 40HC from Shanghai to Hamad, FOB, ceramic tiles.\nRegards, Omar Haddad`;
-    const arrived = await deliver(OWNER_MAILBOX, { from: SARA, fromName: 'Sara Coordinator', to: [OWNER_MAILBOX], subject: `Fwd: RFQ Shanghai to Hamad ${t}`, text: forwarded });
+    const arrived = await deliver(SARA_MAILBOX, { from: COLLEAGUE, fromName: 'Omar Coordinator', to: [SARA_MAILBOX], subject: `Fwd: RFQ Shanghai to Hamad ${t}`, text: forwarded });
     expect(arrived.outcome, arrived.reason).toBe('rfq');
     await openFromBoard(page, arrived.reference!);
 
     // the customer is the one in the forwarded header; the colleague is who asked and forwarded, never the customer
-    await expect(page.getByTestId('requested-by')).toContainText(SARA);
+    await expect(page.getByTestId('requested-by')).toContainText(COLLEAGUE);
     await expect(page.getByTestId('rfq-page')).toContainText(customerMail);
     // the address was read from a forwarded header, not from a verified sender: "address not confirmed", until a person confirms it
     const box = page.getByTestId('address-confirm');
@@ -217,13 +220,13 @@ test.describe('journeys', () => {
     await startIn(page, lang);
     const customerMail = `ahmed@abc-${t}.test`;
     const brand = `Abc${t[0]!.toUpperCase()}${t.slice(1)}`;   // a customer of this run's own ("AbcEnxxxx Trading"), never one an earlier run made
-    const arrived = await deliver(OWNER_MAILBOX, {
-      from: SARA, fromName: 'Sara Coordinator', to: [OWNER_MAILBOX], subject: `Quote for ${brand}`,
-      text: ar(lang) ? `نرجو تسعير شنغهاي إلى حمد 2x40HC لشركة ${brand} Trading، جهة الاتصال أحمد ${customerMail}` : `Hi, please quote Shanghai to Hamad 2x40HC for ${brand} Trading, contact Ahmed ${customerMail}. Thanks, Sara`,
+    const arrived = await deliver(SARA_MAILBOX, {
+      from: COLLEAGUE, fromName: 'Omar Coordinator', to: [SARA_MAILBOX], subject: `Quote for ${brand}`,
+      text: ar(lang) ? `نرجو تسعير شنغهاي إلى حمد 2x40HC لشركة ${brand} Trading، جهة الاتصال أحمد ${customerMail}` : `Hi, please quote Shanghai to Hamad 2x40HC for ${brand} Trading, contact Ahmed ${customerMail}. Thanks, Omar`,
     });
     expect(arrived.outcome, arrived.reason).toBe('rfq');
     await openFromBoard(page, arrived.reference!);
-    await expect(page.getByTestId('requested-by')).toContainText(SARA);
+    await expect(page.getByTestId('requested-by')).toContainText(COLLEAGUE);
     await expect(page.getByTestId('address-confirm')).toContainText(say(lang, 'Address not confirmed', 'العنوان غير مؤكد'));
     if (await page.getByTestId('name-confirm').count()) await confirmName(page, lang);
 
@@ -259,7 +262,7 @@ test.describe('journeys', () => {
     await startIn(page, lang);
     await enquiryToRfq(page, lang, t);
     const request = await requestPartner(page, lang, SEAWAY);
-    expect((await deliver(OWNER_MAILBOX, replyTo(request, SEAWAY.email, seaRate('900', 'direct service, up to Jebel Ali only')))).outcome).toBe('handled');
+    expect((await deliver(SARA_MAILBOX, replyTo(request, SEAWAY.email, seaRate('900', 'direct service, up to Jebel Ali only')))).outcome).toBe('handled');
     await page.reload();
     await expect(page.locator(`[data-testid="quote-row"][data-partner="${SEAWAY.name}"]`).first()).toContainText('900');
 
@@ -286,7 +289,7 @@ test.describe('journeys', () => {
     // the road partner is asked for lane 2, and its reply arrives
     const road = await requestPartner(page, lang, ROAD);
     expect(road.text).not.toMatch(/brightline|Ahmed/i);
-    expect((await deliver(OWNER_MAILBOX, replyTo(road, ROAD.email, 'Hello,\nOur rate is USD 450 per truck from Jebel Ali to Hamad, door delivery.\nDestination charges at Hamad: USD 60 per truck.\nTransit time 3 days.\nValid until 31 December 2099.\nRegards, Rashed'))).outcome).toBe('handled');
+    expect((await deliver(SARA_MAILBOX, replyTo(road, ROAD.email, 'Hello,\nOur rate is USD 450 per truck from Jebel Ali to Hamad, door delivery.\nDestination charges at Hamad: USD 60 per truck.\nTransit time 3 days.\nValid until 31 December 2099.\nRegards, Rashed'))).outcome).toBe('handled');
     await page.reload();
     await expect(page.locator(`[data-testid="quote-row"][data-partner="${ROAD.name}"]`).first()).toContainText('450');
 
@@ -308,7 +311,7 @@ test.describe('journeys', () => {
     await startIn(page, lang);
     await enquiryToRfq(page, lang, t);
     const request = await requestPartner(page, lang, SEAWAY);
-    const scan = await deliver(OWNER_MAILBOX, replyTo(request, SEAWAY.email, 'Dear colleague,\nPlease see our rate in the attached scan.\nRegards, Wei', { attachments: [{ filename: 'rate-scan.jpg', mime: 'image/jpeg', bytes: SEEDED_PHOTO }] }));
+    const scan = await deliver(SARA_MAILBOX, replyTo(request, SEAWAY.email, 'Dear colleague,\nPlease see our rate in the attached scan.\nRegards, Wei', { attachments: [{ filename: 'rate-scan.jpg', mime: 'image/jpeg', bytes: SEEDED_PHOTO }] }));
     expect(scan.outcome, scan.reason).toBe('handled');
     await page.reload();
     const row = page.locator(`[data-testid="quote-row"][data-partner="${SEAWAY.name}"]`).first();
@@ -362,14 +365,14 @@ test.describe('journeys', () => {
     await finish(page, lang, errors);
   });
 
-  test('7. payment terms: off, nothing about terms anywhere; the Owner switches them on, gives the customer 30 days, "Payment within 30 days" is on the PDF, more is refused; then off again', async ({ page }, info) => {
+  test('7. payment terms: off, nothing about terms anywhere; the Owner switches them on, gives the customer 30 days, "Payment within 30 days" is on the PDF, more is refused; then off again', async ({ page, browser }, info) => {
     const lang = langOf(info), t = tag(lang);
     const errors = watchConsole(page);
     await startIn(page, lang);
     try {
       const rfq = await enquiryToRfq(page, lang, t);
       const request = await requestPartner(page, lang, SEAWAY);
-      expect((await deliver(OWNER_MAILBOX, replyTo(request, SEAWAY.email, seaRate('1,000')))).outcome).toBe('handled');
+      expect((await deliver(SARA_MAILBOX, replyTo(request, SEAWAY.email, seaRate('1,000')))).outcome).toBe('handled');
       await page.reload();
       await compareAndChoose(page, SEAWAY.name, { unpriced: ['destination'] });
 
@@ -383,20 +386,22 @@ test.describe('journeys', () => {
       await page.getByTestId('quotation-withdraw').click();
       await expect(page.getByTestId('margin-form')).toBeVisible();
 
-      // the Owner switches them on in Settings
-      await page.goto('/settings');
-      await page.locator('input[name="paymentTermsEnabled"]').check();
-      await page.locator('input[name="paymentTermsStandardDays"]').fill('0, 7, 15, 30, 45, 60');
-      await page.getByRole('button', { name: /Save settings|حفظ الإعدادات/ }).click();
+      // the Owner switches them on in Policy (her own browser: the coordinator works the RFQ, the Owner sets the policy)
+      const owner = await asPerson(browser, 'owner', info);
+      await owner.page.goto('/policy');
+      await owner.page.locator('input[name="paymentTermsEnabled"]').check();
+      await owner.page.locator('input[name="paymentTermsStandardDays"]').fill('0, 7, 15, 30, 45, 60');
+      await owner.page.getByRole('button', { name: /Save policy|حفظ السياسات/ }).click();
       await expect.poll(async () => (await apiGet<{ paymentTermsEnabled: boolean }>(page, '/settings')).paymentTermsEnabled).toBe(true);
       // ... and gives this customer credit of 30 days on the customer's page
       const detail = await apiGet<{ rfq: { customer: { id: string } } }>(page, `/rfqs/${rfq.id}`);
-      await page.goto(`/customers/${detail.rfq.customer.id}`);
-      const terms = page.getByTestId('customer-terms');
+      await owner.page.goto(`/customers/${detail.rfq.customer.id}`);
+      const terms = owner.page.getByTestId('customer-terms');
       await terms.locator('select[name="termsKind"]').selectOption('credit');
       await terms.locator('input[name="termsDays"]').fill('30');
-      await page.getByTestId('terms-save').click();
+      await owner.page.getByTestId('terms-save').click();
       await expect.poll(async () => (await apiGet<{ paymentTerms?: { days: number } }>(page, `/customers/${detail.rfq.customer.id}`)).paymentTerms?.days).toBe(30);
+      await owner.ctx.close();
 
       // the quotation offers the standard days up to the customer's 30 (45 and 60 are not offered), and "Payment within 30 days" is in the mail and on the PDF
       await page.goto(`/rfqs/${rfq.id}`);
@@ -416,16 +421,14 @@ test.describe('journeys', () => {
       expect(r.status()).toBeLessThan(500);
 
       // the Owner switches them off again: no terms on the quotation
-      await page.goto('/settings');
-      await page.locator('input[name="paymentTermsEnabled"]').uncheck();
-      await page.getByRole('button', { name: /Save settings|حفظ الإعدادات/ }).click();
+      await policy(browser, info, { paymentTermsEnabled: false });
       await expect.poll(async () => (await apiGet<{ paymentTermsEnabled: boolean }>(page, '/settings')).paymentTermsEnabled).toBe(false);
       await page.goto(`/rfqs/${rfq.id}`);
       await expect(page.getByTestId('margin-form')).toBeVisible();
       await expect(page.getByTestId('terms-choice')).toHaveCount(0);
       await finish(page, lang, errors);
     } finally {
-      await apiSend(page, 'PATCH', '/settings', { paymentTermsEnabled: false });
+      await policy(browser, info, { paymentTermsEnabled: false });
     }
   });
 });

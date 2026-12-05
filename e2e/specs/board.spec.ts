@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { expectDirection } from './support';
 import { langOf, makeRfq } from './intake-support';
 
-test('Mine / Unassigned / All and To do / All are segmented controls with counts, and the address holds the choice', async ({ page }) => {
+test('Mine / Unassigned / Passed on by me and To do / All are segmented controls with counts, and the address holds the choice (there is no "all RFQs" scope)', async ({ page }) => {
   await page.goto('/rfqs');
   const scope = page.getByTestId('scope').locator('button');
   const tab = page.getByTestId('tab').locator('button');
@@ -10,7 +10,7 @@ test('Mine / Unassigned / All and To do / All are segmented controls with counts
   await expect(tab).toHaveCount(2);
   await expect(scope.nth(0)).toHaveAttribute('aria-pressed', 'true');
   await expect(tab.nth(0)).toHaveAttribute('aria-pressed', 'true');
-  for (let i = 0; i < 3; i++) await expect(scope.nth(i).locator('.count')).toHaveText(/^\d+$/);
+  for (let i = 0; i < 2; i++) await expect(scope.nth(i).locator('.count')).toHaveText(/^\d+$/);   // Mine and Unassigned carry counts; "Passed on by me" is a plain way to look back
   await expect(tab.nth(0).locator('.count')).toHaveText(/^\d+$/);
   await scope.nth(1).click();
   await expect(page).toHaveURL(/scope=unassigned/);
@@ -18,14 +18,15 @@ test('Mine / Unassigned / All and To do / All are segmented controls with counts
   await page.getByTestId('tab').locator('button').nth(1).click();
   await expect(page).toHaveURL(/tab=all/);
   await page.getByTestId('scope').locator('button').nth(2).click();
-  await expect(page).toHaveURL(/scope=all/);
+  await expect(page).toHaveURL(/scope=passed/);
+  await expect(page).not.toHaveURL(/scope=all/);
   await page.reload();
   await expect(page.getByTestId('scope').locator('button').nth(2)).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('a new RFQ appears on the board with its reference, mode and a lane whose places are still to confirm', async ({ page }) => {
   const made = await makeRfq(page);
-  await page.goto('/rfqs?scope=all&tab=all');
+  await page.goto('/rfqs?tab=all');
   const row = page.getByTestId('board-row').filter({ hasText: made.reference });
   await expect(row).toHaveCount(1);
   await expect(row.locator('a.row-link')).toHaveAttribute('href', `/rfqs/${made.id}`);
@@ -38,7 +39,7 @@ test('a new RFQ appears on the board with its reference, mode and a lane whose p
 
 test('the empty state, and a filter that hides everything with a way back', async ({ page }) => {
   const made = await makeRfq(page);
-  await page.goto('/rfqs?scope=all&tab=all');
+  await page.goto('/rfqs?tab=all');
   await page.locator('button.icon-button').first().click();
   const search = page.locator('input[name="boardSearch"]');
   await search.fill('zzz-no-such-rfq-zzz');
@@ -68,7 +69,7 @@ test('Claim on an unassigned row takes it, and the banner counts it', async ({ p
 test('English reads left to right and Arabic right to left, with the same six columns', async ({ page }, info) => {
   const lang = langOf(info);
   await makeRfq(page);
-  await page.goto('/rfqs?scope=all&tab=all');
+  await page.goto('/rfqs?tab=all');
   await expectDirection(page, lang);
   const heads = page.locator('[data-testid="board-table"] thead th');
   await expect(heads).toHaveCount(6);
@@ -83,7 +84,7 @@ test('English reads left to right and Arabic right to left, with the same six co
 test('under 760px the rows stack as cards and nothing scrolls sideways', async ({ page }) => {
   await makeRfq(page);
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto('/rfqs?scope=all&tab=all');
+  await page.goto('/rfqs?tab=all');
   await expect(page.locator('[data-testid="board-table"] thead')).toBeHidden();
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over).toBeLessThanOrEqual(1);

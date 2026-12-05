@@ -1,4 +1,5 @@
-// Seeds the e2e database: reference places, one company, an Owner and a coordinator with known passwords, and two cards under "Mail that needs a person"
+// Seeds the e2e database: reference places, one company, an Admin, a plain Owner (policy and reports only: no RFQ work), two coordinators (sara@ holds the seeded RFQs and mailbox, omar@ is the other person)
+// and a Manager (mina@; the Managers switch is OFF and nobody is assigned to her: the specs that need her turn it on as the Admin) with known passwords, and two cards under "Mail that needs a person"
 // (synthetic, test only). The starter place aliases are given to the company by createCompany when the places exist, so the places are loaded first.
 import fs from 'node:fs';
 import pg from 'pg';
@@ -22,10 +23,18 @@ const owner = new pg.Client({ connectionString: process.env.DATABASE_OWNER_URL }
 await owner.connect();
 await owner.query(`INSERT INTO ref_unlocode (code, country, name, name_ascii, subdivision, functions, source) VALUES ('CNSHA', 'CN', 'Shanghai', 'Shanghai', 'SH', '12345---', 'e2e') ON CONFLICT (code) DO NOTHING`);
 await owner.end();
-const c = await createCompany(db, { name: 'E2E Freight', country: 'QA', ownerEmail: 'owner@e2e.test' }, 'system:e2e-seed');
-await acceptInvite(db, c.inviteToken, 'Olivia Owner', 'e2e-owner-password-1');
-const inv = await withTenant(db, c.tenantId, (tx) => createInvite(tx, 'sara@e2e.test', 'coordinator', 'system:e2e-seed'));
-await acceptInvite(db, inv.token, 'Sara Coordinator', 'e2e-coordinator-password-1');
+const c = await createCompany(db, { name: 'E2E Freight', country: 'QA', adminEmail: 'admin@e2e.test' }, 'system:e2e-seed');
+await acceptInvite(db, c.inviteToken, 'Ada Admin', 'e2e-admin-password-1');
+// the people the Admin would invite. Two-step sign-in is waived for the stack (SPOT_TEST_SKIP_STAFF_MFA in e2e/run.ts); the MFA spec turns it on for itself.
+const invite = async (email: string, role: 'owner' | 'coordinator' | 'manager', name: string, password: string, alsoCoordinator = false) => {
+  const inv = await withTenant(db, c.tenantId, (tx) => createInvite(tx, email, role, 'system:e2e-seed', new Date(), { alsoCoordinator }));
+  await acceptInvite(db, inv.token, name, password);
+};
+await invite('owner@e2e.test', 'owner', 'Olivia Owner', 'e2e-owner-password-1');
+await invite('sara@e2e.test', 'coordinator', 'Sara Coordinator', 'e2e-coordinator-password-1');
+await invite('omar@e2e.test', 'coordinator', 'Omar Coordinator', 'e2e-coordinator-password-1');
+await invite('mina@e2e.test', 'manager', 'Mina Manager', 'e2e-manager-password-1');
+await withTenant(db, c.tenantId, (tx) => tx.query(`UPDATE app_user SET sanctions_reviewer = true WHERE email = 'sara@e2e.test'`));   // the Owner named Sara a sanctions reviewer (Omar is not one: only named reviewers clear a match)
 await withTenant(db, c.tenantId, async (tx) => {
   for (const [kind, from, subject, reason] of [
     ['inside_other', 'boss@e2e.test', 'FYI lunch', 'From inside the company and not a request or a forward.'],
@@ -64,7 +73,7 @@ await withTenant(db, c.tenantId, async (tx) => {
 });
 // Round 3: one freight partner (China to Qatar, full container) and, per language, an RFQ that is ready for partner requests (customer 'Sourcing Ready en' / 'ar', Shanghai to Hamad confirmed)
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   const pid = (await tx.query(
     `INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, contact_name, created_by) VALUES (app_current_tenant(), 'E2E Seaway Lines', 'e2e seaway lines', 'shipping_line', 'CN', ARRAY['rates@e2e-seaway.test'], 'en', 'Wei Rates', 'system:e2e-seed') RETURNING id`)).rows[0].id as string;
   await tx.query(`INSERT INTO partner_route (tenant_id, partner_id, mode, origin_country, destination_country) VALUES (app_current_tenant(), $1, 'FCL', 'CN', 'QA')`, [pid]);
@@ -72,40 +81,40 @@ await withTenant(db, c.tenantId, async (tx) => {
     const name = `Sourcing Ready ${lang}`;
     const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
     await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2)`, [cust, `buyer@sourcing-ready-${lang}.test`]);
-    await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+    await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
   }
 });
 // Round 4: the company's own tiny list (synthetic) and, per language, two RFQs whose customer's name matches its one entry: one to clear ("not the same party"), one to confirm (the RFQ is stopped)
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
   const csv = 'ref,type,name,name_ar,aliases,country,dob,id_numbers,remarks\nE2E-1,individual,Mohammed Al Rashid,محمد الراشد,Abu Rashid,QA,1970-01-01,P1234567,SYNTHETIC test entry: not a real person\n';
-  await importList(tx, `user:${owner}`, { name: 'E2E Watch', format: 'csv', bytes: new TextEncoder().encode(csv), listDate: yesterday });
+  await importList(tx, `system:e2e-seed`, { name: 'E2E Watch', format: 'csv', bytes: new TextEncoder().encode(csv), listDate: yesterday });
   for (const name of ['Mohammed Al Rashid', 'Mohammad Alrashid', 'Muhammed Al Rashid', 'Mohamed Al-Rashid']) {   // en clear, en stop, ar clear, ar stop
     const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
-    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
     await screenRfq(tx, 'system:e2e-seed', rfq.id, 'manual');
   }
 });
 // Round 8 (sanctions): per language, an RFQ whose consignee was READ FROM A MAIL (rfq_party, source 'mail'); the parties spec edits the shipper of its own
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   for (const lang of ['en', 'ar']) {
     const name = `Parties Ready ${lang}`;
     const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
-    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
     await tx.query(`INSERT INTO rfq_party (tenant_id, rfq_id, role, name, source, read_by, created_by) VALUES (app_current_tenant(), $1, 'consignee', $2, 'mail', 'rules', 'system:e2e-seed')`, [rfq.id, lang === 'ar' ? 'شركة النور للتجارة' : 'Al Noor Trading LLC']);
   }
 });
 // Round 4 (compare): per language, an RFQ at "sourcing" with four partner prices (FOB, our customer the buyer): one complete and the cheapest that is complete, one that leaves out the destination
 // charges (incomplete), one that expired (not eligible) and one that is dearer. Rows are written by SQL, as the sourcing specs expect.
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   for (const lang of ['en', 'ar']) {
     const name = `Compare Ready ${lang}`;
     const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
     await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2)`, [cust, `buyer@compare-ready-${lang}.test`]);
-    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, incoterm: 'FOB', customerRole: 'buyer', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, incoterm: 'FOB', customerRole: 'buyer', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
     await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
     const lane = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1`, [rfq.id])).rows[0].id as string;
     const dest = (amount: number) => JSON.stringify([{ section: 'destination', label: 'THC', currency: 'USD', amount, basis: 'flat', total: amount }]);
@@ -121,13 +130,14 @@ await withTenant(db, c.tenantId, async (tx) => {
 // Round 4: per language an RFQ with a CHOSEN, complete, eligible option (cost 1000 USD, a partner with a distinctive name) so the quotation spec starts at step 3, and the Owner's own mailbox allowed to send
 // (the e2e stack sends through the fake door: nothing leaves the machine).
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
-  await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address, send_allowed) VALUES (app_current_tenant(), $1, 'personal', 'imap', 'owner@e2e.test', true)`, [owner]);
-  for (const lang of ['en', 'ar']) {
-    const name = `Quotation Ready ${lang}`;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
+  await tx.query(`UPDATE mailbox SET send_allowed = true WHERE user_id = $1`, [sara]);
+  // the approval specs use their own: 'Approval Send' (approved, then sent), 'Approval Decline' (declined with a reason) and 'Approval Change' (the terms change, the approval is cancelled)
+  for (const kind of ['Quotation Ready', 'Approval Send', 'Approval Decline', 'Approval Change']) for (const lang of ['en', 'ar']) {
+    const name = `${kind} ${lang}`, slug = kind.toLowerCase().replace(' ', '-');
     const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
-    const contact = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2) RETURNING id`, [cust, `buyer@quotation-ready-${lang}.test`])).rows[0].id as string;
-    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: `buyer@quotation-ready-${lang}.test`, goods: 'ceramic tiles', incoterm: 'FOB', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+    const contact = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2) RETURNING id`, [cust, `buyer@${slug}-${lang}.test`])).rows[0].id as string;
+    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: `buyer@${slug}-${lang}.test`, goods: 'ceramic tiles', incoterm: 'FOB', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
     const o = (await tx.query(
       `INSERT INTO quote_option (tenant_id, rfq_id, run_id, partner_quote_ids, partner_names, currency, price, components, complete, eligible, suggested, rank, valid_until, transit_days, routing, incoterm)
        VALUES (app_current_tenant(), $1, gen_random_uuid(), ARRAY[gen_random_uuid()], ARRAY['Quetzalcoatl Shipping Partner'], 'USD', 1000, $2, true, true, true, 1, '2099-01-01', 20, 'direct', 'FOB') RETURNING id`,
@@ -138,7 +148,7 @@ await withTenant(db, c.tenantId, async (tx) => {
 // Round 8 (payment terms): per language three RFQs with a chosen option (cost 1000 USD) for the payment-terms spec: "Terms Off" (a customer with no terms of its own),
 // "Terms None" (the same) and "Terms Ready" (the Owner gave this customer credit of 30 days and a limit of 500 USD). The company switch is OFF here; the spec turns it on and back off.
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   for (const lang of ['en', 'ar']) {
     for (const [label, own] of [['Terms Off', false], ['Terms None', false], ['Terms Ready', true]] as const) {
       const name = `${label} ${lang}`, slug = `${label.toLowerCase().replace(' ', '-')}-${lang}`;
@@ -146,7 +156,7 @@ await withTenant(db, c.tenantId, async (tx) => {
         `INSERT INTO customer (tenant_id, name, name_norm, name_confirmed, terms_kind, terms_days, credit_limit, credit_currency, credit_note) VALUES (app_current_tenant(), $1, $2, true, $3, $4, $5, $6, $7) RETURNING id`,
         [name, name.toLowerCase(), own ? 'credit' : null, own ? 30 : null, own ? 500 : null, own ? 'USD' : null, own ? 'Pays late in Ramadan' : null])).rows[0].id as string;
       const contact = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2) RETURNING id`, [cust, `buyer@${slug}.test`])).rows[0].id as string;
-      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: `buyer@${slug}.test`, goods: 'ceramic tiles', incoterm: 'FOB', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: `buyer@${slug}.test`, goods: 'ceramic tiles', incoterm: 'FOB', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
       const o = (await tx.query(
         `INSERT INTO quote_option (tenant_id, rfq_id, run_id, partner_quote_ids, partner_names, currency, price, components, complete, eligible, suggested, rank, valid_until, transit_days, routing, incoterm)
          VALUES (app_current_tenant(), $1, gen_random_uuid(), ARRAY[gen_random_uuid()], ARRAY['Quetzalcoatl Shipping Partner'], 'USD', 1000, $2, true, true, true, 1, '2099-01-01', 20, 'direct', 'FOB') RETURNING id`,
@@ -158,14 +168,14 @@ await withTenant(db, c.tenantId, async (tx) => {
 // Round 4 fixes: per language (1) an RFQ at "sourcing" for the incomplete-choice spec (FOB, our customer the buyer): one partner priced the freight only (cheaper, incomplete), one priced the destination too
 // (complete); (2) an RFQ at "sourcing" with no price yet, for the hand-entry spec (the boxes of what the typed price covers).
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   for (const lang of ['en', 'ar']) {
     for (const kind of ['Incomplete Choice', 'Hand Entry']) {
       const name = `${kind} ${lang}`;
       const slug = kind.toLowerCase().replace(' ', '-');
       const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
       const contact = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2) RETURNING id`, [cust, `buyer@${slug}-${lang}.test`])).rows[0].id as string;
-      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: `buyer@${slug}-${lang}.test`, goods: 'ceramic tiles', incoterm: 'FOB', customerRole: 'buyer', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: `buyer@${slug}-${lang}.test`, goods: 'ceramic tiles', incoterm: 'FOB', customerRole: 'buyer', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
       await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
       if (kind !== 'Incomplete Choice') continue;
       const lane = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1`, [rfq.id])).rows[0].id as string;
@@ -185,14 +195,14 @@ await withTenant(db, c.tenantId, async (tx) => {
 // Round 6 (coverage safeguard): per language two RFQs at "sourcing" (no Incoterm: the freight is what is compared) with ONE partner price whose coverage is not stated: choosing it asks
 // "This rate covers delivery to <destination>?" (one RFQ answered Yes, the other No); the coverage is confirmed on EVERY chosen quote, so a third RFQ states door to door with the partner's sentence (pre-answer Yes), a fourth states a stop-short (pre-answer No) and a fifth has limiting words (nothing is pre-answered).
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   for (const lang of ['en', 'ar']) {
     for (const kind of ['Coverage Yes', 'Coverage No', 'Coverage Stated', 'Coverage Short', 'Coverage Open']) {
       const name = `${kind} ${lang}`;
       const slug = kind.toLowerCase().replace(' ', '-');
       const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
       const contact = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2) RETURNING id`, [cust, `buyer@${slug}-${lang}.test`])).rows[0].id as string;
-      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: `buyer@${slug}-${lang}.test`, goods: 'ceramic tiles', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: `buyer@${slug}-${lang}.test`, goods: 'ceramic tiles', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
       await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
       const lane = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1`, [rfq.id])).rows[0].id as string;
       const pname = `E2E ${kind} Partner ${lang}`;
@@ -210,14 +220,14 @@ await withTenant(db, c.tenantId, async (tx) => {
 const store = objectStoreFromEnv(process.env);   // the same object store the API reads from (run.ts points both at the MinIO container)
 await store.ensureReady();
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   for (const lang of ['en', 'ar']) {
     for (const kind of ['Image Read', 'Image Unreadable']) {
       const name = `${kind} ${lang}`;
       const slug = kind.toLowerCase().replace(' ', '-');
       const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
       const contact = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2) RETURNING id`, [cust, `buyer@${slug}-${lang}.test`])).rows[0].id as string;
-      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: `buyer@${slug}-${lang}.test`, goods: 'ceramic tiles', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: `buyer@${slug}-${lang}.test`, goods: 'ceramic tiles', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
       await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
       const lane = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1`, [rfq.id])).rows[0].id as string;
       const pname = `E2E ${kind} Partner ${lang}`;
@@ -241,24 +251,24 @@ await withTenant(db, c.tenantId, async (tx) => {
 });
 // Round 5: the bell. Per language, the Owner has one alert of each kind (the first one about an RFQ, so the link can be followed); the alerts spec makes its own fresh ones too.
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   const rfq = (await tx.query(`SELECT id, reference FROM rfq ORDER BY created_at LIMIT 1`)).rows[0] as { id: string; reference: string } | undefined;
   for (const lang of ['en', 'ar']) {
     for (const [i, [kind, text]] of ([['rfq_new', 'a new RFQ for you.'], ['mail_on_rfq', 'a new mail arrived on this RFQ.'], ['partner_replied', 'E2E Seaway Lines sent a quote.'], ['sanctions', 'A possible sanctions match is waiting for review.']] as const).entries()) {
-      await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text, created_at) VALUES (app_current_tenant(), $1, $2, $3, $4, now() - ($5 || ' minutes')::interval)`, [owner, kind, i === 0 ? (rfq?.id ?? null) : null, `${rfq?.reference ?? 'RFQ-0'}: ${text}`, String(i + (lang === 'ar' ? 10 : 0))]);
+      await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text, created_at) VALUES (app_current_tenant(), $1, $2, $3, $4, now() - ($5 || ' minutes')::interval)`, [sara, kind, i === 0 ? (rfq?.id ?? null) : null, `${rfq?.reference ?? 'RFQ-0'}: ${text}`, String(i + (lang === 'ar' ? 10 : 0))]);
     }
   }
 });
 // Round 5 (customer answers): per language, three RFQs with the customer's answers already read (SQL, as the specs expect): one with a "yes with a condition" and a change proposal (containers 1 to 3) to apply,
 // one with a proposal to dismiss, and one paused after the customer asked to cancel (to confirm). No mail text exists anywhere: only what each mail was read as.
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   for (const lang of ['en', 'ar']) {
     for (const kind of ['apply', 'dismiss', 'cancel']) {
       const name = `Answer ${kind} ${lang}`;
       const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
       await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2)`, [cust, `buyer@answer-${kind}-${lang}.test`]);
-      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
       const intent = kind === 'cancel' ? 'cancel' : kind === 'apply' ? 'change' : 'counter';
       const ans = (await tx.query(`INSERT INTO customer_answer (tenant_id, rfq_id, intent, read_by) VALUES (app_current_tenant(), $1, $2, 'rules') RETURNING id`, [rfq.id, intent])).rows[0].id as string;
       if (kind !== 'cancel') await tx.query(`INSERT INTO amendment_proposal (tenant_id, rfq_id, answer_id, kind, changes) VALUES (app_current_tenant(), $1, $2, 'change', $3)`, [rfq.id, ans, JSON.stringify({ containers: { from: 1, to: 3 } })]);
@@ -272,13 +282,13 @@ await withTenant(db, c.tenantId, async (tx) => {
 // Round 5 (after sending): per language, open RFQs for the outcome spec (one to lose, one to win with a SENT quotation so the hand-over links show, one to pause and cancel) and closed RFQs for the
 // archive spec (a won one with its accepted quotation, a lost one, one to reopen). Rows are written by SQL; nothing is sent.
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   const quoteFor = async (rfqId: string, status: string) => {
     const pname = `E2E Outcome Partner ${rfqId.slice(0, 6)}`;
     const pid = (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, created_by) VALUES (app_current_tenant(), $1, $2, 'shipping_line', 'CN', ARRAY[$3], 'en', 'system:e2e-seed') RETURNING id`, [pname, pname.toLowerCase(), `rates@${rfqId.slice(0, 6)}-outcome.test`])).rows[0].id as string;
     const pq = (await tx.query(`INSERT INTO partner_quote (tenant_id, rfq_id, partner_id, currency, unit_amount, unit, total_amount, transit_days, source, status) VALUES (app_current_tenant(), $1, $2, 'USD', 1000, 'lump_sum', 1000, 28, 'hand', 'selected') RETURNING id`, [rfqId, pid])).rows[0].id as string;
     const o = (await tx.query(`INSERT INTO quote_option (tenant_id, rfq_id, run_id, partner_quote_ids, partner_names, currency, price, complete, routing, transit_days) VALUES (app_current_tenant(), $1, gen_random_uuid(), ARRAY[$2::uuid], ARRAY[$3], 'USD', 1000, true, 'direct', 28) RETURNING id`, [rfqId, pq, pname])).rows[0].id as string;
-    await tx.query(`INSERT INTO customer_quote (tenant_id, rfq_id, version, option_id, currency, cost_amount, margin_pct, sell_amount, margin_confirmed_by, valid_until, language, status, created_by, sent_at) VALUES (app_current_tenant(), $1, 1, $2, 'USD', 1000, 12, 1120, $3, '2099-01-01', 'en', $4, $3, now())`, [rfqId, o, owner, status]);
+    await tx.query(`INSERT INTO customer_quote (tenant_id, rfq_id, version, option_id, currency, cost_amount, margin_pct, sell_amount, margin_confirmed_by, valid_until, language, status, created_by, sent_at) VALUES (app_current_tenant(), $1, 1, $2, 'USD', 1000, 12, 1120, $3, '2099-01-01', 'en', $4, $3, now())`, [rfqId, o, sara, status]);
     await tx.query(`UPDATE rfq SET chosen_option_id = $2, stage = 'awaiting' WHERE id = $1`, [rfqId, o]);
   };
   for (const lang of ['en', 'ar']) {
@@ -286,7 +296,7 @@ await withTenant(db, c.tenantId, async (tx) => {
       const name = `${kind} ${lang}`;
       const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
       const contact = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2) RETURNING id`, [cust, `buyer@${kind.toLowerCase().replace(' ', '-')}-${lang}.test`])).rows[0].id as string;
-      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, goods: 'ceramic tiles', incoterm: 'FOB', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, goods: 'ceramic tiles', incoterm: 'FOB', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
       if (kind === 'Outcome Won') await quoteFor(rfq.id, 'sent');
       if (closed === 'won') await quoteFor(rfq.id, 'accepted');
       if (closed) {
@@ -299,7 +309,7 @@ await withTenant(db, c.tenantId, async (tx) => {
 // Round 5 (destination tariff and the ambiguous figure): per language (1) an RFQ at "sourcing", FOB, our customer the buyer, 2 x 40HC Shanghai to Doha, with one partner price that leaves the destination
 // out, and a tariff line for Doha (our THC, USD 120 per container: the destination is filled "our tariff"); (2) an RFQ at "sourcing" with a partner reply read as two options (3.700 is 3.7 or 3,700).
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   await tx.query(`INSERT INTO destination_tariff (tenant_id, locode, mode, equipment_key, label, amount, currency, basis, valid_from, created_by) VALUES (app_current_tenant(), 'QADOH', 'FCL', '40HC', 'Terminal handling', 120, 'USD', 'per_container', '2020-01-01', 'system:e2e-seed')`);
   for (const lang of ['en', 'ar']) {
     for (const kind of ['Tariff Ready', 'Ambiguous Figure', 'Blank Currency']) {
@@ -308,7 +318,7 @@ await withTenant(db, c.tenantId, async (tx) => {
       const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
       await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2)`, [cust, `buyer@${slug}-${lang}.test`]);
       const tariff = kind === 'Tariff Ready';
-      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, incoterm: 'FOB', customerRole: 'buyer', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: tariff ? 'Doha' : 'Hamad', destLocode: tariff ? 'QADOH' : 'QAHMD', equipment: { containerType: '40HC', count: 2 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, incoterm: 'FOB', customerRole: 'buyer', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: tariff ? 'Doha' : 'Hamad', destLocode: tariff ? 'QADOH' : 'QAHMD', equipment: { containerType: '40HC', count: 2 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
       await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
       const lane = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1`, [rfq.id])).rows[0].id as string;
       const pname = `E2E ${kind} Partner ${lang}`;
@@ -333,15 +343,15 @@ await withTenant(db, c.tenantId, async (tx) => {
 // Round 6 (exchange rates): per language a STALE rate (20 days old) in a currency of its own (EGP in English, JOD in Arabic: a spec only touches its own language's data) and an RFQ at "sourcing"
 // with one partner price in that currency, so the comparison shows the stale-rate warning on a row that still ranks.
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   const old = new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 10);
   for (const lang of ['en', 'ar']) {
     const cur = lang === 'en' ? 'EGP' : 'JOD';
-    await tx.query(`INSERT INTO fx_rate (tenant_id, base, quote, rate, as_of, entered_by, source_note) VALUES (app_current_tenant(), $1, 'USD', $2, $3, $4, 'e2e seed')`, [cur, lang === 'en' ? 0.02 : 1.41, old, owner]);
+    await tx.query(`INSERT INTO fx_rate (tenant_id, base, quote, rate, as_of, entered_by, source_note) VALUES (app_current_tenant(), $1, 'USD', $2, $3, $4, 'e2e seed')`, [cur, lang === 'en' ? 0.02 : 1.41, old, sara]);
     const name = `Fx Stale ${lang}`;
     const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
     await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2)`, [cust, `buyer@fx-stale-${lang}.test`]);
-    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
     await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
     const lane = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1`, [rfq.id])).rows[0].id as string;
     const pid = (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, created_by) VALUES (app_current_tenant(), $1, $2, 'shipping_line', 'CN', ARRAY[$3], 'en', 'system:e2e-seed') RETURNING id`, [`E2E Fx Partner ${lang}`, `e2e fx partner ${lang}`, `rates@e2e-fx-${lang}.test`])).rows[0].id as string;
@@ -352,13 +362,13 @@ await withTenant(db, c.tenantId, async (tx) => {
 });
 // Round 7 (reason links): per language an RFQ at "sourcing" with one partner price in a currency that has NO exchange rate (CHF in English, SEK in Arabic), so the comparison shows the no_rate reason with its link.
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   for (const lang of ['en', 'ar']) {
     const cur = lang === 'en' ? 'CHF' : 'SEK';   // a currency with NO exchange rate: the comparison says so (the no_rate reason)
     const name = `Reason Link ${lang}`;
     const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
     await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2)`, [cust, `buyer@reason-link-${lang}.test`]);
-    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
     await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
     const lane = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1`, [rfq.id])).rows[0].id as string;
     const pid = (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, created_by) VALUES (app_current_tenant(), $1, $2, 'shipping_line', 'CN', ARRAY[$3], 'en', 'system:e2e-seed') RETURNING id`, [`E2E Reason Partner ${lang}`, `e2e reason partner ${lang}`, `rates@e2e-reason-${lang}.test`])).rows[0].id as string;
@@ -370,7 +380,7 @@ await withTenant(db, c.tenantId, async (tx) => {
 // Round 6 (rate sheets): per language an ACTIVE FCL sheet "E2E Shanghai FCL <lang>" (Shanghai to Hamad, USD 2,400 per 40HC in English and 1,500 per 20GP in Arabic: each language's RFQ matches only its own sheet,
 // plus a destination THC of 300 per container) and an RFQ at "sourcing" for 2 containers of that size on that lane (FOB, our customer the buyer), so "Use my rate sheets" makes a labelled quote the comparison can complete.
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   for (const lang of ['en', 'ar']) {
     const sheet = (await tx.query(
       `INSERT INTO rate_sheet (tenant_id, name, mode, currency, valid_from, valid_to, version, status, created_by, activated_at) VALUES (app_current_tenant(), $1, 'FCL', 'USD', '2026-01-01', '2099-12-31', 1, 'active', 'system:e2e-seed', now()) RETURNING id`, [`E2E Shanghai FCL ${lang}`])).rows[0].id as string;
@@ -380,14 +390,14 @@ await withTenant(db, c.tenantId, async (tx) => {
     const name = `Sheet Ready ${lang}`;
     const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
     await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2)`, [cust, `buyer@sheet-ready-${lang}.test`]);
-    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, incoterm: 'FOB', customerRole: 'buyer', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: size, count: 2 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, incoterm: 'FOB', customerRole: 'buyer', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: size, count: 2 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
     await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
   }
 });
 // Round 7 (two lanes): one partner that covers both lanes (China to Qatar by sea, Qatar to Qatar by road), and per language (1) a two-lane RFQ ready for partner requests ('Two Lane Draft')
 // and (2) a two-lane RFQ at "sourcing" with a partner price that waits for a person to say which lane it covers ('Two Lane Quote').
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   const pid = (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, created_by) VALUES (app_current_tenant(), 'E2E Both Lanes', 'e2e both lanes', 'agent', 'QA', ARRAY['rates@e2e-bothlanes.test'], 'en', 'system:e2e-seed') RETURNING id`)).rows[0].id as string;
   await tx.query(`INSERT INTO partner_route (tenant_id, partner_id, mode, origin_country, destination_country) VALUES (app_current_tenant(), $1, 'FCL', 'CN', 'QA'), (app_current_tenant(), $1, 'FTL', 'QA', 'QA')`, [pid]);
   for (const lang of ['en', 'ar']) {
@@ -395,7 +405,7 @@ await withTenant(db, c.tenantId, async (tx) => {
       const name = `Two Lane ${kind} ${lang}`;
       const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
       await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2)`, [cust, `buyer@two-lane-${kind.toLowerCase()}-${lang}.test`]);
-      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
       await addSecondLane(tx, 'system:e2e-seed', rfq.id, { mode: 'FTL', originText: 'Hamad', originLocode: 'QAHMD', destText: 'Doha', destLocode: 'QADOH', equipment: { trucks: 1 } });
       if (kind === 'Quote') {
         await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
@@ -407,13 +417,13 @@ await withTenant(db, c.tenantId, async (tx) => {
 // Round 7 (the second-lane review): per language three sea RFQs at "sourcing": a partner price that stops at Jebel Ali with its open review (answered "one lane is enough" in one spec, "add a lane" in the other)
 // and a customer's own mail that names a second leg.
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   for (const lang of ['en', 'ar']) {
     for (const kind of ['Stops One', 'Stops Add', 'Leg']) {
       const name = `Review ${kind} ${lang}`;
       const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
       await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2)`, [cust, `buyer@review-${kind.toLowerCase().replace(' ', '-')}-${lang}.test`]);
-      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, incoterm: 'FOB', customerRole: 'buyer', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: null, note: null } });
+      const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, incoterm: 'FOB', customerRole: 'buyer', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: null, note: null } });
       await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
       if (kind === 'Leg') { await raiseCustomerLegReview(tx, rfq.id, 'by sea to Jebel Ali, then truck to Doha'); continue; }
       const lane = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1`, [rfq.id])).rows[0].id as string;
@@ -428,12 +438,12 @@ await withTenant(db, c.tenantId, async (tx) => {
 // Round 7 (compare across lanes): per language a two-lane RFQ at "sourcing" (no Incoterm: the freight is compared) with a lane-1 price, a lane-2 price and a through price (each states where it stops, so
 // choosing asks nothing). Compared: the pair (USD 1,200 + USD 400 = USD 1,600) is the suggestion, the through rate (USD 1,900) is dearer.
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   for (const lang of ['en', 'ar']) {
     const name = `Two Lane Compare ${lang}`;
     const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
     const contact = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2) RETURNING id`, [cust, `buyer@two-lane-compare-${lang}.test`])).rows[0].id as string;
-    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: `buyer@two-lane-compare-${lang}.test`, goods: 'ceramic tiles', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: `buyer@two-lane-compare-${lang}.test`, goods: 'ceramic tiles', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
     await addSecondLane(tx, 'system:e2e-seed', rfq.id, { mode: 'FTL', originText: 'Hamad', originLocode: 'QAHMD', destText: 'Doha', destLocode: 'QADOH', equipment: { trucks: 1 } });
     await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
     const lanes = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq`, [rfq.id])).rows.map((r) => r.id as string);
@@ -450,12 +460,12 @@ await withTenant(db, c.tenantId, async (tx) => {
 // Round 8 (customer enquiry as an image): per language, "Image Rfq" is an RFQ made from a scanned request (Shanghai to Hamad, 1 x 40HC): every field read from the image is flagged, with the sentence
 // the model transcribed for it and the file, and nobody has confirmed it yet. Partner requests wait; the spec confirms it. (No model is called: the rows are written here.)
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   for (const lang of ['en', 'ar']) {
     const name = `Image Rfq ${lang}`;
     const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
     const contact = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2) RETURNING id`, [cust, `buyer@image-rfq-${lang}.test`])).rows[0].id as string;
-    const rfq = await createRfq(tx, { source: 'common_mailbox', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: `buyer@image-rfq-${lang}.test`, goods: 'ceramic tiles', incoterm: 'FOB', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+    const rfq = await createRfq(tx, { source: 'common_mailbox', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: `buyer@image-rfq-${lang}.test`, goods: 'ceramic tiles', incoterm: 'FOB', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
     const line = 'Please quote 1 x 40HC ceramic tiles from Shanghai to Hamad FOB';
     const f = (n: string, value: string | number) => ({ name: n, value, evidence: line, attachmentId: 'request-scan.jpg', filename: 'request-scan.jpg' }) as never;
     await markImageRead(tx, rfq.id, [f('mode', 'FCL'), f('origin', 'Shanghai'), f('destination', 'Hamad'), f('container_type', '40HC'), f('container_count', 1), f('goods', 'ceramic tiles'), f('incoterm', 'FOB')], 'system:e2e-seed');
@@ -463,37 +473,37 @@ await withTenant(db, c.tenantId, async (tx) => {
 });
 // The attachment beside the values read: per language one RFQ whose mail is in the Owner's mailbox and one whose mail the mailbox no longer has (the fake fetch of E2E_FAKE_MAIL answers "e2e-" ids).
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
-  const box = (await tx.query(`SELECT id FROM mailbox WHERE user_id = $1 LIMIT 1`, [owner])).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
+  const box = (await tx.query(`SELECT id FROM mailbox WHERE user_id = $1 LIMIT 1`, [sara])).rows[0].id as string;
   for (const lang of ['en', 'ar']) for (const kind of ['image', 'gone']) {
     const name = `Attach ${kind} ${lang}`;
     const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
     const ledger = (await tx.query(`INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, from_addr, subject, received_at, provider_ref, outcome, reason, finished_at) VALUES (app_current_tenant(), $1, $2, 'buyer@attach.test', 'Enquiry', now(), $3, 'rfq', 'seed', now()) RETURNING id`, [box, `seed-attach-${kind}-${lang}`, `e2e-${kind}-${lang}`])).rows[0].id as string;
-    const rfq = await createRfq(tx, { source: 'own_mailbox', actor: 'system:e2e-seed', customerId: cust, sourceMailboxId: box, sourceLedgerId: ledger, goods: 'tiles', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+    const rfq = await createRfq(tx, { source: 'own_mailbox', actor: 'system:e2e-seed', customerId: cust, sourceMailboxId: box, sourceLedgerId: ledger, goods: 'tiles', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
     await markImageRead(tx, rfq.id, [{ name: 'origin', value: 'Shanghai', evidence: '1 x 40HC from Shanghai to Hamad', attachmentId: 'request-scan.jpg', filename: 'request-scan.jpg' } as never], 'system:e2e-seed');
   }
 });
 // Aqeel: per language, one RFQ of the Owner's with a draft of questions to the customer (the send card).
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   for (const lang of ['en', 'ar']) {
     const name = `Aqeel Send ${lang}`;
     const email = `buyer@aqeel-send-${lang}.test`;
     const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
     const contact = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2) RETURNING id`, [cust, email])).rows[0].id as string;
-    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: email, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: email, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
     // the Owner has confirmed the customer's address (0031: an address that is not the verified sender is refused by Send until a person confirms it)
-    await tx.query(`UPDATE rfq SET open_questions = $2, customer_email_confirmed_at = now(), customer_email_confirmed_by = $3 WHERE id = $1`, [rfq.id, JSON.stringify([{ field: 'goods', text: 'What are the goods?' }]), owner]);
+    await tx.query(`UPDATE rfq SET open_questions = $2, customer_email_confirmed_at = now(), customer_email_confirmed_by = $3 WHERE id = $1`, [rfq.id, JSON.stringify([{ field: 'goods', text: 'What are the goods?' }]), sara]);
     if (!(await upsertQuestionsDraft(tx, rfq.id, 'system:e2e-seed'))) throw new Error('no questions draft for the Aqeel seed');
   }
 });
 // Aqeel polish: per language, an RFQ of the Owner's with a partner's reply, so a follow-up with the person's own note can be drafted.
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   for (const lang of ['en', 'ar']) {
     const name = `Aqeel Polish ${lang}`;
     const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
-    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
     await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
     const partner = `E2E Polish Partner ${lang}`;
     const pid = (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, created_by) VALUES (app_current_tenant(), $1, $2, 'shipping_line', 'CN', ARRAY[$3], $4, 'system:e2e-seed') RETURNING id`, [partner, partner.toLowerCase(), `rates@e2e-polish-${lang}.test`, lang])).rows[0].id as string;
@@ -504,12 +514,12 @@ await withTenant(db, c.tenantId, async (tx) => {
 // already checked, so they are confirmed here; the "Address Check" RFQs below are not, for e2e/specs/customer-address.spec.ts.
 await withTenant(db, c.tenantId, async (tx) => {
   await tx.query(`UPDATE rfq SET customer_email_confirmed_at = now() WHERE customer_email IS NOT NULL AND customer_email_confirmed_at IS NULL`);
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   for (const lang of ['en', 'ar']) {
     const name = `Address Check ${lang}`, email = `buyer@address-check-${lang}.test`;
     const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
     const contact = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2) RETURNING id`, [cust, email])).rows[0].id as string;
-    const rfq = await createRfq(tx, { source: 'paste', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: email, customerEmailSource: 'pasted', mentionedEmails: [`x@y-${lang}.example`], goods: 'ceramic tiles', incoterm: 'FOB', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+    const rfq = await createRfq(tx, { source: 'paste', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: email, customerEmailSource: 'pasted', mentionedEmails: [`x@y-${lang}.example`], goods: 'ceramic tiles', incoterm: 'FOB', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
     const o = (await tx.query(
       `INSERT INTO quote_option (tenant_id, rfq_id, run_id, partner_quote_ids, partner_names, currency, price, components, complete, eligible, suggested, rank, valid_until, transit_days, routing, incoterm)
        VALUES (app_current_tenant(), $1, gen_random_uuid(), ARRAY[gen_random_uuid()], ARRAY['Address Check Partner'], 'USD', 1000, $2, true, true, true, 1, '2099-01-01', 20, 'direct', 'FOB') RETURNING id`,
@@ -523,9 +533,8 @@ await withTenant(db, c.tenantId, async (tx) => {
 const k = await withTenant(db, c.tenantId, (tx) => createInvite(tx, 'khalid@e2e.test', 'coordinator', 'system:e2e-seed'));
 await acceptInvite(db, k.token, 'Khalid Coordinator', 'e2e-coordinator-password-2');
 await withTenant(db, c.tenantId, async (tx) => {
-  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
   const khalid = (await tx.query(`SELECT id FROM app_user WHERE email = 'khalid@e2e.test'`)).rows[0].id as string;
-  await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), $1, 'common', 'imap', 'rfq@e2e.test')`, [owner]);
+  await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), (SELECT id FROM app_user WHERE email = 'admin@e2e.test'), 'common', 'imap', 'rfq@e2e.test')`);
   // the Owner's one mailbox sends for every spec and journey of both languages within minutes: the company's hourly cap (30 to start with) is raised, as a busy company may (1 to 500)
   await tx.query(`UPDATE company_setting SET common_mailbox_address = 'rfq@e2e.test', send_hourly_cap = 200`);
   await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address, send_allowed) VALUES (app_current_tenant(), $1, 'personal', 'imap', 'khalid@e2e.test', true)`, [khalid]);
@@ -533,7 +542,7 @@ await withTenant(db, c.tenantId, async (tx) => {
   await tx.query(`INSERT INTO partner_route (tenant_id, partner_id, mode, origin_country, destination_country) VALUES (app_current_tenant(), $1, 'FTL', 'AE', 'QA')`, [road]);
   const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
   const csv = 'ref,type,name,name_ar,aliases,country,dob,id_numbers,remarks\nJ-1,entity,Varkonyi Zelmar Trading LLC,,,HU,,,SYNTHETIC test entry: not a real company\nJ-2,entity,Kestrel Oberwald Shipping LLC,,,AT,,,SYNTHETIC test entry: not a real company\n';
-  await importList(tx, `user:${owner}`, { name: 'E2E Journeys Watch', format: 'csv', bytes: new TextEncoder().encode(csv), listDate: yesterday });
+  await importList(tx, `system:e2e-seed`, { name: 'E2E Journeys Watch', format: 'csv', bytes: new TextEncoder().encode(csv), listDate: yesterday });
 });
 console.log('e2e seed: places, company, owner@e2e.test, sara@e2e.test, two cards');
 await db.end();

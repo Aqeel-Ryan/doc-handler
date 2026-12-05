@@ -16,6 +16,8 @@ keepAwake();   // a long browser run must not be slept under
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 // Other ports with E2E_API_PORT / E2E_WEB_PORT when something of yours already listens on these (a dev server): the specs read WEB_ORIGIN and API_URL, set below from these.
 const ports = { api: Number(process.env.E2E_API_PORT ?? 4110), web: Number(process.env.E2E_WEB_PORT ?? 3110) };
+// A second API and web with two-step sign-in ENFORCED (the main stack waives it for the seeded logins): only the first-sign-in spec uses it. Same database, other ports (+30: +20 would be 4190 for the default 4170, a port fetch refuses).
+const strict = { api: ports.api + 30, web: ports.web + 30 };
 const pgPort = process.env.PG_PORT ?? '5442';
 const dbName = process.env.E2E_DB ?? 'spot_e2e';   // another name lets two runs share one server
 const dbUrl = (user: string) => `postgres://${user}:${user}@127.0.0.1:${pgPort}/${dbName}`;
@@ -32,6 +34,8 @@ export const E2E_ENV: Record<string, string> = {
   E2E_FAKE_VISION: '1',   // "Read an image" gets a canned reading (no model is called): only this stack sets it
   E2E_FAKE_MAIL: '1',   // a seeded mail's attachment is answered from memory (no mailbox is contacted): only this stack sets it
   E2E_FAKE_AQEEL: '1',   // Aqeel plans a few fixed sentences from memory (no model is called): only this stack sets it
+  SPOT_TEST_SKIP_STAFF_MFA: '1',   // the Admin and the Owner must set up two-step sign-in; the seed's logins skip it (refused in production). A spec about it unsets it for itself.
+  STRICT_WEB_ORIGIN: `http://127.0.0.1:${strict.web}`,   // the strict stack's address, for the spec that needs it
   E2E_FAKE_SEND: '1',   // the send door keeps mail in memory (GET /__e2e/outbox) instead of sending: only this stack sets it
   // the worker's test inbox (apps/worker/src/e2e-inbox.ts): a mail posted there goes through the real intake as a mailbox poll would; only this stack sets it
   E2E_INBOX_PORT: String(ports.api + 7), E2E_INBOX_URL: `http://127.0.0.1:${ports.api + 7}`,
@@ -43,10 +47,10 @@ const children: ChildProcess[] = [];
 const logs = path.join(root, 'e2e/.logs');
 fs.mkdirSync(logs, { recursive: true });
 
-function start(name: string, cmd: string, args: string[]) {
+function start(name: string, cmd: string, args: string[], over: Record<string, string> = {}) {
   const out = fs.openSync(path.join(logs, `${name}.log`), 'w');
   // Own process group: pnpm starts the real server as a child, and stopping only pnpm would leave that server holding the port.
-  const c = spawn(cmd, args, { cwd: root, env, stdio: ['ignore', out, out], detached: true });
+  const c = spawn(cmd, args, { cwd: root, env: { ...env, ...over }, stdio: ['ignore', out, out], detached: true });
   children.push(c);
   return c;
 }
@@ -76,13 +80,16 @@ async function main() {
   // 2. The web build (CI builds it in an earlier step and sets E2E_SKIP_BUILD).
   if (!process.env.E2E_SKIP_BUILD) sh('pnpm', ['--filter', '@spot/web', 'build']);
   // 3. The stack. A server left over from an earlier run would answer in its place, so refuse to start over one.
-  for (const [name, port] of Object.entries(ports)) {
+  for (const [name, port] of [...Object.entries(ports), ['api', strict.api], ['web', strict.web]] as Array<[string, number]>) {
     if (await fetch(`http://127.0.0.1:${port}/${name === 'api' ? 'health' : 'sign-in'}`).then(() => true, () => false)) throw new Error(`Port ${port} is already in use (${name}). Stop what is listening there, then run again.`);
   }
   start('api', 'pnpm', ['--filter', '@spot/api', 'start']);
   start('worker', 'pnpm', ['--filter', '@spot/worker', 'start']);
   start('web', 'pnpm', ['--filter', '@spot/web', 'start']);
-  await Promise.all([waitFor(`${E2E_ENV.API_URL}/health`, 'api'), waitFor(`${E2E_ENV.WEB_ORIGIN}/sign-in`, 'web')]);
+  const strictEnv = { API_PORT: String(strict.api), WEB_PORT: String(strict.web), API_URL: `http://127.0.0.1:${strict.api}`, WEB_ORIGIN: E2E_ENV.STRICT_WEB_ORIGIN!, SPOT_TEST_SKIP_STAFF_MFA: '' };
+  start('api-strict', 'pnpm', ['--filter', '@spot/api', 'start'], strictEnv);
+  start('web-strict', 'pnpm', ['--filter', '@spot/web', 'start'], strictEnv);
+  await Promise.all([waitFor(`${E2E_ENV.API_URL}/health`, 'api'), waitFor(`${E2E_ENV.WEB_ORIGIN}/sign-in`, 'web'), waitFor(`http://127.0.0.1:${strict.api}/health`, 'api-strict'), waitFor(`${E2E_ENV.STRICT_WEB_ORIGIN}/sign-in`, 'web-strict')]);
   // 4. The specs.
   const extra = process.argv.slice(2).filter((a) => a !== '--');
   const r = spawnSync('pnpm', ['exec', 'playwright', 'test', '-c', 'e2e/playwright.config.ts', ...extra], { cwd: root, env, stdio: 'inherit' });

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { expectDirection } from './support';
 import { apiGet, langOf, makeRfq } from './intake-support';
+import { asPerson } from './roles';
 
 test('the page shows the reference, customer, lane with its mode, the facts and who has it', async ({ page }, info) => {
   const made = await makeRfq(page, { goods: 'Ceramic tiles' });
@@ -32,16 +33,28 @@ test('edit details saves the facts and the page shows them', async ({ page }) =>
   await expect(page.getByTestId('flags').locator('.chip').first()).toBeVisible();
 });
 
-test('the Owner passes an RFQ on to a coordinator and can reassign it', async ({ page }) => {
+test('a coordinator passes an RFQ on to another coordinator; there is no reassign button; the one who passed it reads it, read only, under "Passed on by me"', async ({ page, browser }, info) => {
   const made = await makeRfq(page);
   await page.goto(`/rfqs/${made.id}`);
+  await expect(page.getByTestId('reassign')).toHaveCount(0);
   await page.getByTestId('pass-on').click();
-  await page.locator('select[name="toUserId"]').selectOption({ label: 'Sara Coordinator' });
+  await page.locator('select[name="toUserId"]').selectOption({ label: 'Omar Coordinator' });
   await page.getByTestId('assign-panel').locator('button.primary').click();
-  await expect(page.getByTestId('assignee-name')).toContainText('Sara Coordinator');
-  await expect(page.getByTestId('reassign')).toBeVisible();
+  await expect(page.getByTestId('assignee-name')).toContainText('Omar Coordinator');
+  await expect(page.getByTestId('reassign')).toHaveCount(0);
   await expect(page.getByTestId('claim')).toHaveCount(0);
-  await expect(page.getByTestId('timeline')).toContainText('Sara');
+  await expect(page.getByTestId('pass-on')).toHaveCount(0);   // it is Omar's now: Sara cannot pass it on again or take it back
+  await expect(page.getByTestId('timeline')).toContainText('Omar');
+  await page.goto('/rfqs?scope=passed&tab=all');
+  await expect(page.getByTestId('board-row').filter({ hasText: made.reference })).toHaveCount(1);
+  // Omar has it; it is no longer in Sara's "Mine"
+  await page.goto('/rfqs?scope=mine&tab=all');
+  await expect(page.getByTestId('board-row').filter({ hasText: made.reference })).toHaveCount(0);
+  const omar = await asPerson(browser, 'omar', info);
+  await omar.page.goto(`/rfqs/${made.id}`);
+  await expect(omar.page.getByTestId('assignee-name')).toContainText('Omar Coordinator');
+  await expect(omar.page.getByTestId('pass-on')).toBeVisible();
+  await omar.ctx.close();
 });
 
 test('drafts say who they go to, can be edited, and have no Send button yet', async ({ page }) => {
@@ -60,11 +73,11 @@ test('drafts say who they go to, can be edited, and have no Send button yet', as
 });
 
 test('"send to the requester instead" re-addresses the draft and is recorded on the timeline', async ({ page }) => {
-  await page.goto('/rfqs?scope=all&tab=all');
+  await page.goto('/rfqs?tab=all');
   const rows = page.getByTestId('board-row');
   test.skip((await rows.count()) === 0, 'needs an RFQ');
   // Only an RFQ that came from an inside request has a requester; the seed provides one (a forwarded or "please quote" mail).
-  const ids = (await apiGet<{ items: Array<{ id: string }> }>(page, '/rfqs?scope=all&tab=all')).items.map((i) => i.id);
+  const ids = (await apiGet<{ items: Array<{ id: string }> }>(page, '/rfqs?tab=all')).items.map((i) => i.id);
   let found: string | null = null;
   for (const id of ids) {
     // a reply draft (the Drafts card): a quotation is not one, and a message already sent cannot be re-addressed

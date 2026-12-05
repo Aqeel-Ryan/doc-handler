@@ -5,7 +5,7 @@ import { expectDirection, expectNoSidewaysScroll } from './support';
 // The seed holds, per language, an RFQ "Parties Ready {lang}" whose consignee was read from a mail, and the company's list "E2E Watch" (entry: Mohammed Al Rashid). A spec changes only its own.
 async function openParties(page: import('@playwright/test').Page, lang: 'en' | 'ar') {
   await page.goto('/rfqs');
-  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === `Parties Ready ${lang}`);
   expect(row, 'the seed holds the RFQ').toBeTruthy();
   await page.goto(`/rfqs/${row!.id}`);

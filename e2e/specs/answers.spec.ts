@@ -5,7 +5,7 @@ import { expectDirection, expectNoSidewaysScroll } from './support';
 // The seed holds, per language, three RFQs with the customer's answers already read: one to apply, one to dismiss, one paused after a cancellation request. A spec changes only its own.
 async function openRfq(page: Page, customer: string) {
   await page.goto('/rfqs');
-  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
   await page.goto(`/rfqs/${row!.id}`);

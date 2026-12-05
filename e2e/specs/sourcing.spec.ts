@@ -3,7 +3,7 @@ import { apiGet, apiSend, langOf, unique } from './intake-support';
 
 async function openRfqOf(page: Page, customer: string) {
   await page.goto('/rfqs');
-  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
   await page.goto(`/rfqs/${row!.id}`);

@@ -2,17 +2,25 @@ import { expect, type Page } from '@playwright/test';
 
 export type Lang = 'en' | 'ar';
 export const ORIGIN = process.env.WEB_ORIGIN ?? 'http://127.0.0.1:3110';
-export const OWNER = { email: 'owner@e2e.test', password: 'e2e-owner-password-1' };
-export const authFile = (lang: Lang) => `e2e/.auth/owner-${lang}.json`;
+/** The seeded people (e2e/seed.ts). The default login of every spec is the coordinator Sara, who holds the seeded RFQs; a spec about another role says so with `test.use({ who: 'admin' })` (see ./roles). */
+export type Who = 'sara' | 'omar' | 'owner' | 'admin' | 'mina';
+export const PEOPLE: Record<Who, { email: string; password: string; name: string; home: string }> = {
+  sara: { email: 'sara@e2e.test', password: 'e2e-coordinator-password-1', name: 'Sara Coordinator', home: '/rfqs' },
+  omar: { email: 'omar@e2e.test', password: 'e2e-coordinator-password-1', name: 'Omar Coordinator', home: '/rfqs' },
+  mina: { email: 'mina@e2e.test', password: 'e2e-manager-password-1', name: 'Mina Manager', home: '/rfqs' },
+  owner: { email: 'owner@e2e.test', password: 'e2e-owner-password-1', name: 'Olivia Owner', home: '/reports' },
+  admin: { email: 'admin@e2e.test', password: 'e2e-admin-password-1', name: 'Ada Admin', home: '/team' },
+};
+export const authFile = (who: Who, lang: Lang) => `e2e/.auth/${who}-${lang}.json`;
 
-/** Signs in through the real form with the language cookie set first. */
-export async function signIn(page: Page, lang: Lang) {
+/** Signs in through the real form with the language cookie set first, and waits for the person's own home page. */
+export async function signIn(page: Page, lang: Lang, who: Who) {
   await page.context().addCookies([{ name: 'lang', value: lang, url: ORIGIN }]);
   await page.goto('/sign-in');
-  await page.locator('input[name="email"]').fill(OWNER.email);
-  await page.locator('input[name="password"]').fill(OWNER.password);
+  await page.locator('input[name="email"]').fill(PEOPLE[who].email);
+  await page.locator('input[name="password"]').fill(PEOPLE[who].password);
   await page.locator('form button[type="submit"]').click();
-  await page.waitForURL('**/rfqs**');
+  await page.waitForURL(`**${PEOPLE[who].home}**`);
 }
 
 /** The page is in the right language and direction, and nothing scrolls sideways. */

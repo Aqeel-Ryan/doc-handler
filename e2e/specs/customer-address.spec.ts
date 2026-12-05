@@ -8,7 +8,7 @@ const outbox = async (): Promise<{ mails: Array<{ to: string[] }> }> => (await f
 
 async function openRfq(page: Page, customer: string) {
   await page.goto('/rfqs');
-  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
   await page.goto(`/rfqs/${row!.id}`);
@@ -40,7 +40,7 @@ test.describe.serial('the customer address', () => {
     await expect(page.getByTestId('address-confirm')).toHaveCount(1);   // the mentioned list stays
     await expect(page.getByTestId('address-ok')).toHaveCount(0);
     const detail = await apiGet<{ rfq: { customerAddress: { confirmed: boolean; confirmedBy: string | null } }; timeline: Array<{ kind: string }> }>(page, `/rfqs/${id}`);
-    expect(detail.rfq.customerAddress).toMatchObject({ confirmed: true, confirmedBy: 'Olivia Owner' });
+    expect(detail.rfq.customerAddress).toMatchObject({ confirmed: true, confirmedBy: 'Sara Coordinator' });
     expect(detail.timeline.some((t) => t.kind === 'rfq.customer_address_confirmed')).toBe(true);
     await expect(page.getByText(ar ? 'تم تأكيد عنوان العميل' : 'The customer address was confirmed').first()).toBeVisible();
 

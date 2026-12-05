@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './roles';
 import { apiGet, langOf } from './intake-support';
 import { expectDirection, expectNoSidewaysScroll } from './support';
 
@@ -7,7 +8,7 @@ const CUSTOMER = { en: { clear: 'Mohammed Al Rashid', stop: 'Mohammad Alrashid' 
 
 async function openRfqOf(page: Page, customer: string) {
   await page.goto('/rfqs');
-  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
   await page.goto(`/rfqs/${row!.id}`);
@@ -15,8 +16,8 @@ async function openRfqOf(page: Page, customer: string) {
   return row!.id;
 }
 
-test.describe('Settings > Sanctions lists', () => {
-  test('shows the loaded list with its date and age, the sentence, and the blocked countries read-only', async ({ page }, info) => {
+test.describe('Sanctions lists', () => {
+  test('a coordinator reads the loaded list with its date and age, the sentence and the blocked countries, and cannot load a file (the Admin does)', async ({ page }, info) => {
     await page.goto('/settings');
     await page.getByTestId('settings-sanctions-link').click();
     await page.waitForURL('**/settings/sanctions');
@@ -27,28 +28,34 @@ test.describe('Settings > Sanctions lists', () => {
     await expect(page.getByTestId('sanctions-sentence')).toBeVisible();
     await expect(page.getByTestId('sanctions-none')).toHaveCount(0);
     await expect(page.getByTestId('sanctions-countries-none')).toBeVisible();
-    await expect(page.getByTestId('sanctions-import')).toBeVisible();
+    await expect(page.getByTestId('sanctions-import')).toHaveCount(0);
+    await expect(page.getByTestId('sanctions-owner-only')).toBeVisible();
+    await expect(page.getByTestId('sanctions-reviewers')).toHaveCount(0);   // naming the reviewers is the Owner's
     await expectNoSidewaysScroll(page);
   });
 
-  test('loading a file reads it in the browser; a list dated long ago is flagged as too old; the same file twice is refused', async ({ page }, info) => {
-    const lang = langOf(info);
-    await page.goto('/settings/sanctions');
-    const old = new Date(Date.now() - 40 * 864e5).toISOString().slice(0, 10);
-    const csv = `ref,type,name\nOLD-1,entity,Quillon Pemberton Holdings ${lang}\n`;
-    const upload = async () => {
-      await page.locator('input[name="listName"]').fill(`E2E Old ${lang}`);
-      await page.locator('input[name="listDate"]').fill(old);
-      await page.getByTestId('sanctions-file').setInputFiles({ name: `old-${lang}.csv`, mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8') });
-      await page.getByTestId('sanctions-import-submit').click();
-    };
-    await upload();
-    await expect(page.getByTestId('sanctions-import-done')).toBeVisible();
-    await expect(page.locator(`[data-testid="sanctions-list-row"][data-name="E2E Old ${lang}"]`)).toBeVisible();
-    await expect(page.getByTestId('sanctions-stale-warning')).toBeVisible();
-    await upload();
-    await expect(page.getByTestId('sanctions-import-error')).toBeVisible();
-    await expectNoSidewaysScroll(page);
+  test.describe('the Admin loads the files', () => {
+    test.use({ who: 'admin' });
+    test('loading a file reads it in the browser; a list dated long ago is flagged as too old; the same file twice is refused', async ({ page }, info) => {
+      const lang = langOf(info);
+      await page.goto('/settings/sanctions');
+      await expect(page.getByTestId('sanctions-import')).toBeVisible();
+      const old = new Date(Date.now() - 40 * 864e5).toISOString().slice(0, 10);
+      const csv = `ref,type,name\nOLD-1,entity,Quillon Pemberton Holdings ${lang}\n`;
+      const upload = async () => {
+        await page.locator('input[name="listName"]').fill(`E2E Old ${lang}`);
+        await page.locator('input[name="listDate"]').fill(old);
+        await page.getByTestId('sanctions-file').setInputFiles({ name: `old-${lang}.csv`, mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8') });
+        await page.getByTestId('sanctions-import-submit').click();
+      };
+      await upload();
+      await expect(page.getByTestId('sanctions-import-done')).toBeVisible();
+      await expect(page.locator(`[data-testid="sanctions-list-row"][data-name="E2E Old ${lang}"]`)).toBeVisible();
+      await expect(page.getByTestId('sanctions-stale-warning')).toBeVisible();
+      await upload();
+      await expect(page.getByTestId('sanctions-import-error')).toBeVisible();
+      await expectNoSidewaysScroll(page);
+    });
   });
 });
 

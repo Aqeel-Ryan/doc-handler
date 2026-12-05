@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { asPerson, system } from './roles';
 import pg from 'pg';
 import { apiGet, apiSend, langOf, makeRfq } from './intake-support';
 import { expectNoSidewaysScroll } from './support';
@@ -21,7 +22,7 @@ async function ask(page: Page, text: string) {
   await page.getByTestId('assistant-input').press('Enter');
 }
 async function seeded(page: Page, info: TestInfo) {
-  const list = await apiGet<{ items: Array<{ id: string; reference: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+  const list = await apiGet<{ items: Array<{ id: string; reference: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === `Aqeel Send ${langOf(info)}`);
   expect(row, 'the seed holds the Aqeel Send RFQ').toBeTruthy();
   return row!;
@@ -64,11 +65,11 @@ test('a pass-on card calls the normal route once; a second click on the same car
   await fresh(page);
   const rfq = await makeRfq(page);   // its own RFQ: no other spec touches it
   await openDock(page);
-  await ask(page, `pass ${rfq.reference} to Sara`);
+  await ask(page, `pass ${rfq.reference} to Omar`);
   const card = page.getByTestId('assistant-card');
   await expect(card).toHaveAttribute('data-state', 'pending');
   await expect(card).toContainText(rfq.reference);
-  await expect(card).toContainText('Sara Coordinator');
+  await expect(card).toContainText('Omar Coordinator');
   // a second tab holding the same card, still live
   const other = await context.newPage();
   await other.goto('/rfqs');
@@ -95,7 +96,7 @@ test('a send card shows the whole message, and pressing Send sends exactly that 
   const card = page.getByTestId('assistant-card');
   await expect(card).toHaveAttribute('data-action', 'send');
   await expect(card).toContainText(to);
-  await expect(card).toContainText('owner@e2e.test');
+  await expect(card).toContainText('sara@e2e.test');
   await expect(card.getByTestId('card-body')).toContainText('What are the goods?');
   const shown = (await card.getByTestId('card-body').innerText()).trim();
   expect((await outbox()).length).toBe(before);   // showing a card sends nothing
@@ -123,7 +124,7 @@ async function setPolish(on: boolean) {
   } finally { await c.end(); }
 }
 async function polishRfq(page: Page, lang: string) {
-  const list = await apiGet<{ items: Array<{ id: string; reference: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+  const list = await apiGet<{ items: Array<{ id: string; reference: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   return list.items.find((r) => r.customer === `Aqeel Polish ${lang}`)!;
 }
 const polishNote = (lang: string) => (lang === 'ar' ? 'نحتاج 14 يوم سماح في الوجهة' : 'we need 14 free days at destination');
@@ -176,9 +177,9 @@ test('pasted text gives a New-RFQ card that shows what it will create, and creat
   await page.waitForURL(/\/rfqs\/[0-9a-f-]{36}$/);
 });
 
-test('at the daily limit free typing stops and the buttons still work', async ({ page }) => {
+test('at the daily limit (the Admin sets it) free typing stops and the buttons still work', async ({ page, browser }, info) => {
   await fresh(page);
-  await apiSend(page, 'PATCH', '/settings', { aqeelDailyQuestions: 0 });
+  await system(browser, info, { aqeelDailyQuestions: 0 });
   try {
     await page.reload();
     await openDock(page);
@@ -187,29 +188,38 @@ test('at the daily limit free typing stops and the buttons still work', async ({
     await page.locator('[data-starter="needs_me"]').click();
     await expect(page.getByTestId('assistant-answer')).toBeVisible();
   } finally {
-    await apiSend(page, 'PATCH', '/settings', { aqeelDailyQuestions: 60 });
+    await system(browser, info, { aqeelDailyQuestions: 60 });
   }
 });
 
-test('the Owner switches Aqeel off in Settings and the launcher goes; on again and it returns', async ({ page }) => {
-  await page.goto('/settings');
-  const box = page.getByTestId('aqeel-settings');
-  await expect(box.getByTestId('aqeel-usage')).toBeVisible();
-  await expect(page.getByTestId('aqeel-open')).toBeVisible();
+test('the Admin switches Aqeel off under Caps and the launcher goes for a coordinator; on again and it returns; the Owner has no such switch', async ({ page, browser }, info) => {
+  await expect(async () => { await page.goto('/rfqs'); await expect(page.getByTestId('aqeel-open')).toBeVisible({ timeout: 3000 }); }).toPass();
+  const admin = await asPerson(browser, 'admin', info);
   try {
+    await admin.page.goto('/system/caps');
+    const box = admin.page.getByTestId('aqeel-settings');
+    await expect(box.getByTestId('aqeel-usage')).toBeVisible();
     await box.locator('input[name="aqeelEnabled"]').uncheck();
     await box.getByTestId('aqeel-save').click();
-    await expect(page.getByTestId('aqeel-open')).toHaveCount(0);
+    await expect(admin.page.locator('.status-line.ok').first()).toBeVisible();
     await page.goto('/rfqs');
     await expect(page.locator('main h1')).toBeVisible();
     await expect(page.getByTestId('aqeel-open')).toHaveCount(0);
-    await page.goto('/settings');
-    await box.locator('input[name="aqeelEnabled"]').check();
-    await box.getByTestId('aqeel-save').click();
+    await admin.page.goto('/system/caps');
+    await admin.page.getByTestId('aqeel-settings').locator('input[name="aqeelEnabled"]').check();
+    await admin.page.getByTestId('aqeel-settings').getByTestId('aqeel-save').click();
+    await expect(admin.page.locator('.status-line.ok').first()).toBeVisible();
+    await page.goto('/rfqs');
     await expect(page.getByTestId('aqeel-open')).toBeVisible();
   } finally {
-    await apiSend(page, 'PATCH', '/settings', { aqeelEnabled: true });
+    await system(browser, info, { aqeelEnabled: true });
+    await admin.ctx.close();
   }
+  const owner = await asPerson(browser, 'owner', info);
+  await owner.page.goto('/policy');
+  await expect(owner.page.getByTestId('aqeel-settings')).toHaveCount(0);
+  await expect(owner.page.getByTestId('aqeel-open')).toHaveCount(0);   // the Owner works no RFQs: Aqeel has nothing to do there
+  await owner.ctx.close();
 });
 
 test.describe('on a phone', () => {

@@ -1,9 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './roles';
 import { apiGet, langOf } from './intake-support';
 
 async function openRfqOf(page: Page, customer: string) {
   await page.goto('/rfqs');
-  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
   await page.goto(`/rfqs/${row!.id}`);
@@ -110,7 +111,7 @@ test.describe.serial('an incomplete option can be chosen after the acknowledgeme
   test('the markup shows its margin of the sell price and its profit; the quotation states the exclusion in English and Arabic, in the preview, the mail and the PDF page', async ({ page }, info) => {
     const lang = langOf(info);
     await page.goto('/rfqs');
-    const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+    const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
     const row = list.items.find((r) => r.customer === `Incomplete Choice ${lang}`)!;
     await page.goto(`/rfqs/${row.id}`);
     await expect(page.getByTestId('quotation')).toBeVisible();
@@ -135,6 +136,7 @@ test.describe.serial('an incomplete option can be chosen after the acknowledgeme
 });
 
 test.describe.serial('markup rules', () => {
+  test.use({ who: 'owner' });   // the markup rules and the default markup are the Owner's; a coordinator reads them
   test('the page says markup on cost, shows what each rate comes to, and the new-rule form previews the margin and the profit', async ({ page }, info) => {
     const lang = langOf(info);
     await page.goto('/margin-rules');
@@ -146,13 +148,14 @@ test.describe.serial('markup rules', () => {
     await expect(page.getByTestId('rule-preview')).toContainText('1,200.00');
     await expect(page.getByTestId('rule-preview')).toContainText('16.67');
     await expect(page.getByTestId('rule-preview')).toContainText('200.00');
-    await page.goto('/settings');
+    await page.goto('/policy');
     await expect(page.locator('input[name="defaultMarginPct"]')).toBeVisible();
     await expect(page.getByTestId('default-markup-preview')).toContainText('10.71');
   });
 });
 
 test.describe.serial('margin rules', () => {
+  test.use({ who: 'owner' });
   test('the Owner adds, switches off and removes a rule; the minimum margin is saved per mode', async ({ page }) => {
     await page.goto('/margin-rules');
     await expect(page.getByTestId('margin-rules')).toBeVisible();

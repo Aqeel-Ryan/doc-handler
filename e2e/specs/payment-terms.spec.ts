@@ -1,15 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
-import { apiGet, apiSend, langOf } from './intake-support';
+import { apiGet, langOf } from './intake-support';
+import { asPerson, policy } from './roles';
 
 // Payment terms are OPTIONAL and OFF by default. This spec runs the whole story per language on seeded customers ("Terms Off/None/Ready <lang>"): switched off there is no field anywhere and the
 // mail carries nothing; switched on, a quotation can still go with none; credit comes from the standard list up to the customer's days; the limit warns; the credit cost only suggests.
-// The company switch is put back OFF at the end, whatever happens.
+// The company switch is put back OFF at the end, whatever happens. The Owner holds the policy and the customers' standing terms; the coordinator Sara works the quotations (read only on the policy).
 const API = process.env.API_URL ?? 'http://127.0.0.1:4110';
 interface Outbox { mails: Array<{ to: string[]; subject: string; text: string; attachments: Array<{ mimeType: string }> }> }
 const outbox = async (): Promise<Outbox> => (await fetch(`${API}/__e2e/outbox`)).json() as Promise<Outbox>;
 
 async function openRfq(page: Page, customer: string) {
-  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
   await page.goto(`/rfqs/${row!.id}`);
@@ -24,24 +25,21 @@ const customerId = async (page: Page, name: string) => {
 };
 
 test.afterAll(async ({ browser }, info) => {
-  const ctx = await browser.newContext({ storageState: info.project.use.storageState as string, baseURL: info.project.use.baseURL });
-  const page = await ctx.newPage();
-  await page.goto('/rfqs');
-  await apiSend(page, 'PATCH', '/settings', { paymentTermsEnabled: false, creditCostPctPer30: null });
-  await ctx.close();
+  await policy(browser, info, { paymentTermsEnabled: false, creditCostPctPer30: null });
 });
 
 test.describe.serial('payment terms', () => {
-  test('switched off: no credit field in the settings, the customer, the quotation or the mail', async ({ page }, info) => {
+  test('switched off: no credit field in the policy, the customer, the quotation or the mail', async ({ page, browser }, info) => {
     const lang = langOf(info);
-    await page.goto('/settings');
-    await expect(page.getByTestId('payment-terms-settings')).toBeVisible();
-    await expect(page.locator('input[name="paymentTermsEnabled"]')).not.toBeChecked();
-    await expect(page.getByTestId('payment-terms-policy')).toHaveCount(0);
+    const owner = await asPerson(browser, 'owner', info);
+    await owner.page.goto('/policy');
+    await expect(owner.page.getByTestId('payment-terms-settings')).toBeVisible();
+    await expect(owner.page.locator('input[name="paymentTermsEnabled"]')).not.toBeChecked();
+    await expect(owner.page.getByTestId('payment-terms-policy')).toHaveCount(0);
+    await owner.ctx.close();
     const ready = await customerId(page, `Terms Ready ${lang}`);
     expect(await apiGet<Record<string, unknown>>(page, `/customers/${ready}`)).not.toHaveProperty('paymentTerms');
     await page.goto(`/customers/${ready}`);
-    await expect(page.getByTestId('customer-edit')).toBeVisible();
     await expect(page.getByTestId('customer-terms')).toHaveCount(0);
     const id = await openRfq(page, `Terms Off ${lang}`);
     await expect(page.getByTestId('margin-form')).toBeVisible();
@@ -58,8 +56,9 @@ test.describe.serial('payment terms', () => {
     await expect(page.getByTestId('margin-form')).toBeVisible();
   });
 
-  test('the Owner switches payment terms on, sets the policy and the credit cost, and it is kept', async ({ page }) => {
-    await page.goto('/settings');
+  test('the Owner switches payment terms on, sets the policy and the credit cost, and it is kept', async ({ browser }, info) => {
+    const { ctx, page } = await asPerson(browser, 'owner', info);
+    await page.goto('/policy');
     await page.locator('input[name="paymentTermsEnabled"]').check();
     await expect(page.getByTestId('payment-terms-policy')).toBeVisible();
     await page.locator('input[name="paymentTermsStandardDays"]').fill('0, 7, 15, 30, 45, 60');
@@ -67,12 +66,13 @@ test.describe.serial('payment terms', () => {
     await page.locator('input[name="paymentTermsMaxDays"]').fill('0');
     await page.locator('input[name="creditCostOn"]').check();
     await page.locator('input[name="creditCostPctPer30"]').fill('1.5');
-    await page.getByRole('button', { name: /Save settings|حفظ الإعدادات/ }).click();
+    await page.getByRole('button', { name: /Save policy|حفظ السياسات/ }).click();
     await expect.poll(async () => (await apiGet<{ paymentTermsEnabled: boolean; creditCostPctPer30: number | null }>(page, '/settings')).creditCostPctPer30).toBe(1.5);
     await page.reload();
     await expect(page.locator('input[name="paymentTermsEnabled"]')).toBeChecked();
     await expect(page.locator('input[name="creditCostPctPer30"]')).toHaveValue('1.5');
     expect((await apiGet<{ paymentTermsStandardDays: number[] }>(page, '/settings')).paymentTermsStandardDays).toEqual([0, 7, 15, 30, 45, 60]);
+    await ctx.close();
   });
 
   test('switched on, a customer with no days of their own gets no credit; a quotation goes out with none, and the mail says nothing of terms', async ({ page }, info) => {
@@ -121,9 +121,12 @@ test.describe.serial('payment terms', () => {
     await expect(page.getByTestId('draft-send')).toBeEnabled();
   });
 
-  test('the Owner edits the customer’s payment terms and they are kept; the note and the limit stay inside', async ({ page }, info) => {
+  test('the Owner edits the customer’s payment terms and they are kept; the note and the limit stay inside; the coordinator cannot', async ({ page: sara, browser }, info) => {
     const lang = langOf(info);
+    const { ctx, page } = await asPerson(browser, 'owner', info);
     const id = await customerId(page, `Terms Ready ${lang}`);
+    await sara.goto(`/customers/${id}`);
+    await expect(sara.getByTestId('customer-terms').locator('select[name="termsKind"]')).toHaveCount(0);   // the standing terms are the Owner's to change
     await page.goto(`/customers/${id}`);
     const card = page.getByTestId('customer-terms');
     await expect(card).toBeVisible();
@@ -136,8 +139,9 @@ test.describe.serial('payment terms', () => {
     await page.reload();
     await expect(page.getByTestId('customer-terms').locator('input[name="termsDays"]')).toHaveValue('15');
     // more days than the customer may have are refused on the quotation by the API (the form never offers them)
-    const rfq = await openRfq(page, `Terms Ready ${lang}`);
-    const view = await apiGet<{ termsPolicy: { allowedDays: number[] } }>(page, `/rfqs/${rfq}/quotation`);
+    const rfq = await openRfq(sara, `Terms Ready ${lang}`);
+    const view = await apiGet<{ termsPolicy: { allowedDays: number[] } }>(sara, `/rfqs/${rfq}/quotation`);
     expect(view.termsPolicy.allowedDays).toEqual([7, 15]);
+    await ctx.close();
   });
 });

@@ -15,7 +15,7 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never', outputFolder: './.report' }]],
   projects: [
     { name: 'setup', testMatch: /auth\.setup\.ts/, use: { ...common } },
-    { name: 'en', dependencies: ['setup'], testIgnore: /auth\.setup\.ts/, use: { ...common, locale: 'en-GB', viewport: { width: 1360, height: 900 }, storageState: 'e2e/.auth/owner-en.json' } },
-    { name: 'ar', dependencies: ['setup'], testIgnore: /auth\.setup\.ts/, use: { ...common, locale: 'ar-QA', viewport: { width: 1360, height: 900 }, storageState: 'e2e/.auth/owner-ar.json' } },
+    { name: 'en', dependencies: ['setup'], testIgnore: /auth\.setup\.ts/, use: { ...common, locale: 'en-GB', viewport: { width: 1360, height: 900 }, storageState: 'e2e/.auth/sara-en.json' } },
+    { name: 'ar', dependencies: ['setup'], testIgnore: /auth\.setup\.ts/, use: { ...common, locale: 'ar-QA', viewport: { width: 1360, height: 900 }, storageState: 'e2e/.auth/sara-ar.json' } },
   ],
 });

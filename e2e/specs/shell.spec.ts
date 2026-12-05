@@ -22,7 +22,7 @@ test('the rail is there, links reach their pages, and the home loads', async ({ 
     await openGroup(page, 'records');
   }
   await openGroup(page, 'settings');
-  for (const href of ['/settings', '/team', '/mailboxes', '/audit']) {
+  for (const href of ['/settings', '/mailboxes']) {
     await rail.locator(`a[href="${href}"]`).click();
     await page.waitForURL(`**${href}`);
     await expect(page.locator('main h1')).toBeVisible();
@@ -64,6 +64,6 @@ test('the RFQs home shows its two segmented controls, with the chosen one presse
   await expect(page.getByTestId('scope').locator('[aria-pressed="true"]')).toHaveCount(1);
   await expect(page.getByTestId('tab').locator('[aria-pressed="true"]')).toHaveCount(1);
   await page.getByTestId('scope').locator('button').nth(2).click();
-  await page.waitForURL('**scope=all**');
+  await page.waitForURL('**scope=passed**');
   await expect(page.getByTestId('scope').locator('button').nth(2)).toHaveAttribute('aria-pressed', 'true');
 });

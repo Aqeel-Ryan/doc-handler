@@ -3,7 +3,7 @@ import { apiGet, langOf } from './intake-support';
 
 async function openRfqOf(page: Page, customer: string) {
   await page.goto('/rfqs');
-  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
   await page.goto(`/rfqs/${row!.id}`);
@@ -37,9 +37,9 @@ test.describe.serial('the second-lane review and the second lane', () => {
     const done = page.getByTestId('review-answered');
     await expect(done).toBeVisible();
     await expect(done).toHaveAttribute('data-answer', 'one_lane_enough');
-    await expect(done).toContainText('Olivia Owner');
+    await expect(done).toContainText('Sara Coordinator');
     await expect(page.getByTestId('lane-review')).toHaveCount(0);
-    expect((await apiGet<{ reviews: Array<{ state: string; answer: string; answeredByName: string }> }>(page, `/rfqs/${id}/lanes-review`)).reviews[0]).toMatchObject({ state: 'answered', answer: 'one_lane_enough', answeredByName: 'Olivia Owner' });
+    expect((await apiGet<{ reviews: Array<{ state: string; answer: string; answeredByName: string }> }>(page, `/rfqs/${id}/lanes-review`)).reviews[0]).toMatchObject({ state: 'answered', answer: 'one_lane_enough', answeredByName: 'Sara Coordinator' });
     // change my answer: the card is open again
     await done.getByTestId('review-change').click();
     await expect(page.getByTestId('lane-review')).toBeVisible();

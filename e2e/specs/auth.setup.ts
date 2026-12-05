@@ -1,10 +1,13 @@
 import { test as setup } from '@playwright/test';
-import { authFile, signIn } from './support';
+import { authFile, signIn, type Who } from './support';
 
-// Sign in once per language, through the real form, and keep the session for the specs. (Sign-in is rate limited, as it should be: a suite that signed in for every test would be locked out.)
-for (const lang of ['en', 'ar'] as const) {
-  setup(`sign in as the owner (${lang})`, async ({ page }) => {
-    await signIn(page, lang);
-    await page.context().storageState({ path: authFile(lang) });
-  });
+// Sign in once per person and language, through the real form, and keep each session for the specs. (Sign-in is rate limited, as it should be: a suite that signed in for every test would be locked out.)
+// A spec picks its person with `test.use({ who })` (./roles); with nothing said it is the coordinator Sara.
+for (const who of ['sara', 'omar', 'owner', 'admin', 'mina'] as Who[]) {
+  for (const lang of ['en', 'ar'] as const) {
+    setup(`sign in as ${who} (${lang})`, async ({ page }) => {
+      await signIn(page, lang, who);
+      await page.context().storageState({ path: authFile(who, lang) });
+    });
+  }
 }

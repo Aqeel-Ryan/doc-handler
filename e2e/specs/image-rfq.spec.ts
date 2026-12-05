@@ -8,7 +8,7 @@ const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1
 
 async function openRfqOf(page: Page, customer: string) {
   await page.goto('/rfqs');
-  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
   await page.goto(`/rfqs/${row!.id}`);
@@ -48,7 +48,7 @@ test.describe.serial('a customer request that arrived as a scan or a photo', () 
     await expect(page.getByTestId('start-sourcing')).toBeEnabled();
     const d = await apiGet<{ rfq: { cargo: { goods: string } }; imageRead: { confirmed: boolean; confirmedBy: { name: string } } }>(page, `/rfqs/${id}`);
     expect(d.rfq.cargo.goods).toBe('porcelain tiles');
-    expect(d.imageRead).toMatchObject({ confirmed: true, confirmedBy: { name: 'Olivia Owner' } });
+    expect(d.imageRead).toMatchObject({ confirmed: true, confirmedBy: { name: 'Sara Coordinator' } });
     await page.goto('/rfqs');
     await expect(page.locator('[data-testid="board-row"]', { hasText: `Image Rfq ${lang}` }).getByTestId('image-unconfirmed-marker')).toHaveCount(0);
   });

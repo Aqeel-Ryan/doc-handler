@@ -1,10 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './roles';
 import { apiGet, langOf } from './intake-support';
 import { expectDirection } from './support';
 
 async function openRfqOf(page: Page, customer: string) {
   await page.goto('/rfqs');
-  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
   await page.goto(`/rfqs/${row!.id}`);
@@ -13,6 +14,7 @@ async function openRfqOf(page: Page, customer: string) {
 const rowOf = (page: Page, partner: string) => page.locator(`[data-testid="option-row"][data-partner="${partner}"]`);
 
 test.describe.serial('the destination tariff page', () => {
+  test.use({ who: 'owner' });   // the destination tariff is the Owner's (coordinators read it)
   test('shows the seeded line, the Owner adds one for a new place with valid dates, changes it and removes it', async ({ page }, info) => {
     const lang = langOf(info);
     await page.route('**/api/proxy/places/resolve', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'known', code: 'AEJEA', name: 'Jebel Ali', country: 'AE', via: 'alias' }) }));
@@ -59,6 +61,14 @@ test.describe.serial('the destination tariff page', () => {
     await again.getByTestId('tariff-delete').click();
     await expect(page.locator('[data-testid="tariff-row"]', { hasText: `Delivery order ${lang}` })).toHaveCount(0);
   });
+});
+
+test('a coordinator reads the destination tariff and cannot change it', async ({ page }) => {
+  await page.goto('/destination-tariff');
+  await expect(page.getByTestId('tariff-page')).toBeVisible();
+  await expect(page.getByTestId('tariff-readonly')).toBeVisible();
+  await expect(page.getByTestId('tariff-save')).toHaveCount(0);
+  await expect(page.getByTestId('tariff-delete')).toHaveCount(0);
 });
 
 test.describe.serial('the comparison fills a destination gap from our tariff', () => {

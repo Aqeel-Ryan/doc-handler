@@ -10,7 +10,7 @@ import { ORIGIN, type Lang } from './support';
 const API = process.env.API_URL ?? 'http://127.0.0.1:4110';
 const INBOX = process.env.E2E_INBOX_URL ?? 'http://127.0.0.1:4117';
 export const COMMON_MAILBOX = 'rfq@e2e.test';
-export const OWNER_MAILBOX = 'owner@e2e.test';
+export const SARA_MAILBOX = 'sara@e2e.test';
 export const KHALID = { email: 'khalid@e2e.test', password: 'e2e-coordinator-password-2', name: 'Khalid Coordinator' };
 
 export interface OutMail { id: string; from: string; to: string[]; cc: string[]; subject: string; text: string; messageId: string | null; attachments: Array<{ filename: string; mimeType: string; base64: string }> }

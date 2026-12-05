@@ -4,7 +4,7 @@ import { expectDirection } from './support';
 
 async function openRfqOf(page: Page, customer: string) {
   await page.goto('/rfqs');
-  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
   await page.goto(`/rfqs/${row!.id}`);
@@ -25,7 +25,7 @@ test.describe.serial('exchange rates', () => {
     const old = page.locator(`[data-testid="fx-row"][data-pair="${stale}"]`);
     await expect(old).toHaveAttribute('data-stale', 'yes');
     await expect(old.getByTestId('fx-stale')).toBeVisible();
-    await expect(old).toContainText('Olivia Owner');
+    await expect(old).toContainText('Sara Coordinator');
     // enter a rate: the check writes it out as you type
     await page.locator('select[name="fxBase"]').selectOption('USD');
     await page.locator('select[name="fxQuote"]').selectOption(to);
@@ -38,7 +38,7 @@ test.describe.serial('exchange rates', () => {
     await expect(fresh).toHaveCount(1);
     await expect(fresh).toHaveAttribute('data-stale', 'no');
     await expect(fresh).toContainText(`USD 1 = ${to} 3.64`);
-    await expect(fresh).toContainText('Olivia Owner');
+    await expect(fresh).toContainText('Sara Coordinator');
     // a correction for the same day is a new entry; the latest wins and the history keeps both
     await page.locator('input[name="fxRate"]').fill('3.65');
     await page.getByTestId('fx-save').click();
@@ -69,6 +69,6 @@ test.describe.serial('exchange rates', () => {
     await expect(warn).toBeVisible();
     await expect(warn).toContainText(lang === 'en' ? /Exchange rate (EGP|JOD) to USD is 2\d days old \(limit 7\): check it\./ : /JOD.*USD/);
     await expect(row.getByTestId('option-fx')).toContainText(lang === 'en' ? 'EGP to USD 0.02, as of' : 'JOD');
-    await expect(row.getByTestId('option-fx')).toContainText('Olivia Owner');
+    await expect(row.getByTestId('option-fx')).toContainText('Sara Coordinator');
   });
 });

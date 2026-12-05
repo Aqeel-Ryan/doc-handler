@@ -1,10 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './roles';
 import { apiGet, langOf } from './intake-support';
 import { expectDirection } from './support';
 
 async function openRfqOf(page: Page, customer: string) {
   await page.goto('/rfqs');
-  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
   await page.goto(`/rfqs/${row!.id}`);
@@ -12,9 +13,10 @@ async function openRfqOf(page: Page, customer: string) {
 }
 
 test.describe.serial('the chargeable-weight setting', () => {
+  test.use({ who: 'owner' });   // company policy: the Owner's
   test('the field has its hint in the page language, saves, shows after a reload, and a value out of range is refused', async ({ page }, info) => {
     const lang = langOf(info);
-    await page.goto('/settings');
+    await page.goto('/policy');
     await expectDirection(page, lang);
     const input = page.locator('input[name="volumetricDivisor"]');
     const field = page.locator('label.field', { has: input });
@@ -37,7 +39,7 @@ test.describe.serial('the chargeable-weight setting', () => {
     // and the server refuses it too
     const status = await page.evaluate(async () => {
       const csrf = document.cookie.split('; ').find((c) => c.includes('csrf'))?.split('=')[1] ?? '';
-      const r = await fetch('/api/proxy/settings', { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ volumetricDivisor: 500 }) });
+      const r = await fetch('/api/proxy/settings/policy', { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ volumetricDivisor: 500 }) });
       return r.status;
     });
     expect([400, 403]).toContain(status);

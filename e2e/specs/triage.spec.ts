@@ -10,7 +10,7 @@ async function needSeed(page: import('@playwright/test').Page) {
 
 test('the amber banner counts the mails and opens the list', async ({ page }) => {
   const count = await needSeed(page);
-  await page.goto('/rfqs?scope=all&tab=all');
+  await page.goto('/rfqs?tab=all');
   const banner = page.getByTestId('triage-banner');
   await expect(banner).toBeVisible();
   await expect(banner).toContainText(String(count));
@@ -72,7 +72,7 @@ test('a card the classifier labelled shows "Probably not an RFQ", says what it l
   test.skip(labelled.length === 0, 'the labelled card was already used by another spec');
   expect(list.items.at(-1)!.label).toBe('probably_not_rfq');
   expect(list.items.slice(0, list.items.length - labelled.length).every((i) => !i.label)).toBe(true);
-  await page.goto('/rfqs?scope=all&tab=all');
+  await page.goto('/rfqs?tab=all');
   await page.getByTestId('triage-banner').locator('button').click();
   const last = page.getByTestId('triage-card').last();
   await expect(last.getByTestId('triage-label')).toContainText(/Probably not an RFQ|على الأرجح ليس طلب تسعير/);

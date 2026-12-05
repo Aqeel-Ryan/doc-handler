@@ -1,5 +1,5 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
-import { ORIGIN, type Lang } from './support';
+import { ORIGIN, PEOPLE, type Lang, type Who } from './support';
 
 /** Helpers for the intake specs: the language of the running project, and calls to the real API through the page's own session (cookie from the page context, CSRF token from GET /me). */
 export const langOf = (info: TestInfo): Lang => (info.project.name === 'ar' ? 'ar' : 'en');
@@ -37,7 +37,7 @@ export async function makeRfq(page: Page, over: { customer?: string; mode?: stri
 }
 
 /** Sign in as another seeded person in a fresh browser context (sign-in is rate limited: use sparingly). */
-export async function signInAs(browser: import('@playwright/test').Browser, lang: Lang, email: string, password: string) {
+export async function signInAs(browser: import('@playwright/test').Browser, lang: Lang, email: string, password: string, home = '/rfqs') {
   const ctx = await browser.newContext({ baseURL: ORIGIN, locale: lang === 'ar' ? 'ar-QA' : 'en-GB', viewport: { width: 1360, height: 900 } });
   await ctx.addCookies([{ name: 'lang', value: lang, url: ORIGIN }]);
   const page = await ctx.newPage();
@@ -45,7 +45,10 @@ export async function signInAs(browser: import('@playwright/test').Browser, lang
   await page.locator('input[name="email"]').fill(email);
   await page.locator('input[name="password"]').fill(password);
   await page.locator('form button[type="submit"]').click();
-  await page.waitForURL('**/rfqs**');
+  await page.waitForURL(`**${home}**`);
   return { ctx, page };
 }
-export const COORDINATOR = { email: 'sara@e2e.test', password: 'e2e-coordinator-password-1' };
+/** A seeded person in a fresh browser (for a spec that needs two people at once). */
+export const signInWho = (browser: import('@playwright/test').Browser, lang: Lang, who: Who) => signInAs(browser, lang, PEOPLE[who].email, PEOPLE[who].password, PEOPLE[who].home);
+export const COORDINATOR = { email: PEOPLE.sara.email, password: PEOPLE.sara.password };
+export const OTHER_COORDINATOR = { email: PEOPLE.omar.email, password: PEOPLE.omar.password };

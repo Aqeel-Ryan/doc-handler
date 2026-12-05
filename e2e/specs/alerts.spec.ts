@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import pg from 'pg';
 import { langOf } from './intake-support';
 
-// The bell. These make their own alerts straight in the database (the app writes alerts from mail and sourcing, which these journeys do not run), after clearing the Owner's,
-// so the count is known whatever ran before. Both language projects use the same Owner: each test starts from its own set.
+// The bell. These make their own alerts straight in the database (the app writes alerts from mail and sourcing, which these journeys do not run), after clearing the coordinator's (Sara's),
+// so the count is known whatever ran before. Both language projects use the same coordinator: each test starts from its own set.
 const KINDS: Array<[string, string, string, string]> = [
   // kind, the line as the server writes it, English label, Arabic label
   ['rfq_new', 'a new RFQ for you.', 'New RFQ for you', 'طلب سعر جديد لكم'],
@@ -23,13 +23,13 @@ async function withDb<T>(fn: (c: pg.Client, tenant: string, owner: string) => Pr
     await c.query('BEGIN');
     const tenant = (await c.query(`SELECT tenant_id FROM company_directory LIMIT 1`)).rows[0].tenant_id as string;
     await c.query(`SELECT set_config('app.tenant_id', $1, true)`, [tenant]);
-    const owner = (await c.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+    const owner = (await c.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
     const out = await fn(c, tenant, owner);
     await c.query('COMMIT');
     return out;
   } finally { await c.end(); }
 }
-/** The Owner's alerts become exactly these (newest first); `rfq` links the first. Returns the RFQ id used. */
+/** Sara's alerts become exactly these (newest first); `rfq` links the first. Returns the RFQ id used. */
 async function freshAlerts(n: number, tag: string, withRfq = true): Promise<string | null> {
   return withDb(async (c, _t, owner) => {
     await c.query(`DELETE FROM alert WHERE user_id = $1`, [owner]);
