@@ -13,6 +13,10 @@ import { BlockedHost, isProduction, resolveGuarded } from './net-guard.ts';
  * Folders are opened with EXAMINE (read-only), never SELECT, and bodies are fetched with BODY.PEEK, so
  * nothing is ever marked read, moved, flagged or deleted.
  *
+ * ONE EXCEPTION, a person's explicit click in the inbox (decision 31): a client opened with `mayManage` may also SELECT a folder, UID STORE the flag \Seen or \Flagged (or \Deleted, only
+ * together with a UID EXPUNGE of that one UID), UID MOVE or UID COPY one message to a folder, and UID EXPUNGE one UID. Never a plain EXPUNGE, never DELETE, never a range of messages.
+ * Only the inbox write routes open such a client (through '@spot/mail/manage'); reading code never passes `mayManage`.
+ *
  * TLS is required: implicit TLS (993) or STARTTLS (143, refused if the server does not offer it).
  * Certificates are always checked against the server name; there is no option to turn that off.
  * Nothing here logs. Errors never contain the password or the command line that carried it.
@@ -43,7 +47,7 @@ const CERT_ERRORS = /CERT|SELF_SIGNED|UNABLE_TO_VERIFY|UNABLE_TO_GET_ISSUER|ALTN
 
 const FETCH_ITEM = /^(UID|FLAGS|INTERNALDATE|RFC822\.SIZE|BODY\.PEEK\[[A-Z0-9.() -]*\](<\d+(\.\d+)?>)?)$/i;
 
-export interface CommandContext { appendTo?: string | null; tlsActive?: boolean; loggedIn?: boolean }
+export interface CommandContext { appendTo?: string | null; tlsActive?: boolean; loggedIn?: boolean; mayManage?: boolean }
 
 /**
  * The door. Throws ForbiddenMailboxWrite for anything outside the whitelist. `line` is the command
@@ -55,6 +59,9 @@ export function assertImapCommandAllowed(line: string, ctx: CommandContext = {})
   const verb = (words[0] ?? '').toUpperCase();
   switch (verb) {
     case 'CAPABILITY': case 'NOOP': case 'LOGOUT': case 'LIST': case 'EXAMINE': case 'STATUS':
+      return;
+    case 'SELECT':
+      if (!ctx.mayManage) refuse('SELECT');
       return;
     case 'LOGIN':
       if (ctx.loggedIn) refuse('LOGIN twice');
@@ -70,6 +77,14 @@ export function assertImapCommandAllowed(line: string, ctx: CommandContext = {})
     case 'UID': {
       const sub = (words[1] ?? '').toUpperCase();
       if (sub === 'SEARCH') return;
+      if (sub === 'STORE' || sub === 'MOVE' || sub === 'COPY' || sub === 'EXPUNGE') {
+        if (!ctx.mayManage) refuse(`UID ${sub}`);
+        const ok = sub === 'STORE' ? /^\s*UID\s+STORE\s+\d+\s+[+-]FLAGS(?:\.SILENT)?\s+\(\\(?:Seen|Flagged|Deleted)\)\s*$/i.test(line)
+          : sub === 'EXPUNGE' ? /^\s*UID\s+EXPUNGE\s+\d+\s*$/i.test(line)
+          : /^\s*UID\s+(?:MOVE|COPY)\s+\d+\s+("(?:[^"\\]|\\.)*"|\S+)\s*$/i.test(line);
+        if (!ok) refuse(`UID ${sub} in this form`);
+        return;
+      }
       if (sub !== 'FETCH') refuse(`UID ${sub}`);
       const items = line.match(/^\s*UID\s+FETCH\s+[0-9:,*]+\s+\((.*)\)\s*$/i)?.[1];
       if (!items) refuse('UID FETCH without an item list');
@@ -171,6 +186,8 @@ export interface ImapOptions {
   env?: NodeJS.ProcessEnv;
   /** Only the send path sets this, and only for a mailbox whose owner allowed sending: permits APPEND to Sent. */
   mayAppend?: boolean;
+  /** Only the inbox write routes set this (through '@spot/mail/manage'), for a mailbox connected with the manage tier: permits SELECT and the one-message STORE / MOVE / COPY / EXPUNGE. */
+  mayManage?: boolean;
 }
 
 /** Extra CA from MAIL_EXTRA_CA (PEM text) outside production: lets tests and local servers use their own certificate. */
@@ -289,7 +306,7 @@ export class ImapClient {
    */
   private async run(...parts: Array<string | Buffer>): Promise<{ status: string; text: string; untagged: Response[] }> {
     const shown = parts.map((p) => (Buffer.isBuffer(p) ? `{${p.length}}` : p)).join(' ');
-    assertImapCommandAllowed(shown, { appendTo: this.appendTarget, tlsActive: this.tlsActive, loggedIn: this.loggedIn });
+    assertImapCommandAllowed(shown, { appendTo: this.appendTarget, tlsActive: this.tlsActive, loggedIn: this.loggedIn, mayManage: !!this.opts.mayManage });
     if (this.closed) throw new MailProblem('unreachable', PROBLEM_TEXT.unreachable);
     const verb = shown.split(' ')[0]!.toUpperCase();
     this.verbs.push(verb === 'UID' ? `UID ${shown.split(' ')[1]!.toUpperCase()}` : verb);
@@ -433,6 +450,107 @@ export class ImapClient {
     } finally {
       this.appendTarget = null;
     }
+  }
+
+
+  // ── the live inbox (docs/plans/INBOX.md): all of these only read (EXAMINE, BODY.PEEK, STATUS, SEARCH) ──
+
+  /** MESSAGES and UNSEEN of a folder, as the server counts them. */
+  async counts(folder: string): Promise<{ total: number; unread: number }> {
+    const r = await this.ok('STATUS', this.mailboxArg(folder), '(MESSAGES UNSEEN)');
+    let total = 0, unread = 0;
+    for (const u of r.untagged) {
+      if (!/^STATUS /i.test(u.text)) continue;
+      const items = u.tokens[2];
+      if (Array.isArray(items)) for (let i = 0; i + 1 < items.length; i += 2) {
+        const k = str(items[i]).toUpperCase();
+        if (k === 'MESSAGES') total = Number(str(items[i + 1]));
+        if (k === 'UNSEEN') unread = Number(str(items[i + 1]));
+      }
+    }
+    return { total, unread };
+  }
+
+  private async searchLines(...parts: Array<string | Buffer>): Promise<number[]> {
+    const r = await this.ok('UID SEARCH', ...parts);
+    const uids = r.untagged.filter((u) => /^SEARCH\b/i.test(u.text)).flatMap((u) => u.text.slice(6).trim().split(/\s+/).filter(Boolean).map(Number));
+    return [...new Set(uids)].filter((n) => Number.isInteger(n) && n > 0).sort((a, b) => a - b);
+  }
+
+  /** UIDs from `lo` to `hi` (a number or '*'). "n:*" always includes the highest UID, so the caller filters. */
+  searchRange(lo: number, hi: number | '*'): Promise<number[]> { return this.searchLines(`UID ${Math.max(1, Math.floor(lo))}:${hi}`); }
+
+  /** The person's words, searched in the subject, the sender and the body text (one OR of three), by the server. Non-ASCII words go as UTF-8 literals. */
+  searchText(q: string): Promise<number[]> {
+    const word = q.replace(/[\r\n]+/g, ' ').trim();
+    if (!word) return Promise.resolve([]);
+    const arg = quoteImap(word);
+    if (arg) return this.searchLines(`OR OR SUBJECT ${arg} FROM ${arg} BODY ${arg}`);
+    const b = Buffer.from(word, 'utf8');
+    return this.searchLines('CHARSET UTF-8 OR OR SUBJECT', b, 'FROM', b, 'BODY', b);
+  }
+
+  /** Messages that carry this Message-ID, or name it in References or In-Reply-To: one conversation as the headers tie it together. */
+  searchThread(messageId: string): Promise<number[]> {
+    const arg = quoteImap(messageId);
+    if (!arg) return Promise.resolve([]);
+    return this.searchLines(`OR OR HEADER Message-ID ${arg} HEADER References ${arg} HEADER In-Reply-To ${arg}`);
+  }
+
+  /**
+   * For a list: flags, arrival time, size, the few header fields a list shows, and the first bytes of the body for a preview. BODY.PEEK only: a \\Seen flag is never set.
+   * `previewBytes` of 0 leaves the body out.
+   */
+  async fetchForList(uids: number[], previewBytes: number): Promise<Array<{ uid: number; flags: string[]; internalDate: Date | null; size: number | null; header: Buffer | null; text: Buffer | null }>> {
+    if (!uids.length) return [];
+    const head = 'BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES CONTENT-TYPE CONTENT-TRANSFER-ENCODING MIME-VERSION)]';
+    const items = `(UID FLAGS INTERNALDATE RFC822.SIZE ${head}${previewBytes > 0 ? ` BODY.PEEK[TEXT]<0.${Math.floor(previewBytes)}>` : ''})`;
+    const r = await this.ok('UID FETCH', uids.join(','), items);
+    const out: Array<{ uid: number; flags: string[]; internalDate: Date | null; size: number | null; header: Buffer | null; text: Buffer | null }> = [];
+    for (const u of r.untagged) {
+      if (!/^\d+ FETCH /i.test(u.text)) continue;
+      const attrs = u.tokens[2];
+      if (!Array.isArray(attrs)) continue;
+      const m = { uid: 0, flags: [] as string[], internalDate: null as Date | null, size: null as number | null, header: null as Buffer | null, text: null as Buffer | null };
+      for (let i = 0; i + 1 < attrs.length; i += 2) {
+        const k = str(attrs[i]).toUpperCase();
+        const v = attrs[i + 1];
+        const bytes = Buffer.isBuffer(v) ? v : v == null ? null : Buffer.from(str(v), 'latin1');
+        if (k === 'UID') m.uid = Number(str(v));
+        else if (k === 'FLAGS') m.flags = Array.isArray(v) ? v.map(str) : [];
+        else if (k === 'INTERNALDATE') m.internalDate = parseImapDate(str(v));
+        else if (k === 'RFC822.SIZE') m.size = Number(str(v));
+        else if (k.startsWith('BODY[HEADER')) m.header = bytes;
+        else if (k.startsWith('BODY[TEXT]')) m.text = bytes;
+      }
+      if (m.uid) out.push(m);
+    }
+    return out;
+  }
+
+  // ── a person's explicit click (needs the client opened with mayManage; the door above refuses these otherwise) ──
+
+  /** Opens a folder read-write (SELECT). Only for the manage calls below. */
+  async selectForWrite(folder: string): Promise<{ uidValidity: string }> {
+    if (!this.opts.mayManage) throw new ForbiddenMailboxWrite('IMAP SELECT is not allowed: this client was not opened for a change a person asked for');
+    const r = await this.ok('SELECT', this.mailboxArg(folder));
+    const v = r.untagged.map((u) => u.text.match(/\[UIDVALIDITY (\d+)\]/i)?.[1]).find(Boolean);
+    if (!v) throw new MailProblem('protocol', PROBLEM_TEXT.protocol);
+    return { uidValidity: v };
+  }
+
+  /** Sets or clears \\Seen or \\Flagged on ONE message. */
+  async setFlag(uid: number, flag: '\\Seen' | '\\Flagged', on: boolean): Promise<void> {
+    await this.ok('UID STORE', String(uid), `${on ? '+' : '-'}FLAGS.SILENT (${flag})`);
+  }
+
+  /** Moves ONE message to another folder: UID MOVE when the server has it (RFC 6851), else UID COPY, then \\Deleted and a UID EXPUNGE of that one UID (needs UIDPLUS, else refused). */
+  async moveOne(uid: number, folder: string): Promise<void> {
+    if (this.capabilities.has('MOVE')) { await this.ok('UID MOVE', String(uid), this.mailboxArg(folder)); return; }
+    if (!this.capabilities.has('UIDPLUS')) throw new MailProblem('protocol', 'This mail server cannot move one message safely, so MARSA did not.');
+    await this.ok('UID COPY', String(uid), this.mailboxArg(folder));
+    await this.ok('UID STORE', String(uid), '+FLAGS.SILENT (\\Deleted)');
+    await this.ok('UID EXPUNGE', String(uid));
   }
 
   async noop() { await this.ok('NOOP'); }

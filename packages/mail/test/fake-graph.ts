@@ -11,10 +11,43 @@ export interface FakeGraphMessage { id: string; conversationId: string; raw: str
   /** What Graph returns as internetMessageHeaders (default: the headers of `raw`). `null`: Graph returns none. */
   headers?: Array<{ name: string; value: string }> | null;
   /** PidTagTransportMessageHeaders (0x007D), when the test wants it. */
-  transport?: string }
+  transport?: string;
+  /** The inbox tests: Graph's own read state and flag (a message arrives unread, and only a PATCH changes it). */
+  isRead?: boolean; flagged?: boolean;
+  /** What Graph returns as the body (default: the text after the headers of `raw`, as text). */
+  bodyHtml?: string; bodyText?: string;
+  attachments?: FakeGraphAttachment[] }
+export interface FakeGraphAttachment { id: string; name: string; contentType: string; isInline?: boolean; contentId?: string; bytes: Buffer }
 
-const FOLDERS = ['inbox', 'sentitems', 'junkemail', 'deleteditems', 'drafts'] as const;
+const FOLDERS = ['inbox', 'sentitems', 'junkemail', 'deleteditems', 'drafts', 'archive'] as const;
+const DISPLAY: Record<string, string> = { inbox: 'Inbox', sentitems: 'Sent Items', junkemail: 'Junk Email', deleteditems: 'Deleted Items', drafts: 'Drafts', archive: 'Archive' };
 type Folder = (typeof FOLDERS)[number];
+
+
+/** An unfolded header of a raw mail. */
+const hdr = (raw: string, name: string): string => {
+  const head = raw.split(/\r?\n\r?\n/)[0]!.replace(/\r?\n[ \t]+/g, ' ');
+  return head.split(/\r?\n/).find((l) => l.toLowerCase().startsWith(`${name.toLowerCase()}:`))?.slice(name.length + 1).trim() ?? '';
+};
+const people = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean).map((x) => {
+  const m = x.match(/^"?([^"<]*?)"?\s*<([^>]+)>$/);
+  return { emailAddress: { name: m ? m[1]!.trim() : x, address: m ? m[2]! : x } };
+});
+const bodyOf = (m: FakeGraphMessage) => m.bodyText ?? (m.raw.split(/\r?\n\r?\n/).slice(1).join('\n\n') || '');
+const plain = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+/** A message as Graph returns it for the inbox (all the fields the port selects; a fake ignores $select). */
+function inboxJson(m: FakeGraphMessage, expand: boolean) {
+  const html = m.bodyHtml !== undefined;
+  const text = html ? plain(m.bodyHtml!) : bodyOf(m);
+  return {
+    id: m.id, conversationId: m.conversationId, subject: hdr(m.raw, 'Subject'), from: people(hdr(m.raw, 'From'))[0] ?? null,
+    toRecipients: people(hdr(m.raw, 'To')), ccRecipients: people(hdr(m.raw, 'Cc')), internetMessageId: m.internetMessageId ?? hdr(m.raw, 'Message-ID'),
+    receivedDateTime: new Date(m.received).toISOString().replace('.000Z', 'Z'), bodyPreview: text.slice(0, 255), hasAttachments: (m.attachments ?? []).some((a) => !a.isInline),
+    isRead: !!m.isRead, flag: { flagStatus: m.flagged ? 'flagged' : 'notFlagged' }, parentFolderId: m.parentFolderId, isDraft: m.isDraft,
+    body: html ? { contentType: 'html', content: m.bodyHtml } : { contentType: 'text', content: text },
+    ...(expand ? { attachments: (m.attachments ?? []).map((a) => ({ id: a.id, name: a.name, contentType: a.contentType, size: a.bytes.length, isInline: !!a.isInline, contentId: a.contentId ?? null })) } : {}),
+  };
+}
 
 export class FakeGraph {
   server!: Server;
@@ -67,11 +100,12 @@ export class FakeGraph {
   folderId(f: Folder) { return `folder-${f}`; }
 
   /** Adds a mail to the mailbox (newest last). Arrival time is kept to the second, as Graph reports it. */
-  add(raw: string, o: { at?: number; folder?: Folder; conversationId?: string; isDraft?: boolean; headers?: FakeGraphMessage['headers']; transport?: string } = {}): FakeGraphMessage {
+  add(raw: string, o: { at?: number; folder?: Folder; conversationId?: string; isDraft?: boolean; headers?: FakeGraphMessage['headers']; transport?: string; isRead?: boolean; flagged?: boolean; bodyHtml?: string; bodyText?: string; attachments?: FakeGraphAttachment[] } = {}): FakeGraphMessage {
     const m = {
       id: `AAMk${randomUUID().replace(/-/g, '').slice(0, 16)}`, conversationId: o.conversationId ?? `conv-${randomUUID().slice(0, 8)}`,
       raw, received: Math.floor((o.at ?? Date.now()) / 1000) * 1000, parentFolderId: this.folderId(o.folder ?? 'inbox'), isDraft: o.isDraft ?? false,
       ...(o.headers !== undefined ? { headers: o.headers } : {}), ...(o.transport ? { transport: o.transport } : {}),
+      isRead: o.isRead ?? false, flagged: o.flagged ?? false, ...(o.bodyHtml !== undefined ? { bodyHtml: o.bodyHtml } : {}), ...(o.bodyText !== undefined ? { bodyText: o.bodyText } : {}), ...(o.attachments ? { attachments: o.attachments } : {}),
     };
     this.messages.push(m);
     return m;
@@ -145,12 +179,61 @@ export class FakeGraph {
       this.sent.push(m);
       return [202, ''];
     }
-    if (req.method !== 'GET') return [405, { error: { code: 'MethodNotAllowed' } }];
+    if (req.method !== 'GET' && req.method !== 'PATCH' && !(req.method === 'POST' && /\/move$/.test(url.pathname))) return [405, { error: { code: 'MethodNotAllowed' } }];
 
     if (url.pathname === '/v1.0/me') return [200, { mail: this.address, userPrincipalName: this.address }];
     if (this.mailForbidden && url.pathname.startsWith('/v1.0/me/m')) return [403, { error: { code: 'ErrorAccessDenied' } }];
     const folder = url.pathname.match(/^\/v1\.0\/me\/mailFolders\/([a-z]+)$/);
     if (folder) return FOLDERS.includes(folder[1] as Folder) ? [200, { id: this.folderId(folder[1] as Folder) }] : [404, {}];
+
+
+    // ── the live inbox (docs/plans/INBOX.md): folder list, a folder's messages, a conversation, one message, an attachment, and the person's own changes ──
+    const inboxFolder = (id: string): string | null => { const w = id.replace(/^folder-/, ''); return (FOLDERS as readonly string[]).includes(w) ? this.folderId(w as Folder) : null; };
+    if (req.method === 'GET' && url.pathname === '/v1.0/me/mailFolders') {
+      return [200, { value: FOLDERS.map((f) => {
+        const inF = this.messages.filter((m) => m.parentFolderId === this.folderId(f));
+        return { id: this.folderId(f), displayName: DISPLAY[f], childFolderCount: 0, totalItemCount: inF.length, unreadItemCount: inF.filter((m) => !m.isRead).length };
+      }) }];
+    }
+    if (req.method === 'GET' && /^\/v1\.0\/me\/mailFolders\/[^/]+\/childFolders$/.test(url.pathname)) return [200, { value: [] }];
+    const lister = url.pathname.match(/^\/v1\.0\/me\/mailFolders\/([^/]+)\/messages$/);
+    if (req.method === 'GET' && lister && !url.searchParams.get('$filter')) {
+      const fid = inboxFolder(decodeURIComponent(lister[1]!));
+      if (!fid) return [404, { error: { code: 'ErrorItemNotFound' } }];
+      let list = this.messages.filter((m) => m.parentFolderId === fid);
+      const search = url.searchParams.get('$search')?.replace(/^"|"$/g, '').toLowerCase();
+      if (search) list = list.filter((m) => `${hdr(m.raw, 'Subject')} ${hdr(m.raw, 'From')} ${m.bodyHtml ? plain(m.bodyHtml) : bodyOf(m)}`.toLowerCase().includes(search));
+      else list = list.sort((a, b) => b.received - a.received);
+      const top = Math.min(Number(url.searchParams.get('$top') ?? 10), 100);
+      const skip = Number(url.searchParams.get('$skiptoken') ?? 0);
+      const page = list.slice(skip, skip + top);
+      const next = new URL(url);
+      next.searchParams.set('$skiptoken', String(skip + top));
+      return [200, { value: page.map((m) => inboxJson(m, false)), ...(skip + top < list.length ? { '@odata.nextLink': next.toString() } : {}) }];
+    }
+    const conv = req.method === 'GET' && url.pathname === '/v1.0/me/messages' ? (url.searchParams.get('$filter') ?? '').match(/^conversationId eq '(.*)'$/)?.[1]?.replace(/''/g, "'") : undefined;
+    if (conv !== undefined) {
+      const inConv = this.messages.filter((m) => m.conversationId === conv);
+      return [200, { value: inConv.map((m) => inboxJson(m, url.searchParams.get('$expand')?.startsWith('attachments') ?? false)) }];
+    }
+    const att = url.pathname.match(/^\/v1\.0\/me\/messages\/([^/]+)\/attachments\/([^/]+)(\/\$value)?$/);
+    if (req.method === 'GET' && att) {
+      const a = this.messages.find((x) => x.id === decodeURIComponent(att[1]!))?.attachments?.find((x) => x.id === decodeURIComponent(att[2]!));
+      if (!a) return [404, { error: { code: 'ErrorItemNotFound' } }];
+      if (att[3]) return [200, a.bytes, a.contentType];
+      return [200, { id: a.id, name: a.name, contentType: a.contentType, size: a.bytes.length }];
+    }
+    const change = url.pathname.match(/^\/v1\.0\/me\/messages\/([^/]+)(\/move)?$/);
+    if ((req.method === 'PATCH' || (req.method === 'POST' && change?.[2])) && change) {
+      if (!this.grantedScope.includes('Mail.ReadWrite')) return [403, { error: { code: 'ErrorAccessDenied' } }];
+      const m = this.messages.find((x) => x.id === decodeURIComponent(change[1]!));
+      if (!m) return [404, { error: { code: 'ErrorItemNotFound' } }];
+      const b = JSON.parse(raw || '{}');
+      if (change[2]) { const dest = inboxFolder(String(b.destinationId ?? '')); if (!dest) return [400, { error: { code: 'ErrorInvalidIdMalformed' } }]; m.parentFolderId = dest; return [201, { id: m.id }]; }
+      if (typeof b.isRead === 'boolean') m.isRead = b.isRead;
+      if (b.flag?.flagStatus) m.flagged = b.flag.flagStatus === 'flagged';
+      return [200, { id: m.id }];
+    }
 
     if (url.pathname === '/v1.0/me/mailFolders/sentitems/messages') {
       const f = url.searchParams.get('$filter') ?? '';
@@ -188,6 +271,7 @@ export class FakeGraph {
       if (!m) return [404, { error: { code: 'ErrorItemNotFound' } }];
       if (one[2]) return [200, Buffer.from(m.raw), 'message/rfc822'];
       const sel = url.searchParams.get('$select') ?? '';
+      if (sel.includes('subject')) return [200, inboxJson(m, (url.searchParams.get('$expand') ?? '').startsWith('attachments'))];
       const own = m.raw.split(/\r?\n\r?\n/)[0]!.replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/).filter((l) => l.includes(':')).map((l) => ({ name: l.slice(0, l.indexOf(':')), value: l.slice(l.indexOf(':') + 1).trim() }));
       return [200, {
         id: m.id, conversationId: m.conversationId, receivedDateTime: new Date(m.received).toISOString().replace('.000Z', 'Z'),

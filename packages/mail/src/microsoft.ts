@@ -1,4 +1,5 @@
-import { ForbiddenMailboxWrite, ReconnectNeeded, type Tokens } from './google.ts';
+import { ForbiddenMailboxWrite, ManageDenied, ReconnectNeeded, type Tokens } from './google.ts';
+import { requireManageGrant, type ManageGrant } from './grant.ts';
 import { mailKey } from './secret.ts';
 
 /**
@@ -193,6 +194,34 @@ export class Outlook {
   async attempt(method: string, path: string): Promise<unknown> {
     if (method !== 'GET') throw new ForbiddenMailboxWrite(`${method} ${path} is not allowed: MARSA only reads Outlook mail`);
     return this.get(path);
+  }
+
+  /** A read (GET) for the live inbox port: same door as every other read (same host, retries, token refresh, 401/403 handling). */
+  readJson(path: string): Promise<any> { return this.get(path); }
+  readBytes(path: string): Promise<Uint8Array> { return this.get(path, 'bytes'); }
+
+  /**
+   * The only writes this client can make besides the send door: a person's explicit "mark read / unread", "flag / unflag" and "archive" in the inbox (decision 31).
+   * PATCH /me/messages/{id} with ONLY isRead or flag, and POST /me/messages/{id}/move to the well-known Archive folder. Anything else is refused before a request is made.
+   * Needs Mail.ReadWrite: without it Graph answers 403, which comes back as `ManageDenied` (the mailbox is connected read-only), not as a lost sign-in. Never retried (a move is not safe to repeat).
+   */
+  async manage(grant: ManageGrant, op: { kind: 'read'; id: string; read: boolean } | { kind: 'flag'; id: string; flagged: boolean } | { kind: 'archive'; id: string }): Promise<void> {
+    requireManageGrant(grant);
+    const id = encodeURIComponent(op.id);
+    const [method, path, body]: ['PATCH' | 'POST', string, unknown] =
+      op.kind === 'read' ? ['PATCH', `/v1.0/me/messages/${id}`, { isRead: op.read }]
+      : op.kind === 'flag' ? ['PATCH', `/v1.0/me/messages/${id}`, { flag: { flagStatus: op.flagged ? 'flagged' : 'notFlagged' } }]
+      : ['POST', `/v1.0/me/messages/${id}/move`, { destinationId: 'archive' }];
+    const keys = Object.keys(body as object);
+    if (method === 'PATCH' && !(keys.length === 1 && (keys[0] === 'isRead' || keys[0] === 'flag'))) throw new ForbiddenMailboxWrite('Graph PATCH may only set isRead or flag');
+    const r = await fetch(`${this.cfg.apiBase}${path}`, {
+      method, headers: { authorization: `Bearer ${await this.access()}`, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(graphTimeoutMs(false)),
+    });
+    if (r.status === 401) throw new ReconnectNeeded('access token refused');
+    if (r.status === 403) throw new ManageDenied('Graph refused the change: the mailbox was connected read-only');
+    if (r.status === 404) throw new GraphHttpError(404, new URL(`${this.cfg.apiBase}${path}`).pathname);
+    if (!r.ok) throw new GraphHttpError(r.status, new URL(`${this.cfg.apiBase}${path}`).pathname);
+    await r.arrayBuffer().catch(() => undefined);
   }
 
   /** The mailbox address: the primary SMTP address, else the sign-in name (personal accounts can lack mail). */

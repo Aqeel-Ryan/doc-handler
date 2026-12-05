@@ -1,0 +1,201 @@
+import { addressParser, decodeWords } from 'postal-mime';
+import { imapEndpoint, imapLogin, type ImapMailboxRow } from '../imap-mailbox.ts';
+import { findSentFolder, openImap, type Folder, type ImapClient, type ImapOptions } from '../imap.ts';
+import { parseRawHeaders } from '../sync/item.ts';
+import { composeMessage, parseForInbox, pickAttachment, previewFromPartial } from './mime.ts';
+import {
+  InboxNotFound, InboxTooLarge, LIMITS,
+  type FolderKind, type GetOptions, type InboxAddress, type InboxAttachmentBytes, type InboxConversation, type InboxFolder, type InboxMessage, type InboxMessageSummary, type InboxPage, type ListOptions, type MailReadPort,
+} from './types.ts';
+
+/**
+ * The inbox read port for an IMAP mailbox. READ-ONLY on the wire: folders are opened with EXAMINE (never SELECT), bodies and parts with BODY.PEEK (never BODY[]), and the client's
+ * command door refuses everything else (imap.ts assertImapCommandAllowed), so \Seen is never set by reading. The preview is the first bytes of the text part (BODY.PEEK[TEXT]<0.N>).
+ * Ids: a folder id is the folder name in base64url; a message id is `<folder>.<UIDVALIDITY>.<UID>` (a UIDVALIDITY that changed is a message that is gone); a thread id is the
+ * root Message-ID in base64url (the first of References, else In-Reply-To, else the mail's own Message-ID). A conversation is found with SEARCH on those headers in the Inbox and the
+ * Sent folder, because IMAP THREAD is not on every server. A paging cursor is the lowest UID of the previous page (the list is newest first, by UID, the mailbox's own order).
+ */
+const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64url');
+const unb64 = (s: string) => Buffer.from(s, 'base64url').toString('utf8');
+const ids = (v: string | undefined) => (v ? [...v.matchAll(/<[^<>\s]+>/g)].map((m) => m[0]) : []);
+
+export const imapFolderId = (name: string) => b64(name);
+export const imapMessageId = (folder: string, validity: string, uid: number) => `${b64(folder)}.${validity}.${uid}`;
+
+function parseMessageId(id: string): { folder: string; validity: string; uid: number } {
+  const m = /^([A-Za-z0-9_-]{1,400})\.(\d{1,12})\.(\d{1,12})$/.exec(id);
+  if (!m) throw new InboxNotFound('bad id');
+  return { folder: unb64(m[1]!), validity: m[2]!, uid: Number(m[3]) };
+}
+
+const kindOf = (f: Folder): FolderKind => {
+  const flags = f.flags.map((x) => x.toLowerCase());
+  if (f.name.toUpperCase() === 'INBOX') return 'inbox';
+  if (flags.includes('\\sent')) return 'sent';
+  if (flags.includes('\\drafts')) return 'drafts';
+  if (flags.includes('\\trash')) return 'trash';
+  if (flags.includes('\\junk')) return 'junk';
+  if (flags.includes('\\archive')) return 'archive';
+  if (flags.includes('\\flagged')) return 'starred';
+  const n = f.name.toLowerCase();
+  if (/^(sent|sent items|sent mail|sent messages)$/.test(n)) return 'sent';
+  if (n === 'drafts') return 'drafts';
+  if (/^(trash|deleted items|deleted messages)$/.test(n)) return 'trash';
+  if (/^(junk|spam|junk email|junk e-mail)$/.test(n)) return 'junk';
+  if (/^archives?$/.test(n)) return 'archive';
+  return 'other';
+};
+
+/** The folder a message is archived to: SPECIAL-USE \Archive, else one named Archive or Archives. */
+export function findArchiveFolder(folders: Folder[]): string | null {
+  const ok = (f: Folder) => !f.flags.some((x) => /^\\(noselect|nonexistent)$/i.test(x));
+  return (folders.find((f) => ok(f) && f.flags.some((x) => x.toLowerCase() === '\\archive')) ?? folders.find((f) => ok(f) && /^archives?$/i.test(f.name)))?.name ?? null;
+}
+
+function from(v: string | undefined): InboxAddress | null {
+  if (!v) return null;
+  const a = addressParser(decodeWords(v), { flatten: true })[0];
+  const address = (a?.address ?? '').trim().toLowerCase();
+  return address ? { name: a?.name?.trim() || null, address } : null;
+}
+
+export class ImapPort implements MailReadPort {
+  readonly provider = 'imap' as const;
+  constructor(private readonly mb: ImapMailboxRow, private readonly opts: ImapOptions = {}) {}
+
+  private open(): Promise<ImapClient> { return openImap(imapEndpoint(this.mb), imapLogin(this.mb), { ...this.opts, mayManage: false, mayAppend: false }); }
+
+  private async with<T>(f: (c: ImapClient) => Promise<T>): Promise<T> {
+    const c = await this.open();
+    try { return await f(c); } finally { await c.logout(); }
+  }
+
+  async folders(): Promise<InboxFolder[]> {
+    return this.with(async (c) => {
+      const out: InboxFolder[] = [];
+      for (const f of (await c.list()).filter((x) => !x.flags.some((y) => /^\\(noselect|nonexistent)$/i.test(y))).slice(0, 60)) {
+        const n = await c.counts(f.name).catch(() => null);
+        if (n) out.push({ id: imapFolderId(f.name), name: f.name, kind: kindOf(f), unread: n.unread, total: n.total });
+      }
+      return out;
+    });
+  }
+
+  private async summaries(c: ImapClient, folder: string, validity: string, uids: number[]): Promise<InboxMessageSummary[]> {
+    const rows = await c.fetchForList(uids, 1500);
+    const byUid = new Map(rows.map((r) => [r.uid, r]));
+    const out: InboxMessageSummary[] = [];
+    for (const uid of uids) {
+      const r = byUid.get(uid);
+      if (!r) continue;
+      const h = r.header ? parseRawHeaders(r.header) : {};
+      const own = ids(h['message-id']?.[0])[0] ?? null;
+      const root = ids(h.references?.[0])[0] ?? ids(h['in-reply-to']?.[0])[0] ?? own;
+      out.push({
+        id: imapMessageId(folder, validity, uid), threadId: root ? b64(root) : null, folderId: imapFolderId(folder),
+        subject: decodeWords(h.subject?.[0] ?? ''), from: from(h.from?.[0]),
+        preview: r.header && r.text ? await previewFromPartial(r.header, r.text) : '',
+        receivedAt: r.internalDate ? r.internalDate.toISOString() : null,
+        hasAttachments: /multipart\/(mixed|signed)/i.test(h['content-type']?.[0] ?? ''),
+        read: r.flags.some((x) => x.toLowerCase() === '\\seen'), flagged: r.flags.some((x) => x.toLowerCase() === '\\flagged'),
+      });
+    }
+    return out;
+  }
+
+  async list(folderId: string, o: ListOptions = {}): Promise<InboxPage> {
+    const folder = unb64(folderId);
+    if (!folder || folder.length > 300) throw new InboxNotFound('bad folder');
+    const limit = Math.min(Math.max(1, o.limit ?? LIMITS.pageDefault), LIMITS.pageMax);
+    const before = o.cursor && /^\d{1,12}$/.test(o.cursor) ? Number(o.cursor) : null;
+    if (o.cursor && before === null) throw new InboxNotFound('bad cursor');
+    return this.with(async (c) => {
+      const box = await c.examine(folder).catch(() => { throw new InboxNotFound('no such folder'); });
+      const term = (o.q ?? '').trim().slice(0, LIMITS.searchChars);
+      let newestFirst: number[];
+      if (term) {
+        newestFirst = (await c.searchText(term)).reverse().filter((u) => before === null || u < before);
+      } else {
+        // A window of UIDs just below the cursor (or the folder's end), widened until a full page and one more is in hand: never "all UIDs of a big folder".
+        let hi = before !== null ? before - 1 : box.uidNext !== null ? box.uidNext - 1 : 0x7fffffff;
+        let window = limit * 3, lo = 1;
+        const got: number[] = [];
+        for (;;) {
+          lo = Math.max(1, hi - window + 1);
+          if (hi >= lo) got.push(...(await c.searchRange(lo, hi)).filter((u) => u >= lo && u <= hi));
+          if (got.length > limit || lo <= 1) break;
+          hi = lo - 1; window *= 2;
+        }
+        newestFirst = [...new Set(got)].sort((a, b) => b - a);
+      }
+      const page = newestFirst.slice(0, limit);
+      const items = (await this.summaries(c, folder, box.uidValidity, page)).sort((a, b) => Number(b.id.split('.')[2]) - Number(a.id.split('.')[2]));
+      return { items, nextCursor: newestFirst.length > limit && page.length ? String(page[page.length - 1]) : null };
+    });
+  }
+
+  /** The whole mail, by BODY.PEEK[], after a size check from the server's own RFC822.SIZE. */
+  private async full(c: ImapClient, id: string): Promise<{ summary: InboxMessageSummary; bytes: Uint8Array; folder: string; validity: string }> {
+    const { folder, validity, uid } = parseMessageId(id);
+    const box = await c.examine(folder).catch(() => { throw new InboxNotFound('no such folder'); });
+    if (box.uidValidity !== validity) throw new InboxNotFound('the folder was renumbered');
+    const meta = (await c.fetchForList([uid], 0))[0];
+    if (!meta) throw new InboxNotFound('no such message');
+    if ((meta.size ?? 0) > LIMITS.messageBytes) throw new InboxTooLarge('mail too large');
+    const body = (await c.fetch([uid], true))[0]?.body;
+    if (!body) throw new InboxNotFound('no such message');
+    const summary = (await this.summaries(c, folder, validity, [uid]))[0];
+    if (!summary) throw new InboxNotFound('no such message');
+    return { summary, bytes: new Uint8Array(body), folder, validity };
+  }
+
+  async message(id: string, o: GetOptions = {}): Promise<InboxMessage> {
+    return this.with(async (c) => {
+      const { summary, bytes } = await this.full(c, id);
+      const p = await parseForInbox(bytes);
+      return composeMessage({ ...summary, subject: summary.subject || p.subject, from: summary.from ?? p.from }, p, o);
+    });
+  }
+
+  async conversation(threadId: string, o: GetOptions = {}): Promise<InboxConversation> {
+    const root = unb64(threadId);
+    if (!/^<[^<>\s]{1,300}>$/.test(root)) throw new InboxNotFound('bad thread');
+    return this.with(async (c) => {
+      const names = ['INBOX'];
+      const sent = findSentFolder(await c.list());
+      if (sent && sent.toUpperCase() !== 'INBOX') names.push(sent);
+      const found: Array<{ id: string; at: number; summary: InboxMessageSummary; bytes: Uint8Array }> = [];
+      for (const folder of names) {
+        const box = await c.examine(folder).catch(() => null);
+        if (!box) continue;
+        const uids = (await c.searchThread(root)).slice(-LIMITS.conversationMessages);
+        for (const uid of uids) {
+          const id = imapMessageId(folder, box.uidValidity, uid);
+          const { summary, bytes } = await this.full(c, id).catch((e) => { if (e instanceof InboxNotFound) return { summary: null, bytes: null }; throw e; }) as { summary: InboxMessageSummary | null; bytes: Uint8Array | null };
+          if (summary && bytes) found.push({ id, at: summary.receivedAt ? Date.parse(summary.receivedAt) : 0, summary, bytes });
+        }
+      }
+      if (!found.length) throw new InboxNotFound('no such conversation');
+      found.sort((a, b) => a.at - b.at);
+      const seen = new Set<string>();
+      const messages: InboxMessage[] = [];
+      for (const f of found) {
+        const p = await parseForInbox(f.bytes);
+        if (p.messageId && seen.has(p.messageId)) continue;
+        if (p.messageId) seen.add(p.messageId);
+        if (messages.length >= LIMITS.conversationMessages) break;
+        messages.push(composeMessage(f.summary, p, o));
+      }
+      return { id: threadId, messages, truncated: found.length > messages.length };
+    });
+  }
+
+  async attachment(messageId: string, attachmentId: string): Promise<InboxAttachmentBytes> {
+    return this.with(async (c) => {
+      const { bytes } = await this.full(c, messageId);
+      const a = pickAttachment(await parseForInbox(bytes), attachmentId);
+      if (!a) throw new InboxNotFound('no such attachment');
+      return a;
+    });
+  }
+}

@@ -1,6 +1,21 @@
 // The buttons, fields and screens the guides (docs/guides) name: key -> [English as the web writes it, Arabic as apps/web/lib/ar-strings.ts has it].
 // test/ui-names.unit.test.ts fails when either differs from the web, so a renamed button breaks the build until this table and the guide say the new name.
 export const UI_NAMES: Readonly<Record<string, readonly [en: string, ar: string]>> = {
+  inbox: ['Inbox', 'صندوق الوارد'],
+  mark_unread: ['Mark unread', 'تعليم كغير مقروء'],
+  mark_as_read: ['Mark as read', 'تعليم كمقروء'],
+  flag: ['Flag', 'وضع علامة'],
+  unflag: ['Unflag', 'إزالة العلامة'],
+  show_images: ['Show images', 'إظهار الصور'],
+  show_older_mail: ['Show older mail', 'إظهار بريد أقدم'],
+  refresh: ['Refresh', 'تحديث'],
+  download: ['Download', 'تنزيل'],
+  view: ['View', 'عرض'],
+  search_this_mailbox: ['Search this mailbox', 'ابحثوا في هذا الصندوق'],
+  clear_search: ['Clear search', 'مسح البحث'],
+  mailbox: ['Mailbox', 'صندوق البريد'],
+  back_to_the_list: ['Back to the list', 'العودة إلى القائمة'],
+  connect_a_mailbox: ['Connect a mailbox', 'ربط صندوق بريد'],
   you: ['(you)', '(أنتم)'],
   '1_day': ['1 day', 'يوم واحد'],
   '1_mail_needs_a_person': ['1 mail needs a person', 'بريد واحد يحتاج إلى شخص'],

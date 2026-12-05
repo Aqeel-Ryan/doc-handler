@@ -13,3 +13,14 @@ export function requireGrant(grant: unknown, accepts: readonly string[]): assert
   if (!g || typeof g !== 'object' || typeof g.kind !== 'string' || typeof g.approvalId !== 'string' || !g.approvalId) throw new GrantError('outbound action refused: no approval record');
   if (!accepts.includes(g.kind)) throw new GrantError(`outbound action refused: approval is for ${g.kind}`);
 }
+
+/**
+ * The proof that a PERSON asked for a change to a mailbox's own state (read or unread, flag, archive) from the inbox: nothing the worker, Aqeel or the intake can build.
+ * Handed to the provider clients' manage calls (google.ts, microsoft.ts, imap.ts); only '@spot/mail/manage' (manage-door.ts) makes one, and only the inbox write routes import that.
+ */
+export interface ManageGrant { readonly kind: 'user_click'; readonly userId: string }
+
+export function requireManageGrant(grant: unknown): asserts grant is ManageGrant {
+  const g = grant as Partial<ManageGrant> | null | undefined;
+  if (!g || typeof g !== 'object' || g.kind !== 'user_click' || typeof g.userId !== 'string' || !g.userId) throw new GrantError('mailbox change refused: no person asked for it');
+}

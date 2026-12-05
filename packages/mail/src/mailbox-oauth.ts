@@ -103,15 +103,18 @@ async function save(tx: Tx, provider: OAuthProvider, viewer: MailActor, kind: 'p
   if (existing && existing.provider !== provider) throw new MailboxError('already_connected', 'This address is connected another way. Disconnect it first.');
   // Sending is on only for a personal mailbox, and only when the token carries the send scope and the person chose it (now, or when they did before).
   const sendAllowed = kind === 'personal' && scopes.includes(sendScope) && (purpose === 'send' || !!existing?.send_allowed);
+  // The tier of permission granted (docs/plans/INBOX.md section 7): 'manage' only when the token carries the write scope AND the mailbox is a personal one (the common mailbox stays on 'read').
+  const manageScope = provider === 'google' ? 'https://www.googleapis.com/auth/gmail.modify' : 'https://graph.microsoft.com/Mail.ReadWrite';
+  const tier = kind === 'personal' && scopes.includes(manageScope) ? 'manage' : 'read';
   const id = existing?.id ?? randomUUID();   // the row address is known before the tokens are sealed: they are bound to it
   const sealed = encryptTokens(tokens, id, o.env);
   try {
     if (existing) {
-      await tx.query(`UPDATE mailbox SET status = 'connected', status_reason = NULL, token_ciphertext = $2, scopes = $3, send_allowed = $4, failures = 0, backoff_until = NULL, last_error = NULL, updated_at = now() WHERE id = $1`,
-        [id, sealed, scopes, sendAllowed]);
+      await tx.query(`UPDATE mailbox SET status = 'connected', status_reason = NULL, token_ciphertext = $2, scopes = $3, send_allowed = $4, mail_tier = $5, failures = 0, backoff_until = NULL, last_error = NULL, updated_at = now() WHERE id = $1`,
+        [id, sealed, scopes, sendAllowed, tier]);
     } else {
-      await tx.query(`INSERT INTO mailbox (id, tenant_id, user_id, kind, provider, address, token_ciphertext, scopes, send_allowed) VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8)`,
-        [id, viewer.userId, kind, provider, address, sealed, scopes, sendAllowed]);
+      await tx.query(`INSERT INTO mailbox (id, tenant_id, user_id, kind, provider, address, token_ciphertext, scopes, send_allowed, mail_tier) VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [id, viewer.userId, kind, provider, address, sealed, scopes, sendAllowed, tier]);
       await tx.query(`INSERT INTO mailbox_registry (mailbox_id, tenant_id) VALUES ($1, app_current_tenant())`, [id]);
     }
   } catch (e) { mapDbError(e); }

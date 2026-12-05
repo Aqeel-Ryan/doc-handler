@@ -17,6 +17,8 @@ export const PUBLIC_MAILBOX_FIELDS = `id, user_id, kind, provider, address, stat
 export interface MailboxRow {
   id: string; tenant_id: string; user_id: string; kind: 'personal' | 'common'; provider: 'google' | 'microsoft' | 'imap'; address: string; status: string; status_reason: string | null;
   token_ciphertext: string | null; scopes: string[];
+  /** What the mailbox was connected with: 'read', or 'manage' (also mark read or unread, flag, archive, when the person asks). The common mailbox is always 'read'. */
+  mail_tier: 'read' | 'manage';
   sync_state: 'preview' | 'active'; paused: boolean; window_start: Date | null; cursor: string | null; cursor_validity: string | null;
   daily_cap: number; daily_count: number; daily_date: Date | string | null; backoff_until: Date | null; failures: number;
   send_allowed: boolean; send_paused: boolean; hourly_send_cap: number;

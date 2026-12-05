@@ -1,15 +1,15 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { allKeys } from '@spot/kernel';
-import { requireGrant, type ApprovalGrant } from './grant.ts';
+import { requireGrant, requireManageGrant, type ApprovalGrant, type ManageGrant } from './grant.ts';
 import { decryptJson, encryptJson, mailKey } from './secret.ts';
 
 /**
  * Gmail over plain HTTPS (no SDK). Sign-in happens on Google's own page (OAuth); MARSA never sees the
  * Google password. Endpoints are configurable so tests run against a local fake server.
  *
- * WRITE WHITELIST: the only request to the Gmail API that is not a GET is POST .../messages/send, and only
- * the send code calls it (a human pressed Send). Anything else (modify, trash, delete, labels, drafts,
- * filters, settings) is refused here before a request is made. OAuth token calls are not mailbox writes.
+ * WRITE WHITELIST: the shared request door below only lets a GET, or POST .../messages/send (a human pressed Send), through. The one other write, `manage()`, is a person's
+ * explicit mark read / unread, flag / unflag or archive in the inbox: POST .../messages/{id}/modify touching only UNREAD, STARRED and INBOX, with a ManageGrant that only the
+ * inbox write routes can build. Everything else (trash, delete, other labels, drafts, filters, settings) is refused before a request is made. OAuth token calls are not mailbox writes.
  */
 
 export const READ_SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.readonly'];
@@ -106,6 +106,8 @@ export async function consumeState(db: { query: (q: string, p?: unknown[]) => Pr
 /** The grant was revoked or expired (in Testing mode Google expires grants after about 7 days). */
 export class ReconnectNeeded extends Error {}
 export class ForbiddenMailboxWrite extends Error {}
+/** The provider refused a change a person asked for (mark read, flag, archive) because the mailbox was connected with read permission only (Graph 403, Gmail 403). */
+export class ManageDenied extends Error {}
 export class HistoryExpired extends Error {}
 /** The mail is not (or no longer) in the mailbox. */
 export class MailNotFound extends Error {}
@@ -141,6 +143,9 @@ export async function revokeToken(cfg: GoogleConfig, token: string): Promise<voi
   await fetch(cfg.revokeUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token }).toString() }).catch(() => {});
 }
 
+/** How long one Gmail request may take. */
+const GMAIL_TIMEOUT_MS = Math.max(1000, Number(process.env.GMAIL_TIMEOUT_MS) || 20_000);
+
 export interface GmailMessageRef { id: string; threadId: string; labelIds?: string[] }
 
 /** A Gmail client for one mailbox. Refreshes its access token and reports new tokens through onTokens. */
@@ -162,7 +167,7 @@ export class Gmail {
     }
     const r = await fetch(`${this.cfg.apiBase}${path}`, {
       method, headers: { authorization: `Bearer ${await this.access()}`, ...(body ? { 'content-type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
+      body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(GMAIL_TIMEOUT_MS),
     });
     if (r.status === 401) throw new ReconnectNeeded('access token refused');
     if (r.status === 404 && path.includes('/history')) throw new HistoryExpired('history cursor too old');
@@ -229,6 +234,29 @@ export class Gmail {
   async sendRaw(grant: ApprovalGrant, rfc822: Uint8Array, threadId?: string | null): Promise<{ id: string; threadId: string }> {
     requireGrant(grant, ['email', 'job_message']);
     return this.request('POST', '/gmail/v1/users/me/messages/send', { raw: Buffer.from(rfc822).toString('base64url'), ...(threadId ? { threadId } : {}) });
+  }
+
+  /** A read (GET) for the live inbox port. Same door as every other read. */
+  readJson(path: string): Promise<any> { return this.request('GET', path); }
+
+  /**
+   * The one write besides send: a person's explicit "mark read / unread", "flag / unflag" and "archive" in the inbox (decision 31). POST .../messages/{id}/modify with ONLY the labels
+   * UNREAD, STARRED and INBOX (add or remove); never trash, delete, or any other label. Needs gmail.modify: without it Google answers 403, which comes back as `ManageDenied`.
+   */
+  async manage(grant: ManageGrant, id: string, change: { add?: Array<'UNREAD' | 'STARRED'>; remove?: Array<'UNREAD' | 'STARRED' | 'INBOX'> }): Promise<void> {
+    requireManageGrant(grant);
+    const path = `/gmail/v1/users/me/messages/${encodeURIComponent(id)}/modify`;
+    const body = { addLabelIds: change.add ?? [], removeLabelIds: change.remove ?? [] };
+    const ok = new Set(['UNREAD', 'STARRED', 'INBOX']);
+    if (![...body.addLabelIds, ...body.removeLabelIds].every((l) => ok.has(l)) || body.addLabelIds.includes('INBOX' as never)) throw new ForbiddenMailboxWrite('Gmail modify may only touch UNREAD, STARRED and (to archive) INBOX');
+    const r = await fetch(`${this.cfg.apiBase}${path}`, {
+      method: 'POST', headers: { authorization: `Bearer ${await this.access()}`, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(GMAIL_TIMEOUT_MS),
+    });
+    if (r.status === 401) throw new ReconnectNeeded('access token refused');
+    if (r.status === 403) throw new ManageDenied('Google refused the change: the mailbox was connected read-only');
+    if (r.status === 404) throw new MailNotFound('Gmail modify 404');
+    if (!r.ok) throw new Error(`Gmail modify ${r.status}`);
+    await r.arrayBuffer().catch(() => undefined);
   }
 
   /** For tests of the whitelist: any other method is refused before the network. */

@@ -31,6 +31,61 @@ interface Folder { name: string; attrs: string[]; uidValidity: number; uidNext: 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const internalDate = (d: Date) => `${String(d.getUTCDate()).padStart(2, '0')}-${MONTHS[d.getUTCMonth()]}-${d.getUTCFullYear()} ${d.toISOString().slice(11, 19)} +0000`;
 
+
+/** The header lines of a mail whose names are in `names` (folded lines kept as they are), followed by the blank line, as FETCH BODY[HEADER.FIELDS (...)] returns them. */
+function headerFields(raw: Buffer, names: string[]): Buffer {
+  const at = raw.indexOf('\r\n\r\n');
+  const head = raw.subarray(0, at < 0 ? raw.length : at).toString('latin1');
+  const want = new Set(names.map((n) => n.toLowerCase()));
+  const out: string[] = [];
+  let keep = false;
+  for (const line of head.split('\r\n')) {
+    if (/^[ \t]/.test(line)) { if (keep) out.push(line); continue; }
+    keep = want.has(line.slice(0, line.indexOf(':')).toLowerCase());
+    if (keep) out.push(line);
+  }
+  return Buffer.from(`${out.join('\r\n')}\r\n\r\n`, 'latin1');
+}
+
+/** A small SEARCH: ALL, UNSEEN, SEEN, FLAGGED, UNFLAGGED, SUBJECT/FROM/TO/BODY/TEXT s, HEADER name s, OR a b, NOT a, UID lo:hi, CHARSET x (ignored), parentheses. null when it cannot be read. */
+function parseSearch(text: string): ((m: FakeMail) => boolean) | null {
+  const toks: string[] = [];
+  for (const t of text.matchAll(/"((?:[^"\\]|\\.)*)"|\(|\)|[^\s()"]+/g)) toks.push(t[1] !== undefined ? `"${t[1].replace(/\\(.)/g, '$1')}` : t[0]);
+  let i = 0;
+  const str = () => { const t = toks[i++]; return t === undefined ? null : t.startsWith('"') ? t.slice(1) : t; };
+  const head = (m: FakeMail) => m.raw.subarray(0, Math.max(0, m.raw.indexOf('\r\n\r\n'))).toString('utf8').replace(/\r\n[ \t]+/g, ' ');
+  const hdr = (m: FakeMail, name: string) => head(m).split('\r\n').find((l) => l.toLowerCase().startsWith(`${name.toLowerCase()}:`))?.slice(name.length + 1).trim() ?? '';
+  const body = (m: FakeMail) => { const at = m.raw.indexOf('\r\n\r\n'); return at < 0 ? '' : m.raw.subarray(at + 4).toString('utf8'); };
+  const has = (hay: string, needle: string) => hay.toLowerCase().includes(needle.toLowerCase());
+  let bad = false;
+  const key = (): ((m: FakeMail) => boolean) => {
+    const t = toks[i++];
+    if (t === undefined) { bad = true; return () => false; }
+    if (t === '(') { const fs: Array<(m: FakeMail) => boolean> = []; while (toks[i] !== ')' && i < toks.length) fs.push(key()); i++; return (m) => fs.every((f) => f(m)); }
+    switch (t.toUpperCase()) {
+      case 'ALL': return () => true;
+      case 'UNSEEN': return (m) => !m.flags.has('\\Seen');
+      case 'SEEN': return (m) => m.flags.has('\\Seen');
+      case 'FLAGGED': return (m) => m.flags.has('\\Flagged');
+      case 'UNFLAGGED': return (m) => !m.flags.has('\\Flagged');
+      case 'CHARSET': i++; return key();
+      case 'SUBJECT': { const s = str() ?? ''; return (m) => has(hdr(m, 'Subject'), s); }
+      case 'FROM': { const s = str() ?? ''; return (m) => has(hdr(m, 'From'), s); }
+      case 'TO': { const s = str() ?? ''; return (m) => has(hdr(m, 'To'), s); }
+      case 'BODY': { const s = str() ?? ''; return (m) => has(body(m), s); }
+      case 'TEXT': { const s = str() ?? ''; return (m) => has(m.raw.toString('utf8'), s); }
+      case 'HEADER': { const n = str() ?? ''; const s = str() ?? ''; return (m) => has(hdr(m, n), s); }
+      case 'OR': { const x = key(), y = key(); return (m) => x(m) || y(m); }
+      case 'NOT': { const x = key(); return (m) => !x(m); }
+      case 'UID': { const r = (str() ?? '').match(/^(\d+):(\d+|\*)$/); if (!r) { bad = true; return () => false; } return (m) => m.uid >= Number(r[1]) && (r[2] === '*' || m.uid <= Number(r[2])); }
+      default: bad = true; return () => false;
+    }
+  };
+  const all: Array<(m: FakeMail) => boolean> = [];
+  while (i < toks.length) all.push(key());
+  return bad ? null : (m) => all.every((f) => f(m));
+}
+
 export class FakeImap {
   server!: net.Server;
   port = 0;
@@ -51,6 +106,10 @@ export class FakeImap {
   private sockets = new Set<net.Socket>();
 
   constructor(private readonly cert: TestCert, private readonly mode: 'tls' | 'starttls' = 'tls', private readonly offerStarttls = true) {}
+
+  /** Offer MOVE (RFC 6851). Without it a client must COPY, mark \\Deleted and UID EXPUNGE. */
+  move = false;
+  private capText(tlsOn: boolean) { return `IMAP4rev1 SPECIAL-USE UIDPLUS${this.move ? ' MOVE' : ''}${!tlsOn && this.offerStarttls ? ' STARTTLS LOGINDISABLED' : ''}`; }
 
   folder(name = 'INBOX') { return this.folders.find((f) => f.name.toUpperCase() === name.toUpperCase())!; }
 
@@ -99,7 +158,7 @@ export class FakeImap {
     let pendingLiteral: { need: number; head: string; parts: Array<string | Buffer> } | null = null;
     let current = sock;
     const write = (s: string | Buffer) => { if (!current.destroyed) current.write(s); };
-    const caps = () => `IMAP4rev1 SPECIAL-USE UIDPLUS${!state.tls && this.offerStarttls ? ' STARTTLS LOGINDISABLED' : ''}`;
+    const caps = () => this.capText(state.tls);
     write(`* OK [CAPABILITY ${caps()}] Fake IMAP ready\r\n`);
 
     const onData = (d: Buffer) => {
@@ -154,7 +213,7 @@ export class FakeImap {
     const no = (t: string) => write(`${tag} NO ${t}\r\n`);
     const unq = (s: string) => (s.startsWith('"') ? s.slice(1, -1).replace(/\\(.)/g, '$1') : s);
     switch (verb) {
-      case 'CAPABILITY': write(`* CAPABILITY ${`IMAP4rev1 SPECIAL-USE UIDPLUS${!st.tls && this.offerStarttls ? ' STARTTLS LOGINDISABLED' : ''}`}\r\n`); return ok();
+      case 'CAPABILITY': write(`* CAPABILITY ${this.capText(st.tls)}\r\n`); return ok();
       case 'NOOP': return ok();
       case 'LOGOUT': write('* BYE bye\r\n'); ok(); return;
       case 'STARTTLS': if (st.tls || !this.offerStarttls) return no('no'); ok('begin TLS'); upgrade(); return;
@@ -175,7 +234,7 @@ export class FakeImap {
         if (this.imapDisabled) return no('[ALERT] IMAP access is disabled for this account. Enable IMAP Access in Settings.');
         if (vals[0] !== this.username || vals[1] !== this.password) return no('[AUTHENTICATIONFAILED] Invalid credentials');
         st.authed = true;
-        return ok('[CAPABILITY IMAP4rev1 SPECIAL-USE UIDPLUS] logged in');
+        return ok(`[CAPABILITY ${this.capText(true)}] logged in`);
       }
     }
     if (!st.authed) return write(`${tag} BAD log in first\r\n`);
@@ -195,7 +254,7 @@ export class FakeImap {
         const name = unq(args.match(/^("(?:[^"\\]|\\.)*"|\S+)/)![1]!);
         const f = this.folders.find((x) => x.name.toUpperCase() === name.toUpperCase());
         if (!f) return no('no such folder');
-        write(`* STATUS "${f.name}" (MESSAGES ${f.mails.length} UIDNEXT ${f.uidNext} UIDVALIDITY ${f.uidValidity})\r\n`);
+        write(`* STATUS "${f.name}" (MESSAGES ${f.mails.length} UNSEEN ${f.mails.filter((m) => !m.flags.has('\\Seen')).length} UIDNEXT ${f.uidNext} UIDVALIDITY ${f.uidValidity})\r\n`);
         return ok();
       }
       case 'APPEND': {
@@ -214,8 +273,11 @@ export class FakeImap {
         const f = st.selected;
         if (!f) return write(`${tag} BAD select first\r\n`);
         const [sub, ...a] = args.split(' ');
-        if (sub!.toUpperCase() === 'SEARCH') {
-          const crit = a.join(' ');
+        const SUB = sub!.toUpperCase();
+        if (SUB === 'SEARCH') {
+          // literals (non-ASCII words) come as parts: Buffer, then the rest of the line (which starts with a space)
+          let crit = a.join(' ');
+          if (literalParts.length) crit = [crit, ...literalParts.map((p) => (Buffer.isBuffer(p) ? ` "${p.toString('utf8').replace(/["\\]/g, '\\$&')}"` : p))].join('');
           let uids: number[];
           const range = crit.match(/^UID (\d+):\*$/i);
           const since = crit.match(/^SINCE (\d{1,2})-(\w{3})-(\d{4})$/i);
@@ -225,25 +287,60 @@ export class FakeImap {
           } else if (since) {
             const d = Date.UTC(Number(since[3]), MONTHS.findIndex((x) => x.toLowerCase() === since[2]!.toLowerCase()), Number(since[1]));
             uids = f.mails.filter((m) => m.internalDate.getTime() >= d).map((m) => m.uid);
-          } else return write(`${tag} BAD unsupported search\r\n`);
+          } else {
+            const test = parseSearch(crit);
+            if (!test) return write(`${tag} BAD unsupported search\r\n`);
+            uids = f.mails.filter((m) => test(m)).map((m) => m.uid);
+          }
           write(`* SEARCH${uids.map((u) => ` ${u}`).join('')}\r\n`);
           return ok();
         }
-        if (sub!.toUpperCase() === 'FETCH') {
+        if (SUB === 'FETCH') {
           const set = new Set(a[0]!.split(',').map(Number));
-          const items = a.slice(1).join(' ').toUpperCase();
+          const items = a.slice(1).join(' ');
+          const up = items.toUpperCase();
           f.mails.forEach((m, i) => {
             if (!set.has(m.uid)) return;
-            const body = /BODY\[\]|BODY\.PEEK\[\]/.test(items);
-            if (/(^|[ (])BODY\[\]/.test(items) && !st.readOnly) m.flags.add('\\Seen'); // what a careless client would cause
+            // what a careless client would cause: a non-PEEK body fetch in a read-write session marks the message \Seen (a real server does not do it in EXAMINE)
+            if (!st.readOnly && (/(^|[ (])BODY\[/.test(up) || /(^|[ (])RFC822(\.TEXT|\.HEADER)?( |\)|$)/.test(up))) m.flags.add('\\Seen');
             const parts = [`UID ${m.uid}`, `FLAGS (${[...m.flags].join(' ')})`, `INTERNALDATE "${internalDate(m.internalDate)}"`, `RFC822.SIZE ${m.raw.length}`];
-            if (body) {
-              write(`* ${i + 1} FETCH (${parts.join(' ')} BODY[] {${m.raw.length}}\r\n`);
-              write(m.raw);
-              write(')\r\n');
-            } else write(`* ${i + 1} FETCH (${parts.join(' ')})\r\n`);
+            const lits: Array<[string, Buffer]> = [];
+            if (/BODY(\.PEEK)?\[\]/.test(up)) lits.push(['BODY[]', m.raw]);
+            const hf = items.match(/BODY(?:\.PEEK)?\[HEADER\.FIELDS \(([^)]*)\)\]/i);
+            if (hf) lits.push([`BODY[HEADER.FIELDS (${hf[1]})]`, headerFields(m.raw, hf[1]!.split(/\s+/))]);
+            const tx = items.match(/BODY(?:\.PEEK)?\[TEXT\](?:<(\d+)\.(\d+)>)?/i);
+            if (tx) {
+              const at = m.raw.indexOf('\r\n\r\n');
+              const body = at < 0 ? Buffer.alloc(0) : m.raw.subarray(at + 4);
+              lits.push([tx[1] !== undefined ? `BODY[TEXT]<${tx[1]}>` : 'BODY[TEXT]', tx[1] !== undefined ? body.subarray(Number(tx[1]), Number(tx[1]) + Number(tx[2])) : body]);
+            }
+            if (!lits.length) return void write(`* ${i + 1} FETCH (${parts.join(' ')})\r\n`);
+            write(`* ${i + 1} FETCH (${parts.join(' ')}`);
+            for (const [name, bytes] of lits) { write(` ${name} {${bytes.length}}\r\n`); write(bytes); }
+            write(')\r\n');
           });
           return ok();
+        }
+        if (SUB === 'STORE' || SUB === 'MOVE' || SUB === 'COPY' || SUB === 'EXPUNGE') {
+          if (st.readOnly) return no('[READ-ONLY] folder is open read-only');
+          const uid = Number(a[0]);
+          const m = f.mails.find((x) => x.uid === uid);
+          if (SUB === 'STORE') {
+            const sm = a.slice(1).join(' ').match(/^([+-])FLAGS(?:\.SILENT)? \((.*)\)$/i);
+            if (!m || !sm) return no('nothing stored');
+            for (const fl of sm[2]!.split(/\s+/).filter(Boolean)) { if (sm[1] === '+') m.flags.add(fl); else m.flags.delete(fl); }
+            return ok('stored');
+          }
+          if (SUB === 'EXPUNGE') {
+            if (m?.flags.has('\\Deleted')) f.mails.splice(f.mails.indexOf(m), 1);
+            return ok('expunged');
+          }
+          if (SUB === 'MOVE' && !this.move) return write(`${tag} BAD unknown command\r\n`);
+          const target = this.folders.find((x) => x.name.toUpperCase() === unq(a.slice(1).join(' ')).toUpperCase());
+          if (!m || !target) return no('[TRYCREATE] no such message or folder');
+          target.mails.push({ uid: target.uidNext++, flags: new Set(m.flags), internalDate: m.internalDate, raw: m.raw });
+          if (SUB === 'MOVE') f.mails.splice(f.mails.indexOf(m), 1);
+          return ok('done');
         }
         return ok();
       }

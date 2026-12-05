@@ -50,6 +50,7 @@ const PINNED: Record<string, string> = {
   '0034_account_lockout_notice.sql': '9b0cb48a508a124e701eaeca1ebda0157abf23ec54955e48b32e6c30ede70e47',
   '0035_roles.sql': 'c21dbb3ac99397e568e6ca4df87123fc4103b4e9282753bb43fca411e706d643',
   '0036_approvals.sql': '477dfea9917d494147b42a26156578527b54f8daadd52db134c4978aa11a2108',
+  '0037_mailbox_mail_tier.sql': '82866b2743bca034f8b8b46a524551660c2c8c23507532c7df80662581d32b9d',
 };
 
 /** Edited once before any deployment: exempt from the git comparison (HEAD holds the older text), but pinned above at the CURRENT text, so any further change fails. */

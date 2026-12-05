@@ -14,6 +14,8 @@ rates.manage      | yes | no  | no  | no
 alias.manage      | yes | no  | no  | no
 customer.work     | yes | no  | no  | no
 mailbox.own       | yes | no  | no  | no
+mail.read         | yes | no  | no  | no
+mail.manage       | yes | no  | no  | no
 policy.company    | no  | no  | yes | no
 margin.manage     | no  | no  | yes | no
 policy.manage     | no  | no  | yes | no
@@ -44,7 +46,7 @@ describe('permission matrix', () => {
   });
   it('nobody has "all RFQs": the Owner and the Admin work and see none; the manager only reads', () => {
     for (const role of ['owner', 'admin'] as Role[]) for (const p of ['rfq.view', 'rfq.view_managed', 'rfq.work', 'rfq.send', 'rfq.approve'] as Permission[]) expect(can({ role }, p), `${role} ${p}`).toBe(false);
-    for (const p of ['rfq.work', 'rfq.send', 'partner.manage', 'rates.manage', 'customer.work', 'mailbox.own', 'aqeel.use'] as Permission[]) expect(can({ role: 'manager' }, p), p).toBe(false);
+    for (const p of ['rfq.work', 'rfq.send', 'partner.manage', 'rates.manage', 'customer.work', 'mailbox.own', 'mail.read', 'mail.manage', 'aqeel.use'] as Permission[]) expect(can({ role: 'manager' }, p), p).toBe(false);
   });
   it('the Admin sets up the system and sees no price, markup or policy; the Owner does no technical set-up', () => {
     for (const p of ['policy.company', 'margin.manage', 'policy.manage', 'tariff.manage', 'templates.manage', 'report.view', 'audit.business'] as Permission[]) expect(can({ role: 'admin' }, p), p).toBe(false);
@@ -72,7 +74,7 @@ describe('permission matrix', () => {
     expect(can({} as never, 'rfq.view')).toBe(false);
   });
   it('permissionsFor lists what can() grants', () => {
-    expect(permissionsFor({ role: 'coordinator' })).toEqual(['rfq.view', 'rfq.work', 'rfq.send', 'aqeel.use', 'partner.manage', 'rates.manage', 'alias.manage', 'customer.work', 'mailbox.own']);
+    expect(permissionsFor({ role: 'coordinator' })).toEqual(['rfq.view', 'rfq.work', 'rfq.send', 'aqeel.use', 'partner.manage', 'rates.manage', 'alias.manage', 'customer.work', 'mailbox.own', 'mail.read', 'mail.manage']);
     expect(permissionsFor({ role: 'manager' })).toEqual(['rfq.view_managed', 'rfq.approve']);
   });
 });

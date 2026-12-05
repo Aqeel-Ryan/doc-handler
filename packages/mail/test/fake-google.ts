@@ -21,6 +21,8 @@ export class FakeGoogle {
   revoked = false;
   grantedScope = 'openid email https://www.googleapis.com/auth/gmail.readonly';
   failNext = 0;
+  /** User labels of the mailbox (the inbox tests). */
+  userLabels: Array<{ id: string; name: string }> = [];
   /** True: the mailbox holds none of what it sent (a mailbox that never saw the conversation). */
   hideSent = false;
 
@@ -80,6 +82,45 @@ export class FakeGoogle {
     if (req.headers.authorization !== `Bearer ${this.accessToken}`) return [401, { error: 'unauthorized' }];
     if (this.failNext > 0) { this.failNext--; return [503, { error: 'backend' }]; }
     const me = '/gmail/v1/users/me';
+
+    // ── the live inbox (docs/plans/INBOX.md): labels, a label's messages (with a search), one message's metadata, a thread, and the person's own changes ──
+    const bodyText = (m: FakeMessage) => { const t = Buffer.from(m.raw, 'base64url').toString('utf8'); const at = t.search(/\r?\n\r?\n/); return at < 0 ? '' : t.slice(at).trim(); };
+    const headerOf = (m: FakeMessage, name: string) => { const t = Buffer.from(m.raw, 'base64url').toString('utf8').split(/\r?\n\r?\n/)[0]!.replace(/\r?\n[ \t]+/g, ' '); return t.split(/\r?\n/).find((l) => l.toLowerCase().startsWith(`${name.toLowerCase()}:`))?.slice(name.length + 1).trim(); };
+    if (req.method === 'GET' && url.pathname === `${me}/labels`) {
+      return [200, { labels: [...['INBOX', 'SENT', 'DRAFT', 'SPAM', 'TRASH', 'STARRED', 'UNREAD'].map((id) => ({ id, name: id, type: 'system' })), ...this.userLabels.map((l) => ({ ...l, type: 'user' }))] }];
+    }
+    const lab = url.pathname.match(/^\/gmail\/v1\/users\/me\/labels\/([^/]+)$/);
+    if (req.method === 'GET' && lab) {
+      const inL = this.messages.filter((m) => m.labelIds.includes(lab[1]!));
+      return [200, { id: lab[1], name: lab[1], messagesTotal: inL.length, messagesUnread: inL.filter((m) => m.labelIds.includes('UNREAD')).length }];
+    }
+    if (req.method === 'GET' && url.pathname === `${me}/messages` && url.searchParams.get('labelIds')) {
+      let list = this.messages.filter((m) => m.labelIds.includes(url.searchParams.get('labelIds')!)).sort((a, b) => b.internalDate - a.internalDate);
+      for (const term of (url.searchParams.get('q') ?? '').split(/\s+/).filter(Boolean)) {
+        const t = term.toLowerCase();
+        list = list.filter((m) => t === 'is:unread' ? m.labelIds.includes('UNREAD') : t === 'has:attachment' ? /multipart\/mixed/i.test(headerOf(m, 'Content-Type') ?? '') : t.startsWith('from:') ? (headerOf(m, 'From') ?? '').toLowerCase().includes(t.slice(5))
+          : t.startsWith('subject:') ? (headerOf(m, 'Subject') ?? '').toLowerCase().includes(t.slice(8)) : `${headerOf(m, 'Subject')} ${headerOf(m, 'From')} ${bodyText(m)}`.toLowerCase().includes(t));
+      }
+      const max = Math.min(Number(url.searchParams.get('maxResults') ?? 10), 100);
+      const at = Number(url.searchParams.get('pageToken') ?? 0);
+      const page = list.slice(at, at + max);
+      return [200, { messages: page.map((m) => ({ id: m.id, threadId: m.threadId })), resultSizeEstimate: list.length, ...(at + max < list.length ? { nextPageToken: String(at + max) } : {}) }];
+    }
+    const thr = url.pathname.match(/^\/gmail\/v1\/users\/me\/threads\/([^/]+)$/);
+    if (req.method === 'GET' && thr) {
+      const inT = this.messages.filter((m) => m.threadId === thr[1]);
+      if (!inT.length) return [404, {}];
+      return [200, { id: thr[1], messages: inT.map((m) => ({ id: m.id, threadId: m.threadId, labelIds: m.labelIds, internalDate: String(m.internalDate), snippet: bodyText(m).slice(0, 100) })) }];
+    }
+    const mod = url.pathname.match(/^\/gmail\/v1\/users\/me\/messages\/([^/]+)\/modify$/);
+    if (req.method === 'POST' && mod) {
+      if (!this.grantedScope.includes('gmail.modify')) return [403, { error: { code: 403, status: 'PERMISSION_DENIED' } }];
+      const m = this.messages.find((x) => x.id === mod[1]);
+      if (!m) return [404, {}];
+      const b = JSON.parse(raw || '{}') as { addLabelIds?: string[]; removeLabelIds?: string[] };
+      m.labelIds = [...new Set([...m.labelIds, ...(b.addLabelIds ?? [])])].filter((l) => !(b.removeLabelIds ?? []).includes(l));
+      return [200, { id: m.id, threadId: m.threadId, labelIds: m.labelIds }];
+    }
     if (req.method === 'GET' && url.pathname === `${me}/profile`) return [200, { emailAddress: this.address, historyId: String(this.history) }];
     if (req.method === 'GET' && url.pathname === `${me}/messages` && /rfc822msgid:/.test(url.searchParams.get('q') ?? '')) {
       const want = url.searchParams.get('q')!.match(/rfc822msgid:(\S+)/)![1]!;
@@ -104,10 +145,12 @@ export class FakeGoogle {
       const m = this.messages.find((x) => x.id === one[1]) ?? this.sentAsMessage(one[1]!);
       if (!m) return [404, {}];
       if (url.searchParams.get('format') === 'metadata') {
-        const id = Buffer.from(m.raw, 'base64url').toString('utf8').match(/^Message-ID:\s*(.+)$/im)?.[1]?.trim();
-        return [200, { id: m.id, payload: { headers: id ? [{ name: 'Message-ID', value: id }] : [] } }];
+        const wanted = url.searchParams.getAll('metadataHeaders');
+        const names = wanted.length ? wanted : ['Message-ID'];
+        const headers = names.map((n) => ({ name: n, value: headerOf(m, n) })).filter((h) => h.value !== undefined);
+        return [200, { id: m.id, threadId: m.threadId, labelIds: m.labelIds, internalDate: String(m.internalDate), snippet: bodyText(m).replace(/\s+/g, ' ').slice(0, 100), payload: { mimeType: (headerOf(m, 'Content-Type') ?? 'text/plain').split(';')[0], headers } }];
       }
-      return [200, { id: m.id, threadId: m.threadId, raw: m.raw, internalDate: String(m.internalDate), historyId: String(m.historyId) }];
+      return [200, { id: m.id, threadId: m.threadId, raw: m.raw, internalDate: String(m.internalDate), historyId: String(m.historyId), labelIds: m.labelIds, snippet: bodyText(m).replace(/\s+/g, ' ').slice(0, 100), sizeEstimate: m.raw.length }];
     }
     if (req.method === 'POST' && url.pathname === `${me}/messages/send`) {
       const b = JSON.parse(raw) as { raw: string; threadId?: string };

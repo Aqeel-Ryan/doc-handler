@@ -7,5 +7,7 @@ export class SanctionsError extends Error {
 
 /** The one line on every screen for "no lists loaded". It never blocks anything. */
 export const NO_LISTS_LINE = 'Sanctions lists are not loaded: this was not screened.';
+/** Said to a coordinator whose send a match blocks while nobody is named to review matches. */
+export const NO_REVIEWER_LINE = 'No sanctions reviewer is named: ask the Owner.';
 /** What every screen says about the check, so nobody reads it as clearance. */
 export const NAME_CHECK_NOTE = 'This is a name check against the lists you loaded, not clearance.';

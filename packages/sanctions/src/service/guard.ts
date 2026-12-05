@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { NO_LISTS_LINE, SanctionsError } from './errors.ts';
+import { NO_LISTS_LINE, NO_REVIEWER_LINE, SanctionsError } from './errors.ts';
 import { listsStatus, type ListStatusRow } from './lists.ts';
 import { HIT_SELECT, hitView, MEMBER_SQL, rfqPartnerIds, screenRfq, SUBJECT_KINDS, type HitView } from './screen.ts';
 
@@ -32,6 +32,11 @@ export async function sanctionsStatus(tx: Tx, rfqId: string, now: Date = new Dat
   };
 }
 
+/** True when no active user is named a sanctions reviewer (the Owner names them). With lists loaded this is a warning for the Owner; with a match it is a line for the coordinator. */
+export async function noReviewerNamed(tx: Tx): Promise<boolean> {
+  return !(await tx.query(`SELECT 1 FROM app_user WHERE sanctions_reviewer AND status = 'active' LIMIT 1`)).rowCount;
+}
+
 export class SanctionsBlocked extends Error {
   constructor(readonly hits: HitView[], readonly confirmedMatch = false) {
     super(confirmedMatch ? 'A confirmed sanctions match stopped this RFQ. Nothing can be sent for it.' : `A possible sanctions match is waiting for review (${hits.length}). Nothing can be sent until it is decided.`);
@@ -46,7 +51,7 @@ export async function assertCanSend(tx: Tx, rfqId: string, now: Date = new Date(
   return s;
 }
 
-export type GuardResult = { ok: true; warnings: string[]; notScreened: string | null } | { ok: false; reason: string; hits: HitView[] };
+export type GuardResult = { ok: true; warnings: string[]; notScreened: string | null } | { ok: false; reason: string; hits: HitView[]; noReviewer: boolean };
 const staleWarning = (l: ListStatusRow, max: number) => `The sanctions list “${l.name}” is ${l.ageDays} days old (more than the ${max} days you allow): the check may miss recent additions.`;
 
 /**
@@ -57,7 +62,11 @@ export async function sanctionsGuard(tx: Tx, a: { rfqId: string; actor?: string;
   const now = a.now ?? new Date();
   await screenRfq(tx, a.actor ?? 'system:sanctions', a.rfqId, 'send');
   const s = await sanctionsStatus(tx, a.rfqId, now);
-  if (s.blocked) return { ok: false, reason: new SanctionsBlocked(s.openHits, s.confirmedMatch).message, hits: [...s.openHits, ...s.confirmedHits] };
+  if (s.blocked) {
+    const noReviewer = await noReviewerNamed(tx);
+    const base = new SanctionsBlocked(s.openHits, s.confirmedMatch).message;
+    return { ok: false, reason: noReviewer ? `${base} ${NO_REVIEWER_LINE}` : base, hits: [...s.openHits, ...s.confirmedHits], noReviewer };
+  }
   const max = (await listsStatus(tx, now)).maxAgeDays;
   return { ok: true, warnings: s.staleLists.map((l) => staleWarning(l, max)), notScreened: s.notScreenedLine };
 }

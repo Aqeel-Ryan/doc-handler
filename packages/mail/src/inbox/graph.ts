@@ -1,0 +1,160 @@
+import { ReconnectNeeded } from '../google.ts';
+import { GraphHttpError, type Outlook } from '../microsoft.ts';
+import { previewOf } from './mime.ts';
+import { sanitizeInboxHtml } from './sanitize.ts';
+import { htmlToText } from '../html.ts';
+import {
+  InboxNotFound, InboxTooLarge, LIMITS,
+  type FolderKind, type GetOptions, type InboxAddress, type InboxAttachmentBytes, type InboxConversation, type InboxFolder, type InboxMessage, type InboxMessageSummary, type InboxPage, type ListOptions, type MailReadPort,
+} from './types.ts';
+
+/**
+ * The inbox read port for Microsoft 365, over Graph. Every request is a GET (the Outlook client's read door). Graph does NOT mark a message read when it is fetched with
+ * GET /me/messages/{id} (only a client that opens it, or a PATCH of isRead, does), and listing never does. Nothing is stored or kept: a request reads, answers, forgets.
+ * Message and folder ids are Graph's own, passed through unchanged; a paging cursor is Graph's own @odata.nextLink, sealed as base64url and accepted back only if it points at this mailbox's folders on the same host.
+ */
+const WELL_KNOWN: Array<[string, FolderKind]> = [['inbox', 'inbox'], ['sentitems', 'sent'], ['drafts', 'drafts'], ['deleteditems', 'trash'], ['junkemail', 'junk'], ['archive', 'archive']];
+const LIST_SELECT = 'id,conversationId,subject,from,receivedDateTime,bodyPreview,hasAttachments,isRead,flag,parentFolderId,isDraft';
+const FULL_SELECT = `${LIST_SELECT},toRecipients,ccRecipients,internetMessageId,body`;
+const ATT_EXPAND = 'attachments($select=id,name,contentType,size,isInline,contentId)';
+const SAFE_ID = /^[A-Za-z0-9_=+\-.]{1,400}$/;
+
+const addr = (r: any): InboxAddress | null => {
+  const a = r?.emailAddress?.address ? String(r.emailAddress.address).trim().toLowerCase() : '';
+  return a ? { name: r.emailAddress.name && r.emailAddress.name !== a ? String(r.emailAddress.name) : null, address: a } : null;
+};
+const addrs = (l: unknown): InboxAddress[] => (Array.isArray(l) ? l.map(addr).filter((x): x is InboxAddress => !!x) : []);
+
+function summary(m: any): InboxMessageSummary {
+  return {
+    id: String(m.id), threadId: m.conversationId ? String(m.conversationId) : null, folderId: m.parentFolderId ? String(m.parentFolderId) : null,
+    subject: String(m.subject ?? ''), from: addr(m.from), preview: previewOf(String(m.bodyPreview ?? '')),
+    receivedAt: m.receivedDateTime ? new Date(String(m.receivedDateTime)).toISOString() : null,
+    hasAttachments: !!m.hasAttachments, read: !!m.isRead, flagged: m.flag?.flagStatus === 'flagged',
+  };
+}
+
+const seal = (s: string) => Buffer.from(s, 'utf8').toString('base64url');
+const unseal = (s: string) => Buffer.from(s, 'base64url').toString('utf8');
+
+export class GraphPort implements MailReadPort {
+  readonly provider = 'microsoft' as const;
+  constructor(private readonly o: Outlook, private readonly apiBase: string) {}
+
+  private id(x: string): string {
+    if (!SAFE_ID.test(x)) throw new InboxNotFound('bad id');
+    return encodeURIComponent(x);
+  }
+
+  private async guarded<T>(f: () => Promise<T>): Promise<T> {
+    try { return await f(); } catch (e) {
+      if (e instanceof GraphHttpError && (e.status === 404 || e.status === 400)) throw new InboxNotFound('not found');
+      throw e;
+    }
+  }
+
+  async folders(): Promise<InboxFolder[]> {
+    const kinds = new Map<string, FolderKind>();
+    for (const [name, kind] of WELL_KNOWN) {
+      const f = await this.o.readJson(`/v1.0/me/mailFolders/${name}?$select=id`).catch((e) => { if (e instanceof ReconnectNeeded) throw e; return null; });
+      if (f?.id) kinds.set(String(f.id), kind);
+    }
+    const sel = '$select=id,displayName,unreadItemCount,totalItemCount,childFolderCount&$top=100';
+    const top: any = await this.o.readJson(`/v1.0/me/mailFolders?${sel}`);
+    const out: InboxFolder[] = [];
+    const one = (f: any, name: string) => out.push({ id: String(f.id), name, kind: kinds.get(String(f.id)) ?? 'other', unread: Number(f.unreadItemCount ?? 0), total: Number(f.totalItemCount ?? 0) });
+    let children = 0;
+    for (const f of top.value ?? []) {
+      one(f, String(f.displayName ?? ''));
+      if (Number(f.childFolderCount ?? 0) > 0 && children < 20) {
+        children++;
+        const c: any = await this.o.readJson(`/v1.0/me/mailFolders/${this.id(String(f.id))}/childFolders?${sel}`).catch(() => ({ value: [] }));
+        for (const k of c.value ?? []) one(k, `${f.displayName} / ${k.displayName}`);
+      }
+    }
+    return out;
+  }
+
+  async list(folderId: string, o: ListOptions = {}): Promise<InboxPage> {
+    const limit = Math.min(Math.max(1, o.limit ?? LIMITS.pageDefault), LIMITS.pageMax);
+    let url: string;
+    if (o.cursor) {
+      url = unseal(o.cursor);
+      if (!url.startsWith(`${this.apiBase}/v1.0/me/mailFolders/`)) throw new InboxNotFound('bad cursor');
+    } else {
+      const q = new URLSearchParams({ $select: LIST_SELECT, $top: String(limit) });
+      const term = (o.q ?? '').replace(/["\\]/g, ' ').trim().slice(0, LIMITS.searchChars);
+      // Graph cannot order or skip a $search; its own order is by relevance, then each page is shown newest first.
+      if (term) q.set('$search', `"${term}"`); else q.set('$orderby', 'receivedDateTime desc');
+      url = `/v1.0/me/mailFolders/${this.id(folderId)}/messages?${q}`;
+    }
+    const page: any = await this.guarded(() => this.o.readJson(url));
+    const items = (page.value ?? []).map(summary);
+    const hasSearch = /[?&](%24|\$)search=/i.test(url);
+    if (hasSearch) items.sort((a: InboxMessageSummary, b: InboxMessageSummary) => String(b.receivedAt).localeCompare(String(a.receivedAt)));
+    const next = page['@odata.nextLink'];
+    return { items, nextCursor: next ? seal(String(next)) : null };
+  }
+
+  private async attachmentsOf(m: any, shown: { cid: Map<string, string> }, messageId: string) {
+    const list = (Array.isArray(m.attachments) ? m.attachments : []).filter((a: any) => a && a.id);
+    let total = 0, fetched = 0;
+    for (const a of list) {
+      const type = String(a.contentType ?? '').toLowerCase();
+      const cid = a.contentId ? String(a.contentId).replace(/^<|>$/g, '').trim().toLowerCase() : null;
+      if (!a.isInline || !cid || !/^image\/(png|jpe?g|gif|webp)$/.test(type) || Number(a.size) > LIMITS.inlineImageBytes || total + Number(a.size) > LIMITS.inlineTotalBytes || fetched >= 10) continue;
+      fetched++;
+      const bytes = await this.o.readBytes(`/v1.0/me/messages/${this.id(messageId)}/attachments/${this.id(String(a.id))}/$value`).catch(() => null);
+      if (!bytes) continue;
+      total += bytes.length;
+      shown.cid.set(cid, `data:${type.replace('jpg', 'jpeg')};base64,${Buffer.from(bytes).toString('base64')}`);
+    }
+    return list;
+  }
+
+  private async compose(m: any, o: GetOptions): Promise<InboxMessage> {
+    const base = summary(m);
+    const body = m.body ?? {};
+    const isHtml = String(body.contentType ?? '').toLowerCase() === 'html';
+    const content = String(body.content ?? '').slice(0, LIMITS.htmlChars);
+    const shown = { cid: new Map<string, string>() };
+    const atts = await this.attachmentsOf(m, shown, String(m.id));
+    const clean = isHtml ? sanitizeInboxHtml(content, { cid: shown.cid, showImages: !!o.showImages }) : null;
+    return {
+      ...base,
+      to: addrs(m.toRecipients), cc: addrs(m.ccRecipients), messageIdHeader: m.internetMessageId ? String(m.internetMessageId) : null,
+      html: clean?.html ?? null, text: isHtml ? htmlToText(content) : content,
+      remoteImagesBlocked: clean?.remoteBlocked ?? 0, imagesShown: !!o.showImages,
+      attachments: atts.map((a: any) => ({
+        id: String(a.id), name: String(a.name ?? 'attachment'), type: String(a.contentType ?? 'application/octet-stream'), size: Number(a.size ?? 0),
+        inline: !!a.isInline && (!a.contentId || shown.cid.has(String(a.contentId).replace(/^<|>$/g, '').trim().toLowerCase())),
+      })),
+    };
+  }
+
+  async message(id: string, o: GetOptions = {}): Promise<InboxMessage> {
+    const m = await this.guarded(() => this.o.readJson(`/v1.0/me/messages/${this.id(id)}?$select=${FULL_SELECT}&$expand=${ATT_EXPAND}`));
+    return this.compose(m, o);
+  }
+
+  async conversation(threadId: string, o: GetOptions = {}): Promise<InboxConversation> {
+    if (!SAFE_ID.test(threadId)) throw new InboxNotFound('bad id');
+    const q = new URLSearchParams({ $filter: `conversationId eq '${threadId.replace(/'/g, "''")}'`, $select: FULL_SELECT, $expand: ATT_EXPAND, $top: String(LIMITS.conversationMessages + 1) });
+    const page: any = await this.guarded(() => this.o.readJson(`/v1.0/me/messages?${q}`));
+    const rows = (page.value ?? []).filter((m: any) => !m.isDraft).sort((a: any, b: any) => String(a.receivedDateTime).localeCompare(String(b.receivedDateTime)));
+    if (!rows.length) throw new InboxNotFound('no such conversation');
+    const truncated = rows.length > LIMITS.conversationMessages || !!page['@odata.nextLink'];
+    const messages: InboxMessage[] = [];
+    for (const m of rows.slice(0, LIMITS.conversationMessages)) messages.push(await this.compose(m, o));
+    return { id: threadId, messages, truncated };
+  }
+
+  async attachment(messageId: string, attachmentId: string): Promise<InboxAttachmentBytes> {
+    const path = `/v1.0/me/messages/${this.id(messageId)}/attachments/${this.id(attachmentId)}`;
+    const meta: any = await this.guarded(() => this.o.readJson(`${path}?$select=name,contentType,size`));
+    if (Number(meta.size) > LIMITS.attachmentBytes) throw new InboxTooLarge('attachment too large');
+    const bytes = await this.guarded(() => this.o.readBytes(`${path}/$value`));
+    if (bytes.length > LIMITS.attachmentBytes) throw new InboxTooLarge('attachment too large');
+    return { name: String(meta.name ?? 'attachment'), type: String(meta.contentType ?? 'application/octet-stream'), bytes };
+  }
+}

@@ -21,7 +21,7 @@ export type Prepared =
   | { kind: 'refused'; status: number; code: string; message: string; params?: Record<string, unknown> }
   | { kind: 'changed'; current: CurrentText }
   | { kind: 'signature_changed'; current: CurrentText }
-  | { kind: 'sanctions_blocked'; reason: string; hits: HitView[] };
+  | { kind: 'sanctions_blocked'; reason: string; hits: HitView[]; noReviewer: boolean };
 export interface ClaimedMessage { id: string; rfqId: string; kind: string; to: string[]; cc: string[]; subject: string; body: string; language: string; inReplyTo: string | null; references: string[]; reference: string }
 export interface MailboxToUse { id: string; provider: 'google' | 'microsoft' | 'imap'; address: string; row: Record<string, any> }
 
@@ -86,7 +86,7 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
   const guard = await sanctionsGuard(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, now });
   if (!guard.ok) {
     await addTimeline(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, kind: 'message.blocked', data: { kind: m.kind, why: 'sanctions' } });
-    return { kind: 'sanctions_blocked', reason: guard.reason, hits: guard.hits };
+    return { kind: 'sanctions_blocked', reason: guard.reason, hits: guard.hits, noReviewer: guard.noReviewer };
   }
 
   const mailbox = await pickMailbox(tx, a.userId, m.mailbox_id);

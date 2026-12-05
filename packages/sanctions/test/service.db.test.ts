@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { withTenant, type Tx } from '@spot/db';
 import { appDb, closeDbs, makeCompany, makeRfq, makeUser, ownerDb } from '../../../tools/dev/testkit.ts';
 import {
-  actorMayDecide, assertCanSend, blockedRouteCountries, decideHit, getHit, hitBlocks, importList, listsStatus, NO_LISTS_LINE, partiesOfRfq, sanctionsGuard, SanctionsBlocked, SanctionsError, sanctionsStatus,
+  actorMayDecide, assertCanSend, blockedRouteCountries, decideHit, getHit, hitBlocks, importList, listsStatus, NO_LISTS_LINE, NO_REVIEWER_LINE, noReviewerNamed, partiesOfRfq, sanctionsGuard, SanctionsBlocked, SanctionsError, sanctionsStatus,
   screenCustomer, screenPartner, screenRfq,
 } from '../src/service/index.ts';
 
@@ -144,6 +144,23 @@ describe('screening an RFQ and the guard', () => {
       expect(h).toMatchObject({ status: 'not_same', note: expect.stringContaining('Different') });
       expect((await tx.query(`SELECT count(*)::int AS n FROM audit_entry WHERE action = 'sanctions.hit_not_same'`)).rows[0].n).toBe(2);
       expect((await tx.query(`SELECT count(*)::int AS n FROM timeline_event WHERE rfq_id = $1 AND kind = 'sanctions.cleared'`, [rfq])).rows[0].n).toBe(2);
+    });
+  });
+
+  it('a blocked send says so when nobody is named a reviewer: the coordinator is told to ask the Owner; with a reviewer named the line is absent', async () => {
+    const w = await world();
+    await as(w, async (tx) => {
+      await load(tx, w, 'Gulf Watch', list(RASHID), { listDate: '2026-11-10' });
+      const rfq = await rfqFor(tx, await customer(tx, 'Acme Trading', ['Muhammad Alrashid']));
+      expect(await noReviewerNamed(tx)).toBe(false);   // the world names one reviewer
+      const named = await sanctionsGuard(tx, { rfqId: rfq, now: NOW });
+      expect(named).toMatchObject({ ok: false, noReviewer: false });
+      if (!named.ok) expect(named.reason).not.toContain(NO_REVIEWER_LINE);
+      await tx.query(`UPDATE app_user SET sanctions_reviewer = false`);
+      expect(await noReviewerNamed(tx)).toBe(true);
+      const g = await sanctionsGuard(tx, { rfqId: rfq, now: NOW });
+      expect(g).toMatchObject({ ok: false, noReviewer: true });
+      if (!g.ok) expect(g.reason.endsWith('No sanctions reviewer is named: ask the Owner.')).toBe(true);
     });
   });
 
