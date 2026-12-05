@@ -53,5 +53,9 @@ describe('alert text', () => {
     expect(alertLine('RFQ-2026-0007: a new RFQ for you.', 'ar')).toMatch(/RFQ-2026-0007.*[؀-ۿ]/);
     expect(alertLine('RFQ-1: Han River has not answered after 2 reminders. Please call.', 'ar')).toContain('Han River');
     expect(alertLine('Something else entirely', 'ar')).toBe('Something else entirely');
+    // the lock alert (to the Owner today, to the Admin once that role exists): counted nouns read right in Arabic, the name untouched
+    expect(alertLine('Sara: the account was locked after 10 wrong attempts from 3 sources.', 'ar')).toBe('Sara: تم قفل الحساب بعد 10 محاولات من 3 مصادر.');
+    expect(alertLine('Sara: the account was locked after 10 wrong attempts from 1 source.', 'ar')).toContain('مصدر واحد');
+    expect(ALERT_KINDS.account_locked).toBeTruthy();
   });
 });

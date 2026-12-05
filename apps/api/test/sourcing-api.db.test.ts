@@ -127,6 +127,45 @@ describe('sourcing on an RFQ', () => {
   });
 });
 
+describe('a switched-off partner', () => {
+  it('a pasted reply, a typed quote, a pick, a correction and an image confirmation are all refused 409 with the plain message; switched on again, they work', async () => {
+    const OFF = 'This partner is switched off, so a reply or a quote cannot be added for it. Switch the partner on first.';
+    const id = (await call('POST', '/rfqs', sara, { ...form(), customer: { name: 'Off Co', email: 'x@offco.test' } })).json.id as string;
+    const partner = (await call('GET', '/partners', sara)).json.items[0].id as string;
+    // before switching off: a quote and a reply exist (a person's, an image one)
+    const hand = await call('POST', `/rfqs/${id}/sourcing/quotes`, sara, { partnerId: partner, currency: 'USD', unit_amount: 1500, unit: 'per_container' });
+    expect(hand.status).toBe(200);
+    const imageQuote = await withTenant(appDb(), tenant, async (tx) => (await tx.query(
+      `INSERT INTO partner_quote (tenant_id, rfq_id, partner_id, currency, unit_amount, unit, source, confidence, read_from_image, image_files)
+       VALUES (app_current_tenant(), $1, $2, 'USD', 900, 'per_container', 'read', 'unsure', true, '[]') RETURNING id`, [id, partner])).rows[0].id as string);
+    const reply = await withTenant(appDb(), tenant, async (tx) => (await tx.query(
+      `INSERT INTO partner_reply (tenant_id, rfq_id, partner_id, source, body, outcome) VALUES (app_current_tenant(), $1, $2, 'pasted', 'USD 900', 'nothing') RETURNING id`, [id, partner])).rows[0].id as string);
+    expect((await call('PATCH', `/partners/${partner}`, owner, { active: false })).status).toBe(200);
+    const quotesBefore = async () => withTenant(appDb(), tenant, async (tx) => Number((await tx.query(`SELECT count(*) AS n FROM partner_quote WHERE rfq_id = $1`, [id])).rows[0].n));
+    const repliesBefore = async () => withTenant(appDb(), tenant, async (tx) => Number((await tx.query(`SELECT count(*) AS n FROM partner_reply WHERE rfq_id = $1`, [id])).rows[0].n));
+    const q0 = await quotesBefore(), r0 = await repliesBefore();
+    const attempts: Array<[string, string, unknown]> = [
+      ['POST', `/rfqs/${id}/sourcing/replies`, { partnerId: partner, text: 'Our rate is USD 1,450 per 40HC, direct service.' }],
+      ['POST', `/rfqs/${id}/sourcing/quotes`, { partnerId: partner, currency: 'USD', unit_amount: 1400, unit: 'per_container' }],
+      ['POST', `/rfqs/${id}/sourcing/replies/${reply}/pick`, { index: 0 }],
+      ['PATCH', `/rfqs/${id}/sourcing/quotes/${hand.json.quoteId}`, { unit_amount: 1480 }],
+      ['POST', `/rfqs/${id}/sourcing/quotes/${imageQuote}/confirm-image`, { figures: { unit_amount: 880 } }],
+    ];
+    for (const [m, path, body] of attempts) {
+      const r = await call(m, path, sara, body);
+      expect(r.status, `${m} ${path}: ${r.json?.error?.message}`).toBe(409);
+      expect(r.json.error.message).toBe(OFF);
+    }
+    expect(await quotesBefore()).toBe(q0);
+    expect(await repliesBefore()).toBe(r0);
+    expect(await withTenant(appDb(), tenant, async (tx) => (await tx.query(`SELECT unit_amount::int AS a, image_confirmed_by FROM partner_quote WHERE id = $1`, [imageQuote])).rows[0])).toMatchObject({ a: 900, image_confirmed_by: null });
+    // switched on again: the same paste works
+    expect((await call('PATCH', `/partners/${partner}`, owner, { active: true })).status).toBe(200);
+    expect((await call('POST', `/rfqs/${id}/sourcing/replies`, sara, { partnerId: partner, text: 'Our rate is USD 1,450 per 40HC, direct service.' })).status).toBe(200);
+    expect((await call('POST', `/rfqs/${id}/sourcing/quotes`, sara, { partnerId: partner, currency: 'USD', unit_amount: 1400, unit: 'per_container' })).status).toBe(200);
+  });
+});
+
 describe('sourcing on a two-lane RFQ', () => {
   it('one request per partner (both lanes for a partner that covers both); a price read from it waits for a person to say which lane; the lane routes are 404 for another coordinator and 400 for bad lane ids', async () => {
     const csv = 'partner,email,kind,country,language,origin_country,origin_port,destination_country,destination_port,mode\nSeaway Lines,rates@seaway.test,shipping_line,CN,en,CN,CNSHA,QA,QAHMD,FCL\nBoth Lanes Co,both@lanes.test,agent,QA,en,CN,,QA,,FCL\nBoth Lanes Co,both@lanes.test,agent,QA,en,QA,,QA,,FTL\n';

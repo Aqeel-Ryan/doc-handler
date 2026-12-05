@@ -123,7 +123,7 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
     // stops short of the destination (what the coverage says; nothing inferred): each quote against the destination of the lane it prices
     parts.forEach((q, k) => {
       const d = destFacts(k);
-      const short = stopsShort(q.coverage, { locode: d.ctx.lane.destLocode, names: d.destNames, mode: d.ctx.lane.mode, functions: d.destFn });
+      const short = stopsShort(q.coverage, { locode: d.ctx.lane.destLocode, names: d.destNames, mode: d.ctx.lane.mode, functions: d.destFn, interLane: pair && k === 0 });
       if (short) reasons.push({ code: 'stops_short', component: 'destination', text: short.text, params: pair ? { ...short.params, leg: String(k + 1) } : short.params });
       else if (answeredShort.has(q.id)) {
         const said = answeredShort.get(q.id)!, where = d.destNames.find((n) => n.trim()) ?? d.ctx.lane.destLocode ?? 'the destination';

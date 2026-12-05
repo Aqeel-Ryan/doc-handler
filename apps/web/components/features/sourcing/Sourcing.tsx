@@ -12,6 +12,7 @@ import { SheetSource } from '@/components/features/rates/SheetSource';
 import { UseSheets } from '@/components/features/rates/UseSheets';
 import { SheetBreakdown } from '@/components/features/rates/SheetBreakdown';
 import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
+import { StuckSending } from '@/components/features/quotation/StuckSending';
 
 type Missing = Array<{ field: string; text: string }>;
 interface Reply<D = unknown> { ok: boolean; data: D | null; text: string; missing?: Missing; code?: string }
@@ -309,6 +310,7 @@ function RequestDraft({ rfqId, m, canEdit, lanes }: { rfqId: string; m: Sourcing
           {dirty && <span className="muted small"><T>Save your changes before you send.</T></span>}
         </div>
       )}
+      {m.status === 'sending' && m.stuck && <StuckSending rfqId={rfqId} id={m.id} canEdit={canEdit} />}
       {msg && <p className={`status-line ${msg.ok ? 'ok' : 'bad'}`} style={{ margin: 0 }} role={msg.ok ? 'status' : 'alert'} data-testid="sdraft-msg"><Icon name={msg.ok ? 'check' : 'alert'} size={18} />{msg.text}
         {msg.sanctions && <> <a className="task-link" href="#sanc-h" data-testid="sdraft-review-link"><T>Go to the sanctions check</T></a></>}</p>}
     </article>

@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant } from '@spot/db';
 import {
-  acceptInvite, beginSignIn, changePassword, completeMfaSignIn, confirmMfaSetup, disableMfa, inviteInfo, mfaStatus, signOut, startMfaSetup, updateProfile,
+  acceptInvite, beginSignIn, changePassword, completeMfaSignIn, confirmMfaSetup, disableMfa, inviteInfo, mfaStatus, signOut, startMfaSetup, takeLockoutNotice, updateProfile,
   type SignedIn,
 } from '@spot/access';
 import { clearSessionCookie, clientIp as ip, csrfFor, Public, setSessionCookie, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -75,6 +75,12 @@ export class AuthController {
       settings: { rfqVisibility: settings?.rfq_visibility ?? 'own_and_unassigned', commonMailbox: settings?.common_mailbox_address ?? null, timezone: settings?.timezone ?? 'Asia/Qatar' },
       mfa: { enabled: mfa.enabled, pending: mfa.pending, recoveryLeft: mfa.recovery_left, requiredByCompany: mfa.required_by_company },
     };
+  }
+
+  /** "Your account was locked on <time> after N wrong attempts from <n> sources": the newest lock the person has not been told about, once (it is marked seen as it is read), or `{ notice: null }`. No email is ever sent for a lock. */
+  @Get('me/lockout-notice')
+  async lockoutNotice(@Req() req: AuthedRequest) {
+    return { notice: await takeLockoutNotice(this.deps.db, req.tenantId, req.session.id, this.deps.now()) };
   }
 
   @Patch('me')

@@ -1,7 +1,8 @@
 import type { Coverage } from '@spot/sourcing';
 
 /** The lane's destination as the RFQ names it, and what the UN/LOCODE table says about it. */
-export interface DestinationFacts { locode: string | null; names: string[]; mode: string; /** the table's function flags for the destination; null = not known */ functions: string | null }
+export interface DestinationFacts { locode: string | null; names: string[]; mode: string; /** the table's function flags for the destination; null = not known */ functions: string | null;
+  /** True when this is the end of a lane that is not the last of the RFQ (lane 1 of two): a rate that stops where the lane ends is complete for that lane. Absent or false: the final destination. */ interLane?: boolean }
 
 const STOP_WORDS = new Set(['port', 'the', 'of', 'international', 'airport', 'terminal', 'harbour', 'harbor', 'city', 'and', 'free', 'zone', 'seaport', 'inland', 'container', 'depot']);
 const words = (s: string): string[] => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/^bgn\/pcgn\d+\s*-\s*/, '').split(/[^a-z0-9]+/).filter((w) => w && !STOP_WORDS.has(w));
@@ -30,7 +31,10 @@ export function stopsShort(cov: Coverage | null, dest: DestinationFacts): StopsS
   }
   if (cov.text && EXCLUDES_DELIVERY.test(cov.text)) return { text: `The partner says delivery is not covered (“${cov.text.trim()}”), so the rate stops short of ${where}.`, params: { said: cov.text.trim(), dest: where } };
   // the partner called the rate limited (a person or the reader marked it): it stops short, whatever else it says
-  if (cov.limited === true) {
+  // A limiting word that names the end of a lane that is NOT the last ("up to Jebel Ali only" on a lane 1 that ends at Jebel Ali) is that lane's end, not a stop short of it. Limiting words
+  // with no place, or with another place, still stop short; so does a limited rate on the final destination (a single lane, or the last lane), and "delivery not included" above.
+  const limitsAtOwnEnd = dest.interLane === true && !!cov.covers_to?.trim() && samePlace(cov.covers_to, [...dest.names, ...(dest.locode ? [dest.locode] : [])]);
+  if (cov.limited === true && !limitsAtOwnEnd) {
     return cov.text && cov.text.trim()
       ? { text: `The partner says the rate is limited (“${cov.text.trim()}”), so it stops short of ${where}.`, params: { limited: '1', said: cov.text.trim(), dest: where } }
       : { text: `The partner says the rate is limited, so it stops short of ${where}.`, params: { limited: '1', dest: where } };

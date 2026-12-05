@@ -80,6 +80,8 @@ const ROUTES: Record<string, Route> = {
   'GET /rfqs/:id/timeline': priv(RFQ),
   'GET /rfqs/:id/messages/:mid': priv({ id: 'rfq', mid: 'customerDraft' }),
   'POST /rfqs/:id/messages/:mid/reopen': priv({ id: 'rfq', mid: 'failedMessage' }, empty),
+  'POST /rfqs/:id/messages/:mid/mark-sent': priv({ id: 'rfq', mid: 'stuckMessage' }, empty),
+  'POST /rfqs/:id/messages/:mid/release': priv({ id: 'rfq', mid: 'stuckMessage2' }, empty),
   'POST /rfqs/:id/messages/:mid/send': priv({ id: 'rfq', mid: 'customerDraft' }, () => ({ content_hash: '0'.repeat(64) })),
   // partner requests, replies, files, quotes
   'GET /rfqs/:id/sourcing': priv(RFQ),
@@ -168,7 +170,7 @@ const NOT_AN_ID: Record<string, string> = {
 
 /** Routes with no path parameter. 'refs' = it takes the id of an object in its query, body or headers: walked in the "ids in query, body and headers" test. */
 const NO_PARAM: Record<string, 'no id' | 'refs'> = Object.fromEntries([
-  ...['GET /health', 'POST /auth/sign-in', 'POST /auth/mfa', 'POST /auth/sign-out', 'GET /me', 'PATCH /me', 'POST /me/password', 'POST /me/mfa/start', 'POST /me/mfa/confirm', 'POST /me/mfa/disable',
+  ...['GET /health', 'POST /auth/sign-in', 'POST /auth/mfa', 'POST /auth/sign-out', 'GET /me', 'GET /me/lockout-notice', 'PATCH /me', 'POST /me/password', 'POST /me/mfa/start', 'POST /me/mfa/confirm', 'POST /me/mfa/disable',
     'GET /team', 'POST /team/invites', 'GET /mailboxes', 'POST /mailboxes/imap', 'GET /settings', 'PATCH /settings', 'POST /settings/domains', 'PUT /settings/holidays', 'GET /settings/aliases', 'POST /settings/aliases', 'GET /settings/assignment-rules',
     'GET /customers', 'POST /customers', 'GET /places/search', 'POST /places/resolve', 'POST /places/confirm', 'GET /triage', 'GET /triage/ignored', 'GET /rfqs', 'POST /rfqs/read-text', 'POST /rfqs/read-image',
     'GET /partners', 'GET /partners/template', 'POST /partners', 'POST /partners/import/preview', 'POST /partners/import', 'GET /margin-rules', 'GET /margin-rules/preview', 'GET /tariff', 'POST /tariff', 'GET /fx', 'POST /fx',
@@ -209,6 +211,8 @@ async function fixtures() {
   const message = (kind: string, more: Record<string, unknown> = {}) => ins(A, 'rfq_message', { rfq_id: f.rfq, kind, recipient_basis: kind.startsWith('partner') ? 'partner' : 'customer', to_addrs: [kind.startsWith('partner') ? 'rates@seaway.test' : 'ahmed@acme.test'], subject: 'Subject', body: 'Body text', created_by: `user:${sara.id}`, ...(kind.startsWith('partner') ? { partner_id: f.partner, lane_ids: [f.lane1] } : {}), ...more });
   f.customerDraft = await message('customer_reply');
   f.failedMessage = await message('customer_reply', { status: 'failed' });
+  f.stuckMessage = await message('customer_reply', { status: 'sending', claimed_at: new Date(Date.now() - 3600_000), claimed_by: sara.id });
+  f.stuckMessage2 = await message('customer_reply', { status: 'sending', claimed_at: new Date(Date.now() - 3600_000), claimed_by: sara.id });
   f.partnerDraft = await message('partner_request');
   f.polished = await message('partner_followup', { body: 'Polished words' });
   f.reply = await ins(A, 'partner_reply', { rfq_id: f.rfq, partner_id: f.partner, source: 'pasted', body: 'USD 900 per 40HC, valid to 30 June', outcome: 'nothing' });

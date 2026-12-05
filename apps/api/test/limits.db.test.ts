@@ -144,7 +144,16 @@ describe('sign-in lock', () => {
     const audited = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`SELECT count(*)::int AS n FROM audit_entry WHERE action = 'auth.sign_in_locked' AND entity_id = $1`, [sara.id])).rows[0].n);
     expect(audited).toBe(1);
     later(16 * 60_000);
-    expect((await call('POST', '/auth/sign-in', { body: { email: SARA_MAIL, password: PW } })).status).toBe(200);
+    const back = await call('POST', '/auth/sign-in', { body: { email: SARA_MAIL, password: PW } });
+    expect(back.status).toBe(200);
+    // no email: the lock is told in the app. The person sees it once at the next sign-in; the Owner has an alert (the Admin, once that role exists).
+    const who = { cookie: cookieOf(back.headers), csrf: '' };
+    const notice = (await call('GET', '/me/lockout-notice', { who })).json.notice;
+    expect(notice).toMatchObject({ failures: 10, sources: 10 });
+    expect((await call('GET', '/me/lockout-notice', { who })).json.notice).toBeNull();
+    const alerts = (await call('GET', '/alerts', { who: owner })).json.items as Array<{ kind: string; text: string }>;
+    expect(alerts.some((a) => a.kind === 'account_locked' && /^Sara Coordinator: the account was locked after 10 wrong attempts from 10 sources\.$/.test(a.text))).toBe(true);
+    expect(alerts.filter((a) => a.kind === 'account_locked').every((a) => !a.text.includes('@'))).toBe(true);
   });
   it('the wait from one address is sent as a template with its number, so the web can say it in Arabic', async () => {
     const from = ip(), email = `wait-${randomUUID().slice(0, 6)}@limits.test`;

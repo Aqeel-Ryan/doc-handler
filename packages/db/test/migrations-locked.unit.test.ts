@@ -47,6 +47,7 @@ const PINNED: Record<string, string> = {
   '0029_aqeel_polish_off.sql': 'cc1e734e81a4b29da1e42e6dfa7cb552ce1059e74d5ce4ddac3544ece158c1fc',
   '0031_customer_address_and_kept_sentences.sql': 'db2b4a56505eb3cee35f1380f0c34d19f78190f7443ea095bf58cb4fb735eff0',
   '0033_reply_file_not_stored.sql': '6a37afeafbeef554e9738cd0dc9d58aada86e038f87f555168d54155d3aac1da',
+  '0034_account_lockout_notice.sql': '9b0cb48a508a124e701eaeca1ebda0157abf23ec54955e48b32e6c30ede70e47',
 };
 
 /** Edited once before any deployment: exempt from the git comparison (HEAD holds the older text), but pinned above at the CURRENT text, so any further change fails. */

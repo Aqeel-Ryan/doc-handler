@@ -7,6 +7,7 @@ import { canEditRfq, rfqVisibleSql, type Viewer } from '@spot/kernel';
 import { NotReady } from '@spot/intake/service';
 import { runWithUsage } from '@spot/llm';
 import { readPartnerReply, totalFor } from '@spot/sourcing/quote';
+import { isStuckSending } from '@spot/quoting/send';
 import { makeReadImages } from '@spot/vision';
 import {
   loadRfqLanes, assignQuoteLanes, closeSourcing, confirmImageQuote, correctQuote, discardRequestDraft, draftFollowup, editRequestDraft, enterQuoteByHand, extendSourcing, listQuotes, listReplies, partnersStillHolding, pasteReply, pickReplyOption, replyFile, reviseRequests, rereadReply, startSourcing, suggestPartners,
@@ -78,7 +79,7 @@ export class SourcingController {
   @Get() one(@Req() req: AuthedRequest, @Param('id') id: string) {
     return this.run(req, id, false, async (tx, r) => {
       const messages = (await tx.query(
-        `SELECT m.id, m.status, m.lane_ids, m.lane_id, m.partner_id, p.name AS partner_name, m.kind, m.to_addrs, m.subject, m.body, m.language, m.reminders_sent, m.chase_stopped_at, m.created_at, m.sent_at
+        `SELECT m.id, m.status, m.lane_ids, m.lane_id, m.partner_id, p.name AS partner_name, m.kind, m.to_addrs, m.subject, m.body, m.language, m.reminders_sent, m.chase_stopped_at, m.created_at, m.sent_at, m.claimed_at
          FROM rfq_message m JOIN freight_partner p ON p.id = m.partner_id AND p.tenant_id = m.tenant_id
          WHERE m.rfq_id = $1 AND m.kind IN ('partner_request', 'partner_reminder', 'partner_followup') AND m.status <> 'cancelled' ORDER BY m.created_at`, [id])).rows;
       // "Close and compare" is offered only when closeSourcing would allow it: the RFQ is open and at sourcing, and a price has come in or the deadline has passed (the rule of closeSourcing)
@@ -89,7 +90,7 @@ export class SourcingController {
         stage: r.stage, startedAt: r.sourcing_started_at, deadline: r.rfq_deadline, canClose,
         lanes: await sourcingLanes(tx, id),
         suggestions: await suggestPartners(tx, id).catch(() => []),
-        requests: messages.map((m) => ({ id: m.id, laneIds: (m.lane_ids as string[] | null) ?? (m.lane_id ? [m.lane_id as string] : []), status: m.status, kind: m.kind, partnerId: m.partner_id, partnerName: m.partner_name, to: m.to_addrs, subject: m.subject, body: m.body, language: m.language, remindersSent: m.reminders_sent, chaseStopped: !!m.chase_stopped_at, sentAt: m.sent_at })),
+        requests: messages.map((m) => ({ id: m.id, laneIds: (m.lane_ids as string[] | null) ?? (m.lane_id ? [m.lane_id as string] : []), status: m.status, kind: m.kind, partnerId: m.partner_id, partnerName: m.partner_name, to: m.to_addrs, subject: m.subject, body: m.body, language: m.language, remindersSent: m.reminders_sent, chaseStopped: !!m.chase_stopped_at, sentAt: m.sent_at, stuck: isStuckSending(m.status, m.claimed_at, this.deps.now()) })),
         replies: await listReplies(tx, id), quotes: await listQuotes(tx, id), holding: await partnersStillHolding(tx, id),
       };
     });

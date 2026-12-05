@@ -286,15 +286,15 @@ test.describe('journeys', () => {
     // the road partner is asked for lane 2, and its reply arrives
     const road = await requestPartner(page, lang, ROAD);
     expect(road.text).not.toMatch(/brightline|Ahmed/i);
-    expect((await deliver(OWNER_MAILBOX, replyTo(road, ROAD.email, 'Hello,\nOur rate is USD 450 per truck from Jebel Ali to Hamad, door delivery.\nTransit time 3 days.\nValid until 31 December 2099.\nRegards, Rashed'))).outcome).toBe('handled');
+    expect((await deliver(OWNER_MAILBOX, replyTo(road, ROAD.email, 'Hello,\nOur rate is USD 450 per truck from Jebel Ali to Hamad, door delivery.\nDestination charges at Hamad: USD 60 per truck.\nTransit time 3 days.\nValid until 31 December 2099.\nRegards, Rashed'))).outcome).toBe('handled');
     await page.reload();
     await expect(page.locator(`[data-testid="quote-row"][data-partner="${ROAD.name}"]`).first()).toContainText('450');
 
-    // the two-lane option: both legs, chosen, and the quotation lists both legs. (It is "incomplete": FOB makes the destination charges ours and nobody priced them, and the sea price's
-    // own limiting words, "only", still count as stopping short by the comparison's rule: the person acknowledges what is not priced, as for any incomplete option.)
-    await compareAndChoose(page, `${SEAWAY.name}, ${ROAD.name}`, { questions: 2, unpriced: ['destination'] });
+    // the two-lane option: both legs, chosen, and the quotation lists both legs. Each quote is judged against the end of the lane it prices: "up to Jebel Ali only" is complete for lane 1,
+    // which ends at Jebel Ali, and the road partner prices the destination charges (FOB makes them ours), so the option is complete and needs no acknowledgement of what is not priced.
+    await compareAndChoose(page, `${SEAWAY.name}, ${ROAD.name}`, { questions: 2 });
     await expect(page.getByTestId('quotation-legs').getByTestId('quotation-leg')).toHaveCount(2);
-    await makeQuotation(page, lang, '1,512.00');   // (900 + 450) + 12%
+    await makeQuotation(page, lang, '1,579.20');   // (900 + 450 + 60 destination charges) + 12%
     const pdf = await previewPdf(page);
     expect(pdf).toMatch(/Jebel Ali/);
     expect(pdf).toMatch(/Hamad|HAMAD/);

@@ -9,7 +9,7 @@
 // The digits stay the Western digits the product already writes in Arabic text.
 
 export type ArCase = 'nominative' | 'genitive' | 'accusative';
-export type CountedNoun = 'day' | 'hour' | 'workhour' | 'container' | 'piece' | 'pallet' | 'truck' | 'week' | 'month' | 'partner' | 'reminder' | 'row' | 'question' | 'rfq' | 'draft' | 'mail' | 'quote' | 'option';
+export type CountedNoun = 'day' | 'hour' | 'workhour' | 'container' | 'piece' | 'pallet' | 'truck' | 'week' | 'month' | 'partner' | 'reminder' | 'row' | 'question' | 'rfq' | 'draft' | 'mail' | 'quote' | 'option' | 'attempt' | 'source';
 
 interface NounForms {
   one: string; // "one" of it: يوم واحد
@@ -40,6 +40,8 @@ export const AR_NOUNS: Record<CountedNoun, NounForms> = {
   // "quote" is عرض سعر, a construct phrase: the dual drops its nun (عرضا / عرضَي سعر), the plural is عروض أسعار, and from 11 the first word is accusative with a fatha and no tanwin.
   quote: { one: 'عرض سعر واحد', dualNom: 'عرضا سعر', dualGen: 'عرضَي سعر', plural: 'عروض أسعار', acc: 'عرضَ سعر', en: ['quote', 'quotes'] },
   option: { one: 'خيار واحد', dualNom: 'خياران', dualGen: 'خيارين', plural: 'خيارات', acc: 'خيارًا', en: ['option', 'options'] },
+  attempt: { one: 'محاولة واحدة', dualNom: 'محاولتان', dualGen: 'محاولتين', plural: 'محاولات', acc: 'محاولةً', en: ['attempt', 'attempts'] },
+  source: { one: 'مصدر واحد', dualNom: 'مصدران', dualGen: 'مصدرين', plural: 'مصادر', acc: 'مصدرًا', en: ['source', 'sources'] },
 };
 
 export const isCountedNoun = (s: string): s is CountedNoun => Object.hasOwn(AR_NOUNS, s);

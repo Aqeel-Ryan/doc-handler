@@ -80,7 +80,7 @@ async function unitsOf(tx: Tx, rfqId: string, quoteIds: string[]): Promise<Cover
     // a through quote starts at lane 1's origin: that is its own origin, not "another place"
     const first = laneId && (own.length > 1) ? await factsFor(lanes[0]!) : null;
     const origin = first ? { locode: first.origin.locode, names: [...first.origin.names, ...f.origin.names] } : f.origin;
-    const pre = preAnswerOf(cov, f.dest, { sentence, origin, resolver });
+    const pre = preAnswerOf(cov, laneId && laneId === lanes[0] ? { ...f.dest, interLane: true } : f.dest, { sentence, origin, resolver });   // lane 1 of two ends at the join: a rate that stops there is complete for it
     // an unanswered question must show what to read: the coverage phrase when no sentence was stored with it
     out.push({ quoteId: id, destination: f.destination, mode: f.mode, read: cov, sentence: sentence ?? (pre.preAnswer === null ? cov?.text?.trim() || null : null), ...pre });
   }

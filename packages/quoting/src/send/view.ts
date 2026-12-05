@@ -1,5 +1,6 @@
 import type { Tx } from '@spot/db';
 import { attachmentShaFor, messageHash } from './hash.ts';
+import { isStuckSending, stuckAfterMs } from './stuck.ts';
 import { sanctionsLines, type SanctionsLines } from './lines.ts';
 
 export interface DraftView {
@@ -9,6 +10,8 @@ export interface DraftView {
   attachment: { filename: string; sha256: string } | null;
   sanctions: SanctionsLines;
   error: string | null; sentAt: Date | null; signatureAdded: boolean;
+  /** 'sending' for longer than the wait: the page asks the person whether it went. */
+  stuck: boolean; claimedAt: Date | null; stuckAfterSeconds: number;
 }
 
 /** One message as the person reads it, with the hash to send, its file and the sanctions lines. */
@@ -22,5 +25,6 @@ export async function draftView(tx: Tx, rfqId: string, messageId: string, now: D
     hash: messageHash({ to_addrs: m.to_addrs, cc_addrs: m.cc_addrs, subject: m.subject, body: m.body, attachment_sha256: sha }),
     attachment: sha ? { filename: `Quotation-${m.reference}-v${q?.version ?? 1}.pdf`, sha256: sha } : null,
     sanctions: await sanctionsLines(tx, rfqId, now), error: m.error, sentAt: m.sent_at, signatureAdded: m.signature_added,
+    stuck: isStuckSending(m.status, m.claimed_at, now), claimedAt: m.claimed_at ?? null, stuckAfterSeconds: Math.round(stuckAfterMs() / 1000),
   };
 }

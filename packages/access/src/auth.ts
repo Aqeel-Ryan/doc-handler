@@ -3,6 +3,7 @@ import { hash, verify } from '@node-rs/argon2';
 import { createMfaChallenge, MFA_LOCK_MINUTES } from './mfa.ts';
 import { ACCOUNT_LOCK_MINUTES, ALERT_AFTER, clearSignIn, noteFailure, subjectOf, takeSignIn, throttleText, Throttled } from './signin-throttle.ts';
 import type { Lockout } from './lockout.ts';
+import { recordLockout } from './lockout-notice.ts';
 import { withTenant, type Db, type Tx } from '@spot/db';
 import { audit, loadKeyring } from '@spot/kernel';
 import { isRole, type Role } from './permissions.ts';
@@ -84,7 +85,11 @@ export async function beginSignIn(db: Db, email: string, password: string, meta:
     const { accountFailsLastHour, lockedNow } = await noteFailure(db, 'user', subject, ip, now);
     if (c) {
       await auditTenant(db, c.tenant_id, { actor: `user:${c.user_id}`, action: 'auth.sign_in_failed', entity: 'user', entityId: c.user_id, data: { ip: meta.ip ?? null, failures_last_hour: accountFailsLastHour } });
-      if (lockedNow) await auditTenant(db, c.tenant_id, { actor: 'system:auth', action: 'auth.sign_in_locked', entity: 'user', entityId: c.user_id, data: { ip: meta.ip ?? null, minutes: ACCOUNT_LOCK_MINUTES } });
+      if (lockedNow) {
+        await auditTenant(db, c.tenant_id, { actor: 'system:auth', action: 'auth.sign_in_locked', entity: 'user', entityId: c.user_id, data: { ip: meta.ip ?? null, minutes: ACCOUNT_LOCK_MINUTES } });
+        // No email (owner's rule). The lock is recorded: the person is told in the app at their next sign-in, and the Owner (the Admin, once that role exists) gets an in-app alert.
+        await recordLockout(db, c.tenant_id, c.user_id, subject, now).catch(() => undefined);
+      }
       // The owner of the account is told, once, when it is being guessed at (at most every six hours).
       if (accountFailsLastHour >= ALERT_AFTER && meta.onManyFailures) {
         const due = (await db.query(`UPDATE auth_credential SET fail_alert_at = $2 WHERE user_id = $1 AND (fail_alert_at IS NULL OR fail_alert_at < $2::timestamptz - interval '6 hours') RETURNING email`, [c.user_id, now])).rows[0];

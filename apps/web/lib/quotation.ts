@@ -17,6 +17,8 @@ export interface DraftView {
   attachment: { filename: string; sha256: string } | null;
   sanctions: { blocked: boolean; hits: SanctionsHit[]; warnings: string[]; notScreened: string | null };
   error: string | null; sentAt: string | null; signatureAdded: boolean;
+  /** Claimed ('sending') for longer than the wait: the page asks the person whether it went. */
+  stuck?: boolean;
 }
 export interface QuotationData {
   stage: string; status: string;

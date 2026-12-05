@@ -41,6 +41,8 @@ export const LIMITS: Record<string, () => Limit[]> = {
   'SanctionsController.importFile': () => [{ name: 'sanctions-import', per: 'user', max: 10, windowMs: 60 * MIN }],
   // mail: sending (the mailbox also has its hourly cap) and connecting (each try reaches out to a mail server)
   'SendController.send': () => [{ name: 'send', per: 'user', max: 30, windowMs: 10 * MIN }],
+  'SendController.markSent': () => [{ name: 'send-decide', per: 'user', max: 60, windowMs: 10 * MIN }],
+  'SendController.release': () => [{ name: 'send-decide', per: 'user', max: 60, windowMs: 10 * MIN }],
   'MailboxController.imap': () => [{ name: 'mailbox-connect', per: 'user', max: 10, windowMs: 10 * MIN }],
   'MailboxController.start': () => [{ name: 'mailbox-oauth', per: 'user', max: 20, windowMs: 10 * MIN }],
   'MailboxController.callback': () => [{ name: 'mailbox-oauth-callback', per: 'user', max: 20, windowMs: 10 * MIN }],

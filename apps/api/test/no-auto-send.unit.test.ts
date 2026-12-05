@@ -74,7 +74,7 @@ describe('nothing sends without a person', () => {
   const assistant = () => files.map(rel).filter((f) => f.split('/').some((seg) => ['aqeel', 'whatsapp'].includes(seg.toLowerCase())));
   it('Aqeel imports no act and no send: no claim, pass-on, extend, outcome, choose, quotation or send function, and no mail transport', () => {
     expect(assistant().length).toBeGreaterThan(8);
-    const ACTS = ['claimRfq', 'passOnRfq', 'reassignRfq', 'extendSourcing', 'closeSourcing', 'startSourcing', 'recordOutcome', 'cancelRfq', 'reopenRfq', 'pauseRfq', 'chooseOption', 'draftQuotation', 'reviseQuotation', 'prepareSend', 'recordSent', 'reopenFailed'];
+    const ACTS = ['claimRfq', 'passOnRfq', 'reassignRfq', 'extendSourcing', 'closeSourcing', 'startSourcing', 'recordOutcome', 'cancelRfq', 'reopenRfq', 'pauseRfq', 'chooseOption', 'draftQuotation', 'reviseQuotation', 'prepareSend', 'recordSent', 'reopenFailed', 'markSentByPerson', 'releaseToDraft'];
     for (const f of assistant()) {
       const t = text.get(path.join(root, f))!;
       const imported = [...t.matchAll(/(?:import|export)\s+(?:type\s+)?\{([^}]*)\}\s*from/g)].flatMap((m) => m[1]!.split(',').map((x) => x.trim().split(/\s+/)[0]));
@@ -89,7 +89,7 @@ describe('nothing sends without a person', () => {
     });
   });
   it('the draft view Aqeel reads (and what it imports) writes nothing', () => {
-    for (const f of ['view.ts', 'hash.ts', 'lines.ts']) expect(/INSERT |UPDATE |DELETE /.test(text.get(path.join(root, 'packages/quoting/src/send', f))!), f).toBe(false);
+    for (const f of ['view.ts', 'hash.ts', 'lines.ts', 'stuck.ts']) expect(/INSERT |UPDATE |DELETE /.test(text.get(path.join(root, 'packages/quoting/src/send', f))!), f).toBe(false);
   });
   it('Aqeel SQL never marks a message sent or sending', () => {
     for (const f of assistant()) expect(/status\s*=\s*'(sent|sending)'\s*,|SET[^;`]*status\s*=\s*'(sent|sending)'/.test(text.get(path.join(root, f))!), f).toBe(false);

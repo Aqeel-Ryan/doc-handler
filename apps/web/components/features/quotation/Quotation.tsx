@@ -8,6 +8,7 @@ import { Card, Icon, Latin } from '@/components/ui';
 import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
 import { MarkupNote } from '@/components/features/compare/MarkupNote';
 import { ReasonText } from '../compare/ReasonText';
+import { StuckSending } from './StuckSending';
 
 interface Notice { kind: 'changed' | 'signature'; }
 type Said = { ok: boolean; text: string } | null;
@@ -295,6 +296,7 @@ function DraftCard({ rfqId, draft, canEdit, notice, setNotice }: { rfqId: string
       ) : <p className="muted" style={{ margin: 0 }}><T>This RFQ is not yours, so you can read the draft but not send it.</T></p>}
       {msg && <p className={msg.ok ? 'muted' : 'form-error'} role={msg.ok ? 'status' : 'alert'} data-testid="draft-msg">{msg.text}</p>}
       {draft.status === 'failed' && <FailedLine rfqId={rfqId} id={draft.id} />}
+      {draft.status === 'sending' && draft.stuck && <StuckSending rfqId={rfqId} id={draft.id} canEdit={canEdit} />}
     </div>
   );
 }

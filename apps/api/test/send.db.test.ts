@@ -376,3 +376,86 @@ describe('the Send route', () => {
     expect(view.sanctions.blocked).toBe(true);
   });
 });
+
+// A message stuck in 'sending': after the wait a PERSON says "it went" or "it did not go". Nothing is retried or sent by itself.
+describe('a message stuck in sending: the person decides', () => {
+  /** A quotation draft the process "died" on: claimed, never recorded. `minutesAgo` is how long ago the claim was taken. */
+  async function stuck(minutesAgo: number): Promise<{ id: string; mid: string; hash: string }> {
+    const id = await rfqWithOption();
+    const d = await makeDraft(id);
+    await sql((tx) => tx.query(`UPDATE rfq_message SET status = 'sending', claimed_at = now() - make_interval(mins => $2), claimed_by = $3 WHERE id = $1`, [d.mid, minutesAgo, sara.id]));
+    return { id, mid: d.mid, hash: d.hash };
+  }
+  const decide = (id: string, mid: string, which: 'mark-sent' | 'release', who: Who = sara) => call('POST', `/rfqs/${id}/messages/${mid}/${which}`, who);
+
+  it('before the wait: the view is not stuck and both choices are refused 409 too_early; nothing changes', async () => {
+    const s = await stuck(2);
+    const view = (await call('GET', `/rfqs/${s.id}/messages/${s.mid}`, sara)).json;
+    expect(view).toMatchObject({ status: 'sending', stuck: false, stuckAfterSeconds: 600 });
+    for (const which of ['mark-sent', 'release'] as const) {
+      const r = await decide(s.id, s.mid, which);
+      expect(r.status).toBe(409);
+      expect(r.json.error.code).toBe('too_early');
+      expect(r.json.error.params.waitSeconds).toBeGreaterThan(0);
+    }
+    expect(await status(s.mid)).toMatchObject({ status: 'sending', claimed_by: sara.id });
+  });
+  it('a message that is not sending has nothing to decide (409 not_sending)', async () => {
+    const id = await rfqWithOption();
+    const d = await makeDraft(id);
+    expect((await decide(id, d.mid, 'mark-sent')).json.error.code).toBe('not_sending');
+    expect((await decide(id, d.mid, 'release')).json.error.code).toBe('not_sending');
+    expect((await status(d.mid)).status).toBe('draft');
+  });
+  it('"It went": recorded as sent with sent_at, the quotation sent, the timeline says sent, the audit says a person confirmed; nothing is mailed; a second click is refused', async () => {
+    const s = await stuck(11);
+    expect((await call('GET', `/rfqs/${s.id}/messages/${s.mid}`, sara)).json).toMatchObject({ status: 'sending', stuck: true });
+    const before = fakeOutbox.mails.length;
+    const r = await decide(s.id, s.mid, 'mark-sent');
+    expect(r.status, r.text).toBe(200);
+    expect(r.json).toMatchObject({ status: 'sent' });
+    expect(fakeOutbox.mails).toHaveLength(before);
+    const row = await status(s.mid);
+    expect(row.status).toBe('sent');
+    expect(row.sent_at).not.toBeNull();
+    await sql(async (tx) => {
+      expect((await tx.query(`SELECT status, sent_at FROM customer_quote WHERE message_id = $1`, [s.mid])).rows[0]).toMatchObject({ status: 'sent' });
+      expect((await tx.query(`SELECT data FROM timeline_event WHERE rfq_id = $1 AND kind = 'message.sent'`, [s.id])).rows[0].data).toMatchObject({ confirmed_by_person: true });
+      expect((await tx.query(`SELECT 1 FROM audit_entry WHERE action = 'message.marked_sent' AND entity_id = $1`, [s.mid])).rowCount).toBe(1);
+    });
+    expect((await decide(s.id, s.mid, 'mark-sent')).json.error.code).toBe('not_sending');
+    expect((await send(s.id, s.mid, s.hash)).json.error.code).toBe('already_sent');
+  });
+  it('"It did not go": a draft again with its text, the claim cleared; the old hash and every send guard still apply; a person sends once', async () => {
+    for (const t of ['sanction_hit', 'sanction_screening', 'sanction_entry', 'sanction_list']) await withTenant(ownerDb(), tenant, (tx) => tx.query(`DELETE FROM ${t}`));   // earlier tests left a match: this one is about the claim
+    const s = await stuck(11);
+    const r = await decide(s.id, s.mid, 'release');
+    expect(r.status, r.text).toBe(200);
+    expect(r.json).toMatchObject({ status: 'draft' });
+    const row = await status(s.mid);
+    expect(row).toMatchObject({ status: 'draft', claimed_by: null, error: null, sent_at: null });
+    await sql(async (tx) => {
+      expect((await tx.query(`SELECT 1 FROM audit_entry WHERE action = 'message.released_to_draft' AND entity_id = $1`, [s.mid])).rowCount).toBe(1);
+      expect((await tx.query(`SELECT 1 FROM timeline_event WHERE rfq_id = $1 AND kind = 'message.reopened'`, [s.id])).rowCount).toBe(1);
+    });
+    const before = fakeOutbox.mails.length;
+    expect((await send(s.id, s.mid, 'f'.repeat(64))).json.error.code).toBe('changed_read_again');   // the hash guard
+    expect(fakeOutbox.mails).toHaveLength(before);
+    const view = (await call('GET', `/rfqs/${s.id}/messages/${s.mid}`, sara)).json;
+    expect(view.body.length).toBeGreaterThan(20);   // the content is kept
+    let go = await send(s.id, s.mid, view.hash);
+    if (go.json?.error?.code === 'signature_changed_show_again') go = await send(s.id, s.mid, go.json.error.params.current.hash);   // the guards run again: the signature is shown first
+    expect(go.status, go.text).toBe(200);
+    expect(fakeOutbox.mails).toHaveLength(before + 1);
+  });
+  it('only someone who may send for this RFQ: not seen is 404, seen but not theirs is 403, signed out 401', async () => {
+    const s = await stuck(11);
+    for (const which of ['mark-sent', 'release'] as const) expect((await decide(s.id, s.mid, which, omar)).status).toBe(404);
+    await sql((tx) => tx.query(`UPDATE company_setting SET rfq_visibility = 'all'`));
+    for (const which of ['mark-sent', 'release'] as const) expect((await decide(s.id, s.mid, which, omar)).status).toBe(403);
+    await sql((tx) => tx.query(`UPDATE company_setting SET rfq_visibility = 'own_and_unassigned'`));
+    expect((await call('POST', `/rfqs/${s.id}/messages/${s.mid}/release`)).status).toBe(401);
+    expect((await call('POST', `/rfqs/${s.id}/messages/00000000-0000-4000-8000-000000000000/release`, sara)).status).toBe(404);
+    expect((await status(s.mid)).status).toBe('sending');
+  });
+});

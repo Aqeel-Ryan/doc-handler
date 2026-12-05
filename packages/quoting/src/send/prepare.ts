@@ -6,6 +6,7 @@ import { ADDRESS_NOT_CONFIRMED, isCustomerKind, unconfirmedCustomerRecipient } f
 import { attachmentShaFor, messageHash } from './hash.ts';
 import { addSignatureForSend } from './signature.ts';
 import { isPartnerKind } from '../quotation/templates.ts';
+import { stuckAfterMs } from './stuck.ts';
 
 /**
  * Everything that must be true before a draft goes out, in the order the person would meet it, ending in the CLAIM (an atomic UPDATE draft -> sending). Runs in ONE transaction that the
@@ -151,4 +152,48 @@ export async function reopenFailed(tx: Tx, a: { messageId: string; rfqId: string
   if (!r.rowCount) return false;
   await addTimeline(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, kind: 'message.reopened', data: { kind: r.rows[0].kind } });
   return true;
+}
+
+/**
+ * A message stuck in 'sending' (see stuck.ts): a PERSON says what happened. Both routes refuse before the wait is over, and refuse anything that is not 'sending'.
+ * Nothing is sent or retried here: "it went" only records, "it did not go" only makes a draft again (the hash and every send check apply at the next Send).
+ */
+export type Released = { kind: 'ok'; kind_of_message: string } | { kind: 'not_found' } | { kind: 'not_sending' } | { kind: 'too_early'; waitSeconds: number };
+async function lockStuck(tx: Tx, a: { messageId: string; rfqId: string; now: Date; afterMs?: number }): Promise<{ row: Record<string, any> } | Released> {
+  const m = (await tx.query(`SELECT * FROM rfq_message WHERE id = $1 AND rfq_id = $2 FOR UPDATE`, [a.messageId, a.rfqId])).rows[0];
+  if (!m) return { kind: 'not_found' };
+  if (m.status !== 'sending' || !m.claimed_at) return { kind: 'not_sending' };
+  const wait = stuckAfterMs(a.afterMs);
+  const left = new Date(m.claimed_at).getTime() + wait - a.now.getTime();
+  if (left > 0) return { kind: 'too_early', waitSeconds: Math.ceil(left / 1000) };
+  return { row: m };
+}
+
+/** "It went": the person checked their Sent folder. Recorded as sent now (sent_at), the quotation as sent, the timeline says sent, and the audit says a person confirmed it. */
+export async function markSentByPerson(tx: Tx, a: { messageId: string; rfqId: string; userId: string; now?: Date; afterMs?: number }): Promise<Released> {
+  const now = a.now ?? new Date();
+  const l = await lockStuck(tx, { ...a, now });
+  if (!('row' in l)) return l;
+  const m = l.row;
+  const hash = messageHash({ to_addrs: m.to_addrs, cc_addrs: m.cc_addrs, subject: m.subject, body: m.body, attachment_sha256: await attachmentShaFor(tx, m.id) });
+  await tx.query(`UPDATE rfq_message SET status = 'sent', sent_at = $2, content_hash = $3, approved_by = coalesce(claimed_by, $4), error = NULL, updated_at = now() WHERE id = $1`, [m.id, now, hash, a.userId]);
+  if (m.kind === 'quotation') {
+    await tx.query(`UPDATE customer_quote SET status = 'sent', sent_at = $2 WHERE message_id = $1 AND status = 'draft'`, [m.id, now]);
+    await tx.query(`UPDATE rfq SET stage = 'awaiting', updated_at = now() WHERE id = $1 AND stage IN ('quote', 'compare', 'sourcing', 'awaiting')`, [a.rfqId]);
+  }
+  await addTimeline(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, kind: 'message.sent', data: { kind: m.kind, recipients: (m.to_addrs as string[]).length, confirmed_by_person: true } });
+  await audit(tx, { actor: `user:${a.userId}`, action: 'message.marked_sent', entity: 'rfq_message', entityId: m.id, data: { kind: m.kind, claimed_by: m.claimed_by ?? null } });
+  return { kind: 'ok', kind_of_message: m.kind };
+}
+
+/** "It did not go": a draft again, the claim cleared, the text untouched. The person presses Send as always (hash, signature, sanctions and mailbox checks apply again). */
+export async function releaseToDraft(tx: Tx, a: { messageId: string; rfqId: string; userId: string; now?: Date; afterMs?: number }): Promise<Released> {
+  const now = a.now ?? new Date();
+  const l = await lockStuck(tx, { ...a, now });
+  if (!('row' in l)) return l;
+  const m = l.row;
+  await tx.query(`UPDATE rfq_message SET status = 'draft', claimed_at = NULL, claimed_by = NULL, error = NULL, updated_at = now() WHERE id = $1 AND status = 'sending'`, [m.id]);
+  await addTimeline(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, kind: 'message.reopened', data: { kind: m.kind, from: 'sending' } });
+  await audit(tx, { actor: `user:${a.userId}`, action: 'message.released_to_draft', entity: 'rfq_message', entityId: m.id, data: { kind: m.kind, claimed_by: m.claimed_by ?? null } });
+  return { kind: 'ok', kind_of_message: m.kind };
 }

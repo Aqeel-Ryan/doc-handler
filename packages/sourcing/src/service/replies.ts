@@ -364,9 +364,19 @@ export async function recordPartnerReply(tx: Tx, input: ReplyInput, deps: ReplyD
   return recordReply(tx, SOURCING_ACTOR, 'mail', input, deps);
 }
 
+/** Said when a reply or a quote is added for a partner that is switched off (409). The partner is switched on first (Partners page), then the reply or quote is added. */
+export const PARTNER_SWITCHED_OFF = 'This partner is switched off, so a reply or a quote cannot be added for it. Switch the partner on first.';
+/** A pasted reply, a typed quote, a pick, a correction or an image confirmation for a switched-off partner is refused (a mail from it is still kept: it came by itself). A quote with no partner (a rate sheet) is not a partner's. */
+export async function assertPartnerOn(tx: Tx, partnerId: string | null): Promise<void> {
+  if (!partnerId) return;
+  const p = (await tx.query(`SELECT active FROM freight_partner WHERE id = $1`, [partnerId])).rows[0];
+  if (p && !p.active) throw new SourcingError('conflict', PARTNER_SWITCHED_OFF);
+}
+
 /** A coordinator pastes a reply they got somewhere else. The same reading, source 'pasted'. */
 export async function pasteReply(tx: Tx, actor: string, rfqId: string, partnerId: string, text: string, deps: ReplyDeps, opts: { laneIds?: string[] | null } = {}): Promise<ReplyResult> {
   if (!text.trim()) throw new SourcingError('invalid', 'Paste the partner’s reply first.');
+  await assertPartnerOn(tx, partnerId);
   return recordReply(tx, actor, 'pasted', { rfqId, partnerId, from: null, subject: '', body: text, messageId: null, receivedAt: deps.now ?? new Date(), attachments: [], laneIds: opts.laneIds ?? null }, deps);
 }
 
@@ -401,8 +411,9 @@ export async function enterQuoteByHand(tx: Tx, actor: string, rfqId: string, par
   const clean = cleanQuote({ ...q, covers: q.covers === undefined ? { origin: false, freight: true, destination: false } : q.covers }, false);
   clean.charges = [...clean.charges, ...cleanHandCharges(q.hand_charges)];
   if (!clean.covers) clean.covers = { origin: false, freight: true, destination: false };
-  const partner = (await tx.query(`SELECT name FROM freight_partner WHERE id = $1`, [partnerId])).rows[0];
+  const partner = (await tx.query(`SELECT name, active FROM freight_partner WHERE id = $1`, [partnerId])).rows[0];
   if (!partner) throw new SourcingError('not_found', 'That partner could not be found.');
+  if (!partner.active) throw new SourcingError('conflict', PARTNER_SWITCHED_OFF);
   const replyId = opts.replyId ?? null;
   const rfqLanes = await rfqLaneIdsOf(tx, rfqId);
   if (!rfqLanes.length) throw new SourcingError('not_found', 'That RFQ could not be found.');
@@ -442,6 +453,7 @@ export const SET_CURRENCY_FIRST = 'Set the currency first: type its three letter
 export async function pickReplyOption(tx: Tx, actor: string, replyId: string, optionIndex: number, deps: { totalFor: TotalFor; rfqId?: string; now?: Date; /** The lane(s) the chosen price covers: required on a two-lane RFQ when the request listed both lanes. */ laneIds?: string[] | null; /** Set by the person, for an option read with no currency. Never defaulted. */ currency?: string | null }): Promise<{ quoteId: string; total: number | null }> {
   const rep = (await tx.query(`SELECT id, rfq_id, partner_id, request_id, outcome, note, read_by, received_at FROM partner_reply WHERE id = $1 FOR UPDATE`, [replyId])).rows[0];
   if (!rep || (deps.rfqId && rep.rfq_id !== deps.rfqId)) throw new SourcingError('not_found', 'That reply could not be found.');
+  await assertPartnerOn(tx, rep.partner_id);
   let saved: { options?: Array<{ currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string; evidence?: string }>; reason?: string | null; picked?: number; readFromImage?: boolean; imageFiles?: Array<{ id: string | null; filename: string }> } = {};
   try { saved = rep.note ? JSON.parse(rep.note) : {}; } catch { saved = {}; }
   if (saved.picked != null || (rep.outcome === 'quote' && Array.isArray(saved.options))) throw new SourcingError('conflict', 'An option of this reply was already chosen.');
@@ -483,6 +495,7 @@ export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch
             carrier, notes, routing, via_port, coverage, charges, charge_notes, warnings, confidence, covers, evidence FROM partner_quote WHERE id = $1 FOR UPDATE`, [quoteId])).rows[0];
   if (!cur || (opts.rfqId && cur.rfq_id !== opts.rfqId)) throw new SourcingError('not_found', 'That quote could not be found.');
   if (cur.partner_id == null) throw new SourcingError('conflict', 'A price from your rate sheet cannot be corrected here: change the sheet (a new version) instead.');
+  await assertPartnerOn(tx, cur.partner_id);
   if (cur.status !== 'received') throw new SourcingError('conflict', `A ${cur.status} quote cannot be corrected.`);
   // a person's charge lines replace the person's earlier lines; the lines read from the mail stay as they were
   const patched: Record<string, unknown> = Object.fromEntries(PATCHABLE.filter((k) => k in patch && k !== 'charges').map((k) => [k, patch[k as keyof QuotePatch]]));
@@ -533,6 +546,7 @@ export async function confirmImageQuote(tx: Tx, actor: string, quoteId: string, 
   if (!personId) throw new SourcingError('refused', 'Only a person can confirm figures read from an image.');
   const cur = (await tx.query(`SELECT id, rfq_id, partner_id, status, read_from_image, image_confirmed_by, total_amount FROM partner_quote WHERE id = $1 FOR UPDATE`, [quoteId])).rows[0];
   if (!cur || (opts.rfqId && cur.rfq_id !== opts.rfqId)) throw new SourcingError('not_found', 'That quote could not be found.');
+  await assertPartnerOn(tx, cur.partner_id);
   if (!cur.read_from_image) throw new SourcingError('conflict', 'This quote was not read from an image, so there is nothing to confirm.');
   if (cur.image_confirmed_by) throw new SourcingError('conflict', 'The figures of this quote were already confirmed.');
   if (cur.status !== 'received') throw new SourcingError('conflict', `A ${cur.status} quote cannot be confirmed.`);

@@ -176,6 +176,30 @@ describe('options on a two-lane RFQ', () => {
     });
   });
 
+  it('"up to Jebel Ali only" on a lane 1 that ends at Jebel Ali is complete for that lane; limiting words with another place, or with no place, still stop short', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const r = await rfq2(tx, w);
+      const reaches = { from: 'port', to: 'door', covers_to: 'Doha', text: null, limited: false };
+      const limitedAtJoin = { from: 'port', to: 'port', covers_to: 'Jebel Ali', text: 'up to Jebel Ali only', limited: true };
+      const limitedElsewhere = { from: 'port', to: 'port', covers_to: 'Salalah', text: 'up to Salalah only', limited: true };
+      const limitedNoPlace = { from: 'port', to: 'port', covers_to: null, text: 'CY only', limited: true };
+      await quote(tx, r.id, await partner(tx, 'Join Only Lines'), [r.l1], { total: 1200, coverage: limitedAtJoin });
+      await quote(tx, r.id, await partner(tx, 'Salalah Only Lines'), [r.l1], { total: 1100, coverage: limitedElsewhere });
+      await quote(tx, r.id, await partner(tx, 'No Place Lines'), [r.l1], { total: 1000, coverage: limitedNoPlace });
+      await quote(tx, r.id, await partner(tx, 'Reaches Doha'), [r.l2], { total: 420, coverage: reaches });
+      await runComparison(tx, actor(w), r.id, { now: NOW });
+      const rows = await current(tx, r.id);
+      const by = (n: string) => rows.find((x) => x.partner_names[0] === n)!;
+      expect(by('Join Only Lines')).toMatchObject({ complete: true, suggested: true });
+      expect(by('Join Only Lines').incomplete_reasons).toEqual([]);
+      expect(by('Salalah Only Lines').incomplete_reasons).toEqual([expect.objectContaining({ code: 'stops_short', params: expect.objectContaining({ stops: 'Salalah', leg: '1' }) })]);
+      expect(by('No Place Lines').incomplete_reasons).toEqual([expect.objectContaining({ code: 'stops_short', params: expect.objectContaining({ limited: '1', leg: '1' }) })]);
+      expect(by('Salalah Only Lines').complete).toBe(false);
+      expect(by('No Place Lines').complete).toBe(false);
+    });
+  });
+
   it('direct only: a via-hub leg makes the option ineligible; an unstated routing too; direct on both legs is fine', async () => {
     const w = await world(worlds);
     await as(w, async (tx) => {

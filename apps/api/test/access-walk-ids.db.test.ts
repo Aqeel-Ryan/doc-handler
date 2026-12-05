@@ -129,6 +129,7 @@ async function fixtures() {
   // company-wide: partners (one switched off), customers and contacts, a markup rule; and company B's
   f.partner = (await must(call('POST', '/partners', owner, { name: 'Ids Seaway', emails: ['rates@ids-seaway.test'] }))).id;
   await must(call('POST', `/partners/${f.partner}/routes`, owner, { origin_country: 'ZZ', destination_country: 'ZZ' }));
+  f.partnerOther = (await must(call('POST', '/partners', owner, { name: 'Ids Other Lines', emails: ['rates@ids-other.test'] }))).id;
   f.partnerOff = (await must(call('POST', '/partners', owner, { name: 'Ids Switched Off', emails: ['rates@ids-off.test'] }))).id;
   await must(call('PATCH', `/partners/${f.partnerOff}`, owner, { active: false }));
   f.customer = (await must(call('POST', '/customers', owner, { name: 'Ids Acme', contacts: [{ name: 'Ahmed', email: 'ahmed@ids-acme.test' }] }))).id;
@@ -242,7 +243,7 @@ add('4', 'POST /rfqs/:id/sourcing/start', 'partnerIds', { label: 'own partner + 
 add('active', 'POST /rfqs/:id/sourcing/start', 'partnerIds', { label: 'switched-off partner', method: 'POST', path: () => `${S1()}/sourcing/start`, body: () => ({ partnerIds: [f.partnerOff] }) });
 add('4', 'POST /rfqs/:id/sourcing/replies', 'partnerId', { label: 'company B\'s partner', method: 'POST', path: () => `${S1()}/sourcing/replies`, body: () => ({ partnerId: f.bPartner, text: 'USD 1 per 40HC', laneIds: [f.s1Lane1] }) });
 add('4', 'POST /rfqs/:id/sourcing/quotes', 'partnerId', { label: 'company B\'s partner', method: 'POST', path: () => `${S1()}/sourcing/quotes`, body: () => quote({ partnerId: f.bPartner }) });
-add('parent', 'POST /rfqs/:id/sourcing/quotes', 'partnerId', { label: 'own reply of another partner', method: 'POST', path: () => `${S1()}/sourcing/quotes`, body: () => quote({ partnerId: f.partnerOff, replyId: f.s1Reply }) });
+add('parent', 'POST /rfqs/:id/sourcing/quotes', 'partnerId', { label: 'own reply of another partner', method: 'POST', path: () => `${S1()}/sourcing/quotes`, body: () => quote({ partnerId: f.partnerOther, replyId: f.s1Reply }) });
 add('4', 'POST /rfqs', 'customer.id', { label: 'company B\'s customer', method: 'POST', path: () => '/rfqs', body: () => ({ lane: { mode: 'FCL' }, customer: { id: f.bCustomer } }) });
 add('4', 'POST /rfqs/:id/customer', 'customerId', { label: 'company B\'s customer', method: 'POST', path: () => `${S1()}/customer`, body: () => ({ customerId: f.bCustomer }) });
 add('4', 'POST /rfqs/:id/customer', 'contactId', { label: 'company B\'s contact', method: 'POST', path: () => `${S1()}/customer`, body: () => ({ customerId: f.customer, contactId: f.bContact }) });
@@ -349,10 +350,11 @@ describe('the access walk, second pass: ids in bodies, queries and headers', () 
       record.push(`| control | \`${route}\` | | ${p.label} | ${r.status} ${codeOf(r)} |`);
       if (r.status >= 300) wrong.push(`${route} (${p.label}): ${r.status} ${JSON.stringify(r.json).slice(0, 240)}`);
     }
-    // a switched-off partner: refused for new requests; a reply or a typed quote from them is recorded (shown, not refused)
+    // a switched-off partner: refused for new requests, and (owner's decision, 5 Dec 2026) a pasted reply or a typed quote for it is refused too: 409, with the plain message
     for (const [route, body] of [['POST /rfqs/:id/sourcing/replies', { partnerId: f.partnerOff, text: 'USD 990 per 40HC', laneIds: [f.s1Lane1] }], ['POST /rfqs/:id/sourcing/quotes', quote({ partnerId: f.partnerOff })]] as const) {
       const r = await call('POST', `${S1()}/sourcing/${route.endsWith('replies') ? 'replies' : 'quotes'}`, sara, body);
-      record.push(`| switched-off partner | \`${route}\` | \`partnerId\` | recorded as shown | ${r.status} ${codeOf(r)} |`);
+      record.push(`| switched-off partner | \`${route}\` | \`partnerId\` | refused, must be switched on first | ${r.status} ${codeOf(r)} |`);
+      if (r.status !== 409 || !/switched off/.test(String(r.json?.error?.message))) wrong.push(`${route} (switched-off partner): expected 409 'switched off', got ${r.status} ${JSON.stringify(r.json).slice(0, 160)}`);
     }
     console.log(['| Case | Route | Field | Pointing at | Answer |', '|---|---|---|---|---|', ...record].join('\n'));
     expect(wrong).toEqual([]);

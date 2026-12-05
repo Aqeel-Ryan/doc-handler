@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { withTenant } from '@spot/db';
 import { can } from '@spot/access';
 import { buildRfc822, hashMessageId, MailProblem, ReconnectNeeded, renderEmailHtml } from '@spot/mail';
-import { draftView, prepareSend, recordFailed, recordSent, reopenFailed, type ClaimedMessage, type MailboxToUse } from '@spot/quoting/send';
+import { draftView, markSentByPerson, prepareSend, recordFailed, recordSent, releaseToDraft, reopenFailed, type Released, type ClaimedMessage, type MailboxToUse } from '@spot/quoting/send';
 import { sha256Hex } from './bytes.ts';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
@@ -51,6 +51,37 @@ export class SendController {
     });
     if (!ok) throw new Coded(409, 'not_failed', 'Only a message that failed to send can be opened again.');
     return { ok: true };
+  }
+
+  /**
+   * A message stuck in 'sending' for longer than the wait (packages/quoting/src/send/stuck.ts): the person checked their Sent folder and says it went. Recorded as sent; nothing is sent.
+   * Only someone who may send for this RFQ (same visibility and edit rules as Send). Before the wait is over: 409 too_early.
+   */
+  @Post('mark-sent') @HttpCode(200)
+  async markSent(@Req() req: AuthedRequest, @Param('id') id: string, @Param('mid') mid: string) {
+    return this.decide(req, id, mid, (tx) => markSentByPerson(tx, { messageId: mid, rfqId: id, userId: req.session.id, now: this.deps.now() }), 'sent');
+  }
+
+  /** The same, but it did not go: a draft again with its text and the claim cleared. The person presses Send (every send check applies again). Nothing is retried. */
+  @Post('release') @HttpCode(200)
+  async release(@Req() req: AuthedRequest, @Param('id') id: string, @Param('mid') mid: string) {
+    return this.decide(req, id, mid, (tx) => releaseToDraft(tx, { messageId: mid, rfqId: id, userId: req.session.id, now: this.deps.now() }), 'draft');
+  }
+
+  private async decide(req: AuthedRequest, id: string, mid: string, act: (tx: import('@spot/db').Tx) => Promise<Released>, status: 'sent' | 'draft') {
+    if (!UUID.test(mid)) throw notFound();
+    const r = await withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const rfq = await visibleRfq(req, tx, id);
+      mustEdit(req, rfq, 'This RFQ is not yours to send for.');
+      if (!can(req.session, 'rfq.send')) throw forbidden('You cannot send mail.');
+      return act(tx);
+    });
+    switch (r.kind) {
+      case 'not_found': throw notFound();
+      case 'not_sending': throw new Coded(409, 'not_sending', 'This message is not waiting on a send, so there is nothing to decide.');
+      case 'too_early': throw new Coded(409, 'too_early', 'The send may still be finishing. Wait a few minutes before you decide.', { waitSeconds: r.waitSeconds });
+      case 'ok': return { id: mid, status };
+    }
   }
 
   @Post('send') @HttpCode(200) @ViaAqeel('send')

@@ -50,4 +50,11 @@ describe('the pre-answer', () => {
     ['stated stop-short stays No', cov('up to Jebel Ali only', { covers_to: 'Jebel Ali', limited: true }), 'Up to Jebel Ali only.', 'no'],
     ['ar stated stop-short stays No', cov('حتى ميناء جبل علي فقط', { limited: true }), 'السعر حتى ميناء جبل علي فقط.', 'no'],
   ])('%s', (_n, c, sentence, want) => { expect(preAnswerOf(c, dest, { sentence, origin, resolver }).preAnswer).toBe(want); });
+  it('lane 1 of two (interLane): "up to Jebel Ali only" is the lane\'s own end, so No is not suggested (a person reads the sentence); with the final destination it stays No', () => {
+    const c = cov('up to Jebel Ali only', { covers_to: 'Jebel Ali', limited: true });
+    const join = { locode: 'AEJEA', names: ['Jebel Ali'], mode: 'FCL', functions: '1-------' };
+    expect(preAnswerOf(c, { ...join, interLane: true }, { sentence: 'Up to Jebel Ali only.', origin, resolver }).preAnswer).toBeNull();
+    expect(preAnswerOf(c, join, { sentence: 'Up to Jebel Ali only.', origin, resolver }).preAnswer).toBe('no');
+    expect(preAnswerOf(c, { ...dest, interLane: true }, { sentence: 'Up to Jebel Ali only.', origin, resolver }).preAnswer).toBe('no');   // lane 1 ends elsewhere: still a stop short
+  });
 });

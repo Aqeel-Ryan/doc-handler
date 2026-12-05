@@ -198,6 +198,23 @@ describe('a hand-entered price says what it covers', () => {
   });
 });
 
+describe('stopsShort judges a quote against the end of the lane it prices', () => {
+  const joinEnd = { locode: 'AEJEA', names: ['Jebel Ali'], mode: 'FCL', functions: '1-------' };
+  const upTo = (covers_to: string | null) => ({ from: 'port' as const, to: 'port' as const, covers_to, text: 'up to Jebel Ali only', limited: true });
+  it('a limited rate that names the end of lane 1 is complete for lane 1 (interLane), and still stops short on the final destination or on a single lane', () => {
+    expect(stopsShort(upTo('Jebel Ali'), { ...joinEnd, interLane: true })).toBeNull();
+    expect(stopsShort(upTo('Jebel Ali'), joinEnd)).not.toBeNull();
+    expect(stopsShort(upTo('Jebel Ali'), { ...joinEnd, interLane: false })).not.toBeNull();
+  });
+  it('limiting words for another place than the lane end, or with no place, still stop short on lane 1', () => {
+    expect(stopsShort(upTo('Salalah'), { ...joinEnd, interLane: true })?.params.stops).toBe('Salalah');
+    expect(stopsShort(upTo(null), { ...joinEnd, interLane: true })?.params.limited).toBe('1');
+  });
+  it('a stated "delivery not included" stops short on lane 1 too', () => {
+    expect(stopsShort({ from: null, to: null, covers_to: 'Jebel Ali', text: 'Delivery not included', limited: true }, { ...joinEnd, interLane: true })).not.toBeNull();
+  });
+});
+
 describe('stopsShort uses only what the coverage says', () => {
   const dest = { locode: 'QAHMD', names: ['Hamad', 'Hamad Port'], mode: 'FCL', functions: '1-------' };
   it('null coverage: no judgement', () => expect(stopsShort(null, dest)).toBeNull());

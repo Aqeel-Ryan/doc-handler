@@ -3,5 +3,6 @@
 export { messageHash, attachmentShaFor, type HashedMessage } from './hash.ts';
 export { addSignatureForSend, type SignatureResult } from './signature.ts';
 export { sanctionsLines, type SanctionsLines } from './lines.ts';
-export { prepareSend, pickMailbox, recordSent, recordFailed, reopenFailed, type Prepared, type ClaimedMessage, type MailboxToUse, type CurrentText } from './prepare.ts';
+export { prepareSend, pickMailbox, recordSent, recordFailed, reopenFailed, markSentByPerson, releaseToDraft, type Released, type Prepared, type ClaimedMessage, type MailboxToUse, type CurrentText } from './prepare.ts';
 export { draftView, type DraftView } from './view.ts';
+export { STUCK_SENDING_MS, stuckAfterMs, isStuckSending } from './stuck.ts';

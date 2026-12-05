@@ -4,6 +4,7 @@ import type { RfqList } from '@/lib/types';
 import { T, ZoneProvider } from '@/components/T';
 import { AssistantDock, AssistantProvider } from '@/components/assistant/Assistant';
 import type { AqeelStatus } from '@/lib/aqeel';
+import { LockoutNotice } from '@/components/layout/LockoutNotice';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const l = await lang();
@@ -19,7 +20,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <a className="skip-link" href="#main"><T>Skip to content</T></a>
       <div className="shell">
         <div className="side-col"><Sidebar me={me} badge={badge} alerts={alerts} lang={l} /></div>
-        <main id="main" tabIndex={-1}>{children}</main>
+        <main id="main" tabIndex={-1}><LockoutNotice />{children}</main>
       </div>
       <AssistantDock />
     </AssistantProvider>
