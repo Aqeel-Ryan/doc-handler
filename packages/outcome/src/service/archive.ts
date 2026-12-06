@@ -71,7 +71,7 @@ export async function winRate(tx: Tx, v: Viewer, range: Range = {}): Promise<Win
 export async function lostReasons(tx: Tx, v: Viewer, range: Range = {}): Promise<Array<{ code: string; count: number }>> {
   const p = periodSql(closedAt, range, 2);
   const rows = (await tx.query(
-    `SELECT coalesce(r.lost_reason, 'other') AS code, count(*)::int AS n FROM rfq r WHERE ${rfqVisibleSql(v, 1)} AND r.status = 'lost' ${p.sql} GROUP BY 1 ORDER BY n DESC, code`, [v.userId, ...p.params])).rows;
+    `SELECT coalesce(coalesce((SELECT o.reason_code FROM rfq_outcome o WHERE o.rfq_id = r.id AND o.reopened_at IS NULL ORDER BY o.recorded_at DESC, o.id DESC LIMIT 1), r.lost_reason), 'other') AS code, count(*)::int AS n FROM rfq r WHERE ${rfqVisibleSql(v, 1)} AND r.status = 'lost' ${p.sql} GROUP BY 1 ORDER BY n DESC, code`, [v.userId, ...p.params])).rows;
   return rows.map((r) => ({ code: r.code, count: r.n }));
 }
 

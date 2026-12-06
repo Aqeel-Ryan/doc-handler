@@ -12,6 +12,18 @@ Legend for the tables below:
 - **Gap** names the fix.
 - Sizes: S is at most half a day, M is 1 to 2 days, L is 3 or more days.
 
+## Corrections and status (round 1.4, 6 Dec 2026)
+
+Errors found in this audit while building from it:
+- The audit read migrations 0001 to 0051; 0052 (learning entries) was already present. The counts of tables and columns in the dictionary (DATA-DICTIONARY.md) are the current ones.
+- Section 1 and the build list say `inbound_ledger.intent` should be a list "new_enquiry, partner_reply, customer_answer, change, cancellation". The values the code really writes are `linked`, `partner_reply`, `partner_reply_unverified`, `customer_mail_unverified`, `customer_answer_confirmed`, `customer_answer_early` and `customer_<read intent>` (accept, reject, question, conditional, counter, change, cancel, other). The list `ref_mail_intent` holds those. Because the column is open-ended by design it has no foreign key.
+- Section 2.5 says a partner quote's `status` can be `selected` or `rejected`. Nothing in the code ever sets either: a partner quote is "chosen" through `rfq.chosen_option_id` and the option's `partner_quote_ids`. The new `partner_quote.outcome` (won, lost, withdrawn, expired) is derived from that.
+- Section 5 says `cancelled` and `expired` reasons are optional, "the code defaults `expired` to `no_response`". True for expired; a cancelled RFQ had no default, so `recordOutcome` now records 'other' when a person gives none.
+- Section 6 says `ref_fx_rate` is written by nothing: confirmed, and its write grant is now revoked.
+- The audit counted `rfq_party.country` and `partner_route.*_country` as list candidates; existing tests and the sanctions blocked-list check deliberately use codes such as ZZ there, so they were left without a key.
+
+Status of the build list in section 11 (details and reasons in REVIEW-LATER.md, rows "1.4 data"): 1 done; 10 done; 3 done except the keys named there; 5 done (dictionary: 0058, export classes, generator, gate test); 2 done; 8 done (flags, not merges); 7 done (Owner export); 4 done for charge types (rules, on lines read from mail and typed; old rows by script), the unit vocabulary is `ref_unit`; 6 done except alias history; 9 done (dictionary says UTC or company day for every time column; IANA check on company_setting.timezone); 11 not built; 12 done for the RFQ link; 13 not built; 14 not built.
+
 ## 0. Headline findings
 
 1. **Tenancy is sound.** Every company-owned table carries `tenant_id` with ENABLE and FORCE RLS (policy `tenant_id = app_current_tenant()`). The exceptions are listed in section 6 and are mostly intentional. Nothing is pooled by design. One caveat: `ref_fx_rate` is shared reference data, but `spot_app` holds INSERT and UPDATE on it. The code does not read it any more (it reads the per-company `fx_rate`). Revoke the write grant or drop the table.

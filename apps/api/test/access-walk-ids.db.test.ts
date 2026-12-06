@@ -31,6 +31,8 @@ const BODY_FIELDS: Record<string, string> = {
   'modules/rfqs/rfqs.controller.ts#customerId': 'walked: pick customer (company-wide)',
   'modules/rfqs/rfqs.controller.ts#contactId': 'walked: pick customer (the contact must be of that customer)',
   'modules/team/team.controller.ts#managerId': 'walked: give a coordinator a manager (an active manager of the company)',
+  'modules/customers/customers.controller.ts#otherId': 'walked: "Not a duplicate" on a customer (the other customer must be of this company: company B\'s is a 404)',
+  'modules/partners/partners.controller.ts#otherId': 'walked: "Not a duplicate" on a partner (the other partner must be of this company: company B\'s is a 404)',
   'modules/customers/customers.controller.ts#accountOwnerId': 'walked: customer account owner (a person of the company, active)',
   'modules/settings/settings.controller.ts#assigneeId': 'walked: assignment rules (a person of the company, active)',
   'modules/alerts/alerts.controller.ts#ids': 'walked: mark alerts read (a person\'s own)',
@@ -277,6 +279,8 @@ add('active', 'POST /rfqs/:id/pass-on', 'toUserId', { label: 'deactivated collea
 add('4', 'PUT /team/users/:id/manager', 'managerId', { label: 'company B\'s person', who: () => admin, method: 'PUT', path: () => `/team/users/${omar.id}/manager`, body: () => ({ managerId: bCoord.id }) });
 add('active', 'PUT /team/users/:id/manager', 'managerId', { label: 'a coordinator, not a manager', who: () => admin, method: 'PUT', path: () => `/team/users/${omar.id}/manager`, body: () => ({ managerId: sara.id }) });
 add('active', 'PUT /team/users/:id/manager', 'managerId', { label: 'a deactivated person', who: () => admin, method: 'PUT', path: () => `/team/users/${omar.id}/manager`, body: () => ({ managerId: gone.id }) });
+add('4', 'POST /customers/:id/not-duplicate', 'otherId', { label: 'company B\'s customer', who: () => owner, method: 'POST', path: () => `/customers/${f.customer}/not-duplicate`, body: () => ({ otherId: f.bCustomer }) });
+add('4', 'POST /partners/:id/not-duplicate', 'otherId', { label: 'company B\'s partner', who: () => owner, method: 'POST', path: () => `/partners/${f.partner}/not-duplicate`, body: () => ({ otherId: f.bPartner }) });
 add('4', 'PATCH /customers/:id', 'accountOwnerId', { label: 'company B\'s person', who: () => owner, method: 'PATCH', path: () => `/customers/${f.customer}`, body: () => ({ accountOwnerId: bCoord.id }) });
 add('active', 'PATCH /customers/:id', 'accountOwnerId', { label: 'deactivated colleague', who: () => owner, method: 'PATCH', path: () => `/customers/${f.customer}`, body: () => ({ accountOwnerId: gone.id }) });
 add('4', 'PUT /settings/assignment-rules', 'assigneeId', { label: 'company B\'s person', who: () => owner, method: 'PUT', path: () => '/settings/assignment-rules', body: () => [{ assigneeId: bCoord.id }] });

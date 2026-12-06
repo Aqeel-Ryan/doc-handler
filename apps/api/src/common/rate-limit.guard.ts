@@ -39,6 +39,8 @@ export const LIMITS: Record<string, () => Limit[]> = {
   'PartnersController.preview': () => [{ name: 'partners-import', per: 'user', max: 30, windowMs: 10 * MIN }],
   'PartnersController.import': () => [{ name: 'partners-import', per: 'user', max: 30, windowMs: 10 * MIN }],
   'SanctionsController.importFile': () => [{ name: 'sanctions-import', per: 'user', max: 10, windowMs: 60 * MIN }],
+  // the Owner's dataset export (decision 47): builds the whole company's data, so three an hour
+  'DatasetController.export': () => [{ name: 'dataset-export', per: 'user', max: 3, windowMs: 60 * MIN }],
   // approvals: a person asking or deciding (reads are not limited)
   'ApprovalsController.ask': () => [{ name: 'approval-ask', per: 'user', max: 60, windowMs: 10 * MIN }],
   'ApprovalsController.withdraw': () => [{ name: 'approval-withdraw', per: 'user', max: 60, windowMs: 10 * MIN }],

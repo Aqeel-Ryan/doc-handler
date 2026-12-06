@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Pu
 import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
-import { shownCount, addTimeline, audit, canEditRfq, canPassOn, factsOf, invalidateFor, listAutoConfirmations, loadPortResolver, portModeOfLane, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
+import { shownCount, addTimeline, audit, canEditRfq, canPassOn, factsOf, invalidateFor, listAutoConfirmations, loadPortResolver, portModeOfLane, flagDuplicatesFor, recordFieldSources, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
 import { cardVisibleSql, addSecondLane, answerReview, claimRfq, copyFromRfq, repeatSources, RepeatError, confirmCustomerName, pickCustomer, PickError, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, redoQuestionsLanguage, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead, AddressError, confirmCustomerAddress, customerAddressView, noteGoodsEdit } from '@spot/intake/service';
 import { assemble, IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, readParties, readPlainRequest, type Facts, type ImageField } from '@spot/intake';
 import { makeReadEnquiryImages } from '@spot/vision';
@@ -319,7 +319,7 @@ export class RfqsController {
         const k = (await tx.query(`SELECT id FROM customer_contact WHERE customer_id = $1 AND email = $2`, [cid, c.email])).rows[0];
         if (k) return k.id as string;
         // the sender of a new RFQ is recorded as a contact (part of making the RFQ, which anyone may do), audited as every customer change is
-        const made = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, $2, $3) RETURNING id`, [cid, c.contactName || c.email, c.email])).rows[0].id as string;
+        const made = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email, created_by, source) VALUES (app_current_tenant(), $1, $2, $3, $4, 'typed') RETURNING id`, [cid, c.contactName || c.email, c.email, req.actor])).rows[0].id as string;
         await audit(tx, { actor: req.actor, action: 'customer.contact_added', entity: 'customer', entityId: cid, data: { contactId: made, name: c.contactName || c.email, email: c.email, via: 'new_rfq' } });
         return made;
       };
@@ -333,6 +333,7 @@ export class RfqsController {
         if (same.length === 1) customerId = same[0].id;
         else if (same.length === 0 && c.email) {
           customerId = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, created_by) VALUES (app_current_tenant(), $1, $2, $3) RETURNING id`, [c.name, norm, req.actor])).rows[0].id as string;
+          await flagDuplicatesFor(tx, 'customer', customerId);
           await audit(tx, { actor: req.actor, action: 'customer.created', entity: 'customer', entityId: customerId, data: { name: c.name } });
         } else nameRead = c.name;   // several matches, or no email: held until a person picks
         if (customerId) contactId = await contactFor(customerId);
@@ -347,6 +348,7 @@ export class RfqsController {
         incoterm, customerRole: cargo.customerRole, readyDate: cargo.readyDate ?? null, neededBy: cargo.neededBy ?? null, transshipmentPref: cargo.transshipmentPref, viaHubLocode: viaHub ?? null,
         lane: { mode: b.lane.mode, originText: b.lane.originText ?? null, originLocode: b.lane.originLocode ?? null, destText: b.lane.destText ?? null, destLocode: b.lane.destLocode ?? null, equipment: b.lane.equipment ?? {} },
         assignment: { assigneeId: req.session.id, how: null, note: null },
+        fieldSource: { how: b.source === 'paste' ? 'confirmed_by_person' : 'typed' },   // a pasted request was read and then submitted by the person; a form was typed
       });
       if (b.possibleSecondLeg?.evidence) await raiseCustomerLegReview(tx, id, b.possibleSecondLeg.evidence, req.actor);   // reported by the paste reader: one review, never a lane
       if (b.parties) {   // the consignee, shipper and notify party: the ones the paste reader found (fromMail) are kept as read; the ones a person typed or changed are a person's
@@ -501,6 +503,8 @@ export class RfqsController {
       try { await updateLane(tx, req.actor, id, 1, b.lane, { alsoUpdateNext: b.alsoUpdateNext }); } catch (e) { laneHttp(e); }
     }
     const fields = [...keys, ...(b.lane ? ['lane'] : [])];
+    const typedFields = [...keys.filter((k) => String(before[k] ?? '') !== String(cols[k] ?? '')), ...(b.lane?.originText !== undefined || b.lane?.originLocode !== undefined ? ['origin'] : []), ...(b.lane?.destText !== undefined || b.lane?.destLocode !== undefined ? ['destination'] : []), ...(b.lane?.mode !== undefined ? ['mode'] : [])];
+    await recordFieldSources(tx, { rfqId: id, fields: typedFields, how: 'typed', actor: req.actor });   // who typed what, when (rfq_field_source)
     // asked once (decision 43): an earlier answer stops carrying when the fact it rests on is edited (the lane's own edits are handled in updateLane)
     const edited = keys.filter((k) => String(before[k] ?? '') !== String(cols[k] ?? '') && !(k === 'pieces'));
     if (edited.includes('goods')) await noteGoodsEdit(tx, req.actor, id, b.goods);   // a recommended goods word that is edited later is a correction (decision 46)
@@ -736,6 +740,7 @@ export class RfqsController {
       if (Object.keys(e.parties).length) await setRfqParties(tx, req.actor, id, e.parties as never).catch((x) => { if (x instanceof SanctionsError) throw new Coded(422, x.code, x.message); throw x; });
       try {
         const out = await confirmImageRfq(tx, req.actor, id, { edited: e.names });
+        await recordFieldSources(tx, { rfqId: id, fields: out.fields, how: 'confirmed_by_person', actor: req.actor });
         await upsertQuestionsDraft(tx, id, req.actor);
         return { ok: true, corrected: out.corrected, readiness: await rfqReadiness(tx, id), imageRead: await this.imageReadFor(tx, req, id, r) };
       } catch (x) {

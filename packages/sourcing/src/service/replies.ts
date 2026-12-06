@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { Tx } from '@spot/db';
+import { isCurrencyCode, withChargeType, type Tx } from '@spot/db';
 import { addTimeline, audit, footerOwner, loadPortResolver, recordReview, stampFooter, type JsonReader } from '@spot/kernel';
 import { resolvePlace } from '@spot/intake';
 import type { Coverage, ObjectStorePort, ReadImages, PartnerReplyRead, QuoteCharge, QuoteReaderContext, QuoteUnit, ReadPartnerReply, ScannerPort, TotalFor } from '../contracts.ts';
 import { alertAssignee, companyInfo, loadRfqContext, loadRfqLanes, type RfqContext } from './context.ts';
 import { assertNoCustomer } from './customer-guard.ts';
 import { clip, SOURCING_ACTOR, SourcingError } from './errors.ts';
+import { declineReasonOf, withdrawPartnerQuotes } from './outcome-codes.ts';
 import { partnerFollowupMessage, toRequestInput, type FollowupAsk } from './request-text.ts';
 
 /**
@@ -103,7 +104,7 @@ export function cleanHandCharges(lines: unknown): QuoteCharge[] {
     if (!/^[A-Z]{3}$/.test(currency)) throw new SourcingError('invalid', `Charge line ${n}: the currency must be a three-letter code, for example USD.`);
     if (typeof o.amount !== 'number' || !Number.isFinite(o.amount) || o.amount <= 0 || o.amount > 1e9) throw new SourcingError('invalid', `Charge line ${n}: the amount must be a number above zero.`);
     const basis = typeof o.basis === 'string' && BASES.includes(o.basis as never) ? o.basis : 'flat';
-    return { section: o.section as HandCharge['section'], label, currency, amount: o.amount, basis, hand: true } as QuoteCharge & { hand: true };
+    return withChargeType({ section: o.section as HandCharge['section'], label, currency, amount: o.amount, basis, hand: true } as QuoteCharge & { hand: true });
   });
 }
 
@@ -113,6 +114,7 @@ export function cleanQuote(q: QuoteFields, lenient: boolean): CleanQuote {
   const bad = (m: string): never => { throw new SourcingError('invalid', m); };
   const currency = typeof q.currency === 'string' ? q.currency.trim().toUpperCase() : '';
   if (!/^[A-Z]{3}$/.test(currency)) bad('The currency must be a three-letter code, for example USD.');
+  if (!isCurrencyCode(currency)) bad(`${currency} is not a currency code Spot knows, so the currency is not stated: a person sets it.`);
   if (typeof q.unit_amount !== 'number' || !Number.isFinite(q.unit_amount) || q.unit_amount <= 0) bad('The amount must be a number above zero.');
   if (!UNITS.includes(q.unit)) bad(`The unit must be one of: ${UNITS.join(', ')}.`);
   const date = (v: unknown, what: string): string | null => {
@@ -131,7 +133,7 @@ export function cleanQuote(q: QuoteFields, lenient: boolean): CleanQuote {
   const etd = date(q.etd, 'The departure date'), validUntil = date(q.valid_until, 'The validity date');
   const routing = q.routing === 'direct' || q.routing === 'via_hub' ? q.routing : null;
   if (q.routing != null && !routing && !lenient) bad('The routing must be direct or via_hub.');
-  const charges = (Array.isArray(q.charges) ? q.charges : []).filter((c) => c && typeof c.label === 'string' && Number.isFinite(c.amount)).slice(0, 60);
+  const charges = (Array.isArray(q.charges) ? q.charges : []).filter((c) => c && typeof c.label === 'string' && Number.isFinite(c.amount)).slice(0, 60).map(withChargeType);
   const covers = cleanCovers(q.covers);
   if (!lenient && covers && !covers.origin && !covers.freight && !covers.destination) bad('Tick at least one thing the price covers: origin, freight or destination.');
   return {
@@ -349,7 +351,8 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
   }
   const applied = await applyRead(tx, { ctx, partnerId: input.partnerId, replyId, read, totalFor: deps.totalFor, receivedAt: input.receivedAt, readNotes, lanes, imageFiles });
   if (imageNote && applied.outcome === 'nothing' && !applied.note) applied.note = clip(imageNote, 500);
-  await tx.query(`UPDATE partner_reply SET outcome = $2, read_by = $3, note = $4 WHERE id = $1`, [replyId, applied.outcome, applied.readBy, applied.note]);
+  await tx.query(`UPDATE partner_reply SET outcome = $2, read_by = $3, note = $4, decline_reason = $5 WHERE id = $1`, [replyId, applied.outcome, applied.readBy, applied.note, applied.outcome === 'declined' ? declineReasonOf(applied.note) : null]);
+  if (applied.outcome === 'declined') await withdrawPartnerQuotes(tx, input.rfqId, input.partnerId, replyId);
   await markReplied(tx, input.rfqId, input.partnerId, req?.id ?? null, now);
 
   const q = applied.quoteId ? (await tx.query(`SELECT currency, unit_amount, unit, total_amount FROM partner_quote WHERE id = $1`, [applied.quoteId])).rows[0] : null;
@@ -402,7 +405,7 @@ export async function rereadReply(tx: Tx, actor: string, replyId: string, deps: 
   }
   await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE reply_id = $1 AND status = 'received' AND $2::boolean`, [replyId, read.kind === 'quote']);
   const applied = await applyRead(tx, { ctx, partnerId: rep.partner_id, replyId, read, totalFor: deps.totalFor, receivedAt: new Date(rep.received_at), readNotes: notes, lanes: assignedFromRequest(await rfqLaneIdsOf(tx, rep.rfq_id), req ?? null) });
-  await tx.query(`UPDATE partner_reply SET outcome = $2, read_by = $3, note = $4 WHERE id = $1`, [replyId, applied.outcome, applied.readBy, applied.note]);
+  await tx.query(`UPDATE partner_reply SET outcome = $2, read_by = $3, note = $4, decline_reason = $5 WHERE id = $1`, [replyId, applied.outcome, applied.readBy, applied.note, applied.outcome === 'declined' ? declineReasonOf(applied.note) : null]);
   await addTimeline(tx, { rfqId: rep.rfq_id, actor, kind: 'partner.reply_reread', data: { reply_id: replyId, outcome: applied.outcome, was: rep.outcome } });
   return { outcome: applied.outcome, quoteId: applied.quoteId, notes: [...notes, ...applied.notes] };
 }

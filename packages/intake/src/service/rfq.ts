@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, canPassOn, recordReview } from '@spot/kernel';
+import { addTimeline, audit, canPassOn, recordFieldSources, recordReview } from '@spot/kernel';
 import { decideAssignment, type Assignment } from './assignment.ts';
 import { nextReference } from './reference.ts';
 
@@ -37,6 +37,8 @@ export interface NewRfq {
   customerEmailSource?: CustomerEmailSource | null;
   /** Addresses written inside an instruction in the text: never the customer's, listed as "mentioned in the text, not used". */
   mentionedEmails?: string[];
+  /** How the header values came: read by rules or by the model (modelTask names the task), or typed by a person. Written to rfq_field_source; nothing reads it back to decide. */
+  fieldSource?: { how: 'read_by_model' | 'read_by_rules' | 'confirmed_by_person' | 'typed'; modelTask?: string | null; evidence?: string | null };
   now?: Date;
 }
 export type CustomerEmailSource = 'verified_sender' | 'unverified_sender' | 'forward_header' | 'forward_no_header' | 'inside_request' | 'pasted' | 'typed';
@@ -85,6 +87,12 @@ export async function createRfq(tx: Tx, n: NewRfq): Promise<{ id: string; refere
   await tx.query(
     `INSERT INTO rfq_lane (tenant_id, rfq_id, seq, mode, origin_locode, origin_text, dest_locode, dest_text, equipment, added_by) VALUES (app_current_tenant(), $1, 1, $2, $3, $4, $5, $6, $7, $8)`,
     [row.id, n.lane.mode, n.lane.originLocode, n.lane.originText, n.lane.destLocode, n.lane.destText, JSON.stringify(n.lane.equipment), n.actor]);
+  if (n.fieldSource) {
+    const set: string[] = [];
+    if (n.goods) set.push('goods'); if (n.weightKg != null) set.push('weight_kg'); if (n.volumeCbm != null) set.push('volume_cbm'); if (n.incoterm) set.push('incoterm'); if (n.readyDate) set.push('ready_date'); if (n.neededBy) set.push('needed_by');
+    if (n.lane.originText || n.lane.originLocode) set.push('origin'); if (n.lane.destText || n.lane.destLocode) set.push('destination'); if (n.lane.mode) set.push('mode');
+    await recordFieldSources(tx, { rfqId: row.id, fields: set, how: n.fieldSource.how, actor: n.actor, evidence: n.fieldSource.evidence, modelTask: n.fieldSource.modelTask });
+  }
   await addTimeline(tx, { rfqId: row.id, actor: n.actor, kind: 'rfq.created', data: { reference, source: n.source, mode: n.lane.mode } });
   if (a.assigneeId) await addTimeline(tx, { rfqId: row.id, actor: n.actor, kind: 'rfq.assigned', data: { to: a.assigneeId, how: a.how ?? 'created' } });
   else await addTimeline(tx, { rfqId: row.id, actor: n.actor, kind: 'rfq.unassigned', data: { note: a.note } });

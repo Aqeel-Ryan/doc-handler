@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Param, Patch, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
-import { withTenant } from '@spot/db';
+import { isCountryCode, normaliseCountry, withTenant } from '@spot/db';
+import { audit, duplicateMarks, markNotDuplicate } from '@spot/kernel';
 import { can } from '@spot/access';
 import { screenPartner } from '@spot/sanctions/service';
 import { addRoute, createPartner, getPartner, importPartners, listPartners, loadPortResolver, parsePartnerCsv, PARTNER_KINDS, PARTNER_TEMPLATE_CSV, removeRoute, SourcingError, updatePartner, MODES } from '@spot/sourcing/service';
@@ -21,7 +22,7 @@ export const sourcingError = (e: unknown): never => {
 const email = z.string().trim().toLowerCase().email();
 const partnerBody = z.object({
   name: z.string().trim().min(1).max(160), emails: z.array(email).min(1).max(10), kind: z.enum(PARTNER_KINDS as unknown as [string, ...string[]]).optional(),
-  language: z.enum(['en', 'ar']).optional(), country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).nullable().optional(), contact_name: z.string().trim().max(120).nullable().optional(), notes: z.string().trim().max(1000).nullable().optional(),
+  language: z.enum(['en', 'ar']).optional(), country: z.preprocess(normaliseCountry, z.string().refine(isCountryCode, 'That is not a country code (two letters, for example QA).')).nullable().optional(), contact_name: z.string().trim().max(120).nullable().optional(), notes: z.string().trim().max(1000).nullable().optional(),
 });
 const routeBody = z.object({
   mode: z.enum(MODES as unknown as [string, ...string[]]).nullable().optional(), origin_country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/), origin_locode: z.string().trim().toUpperCase().regex(/^[A-Z]{2}[A-Z2-9]{3}$/).nullable().optional(),
@@ -34,7 +35,27 @@ export class PartnersController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
   private must(req: AuthedRequest) { if (!can(req.session, 'partner.manage')) throw forbidden('You cannot change freight partners.'); }
 
-  @Get() list(@Req() req: AuthedRequest) { this.must(req); return withTenant(this.deps.db, req.tenantId, async (tx) => ({ items: await listPartners(tx) })); }
+  @Get() list(@Req() req: AuthedRequest) {
+    this.must(req);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const items = await listPartners(tx);
+      const marks = await duplicateMarks(tx, 'partner', items.map((p) => p.id));
+      return { items: items.map((p) => ({ ...p, possible_duplicates: (marks.get(p.id) ?? []).map((m) => ({ id: m.id, name: m.name, reason: m.reason })) })) };
+    });
+  }
+
+  /** A person says two partners are NOT the same company: recorded with who and when, and the pair is never marked again. Nothing is merged or changed. */
+  @Post(':id/not-duplicate') @HttpCode(200)
+  async notDuplicate(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    this.must(req);
+    if (!UUID.test(id)) throw notFound();
+    const b = parse(z.object({ otherId: z.string().uuid() }).strict(), body, 'Say which partner it is not a duplicate of.');
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      if (!(await markNotDuplicate(tx, 'partner', req.session.id, id, b.otherId))) throw notFound();
+      await audit(tx, { actor: req.actor, action: 'partner.not_duplicate', entity: 'partner', entityId: id, data: { other: b.otherId } });
+      return { ok: true };
+    });
+  }
 
   @Get('template') @Header('Content-Type', 'text/csv; charset=utf-8')
   template(@Req() req: AuthedRequest) { this.must(req); return PARTNER_TEMPLATE_CSV; }

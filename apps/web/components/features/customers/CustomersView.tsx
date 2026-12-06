@@ -10,6 +10,24 @@ import { T, useLang, useTr } from '@/components/T';
 
 interface ContactRow { name: string; email: string; phone: string }
 
+/** "Possible duplicate of X" with "Not a duplicate": a person decides, nothing is merged. */
+export function DuplicateNote({ path, other }: { path: string; other: { id: string; name: string } }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  async function no() {
+    setBusy(true);
+    await apiFetch(path, json('POST', { otherId: other.id })).catch(() => null);
+    setBusy(false);
+    router.refresh();
+  }
+  return (
+    <div className="small muted" data-testid="duplicate-note">
+      <T>Possible duplicate of</T> <b dir="auto">{other.name}</b>{' '}
+      <button type="button" className="button small" disabled={busy} data-testid="not-duplicate" onClick={() => void no()}><T>Not a duplicate</T></button>
+    </div>
+  );
+}
+
 export function CustomersView({ customers, q, canAdd = true }: { customers: Customer[]; q: string; canAdd?: boolean }) {
   const tr = useTr();
   const lang = useLang();
@@ -36,7 +54,10 @@ export function CustomersView({ customers, q, canAdd = true }: { customers: Cust
               <tbody>
                 {customers.map((c) => (
                   <tr key={c.id} data-testid="customer-row">
-                    <td><Link href={`/customers/${c.id}`} className="row-link"><Latin>{c.name}</Latin></Link></td>
+                    <td>
+                      <Link href={`/customers/${c.id}`} className="row-link"><Latin>{c.name}</Latin></Link>
+                      {c.canEdit && (c.possibleDuplicates ?? []).map((d) => <DuplicateNote key={d.id} path={`/customers/${c.id}/not-duplicate`} other={d} />)}
+                    </td>
                     <td data-label={tr('Country')}>{c.country ? <><span aria-hidden>{flagEmoji(c.country)}</span> {countryName(c.country, lang)}</> : ''}</td>
                     <td data-label={tr('Language')}>{c.language === 'ar' ? tr('العربية') : c.language === 'en' ? tr('English') : ''}</td>
                     <td data-label={tr('Account owner')}><span dir="auto">{c.accountOwner?.name ?? ''}</span></td>

@@ -222,6 +222,9 @@ GET and DELETE carry no body. "Session: none" routes are the public ones above.
 | `POST /rfqs/:id/approvals/:aid/decline` | ApprovalsController.decline | yes | 1 MB | 60 / 10 min per person (shared with approve) |
 | `GET /rfqs/:id/approvals` | ApprovalsController.state | yes | - | - |
 | `GET /reports` | ReportsController.get | yes | - | - |
+| `POST /dataset/export` | DatasetController.export | yes | 1 KB | 3 / hour per person (the Owner's dataset export, decision 47; audited as `dataset.exported`) |
+| `POST /customers/:id/not-duplicate` | CustomersController.notDuplicate | yes | 1 KB | - |
+| `POST /partners/:id/not-duplicate` | PartnersController.notDuplicate | yes | 1 KB | - |
 | `GET /settings` | SettingsController.get | yes | - | - |
 | `PATCH /settings` | SettingsController.patch | yes | 1 MB | - |
 | `POST /settings/domains` | SettingsController.addDomain | yes | 1 MB | - |

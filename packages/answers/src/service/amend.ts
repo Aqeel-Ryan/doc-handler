@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, factsOf, invalidateFor, loadPortResolver, portModeOfLane, recordReview } from '@spot/kernel';
+import { addTimeline, audit, factsOf, invalidateFor, loadPortResolver, portModeOfLane, recordFieldSources, recordReview } from '@spot/kernel';
 import { NotReady, upsertQuestionsDraft } from '@spot/intake/service';
 import { screenRfq } from '@spot/sanctions/service';
 import { discardRequestDraft, startSourcing } from '@spot/sourcing/service';
@@ -65,6 +65,7 @@ export async function applyAmendment(tx: Tx, actor: string, rfqId: string, propo
   const rk = Object.keys(rfqSet);
   if (rk.length) await tx.query(`UPDATE rfq SET ${rk.map((c, i) => `${c} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id = $1`, [rfqId, ...rk.map((c) => rfqSet[c])]);
   const lk = Object.keys(laneSet);
+  await recordFieldSources(tx, { rfqId, fields: [...rk, ...(lk.includes('origin_text') || lk.includes('origin_locode') ? ['origin'] : []), ...(lk.includes('dest_text') || lk.includes('dest_locode') ? ['destination'] : []), ...(lk.includes('mode') ? ['mode'] : [])], how: 'confirmed_by_person', actor, evidence: 'The customer asked for this change; a person applied it.' });
   if (lk.length) await tx.query(`UPDATE rfq_lane SET ${lk.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`, [cur.laneId, ...lk.map((c) => laneSet[c])]);
   await tx.query(`UPDATE amendment_proposal SET status = 'applied', decided_by = $2, decided_at = $3 WHERE id = $1`, [proposalId, actor, now]);
   await tx.query(`UPDATE customer_answer SET handled_by = $2, handled_at = $3 WHERE id = (SELECT answer_id FROM amendment_proposal WHERE id = $1) AND handled_at IS NULL`, [proposalId, actor, now]);

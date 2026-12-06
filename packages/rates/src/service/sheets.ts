@@ -1,4 +1,4 @@
-import type { Tx } from '@spot/db';
+import { isCurrencyCode, type Tx } from '@spot/db';
 import { audit, loadPortResolver } from '@spot/kernel';
 import { placeName } from '@spot/sourcing/service';
 import { parseSheetCsv, parseSheetGrid, type ParsedSheet, type SheetProblem } from '../parse.ts';
@@ -42,7 +42,7 @@ function cleanInput(i: SheetInput): { name: string; mode: SheetMode; currency: s
   if (name.length < 2 || name.length > 120) bad('Give the sheet a name (2 to 120 letters), for example “Shanghai FCL Q4”.');
   if (!(SHEET_MODES as readonly string[]).includes(String(i.mode))) bad('Choose the mode of the sheet: FCL, LCL, AIR, FTL or LTL.');
   const currency = String(i.currency ?? '').trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(currency)) bad('The currency is a 3-letter code such as USD or QAR.');
+  if (!/^[A-Z]{3}$/.test(currency) || !isCurrencyCode(currency)) bad('The currency is a 3-letter code such as USD or QAR, one of the standard currency codes.');
   const xlsx = i.xlsx ? String(i.xlsx) : null;
   const csv = xlsx ? '' : String(i.csv ?? '');
   if (!xlsx && !csv.trim()) bad('Choose the file or paste its text.');

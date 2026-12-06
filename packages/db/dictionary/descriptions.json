@@ -1,0 +1,4029 @@
+{
+ "_readme": "Plain-English description of every table and column of the data. The COMMENT ON statements of the dictionary migrations are generated from this file; the db test fails when a column is not described here (docs/records/DATA-DICTIONARY.md says how to add one). `f` lists what the column holds: personal (a person's name, address, phone or similar), mail (words that came from a mail), model (a model's output), secret, auth.",
+ "tables": {
+  "account_lockout": "A sign-in lock on a user's account after repeated failures (security record, not business data).",
+  "alert": "A notice shown to one user in the app (an item that needs their attention).",
+  "amendment_proposal": "A change to an RFQ that the customer asked for in a reply, waiting for a person to accept or decline.",
+  "app_user": "A person with an account in the company (coordinator, manager, owner or admin).",
+  "approval_request": "A request to a manager to approve markup, credit terms or skipping the protection document.",
+  "aqeel_card": "A confirm card Aqeel prepared for a person to confirm or refuse (an action on an RFQ).",
+  "aqeel_conversation": "A conversation between one person and Aqeel (app or WhatsApp).",
+  "aqeel_message": "One message in an Aqeel conversation (a person's question or Aqeel's answer).",
+  "aqeel_polish": "A typed draft and its model-polished version (Aqeel's polish option).",
+  "aqeel_question_log": "One row per question a person asked Aqeel; used to enforce the daily question cap.",
+  "assignment_rule": "A rule that gives new RFQs to a coordinator by mode, countries or cargo type (owned by the Owner).",
+  "audit_chain": "Hash chain over the audit log; proves no entry was changed or removed.",
+  "audit_chain_head": "The newest link of each company's audit chain.",
+  "audit_entry": "The audit log: one row for every business or security act (append-only).",
+  "auth_credential": "A user's password hash and sign-in lock state (security only).",
+  "auth_mfa_challenge": "A pending second-factor challenge during sign-in (security only).",
+  "auth_session": "A signed-in session (security only).",
+  "auth_token": "A single-use token for an invitation, password reset or recovery (security only).",
+  "common_dismissal": "A \"Not for us\" mark on a mail in the common mailbox (applies to everyone, with a 12-hour undo).",
+  "company": "A forwarder company that uses MARSA: the tenant. All other company data points here.",
+  "company_branding": "The company's look on quotations and documents.",
+  "company_directory": "The list of company IDs, read before a company is known (for example at sign-in). IDs only.",
+  "company_domain": "An email domain that belongs to the company, used to tell inside mail from outside mail.",
+  "company_holiday": "A non-working day of the company (used for working-hours figures).",
+  "company_port_alias": "A spelling of a place the company uses, and the UN/LOCODE it means (learned from confirmations).",
+  "company_setting": "The company's settings and Owner policy: one row per company.",
+  "customer": "A customer of the company (a business). Created by a person or read from mail.",
+  "customer_answer": "The customer's reply to a quotation or to questions, read by rules or model: the meaning only, no text.",
+  "customer_contact": "A person at a customer (a buyer) who sends RFQs.",
+  "customer_quote": "A quotation to a customer: one version of the priced offer, with cost, markup and sell price.",
+  "destination_tariff": "The company's own destination charges (for example THC at a port), used to fill the destination part of a price.",
+  "duplicate_flag": "A pair of customers, contacts or partners that look alike, flagged for a person; never merged.",
+  "email_template": "The company's wording for a kind of mail, per language (owned by the Owner).",
+  "entry_review": "Links a learned entry to the reviews that made it (learning).",
+  "entry_use": "What the system showed or applied from a learned entry on an RFQ, and what became of it (learning).",
+  "freight_partner": "A freight partner (agent, shipping line, airline, haulier ...) the company asks for prices.",
+  "fx_rate": "An exchange rate the company entered: 1 unit of base is rate units of quote.",
+  "inbound_ledger": "One row per mail MARSA looked at: what was decided and why, never the mail's text.",
+  "lane_review": "A question MARSA raises about a lane (for example a price that stops short of the destination) and its answer.",
+  "learned_entry": "One thing the company's reviews taught the product (learning), keyed by a hash so no text is stored.",
+  "learning_secret": "The company's sealed key for learning hashes.",
+  "llm_usage": "One row per call to the language model: task, model, size and cost. No prompt or answer text.",
+  "mailbox": "A mailbox connected to MARSA (a person's own, or the common RFQ mailbox).",
+  "mailbox_registry": "Lookup of a mailbox ID to its company, read before the company is known. IDs only.",
+  "margin_rule": "A markup rule by mode, countries or customer (owned by the Owner).",
+  "oauth_state_use": "A single-use sign-in nonce, kept to stop replays (security only).",
+  "partner_quote": "A price a freight partner gave for an RFQ lane: read from mail, typed, or taken from a rate sheet.",
+  "partner_reply": "A mail (or pasted text) from a partner about an RFQ.",
+  "partner_reply_file": "A file attached to a partner reply (the file itself is in the object store).",
+  "partner_route": "A route a partner serves (countries and places).",
+  "possible_dismissal": "A person's \"Not for us\" mark on a possible RFQ.",
+  "quote_option": "One option in a price comparison: one or more partner quotes combined into a priced choice.",
+  "rate_hit": "A request counter used for rate limiting (technical, no business data).",
+  "rate_line": "One price line of a rate sheet.",
+  "rate_sheet": "A partner's or the company's rate sheet (a list of prices with validity).",
+  "rate_surcharge": "A surcharge on a rate sheet (fee, border charge or percent of freight).",
+  "ref_charge_type": "Code list: what a charge line is (THC, BAF, documentation fee ...).",
+  "ref_country": "Code list: countries (ISO 3166-1 alpha-2).",
+  "ref_currency": "Code list: currencies (ISO 4217).",
+  "ref_dataset": "Which reference datasets are loaded (for example UN/LOCODE) and their version.",
+  "ref_decline_reason": "Code list: why a partner declined.",
+  "ref_equipment": "Code list: equipment (container) types, with the ISO 6346 size-type code.",
+  "ref_fx_rate": "Old shared exchange rates; no longer read (the company's own fx_rate is used). Read-only for the app.",
+  "ref_incoterm": "Code list: Incoterms 2020.",
+  "ref_mail_intent": "Code list: kinds of mail the ledger records.",
+  "ref_mode": "Code list: transport modes.",
+  "ref_outcome_reason": "Code list: why an RFQ or quotation ended.",
+  "ref_partner_quote_reason": "Code list: why a partner quote won, lost, was withdrawn or expired.",
+  "ref_unit": "Code list: what a price is per (one vocabulary).",
+  "ref_unlocode": "Code list: UN/LOCODE places (ports, airports, inland places).",
+  "review_log": "Append-only log of every review: what the system proposed and what the person answered. The best source for training.",
+  "rfq": "One request for quotation (RFQ): the header of a customer's enquiry and everything decided about it. The centre of the data.",
+  "rfq_confirmation": "A fact a person (or an agreeing source) confirmed on an RFQ, so it is never asked twice (decisions 43 and 44).",
+  "rfq_counter": "The running RFQ number per company and year.",
+  "rfq_field_source": "Where an RFQ header value came from: read by the model or rules, confirmed by a person, or typed.",
+  "rfq_lane": "One lane of an RFQ: where from, where to, mode and equipment.",
+  "rfq_mail_link": "A fingerprint that ties later mail to an RFQ (message id or thread), never the mail.",
+  "rfq_mail_ref": "A pointer from an RFQ to a mail in the provider's mailbox (ids only, no text).",
+  "rfq_message": "A mail MARSA prepared for an RFQ (a draft, or a sent mail): to a customer, a partner or a colleague.",
+  "rfq_outcome": "How an RFQ ended and why: one row per ending (a reopened RFQ keeps the old row as history). The training label.",
+  "rfq_party": "The consignee, shipper or notify party of an RFQ.",
+  "rfq_signal": "A sign in a customer mail (urgent, reminder, unhappy, calm) with the sentence it came from.",
+  "rfq_user_view": "When a user last looked at an RFQ (used for \"what changed since you looked\").",
+  "sanction_entry": "One entry of a sanctions list file (third-party data).",
+  "sanction_hit": "A possible match between a party and a list entry, and what a reviewer decided.",
+  "sanction_list": "One loaded sanctions list file.",
+  "sanction_screening": "One run of the sanctions screen on a customer, partner, party or RFQ.",
+  "schema_migration": "Which database migrations have been applied (technical).",
+  "signin_fail": "A sign-in throttle record (security only).",
+  "timeline_event": "The RFQ's timeline: one row per thing that happened to it (append-only).",
+  "triage_item": "A \"Possible RFQ\" mark on a mail: the sorter was not sure it was an RFQ. Holds no mail text since migration 0038.",
+  "user_choice": "A person's saved answer to an ask-once question (decisions 18 and 51).",
+  "user_footer": "A coordinator's own email footer (decision 36).",
+  "user_mfa": "A person's second-factor setup (security only).",
+  "user_notice_seen": "A notice the person has seen, so it is shown once.",
+  "user_recovery_code": "A one-time recovery code of a person (security only)."
+ },
+ "columns": {
+  "account_lockout.failures": {
+   "d": "Number of failed attempts that caused the lock."
+  },
+  "account_lockout.id": {
+   "d": "Unique ID of the row."
+  },
+  "account_lockout.locked_at": {
+   "d": "When the lock began (UTC)."
+  },
+  "account_lockout.locked_until": {
+   "d": "When the lock ends (UTC)."
+  },
+  "account_lockout.seen_at": {
+   "d": "When the user was told about the lock (UTC)."
+  },
+  "account_lockout.sources": {
+   "d": "Number of different sources (addresses) the failed attempts came from."
+  },
+  "account_lockout.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "account_lockout.user_id": {
+   "d": "The user whose account was locked."
+  },
+  "alert.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "alert.id": {
+   "d": "Unique ID of the row."
+  },
+  "alert.kind": {
+   "d": "Type of alert, as a short code (for example partner_replied, review_open)."
+  },
+  "alert.read_at": {
+   "d": "When the user read the alert (UTC); empty while unread."
+  },
+  "alert.rfq_id": {
+   "d": "The RFQ the alert is about, when there is one."
+  },
+  "alert.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "alert.text": {
+   "d": "The alert's short line: an RFQ reference and a few words, written by MARSA.",
+   "f": [
+    "model"
+   ]
+  },
+  "alert.user_id": {
+   "d": "The user the alert is for."
+  },
+  "amendment_proposal.answer_id": {
+   "d": "The customer answer the change was read from."
+  },
+  "amendment_proposal.changes": {
+   "d": "The proposed new values, as read from the customer's words (JSON).",
+   "f": [
+    "model",
+    "mail"
+   ]
+  },
+  "amendment_proposal.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "amendment_proposal.decided_at": {
+   "d": "When it was decided (UTC)."
+  },
+  "amendment_proposal.decided_by": {
+   "d": "Who decided: 'user:<uuid>' or 'system:<name>'."
+  },
+  "amendment_proposal.id": {
+   "d": "Unique ID of the row."
+  },
+  "amendment_proposal.kind": {
+   "d": "Kind of proposal: change or cancellation."
+  },
+  "amendment_proposal.note": {
+   "d": "A short note typed with the decision.",
+   "f": [
+    "mail"
+   ]
+  },
+  "amendment_proposal.rfq_id": {
+   "d": "The RFQ the change is for."
+  },
+  "amendment_proposal.status": {
+   "d": "State of the proposal: open, accepted, declined or superseded."
+  },
+  "amendment_proposal.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "app_user.also_coordinator": {
+   "d": "True when an Owner also works RFQs as a coordinator."
+  },
+  "app_user.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "app_user.created_by": {
+   "d": "Who created the account: 'user:<uuid>' or 'system:<name>'."
+  },
+  "app_user.display_name": {
+   "d": "The name shown in the app.",
+   "f": [
+    "personal"
+   ]
+  },
+  "app_user.email": {
+   "d": "The person's sign-in email address, lower case.",
+   "f": [
+    "personal"
+   ]
+  },
+  "app_user.email_verified_at": {
+   "d": "When the address was verified (UTC); empty until then."
+  },
+  "app_user.handle": {
+   "d": "Short unique name used to address the person (unique per company among active users).",
+   "f": [
+    "personal"
+   ]
+  },
+  "app_user.id": {
+   "d": "Unique ID of the row."
+  },
+  "app_user.language": {
+   "d": "Screen language: en or ar."
+  },
+  "app_user.manager_id": {
+   "d": "The manager assigned to this coordinator (app_user.id), if any."
+  },
+  "app_user.role": {
+   "d": "owner, coordinator, manager or admin."
+  },
+  "app_user.sanctions_reviewer": {
+   "d": "True when the Owner named this person to clear sanctions matches."
+  },
+  "app_user.signature": {
+   "d": "The person's typed mail signature (free text, may hold names and phone numbers).",
+   "f": [
+    "personal",
+    "mail"
+   ]
+  },
+  "app_user.status": {
+   "d": "active, invited or deactivated."
+  },
+  "app_user.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "approval_request.cancelled_why": {
+   "d": "Why a pending request was cancelled (for example withdrawn)."
+  },
+  "approval_request.decided_at": {
+   "d": "When it was decided (UTC)."
+  },
+  "approval_request.decided_by": {
+   "d": "The manager who decided."
+  },
+  "approval_request.decision_reason": {
+   "d": "The reason the manager typed, at most 500 characters.",
+   "f": [
+    "mail"
+   ]
+  },
+  "approval_request.id": {
+   "d": "Unique ID of the row."
+  },
+  "approval_request.kind": {
+   "d": "What is asked: markup, credit_terms or protection_skip."
+  },
+  "approval_request.manager_id": {
+   "d": "The manager who is asked."
+  },
+  "approval_request.reminder_at": {
+   "d": "When a reminder was last sent to the manager (UTC)."
+  },
+  "approval_request.requested_at": {
+   "d": "When it was asked (UTC)."
+  },
+  "approval_request.requested_by": {
+   "d": "The coordinator who asked."
+  },
+  "approval_request.rfq_id": {
+   "d": "The RFQ the approval is about."
+  },
+  "approval_request.snapshot": {
+   "d": "The figures and terms as they stood when asked (JSON).",
+   "f": [
+    "mail"
+   ]
+  },
+  "approval_request.status": {
+   "d": "pending, approved, declined or cancelled."
+  },
+  "approval_request.subject_id": {
+   "d": "The quotation or other object the request is about."
+  },
+  "approval_request.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "approval_request.terms_hash": {
+   "d": "Fingerprint of the exact terms shown to the manager; a change of terms needs a new approval."
+  },
+  "aqeel_card.action": {
+   "d": "The action the card would run if confirmed (a name from the fixed tool list)."
+  },
+  "aqeel_card.content_hash": {
+   "d": "Fingerprint of the card's content, so a changed card cannot be confirmed."
+  },
+  "aqeel_card.conversation_id": {
+   "d": "The Aqeel conversation it came from."
+  },
+  "aqeel_card.created_at": {
+   "d": "When the card was made (UTC)."
+  },
+  "aqeel_card.expires_at": {
+   "d": "When the card stops being usable (UTC)."
+  },
+  "aqeel_card.id": {
+   "d": "Unique ID of the row."
+  },
+  "aqeel_card.message_id": {
+   "d": "The Aqeel message that carried the card."
+  },
+  "aqeel_card.params": {
+   "d": "The values the action would use (JSON)."
+  },
+  "aqeel_card.result_code": {
+   "d": "Short code of the result."
+  },
+  "aqeel_card.result_status": {
+   "d": "HTTP-style result of running the action."
+  },
+  "aqeel_card.rfq_id": {
+   "d": "The RFQ it concerns."
+  },
+  "aqeel_card.state": {
+   "d": "open, used, expired, refused or superseded."
+  },
+  "aqeel_card.state_digest": {
+   "d": "Fingerprint of the RFQ state when the card was made."
+  },
+  "aqeel_card.superseded_by": {
+   "d": "The newer card that replaced this one."
+  },
+  "aqeel_card.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "aqeel_card.used_at": {
+   "d": "When it was confirmed (UTC)."
+  },
+  "aqeel_card.user_id": {
+   "d": "The person the card was prepared for."
+  },
+  "aqeel_conversation.channel": {
+   "d": "app or whatsapp."
+  },
+  "aqeel_conversation.id": {
+   "d": "Unique ID of the row."
+  },
+  "aqeel_conversation.last_at": {
+   "d": "When the last message was sent (UTC)."
+  },
+  "aqeel_conversation.started_at": {
+   "d": "When it started (UTC)."
+  },
+  "aqeel_conversation.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "aqeel_conversation.user_id": {
+   "d": "The person."
+  },
+  "aqeel_message.card_ids": {
+   "d": "IDs of the confirm cards attached."
+  },
+  "aqeel_message.conversation_id": {
+   "d": "The conversation it belongs to."
+  },
+  "aqeel_message.counted": {
+   "d": "True when the message counted against the daily question cap."
+  },
+  "aqeel_message.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "aqeel_message.id": {
+   "d": "Unique ID of the row."
+  },
+  "aqeel_message.language": {
+   "d": "Language of the message: en or ar."
+  },
+  "aqeel_message.refs": {
+   "d": "IDs of the MARSA objects the message mentions (JSON); no text."
+  },
+  "aqeel_message.role": {
+   "d": "user or assistant."
+  },
+  "aqeel_message.seq": {
+   "d": "Order of the message across the company."
+  },
+  "aqeel_message.tainted": {
+   "d": "True when the message held text from outside the company (such text is never trusted as an instruction)."
+  },
+  "aqeel_message.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "aqeel_message.text": {
+   "d": "The message text (up to 4,000 characters).",
+   "f": [
+    "personal",
+    "mail",
+    "model"
+   ]
+  },
+  "aqeel_message.tools": {
+   "d": "Names of the Aqeel tools used to answer."
+  },
+  "aqeel_message.user_id": {
+   "d": "The person it was for or from."
+  },
+  "aqeel_polish.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "aqeel_polish.message_id": {
+   "d": "The draft message (rfq_message.id) that was polished."
+  },
+  "aqeel_polish.polished_body": {
+   "d": "What the model returned.",
+   "f": [
+    "mail",
+    "model"
+   ]
+  },
+  "aqeel_polish.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "aqeel_polish.typed_body": {
+   "d": "What the person typed.",
+   "f": [
+    "personal",
+    "mail"
+   ]
+  },
+  "aqeel_polish.user_id": {
+   "d": "The person who asked for the polish."
+  },
+  "aqeel_question_log.asked_at": {
+   "d": "When the question was asked (UTC)."
+  },
+  "aqeel_question_log.id": {
+   "d": "Unique ID of the row."
+  },
+  "aqeel_question_log.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "aqeel_question_log.user_id": {
+   "d": "The person."
+  },
+  "assignment_rule.assignee_id": {
+   "d": "The coordinator who receives RFQs that match."
+  },
+  "assignment_rule.cargo_type": {
+   "d": "Cargo type the rule applies to; empty means any."
+  },
+  "assignment_rule.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "assignment_rule.created_by": {
+   "d": "Who created the rule: 'user:<uuid>' or 'system:<name>'."
+  },
+  "assignment_rule.dest_country": {
+   "d": "Destination country (ISO 3166-1 alpha-2); empty means any."
+  },
+  "assignment_rule.enabled": {
+   "d": "True when the rule is in use."
+  },
+  "assignment_rule.id": {
+   "d": "Unique ID of the row."
+  },
+  "assignment_rule.mode": {
+   "d": "Transport mode the rule applies to (code list ref_mode); empty means any."
+  },
+  "assignment_rule.origin_country": {
+   "d": "Origin country (ISO 3166-1 alpha-2; code list ref_country); empty means any."
+  },
+  "assignment_rule.position": {
+   "d": "Order in which rules are tried (lowest first)."
+  },
+  "assignment_rule.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "assignment_rule.updated_at": {
+   "d": "When the row was last changed (UTC)."
+  },
+  "assignment_rule.updated_by": {
+   "d": "Who changed it last."
+  },
+  "audit_chain.entry_id": {
+   "d": "The audit entry this link covers."
+  },
+  "audit_chain.hash": {
+   "d": "Hash of this link (computed on UTC time)."
+  },
+  "audit_chain.prev_hash": {
+   "d": "Hash of the previous link."
+  },
+  "audit_chain.seq": {
+   "d": "Position in the chain."
+  },
+  "audit_chain.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "audit_chain_head.hash": {
+   "d": "Hash of the newest link."
+  },
+  "audit_chain_head.seq": {
+   "d": "Position of the newest link."
+  },
+  "audit_chain_head.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "audit_entry.action": {
+   "d": "What was done, as a code (for example rfq.won)."
+  },
+  "audit_entry.actor": {
+   "d": "Who did it: 'user:<uuid>' or 'system:<name>'."
+  },
+  "audit_entry.at": {
+   "d": "When it happened (UTC)."
+  },
+  "audit_entry.data": {
+   "d": "Details of the act (JSON); may carry names or words, so it is not exported.",
+   "f": [
+    "mail"
+   ]
+  },
+  "audit_entry.entity": {
+   "d": "The kind of object it was done to (for example rfq, settings)."
+  },
+  "audit_entry.entity_id": {
+   "d": "The ID of that object (text)."
+  },
+  "audit_entry.id": {
+   "d": "Unique ID of the row."
+  },
+  "audit_entry.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "auth_credential.email": {
+   "d": "The sign-in email address.",
+   "f": [
+    "personal",
+    "auth"
+   ]
+  },
+  "auth_credential.fail_alert_at": {
+   "d": "When the user was last warned about failed attempts (UTC).",
+   "f": [
+    "auth"
+   ]
+  },
+  "auth_credential.failed_count": {
+   "d": "Failed password attempts since the last success.",
+   "f": [
+    "auth"
+   ]
+  },
+  "auth_credential.locked_until": {
+   "d": "Password lock ends (UTC).",
+   "f": [
+    "auth"
+   ]
+  },
+  "auth_credential.mfa_failed_count": {
+   "d": "Failed second-factor attempts since the last success.",
+   "f": [
+    "auth"
+   ]
+  },
+  "auth_credential.mfa_locked_until": {
+   "d": "Second-factor lock ends (UTC).",
+   "f": [
+    "auth"
+   ]
+  },
+  "auth_credential.password_changed_at": {
+   "d": "When the password was last changed (UTC).",
+   "f": [
+    "auth"
+   ]
+  },
+  "auth_credential.password_hash": {
+   "d": "Salted hash of the password.",
+   "f": [
+    "secret",
+    "auth"
+   ]
+  },
+  "auth_credential.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "auth_credential.user_id": {
+   "d": "The user the credential belongs to.",
+   "f": [
+    "auth"
+   ]
+  },
+  "auth_mfa_challenge.attempts": {
+   "d": "Attempts made on this challenge.",
+   "f": [
+    "auth"
+   ]
+  },
+  "auth_mfa_challenge.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "auth_mfa_challenge.expires_at": {
+   "d": "When the challenge expires (UTC).",
+   "f": [
+    "auth"
+   ]
+  },
+  "auth_mfa_challenge.ip": {
+   "d": "Network address of the sign-in attempt.",
+   "f": [
+    "personal",
+    "auth"
+   ]
+  },
+  "auth_mfa_challenge.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "auth_mfa_challenge.token_hash": {
+   "d": "Hash of the challenge token.",
+   "f": [
+    "secret",
+    "auth"
+   ]
+  },
+  "auth_mfa_challenge.used_at": {
+   "d": "When it was used (UTC).",
+   "f": [
+    "auth"
+   ]
+  },
+  "auth_mfa_challenge.user_id": {
+   "d": "The user being signed in.",
+   "f": [
+    "auth"
+   ]
+  },
+  "auth_session.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "auth_session.csrf_hash": {
+   "d": "Hash of the anti-forgery token.",
+   "f": [
+    "secret",
+    "auth"
+   ]
+  },
+  "auth_session.expires_at": {
+   "d": "When the session ends (UTC).",
+   "f": [
+    "auth"
+   ]
+  },
+  "auth_session.id": {
+   "d": "Unique ID of the row."
+  },
+  "auth_session.ip": {
+   "d": "Network address of the session.",
+   "f": [
+    "personal",
+    "auth"
+   ]
+  },
+  "auth_session.last_seen_at": {
+   "d": "Last time the session was used (UTC).",
+   "f": [
+    "auth"
+   ]
+  },
+  "auth_session.revoked_at": {
+   "d": "When it was signed out (UTC).",
+   "f": [
+    "auth"
+   ]
+  },
+  "auth_session.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "auth_session.token_hash": {
+   "d": "Hash of the session token.",
+   "f": [
+    "secret",
+    "auth"
+   ]
+  },
+  "auth_session.user_agent": {
+   "d": "Browser identification of the session.",
+   "f": [
+    "personal",
+    "auth"
+   ]
+  },
+  "auth_session.user_id": {
+   "d": "The user the session belongs to.",
+   "f": [
+    "auth"
+   ]
+  },
+  "auth_token.also_coordinator": {
+   "d": "For an invited Owner: also works RFQs as a coordinator."
+  },
+  "auth_token.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "auth_token.created_by": {
+   "d": "Who made the token: 'user:<uuid>' or 'system:<name>'."
+  },
+  "auth_token.email": {
+   "d": "Address the token was sent to.",
+   "f": [
+    "personal",
+    "auth"
+   ]
+  },
+  "auth_token.expires_at": {
+   "d": "When the token stops working (UTC)."
+  },
+  "auth_token.id": {
+   "d": "Unique ID of the row."
+  },
+  "auth_token.purpose": {
+   "d": "invite, reset or recovery."
+  },
+  "auth_token.revoked_at": {
+   "d": "When it was cancelled (UTC)."
+  },
+  "auth_token.role": {
+   "d": "Role the invited person will get."
+  },
+  "auth_token.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "auth_token.token_hash": {
+   "d": "Hash of the token.",
+   "f": [
+    "secret",
+    "auth"
+   ]
+  },
+  "auth_token.used_at": {
+   "d": "When it was used (UTC)."
+  },
+  "common_dismissal.dismissed_at": {
+   "d": "When (UTC)."
+  },
+  "common_dismissal.dismissed_by": {
+   "d": "The person who marked it."
+  },
+  "common_dismissal.key_hash": {
+   "d": "Fingerprint of the mail (never the mail itself)."
+  },
+  "common_dismissal.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "company.country": {
+   "d": "The company's country (ISO 3166-1 alpha-2; code list ref_country)."
+  },
+  "company.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "company.id": {
+   "d": "Unique ID of the row."
+  },
+  "company.name": {
+   "d": "The company's name."
+  },
+  "company.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "company_branding.color": {
+   "d": "Brand colour as #RRGGBB."
+  },
+  "company_branding.contact_line": {
+   "d": "One line of company contact details printed on documents (may hold a phone number or address).",
+   "f": [
+    "personal"
+   ]
+  },
+  "company_branding.logo_key": {
+   "d": "Storage key of the logo file."
+  },
+  "company_branding.name_ar": {
+   "d": "The company name in Arabic."
+  },
+  "company_branding.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "company_branding.terms_ar": {
+   "d": "Standard terms printed on quotations, Arabic."
+  },
+  "company_branding.terms_en": {
+   "d": "Standard terms printed on quotations, English."
+  },
+  "company_branding.updated_at": {
+   "d": "When the row was last changed (UTC)."
+  },
+  "company_directory.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "company_domain.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "company_domain.domain": {
+   "d": "The domain, lower case."
+  },
+  "company_domain.id": {
+   "d": "Unique ID of the row."
+  },
+  "company_domain.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "company_holiday.day": {
+   "d": "The day (company local date)."
+  },
+  "company_holiday.note": {
+   "d": "A short note, such as the holiday's name."
+  },
+  "company_holiday.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "company_port_alias.alias_norm": {
+   "d": "The spelling, lower case with single spaces.",
+   "f": [
+    "mail"
+   ]
+  },
+  "company_port_alias.confirmed_at": {
+   "d": "When it was last confirmed (UTC); overwritten on a new confirmation."
+  },
+  "company_port_alias.confirmed_by": {
+   "d": "Who confirmed the meaning: 'user:<uuid>' or 'system:<name>'."
+  },
+  "company_port_alias.id": {
+   "d": "Unique ID of the row."
+  },
+  "company_port_alias.locode": {
+   "d": "The UN/LOCODE of the place (ref_unlocode.code)."
+  },
+  "company_port_alias.source": {
+   "d": "starter (shipped), confirmed (a person confirmed it) or manual (typed)."
+  },
+  "company_port_alias.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "company_setting.approval_markup_policy": {
+   "d": "When a manager must approve markup."
+  },
+  "company_setting.approval_wait_hours": {
+   "d": "Hours before a pending approval is reminded (hours)."
+  },
+  "company_setting.aqeel_daily_questions": {
+   "d": "Most Aqeel questions per person per day (count)."
+  },
+  "company_setting.aqeel_daily_usd": {
+   "d": "Daily Aqeel spend cap (USD)."
+  },
+  "company_setting.aqeel_enabled": {
+   "d": "True when Aqeel is on."
+  },
+  "company_setting.aqeel_polish_enabled": {
+   "d": "True when the draft-polish option is on."
+  },
+  "company_setting.aqeel_retention_days": {
+   "d": "Days Aqeel messages are kept (days)."
+  },
+  "company_setting.blocked_countries": {
+   "d": "Countries the company does not serve (ISO 3166-1 alpha-2 codes)."
+  },
+  "company_setting.common_mailbox_address": {
+   "d": "Address of the shared RFQ mailbox."
+  },
+  "company_setting.credit_cost_pct_per_30": {
+   "d": "Cost of credit in percent per 30 days."
+  },
+  "company_setting.default_margin_pct": {
+   "d": "The default markup in percent; empty when the Owner has set none."
+  },
+  "company_setting.fx_max_age_days": {
+   "d": "Days after which an exchange rate counts as old (days)."
+  },
+  "company_setting.image_reads_per_day": {
+   "d": "Most image reads per day (count)."
+  },
+  "company_setting.learning_paused": {
+   "d": "True when the Owner paused all learning."
+  },
+  "company_setting.learning_trusted_kinds": {
+   "d": "Kinds of learned entry the Owner trusts without the \"recommended\" mark."
+  },
+  "company_setting.mail_via_gateway": {
+   "d": "True when mail is sent through the company's mail gateway."
+  },
+  "company_setting.managers_enabled": {
+   "d": "True when the Manager role is in use."
+  },
+  "company_setting.mfa_required": {
+   "d": "True when a second sign-in factor is required for Admin and Owner."
+  },
+  "company_setting.min_margin_pct": {
+   "d": "The minimum markup in percent, per mode (JSON)."
+  },
+  "company_setting.partner_protection_enabled": {
+   "d": "True when the partner protection document step is on."
+  },
+  "company_setting.payment_terms_enabled": {
+   "d": "True when credit terms are in use."
+  },
+  "company_setting.payment_terms_max_days": {
+   "d": "The longest credit period allowed (days)."
+  },
+  "company_setting.payment_terms_new_customer": {
+   "d": "Payment terms rule for a new customer."
+  },
+  "company_setting.payment_terms_standard_days": {
+   "d": "The standard credit-day choices (days)."
+  },
+  "company_setting.protection_case_new_customer": {
+   "d": "Protection document applies to a new customer."
+  },
+  "company_setting.protection_case_new_partner": {
+   "d": "Protection document applies to an existing customer booked with a new partner."
+  },
+  "company_setting.quote_currency": {
+   "d": "The company's quotation currency (ISO 4217; code list ref_currency)."
+  },
+  "company_setting.quote_valid_days": {
+   "d": "How many days a quotation stays valid (days)."
+  },
+  "company_setting.rfq_wait_hours": {
+   "d": "Hours before a waiting RFQ is flagged (hours)."
+  },
+  "company_setting.sanctions_max_age_days": {
+   "d": "Days after which a sanctions list counts as stale (days)."
+  },
+  "company_setting.sanctions_review_threshold": {
+   "d": "Match score from which a possible sanctions match is raised (0 to 1)."
+  },
+  "company_setting.send_hourly_cap": {
+   "d": "Most mails MARSA may send per hour (count)."
+  },
+  "company_setting.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "company_setting.timezone": {
+   "d": "The company's time zone as an IANA name (for example Asia/Qatar). Every calendar date in the company's data is a date in this zone."
+  },
+  "company_setting.unclaimed_alert_hours": {
+   "d": "Hours an RFQ may stay unassigned before an alert (hours)."
+  },
+  "company_setting.updated_at": {
+   "d": "When settings last changed (UTC)."
+  },
+  "company_setting.updated_by": {
+   "d": "Who changed them last: 'user:<uuid>' or 'system:<name>'."
+  },
+  "company_setting.volumetric_divisor": {
+   "d": "Divisor for air volumetric weight (cm3 per kg)."
+  },
+  "company_setting.whatsapp_prices_enabled": {
+   "d": "True when prices may be shown over WhatsApp."
+  },
+  "company_setting.working_days": {
+   "d": "Working days of the week (0 = Sunday ... 6 = Saturday)."
+  },
+  "company_setting.working_end": {
+   "d": "End of the working day (company local time)."
+  },
+  "company_setting.working_start": {
+   "d": "Start of the working day (company local time)."
+  },
+  "customer.account_owner_id": {
+   "d": "The coordinator who owns the account."
+  },
+  "customer.country": {
+   "d": "The customer's country (ISO 3166-1 alpha-2; code list ref_country)."
+  },
+  "customer.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "customer.created_by": {
+   "d": "Who created the customer: 'user:<uuid>' or 'system:<name>'."
+  },
+  "customer.credit_currency": {
+   "d": "Currency of the credit limit (ISO 4217; code list ref_currency)."
+  },
+  "customer.credit_limit": {
+   "d": "The credit limit the Owner set, in credit_currency."
+  },
+  "customer.credit_note": {
+   "d": "A free note about credit (may hold a person's words).",
+   "f": [
+    "personal",
+    "mail"
+   ]
+  },
+  "customer.credit_review_on": {
+   "d": "Date the credit is next reviewed (company local date)."
+  },
+  "customer.id": {
+   "d": "Unique ID of the row."
+  },
+  "customer.language": {
+   "d": "Language to write to the customer: en or ar."
+  },
+  "customer.name": {
+   "d": "The customer's business name."
+  },
+  "customer.name_confirmed": {
+   "d": "True when a person confirmed the name."
+  },
+  "customer.name_confirmed_at": {
+   "d": "When it was confirmed (UTC)."
+  },
+  "customer.name_confirmed_by": {
+   "d": "Who confirmed it."
+  },
+  "customer.name_norm": {
+   "d": "The name in lower case with single spaces; used to find the same customer again."
+  },
+  "customer.name_source": {
+   "d": "Where the name came from: signature, request, domain, contact or person."
+  },
+  "customer.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "customer.terms_days": {
+   "d": "Credit period in days (days)."
+  },
+  "customer.terms_kind": {
+   "d": "Payment terms kind (code list in the Payment terms policy)."
+  },
+  "customer_answer.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "customer_answer.handled_at": {
+   "d": "When it was acted on (UTC)."
+  },
+  "customer_answer.handled_by": {
+   "d": "Who acted on it: 'user:<uuid>' or 'system:<name>'."
+  },
+  "customer_answer.id": {
+   "d": "Unique ID of the row."
+  },
+  "customer_answer.intent": {
+   "d": "accept, reject, question, conditional, counter, change, cancel or other."
+  },
+  "customer_answer.ledger_id": {
+   "d": "The inbound mail record it came from."
+  },
+  "customer_answer.plain_yes": {
+   "d": "True when it was a plain acceptance."
+  },
+  "customer_answer.quote_id": {
+   "d": "The quotation it answers."
+  },
+  "customer_answer.read_by": {
+   "d": "How it was read: rules, model or rules+model."
+  },
+  "customer_answer.rfq_id": {
+   "d": "The RFQ it belongs to."
+  },
+  "customer_answer.source_model_task": {
+   "d": "The model task that read it (name only), when a model took part; empty when rules read it. Set from read_by."
+  },
+  "customer_answer.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "customer_contact.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "customer_contact.created_by": {
+   "d": "Who added the contact: 'user:<uuid>' or 'system:<name>'; empty for older rows."
+  },
+  "customer_contact.customer_id": {
+   "d": "The customer the person works for."
+  },
+  "customer_contact.email": {
+   "d": "The person's email, lower case.",
+   "f": [
+    "personal"
+   ]
+  },
+  "customer_contact.id": {
+   "d": "Unique ID of the row."
+  },
+  "customer_contact.name": {
+   "d": "The person's name.",
+   "f": [
+    "personal"
+   ]
+  },
+  "customer_contact.phone": {
+   "d": "The person's phone number as typed.",
+   "f": [
+    "personal"
+   ]
+  },
+  "customer_contact.source": {
+   "d": "How the contact came: typed, mail, import or system; empty for older rows."
+  },
+  "customer_contact.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "customer_contact.updated_at": {
+   "d": "When the row was last changed (UTC)."
+  },
+  "customer_contact.updated_by": {
+   "d": "Who changed it last."
+  },
+  "customer_quote.below_minimum": {
+   "d": "True when the markup is below the Owner's minimum."
+  },
+  "customer_quote.cost_amount": {
+   "d": "Total cost in currency."
+  },
+  "customer_quote.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "customer_quote.created_by": {
+   "d": "The person who made it."
+  },
+  "customer_quote.currency": {
+   "d": "Currency of cost and sell amounts (ISO 4217; code list ref_currency)."
+  },
+  "customer_quote.exclusions": {
+   "d": "What the price does not include (JSON list)."
+  },
+  "customer_quote.expiry_alerted_at": {
+   "d": "When the expiry alert was raised (UTC)."
+  },
+  "customer_quote.id": {
+   "d": "Unique ID of the row."
+  },
+  "customer_quote.language": {
+   "d": "Language of the quotation document: en or ar."
+  },
+  "customer_quote.last_reminder_at": {
+   "d": "When the last reminder went (UTC)."
+  },
+  "customer_quote.lost_reason": {
+   "d": "Reason code the RFQ was lost, when it was (code list ref_outcome_reason); kept for old readers, see outcome_reason."
+  },
+  "customer_quote.lost_reason_text": {
+   "d": "The original free words of lost_reason when they were not a code on the list.",
+   "f": [
+    "mail"
+   ]
+  },
+  "customer_quote.margin_confirmed_at": {
+   "d": "When (UTC)."
+  },
+  "customer_quote.margin_confirmed_by": {
+   "d": "The person who confirmed the markup."
+  },
+  "customer_quote.margin_pct": {
+   "d": "Markup in percent."
+  },
+  "customer_quote.message_id": {
+   "d": "The mail (rfq_message.id) that carried it."
+  },
+  "customer_quote.option_id": {
+   "d": "The comparison option it was made from."
+  },
+  "customer_quote.outcome_reason": {
+   "d": "Why a rejected or expired quotation ended (code list ref_outcome_reason)."
+  },
+  "customer_quote.pdf_key": {
+   "d": "Storage key of the PDF."
+  },
+  "customer_quote.pdf_sha256": {
+   "d": "SHA-256 of the PDF."
+  },
+  "customer_quote.reminders_sent": {
+   "d": "How many reminders were sent (count)."
+  },
+  "customer_quote.rfq_id": {
+   "d": "The RFQ it answers."
+  },
+  "customer_quote.sell_amount": {
+   "d": "Total sell price in currency."
+  },
+  "customer_quote.sent_at": {
+   "d": "When it was sent (UTC)."
+  },
+  "customer_quote.show_routing": {
+   "d": "True when the routing is shown to the customer."
+  },
+  "customer_quote.status": {
+   "d": "draft, sent, accepted, rejected, expired, superseded or withdrawn."
+  },
+  "customer_quote.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "customer_quote.terms": {
+   "d": "Payment terms of the quotation (JSON)."
+  },
+  "customer_quote.valid_until": {
+   "d": "Last day the quotation is valid (company local date)."
+  },
+  "customer_quote.version": {
+   "d": "Version number within the RFQ (1, 2, ...)."
+  },
+  "destination_tariff.active": {
+   "d": "True when in use."
+  },
+  "destination_tariff.amount": {
+   "d": "The amount in currency."
+  },
+  "destination_tariff.basis": {
+   "d": "What the amount is per (code list ref_unit)."
+  },
+  "destination_tariff.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "destination_tariff.created_by": {
+   "d": "Who entered it."
+  },
+  "destination_tariff.currency": {
+   "d": "Currency of amount (ISO 4217; code list ref_currency)."
+  },
+  "destination_tariff.equipment_key": {
+   "d": "Container type (code list ref_equipment)."
+  },
+  "destination_tariff.id": {
+   "d": "Unique ID of the row."
+  },
+  "destination_tariff.label": {
+   "d": "Name of the charge.",
+   "f": [
+    "mail"
+   ]
+  },
+  "destination_tariff.locode": {
+   "d": "The port (UN/LOCODE)."
+  },
+  "destination_tariff.mode": {
+   "d": "Transport mode (code list ref_mode)."
+  },
+  "destination_tariff.note": {
+   "d": "A free note."
+  },
+  "destination_tariff.section": {
+   "d": "Always destination."
+  },
+  "destination_tariff.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "destination_tariff.valid_from": {
+   "d": "First day valid (company local date)."
+  },
+  "destination_tariff.valid_to": {
+   "d": "Last day valid (company local date)."
+  },
+  "duplicate_flag.a_id": {
+   "d": "The first of the pair (the smaller ID)."
+  },
+  "duplicate_flag.b_id": {
+   "d": "The second of the pair."
+  },
+  "duplicate_flag.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "duplicate_flag.decided_at": {
+   "d": "When (UTC)."
+  },
+  "duplicate_flag.decided_by": {
+   "d": "The person who said \"Not a duplicate\"."
+  },
+  "duplicate_flag.entity": {
+   "d": "customer, contact or partner."
+  },
+  "duplicate_flag.id": {
+   "d": "Unique ID of the row."
+  },
+  "duplicate_flag.reason": {
+   "d": "similar_name, shared_email, shared_domain or shared_address."
+  },
+  "duplicate_flag.score": {
+   "d": "How alike they are (0 to 1)."
+  },
+  "duplicate_flag.status": {
+   "d": "open, or not_duplicate once a person decided."
+  },
+  "duplicate_flag.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "duplicate_flag.updated_at": {
+   "d": "When the row was last changed (UTC)."
+  },
+  "email_template.body": {
+   "d": "Template body (company wording)."
+  },
+  "email_template.id": {
+   "d": "Unique ID of the row."
+  },
+  "email_template.kind": {
+   "d": "Kind of mail the template is for."
+  },
+  "email_template.language": {
+   "d": "en or ar."
+  },
+  "email_template.subject": {
+   "d": "Template subject line (company wording)."
+  },
+  "email_template.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "email_template.updated_at": {
+   "d": "When the row was last changed (UTC)."
+  },
+  "email_template.updated_by": {
+   "d": "Who changed it last."
+  },
+  "entry_review.at": {
+   "d": "When (UTC)."
+  },
+  "entry_review.entry_id": {
+   "d": "The learned entry."
+  },
+  "entry_review.outcome": {
+   "d": "How the review counted: agreed, corrected or unseen."
+  },
+  "entry_review.review_log_id": {
+   "d": "The review (review_log.id)."
+  },
+  "entry_review.rfq_id": {
+   "d": "The RFQ the review was on."
+  },
+  "entry_review.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "entry_use.ended_at": {
+   "d": "When it was accepted, corrected or undone (UTC)."
+  },
+  "entry_use.ended_by": {
+   "d": "Who ended it."
+  },
+  "entry_use.entry_id": {
+   "d": "The learned entry."
+  },
+  "entry_use.from_count": {
+   "d": "Number of earlier reviews behind it."
+  },
+  "entry_use.id": {
+   "d": "Unique ID of the row."
+  },
+  "entry_use.recommended": {
+   "d": "True when it was shown as recommended."
+  },
+  "entry_use.rfq_id": {
+   "d": "The RFQ."
+  },
+  "entry_use.shown_at": {
+   "d": "When (UTC)."
+  },
+  "entry_use.shown_to": {
+   "d": "The person it was shown to."
+  },
+  "entry_use.status": {
+   "d": "shown, accepted, corrected or undone."
+  },
+  "entry_use.target": {
+   "d": "What was filled (field name)."
+  },
+  "entry_use.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "entry_use.value": {
+   "d": "The value that was shown (JSON).",
+   "f": [
+    "model"
+   ]
+  },
+  "freight_partner.active": {
+   "d": "True when the partner may be asked."
+  },
+  "freight_partner.contact_name": {
+   "d": "A contact person's name.",
+   "f": [
+    "personal"
+   ]
+  },
+  "freight_partner.country": {
+   "d": "The partner's country (ISO 3166-1 alpha-2; code list ref_country)."
+  },
+  "freight_partner.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "freight_partner.created_by": {
+   "d": "Who added the partner."
+  },
+  "freight_partner.emails": {
+   "d": "The partner's addresses.",
+   "f": [
+    "personal"
+   ]
+  },
+  "freight_partner.id": {
+   "d": "Unique ID of the row."
+  },
+  "freight_partner.kind": {
+   "d": "agent, shipping_line, nvocc, airline, haulier or co_loader."
+  },
+  "freight_partner.language": {
+   "d": "Language to write to the partner: en or ar."
+  },
+  "freight_partner.name": {
+   "d": "The partner's company name."
+  },
+  "freight_partner.name_norm": {
+   "d": "Name in lower case with single spaces; unique per company."
+  },
+  "freight_partner.notes": {
+   "d": "A free note.",
+   "f": [
+    "personal",
+    "mail"
+   ]
+  },
+  "freight_partner.source": {
+   "d": "How the partner came: typed, mail, import or system; empty for older rows."
+  },
+  "freight_partner.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "freight_partner.updated_at": {
+   "d": "When the row was last changed (UTC)."
+  },
+  "freight_partner.updated_by": {
+   "d": "Who changed it last."
+  },
+  "fx_rate.as_of": {
+   "d": "The day the rate is for (company local date)."
+  },
+  "fx_rate.base": {
+   "d": "The currency being converted (ISO 4217)."
+  },
+  "fx_rate.entered_at": {
+   "d": "When (UTC)."
+  },
+  "fx_rate.entered_by": {
+   "d": "The person who entered it."
+  },
+  "fx_rate.id": {
+   "d": "Unique ID of the row."
+  },
+  "fx_rate.quote": {
+   "d": "The currency it converts to (ISO 4217)."
+  },
+  "fx_rate.rate": {
+   "d": "How many units of quote one unit of base is worth."
+  },
+  "fx_rate.source_note": {
+   "d": "Where the rate came from (typed note)."
+  },
+  "fx_rate.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "inbound_ledger.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "inbound_ledger.finished_at": {
+   "d": "When handling ended (UTC)."
+  },
+  "inbound_ledger.from_addr": {
+   "d": "Not written any more (emptied in migration 0038).",
+   "f": [
+    "personal",
+    "mail"
+   ]
+  },
+  "inbound_ledger.id": {
+   "d": "Unique ID of the row."
+  },
+  "inbound_ledger.intent": {
+   "d": "What kind of mail it was (code list ref_mail_intent; open-ended)."
+  },
+  "inbound_ledger.mailbox_id": {
+   "d": "The mailbox it arrived in."
+  },
+  "inbound_ledger.message_key": {
+   "d": "Fingerprint (SHA-256) of the message identity."
+  },
+  "inbound_ledger.outcome": {
+   "d": "received, handled, rfq, person or noise."
+  },
+  "inbound_ledger.provider_ref": {
+   "d": "The mail provider's ID of the message."
+  },
+  "inbound_ledger.reason": {
+   "d": "A generic sentence from MARSA saying why (up to 400 characters).",
+   "f": [
+    "model"
+   ]
+  },
+  "inbound_ledger.received_at": {
+   "d": "When the mail arrived (UTC)."
+  },
+  "inbound_ledger.rfq_id": {
+   "d": "The RFQ it was linked to."
+  },
+  "inbound_ledger.subject": {
+   "d": "Not written any more (emptied in migration 0038).",
+   "f": [
+    "mail"
+   ]
+  },
+  "inbound_ledger.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "lane_review.answer": {
+   "d": "The person's answer, as a code."
+  },
+  "lane_review.answered_at": {
+   "d": "When (UTC)."
+  },
+  "lane_review.answered_by": {
+   "d": "Who answered."
+  },
+  "lane_review.basis": {
+   "d": "person, carried, matched, customer_answer or copied: how the answer came."
+  },
+  "lane_review.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "lane_review.evidence_key": {
+   "d": "What the question rests on, so it is raised once.",
+   "f": [
+    "mail"
+   ]
+  },
+  "lane_review.evidence_text": {
+   "d": "The sentence it rests on, at most 300 characters.",
+   "f": [
+    "mail"
+   ]
+  },
+  "lane_review.id": {
+   "d": "Unique ID of the row."
+  },
+  "lane_review.kind": {
+   "d": "The kind of question."
+  },
+  "lane_review.partner_quote_id": {
+   "d": "The partner quote it is about."
+  },
+  "lane_review.rfq_id": {
+   "d": "The RFQ."
+  },
+  "lane_review.source_confirmation_id": {
+   "d": "The confirmation it was carried from."
+  },
+  "lane_review.state": {
+   "d": "open or answered."
+  },
+  "lane_review.stops_at_locode": {
+   "d": "Where the partner's price stops (UN/LOCODE)."
+  },
+  "lane_review.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "learned_entry.accepted": {
+   "d": "Times the shown value was accepted."
+  },
+  "learned_entry.agreed_by": {
+   "d": "The people who agreed."
+  },
+  "learned_entry.agreements": {
+   "d": "Reviews that agreed."
+  },
+  "learned_entry.agreements_unseen": {
+   "d": "Agreements where the person did not see the value."
+  },
+  "learned_entry.corrections": {
+   "d": "Times a person corrected it."
+  },
+  "learned_entry.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "learned_entry.created_by": {
+   "d": "The person whose review created it."
+  },
+  "learned_entry.ctx_ref": {
+   "d": "The ID or hash of that context."
+  },
+  "learned_entry.ctx_type": {
+   "d": "The context it applies to: company, partner, customer, sender or mailbox."
+  },
+  "learned_entry.demoted_at": {
+   "d": "When it was demoted (UTC)."
+  },
+  "learned_entry.demoted_reason": {
+   "d": "Why it was demoted."
+  },
+  "learned_entry.field": {
+   "d": "The field it fills."
+  },
+  "learned_entry.id": {
+   "d": "Unique ID of the row."
+  },
+  "learned_entry.key_display": {
+   "d": "A short display form of the key.",
+   "f": [
+    "mail"
+   ]
+  },
+  "learned_entry.key_hash": {
+   "d": "Keyed hash of the normalised phrase.",
+   "f": [
+    "secret"
+   ]
+  },
+  "learned_entry.kind": {
+   "d": "The kind of learned entry."
+  },
+  "learned_entry.last_review_at": {
+   "d": "When it was last reviewed (UTC)."
+  },
+  "learned_entry.last_used_at": {
+   "d": "When it was last used (UTC)."
+  },
+  "learned_entry.measured_streak": {
+   "d": "Run counted for the accuracy bound."
+  },
+  "learned_entry.mode": {
+   "d": "Transport mode it applies to (place words only)."
+  },
+  "learned_entry.private_to": {
+   "d": "The one person it is private to, if any."
+  },
+  "learned_entry.revoked_at": {
+   "d": "When (UTC)."
+  },
+  "learned_entry.revoked_by": {
+   "d": "Who revoked it."
+  },
+  "learned_entry.state": {
+   "d": "The stage: candidate, suggested, trusted or demoted."
+  },
+  "learned_entry.streak": {
+   "d": "Current run of agreeing reviews."
+  },
+  "learned_entry.streak_rfqs": {
+   "d": "The RFQs of the run."
+  },
+  "learned_entry.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "learned_entry.unresolved": {
+   "d": "Unresolved disagreements."
+  },
+  "learned_entry.value": {
+   "d": "What it fills in (JSON)."
+  },
+  "learning_secret.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "learning_secret.sealed": {
+   "d": "The key, sealed with the platform key.",
+   "f": [
+    "secret"
+   ]
+  },
+  "learning_secret.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "llm_usage.at": {
+   "d": "When the call was made (UTC)."
+  },
+  "llm_usage.cost": {
+   "d": "Cost of the call in currency."
+  },
+  "llm_usage.currency": {
+   "d": "Currency of cost (ISO 4217; code list ref_currency)."
+  },
+  "llm_usage.id": {
+   "d": "Unique ID of the row."
+  },
+  "llm_usage.input_tokens": {
+   "d": "Tokens sent (count)."
+  },
+  "llm_usage.model": {
+   "d": "The model used."
+  },
+  "llm_usage.output_tokens": {
+   "d": "Tokens received (count)."
+  },
+  "llm_usage.rfq_id": {
+   "d": "The RFQ the call was made for, when there was one."
+  },
+  "llm_usage.status": {
+   "d": "ok or failed."
+  },
+  "llm_usage.task": {
+   "d": "The task name (for example partner_quote_read)."
+  },
+  "llm_usage.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "llm_usage.user_id": {
+   "d": "The person whose action caused the call, if any."
+  },
+  "mailbox.address": {
+   "d": "The mailbox address.",
+   "f": [
+    "personal"
+   ]
+  },
+  "mailbox.backoff_until": {
+   "d": "Do not read before this (UTC)."
+  },
+  "mailbox.connected_at": {
+   "d": "When connected (UTC)."
+  },
+  "mailbox.cursor": {
+   "d": "Opaque reading position.",
+   "f": [
+    "secret"
+   ]
+  },
+  "mailbox.cursor_validity": {
+   "d": "Validity marker of the reading position.",
+   "f": [
+    "secret"
+   ]
+  },
+  "mailbox.daily_cap": {
+   "d": "Most mails read per day (count)."
+  },
+  "mailbox.daily_count": {
+   "d": "Mails read today (count)."
+  },
+  "mailbox.daily_date": {
+   "d": "The day the count is for (UTC date)."
+  },
+  "mailbox.failures": {
+   "d": "Consecutive failures (count)."
+  },
+  "mailbox.hourly_send_cap": {
+   "d": "Most mails sent per hour (count)."
+  },
+  "mailbox.id": {
+   "d": "Unique ID of the row."
+  },
+  "mailbox.imap_host": {
+   "d": "IMAP server name."
+  },
+  "mailbox.imap_port": {
+   "d": "IMAP port (number)."
+  },
+  "mailbox.imap_security": {
+   "d": "tls, starttls or none."
+  },
+  "mailbox.kind": {
+   "d": "personal or common."
+  },
+  "mailbox.last_error": {
+   "d": "The last error text from the provider.",
+   "f": [
+    "mail"
+   ]
+  },
+  "mailbox.last_sync_at": {
+   "d": "When it was last read (UTC)."
+  },
+  "mailbox.mail_tier": {
+   "d": "read, manage: the permission level chosen by the mailbox's owner."
+  },
+  "mailbox.password_ciphertext": {
+   "d": "Encrypted password.",
+   "f": [
+    "secret"
+   ]
+  },
+  "mailbox.paused": {
+   "d": "True when the user paused reading."
+  },
+  "mailbox.paused_by": {
+   "d": "Who paused it."
+  },
+  "mailbox.preset": {
+   "d": "The provider preset chosen."
+  },
+  "mailbox.provider": {
+   "d": "microsoft, google or imap."
+  },
+  "mailbox.save_sent_copy": {
+   "d": "True when a copy of sent mail is saved in the mailbox."
+  },
+  "mailbox.scopes": {
+   "d": "Permissions granted."
+  },
+  "mailbox.send_allowed": {
+   "d": "True when MARSA may send from this mailbox."
+  },
+  "mailbox.send_paused": {
+   "d": "True when sending is paused."
+  },
+  "mailbox.send_paused_by": {
+   "d": "Who paused sending."
+  },
+  "mailbox.sent_folder": {
+   "d": "Name of the Sent folder."
+  },
+  "mailbox.smtp_host": {
+   "d": "SMTP server name."
+  },
+  "mailbox.smtp_port": {
+   "d": "SMTP port (number)."
+  },
+  "mailbox.smtp_security": {
+   "d": "tls, starttls or none."
+  },
+  "mailbox.status": {
+   "d": "connected, paused, error or disconnected."
+  },
+  "mailbox.status_reason": {
+   "d": "Why the status is what it is (free text)."
+  },
+  "mailbox.sync_state": {
+   "d": "Opaque sync marker.",
+   "f": [
+    "secret"
+   ]
+  },
+  "mailbox.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "mailbox.token_ciphertext": {
+   "d": "Encrypted access token.",
+   "f": [
+    "secret"
+   ]
+  },
+  "mailbox.updated_at": {
+   "d": "When the row was last changed (UTC)."
+  },
+  "mailbox.user_id": {
+   "d": "The person who owns it."
+  },
+  "mailbox.username": {
+   "d": "Login name for IMAP and SMTP.",
+   "f": [
+    "personal",
+    "secret"
+   ]
+  },
+  "mailbox.window_start": {
+   "d": "Start of the look-back window (UTC)."
+  },
+  "mailbox_registry.mailbox_id": {
+   "d": "The mailbox."
+  },
+  "mailbox_registry.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "margin_rule.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "margin_rule.created_by": {
+   "d": "Who created the rule."
+  },
+  "margin_rule.customer_id": {
+   "d": "A single customer it applies to."
+  },
+  "margin_rule.dest_country": {
+   "d": "Destination country (ISO 3166-1 alpha-2)."
+  },
+  "margin_rule.enabled": {
+   "d": "True when in use."
+  },
+  "margin_rule.id": {
+   "d": "Unique ID of the row."
+  },
+  "margin_rule.margin_pct": {
+   "d": "The markup in percent."
+  },
+  "margin_rule.mode": {
+   "d": "Mode it applies to (code list ref_mode)."
+  },
+  "margin_rule.note": {
+   "d": "A free note."
+  },
+  "margin_rule.origin_country": {
+   "d": "Origin country (ISO 3166-1 alpha-2; code list ref_country)."
+  },
+  "margin_rule.position": {
+   "d": "Order rules are tried (lowest first)."
+  },
+  "margin_rule.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "margin_rule.updated_at": {
+   "d": "When the row was last changed (UTC)."
+  },
+  "margin_rule.updated_by": {
+   "d": "Who changed it last."
+  },
+  "oauth_state_use.nonce_hash": {
+   "d": "Hash of the nonce.",
+   "f": [
+    "secret",
+    "auth"
+   ]
+  },
+  "oauth_state_use.used_at": {
+   "d": "When used (UTC).",
+   "f": [
+    "auth"
+   ]
+  },
+  "partner_quote.carrier": {
+   "d": "The carrier's name as written.",
+   "f": [
+    "mail"
+   ]
+  },
+  "partner_quote.charge_notes": {
+   "d": "Notes the partner made about charges (JSON).",
+   "f": [
+    "mail"
+   ]
+  },
+  "partner_quote.charges": {
+   "d": "Every charge line the partner listed (JSON): section, label, charge_type code, currency, amount, basis, said, evidence.",
+   "f": [
+    "mail",
+    "model"
+   ]
+  },
+  "partner_quote.confidence": {
+   "d": "certain, likely or unsure."
+  },
+  "partner_quote.coverage": {
+   "d": "What the price covers (JSON).",
+   "f": [
+    "mail"
+   ]
+  },
+  "partner_quote.covers": {
+   "d": "Which parts the price covers (origin, freight, destination) (JSON)."
+  },
+  "partner_quote.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "partner_quote.currency": {
+   "d": "Currency of the amounts (ISO 4217; code list ref_currency)."
+  },
+  "partner_quote.entered_by": {
+   "d": "The person who typed or corrected it, if any."
+  },
+  "partner_quote.etd": {
+   "d": "Sailing or flight date (company local date)."
+  },
+  "partner_quote.evidence": {
+   "d": "The sentences the figures were read from (JSON), at most 300 characters each.",
+   "f": [
+    "mail"
+   ]
+  },
+  "partner_quote.id": {
+   "d": "Unique ID of the row."
+  },
+  "partner_quote.image_confirmed_at": {
+   "d": "When (UTC)."
+  },
+  "partner_quote.image_confirmed_by": {
+   "d": "The person who confirmed the image reading."
+  },
+  "partner_quote.image_files": {
+   "d": "The image files read (JSON).",
+   "f": [
+    "mail"
+   ]
+  },
+  "partner_quote.lane_id": {
+   "d": "The lane the price is for."
+  },
+  "partner_quote.lane_ids": {
+   "d": "The lanes the price covers."
+  },
+  "partner_quote.needs_lane": {
+   "d": "True when a person must say which lane it covers."
+  },
+  "partner_quote.notes": {
+   "d": "The partner's notes.",
+   "f": [
+    "mail"
+   ]
+  },
+  "partner_quote.outcome": {
+   "d": "What became of the quote: won, lost, withdrawn or expired."
+  },
+  "partner_quote.partner_id": {
+   "d": "The partner who gave it."
+  },
+  "partner_quote.read_by": {
+   "d": "rules, model or rules+model."
+  },
+  "partner_quote.read_from_image": {
+   "d": "True when the figures came from an image."
+  },
+  "partner_quote.reason_code": {
+   "d": "Why (code list ref_partner_quote_reason)."
+  },
+  "partner_quote.received_at": {
+   "d": "When the price was received (UTC)."
+  },
+  "partner_quote.reply_id": {
+   "d": "The partner reply it was read from."
+  },
+  "partner_quote.rfq_id": {
+   "d": "The RFQ."
+  },
+  "partner_quote.routing": {
+   "d": "direct or via_hub."
+  },
+  "partner_quote.sheet_id": {
+   "d": "The rate sheet it came from."
+  },
+  "partner_quote.sheet_line_id": {
+   "d": "The rate-sheet line it came from."
+  },
+  "partner_quote.sheet_line_no": {
+   "d": "The line number on the sheet."
+  },
+  "partner_quote.sheet_name": {
+   "d": "The rate sheet's name."
+  },
+  "partner_quote.sheet_version": {
+   "d": "The rate sheet's version."
+  },
+  "partner_quote.source": {
+   "d": "read, hand or sheet."
+  },
+  "partner_quote.source_model_task": {
+   "d": "The model task that read it (name only), when a model took part; empty for rules, a person or a rate sheet. Set from read_by."
+  },
+  "partner_quote.status": {
+   "d": "received, selected, rejected or superseded."
+  },
+  "partner_quote.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "partner_quote.total_amount": {
+   "d": "The total for this shipment, in currency."
+  },
+  "partner_quote.transit_days": {
+   "d": "Transit time (days)."
+  },
+  "partner_quote.unit": {
+   "d": "What the price is per (code list ref_unit)."
+  },
+  "partner_quote.unit_amount": {
+   "d": "The price per unit, in currency."
+  },
+  "partner_quote.unit_said": {
+   "d": "The unit in the partner's own words.",
+   "f": [
+    "mail"
+   ]
+  },
+  "partner_quote.valid_until": {
+   "d": "Last day the price is valid (company local date)."
+  },
+  "partner_quote.via_locode": {
+   "d": "The via place as a UN/LOCODE, when via_port is one."
+  },
+  "partner_quote.via_port": {
+   "d": "The transshipment place as written.",
+   "f": [
+    "mail"
+   ]
+  },
+  "partner_quote.warnings": {
+   "d": "The partner's own warnings (JSON).",
+   "f": [
+    "mail",
+    "model"
+   ]
+  },
+  "partner_reply.body": {
+   "d": "The mail text, up to 20,000 characters.",
+   "f": [
+    "personal",
+    "mail"
+   ]
+  },
+  "partner_reply.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "partner_reply.decline_reason": {
+   "d": "Why the partner declined (code list ref_decline_reason), set by rules."
+  },
+  "partner_reply.from_addr": {
+   "d": "The sender's address.",
+   "f": [
+    "personal",
+    "mail"
+   ]
+  },
+  "partner_reply.id": {
+   "d": "Unique ID of the row."
+  },
+  "partner_reply.mail_hash": {
+   "d": "Fingerprint of the mail, to avoid storing the same reply twice."
+  },
+  "partner_reply.note": {
+   "d": "A short note, such as the decline words.",
+   "f": [
+    "mail"
+   ]
+  },
+  "partner_reply.outcome": {
+   "d": "quote, options, declined, question or nothing."
+  },
+  "partner_reply.partner_id": {
+   "d": "The partner."
+  },
+  "partner_reply.read_by": {
+   "d": "rules, model or rules+model."
+  },
+  "partner_reply.received_at": {
+   "d": "When it was received (UTC)."
+  },
+  "partner_reply.request_id": {
+   "d": "The request mail it answers."
+  },
+  "partner_reply.rfq_id": {
+   "d": "The RFQ."
+  },
+  "partner_reply.source": {
+   "d": "mail or pasted."
+  },
+  "partner_reply.source_model_task": {
+   "d": "The model task that read it (name only), when a model took part. Set from read_by."
+  },
+  "partner_reply.subject": {
+   "d": "The mail subject.",
+   "f": [
+    "mail"
+   ]
+  },
+  "partner_reply.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "partner_reply.truncated": {
+   "d": "True when the body was cut."
+  },
+  "partner_reply_file.bytes": {
+   "d": "File size (bytes)."
+  },
+  "partner_reply_file.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "partner_reply_file.filename": {
+   "d": "The file name.",
+   "f": [
+    "mail"
+   ]
+  },
+  "partner_reply_file.id": {
+   "d": "Unique ID of the row."
+  },
+  "partner_reply_file.mime_type": {
+   "d": "The file type."
+  },
+  "partner_reply_file.object_key": {
+   "d": "Storage key."
+  },
+  "partner_reply_file.read_note": {
+   "d": "Why it was or was not read.",
+   "f": [
+    "mail"
+   ]
+  },
+  "partner_reply_file.read_status": {
+   "d": "read, not_read or text."
+  },
+  "partner_reply_file.reply_id": {
+   "d": "The reply it came with."
+  },
+  "partner_reply_file.scan": {
+   "d": "Result of the malware scan."
+  },
+  "partner_reply_file.sha256": {
+   "d": "SHA-256 of the file."
+  },
+  "partner_reply_file.status": {
+   "d": "stored or refused."
+  },
+  "partner_reply_file.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "partner_route.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "partner_route.created_by": {
+   "d": "Who added the route."
+  },
+  "partner_route.destination_country": {
+   "d": "Destination country (ISO 3166-1 alpha-2)."
+  },
+  "partner_route.destination_locode": {
+   "d": "Destination place (UN/LOCODE)."
+  },
+  "partner_route.id": {
+   "d": "Unique ID of the row."
+  },
+  "partner_route.mode": {
+   "d": "Transport mode (code list ref_mode)."
+  },
+  "partner_route.origin_country": {
+   "d": "Origin country (ISO 3166-1 alpha-2; code list ref_country)."
+  },
+  "partner_route.origin_locode": {
+   "d": "Origin place (UN/LOCODE)."
+  },
+  "partner_route.partner_id": {
+   "d": "The partner."
+  },
+  "partner_route.source": {
+   "d": "How the route came: typed, mail, import or system; empty for older rows."
+  },
+  "partner_route.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "possible_dismissal.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "possible_dismissal.key_hash": {
+   "d": "Fingerprint of the mail."
+  },
+  "possible_dismissal.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "possible_dismissal.user_id": {
+   "d": "The person."
+  },
+  "quote_option.built_at": {
+   "d": "When the option was built (UTC)."
+  },
+  "quote_option.complete": {
+   "d": "True when every part needed is priced."
+  },
+  "quote_option.components": {
+   "d": "Origin, freight and destination parts with state and amount (JSON)."
+  },
+  "quote_option.coverage": {
+   "d": "Coverage of the option (JSON).",
+   "f": [
+    "mail"
+   ]
+  },
+  "quote_option.currency": {
+   "d": "The company's quotation currency the price is in (ISO 4217)."
+  },
+  "quote_option.eligible": {
+   "d": "True when it can be chosen."
+  },
+  "quote_option.id": {
+   "d": "Unique ID of the row."
+  },
+  "quote_option.incomplete_reasons": {
+   "d": "Why it is incomplete: codes with text (JSON).",
+   "f": [
+    "model"
+   ]
+  },
+  "quote_option.incoterm": {
+   "d": "The Incoterm priced (code list ref_incoterm)."
+  },
+  "quote_option.ineligible_reason": {
+   "d": "Why it cannot be chosen.",
+   "f": [
+    "model"
+   ]
+  },
+  "quote_option.not_suggested_reason": {
+   "d": "Why a complete option is not the suggestion.",
+   "f": [
+    "model"
+   ]
+  },
+  "quote_option.partner_names": {
+   "d": "The partners' names at the time."
+  },
+  "quote_option.partner_quote_ids": {
+   "d": "The partner quotes it is made of."
+  },
+  "quote_option.price": {
+   "d": "The option's price in currency."
+  },
+  "quote_option.rank": {
+   "d": "Rank among options (1 is first)."
+  },
+  "quote_option.rfq_id": {
+   "d": "The RFQ."
+  },
+  "quote_option.routing": {
+   "d": "direct or via_hub."
+  },
+  "quote_option.run_id": {
+   "d": "The comparison run it belongs to."
+  },
+  "quote_option.status": {
+   "d": "current or superseded."
+  },
+  "quote_option.suggested": {
+   "d": "True for the one suggested option."
+  },
+  "quote_option.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "quote_option.transit_days": {
+   "d": "Transit time (days)."
+  },
+  "quote_option.valid_until": {
+   "d": "Earliest validity among its quotes (company local date)."
+  },
+  "quote_option.via_locode": {
+   "d": "The via place as a UN/LOCODE, when via_port is one."
+  },
+  "quote_option.via_port": {
+   "d": "The via place as written.",
+   "f": [
+    "mail"
+   ]
+  },
+  "quote_option.warnings": {
+   "d": "Generated warnings (JSON).",
+   "f": [
+    "model"
+   ]
+  },
+  "rate_hit.key": {
+   "d": "The thing counted (a hashed key).",
+   "f": [
+    "auth"
+   ]
+  },
+  "rate_hit.n": {
+   "d": "Count in the window."
+  },
+  "rate_hit.window_start": {
+   "d": "Start of the counting window (UTC)."
+  },
+  "rate_line.amount": {
+   "d": "The amount in the sheet's currency."
+  },
+  "rate_line.basis": {
+   "d": "What amount is per (code list ref_unit)."
+  },
+  "rate_line.break_kg_from": {
+   "d": "Weight break start (kg)."
+  },
+  "rate_line.break_kg_to": {
+   "d": "Weight break end (kg)."
+  },
+  "rate_line.carrier": {
+   "d": "Carrier named on the line.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rate_line.dest_locode": {
+   "d": "Destination place (UN/LOCODE)."
+  },
+  "rate_line.equipment_key": {
+   "d": "Equipment the line is for (container type key)."
+  },
+  "rate_line.id": {
+   "d": "Unique ID of the row."
+  },
+  "rate_line.label": {
+   "d": "Name of the charge.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rate_line.line_no": {
+   "d": "Line number on the sheet."
+  },
+  "rate_line.min_charge": {
+   "d": "The minimum charge in the sheet's currency."
+  },
+  "rate_line.note": {
+   "d": "A free note.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rate_line.origin_locode": {
+   "d": "Origin place (UN/LOCODE)."
+  },
+  "rate_line.routing": {
+   "d": "direct or via_hub."
+  },
+  "rate_line.scope": {
+   "d": "What the line covers.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rate_line.section": {
+   "d": "origin, freight or destination."
+  },
+  "rate_line.sheet_id": {
+   "d": "The rate sheet."
+  },
+  "rate_line.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "rate_line.transit_days": {
+   "d": "Transit time (days)."
+  },
+  "rate_line.via_locode": {
+   "d": "The via place as a UN/LOCODE, when via_port is one."
+  },
+  "rate_line.via_port": {
+   "d": "Transshipment place as written.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rate_sheet.activated_at": {
+   "d": "When it became active (UTC)."
+  },
+  "rate_sheet.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "rate_sheet.created_by": {
+   "d": "Who loaded it."
+  },
+  "rate_sheet.currency": {
+   "d": "Currency of every amount on the sheet (ISO 4217; code list ref_currency)."
+  },
+  "rate_sheet.id": {
+   "d": "Unique ID of the row."
+  },
+  "rate_sheet.mode": {
+   "d": "Transport mode (code list ref_mode)."
+  },
+  "rate_sheet.name": {
+   "d": "The sheet's name."
+  },
+  "rate_sheet.note": {
+   "d": "A free note."
+  },
+  "rate_sheet.status": {
+   "d": "active, superseded or draft."
+  },
+  "rate_sheet.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "rate_sheet.valid_from": {
+   "d": "First day valid (company local date)."
+  },
+  "rate_sheet.valid_to": {
+   "d": "Last day valid (company local date)."
+  },
+  "rate_sheet.version": {
+   "d": "Version number for the same name."
+  },
+  "rate_surcharge.amount": {
+   "d": "The amount (or the percent for percent_of_freight)."
+  },
+  "rate_surcharge.applies_to": {
+   "d": "What it applies to."
+  },
+  "rate_surcharge.basis": {
+   "d": "What amount is per (code list ref_unit)."
+  },
+  "rate_surcharge.currency": {
+   "d": "Currency (ISO 4217); empty for a percent."
+  },
+  "rate_surcharge.dest_locode": {
+   "d": "Applies to this place (UN/LOCODE)."
+  },
+  "rate_surcharge.equipment_key": {
+   "d": "Equipment it applies to."
+  },
+  "rate_surcharge.from_country": {
+   "d": "Applies from this country (ISO 3166-1 alpha-2)."
+  },
+  "rate_surcharge.id": {
+   "d": "Unique ID of the row."
+  },
+  "rate_surcharge.kind": {
+   "d": "surcharge, border or fee."
+  },
+  "rate_surcharge.label": {
+   "d": "Name of the charge.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rate_surcharge.line_id": {
+   "d": "A single rate line it applies to."
+  },
+  "rate_surcharge.line_no": {
+   "d": "Line number."
+  },
+  "rate_surcharge.note": {
+   "d": "A free note.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rate_surcharge.origin_locode": {
+   "d": "Applies from this place (UN/LOCODE)."
+  },
+  "rate_surcharge.section": {
+   "d": "origin, freight or destination."
+  },
+  "rate_surcharge.sheet_id": {
+   "d": "The rate sheet."
+  },
+  "rate_surcharge.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "rate_surcharge.to_country": {
+   "d": "Applies to this country (ISO 3166-1 alpha-2)."
+  },
+  "ref_charge_type.code": {
+   "d": "The code."
+  },
+  "ref_charge_type.label": {
+   "d": "Plain-English name."
+  },
+  "ref_charge_type.section": {
+   "d": "Where it usually sits: freight, origin, destination or other."
+  },
+  "ref_charge_type.sort": {
+   "d": "Display order."
+  },
+  "ref_country.code": {
+   "d": "Two-letter country code."
+  },
+  "ref_country.name": {
+   "d": "Country name."
+  },
+  "ref_currency.code": {
+   "d": "Three-letter currency code."
+  },
+  "ref_currency.minor_units": {
+   "d": "Digits after the decimal point."
+  },
+  "ref_currency.name": {
+   "d": "Currency name."
+  },
+  "ref_dataset.is_complete": {
+   "d": "True when the full dataset is loaded."
+  },
+  "ref_dataset.loaded_at": {
+   "d": "When loaded (UTC)."
+  },
+  "ref_dataset.name": {
+   "d": "Dataset name."
+  },
+  "ref_dataset.version": {
+   "d": "Dataset version."
+  },
+  "ref_decline_reason.code": {
+   "d": "The code."
+  },
+  "ref_decline_reason.label": {
+   "d": "Plain-English name."
+  },
+  "ref_decline_reason.sort": {
+   "d": "Display order."
+  },
+  "ref_equipment.code": {
+   "d": "The product's key (20GP, 40GP, 40HC ...)."
+  },
+  "ref_equipment.in_use": {
+   "d": "True when the product reads and prices it today."
+  },
+  "ref_equipment.iso_code": {
+   "d": "The ISO 6346 size-type code."
+  },
+  "ref_equipment.label": {
+   "d": "Plain-English name."
+  },
+  "ref_equipment.mode": {
+   "d": "Transport mode it belongs to."
+  },
+  "ref_equipment.sort": {
+   "d": "Display order."
+  },
+  "ref_fx_rate.base": {
+   "d": "Currency converted."
+  },
+  "ref_fx_rate.quote": {
+   "d": "Currency converted to."
+  },
+  "ref_fx_rate.rate": {
+   "d": "Rate."
+  },
+  "ref_fx_rate.source": {
+   "d": "Where the rate came from."
+  },
+  "ref_fx_rate.valid_from": {
+   "d": "First day valid (UTC date)."
+  },
+  "ref_incoterm.code": {
+   "d": "The code."
+  },
+  "ref_incoterm.label": {
+   "d": "Plain-English name."
+  },
+  "ref_incoterm.sort": {
+   "d": "Display order."
+  },
+  "ref_mail_intent.code": {
+   "d": "The code."
+  },
+  "ref_mail_intent.label": {
+   "d": "Plain-English name."
+  },
+  "ref_mail_intent.sort": {
+   "d": "Display order."
+  },
+  "ref_mode.code": {
+   "d": "FCL, LCL, AIR, FTL or LTL."
+  },
+  "ref_mode.label": {
+   "d": "Plain-English name."
+  },
+  "ref_mode.sort": {
+   "d": "Display order."
+  },
+  "ref_outcome_reason.code": {
+   "d": "The code."
+  },
+  "ref_outcome_reason.label": {
+   "d": "Plain-English name."
+  },
+  "ref_outcome_reason.outcomes": {
+   "d": "Which endings usually use it."
+  },
+  "ref_outcome_reason.sort": {
+   "d": "Display order."
+  },
+  "ref_partner_quote_reason.code": {
+   "d": "The code."
+  },
+  "ref_partner_quote_reason.label": {
+   "d": "Plain-English name."
+  },
+  "ref_partner_quote_reason.outcome": {
+   "d": "The outcome it goes with."
+  },
+  "ref_partner_quote_reason.sort": {
+   "d": "Display order."
+  },
+  "ref_unit.aliases": {
+   "d": "Other spellings the readers use."
+  },
+  "ref_unit.code": {
+   "d": "The code."
+  },
+  "ref_unit.label": {
+   "d": "Plain-English name."
+  },
+  "ref_unit.maps_to": {
+   "d": "Another code that means the same."
+  },
+  "ref_unit.sort": {
+   "d": "Display order."
+  },
+  "ref_unlocode.code": {
+   "d": "The five-character UN/LOCODE."
+  },
+  "ref_unlocode.coordinates": {
+   "d": "Coordinates as published."
+  },
+  "ref_unlocode.country": {
+   "d": "The country (ISO 3166-1 alpha-2)."
+  },
+  "ref_unlocode.functions": {
+   "d": "Function codes (port, airport, rail ...)."
+  },
+  "ref_unlocode.iata": {
+   "d": "IATA airport code."
+  },
+  "ref_unlocode.name": {
+   "d": "Place name."
+  },
+  "ref_unlocode.name_ascii": {
+   "d": "Place name without accents."
+  },
+  "ref_unlocode.source": {
+   "d": "seed or import."
+  },
+  "ref_unlocode.status": {
+   "d": "UN status code."
+  },
+  "ref_unlocode.subdivision": {
+   "d": "Region code."
+  },
+  "ref_unlocode.timezone": {
+   "d": "IANA time zone name."
+  },
+  "review_log.agreed": {
+   "d": "True when they agreed."
+  },
+  "review_log.at": {
+   "d": "When (UTC)."
+  },
+  "review_log.basis": {
+   "d": "person, carried, matched, customer_answer, copied, carried_undo or accepted_as_shown."
+  },
+  "review_log.ctx_id": {
+   "d": "The context ID."
+  },
+  "review_log.ctx_type": {
+   "d": "The context type."
+  },
+  "review_log.evidence": {
+   "d": "The sentence the proposal rested on, at most 300 characters.",
+   "f": [
+    "mail"
+   ]
+  },
+  "review_log.field": {
+   "d": "The field reviewed."
+  },
+  "review_log.id": {
+   "d": "Unique ID of the row."
+  },
+  "review_log.kind": {
+   "d": "The kind of review."
+  },
+  "review_log.person_answer": {
+   "d": "What the person answered (JSON, at most 1,200 bytes)."
+  },
+  "review_log.rfq_id": {
+   "d": "The RFQ."
+  },
+  "review_log.seen": {
+   "d": "True when the person saw the proposal."
+  },
+  "review_log.source_ref": {
+   "d": "A pointer to the source."
+  },
+  "review_log.source_review_id": {
+   "d": "The review this one was carried from."
+  },
+  "review_log.system_answer": {
+   "d": "What the system proposed (JSON, at most 1,200 bytes).",
+   "f": [
+    "model"
+   ]
+  },
+  "review_log.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "review_log.user_id": {
+   "d": "The person."
+  },
+  "review_log.via": {
+   "d": "Where the person answered (screen, aqeel ...)."
+  },
+  "rfq.assigned_at": {
+   "d": "When it was assigned (UTC)."
+  },
+  "rfq.assigned_how": {
+   "d": "How it was assigned: allotted, own_mailbox, account_owner, lane_rule, claimed, passed_on, reassigned, manual or created."
+  },
+  "rfq.assigned_note": {
+   "d": "A note about the assignment.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq.assignee_id": {
+   "d": "The coordinator who holds the RFQ now."
+  },
+  "rfq.assumptions": {
+   "d": "Assumptions the reader made (JSON; each text at most 300 characters).",
+   "f": [
+    "mail",
+    "model"
+   ]
+  },
+  "rfq.chosen_ack": {
+   "d": "What the person acknowledged when choosing an option (JSON)."
+  },
+  "rfq.chosen_option_id": {
+   "d": "The comparison option chosen."
+  },
+  "rfq.closed_at": {
+   "d": "When the RFQ closed (UTC); set for won, lost, expired and cancelled."
+  },
+  "rfq.compared_at": {
+   "d": "When prices were last compared (UTC)."
+  },
+  "rfq.contact_id": {
+   "d": "The customer's contact person who wrote."
+  },
+  "rfq.coverage_confirmed": {
+   "d": "What a person confirmed about what prices cover (JSON).",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "rfq.created_by_id": {
+   "d": "The person who created it."
+  },
+  "rfq.customer_email": {
+   "d": "The customer's address for this RFQ, lower case.",
+   "f": [
+    "personal"
+   ]
+  },
+  "rfq.customer_email_confirmed_at": {
+   "d": "When a person confirmed the address (UTC)."
+  },
+  "rfq.customer_email_confirmed_by": {
+   "d": "The person who confirmed it."
+  },
+  "rfq.customer_email_source": {
+   "d": "Where the customer's address came from (verified_sender, unverified_sender, forward_header, forward_no_header, inside_request, pasted, typed)."
+  },
+  "rfq.customer_id": {
+   "d": "The customer the RFQ is for."
+  },
+  "rfq.customer_name_read": {
+   "d": "The customer name as read from the mail.",
+   "f": [
+    "personal",
+    "mail"
+   ]
+  },
+  "rfq.customer_pick_needed": {
+   "d": "A person must pick the customer or contact: customer or contact."
+  },
+  "rfq.customer_ref": {
+   "d": "The customer's own reference on the request.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq.customer_role": {
+   "d": "Whether our customer is the buyer or the seller (set from the lane or by a person)."
+  },
+  "rfq.customer_role_set_by": {
+   "d": "Who set the role: 'default' or 'user:<uuid>'."
+  },
+  "rfq.dangerous_goods": {
+   "d": "True when the customer stated dangerous goods."
+  },
+  "rfq.flags": {
+   "d": "Model or rule notes about the request (JSON; each text at most 300 characters).",
+   "f": [
+    "mail",
+    "model"
+   ]
+  },
+  "rfq.forwarded_by_email": {
+   "d": "Address of the colleague who forwarded.",
+   "f": [
+    "personal"
+   ]
+  },
+  "rfq.forwarded_by_id": {
+   "d": "The person inside the company who forwarded the customer's mail."
+  },
+  "rfq.goods": {
+   "d": "What is being shipped, in the words of the request (free text).",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq.held_reason": {
+   "d": "Why partner requests are held (for example a possible duplicate).",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq.hold_release_note": {
+   "d": "The note typed on release.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq.hold_released_at": {
+   "d": "When a person released the hold (UTC)."
+  },
+  "rfq.hold_released_by": {
+   "d": "Who released it: 'user:<uuid>'."
+  },
+  "rfq.id": {
+   "d": "Unique ID of the row."
+  },
+  "rfq.image_confirmed_at": {
+   "d": "When (UTC)."
+  },
+  "rfq.image_confirmed_by": {
+   "d": "The person who confirmed the image reading."
+  },
+  "rfq.image_read_fields": {
+   "d": "Fields read from an image, with the sentence each came from (JSON, evidence at most 300 characters).",
+   "f": [
+    "mail",
+    "model"
+   ]
+  },
+  "rfq.incoterm": {
+   "d": "The Incoterm of the sale (code list ref_incoterm)."
+  },
+  "rfq.lanes_note": {
+   "d": "A note about the lanes (second lane questions).",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq.lost_at": {
+   "d": "When lost (UTC)."
+  },
+  "rfq.lost_reason": {
+   "d": "Reason code the RFQ was lost (code list ref_outcome_reason); kept for old readers, see rfq_outcome."
+  },
+  "rfq.lost_reason_text": {
+   "d": "The original free words of lost_reason when they were not a code on the list.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq.margin_pct": {
+   "d": "The markup chosen, in percent."
+  },
+  "rfq.margin_set_at": {
+   "d": "When (UTC)."
+  },
+  "rfq.margin_set_by": {
+   "d": "Who set the markup: 'user:<uuid>' or 'system:<name>'."
+  },
+  "rfq.mentioned_emails": {
+   "d": "Other addresses named in the text, never used as the customer's.",
+   "f": [
+    "personal"
+   ]
+  },
+  "rfq.needed_by": {
+   "d": "Date the customer needs it by (company local date)."
+  },
+  "rfq.open_questions": {
+   "d": "Questions still open to the customer (JSON; each text at most 300 characters).",
+   "f": [
+    "mail",
+    "model"
+   ]
+  },
+  "rfq.out_of_gauge": {
+   "d": "True when the customer stated out-of-gauge cargo."
+  },
+  "rfq.passed_from_id": {
+   "d": "The coordinator who passed it on."
+  },
+  "rfq.pause_reason": {
+   "d": "Why it was paused (free text up to 300 characters).",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq.paused_at": {
+   "d": "When paused (UTC)."
+  },
+  "rfq.paused_by": {
+   "d": "Who paused it: 'user:<uuid>' or 'system:<name>'."
+  },
+  "rfq.pieces": {
+   "d": "Piece lines: counts, sizes and weights (JSON, dimension units as stored)."
+  },
+  "rfq.possible_duplicate_of": {
+   "d": "The earlier RFQ this may repeat."
+  },
+  "rfq.ready_date": {
+   "d": "Date the cargo is ready (company local date, company_setting.timezone)."
+  },
+  "rfq.reefer": {
+   "d": "True when the customer stated temperature-controlled cargo."
+  },
+  "rfq.reference": {
+   "d": "The RFQ's human reference RFQ-<year>-<number>, unique in the company."
+  },
+  "rfq.reply_to_requester": {
+   "d": "True when replies go to the person who forwarded or requested, not the customer contact."
+  },
+  "rfq.requested_by_email": {
+   "d": "Address of the person who asked.",
+   "f": [
+    "personal"
+   ]
+  },
+  "rfq.requested_by_id": {
+   "d": "The colleague who asked on the customer's behalf."
+  },
+  "rfq.requested_by_name": {
+   "d": "Name of the person who asked.",
+   "f": [
+    "personal"
+   ]
+  },
+  "rfq.rfq_deadline": {
+   "d": "The customer's deadline to answer (UTC)."
+  },
+  "rfq.selected_quote_id": {
+   "d": "The partner quote chosen at the start (older field)."
+  },
+  "rfq.source": {
+   "d": "Where it came from: common_mailbox, own_mailbox, inside_mail, form or paste."
+  },
+  "rfq.source_ledger_id": {
+   "d": "The inbound mail record it was made from."
+  },
+  "rfq.source_mailbox_id": {
+   "d": "The mailbox it arrived in."
+  },
+  "rfq.sourcing_started_at": {
+   "d": "When partner requests started (UTC)."
+  },
+  "rfq.stage": {
+   "d": "Where the RFQ is in the work: new, sourcing, compare, quote, awaiting or closed."
+  },
+  "rfq.status": {
+   "d": "open, paused, won, lost, expired or cancelled. A closed status always has closed_at and an outcome row."
+  },
+  "rfq.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "rfq.thread_message_id": {
+   "d": "The mail's identity header used to link replies."
+  },
+  "rfq.thread_subject": {
+   "d": "Subject of the first mail.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq.transshipment_pref": {
+   "d": "direct_only, acceptable or via_hub."
+  },
+  "rfq.unclaimed_alerted_at": {
+   "d": "When the unclaimed alert was raised (UTC)."
+  },
+  "rfq.unverified_sender": {
+   "d": "True when the sender could not be verified."
+  },
+  "rfq.updated_at": {
+   "d": "When the row was last changed (UTC)."
+  },
+  "rfq.via_hub_locode": {
+   "d": "The hub the customer wants the cargo through (UN/LOCODE)."
+  },
+  "rfq.volume_cbm": {
+   "d": "Volume of the cargo (cubic metres)."
+  },
+  "rfq.weight_kg": {
+   "d": "Gross weight of the cargo (kg)."
+  },
+  "rfq.won_at": {
+   "d": "When won (UTC)."
+  },
+  "rfq_confirmation.answer": {
+   "d": "The confirmed value (JSON)."
+  },
+  "rfq_confirmation.at": {
+   "d": "When confirmed (UTC)."
+  },
+  "rfq_confirmation.basis": {
+   "d": "person, carried, matched, customer_answer, copied or carried_undo."
+  },
+  "rfq_confirmation.by_user": {
+   "d": "The person who confirmed."
+  },
+  "rfq_confirmation.ended_at": {
+   "d": "When it stopped counting (UTC)."
+  },
+  "rfq_confirmation.ended_by": {
+   "d": "Who ended it."
+  },
+  "rfq_confirmation.ended_reason": {
+   "d": "Why it ended (for example edit, revision, undo)."
+  },
+  "rfq_confirmation.evidence": {
+   "d": "The sentence it rested on, at most 300 characters.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq_confirmation.field": {
+   "d": "The kind of fact confirmed (for example place, customer)."
+  },
+  "rfq_confirmation.id": {
+   "d": "Unique ID of the row."
+  },
+  "rfq_confirmation.rfq_id": {
+   "d": "The RFQ."
+  },
+  "rfq_confirmation.source_id": {
+   "d": "The confirmation it was carried from."
+  },
+  "rfq_confirmation.source_ref": {
+   "d": "A pointer to the source."
+  },
+  "rfq_confirmation.source_review_id": {
+   "d": "The review it came from."
+  },
+  "rfq_confirmation.source_rfq_id": {
+   "d": "The earlier RFQ it was copied from."
+  },
+  "rfq_confirmation.state": {
+   "d": "active or ended."
+  },
+  "rfq_confirmation.target_key": {
+   "d": "Which item of that kind (for example origin or destination)."
+  },
+  "rfq_confirmation.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "rfq_confirmation.text_hash": {
+   "d": "Fingerprint of the text confirmed."
+  },
+  "rfq_confirmation.text_shown": {
+   "d": "The text the person saw, at most 300 characters.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq_counter.last_n": {
+   "d": "The last number used."
+  },
+  "rfq_counter.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "rfq_counter.year": {
+   "d": "The year."
+  },
+  "rfq_field_source.at": {
+   "d": "When (UTC)."
+  },
+  "rfq_field_source.by_user": {
+   "d": "The person, when a person did it."
+  },
+  "rfq_field_source.evidence": {
+   "d": "The sentence it was read from, at most 300 characters.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq_field_source.field": {
+   "d": "The header field (goods, weight_kg, volume_cbm, incoterm, ready_date, needed_by, origin, destination, mode ...)."
+  },
+  "rfq_field_source.how": {
+   "d": "read_by_model, read_by_rules, confirmed_by_person or typed."
+  },
+  "rfq_field_source.id": {
+   "d": "Unique ID of the row."
+  },
+  "rfq_field_source.model_task": {
+   "d": "The model task that read it (name only, never its answer)."
+  },
+  "rfq_field_source.rfq_id": {
+   "d": "The RFQ."
+  },
+  "rfq_field_source.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "rfq_lane.added_by": {
+   "d": "Who added the lane: 'user:<uuid>' or 'system:<name>'."
+  },
+  "rfq_lane.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "rfq_lane.dest_locode": {
+   "d": "Destination place as a UN/LOCODE; empty until confirmed."
+  },
+  "rfq_lane.dest_text": {
+   "d": "The destination as written in the request.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq_lane.equipment": {
+   "d": "Equipment and quantities (JSON: container_type, count, truck_type, cbm, kg, pieces, pallets, trucks)."
+  },
+  "rfq_lane.id": {
+   "d": "Unique ID of the row."
+  },
+  "rfq_lane.mode": {
+   "d": "Transport mode (code list ref_mode); empty while unknown."
+  },
+  "rfq_lane.origin_locode": {
+   "d": "Origin place as a UN/LOCODE; empty until a person confirms it."
+  },
+  "rfq_lane.origin_text": {
+   "d": "The origin as written in the request.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq_lane.rfq_id": {
+   "d": "The RFQ."
+  },
+  "rfq_lane.seq": {
+   "d": "Lane number within the RFQ (1, 2)."
+  },
+  "rfq_lane.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "rfq_mail_link.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "rfq_mail_link.id": {
+   "d": "Unique ID of the row."
+  },
+  "rfq_mail_link.key_hash": {
+   "d": "The fingerprint.",
+   "f": [
+    "secret"
+   ]
+  },
+  "rfq_mail_link.kind": {
+   "d": "message_id or thread."
+  },
+  "rfq_mail_link.rfq_id": {
+   "d": "The RFQ."
+  },
+  "rfq_mail_link.role": {
+   "d": "Role of the mail on the RFQ."
+  },
+  "rfq_mail_link.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "rfq_mail_ref.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "rfq_mail_ref.direction": {
+   "d": "in or out."
+  },
+  "rfq_mail_ref.id": {
+   "d": "Unique ID of the row."
+  },
+  "rfq_mail_ref.mailbox_id": {
+   "d": "The mailbox."
+  },
+  "rfq_mail_ref.message_id_header": {
+   "d": "The mail's Message-ID header."
+  },
+  "rfq_mail_ref.provider_id": {
+   "d": "The provider's message ID."
+  },
+  "rfq_mail_ref.received_at": {
+   "d": "When the mail was received or sent (UTC)."
+  },
+  "rfq_mail_ref.rfq_id": {
+   "d": "The RFQ."
+  },
+  "rfq_mail_ref.role": {
+   "d": "Role of the mail: customer, inside, partner, sent ..."
+  },
+  "rfq_mail_ref.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "rfq_mail_ref.thread_id": {
+   "d": "The provider's thread ID."
+  },
+  "rfq_message.approved_by": {
+   "d": "The person who pressed Send."
+  },
+  "rfq_message.body": {
+   "d": "The mail text (drafted by MARSA, edited by a person).",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq_message.cc_addrs": {
+   "d": "Copy addresses.",
+   "f": [
+    "personal"
+   ]
+  },
+  "rfq_message.chase_stopped_at": {
+   "d": "When chasing stopped (UTC)."
+  },
+  "rfq_message.claimed_at": {
+   "d": "When a sender claimed it (UTC)."
+  },
+  "rfq_message.claimed_by": {
+   "d": "The user who claimed it."
+  },
+  "rfq_message.content_hash": {
+   "d": "Fingerprint of the exact text approved for Send."
+  },
+  "rfq_message.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "rfq_message.created_by": {
+   "d": "Who made the draft: 'user:<uuid>' or 'system:<name>'."
+  },
+  "rfq_message.error": {
+   "d": "The provider's error text when sending failed.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq_message.footer_html": {
+   "d": "The footer HTML as sent (snapshot).",
+   "f": [
+    "personal",
+    "mail"
+   ]
+  },
+  "rfq_message.footer_logo_key": {
+   "d": "Storage key of the footer logo."
+  },
+  "rfq_message.footer_logo_sha256": {
+   "d": "SHA-256 of the logo."
+  },
+  "rfq_message.footer_logo_type": {
+   "d": "File type of the logo."
+  },
+  "rfq_message.footer_read_at": {
+   "d": "When the footer was read for this mail (UTC)."
+  },
+  "rfq_message.footer_text": {
+   "d": "The footer text as sent (snapshot).",
+   "f": [
+    "personal",
+    "mail"
+   ]
+  },
+  "rfq_message.footer_user_id": {
+   "d": "The person whose footer was added."
+  },
+  "rfq_message.footer_version": {
+   "d": "Version of that footer."
+  },
+  "rfq_message.id": {
+   "d": "Unique ID of the row."
+  },
+  "rfq_message.in_reply_to": {
+   "d": "The Message-ID this answers."
+  },
+  "rfq_message.kind": {
+   "d": "The kind of mail (partner_request, quotation, customer_questions ...)."
+  },
+  "rfq_message.lane_id": {
+   "d": "The lane it asks about."
+  },
+  "rfq_message.lane_ids": {
+   "d": "The lanes it covers."
+  },
+  "rfq_message.language": {
+   "d": "Language of the mail: en or ar."
+  },
+  "rfq_message.last_reminder_at": {
+   "d": "When the last reminder went (UTC)."
+  },
+  "rfq_message.mailbox_id": {
+   "d": "The mailbox it is sent from."
+  },
+  "rfq_message.partner_id": {
+   "d": "The partner it is for."
+  },
+  "rfq_message.provider_message_id": {
+   "d": "The provider's ID of the sent mail."
+  },
+  "rfq_message.recipient_basis": {
+   "d": "Why these recipients (customer, partner, colleague ...)."
+  },
+  "rfq_message.references_ids": {
+   "d": "The Message-IDs of the thread."
+  },
+  "rfq_message.reminders_sent": {
+   "d": "Reminders sent (count)."
+  },
+  "rfq_message.rfc_message_id": {
+   "d": "The sent mail's Message-ID."
+  },
+  "rfq_message.rfc_message_id_hash": {
+   "d": "Fingerprint of that ID."
+  },
+  "rfq_message.rfq_id": {
+   "d": "The RFQ."
+  },
+  "rfq_message.sent_at": {
+   "d": "When it was sent (UTC)."
+  },
+  "rfq_message.signature_added": {
+   "d": "True when a footer was added."
+  },
+  "rfq_message.status": {
+   "d": "draft, sending, sent, cancelled or superseded."
+  },
+  "rfq_message.subject": {
+   "d": "The subject line.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq_message.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "rfq_message.to_addrs": {
+   "d": "Recipient addresses.",
+   "f": [
+    "personal"
+   ]
+  },
+  "rfq_message.updated_at": {
+   "d": "When the row was last changed (UTC)."
+  },
+  "rfq_outcome.how": {
+   "d": "mail (the customer's reply was read), hand (a person recorded it) or system (it expired or was filled in by the integrity rule)."
+  },
+  "rfq_outcome.id": {
+   "d": "Unique ID of the row."
+  },
+  "rfq_outcome.outcome": {
+   "d": "won, lost, expired or cancelled."
+  },
+  "rfq_outcome.quote_id": {
+   "d": "The quotation that was accepted, when won."
+  },
+  "rfq_outcome.reason_code": {
+   "d": "Why (code list ref_outcome_reason); required unless won."
+  },
+  "rfq_outcome.reason_note": {
+   "d": "A note typed with it, at most 500 characters.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq_outcome.recorded_at": {
+   "d": "When (UTC)."
+  },
+  "rfq_outcome.recorded_by": {
+   "d": "Who recorded it: 'user:<uuid>' or 'system:<name>'."
+  },
+  "rfq_outcome.reopened_at": {
+   "d": "When a person reopened the RFQ (UTC)."
+  },
+  "rfq_outcome.reopened_by": {
+   "d": "Who reopened it."
+  },
+  "rfq_outcome.rfq_id": {
+   "d": "The RFQ."
+  },
+  "rfq_outcome.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "rfq_party.address_text": {
+   "d": "The address as typed.",
+   "f": [
+    "personal"
+   ]
+  },
+  "rfq_party.country": {
+   "d": "The party's country (ISO 3166-1 alpha-2)."
+  },
+  "rfq_party.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "rfq_party.created_by": {
+   "d": "Who added it."
+  },
+  "rfq_party.id": {
+   "d": "Unique ID of the row."
+  },
+  "rfq_party.name": {
+   "d": "The party's name.",
+   "f": [
+    "personal"
+   ]
+  },
+  "rfq_party.read_by": {
+   "d": "What read it (for example image)."
+  },
+  "rfq_party.rfq_id": {
+   "d": "The RFQ."
+  },
+  "rfq_party.role": {
+   "d": "consignee, shipper or notify."
+  },
+  "rfq_party.source": {
+   "d": "mail (read from the mail) or person."
+  },
+  "rfq_party.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "rfq_party.updated_at": {
+   "d": "When the row was last changed (UTC)."
+  },
+  "rfq_party.updated_by": {
+   "d": "Who changed it."
+  },
+  "rfq_signal.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "rfq_signal.id": {
+   "d": "Unique ID of the row."
+  },
+  "rfq_signal.kind": {
+   "d": "urgent, reminder, unhappy or calm."
+  },
+  "rfq_signal.mail_ref": {
+   "d": "A fingerprint of the mail."
+  },
+  "rfq_signal.reminder_count": {
+   "d": "How many times the customer has reminded us."
+  },
+  "rfq_signal.rfq_id": {
+   "d": "The RFQ."
+  },
+  "rfq_signal.sentence": {
+   "d": "The sentence that carried the sign, at most 300 characters.",
+   "f": [
+    "mail"
+   ]
+  },
+  "rfq_signal.seq": {
+   "d": "Order of signals."
+  },
+  "rfq_signal.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "rfq_user_view.rfq_id": {
+   "d": "The RFQ."
+  },
+  "rfq_user_view.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "rfq_user_view.user_id": {
+   "d": "The person."
+  },
+  "rfq_user_view.viewed_at": {
+   "d": "When (UTC)."
+  },
+  "sanction_entry.aliases": {
+   "d": "Other names.",
+   "f": [
+    "personal"
+   ]
+  },
+  "sanction_entry.country": {
+   "d": "The listed country (free text)."
+  },
+  "sanction_entry.dob": {
+   "d": "Date of birth as listed.",
+   "f": [
+    "personal"
+   ]
+  },
+  "sanction_entry.entry_hash": {
+   "d": "Fingerprint of the entry."
+  },
+  "sanction_entry.id": {
+   "d": "Unique ID of the row."
+  },
+  "sanction_entry.id_numbers": {
+   "d": "Identity numbers as listed.",
+   "f": [
+    "personal"
+   ]
+  },
+  "sanction_entry.list_id": {
+   "d": "The list it belongs to."
+  },
+  "sanction_entry.name": {
+   "d": "The listed name.",
+   "f": [
+    "personal"
+   ]
+  },
+  "sanction_entry.name_ar": {
+   "d": "The listed name in Arabic.",
+   "f": [
+    "personal"
+   ]
+  },
+  "sanction_entry.ref": {
+   "d": "The list's own reference for the entry."
+  },
+  "sanction_entry.remarks": {
+   "d": "The list's remarks.",
+   "f": [
+    "mail"
+   ]
+  },
+  "sanction_entry.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "sanction_entry.type": {
+   "d": "Kind of entry: person, entity, vessel ..."
+  },
+  "sanction_hit.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "sanction_hit.decided_at": {
+   "d": "When (UTC)."
+  },
+  "sanction_hit.decided_by": {
+   "d": "The reviewer who decided."
+  },
+  "sanction_hit.entry_hash": {
+   "d": "Fingerprint of the entry at the time."
+  },
+  "sanction_hit.entry_id": {
+   "d": "The list entry."
+  },
+  "sanction_hit.entry_name": {
+   "d": "The entry's name at the time.",
+   "f": [
+    "personal"
+   ]
+  },
+  "sanction_hit.fingerprint": {
+   "d": "Fingerprint of the pair, so a cleared match is not raised again."
+  },
+  "sanction_hit.id": {
+   "d": "Unique ID of the row."
+  },
+  "sanction_hit.list_id": {
+   "d": "The list."
+  },
+  "sanction_hit.note": {
+   "d": "The reviewer's note.",
+   "f": [
+    "mail"
+   ]
+  },
+  "sanction_hit.party_name": {
+   "d": "The name that matched.",
+   "f": [
+    "personal"
+   ]
+  },
+  "sanction_hit.party_role": {
+   "d": "The role of the party (for example shipper, shipper_country)."
+  },
+  "sanction_hit.rfq_id": {
+   "d": "The RFQ it arose on."
+  },
+  "sanction_hit.score": {
+   "d": "Match score (0 to 1)."
+  },
+  "sanction_hit.screening_id": {
+   "d": "The screening that found it."
+  },
+  "sanction_hit.status": {
+   "d": "open, cleared or confirmed."
+  },
+  "sanction_hit.subject_id": {
+   "d": "The ID of what was screened."
+  },
+  "sanction_hit.subject_kind": {
+   "d": "What was screened: customer, partner, party or country."
+  },
+  "sanction_hit.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "sanction_list.entry_count": {
+   "d": "Number of entries."
+  },
+  "sanction_list.file_sha256": {
+   "d": "SHA-256 of the file."
+  },
+  "sanction_list.format": {
+   "d": "File format."
+  },
+  "sanction_list.id": {
+   "d": "Unique ID of the row."
+  },
+  "sanction_list.imported_at": {
+   "d": "When (UTC)."
+  },
+  "sanction_list.imported_by": {
+   "d": "Who imported it."
+  },
+  "sanction_list.list_date": {
+   "d": "The date the list says it is from (company local date)."
+  },
+  "sanction_list.name": {
+   "d": "The list's name."
+  },
+  "sanction_list.superseded_at": {
+   "d": "When a newer file replaced it (UTC)."
+  },
+  "sanction_list.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "sanction_screening.id": {
+   "d": "Unique ID of the row."
+  },
+  "sanction_screening.lists": {
+   "d": "The lists used (JSON)."
+  },
+  "sanction_screening.parties_hash": {
+   "d": "Fingerprint of the names screened."
+  },
+  "sanction_screening.result": {
+   "d": "clear or hits."
+  },
+  "sanction_screening.rfq_id": {
+   "d": "The RFQ."
+  },
+  "sanction_screening.screened_at": {
+   "d": "When (UTC)."
+  },
+  "sanction_screening.subject_id": {
+   "d": "The ID."
+  },
+  "sanction_screening.subject_kind": {
+   "d": "What was screened."
+  },
+  "sanction_screening.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "sanction_screening.threshold": {
+   "d": "The match threshold used (0 to 1)."
+  },
+  "sanction_screening.trigger": {
+   "d": "What caused the run."
+  },
+  "schema_migration.applied_at": {
+   "d": "When it was applied (UTC)."
+  },
+  "schema_migration.checksum": {
+   "d": "SHA-256 of the migration file as applied."
+  },
+  "schema_migration.name": {
+   "d": "The migration file name."
+  },
+  "signin_fail.fails": {
+   "d": "Failed attempts."
+  },
+  "signin_fail.ip_key": {
+   "d": "The network key.",
+   "f": [
+    "personal",
+    "auth"
+   ]
+  },
+  "signin_fail.kind": {
+   "d": "What was throttled."
+  },
+  "signin_fail.last_fail_at": {
+   "d": "When (UTC).",
+   "f": [
+    "auth"
+   ]
+  },
+  "signin_fail.next_allowed_at": {
+   "d": "Earliest next try (UTC).",
+   "f": [
+    "auth"
+   ]
+  },
+  "signin_fail.subject": {
+   "d": "The thing throttled (hashed).",
+   "f": [
+    "secret",
+    "auth"
+   ]
+  },
+  "timeline_event.actor": {
+   "d": "Who: 'user:<uuid>' or 'system:<name>'."
+  },
+  "timeline_event.at": {
+   "d": "When it happened (UTC)."
+  },
+  "timeline_event.automatic": {
+   "d": "True when the product did it without a person."
+  },
+  "timeline_event.data": {
+   "d": "Details (JSON); may carry names or words, so it is not exported.",
+   "f": [
+    "mail"
+   ]
+  },
+  "timeline_event.id": {
+   "d": "Unique ID of the row."
+  },
+  "timeline_event.kind": {
+   "d": "What happened, as a code (for example rfq.won, partner.replied)."
+  },
+  "timeline_event.rfq_id": {
+   "d": "The RFQ."
+  },
+  "timeline_event.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "triage_item.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "triage_item.from_addr": {
+   "d": "Emptied in migration 0038, no longer written.",
+   "f": [
+    "personal",
+    "mail"
+   ]
+  },
+  "triage_item.from_name": {
+   "d": "Emptied in migration 0038, no longer written.",
+   "f": [
+    "personal",
+    "mail"
+   ]
+  },
+  "triage_item.id": {
+   "d": "Unique ID of the row."
+  },
+  "triage_item.kind": {
+   "d": "The rule code that made it a possible RFQ."
+  },
+  "triage_item.label": {
+   "d": "The quiet label for bulk mail, if any."
+  },
+  "triage_item.ledger_id": {
+   "d": "The inbound mail record."
+  },
+  "triage_item.mailbox_id": {
+   "d": "The mailbox."
+  },
+  "triage_item.model_kind": {
+   "d": "What the model thought the mail was."
+  },
+  "triage_item.provider_ref": {
+   "d": "The provider's message ID."
+  },
+  "triage_item.reason": {
+   "d": "A generic sentence from MARSA.",
+   "f": [
+    "model"
+   ]
+  },
+  "triage_item.received_at": {
+   "d": "When the mail arrived (UTC)."
+  },
+  "triage_item.resolved_at": {
+   "d": "When (UTC)."
+  },
+  "triage_item.resolved_by": {
+   "d": "Who resolved it."
+  },
+  "triage_item.rfq_id": {
+   "d": "The RFQ it was turned into, if any."
+  },
+  "triage_item.signs": {
+   "d": "Rule signs that made it possible (short codes)."
+  },
+  "triage_item.state": {
+   "d": "open or resolved."
+  },
+  "triage_item.subject": {
+   "d": "Emptied in migration 0038, no longer written.",
+   "f": [
+    "mail"
+   ]
+  },
+  "triage_item.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "triage_item.unhandled_alerted_at": {
+   "d": "When the unhandled alert was raised (UTC)."
+  },
+  "user_choice.answered_at": {
+   "d": "When (UTC)."
+  },
+  "user_choice.key": {
+   "d": "The choice's key (from the code list in the product)."
+  },
+  "user_choice.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "user_choice.user_id": {
+   "d": "The person."
+  },
+  "user_choice.value": {
+   "d": "The answer."
+  },
+  "user_footer.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "user_footer.html_clean": {
+   "d": "The cleaned footer HTML.",
+   "f": [
+    "personal",
+    "mail"
+   ]
+  },
+  "user_footer.html_text": {
+   "d": "The footer HTML as text.",
+   "f": [
+    "personal",
+    "mail"
+   ]
+  },
+  "user_footer.logo_bytes_len": {
+   "d": "Logo size (bytes)."
+  },
+  "user_footer.logo_height": {
+   "d": "Logo height (pixels)."
+  },
+  "user_footer.logo_key": {
+   "d": "Storage key of the logo."
+  },
+  "user_footer.logo_mime": {
+   "d": "File type of the logo."
+  },
+  "user_footer.logo_sha256": {
+   "d": "SHA-256 of the logo."
+  },
+  "user_footer.logo_width": {
+   "d": "Logo width (pixels)."
+  },
+  "user_footer.mode": {
+   "d": "How the footer is made: text or html."
+  },
+  "user_footer.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "user_footer.text_lines": {
+   "d": "The footer lines.",
+   "f": [
+    "personal",
+    "mail"
+   ]
+  },
+  "user_footer.updated_at": {
+   "d": "When the row was last changed (UTC)."
+  },
+  "user_footer.user_id": {
+   "d": "The person."
+  },
+  "user_footer.version": {
+   "d": "Footer version; bumps on every change."
+  },
+  "user_mfa.confirmed_at": {
+   "d": "When the person confirmed it (UTC).",
+   "f": [
+    "auth"
+   ]
+  },
+  "user_mfa.created_at": {
+   "d": "When the row was created (UTC)."
+  },
+  "user_mfa.last_step": {
+   "d": "The last time-step used, to stop replays.",
+   "f": [
+    "auth"
+   ]
+  },
+  "user_mfa.secret_ciphertext": {
+   "d": "Encrypted authenticator secret.",
+   "f": [
+    "secret",
+    "auth"
+   ]
+  },
+  "user_mfa.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "user_mfa.user_id": {
+   "d": "The person.",
+   "f": [
+    "auth"
+   ]
+  },
+  "user_notice_seen.key": {
+   "d": "The notice's key."
+  },
+  "user_notice_seen.seen_at": {
+   "d": "When (UTC)."
+  },
+  "user_notice_seen.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "user_notice_seen.user_id": {
+   "d": "The person."
+  },
+  "user_recovery_code.code_hash": {
+   "d": "Hash of the code.",
+   "f": [
+    "secret",
+    "auth"
+   ]
+  },
+  "user_recovery_code.id": {
+   "d": "Unique ID of the row."
+  },
+  "user_recovery_code.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "user_recovery_code.used_at": {
+   "d": "When used (UTC).",
+   "f": [
+    "auth"
+   ]
+  },
+  "user_recovery_code.user_id": {
+   "d": "The person.",
+   "f": [
+    "auth"
+   ]
+  }
+ }
+}

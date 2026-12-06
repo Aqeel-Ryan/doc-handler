@@ -1,6 +1,6 @@
 import type { Tx } from '@spot/db';
 import { addTimeline, audit, recordReview } from '@spot/kernel';
-import { partnersStillHolding, SourcingError, withdrawPartnerDrafts, type HoldingPartner } from '@spot/sourcing/service';
+import { closePartnerQuotes, partnersStillHolding, reopenPartnerQuotes, SourcingError, withdrawPartnerDrafts, type HoldingPartner } from '@spot/sourcing/service';
 import { isOutcome, isReasonCode, type LostReasonCode, type Outcome } from '../reasons.ts';
 
 /**
@@ -58,6 +58,7 @@ export async function recordOutcome(tx: Tx, actor: string, rfqId: string, input:
   if (reason !== null && !isReasonCode(reason)) throw new SourcingError('invalid', 'Choose a reason from the list.');
   if (input.outcome === 'lost' && !reason) throw new SourcingError('invalid', 'Say why it was lost: choose a reason from the list.');
   if (input.outcome === 'expired') reason ??= 'no_response';
+  if (input.outcome === 'cancelled') reason ??= 'other';   // a closed RFQ always carries a reason code (decision 47); a person who gave none is recorded as 'other'
   if (input.outcome === 'won') reason = null;
   if ((input.reasonNote ?? '').trim().length > 500) throw new SourcingError('invalid', 'The note is too long (500 characters at most).');
   const note = clipNote(input.reasonNote, 500);
@@ -78,7 +79,7 @@ export async function recordOutcome(tx: Tx, actor: string, rfqId: string, input:
     await tx.query(`UPDATE customer_quote SET status = 'superseded' WHERE rfq_id = $1 AND status = 'sent' AND id <> coalesce($2::uuid, '00000000-0000-0000-0000-000000000000')`, [rfqId, quoteId]);
   } else {
     const to = input.outcome === 'lost' ? 'rejected' : input.outcome === 'expired' ? 'expired' : 'withdrawn';
-    await tx.query(`UPDATE customer_quote SET status = $2, lost_reason = $3 WHERE rfq_id = $1 AND status = 'sent'`, [rfqId, to, input.outcome === 'lost' ? reason : null]);
+    await tx.query(`UPDATE customer_quote SET status = $2, lost_reason = $3, outcome_reason = $4 WHERE rfq_id = $1 AND status = 'sent'`, [rfqId, to, input.outcome === 'lost' ? reason : null, reason]);
   }
   const withdrawn = { partner: 0, customer: 0 };
   if (input.outcome !== 'won') {
@@ -89,11 +90,12 @@ export async function recordOutcome(tx: Tx, actor: string, rfqId: string, input:
     `UPDATE rfq SET status = $2, stage = 'closed', closed_at = $3, won_at = CASE WHEN $2 = 'won' THEN $3::timestamptz END, lost_at = CASE WHEN $2 = 'lost' THEN $3::timestamptz END,
             lost_reason = CASE WHEN $2 = 'lost' THEN $4 END, paused_by = NULL, paused_at = NULL, pause_reason = NULL, updated_at = now() WHERE id = $1`, [rfqId, input.outcome, now, reason]);
   await stopChasing(tx, rfqId, now);
+  const labelled = await closePartnerQuotes(tx, rfqId, input.outcome, now);   // the partners' quotes get their own outcome (won, lost, expired)
   const outcomeId = (await tx.query(
     `INSERT INTO rfq_outcome (tenant_id, rfq_id, outcome, reason_code, reason_note, quote_id, how, recorded_by, recorded_at) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
     [rfqId, input.outcome, reason, note, quoteId, input.how, actor, now])).rows[0].id as string;
   const holding = await partnersStillHolding(tx, rfqId);
-  const data = { how: input.how, reason, quote_id: quoteId, withdrawn_drafts: withdrawn.partner + withdrawn.customer, still_holding: holding.map((h) => h.name) };
+  const data = { how: input.how, reason, quote_id: quoteId, withdrawn_drafts: withdrawn.partner + withdrawn.customer, still_holding: holding.map((h) => h.name), partner_quotes_labelled: labelled };
   await addTimeline(tx, { rfqId, actor, kind: `rfq.${input.outcome}`, data });
   await audit(tx, { actor, action: `rfq.${input.outcome}`, entity: 'rfq', entityId: rfqId, data: { ...data, note } });
   await recordReview(tx, { kind: 'outcome', actor, field: input.outcome, rfqId, systemAnswer: null, personAnswer: reason ? { outcome: input.outcome, reason } : input.outcome });
@@ -161,12 +163,13 @@ export async function reopenRfq(tx: Tx, actor: string, rfqId: string, o: { note?
   const live = (await tx.query(`SELECT 1 FROM customer_quote WHERE rfq_id = $1 AND status IN ('draft', 'sent')`, [rfqId])).rowCount;
   if (!live) {
     await tx.query(
-      `UPDATE customer_quote SET status = 'sent', lost_reason = NULL WHERE id = (SELECT id FROM customer_quote WHERE rfq_id = $1 AND sent_at IS NOT NULL AND status IN ('accepted', 'rejected', 'expired', 'withdrawn', 'superseded') AND valid_until >= (now() AT TIME ZONE 'UTC')::date ORDER BY version DESC LIMIT 1)`, [rfqId]);
+      `UPDATE customer_quote SET status = 'sent', lost_reason = NULL, lost_reason_text = NULL, outcome_reason = NULL WHERE id = (SELECT id FROM customer_quote WHERE rfq_id = $1 AND sent_at IS NOT NULL AND status IN ('accepted', 'rejected', 'expired', 'withdrawn', 'superseded') AND valid_until >= (now() AT TIME ZONE 'UTC')::date ORDER BY version DESC LIMIT 1)`, [rfqId]);
   }
   const hasSent = ((await tx.query(`SELECT 1 FROM customer_quote WHERE rfq_id = $1 AND status = 'sent'`, [rfqId])).rowCount ?? 0) > 0;
   const stage = stageFor(r, hasSent);
-  await tx.query(`UPDATE rfq SET status = 'open', stage = $2, won_at = NULL, lost_at = NULL, closed_at = NULL, lost_reason = NULL, updated_at = now() WHERE id = $1`, [rfqId, stage]);
+  await tx.query(`UPDATE rfq SET status = 'open', stage = $2, won_at = NULL, lost_at = NULL, closed_at = NULL, lost_reason = NULL, lost_reason_text = NULL, updated_at = now() WHERE id = $1`, [rfqId, stage]);
   await resumeChasing(tx, rfqId, r.closed_at);
+  await reopenPartnerQuotes(tx, rfqId);
   const data = { was, note: clipNote(o.note, 500), handover_made: handoverMade };
   await addTimeline(tx, { rfqId, actor, kind: 'rfq.reopened', data });
   await audit(tx, { actor, action: 'rfq.reopened', entity: 'rfq', entityId: rfqId, data });

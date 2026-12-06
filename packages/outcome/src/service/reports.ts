@@ -83,7 +83,7 @@ export async function ownerReports(tx: Tx, input: RangeInput): Promise<Reports> 
   const bounds = (await tx.query(`SELECT ($1::date)::timestamp AT TIME ZONE $3::text AS lo, (($2::date + 1))::timestamp AT TIME ZONE $3::text AS hi`, [input.from, input.to, s.timezone])).rows[0];
   const lo = bounds.lo as Date, hi = bounds.hi as Date;
 
-  const rfqs = (await tx.query(`SELECT r.id, r.assignee_id, r.created_at, r.status, r.lost_reason, r.closed_at FROM rfq r WHERE r.created_at >= $1 AND r.created_at < $2`, [lo, hi])).rows;
+  const rfqs = (await tx.query(`SELECT r.id, r.assignee_id, r.created_at, r.status, coalesce((SELECT o.reason_code FROM rfq_outcome o WHERE o.rfq_id = r.id AND o.reopened_at IS NULL ORDER BY o.recorded_at DESC, o.id DESC LIMIT 1), r.lost_reason) AS lost_reason, r.closed_at FROM rfq r WHERE r.created_at >= $1 AND r.created_at < $2`, [lo, hi])).rows;
   const ids = rfqs.map((r) => r.id as string);
 
   // who held each RFQ, and when (see the header)

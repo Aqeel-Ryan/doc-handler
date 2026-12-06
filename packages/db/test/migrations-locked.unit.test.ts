@@ -65,6 +65,12 @@ const PINNED: Record<string, string> = {
   '0048_triage_linked.sql': 'ee491ad44ec4244ac9eb4744c18ffa512e591fa5833c615fdb874ba3c666ef7a',
   '0047_common_dismissal.sql': '609b09fb88ac6f5cd5405d3f0bbb00e9dd99c801635c8e4916eba2861e1f7325',
   '0046_aqeel_card_change_choice.sql': 'e6fb03d31a8b7c35efa37cd3916a9be49aa904163ce6ce1b618f72f1e483605e',
+  '0053_outcome_integrity.sql': '237b93bdd75e4d659d135bec859c63d40ab8b0e569e2270f9497d352523bb660',
+  '0054_partner_outcome.sql': '8d701320e78350de36ff7a1787b5bc3ea777325ee10340d3856ef847007b2dd8',
+  '0055_code_lists.sql': '46020672f6b4e7c24c6aad5e62d914681f59c0b7c3c784cd00628a17e1883963',
+  '0056_provenance.sql': 'd89073e7189329a62599648b5275cab0126b18355b4b73053a651b332cdbd8c3',
+  '0057_duplicate_flags.sql': '8255717a25bbb45d5a823f20ca6b09e2bf2e0ee25c08dbf207e0f5dc4ab2601a',
+  '0058_data_dictionary.sql': 'a4838e6e90226b438d08386347f28a12ead6a78d6d9c9ddc02dd74377f04a91f',
   '0045_user_choice.sql': '944b8564b8535408575b1ad158382db5cc5ce4a4144e2c66fc15d1283b1db23e',
 };
 

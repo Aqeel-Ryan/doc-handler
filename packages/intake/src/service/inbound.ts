@@ -1,7 +1,7 @@
 import { raiseCustomerLegReview } from './lanes.ts';
 import { createHash } from 'node:crypto';
 import { withTenant, type Db, type Tx } from '@spot/db';
-import { addTimeline, AUTOMATION, audit, loadPortResolver, recordReview, volumetricDivisor, type JsonReader } from '@spot/kernel';
+import { addTimeline, AUTOMATION, audit, flagDuplicatesFor, loadPortResolver, recordReview, volumetricDivisor, type JsonReader } from '@spot/kernel';
 import {
   classifyInside, classifyMail, KIND_WORDS, insideStanding, likelyDuplicate, linkKeys, makeInsideCheck, matchCustomer, mightBeEnquiry, needsPerson, readEnquiry, readPlainRequest,
   readParties, refsInNewText, assemble, readContactEmail, mentionedNotUsed, newTextOf, type Facts, type ImageEnquiryRead, type ReadEnquiryImages, type AllotUser, type CustomerCandidate, type DupRfq, type EnquiryRead, type InboundMail, type ReadPlace, type TriageKind,
@@ -424,7 +424,8 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   const makeCustomer = async (name: string, source: NameSource, email: string, contactName: string | null) => {
     const id = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, created_by, name_confirmed, name_source) VALUES (app_current_tenant(), $1, $2, $3, false, $4) RETURNING id`,
       [name, name.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim(), 'system:intake', source])).rows[0].id as string;
-    contactId = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, $2, $3) RETURNING id`, [id, contactName ?? email, email])).rows[0].id as string;
+    contactId = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email, created_by, source) VALUES (app_current_tenant(), $1, $2, $3, 'system:intake', 'mail') RETURNING id`, [id, contactName ?? email, email])).rows[0].id as string;
+    await flagDuplicatesFor(tx, 'customer', id);
     await audit(tx, { actor: 'system:intake', action: 'customer.created', entity: 'customer', entityId: id, data: { name, from: 'mail', name_source: source, name_confirmed: false } });
     return id;
   };
@@ -487,6 +488,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
     assignment, sourceMailboxId: ctx.mailbox?.id ?? null, sourceLedgerId: ledgerId, threadMessageId: mail.messageId, threadSubject: mail.subject,
     unverifiedSender: standing === 'outside' && !mail.senderCheck.verified,
     possibleDuplicateOf: dup?.id ?? null,
+    fieldSource: { how: r.readBy === 'rules' ? 'read_by_rules' : 'read_by_model', modelTask: r.readBy === 'rules' ? null : 'enquiry' },
   });
   if (partiesRead.parties.length) await storeMailParties(tx, created.id, partiesRead.parties, 'system:intake');   // the parties the mail named, by rules, name only
   if (imageRead) {   // everything read from the image is flagged: partner requests wait until a person confirms it

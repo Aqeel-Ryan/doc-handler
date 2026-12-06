@@ -45,6 +45,8 @@ The companies you quote, and the people to write to at each. An RFQ points at a 
 
 **Why does my search find a customer by a person's name?** Search covers contact names and emails too.
 
+**What does "Possible duplicate of ..." under a name mean?** Spot noticed another customer with nearly the same name (for example "ABC Trading" and "ABC Trading LLC"), or contacts at the same company domain, and marks it for you to judge. Nothing is merged or changed. Press **Not a duplicate** when they are two different companies: the answer is recorded and the pair is not marked again.
+
 ## Related screens
 
 New RFQ, The RFQ page, Policy, Team.

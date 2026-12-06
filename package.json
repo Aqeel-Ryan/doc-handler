@@ -23,6 +23,8 @@
     "pipeline": "tsx tools/dev/pipeline.ts",
     "backup": "bash tools/dev/backup-bundle.sh",
     "prompts:export": "tsx tools/scripts/export-prompts.ts",
+    "dictionary": "tsx tools/scripts/dictionary.ts",
+    "dictionary:sql": "tsx tools/scripts/gen-dictionary-sql.ts",
     "evals": "tsx evals/run.ts"
   },
   "devDependencies": {

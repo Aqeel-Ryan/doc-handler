@@ -1,4 +1,4 @@
-import type { Tx } from '@spot/db';
+import { isCountryCode, type Tx } from '@spot/db';
 import { audit } from '@spot/kernel';
 import { QuotingError } from '../errors.ts';
 import { markupResult, type MarkupResult } from './price.ts';
@@ -17,7 +17,7 @@ function clean(i: MarginRuleInput): MarginRuleInput {
   const o: MarginRuleInput = {};
   if (i.mode !== undefined) { if (i.mode !== null && !(MARGIN_MODES as readonly string[]).includes(i.mode)) bad('The mode must be FCL, LCL, AIR, FTL or LTL, or left empty for every mode.'); o.mode = i.mode; }
   for (const k of ['originCountry', 'destCountry'] as const) {
-    if (i[k] !== undefined) { const v = i[k] == null || i[k] === '' ? null : String(i[k]).trim().toUpperCase(); if (v !== null && !/^[A-Z]{2}$/.test(v)) bad('A country is two letters, for example QA, or left empty for every country.'); o[k] = v; }
+    if (i[k] !== undefined) { const v = i[k] == null || i[k] === '' ? null : String(i[k]).trim().toUpperCase().replace(/^UK$/, 'GB'); if (v !== null && !/^[A-Z]{2}$/.test(v)) bad('A country is two letters, for example QA, or left empty for every country.'); if (v !== null && !isCountryCode(v)) bad('That is not a country code (two letters, for example QA).'); o[k] = v; }
   }
   if (i.customerId !== undefined) o.customerId = i.customerId || null;
   if (i.marginPct !== undefined) { if (typeof i.marginPct !== 'number' || !Number.isFinite(i.marginPct) || i.marginPct < 0 || i.marginPct >= 100) bad('The markup on cost must be from 0 up to (not including) 100 percent.'); o.marginPct = Math.round(i.marginPct * 100) / 100; }
@@ -38,8 +38,8 @@ export async function createMarginRule(tx: Tx, actor: string, input: MarginRuleI
   await customerOk(tx, c.customerId);
   const pos = ((await tx.query(`SELECT COALESCE(max(position), 0) + 1 AS p FROM margin_rule`)).rows[0]!.p) as number;
   const id = (await tx.query(
-    `INSERT INTO margin_rule (tenant_id, position, mode, origin_country, dest_country, customer_id, margin_pct, enabled, note) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [pos, c.mode ?? null, c.originCountry ?? null, c.destCountry ?? null, c.customerId ?? null, c.marginPct, c.enabled ?? true, c.note ?? null])).rows[0]!.id as string;
+    `INSERT INTO margin_rule (tenant_id, position, mode, origin_country, dest_country, customer_id, margin_pct, enabled, note, created_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [pos, c.mode ?? null, c.originCountry ?? null, c.destCountry ?? null, c.customerId ?? null, c.marginPct, c.enabled ?? true, c.note ?? null, actor])).rows[0]!.id as string;
   await audit(tx, { actor, action: 'margin_rule.created', entity: 'margin_rule', entityId: id, data: { ...c, position: pos } });
   return view((await tx.query(`${SELECT} WHERE m.id = $1`, [id])).rows[0]!);
 }

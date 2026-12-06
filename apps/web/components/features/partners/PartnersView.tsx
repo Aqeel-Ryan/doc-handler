@@ -8,6 +8,7 @@ import { KIND_WORDS, PARTNER_KINDS, splitEmails } from '@/lib/sourcing';
 import type { CsvPreview, CsvResult, Partner, PartnerRoute } from '@/lib/types';
 import { Card, Icon, Latin } from '@/components/ui';
 import { T, TD, useTr, useTrD } from '@/components/T';
+import { DuplicateNote } from '@/components/features/customers/CustomersView';
 
 /** One country (or port) of a route, as a flag, a code and the port code when there is one. */
 function Place({ country, locode }: { country: string; locode: string | null }) {
@@ -52,7 +53,7 @@ export function PartnersView({ partners }: { partners: Partner[] }) {
               <tbody>
                 {partners.map((p) => (
                   <tr key={p.id} data-testid="partner-row" data-name={p.name}>
-                    <td data-label={tr('Partner')}><b dir="auto">{p.name}</b>{p.contact_name && <div className="small muted" dir="auto">{p.contact_name}</div>}</td>
+                    <td data-label={tr('Partner')}><b dir="auto">{p.name}</b>{p.contact_name && <div className="small muted" dir="auto">{p.contact_name}</div>}{(p.possible_duplicates ?? []).map((d) => <DuplicateNote key={d.id} path={`/partners/${p.id}/not-duplicate`} other={d} />)}</td>
                     <td data-label={tr('Kind')}>{KIND_WORDS[p.kind] ? <TD>{KIND_WORDS[p.kind]!}</TD> : p.kind}</td>
                     <td data-label={tr('Routes')}>
                       {p.routes.length === 0 ? <span className="muted"><T>No route yet</T></span> : (

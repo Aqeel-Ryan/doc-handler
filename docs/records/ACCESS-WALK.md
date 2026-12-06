@@ -138,6 +138,9 @@ Fixtures are real rows of company A, made through the API or SQL.
 | `GET /customers/:id` | `id`: customer with a contact (API) | Company-wide: other company 404 |
 | `PATCH /customers/:id` | `id`: customer with a contact (API) | Company-wide: other company 404 |
 | `POST /customers/:id/contacts` | `id`: customer with a contact (API) | Company-wide: other company 404 |
+| `POST /customers/:id/not-duplicate` | `id`: customer; body `otherId`: another customer (decision 47: a coordinator's recorded "Not a duplicate"; nothing is merged) | Company-wide: other company 404; the other id of another company 404 |
+| `POST /partners/:id/not-duplicate` | `id`: partner; body `otherId`: another partner | Company-wide: other company 404; the other id of another company 404 |
+| `POST /dataset/export` | none (body `{ includeOptIn? }`) | The Owner only (403 for the Admin, a Manager and coordinators); rate-limited, audited |
 | `GET /rates/sheets/:id` | `id`: rate sheet (API) | Company-wide: other company 404 |
 | `POST /rates/sheets/:id/activate` | `id`: rate sheet (API) | Company-wide: other company 404 |
 | `DELETE /rates/sheets/:id` | `id`: draft rate sheet (API) | Company-wide: other company 404 |

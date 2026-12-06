@@ -48,6 +48,8 @@ The template columns are: partner, email, kind, country, language, contact, orig
 
 **Who can switch a partner Off?** Coordinators.
 
+**What does "Possible duplicate of ..." under a partner's name mean?** Another partner has a nearly identical name, or one of its email addresses is also on this partner. It is only a mark for you to judge; nothing is merged. Press **Not a duplicate** when they are different companies: it is recorded and the pair is not marked again.
+
 ## Related screens
 
 Partner prices, The RFQ page, Settings.

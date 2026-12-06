@@ -1,5 +1,5 @@
-import type { Tx } from '@spot/db';
-import { audit, COUNTRY_CODES, PORT_ROW_SQL, PortResolver, portModeOfLane, type PortMode, type PortRow } from '@spot/kernel';
+import { isCountryCode, type Tx } from '@spot/db';
+import { audit, COUNTRY_CODES, flagDuplicatesFor, PORT_ROW_SQL, PortResolver, portModeOfLane, type PortMode, type PortRow } from '@spot/kernel';
 import type { Mode } from '../contracts.ts';
 import { parseCsvLines } from './csv.ts';
 import { clip, EMAIL_RE, nameNorm, SourcingError } from './errors.ts';
@@ -58,7 +58,7 @@ const MODE_WORDS: Record<string, Mode[] | 'all'> = {
 export function readCountry(s: string): string | null {
   const t = s.trim();
   if (!t) return null;
-  if (/^[A-Za-z]{2}$/.test(t)) return t.toUpperCase();
+  if (/^[A-Za-z]{2}$/.test(t)) { const u = t.toUpperCase(); return u === 'UK' ? 'GB' : u; }
   return COUNTRY_CODES[t.toLowerCase().replace(/\s+/g, ' ')] ?? null;
 }
 
@@ -135,9 +135,10 @@ export function parsePartnerCsv(text: string, ports?: PortResolver): ParsedPartn
     if (!language) { bad(`${name}: language “${get('language')}” must be en or ar.`); continue; }
     const countryRaw = get('country');
     const pcountry = countryRaw ? readCountry(countryRaw) : null;
-    if (countryRaw && !pcountry) { bad(`${name}: country “${countryRaw}” is not a country (use the two-letter code, for example CN).`); continue; }
+    if (countryRaw && (!pcountry || !isCountryCode(pcountry))) { bad(`${name}: country “${countryRaw}” is not a country (use the two-letter code, for example CN).`); continue; }
     const oRaw = get('origin_country'), dRaw = get('destination_country');
     const oc = oRaw ? readCountry(oRaw) : null, dc = dRaw ? readCountry(dRaw) : null;
+    if ((oRaw && oc && !isCountryCode(oc)) || (dRaw && dc && !isCountryCode(dc))) { bad(`${name}: the route country “${oc && !isCountryCode(oc) ? oRaw : dRaw}” is not on the country list (use the two-letter code, for example CN).`); continue; }
     const hasRoute = !!(oRaw || dRaw || get('origin_port') || get('destination_port'));
     let origin_locode: string | null = null, destination_locode: string | null = null, modes: Mode[] | null = null;
     if (hasRoute) {
@@ -192,7 +193,7 @@ export async function importPartners(tx: Tx, rows: PartnerRow[], actor: string, 
         if (merged.length !== (existing.emails as string[]).length) { await tx.query(`UPDATE freight_partner SET emails = $2, updated_at = now() WHERE id = $1`, [id, merged]); if (!fresh.has(id)) touched.add(id); }
       } else {
         id = (await tx.query(
-          `INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, contact_name, created_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+          `INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, contact_name, created_by, source) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, 'import') RETURNING id`,
           [row.name, key, row.kind, row.country, row.emails, row.language, row.contact, actor])).rows[0].id as string;
         r.partners_added++;
         fresh.add(id);
@@ -205,9 +206,9 @@ export async function importPartners(tx: Tx, rows: PartnerRow[], actor: string, 
     }
     if (row.origin_country && row.destination_country) {
       const added = await tx.query(
-        `INSERT INTO partner_route (tenant_id, partner_id, mode, origin_country, origin_locode, destination_country, destination_locode)
-         VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
-        [id, row.mode, row.origin_country, row.origin_locode, row.destination_country, row.destination_locode]);
+        `INSERT INTO partner_route (tenant_id, partner_id, mode, origin_country, origin_locode, destination_country, destination_locode, created_by, source)
+         VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, 'import') ON CONFLICT DO NOTHING`,
+        [id, row.mode, row.origin_country, row.origin_locode, row.destination_country, row.destination_locode, actor]);
       r.routes_added += added.rowCount ?? 0;
     }
   }
@@ -216,6 +217,7 @@ export async function importPartners(tx: Tx, rows: PartnerRow[], actor: string, 
     r.screened = 0; r.hits = 0;
     for (const id of fresh) { const s = await screen(id); r.screened++; r.hits += s.newHits; }
   }
+  for (const pid of new Set([...fresh, ...touched])) await flagDuplicatesFor(tx, 'partner', pid);
   await audit(tx, { actor, action: 'partners.imported', entity: 'partner', entityId: null, data: { partners_added: r.partners_added, partners_updated: r.partners_updated, routes_added: r.routes_added, rows_skipped: r.rows_skipped, screened: r.screened ?? null, new_hits: r.hits ?? null } });
   return r;
 }
@@ -259,7 +261,7 @@ function checkLanguage(l: string): 'en' | 'ar' {
 function checkCountry(c: string | null | undefined): string | null {
   if (c == null || c === '') return null;
   const cc = readCountry(c);
-  if (!cc) throw new SourcingError('invalid', `“${c}” is not a country: use the two-letter code, for example CN.`);
+  if (!cc || !isCountryCode(cc)) throw new SourcingError('invalid', `“${c}” is not a country: use the two-letter code, for example CN.`);
   return cc;
 }
 
@@ -268,8 +270,9 @@ export async function createPartner(tx: Tx, actor: string, p: NewPartner): Promi
   const kind = checkKind(p.kind ?? 'agent'), language = checkLanguage(p.language ?? 'en'), country = checkCountry(p.country);
   if ((await tx.query(`SELECT 1 FROM freight_partner WHERE name_norm = $1`, [nameNorm(name)])).rowCount) throw new SourcingError('conflict', 'Another partner already has that name.');
   const id = (await tx.query(
-    `INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, contact_name, notes, created_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    `INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, contact_name, notes, created_by, source) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, 'typed') RETURNING id`,
     [name, nameNorm(name), kind, country, emails, language, p.contact_name?.trim() || null, p.notes ? clip(p.notes, 2000) : null, actor])).rows[0].id as string;
+  await flagDuplicatesFor(tx, 'partner', id);
   await audit(tx, { actor, action: 'partner.created', entity: 'partner', entityId: id, data: { name, kind } });
   return (await getPartner(tx, id))!;
 }
@@ -296,6 +299,7 @@ export async function updatePartner(tx: Tx, actor: string, id: string, patch: Pa
   if (patch.active !== undefined) set('active', !!patch.active);
   if (sets.length) {
     await tx.query(`UPDATE freight_partner SET ${sets.join(', ')}, updated_at = now() WHERE id = $1`, vals);
+    if ('name' in patch || 'emails' in patch) await flagDuplicatesFor(tx, 'partner', id);
     await audit(tx, { actor, action: 'partner.updated', entity: 'partner', entityId: id, data: { fields: Object.keys(patch) } });
   }
   return (await getPartner(tx, id))!;
@@ -318,9 +322,9 @@ export async function addRoute(tx: Tx, actor: string, partnerId: string, route: 
     if (row.country !== cc) throw new SourcingError('invalid', `The ${what} place ${code} is not in ${cc}.`);
   }
   const r = await tx.query(
-    `INSERT INTO partner_route (tenant_id, partner_id, mode, origin_country, origin_locode, destination_country, destination_locode)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING id, mode, trim(origin_country) AS origin_country, origin_locode, trim(destination_country) AS destination_country, destination_locode`,
-    [partnerId, mode, oc, route.origin_locode ?? null, dc, route.destination_locode ?? null]);
+    `INSERT INTO partner_route (tenant_id, partner_id, mode, origin_country, origin_locode, destination_country, destination_locode, created_by, source)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, 'typed') ON CONFLICT DO NOTHING RETURNING id, mode, trim(origin_country) AS origin_country, origin_locode, trim(destination_country) AS destination_country, destination_locode`,
+    [partnerId, mode, oc, route.origin_locode ?? null, dc, route.destination_locode ?? null, actor]);
   if (!r.rowCount) throw new SourcingError('conflict', 'This partner already has that route.');
   await audit(tx, { actor, action: 'partner.route_added', entity: 'partner', entityId: partnerId, data: { route: { mode, from: route.origin_locode ?? oc, to: route.destination_locode ?? dc } } });
   return r.rows[0] as PartnerRoute;

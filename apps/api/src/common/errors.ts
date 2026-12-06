@@ -32,6 +32,15 @@ export class CodedErrorFilter implements ExceptionFilter {
       res.status(413).json({ error: { code: 'too_large', message: 'That is too large to send in one go.', params: {} } });
       return;
     }
+    // A value that is not on a code list (a country, a currency, a unit ...): the caller's mistake, said plainly (400). The ref_* lists are the data's code lists (decision 47).
+    const pg = err as { code?: string; detail?: string; column?: string };
+    if (pg && pg.code === '23503' && typeof pg.detail === 'string' && /is not present in table "ref_/.test(pg.detail)) {
+      const what = /Key \(([a-z_]+)\)/.exec(pg.detail)?.[1]?.replace(/_/g, ' ') ?? 'value';
+      res.status(400).json({ error: { code: 'invalid', message: `That ${what} is not on the list of allowed values.`, params: {} } });
+      return;
+    }
+    // A value the data rules refuse (a check on the table): the caller's mistake, said plainly (400)
+    if (pg && pg.code === '23514') { res.status(400).json({ error: { code: 'invalid', message: 'That value is not allowed here. Check it and try again.', params: {} } }); return; }
     // Anything unexpected: log it, tell the person nothing about internals.
     console.error('[api] unexpected error:', err instanceof Error ? err.stack ?? err.message : err);
     res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({ error: { code: 'error', message: 'Something went wrong on our side. Try again.', params: {} } });

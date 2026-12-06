@@ -4,6 +4,7 @@ import { reasonText } from '@/lib/outcome';
 import { DEFINITIONS, REVIEW_KIND_WORDS, type Accuracy, type PartnerFigure, type PersonReport, type Reports } from '@/lib/reports';
 import { Card, EmptyState, Latin, PageHead } from '@/components/ui';
 import { T, TD } from '@/components/T';
+import { DatasetExport } from '@/components/features/reports/DatasetExport';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -100,6 +101,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           )}
         </Card>
       )}
+      <DatasetExport />
       <Card as="section" className="section-card" aria-labelledby="defs-h" data-testid="reports-definitions">
         <h2 id="defs-h"><T>What each figure means</T></h2>
         <ul className="plain-list">{DEFINITIONS.map((d) => <li key={d.key}><TD>{d.text}</TD></li>)}</ul>

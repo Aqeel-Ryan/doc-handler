@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Put, Req } from '@nestjs/common';
 import { z } from 'zod';
-import { withTenant } from '@spot/db';
+import { isCountryCode, normaliseCountry, withTenant } from '@spot/db';
 import { audit, listCompanyAliases, saveCompanyAlias } from '@spot/kernel';
 import { can } from '@spot/access';
 import { reconcileApprovals } from '@spot/quoting/approval';
@@ -22,7 +22,7 @@ const POLICY_FIELDS = {
   workingDays: { col: 'working_days', schema: z.array(z.number().int().min(0).max(6)).max(7) },
   workingStart: { col: 'working_start', schema: z.string().regex(/^\d{2}:\d{2}$/) },
   workingEnd: { col: 'working_end', schema: z.string().regex(/^\d{2}:\d{2}$/) },
-  timezone: { col: 'timezone', schema: z.string().min(3).max(60) },
+  timezone: { col: 'timezone', schema: z.string().min(3).max(60).refine((v) => { try { new Intl.DateTimeFormat('en', { timeZone: v }); return /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)*$/.test(v); } catch { return false; } }, 'That is not a time zone name (for example Asia/Qatar).') },
   defaultMarginPct: { col: 'default_margin_pct', schema: z.number().min(0).lt(100).nullable() },   // null clears it: no default markup (MARSA supplies none)
   rfqWaitHours: { col: 'rfq_wait_hours', schema: z.number().int().min(1).max(720) },
   minMarginPct: { col: 'min_margin_pct', schema: z.object(Object.fromEntries(['FCL', 'LCL', 'AIR', 'FTL', 'LTL'].map((m) => [m, z.number().min(0).lt(100).nullable().optional()]))).strict() },
@@ -114,6 +114,7 @@ export class SettingsController {
     const keys = Object.keys(p);
     if (!keys.length) return;
     await withTenant(this.deps.db, req.tenantId, async (tx) => {
+      if (typeof p.quoteCurrency === 'string' && !(await tx.query(`SELECT 1 FROM ref_currency WHERE code = $1`, [p.quoteCurrency])).rowCount) throw new Coded(400, 'invalid', 'That is not a currency code (three letters, for example USD).');
       const before = (await tx.query(`SELECT * FROM company_setting`)).rows[0];
       const sets = keys.map((k, i) => `${fields[k]!.col} = $${i + 1}`);
       await tx.query(`UPDATE company_setting SET ${sets.join(', ')}, updated_at = now(), updated_by = $${keys.length + 1}`, [...keys.map((k) => p[k]), req.actor]);
@@ -210,7 +211,7 @@ export class SettingsController {
 }
 
 const ruleSchema = z.array(z.object({
-  mode: z.enum(['FCL', 'LCL', 'AIR', 'FTL', 'LTL']).nullable().optional(), originCountry: z.string().toUpperCase().regex(/^[A-Z]{2}$/).nullable().optional(), destCountry: z.string().toUpperCase().regex(/^[A-Z]{2}$/).nullable().optional(),
+  mode: z.enum(['FCL', 'LCL', 'AIR', 'FTL', 'LTL']).nullable().optional(), originCountry: z.preprocess(normaliseCountry, z.string().refine(isCountryCode, 'That is not a country code (two letters, for example QA).')).nullable().optional(), destCountry: z.preprocess(normaliseCountry, z.string().refine(isCountryCode, 'That is not a country code (two letters, for example QA).')).nullable().optional(),
   cargoType: z.enum(['dangerous_goods', 'reefer', 'out_of_gauge']).nullable().optional(), assigneeId: z.string().uuid(), enabled: z.boolean().optional(),
 })).max(100);
 
@@ -236,7 +237,7 @@ export class AssignmentRulesController {
       for (const r of rules) if (!(await tx.query(`SELECT 1 FROM app_user WHERE id = $1 AND status = 'active' AND (role = 'coordinator' OR (role = 'owner' AND also_coordinator))`, [r.assigneeId])).rowCount) throw new Coded(422, 'unknown_user', 'Choose an active coordinator for every rule.');
       await tx.query(`DELETE FROM assignment_rule`);
       let i = 0;
-      for (const r of rules) await tx.query(`INSERT INTO assignment_rule (tenant_id, position, mode, origin_country, dest_country, cargo_type, assignee_id, enabled) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7)`, [++i, r.mode ?? null, r.originCountry ?? null, r.destCountry ?? null, r.cargoType ?? null, r.assigneeId, r.enabled ?? true]);
+      for (const r of rules) await tx.query(`INSERT INTO assignment_rule (tenant_id, position, mode, origin_country, dest_country, cargo_type, assignee_id, enabled, created_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8)`, [++i, r.mode ?? null, r.originCountry ?? null, r.destCountry ?? null, r.cargoType ?? null, r.assigneeId, r.enabled ?? true, req.actor]);
       await audit(tx, { actor: req.actor, action: 'settings.assignment_rules_replaced', entity: 'settings', data: { count: rules.length } });
       return { ok: true, count: rules.length };
     });

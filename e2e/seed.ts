@@ -279,7 +279,7 @@ await withTenant(db, c.tenantId, async (tx) => {
       if (closed === 'won') await quoteFor(rfq.id, 'accepted');
       if (closed) {
         await tx.query(`UPDATE rfq SET status = $2, stage = 'closed', closed_at = now(), won_at = CASE WHEN $2 = 'won' THEN now() END, lost_at = CASE WHEN $2 = 'lost' THEN now() END, lost_reason = CASE WHEN $2 = 'lost' THEN 'price' END WHERE id = $1`, [rfq.id, closed]);
-        await tx.query(`INSERT INTO rfq_outcome (tenant_id, rfq_id, outcome, reason_code, how, recorded_by) VALUES (app_current_tenant(), $1, $2, CASE WHEN $2 = 'lost' THEN 'price' END, 'hand', 'system:e2e-seed')`, [rfq.id, closed]);
+        await tx.query(`INSERT INTO rfq_outcome (tenant_id, rfq_id, outcome, reason_code, how, recorded_by) VALUES (app_current_tenant(), $1, $2, CASE WHEN $2 = 'lost' THEN 'price' WHEN $2 = 'cancelled' THEN 'customer_cancelled' WHEN $2 = 'expired' THEN 'no_response' END, 'hand', 'system:e2e-seed')`, [rfq.id, closed]);
       }
     }
   }

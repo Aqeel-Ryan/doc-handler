@@ -162,7 +162,7 @@ describe('nothing sends without a person: every package and app, every scheduled
   const workerMain = text.get(path.join(root, 'apps/worker/src/main.ts'))!;
   it('the worker schedules exactly the known jobs, and none of them is a send', () => {
     const jobs = [...workerMain.matchAll(/every\('([\w-]+)'/g)].map((m) => m[1]);
-    expect(jobs).toEqual(['poll', 'chase', 'unclaimed', 'sweep', 'aftersales', 'aqeel-purge', 'learning-idle']);   // learning-idle: the daily pass that demotes an entry nobody used for 180 days (no mail is read)
+    expect(jobs).toEqual(['poll', 'chase', 'unclaimed', 'sweep', 'aftersales', 'aqeel-purge', 'learning-idle', 'duplicates']);   // duplicates: the daily full recompute of the possible-duplicate marks; learning-idle: the daily pass that demotes an entry nobody used for 180 days (no mail is read)
     for (const j of jobs) expect(workerMain, j).toMatch(new RegExp(`job\\.name === '${j}'`));
     expect(jobs.filter((j) => /send|mail-out|outbox|deliver/i.test(j!))).toEqual([]);
   });

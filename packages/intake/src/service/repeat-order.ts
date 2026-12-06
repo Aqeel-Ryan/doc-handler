@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, factsOf, invalidateFor, recordReviewRow, rememberConfirmation } from '@spot/kernel';
+import { addTimeline, audit, factsOf, invalidateFor, recordFieldSources, recordReviewRow, rememberConfirmation } from '@spot/kernel';
 import { rfqReadiness } from './readiness.ts';
 import { updateLane, LaneError } from './lanes.ts';
 import { upsertQuestionsDraft } from './drafts.ts';
@@ -94,6 +94,7 @@ export async function copyFromRfq(tx: Tx, actor: string, userId: string, rfqId: 
     await invalidateFor(tx, rfqId, factsOf(keys), actor, 'edit');
   }
   if (!copied.length) throw new RepeatError('nothing_to_copy', 'Nothing could be copied from that RFQ.');
+  await recordFieldSources(tx, { rfqId, how: 'confirmed_by_person', actor, evidence: `Same as ${s.reference}`, fields: filled.map((f) => (f === 'weight' ? 'weight_kg' : f === 'volume' ? 'volume_cbm' : f)) });
 
   // what the copied places and cargo answered is no longer asked of the customer
   const answered = new Set<string>([...(copied.includes('places') ? ['origin', 'destination'] : []), ...(copied.includes('equipment') ? ['mode', 'container_type', 'count', 'trucks', 'pallets'] : []), ...(copied.includes('incoterm') ? ['incoterm'] : [])]);

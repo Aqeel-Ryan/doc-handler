@@ -1,4 +1,4 @@
-import type { Tx } from '@spot/db';
+import { isCurrencyCode, type Tx } from '@spot/db';
 import { audit } from '@spot/kernel';
 import { QuotingError } from '../errors.ts';
 import { TARIFF_BASES, TARIFF_EQUIPMENT, TARIFF_MODES, type TariffBasis, type TariffLine } from './price.ts';
@@ -28,7 +28,7 @@ function clean(i: TariffInput, creating: boolean): TariffInput {
   }
   if (i.label !== undefined) { const v = String(i.label).trim(); if (!v || v.length > 120) bad('Say what the charge is (up to 120 letters).'); o.label = v; }
   if (i.amount !== undefined) { if (typeof i.amount !== 'number' || !Number.isFinite(i.amount) || i.amount <= 0 || i.amount > 1e9) bad('The amount must be more than zero.'); o.amount = Math.round(i.amount * 100) / 100; }
-  if (i.currency !== undefined) { const v = String(i.currency).trim().toUpperCase(); if (!/^[A-Z]{3}$/.test(v)) bad('The currency is a 3-letter code such as USD or QAR.'); o.currency = v; }
+  if (i.currency !== undefined) { const v = String(i.currency).trim().toUpperCase(); if (!/^[A-Z]{3}$/.test(v) || !isCurrencyCode(v)) bad('The currency is a 3-letter code such as USD or QAR, one of the standard currency codes.'); o.currency = v; }
   if (i.basis !== undefined) { if (!(TARIFF_BASES as readonly string[]).includes(i.basis)) bad('The basis is not one Spot knows.'); o.basis = i.basis; }
   if (i.validFrom !== undefined) { if (!DATE.test(i.validFrom) || Number.isNaN(Date.parse(i.validFrom))) bad('Give the first day as a date (YYYY-MM-DD).'); o.validFrom = i.validFrom; }
   if (i.validTo !== undefined) { const v = i.validTo == null || i.validTo === '' ? null : i.validTo; if (v !== null && (!DATE.test(v) || Number.isNaN(Date.parse(v)))) bad('Give the last day as a date (YYYY-MM-DD), or leave it empty.'); o.validTo = v; }

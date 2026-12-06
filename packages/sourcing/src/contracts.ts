@@ -8,7 +8,7 @@ export type Mode = 'FCL' | 'LCL' | 'AIR' | 'FTL' | 'LTL';
 export type QuoteUnit = 'per_container' | 'per_cbm' | 'per_kg' | 'per_truck' | 'per_pallet' | 'lump_sum';
 
 /** One charge line the partner listed (a port of the old quote-charges reader). */
-export interface QuoteCharge { section: 'freight' | 'origin' | 'destination' | 'other'; label: string; currency: string; amount: number; basis: string; said?: string; /** The sentence of the mail this line was read from. */ evidence?: string; qty?: number | null; stated_total?: number | null; total?: number | null; all_in?: boolean; part?: boolean }
+export interface QuoteCharge { section: 'freight' | 'origin' | 'destination' | 'other'; label: string; /** The charge-type code the RULES gave the label (ref_charge_type); absent when the label is not recognised. */ charge_type?: string; currency: string; amount: number; basis: string; said?: string; /** The sentence of the mail this line was read from. */ evidence?: string; qty?: number | null; stated_total?: number | null; total?: number | null; all_in?: boolean; part?: boolean }
 
 /** Where the partner's rate stops, from the partner's own words only. null fields = not stated. Never inferred. */
 export interface Coverage {

@@ -47,3 +47,5 @@ export async function withoutTenant<T>(db: Db, fn: (tx: Tx) => Promise<T>): Prom
 export * from './runtime-role.ts';
 export * as rateLimit from './rate-limit.ts';
 export * from './unlocode.ts';
+export * from './code-lists.ts';
+export * from './dictionary.ts';

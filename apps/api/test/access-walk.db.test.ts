@@ -228,6 +228,9 @@ const ROUTES: Record<string, Route> = {
   'GET /customers/:id': wide({ id: 'customer' }, undefined, { grant: { owner: 'ok' } }),
   'PATCH /customers/:id': wide({ id: 'customer' }, () => ({ country: 'QA' })),
   'POST /customers/:id/contacts': wide({ id: 'customer' }, () => ({ name: 'Second Contact' })),
+  // decision 47: "Not a duplicate" is a coordinator's decision, recorded with who and when (nothing is merged)
+  'POST /customers/:id/not-duplicate': wide({ id: 'customer' }, () => ({ otherId: f.otherCustomer })),
+  'POST /partners/:id/not-duplicate': wide({ id: 'partner' }, () => ({ otherId: f.otherPartner })),
   'GET /rates/sheets/:id': wide({ id: 'sheet' }),
   'POST /rates/sheets/:id/activate': wide({ id: 'sheet' }, empty, { last: true }),
   'DELETE /rates/sheets/:id': wide({ id: 'draftSheet' }, undefined, { last: true }),
@@ -298,6 +301,8 @@ const NO_PARAM: Record<string, Open> = {
   'GET /sanctions/reviewers': open(['owner']),
   'GET /email-templates': open(['owner']), 'POST /email-templates/preview': open(['owner'], { body: () => ({ kind: 'x', language: 'en', subject: 's', body: 'b' }) }),
   'GET /alerts': open(EVERYONE, { refs: true }), 'GET /alerts/count': open(EVERYONE), 'POST /alerts/read': open(EVERYONE, { refs: true }),
+  // decision 47: the Owner's dataset export (one ZIP of the company's own data); the Owner only, rate-limited, audited
+  'POST /dataset/export': open(['owner'], { body: () => ({}) }),
   'GET /reports': open(['owner']), 'GET /reports/accuracy': open(['owner', 'coord']), 'GET /archive': open(['coord', 'mgr']), 'GET /archive/stats': open(['coord', 'mgr']), 'GET /audit': open(['owner', 'admin']),
   'GET /aqeel/status': open(['coord']), 'POST /aqeel/ask': open(['coord'], { body: () => ({ question: 'what needs me?' }) }), 'GET /aqeel/conversation': open(['coord']), 'DELETE /aqeel/conversation': open(['coord']), 'GET /aqeel/usage': open(['admin']),
 };
@@ -331,6 +336,7 @@ async function fixtures() {
 
   f.partner = (await must(call('POST', '/partners', sara, { name: 'Seaway Lines', emails: ['rates@seaway.test'] }))).id;
   f.route = (await must(call('POST', `/partners/${f.partner}/routes`, sara, { origin_country: 'CN', destination_country: 'QA' }))).id;
+  f.otherPartner = (await must(call('POST', '/partners', sara, { name: 'Harbour Express', emails: ['rates@harbour.test'] }))).id;
   f.customer = (await must(call('POST', '/customers', sara, { name: 'Acme Trading', contacts: [{ name: 'Ahmed', email: 'ahmed@acme.test' }] }))).id;
   f.contact = (await q(A, `SELECT id FROM customer_contact WHERE customer_id = $1`, [f.customer]))[0]!.id;
   f.otherCustomer = (await must(call('POST', '/customers', sara, { name: 'Other Customer', contacts: [{ name: 'Oto' }] }))).id;

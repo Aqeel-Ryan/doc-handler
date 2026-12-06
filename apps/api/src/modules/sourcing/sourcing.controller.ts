@@ -129,13 +129,13 @@ export class SourcingController {
   @Post('replies') @HttpCode(200)
   paste(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
     const b = parse(z.object({ partnerId: z.string().uuid(), text: z.string().trim().min(1).max(60000), laneIds: laneIdsBody.optional() }), body, 'Choose the partner and paste the reply.');
-    return this.run(req, id, true, (tx) => runWithUsage({ tenantId: req.tenantId }, () => pasteReply(tx, req.actor, id, b.partnerId, b.text, this.replyDeps(), { laneIds: b.laneIds })));
+    return this.run(req, id, true, (tx) => runWithUsage({ tenantId: req.tenantId, rfqId: id }, () => pasteReply(tx, req.actor, id, b.partnerId, b.text, this.replyDeps(), { laneIds: b.laneIds })));
   }
 
   @Post('replies/:rid/reread') @HttpCode(200)
   reread(@Req() req: AuthedRequest, @Param('id') id: string, @Param('rid') rid: string) {
     if (!UUID.test(rid)) throw notFound();
-    return this.run(req, id, true, (tx) => runWithUsage({ tenantId: req.tenantId }, () => rereadReply(tx, req.actor, rid, this.replyDeps(), id)));
+    return this.run(req, id, true, (tx) => runWithUsage({ tenantId: req.tenantId, rfqId: id }, () => rereadReply(tx, req.actor, rid, this.replyDeps(), id)));
   }
 
   /** The one-click choice on a reply read as options because one figure was ambiguous (3.700): creates the quote from the chosen option. 409 for any other options reply and for a second pick. */

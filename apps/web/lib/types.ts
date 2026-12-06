@@ -99,7 +99,9 @@ export type PlaceHit = { code: string; name: string; country: string; functions?
 
 export interface CustomerContact { id: string; name: string; email: string | null; phone?: string | null }
 export interface CustomerTerms { kind: 'advance' | 'on_delivery' | 'credit' | null; days: number | null; creditLimit: number | null; creditCurrency: string | null; note: string | null; reviewOn: string | null }
-export interface Customer { id: string; name: string; country: string | null; language: string | null; accountOwner: { id: string; name: string } | null; contacts: CustomerContact[]; /** The reader may change it (its account owner, or any coordinator while nobody owns it). */ canEdit?: boolean; /** The reader may set its standing payment terms (the Owner). */ canSetTerms?: boolean; /** A coordinator may make themselves its account owner (it has none). */ canTakeOwnership?: boolean; /** Only while the company's payment-terms switch is on. */ paymentTerms?: CustomerTerms }
+/** Another customer or partner that may be the same company (a mark for a person to judge; nothing is merged). */
+export interface DuplicateMark { id: string; name: string; reason: string }
+export interface Customer { id: string; name: string; /** Customers that may be the same company. */ possibleDuplicates?: DuplicateMark[]; country: string | null; language: string | null; accountOwner: { id: string; name: string } | null; contacts: CustomerContact[]; /** The reader may change it (its account owner, or any coordinator while nobody owns it). */ canEdit?: boolean; /** The reader may set its standing payment terms (the Owner). */ canSetTerms?: boolean; /** A coordinator may make themselves its account owner (it has none). */ canTakeOwnership?: boolean; /** Only while the company's payment-terms switch is on. */ paymentTerms?: CustomerTerms }
 
 export interface LanePlace { text: string | null; locode: string | null; name: string | null; status: 'known' | 'uncertain' | 'empty'; suggestions?: Suggestion[] }
 export interface RfqLane { id?: string; seq: number; mode: Mode; origin: LanePlace; dest: LanePlace; equipment: Record<string, unknown> | null }
@@ -156,7 +158,7 @@ export interface AuditEntry { id: string; at: string; actor?: string | null; act
 
 /** Round 3: freight partners and the routes they serve (GET /partners). */
 export interface PartnerRoute { id: string; mode: Mode | null; origin_country: string; origin_locode: string | null; destination_country: string; destination_locode: string | null }
-export interface Partner { id: string; name: string; kind: string; country: string | null; emails: string[]; language: 'en' | 'ar'; contact_name: string | null; notes: string | null; active: boolean; routes: PartnerRoute[] }
+export interface Partner { id: string; name: string; /** Partners that may be the same company. */ possible_duplicates?: DuplicateMark[]; kind: string; country: string | null; emails: string[]; language: 'en' | 'ar'; contact_name: string | null; notes: string | null; active: boolean; routes: PartnerRoute[] }
 export interface CsvPreview { rows: number; partners: number; problems: Array<{ line: number; message: string }> }
 export interface CsvResult { partners_added: number; partners_updated: number; routes_added: number; rows_skipped: number; screened?: number; hits?: number; problems: Array<{ line: number; message: string }> }
 

@@ -19,3 +19,5 @@ export * from './via.ts';
 export * from './confirmations.ts';
 export * from './limiting-words.ts';
 export * from './learning/index.ts';
+export * from './field-source.ts';
+export * from './duplicates.ts';

@@ -36,6 +36,18 @@ What each figure means:
 - It never advises on prices: it reports figures, nothing more.
 - It never shows this page to anyone but the Owner. The Admin, managers and coordinators are refused.
 
+## Your company's data, to keep (the dataset export)
+
+At the bottom of this page the Owner can download **the company's own data as one ZIP file** (decision 47: each company's data is kept clean and structured so the company can use its own dataset for AI later; nothing is pooled across companies).
+
+- The file holds one CSV sheet per table (RFQs, lanes, outcomes with their reasons, quotations, partner quotes, customers, partners, rates, reviews, the timeline and more), a `dictionary.csv` that says what every column is (unit or currency, code list, UTC instant or company day, whether it is personal data), a `manifest.json` (schema version, row counts, a sha256 for each file, the export time in UTC, the company's time zone, the code-list versions) and a short README.
+- **This is the one place the Owner holds RFQ-level data.** The screens and reports stay aggregate, and the Owner still sees no RFQ in the app (role definitions); decision 47 gives the Owner this export of the company's own dataset, and nothing else changes.
+- **Never in the file:** the text of any mail (partner replies, drafts, sent mail, Aqeel messages), anything the model wrote, passwords, keys and sign-in data, sanctions lists, attachments and mail identifiers. What goes in is decided column by column in `packages/db/dictionary/export-classes.json`: `export` as it is, `export_pseudonym` as a stable pseudonym (for example the customer's address on an RFQ becomes `p_...`, an HMAC under a random key made for each download and kept nowhere: the same inside one download, different in the next), `export_opt_in` only when you tick **Also include names, email addresses, phone numbers and typed notes**, and `never`.
+- Only the Owner can download it (the Admin, managers and coordinators are refused). It is limited to three downloads an hour, and every download is recorded in the audit log (who, when, which classes, how many rows).
+- The file is built inside your company's own data only: another company's rows cannot appear in it. A table of more than 200,000 rows is refused with a plain message (the file is built in memory).
+- **Old labels are low-confidence.** For RFQs that closed before outcomes were enforced, the outcome row was filled in by a migration or a safety net (`how = system`, `recorded_by` `system:migration` or `system:integrity`) with a default reason, a missing close date was filled from other dates, and `UK` became `GB`. Train on `how = hand` or `mail` labels where you can.
+- The same data dictionary for the whole product is `docs/records/DATA-DICTIONARY.md`.
+
 ## Things people ask
 
 - **Why does an RFQ count for two people?** The figure RFQs handled counts every person who held it; the quotation counts for whoever sent it and the outcome for whoever held the RFQ at the end.
