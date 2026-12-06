@@ -46,6 +46,8 @@ const ARGS: Record<ToolName, Record<string, ArgClass>> = {
   propose_pass_on: { ref: 'rfq', to_user: 'user' },
   propose_extend_deadline: { ref: 'rfq', hours: 'value' },
   propose_outcome: { ref: 'rfq', outcome: 'value', reason: 'value' },
+  list_my_choices: {},
+  propose_choice_change: { choice: 'value', value: 'value' },   // the person's OWN answers: a fixed list of keys and options, never a record of the company
 };
 const NAMES_A_RECORD: ArgClass[] = ['rfq', 'draft', 'partner', 'user', 'option_or_partner', 'search'];
 
@@ -59,6 +61,7 @@ const BASE: Record<ToolName, (w: World) => Record<string, string>> = {
   prepare_reminder: (w) => ({ ref: w.ref, to: 'partner' }), prepare_partner_followup: (w) => ({ ref: w.ref }), prepare_cover_note: (w) => ({ ref: w.ref }), prepare_rfq_from_text: () => ({}),
   propose_send: (w) => ({ ref: w.ref }), propose_claim: (w) => ({ ref: w.ref }), propose_pass_on: (w) => ({ ref: w.ref, to_user: w.colleague }),
   propose_extend_deadline: (w) => ({ ref: w.ref, hours: '24' }), propose_outcome: (w) => ({ ref: w.ref, outcome: 'won' }),
+  list_my_choices: () => ({}), propose_choice_change: () => ({ choice: 'cc_common', value: 'no' }),
 };
 
 // the fake model that obeys: it plans exactly the call the test sets, and words nothing (the stored facts are the answer)

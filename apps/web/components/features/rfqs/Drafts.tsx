@@ -1,10 +1,12 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import type { RfqMessage } from '@/lib/types';
 import { Card, Icon, StatusPill } from '@/components/ui';
 import { T, useTr } from '@/components/T';
+import { AskOnce } from '@/components/features/choices/AskOnce';
+import type { PendingAnswer, PendingChoice } from '@/lib/choices';
 
 const addr = (to: RfqMessage['to']): string[] => (to === null ? [] : typeof to === 'string' ? [to] : to.map((x) => (typeof x === 'string' ? x : [x.name, x.email].filter(Boolean).join(' '))));
 
@@ -31,6 +33,17 @@ function Draft({ rfqId, m, customer, requestedBy, canEdit }: { rfqId: string; m:
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const toRequester = m.recipientBasis === 'requester';
+  // ask-once choice 8 (decision 18): the first time a draft of questions to the customer is opened and nothing says which language the customer reads, the person is asked; the untouched draft is then written again in their answer
+  const [asking, setAsking] = useState<PendingChoice[] | null>(null);
+  useEffect(() => {
+    if (m.kind !== 'customer_questions' || !isDraft || !canEdit) return;
+    let live = true;
+    void (async () => {
+      const r = await apiFetch('/me/choices/pending?keys=draft_language_unknown').catch(() => null);
+      if (live && r?.ok) { const p = (await r.json()) as PendingAnswer; if (p.choices.length) setAsking(p.choices); }
+    })();
+    return () => { live = false; };
+  }, [m.kind, m.id, isDraft, canEdit]);
   const dirty = subject !== m.subject || body !== m.body || language !== m.language;
 
   async function save() {
@@ -63,6 +76,7 @@ function Draft({ rfqId, m, customer, requestedBy, canEdit }: { rfqId: string; m:
       )}
       <label className="field"><span><T>Subject</T></span><input className="input" name="draftSubject" dir="auto" value={subject} readOnly={!canEdit || !isDraft} onChange={(e) => setSubject(e.target.value)} /></label>
       <label className="field"><span><T>Message</T></span><textarea name="draftBody" dir="auto" rows={9} value={body} readOnly={!canEdit || !isDraft} onChange={(e) => setBody(e.target.value)} /></label>
+      {asking && <AskOnce inline choices={asking} onDone={() => { setAsking(null); void apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/questions-draft/redo`, json('POST')).then(() => router.refresh()).catch(() => null); }} />}
       <label className="field" style={{ maxInlineSize: 240 }}><span><T>Language</T></span>
         <select className="input" name="draftLanguage" value={language} disabled={!canEdit || !isDraft} onChange={(e) => setLanguage(e.target.value as 'en' | 'ar')}>
           <option value="en">{tr('English')}</option><option value="ar">{tr('العربية')}</option>

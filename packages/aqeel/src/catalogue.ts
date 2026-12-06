@@ -1,6 +1,7 @@
 // THE fixed tool list (docs/plans/AQEEL.md E2): 24 tools, a closed enum. No SQL tool, no HTTP tool, no web tool, and no input that is an address or a free recipient.
 // FROZEN for the recording: the planner's instructions and schema are built from this file, and a cassette key includes them.
 import { z } from 'zod';
+import { CHOICES } from '@spot/kernel';
 
 export type ToolKind = 'read' | 'prepare' | 'act';
 const ref = z.string().trim().min(8).max(40);
@@ -49,6 +50,10 @@ export const TOOLS = {
   propose_pass_on: def('act', { ref, to_user: word(80) }, 'Show a card to pass an RFQ to a colleague. args: ref, to_user = the name the person typed'),
   propose_extend_deadline: def('act', { ref, hours: int(1, 720) }, 'Show a card to give partners more working hours. args: ref, hours 1-720'),
   propose_outcome: def('act', { ref, outcome: z.enum(['won', 'lost']), reason: z.enum(['price', 'timing', 'competitor', 'no_response', 'customer_cancelled', 'cannot_serve', 'duplicate', 'other']).optional() }, 'Show a card to record won or lost. args: ref, outcome won|lost, reason? (needed for lost) price|timing|competitor|no_response|customer_cancelled|cannot_serve|duplicate|other'),
+  // ask-once answers (decision 18, step 3d). The doc line names ALL nine choices on purpose: a choice becomes askable when its step is built (it is refused until then, by the card), and the planner prompt, which the recordings are keyed on, must not change each time.
+  // ask-once answers (decision 18, step 3d): the person's own saved answers to the questions MARSA asked once, and a card to change one
+  list_my_choices: def('read', {}, 'The person\'s saved answers to the questions MARSA asked them once (for example: the footer on replies, the common mailbox in Cc, the language of drafts). no args'),
+  propose_choice_change: def('act', { choice: z.enum(CHOICES.map((c) => c.key) as [string, ...string[]]), value: word(32) }, `Show a card to change one saved answer. args: choice ${CHOICES.map((c) => `${c.key} (${c.options.map((o) => o.value).join('|')})`).join(', ')}, value = one of that choice's options`),
 } as const satisfies Record<string, ToolDef>;
 
 export type ToolName = keyof typeof TOOLS;

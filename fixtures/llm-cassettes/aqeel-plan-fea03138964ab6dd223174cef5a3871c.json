@@ -1,0 +1,11 @@
+{
+  "task": "aqeel-plan",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3077,
+  "output_tokens": 20,
+  "answer": {
+    "calls": [],
+    "none": "payment_terms"
+  },
+  "recorded_at": "2026-12-06T00:24:39.417Z"
+}

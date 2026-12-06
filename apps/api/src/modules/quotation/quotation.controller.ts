@@ -8,6 +8,7 @@ import { ackSatisfied, unpricedItems } from '@spot/quoting';
 import { approvalContext } from '@spot/quoting/approval';
 import { allowedDays, customerCap, draftQuotation, fxWarnings, loadTermsPolicy, getQuotation, listTemplates, marginPreview, previewTemplate, quotationPdf, restoreTemplate, reviseQuotation, saveTemplate, withdrawQuotation } from '@spot/quoting/service';
 import { draftView } from '@spot/quoting/send';
+import { rfqReadiness } from '@spot/intake/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { requestLang } from '../../common/lang.ts';
@@ -76,6 +77,9 @@ export class QuotationController {
     if (!can(req.session, 'rfq.work')) throw forbidden('You cannot make a quotation.');
     const store = this.store();
     return runOnRfq(this.deps, req, id, true, async (tx) => {
+      // THE SERVER'S OWN CHECK (docs/records/CHECKS-INVENTORY.md): a quotation needs a customer and a CONFIRMED customer name; before 3d only the page held this back
+      const notReady = (await rfqReadiness(tx, id)).quotation.missing.filter((m) => m.field === 'customer' || m.field === 'customer_name');
+      if (notReady.length) throw new Coded(409, 'not_ready', notReady.map((m) => m.text).join(' '), { missing: notReady });
       const fn = revise ? reviseQuotation : draftQuotation;
       const made = await fn(tx, req.actor, id, { marginPct: b.marginPct, language: b.language, showRouting: b.showRouting, note: b.note ?? null, terms: b.terms ?? null }, { store, now: this.deps.now() });
       const { creditWarnings: _creditWarnings, ...rest } = made;   // the same warnings are on quotation.warnings (present only while terms are switched on)

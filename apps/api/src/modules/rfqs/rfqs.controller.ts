@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
 import { addTimeline, audit, canEditRfq, canPassOn, loadPortResolver, portModeOfLane, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
-import { cardVisibleSql, addSecondLane, answerReview, claimRfq, confirmCustomerName, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead, AddressError, confirmCustomerAddress, customerAddressView } from '@spot/intake/service';
+import { cardVisibleSql, addSecondLane, answerReview, claimRfq, confirmCustomerName, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, redoQuestionsLanguage, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead, AddressError, confirmCustomerAddress, customerAddressView } from '@spot/intake/service';
 import { assemble, IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, readParties, readPlainRequest, type Facts, type ImageField } from '@spot/intake';
 import { makeReadEnquiryImages } from '@spot/vision';
 import { loadMailAttachment } from './attachment-view.ts';
@@ -478,6 +478,14 @@ export class RfqsController {
     await addTimeline(tx, { rfqId: id, actor: req.actor, kind: 'rfq.edited', data: { fields } });
     await audit(tx, { actor: req.actor, action: 'rfq.edited', entity: 'rfq', entityId: id, data: { before, fields } });
     await upsertQuestionsDraft(tx, id, req.actor);   // what the RFQ still asks may have changed: keep the one open questions draft in step
+  }
+
+  /** After the person answered ask-once choice 8 on the questions draft: write it again in the chosen language, unless they have edited it (409). */
+  @Post(':id/questions-draft/redo') @HttpCode(200)
+  async redoQuestions(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const out = await withTenant(this.deps.db, req.tenantId, async (tx) => { const rfq = await this.visible(req, tx, id); this.mustEdit(req, rfq); return redoQuestionsLanguage(tx, id, req.actor); });
+    if (out === 'edited') throw new Coded(409, 'draft_edited', 'You have changed this draft, so it was left as it is.');
+    return { ok: true, result: out };
   }
 
   private actorOf = (req: AuthedRequest) => ({ id: req.session.id, role: req.session.role, alsoCoordinator: req.session.alsoCoordinator });

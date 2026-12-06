@@ -99,6 +99,17 @@ describe('the quotation API', () => {
     expect(view.margin.suggestedPct).toBe(12);   // shown as a suggestion only
     expect(view.chosen).toMatchObject({ cost: 1000, currency: 'USD', usable: true });
   });
+  it('THE SERVER refuses a quotation while the customer name is not confirmed (409 not_ready), with the same words the page shows; once confirmed it is drafted (docs/records/CHECKS-INVENTORY.md)', async () => {
+    const id = await rfqWithOption();
+    await sql(async (tx) => { await tx.query(`UPDATE customer SET name_confirmed = false WHERE id = (SELECT customer_id FROM rfq WHERE id = $1)`, [id]); });
+    const r = await call('POST', `/rfqs/${id}/quotation`, sara, { marginPct: 12.5, language: 'en', showRouting: false });
+    expect(r.status, r.text).toBe(409);
+    expect(r.json.error.code).toBe('not_ready');
+    expect(JSON.stringify(r.json.error.params.missing)).toMatch(/customer_name/);
+    expect((await call('GET', `/rfqs/${id}/quotation`, sara)).json.quotation).toBeNull();   // nothing was drafted
+    await sql(async (tx) => { await tx.query(`UPDATE customer SET name_confirmed = true WHERE id = (SELECT customer_id FROM rfq WHERE id = $1)`, [id]); });
+    expect((await call('POST', `/rfqs/${id}/quotation`, sara, { marginPct: 12.5, language: 'en', showRouting: false })).status).toBe(200);
+  });
   it('drafts with the margin, returns cost and margin to the person, never in the mail, and streams the PDF only for a visible RFQ', async () => {
     const id = await rfqWithOption();
     const d = await makeDraft(id, sara, 12.5);

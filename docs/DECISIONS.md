@@ -65,6 +65,13 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 
 *Fourth-batch rulings on step 3a:* coordinators and also-coordinator Owners land on /inbox and the RFQ board stays in the rail; images are allowed only on /inbox and blocked in the frame until "Show images"; only the selected message is marked read; `mail.read` and `mail.manage` for coordinators, the common mailbox read-only for everyone with no per-user "seen" table; the IMAP manage tier is an explicit opt-in per mailbox by that mailbox's own user; "Open in Outlook" uses Microsoft Graph's message web link (Gmail and IMAP: a note only unless the provider documents a stable link). The consent flow for the manage permissions moves to step 3c. Ask-once choice 9: add the footer to replies and forwards too, or only to new mail (until the mechanism exists, the footer goes on everything).
 
+## Decisions of 6 Dec 2026, fifth batch (after the 3d run)
+
+39. **"My choices" page.** When Aqeel is switched off for a company, each user has a plain "My choices" page under their own account to change their ask-once answers. It is shown only then.
+40. **"Possible RFQ" is only for mail the sorter thinks is an RFQ but is not sure about.** It is never used for mail that is simply not an RFQ. In the common mailbox, "Not for us" removes it for everyone, and any coordinator can undo it for 12 hours.
+41. **"Link this mail to an RFQ"** appears only on mail the sorter thinks is a partner reply that is not yet linked to an RFQ. The coordinator picks one of their own RFQs.
+42. **The mailbox in MARSA is the user's own mailbox:** he can do any mail action he wants, to anyone. MARSA's guarantees apply to what MARSA prepares. Everything is audited so the record shows what MARSA prepared and what the user wrote himself. (Replaces the earlier answers 10 and 11 on forwards and on "Continue in the RFQ draft".)
+
 ## Role definitions (from the owner, 5 Dec 2026)
 
 - **Sales coordinator:** all RFQ work as built. Partners and rate sheets as now. Sees own and unassigned RFQs only. A personal mailbox's cards and 'Not read as RFQs' rows belong to that mailbox's user only; no other role sees or acts on them.

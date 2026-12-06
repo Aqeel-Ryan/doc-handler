@@ -199,6 +199,8 @@ describe('the coordinator withdraws their own pending request; the manager has n
   });
 
   it('the coordinator withdraws: the request is cancelled as withdrawn, the quotation is a draft again (editable, nothing sent), the timeline and the audit log say so, and the manager is told', async () => {
+    const onList = async () => ((await call('GET', '/rfqs', mina)).json.items as Array<{ id: string; waitingForMyApproval?: boolean }>).find((i) => i.id === id)?.waitingForMyApproval === true;
+    expect(await onList(), 'before: the request waits on the manager').toBe(true);
     fakeOutbox.mails.length = 0;
     const r = await call('POST', `/rfqs/${id}/approvals/${aid}/withdraw`, sara);
     expect(r.status, JSON.stringify(r.json)).toBe(200);
@@ -215,6 +217,7 @@ describe('the coordinator withdraws their own pending request; the manager has n
     expect((await q(A, `SELECT action FROM audit_entry WHERE action = 'approval.withdrawn' AND data->>'rfq' = $1`, [id])).length).toBe(1);
     const alerts = (await call('GET', '/alerts', mina)).json.items as Array<{ kind: string; text: string; rfqId: string }>;
     expect(alerts.find((x) => x.kind === 'approval_withdrawn' && x.rfqId === id)).toBeUndefined();   // quiet: nothing waits on the manager any more
+    expect(await onList(), 'after: a withdrawn request is no longer on the manager\'s list').toBe(false);
   });
 
   it('asking again after a withdrawal is the coordinator\'s own act and needs no note', async () => {

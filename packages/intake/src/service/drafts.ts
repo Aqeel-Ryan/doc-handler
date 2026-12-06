@@ -69,7 +69,7 @@ export function composeQuestions(o: { language: Language; reference: string; con
  * Writes (or refreshes) the one open "questions for the customer" draft of an RFQ from what the RFQ still asks and assumes. Nothing is sent.
  * No questions and no assumptions: no draft (and an open one is cancelled: there is nothing to ask).
  */
-export async function upsertQuestionsDraft(tx: Tx, rfqId: string, actor = 'system:intake', opts: { mailText?: string } = {}): Promise<string | null> {
+export async function upsertQuestionsDraft(tx: Tx, rfqId: string, actor = 'system:intake', opts: { mailText?: string; /** The person has just answered the ask-once question 8: choose the language again (nothing else about the draft changes). */ redo?: boolean } = {}): Promise<string | null> {
   const r = (await tx.query(
     `SELECT r.reference, r.open_questions, r.assumptions, r.customer_email, r.requested_by_email, r.reply_to_requester, r.thread_message_id, r.thread_subject, r.contact_id, r.customer_id, r.assignee_id,
             c.language AS customer_language, k.email AS contact_email, k.name AS contact_name,
@@ -86,8 +86,8 @@ export async function upsertQuestionsDraft(tx: Tx, rfqId: string, actor = 'syste
   const addr = addressDraft({ basis, customerEmail: r.contact_email ?? r.customer_email, requesterEmail: r.requested_by_email, commonMailbox: r.common_mailbox, originalMessageId: r.thread_message_id, originalSubject: r.thread_subject, reference: r.reference });
   const existing = (await tx.query(`SELECT id, language FROM rfq_message WHERE rfq_id = $1 AND kind = 'customer_questions' AND status = 'draft'`, [rfqId])).rows[0];
   // the language: what a person recorded on the customer, else the customer's own habit (3 or more earlier RFQs), else the language of their mail, else English; a draft already written keeps its language
-  const language: Language = existing && opts.mailText === undefined ? (existing.language as Language)
-    : pickDraftLanguage({ customerLanguage: r.customer_language, habit: (await customerHabits(tx, r.customer_id, rfqId)).language?.value ?? null, whenUnknown: r.assignee_id ? ((await choiceValue({ tx }, r.assignee_id, 'draft_language_unknown')) as 'en' | 'ar' | 'both') : 'en', mailIsArabic: opts.mailText === undefined ? null : hasArabic(opts.mailText) });
+  const language: Language = existing && opts.mailText === undefined && !opts.redo ? (existing.language as Language)
+    : pickDraftLanguage({ customerLanguage: r.customer_language, habit: (await customerHabits(tx, r.customer_id, rfqId)).language?.value ?? null, whenUnknown: r.assignee_id ? ((await choiceValue({ tx }, r.assignee_id, 'draft_language_unknown')) as 'en' | 'ar' | 'both') : 'en', mailIsArabic: opts.mailText === undefined || opts.redo ? null : hasArabic(opts.mailText) });
   const { body } = composeQuestions({ language, reference: r.reference, contactName: r.contact_name, questions, assumptions });
   if (existing) {
     await tx.query(`UPDATE rfq_message SET to_addrs = $2, cc_addrs = $3, subject = $4, body = $5, language = $6, in_reply_to = $7, references_ids = $8, recipient_basis = $9, updated_at = now() WHERE id = $1`,
@@ -115,4 +115,19 @@ export async function setReplyBasis(tx: Tx, rfqId: string, basis: 'customer' | '
   await addTimeline(tx, { rfqId, actor, kind: 'draft.readdressed', data: { basis, drafts: drafts.length } });
   await audit(tx, { actor, action: 'rfq.reply_basis_changed', entity: 'rfq', entityId: rfqId, data: { basis } });
   return { changed: drafts.length };
+}
+
+/**
+ * After the person answered ask-once choice 8, the open questions draft is written again in the language they chose, but ONLY when they have not edited it (what is there is exactly what the writer makes for
+ * its own language): their words are never overwritten. Returns what happened.
+ */
+export async function redoQuestionsLanguage(tx: Tx, rfqId: string, actor: string): Promise<'redone' | 'edited' | 'no_draft'> {
+  const m = (await tx.query(`SELECT id, body, language FROM rfq_message WHERE rfq_id = $1 AND kind = 'customer_questions' AND status = 'draft'`, [rfqId])).rows[0];
+  if (!m) return 'no_draft';
+  const r = (await tx.query(`SELECT reference, open_questions, assumptions, contact_id FROM rfq WHERE id = $1`, [rfqId])).rows[0];
+  const name = r.contact_id ? ((await tx.query(`SELECT name FROM customer_contact WHERE id = $1`, [r.contact_id])).rows[0]?.name ?? null) : null;
+  const same = composeQuestions({ language: m.language as Language, reference: r.reference, contactName: name, questions: (r.open_questions as QuestionNote[]) ?? [], assumptions: (r.assumptions as QuestionNote[]) ?? [] }).body;
+  if (same !== m.body) return 'edited';
+  await upsertQuestionsDraft(tx, rfqId, actor, { redo: true });
+  return 'redone';
 }

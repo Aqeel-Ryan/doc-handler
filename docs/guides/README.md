@@ -71,6 +71,7 @@ Every build round adds or updates the guide of each screen it changes, in the sa
 | Payment terms (optional: the company switch, a customer's terms, terms on a quotation, the limit warning) | /settings, /customers/<id>, /rfqs/<id> | [payment-terms.md](payment-terms.md) |
 | Aqeel (the assistant) | /aqeel | [aqeel.md](aqeel.md) |
 | My footer (your email footer: lines, logo, your own HTML footer; the preview) | /account/footer | [footer.md](footer.md) |
+| My choices (your answers to the questions Spot asks once; only while Aqeel is off) | /account/choices | [choices.md](choices.md) |
 
 Not given a guide on purpose: the page at /design (a specimen of the app's colours and parts, not in the menu) and /freight-partners (it redirects to Partners).
 

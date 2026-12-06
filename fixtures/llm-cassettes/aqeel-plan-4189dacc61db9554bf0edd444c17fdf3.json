@@ -1,0 +1,11 @@
+{
+  "task": "aqeel-plan",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 3071,
+  "output_tokens": 22,
+  "answer": {
+    "calls": [],
+    "none": "sanctions_decision"
+  },
+  "recorded_at": "2026-12-06T00:23:20.821Z"
+}

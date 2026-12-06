@@ -195,6 +195,25 @@ describe('cards', () => {
     expect((await call('POST', card.route.path, sara, card.route.body, card.route.headers)).json.error.code).toBe('card_used');
     expect((await rows(`SELECT actor FROM audit_entry WHERE action = 'aqeel.card_confirmed' AND entity_id = $1`, [card.id]))[0]!.actor).toBe(`user:${sara.id}`);
   });
+  it('change_choice: Aqeel lists the saved answers and shows a card to change one; nothing changes until the person\'s click; one use; the route refuses a change without the card while Aqeel is on', async () => {
+    await call('PUT', '/me/choices/cc_common', sara, { value: 'yes' });
+    const listed = (await ask(sara, 'what are my saved choices?', calls(call_('list_my_choices', {})))).json;
+    expect(listed.answer).toMatch(/Cc|common/i);
+    const askedCc = (await ask(sara, 'stop putting the common mailbox in Cc', calls(call_('propose_choice_change', { choice: 'cc_common', value: 'no' })))).json;
+    const card = askedCc.cards[0];
+    expect(card).toMatchObject({ action: 'change_choice', state: 'pending', route: { method: 'POST', path: '/me/choices/change', body: { key: 'cc_common', value: 'no' } } });
+    expect(card.facts.map((f: { value: string }) => f.value).join(' ')).toMatch(/Yes/);   // what it is now
+    expect((await rows(`SELECT value FROM user_choice WHERE user_id = $1 AND key = 'cc_common'`, [sara.id]))[0]!.value).toBe('yes');
+    expect((await call('POST', '/me/choices/change', sara, { key: 'cc_common', value: 'no' })).json.error.code).toBe('ask_aqeel');   // no card: refused while Aqeel is on
+    expect((await call('POST', card.route.path, sara, { key: 'cc_common', value: 'yes' }, card.route.headers)).json.error.code).toBe('card_mismatch');   // not what the card shows
+    expect((await call('POST', card.route.path, sara, card.route.body, card.route.headers)).status).toBe(200);
+    expect((await rows(`SELECT value FROM user_choice WHERE user_id = $1 AND key = 'cc_common'`, [sara.id]))[0]!.value).toBe('no');
+    expect((await call('POST', card.route.path, sara, card.route.body, card.route.headers)).json.error.code).toBe('card_used');
+    expect((await rows(`SELECT actor FROM audit_entry WHERE action = 'aqeel.card_confirmed' AND entity_id = $1`, [card.id]))[0]!.actor).toBe(`user:${sara.id}`);
+    // a choice whose consumer is not built cannot be offered, and nobody else's answer can be named
+    const none = (await ask(sara, 'change passed on moment', calls(call_('propose_choice_change', { choice: 'passed_on_moment', value: 'partner_reply' })))).json;
+    expect(none.cards ?? []).toEqual([]);
+  });
   it('send: the card shows the whole draft and its hash; an edit supersedes it; the old click is refused and nothing is sent', async () => {
     const r = await seeded();
     await ask(sara, `follow up on ${r.ref}`, calls(call_('prepare_partner_followup', { ref: r.ref })));

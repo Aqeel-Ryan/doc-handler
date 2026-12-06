@@ -13,6 +13,7 @@ export default async function AccountPage() {
       {me.user.mfaSetupRequired && <div className="note-box" role="status" data-testid="mfa-required-note"><Icon name="info" size={18} /><span><T>As an Owner or an Admin you must set up two-step sign-in before you can use the rest of Spot.</T></span></div>}
       <AccountView me={me} />
       {worksRfqs(me.user) && <p><ButtonLink href="/account/footer" icon="mail"><T>My footer</T></ButtonLink></p>}
+      {worksRfqs(me.user) && me.settings?.aqeelEnabled === false && <p><ButtonLink href="/account/choices" icon="settings"><T>My choices</T></ButtonLink></p>}
     </div>
   );
 }

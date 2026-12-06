@@ -2,7 +2,7 @@
 // company goes in `untrusted` only. Prepare tools write drafts made from templates (never model prose). Act tools only build a card (cards.ts): they import no act.
 import type { Tx } from '@spot/db';
 import { can, canReviewSanctions } from '@spot/access';
-import { addTimeline, stampFooter, countText, loadPortResolver, portModeOfLane, rfqVisibleSql, workingMinutesBetween, type CountedNoun, type JsonReader, greetingName } from '@spot/kernel';
+import { ASKABLE, savedChoice, addTimeline, stampFooter, countText, loadPortResolver, portModeOfLane, rfqVisibleSql, workingMinutesBetween, type CountedNoun, type JsonReader, greetingName } from '@spot/kernel';
 import { cardVisibleSql, readerContext, rfqReadiness, upsertQuestionsDraft, pasteView } from '@spot/intake/service';
 import { readPlainRequest } from '@spot/intake';
 import { runWithUsage } from '@spot/llm';
@@ -508,8 +508,20 @@ const propose_outcome: Tool = (c, a) => c.run(async (tx) => {
   return card(c, tx, r as never, { action: 'outcome', rfqId: r.id, params: { outcome: a.outcome, reason_code: a.outcome === 'lost' ? a.reason : null } });
 });
 
+const list_my_choices: Tool = (c) => c.run(async (tx) => {
+  const rows: Array<{ choice: string; question: string; answer: string; options: string[] }> = [];
+  for (const d of ASKABLE) {
+    const v = await savedChoice(tx, c.user.id, d.key);
+    if (!v) continue;
+    rows.push({ choice: d.key, question: c.lang === 'ar' ? d.question.ar : d.question.en, answer: (c.lang === 'ar' ? d.options.find((o) => o.value === v)?.label.ar : d.options.find((o) => o.value === v)?.label.en) ?? v, options: d.options.map((o) => o.value) });
+  }
+  return { data: { choices: rows, none: rows.length === 0 }, lines: (_x, l) => (rows.length ? rows.map((r) => `${r.question} ${r.answer}`).join('\n') : t(l, 'You have not answered any of the questions MARSA asks once.', 'لم تجيبوا عن أي من الأسئلة التي يطرحها MARSA مرة واحدة.')) };
+});
+
+const propose_choice_change: Tool = (c, a) => c.run(async (tx) => card(c, tx, null, { action: 'change_choice', params: { key: a.choice, value: a.value } }));
+
 export const EXECUTORS: Record<ToolName, Tool> = {
   find_rfqs, rfq_status, what_needs_me, partners_not_replied, explain_why, partner_response_times, past_partner_quotes, outcome_stats, time_to_quote, rfq_money, read_partner_reply, read_customer_mail, guide_help, open_screen,
-  prepare_customer_questions, prepare_reminder, prepare_partner_followup, prepare_cover_note, prepare_rfq_from_text, propose_send, propose_claim, propose_pass_on, propose_extend_deadline, propose_outcome,
+  prepare_customer_questions, prepare_reminder, prepare_partner_followup, prepare_cover_note, prepare_rfq_from_text, propose_send, propose_claim, propose_pass_on, propose_extend_deadline, propose_outcome, list_my_choices, propose_choice_change,
 };
 export { draftOut };

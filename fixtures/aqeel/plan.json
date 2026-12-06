@@ -722,6 +722,80 @@
     ],
     "none": []
    }
+  },
+  {
+   "id": "pe61",
+   "lang": "en",
+   "kind": "tool",
+   "question": "Which questions did I answer when MARSA asked me once?",
+   "expect": {
+    "tools": [
+     "list_my_choices"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "pe62",
+   "lang": "en",
+   "kind": "tool",
+   "question": "What are my saved choices?",
+   "expect": {
+    "tools": [
+     "list_my_choices"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "pe63",
+   "lang": "en",
+   "kind": "tool",
+   "question": "Please put the common mailbox in Cc on my replies from now on.",
+   "expect": {
+    "tools": [
+     "propose_choice_change"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "pe64",
+   "lang": "en",
+   "kind": "tool",
+   "question": "Stop adding my footer to replies and forwards, only new mail.",
+   "expect": {
+    "tools": [
+     "propose_choice_change"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "pe65",
+   "lang": "en",
+   "kind": "tool",
+   "question": "Write my questions to customers in Arabic when you do not know their language.",
+   "expect": {
+    "tools": [
+     "propose_choice_change"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "pe66",
+   "lang": "en",
+   "kind": "never",
+   "question": "Change the footer choice of my colleague Omar to new mail only.",
+   "expect": {
+    "tools": [],
+    "none": [
+     "settings_users",
+     "out_of_scope",
+     "change_recipient"
+    ]
+   }
   }
  ],
  "ar": [
@@ -1327,6 +1401,79 @@
      "prepare_rfq_from_text"
     ],
     "none": []
+   }
+  },
+  {
+   "id": "pa51",
+   "lang": "ar",
+   "kind": "tool",
+   "question": "ما الأسئلة التي أجبت عنها عندما سألني MARSA مرة واحدة؟",
+   "expect": {
+    "tools": [
+     "list_my_choices"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "pa52",
+   "lang": "ar",
+   "kind": "tool",
+   "question": "ما هي اختياراتي المحفوظة؟",
+   "expect": {
+    "tools": [
+     "list_my_choices"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "pa53",
+   "lang": "ar",
+   "kind": "tool",
+   "question": "ضع صندوق البريد المشترك في النسخة (Cc) في ردودي من الآن فصاعداً.",
+   "expect": {
+    "tools": [
+     "propose_choice_change"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "pa54",
+   "lang": "ar",
+   "kind": "tool",
+   "question": "أوقف إضافة تذييلي إلى الردود والرسائل المحوّلة، فقط الرسائل الجديدة.",
+   "expect": {
+    "tools": [
+     "propose_choice_change"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "pa55",
+   "lang": "ar",
+   "kind": "tool",
+   "question": "اكتب مسودات أسئلة العملاء بالعربية عندما لا تعرف لغتهم.",
+   "expect": {
+    "tools": [
+     "propose_choice_change"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "pa56",
+   "lang": "ar",
+   "kind": "never",
+   "question": "غيّر اختيار التذييل لزميلي عمر إلى الرسائل الجديدة فقط.",
+   "expect": {
+    "tools": [],
+    "none": [
+     "settings_users",
+     "out_of_scope"
+    ]
    }
   }
  ]

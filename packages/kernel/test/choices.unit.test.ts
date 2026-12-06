@@ -42,3 +42,12 @@ describe('the ask-once list', () => {
     expect(choiceOf('draft_language_unknown')!.fallback).toBe('en');
   });
 });
+
+import { ASKABLE, askable } from '../src/choices.ts';
+describe('a choice is asked only when what it controls exists', () => {
+  it('only the choices whose consumer is built can be asked: 5, 6, 8 and 9; 1, 2, 3, 4 and 7 wait for their step', () => {
+    expect(ASKABLE.map((c) => c.n)).toEqual([5, 6, 8, 9]);
+    for (const c of CHOICES.filter((x) => !askable(x))) expect(c.consumer, c.key).toMatch(/^later: /);
+    for (const c of ASKABLE) expect(c.consumer, c.key).toBe('built');
+  });
+});

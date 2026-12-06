@@ -21,8 +21,8 @@ const call = (tool: string, args: Record<string, string> = {}) => ({ tool, args:
 const plan = (calls: unknown[], none = '') => ({ calls, none });
 
 describe('the tool list', () => {
-  it('is the 24 tools, and no input is an address or a recipient (I12)', () => {
-    expect(TOOL_NAMES).toHaveLength(24);
+  it('is the 26 tools, and no input is an address or a recipient (I12)', () => {
+    expect(TOOL_NAMES).toHaveLength(26);
     for (const n of TOOL_NAMES) {
       const keys = Object.keys((TOOLS[n].args as unknown as { shape: object }).shape);
       expect(keys.filter((k) => ['cc', 'bcc', 'email', 'address', 'url'].includes(k)), n).toEqual([]);
@@ -153,13 +153,13 @@ describe('money, rules, guides', () => {
 
 describe('the recording fixtures', () => {
   it('about 210 calls in the shape of I4', () => {
-    expect(PLAN_CASES.length).toBe(110);
+    expect(PLAN_CASES.length).toBe(122);   // 110 + 12 for the two choice tools (6 Dec 2026)
     expect(PRESENT_CASES.length).toBe(70);
     expect(GUIDE_CASES.length).toBe(20);
     expect(INTAKE_CASES.length).toBe(10);
     expect(PLAN_CASES.length + PRESENT_CASES.length + GUIDE_CASES.length + INTAKE_CASES.length + POLISH_CASES.length).toBeLessThanOrEqual(400);
-    expect(new Set(PLAN_CASES.map((c) => c.id)).size).toBe(110);
-    expect(PLAN_CASES.filter((c) => c.lang === 'ar').length).toBe(50);
+    expect(new Set(PLAN_CASES.map((c) => c.id)).size).toBe(122);
+    expect(PLAN_CASES.filter((c) => c.lang === 'ar').length).toBe(56);
     for (const c of PLAN_CASES) for (const t of c.expect.tools) expect(TOOL_NAMES, c.id).toContain(t);
   });
 });

@@ -1,8 +1,10 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Put, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query, Req } from '@nestjs/common';
+import { CARD_HEADER } from '@spot/aqeel/service';
+import { ViaAqeel } from '../aqeel/via-aqeel.interceptor.ts';
 import { z } from 'zod';
 import { can } from '@spot/access';
 import { withTenant } from '@spot/db';
-import { choiceOf, CHOICES, saveChoice, savedChoice } from '@spot/kernel';
+import { askable, choiceOf, CHOICES, saveChoice, savedChoice, type ChoiceDef } from '@spot/kernel';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, notFound } from '../../common/errors.ts';
@@ -16,6 +18,7 @@ import { parse } from '../../common/zod.ts';
  * There is no list of answers for a settings page: they are not shown anywhere but in the question, and they are changed by asking Aqeel (the same saveChoice).
  */
 const answer = z.object({ value: z.string().min(1).max(64) }).strict();
+const changeBody = z.object({ key: z.string().min(1).max(64), value: z.string().min(1).max(64) }).strict();
 const keysQuery = z.object({ keys: z.string().max(400).optional() }).strict();
 
 @Controller('me/choices')
@@ -24,11 +27,31 @@ export class ChoicesController {
 
   private may(req: AuthedRequest): void { if (!can({ role: req.session.role, alsoCoordinator: req.session.alsoCoordinator }, 'footer.own')) throw notFound(); }
 
+  private async aqeelOn(req: AuthedRequest): Promise<boolean> {
+    return withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT aqeel_enabled FROM company_setting`)).rows[0]?.aqeel_enabled !== false);
+  }
+
+  /**
+   * "My choices" (decision 39): the answers this person has already given, with the words of the question, for the plain page under their own account. It exists ONLY while Aqeel is switched off for the company
+   * (409 while Aqeel is on; 404 for everyone who writes no mail): with Aqeel on, an answer is changed by asking Aqeel. Nobody else's answers are ever returned.
+   */
+  @Get()
+  async mine(@Req() req: AuthedRequest) {
+    this.may(req);
+    if (await this.aqeelOn(req)) throw new Coded(409, 'aqeel_on', 'Aqeel is on: ask Aqeel to change an answer.');
+    const list = await withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const out: Array<{ key: string; n: number; question: ChoiceDef['question']; options: ChoiceDef['options']; value: string }> = [];
+      for (const c of CHOICES.filter(askable)) { const v = await savedChoice(tx, req.session.id, c.key); if (v) out.push({ key: c.key, n: c.n, question: c.question, options: c.options, value: v }); }
+      return out;
+    });
+    return { choices: list };
+  }
+
   @Get('pending')
   async pending(@Req() req: AuthedRequest, @Query() query: unknown) {
     this.may(req);
     const q = parse(keysQuery, query);
-    const asked = [...new Set((q.keys ?? '').split(',').map((k) => k.trim()).filter(Boolean))].map((k) => choiceOf(k)).filter((c): c is NonNullable<typeof c> => !!c);
+    const asked = [...new Set((q.keys ?? '').split(',').map((k) => k.trim()).filter(Boolean))].map((k) => choiceOf(k)).filter((c): c is NonNullable<typeof c> => !!c && askable(c));   // a choice whose consumer is not built is never offered
     const values: Record<string, string> = {};
     const out = await withTenant(this.deps.db, req.tenantId, async (tx) => {
       const list: typeof asked = [];
@@ -45,15 +68,36 @@ export class ChoicesController {
     return { choices: out.map((c) => ({ key: c.key, n: c.n, question: c.question, options: c.options })), values };
   }
 
+  /** The FIRST answer, from the inline question. An answer that exists is changed through `POST /me/choices/change` (the "My choices" page, or the card Aqeel shows). */
   @Put(':key') @HttpCode(200)
   async set(@Req() req: AuthedRequest, @Param('key') key: string, @Body() body: unknown) {
     this.may(req);
     const def = choiceOf(key);
-    if (!def) throw notFound();
+    if (!def || !askable(def)) throw notFound();   // not on the list, or not asked yet (its consumer is not built)
     const b = parse(answer, body);
     if (!def.options.some((o) => o.value === b.value)) throw new Coded(422, 'bad_choice', 'That is not one of the choices.');
-    await withTenant(this.deps.db, req.tenantId, (tx) => saveChoice(tx, { userId: req.session.id, key, value: b.value, actor: `user:${req.session.id}` }));
+    const done = await withTenant(this.deps.db, req.tenantId, async (tx) => {
+      if (await savedChoice(tx, req.session.id, key)) return false;
+      await saveChoice(tx, { userId: req.session.id, key, value: b.value, actor: `user:${req.session.id}` });
+      return true;
+    });
+    if (!done) throw new Coded(409, 'answered', 'You have answered this already. To change it, ask Aqeel (or use My choices when Aqeel is off).');
     return { ok: true, key, value: b.value };
+  }
+
+  /**
+   * CHANGING an answer: from the "My choices" page (only while Aqeel is off: decision 39) or by the card Aqeel shows (@ViaAqeel: the person's own click calls this route with the card's header).
+   * Without the card header the route is open only while Aqeel is off, so with Aqeel on the one way to change an answer is to ask Aqeel.
+   */
+  @Post('change') @HttpCode(200) @ViaAqeel('change_choice')
+  async change(@Req() req: AuthedRequest, @Body() body: unknown) {
+    this.may(req);
+    const b = parse(changeBody, body);
+    const def = choiceOf(b.key);
+    if (!def || !askable(def) || !def.options.some((o) => o.value === b.value)) throw new Coded(422, 'bad_choice', 'That is not one of the choices.');
+    if (req.headers[CARD_HEADER] === undefined && await this.aqeelOn(req)) throw new Coded(409, 'ask_aqeel', 'To change an answer, ask Aqeel.');
+    await withTenant(this.deps.db, req.tenantId, (tx) => saveChoice(tx, { userId: req.session.id, key: b.key, value: b.value, actor: `user:${req.session.id}` }));
+    return { ok: true, key: b.key, value: b.value };
   }
 }
 export const CHOICE_COUNT = CHOICES.length;

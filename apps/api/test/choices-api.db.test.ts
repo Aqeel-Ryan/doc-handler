@@ -3,7 +3,7 @@ import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
-import { choiceValue, footerOnReplies } from '@spot/kernel';
+import { choiceValue, footerOnReplies, saveChoice } from '@spot/kernel';
 import { ccCommonByDefault } from '@spot/mail';
 import { appDb, bootCompany, closeDbs, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
@@ -81,8 +81,32 @@ describe('ask-once choices', () => {
       const a = (await tx.query(`SELECT data FROM audit_entry WHERE action = 'choice.saved' ORDER BY id DESC LIMIT 1`)).rows[0];
       expect(a.data).toEqual({ key: 'footer_on_replies', value: 'new_only' });
     });
-    await call('PUT', '/me/choices/footer_on_replies', sara, { value: 'all' });
-    await sql(async (tx) => expect(await footerOnReplies(sara.id, { tx })).toBe(true));
+    expect((await call('PUT', '/me/choices/footer_on_replies', sara, { value: 'all' })).status).toBe(409);   // with Aqeel on a given answer is changed by asking Aqeel
+    await sql(async (tx) => { await saveChoice(tx, { userId: sara.id, key: 'footer_on_replies', value: 'all', actor: 'test' }); expect(await footerOnReplies(sara.id, { tx })).toBe(true); });
+  });
+  it('a choice whose consumer is not built is never listed as pending and cannot be saved (404)', async () => {
+    const all = 'passed_on_moment,shipper_details_in_booking,plain_yes_from_customer,partner_deadline_passed,quotation_layout,draft_language_unknown,quotation_routing,cc_common,footer_on_replies';
+    const r = await call('GET', `/me/choices/pending?keys=${all}`, omar);
+    for (const k of ['passed_on_moment', 'shipper_details_in_booking', 'plain_yes_from_customer', 'partner_deadline_passed', 'quotation_layout']) expect(r.json.choices.map((c: { key: string }) => c.key), k).not.toContain(k);
+    expect((await call('PUT', '/me/choices/passed_on_moment', omar, { value: 'partner_reply' })).status).toBe(404);
+  });
+  it('"My choices" (decision 39) exists only while Aqeel is off for the company, lists only the caller\'s own answers, and a change is refused while Aqeel is on', async () => {
+    await call('PUT', '/me/choices/quotation_routing', omar, { value: 'show' });
+    expect((await call('GET', '/me/choices', omar)).status).toBe(409);   // Aqeel is on: the page does not exist (the screen answers 404)
+    const again = await call('PUT', '/me/choices/quotation_routing', omar, { value: 'hide' });
+    expect(again.status).toBe(409); expect(again.json.error.code).toBe('answered');   // changed by asking Aqeel
+    expect((await call('PATCH', '/settings/system', admin, { aqeelEnabled: false })).status).toBe(200);
+    try {
+      const mine = await call('GET', '/me/choices', omar);
+      expect(mine.status, mine.text).toBe(200);
+      expect(mine.json.choices.map((c: { key: string; value: string }) => [c.key, c.value])).toEqual([['quotation_routing', 'show']]);
+      expect(mine.json.choices[0].question.en).toMatch(/routed/);   // the same words as the question
+      expect((await call('POST', '/me/choices/change', omar, { key: 'quotation_routing', value: 'hide' })).status).toBe(200);   // changed on the page
+      expect((await call('GET', '/me/choices', omar)).json.choices[0].value).toBe('hide');
+      expect((await call('GET', '/me/choices', sara)).json.choices.map((c: { key: string }) => c.key)).not.toContain('quotation_routing');   // not Omar's answers
+      for (const who of [admin, owner, manager]) expect((await call('GET', '/me/choices', who)).status).toBe(404);   // nobody else has the page
+    } finally { await call('PATCH', '/settings/system', admin, { aqeelEnabled: true }); }
+    expect((await call('GET', '/me/choices', omar)).status).toBe(409);
   });
   it('refuses a value that is not an option (422), a key that is not on the list (404), an unknown field (400), and everyone who does not write mail (404)', async () => {
     expect((await call('PUT', '/me/choices/cc_common', sara, { value: 'maybe' })).status).toBe(422);

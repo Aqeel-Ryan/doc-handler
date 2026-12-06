@@ -65,6 +65,9 @@ export const CHOICES: readonly ChoiceDef[] = [
 ];
 
 export const CHOICE_KEYS = CHOICES.map((c) => c.key);
+/** A choice may be asked, listed as pending or saved only when what it controls exists (decision 18, owner 6 Dec 2026): its consumer is built. The others wait for their step. */
+export const askable = (c: ChoiceDef): boolean => c.consumer === 'built';
+export const ASKABLE: readonly ChoiceDef[] = CHOICES.filter(askable);
 export const choiceOf = (key: string): ChoiceDef | undefined => CHOICES.find((c) => c.key === key);
 /** Whether `value` is one of the options of `key`. */
 export const validChoice = (key: string, value: string): boolean => !!choiceOf(key)?.options.some((x) => x.value === value);

@@ -3,14 +3,14 @@
 import type { Tx } from '@spot/db';
 import { can } from '@spot/access';
 import { createHash } from 'node:crypto';
-import { addWorkingHours, audit } from '@spot/kernel';
+import { addWorkingHours, askable, audit, choiceOf, savedChoice, validChoice } from '@spot/kernel';
 import { companyCalendar, companyInfo } from '@spot/sourcing/service';
 import { draftView } from '@spot/quoting/draft-view';
 import { LOST_REASONS } from '@spot/outcome';
 import { t, type Lang } from '../text.ts';
 import { loadVisibleRfq, mayEdit, ToolRefusal, type AqeelUser } from './context.ts';
 
-export type CardAction = 'send' | 'claim' | 'pass_on' | 'extend' | 'outcome' | 'create_rfq';
+export type CardAction = 'send' | 'claim' | 'pass_on' | 'extend' | 'outcome' | 'create_rfq' | 'change_choice';
 export const CARD_MINUTES = 30;
 export const CARD_HEADER = 'x-aqeel-card';
 /** The only routes a card may name: exactly the ones the normal pages call. */
@@ -21,6 +21,7 @@ export const CARD_ROUTES: Readonly<Record<CardAction, { method: 'POST'; path: st
   extend: { method: 'POST', path: '/rfqs/:id/sourcing/extend', body: ['hours'] },
   outcome: { method: 'POST', path: '/rfqs/:id/outcome', body: ['outcome', 'reason_code'] },
   create_rfq: { method: 'POST', path: '/rfqs', body: ['source', 'lane', 'cargo', 'customer'] },
+  change_choice: { method: 'POST', path: '/me/choices/change', body: ['key', 'value'] },
 };
 
 export interface CardSpec { action: CardAction; rfqId?: string | null; messageId?: string | null; params?: Record<string, unknown> }
@@ -40,6 +41,24 @@ interface Facts { rfq: Record<string, any> | null; digest: string | null; hash: 
 /** Everything the person will see, read now, and why the button may not be pressed (null when it may). */
 async function read(tx: Tx, user: AqeelUser, c: CardSpec, now: Date, lang: Lang): Promise<Facts> {
   const route = CARD_ROUTES[c.action];
+  if (c.action === 'change_choice') {
+    // an ask-once answer of THIS person: no RFQ. The card shows the question, what it is now and what it would become; the digest is the answer as it is now (it changes: the card is made again).
+    const p = c.params ?? {};
+    const def = choiceOf(String(p.key ?? ''));
+    const to = def?.options.find((o) => o.value === p.value);
+    const f: Facts = { rfq: null, digest: null, hash: null, blocked: null, facts: [], body: { key: p.key, value: p.value }, path: route.path };
+    if (def && !askable(def)) { f.blocked = t(lang, 'That question is not asked yet, so there is nothing to change.', 'هذا السؤال لا يُطرح بعد، فلا شيء لتغييره.'); return f; }
+    if (!def || !to || !validChoice(def.key, String(p.value))) { f.blocked = t(lang, 'That is not one of the choices.', 'هذا ليس من الخيارات.'); return f; }
+    const now_ = await savedChoice(tx, user.id, def.key);
+    const cur = def.options.find((o) => o.value === now_);
+    f.digest = sha([now_]);
+    f.facts.push({ label: t(lang, 'Question', 'السؤال'), value: lang === 'ar' ? def.question.ar : def.question.en });
+    f.facts.push({ label: t(lang, 'Now', 'الآن'), value: cur ? (lang === 'ar' ? cur.label.ar : cur.label.en) : t(lang, 'Not answered yet', 'لم تُجب بعد') });
+    f.facts.push({ label: t(lang, 'Change to', 'التغيير إلى'), value: lang === 'ar' ? to.label.ar : to.label.en });
+    f.facts.push({ label: t(lang, 'What it does', 'ما يفعله'), value: lang === 'ar' ? to.line.ar : to.line.en });
+    if (now_ === to.value) f.blocked = t(lang, 'That is already your answer.', 'هذه هي إجابتكم بالفعل.');
+    return f;
+  }
   if (c.action === 'create_rfq') return { rfq: null, digest: null, hash: null, blocked: can(user, 'rfq.work') ? null : t(lang, 'You cannot create an RFQ.', 'لا يمكنك إنشاء طلب تسعير.'), facts: [], body: {}, path: route.path };
   const r = await loadVisibleRfq(tx, user, c.rfqId!);
   const base: Facts = { rfq: r, digest: null, hash: null, blocked: null, facts: [], body: {}, path: route.path.replace(':id', r.id).replace(':mid', c.messageId ?? '') };
@@ -95,7 +114,7 @@ async function read(tx: Tx, user: AqeelUser, c: CardSpec, now: Date, lang: Lang)
 
 const TITLES: Record<CardAction, [string, string]> = {
   send: ['Send this email', 'إرسال هذه الرسالة'], claim: ['Claim this RFQ', 'استلام هذا الطلب'], pass_on: ['Pass this RFQ on', 'تمرير هذا الطلب'],
-  extend: ['Give partners more time', 'منح الشركاء مهلة إضافية'], outcome: ['Record the outcome', 'تسجيل النتيجة'], create_rfq: ['Create this RFQ', 'إنشاء طلب التسعير هذا'],
+  extend: ['Give partners more time', 'منح الشركاء مهلة إضافية'], outcome: ['Record the outcome', 'تسجيل النتيجة'], create_rfq: ['Create this RFQ', 'إنشاء طلب التسعير هذا'], change_choice: ['Change this answer', 'تغيير هذه الإجابة'],
 };
 
 async function toView(tx: Tx, user: AqeelUser, row: Record<string, any>, f: Facts, lang: Lang): Promise<CardView> {
