@@ -1,0 +1,93 @@
+{
+ "commit": "ee8cbaf",
+ "dirty": true,
+ "accepted_at": "2026-12-06T10:26:57.786Z",
+ "reason": "round 1.0: first baseline, re-stamped after the review fixes (gate now fails on lost scores and shrunk totals)",
+ "scores": {
+  "sorter-set-a": {
+   "passed": 40,
+   "total": 40,
+   "score": 1
+  },
+  "sorter-set-b": {
+   "passed": 40,
+   "total": 40,
+   "score": 1
+  },
+  "sorter-set-c": {
+   "passed": 39,
+   "total": 40,
+   "score": 0.975
+  },
+  "sorter-set-d": {
+   "passed": 38,
+   "total": 40,
+   "score": 0.95
+  },
+  "enquiry": {
+   "passed": 82,
+   "total": 82,
+   "score": 1
+  },
+  "mail-classify": {
+   "passed": 7,
+   "total": 7,
+   "score": 1
+  },
+  "plain-request": {
+   "passed": 1,
+   "total": 1,
+   "score": 1
+  },
+  "mood-read": {
+   "passed": 29,
+   "total": 29,
+   "score": 1
+  },
+  "customer-answer": {
+   "passed": 40,
+   "total": 40,
+   "score": 1
+  },
+  "partner-quote": {
+   "passed": 57,
+   "total": 57,
+   "score": 1
+  },
+  "partner-quote-fresh": {
+   "passed": 9,
+   "total": 29,
+   "score": 0.3103448275862069
+  },
+  "partner-quote-heldout": {
+   "passed": 0,
+   "total": 0,
+   "score": null
+  },
+  "vision-read": {
+   "passed": 141,
+   "total": 167,
+   "score": 0.844311377245509
+  },
+  "aqeel-plan": {
+   "passed": 121,
+   "total": 122,
+   "score": 0.9918032786885246
+  },
+  "aqeel-answer": {
+   "passed": 89,
+   "total": 90,
+   "score": 0.9888888888888889
+  },
+  "aqeel-polish": {
+   "passed": 20,
+   "total": 20,
+   "score": 1
+  },
+  "plain-request-aqeel": {
+   "passed": 10,
+   "total": 10,
+   "score": 1
+  }
+ }
+}

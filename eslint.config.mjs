@@ -14,7 +14,7 @@ export default tseslint.config(
       'no-restricted-imports': ['error', { patterns: [{ group: ['**/NewGenOS/**', '@marsa/*'], message: 'Copy code into this repo; never import the old system.' }] }],
     },
   },
-  { files: ['**/*.mjs', 'tools/**'], languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } } },
+  { files: ['**/*.mjs', 'tools/**', 'evals/**'], languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } } },
   {
     // The web app's interface text is never a literal: see tools/dev/eslint-rules/no-hardcoded-ui-text.mjs.
     files: ['apps/web/**/*.tsx'],

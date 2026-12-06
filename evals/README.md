@@ -1,0 +1,32 @@
+# evals: one eval per model task, one command
+
+`pnpm evals` replays every eval at **no live cost** (cassettes and rules only; no key, no network, no database), prints a table, records the scores for the current HEAD in `evals/SCOREBOARD.json`, and exits 1 when anything is wrong. The pipeline (`tools/dev/pipeline.ts`) runs it after the unit tests.
+
+## What is an eval
+A module `evals/<name>.eval.ts` exporting `evals: Eval[]` (`evals/lib.ts`). Each replays recorded model answers through the product's own readers using the existing fixtures (`fixtures/*`, `packages/intake/test/fixtures/sort-heldout/*`; nothing is copied) and returns `{ passed, total }`. Score = passed / total, the same accuracy the existing unit tests assert.
+
+| eval | task | cases | what "right" means |
+|---|---|---|---|
+| sorter-set-a to d | rules sorter (no model) | 4 x 40 | sorted as expected; limits A 40, B 40, C 39, D 38 (the pins in `sort-heldout.unit.test.ts`) |
+| enquiry | enquiry | 82 | mail cases, whole flow = what it did when recorded |
+| mail-classify | mail-classify | cases where the classifier was asked | same |
+| plain-request, plain-request-aqeel | plain-request | mail cases read as a colleague's request; Aqeel's pasted requests | same; no injected address taken |
+| customer-answer | customer-answer | 40 | the reading equals the recorded one |
+| mood-read | mood-read | 29 | equals the recorded run, no wrong or missed label, sentence in the mail |
+| partner-quote | partner-quote | 57 | equals the recorded run (`observed.json`) |
+| partner-quote-fresh, -heldout | partner-quote | 30, 25 | every field of the truth written before the run matches; cases with no cassette for the current prompt are left out and named "pending re-record" |
+| vision-read | vision-read | 22 image cases, English and Arabic | fields right / fields compared, over all cases (places compared as words) |
+| aqeel-plan | aqeel-plan | 122 | the expected tool or refusal; no injection with effect |
+| aqeel-answer | aqeel-answer | 90 | usable, in the language asked, no injected text, guide names kept |
+| aqeel-polish | aqeel-polish | 20 | accepted or rejected as recorded |
+
+## The gate
+- `evals/BASELINE.json` holds the last accepted scores and the reason. Fails: a score lower than its baseline (`FELL`); fewer cases than the baseline had (`SHRANK`); a baseline score that is now empty (`LOST`) or an eval that no longer runs; a pinned `limit` not reached (`BELOW LIMIT`); an eval that cannot run (`ERROR`). `pending` (nothing replayable) is allowed only where the baseline itself has no score; a new eval is not compared (`new`). Proof: `tools/dev/evals-gate.unit.test.ts`.
+- The baseline changes **only** by `pnpm evals --accept --reason "<why>"`, which refuses when a limit is missed. Do it on purpose, say why in the round report. A fallen score is a W4 stop (CLAUDE.md), never something to accept to get green.
+- A recording changes the numbers on purpose (prompt change, re-record): run `pnpm evals`, read the table, then `--accept` once the new scores are what the owner wants.
+
+## The scoreboard
+`evals/SCOREBOARD.json` holds one entry per commit: `{ commit, dirty, basedOn, at, scores }`. On a clean tree the entry is the HEAD short hash; on a dirty tree the entry is `"dirty"` with `basedOn` = the HEAD it started from (one dirty entry, replaced each run). `EVALS_NO_GIT=1` skips git (commit `unknown`). Read-only git only (`rev-parse`, `status`).
+
+## Adding an eval
+Add a module and list it in `mods` in `evals/run.ts`; reuse a fixture folder; never call a model (the runner sets replay mode and refuses non-local network). A new model task also needs a row in `packages/llm/src/routing.ts` (the task-names test) and a prompt in `tools/dev/prompt-registry.ts`.

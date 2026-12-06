@@ -21,7 +21,9 @@
     "test:db": "vitest run --project db",
     "test:browser": "tsx e2e/run.ts",
     "pipeline": "tsx tools/dev/pipeline.ts",
-    "backup": "bash tools/dev/backup-bundle.sh"
+    "backup": "bash tools/dev/backup-bundle.sh",
+    "prompts:export": "tsx tools/scripts/export-prompts.ts",
+    "evals": "tsx evals/run.ts"
   },
   "devDependencies": {
     "@eslint/js": "9.17.0",

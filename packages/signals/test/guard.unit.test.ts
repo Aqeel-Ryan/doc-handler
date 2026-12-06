@@ -47,7 +47,7 @@ describe('packages/signals', () => {
     expect(workerImports).toEqual(['apps/worker/src/mood.ts']);
   });
   it('readMood has exactly one caller outside this package, the recording script and tests: the worker\'s mood hook, and it is only built for a CUSTOMER mail linked to an RFQ', () => {
-    const callers = files.filter((f) => !isTest(f) && !rel(f).startsWith('packages/signals/') && !/^(tools\/scripts|fixtures)\//.test(rel(f)) && /\breadMood\(/.test(code(f))).map(rel);
+    const callers = files.filter((f) => !isTest(f) && !rel(f).startsWith('packages/signals/') && !(/^(tools\/scripts|fixtures)\//.test(rel(f)) || /^evals\/(lib|run|[a-z]+\.eval)\.ts$/.test(rel(f))) && /\breadMood\(/.test(code(f))).map(rel);
     expect(callers).toEqual(['apps/worker/src/mood.ts']);
     // the intake calls the hook in one function (linkMail), only for role 'customer' and a mail it has just linked
     const inbound = code(path.join(root, 'packages/intake/src/service/inbound.ts'));

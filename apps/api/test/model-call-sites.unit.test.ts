@@ -44,11 +44,11 @@ const READER_CALLERS: Record<string, string> = {
 
 describe('the model and the attachment readers are reached only with an RFQ id or a click (decisions 13 and 32)', () => {
   it('every file that calls the model is on the list, with how it is reached; a new one fails and must be added with its reason', () => {
-    const found = where(/\.readJson\(\s*(?:\{|task\b|t\b)/).filter((f) => !f.startsWith('fixtures/') && !f.startsWith('tools/') && !f.startsWith('e2e/'));
+    const found = where(/\.readJson\(\s*(?:\{|task\b|t\b)/).filter((f) => !f.startsWith('fixtures/') && !f.startsWith('tools/') && !/^evals\/(lib|run|[a-z]+\.eval)\.ts$/.test(f) && !f.startsWith('e2e/'));
     expect(found, 'a NEW model call site: add it to MODEL_SITES with "rfq" (an RFQ id is in hand) or "click" (a person asked), and a test that proves it').toEqual(Object.keys(MODEL_SITES).sort());
   });
   it('every file that calls one of the readers is on the list', () => {
-    const found = where(READERS).filter((f) => !f.startsWith('fixtures/') && !f.startsWith('tools/') && !f.startsWith('e2e/'));   // the evaluation and recording tools run on fixtures, never on a mailbox
+    const found = where(READERS).filter((f) => !f.startsWith('fixtures/') && !f.startsWith('tools/') && !/^evals\/(lib|run|[a-z]+\.eval)\.ts$/.test(f) && !f.startsWith('e2e/'));   // the evaluation, evals/ and recording tools run on fixtures, never on a mailbox
     for (const f of found) expect(Object.keys(READER_CALLERS), `${f} calls a reader (enquiry, classifier, attachment, image, mood) and is not on READER_CALLERS: add it with the reason it is reached only with an RFQ id or a click`).toContain(f);
   });
   it('inside the intake, the readers run only in processInbound, and processInbound is reached only after the sorter\'s verdict (an RFQ), or by a person\'s click (force)', () => {

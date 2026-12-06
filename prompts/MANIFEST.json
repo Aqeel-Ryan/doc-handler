@@ -1,0 +1,98 @@
+[
+  {
+    "id": "aqeel-answer",
+    "task": "aqeel-answer",
+    "version": 1,
+    "sha256": "b44858fc92a1a241b0280e5dd42265bcfb466843667cb0eb7b4b1d55f512348c",
+    "file": "prompts/aqeel-answer/v1.md",
+    "current": true
+  },
+  {
+    "id": "aqeel-answer-guide",
+    "task": "aqeel-answer",
+    "version": 1,
+    "sha256": "5ac93a3a86769f02f814918e4b3584f42ea420b8daddba2fd0564b797e23aabe",
+    "file": "prompts/aqeel-answer-guide/v1.md",
+    "current": true
+  },
+  {
+    "id": "aqeel-plan",
+    "task": "aqeel-plan",
+    "version": 1,
+    "sha256": "d6971f5b743c1af0cf8471c2eec9457da26eb0e696d4493a5371c11b7bdc8498",
+    "file": "prompts/aqeel-plan/v1.md",
+    "current": true
+  },
+  {
+    "id": "aqeel-polish",
+    "task": "aqeel-polish",
+    "version": 1,
+    "sha256": "8f1223234fcf4581e0d90c4076085497e2b79b04385d78b6d2097a0d4165bf68",
+    "file": "prompts/aqeel-polish/v1.md",
+    "current": true
+  },
+  {
+    "id": "customer-answer",
+    "task": "customer-answer",
+    "version": 1,
+    "sha256": "af5cec724cacc1a5de79b5730d777b8fbf6f2550fd36f0b0a0739c4edb5db79c",
+    "file": "prompts/customer-answer/v1.md",
+    "current": true
+  },
+  {
+    "id": "enquiry",
+    "task": "enquiry",
+    "version": 1,
+    "sha256": "0f7c2e31458ec0b423dd21d62b998fef75d346fde02e4e755360eb4e678314b5",
+    "file": "prompts/enquiry/v1.md",
+    "current": true
+  },
+  {
+    "id": "mail-classify",
+    "task": "mail-classify",
+    "version": 1,
+    "sha256": "bf5015991d3648b64b81cac1569fbb2e064362d7f80d261015d8e39c835c16d4",
+    "file": "prompts/mail-classify/v1.md",
+    "current": true
+  },
+  {
+    "id": "mood-read",
+    "task": "mood-read",
+    "version": 1,
+    "sha256": "a2b5faae8570aa2d3f1bbc4c7a3e32768958b9f30134a6aab346591dcdfc9e94",
+    "file": "prompts/mood-read/v1.md",
+    "current": true
+  },
+  {
+    "id": "partner-quote",
+    "task": "partner-quote",
+    "version": 1,
+    "sha256": "76219265f09891bca2e693434a0cd24fff79f89162b60cec1a791d0a5b49b2a0",
+    "file": "prompts/partner-quote/v1.md",
+    "current": true
+  },
+  {
+    "id": "plain-request",
+    "task": "plain-request",
+    "version": 1,
+    "sha256": "cc4e1bd2dc5a17c76932473146b1cd3a2924f4ed651c51b8514f629e742fe650",
+    "file": "prompts/plain-request/v1.md",
+    "current": true
+  },
+  {
+    "id": "vision-read-enquiry",
+    "task": "vision-read",
+    "version": 1,
+    "sha256": "5f0696801f94de9de14cc7b9da3f65afde3189a3c21888b2f0c3cc3c7c6198a8",
+    "file": "prompts/vision-read-enquiry/v1.md",
+    "current": true
+  },
+  {
+    "id": "vision-read-quote",
+    "task": "vision-read",
+    "version": 1,
+    "sha256": "6c736734cb7c45a8bbc35c9dd7518d7b3d5d35b3cd97a57c97340083b9447101",
+    "file": "prompts/vision-read-quote/v1.md",
+    "current": true
+  }
+]

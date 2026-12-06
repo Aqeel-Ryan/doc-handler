@@ -1,4 +1,4 @@
-// The full pipeline in one run: lint, typecheck, unit, database, browser (English and Arabic). Stops at the first failure.
+// The full pipeline in one run: lint, typecheck, unit, evals, database, browser (English and Arabic). Stops at the first failure.
 import { spawn } from 'node:child_process';
 import { keepAwake } from './keep-awake.ts';
 
@@ -7,6 +7,8 @@ const steps: [string, string[]][] = [
   ['lint', ['pnpm', 'lint']],
   ['typecheck', ['pnpm', 'typecheck']],
   ['unit', ['pnpm', 'test:unit']],
+  // Replays every eval at no live cost; fails when a score is lower than evals/BASELINE.json or a pinned blind-set limit is missed (evals/README.md).
+  ['evals', ['pnpm', 'evals']],
   ['database', ['pnpm', 'test:db']],
   ['browser (en + ar)', ['pnpm', 'test:browser']],
 ];
