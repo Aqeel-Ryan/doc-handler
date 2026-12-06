@@ -225,7 +225,7 @@ function MarginForm({ rfqId, data, revise, onDone }: { rfqId: string; data: Quot
           <span className="switch-text"><b><T>Show the customer whether it is direct or via transshipment</T></b></span></label>
       </div>
       <div className="row-wrap">
-        <button type="button" className="button primary" disabled={!ready || busy} data-testid="quotation-make" onClick={() => void make()}><Icon name="edit" /><T>Make the draft</T></button>
+        <button type="button" className="button primary" disabled={!ready || busy} data-testid="quotation-make" onClick={() => void make()}><Icon name="edit" />{pct != null && ready ? <T vars={{ pct: String(pct) }}>{'Make the draft at {pct}%'}</T> : <T>Make the draft</T>}</button>
         {revise && <button type="button" className="button" onClick={onDone}><T>Cancel</T></button>}
       </div>
       {msg && <p className="form-error" role="alert" data-testid="quotation-error">{msg.text}</p>}
