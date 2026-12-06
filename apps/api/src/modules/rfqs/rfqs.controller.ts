@@ -2,8 +2,8 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Pu
 import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
-import { addTimeline, audit, canEditRfq, canPassOn, loadPortResolver, portModeOfLane, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
-import { cardVisibleSql, addSecondLane, answerReview, claimRfq, confirmCustomerName, pickCustomer, PickError, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, redoQuestionsLanguage, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead, AddressError, confirmCustomerAddress, customerAddressView } from '@spot/intake/service';
+import { addTimeline, audit, canEditRfq, canPassOn, factsOf, invalidateFor, listAutoConfirmations, loadPortResolver, portModeOfLane, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
+import { cardVisibleSql, addSecondLane, answerReview, claimRfq, copyFromRfq, repeatSources, RepeatError, confirmCustomerName, pickCustomer, PickError, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, redoQuestionsLanguage, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead, AddressError, confirmCustomerAddress, customerAddressView } from '@spot/intake/service';
 import { assemble, IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, readParties, readPlainRequest, type Facts, type ImageField } from '@spot/intake';
 import { makeReadEnquiryImages } from '@spot/vision';
 import { loadMailAttachment } from './attachment-view.ts';
@@ -19,7 +19,8 @@ import { Coded, forbidden, notFound } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
 import { ViaAqeel } from '../aqeel/via-aqeel.interceptor.ts';
 import { can, canEditCustomer } from '@spot/access';
-import { peopleOf, viewerOf } from '../quotation/rfq-access.ts';
+import { claimIfUnassigned, peopleOf, viewerOf } from '../quotation/rfq-access.ts';
+import { undoAutoAnswer } from './undo-auto.ts';
 import { startSourcing } from '@spot/sourcing/service';
 import { named } from '../review/named.ts';
 import { READ_ONLY_CUSTOMER } from '../customers/customers.controller.ts';
@@ -420,7 +421,7 @@ export class RfqsController {
           customerAddress: customerAddressView(r as never, r.customer_email_confirmed_by ? nm.get(r.customer_email_confirmed_by) ?? null : null),
           possibleDuplicateOf: dup, replyToRequester: r.reply_to_requester, canEdit: this.editable(req, r), canClaim: r.assignee_id === null && can(req.session, 'rfq.work'), canPassOn: canPassOn(viewerOf(req), { assignee_id: r.assignee_id }),
         },
-        lanes, messages, timeline, readiness, reviews, quotationSent: await quotationSent(tx, id), parties: await getRfqParties(tx, id), imageRead: await this.imageReadFor(tx, req, id, r),
+        lanes, messages, timeline, readiness, reviews, confirmations: await listAutoConfirmations(tx, id), quotationSent: await quotationSent(tx, id), parties: await getRfqParties(tx, id), imageRead: await this.imageReadFor(tx, req, id, r),
       };
     });
   }
@@ -490,6 +491,9 @@ export class RfqsController {
       try { await updateLane(tx, req.actor, id, 1, b.lane, { alsoUpdateNext: b.alsoUpdateNext }); } catch (e) { laneHttp(e); }
     }
     const fields = [...keys, ...(b.lane ? ['lane'] : [])];
+    // asked once (decision 43): an earlier answer stops carrying when the fact it rests on is edited (the lane's own edits are handled in updateLane)
+    const edited = keys.filter((k) => String(before[k] ?? '') !== String(cols[k] ?? '') && !(k === 'pieces'));
+    if (edited.length) await invalidateFor(tx, id, factsOf(edited), req.actor, 'edit');
     await addTimeline(tx, { rfqId: id, actor: req.actor, kind: 'rfq.edited', data: { fields } });
     await audit(tx, { actor: req.actor, action: 'rfq.edited', entity: 'rfq', entityId: id, data: { before, fields } });
     await upsertQuestionsDraft(tx, id, req.actor);   // what the RFQ still asks may have changed: keep the one open questions draft in step
@@ -505,8 +509,40 @@ export class RfqsController {
 
   private actorOf = (req: AuthedRequest) => ({ id: req.session.id, role: req.session.role, alsoCoordinator: req.session.alsoCoordinator });
   private rfqHttp(e: unknown): never {
-    if (e instanceof RfqError) throw new Coded(e.code === 'not_found' ? 404 : e.code === 'taken' ? 409 : e.code === 'forbidden' ? 403 : 400, e.code, e.message);
+    if (e instanceof RfqError) throw new Coded(e.code === 'not_found' ? 404 : e.code === 'taken' || e.code === 'closed' ? 409 : e.code === 'forbidden' ? 403 : 400, e.code, e.message);
     throw e;
+  }
+
+  /** "Same as RFQ-n" (decision 44e): the earlier RFQs of THIS customer that this person holds or held. Nobody else's RFQ is ever listed. */
+  @Get(':id/repeat-sources')
+  async repeatList(@Req() req: AuthedRequest, @Param('id') id: string) {
+    return withTenant(this.deps.db, req.tenantId, async (tx) => { await this.visible(req, tx, id); this.mustWork(req); return { sources: await repeatSources(tx, req.session.id, id) }; });
+  }
+
+  /** Copies the confirmed places, cargo, equipment and Incoterm of one earlier RFQ of this person and this customer, as ONE confirmation. Never a price, a partner, a quote or the customer's name or address. */
+  @Post(':id/copy-from') @HttpCode(200)
+  async copyFrom(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const { fromRfqId } = parse(z.object({ fromRfqId: z.string().uuid() }).strict(), body);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await this.visible(req, tx, id);
+      this.mustEdit(req, r);
+      await claimIfUnassigned(tx, req, id);   // decision 44d
+      try { return { ok: true, ...(await copyFromRfq(tx, req.actor, req.session.id, id, fromRfqId)) }; }
+      catch (e) { if (e instanceof RepeatError) throw new Coded(e.code === 'not_found' ? 404 : 409, e.code, e.message, e.extra); throw e; }
+    });
+  }
+
+  /** "Undo" on an answer that was carried, matched or taken from the customer: it is asked again, and the same words never answer it again. */
+  @Post(':id/confirmations/undo') @HttpCode(200)
+  async undoAuto(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const b = parse(z.object({ field: z.enum(['coverage', 'second_lane', 'place']), target: z.string().trim().min(1).max(80) }).strict(), body);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await this.visible(req, tx, id);
+      this.mustEdit(req, r);
+      await claimIfUnassigned(tx, req, id);
+      if (await quotationSent(tx, id)) throw new Coded(409, 'quotation_sent', 'A quotation was already sent for this RFQ, so this can no longer be asked again.');
+      return { ok: true, ...(await undoAutoAnswer(tx, req.actor, id, b.field, b.target)) };
+    });
   }
 
   @Post(':id/claim') @HttpCode(200) @ViaAqeel('claim')
@@ -538,6 +574,7 @@ export class RfqsController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
       this.mustEdit(req, r);
+      await claimIfUnassigned(tx, req, id);   // decision 44d
       return this.pickStep(tx, req, id, b);
     });
   }
@@ -558,6 +595,7 @@ export class RfqsController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       let r = await this.visible(req, tx, id);
       this.mustEdit(req, r);
+      await claimIfUnassigned(tx, req, id);   // decision 44d
       const answered: string[] = [];
       const fresh = async () => { r = await this.visible(req, tx, id); return r; };
       if (b.customer) { await named('customer', () => this.pickStep(tx, req, id, b.customer!)); answered.push('customer'); await fresh(); }
@@ -578,6 +616,7 @@ export class RfqsController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
       this.mustEdit(req, r);
+      await claimIfUnassigned(tx, req, id);   // decision 44d
       return this.nameStep(tx, req, id, r, b);
     });
   }
@@ -602,6 +641,7 @@ export class RfqsController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
       this.mustEdit(req, r);
+      await claimIfUnassigned(tx, req, id);   // decision 44d
       return this.addressStep(tx, req, id);
     });
   }
@@ -618,6 +658,7 @@ export class RfqsController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
       this.mustEdit(req, r);
+      await claimIfUnassigned(tx, req, id);   // decision 44d
       return this.releaseStep(tx, req, id, b);
     });
   }
@@ -641,6 +682,7 @@ export class RfqsController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
       this.mustEdit(req, r);
+      await claimIfUnassigned(tx, req, id);   // decision 44d
       return this.imageStep(tx, req, id, r, b);
     });
   }
@@ -656,6 +698,7 @@ export class RfqsController {
       const e = editFromImageFields(given, (lane1?.equipment ?? {}) as Record<string, unknown>);
       const edit = parse(patchSchema, e.patch);
       if (Object.keys(e.patch).length) await this.applyPatch(tx, req, id, r, edit);
+      if (Object.keys(given).length) await invalidateFor(tx, id, factsOf(Object.keys(given)), req.actor, 'edit');   // a field a person corrected from the image: what rested on it stops carrying
       if (Object.keys(e.parties).length) await setRfqParties(tx, req.actor, id, e.parties as never).catch((x) => { if (x instanceof SanctionsError) throw new Coded(422, x.code, x.message); throw x; });
       try {
         const out = await confirmImageRfq(tx, req.actor, id, { edited: e.names });
@@ -732,6 +775,7 @@ export class RfqsController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
       this.mustEdit(req, r);
+      await claimIfUnassigned(tx, req, id);   // decision 44d
       let done;
       try { done = await answerReview(tx, req.actor, rid, b, id); } catch (e) { return laneHttp(e); }
       if (b.answer === 'one_lane_enough') await this.rebuildComparison(tx, req, id);
@@ -747,6 +791,7 @@ export class RfqsController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
       this.mustEdit(req, r);
+      await claimIfUnassigned(tx, req, id);   // decision 44d
       let done;
       try { done = await reopenReview(tx, req.actor, rid, b, id); } catch (e) { return laneHttp(e); }
       if (done.previous.answer === 'one_lane_enough') await this.rebuildComparison(tx, req, id);

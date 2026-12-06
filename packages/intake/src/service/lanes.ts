@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, loadPortResolver, portModeOfLane, recordReview } from '@spot/kernel';
+import { addTimeline, audit, endConfirmation, invalidateFor, laneReviewText, loadPortResolver, portModeOfLane, recordReview, rememberConfirmation } from '@spot/kernel';
 import type { Mode } from './rfq.ts';
 
 /**
@@ -116,6 +116,7 @@ export async function addSecondLane(tx: Tx, actor: string, rfqId: string, i: Add
     `INSERT INTO rfq_lane (tenant_id, rfq_id, seq, mode, origin_locode, origin_text, dest_locode, dest_text, equipment, added_by) VALUES (app_current_tenant(), $1, 2, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
     [rfqId, i.mode, from.locode, from.text, to.locode, to.text, JSON.stringify(equipment), actor])).rows[0];
   const reset = await lanesChanged(tx, rfqId);
+  await invalidateFor(tx, rfqId, ['mode', 'origin', 'destination'], actor, 'edit');   // the lanes the earlier answers rested on are not these lanes
   const data = { seq: 2, mode: i.mode, from: from.locode ?? from.text, to: to.locode ?? to.text, first_lane_changed: firstLaneChanged, comparison_reset: reset.reset };
   await addTimeline(tx, { rfqId, actor, kind: 'lane.added', data });
   await audit(tx, { actor, action: 'lane.added', entity: 'rfq', entityId: rfqId, data });
@@ -132,6 +133,7 @@ export async function removeSecondLane(tx: Tx, actor: string, rfqId: string): Pr
   const d = await tx.query(`UPDATE rfq_message SET status = 'cancelled', updated_at = now() WHERE lane_id = $1 AND kind = 'partner_request' AND status = 'draft' RETURNING id`, [second.id]);
   await tx.query(`DELETE FROM rfq_lane WHERE id = $1`, [second.id]);
   const reset = await lanesChanged(tx, rfqId);
+  await invalidateFor(tx, rfqId, ['mode', 'origin', 'destination'], actor, 'edit');
   const data = { seq: 2, quotes_superseded: q.rowCount ?? 0, drafts_withdrawn: d.rowCount ?? 0, comparison_reset: reset.reset };
   await addTimeline(tx, { rfqId, actor, kind: 'lane.removed', data });
   await audit(tx, { actor, action: 'lane.removed', entity: 'rfq', entityId: rfqId, data });
@@ -185,6 +187,7 @@ export async function updateLane(tx: Tx, actor: string, rfqId: string, seq: numb
     changed.push('next_lane_origin');
   }
   const reset = await lanesChanged(tx, rfqId);
+  await invalidateFor(tx, rfqId, [...changed.filter((c) => c !== 'next_lane_origin'), ...(cascade ? ['origin'] : [])], actor, 'edit');   // what a changed fact decided stops carrying (decision 43: "or the fact is edited")
   const data = { seq, fields: changed, comparison_reset: reset.reset };
   await addTimeline(tx, { rfqId, actor, kind: 'lane.edited', data });
   await audit(tx, { actor, action: 'lane.edited', entity: 'rfq', entityId: rfqId, data });
@@ -198,12 +201,14 @@ export interface ReviewView {
   evidence: string | null; stopsAt: { locode: string; name: string } | null;
   quote: { id: string; partnerName: string | null; status: string } | null;
   answeredBy: string | null; answeredByName: string | null; answeredAt: string | null; note: string | null; createdAt: string;
+  /** 'carried': answered by an earlier answer of this RFQ with the same words (decision 43); the page tags it and offers an Undo. */
+  basis: 'person' | 'carried';
 }
 
 /** The reviews of an RFQ (open first, then the answered, oldest first), with the partner's own words as the evidence and who answered, when. */
 export async function listReviews(tx: Tx, rfqId: string): Promise<ReviewView[]> {
   const rows = (await tx.query(
-    `SELECT v.id, v.kind, v.state, v.answer, v.evidence_text, v.stops_at_locode, u.name AS place_name, v.partner_quote_id, v.answered_by, v.answered_at, v.created_at,
+    `SELECT v.id, v.kind, v.state, v.answer, v.evidence_text, v.basis, v.stops_at_locode, u.name AS place_name, v.partner_quote_id, v.answered_by, v.answered_at, v.created_at,
             q.status AS quote_status, p.name AS partner_name, a.display_name AS answered_name,
             (SELECT t.data->>'note' FROM timeline_event t WHERE t.rfq_id = v.rfq_id AND t.kind = 'review.answered' AND t.data->>'review_id' = v.id::text ORDER BY t.id DESC LIMIT 1) AS note
      FROM lane_review v LEFT JOIN ref_unlocode u ON u.code = v.stops_at_locode
@@ -214,7 +219,7 @@ export async function listReviews(tx: Tx, rfqId: string): Promise<ReviewView[]> 
     id: x.id, kind: x.kind, state: x.state, answer: x.answer, evidence: x.evidence_text,
     stopsAt: x.stops_at_locode ? { locode: x.stops_at_locode, name: x.place_name ?? x.stops_at_locode } : null,
     quote: x.partner_quote_id ? { id: x.partner_quote_id, partnerName: x.partner_name ?? null, status: x.quote_status ?? 'received' } : null,
-    answeredBy: x.answered_by, answeredByName: x.answered_name ?? null, answeredAt: x.answered_at ? new Date(x.answered_at).toISOString() : null, note: x.state === 'answered' ? x.note ?? null : null, createdAt: new Date(x.created_at).toISOString(),
+    answeredBy: x.answered_by, answeredByName: x.answered_name ?? null, answeredAt: x.answered_at ? new Date(x.answered_at).toISOString() : null, note: x.state === 'answered' ? x.note ?? null : null, createdAt: new Date(x.created_at).toISOString(), basis: x.basis === 'carried' ? 'carried' : 'person',
   }));
 }
 
@@ -248,6 +253,8 @@ export async function answerReview(tx: Tx, actor: string, reviewId: string, a: {
   // review log R14: the system offers no answer; the person says whether one lane is enough or a lane is to be added
   const partnerId = v.partner_quote_id ? ((await tx.query(`SELECT partner_id FROM partner_quote WHERE id = $1`, [v.partner_quote_id])).rows[0]?.partner_id as string | null | undefined) ?? null : null;
   await recordReview(tx, { kind: 'second_lane', actor, field: v.kind, rfqId: v.rfq_id, ctx: partnerId ? { type: 'partner', id: partnerId } : null, systemAnswer: null, personAnswer: a.answer });
+  // asked once (decision 43): the same words on this RFQ are answered the same way, once a person has answered
+  await rememberConfirmation(tx, { rfqId: v.rfq_id, field: 'second_lane', targetKey: reviewId, text: await laneReviewText(tx, v.rfq_id, v.kind, v.evidence_text), answer: { answer: a.answer }, basis: 'person', actor });
   let prefill: ReviewAnswerResult['prefill'] = null;
   if (a.answer === 'add_lane') {
     // the place the first rate stops at; a review with no such place (the customer's own words) starts from where lane 1 ends
@@ -262,7 +269,8 @@ export async function reopenReview(tx: Tx, actor: string, reviewId: string, a: {
   const v = await loadReview(tx, reviewId, rfqId);
   if (v.state !== 'answered') throw new LaneError('review_state', 'This review is not answered, so there is nothing to change.');
   const previous = { answer: v.answer as string | null, by: v.answered_by as string | null, at: v.answered_at ? new Date(v.answered_at).toISOString() : null };
-  await tx.query(`UPDATE lane_review SET state = 'open', answer = NULL, answered_by = NULL, answered_at = NULL WHERE id = $1`, [reviewId]);
+  await tx.query(`UPDATE lane_review SET state = 'open', answer = NULL, answered_by = NULL, answered_at = NULL, basis = 'person', source_confirmation_id = NULL WHERE id = $1`, [reviewId]);
+  await endConfirmation(tx, { rfqId: v.rfq_id, field: 'second_lane', targetKey: reviewId, actor, reason: 'reopened' });   // a changed mind carries nowhere
   const data = { review_id: reviewId, kind: v.kind, previous_answer: previous.answer, previous_by: previous.by, previous_at: previous.at, note: a.note?.trim().slice(0, 300) || null, quote_id: v.partner_quote_id };
   await addTimeline(tx, { rfqId: v.rfq_id, actor, kind: 'review.reopened', data });
   await audit(tx, { actor, action: 'review.reopened', entity: 'rfq', entityId: v.rfq_id, data });

@@ -23,10 +23,12 @@ export interface CompareOption {
   validUntil: string | null; transitDays: number | null; routing: 'direct' | 'via_hub' | null; viaPort: string | null; coverage: CompareCoverage | null; warnings: CompareWarning[]; chosen: boolean;
   unpriced: UnpricedItem[]; choosable: boolean;
   /** Choosing asks once, for EVERY quote of the option, whether the rate covers delivery to the destination (needed = not answered yet for these quotes). One question per quote, in lane order. */
-  coverageQuestion: { needed: boolean; destination: string; questions: CoverageAsk[] };
+  coverageQuestion: { needed: boolean; destination: string; questions: CoverageAsk[]; /** Answered without a new click: carried from an earlier answer on this RFQ, or matched by two independent mails. Shown tagged, with an Undo. */ auto?: CoverageAuto[] };
 }
 /** One question: a quote, about the destination of the lane it prices, with the coverage as read, the partner's sentence (plain text) and what the reading suggests (only a suggestion: a person's click answers). */
 export interface CoverageAsk { quoteId: string; destination: string; read: CompareCoverage | null; sentence: string | null; preAnswer: 'yes' | 'no' | null; prePlace: string }
+/** A coverage question that needed no person (decisions 43 and 44a). */
+export interface CoverageAuto { quoteId: string; destination: string; basis: 'carried' | 'matched'; answer: 'yes' | 'no'; place: string | null; sentence: string | null; by: string | null; at: string | null }
 /** The coordinator's answer to the coverage question (sent with the choice). */
 export type CoverageAnswer = { answer: 'yes' } | { answer: 'no'; place: string };
 /** One answer, or (two lanes, a quote each) the answers in the order of the questions. */

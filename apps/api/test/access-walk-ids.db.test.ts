@@ -26,6 +26,7 @@ const ID_LIKE = /^(id|ids)$|Id$|Ids$|_id$|_ids$/;
 const BODY_FIELDS: Record<string, string> = {
   'modules/rfqs/rfqs.controller.ts#id': 'walked: POST /rfqs customer.id (company-wide customer)',
   'modules/rfqs/rfqs.controller.ts#attachmentId': 'not an id: a file name; a new RFQ has no source mail, and the image route matches names only against the RFQ\'s own mail (see ?file)',
+  'modules/rfqs/rfqs.controller.ts#fromRfqId': 'walked in apps/api/test/confirmed-once.db.test.ts: Same as RFQ-n (an RFQ that is not the caller\'s own earlier RFQ of this customer answers 404, like an unknown id; another company\'s too)',
   'modules/rfqs/rfqs.controller.ts#toUserId': 'walked: pass on (a person of the company, active)',
   'modules/rfqs/rfqs.controller.ts#customerId': 'walked: pick customer (company-wide)',
   'modules/rfqs/rfqs.controller.ts#contactId': 'walked: pick customer (the contact must be of that customer)',
@@ -268,6 +269,8 @@ add('4', 'POST /rfqs', 'customer.id', { label: 'company B\'s customer', method: 
 add('4', 'POST /rfqs/:id/customer', 'customerId', { label: 'company B\'s customer', method: 'POST', path: () => `${S1()}/customer`, body: () => ({ customerId: f.bCustomer }) });
 add('4', 'POST /rfqs/:id/customer', 'contactId', { label: 'company B\'s contact', method: 'POST', path: () => `${S1()}/customer`, body: () => ({ customerId: f.customer, contactId: f.bContact }) });
 add('parent', 'POST /rfqs/:id/customer', 'contactId', { label: 'contact of another customer', method: 'POST', path: () => `${S1()}/customer`, body: () => ({ customerId: f.customer, contactId: f.otherContact }) });
+add('4', 'POST /rfqs/:id/copy-from', 'fromRfqId', { label: 'company B\'s RFQ', method: 'POST', path: () => `${S1()}/copy-from`, body: () => ({ fromRfqId: f.bRfq }) });
+add('parent', 'POST /rfqs/:id/copy-from', 'fromRfqId', { label: 'another coordinator\'s RFQ', method: 'POST', path: () => `${S1()}/copy-from`, body: () => ({ fromRfqId: f.oRfq }) });
 add('4', 'POST /rfqs/:id/pass-on', 'toUserId', { label: 'company B\'s person', method: 'POST', path: () => `/rfqs/${f.passRfq}/pass-on`, body: () => ({ toUserId: bCoord.id }) });
 add('active', 'POST /rfqs/:id/pass-on', 'toUserId', { label: 'deactivated colleague', method: 'POST', path: () => `/rfqs/${f.passRfq}/pass-on`, body: () => ({ toUserId: gone.id }) });
 add('4', 'PUT /team/users/:id/manager', 'managerId', { label: 'company B\'s person', who: () => admin, method: 'PUT', path: () => `/team/users/${omar.id}/manager`, body: () => ({ managerId: bCoord.id }) });

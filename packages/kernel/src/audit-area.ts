@@ -15,7 +15,7 @@ export const AUDIT_AREAS: ReadonlyArray<readonly [prefix: string, area: AuditAre
   ['user.sanctions_reviewer_', 'business'],
   ['rfq.', 'business'], ['approval.', 'business'], ['approval.withdrawn', 'business'], ['quote.', 'business'], ['quotation.', 'business'], ['compare.', 'business'], ['customer.', 'business'], ['partner.', 'business'], ['partners.', 'business'],
   ['rates.', 'business'], ['fx.', 'business'], ['margin_rule.', 'business'], ['tariff.', 'business'], ['email_template.', 'business'], ['lane.', 'business'], ['review.', 'business'],
-  ['sourcing.', 'business'], ['amendment.', 'business'], ['handover.', 'business'], ['message.', 'business'], ['place.', 'business'], ['chase.', 'business'],
+  ['sourcing.', 'business'], ['answer.', 'business'], ['amendment.', 'business'], ['handover.', 'business'], ['message.', 'business'], ['place.', 'business'], ['chase.', 'business'],
   ['sanctions.', 'business'],
   ['settings.policy_changed', 'business'], ['settings.holidays_replaced', 'business'], ['settings.assignment_rules_replaced', 'business'], ['settings.alias_', 'business'],
   // nobody: mail handling is the mailbox owner's own business; 'settings.changed' is the old single settings entry (policy and system mixed: neither reads it)

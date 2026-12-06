@@ -431,6 +431,13 @@ test.describe('To do', () => {
     // the seeded RFQ with a customer reply waiting: its reasons and its next step
     const rfq = await rfqOfCustomer(page, `Bunch Trading ${l}`);
     const item = page.getByTestId('todo-item').filter({ hasText: rfq.reference });
+    // the list is paged (100 at a time, newest change first) and earlier specs leave many RFQs waiting: show more until the seeded one is listed (no position or total is assumed)
+    for (let i = 0; i < 20 && !(await item.count()); i++) {
+      const more = page.getByTestId('todo-more');
+      if (!(await more.count())) break;
+      await more.click({ timeout: 3000 }).catch(() => undefined);   // disabled while the next page loads
+      await page.waitForTimeout(700);
+    }
     await expect(item).toHaveCount(1);
     await expect(item.locator('[data-reason="read_reply"]')).toHaveText(word(l, 'Read the reply'));
     await expect(item).toContainText(`Bunch Trading ${l}`);

@@ -88,11 +88,11 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           {acc.rows.length === 0 ? <p data-testid="accuracy-empty"><T>No reviews in this period.</T></p> : (
             <div className="data-table table-wrap">
               <table data-testid="accuracy-table">
-                <thead><tr><th scope="col"><T>Kind of review</T></th><th scope="col"><T>Reviews</T></th><th scope="col"><T>Spot had an answer</T></th><th scope="col"><T>Agreed</T></th><th scope="col"><T>Corrected</T></th><th scope="col"><T>Highest error rate (95% sure)</T></th></tr></thead>
+                <thead><tr><th scope="col"><T>Kind of review</T></th><th scope="col"><T>Reviews</T></th><th scope="col"><T>Spot had an answer</T></th><th scope="col"><T>Agreed</T></th><th scope="col"><T>Corrected</T></th><th scope="col"><T>Answered without a click</T></th><th scope="col"><T>Highest error rate (95% sure)</T></th></tr></thead>
                 <tbody>{acc.rows.map((r) => (
                   <tr key={r.kind} data-testid="accuracy-row" data-kind={r.kind}>
                     <th scope="row"><TD>{REVIEW_KIND_WORDS[r.kind] ?? r.kind}</TD></th><td><Latin>{r.reviews}</Latin></td><td><Latin>{r.withSystemAnswer}</Latin></td>
-                    <td><Latin>{r.agreedSeen + r.agreedUnseen}</Latin></td><td><Latin>{r.corrected}</Latin></td><td><Latin>{r.upperBound95 == null ? '-' : `${(r.upperBound95 * 100).toFixed(1)}%`}</Latin></td>
+                    <td><Latin>{r.agreedSeen + r.agreedUnseen}</Latin></td><td><Latin>{r.corrected}</Latin></td><td data-testid="accuracy-auto"><Latin>{r.carried + r.matched + r.customerAnswered + r.copied}</Latin></td><td><Latin>{r.upperBound95 == null ? '-' : `${(r.upperBound95 * 100).toFixed(1)}%`}</Latin></td>
                   </tr>
                 ))}</tbody>
               </table>

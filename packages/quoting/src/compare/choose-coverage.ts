@@ -1,6 +1,6 @@
 import type { Tx } from '@spot/db';
-import { loadPortResolver, portModeOfLane, type PortResolver } from '@spot/kernel';
-import { loadRfqContext } from '@spot/sourcing/service';
+import { autoAnswersOff, carryLaneReview, findCarry, independent, isBlocked, loadPortResolver, portModeOfLane, recordReviewRow, rememberConfirmation, type Carry, type PortResolver, type Source } from '@spot/kernel';
+import { loadRfqContext, mailHashOf } from '@spot/sourcing/service';
 import type { Coverage } from '@spot/sourcing';
 import { samePlace, stopsShort, type DestinationFacts } from './coverage.ts';
 import { limitingWords, otherPlaces, type PlaceSide } from './coverage-limits.ts';
@@ -15,9 +15,17 @@ export interface CoverageConfirmed {
   option_id: string; quote_ids: string[]; answer: 'yes' | 'no'; by: string; at: string; destination: string; place: string | null; place_locode: string | null;
   /** What the reading suggested, the coverage as read (null = not stated), and 'coverage_override' when the person's answer differs from a suggestion that was made (never when preAnswer is null). Absent on entries made before this was recorded. */
   preAnswer?: PreAnswer | null; read?: Coverage | null; flags?: string[];
+  /** How it was answered (decisions 43 and 44): absent or 'person' = a person's own answer; 'carried' = the same question with the same words was answered on this RFQ before; 'matched' = the partner's mail and the customer's mail agree. */
+  basis?: 'person' | 'carried' | 'matched';
+  /** The words this answer is about (destination and the partner's sentence): the same words on the same RFQ carry it to another quote. */
+  textKey?: string;
 }
+/** A question that did not have to be asked: answered by an earlier answer of the same RFQ (carried) or by two sources that agree (matched). Shown, tagged, with an Undo. */
+export interface CoverageAuto { quoteId: string; destination: string; basis: 'carried' | 'matched'; answer: 'yes' | 'no'; place: string | null; placeLocode: string | null; sentence: string | null; read: Coverage | null;
+  /** carried: who confirmed it earlier on this RFQ and when. matched: the partner's words and the customer's destination. */
+  by: string | null; at: string | null; text: string; confirmationId: string | null }
 /** One question of the choose dialog: one quote, about the destination of the lane it prices, with the reading and the partner's sentence. */
-export interface CoverageAsk { quoteId: string; destination: string; mode: string; read: Coverage | null; sentence: string | null; preAnswer: PreAnswer | null; prePlace: string }
+export interface CoverageAsk { /** The words the question is about (destination and the partner's sentence); the same words on this RFQ carry an earlier answer. */ textKey?: string; quoteId: string; destination: string; mode: string; read: Coverage | null; sentence: string | null; preAnswer: PreAnswer | null; prePlace: string }
 export interface CoverageQuestion { needed: boolean; destination: string; /** Every quote still to ask about, in lane order (one entry on a one-lane RFQ), each with the destination of the lane it prices. */ pending?: CoverageAsk[] }
 
 /** "Not stated": no coverage at all, or one that says nothing (no from, to, covers_to or text) and is not marked limited. Never inferred. */
@@ -61,13 +69,14 @@ async function laneFacts(tx: Tx, rfqId: string, laneId: string | null): Promise<
 }
 
 /** Every quote of the option, in order, as one question: about the destination of the lane it prices (a through quote: the final one; a lane-1 quote on two lanes: the lane join). */
-async function unitsOf(tx: Tx, rfqId: string, quoteIds: string[]): Promise<CoverageAsk[]> {
+interface Unit extends CoverageAsk { partnerId: string | null; replyId: string | null; explicit: boolean; fromImage: boolean }
+async function unitsOf(tx: Tx, rfqId: string, quoteIds: string[]): Promise<Unit[]> {
   const lanes = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq`, [rfqId])).rows.map((r) => r.id as string).slice(0, 2);
   const facts = new Map<string, LaneFacts>();
   const factsFor = async (id: string | null) => { const k = id ?? ''; if (!facts.has(k)) facts.set(k, await laneFacts(tx, rfqId, id)); return facts.get(k)!; };
-  const rows = (await tx.query(`SELECT id, coverage, evidence, lane_id, lane_ids FROM partner_quote WHERE id = ANY($1)`, [quoteIds])).rows;
+  const rows = (await tx.query(`SELECT id, coverage, evidence, lane_id, lane_ids, partner_id, reply_id, read_from_image FROM partner_quote WHERE id = ANY($1)`, [quoteIds])).rows;
   const resolver = await loadPortResolver(tx);
-  const out: CoverageAsk[] = [];
+  const out: Unit[] = [];
   for (const id of quoteIds) {
     const r = rows.find((x) => x.id === id);
     if (!r) continue;
@@ -82,30 +91,83 @@ async function unitsOf(tx: Tx, rfqId: string, quoteIds: string[]): Promise<Cover
     const origin = first ? { locode: first.origin.locode, names: [...first.origin.names, ...f.origin.names] } : f.origin;
     const pre = preAnswerOf(cov, laneId && laneId === lanes[0] ? { ...f.dest, interLane: true } : f.dest, { sentence, origin, resolver });   // lane 1 of two ends at the join: a rate that stops there is complete for it
     // an unanswered question must show what to read: the coverage phrase when no sentence was stored with it
-    out.push({ quoteId: id, destination: f.destination, mode: f.mode, read: cov, sentence: sentence ?? (pre.preAnswer === null ? cov?.text?.trim() || null : null), ...pre });
+    const shown = sentence ?? (pre.preAnswer === null ? cov?.text?.trim() || null : null);
+    // the words the question is about. A partner's own sentence is the same words whoever wrote it; "not stated" says nothing, so it is the same question only for the same partner
+    const words = (sentence ?? cov?.text?.trim() ?? '') || `not stated by partner ${r.partner_id}`;
+    const explicit = pre.preAnswer === 'yes' && !coverageNotStated(cov) && !!cov?.covers_to?.trim() && cov.limited !== true && samePlace(cov.covers_to, [...f.dest.names, ...(f.dest.locode ? [f.dest.locode] : [])]);
+    out.push({ quoteId: id, destination: f.destination, mode: f.mode, read: cov, sentence: shown, ...pre, textKey: `${f.destination} | ${words}`, partnerId: r.partner_id ?? null, replyId: r.reply_id ?? null, explicit, fromImage: r.read_from_image === true });
   }
   return out;
 }
 
-/** Is the question needed for an option made of these partner quotes (every quote, about its own lane's destination), and has it been answered already for these quotes? Asked once: an answer stored for a quote is not asked again, even after a new comparison. */
-export async function coverageQuestion(tx: Tx, rfqId: string, optionId: string, quoteIds: string[]): Promise<CoverageQuestion & { quoteIds: string[]; answered: CoverageConfirmed | null }> {
+
+/**
+ * The two mails behind a matched answer: the customer's own request and the partner's reply. Independent only when they are DIFFERENT mails (the Message-ID of the customer's mail, hashed like the reply's, is not the reply's
+ * hash) from DIFFERENT parties (the reply's sender is none of the addresses of the customer's side: the customer, the requester, a forwarder, an address the mail mentioned, a contact of the customer, and no address of
+ * the partner is one of them either). A figure or words read from an image are never matched (decision 44's last paragraph). Decision 44a.
+ */
+async function independentSources(tx: Tx, rfqId: string, u: Unit): Promise<boolean> {
+  if (u.fromImage) return false;
+  const r = (await tx.query(`SELECT source, thread_message_id, customer_id, lower(customer_email) AS customer_email, lower(requested_by_email) AS requested_by_email, lower(forwarded_by_email) AS forwarded_by_email, mentioned_emails FROM rfq WHERE id = $1`, [rfqId])).rows[0];
+  if (!r || !['own_mailbox', 'common_mailbox', 'inside_mail'].includes(r.source) || !r.thread_message_id || !u.replyId || !u.partnerId) return false;
+  const reply = (await tx.query(`SELECT mail_hash, lower(from_addr) AS from_addr FROM partner_reply WHERE id = $1`, [u.replyId])).rows[0];
+  if (!reply?.mail_hash) return false;
+  const partner = (await tx.query(`SELECT emails FROM freight_partner WHERE id = $1`, [u.partnerId])).rows[0];
+  const contacts = r.customer_id ? (await tx.query(`SELECT lower(email) AS email FROM customer_contact WHERE customer_id = $1 AND email IS NOT NULL`, [r.customer_id])).rows.map((x) => x.email as string) : [];
+  const customerSide = new Set<string>([r.customer_email, r.requested_by_email, r.forwarded_by_email, ...((r.mentioned_emails ?? []) as string[]).map((x) => x.toLowerCase()), ...contacts].filter((x): x is string => !!x));
+  const partnerSide = [...((partner?.emails ?? []) as string[]).map((e) => e.toLowerCase()), ...(reply.from_addr ? [reply.from_addr as string] : [])];
+  if (partnerSide.some((a) => customerSide.has(a))) return false;
+  const customerMail: Source = { mailKey: mailHashOf(r.thread_message_id as string), party: r.customer_email ?? null };
+  const partnerMail: Source = { mailKey: String(reply.mail_hash).trim(), party: `partner:${u.partnerId}` };
+  return independent(customerMail, partnerMail);
+}
+
+type Auto = CoverageAuto & { unit: Unit; carry: Carry | null };
+
+/**
+ * Is the question needed for an option made of these partner quotes (every quote, about its own lane's destination), and has it been answered already for these quotes? Asked once: an answer stored for a quote is not asked again, even after a new comparison.
+ * A quote not answered yet may still not need a person (decisions 43 and 44a):
+ *   CARRIED  a person answered the same question on this RFQ with exactly the same words (the destination and the partner's sentence) and nothing it rests on changed since: that answer stands, shown as "confirmed by you earlier on this RFQ" with an Undo;
+ *   MATCHED  the partner's mail names the very place the customer's mail asked for, in words with no limit, and the two are different mails from different parties: shown as "matches the customer's request" with an Undo.
+ * Neither happens for a quote whose answer a person undid (it is asked again, and never carried or matched to it again). Nothing here writes: `settleCoverage` records them when the option is chosen.
+ */
+export async function coverageQuestion(tx: Tx, rfqId: string, optionId: string, quoteIds: string[]): Promise<CoverageQuestion & { quoteIds: string[]; answered: CoverageConfirmed | null; auto: CoverageAuto[]; autoUnits: Auto[] }> {
   const given = ((await tx.query(`SELECT coverage_confirmed FROM rfq WHERE id = $1`, [rfqId])).rows[0]?.coverage_confirmed ?? []) as CoverageConfirmed[];
   const units = await unitsOf(tx, rfqId, quoteIds);
   const answeredFor = (id: string) => given.find((g) => (g.quote_ids ?? []).includes(id)) ?? null;
-  const pending = units.filter((u) => !answeredFor(u.quoteId));
-  const answered = pending.length ? null : given.find((g) => g.option_id === optionId || sameIds(g.quote_ids ?? [], quoteIds)) ?? given.find((g) => (g.quote_ids ?? []).some((x) => quoteIds.includes(x))) ?? null;
-  return { needed: pending.length > 0, destination: pending[0]?.destination ?? units[units.length - 1]?.destination ?? '', quoteIds: pending.length ? pending.map((u) => u.quoteId) : quoteIds, answered, pending };
+  const open = units.filter((u) => !answeredFor(u.quoteId));
+  const autoUnits: Auto[] = [];
+  const pendingUnits: Unit[] = [];
+  for (const u of open) {
+    const key = u.textKey ?? '';
+    const carry = await findCarry(tx, rfqId, 'coverage', key, u.quoteId);
+    const ans = (carry?.answer ?? null) as { answer?: 'yes' | 'no'; place?: string | null; place_locode?: string | null } | null;
+    if (carry && ans && (ans.answer === 'yes' || ans.answer === 'no')) {
+      autoUnits.push({ unit: u, carry, quoteId: u.quoteId, destination: u.destination, basis: 'carried', answer: ans.answer, place: ans.place ?? null, placeLocode: ans.place_locode ?? null, sentence: u.sentence, read: u.read, by: carry.by, at: carry.at, text: key, confirmationId: carry.id });
+      continue;
+    }
+    if (u.explicit && !autoAnswersOff() && !(await isBlocked(tx, rfqId, 'coverage', u.quoteId, key)) && (await independentSources(tx, rfqId, u))) {
+      autoUnits.push({ unit: u, carry: null, quoteId: u.quoteId, destination: u.destination, basis: 'matched', answer: 'yes', place: null, placeLocode: null, sentence: u.sentence, read: u.read, by: null, at: null, text: key, confirmationId: null });
+      continue;
+    }
+    pendingUnits.push(u);
+  }
+  const pending: CoverageAsk[] = pendingUnits.map(({ partnerId: _p, replyId: _r, explicit: _e, fromImage: _i, ...ask }) => ask);
+  const answered = open.length ? null : given.find((g) => g.option_id === optionId || sameIds(g.quote_ids ?? [], quoteIds)) ?? given.find((g) => (g.quote_ids ?? []).some((x) => quoteIds.includes(x))) ?? null;
+  const auto = autoUnits.map(({ unit: _u, carry: _c, ...a }) => a);
+  return { needed: pending.length > 0, destination: pending[0]?.destination ?? units[units.length - 1]?.destination ?? '', quoteIds: pending.length ? pending.map((u) => u.quoteId) : quoteIds, answered, pending, auto, autoUnits };
 }
 
 /**
- * The question of choosing: EVERY chosen quote is confirmed by a person. Needed and not answered for these quotes: 422 `coverage_question` with the destination, the quote ids and, per quote, the reading, the partner's sentence and the pre-answer.
+ * The question of choosing: EVERY chosen quote is confirmed by a person, unless the same question was already answered on this RFQ with the same words (carried) or two independent mails agree (matched): those are recorded as such
+ * and never as a person's click. Needed and not answered for these quotes: 422 `coverage_question` with the destination, the quote ids and, per quote, the reading, the partner's sentence and the pre-answer.
  * The answers come in question order. The pre-answer is only a suggestion: what is recorded is the person's answer with who, when, the pre-answer and the coverage as read ('coverage_override' flagged when they differ).
  * NO: the place typed is resolved like any RFQ place (never guessed: unresolved or ambiguous is 422 with suggestions), recorded, and a second-lane review row (price_stops_short, evidence_key 'coverage-no:<option>') is opened once
  * (not when this quote already has a price_stops_short review: a stated stop-short raised it early). Returns what was recorded, or [] when nothing was asked.
  */
 export async function settleCoverage(tx: Tx, actor: string, rfqId: string, o: { id: string; partnerQuoteIds: string[] }, answer: CoverageAnswer | CoverageAnswer[] | undefined, now: Date): Promise<CoverageConfirmed[]> {
   const q = await coverageQuestion(tx, rfqId, o.id, o.partnerQuoteIds);
-  if (!q.needed) return [];
+  if (!q.needed && !q.autoUnits.length) return [];
   const answers = answer == null ? [] : Array.isArray(answer) ? answer : [answer];
   const asks = q.pending ?? [];
   if (answers.length < asks.length) throw new QuotingError('coverage_question', 'Say whether this rate covers delivery to the destination.', {
@@ -113,6 +175,16 @@ export async function settleCoverage(tx: Tx, actor: string, rfqId: string, o: { 
     questions: asks.map((p) => ({ quoteId: p.quoteId, destination: p.destination, read: p.read, sentence: p.sentence, preAnswer: p.preAnswer, prePlace: p.prePlace })),
   });
   const out: CoverageConfirmed[] = [];
+  // what needed no person: carried from an earlier answer of this RFQ, or matched by two independent mails
+  for (const a of q.autoUnits) {
+    const rec: CoverageConfirmed = { option_id: o.id, quote_ids: [a.quoteId], answer: a.answer, by: actor, at: now.toISOString(), destination: a.destination, place: a.place, place_locode: a.placeLocode, preAnswer: a.unit.preAnswer, read: a.read, basis: a.basis, textKey: a.text };
+    await tx.query(`UPDATE rfq SET coverage_confirmed = coverage_confirmed || $2::jsonb WHERE id = $1`, [rfqId, JSON.stringify([rec])]);
+    const confId = await rememberConfirmation(tx, { rfqId, field: 'coverage', targetKey: a.quoteId, text: a.text, answer: { answer: a.answer, place: a.place, place_locode: a.placeLocode }, basis: a.basis, actor, sourceId: a.carry?.id ?? null, sourceReviewId: a.carry?.sourceReviewId ?? null, sourceRef: `quote:${a.quoteId}` });
+    const partner = a.unit.partnerId ? { type: 'partner' as const, id: a.unit.partnerId } : null;
+    await recordReviewRow(tx, { kind: 'coverage', actor, field: 'covers_destination', rfqId, ctx: partner, systemAnswer: a.answer, personAnswer: a.answer, basis: a.basis, sourceReviewId: a.carry?.sourceReviewId ?? null, sourceRef: a.carry ? `confirmation:${a.carry.id}` : `quote:${a.quoteId}` });
+    void confId;
+    out.push(rec);
+  }
   for (const [i, ask] of asks.entries()) {
     const a = answers[i]!;
     let place: string | null = null, locode: string | null = null;
@@ -123,14 +195,19 @@ export async function settleCoverage(tx: Tx, actor: string, rfqId: string, o: { 
       if (res.status !== 'known') throw new QuotingError('place_unresolved', 'Pick the place from the list.', { suggestions: res.status === 'uncertain' ? res.suggestions.map((s) => ({ code: s.code, name: s.name, country: s.country })) : [] });
       place = typed; locode = res.code;
     }
-    const rec: CoverageConfirmed = { option_id: o.id, quote_ids: [ask.quoteId], answer: a.answer, by: actor, at: now.toISOString(), destination: ask.destination, place, place_locode: locode, preAnswer: ask.preAnswer, read: ask.read, ...(ask.preAnswer !== null && a.answer !== ask.preAnswer ? { flags: ['coverage_override'] } : {}) };
+    const rec: CoverageConfirmed = { option_id: o.id, quote_ids: [ask.quoteId], answer: a.answer, by: actor, at: now.toISOString(), destination: ask.destination, place, place_locode: locode, preAnswer: ask.preAnswer, read: ask.read, ...(ask.preAnswer !== null && ask.preAnswer !== a.answer ? { flags: ['coverage_override'] } : {}), basis: 'person', textKey: ask.textKey };
     await tx.query(`UPDATE rfq SET coverage_confirmed = coverage_confirmed || $2::jsonb WHERE id = $1`, [rfqId, JSON.stringify([rec])]);
+    if (ask.textKey) await rememberConfirmation(tx, { rfqId, field: 'coverage', targetKey: ask.quoteId, text: ask.textKey, answer: { answer: a.answer, place, place_locode: locode }, basis: 'person', actor });
     if (a.answer === 'no') {
       const early = await tx.query(`SELECT 1 FROM lane_review WHERE rfq_id = $1 AND kind = 'price_stops_short' AND partner_quote_id = $2 LIMIT 1`, [rfqId, ask.quoteId]);
-      if (!early.rowCount) await tx.query(
-        `INSERT INTO lane_review (tenant_id, rfq_id, kind, evidence_key, partner_quote_id, stops_at_locode, evidence_text, state)
-         VALUES (app_current_tenant(), $1, 'price_stops_short', $2, $3, $4, $5, 'open') ON CONFLICT (rfq_id, kind, evidence_key) DO NOTHING`,
-        [rfqId, o.partnerQuoteIds.length === 1 ? `coverage-no:${o.id}` : `coverage-no:${o.id}:${ask.quoteId}`, ask.quoteId, locode, `The coordinator says this rate does not cover delivery to ${ask.destination}`]);
+      if (!early.rowCount) {
+        const words = `The coordinator says this rate does not cover delivery to ${ask.destination}`;
+        const made = await tx.query(
+          `INSERT INTO lane_review (tenant_id, rfq_id, kind, evidence_key, partner_quote_id, stops_at_locode, evidence_text, state)
+           VALUES (app_current_tenant(), $1, 'price_stops_short', $2, $3, $4, $5, 'open') ON CONFLICT (rfq_id, kind, evidence_key) DO NOTHING RETURNING id`,
+          [rfqId, o.partnerQuoteIds.length === 1 ? `coverage-no:${o.id}` : `coverage-no:${o.id}:${ask.quoteId}`, ask.quoteId, locode, words]);
+        if (made.rowCount) await carryLaneReview(tx, { rfqId, reviewId: made.rows[0].id as string, kind: 'price_stops_short', evidence: words });   // the same words were answered on this RFQ before: answered the same way
+      }
     }
     out.push(rec);
   }
@@ -165,6 +242,7 @@ export async function raiseStopShortReviews(tx: Tx, rfqId: string, options: Opti
       `INSERT INTO lane_review (tenant_id, rfq_id, kind, evidence_key, partner_quote_id, stops_at_locode, evidence_text, state)
        VALUES (app_current_tenant(), $1, 'price_stops_short', $2, $3, $4, $5, 'open') ON CONFLICT (rfq_id, kind, evidence_key) DO NOTHING RETURNING id`, [rfqId, quoteId, quoteId, locode, words]);
     if (!ins.rowCount) continue;
+    if (await carryLaneReview(tx, { rfqId, reviewId: ins.rows[0].id as string, kind: 'price_stops_short', evidence: words })) continue;   // the partner's same words were answered on this RFQ before: no review, no alert
     raised++;
     if (r.assignee_id) await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'review_open', $2, $3)`, [r.assignee_id, rfqId, `${r.reference}: a price stops short of the destination; a second-lane review is open.`]);
   }

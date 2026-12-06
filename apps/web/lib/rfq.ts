@@ -137,6 +137,8 @@ export const TIMELINE_WORDS: Record<string, string> = {
   'approval.requested': uiText('A manager’s approval was asked for'), 'approval.approved': uiText('The manager approved'), 'approval.declined': uiText('The manager declined'),
   'approval.cancelled': uiText('An approval request was cancelled'), 'approval.withdrawn': uiText('The request for approval was withdrawn: the quotation is a draft again'), 'approval.moved': uiText('An approval request moved to another manager'), 'approval.reminded': uiText('The manager was reminded'),
   'quotation.drafted': uiText('The quotation was drafted'), 'quotation.withdrawn': uiText('The quotation draft was withdrawn'), 'customer.answered': uiText('The customer answered'),
+  'confirmation.carried': uiText('An earlier answer of this RFQ was used again'), 'confirmation.undone': uiText('An answer used again was undone: it is asked again'),
+  'answer.customer_confirmed': uiText('The customer answered a question: the answer was used'), 'rfq.copied_from': uiText('Details copied from an earlier RFQ'),
 };
 export const timelineWord = (kind: string): { text: string; plain: boolean } =>
   TIMELINE_WORDS[kind] ? { text: TIMELINE_WORDS[kind]!, plain: false } : { text: kind.replace(/[._]/g, ' ').replace(/^./, (c) => c.toUpperCase()), plain: true };

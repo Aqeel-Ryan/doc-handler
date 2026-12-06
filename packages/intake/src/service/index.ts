@@ -15,3 +15,4 @@ export * from './lanes.ts';
 export * from './rfq-parties.ts';
 export * from './customer-terms.ts';
 export * from './image-rfq.ts';
+export * from './repeat-order.ts';

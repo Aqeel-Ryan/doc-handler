@@ -13,7 +13,7 @@ import { Sourcing } from '@/components/features/sourcing/Sourcing';
 export default async function CheckRequestPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const detail = await api<RfqDetail>(`/rfqs/${encodeURIComponent(id)}`);
-  const [sourcing, partnerList] = await Promise.all([apiMaybe<SourcingData>(`/rfqs/${encodeURIComponent(id)}/sourcing`), apiMaybe<{ items: Partner[] }>('/partners')]);
+  const [sourcing, partnerList, sameAs] = await Promise.all([apiMaybe<SourcingData>(`/rfqs/${encodeURIComponent(id)}/sourcing`), apiMaybe<{ items: Partner[] }>('/partners'), apiMaybe<{ sources: Array<{ id: string; reference: string; origin: string | null; destination: string | null; mode: string | null }> }>(`/rfqs/${encodeURIComponent(id)}/repeat-sources`)]);
   const { rfq, lanes, readiness } = detail;
   const dupe = rfq.possibleDuplicateOf;
   const started = (sourcing?.requests?.length ?? 0) > 0 || (!!sourcing && sourcing.stage !== 'new');   // the partners were asked (or the RFQ is past that step)
@@ -29,7 +29,7 @@ export default async function CheckRequestPage({ params }: { params: Promise<{ i
             : <span data-testid="duplicate-assignee"><T>Nobody has it yet.</T></span>}
         </div>
       )}
-      <CheckRequest rfq={rfq} imageRead={detail.imageRead ?? null} missing={started ? [] : missing} lanes={lanes} reviews={detail.reviews ?? []} quotationSent={detail.quotationSent === true} started={started} sourcing={sourcing} />
+      <CheckRequest rfq={rfq} imageRead={detail.imageRead ?? null} missing={started ? [] : missing} lanes={lanes} reviews={detail.reviews ?? []} quotationSent={detail.quotationSent === true} started={started} sourcing={sourcing} confirmations={detail.confirmations ?? []} sameAs={sameAs?.sources ?? []} />
       {started && sourcing && <Sourcing rfqId={rfq.id} canEdit={rfq.canEdit} data={sourcing} missing={[]} partners={partnerList?.items ?? []} />}
       <p className="row-wrap"><Link href={`/rfqs/${rfq.id}/price`} className="task-link" data-testid="to-price"><T>Review the price</T></Link> <Link href={`/rfqs/${rfq.id}`} className="task-link" data-testid="to-rfq"><T>The whole RFQ</T></Link></p>
     </div>

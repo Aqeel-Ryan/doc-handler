@@ -93,15 +93,16 @@ export async function createRfq(tx: Tx, n: NewRfq): Promise<{ id: string; refere
   return { id: row.id, reference };
 }
 
-export class RfqError extends Error { constructor(readonly code: 'not_found' | 'taken' | 'forbidden' | 'invalid', message: string) { super(message); } }
+export class RfqError extends Error { constructor(readonly code: 'not_found' | 'taken' | 'forbidden' | 'invalid' | 'closed', message: string) { super(message); } }
 
 /** Any coordinator (or an Owner marked also a coordinator) takes an unassigned RFQ. Two at once: one wins, the other gets `taken`. */
 export async function claimRfq(tx: Tx, rfqId: string, userId: string): Promise<void> {
   const how = ((await tx.query(`SELECT assigned_how FROM rfq WHERE id = $1`, [rfqId])).rows[0]?.assigned_how as string | null | undefined) ?? null;
   const r = await tx.query(`UPDATE rfq SET assignee_id = $2, assigned_how = 'claimed', assigned_note = NULL, assigned_at = now(), updated_at = now() WHERE id = $1 AND assignee_id IS NULL AND status IN ('open', 'paused') RETURNING reference`, [rfqId, userId]);
   if (!r.rowCount) {
-    const exists = (await tx.query(`SELECT assignee_id FROM rfq WHERE id = $1`, [rfqId])).rows[0];
+    const exists = (await tx.query(`SELECT assignee_id, status FROM rfq WHERE id = $1`, [rfqId])).rows[0];
     if (!exists) throw new RfqError('not_found', 'That RFQ could not be found.');
+    if (exists.status !== 'open' && exists.status !== 'paused') throw new RfqError('closed', 'This RFQ is closed, so it cannot be claimed.');   // not a lost race: nobody else took it
     throw new RfqError('taken', 'Someone else has just claimed this RFQ.');
   }
   await addTimeline(tx, { rfqId, actor: `user:${userId}`, kind: 'rfq.claimed', data: { by: userId } });

@@ -134,6 +134,10 @@ const ROUTES: Record<string, Route> = {
   'POST /rfqs/:id/release-hold': priv(RFQ, () => ({ note: 'checked by hand' })),
   'POST /rfqs/:id/confirm-image': priv(RFQ, empty),
   'GET /rfqs/:id/lanes-review': priv(RFQ),
+  // asked once (decisions 43, 44): an RFQ nobody may see is 404 for all three; "Same as" lists only the person's own earlier RFQs (tested in confirmed-once.db.test.ts)
+  'GET /rfqs/:id/repeat-sources': priv(RFQ, undefined, { grant: { mina: [403] } }),
+  'POST /rfqs/:id/copy-from': priv(RFQ, () => ({ fromRfqId: '00000000-0000-4000-8000-000000000001' }), { grant: { sara: [404], omar: [404] } }),
+  'POST /rfqs/:id/confirmations/undo': priv(RFQ, () => ({ field: 'coverage', target: 'nothing-here' }), { grant: { sara: [404], omar: [404] } }),
   'POST /rfqs/:id/lanes': priv(RFQ, () => ({ mode: 'FCL' })),
   'PATCH /rfqs/:id/lanes/:laneId': priv({ id: 'rfq', laneId: 'lane2' }, () => ({ destText: 'Doha' })),
   'DELETE /rfqs/:id/lanes/:laneId': priv({ id: 'rfq', laneId: 'lane2' }, undefined, { last: true }),

@@ -1,6 +1,7 @@
 import { withTenant, type Tx } from '@spot/db';
 import { canEditRfq, rfqVisibleSql, type Viewer } from '@spot/kernel';
 import { QuotingError } from '@spot/quoting';
+import { claimRfq, RfqError } from '@spot/intake/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
 import type { Deps } from '../../common/deps.ts';
@@ -42,4 +43,18 @@ export async function runOnRfq<T>(deps: Deps, req: AuthedRequest, id: string, ed
       return fn(tx, r);
     });
   } catch (e) { return quotingError(e); }
+}
+
+/**
+ * Acting on an UNASSIGNED RFQ by a review action claims it (decision 44d): the same claim service as the Claim button, once. The RFQ row is locked first, so two people acting at the same moment cannot both win:
+ * the one who lost gets the existing 409 "Someone else has just claimed this RFQ." (and nothing they did is kept: the request's transaction ends). An RFQ that already has this person as its assignee is left alone.
+ * Returns true when this call made the claim.
+ */
+export async function claimIfUnassigned(tx: Tx, req: AuthedRequest, id: string): Promise<boolean> {
+  const a = (await tx.query(`SELECT assignee_id FROM rfq WHERE id = $1 FOR UPDATE`, [id])).rows[0] as { assignee_id: string | null } | undefined;
+  if (!a) throw notFound();
+  if (a.assignee_id === req.session.id) return false;
+  if (a.assignee_id) throw new Coded(409, 'taken', 'Someone else has just claimed this RFQ.');
+  try { await claimRfq(tx, id, req.session.id); } catch (e) { if (e instanceof RfqError) throw new Coded(e.code === 'not_found' ? 404 : e.code === 'taken' || e.code === 'closed' ? 409 : 400, e.code, e.message); throw e; }
+  return true;
 }

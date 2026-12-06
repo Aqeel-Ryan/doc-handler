@@ -12,6 +12,9 @@ import { partnerFollowupMessage, toRequestInput, type FollowupAsk } from './requ
  * What partners answered: the mail (its text capped at 20,000 characters, its files kept after a malware scan), what was read from it, and what a person entered
  * or corrected. A reply is never silently dropped: a file that is refused is recorded with why; a mail that could not be read is an alert for a person.
  */
+/** The hash a partner reply stores for its mail (`partner_reply.mail_hash`): sha256 of the Message-ID without its angle brackets, lower case. Anything that compares a Message-ID with it uses THIS function. */
+export const mailHashOf = (messageId: string): string => sha256(messageId.trim().replace(/^<|>$/g, '').toLowerCase());
+
 export const REPLY_BODY_CAP = 20_000;
 export const MAX_FILES = 10;
 export const MAX_FILE_BYTES_TOTAL = 20 * 1024 * 1024;
@@ -267,7 +270,7 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
   const rfqLanes = await rfqLaneIdsOf(tx, input.rfqId);
   if (input.laneIds?.length) cleanLaneIds(rfqLanes, input.laneIds);   // a lane named must be of this RFQ, one lane or two (never ignored)
   const lanes = input.laneIds?.length && rfqLanes.length > 1 ? { laneIds: cleanLaneIds(rfqLanes, input.laneIds) } : assignedFromRequest(rfqLanes, req);
-  const hash = source === 'pasted' ? sha256(`paste:${input.body.trim()}`) : input.messageId ? sha256(input.messageId.trim().replace(/^<|>$/g, '').toLowerCase()) : null;
+  const hash = source === 'pasted' ? sha256(`paste:${input.body.trim()}`) : input.messageId ? mailHashOf(input.messageId) : null;
   if (hash) {
     const dup = (await tx.query(`SELECT id, outcome, truncated FROM partner_reply WHERE rfq_id = $1 AND partner_id = $2 AND mail_hash = $3`, [input.rfqId, input.partnerId, hash])).rows[0];
     if (dup) return { replyId: dup.id, duplicate: true, outcome: dup.outcome, quoteId: null, needsLane: false, truncated: dup.truncated, files: [], notes: ['This reply was already recorded.'] };

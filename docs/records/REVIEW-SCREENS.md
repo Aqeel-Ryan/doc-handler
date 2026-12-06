@@ -31,3 +31,25 @@ The acts that remain, by case:
 - (c) 8: Looks right; Send of the partner request; pick the option; tick "I checked these against the attachment"; coverage Yes; tick the not-priced destination; Make the draft; Send. (The Yes-answer replaces the old pick-then-confirm-then-choose chain.)
 
 Each stays because it is an explicit act of the person that the owner's rules keep: two Sends (decision 5), the option, the coverage answer (never pre-answered), the not-priced tick, the image tick, the name tick, and the two merged buttons. Not counted: the AskOnce question of a first quotation (answered once, ever), the quotation language (default kept) and typing.
+
+## Click count, round 1.2 (decisions 43 to 45; W8: ONE basis, the claim counts until it is truly gone)
+
+Basis from now on: the RFQ arrives in the common mailbox UNASSIGNED and the count starts at opening it. Where the person has to claim it first, the claim press is one click. Since 44d the claim is GONE: "Looks right, ask the partners" (and every other review action, also the name tick or a coverage answer) claims the RFQ in the same request, so the separate press no longer exists. Measured by `e2e/specs/click-count.spec.ts` (English; Arabic gives the same numbers):
+`CLICK_COUNT_CLAIM_BUTTON=1` makes the spec press the Claim button first (the old way, same basis, counted); `E2E_NO_CARRY=1` (test only, e2e stack only) switches carrying and matching off to measure the old behaviour of case (d).
+
+| Case | Before: as of commit 53a9311, claim press counted | Before without the claim press (earlier table) | After 44d: claim gone | Target |
+|---|---|---|---|---|
+| (a) plain FCL, known customer, text replies | 8 | 7 | **7** | lower than 8: met |
+| (b) new customer (name confirmed on the screen) | 9 | 8 | **8** | lower than 9: met |
+| (c) the partner's reply is a scanned image | 9 | 8 | **8** | lower than 9: met |
+| (d) the customer revises after the first quotation (from the revision mail to the revised quotation's Send) | 7: every question asked again (`E2E_NO_CARRY=1`) | | **6**: only what changed is asked again | lower than 7: met |
+
+Case (d) is measured with a TEST-ONLY set-up, because a sent quotation cannot be replaced in the product (open item for the owner, below): the first quotation is set aside by a database update before the revised flow is counted. The spec asserts the number of coverage questions asked again (carry on: 0 asked, 1 carried; `E2E_NO_CARRY=1`: 1 asked), so it fails if carrying stops.
+
+Case (d), act by act, after: Apply the amendment; Send the new partner request; choose the option; tick the destination charges that are not priced; Make the quotation draft; Send. The coverage question is not asked again: the revision changed the container count, which the coverage answer does not rest on (dependency map), and the same partner's quote says the same (nothing stated), so the answer given before is carried and shown "Confirmed by you earlier on this RFQ" with an Undo. Before, the coverage Yes was one more press.
+
+Measured on the numbers that stay: the two Sends (decision 5), the option, the not-priced tick, the name tick and the two merged buttons are acts the owner's rules keep; the price is never carried (the option, the tick on what is not priced and the markup are asked every time).
+
+**Found while measuring (not changed, not covered by a decision; touches Send and price, so reported):** after a quotation was SENT, a customer's revision can be applied (the RFQ changes, new partner requests are drafted and can be sent), but the product has no step that replaces the sent quotation: `runComparison` and `chooseOption` refuse while a sent quotation stands ("Replace the quotation instead"), and "Make a revised quotation" needs a chosen option, which the revision clears. Case (d) therefore sets the first quotation aside in the test (a database update, not a click: `customer_quote.status = 'superseded'`) to count the steps a replacement would need. The owner has to decide what replacing a sent quotation after a revision is (a new decision).
+
+Other things the new screens show (all tagged, none a click): "Confirmed by you earlier on this RFQ" (carried), "Matches the customer's request" (two independent mails agree), "Answered by the customer" with their sentence (at most 300 characters), "Copied from RFQ-n" ("Same as an earlier RFQ of this customer": one select on Check the request, only the person's own earlier RFQs of that customer), and "Send all n requests" on the drafts (one press runs each draft's own Send, one after the other; a request that is stopped stays behind with its reason).

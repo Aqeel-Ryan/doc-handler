@@ -1,6 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { sendAll } from '@/lib/send-all';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { formatWhen, READINESS_WORDS } from '@/lib/rfq';
 import { CONFIDENCE_WORDS, coverageText, FILE_STATUS_WORDS, KIND_WORDS, MESSAGE_STATUS_WORDS, money, OUTCOME_WORDS, parseAmount, REQUEST_KIND_WORDS, routingText, UNIT_WORDS, UNITS } from '@/lib/sourcing';
@@ -237,11 +238,29 @@ export function Suggestions({ rfqId, canEdit, suggestions, lanes, missing, onCho
 function Requests({ rfqId, canEdit, requests, holding, lanes }: { rfqId: string; canEdit: boolean; requests: SourcingRequest[]; holding: SourcingData['holding']; lanes: SourcingLane[] }) {
   const lang = useLang();
   const zone = useZone();
+  const tr = useTr();
+  const runners = useRef(new Map<string, () => Promise<{ ok: boolean; text: string }>>());
+  const register = useCallback((id: string, run: (() => Promise<{ ok: boolean; text: string }>) | null) => { if (run) runners.current.set(id, run); else runners.current.delete(id); }, []);
+  const drafts = requests.filter((m) => m.status === 'draft');
+  const [all, setAll] = useState<{ busy: boolean; result: { sent: number; behind: number } | null }>({ busy: false, result: null });
+  /** ONE press of Send for every draft shown: each goes through its own Send (the hash of what is on screen, the address, sanctions, no customer in the text, the limits, the mailbox); one that is stopped stays behind and says why, the others go. */
+  async function sendAllNow() {
+    setAll({ busy: true, result: null });
+    const out = await sendAll(drafts.map((m) => ({ id: m.id, run: () => runners.current.get(m.id)?.() ?? Promise.resolve({ ok: false, text: tr('Save your changes before you send.') }) })));
+    setAll({ busy: false, result: { sent: out.sent.length, behind: out.behind.length } });
+  }
   return (
     <div className="stack" data-testid="requests">
       <h3><T>Requests to partners</T></h3>
+      {canEdit && (drafts.length > 1 || all.result) && (
+        <div className="stack" style={{ gap: 6 }} data-testid="send-all-box">
+          {drafts.length > 1 && <p className="muted small" style={{ margin: 0 }}><T>Read each request below. One press of Send all sends each of them, one by one, with every check: a request that is stopped stays here and says why.</T></p>}
+          {drafts.length > 1 && <div><button type="button" className="button primary" disabled={all.busy} data-testid="send-all" onClick={() => void sendAllNow()}><Icon name="send" /><T vars={{ n: drafts.length }}>{'Send all {n} requests'}</T></button></div>}
+          {all.result && <p className={`status-line ${all.result.behind ? 'bad' : 'ok'}`} role="status" data-testid="send-all-result" data-sent={all.result.sent} data-behind={all.result.behind}><Icon name={all.result.behind ? 'alert' : 'check'} size={18} /><T vars={{ sent: all.result.sent, behind: all.result.behind }}>{'{sent} sent, {behind} stayed behind. Each one that stayed says why.'}</T></p>}
+        </div>
+      )}
       {requests.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No request yet.</T></p> : (
-        <ul className="stack plain-list">{requests.map((m) => <li key={m.id}><RequestDraft rfqId={rfqId} m={m} canEdit={canEdit} lanes={lanes} /></li>)}</ul>
+        <ul className="stack plain-list">{requests.map((m) => <li key={m.id}><RequestDraft rfqId={rfqId} m={m} canEdit={canEdit} lanes={lanes} register={register} /></li>)}</ul>
       )}
       {holding.length > 0 && (
         <p className="muted" style={{ margin: 0 }} data-testid="holding"><T>Asked, and no reply yet:</T> {holding.map((h, i) => <span key={h.partner_id}>{i > 0 && ', '}<b dir="auto">{h.name}</b>{h.sent_at ? <span className="small"> ({formatWhen(h.sent_at, lang, zone)})</span> : null}</span>)}</p>
@@ -250,7 +269,7 @@ function Requests({ rfqId, canEdit, requests, holding, lanes }: { rfqId: string;
   );
 }
 
-function RequestDraft({ rfqId, m, canEdit, lanes }: { rfqId: string; m: SourcingRequest; canEdit: boolean; lanes: SourcingLane[] }) {
+function RequestDraft({ rfqId, m, canEdit, lanes, register }: { rfqId: string; m: SourcingRequest; canEdit: boolean; lanes: SourcingLane[]; register?: (id: string, run: (() => Promise<{ ok: boolean; text: string }>) | null) => void }) {
   const tr = useTr();
   const router = useRouter();
   const isDraft = m.status === 'draft';
@@ -278,19 +297,31 @@ function RequestDraft({ rfqId, m, canEdit, lanes }: { rfqId: string; m: Sourcing
     if (!r.ok) return setMsg({ ok: false, text: r.text });
     router.refresh();
   }
-  /** Send: the hash of the text on screen goes with the click (the one Send route checks it, the customer guard, the sanctions check and the mailbox), so what goes is what was read. */
-  async function sendIt() {
+  /**
+   * Send: the hash of the text on screen goes with the click (the one Send route checks it, the customer guard, the sanctions check and the mailbox), so what goes is what was read. Returns what happened, so that
+   * "Send all" can press this same Send for each draft and say which stayed behind and why. There is no other way a request leaves.
+   */
+  async function sendIt(): Promise<{ ok: boolean; text: string }> {
+    const stop = (text: string, o: { refresh?: boolean; sanctions?: boolean } = {}) => { setBusy(false); setMsg({ ok: false, text, ...(o.sanctions ? { sanctions: true } : {}) }); if (o.refresh) router.refresh(); return { ok: false, text }; };
     setBusy(true); setMsg(null);
+    if (dirty) return stop(tr('Save your changes before you send.'));
     const base = `/rfqs/${encodeURIComponent(rfqId)}/messages/${encodeURIComponent(m.id)}`;
     const v = await send<{ hash: string; subject: string; body: string }>(base, 'GET', undefined, down);
-    if (!v.ok || !v.data) { setBusy(false); return setMsg({ ok: false, text: v.text }); }
-    if (v.data.subject !== subject || v.data.body !== body) { setBusy(false); router.refresh(); return setMsg({ ok: false, text: tr('The message changed after you opened it. Read it again, then press Send.') }); }
+    if (!v.ok || !v.data) return stop(v.text);
+    if (v.data.subject !== subject || v.data.body !== body) return stop(tr('The message changed after you opened it. Read it again, then press Send.'), { refresh: true });
     const r = await send(`${base}/send`, 'POST', { content_hash: v.data.hash }, down);
     setBusy(false);
-    if (!r.ok && r.code === 'footer_changed') { setFooterKey((k) => k + 1); return setMsg({ ok: false, text: r.text }); }
-    if (!r.ok) { router.refresh(); return setMsg({ ok: false, text: r.code === 'sanctions_blocked' ? tr('A possible sanctions match must be reviewed before this can be sent.') + (r.noReviewer ? ' ' + tr('No sanctions reviewer is named: ask the Owner.') : '') : r.text, sanctions: r.code === 'sanctions_blocked' }); }
+    if (!r.ok && r.code === 'footer_changed') { setFooterKey((k) => k + 1); setMsg({ ok: false, text: r.text }); return { ok: false, text: r.text }; }
+    if (!r.ok) { const text = r.code === 'sanctions_blocked' ? tr('A possible sanctions match must be reviewed before this can be sent.') + (r.noReviewer ? ' ' + tr('No sanctions reviewer is named: ask the Owner.') : '') : r.text; router.refresh(); setMsg({ ok: false, text, sanctions: r.code === 'sanctions_blocked' }); return { ok: false, text }; }
     setMsg({ ok: true, text: tr('Sent') }); router.refresh();
+    return { ok: true, text: tr('Sent') };
   }
+  // "Send all" reaches this draft's own Send through the page's registry (only while it is an editable draft)
+  useEffect(() => {
+    if (!register || !canEdit || !isDraft) return;
+    register(m.id, () => sendIt());
+    return () => register(m.id, null);
+  });
   const kind = REQUEST_KIND_WORDS[m.kind];
   const status = MESSAGE_STATUS_WORDS[m.status];
   return (

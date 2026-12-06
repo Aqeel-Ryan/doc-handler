@@ -4,10 +4,11 @@ import { addTimeline, AUTOMATION, audit } from '@spot/kernel';
 import { readCustomerAnswer, type AnswerRead } from '../read/reader.ts';
 import type { Intent } from '../read/rules.ts';
 import { buildChanges, loadCurrent } from './current.ts';
+import { confirmFromCustomerAnswer } from './question-answers.ts';
 import type { OutcomePorts } from './ports.ts';
 
 export interface HookRfq { id: string; reference: string; assignee_id: string | null }
-export interface HookMail { mailboxId?: string; providerId?: string; from: { address: string }; subject: string; text: string; receivedAt: Date; senderCheck: { verified: boolean } }
+export interface HookMail { mailboxId?: string; providerId?: string; from: { address: string }; subject: string; text: string; receivedAt: Date; senderCheck: { verified: boolean }; inReplyTo?: string[]; references?: string[] }
 export interface RecordDeps { reader: JsonReader | null; ports: OutcomePorts; now?: Date }
 
 /** What an answer was read as, in words for the alert and the timeline. Never the customer's words. */
@@ -41,7 +42,13 @@ export async function handleCustomerMail(tx: Tx, mail: HookMail, rfq: HookRfq, d
   const now = deps.now ?? new Date();
   const quote = (await tx.query(`SELECT id, sell_amount::float AS sell, sent_at FROM customer_quote WHERE rfq_id = $1 AND status = 'sent' ORDER BY version DESC LIMIT 1`, [rfq.id])).rows[0] as { id: string; sell: number; sent_at: Date } | undefined;
   if (!quote) {
+    // decision 44b: the customer's own answer to a question MARSA drafted confirms that question (only when it is clear and the answering sentence is in the mail); anything unclear stays for the person
+    const said = await confirmFromCustomerAnswer(tx, rfq, mail);
     const had = (await tx.query(`SELECT 1 FROM alert WHERE rfq_id = $1 AND kind = 'customer_answered' AND read_at IS NULL LIMIT 1`, [rfq.id])).rowCount;
+    if (said.confirmed.length) {
+      await alert(tx, rfq.assignee_id, rfq.id, `${rfq.reference}: the customer answered ${said.confirmed.length === 1 ? 'a question' : 'questions'} about ${said.confirmed.map((c) => c.field).join(' and ')}. Spot used the answer: check it on the RFQ.`);
+      return { reason: 'the customer answered the questions Spot asked; the clear answers were used as the confirmation and the assignee was told', intent: 'customer_answer_confirmed' };
+    }
     if (!had) await alert(tx, rfq.assignee_id, rfq.id, `${rfq.reference}: the customer answered. Open the mail in the mailbox.`);
     return { reason: 'the customer wrote before a quotation was sent; the assignee was told', intent: 'customer_answer_early' };
   }

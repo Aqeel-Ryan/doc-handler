@@ -7,7 +7,7 @@ import { planOptions } from '../compare/lanes.ts';
 import { neededComponents, type CustomerRole, type Needed } from '../compare/components.ts';
 import { QuotingError } from '../errors.ts';
 import { localizeReason, reasonText, type ReasonLang } from '../reasons.ts';
-import { coverageQuestion, raiseStopShortReviews, settleCoverage, type CoverageAnswer, type CoverageAsk, type CoverageConfirmed } from '../compare/choose-coverage.ts';
+import { coverageQuestion, raiseStopShortReviews, settleCoverage, type CoverageAnswer, type CoverageAsk, type CoverageAuto, type CoverageConfirmed } from '../compare/choose-coverage.ts';
 
 const STAGES = ['sourcing', 'compare', 'quote'];
 
@@ -84,7 +84,7 @@ export async function chooseOption(tx: Tx, actor: string, rfqId: string, optionI
   await addTimeline(tx, { rfqId, actor, kind: 'compare.chosen', data });
   const cov = covs[0] ?? null;
   for (const c of covs) {
-    const cd = { option_id: optionId, quote_ids: c.quote_ids, answer: c.answer, preAnswer: c.preAnswer, read: c.read ?? null, destination: c.destination, place: c.place, place_locode: c.place_locode, by: actor, ...(c.flags?.length ? { flags: c.flags } : {}) };
+    const cd = { option_id: optionId, quote_ids: c.quote_ids, answer: c.answer, preAnswer: c.preAnswer, read: c.read ?? null, destination: c.destination, place: c.place, place_locode: c.place_locode, by: actor, ...(c.flags?.length ? { flags: c.flags } : {}), ...(c.basis && c.basis !== 'person' ? { basis: c.basis } : {}) };
     await addTimeline(tx, { rfqId, actor, kind: 'compare.coverage_confirmed', data: cd });
     await audit(tx, { actor, action: 'compare.coverage_confirmed', entity: 'rfq', entityId: rfqId, data: cd });
   }
@@ -92,6 +92,7 @@ export async function chooseOption(tx: Tx, actor: string, rfqId: string, optionI
   await audit(tx, { actor, action: 'compare.chosen', entity: 'rfq', entityId: rfqId, data: ack ? { ...data, acknowledged: ack.components } : data });
   // review log R13 (one row per coverage answer), R16 (option choice: price-bearing, logged only), R26 (the acknowledgement of what is not priced)
   for (const c of covs) {
+    if (c.basis && c.basis !== 'person') continue;   // carried and matched answers wrote their own rows (basis, pointer to the source) in settleCoverage
     const partnerId = c.quote_ids[0] ? ((await tx.query(`SELECT partner_id FROM partner_quote WHERE id = $1`, [c.quote_ids[0]])).rows[0]?.partner_id as string | null | undefined) ?? null : null;
     await recordReview(tx, { kind: 'coverage', actor, field: 'covers_destination', rfqId, ctx: partnerId ? { type: 'partner', id: partnerId } : null, systemAnswer: c.preAnswer ?? null, personAnswer: c.answer });
   }
@@ -119,7 +120,7 @@ export interface OptionView {
   /** Eligible, priced, and nothing that can never be acknowledged: it can be chosen (after the acknowledgement when it is incomplete). */
   choosable: boolean;
   /** Choosing this option asks once, for every quote of it, whether the rate covers delivery to the destination (needed = not answered yet for these quotes). */
-  coverageQuestion: { needed: boolean; destination: string; /** One question for EVERY quote of the option not yet answered (lane order), each about the destination of the lane that quote prices, with the coverage as read, the partner's sentence and the pre-answer. */ questions: Array<Omit<CoverageAsk, 'mode'>> };
+  coverageQuestion: { needed: boolean; destination: string; /** Quotes that needed no person: answered by an earlier answer of this RFQ (carried) or matched by two independent mails; shown with an Undo. */ auto: CoverageAuto[]; /** One question for EVERY quote of the option not yet answered (lane order), each about the destination of the lane that quote prices, with the coverage as read, the partner's sentence and the pre-answer. */ questions: Array<Omit<CoverageAsk, 'mode'>> };
 }
 /** A second-lane review row of the RFQ (built in Round 7; here it is only shown). */
 export interface OpenReview { id: string; kind: 'price_stops_short' | 'customer_named_second_leg'; evidence: string | null; place: string | null; placeName: string | null; partnerQuoteId: string | null; state: 'open' | 'answered'; createdAt: Date }
@@ -173,7 +174,7 @@ export async function getComparison(tx: Tx, rfqId: string, o: { lang?: ReasonLan
   const sheetOf = new Map((await tx.query(`SELECT id, sheet_name, sheet_version, sheet_line_no FROM partner_quote WHERE sheet_line_id IS NOT NULL AND id = ANY($1)`, [rows.flatMap((o) => o.partner_quote_ids as string[])])).rows
     .map((x) => [x.id as string, { name: x.sheet_name as string, version: x.sheet_version as number, lineNo: x.sheet_line_no as number }] as const));
   const questions = new Map<string, OptionView['coverageQuestion']>();
-  for (const o of rows) { const q = await coverageQuestion(tx, rfqId, o.id, o.partner_quote_ids); questions.set(o.id, { needed: q.needed, destination: q.destination, questions: (q.pending ?? []).map(({ mode: _mode, ...p }) => p) }); }
+  for (const o of rows) { const q = await coverageQuestion(tx, rfqId, o.id, o.partner_quote_ids); questions.set(o.id, { needed: q.needed, destination: q.destination, auto: q.auto, questions: (q.pending ?? []).map(({ mode: _mode, ...p }) => p) }); }
   const openReviews: OpenReview[] = (await tx.query(
     `SELECT v.id, v.kind, v.evidence_text, v.stops_at_locode, u.name AS place_name, v.partner_quote_id, v.state, v.created_at FROM lane_review v LEFT JOIN ref_unlocode u ON u.code = v.stops_at_locode WHERE v.rfq_id = $1 AND v.state = 'open' ORDER BY v.created_at, v.id`, [rfqId])).rows
     .map((x) => ({ id: x.id, kind: x.kind, evidence: x.evidence_text, place: x.stops_at_locode, placeName: x.place_name, partnerQuoteId: x.partner_quote_id, state: x.state, createdAt: x.created_at }));
@@ -190,7 +191,7 @@ export async function getComparison(tx: Tx, rfqId: string, o: { lang?: ReasonLan
     validUntil: o.valid_until_s, transitDays: o.transit_days, routing: o.routing, viaPort: o.via_port, coverage: o.coverage, warnings: ((o.warnings ?? []) as WarningItem[]).map((w) => (w.from === 'compare' ? localizeReason(w, lang) : w)), incoterm: o.incoterm, chosen: o.id === r.chosen_option_id,
     legs: ((o.components?.legs ?? []) as OptionLeg[]), through: o.components?.through === true,
     unpriced: u.items, choosable: o.eligible && o.price != null && u.blocking.length === 0,
-    coverageQuestion: o.eligible && o.price != null && u.blocking.length === 0 ? questions.get(o.id)! : { ...questions.get(o.id)!, needed: false, questions: [] },
+    coverageQuestion: o.eligible && o.price != null && u.blocking.length === 0 ? questions.get(o.id)! : { ...questions.get(o.id)!, needed: false, auto: [], questions: [] },
   }; });
   return {
     rfqId, runId: rows[0]?.run_id ?? null, builtAt, currency: r.currency, incoterm: r.incoterm, customerRole: r.customer_role, mode: r.mode,

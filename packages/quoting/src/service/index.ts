@@ -8,3 +8,4 @@ export * from '../margin/rules.ts';
 export * from '../quotation/index.ts';
 export * from '../tariff/service.ts';
 export * from '../fx/service.ts';
+export { coverageQuestion } from '../compare/choose-coverage.ts';

@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorInfo, json } from '@/lib/client';
 import { checkBody, initialAnswers, type CheckAnswers, type Refusal } from '@/lib/check';
-import type { ImageReadView, LaneReviewView, RfqDetail, RfqLane, Sourcing as SourcingData } from '@/lib/types';
+import type { AutoConfirmation, ImageReadView, LaneReviewView, RfqDetail, RfqLane, Sourcing as SourcingData } from '@/lib/types';
 import { Card } from '@/components/ui';
 import { Suggestions } from '@/components/features/sourcing/Sourcing';
 import { T, useTr } from '@/components/T';
@@ -11,13 +11,15 @@ import { AddressConfirm, CustomerPick, NameConfirm, Readiness } from './RfqActio
 import { ImageRead } from './ImageRead';
 import { Lanes } from './Lanes';
 import { LooksRight } from './LooksRight';
+import { ConfirmationTags, SameAs } from './AutoAnswers';
 
 /**
  * "CHECK THE REQUEST" (decision 23, merge 1): who the customer is, the customer's name and address in ONE confirmation, what was read from an image, the places, the duplicate decision, and then ONE button.
  * Each answer is an act of the person (a choice, a tick, a typed correction, a note) and nothing starts answered. The answers are only held here; "Looks right, ask the partners" posts them all in one request
  * (POST /rfqs/:id/check-request), the server checks each in one transaction, and a refusal is shown beside the answer it names.
  */
-export function CheckRequest({ rfq, imageRead, missing, lanes, reviews, quotationSent, started, sourcing }: {
+export function CheckRequest({ rfq, imageRead, missing, lanes, reviews, quotationSent, started, sourcing, confirmations = [], sameAs = [] }: {
+  confirmations?: AutoConfirmation[]; sameAs?: Array<{ id: string; reference: string; origin: string | null; destination: string | null; mode: string | null }>;
   rfq: RfqDetail['rfq']; imageRead: ImageReadView | null; missing: Array<{ field: string; text: string }>; lanes: RfqLane[]; reviews: LaneReviewView[]; quotationSent: boolean; started: boolean; sourcing: SourcingData | null;
 }) {
   const tr = useTr();
@@ -46,6 +48,8 @@ export function CheckRequest({ rfq, imageRead, missing, lanes, reviews, quotatio
   return (
     <>
       {rfq.heldReason && <div className="notice" data-testid="held-reason" role="status">{rfq.heldReason}</div>}
+      <ConfirmationTags rfqId={rfq.id} canEdit={rfq.canEdit} items={confirmations} />
+      {!started && rfq.canEdit && !quotationSent && <SameAs rfqId={rfq.id} sources={sameAs} />}
       {need && <CustomerPick need={need} customer={rfq.customer} value={a.customer} onChange={(customer) => setA((x) => ({ ...x, customer }))} refusal={refusal} />}
       {nameOpen && <NameConfirm name={rfq.customer!.name} source={rfq.customer!.nameSource} canEdit={rfq.canEdit} value={a.name} onChange={(name) => setA((x) => ({ ...x, name }))} refusal={refusal} />}
       {rfq.customerAddress && <AddressConfirm view={rfq.customerAddress} canEdit={rfq.canEdit} value={a.address} onChange={(address) => setA((x) => ({ ...x, address }))} refusal={refusal} />}

@@ -8,6 +8,7 @@ import { Card, Icon, Latin } from '@/components/ui';
 import { T, TD, useLang, useTr, useZone } from '@/components/T';
 import { PlaceField, emptyPlace, type PlaceValue } from '@/components/features/places/PlaceField';
 import { ModePicker } from '@/components/features/rfqs/ModePicker';
+import { AutoTag, UndoButton } from '@/components/features/rfqs/AutoAnswers';
 import { EquipmentFields } from '@/components/features/rfqs/CargoFields';
 
 /** "4 Dec" in the reader's language (Latin digits in both). */
@@ -108,6 +109,8 @@ export function Lanes({ rfqId, canEdit, lanes, reviews, quotationSent, transship
               : <T vars={{ name: rv.answeredByName ?? '', date: dayMonth(rv.answeredAt, lang, zone) }}>{'Answered by {name} on {date}: a second lane is needed'}</T>}
             {rv.kind === 'price_stops_short' && rv.stopsAt && <> (<T vars={{ place: rv.stopsAt.name }}>{'the rate stops at {place}'}</T>)</>}
           </span>
+          {rv.basis === 'carried' && <b data-testid="auto-tag" data-basis="carried"><AutoTag basis="carried" /></b>}
+          {rv.basis === 'carried' && can && <UndoButton rfqId={rfqId} field="second_lane" target={rv.id} />}
           {can && <button type="button" className="button small" data-testid="review-change" disabled={busy !== null} onClick={() => void reopen(rv)}><T>Change my answer</T></button>}
         </p>
       ))}

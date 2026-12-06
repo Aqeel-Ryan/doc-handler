@@ -108,7 +108,11 @@ export interface LaneReviewView {
   id: string; kind: 'price_stops_short' | 'customer_named_second_leg'; state: 'open' | 'answered'; answer: 'one_lane_enough' | 'add_lane' | null;
   evidence: string | null; stopsAt: { locode: string; name: string } | null; quote: { id: string; partnerName: string | null; status: string } | null;
   answeredBy: string | null; answeredByName: string | null; answeredAt: string | null; note: string | null; createdAt: string;
+  /** 'carried': answered by the person's earlier answer on this RFQ with the same words (decision 43): tagged, with an Undo. */
+  basis?: 'person' | 'carried';
 }
+/** An answer that was not a new click on this RFQ (decisions 43 and 44): carried, matched, the customer's own answer, or copied from an earlier RFQ. Shown tagged. */
+export interface AutoConfirmation { id: string; field: string; targetKey: string; basis: 'carried' | 'matched' | 'customer_answer' | 'copied'; state: string; text: string | null; answer: unknown; evidence: string | null; sourceRfqId: string | null; sourceReference?: string | null; by: string | null; at: string }
 export interface RfqMessage {
   id: string; kind: string; status: string; recipientBasis: 'customer' | 'requester' | string; to: Array<string | { name?: string; email?: string }> | string | null;
   cc: string[] | null; subject: string; body: string; language: string; inReplyTo: string | null; updatedAt: string;
@@ -137,6 +141,7 @@ export interface RfqDetail {
   lanes: RfqLane[]; messages: RfqMessage[]; timeline: TimelineEntry[];
   /** The second-lane reviews of this RFQ, and whether a quotation was sent (then the lanes and the reviews are locked). */
   reviews?: LaneReviewView[]; quotationSent?: boolean;
+  confirmations?: AutoConfirmation[];
   parties?: RfqParty[];
   /** Fields read from an image (null when none were). */
   imageRead?: ImageReadView | null;

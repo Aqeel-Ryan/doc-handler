@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, loadPortResolver, portModeOfLane, recordReview } from '@spot/kernel';
+import { addTimeline, audit, factsOf, invalidateFor, loadPortResolver, portModeOfLane, recordReview } from '@spot/kernel';
 import { NotReady, upsertQuestionsDraft } from '@spot/intake/service';
 import { screenRfq } from '@spot/sanctions/service';
 import { discardRequestDraft, startSourcing } from '@spot/sourcing/service';
@@ -18,7 +18,9 @@ async function openProposal(tx: Tx, rfqId: string, proposalId: string, kind: 'ch
   return p;
 }
 
-export interface ApplyResult { applied: string[]; supersededQuotes: number; draftsDiscarded: number; newDrafts: number; draftsNotMade: string[] | null; needsNewComparison: true; quotationStays: boolean }
+export interface ApplyResult { applied: string[]; supersededQuotes: number; draftsDiscarded: number; newDrafts: number; draftsNotMade: string[] | null; needsNewComparison: true; quotationStays: boolean;
+  /** Decision 44c: the confirmations that rested on what the customer changed (asked again) and the ones that did not (they stand, and answer again when the same words come back). From the dependency map in @spot/kernel. */
+  reasked: string[]; standing: string[] }
 
 /**
  * A person's click: the changes become the RFQ's values (through the same columns the RFQ edit writes; a place must resolve through the place resolver, else nothing is applied and the
@@ -66,7 +68,9 @@ export async function applyAmendment(tx: Tx, actor: string, rfqId: string, propo
   if (lk.length) await tx.query(`UPDATE rfq_lane SET ${lk.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`, [cur.laneId, ...lk.map((c) => laneSet[c])]);
   await tx.query(`UPDATE amendment_proposal SET status = 'applied', decided_by = $2, decided_at = $3 WHERE id = $1`, [proposalId, actor, now]);
   await tx.query(`UPDATE customer_answer SET handled_by = $2, handled_at = $3 WHERE id = (SELECT answer_id FROM amendment_proposal WHERE id = $1) AND handled_at IS NULL`, [proposalId, actor, now]);
-  await addTimeline(tx, { rfqId, actor, kind: 'amendment.applied', data: { fields: keys } });
+  // asked once (decisions 43, 44c): only what rests on the changed facts stops carrying; every other confirmation of this RFQ stands
+  const closure = await invalidateFor(tx, rfqId, factsOf(keys as string[]), actor, 'revision');
+  await addTimeline(tx, { rfqId, actor, kind: 'amendment.applied', data: { fields: keys, asked_again: closure.confirmations } });
   await audit(tx, { actor, action: 'amendment.applied', entity: 'rfq', entityId: rfqId, data: { fields: keys, changes: ch } });
   await recordReview(tx, { kind: 'customer_answer', actor, field: 'amend_apply', rfqId, systemAnswer: 'proposed_change', personAnswer: 'applied', agreed: true });
 
@@ -85,7 +89,7 @@ export async function applyAmendment(tx: Tx, actor: string, rfqId: string, propo
   await addTimeline(tx, { rfqId, actor, kind: 'amendment.revised', data: { partner_quotes_set_aside: sq, drafts_discarded: drafts.length, new_drafts: newDrafts, quotation_still_current: quotationStays } });
   await upsertQuestionsDraft(tx, rfqId, actor);
   await screenRfq(tx, actor, rfqId, 'rfq_change');
-  return { applied: keys as string[], supersededQuotes: sq, draftsDiscarded: drafts.length, newDrafts, draftsNotMade: notMade, needsNewComparison: true, quotationStays };
+  return { applied: keys as string[], supersededQuotes: sq, draftsDiscarded: drafts.length, newDrafts, draftsNotMade: notMade, needsNewComparison: true, quotationStays, reasked: closure.confirmations, standing: closure.standing };
 }
 
 export async function dismissAmendment(tx: Tx, actor: string, rfqId: string, proposalId: string, now = new Date()): Promise<void> {

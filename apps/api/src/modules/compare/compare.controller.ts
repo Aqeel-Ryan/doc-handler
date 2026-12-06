@@ -10,7 +10,7 @@ import { DEPS, type Deps } from '../../common/deps.ts';
 import { requestLang } from '../../common/lang.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
-import { viewerOf } from '../quotation/rfq-access.ts';
+import { claimIfUnassigned, viewerOf } from '../quotation/rfq-access.ts';
 
 const COVERAGE_ANSWER = z.discriminatedUnion('answer', [z.object({ answer: z.literal('yes') }).strict(), z.object({ answer: z.literal('no'), place: z.string().trim().min(2).max(120) }).strict()]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -77,7 +77,7 @@ export class CompareController {
   async choose(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
     const b = parse(z.object({ optionId: z.string().uuid(), acknowledgedReasons: z.array(z.string().trim().max(60)).max(20).default([]),
       coverage: z.union([COVERAGE_ANSWER, z.array(COVERAGE_ANSWER).min(1).max(2)]).optional() }), body, 'Choose one of the options.');
-    return this.run(req, id, true, async (tx) => { const chosen = await chooseOption(tx, req.actor, id, b.optionId, b.acknowledgedReasons, { now: this.deps.now(), coverage: b.coverage }); return { chosen, comparison: await getComparison(tx, id) }; });
+    return this.run(req, id, true, async (tx) => { await claimIfUnassigned(tx, req, id); const chosen = await chooseOption(tx, req.actor, id, b.optionId, b.acknowledgedReasons, { now: this.deps.now(), coverage: b.coverage }); return { chosen, comparison: await getComparison(tx, id) }; });
   }
 
   /** The markup on cost SUGGESTED for this RFQ, the company's minimum for its mode, the cost of the chosen option, and what that markup comes to (`result`: sell, profit, margin of the sell price). A suggestion only: the quotation step confirms. */

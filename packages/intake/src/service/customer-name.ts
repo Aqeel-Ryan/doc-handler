@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, recordReview } from '@spot/kernel';
+import { addTimeline, audit, invalidateFor, recordReview } from '@spot/kernel';
 import { upsertQuestionsDraft } from './drafts.ts';
 import { emailDomain, isFreeMailDomain } from '../read/index.ts';
 
@@ -80,6 +80,7 @@ export async function pickCustomer(tx: Tx, actor: string, rfqId: string, b: { cu
   await tx.query(`UPDATE rfq SET customer_id = $2, contact_id = $3, customer_pick_needed = $4, held_reason = CASE WHEN $4::text IS NULL THEN NULL ELSE held_reason END, updated_at = now() WHERE id = $1`, [rfqId, b.customerId, contactId, stillPick]);
   await addTimeline(tx, { rfqId, actor, kind: 'rfq.customer_picked', data: { customerId: b.customerId, contactId } });
   await audit(tx, { actor, action: 'rfq.customer_picked', entity: 'rfq', entityId: rfqId, data: { customerId: b.customerId, contactId } });
+  if (before?.customer_id !== b.customerId) await invalidateFor(tx, rfqId, ['customer'], actor, 'edit');   // a different customer: what was confirmed for the old one stops carrying
   await upsertQuestionsDraft(tx, rfqId, actor);
   await recordReview(tx, { kind: 'customer_pick', actor, field: 'customer', rfqId, ctx: { type: 'customer', id: b.customerId }, systemAnswer: before?.customer_id ?? null, personAnswer: b.customerId });
   if (contactId || before?.contact_id) await recordReview(tx, { kind: 'customer_pick', actor, field: 'contact', rfqId, ctx: { type: 'customer', id: b.customerId }, systemAnswer: before?.contact_id ?? null, personAnswer: contactId });

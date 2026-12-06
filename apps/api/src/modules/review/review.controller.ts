@@ -9,7 +9,7 @@ import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
 import { quoteBody as quotationBody, makeQuotationDraft } from '../quotation/quotation.controller.ts';
-import { runOnRfq, UUID } from '../quotation/rfq-access.ts';
+import { claimIfUnassigned, runOnRfq, UUID } from '../quotation/rfq-access.ts';
 import { storeFor } from '../send/doors.ts';
 import { guardedStore } from '../../common/storage.ts';
 import { named } from './named.ts';
@@ -48,6 +48,7 @@ export class ReviewController {
     if (!s) throw new Coded(503, 'no_storage', 'File storage is not available right now, so the quotation PDF cannot be kept.');
     const store = guardedStore(s);
     return runOnRfq(this.deps, req, id, true, async (tx) => {
+      await claimIfUnassigned(tx, req, id);   // decision 44d: acting on an unassigned RFQ claims it
       const answered: string[] = [];
       for (const im of b.images) {
         await named('images', () => confirmImageQuote(tx, req.actor, im.quoteId, im.figures as never, { totalFor, rfqId: id, now: this.deps.now() }));
