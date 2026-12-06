@@ -85,6 +85,14 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 51. **Anything that differs by how a company or a person works is a per-user switch:** off by default, asked the first time it applies to that user, affecting only that user, and changed by asking Aqeel, or on the My choices page when Aqeel is off. Owner policy and Admin settings stay as they are and are never switches.
 52. **Arabic, for now, means the Arabic screen option and reading Arabic from document images.** Everything else is English first.
 
+## Decisions of 7 Dec 2026, seventh batch (after batch 1)
+
+53. **Revised quotation:** after a customer changes the request, a new version is issued on the same RFQ. The old one stays on record marked as replaced. The new one goes through the price review and Send again.
+54. **The markup never moves because of credit.** The credit-cost uplift is removed.
+55. **Payment terms (the credit duration offered) are picked by the coordinator.** Nothing is pre-selected.
+56. **A quotation's validity defaults to the validity the freight partner gave.** MARSA supplies no validity of its own.
+57. **The cheapest complete option is marked "Lowest price", not "Suggested".**
+
 ## Role definitions (from the owner, 5 Dec 2026)
 
 - **Sales coordinator:** all RFQ work as built. Partners and rate sheets as now. Sees own and unassigned RFQs only. A personal mailbox's cards and 'Not read as RFQs' rows belong to that mailbox's user only; no other role sees or acts on them.
