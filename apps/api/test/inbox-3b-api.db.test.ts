@@ -91,7 +91,7 @@ describe('the panel "What Aqeel found"', () => {
     expect(field('incoterm')).toMatchObject({ value: 'FOB', status: 'from_mail' });
     expect(field('shipper')).toMatchObject({ value: null, status: 'missing' });
     expect(p.missing.length).toBeGreaterThan(0);                 // the readiness check's own list
-    expect(p.next).toMatchObject({ key: 'check_request', rfqId: r, target: { section: 'facts', anchor: 'facts-h' } });
+    expect(p.next).toMatchObject({ key: 'check_request', rfqId: r, target: { section: 'check', anchor: '', path: '/check' } });
     expect(p.waiting.customerWaitingOnUs.since).toBeTruthy();    // the customer wrote and nobody answered
     const roles = Object.fromEntries(p.social.whoIsWho.map((w: { address: string; role: string }) => [w.address, w.role]));
     expect(roles).toMatchObject({ 'mona@gulfbridge.test': 'customer', 'rates@seaway.test': 'partner', 'omar@inbox3b.test': 'colleague', 'stranger@elsewhere.test': 'new' });

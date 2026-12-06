@@ -1,0 +1,390 @@
+import { expect, test } from '@playwright/test';
+import { asPerson, policy, system } from './roles';
+import { SEEDED_PHOTO } from '../seed-files';
+import { apiGet, apiSend, langOf, unique } from './intake-support';
+import { outbox, replyTo, deliver, sendOne, sendsNothing, SARA_MAILBOX } from './journey-support';
+import { PEOPLE } from './support';
+import { SEAWAY, askPartners, chooseByApi, confirmName, finish, handQuote, isAr, mailRfq, makeDraftUi, say, tag, toScreen } from './review-support';
+
+// The two review screens (decision 23): "Check the request" (/rfqs/<id>/check) and "Review the price" (/rfqs/<id>/price). docs/records/CHECKS-INVENTORY.md lists fifteen checks the SERVER enforces; each test below
+// is named with a check id ("[screen:<id>]") and proves that the person SEES that check on the screen where it applies: the notice, the button held back, or the refusal in words. Where the check only shows after a
+// refused act, the test does the act with the real buttons. Every test makes its own RFQ (from its own mail, or through the API) with names of its own, so none touches the seed or another test.
+// Set-up that is not what a test is about (a partner's typed price, the comparison, the choice) goes through the real API as the signed-in person.
+
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xd9]);   // a tiny JPEG: the fake reader never looks at the bytes
+const CONSIGNEE = { en: 'Zorvath Quillen Trading LLC', ar: 'Dravik Montell Shipping LLC' } as const;   // e2e/seed.ts: the list "E2E Review Screens Watch"
+
+test.describe('the review screens show the server\'s checks', () => {
+  test.describe.configure({ timeout: 300_000 });
+
+  test('[screen:customer_address_confirmed] "Check the request" says the address is not confirmed; on "Review the price" Send is refused in plain words until one click confirms it', async ({ page }, info) => {
+    const lang = langOf(info), t = tag(lang);
+    const customerMail = `ahmed@abc-${t}.test`;
+    const brand = `Abc${t[0]!.toUpperCase()}${t.slice(1)}`;   // a customer of this run's own
+    const arrived = await deliver(SARA_MAILBOX, {
+      from: 'omar@e2e.test', fromName: 'Omar Coordinator', to: [SARA_MAILBOX], subject: `Quote for ${brand}`,
+      text: isAr(lang) ? `نرجو تسعير شنغهاي إلى حمد 2x40HC لشركة ${brand} Trading، جهة الاتصال أحمد ${customerMail}` : `Hi, please quote Shanghai to Hamad 2x40HC for ${brand} Trading, contact Ahmed ${customerMail}. Thanks, Omar`,
+    });
+    expect(arrived.outcome, arrived.reason).toBe('rfq');
+    const id = arrived.rfqId!;
+    await toScreen(page, id, 'check');
+    const box = page.getByTestId('address-confirm');
+    await expect(box).toContainText(say(lang, 'Address not confirmed', 'العنوان غير مؤكد'));
+    await expect(box).toContainText(customerMail);
+    await expect(page.getByTestId('address-ok')).toBeVisible();
+    if (await page.getByTestId('name-confirm').count()) await confirmName(page, lang);
+
+    // a priced option is chosen, the quotation is drafted on "Review the price", and Send is refused with the plain message: nothing leaves
+    await handQuote(page, id, SEAWAY.name);
+    await chooseByApi(page, id, SEAWAY.name);
+    await toScreen(page, id, 'price');
+    await expect(page.getByTestId('address-confirm')).toContainText(say(lang, 'Address not confirmed', 'العنوان غير مؤكد'));
+    await makeDraftUi(page, lang);
+    await sendsNothing(async () => {
+      await page.getByTestId('draft-send').click();
+      await expect(page.getByTestId('draft-msg')).toContainText(say(lang, 'is not confirmed: it did not come from a verified sender', 'غير مؤكد: لم يأتِ من مرسل تم التحقق منه'));
+    });
+    // one click confirms it, here; the notice goes and the quotation goes
+    await page.getByTestId('address-ok').click();
+    await expect(page.getByTestId('address-ok')).toHaveCount(0);
+    await sendOne(() => page.getByTestId('draft-send').click(), () => expect(page.getByTestId('quotation-sent')).toBeVisible(), customerMail);
+    await finish(page, lang);
+  });
+
+  test('[screen:customer_name_confirmed] a customer name made from the mail is flagged on both screens; the quotation draft is refused with the reason until one click confirms it', async ({ page }, info) => {
+    const lang = langOf(info), t = tag(lang);
+    const rfq = await mailRfq(page, lang, t);
+    await toScreen(page, rfq.id, 'check');
+    await expect(page.getByTestId('name-confirm')).toContainText(say(lang, 'Customer name not confirmed', 'اسم العميل غير مؤكد'));
+    await expect(page.getByTestId('name-confirm')).toContainText(say(lang, 'A quotation cannot be drafted until you confirm the name', 'لا يمكن إعداد عرض سعر قبل تأكيد الاسم'));
+    await expect(page.getByTestId('name-ok')).toBeVisible();
+
+    await handQuote(page, rfq.id, SEAWAY.name, { covers: { origin: false, freight: true, destination: true } });
+    await chooseByApi(page, rfq.id, SEAWAY.name);
+    await toScreen(page, rfq.id, 'price');
+    await expect(page.getByTestId('name-confirm')).toContainText(say(lang, 'Customer name not confirmed', 'اسم العميل غير مؤكد'));
+    await page.getByTestId('margin-use').click();
+    await page.getByTestId('quotation-make').click();
+    await expect(page.getByTestId('quotation-error')).toBeVisible();   // the server's refusal, in the person's words
+    await expect(page.getByTestId('quotation-error')).toContainText(/customer name is not confirmed|اسم العميل/);   // (the server's sentence reaches the Arabic page in English: it has no Arabic text yet)
+    await expect(page.getByTestId('quotation-summary')).toHaveCount(0);
+    await confirmName(page, lang);   // the markup stays confirmed: the same press now makes the draft
+    await page.getByTestId('quotation-make').click();
+    await expect(page.getByTestId('quotation-summary')).toBeVisible();
+    await finish(page, lang);
+  });
+
+  test('[screen:lane_places_equipment] a request without its places or equipment lists what is missing, and "Looks right" stays off', async ({ page }, info) => {
+    const lang = langOf(info);
+    const made = await apiSend<{ id: string }>(page, 'POST', '/rfqs', { customer: { name: unique('E2E Blank'), email: `b${Date.now().toString(36)}@blank-e2e.test` }, lane: { mode: 'FCL', equipment: {} }, source: 'form' });
+    await toScreen(page, made.id, 'check');
+    const notice = page.getByTestId('readiness');
+    await expect(notice).toContainText(say(lang, 'Partner requests cannot start yet. Still missing:', 'لا يمكن بدء طلبات الشركاء بعد. ما زال ناقصاً:'));
+    const words = { origin: ['Where it ships from', 'من أين تُشحن'], destination: ['Where it ships to', 'إلى أين تُشحن'], container_type: ['Container type', 'نوع الحاوية'] } as const;
+    for (const [f, [en, a]] of Object.entries(words)) await expect(notice.locator(`li[data-field="${f}"]`)).toContainText(say(lang, en, a));
+    await expect(notice.locator('li[data-field="count"]')).toBeVisible();
+    await expect(page.getByTestId('looks-right')).toBeDisabled();
+    await expect(page.getByTestId('looks-right-wait')).toContainText(say(lang, 'Fix what is listed above first', 'عالجوا أولاً ما هو مذكور أعلاه'));
+    await expect(page.getByTestId('sourcing')).toHaveCount(0);   // no partner draft exists
+    await finish(page, lang);
+  });
+
+  test('[screen:duplicate_hold] a possible duplicate holds the request on "Check the request" until a person releases it with a note', async ({ page }, info) => {
+    const lang = langOf(info), t = tag(lang);
+    const more = `Our ref: PO-77${Date.now() % 100000}`;   // the same shipment: size, goods and the customer's own reference agree
+    const first = await mailRfq(page, lang, t, { more });
+    const second = await mailRfq(page, lang, t, { more, subject: `Another enquiry, same shipment ${t}`, customerMail: first.customerMail });
+    expect(second.id).not.toBe(first.id);
+    await toScreen(page, second.id, 'check');
+    await expect(page.getByTestId('duplicate-note')).toContainText(first.reference);
+    await expect(page.getByTestId('duplicate-note')).toContainText(say(lang, 'Freight partners are not asked until you decide', 'لا يُسأل شركاء الشحن حتى تقرروا'));
+    const notice = page.getByTestId('readiness');
+    await expect(notice.locator('li[data-field="duplicate"]')).toContainText(say(lang, 'Decide about the possible duplicate', 'القرار بشأن احتمال التكرار'));
+    await expect(page.getByTestId('looks-right')).toBeDisabled();
+    await expect(page.getByTestId('release-hold')).toBeDisabled();   // a note is needed
+    await notice.locator('input[name="releaseNote"]').fill(say(lang, 'A different shipment: checked with the customer.', 'شحنة أخرى: تحققنا مع العميل.'));
+    await page.getByTestId('release-hold').click();
+    await expect(page.getByTestId('readiness')).toHaveCount(0);
+    await expect(page.getByTestId('looks-right')).toBeEnabled();
+    await finish(page, lang);
+  });
+
+  test('[screen:image_read_confirmed] fields read from an image are marked, hold "Looks right", and are confirmed by one click', async ({ page }, info) => {
+    const lang = langOf(info);
+    await page.goto('/rfqs/new');
+    await page.getByTestId('image-files').setInputFiles({ name: 'request.jpg', mimeType: 'image/jpeg', buffer: JPEG });
+    await page.getByTestId('image-read').click();
+    await expect(page.getByTestId('image-summary')).toBeVisible();
+    await page.locator('input[name="customerName"]').fill(unique(`Image Screen ${lang}`));
+    await page.locator('input[name="contactEmail"]').fill(`ahmed-${Date.now().toString(36)}@image-screen.test`);
+    await page.getByTestId('create-rfq').click();
+    await expect(page).toHaveURL(/\/rfqs\/[0-9a-f-]{36}$/);
+    const id = new URL(page.url()).pathname.split('/')[2]!;
+
+    await toScreen(page, id, 'check');
+    await expect(page.getByTestId('image-read-label')).toHaveText(say(lang, 'Read from an image: check it against the attachment', 'قُرئ من صورة: قارنوه بالمرفق'));
+    await expect(page.getByTestId('image-read').locator('[data-field="origin"]').getByTestId('image-evidence')).toContainText('Shanghai');
+    await expect(page.getByTestId('readiness').locator('li[data-field="image_unconfirmed"]')).toContainText(say(lang, 'Fields were read from an image: confirm them before asking partners', 'قُرئت حقول من صورة: أكّدوها قبل سؤال الشركاء'));
+    await expect(page.getByTestId('looks-right')).toBeDisabled();
+    await page.getByTestId('rfq-image-confirm').click();
+    await expect(page.getByTestId('rfq-image-confirmed')).toBeVisible();
+    await expect(page.getByTestId('readiness').locator('li[data-field="image_unconfirmed"]')).toHaveCount(0);
+    await finish(page, lang);
+  });
+
+  test('[screen:partner_image_figures_confirmed] a price read from a partner\'s image is labelled on "Review the price", cannot be chosen, and is chosen once the figures are confirmed', async ({ page }, info) => {
+    const lang = langOf(info), t = tag(lang);
+    const rfq = await mailRfq(page, lang, t);
+    await toScreen(page, rfq.id, 'check');
+    await confirmName(page, lang);
+    const request = await askPartners(page, lang, SEAWAY);
+    const scan = await deliver(SARA_MAILBOX, replyTo(request, SEAWAY.email, 'Dear colleague,\nPlease see our rate in the attached scan.\nRegards, Wei', { attachments: [{ filename: 'rate-scan.jpg', mime: 'image/jpeg', bytes: SEEDED_PHOTO }] }));
+    expect(scan.outcome, scan.reason).toBe('handled');
+
+    await toScreen(page, rfq.id, 'price');
+    const row = () => page.locator(`[data-testid="quote-row"][data-partner="${SEAWAY.name}"]`).first();
+    await expect(row().getByTestId('image-label')).toHaveText(say(lang, 'Read from an image: check it against the attachment', 'قُرئ من صورة: قارنوه بالمرفق'));
+    await expect(row().getByTestId('image-file')).toContainText('rate-scan.jpg');
+    await page.getByTestId('close-compare').click();
+    await page.getByTestId('compare-run').click();
+    const option = page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`);
+    await expect(option.getByTestId('ineligible-reason').first()).toHaveAttribute('data-code', 'image_unconfirmed');
+    await expect(option.getByTestId('badge-ineligible')).toContainText(say(lang, 'Not confirmed', 'غير مؤكَّد'));
+    await expect(option.getByTestId('choose')).toBeDisabled();
+    await row().getByTestId('image-confirm').click();
+    await expect(row().getByTestId('image-confirmed')).toBeVisible();
+    await page.getByTestId('compare-run').click();
+    await expect(page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`).first().getByTestId('choose')).toBeEnabled();
+    await finish(page, lang);
+  });
+
+  test('[screen:coverage_confirmed] choosing an option on "Review the price" asks the coverage question first, and nothing is chosen until a person answers', async ({ page }, info) => {
+    const lang = langOf(info), t = tag(lang);
+    const rfq = await mailRfq(page, lang, t);
+    await handQuote(page, rfq.id, SEAWAY.name, { covers: { origin: false, freight: true, destination: true }, coverageText: 'port to port' });
+    await toScreen(page, rfq.id, 'price');
+    if (await page.getByTestId('close-compare').count()) await page.getByTestId('close-compare').click();
+    await page.getByTestId('compare-run').click();
+    const row = page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`).first();
+    await expect(row).toBeVisible();
+    await row.getByTestId('choose').click();
+    const dialog = page.getByTestId('coverage-dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('coverage-question')).toContainText(say(lang, 'This rate covers delivery to', 'هل يشمل هذا السعر التسليم إلى'));
+    await expect(dialog.getByTestId('coverage-question')).toContainText(/Hamad|حمد/);
+    await expect(dialog.getByTestId('coverage-yes')).toBeVisible();
+    await expect(dialog.getByTestId('coverage-no')).toBeVisible();
+    await expect(row).not.toHaveAttribute('data-chosen', 'yes');   // asked, not assumed
+    await dialog.getByTestId('coverage-yes').click();
+    await expect(page.getByTestId('coverage-dialog')).toHaveCount(0);
+    await expect(page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`).first()).toHaveAttribute('data-chosen', 'yes');
+    await finish(page, lang);
+  });
+
+  test('[screen:incomplete_acknowledged] an option that does not price everything is chosen only after the person ticks what is not priced', async ({ page }, info) => {
+    const lang = langOf(info), t = tag(lang);
+    const rfq = await mailRfq(page, lang, t);   // FOB, our customer the buyer: freight AND destination are to be priced
+    await handQuote(page, rfq.id, SEAWAY.name);   // freight only
+    await toScreen(page, rfq.id, 'price');
+    if (await page.getByTestId('close-compare').count()) await page.getByTestId('close-compare').click();
+    await page.getByTestId('compare-run').click();
+    const row = page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`).first();
+    await expect(row.getByTestId('part-destination')).toHaveAttribute('data-state', 'missing');
+    await row.getByTestId('choose').click();
+    for (let i = 0; i < 1; i++) await page.getByTestId('coverage-dialog').getByTestId('coverage-yes').click();
+    const panel = row.getByTestId('ack-panel');
+    await expect(panel).toContainText(say(lang, 'This option does not price everything', 'هذا الخيار لا يسعّر كل شيء'));
+    await expect(panel.getByTestId('ack-item')).toHaveCount(1);
+    await expect(panel.getByTestId('ack-item').first()).toHaveAttribute('data-component', 'destination');
+    await expect(panel.getByTestId('ack-item').first()).toContainText(say(lang, 'I understand this is not priced and will be stated as not included', 'أُقرّ بأنه غير مسعّر وسيُذكر أنه غير مشمول'));
+    await expect(panel.getByTestId('choose-confirm')).toBeDisabled();
+    await expect(row).not.toHaveAttribute('data-chosen', 'yes');
+    await panel.getByRole('checkbox').check();
+    await expect(panel.getByTestId('choose-confirm')).toBeEnabled();
+    await panel.getByTestId('choose-confirm').click();
+    await expect(page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`).first()).toHaveAttribute('data-chosen', 'yes');
+    await finish(page, lang);
+  });
+
+  test('[screen:sanctions_match_blocks] a partner request to a party with a possible match is refused in words on "Check the request"; the match is read and cleared on "Review the price", and the send goes', async ({ page }, info) => {
+    const lang = langOf(info), t = tag(lang);
+    const consignee = CONSIGNEE[lang];
+    const rfq = await mailRfq(page, lang, t, { more: isAr(lang) ? `المرسل إليه: ${consignee}` : `Consignee: ${consignee}` });
+    await toScreen(page, rfq.id, 'check');
+    await page.getByTestId('looks-right').click();
+    const draft = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`);
+    await expect(draft).toHaveCount(1);
+    await sendsNothing(async () => {
+      await draft.getByTestId('sdraft-send').click();
+      await expect(draft.getByTestId('sdraft-msg')).toContainText(say(lang, 'A possible sanctions match must be reviewed before this can be sent.', 'يجب مراجعة تطابق محتمل مع قوائم العقوبات قبل إرسال هذه الرسالة.'));
+    });
+
+    await toScreen(page, rfq.id, 'price');
+    const hit = page.getByTestId('sanctions-open-hit');
+    await expect(hit).toHaveCount(1);
+    await expect(hit.getByTestId('hit-entry')).toContainText(consignee);
+    await expect(page.getByTestId('sanctions-note')).toBeVisible();
+    await hit.getByTestId('hit-not-same').click();
+    await hit.getByTestId('hit-note').fill(say(lang, 'A different company: checked its registration.', 'شركة أخرى: تحققنا من سجلها التجاري.'));
+    await hit.getByTestId('hit-submit').click();
+    await expect(page.getByTestId('sanctions-open-hit')).toHaveCount(0);
+    const again = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`).filter({ has: page.getByTestId('sdraft-send') });
+    await expect(again).toHaveCount(1);
+    await sendOne(() => again.getByTestId('sdraft-send').click(), () => expect(again).toHaveCount(0), SEAWAY.email);
+    await finish(page, lang);
+  });
+
+  test('[screen:approval_before_send] with the manager\'s approval required, "Review the price" shows the quotation waiting and has no Send button', async ({ page, browser }, info) => {
+    const lang = langOf(info), t = tag(lang);
+    try {
+      await system(browser, info, { managersEnabled: true });
+      await policy(browser, info, { approvalMarkupPolicy: 'always' });
+      const admin = await asPerson(browser, 'admin', info);
+      try {
+        const team = await apiGet<{ users: Array<{ id: string; email: string }> }>(admin.page, '/team');
+        await apiSend(admin.page, 'PUT', `/team/users/${team.users.find((u) => u.email === PEOPLE.sara.email)!.id}/manager`, { managerId: team.users.find((u) => u.email === PEOPLE.mina.email)!.id });
+      } finally { await admin.ctx.close(); }
+
+      const rfq = await mailRfq(page, lang, t);
+      await toScreen(page, rfq.id, 'check');
+      await confirmName(page, lang);
+      await handQuote(page, rfq.id, SEAWAY.name, { covers: { origin: false, freight: true, destination: true } });
+      await chooseByApi(page, rfq.id, SEAWAY.name);
+      await toScreen(page, rfq.id, 'price');
+      await expect(page.getByTestId('quotation')).toBeVisible();
+      await page.getByTestId('margin-use').click();
+      await expect(page.getByTestId('margin-needs-approval')).toBeVisible();
+      if (isAr(lang)) await page.getByTestId('quotation-language').selectOption('ar');
+      await page.getByTestId('quotation-make').click();
+      await expect(page.getByTestId('draft-waiting-approval')).toContainText(say(lang, 'Waiting for approval by Mina Manager', 'بانتظار موافقة Mina Manager'));
+      await expect(page.getByTestId('draft-send')).toHaveCount(0);
+      await expect(page.getByTestId('approval-card').getByTestId('approval-waiting')).toBeVisible();
+      await finish(page, lang);
+    } finally {
+      await policy(browser, info, { approvalMarkupPolicy: 'none' });
+      const admin = await asPerson(browser, 'admin', info);
+      try {
+        const team = await apiGet<{ users: Array<{ id: string; email: string }> }>(admin.page, '/team');
+        await apiSend(admin.page, 'PUT', `/team/users/${team.users.find((u) => u.email === PEOPLE.sara.email)!.id}/manager`, { managerId: null });
+      } finally { await admin.ctx.close(); }
+      await system(browser, info, { managersEnabled: false });
+    }
+  });
+
+  test('[screen:no_customer_in_partner_text] a partner request that names the customer is refused on "Check the request", with the reason, and is not kept', async ({ page }, info) => {
+    const lang = langOf(info), t = tag(lang);
+    const rfq = await mailRfq(page, lang, t);
+    expect(rfq.customer).not.toBe('');
+    await toScreen(page, rfq.id, 'check');
+    await confirmName(page, lang);
+    await page.getByTestId('looks-right').click();
+    const draft = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`);
+    await expect(draft).toHaveCount(1);
+    await expect(draft.locator('textarea[name="sdraftBody"]')).not.toHaveValue(new RegExp(rfq.customer, 'i'));
+    await expect(page.getByTestId('sourcing-no-send')).toContainText(say(lang, 'A request never names the customer', 'ولا يذكر أي طلب اسم العميل'));
+    const body = draft.locator('textarea[name="sdraftBody"]');
+    await body.fill(`${await body.inputValue()}\nThis is for ${rfq.customer}.`);
+    await draft.getByTestId('sdraft-save').click();
+    await expect(draft.getByTestId('sdraft-msg')).toContainText(rfq.customer);
+    await page.reload();
+    await expect(page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`).locator('textarea[name="sdraftBody"]')).not.toHaveValue(new RegExp(rfq.customer, 'i'));
+    await finish(page, lang);
+  });
+
+  test('[screen:quotation_current_and_valid] the draft shows its validity date; a quotation replaced in another window is refused at Send in words, and nothing leaves', async ({ page }, info) => {
+    const lang = langOf(info), t = tag(lang);
+    const rfq = await mailRfq(page, lang, t);
+    await toScreen(page, rfq.id, 'check');
+    await confirmName(page, lang);
+    await handQuote(page, rfq.id, SEAWAY.name, { covers: { origin: false, freight: true, destination: true } });
+    await chooseByApi(page, rfq.id, SEAWAY.name);
+    await toScreen(page, rfq.id, 'price');
+    await makeDraftUi(page, lang);
+    await expect(page.getByTestId('quotation-valid')).toContainText(/20\d\d-\d\d-\d\d/);   // the person reads how long it holds
+
+    // the same quotation is withdrawn and made again from another window (a second tab, a colleague): this page still shows the old draft
+    await apiSend(page, 'DELETE', `/rfqs/${rfq.id}/quotation`);
+    await apiSend(page, 'POST', `/rfqs/${rfq.id}/quotation`, { marginPct: 12, language: 'en', showRouting: false });
+    await sendsNothing(async () => {
+      await page.getByTestId('draft-send').click();
+      await expect(page.getByTestId('draft-msg')).toContainText(isAr(lang) ? /ليست مسودة|استُبدل عرض السعر هذا أو سُحب/ : /not a draft|replaced or withdrawn/);
+    });
+    await finish(page, lang);
+  });
+
+  test('[screen:content_hash] a message changed after it was opened is not sent: "Review the price" shows the new text and says to read it again, then Send goes with what was read', async ({ page }, info) => {
+    const lang = langOf(info), t = tag(lang);
+    const rfq = await mailRfq(page, lang, t);
+    await toScreen(page, rfq.id, 'check');
+    await confirmName(page, lang);
+    await handQuote(page, rfq.id, SEAWAY.name, { covers: { origin: false, freight: true, destination: true } });
+    await chooseByApi(page, rfq.id, SEAWAY.name);
+    await toScreen(page, rfq.id, 'price');
+    await makeDraftUi(page, lang);
+    const before = await page.getByTestId('draft-body').inputValue();
+
+    // another window (or the signature, the footer) changes the message after this page opened it
+    const added = `\n${say(lang, 'P.S. Please confirm receipt.', 'ملاحظة: يرجى تأكيد الاستلام.')}`;
+    await apiSend(page, 'PATCH', `/rfqs/${rfq.id}/quotation/message`, { body: before + added });
+    await sendsNothing(async () => {
+      await page.getByTestId('draft-send').click();
+      await expect(page.getByTestId('notice-changed')).toContainText(say(lang, 'The message changed after you opened it. Read it again below, then press Send.', 'تغيّرت الرسالة بعد أن فتحتموها. اقرؤوها من جديد أدناه ثم اضغطوا إرسال.'));
+    });
+    await expect(page.getByTestId('draft-body')).toHaveValue(before + added);   // the page now shows exactly what would go
+    await page.getByTestId('draft-save').click();   // the person has read it again: one save puts what is on screen under the new hash
+    await expect(page.getByTestId('draft-send')).toBeEnabled();
+    const sent = await sendOne(() => page.getByTestId('draft-send').click(), () => expect(page.getByTestId('quotation-sent')).toBeVisible(), rfq.customerMail);
+    expect(sent.text).toContain(added.trim());
+    await finish(page, lang);
+  });
+
+  test('[screen:send_limits_and_mailbox] a person whose mailbox is not allowed to send is refused at Send on "Review the price", in words, and nothing leaves', async ({ page, browser }, info) => {
+    const lang = langOf(info);
+    const omar = await asPerson(browser, 'omar', info);   // Omar's mailbox is connected for reading only (e2e/seed.ts): it may not send
+    try {
+      const p = omar.page;
+      // Sara (who may send) makes the RFQ ready and passes it on to Omar, who now holds it and presses Send
+      const sara = await mailRfq(page, lang, tag(lang));
+      await toScreen(page, sara.id, 'check');
+      await confirmName(page, lang);
+      await handQuote(page, sara.id, SEAWAY.name, { covers: { origin: false, freight: true, destination: true } });
+      await chooseByApi(page, sara.id, SEAWAY.name);
+      const omarId = (await apiGet<{ user: { id: string } }>(p, '/me')).user.id;
+      await apiSend(page, 'POST', `/rfqs/${sara.id}/pass-on`, { toUserId: omarId });
+      const made = { id: sara.id };
+      await toScreen(p, made.id, 'price');
+      await makeDraftUi(p, lang);
+      await sendsNothing(async () => {
+        await p.getByTestId('draft-send').click();
+        await expect(p.getByTestId('draft-msg')).toContainText(say(lang, 'has not been allowed to send', 'لم يُسمح لصندوق بريدكم بالإرسال'));
+      });
+      await finish(p, lang);
+    } finally { await omar.ctx.close(); }
+  });
+
+  test('[screen:no_send_without_person] "Looks right" only writes drafts: the screen says one goes when Send is pressed on it, nothing has left, and exactly one mail goes per press', async ({ page }, info) => {
+    const lang = langOf(info), t = tag(lang);
+    const rfq = await mailRfq(page, lang, t);
+    await toScreen(page, rfq.id, 'check');
+    await confirmName(page, lang);
+    const before = (await outbox()).length;
+    await page.getByTestId('looks-right').click();
+    await expect(page.getByTestId('asked-partners')).toContainText(say(lang, 'The partners were asked. Read each request below, then send it.', 'تم سؤال الشركاء. اقرؤوا كل طلب أدناه ثم أرسلوه.'));
+    await expect(page.getByTestId('sourcing-no-send')).toContainText(say(lang, 'one goes only when you press Send on it', 'لا يُرسل أيّ منها إلا حين تضغطون'));
+    const draft = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`).filter({ has: page.getByTestId('sdraft-send') });
+    await expect(draft).toHaveCount(1);
+    await expect(draft.getByTestId('sdraft-send')).toBeEnabled();
+    expect((await outbox()).length, 'nothing left when the drafts were made').toBe(before);
+    // the price screen says the same about the quotation, and still nothing has left
+    await toScreen(page, rfq.id, 'price');
+    await expect(page.getByTestId('sourcing-no-send')).toContainText(say(lang, 'one goes only when you press Send on it', 'لا يُرسل أيّ منها إلا حين تضغطون'));
+    expect((await outbox()).length).toBe(before);
+    // one press, one mail
+    await toScreen(page, rfq.id, 'check');
+    const again = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`).filter({ has: page.getByTestId('sdraft-send') });
+    const sent = await sendOne(() => again.getByTestId('sdraft-send').click(), () => expect(again).toHaveCount(0), SEAWAY.email);
+    expect(sent.text + sent.subject).not.toContain(rfq.customer);
+    await finish(page, lang);
+  });
+});
+

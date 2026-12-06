@@ -30,10 +30,10 @@ describe('nextStep(): one obvious step, as a table (never model-chosen)', () => 
     const n = nextStep(F(facts));
     expect(n).toEqual({ key, rfqId: 'r1', target: NEXT_TARGETS[key as keyof typeof NEXT_TARGETS] });
   });
-  it('every step links into the existing RFQ page (a section and the id of its heading)', () => {
-    expect(NEXT_TARGETS.check_request).toEqual({ section: 'facts', anchor: 'facts-h' });
+  it('the two review steps go to their own screens (decision 23); every other step links into the existing RFQ page (a section and the id of its heading)', () => {
+    expect(NEXT_TARGETS.check_request).toEqual({ section: 'check', anchor: '', path: '/check' });
+    expect(NEXT_TARGETS.review_price).toEqual({ section: 'price', anchor: '', path: '/price' });
     expect(NEXT_TARGETS.send_draft.anchor).toBe('drafts-h');
-    expect(NEXT_TARGETS.review_price.anchor).toBe('cmp-h');
     expect(NEXT_TARGETS.read_reply.anchor).toBe('src-h');
   });
 });

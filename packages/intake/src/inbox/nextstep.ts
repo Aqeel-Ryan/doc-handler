@@ -5,14 +5,14 @@
 export type NextKey = 'check_request' | 'review_price' | 'send_draft' | 'read_reply' | 'open';
 
 /** The sections of the RFQ page (apps/web/app/(app)/rfqs/[id]): `anchor` is the id of the section's heading. */
-export const NEXT_TARGETS: Record<NextKey, { section: string; anchor: string }> = {
-  check_request: { section: 'facts', anchor: 'facts-h' },
-  review_price: { section: 'compare', anchor: 'cmp-h' },
+export const NEXT_TARGETS: Record<NextKey, { section: string; anchor: string; /** A screen of its own after the RFQ's address (decision 23: "Check the request", "Review the price"). */ path?: string }> = {
+  check_request: { section: 'check', anchor: '', path: '/check' },
+  review_price: { section: 'price', anchor: '', path: '/price' },
   send_draft: { section: 'drafts', anchor: 'drafts-h' },
   read_reply: { section: 'sourcing', anchor: 'src-h' },
   open: { section: 'top', anchor: '' },
 };
-export interface NextStep { key: NextKey; rfqId: string; target: { section: string; anchor: string } }
+export interface NextStep { key: NextKey; rfqId: string; target: { section: string; anchor: string; path?: string } }
 
 export interface NextFacts {
   rfqId: string;

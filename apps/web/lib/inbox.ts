@@ -141,7 +141,7 @@ export interface MadeRfq { id: string; reference: string }
 
 export type NextKey = 'check_request' | 'review_price' | 'send_draft' | 'read_reply' | 'open';
 /** ONE next step. `target.anchor` is the id of a heading on the RFQ page (/rfqs/:rfqId#anchor); '' = the top. In step 3d the two review screens replace the target. */
-export interface NextStep { key: NextKey; rfqId: string; target: { section: string; anchor: string } }
+export interface NextStep { key: NextKey; rfqId: string; target: { section: string; anchor: string; path?: string } }
 
 export type FieldStatus = 'from_mail' | 'typed' | 'confirmed' | 'missing';
 export interface PlaceView { text: string | null; name: string | null; locode: string | null; /** ISO two letters, for the flag. */ country: string | null; known: boolean }
@@ -310,4 +310,4 @@ export const TODO_WORDS: Record<TodoReason, string> = {
 };
 
 /** The RFQ page address of a next step: the section's heading when it has one. */
-export const nextHref = (n: NextStep): string => `/rfqs/${n.rfqId}${n.target.anchor ? `#${n.target.anchor}` : ''}`;
+export const nextHref = (n: NextStep): string => `/rfqs/${n.rfqId}${n.target.path ?? ''}${n.target.anchor ? `#${n.target.anchor}` : ''}`;
