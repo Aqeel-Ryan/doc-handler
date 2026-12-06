@@ -10,7 +10,7 @@ import type { Tx } from '@spot/db';
  */
 export type FieldHow = 'read_by_model' | 'read_by_rules' | 'confirmed_by_person' | 'typed';
 /** The RFQ header fields a source is kept for (the first version): the cargo, the Incoterm, the dates and the two places. */
-export const SOURCE_FIELDS: readonly string[] = ['goods', 'weight_kg', 'volume_cbm', 'pieces', 'incoterm', 'ready_date', 'needed_by', 'origin', 'destination', 'mode', 'dangerous_goods', 'reefer', 'out_of_gauge'];
+export const SOURCE_FIELDS: readonly string[] = ['goods', 'weight_kg', 'volume_cbm', 'pieces', 'incoterm', 'ready_date', 'needed_by', 'origin', 'destination', 'mode', 'dangerous_goods', 'reefer', 'out_of_gauge', 'cargo_piece_size', 'cargo_piece_weight', 'cargo_stackable', 'cargo_dangerous_goods', 'cargo_temperature'];
 const PERSON = /^user:([0-9a-f-]{36})$/i;
 
 export async function recordFieldSources(tx: Tx, o: { rfqId: string; fields: readonly string[]; how: FieldHow; actor: string; evidence?: string | null; modelTask?: string | null }): Promise<number> {

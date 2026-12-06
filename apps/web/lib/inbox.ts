@@ -128,7 +128,7 @@ export function listWhen(iso: string | null, lang: 'en' | 'ar', zone: string, no
 export type InboxRfqRole = 'customer' | 'partner' | 'inside' | 'sent' | 'draft';
 /** On a list row: the mail belongs to this RFQ. `role`: who wrote it (the customer's side, a partner, a colleague, or us). */
 /** `mails`: the true number of this RFQ's mails the product knows (not the number on the loaded page): `here` in mailboxes this person reads, `other` in other people's mailboxes. Absent: no count is shown. */
-export interface InboxRfqMark { id: string; reference: string; state: string; role: InboxRfqRole; mails?: { here: number; other: number } }
+export interface InboxRfqMark { id: string; reference: string; state: string; role: InboxRfqRole; mails?: { here: number; other: number }; /** Questions to a colleague about this RFQ: waiting for a reply, and replied but not yet answered by the coordinator. */ colleague?: { waiting: number; replied: number } }
 export type PossibleReason = 'unreadable' | 'inside_other' | 'inside_unverified' | 'unverified_sender' | 'ambiguous_link' | 'processing_failed' | 'other' | 'live_sign';
 /** On a list row: the small "Possible RFQ" mark. `strong`: two of route, cargo figures and an ask. `probablyNot`: it reads like a bill, an offer or chat from a known sender: show it quietly. */
 export interface InboxPossibleMark { reason: PossibleReason; strong: boolean; probablyNot: boolean }
@@ -161,6 +161,7 @@ export interface InboxPanelRfq {
     customerWaitingOnUs: { since: string } | null;
     usWaitingOnCustomer: { since: string } | null;
     usWaitingOnPartners: { count: number; since: string } | null;
+    usWaitingOnColleague?: { count: number; since: string } | null;
   };
   next: NextStep;
   social: {
@@ -188,10 +189,10 @@ export type InboxBunchItem =
   | { kind: 'gone'; ref: string; role: InboxRfqRole; direction: 'in' | 'out'; receivedAt: string | null; mailboxId: string };
 export interface InboxBunch { rfq: { id: string; reference: string; state: string }; items: InboxBunchItem[] }
 
-export type TodoReason = 'check_request' | 'review_price' | 'send_draft' | 'read_reply' | 'approval_declined';
+export type TodoReason = 'check_request' | 'review_price' | 'send_draft' | 'read_reply' | 'approval_declined' | 'colleague_waiting' | 'colleague_replied';
 /** GET /inbox/todo: only RFQ work waiting on this person (403 for a Manager, Owner or Admin: their list is on the board). Possible RFQs are only counted. */
 export interface InboxTodo {
-  counts: { total: number; check_request: number; review_price: number; send_draft: number; read_reply: number; approval_declined: number; possibleStrong: number; possibleOther: number };
+  counts: { total: number; check_request: number; review_price: number; send_draft: number; read_reply: number; approval_declined: number; colleague_waiting?: number; colleague_replied?: number; possibleStrong: number; possibleOther: number };
   items: Array<{ rfqId: string; reference: string; customer: string | null; reasons: TodoReason[]; next: NextStep; since: string; mails: number }>;
   /** `counts.total` is the true number waiting; `items` is a page (100). Pass `nextCursor` back as `?cursor=` for the next page; null on the last. */
   nextCursor: string | null;
@@ -309,6 +310,7 @@ export function moodWords(kind: MoodKind, n: number | null): string {
 /** What waits on the person in a "To do" item. */
 export const TODO_WORDS: Record<TodoReason, string> = {
   check_request: uiText('Check the request'), review_price: uiText('Review the price'), send_draft: uiText('Send the draft'), read_reply: uiText('Read the reply'), approval_declined: uiText('Approval declined'),
+  colleague_waiting: uiText('Waiting on a colleague'), colleague_replied: uiText('A colleague replied: enter the answer'),
 };
 
 /** The RFQ page address of a next step: the section's heading when it has one. */

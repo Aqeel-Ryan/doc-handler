@@ -5,10 +5,10 @@ import { CHOICES, choiceOf, CHOICE_KEYS, validChoice } from '../src/choices.ts';
 const NEVER = /send|approv|role|permission|visib|sanction|block|countr|customer_to_partner|protection|policy|admin|price|markup|margin|rate|cost|check|confirm_read/i;
 
 describe('the ask-once list', () => {
-  it('has the nine choices of the owner\'s list, numbered 1 to 9, with unique keys', () => {
-    expect(CHOICES.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    expect(new Set(CHOICE_KEYS).size).toBe(9);
-    expect(CHOICE_KEYS).toEqual(['passed_on_moment', 'shipper_details_in_booking', 'plain_yes_from_customer', 'partner_deadline_passed', 'cc_common', 'quotation_routing', 'quotation_layout', 'draft_language_unknown', 'footer_on_replies']);
+  it('has the ten choices of the owner\'s list, numbered 1 to 10, with unique keys', () => {
+    expect(CHOICES.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(new Set(CHOICE_KEYS).size).toBe(10);
+    expect(CHOICE_KEYS).toEqual(['passed_on_moment', 'shipper_details_in_booking', 'plain_yes_from_customer', 'partner_deadline_passed', 'cc_common', 'quotation_routing', 'quotation_layout', 'draft_language_unknown', 'footer_on_replies', 'lcl_digest']);
   });
   it('every choice has a question, 2 or 3 options, and a line for each option, in English and Arabic', () => {
     for (const c of CHOICES) {
@@ -45,8 +45,8 @@ describe('the ask-once list', () => {
 
 import { ASKABLE, askable } from '../src/choices.ts';
 describe('a choice is asked only when what it controls exists', () => {
-  it('only the choices whose consumer is built can be asked: 5, 6, 8 and 9; 1, 2, 3, 4 and 7 wait for their step', () => {
-    expect(ASKABLE.map((c) => c.n)).toEqual([5, 6, 8, 9]);
+  it('only the choices whose consumer is built can be asked: 5, 6, 8, 9 and 10; 1, 2, 3, 4 and 7 wait for their step', () => {
+    expect(ASKABLE.map((c) => c.n)).toEqual([5, 6, 8, 9, 10]);
     for (const c of CHOICES.filter((x) => !askable(x))) expect(c.consumer, c.key).toMatch(/^later: /);
     for (const c of ASKABLE) expect(c.consumer, c.key).toBe('built');
   });

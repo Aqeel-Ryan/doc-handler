@@ -1,5 +1,6 @@
 import type { Tx } from '@spot/db';
 import { addTimeline, audit, canPassOn, recordFieldSources, recordReview } from '@spot/kernel';
+import { cleanCargoFacts, type CargoFacts } from '@spot/kernel/cargo';
 import { decideAssignment, type Assignment } from './assignment.ts';
 import { nextReference } from './reference.ts';
 
@@ -19,6 +20,8 @@ export interface NewRfq {
   customerPickNeeded?: 'customer' | 'contact' | null;
   goods?: string | null; weightKg?: number | null; volumeCbm?: number | null; pieces?: unknown[];
   dangerousGoods?: boolean; reefer?: boolean; outOfGauge?: boolean;
+  /** What the customer stated about the pieces (decision 49), each with its sentence; read by rules. Stored in rfq.cargo_facts, with a source row for each fact. */
+  cargoFacts?: CargoFacts;
   incoterm?: string | null; customerRole?: 'buyer' | 'seller' | null;
   readyDate?: string | null; neededBy?: string | null;
   transshipmentPref?: TransshipmentPref; viaHubLocode?: string | null;
@@ -71,9 +74,9 @@ export async function createRfq(tx: Tx, n: NewRfq): Promise<{ id: string; refere
         customer_role, customer_role_set_by, ready_date, needed_by, transshipment_pref, via_hub_locode, assignee_id, assigned_how, assigned_note, assigned_at,
         created_by_id, forwarded_by_id, forwarded_by_email, requested_by_id, requested_by_email, requested_by_name, source, source_mailbox_id, source_ledger_id,
         thread_message_id, thread_subject, flags, assumptions, open_questions, held_reason, customer_pick_needed, customer_email, customer_name_read, customer_ref,
-        unverified_sender, possible_duplicate_of, customer_email_source, customer_email_confirmed_at, mentioned_emails)
+        unverified_sender, possible_duplicate_of, customer_email_source, customer_email_confirmed_at, mentioned_emails, cargo_facts)
      VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30,
-        $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45)
+        $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46)
      RETURNING id`,
     [reference, n.customerId ?? null, n.contactId ?? null, n.goods ?? null, n.weightKg ?? null, n.volumeCbm ?? null, JSON.stringify(n.pieces ?? []), !!n.dangerousGoods, !!n.reefer, !!n.outOfGauge,
       n.incoterm ?? null, role, role ? 'default' : null, n.readyDate ?? null, n.neededBy ?? null, n.transshipmentPref ?? 'acceptable', n.viaHubLocode ?? null,
@@ -83,7 +86,7 @@ export async function createRfq(tx: Tx, n: NewRfq): Promise<{ id: string; refere
       JSON.stringify(keptNotes(n.flags)), JSON.stringify(keptNotes(n.assumptions)), JSON.stringify(keptNotes(n.openQuestions)), n.heldReason ?? null, n.customerPickNeeded ?? null,
       n.customerEmail ?? null, n.customerNameRead ?? null, n.customerRef ?? null, !!n.unverifiedSender, n.possibleDuplicateOf ?? null,
       n.customerEmail ? (n.customerEmailSource ?? 'typed') : null, n.customerEmail && n.customerEmailSource === 'verified_sender' ? now : null,
-      [...new Set((n.mentionedEmails ?? []).map((x) => x.toLowerCase()))].filter((x) => x !== n.customerEmail?.toLowerCase()).slice(0, 10)])).rows[0];
+      [...new Set((n.mentionedEmails ?? []).map((x) => x.toLowerCase()))].filter((x) => x !== n.customerEmail?.toLowerCase()).slice(0, 10), JSON.stringify(cleanCargoFacts(n.cargoFacts ?? {}))])).rows[0];
   await tx.query(
     `INSERT INTO rfq_lane (tenant_id, rfq_id, seq, mode, origin_locode, origin_text, dest_locode, dest_text, equipment, added_by) VALUES (app_current_tenant(), $1, 1, $2, $3, $4, $5, $6, $7, $8)`,
     [row.id, n.lane.mode, n.lane.originLocode, n.lane.originText, n.lane.destLocode, n.lane.destText, JSON.stringify(n.lane.equipment), n.actor]);
@@ -93,6 +96,8 @@ export async function createRfq(tx: Tx, n: NewRfq): Promise<{ id: string; refere
     if (n.lane.originText || n.lane.originLocode) set.push('origin'); if (n.lane.destText || n.lane.destLocode) set.push('destination'); if (n.lane.mode) set.push('mode');
     await recordFieldSources(tx, { rfqId: row.id, fields: set, how: n.fieldSource.how, actor: n.actor, evidence: n.fieldSource.evidence, modelTask: n.fieldSource.modelTask });
   }
+  // the cargo facts the customer stated: one source row each, with the customer's sentence (decision 47 and 49)
+  for (const [key, fact] of Object.entries(cleanCargoFacts(n.cargoFacts ?? {}))) await recordFieldSources(tx, { rfqId: row.id, fields: [`cargo_${key}`], how: fact.how === 'typed' ? 'typed' : fact.how === 'confirmed_by_person' ? 'confirmed_by_person' : 'read_by_rules', actor: n.actor, evidence: fact.evidence });
   await addTimeline(tx, { rfqId: row.id, actor: n.actor, kind: 'rfq.created', data: { reference, source: n.source, mode: n.lane.mode } });
   if (a.assigneeId) await addTimeline(tx, { rfqId: row.id, actor: n.actor, kind: 'rfq.assigned', data: { to: a.assigneeId, how: a.how ?? 'created' } });
   else await addTimeline(tx, { rfqId: row.id, actor: n.actor, kind: 'rfq.unassigned', data: { note: a.note } });

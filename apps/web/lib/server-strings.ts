@@ -2,6 +2,26 @@ import { uiText } from './tr';
 
 /** English messages the API (and this app's proxy) send in `error.message`, listed so each has an Arabic entry; errorText() in lib/client.ts translates them. */
 export const SERVER_LABELS: string[] = [
+  uiText("This question is asked after your first quotation on an LCL lane."),
+  // ask a colleague, cargo flags and the LCL digest (decisions 48 to 50: apps/api/src/modules/colleague, packages/intake/src/service/colleague.ts, apps/api/src/modules/choices/lcl-digest.controller.ts)
+  uiText("Choose a question and a colleague."),
+  uiText("Give the address of a colleague."),
+  uiText("Choose one of the questions."),
+  uiText("Write your question."),
+  uiText("This question could not be found."),
+  uiText("This question was answered already."),
+  uiText("The question has not been sent yet. Send it first."),
+  uiText("Write the answer in a few words."),
+  uiText("The answer is at most 500 characters."),
+  uiText("This question has no yes or no."),
+  uiText("This question has no figure."),
+  uiText("The figure is not a valid number."),
+  uiText("The unit is up to 12 letters (for example USD or %)."),
+  uiText("This RFQ is not yours to ask about."),
+  uiText("This RFQ is not yours to answer for."),
+  uiText("The customer did not state this, so there is nothing to remove."),
+  uiText("“{address}” is not an email address."),
+  uiText("{address} is not inside the company. A question to a colleague goes only to a person of the company or an address on its own domains."),
   // approvals and reports (packages/quoting/src/approval, apps/api/src/modules/approvals, packages/quoting/src/send/prepare.ts, apps/api/src/modules/reports)
   uiText("Waiting for approval by {name}."),
   uiText("Waiting for approval."),

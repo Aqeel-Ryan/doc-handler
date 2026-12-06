@@ -455,6 +455,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
           {r.kind === 'bunch' && (
             <span className="row-tags">
               <span className="rfq-chip" data-testid="rfq-chip"><bdi dir="ltr" className="rfq-ref">{r.rfq.reference}</bdi><span aria-hidden="true"> · </span><span className="visually-hidden">, </span><TD>{ROLE_WORDS[r.rfq.role]}</TD><span aria-hidden="true"> · </span><span className="visually-hidden">, </span><TD>{RFQ_STATE_WORDS[r.rfq.state] ?? RFQ_STATE_WORDS.open!}</TD></span>
+              {r.rfq.colleague && (r.rfq.colleague.waiting > 0 || r.rfq.colleague.replied > 0) && <span className="chip" data-testid="colleague-chip">{r.rfq.colleague.replied > 0 ? <T>A colleague replied: enter the answer</T> : <T>Waiting on a colleague</T>}</span>}
               {r.rfq.mails && r.rfq.mails.here > 0 && (
                 <span className="bunch-count small muted" data-testid="bunch-count">{tr('{n|mail}', { n: r.rfq.mails.here })}{r.rfq.mails.other > 0 ? <> · {tr('{n} more in other mailboxes', { n: r.rfq.mails.other })}</> : null}</span>
               )}

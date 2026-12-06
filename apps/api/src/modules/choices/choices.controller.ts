@@ -21,6 +21,9 @@ const answer = z.object({ value: z.string().min(1).max(64) }).strict();
 const changeBody = z.object({ key: z.string().min(1).max(64), value: z.string().min(1).max(64) }).strict();
 const keysQuery = z.object({ keys: z.string().max(400).optional() }).strict();
 
+/** Has THIS person made a quotation on an LCL lane? Only then is the weekly list asked about (decisions 50 and 51). */
+const hasLclQuotation = async (tx: import('@spot/db').Tx, userId: string): Promise<boolean> => (await tx.query(`SELECT 1 FROM customer_quote q JOIN rfq_lane l ON l.rfq_id = q.rfq_id AND l.tenant_id = q.tenant_id AND l.mode = 'LCL' WHERE q.created_by = $1 LIMIT 1`, [userId])).rowCount! > 0;
+
 @Controller('me/choices')
 export class ChoicesController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
@@ -61,6 +64,8 @@ export class ChoicesController {
         values[c.key] = have ?? c.fallback;   // what the screen uses now: the answer, or what the product did before the choice existed
         if (have) continue;
         if (c.key === 'footer_on_replies' && !hasFooter) continue;   // nothing to decide until there is a footer
+        // the LCL digest (decision 50) is asked only once THIS person has made a quotation on an LCL lane: until then what it controls does not exist for them
+        if (c.key === 'lcl_digest' && !(await hasLclQuotation(tx, req.session.id))) continue;
         list.push(c);
       }
       return list;
@@ -77,6 +82,8 @@ export class ChoicesController {
     const b = parse(answer, body);
     if (!def.options.some((o) => o.value === b.value)) throw new Coded(422, 'bad_choice', 'That is not one of the choices.');
     const done = await withTenant(this.deps.db, req.tenantId, async (tx) => {
+      // asked only when what it controls exists (decision 51): the server refuses an answer to a question this person has not been asked yet
+      if (key === 'lcl_digest' && !(await hasLclQuotation(tx, req.session.id))) throw new Coded(409, 'not_asked_yet', 'This question is asked after your first quotation on an LCL lane.');
       if (await savedChoice(tx, req.session.id, key)) return false;
       await saveChoice(tx, { userId: req.session.id, key, value: b.value, actor: `user:${req.session.id}` });
       return true;
@@ -95,7 +102,8 @@ export class ChoicesController {
     const b = parse(changeBody, body);
     const def = choiceOf(b.key);
     if (!def || !askable(def) || !def.options.some((o) => o.value === b.value)) throw new Coded(422, 'bad_choice', 'That is not one of the choices.');
-    if (req.headers[CARD_HEADER] === undefined && await this.aqeelOn(req)) throw new Coded(409, 'ask_aqeel', 'To change an answer, ask Aqeel.');
+    // a choice Aqeel's planner does not name yet (planner: false) can only be changed here and on its own page, so it is not refused while Aqeel is on
+    if (req.headers[CARD_HEADER] === undefined && def.planner !== false && await this.aqeelOn(req)) throw new Coded(409, 'ask_aqeel', 'To change an answer, ask Aqeel.');
     await withTenant(this.deps.db, req.tenantId, (tx) => saveChoice(tx, { userId: req.session.id, key: b.key, value: b.value, actor: `user:${req.session.id}` }));
     return { ok: true, key: b.key, value: b.value };
   }

@@ -19,3 +19,4 @@ export * from './link.ts';
 export * from './classify.ts';
 export * from './parties.ts';
 export * from './image-enquiry.ts';
+export * from './cargo-facts.ts';

@@ -12,6 +12,7 @@ import { ReviewPrice } from '@/components/features/compare/ReviewPrice';
 import { SanctionsReview } from '@/components/features/sanctions/SanctionsReview';
 import { Quotation } from '@/components/features/quotation/Quotation';
 import { ApprovalPanel } from '@/components/features/approvals/ApprovalPanel';
+import { LclDigestAsk } from '@/components/features/choices/LclDigestAsk';
 
 /**
  * "REVIEW THE PRICE" (decision 23, merges 2 and 3). ONE screen: the partners' replies, the comparison (opened by the screen itself), the option to choose with everything to answer about it, the markup and the terms, and ONE button
@@ -44,6 +45,8 @@ export default async function ReviewPricePage({ params }: { params: Promise<{ id
       <ReviewPrice rfqId={rfq.id} canEdit={rfq.canEdit} comparison={comparison} margin={margin} quotation={quotation} quotes={received} />
       <SanctionsReview key={`${(detail.parties ?? []).map((p) => `${p.role}:${p.name}:${p.country ?? ''}`).join('|')}#${timeline.length}`} rfqId={rfq.id} canDecide={worksRfqs(me.user) && me.user.sanctionsReviewer} />
       {quotation?.quotation && <Quotation rfqId={rfq.id} canEdit={rfq.canEdit} data={quotation} />}
+      {/* the server lists the question as pending only once this person has made a quotation on an LCL lane (decision 50): until then it shows nothing */}
+      {rfq.canEdit && detail.lanes.some((l) => l.mode === 'LCL') && <LclDigestAsk />}
       <ApprovalPanel rfqId={rfq.id} canEdit={rfq.canEdit} />
       <p className="row-wrap"><Link href={`/rfqs/${rfq.id}/check`} className="task-link" data-testid="to-check"><T>Check the request</T></Link> <Link href={`/rfqs/${rfq.id}`} className="task-link" data-testid="to-rfq"><T>The whole RFQ</T></Link></p>
     </div>

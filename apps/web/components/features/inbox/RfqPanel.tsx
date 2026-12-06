@@ -78,6 +78,7 @@ function RfqBody({ p }: { p: InboxPanelRfq }) {
   if (w.customerWaitingOnUs) { const n = daysSince(w.customerWaitingOnUs.since); lines.push({ key: 'c', text: n === 0 ? tr('Customer waiting since today') : tr('Customer waiting {n|day}', { n }) }); }
   if (w.usWaitingOnCustomer) { const n = daysSince(w.usWaitingOnCustomer.since); lines.push({ key: 'u', text: n === 0 ? tr('Waiting on the customer since today') : tr('Waiting on the customer {n|day}', { n }) }); }
   if (w.usWaitingOnPartners) { const n = daysSince(w.usWaitingOnPartners.since); const c = w.usWaitingOnPartners.count; lines.push({ key: 'p', text: `${c === 1 ? tr('Waiting on 1 partner') : tr('Waiting on {n|partner}', { n: c })}${n === 0 ? '' : ` (${tr('{n|day}', { n })})`}` }); }
+  if (w.usWaitingOnColleague) { const n = daysSince(w.usWaitingOnColleague.since); const c = w.usWaitingOnColleague.count; lines.push({ key: 'k', text: `${c === 1 ? tr('Waiting on a colleague') : tr('Waiting on {n} colleagues', { n: c })}${n === 0 ? '' : ` (${tr('{n|day}', { n })})`}` }); }
   const ch = p.social.changedSince;
   const h = p.social.habits;
   const stateWord = p.state.status === 'open' ? RFQ_STAGE_WORDS[p.state.stage] ?? RFQ_STATE_WORDS.open! : RFQ_STATE_WORDS[p.state.status] ?? p.state.status;

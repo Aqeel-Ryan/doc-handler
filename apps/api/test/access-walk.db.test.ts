@@ -112,6 +112,13 @@ const ROUTES: Record<string, Route> = {
   'POST /inbox/:mailboxId/messages/:id/not-for-us/undo': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
   // the bunch of an RFQ is mail: the coordinator who may see the RFQ reaches it; the Manager reads the RFQ page but NEVER its mail (404); nobody else sees the RFQ
   'GET /inbox/bunch/:rfqId': priv({ rfqId: 'rfq' }, undefined, { grant: { mina: [404] } }),
+  // ask a colleague (decision 48) and cargo fit (decision 49): the coordinator who holds the RFQ writes; the Manager reads the RFQ and gets 403 on anything that changes it; any other coordinator, the Owner, the Admin and another company get 404
+  // a question to a colleague is MAIL (who was asked, its state, the answer): a Manager gets 404 on all three, like the bunch of an RFQ
+  'GET /rfqs/:id/colleague-questions': priv(RFQ, undefined, { grant: { mina: [404] } }),
+  'POST /rfqs/:id/colleague-questions': priv(RFQ, () => ({ template: 'space_cutoff', to: 'nobody@outside-walk.test' }), { grant: { mina: [404] } }),
+  'POST /rfqs/:id/colleague-questions/:qid/answer': priv({ id: 'rfq', qid: 'colleagueQ' }, () => ({ text: 'Not sent yet' }), { grant: { mina: [404] } }),
+  'GET /rfqs/:id/cargo-flags': priv(RFQ),
+  'POST /rfqs/:id/cargo-facts/remove': priv(RFQ, () => ({ key: 'piece_weight' })),
   // the RFQ and what hangs on it
   'GET /rfqs/:id': priv(RFQ),
   // learning (decision 46): what an RFQ's screen shows as recommended (the coordinator who works it; the Manager reads the RFQ and nothing of this), and revoking a learned entry (a coordinator who may see it, and the Owner; never the Admin)
@@ -285,6 +292,8 @@ const NO_PARAM: Record<string, Open> = {
   'GET /learning/entries': open(['coord', 'owner']), 'GET /learning/settings': open(['owner']), 'PUT /learning/pause': open(['owner'], { body: () => ({ paused: false }) }), 'PUT /learning/kinds': open(['owner'], { body: () => ({ kind: 'place', trusted: false }) }),
   // the person's OWN footer (step 3c part 2): a coordinator only; for everyone else there is no such page (404, the Admin, the Owner and a manager included); there is no id in any path, so no one can name another person's
   'GET /me/choices/pending': open(['coord'], { denied: 404 }), 'GET /me/choices': open(['coord'], { denied: 404 }), 'POST /me/choices/change': open(['coord'], { denied: 404, body: () => ({ key: 'cc_common', value: 'yes' }) }),
+  // the weekly LCL list (decision 50): the person's own switch, address and digests; no id in any path or body, so nobody can name another person's
+  'GET /me/lcl-digest': open(['coord'], { denied: 404 }), 'PUT /me/lcl-digest/address': open(['coord'], { denied: 404, body: () => ({ address: 'x@outside-walk.test' }) }),
   'GET /me/footer': open(['coord'], { denied: 404 }), 'PUT /me/footer': open(['coord'], { denied: 404, body: () => ({ lines: ['Walk'] }) }), 'POST /me/footer/logo': open(['coord'], { denied: 404, body: () => ({ data: 'AAAA' }) }),
   'DELETE /me/footer/logo': open(['coord'], { denied: 404 }), 'DELETE /me/footer': open(['coord'], { denied: 404 }), 'POST /me/footer/preview': open(['coord'], { denied: 404, body: () => ({ lines: ['Walk'] }) }),
   'GET /inbox/compose-hints': open(['coord'], { denied: 404 }),
@@ -351,6 +360,8 @@ async function fixtures() {
   f.stuckMessage = await message('customer_reply', { status: 'sending', claimed_at: new Date(Date.now() - 3600_000), claimed_by: sara.id });
   f.stuckMessage2 = await message('customer_reply', { status: 'sending', claimed_at: new Date(Date.now() - 3600_000), claimed_by: sara.id });
   f.partnerDraft = await message('partner_request');
+  f.colleagueMessage = await message('colleague_question', { recipient_basis: 'manual', to_addrs: ['ops@walk-a.test'] });
+  f.colleagueQ = await ins(A, 'colleague_question', { rfq_id: f.rfq, message_id: f.colleagueMessage, template: 'other', to_addr: 'ops@walk-a.test', asked_by: sara.id });
   f.polished = await message('partner_followup', { body: 'Polished words' });
   f.reply = await ins(A, 'partner_reply', { rfq_id: f.rfq, partner_id: f.partner, source: 'pasted', body: 'USD 900 per 40HC, valid to 30 June', outcome: 'nothing' });
   blobs.set('walk/rates.pdf', new Uint8Array([37, 80, 68, 70]));

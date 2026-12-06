@@ -19,7 +19,7 @@ export interface RfqContext {
 export async function loadRfqContext(tx: Tx, rfqId: string, laneId?: string | null, forUpdate = false): Promise<RfqContext> {
   const r = (await tx.query(
     `SELECT r.id, r.reference, r.stage, r.status, r.assignee_id, r.source_mailbox_id, r.rfq_deadline, r.sourcing_started_at, r.weight_kg, r.volume_cbm, r.goods, r.incoterm,
-            to_char(r.ready_date, 'YYYY-MM-DD') AS ready_date, to_char(r.needed_by, 'YYYY-MM-DD') AS needed_by, r.transshipment_pref, r.via_hub_locode, r.dangerous_goods, r.reefer, r.out_of_gauge,
+            to_char(r.ready_date, 'YYYY-MM-DD') AS ready_date, to_char(r.needed_by, 'YYYY-MM-DD') AS needed_by, r.transshipment_pref, r.via_hub_locode, r.dangerous_goods, r.reefer, r.out_of_gauge, r.cargo_facts,
             l.id AS lane_id, l.seq, l.mode, l.origin_locode, l.dest_locode, l.origin_text, l.dest_text, l.equipment,
             o.name AS o_name, o.name_ascii AS o_ascii, d.name AS d_name, d.name_ascii AS d_ascii, h.name AS h_name, h.name_ascii AS h_ascii
      FROM rfq r JOIN rfq_lane l ON l.rfq_id = r.id AND l.tenant_id = r.tenant_id AND ${laneId ? 'l.id = $2' : 'l.seq = (SELECT min(seq) FROM rfq_lane WHERE rfq_id = r.id)'}
@@ -34,7 +34,7 @@ export async function loadRfqContext(tx: Tx, rfqId: string, laneId?: string | nu
     lane: { id: r.lane_id, seq: r.seq, mode: r.mode, originLocode: r.origin_locode, destLocode: r.dest_locode, originText: r.origin_text, destText: r.dest_text, equipment: equipmentOf(equipment) },
     facts: {
       reference: r.reference, goods: r.goods, weight_kg: r.weight_kg, volume_cbm: r.volume_cbm, incoterm: r.incoterm, ready_date: r.ready_date, needed_by: r.needed_by,
-      transshipment_pref: r.transshipment_pref, dangerous_goods: r.dangerous_goods, reefer: r.reefer, out_of_gauge: r.out_of_gauge, mode: r.mode, equipment,
+      transshipment_pref: r.transshipment_pref, dangerous_goods: r.dangerous_goods, reefer: r.reefer, out_of_gauge: r.out_of_gauge, cargo_facts: r.cargo_facts, mode: r.mode, equipment,
       origin_locode: r.origin_locode ?? '', origin_name: nm(r.o_name, r.o_ascii, r.origin_text, r.origin_locode), dest_locode: r.dest_locode ?? '', dest_name: nm(r.d_name, r.d_ascii, r.dest_text, r.dest_locode),
       via_hub_locode: r.via_hub_locode, via_hub_name: r.h_name ? placeName(r.h_name, r.h_ascii) : null,
     },

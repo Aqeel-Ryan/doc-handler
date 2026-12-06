@@ -1,4 +1,5 @@
 import type { Tx } from '@spot/db';
+import { colleagueCounts } from '../service/colleague.ts';
 import { customerHabits, type CustomerHabits } from './habits.ts';
 
 /**
@@ -51,11 +52,13 @@ export interface Waiting {
   usWaitingOnCustomer: { since: string } | null;
   /** Partners that were asked and have not replied: how many, and the oldest request. */
   usWaitingOnPartners: { count: number; since: string } | null;
+  /** Questions to a colleague with no reply yet (decision 48): how many, and the oldest. */
+  usWaitingOnColleague: { count: number; since: string } | null;
 }
 
 export async function waitingOn(tx: Tx, rfqId: string): Promise<Waiting> {
   const st = (await tx.query(`SELECT status, created_at FROM rfq WHERE id = $1`, [rfqId])).rows[0];
-  if (!st || st.status !== 'open') return { customerWaitingOnUs: null, usWaitingOnCustomer: null, usWaitingOnPartners: null };
+  if (!st || st.status !== 'open') return { customerWaitingOnUs: null, usWaitingOnCustomer: null, usWaitingOnPartners: null, usWaitingOnColleague: null };
   const inAt = (await tx.query(`SELECT max(received_at) AS t FROM rfq_mail_ref WHERE rfq_id = $1 AND direction = 'in' AND role IN ('customer', 'inside')`, [rfqId])).rows[0]?.t as Date | null;
   const sentHere = (await tx.query(`SELECT max(sent_at) AS t FROM rfq_message WHERE rfq_id = $1 AND status = 'sent' AND kind IN ('customer_questions', 'customer_reply', 'quotation', 'customer_reminder')`, [rfqId])).rows[0]?.t as Date | null;
   // an answer the person sent from their own mail client (read from the Sent folder and linked to this RFQ: role 'sent'): it counts as ours, the same as one sent here
@@ -70,7 +73,8 @@ export async function waitingOn(tx: Tx, rfqId: string): Promise<Waiting> {
     `SELECT count(*)::int AS n, min(m.sent_at) AS since FROM rfq_message m
       WHERE m.rfq_id = $1 AND m.kind = 'partner_request' AND m.status = 'sent'
         AND NOT EXISTS (SELECT 1 FROM partner_reply pr WHERE pr.rfq_id = m.rfq_id AND pr.partner_id = m.partner_id)`, [rfqId])).rows[0];
-  return { customerWaitingOnUs, usWaitingOnCustomer, usWaitingOnPartners: p?.n ? { count: p.n, since: iso(p.since) } : null };
+  const col = (await colleagueCounts(tx, [rfqId])).get(rfqId);
+  return { customerWaitingOnUs, usWaitingOnCustomer, usWaitingOnPartners: p?.n ? { count: p.n, since: iso(p.since) } : null, usWaitingOnColleague: col?.waiting && col.since ? { count: col.waiting, since: col.since } : null };
 }
 
 // ── (4) what changed since this person last looked ──────────────────────────────────────────────────────────────────────────────────────────────────────────

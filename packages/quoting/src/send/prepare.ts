@@ -2,7 +2,7 @@ import type { Tx } from '@spot/db';
 import { sanctionsGuard, type HitView } from '@spot/sanctions/service';
 import { assertNoCustomer, SourcingError } from '@spot/sourcing/service';
 import { addTimeline, audit, footerSnapshot, recordReview, stampFooter, type FooterDraftKind } from '@spot/kernel';
-import { ADDRESS_NOT_CONFIRMED, isCustomerKind, unconfirmedCustomerRecipient } from '@spot/intake/service';
+import { ADDRESS_NOT_CONFIRMED, ColleagueError, isCustomerKind, mustBeInside, unconfirmedCustomerRecipient } from '@spot/intake/service';
 import { attachmentShaFor, messageHash } from './hash.ts';
 import { addSignatureForSend } from './signature.ts';
 import { isPartnerKind } from '../quotation/templates.ts';
@@ -51,6 +51,14 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
   if (!to.length || bad) return refuse(422, 'bad_recipient', bad ? `“${bad}” is not an email address.` : 'Add an address to send this to.');
   const rfq = (await tx.query(`SELECT reference, requested_by_email, forwarded_by_email FROM rfq WHERE id = $1`, [a.rfqId])).rows[0];
   const partner = isPartnerKind(m.kind);
+  if (m.kind === 'colleague_question') {
+    // decision 48: a question to a colleague goes ONLY inside the company (a registered user, or an address on a company domain). It is checked again here, whatever edited the draft. It MAY name the customer: the
+    // partner rule below is for partner kinds only.
+    try { await mustBeInside(tx, [...to, ...cc]); } catch (e) {
+      if (e instanceof ColleagueError) return refuse(422, 'outside_recipient', e.message, e.params);
+      throw e;
+    }
+  }
   if (partner) {
     // The partner-facing rule runs again at send: text edited anywhere (the database too) that names the customer is refused.
     try { await assertNoCustomer(tx, a.rfqId, [m.subject, m.body, m.footer_text ?? '', m.footer_html ? htmlToPlain(m.footer_html) : ''], [...to, ...cc]); } catch (e) {

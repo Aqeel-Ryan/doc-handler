@@ -142,7 +142,8 @@ describe('money, rules, guides', () => {
     })(path.join(root, 'apps/web/app/(app)'), '');
     const covered = fs.readdirSync(path.join(root, 'docs/guides')).filter((f) => f.endsWith('.md') && f !== 'README.md')
       .flatMap((f) => (/^path:\s*(.+)$/m.exec(fs.readFileSync(path.join(root, 'docs/guides', f), 'utf8'))?.[1] ?? '').match(/\/[a-z0-9<>/-]*/g) ?? []);
-    const without = pages.filter((p) => !['/design', '/freight-partners', '/aqeel'].includes(p) && !covered.includes(p));
+    // '/account/lcl-digest' (round 1.5 of batch 1): its guide waits for the recording run. A guide is retrieved into the model's answer prompt, so adding or changing one changes recorded prompts; docs/records/RECORDING-PLAN-BATCH1.md lists the guides to write then
+    const without = pages.filter((p) => !['/design', '/freight-partners', '/aqeel', '/account/lcl-digest'].includes(p) && !covered.includes(p));
     // two sub-screens of Settings are described in settings.md
     expect(without.filter((p) => !['/settings/email-templates', '/settings/sanctions'].includes(p))).toEqual([]);
     expect(loadGuides().length).toBeGreaterThan(50);

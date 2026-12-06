@@ -174,6 +174,24 @@ auth_token,expires_at,timestamp with time zone,false,When the token stops workin
 auth_token,used_at,timestamp with time zone,true,When it was used (UTC).,,utc_instant,false,false,false,false,never
 auth_token,revoked_at,timestamp with time zone,true,When it was cancelled (UTC).,,utc_instant,false,false,false,false,never
 auth_token,also_coordinator,boolean,false,For an invited Owner: also works RFQs as a coordinator.,,none,false,false,false,false,never
+colleague_question,id,uuid,false,The identifier of the question.,,none,false,false,false,false,export
+colleague_question,tenant_id,uuid,false,The company this question belongs to.,,none,false,false,false,false,export
+colleague_question,rfq_id,uuid,false,The RFQ the question is about.,,none,false,false,false,false,export
+colleague_question,message_id,uuid,false,The draft mail (rfq_message of kind colleague_question) that carries the question.,,none,false,false,false,false,export
+colleague_question,template,text,false,"Which question template was used: space_cutoff, cargo_acceptance, duty_estimate, customer_account or other.",,none,false,false,false,false,export
+colleague_question,flag_kind,text,true,"The cargo-fit flag the question was asked from (long_piece, heavy_piece, not_stackable, dangerous_goods, temperature), or empty.",,none,false,false,false,false,export
+colleague_question,to_addr,text,false,The colleague's address the question is addressed to (always inside the company). [personal data],,none,true,false,false,false,never
+colleague_question,asked_by,uuid,false,The coordinator who asked.,,none,false,false,false,false,export
+colleague_question,asked_at,timestamp with time zone,false,"When the question was drafted. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
+colleague_question,replied_at,timestamp with time zone,true,"When the colleague's reply was linked to the RFQ by its thread, or empty while no reply has arrived. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
+colleague_question,reply_ref_id,uuid,true,The identifier record (rfq_mail_ref) of the colleague's reply mail; the mail text itself is not stored.,,none,false,false,false,false,export
+colleague_question,answer_text,text,true,"The answer the coordinator entered, at most 500 characters. [mail text]",,none,false,true,false,false,never
+colleague_question,answer_yes_no,text,true,"A structured yes or no entered with the answer, where the template has one.",,none,false,false,false,false,export
+colleague_question,answer_figure,numeric,true,"A structured figure entered with the answer (for example a duty estimate), where the template has one.",,none,false,false,false,false,export
+colleague_question,answer_unit,text,true,The unit or currency of the figure (up to 12 letters).,,none,false,false,false,false,export
+colleague_question,answered_by,uuid,true,The coordinator who entered the answer.,,none,false,false,false,false,export
+colleague_question,answered_at,timestamp with time zone,true,"When the answer was entered. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
+colleague_question,answer_ref_id,uuid,true,"The colleague mail (rfq_mail_ref) the coordinator entered the answer from, or empty when it was not from a mail.",,none,false,false,false,false,export
 common_dismissal,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
 common_dismissal,key_hash,text,false,Fingerprint of the mail (never the mail itself).,,none,false,false,false,false,never
 common_dismissal,dismissed_by,uuid,false,The person who marked it.,,none,false,false,false,false,never
@@ -429,6 +447,19 @@ lane_review,answered_at,timestamp with time zone,true,When (UTC).,,utc_instant,f
 lane_review,created_at,timestamp with time zone,false,When the row was created (UTC).,,utc_instant,false,false,false,false,export
 lane_review,basis,text,false,"person, carried, matched, customer_answer or copied: how the answer came.",,none,false,false,false,false,export
 lane_review,source_confirmation_id,uuid,true,The confirmation it was carried from.,,none,false,false,false,false,export
+lcl_digest,id,uuid,false,The identifier of the digest.,,none,false,false,false,false,never
+lcl_digest,tenant_id,uuid,false,The company this digest belongs to.,,none,false,false,false,false,never
+lcl_digest,user_id,uuid,false,The person whose own LCL RFQs the digest lists.,,none,false,false,false,false,never
+lcl_digest,week_start,date,false,The Monday of the week the digest covers (company local date).,,company_local_date,false,false,false,false,never
+lcl_digest,to_addr,text,false,The address the digest is for (inside the company). [personal data],,none,true,false,false,false,never
+lcl_digest,subject,text,false,The subject line of the draft.,,none,false,false,false,false,never
+lcl_digest,body,text,false,"The digest text: RFQ references, lanes, volume, weight, ready date and stage; no prices.",,none,false,false,false,false,never
+lcl_digest,rfq_count,integer,false,How many RFQs the digest lists.,,none,false,false,false,false,never
+lcl_digest,created_at,timestamp with time zone,false,"When the worker prepared the digest. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,never
+lcl_digest_setting,tenant_id,uuid,false,The company this setting belongs to.,,none,false,false,false,false,never
+lcl_digest_setting,user_id,uuid,false,The person whose digest it is.,,none,false,false,false,false,never
+lcl_digest_setting,to_addr,text,false,The address inside the company the person sends their weekly digest to. [personal data],,none,true,false,false,false,never
+lcl_digest_setting,updated_at,timestamp with time zone,false,"When the person last set the address. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,never
 learned_entry,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,never
 learned_entry,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
 learned_entry,kind,text,false,The kind of learned entry.,,none,false,false,false,false,never
@@ -863,6 +894,7 @@ rfq,customer_email_confirmed_at,timestamp with time zone,true,When a person conf
 rfq,customer_email_confirmed_by,uuid,true,The person who confirmed it.,,none,false,false,false,false,export
 rfq,mentioned_emails,text[],false,"Other addresses named in the text, never used as the customer's. [personal data]",,none,true,false,false,false,export_pseudonym
 rfq,lost_reason_text,text,true,The original free words of lost_reason when they were not a code on the list. [mail text],,none,false,true,false,false,never
+rfq,cargo_facts,jsonb,false,"What the customer stated about the pieces: size, weight of a piece, stackable, dangerous goods, temperature; each with its unit, the customer's sentence (at most 300 characters) and how it was read. [mail text]",,none,false,true,false,false,never
 rfq_confirmation,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,export
 rfq_confirmation,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,export
 rfq_confirmation,rfq_id,uuid,false,The RFQ.,,none,false,false,false,false,export

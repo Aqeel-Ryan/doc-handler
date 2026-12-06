@@ -162,7 +162,7 @@ describe('nothing sends without a person: every package and app, every scheduled
   const workerMain = text.get(path.join(root, 'apps/worker/src/main.ts'))!;
   it('the worker schedules exactly the known jobs, and none of them is a send', () => {
     const jobs = [...workerMain.matchAll(/every\('([\w-]+)'/g)].map((m) => m[1]);
-    expect(jobs).toEqual(['poll', 'chase', 'unclaimed', 'sweep', 'aftersales', 'aqeel-purge', 'learning-idle', 'duplicates']);   // duplicates: the daily full recompute of the possible-duplicate marks; learning-idle: the daily pass that demotes an entry nobody used for 180 days (no mail is read)
+    expect(jobs).toEqual(['poll', 'chase', 'unclaimed', 'sweep', 'aftersales', 'aqeel-purge', 'learning-idle', 'duplicates', 'lcl-digest']);   // duplicates: the daily full recompute of the possible-duplicate marks; learning-idle: the daily pass that demotes an entry nobody used for 180 days (no mail is read)
     for (const j of jobs) expect(workerMain, j).toMatch(new RegExp(`job\\.name === '${j}'`));
     expect(jobs.filter((j) => /send|mail-out|outbox|deliver/i.test(j!))).toEqual([]);
   });
@@ -201,6 +201,37 @@ describe('nothing sends without a person: every package and app, every scheduled
     // smtp.ts is loaded (the mailbox sign-in check verifies a transport); it never sends, and nothing else in reach builds a transport
     for (const f of closure) expect(/\.sendRaw\(|\.sendMail\(|from\s+['"]@spot\/mail\/send['"]|from\s+['"][^'"]*modules\/send\//.test(text.get(path.join(root, f)) ?? ''), f).toBe(false);
     expect(closure.filter((f) => /createTransport\(/.test(text.get(path.join(root, f)) ?? ''))).toEqual(closure.includes('packages/mail/src/smtp.ts') ? ['packages/mail/src/smtp.ts'] : []);
+  });
+
+  // Round 1.5 (decisions 48 and 50): the colleague question is a DRAFT a person sends through the Send route; the weekly LCL digest is a text the worker writes and a person opens as a draft in their own mailbox.
+  it('the weekly digest job is in reach of the worker, and neither it nor anything it loads reaches a send door, a compose door or a mailbox', () => {
+    expect(closure).toContain('packages/outcome/src/service/lcl-digest.ts');
+    const t = text.get(path.join(root, 'packages/outcome/src/service/lcl-digest.ts'))!.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+    expect(SEND_CALL.test(t) || /@spot\/mail|compose|rfq_message|(?:FROM|INTO|UPDATE)\s+mailbox/i.test(t)).toBe(false);
+    expect(workerMain).toMatch(/job\.name === 'lcl-digest'\) await lclDigestAll\(db, new Date\(\)\)/);
+  });
+  it('a question to a colleague is written only as a DRAFT, by one writer, and no code but the send records ever marks it sent', () => {
+    const writers = where(/INSERT INTO rfq_message[^;`]*'colleague_question'/s);
+    expect(writers).toEqual(['packages/intake/src/service/colleague.ts']);
+    const t = text.get(path.join(root, 'packages/intake/src/service/colleague.ts'))!;
+    expect(/'colleague_question', 'draft'/.test(t)).toBe(true);
+    expect(SEND_CALL.test(t) || /UPDATE\s+rfq_message\s+SET[^;`]*status/i.test(t)).toBe(false);
+    // the colleague code is in the worker's reach only through the intake (it reads and writes rows; it holds no send code, and the closure test above proves no send door is loaded)
+    expect(workerMain).not.toMatch(/colleague/i);
+  });
+  it('the Send route checks a colleague question like every message, and the inside rule runs again there', () => {
+    const p = text.get(path.join(root, 'packages/quoting/src/send/prepare.ts'))!;
+    expect(p).toMatch(/m\.kind === 'colleague_question'[\s\S]{0,400}mustBeInside\(tx, \[\.\.\.to, \.\.\.cc\]\)/);
+    // the partner "no customer" rule is for partner kinds only: a colleague mail MAY name the customer (isPartnerKind does not list the kind)
+    expect(text.get(path.join(root, 'packages/quoting/src/quotation/templates.ts'))!).not.toMatch(/PARTNER_KINDS[^;]*colleague/);
+    // every check of the route is still before the claim: hash, footer, signature, sanctions, mailbox, cap
+    for (const must of ['changed', 'footerChanged', 'addSignatureForSend', 'sanctionsGuard', 'pickMailbox', 'hourly_cap']) expect(p, must).toContain(must);
+  });
+  it('the colleague routes and the digest routes can neither send nor reach a mail door', () => {
+    for (const f of ['apps/api/src/modules/colleague/colleague.controller.ts', 'apps/api/src/modules/choices/lcl-digest.controller.ts', 'packages/intake/src/service/colleague.ts']) {
+      expect(SEND_CALL.test(text.get(path.join(root, f))!), f).toBe(false);
+      expect(/@spot\/mail|send-door|modules\/send\//.test(text.get(path.join(root, f))!), f).toBe(false);
+    }
   });
 
   it('drafts only: nothing but the send records (packages/quoting/src/send/prepare.ts) marks a message sent or sending', () => {

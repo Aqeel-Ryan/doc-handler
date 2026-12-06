@@ -14,6 +14,7 @@ import { CustomerAnswer } from '@/components/features/answers/CustomerAnswer';
 import { SanctionsReview } from '@/components/features/sanctions/SanctionsReview';
 import { ApprovalPanel } from '@/components/features/approvals/ApprovalPanel';
 import { OutcomePanel } from '@/components/features/outcome/OutcomePanel';
+import { ColleaguePanel } from '@/components/features/colleague/ColleaguePanel';
 
 /** One RFQ. The API answers 404 for one that does not exist or that this person may not see; api() turns that into the plain not-found page. */
 export default async function RfqPage({ params }: { params: Promise<{ id: string }> }) {
@@ -132,9 +133,10 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
 
       <ApprovalPanel rfqId={rfq.id} canEdit={rfq.canEdit} />
       <OutcomePanel rfqId={rfq.id} />
+      <ColleaguePanel rfqId={rfq.id} canEdit={rfq.canEdit} />
 
       <RfqEdit detail={detail} />
-      <Drafts rfqId={rfq.id} messages={messages.filter((m) => m.kind !== 'quotation')} customer={rfq.customer?.name ?? null} requestedBy={rfq.requestedBy?.name ?? rfq.requestedBy?.email ?? null} canEdit={rfq.canEdit} />
+      <Drafts rfqId={rfq.id} messages={messages.filter((m) => m.kind !== 'quotation' && m.kind !== 'colleague_question')} customer={rfq.customer?.name ?? null} requestedBy={rfq.requestedBy?.name ?? rfq.requestedBy?.email ?? null} canEdit={rfq.canEdit} />
 
       <Card as="section" className="section-card" aria-labelledby="tl-h">
         <h2 id="tl-h"><T>Timeline</T></h2>

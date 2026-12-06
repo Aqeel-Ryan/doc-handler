@@ -13,6 +13,7 @@ export const FOOTER_KINDS: Record<string, { writers: Array<{ file: string; fn: s
   customer_questions: { writers: [{ file: 'packages/intake/src/service/drafts.ts', fn: 'upsertQuestionsDraft', footerKinds: ['rfq.customer_questions'] }] },
   customer_reply: { writers: [{ file: 'packages/intake/src/inbox/compose.ts', fn: 'makeRfqMailDraft', footerKinds: ['rfq.${rfqKind}'] }] },
   rfq_forward: { writers: [{ file: 'packages/intake/src/inbox/compose.ts', fn: 'makeRfqMailDraft', footerKinds: ['rfq.${rfqKind}'] }] },
+  colleague_question: { writers: [{ file: 'packages/intake/src/service/colleague.ts', fn: 'draftColleagueQuestion', footerKinds: ['rfq.colleague_question'] }] },
   quotation: { writers: [{ file: 'packages/quoting/src/quotation/service.ts', fn: 'makeQuotation', footerKinds: ['rfq.quotation'] }] },
   partner_request: { writers: [{ file: 'packages/sourcing/src/service/sourcing.ts', fn: 'draftForPartners', footerKinds: ['rfq.partner_request'] }] },
   partner_reminder: { writers: [

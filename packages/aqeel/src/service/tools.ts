@@ -510,7 +510,7 @@ const propose_outcome: Tool = (c, a) => c.run(async (tx) => {
 
 const list_my_choices: Tool = (c) => c.run(async (tx) => {
   const rows: Array<{ choice: string; question: string; answer: string; options: string[] }> = [];
-  for (const d of ASKABLE) {
+  for (const d of ASKABLE.filter((x) => x.planner !== false)) {   // a choice the planner does not name is not offered back to it
     const v = await savedChoice(tx, c.user.id, d.key);
     if (!v) continue;
     rows.push({ choice: d.key, question: c.lang === 'ar' ? d.question.ar : d.question.en, answer: (c.lang === 'ar' ? d.options.find((o) => o.value === v)?.label.ar : d.options.find((o) => o.value === v)?.label.en) ?? v, options: d.options.map((o) => o.value) });

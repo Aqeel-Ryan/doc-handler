@@ -20,7 +20,9 @@ export interface ChoiceDef {
   fallback: string;
   consumer: 'built' | `later: ${string}`;
   /** Where the screen asks it: 'reply' = the first reply or forward; 'common_reply' = the first reply to mail in the common mailbox; 'quotation' = the first quotation; 'customer_draft' = the first draft to a customer whose language is not known; 'handover' = when step 4 or 5 first needs it. */
-  asked: 'reply' | 'common_reply' | 'quotation' | 'customer_draft' | 'later';
+  asked: 'reply' | 'common_reply' | 'quotation' | 'customer_draft' | 'later' | 'lcl_quotation';
+  /** `false`: Aqeel's planner does not name this choice yet (its tool line is a recorded prompt and is changed only in a recording run: docs/records/RECORDING-PLAN-BATCH1.md). It is asked inline and changed on its own page, and "My choices" lists it. Absent: Aqeel names it. */
+  planner?: false;
 }
 const o = (value: string, en: string, ar: string, lineEn: string, lineAr: string): ChoiceOption => ({ value, label: { en, ar }, line: { en: lineEn, ar: lineAr } });
 
@@ -62,12 +64,18 @@ export const CHOICES: readonly ChoiceDef[] = [
     question: { en: 'Should your footer go on replies and forwards too?', ar: 'هل يوضع تذييلكم على الردود والرسائل المحوّلة أيضاً؟' },
     options: [o('all', 'Yes, on every mail', 'نعم، على كل رسالة', 'Your footer is under every mail you write.', 'يوضع تذييلكم أسفل كل رسالة تكتبونها.'),
       o('new_only', 'Only on new mail', 'على الرسائل الجديدة فقط', 'Replies and forwards go without it.', 'تُرسل الردود والرسائل المحوّلة بدونه.')] },
+  { n: 10, key: 'lcl_digest', asked: 'lcl_quotation', consumer: 'built', planner: false, fallback: 'off',
+    question: { en: 'Do you want a weekly list of your own LCL RFQs, quoted and won, to send to one colleague?', ar: 'هل تريدون قائمة أسبوعية بطلبات LCL الخاصة بكم، التي عُرض سعرها أو كُسبت، لإرسالها إلى زميل واحد؟' },
+    options: [o('on', 'Yes, prepare it each week', 'نعم، حضّروها كل أسبوع', 'Each week MARSA prepares a draft listing your own LCL RFQs, with volume, weight, ready date and stage, and no prices. You read it and send it yourself.', 'تُحضّر MARSA كل أسبوع مسودة بطلبات LCL الخاصة بكم مع الحجم والوزن وتاريخ الجاهزية والمرحلة، دون أسعار. تقرؤونها وترسلونها بأنفسكم.'),
+      o('off', 'No, leave it off', 'لا، اتركوها مطفأة', 'Nothing is prepared.', 'لا يُحضَّر شيء.')] },
 ];
 
 export const CHOICE_KEYS = CHOICES.map((c) => c.key);
 /** A choice may be asked, listed as pending or saved only when what it controls exists (decision 18, owner 6 Dec 2026): its consumer is built. The others wait for their step. */
 export const askable = (c: ChoiceDef): boolean => c.consumer === 'built';
 export const ASKABLE: readonly ChoiceDef[] = CHOICES.filter(askable);
+/** The choices Aqeel's planner names (its tool line is built from this list, so a recorded prompt does not change when a choice is added without it). */
+export const PLANNER_CHOICES: readonly ChoiceDef[] = CHOICES.filter((c) => c.planner !== false);
 export const choiceOf = (key: string): ChoiceDef | undefined => CHOICES.find((c) => c.key === key);
 /** Whether `value` is one of the options of `key`. */
 export const validChoice = (key: string, value: string): boolean => !!choiceOf(key)?.options.some((x) => x.value === value);

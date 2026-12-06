@@ -21,6 +21,8 @@ export const ALERT_KINDS: Record<string, AlertKindView> = {
   approval_decided: { label: uiText('Your manager decided'), icon: 'check' },
   approval_reminder: { label: uiText('Still waiting for your approval'), icon: 'clock' },
   approval_withdrawn: { label: uiText('Your approval request no longer stands'), icon: 'alert' },
+  colleague_answered: { label: uiText('A colleague replied'), icon: 'mail' },
+  lcl_digest_ready: { label: uiText('Your weekly LCL list is ready'), icon: 'fileText' },
 };
 export const UNKNOWN_ALERT: AlertKindView = { label: uiText('Alert'), icon: 'bell' };
 export const alertKind = (kind: string): AlertKindView => ALERT_KINDS[kind] ?? UNKNOWN_ALERT;
@@ -76,6 +78,10 @@ const APPROVAL_PATTERNS: Array<{ re: RegExp; text: string; vars: string[] }> = [
   { re: /^(\S+) has waited (\d+) working hours? for your approval\.$/, text: uiText('{ref} has waited {n|workhour} for your approval.'), vars: ['ref', 'n'] },
 ];
 PATTERNS.push(...APPROVAL_PATTERNS);
+PATTERNS.push(
+  { re: /^(\S+): a colleague replied\. Enter the answer on the RFQ\.$/, text: uiText('{ref}: a colleague replied. Enter the answer on the RFQ.'), vars: ['ref'] },
+  { re: /^Your weekly LCL list for (\d{4}-\d{2}-\d{2}) is ready\. Open it as a draft in your mailbox\.$/, text: uiText('Your weekly LCL list for {date} is ready. Open it as a draft in your mailbox.'), vars: ['date'] },
+);
 export function alertLine(text: string, lang: TrLang): string {
   if (lang === 'en') return text;
   for (const p of PATTERNS) {

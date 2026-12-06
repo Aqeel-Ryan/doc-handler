@@ -4,6 +4,7 @@ import { cardVisibleSql } from '../service/mail-access.ts';
 import { nextFactsOf } from './panel.ts';
 import { nextStep, type NextStep } from './nextstep.ts';
 import { dismissalsOf, strongOf } from './marks.ts';
+import { colleagueCounts } from '../service/colleague.ts';
 import type { SignCode } from '../sort/index.ts';
 
 /**
@@ -11,11 +12,11 @@ import type { SignCode } from '../sort/index.ts';
  * Not here: ordinary mail, Possible RFQs (only their COUNTS are given, split into strong and other, so the list can say "3 possible RFQs"; no option lists them), RFQs nobody holds (those are on the board), and RFQs of other people. Managers have no mail: their approvals are on their board, and the route
  * answers them 404 before it gets here.
  */
-export type TodoReason = 'check_request' | 'review_price' | 'send_draft' | 'read_reply' | 'approval_declined';
+export type TodoReason = 'check_request' | 'review_price' | 'send_draft' | 'read_reply' | 'approval_declined' | 'colleague_waiting' | 'colleague_replied';
 export interface TodoItem { rfqId: string; reference: string; customer: string | null; reasons: TodoReason[]; next: NextStep; since: string; /** How many mails of this RFQ the product knows (the bunch). */ mails: number }
 export interface Todo {
   /** `total` and every reason count are TRUE counts: every open RFQ of this person that waits on them, not the number in `items`. */
-  counts: { total: number; check_request: number; review_price: number; send_draft: number; read_reply: number; approval_declined: number; possibleStrong: number; possibleOther: number };
+  counts: { total: number; check_request: number; review_price: number; send_draft: number; read_reply: number; approval_declined: number; colleague_waiting: number; colleague_replied: number; possibleStrong: number; possibleOther: number };
   /** One page of the RFQs that wait, newest change first (an RFQ with nothing waiting is never in the list). */
   items: TodoItem[];
   /** Pass it back as `cursor` for the next page; null when this was the last page. */
@@ -46,7 +47,8 @@ export async function loadTodo(tx: Tx, userId: string, o: { limit?: number; curs
        FROM rfq r LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id
       WHERE r.assignee_id = $1 AND r.status = 'open' ORDER BY r.updated_at DESC, r.id DESC`, [userId])).rows;
   const all: TodoItem[] = [];
-  const counts = { total: 0, check_request: 0, review_price: 0, send_draft: 0, read_reply: 0, approval_declined: 0, possibleStrong: 0, possibleOther: 0 };
+  const counts = { total: 0, check_request: 0, review_price: 0, send_draft: 0, read_reply: 0, approval_declined: 0, colleague_waiting: 0, colleague_replied: 0, possibleStrong: 0, possibleOther: 0 };
+  const colleague = await colleagueCounts(tx, rfqs.map((r) => r.id as string));
   for (const r of rfqs) {
     const readiness = await rfqReadiness(tx, r.id);
     const needsCheck = !readiness.quotation.ok || r.reviews_open > 0 || (!!r.customer_email && !r.customer_email_confirmed_at);
@@ -57,6 +59,10 @@ export async function loadTodo(tx: Tx, userId: string, o: { limit?: number; curs
     if (f.priceToReview) reasons.push('review_price');
     if (f.draftToSend) reasons.push('send_draft');
     if (r.declined) reasons.push('approval_declined');
+    // a question to a colleague (decision 48): a reply the coordinator has not answered is work for them; a question still waiting is shown so it is not forgotten
+    const col = colleague.get(r.id);
+    if (col?.replied) reasons.push('colleague_replied');
+    if (col?.waiting) reasons.push('colleague_waiting');
     if (!reasons.length) continue;
     for (const k of reasons) counts[k]++;
     counts.total++;

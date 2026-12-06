@@ -16,7 +16,7 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 
 ## Size
 
-96 tables, 1130 columns. Export classes: never 538, export 557, export_opt_in 29, export_pseudonym 6.
+99 tables, 1162 columns. Export classes: never 554, export 573, export_opt_in 29, export_pseudonym 6.
 
 ## Tables
 
@@ -38,6 +38,7 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 - [auth_mfa_challenge](#auth_mfa_challenge): A pending second-factor challenge during sign-in (security only).
 - [auth_session](#auth_session): A signed-in session (security only).
 - [auth_token](#auth_token): A single-use token for an invitation, password reset or recovery (security only).
+- [colleague_question](#colleague_question): A question a coordinator asked a colleague inside the company about an RFQ, and the answer the coordinator entered (the colleague's mail text is not stored).
 - [common_dismissal](#common_dismissal): A "Not for us" mark on a mail in the common mailbox (applies to everyone, with a 12-hour undo).
 - [company](#company): A forwarder company that uses MARSA: the tenant. All other company data points here.
 - [company_branding](#company_branding): The company's look on quotations and documents.
@@ -59,6 +60,8 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 - [fx_rate](#fx_rate): An exchange rate the company entered: 1 unit of base is rate units of quote.
 - [inbound_ledger](#inbound_ledger): One row per mail MARSA looked at: what was decided and why, never the mail's text.
 - [lane_review](#lane_review): A question MARSA raises about a lane (for example a price that stops short of the destination) and its answer.
+- [lcl_digest](#lcl_digest): One weekly digest text the worker prepared for a person: their own LCL RFQs quoted or won in the week, no prices (never sent by MARSA).
+- [lcl_digest_setting](#lcl_digest_setting): Where one person's weekly LCL digest is addressed (an address inside the company), set once by the person.
 - [learned_entry](#learned_entry): One thing the company's reviews taught the product (learning), keyed by a hash so no text is stored.
 - [learning_secret](#learning_secret): The company's sealed key for learning hashes.
 - [llm_usage](#llm_usage): One row per call to the language model: task, model, size and cost. No prompt or answer text.
@@ -417,6 +420,31 @@ A single-use token for an invitation, password reset or recovery (security only)
 | `used_at` | timestamp with time zone | yes | When it was used (UTC). |  | UTC |  | never |
 | `revoked_at` | timestamp with time zone | yes | When it was cancelled (UTC). |  | UTC |  | never |
 | `also_coordinator` | boolean | no | For an invited Owner: also works RFQs as a coordinator. |  |  |  | never |
+
+### colleague_question
+
+A question a coordinator asked a colleague inside the company about an RFQ, and the answer the coordinator entered (the colleague's mail text is not stored).
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | The identifier of the question. |  |  |  | export |
+| `tenant_id` | uuid | no | The company this question belongs to. |  |  |  | export |
+| `rfq_id` | uuid | no | The RFQ the question is about. |  |  |  | export |
+| `message_id` | uuid | no | The draft mail (rfq_message of kind colleague_question) that carries the question. |  |  |  | export |
+| `template` | text | no | Which question template was used: space_cutoff, cargo_acceptance, duty_estimate, customer_account or other. |  |  |  | export |
+| `flag_kind` | text | yes | The cargo-fit flag the question was asked from (long_piece, heavy_piece, not_stackable, dangerous_goods, temperature), or empty. |  |  |  | export |
+| `to_addr` | text | no | The colleague's address the question is addressed to (always inside the company). [personal data] |  |  | personal | never |
+| `asked_by` | uuid | no | The coordinator who asked. |  |  |  | export |
+| `asked_at` | timestamp with time zone | no | When the question was drafted. A moment in time, stored in UTC. |  | UTC |  | export |
+| `replied_at` | timestamp with time zone | yes | When the colleague's reply was linked to the RFQ by its thread, or empty while no reply has arrived. A moment in time, stored in UTC. |  | UTC |  | export |
+| `reply_ref_id` | uuid | yes | The identifier record (rfq_mail_ref) of the colleague's reply mail; the mail text itself is not stored. |  |  |  | export |
+| `answer_text` | text | yes | The answer the coordinator entered, at most 500 characters. [mail text] |  |  | mail | never |
+| `answer_yes_no` | text | yes | A structured yes or no entered with the answer, where the template has one. |  |  |  | export |
+| `answer_figure` | numeric | yes | A structured figure entered with the answer (for example a duty estimate), where the template has one. |  |  |  | export |
+| `answer_unit` | text | yes | The unit or currency of the figure (up to 12 letters). |  |  |  | export |
+| `answered_by` | uuid | yes | The coordinator who entered the answer. |  |  |  | export |
+| `answered_at` | timestamp with time zone | yes | When the answer was entered. A moment in time, stored in UTC. |  | UTC |  | export |
+| `answer_ref_id` | uuid | yes | The colleague mail (rfq_mail_ref) the coordinator entered the answer from, or empty when it was not from a mail. |  |  |  | export |
 
 ### common_dismissal
 
@@ -819,6 +847,33 @@ A question MARSA raises about a lane (for example a price that stops short of th
 | `created_at` | timestamp with time zone | no | When the row was created (UTC). |  | UTC |  | export |
 | `basis` | text | no | person, carried, matched, customer_answer or copied: how the answer came. |  |  |  | export |
 | `source_confirmation_id` | uuid | yes | The confirmation it was carried from. |  |  |  | export |
+
+### lcl_digest
+
+One weekly digest text the worker prepared for a person: their own LCL RFQs quoted or won in the week, no prices (never sent by MARSA).
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | The identifier of the digest. |  |  |  | never |
+| `tenant_id` | uuid | no | The company this digest belongs to. |  |  |  | never |
+| `user_id` | uuid | no | The person whose own LCL RFQs the digest lists. |  |  |  | never |
+| `week_start` | date | no | The Monday of the week the digest covers (company local date). |  | company day |  | never |
+| `to_addr` | text | no | The address the digest is for (inside the company). [personal data] |  |  | personal | never |
+| `subject` | text | no | The subject line of the draft. |  |  |  | never |
+| `body` | text | no | The digest text: RFQ references, lanes, volume, weight, ready date and stage; no prices. |  |  |  | never |
+| `rfq_count` | integer | no | How many RFQs the digest lists. |  |  |  | never |
+| `created_at` | timestamp with time zone | no | When the worker prepared the digest. A moment in time, stored in UTC. |  | UTC |  | never |
+
+### lcl_digest_setting
+
+Where one person's weekly LCL digest is addressed (an address inside the company), set once by the person.
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `tenant_id` | uuid | no | The company this setting belongs to. |  |  |  | never |
+| `user_id` | uuid | no | The person whose digest it is. |  |  |  | never |
+| `to_addr` | text | no | The address inside the company the person sends their weekly digest to. [personal data] |  |  | personal | never |
+| `updated_at` | timestamp with time zone | no | When the person last set the address. A moment in time, stored in UTC. |  | UTC |  | never |
 
 ### learned_entry
 
@@ -1484,6 +1539,7 @@ One request for quotation (RFQ): the header of a customer's enquiry and everythi
 | `customer_email_confirmed_by` | uuid | yes | The person who confirmed it. |  |  |  | export |
 | `mentioned_emails` | text[] | no | Other addresses named in the text, never used as the customer's. [personal data] |  |  | personal | export_pseudonym |
 | `lost_reason_text` | text | yes | The original free words of lost_reason when they were not a code on the list. [mail text] |  |  | mail | never |
+| `cargo_facts` | jsonb | no | What the customer stated about the pieces: size, weight of a piece, stackable, dangerous goods, temperature; each with its unit, the customer's sentence (at most 300 characters) and how it was read. [mail text] |  |  | mail | never |
 
 ### rfq_confirmation
 

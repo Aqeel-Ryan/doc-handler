@@ -1,7 +1,7 @@
 // THE fixed tool list (docs/plans/AQEEL.md E2): 24 tools, a closed enum. No SQL tool, no HTTP tool, no web tool, and no input that is an address or a free recipient.
 // FROZEN for the recording: the planner's instructions and schema are built from this file, and a cassette key includes them.
 import { z } from 'zod';
-import { CHOICES } from '@spot/kernel';
+import { PLANNER_CHOICES as CHOICES } from '@spot/kernel';
 
 export type ToolKind = 'read' | 'prepare' | 'act';
 const ref = z.string().trim().min(8).max(40);

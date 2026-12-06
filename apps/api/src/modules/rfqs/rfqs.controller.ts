@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
 import { shownCount, addTimeline, audit, canEditRfq, canPassOn, factsOf, invalidateFor, listAutoConfirmations, loadPortResolver, portModeOfLane, flagDuplicatesFor, recordFieldSources, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
-import { cardVisibleSql, addSecondLane, answerReview, claimRfq, copyFromRfq, repeatSources, RepeatError, confirmCustomerName, pickCustomer, PickError, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, redoQuestionsLanguage, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead, AddressError, confirmCustomerAddress, customerAddressView, noteGoodsEdit } from '@spot/intake/service';
+import { ColleagueError, mustBeInside, cardVisibleSql, addSecondLane, answerReview, claimRfq, copyFromRfq, repeatSources, RepeatError, confirmCustomerName, pickCustomer, PickError, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, redoQuestionsLanguage, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead, AddressError, confirmCustomerAddress, customerAddressView, noteGoodsEdit } from '@spot/intake/service';
 import { assemble, IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, readParties, readPlainRequest, type Facts, type ImageField } from '@spot/intake';
 import { makeReadEnquiryImages } from '@spot/vision';
 import { loadMailAttachment } from './attachment-view.ts';
@@ -415,7 +415,7 @@ export class RfqsController {
         id: l.id, seq: l.seq, mode: l.mode, origin: placeOf(l.origin_text, l.origin_locode, l.mode), dest: placeOf(l.dest_text, l.dest_locode, l.mode), equipment: l.equipment,
       }));
       // partner requests live in Partner prices, where the no-customer check runs
-      const messages = (await tx.query(`SELECT id, kind, status, recipient_basis, to_addrs, cc_addrs, subject, body, language, in_reply_to, updated_at FROM rfq_message WHERE rfq_id = $1 AND kind NOT LIKE 'partner\\_%' ORDER BY created_at DESC`, [id])).rows
+      const messages = (await tx.query(`SELECT id, kind, status, recipient_basis, to_addrs, cc_addrs, subject, body, language, in_reply_to, updated_at FROM rfq_message WHERE rfq_id = $1 AND kind NOT LIKE 'partner\\_%' AND kind <> 'colleague_question' ORDER BY created_at DESC`, [id])).rows
         .map((m) => ({ id: m.id, kind: m.kind, status: m.status, recipientBasis: m.recipient_basis, to: m.to_addrs, cc: m.cc_addrs, subject: m.subject, body: m.body, language: m.language, inReplyTo: m.in_reply_to, updatedAt: m.updated_at }));
       // the other RFQ may be one the reader cannot open: its reference and its person's name, nothing else (product owner, 5 Dec 2026)
       const dupRow = r.possible_duplicate_of ? (await tx.query(`SELECT d.reference, u.display_name AS assignee_name FROM rfq d LEFT JOIN app_user u ON u.id = d.assignee_id AND u.tenant_id = d.tenant_id WHERE d.id = $1`, [r.possible_duplicate_of])).rows[0] : null;
@@ -866,6 +866,8 @@ export class RfqsController {
       if (b.to && !(m.kind === 'rfq_forward' || (m.kind === 'customer_reply' && m.recipient_basis === 'manual'))) throw new Coded(409, 'to_fixed', 'The recipient of this message is the customer or the requester. Choose one with “send to the requester”.');
       if (String(m.kind).startsWith('partner_')) throw new Coded(409, 'partner_draft', 'A message to a freight partner is edited under Partner prices, where the check that keeps the customer out of it runs.');
       if (m.status !== 'draft') throw new Coded(409, 'not_a_draft', 'Only a draft can be edited.');
+      // a question to a colleague stays INSIDE the company (decision 48): a Cc is checked like the address it was drafted to (and Send checks again)
+      if (m.kind === 'colleague_question' && b.cc?.length) { try { await mustBeInside(tx, b.cc); } catch (e) { if (e instanceof ColleagueError) throw new Coded(422, e.code, e.message, e.params); throw e; } }
       const set: string[] = []; const vals: unknown[] = [];
       const add = (c: string, v: unknown) => { if (v !== undefined) { set.push(`${c} = $${vals.length + 2}`); vals.push(v); } };
       add('subject', b.subject); add('body', b.body); add('language', b.language); add('cc_addrs', b.cc); add('to_addrs', b.to);

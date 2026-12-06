@@ -193,3 +193,19 @@ Not reached by the walk: the browser-test outbox (`/__e2e`, only with the fake s
 ## Step 3b additions (5 Dec 2026)
 
 The `/triage*` routes are gone (the old addresses answer 404 in the API; the web pages redirect to the Inbox). New routes, all walked in `access-walk.db.test.ts`: `GET /inbox/:mailboxId/changes`, `POST /inbox/:mailboxId/messages/:id/make-rfq`, `.../not-for-us`, `.../not-for-us/undo` (kind `inbox`: Sara on her own mailbox only; everyone else 404); `GET /inbox/todo` and `GET /inbox/panel` (coordinators; 403 for the Manager, the plain Owner and the Admin); `GET /inbox/bunch/:rfqId` (the coordinator who may see the RFQ; **the Manager gets 404 although she reads the RFQ page: no mail**; Omar 404 on Sara's RFQ). The panel's `?rfqId` query goes through the same RFQ visibility (second pass: classified in `access-walk-ids.db.test.ts`).
+
+## Round 1.5 of batch 1 additions (7 Dec 2026): ask a colleague, cargo fit, the LCL digest
+
+Every new route is in `apps/api/test/access-walk.db.test.ts` (the first test fails for a route that is not classified). The RFQ ones are the coordinator's who holds the RFQ: the Manager reads (GET) and is refused (403) anything that changes it; another coordinator, the Owner, the Admin and another company get 404.
+
+| Route | Kind | Rule |
+|---|---|---|
+| `GET /rfqs/:id/colleague-questions` | RFQ | reads only: the questions of this RFQ and where each stands |
+| `POST /rfqs/:id/colleague-questions` | RFQ | DRAFTS the mail; an address outside the company is 422 `outside_address`; nothing is sent |
+| `POST /rfqs/:id/colleague-questions/:qid/answer` | RFQ, child `qid` | the coordinator enters the answer; another RFQ's question is 404 (the second pass of the walk) |
+| `GET /rfqs/:id/cargo-flags` | RFQ | reads only: the stated facts and the flags |
+| `POST /rfqs/:id/cargo-facts/remove` | RFQ | a person removes a fact that was read wrongly (`{ key }`, one of five words) |
+| `GET /me/lcl-digest` | person's own | switch, address and digests of the caller only; 404 for everyone who writes no mail; no id in the path |
+| `PUT /me/lcl-digest/address` | person's own | the caller's own address, inside the company only (422); no id in the path or the body |
+
+The switch itself is the existing `PUT /me/choices/:key` and `POST /me/choices/change` (key `lcl_digest`); `apps/api/test/lcl-digest-api.db.test.ts` proves one person's answer never reaches another's. The reply of a colleague reaches the RFQ by the intake (`handleInbound`), not by a route.

@@ -3,6 +3,7 @@
 // so none of it can reach the text; a test builds a request from an RFQ full of distinctive customer facts and scans the result.
 import type { Mode } from '../contracts.ts';
 import { arCount, enCount } from '@spot/kernel/arabic-count'; // the one pure, dependency-free file of the kernel: no database, no port
+import { cargoFactLines, cleanCargoFacts, type CargoFacts } from '@spot/kernel/cargo';   // the other pure kernel file: the stated piece facts as lines (templated words, never a model)
 
 export type PartnerLanguage = 'en' | 'ar';
 export interface Place { name: string; locode: string }
@@ -10,6 +11,8 @@ export interface RequestLane { mode: Mode; origin: Place; destination: Place; eq
 export interface RequestCargo {
   goods: string | null; weightKg: number | null; volumeCbm: number | null; incoterm: string | null; readyDate: string | null; neededBy: string | null;
   transshipmentPref: 'direct_only' | 'acceptable' | 'via_hub'; viaHub: Place | null; dangerousGoods: boolean; reefer: boolean; outOfGauge: boolean;
+  /** What the customer STATED about the pieces (decision 49): only figures, never the customer's sentence. Absent or empty: no lines. */
+  facts?: CargoFacts | null;
 }
 export interface Zone { zone: string; label: string }
 export interface PartnerRequestInput {
@@ -106,6 +109,7 @@ function twoLaneRequest(i: PartnerRequestInput, lanes: RequestLane[]): Composed 
     ...lanes.map((l, n) => laneLine(n + 1, l, i.language)),
     `${L.goods}: ${cargo.goods?.trim() || (ar ? 'بضائع عامة' : 'General cargo')}`,
     ...(kg || cbm ? [`${L.wv}: ${[kg, cbm].filter(Boolean).join(' · ')}`] : []),
+    ...cargoFactLines(cargo.facts)[ar ? 'ar' : 'en'],
     ...(cargo.incoterm ? [`${L.inco}: ${cargo.incoterm}`] : []),
     ...(cargo.readyDate ? [`${L.ready}: ${fmtDay(cargo.readyDate, i.language)}`] : []),
     ...(cargo.neededBy ? [`${L.need}: ${fmtDay(cargo.neededBy, i.language)}`] : []),
@@ -165,6 +169,7 @@ export function partnerRequestMessage(i: PartnerRequestInput): Composed {
     ...(eq ? [`${L.eq}: ${eq}`] : []),
     `${L.goods}: ${cargo.goods?.trim() || (ar ? 'بضائع عامة' : 'General cargo')}`,
     ...(kg || cbm ? [`${L.wv}: ${[kg, cbm].filter(Boolean).join(' · ')}`] : []),
+    ...cargoFactLines(cargo.facts)[ar ? 'ar' : 'en'],
     ...(cargo.incoterm ? [`${L.inco}: ${cargo.incoterm}`] : []),
     ...(cargo.readyDate ? [`${L.ready}: ${fmtDay(cargo.readyDate, i.language)}`] : []),
     ...(cargo.neededBy ? [`${L.need}: ${fmtDay(cargo.neededBy, i.language)}`] : []),
@@ -201,6 +206,8 @@ export function partnerRequestMessage(i: PartnerRequestInput): Composed {
 export interface RfqFacts {
   reference: string; goods?: string | null; weight_kg?: number | string | null; volume_cbm?: number | string | null; incoterm?: string | null;
   ready_date?: string | null; needed_by?: string | null; transshipment_pref?: string | null; dangerous_goods?: boolean | null; reefer?: boolean | null; out_of_gauge?: boolean | null;
+  /** rfq.cargo_facts as stored (decision 49): cleaned here, and only its figures reach the text. */
+  cargo_facts?: unknown;
   mode: Mode; equipment?: Record<string, unknown> | null;
   origin_locode: string; origin_name: string; dest_locode: string; dest_name: string; via_hub_locode?: string | null; via_hub_name?: string | null;
 }
@@ -214,7 +221,7 @@ export function toRequestInput(f: RfqFacts): { reference: string; lane: RequestL
     cargo: {
       goods: f.goods ?? null, weightKg: n(f.weight_kg), volumeCbm: n(f.volume_cbm), incoterm: f.incoterm ?? null, readyDate: f.ready_date ?? null, neededBy: f.needed_by ?? null,
       transshipmentPref: pref, viaHub: f.via_hub_locode ? { name: f.via_hub_name || f.via_hub_locode, locode: f.via_hub_locode } : null,
-      dangerousGoods: !!f.dangerous_goods, reefer: !!f.reefer, outOfGauge: !!f.out_of_gauge,
+      dangerousGoods: !!f.dangerous_goods, reefer: !!f.reefer, outOfGauge: !!f.out_of_gauge, facts: cleanCargoFacts(f.cargo_facts),
     },
   };
 }

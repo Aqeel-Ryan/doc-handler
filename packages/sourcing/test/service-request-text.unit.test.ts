@@ -107,7 +107,8 @@ describe('structural rules of the module', () => {
   it('the module that builds the partner request imports nothing that reads a customer row, and reads no row at all', () => {
     const text = read('service/request-text.ts');
     const imports = [...text.matchAll(/(?:import|export)[^'";]*?from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
-    expect(imports).toEqual(['../contracts.ts', '@spot/kernel/arabic-count']);              // a type, and the one pure Arabic-count file: no database, no other kernel code, no other service
+    expect(imports).toEqual(['../contracts.ts', '@spot/kernel/arabic-count', '@spot/kernel/cargo']);   // a type, and the two PURE kernel files (Arabic counts; the cargo facts as lines, which imports nothing at all): no database, no other kernel code, no other service
+    expect(fs.readFileSync(path.resolve(import.meta.dirname, '../../kernel/src/cargo.ts'), 'utf8')).not.toMatch(/^\s*(?:import|export)[^;]*from\s/m);
     expect(text).not.toMatch(/\btx\b|\.query\(|FROM\s+customer|JOIN\s+customer|customer_contact/i);
     expect(read('contracts.ts')).not.toMatch(/\.query\(|FROM\s+customer/i);
   });

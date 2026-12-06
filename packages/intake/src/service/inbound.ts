@@ -8,6 +8,7 @@ import {
 } from '../read/index.ts';
 import { decideAssignment, type AllotResult, type AssignmentRule } from './assignment.ts';
 import { upsertQuestionsDraft } from './drafts.ts';
+import { answersColleagueQuestion, noteColleagueReply } from './colleague.ts';
 import { createRfq, type CustomerEmailSource, type Mode, type NewLane, type Note, type NewRfq } from './rfq.ts';
 import { deriveNames, type Derived, type NameSource } from './customer-name.ts';
 import { storeMailParties } from './rfq-parties.ts';
@@ -247,14 +248,22 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
     if (keys.thread) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'thread', $2) ON CONFLICT DO NOTHING`, [linked.id, keys.thread]);
     // SENT MAIL (the person answered from their own client): role 'sent', direction 'out'. It is recorded so the bunch shows it and "who is waiting on whom" sees the answer; nothing reads it, nobody is alerted.
     const role: RefRole = mail.sent ? 'sent' : await senderRole(tx, mail, ctx.isInside);
-    await linkMail(tx, mail, linked.id, role, hooks.mood, mail.sent ? 'out' : 'in');
+    // A COLLEAGUE'S MAIL IS NEVER READ BY A MODEL (decision 48; docs/records/REVIEW-LATER.md). It is a mail from someone INSIDE the company, or a mail that answers a question asked of a colleague (the Message-ID it
+    // answers is a sent colleague question), whoever sent it: even a colleague who is also the RFQ's requester. ONE flag, decided here, switches off EVERY hook that reads mail text (the customer-answer reader, the
+    // mood reader, and any reader added later): they are all reached only through `readers` below.
+    const hashes = [...keys.inReplyTo, ...keys.references];
+    const colleagueMail = !mail.sent && (role === 'inside' || await answersColleagueQuestion(tx, { rfqId: linked.id, headerHashes: hashes }));
+    const readers = colleagueMail ? { onLinkedMail: undefined, mood: undefined } : { onLinkedMail, mood: hooks.mood };
+    const refId = await linkMail(tx, mail, linked.id, role, readers.mood, mail.sent ? 'out' : 'in');
+    // the question is marked replied and the coordinator told. The text of the mail is not read.
+    if (colleagueMail) await noteColleagueReply(tx, { rfqId: linked.id, fromAddress: mail.from.address, headerHashes: hashes, refId, strict: role !== 'inside', now });
     if (!mail.sent) await addTimeline(tx, { rfqId: linked.id, actor: AUTOMATION, kind: 'mail.arrived', data: { role, unverified: !mail.senderCheck.verified } });
     let reason = `belongs to ${linked.reference} (${how}); nothing was changed on it`;
     let intent = 'linked';
-    if (onLinkedMail && !mail.sent) {
+    if (readers.onLinkedMail && !mail.sent) {
       await tx.query('SAVEPOINT linked_hook');
       try {
-        const done = await onLinkedMail(tx, mail, linked);
+        const done = await readers.onLinkedMail(tx, mail, linked);
         await tx.query('RELEASE SAVEPOINT linked_hook');
         if (done) { reason = `belongs to ${linked.reference} (${how}); ${done.reason}`; intent = done.intent; }
       } catch (err) {
@@ -480,7 +489,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   const created = await createRfq(tx, {
     source, actor: 'system:intake', now,
     customerId, contactId, customerEmail: customer.email ?? heldEmail, customerEmailSource: emailSource, mentionedEmails: mentioned, customerNameRead: customer.name ?? names.fallback?.name ?? null, customerRef: r.customerRef, customerPickNeeded: hold,
-    goods: r.cargo.goods, weightKg: r.cargo.weightKg, volumeCbm: r.cargo.volumeCbm, pieces: r.cargo.pieces, dangerousGoods: r.cargo.dangerousGoods, reefer: r.cargo.reefer, outOfGauge: r.cargo.outOfGauge,
+    goods: r.cargo.goods, weightKg: r.cargo.weightKg, volumeCbm: r.cargo.volumeCbm, pieces: r.cargo.pieces, cargoFacts: r.cargoFacts, dangerousGoods: r.cargo.dangerousGoods, reefer: r.cargo.reefer, outOfGauge: r.cargo.outOfGauge,
     incoterm: r.cargo.incoterm, readyDate: r.cargo.readyDate, neededBy: r.cargo.neededBy, transshipmentPref: r.transshipment.pref, viaHubLocode: r.transshipment.viaHub?.status === 'known' ? r.transshipment.viaHub.code : null,
     lane, flags, assumptions, openQuestions: questions, heldReason,
     requestedById: requester?.id ?? null, requestedByEmail: requester?.email ?? null, requestedByName: requester?.name ?? null,
@@ -613,9 +622,9 @@ export async function linkPartnerReply(db: Db, tenantId: string, mail: InboundMa
  * from the customer's own words). Never for a partner, a colleague, a mail we sent, or mail that is on no RFQ. A mail already linked (read again) is not read again. The hook runs in a savepoint: a failure or
  * nothing from it changes nothing and never stops the intake.
  */
-async function linkMail(tx: Tx, mail: InboundMail, rfqId: string, role: RefRole, mood: MoodHook | undefined, direction: 'in' | 'out' = 'in'): Promise<void> {
+async function linkMail(tx: Tx, mail: InboundMail, rfqId: string, role: RefRole, mood: MoodHook | undefined, direction: 'in' | 'out' = 'in'): Promise<string | null> {
   const ref = await writeMailRef(tx, { rfqId, mailboxId: mail.mailboxId, providerId: mail.providerId, messageId: mail.messageId, threadId: mail.threadKey, role, direction, receivedAt: mail.receivedAt });
-  if (!mood || !ref || role !== 'customer') return;
+  if (!mood || !ref || role !== 'customer') return ref;
   await tx.query('SAVEPOINT mood_hook');
   try {
     const earlier = Number((await tx.query(`SELECT count(*)::int AS n FROM rfq_mail_ref WHERE rfq_id = $1 AND role = 'customer' AND direction = 'in' AND id <> $2`, [rfqId, ref])).rows[0]?.n ?? 0);
@@ -624,6 +633,7 @@ async function linkMail(tx: Tx, mail: InboundMail, rfqId: string, role: RefRole,
   } catch {
     await tx.query('ROLLBACK TO SAVEPOINT mood_hook');
   }
+  return ref;
 }
 
 async function senderRole(tx: Tx, mail: InboundMail, isInside: (a: string) => boolean): Promise<RefRole> {

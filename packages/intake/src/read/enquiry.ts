@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { chargeableWeight, DEFAULT_VOLUMETRIC_DIVISOR, type JsonReader, type PortResolver } from '@spot/kernel';
 import { stripQuoted } from '@spot/mail';
 import { BLOCKING_FIELDS, FIELD_LABEL, blocks, missingFor, modeContradiction, placeQuestion, type Missing } from './ambiguity.ts';
+import type { CargoFacts } from '@spot/kernel/cargo';
+import { readCargoFacts } from './cargo-facts.ts';
 import { enquiryFlags, findSecondLeg, looksLikeEnquiry, readFacts, type Facts } from './enquiry-rules.ts';
 import { arabicContainerTypes, arabicModeStated, type CountNoun } from './arabic.ts';
 import { appearsIn, countWordsIn, datesIn, incotermSpelled, numberAppears } from './ground.ts';
@@ -49,6 +51,8 @@ export interface EnquiryRead {
   /** The customer's preference only: "direct only", or "via Jebel Ali". Never a second lane. */
   transshipment: { pref: 'direct_only' | 'acceptable' | 'via_hub'; viaHub: ReadPlace | null };
   flags: Flag[];
+  /** What the customer stated about the pieces (size, weight, stackable, dangerous goods, temperature), each with its sentence; read by RULES only (decision 49), never by the model. Empty when nothing was stated. */
+  cargoFacts: CargoFacts;
   assumptions: Assumption[];
   questions: Question[];
   missing: Missing[];
@@ -324,7 +328,7 @@ export function assemble(f: Facts, text: string, mail: MailText | null, ctx: Enq
       incoterm: f.incoterm ?? null, readyDate: f.readyDate ?? null, neededBy: f.neededBy ?? null, urgency: f.urgency ?? null,
     },
     transshipment: { pref, viaHub },
-    flags, assumptions, questions, missing, blocks: blocks(missing, questions, places),
+    flags, cargoFacts: readCargoFacts(text), assumptions, questions, missing, blocks: blocks(missing, questions, places),
     possibleSecondLeg: second.leg, ids: externalIds(extractIds(plain)),
     confidence: how.confidence, readBy: how.readBy, modelFailed: how.modelFailed,
   };

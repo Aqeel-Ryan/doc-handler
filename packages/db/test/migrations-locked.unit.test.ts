@@ -72,6 +72,9 @@ const PINNED: Record<string, string> = {
   '0057_duplicate_flags.sql': '8255717a25bbb45d5a823f20ca6b09e2bf2e0ee25c08dbf207e0f5dc4ab2601a',
   '0058_data_dictionary.sql': 'a4838e6e90226b438d08386347f28a12ead6a78d6d9c9ddc02dd74377f04a91f',
   '0045_user_choice.sql': '944b8564b8535408575b1ad158382db5cc5ce4a4144e2c66fc15d1283b1db23e',
+  '0059_ask_colleague.sql': '60c84ecd7b2b7c784c2fc4d0375ca0fb85845cf5ac017b65b6c3ff211efff9cc',
+  '0060_cargo_facts.sql': '085c85d9b907a3c0f719f5a67c03e1069e191a4220db78cfd185ad990e7a9b86',
+  '0061_lcl_digest.sql': '938441a5397deca7266ae7294c2beb324f13d164dac1e6cb1333d8f4eece8dce',
 };
 
 /** Edited once before any deployment: exempt from the git comparison (HEAD holds the older text), but pinned above at the CURRENT text, so any further change fails. */

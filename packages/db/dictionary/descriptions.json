@@ -19,6 +19,7 @@
   "auth_mfa_challenge": "A pending second-factor challenge during sign-in (security only).",
   "auth_session": "A signed-in session (security only).",
   "auth_token": "A single-use token for an invitation, password reset or recovery (security only).",
+  "colleague_question": "A question a coordinator asked a colleague inside the company about an RFQ, and the answer the coordinator entered (the colleague's mail text is not stored).",
   "common_dismissal": "A \"Not for us\" mark on a mail in the common mailbox (applies to everyone, with a 12-hour undo).",
   "company": "A forwarder company that uses MARSA: the tenant. All other company data points here.",
   "company_branding": "The company's look on quotations and documents.",
@@ -40,6 +41,8 @@
   "fx_rate": "An exchange rate the company entered: 1 unit of base is rate units of quote.",
   "inbound_ledger": "One row per mail MARSA looked at: what was decided and why, never the mail's text.",
   "lane_review": "A question MARSA raises about a lane (for example a price that stops short of the destination) and its answer.",
+  "lcl_digest": "One weekly digest text the worker prepared for a person: their own LCL RFQs quoted or won in the week, no prices (never sent by MARSA).",
+  "lcl_digest_setting": "Where one person's weekly LCL digest is addressed (an address inside the company), set once by the person.",
   "learned_entry": "One thing the company's reviews taught the product (learning), keyed by a hash so no text is stored.",
   "learning_secret": "The company's sealed key for learning hashes.",
   "llm_usage": "One row per call to the language model: task, model, size and cost. No prompt or answer text.",
@@ -753,6 +756,66 @@
   },
   "auth_token.used_at": {
    "d": "When it was used (UTC)."
+  },
+  "colleague_question.answer_figure": {
+   "d": "A structured figure entered with the answer (for example a duty estimate), where the template has one."
+  },
+  "colleague_question.answer_ref_id": {
+   "d": "The colleague mail (rfq_mail_ref) the coordinator entered the answer from, or empty when it was not from a mail."
+  },
+  "colleague_question.answer_text": {
+   "d": "The answer the coordinator entered, at most 500 characters.",
+   "f": [
+    "mail"
+   ]
+  },
+  "colleague_question.answer_unit": {
+   "d": "The unit or currency of the figure (up to 12 letters)."
+  },
+  "colleague_question.answer_yes_no": {
+   "d": "A structured yes or no entered with the answer, where the template has one."
+  },
+  "colleague_question.answered_at": {
+   "d": "When the answer was entered."
+  },
+  "colleague_question.answered_by": {
+   "d": "The coordinator who entered the answer."
+  },
+  "colleague_question.asked_at": {
+   "d": "When the question was drafted."
+  },
+  "colleague_question.asked_by": {
+   "d": "The coordinator who asked."
+  },
+  "colleague_question.flag_kind": {
+   "d": "The cargo-fit flag the question was asked from (long_piece, heavy_piece, not_stackable, dangerous_goods, temperature), or empty."
+  },
+  "colleague_question.id": {
+   "d": "The identifier of the question."
+  },
+  "colleague_question.message_id": {
+   "d": "The draft mail (rfq_message of kind colleague_question) that carries the question."
+  },
+  "colleague_question.replied_at": {
+   "d": "When the colleague's reply was linked to the RFQ by its thread, or empty while no reply has arrived."
+  },
+  "colleague_question.reply_ref_id": {
+   "d": "The identifier record (rfq_mail_ref) of the colleague's reply mail; the mail text itself is not stored."
+  },
+  "colleague_question.rfq_id": {
+   "d": "The RFQ the question is about."
+  },
+  "colleague_question.template": {
+   "d": "Which question template was used: space_cutoff, cargo_acceptance, duty_estimate, customer_account or other."
+  },
+  "colleague_question.tenant_id": {
+   "d": "The company this question belongs to."
+  },
+  "colleague_question.to_addr": {
+   "d": "The colleague's address the question is addressed to (always inside the company).",
+   "f": [
+    "personal"
+   ]
   },
   "common_dismissal.dismissed_at": {
    "d": "When (UTC)."
@@ -1572,6 +1635,51 @@
   },
   "lane_review.tenant_id": {
    "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "lcl_digest.body": {
+   "d": "The digest text: RFQ references, lanes, volume, weight, ready date and stage; no prices."
+  },
+  "lcl_digest.created_at": {
+   "d": "When the worker prepared the digest."
+  },
+  "lcl_digest.id": {
+   "d": "The identifier of the digest."
+  },
+  "lcl_digest.rfq_count": {
+   "d": "How many RFQs the digest lists."
+  },
+  "lcl_digest.subject": {
+   "d": "The subject line of the draft."
+  },
+  "lcl_digest.tenant_id": {
+   "d": "The company this digest belongs to."
+  },
+  "lcl_digest.to_addr": {
+   "d": "The address the digest is for (inside the company).",
+   "f": [
+    "personal"
+   ]
+  },
+  "lcl_digest.user_id": {
+   "d": "The person whose own LCL RFQs the digest lists."
+  },
+  "lcl_digest.week_start": {
+   "d": "The Monday of the week the digest covers (company local date)."
+  },
+  "lcl_digest_setting.tenant_id": {
+   "d": "The company this setting belongs to."
+  },
+  "lcl_digest_setting.to_addr": {
+   "d": "The address inside the company the person sends their weekly digest to.",
+   "f": [
+    "personal"
+   ]
+  },
+  "lcl_digest_setting.updated_at": {
+   "d": "When the person last set the address."
+  },
+  "lcl_digest_setting.user_id": {
+   "d": "The person whose digest it is."
   },
   "learned_entry.accepted": {
    "d": "Times the shown value was accepted."
@@ -2796,6 +2904,12 @@
    "f": [
     "mail",
     "model"
+   ]
+  },
+  "rfq.cargo_facts": {
+   "d": "What the customer stated about the pieces: size, weight of a piece, stackable, dangerous goods, temperature; each with its unit, the customer's sentence (at most 300 characters) and how it was read.",
+   "f": [
+    "mail"
    ]
   },
   "rfq.chosen_ack": {
