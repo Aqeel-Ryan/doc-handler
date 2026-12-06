@@ -211,9 +211,10 @@ export async function sortMail(i: SortInput): Promise<SortResult> {
     if (hasRateSigns(text) || hasRateSigns(subj)) return done('known_party', 'body_partner_reply', [...all, 'partner_reply_unlinked'], null, bill);   // a rate in it: an answer (an ask in the same mail is the partner's own wording)
     if (!asks) return done('none', 'body_words');
   }
-  const requestShaped = signs.some((s) => s === 'price_ask' || s === 'lane_question' || s === 'route' || s === 'cargo_figures');
+  // a request has an ASK, a LANE QUESTION or a ROUTE; cargo figures count only when the SUBJECT carries them ("2 x 40HC FOB"): in a body they sit in offers, notices and chatter too (rule found with set D)
+  const requestShaped = signs.some((s) => s === 'price_ask' || s === 'lane_question' || s === 'route') || hasCargo(subj);
   const fileNamed = f.attachmentNames.some((n) => SHIPPING_FILE.test(n));
-  const knownWrites = known === 'customer' && (f.attachmentNames.length > 0 || signs.some((s) => REQUEST_SIGNS.includes(s)));
+  const knownWrites = known === 'customer' && (f.attachmentNames.length > 0 || requestShaped);
   if (strongAll.length && (requestShaped || fileNamed || knownWrites)) return done(known ? 'known_party' : 'sign', strongNow.length ? 'sign_unsettled' : 'body_words', all, null, bill);
   if (weak.includes('attachment_only') && f.mailboxKind === 'common') return done('sign', 'body_only_attachment', weak, null, bill);
   return done('none', 'body_words');

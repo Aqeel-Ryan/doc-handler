@@ -525,6 +525,9 @@ await withTenant(db, c.tenantId, async (tx) => {
   const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
   const csv = 'ref,type,name,name_ar,aliases,country,dob,id_numbers,remarks\nJ-1,entity,Varkonyi Zelmar Trading LLC,,,HU,,,SYNTHETIC test entry: not a real company\nJ-2,entity,Kestrel Oberwald Shipping LLC,,,AT,,,SYNTHETIC test entry: not a real company\n';
   await importList(tx, `system:e2e-seed`, { name: 'E2E Journeys Watch', format: 'csv', bytes: new TextEncoder().encode(csv), listDate: yesterday });
+  // the review screens spec (e2e/specs/review-screens.spec.ts): a list of its own, two synthetic consignees (one per language), so no other spec's clearing of a match touches it
+  const reviewCsv = 'ref,type,name,name_ar,aliases,country,dob,id_numbers,remarks\nR-1,entity,Zorvath Quillen Trading LLC,,,HU,,,SYNTHETIC test entry: not a real company\nR-2,entity,Dravik Montell Shipping LLC,,,AT,,,SYNTHETIC test entry: not a real company\n';
+  await importList(tx, `system:e2e-seed`, { name: 'E2E Review Screens Watch', format: 'csv', bytes: new TextEncoder().encode(reviewCsv), listDate: yesterday });
 });
 
 // ── the inbox scenarios (e2e/specs/inbox-rfq.spec.ts; the mail itself is the fake provider's, apps/api/src/modules/inbox/fake-inbox.ts: ids `<uid base>+n`, English 100s, Arabic 200s) ──
@@ -545,6 +548,10 @@ await withTenant(db, c.tenantId, async (tx) => {
   };
   const ref = (rfqId: string, box: string, providerId: string | null, messageId: string | null, role: string, direction: 'in' | 'out', ago: string) => tx.query(
     `INSERT INTO rfq_mail_ref (tenant_id, rfq_id, mailbox_id, provider_id, message_id_header, role, direction, received_at) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, now() - $7::interval)`, [rfqId, box, providerId, messageId, role, direction, ago]);
+  // a known partner's answer that no RFQ holds (decision 41): stored as codes only (the mail itself is the oldest of the list: fake-inbox.ts)
+  for (const b of [100, 200]) {
+    await tx.query(`INSERT INTO triage_item (tenant_id, mailbox_id, provider_ref, kind, received_at, reason, signs) VALUES (app_current_tenant(), $1, $2, 'other', now(), 'It needs a person.', ARRAY['known_partner','partner_reply_unlinked'])`, [saraBox, imapRef(b + 14)]);
+  }
   for (const [lang, b] of [['en', 100], ['ar', 200]] as const) {
     const bunch = await mk(`Bunch Trading ${lang}`, `buyer@bunch-${lang}.test`);
     await ref(bunch.id, saraBox, imapRef(b + 1), null, 'customer', 'in', '2 days 1 hour');

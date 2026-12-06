@@ -427,7 +427,8 @@ test.describe('allow MARSA to manage a mailbox (Omar: Microsoft 365, read tier)'
     await page.reload();
     await expect(rows(page).first()).toBeVisible();
     await expect(page.getByTestId('manage-notice')).toBeVisible();   // owner's answer 12: a reload alone does not mark it seen
-    await page.getByTestId('manage-notice-dismiss').click();
+    // the page sends "seen" without waiting for it: the test waits for that answer before it reloads (a reload straight after could cancel it)
+    await Promise.all([page.waitForResponse((r) => r.url().includes('/inbox/notices/') && r.url().includes('/seen')), page.getByTestId('manage-notice-dismiss').click()]);
     await page.reload();
     await expect(rows(page).first()).toBeVisible();
     await expect(page.getByTestId('manage-notice')).toHaveCount(0);   // dismissed: once only

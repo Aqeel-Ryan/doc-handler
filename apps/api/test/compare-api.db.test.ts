@@ -69,6 +69,42 @@ async function rfqWithQuotes(): Promise<{ id: string; options: Array<Record<stri
   return { id, options: run.json.options };
 }
 
+/**
+ * THE CHECKS INVENTORY, strict (docs/records/CHECKS-INVENTORY.md): each check has its OWN test, found by the exact id in its title ("[check:<id>]"). Each test tries the action WITHOUT satisfying the check and expects
+ * that check's own refusal. apps/api/test/checks-inventory.unit.test.ts walks the list and fails when a check has no such test.
+ */
+describe('the checks before partners are asked and before a price is chosen', () => {
+  const blankRfq = async () => (await call('POST', '/rfqs', sara, { customer: { name: `Check Co ${Math.random().toString(36).slice(2, 6)}`, email: `c${Math.random().toString(36).slice(2, 6)}@check.test` }, lane: { mode: 'FCL' } })).json.id as string;
+  const refusedStart = async (id: string) => { const r = await call('POST', `/rfqs/${id}/sourcing/start`, sara, {}); expect(r.status, JSON.stringify(r.json)).toBe(409); expect(r.json.error.code).toBe('not_ready'); return (r.json.error.params.missing as Array<{ field: string }>).map((m) => m.field); };
+  it('[check:lane_places_equipment] partners are not asked until both places are confirmed and the equipment is known: 409 not_ready names origin and destination', async () => {
+    expect(await refusedStart(await blankRfq())).toEqual(expect.arrayContaining(['origin', 'destination']));
+  });
+  it('[check:duplicate_hold] partners are not asked while a possible duplicate holds the RFQ: 409 not_ready names the duplicate', async () => {
+    const first = (await call('POST', '/rfqs', sara, form({ customer: { name: 'Dup Co A', email: 'a@dup.test', contactName: 'A' } }))).json.id as string;
+    const id = (await call('POST', '/rfqs', sara, form({ customer: { name: 'Dup Co B', email: 'b@dup.test', contactName: 'B' } }))).json.id as string;
+    await sql(async (q) => { await q(`UPDATE rfq SET possible_duplicate_of = $2, hold_released_at = NULL WHERE id = $1`, [id, first]); });
+    expect(await refusedStart(id)).toContain('duplicate');
+  });
+  it('[check:image_read_confirmed] partners are not asked while fields read from an image are unconfirmed: 409 not_ready names image_unconfirmed', async () => {
+    const id = (await call('POST', '/rfqs', sara, form({ customer: { name: 'Img Co', email: 'i@img.test', contactName: 'I' } }))).json.id as string;
+    await sql(async (q) => { await q(`UPDATE rfq SET image_read_fields = '{"goods":{"attachmentId":"scan.png","filename":"scan.png","evidence":"Tiles"}}'::jsonb, image_confirmed_at = NULL WHERE id = $1`, [id]); });
+    expect(await refusedStart(id)).toContain('image_unconfirmed');
+  });
+  it('[check:partner_image_figures_confirmed] a price read from a partner\'s image cannot be chosen until a person confirms the figures: the option is not eligible and choosing it is refused', async () => {
+    const id = (await call('POST', '/rfqs', sara, form({ customer: { name: 'Fig Co', email: 'f@fig.test', contactName: 'F' } }))).json.id as string;
+    await sql(async (q) => { await q(`UPDATE rfq SET incoterm = NULL, stage = 'sourcing' WHERE id = $1`, [id]); });
+    const p = (await call('POST', '/partners', sara, { name: `Img Lines ${id.slice(0, 4)}`, emails: [`rates@img-${id.slice(0, 4)}.test`] })).json;
+    await sql(async (q) => { await q(`INSERT INTO partner_quote (tenant_id, rfq_id, partner_id, currency, unit_amount, unit, transit_days, valid_until, routing, source, confidence, read_from_image, image_files) VALUES (app_current_tenant(), $1, $2, 'USD', 900, 'lump_sum', 25, '2099-01-01', 'direct', 'read', 'unsure', true, '[]')`, [id, p.id]); });
+    const run = await call('POST', `/rfqs/${id}/compare/run`, sara);
+    expect(run.status, JSON.stringify(run.json)).toBe(200);
+    const opt = run.json.options[0] as { id: string; eligible: boolean };
+    expect(opt.eligible).toBe(false);
+    const ch = await call('POST', `/rfqs/${id}/compare/choose`, sara, { coverage: { answer: 'yes' }, optionId: opt.id });
+    expect(ch.status, JSON.stringify(ch.json)).toBeGreaterThanOrEqual(409);
+    expect(JSON.stringify(ch.json.error)).toMatch(/image/i);
+  });
+});
+
 describe('comparing prices over the API', () => {
   it('run builds the options; get returns them with their stored reasons; choose sets the option and the margin shows as a suggestion only', async () => {
     const { id, options } = await rfqWithQuotes();
@@ -115,7 +151,7 @@ describe('comparing prices over the API', () => {
     expect((await call('POST', `/rfqs/${id}/compare/choose`, sara, { coverage: { answer: 'yes' }, optionId: good.id })).status).toBe(409);
     expect((await call('POST', `/rfqs/${id}/compare/run`, sara)).status).toBe(409);
   });
-  it('an incomplete option: choosing needs the acknowledgement (422 with the list), then works; an ineligible one never does; the quotation preview carries the markup numbers', async () => {
+  it('[check:incomplete_acknowledged] an incomplete option: choosing needs the acknowledgement (422 with the list), then works; an ineligible one never does; the quotation preview carries the markup numbers', async () => {
     const { id } = await rfqWithQuotes();
     await sql(async (q) => { await q(`UPDATE rfq SET incoterm = 'FOB', customer_role = 'buyer' WHERE id = $1`, [id]); });
     const run = (await call('POST', `/rfqs/${id}/compare/run`, sara)).json;
@@ -191,7 +227,7 @@ describe('comparing prices over the API', () => {
 describe('the coverage question over the API', () => {
   const choose = (id: string, who: { cookie: string; csrf: string } | undefined, body: unknown) => call('POST', `/rfqs/${id}/compare/choose`, who, body);
 
-  it('GET compare says per option whether the question is needed; choosing without an answer is 422 coverage_question with the destination and quote ids', async () => {
+  it('[check:coverage_confirmed] GET compare says per option whether the question is needed; choosing without an answer is 422 coverage_question with the destination and quote ids', async () => {
     const { id, options } = await rfqWithQuotes();   // the typed quotes do not say where their rate stops
     const got = (await call('GET', `/rfqs/${id}/compare`, sara)).json;
     expect(got.openReviews).toEqual([]);

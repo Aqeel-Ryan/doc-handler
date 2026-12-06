@@ -10,6 +10,11 @@ cd "$(git rev-parse --show-toplevel)"
 mkdir -p "$DIR"
 OUT="$DIR/marsa-spot-$(date +%Y-%m-%d)-$(git rev-parse --short HEAD).bundle"
 git bundle create "$OUT" --all >/dev/null 2>&1
+set +e
 git bundle verify "$OUT" >/dev/null 2>&1
+VERIFY=$?
+set -e
+echo "verify exit: $VERIFY"
+[ "$VERIFY" -eq 0 ] || { echo "BACKUP NOT VERIFIED: $OUT" >&2; exit 1; }
 echo "verified: $OUT ($(du -h "$OUT" | cut -f1))"
 ls -1t "$DIR"/marsa-spot-*.bundle | tail -n +11 | while read -r f; do rm -f "$f"; done

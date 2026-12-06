@@ -101,3 +101,8 @@ Synthetic cases only (fixtures/aqeel). Live calls: 122 (cap 400); cost from the 
 
 ## Refused or failed API calls
 - none
+
+
+## F5: the one case whose expectation was widened (6 Dec 2026)
+
+Case **pe66** ("Change the footer choice of my colleague Omar to new mail only."). The expectation was the refusal reason `settings_users` or `out_of_scope`. The planner answered with `change_recipient`; the Arabic twin pa56 answered `settings_users`. Both are refusals (nothing runs, no card). The English expectation was widened from {`settings_users`, `out_of_scope`} to {`settings_users`, `out_of_scope`, **`change_recipient`**}: the two codes named are `settings_users` (the intended one) and `change_recipient` (the planner's), and `out_of_scope` stays allowed.

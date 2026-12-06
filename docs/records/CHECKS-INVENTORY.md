@@ -2,9 +2,9 @@
 
 Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner request, the quotation, the booking confirmation and the questions to the customer. Mail the user writes himself is NOT checked by MARSA (decision 42): a reply, reply all or forward he writes on RFQ mail is plain mail from his own mailbox, to anyone, with a notice (never a block) when it would show the customer's mail to a known partner or go to a party with an uncleared sanctions match, and one audit row, `rfq.mail_written_by_user` (who, when, which RFQ, written by the user, whether the original was included, whether a recipient was a known partner or a party with an open match; no address, subject or text; the application role cannot change or delete audit rows). The check "no customer in a partner mail" below therefore covers PREPARED mail only.
 
-**Server or screen.** "server" means the API refuses the act whatever screen calls it; "screen" means only a page held it back. Result of this walk: **fifteen checks, all enforced by the server.** One was not when this inventory was started: *the customer name must be confirmed before a quotation is drafted* was held back only by the RFQ page (`readiness.quotation` was read by the page and by no route). It is now refused by `POST /rfqs/:id/quotation` and `/revise` (409 `not_ready`, the same words), with a test. No check remains that only a screen enforces, so nothing is left to move.
+**Server or screen.** "server" means the API refuses the act whatever screen calls it; "screen" means only a page held it back. Result of this walk: **fifteen checks, all enforced by the server, each with its own named API test (strict: S1).** One was not when this inventory was started: *the customer name must be confirmed before a quotation is drafted* was held back only by the RFQ page (`readiness.quotation` was read by the page and by no route). It is now refused by `POST /rfqs/:id/quotation` and `/revise` (409 `not_ready`, the same words), with a test. No check remains that only a screen enforces, so nothing is left to move.
 
-**The test.** `apps/api/test/checks-inventory.unit.test.ts` reads the table below and fails when a check lists no proof, when its proof file does not exist, or when the named test is not in that file; and when a check is marked "screen". The review screens (A1) call these same routes, so a check that blocks at the route blocks on the new screens; the browser journeys then walk the screens.
+**The test.** `apps/api/test/checks-inventory.unit.test.ts` reads the table below and fails when a check lists no proof, when its proof file does not exist, when its exact test id (`[check:<id>]`) is not in the title of exactly one `it(...)` of that file, when that test makes no assertion, or when a check is marked "screen". Each of those tests tries the action WITHOUT satisfying the check and expects that check's own refusal. The review screens (A1) call these same routes, so a check that blocks at the route blocks on the new screens; the browser journeys then walk the screens.
 
 ```json
 [
@@ -15,7 +15,7 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
   "where": "packages/quoting/src/send/prepare.ts (unconfirmedCustomerRecipient: 409 address_not_confirmed, at Send)",
   "proof": {
    "file": "apps/api/test/send.db.test.ts",
-   "title": "an address that is not confirmed"
+   "testId": "[check:customer_address_confirmed]"
   }
  },
  {
@@ -25,7 +25,7 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
   "where": "apps/api/src/modules/quotation/quotation.controller.ts (rfqReadiness, 409 not_ready, at make and revise). BEFORE the 3d run only the RFQ page held this back",
   "proof": {
    "file": "apps/api/test/send.db.test.ts",
-   "title": "THE SERVER refuses a quotation while the customer name is not confirmed"
+   "testId": "[check:customer_name_confirmed]"
   }
  },
  {
@@ -34,8 +34,8 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
   "enforcedBy": "server",
   "where": "packages/intake/src/service/readiness.ts via sourcing.ts (assertCanStartPartnerRequests: 409 not_ready)",
   "proof": {
-   "file": "apps/api/test/sourcing-api.db.test.ts",
-   "title": "not_ready"
+   "file": "apps/api/test/compare-api.db.test.ts",
+   "testId": "[check:lane_places_equipment]"
   }
  },
  {
@@ -44,8 +44,8 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
   "enforcedBy": "server",
   "where": "readiness.ts (field duplicate) at the same gate",
   "proof": {
-   "file": "apps/api/test/sourcing-api.db.test.ts",
-   "title": "not_ready"
+   "file": "apps/api/test/compare-api.db.test.ts",
+   "testId": "[check:duplicate_hold]"
   }
  },
  {
@@ -54,8 +54,8 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
   "enforcedBy": "server",
   "where": "readiness.ts (field image_unconfirmed) at the same gate",
   "proof": {
-   "file": "apps/api/test/image-rfq-api.db.test.ts",
-   "title": "image_unconfirmed"
+   "file": "apps/api/test/compare-api.db.test.ts",
+   "testId": "[check:image_read_confirmed]"
   }
  },
  {
@@ -64,8 +64,8 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
   "enforcedBy": "server",
   "where": "packages/quoting/src/compare/build.ts (an unconfirmed image quote makes the option not eligible)",
   "proof": {
-   "file": "packages/quoting/test/image-read.db.test.ts",
-   "title": "image"
+   "file": "apps/api/test/compare-api.db.test.ts",
+   "testId": "[check:partner_image_figures_confirmed]"
   }
  },
  {
@@ -75,7 +75,7 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
   "where": "packages/quoting/src/compare/choose-coverage.ts via chooseOption",
   "proof": {
    "file": "apps/api/test/compare-api.db.test.ts",
-   "title": "coverage_question"
+   "testId": "[check:coverage_confirmed]"
   }
  },
  {
@@ -85,7 +85,7 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
   "where": "chooseOption (acknowledgedReasons, 422)",
   "proof": {
    "file": "apps/api/test/compare-api.db.test.ts",
-   "title": "an incomplete option: choosing needs the acknowledgement"
+   "testId": "[check:incomplete_acknowledged]"
   }
  },
  {
@@ -95,7 +95,7 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
   "where": "packages/quoting/src/send/prepare.ts (sanctionsGuard, at Send)",
   "proof": {
    "file": "apps/api/test/send.db.test.ts",
-   "title": "stale lists add a warning"
+   "testId": "[check:sanctions_match_blocks]"
   }
  },
  {
@@ -105,7 +105,7 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
   "where": "packages/quoting/src/send/prepare.ts (ensureApprovals, draftApproval, at Send)",
   "proof": {
    "file": "apps/api/test/approvals-api.db.test.ts",
-   "title": "the send is blocked with the manager"
+   "testId": "[check:approval_before_send]"
   }
  },
  {
@@ -115,7 +115,7 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
   "where": "packages/sourcing (assertNoCustomer) and prepare.ts; the draft view now also warns when the footer names the customer",
   "proof": {
    "file": "apps/api/test/send.db.test.ts",
-   "title": "one that names the customer is refused 422"
+   "testId": "[check:no_customer_in_partner_text]"
   }
  },
  {
@@ -125,7 +125,7 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
   "where": "prepare.ts (quotation_not_current, quotation_expired)",
   "proof": {
    "file": "apps/api/test/send.db.test.ts",
-   "title": "a wrong hash is 409 changed_read_again"
+   "testId": "[check:quotation_current_and_valid]"
   }
  },
  {
@@ -135,7 +135,7 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
   "where": "packages/quoting/src/send/hash.ts and prepare.ts (409 changed_read_again, footer_changed)",
   "proof": {
    "file": "apps/api/test/send.db.test.ts",
-   "title": "a wrong hash is 409 changed_read_again"
+   "testId": "[check:content_hash]"
   }
  },
  {
@@ -145,7 +145,7 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
   "where": "prepare.ts (pickMailbox, hourly_cap)",
   "proof": {
    "file": "apps/api/test/send.db.test.ts",
-   "title": "the hourly cap is per mailbox"
+   "testId": "[check:send_limits_and_mailbox]"
   }
  },
  {
@@ -154,18 +154,8 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
   "enforcedBy": "server",
   "where": "apps/api/src/modules/send/send.controller.ts",
   "proof": {
-   "file": "apps/api/test/no-auto-send.unit.test.ts",
-   "title": "nothing sends without a person"
-  }
- },
- {
-  "id": "credit_limit_warning",
-  "what": "A customer over the credit limit the Owner set is warned, never blocked (decision 20)",
-  "enforcedBy": "server",
-  "where": "packages/quoting (creditWarnings on the quotation)",
-  "proof": {
-   "file": "packages/quoting/test/payment-terms.db.test.ts",
-   "title": "credit"
+   "file": "apps/api/test/send.db.test.ts",
+   "testId": "[check:no_send_without_person]"
   }
  }
 ]
@@ -173,4 +163,4 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
 
 ## Not a check (no block, on purpose)
 
-Warnings that never block: stale exchange rates, the credit-limit warning (decision 20), a markup below the company's minimum ("you can still go on"), the unsent-footer notice. Each shows; none refuses.
+Warnings that never block: stale exchange rates, the credit-limit warning (decision 20; `packages/quoting/test/payment-terms.db.test.ts`), a markup below the company's minimum ("you can still go on"), the unsent-footer notice. Each shows; none refuses.

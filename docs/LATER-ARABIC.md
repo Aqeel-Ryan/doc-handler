@@ -1,5 +1,7 @@
 # Later, Arabic
 
+> **FIRST (6 Dec 2026): a native freight speaker reads the Arabic SORTER word lists** (`packages/intake/src/sort/rules.ts`). They are AI-written. Unlike every other item here this one changes how mail is SORTED (whether an RFQ is seen at all), not only how a sentence reads. Both RFQs the held-out sets lost were Arabic.
+
 AI-written Arabic is accepted for now. Everything below needs a native review before it goes to a customer or a coordinator in production.
 
 - The web interface strings: `apps/web/lib/ar-strings.ts` (about 570 strings, AI-written, unreviewed).

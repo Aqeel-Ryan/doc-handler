@@ -11,6 +11,10 @@ import { hasArabic, plainDigits } from '../read/text.ts';
  * mailbox, and the body is not even asked for (sort.ts hands it over lazily, and counts the touches in the result).
  */
 
+/**
+ * THE ARABIC WORD LISTS (the ask, the shipping words, the file words, the not-a-request words, the lane question) are AI-WRITTEN and have not been read by a native freight speaker: both RFQs the held-out
+ * sets lost were Arabic, and this is where the gaps are. A native reader of these lists is on docs/LATER-ARABIC.md (top) and docs/END-CHECKLIST.md, because it changes SORTING, not only wording.
+ */
 /** The codes of the signs (docs/plans/INBOX.md section 4). Codes only: never text. */
 /** What a partner's rate reply looks like: a money amount, or the words rates are given in. (Rules only; used for a known partner's mail that no RFQ holds.) */
 export const RATE_SIGNS = /(?:USD|EUR|AED|QAR|SAR|GBP|US\$|\$|€)\s?\d[\d,.]*|\d[\d,.]*\s?(?:USD|EUR|AED|QAR|SAR|GBP)\b|\b(?:all[- ]in|per (?:container|cbm|kg|teu|feu|pallet|shipment)|valid(?:ity)? (?:until|till)|transit time|free days|ocean freight|surcharges?|rate (?:is|are))\b|دولار|درهم|ريال|يورو|صالح\s*حتى|مدة\s*العبور|أجرة\s*الشحن/i;
@@ -26,11 +30,11 @@ export const STRONG_ALONE: readonly SignCode[] = ['shipping_words', 'route', 'ca
  * the words of an ask itself ("quote", "quotation", "enquiry", "rfq", "عرض سعر") are NOT shipping words either: counting "please quote" as both an ask and a shipping word made every bare "please quote" settle
  * as an RFQ with nothing to read in it (rule change 4 against set A: docs/records/SORTER-HELDOUT.md).
  */
-export const SHIPPING = /\b(?:freight|shipment|shipments|shipping|fcl|lcl|ftl|ltl|container|containers|cbm|teu|feu|airfreight|awb|pallets?|trucks?|cargo|consignment|incoterms?|haulage)\b|شحن|شحنة|حاوية|حاويات|حاويتين|حاويتان|شاحنة|شاحنات|شاحنتين|منصات|طبلية|طبليات|ميناء|بوليصة|كونتينر|جمارك|تخليص|حجز/i;
+export const SHIPPING = /\b(?:freight|shipment|shipments|shipping|fcl|lcl|ftl|ltl|container|containers|cbm|teu|feu|airfreight|awb|pallets?|trucks?|cargo|consignment|incoterms?|haulage)\b|شحن|شحنة|حاوية|حاويات|حاويتين|حاويتان|شاحنة|شاحنات|شاحنتين|منصات|طبلية|طبليات|ميناء|بوليصة|كونتينر|جمارك|تخليص|حجز|بضاعة|بضائع|حمولة|طرد|طرود|نقل\s*(?:بري|بحري|جوي|البضائع|الشحنات|حاويات)|تصدير|استيراد|ترانزيت|ناقل(?:ة)?\s*(?:بحرية|جوية)|فاتورة\s*تجارية|مانيفست/i;
 /** A file name that says what it is: an enquiry, a packing list, a bill of lading, a booking. */
-export const SHIPPING_FILE = /(?:rfq|enquir|inquir|quot|packing[\s_-]?list|bill[\s_-]?of[\s_-]?lading|\bb\/?l\b|\bawb\b|booking|shipment|cargo|container)|طلب|عرض|قائمة|بوليصة/i;
+export const SHIPPING_FILE = /(?:rfq|enquir|inquir|quot|packing[\s_-]?list|bill[\s_-]?of[\s_-]?lading|\bb\/?l\b|\bawb\b|booking|shipment|cargo|container)|طلب|عرض|قائمة|بوليصة|استفسار|استعلام|تسعير|تفاصيل|شحنة|الشحنة|حاوية|حجز|مواصفات/i;
 /** A file name that says it IS a request (not a packing list or a bill of lading): an enquiry, an RFQ, a quote request, "طلب". */
-export const REQUEST_FILE = /rfq|enquir|inquir|quot|request|طلب/i;
+export const REQUEST_FILE = /rfq|enquir|inquir|quot|request|طلب|استفسار|استعلام|تسعير|عرض\s*سعر/i;
 /**
  * Cargo figures: container size and type, a quantity with a unit (weight, volume, pieces, pallets, trucks, containers), an incoterm. The text is read with Arabic-Indic digits turned into plain ones
  * (rule change 1 against set A), and Arabic units are named ("٢٤ طن", "٨ طبليات", "٢٠ قدم").
@@ -43,7 +47,7 @@ export const CARGO = /\b\d{1,3}\s*[x×*]?\s*(?:20|40|45)\s*['’]?\s*(?:gp|dc|hc
  */
 export const ASK = new RegExp([
   String.raw`\b(?:quot(?:e|es|ation|ing)|rfq|enquiry|inquiry|rate request|rates?\b[^.\n]{0,20}\b(?:for|from|to)|pls quote|please quote|can you (?:ship|help|handle|arrange|move|assist|transport|offer)|how much (?:to|for|would|is|does|will)|price for|cost (?:to|of|for) ship|your (?:best )?(?:rates?|prices?|costs?)|need (?:a )?(?:rates?|quote)|who can (?:help|handle|move|ship)|(?:what|how)[^.?\n]{0,25}\b(?:cost|price|rate)s?\b|(?:need|want|looking|wish|would like|have \d+[^.\n]{0,40}) to (?:ship|move|send|transport|haul)|kindly (?:advise|revert)|please (?:advise|revert))`,
-  String.raw`عرض\s*سعر|طلب\s*(?:ال)?(?:تسعير|تسعيرة|عرض\s*سعر|أسعار|اسعار)|تسعير|مطلوب\s*سعر|نحتاج\s*سعر|نرجو\s*(?:عرض|تزويدنا|إفادتنا)|كم\s*(?:ال)?(?:سعر|تكلفة|تكلفه|أجرة|اجره)|ما\s*(?:هو|هي)?\s*سعر|سعركم|(?:تفيدونا|إفادتنا|افيدونا)\s*ب(?:ال)?(?:سعر|تكلفة|تكلفه|أسعار)|(?:نبغى|نبي|نريد|نحتاج|ابغى|أريد|نود)\s*(?:أن\s*|ان\s*)?(?:ن)?(?:شحن|نقل)|تقدرون|هل\s*(?:يمكنكم|تستطيعون|بإمكانكم)|سعر\s*شحن`,
+  String.raw`عرض\s*(?:ال)?(?:سعر|أسعار|اسعار)|طلب\s*(?:ال)?(?:تسعير|تسعيرة|عرض\s*(?:ال)?(?:سعر|أسعار|اسعار)|أسعار|اسعار|استفسار|استعلام)|تسعير|استفسار\s*(?:عن|بخصوص)\s*(?:ال)?(?:سعر|أسعار|شحن|نقل|تكلفة)|استعلام\s*(?:عن)?\s*(?:ال)?(?:سعر|أسعار)|(?:أفضل|احسن|أحسن|اقل|أقل)\s*(?:ال)?(?:سعر|أسعار|اسعار|تكلفة)|(?:إرسال|ارسال|تزويدنا\s*ب|إفادتنا\s*ب|افادتنا\s*ب|أرسلوا|ارسلوا)\s*(?:لنا\s*)?(?:ال)?(?:سعر|أسعار|اسعار|عرض)|(?:^|[\s،؟,.])بكم\s+(?:ال)?(?:شحن|سعر|نقل|تكلفة|تسعير|حاوية|طن)|كم\s*(?:سيكلف|ستكلف|يكلف|تكلف|تبلغ|يبلغ)|ما\s*(?:هي\s*)?(?:ال)?(?:تكلفة|تكلفه|أسعار|اسعار|اجرة|أجرة)|أسعاركم|اسعاركم|تسعيرتكم|(?:هل\s*)?(?:تستطيعون|يمكنكم|بإمكانكم)\s*(?:ال)?(?:شحن|نقل|ترتيب|تخليص|توفير)|(?:نرغب|نود|نريد|نحتاج)\s*(?:في|ب)?\s*(?:شحن|نقل|ترتيب)|لدينا\s*شحنة|يرجى\s*(?:إفادتنا|افادتنا|تزويدنا)|التكرم\s*ب(?:إفادتنا|افادتنا|تزويدنا)|مطلوب\s*سعر|نحتاج\s*سعر|نرجو\s*(?:عرض|تزويدنا|إفادتنا)|كم\s*(?:ال)?(?:سعر|تكلفة|تكلفه|أجرة|اجره)|ما\s*(?:هو|هي)?\s*سعر|سعركم|(?:تفيدونا|إفادتنا|افيدونا)\s*ب(?:ال)?(?:سعر|تكلفة|تكلفه|أسعار)|(?:نبغى|نبي|نريد|نحتاج|ابغى|أريد|نود)\s*(?:أن\s*|ان\s*)?(?:ن)?(?:شحن|نقل)|تقدرون|هل\s*(?:يمكنكم|تستطيعون|بإمكانكم)|سعر\s*شحن`,
 ].join('|'), 'i');
 /**
  * Mail that is ABOUT cargo but is not a request: a status or arrival notice, a tracking update, a job application, a supplier's offer of its own services, a rate bulletin. English and Arabic. Used on the
@@ -84,7 +88,9 @@ export const LANE_QUESTION = new RegExp([
 export const hasLaneQuestion = (text: string): boolean => LANE_QUESTION.test(scrubAddresses(text));
 export const hasShipping = (text: string): boolean => SHIPPING.test(scrubAddresses(text));
 export const hasCargo = (text: string): boolean => CARGO.test(plainDigits(scrubAddresses(text)));
-export const hasAsk = (text: string): boolean => ASK.test(scrubAddresses(text));
+/** "Please quote the invoice number" tells the reader to CITE something: it is not a request for a price. */
+const CITE = /\b(?:quote|quoting|cite|state|mention|include)\s+(?:the |your |our |this |that )?(?:invoice|reference|ref|number|no\.|po|order|account|payment|bill)\b/gi;
+export const hasAsk = (text: string): boolean => ASK.test(scrubAddresses(text).replace(CITE, ' '));
 export const hasInvoice = (text: string): boolean => INVOICE.test(text);
 export const isBillOrOffer = (text: string): boolean => OFFER_OR_BILL.test(text);
 /** A text can hold a route only if it has a cue word or arrow: the place resolver is not even loaded for the rest. */

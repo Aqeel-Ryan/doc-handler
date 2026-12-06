@@ -187,3 +187,5 @@ Not built yet. Meta's screens change often; `docs/plans/AQEEL.md` section K has 
 - [ ] **4.8 MAIL_TOKEN_KEY rotation.** See `docs/ops/OPERATIONS.md`: rotating `MAIL_TOKEN_KEY` makes every "Not for us" mark a person made on a Possible RFQ stop matching, so those mails show as Possible RFQs again.
 
 - [ ] **9.8 Terms of use: mail the user writes himself.** The terms of use must say that the user is responsible for the mail he writes himself, from his own mailbox, including a reply or forward on an RFQ's mail to a freight partner or to a party with a sanctions match (decision 42): MARSA shows a notice and records it, and does not stop it. Why: decision 42 removes the blocks on hand-written mail.
+
+- [ ] **7.8 A native freight speaker reads the ARABIC SORTER WORD LISTS** (`packages/intake/src/sort/rules.ts`: the asks, the shipping words, the file words, the not-a-request words, the lane question). It affects SORTING, not only wording: both RFQs the held-out sets lost (C28, D13) were Arabic and were lost for want of a word. Why: the lists are AI-written.

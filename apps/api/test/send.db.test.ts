@@ -99,7 +99,7 @@ describe('the quotation API', () => {
     expect(view.margin.suggestedPct).toBe(12);   // shown as a suggestion only
     expect(view.chosen).toMatchObject({ cost: 1000, currency: 'USD', usable: true });
   });
-  it('THE SERVER refuses a quotation while the customer name is not confirmed (409 not_ready), with the same words the page shows; once confirmed it is drafted (docs/records/CHECKS-INVENTORY.md)', async () => {
+  it('[check:customer_name_confirmed] THE SERVER refuses a quotation while the customer name is not confirmed (409 not_ready), with the same words the page shows; once confirmed it is drafted (docs/records/CHECKS-INVENTORY.md)', async () => {
     const id = await rfqWithOption();
     await sql(async (tx) => { await tx.query(`UPDATE customer SET name_confirmed = false WHERE id = (SELECT customer_id FROM rfq WHERE id = $1)`, [id]); });
     const r = await call('POST', `/rfqs/${id}/quotation`, sara, { marginPct: 12.5, language: 'en', showRouting: false });
@@ -181,7 +181,7 @@ describe('the Send route', () => {
     expect(fakeOutbox.mails).toHaveLength(1);
   });
 
-  it('an address that is not confirmed: the quotation is refused 409 with a plain message and nothing is sent; one click confirms it (recorded), then it sends', async () => {
+  it('[check:customer_address_confirmed] an address that is not confirmed: the quotation is refused 409 with a plain message and nothing is sent; one click confirms it (recorded), then it sends', async () => {
     const before = fakeOutbox.mails.length;
     const id = await rfqWithOption(sara, false);
     expect((await call('GET', `/rfqs/${id}`, sara)).json.rfq.customerAddress).toMatchObject({ address: CUSTOMER_MAIL, source: 'typed', confirmed: false, mentioned: [] });
@@ -220,7 +220,21 @@ describe('the Send route', () => {
     expect(other.json?.error?.code).not.toBe('address_not_confirmed');
   });
 
-  it('a wrong hash is 409 changed_read_again with the current text, and nothing is sent', async () => {
+  it('[check:quotation_current_and_valid] a quotation that is past its validity, or was replaced or withdrawn, is not sent: 409 quotation_expired / quotation_not_current, nothing leaves', async () => {
+    const id = await rfqWithOption();
+    const { mid, hash } = await makeDraft(id);
+    await sql(async (tx) => { await tx.query(`UPDATE customer_quote SET valid_until = '2000-01-01' WHERE rfq_id = $1`, [id]); });
+    const expired = await send(id, mid, hash);
+    expect(expired.status, expired.text).toBe(409);
+    expect(expired.json.error.code).toBe('quotation_expired');
+    await sql(async (tx) => { await tx.query(`UPDATE customer_quote SET valid_until = '2099-01-01', status = 'withdrawn' WHERE rfq_id = $1`, [id]); });
+    const now = ((await call('GET', `/rfqs/${id}/messages/${mid}`, sara)).json.hash as string) ?? hash;   // what the person reads now
+    const replaced = await send(id, mid, now);
+    expect(replaced.status, replaced.text).toBe(409);
+    expect(replaced.json.error.code).toBe('quotation_not_current');
+    expect((await status(mid)).status).toBe('draft');
+  });
+  it('[check:content_hash] a wrong hash is 409 changed_read_again with the current text, and nothing is sent', async () => {
     const before = fakeOutbox.mails.length;
     const id = await rfqWithOption();
     const d = await makeDraft(id);
@@ -263,7 +277,7 @@ describe('the Send route', () => {
     expect(fakeOutbox.mails).toHaveLength(before + 1);
   });
 
-  it('the hourly cap is per mailbox and answers 429', async () => {
+  it('[check:send_limits_and_mailbox] the hourly cap is per mailbox and answers 429', async () => {
     await sql((tx) => tx.query(`UPDATE company_setting SET send_hourly_cap = 1`));
     const id = await rfqWithOption();
     const d = await makeDraft(id);
@@ -323,7 +337,7 @@ describe('the Send route', () => {
     expect((await send(id, d.mid, hash)).status).toBe(200);
   });
 
-  it('a partner-facing draft goes through the same route, and one that names the customer is refused 422 even when edited in the database', async () => {
+  it('[check:no_customer_in_partner_text] a partner-facing draft goes through the same route, and one that names the customer is refused 422 even when edited in the database', async () => {
     const id = await rfqWithOption();
     const pid = await sql(async (tx) => (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, created_by) VALUES (app_current_tenant(), 'Seaway Test Lines', 'seaway test lines', 'shipping_line', 'CN', ARRAY['rates@seaway-test.test'], 'en', 'test') RETURNING id`)).rows[0].id as string);
     const mid = await sql(async (tx) => (await tx.query(
@@ -362,7 +376,7 @@ describe('the Send route', () => {
     expect((await send(id, d.mid, d.hash)).status).toBe(200);
   });
 
-  it('stale lists add a warning (not a block); a list that matches blocks with the hits and sends nothing', async () => {
+  it('[check:sanctions_match_blocks] stale lists add a warning (not a block); a list that matches blocks with the hits and sends nothing', async () => {
     const csv = (name: string) => `ref,type,name,name_ar,aliases,country,dob,id_numbers,remarks\nSYN-1,entity,${name},,,,,,SYNTHETIC\n`;
     const imp = (name: string, listDate: string, content: string) => call('POST', '/sanctions/lists/import', admin, { name, format: 'csv', content, listDate });
     expect((await imp('Old Watch', '2026-01-01', csv('Nobody Matches Ltd'))).status).toBe(200);
@@ -460,7 +474,7 @@ describe('a message stuck in sending: the person decides', () => {
     expect(go.status, go.text).toBe(200);
     expect(fakeOutbox.mails).toHaveLength(before + 1);
   });
-  it('only someone who may send for this RFQ: not seen is 404, seen but not theirs is 403, signed out 401', async () => {
+  it('[check:no_send_without_person] only someone who may send for this RFQ: not seen is 404, seen but not theirs is 403, signed out 401', async () => {
     const s = await stuck(11);
     for (const which of ['mark-sent', 'release'] as const) expect((await decide(s.id, s.mid, which, omar)).status).toBe(404);
     await sql((tx) => tx.query(`UPDATE rfq SET passed_from_id = $2 WHERE id = $1`, [s.id, omar.id]));

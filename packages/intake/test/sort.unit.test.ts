@@ -228,3 +228,16 @@ describe('"Partner reply, not linked" (decision 41): rules only, nothing read', 
   });
 });
 
+
+describe('rules found with set D (F3, F4)', () => {
+  it('"please quote the invoice number" is not an ask; a body with cargo figures and a shipping word but no ask and no route is not a request; a known customer needs a request-shaped sign or a file', async () => {
+    expect((await verdict({ mailboxKind: 'common', subject: 'Invoice INV-20931' }, 'Please find attached the invoice. Please quote the invoice number on your transfer.')).v).toBe('ordinary');
+    expect((await verdict({ subject: 'Lunch?' }, 'I am as hungry as a 40 foot container, 2 x 40HC of food, shipment of lunch.')).v).toBe('ordinary');
+    expect((await verdict({ from: 'kim@known-co.test', subject: 'Thanks' }, 'The container reached Dammam on Wednesday. Good job.')).v).toBe('ordinary');
+    expect((await verdict({ subject: '2 x 40HC FOB' }, 'x')).v).toBe('possible');   // cargo in the SUBJECT is still a sign
+  });
+  it('Arabic: "أفضل سعر", "إرسال سعر", "استفسار عن سعر", "بكم" are asks; a file named "تفاصيل_الشحنة" is an enquiry file', async () => {
+    for (const body of ['نرجو إرسال أفضل سعر في أقرب وقت.', 'نرجو تزويدنا بالأسعار', 'استفسار عن سعر الشحن إلى جدة', 'بكم الشحن؟', 'ما هي تكلفة نقل بحري؟']) expect((await verdict({ subject: 'مرحبا' }, body)).v, body).not.toBe('ordinary');
+    expect((await verdict({ mailboxKind: 'common', subject: 'مرفق', attachmentNames: ['تفاصيل_الشحنة.pdf'] }, 'مرفق تفاصيل الشحنة. نرجو إرسال أفضل سعر.')).v).toBe('rfq');
+  });
+});

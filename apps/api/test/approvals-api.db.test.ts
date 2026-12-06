@@ -64,7 +64,7 @@ afterAll(async () => {
 
 describe('a markup below the minimum waits for the manager, and approval never sends', () => {
   let id = '', d: any;
-  it('the draft is prepared, the send is blocked with the manager\'s name, and nothing leaves', async () => {
+  it('[check:approval_before_send] the draft is prepared, the send is blocked with the manager\'s name, and nothing leaves', async () => {
     id = await rfqFor(sara);
     const ok = await draft(id, sara, 10);   // at the minimum: no request
     expect(ok.status).toBe(200); expect(ok.json.approval.needs).toEqual([]);
