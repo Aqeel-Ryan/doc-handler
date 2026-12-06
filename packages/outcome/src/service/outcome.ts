@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit } from '@spot/kernel';
+import { addTimeline, audit, recordReview } from '@spot/kernel';
 import { partnersStillHolding, SourcingError, withdrawPartnerDrafts, type HoldingPartner } from '@spot/sourcing/service';
 import { isOutcome, isReasonCode, type LostReasonCode, type Outcome } from '../reasons.ts';
 
@@ -96,6 +96,7 @@ export async function recordOutcome(tx: Tx, actor: string, rfqId: string, input:
   const data = { how: input.how, reason, quote_id: quoteId, withdrawn_drafts: withdrawn.partner + withdrawn.customer, still_holding: holding.map((h) => h.name) };
   await addTimeline(tx, { rfqId, actor, kind: `rfq.${input.outcome}`, data });
   await audit(tx, { actor, action: `rfq.${input.outcome}`, entity: 'rfq', entityId: rfqId, data: { ...data, note } });
+  await recordReview(tx, { kind: 'outcome', actor, field: input.outcome, rfqId, systemAnswer: null, personAnswer: reason ? { outcome: input.outcome, reason } : input.outcome });
   return { rfqId, reference: r.reference, outcome: input.outcome, status: input.outcome, outcomeId, quoteId, withdrawn, partnersStillHolding: holding };
 }
 
@@ -124,6 +125,7 @@ export async function pauseRfq(tx: Tx, actor: string, rfqId: string, o: { reason
   const data = { source, reason, withdrawn_drafts: withdrawn.partner + withdrawn.customer, still_holding: holding.map((h) => h.name) };
   await addTimeline(tx, { rfqId, actor, kind: 'rfq.paused', data });
   await audit(tx, { actor, action: 'rfq.paused', entity: 'rfq', entityId: rfqId, data });
+  await recordReview(tx, { kind: 'outcome', actor, field: 'pause', rfqId, systemAnswer: null, personAnswer: 'paused' });
   return { rfqId, status: 'paused', alreadyPaused: false, withdrawn, partnersStillHolding: holding };
 }
 
@@ -136,6 +138,7 @@ export async function resumeRfq(tx: Tx, actor: string, rfqId: string): Promise<{
   await resumeChasing(tx, rfqId, r.paused_at);
   await addTimeline(tx, { rfqId, actor, kind: 'rfq.resumed', data: {} });
   await audit(tx, { actor, action: 'rfq.resumed', entity: 'rfq', entityId: rfqId, data: {} });
+  await recordReview(tx, { kind: 'outcome', actor, field: 'resume', rfqId, systemAnswer: null, personAnswer: 'resumed' });
   return { rfqId, status: 'open' };
 }
 
@@ -167,6 +170,7 @@ export async function reopenRfq(tx: Tx, actor: string, rfqId: string, o: { note?
   const data = { was, note: clipNote(o.note, 500), handover_made: handoverMade };
   await addTimeline(tx, { rfqId, actor, kind: 'rfq.reopened', data });
   await audit(tx, { actor, action: 'rfq.reopened', entity: 'rfq', entityId: rfqId, data });
+  await recordReview(tx, { kind: 'outcome', actor, field: 'reopen', rfqId, systemAnswer: null, personAnswer: { reopened: was } });
   return { rfqId, status: 'open', stage, handoverMade, wasOutcome: was };
 }
 

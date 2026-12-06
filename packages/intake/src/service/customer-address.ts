@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit } from '@spot/kernel';
+import { addTimeline, audit, recordReview } from '@spot/kernel';
 import type { CustomerEmailSource } from './rfq.ts';
 
 /**
@@ -32,13 +32,14 @@ export class AddressError extends Error { constructor(readonly code: 'no_address
 
 /** A person confirms the customer's address (one click). Recorded with who and when. */
 export async function confirmCustomerAddress(tx: Tx, rfqId: string, a: { userId: string; actor: string; now?: Date }): Promise<{ address: string; confirmedAt: string }> {
-  const r = (await tx.query(`SELECT customer_email, customer_email_confirmed_at, customer_email_source FROM rfq WHERE id = $1 FOR UPDATE`, [rfqId])).rows[0];
+  const r = (await tx.query(`SELECT customer_email, customer_email_confirmed_at, customer_email_source, customer_id FROM rfq WHERE id = $1 FOR UPDATE`, [rfqId])).rows[0];
   if (!r?.customer_email) throw new AddressError('no_address', 'This RFQ has no customer address to confirm.');
   if (r.customer_email_confirmed_at) throw new AddressError('already_confirmed', 'The customer address was already confirmed.');
   const now = a.now ?? new Date();
   await tx.query(`UPDATE rfq SET customer_email_confirmed_at = $2, customer_email_confirmed_by = $3, updated_at = now() WHERE id = $1`, [rfqId, now, a.userId]);
   await addTimeline(tx, { rfqId, actor: a.actor, kind: 'rfq.customer_address_confirmed', data: { address: r.customer_email, source: r.customer_email_source } });
   await audit(tx, { actor: a.actor, action: 'rfq.customer_address_confirmed', entity: 'rfq', entityId: rfqId, data: { address: r.customer_email, source: r.customer_email_source } });
+  await recordReview(tx, { kind: 'customer_address', actor: a.actor, field: 'address', rfqId, ctx: r.customer_id ? { type: 'customer', id: r.customer_id as string } : null, systemAnswer: r.customer_email_source ?? 'address', personAnswer: r.customer_email_source ?? 'address', agreed: true });
   return { address: r.customer_email as string, confirmedAt: now.toISOString() };
 }
 

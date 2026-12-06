@@ -1,5 +1,6 @@
 import type { Tx } from '@spot/db';
 import { fullKey, PortResolver } from './port-resolver.ts';
+import { recordReview, type ReviewInput } from '../review-log.ts';
 import { PORT_ROW_SQL, type PortRow } from './ports.ts';
 
 /**
@@ -29,16 +30,22 @@ export async function loadCompanyAliases(tx: Tx): Promise<Map<string, string>> {
 }
 
 /** Saves (or changes) the company's alias for what was written. The words must make a key of 2 to 120 characters and the place must be in ref_unlocode. */
-export async function saveCompanyAlias(tx: Tx, written: string, locode: string, confirmedBy: string | null, source: 'confirmed' | 'manual' = 'confirmed'): Promise<{ aliasNorm: string; locode: string }> {
+export async function saveCompanyAlias(tx: Tx, written: string, locode: string, confirmedBy: string | null, source: 'confirmed' | 'manual' = 'confirmed', context: { rfqId?: string | null; ctx?: ReviewInput['ctx'] } = {}): Promise<{ aliasNorm: string; locode: string }> {
   const key = aliasNorm(written);
   if (key.length < 2 || key.length > 120) throw new Error('An alias needs 2 to 120 characters.');
   const code = locode.trim().toUpperCase();
   const found = await tx.query(`SELECT 1 FROM ref_unlocode WHERE code = $1`, [code]);
   if (!found.rowCount) throw new Error(`${code} is not a place in the UN/LOCODE table.`);
+  const before = confirmedBy && source === 'confirmed' ? (await loadPortResolver(tx)).resolve(written) : null;
+  const systemBefore = before === null ? null : before.status === 'known' ? before.code : before.status === 'uncertain' ? before.suggestions[0]?.code ?? null : null;
   await tx.query(
     `INSERT INTO company_port_alias (tenant_id, alias_norm, locode, confirmed_by, source) VALUES (app_current_tenant(), $1, $2, $3, $4)
      ON CONFLICT (tenant_id, alias_norm) DO UPDATE SET locode = EXCLUDED.locode, confirmed_by = EXCLUDED.confirmed_by, confirmed_at = now(), source = EXCLUDED.source`,
     [key, code, confirmedBy, source]);
+  // review log R1: a person confirming what a written place means (not the Settings list, which is a manual entry). The system's answer is what the resolver said BEFORE this alias existed.
+  if (source === 'confirmed' && confirmedBy) {
+    await recordReview(tx, { kind: 'place', actor: confirmedBy, field: 'locode', rfqId: context.rfqId ?? null, ctx: context.ctx ?? null, systemAnswer: systemBefore, personAnswer: code });
+  }
   return { aliasNorm: key, locode: code };
 }
 

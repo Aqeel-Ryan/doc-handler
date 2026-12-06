@@ -1,6 +1,6 @@
 import type { Tx } from '@spot/db';
 import { canReviewSanctions } from '@spot/access';
-import { audit, addTimeline } from '@spot/kernel';
+import { audit, addTimeline, recordReview } from '@spot/kernel';
 import { SanctionsError } from './errors.ts';
 import { getHit, rfqPartnerIds, sanctionsRecipients, type HitView } from './screen.ts';
 
@@ -60,5 +60,7 @@ export async function decideHit(tx: Tx, actor: string, hitId: string, d: { decis
       for (const id of people) await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'sanctions', NULL, $2)`, [id, `${r.reference ? `${r.reference}: ` : ''}A sanctions match was confirmed${r.id ? ' and the RFQ is stopped' : ''}.`]);
     }
   }
+  // review log R20: the screening flagged a possible match (the system's answer); the person says it is the same party or not
+  await recordReview(tx, { kind: 'sanctions_decision', actor, field: hit.partyRole && /^[a-z][a-z0-9_.]{0,63}$/.test(String(hit.partyRole)) ? String(hit.partyRole) : null, rfqId: hit.rfqId ?? null, systemAnswer: 'possible_match', personAnswer: d.decision, agreed: d.decision === 'confirmed' });
   return hit;
 }

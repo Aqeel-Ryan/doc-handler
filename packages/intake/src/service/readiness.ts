@@ -1,4 +1,5 @@
 import type { Tx } from '@spot/db';
+import { recordReview } from '@spot/kernel';
 import { missingFor, type Equipment, type Mode } from '../read/index.ts';
 
 /**
@@ -65,6 +66,8 @@ export async function assertCanDraftQuotation(tx: Tx, rfqId: string): Promise<vo
 
 /** A person releases the duplicate hold, with a note. Recorded. */
 export async function releaseHold(tx: Tx, rfqId: string, actor: string, note: string): Promise<void> {
-  const r = await tx.query(`UPDATE rfq SET hold_released_at = now(), hold_released_by = $2, hold_release_note = $3, held_reason = NULL, updated_at = now() WHERE id = $1 AND possible_duplicate_of IS NOT NULL AND hold_released_at IS NULL RETURNING id`, [rfqId, actor, note.slice(0, 300)]);
+  const r = await tx.query(`UPDATE rfq SET hold_released_at = now(), hold_released_by = $2, hold_release_note = $3, held_reason = NULL, updated_at = now() WHERE id = $1 AND possible_duplicate_of IS NOT NULL AND hold_released_at IS NULL RETURNING id, customer_id`, [rfqId, actor, note.slice(0, 300)]);
   if (!r.rowCount) throw new Error('There is no hold to release.');
+  // review log R17: the system held the request as a possible duplicate; the person says it is not
+  await recordReview(tx, { kind: 'duplicate_hold', actor, rfqId, ctx: r.rows[0].customer_id ? { type: 'customer', id: r.rows[0].customer_id as string } : null, systemAnswer: 'possible_duplicate', personAnswer: 'not_duplicate', agreed: false });
 }

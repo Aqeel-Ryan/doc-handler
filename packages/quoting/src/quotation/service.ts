@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@spot/db';
 import { addressDraft } from '@spot/intake/service';
-import { addTimeline, audit, countText, footerOwner, greetingName, stampFooter } from '@spot/kernel';
+import { addTimeline, audit, countText, footerOwner, greetingName, recordReview, stampFooter } from '@spot/kernel';
 import { equipmentLine } from '@spot/sourcing/service';
 import type { ObjectStore } from '@spot/storage';
 import { QuotingError } from '../errors.ts';
 import { localizeReason, type ReasonLang } from '../reasons.ts';
 import { ackSatisfied, exclusionLines, exclusionText, unpricedItems, type Exclusion } from '../compare/ack.ts';
-import { minimumMarginFor, minimumWarningText } from '../margin/suggest.ts';
+import { minimumMarginFor, minimumWarningText, suggestMargin } from '../margin/suggest.ts';
 import { markupResult } from '../margin/price.ts';
 import { modeLabel, quoteHtml, routingLabel, type PdfLanguage, type QuotePdfData } from '../pdf/html.ts';
 import { renderQuotePdf } from '../pdf/render.ts';
@@ -259,6 +259,8 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   const data = { version, option_id: o.id, margin_pct: marginPct, below_minimum: below, language: input.language, revised: revise && live.some((q) => q.status === 'sent'), ...(policy.enabled ? { terms } : {}) };
   await addTimeline(tx, { rfqId, actor, kind: 'quotation.drafted', data });
   await audit(tx, { actor, action: 'quotation.drafted', entity: 'customer_quote', entityId: quoteId, data: { ...data, cost, sell, currency, note: input.note ?? null } });
+  // review log R15 (decision 19: price-bearing, logged only): the suggested markup against the markup the person confirmed
+  await recordReview(tx, { kind: 'markup', actor, field: revise ? 'revise' : 'draft', rfqId, ctx: r.customer_id ? { type: 'customer', id: r.customer_id as string } : null, systemAnswer: (await suggestMargin(tx, { rfqId })).pct, personAnswer: marginPct });
   const q = (await tx.query(`${SELECT_VIEW} WHERE q.id = $1`, [quoteId])).rows[0];
   const view = toView(q, minimum, mode, policy.enabled);
   const creditWarnings = policy.enabled ? await creditLimitWarnings(tx, { rfqId, sell, currency, now }) : [];

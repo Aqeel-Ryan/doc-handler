@@ -1,7 +1,7 @@
 import { raiseCustomerLegReview } from './lanes.ts';
 import { createHash } from 'node:crypto';
 import { withTenant, type Db, type Tx } from '@spot/db';
-import { addTimeline, AUTOMATION, audit, loadPortResolver, volumetricDivisor, type JsonReader } from '@spot/kernel';
+import { addTimeline, AUTOMATION, audit, loadPortResolver, recordReview, volumetricDivisor, type JsonReader } from '@spot/kernel';
 import {
   classifyInside, classifyMail, KIND_WORDS, insideStanding, likelyDuplicate, linkKeys, makeInsideCheck, matchCustomer, mightBeEnquiry, needsPerson, readEnquiry, readPlainRequest,
   readParties, refsInNewText, assemble, readContactEmail, mentionedNotUsed, newTextOf, type Facts, type ImageEnquiryRead, type ReadEnquiryImages, type AllotUser, type CustomerCandidate, type DupRfq, type EnquiryRead, type InboundMail, type ReadPlace, type TriageKind,
@@ -553,7 +553,7 @@ export async function makeRfqFromMail(db: Db, tenantId: string, mail: InboundMai
 }
 
 async function rfqFromCard(tx: Tx, triageId: string, mail: InboundMail, userId: string, o: InboundOptions): Promise<{ rfqId: string; reference: string }> {
-  const card = (await tx.query(`SELECT id, ledger_id, mailbox_id FROM triage_item WHERE id = $1 AND state = 'open' FOR UPDATE`, [triageId])).rows[0];
+  const card = (await tx.query(`SELECT id, ledger_id, mailbox_id, kind, signs FROM triage_item WHERE id = $1 AND state = 'open' FOR UPDATE`, [triageId])).rows[0];
   if (!card) throw new Error('That mark is already closed.');
   const ledgerId = card.ledger_id ?? (await tx.query(
     `INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, received_at, provider_ref) VALUES (app_current_tenant(), $1, $2, $3, $4)
@@ -563,6 +563,8 @@ async function rfqFromCard(tx: Tx, triageId: string, mail: InboundMail, userId: 
   if (out.outcome !== 'rfq') throw new Error('No RFQ could be made from that mail.');
   await tx.query(`UPDATE triage_item SET state = 'made_rfq', resolved_by = $2, resolved_at = now(), rfq_id = $3 WHERE id = $1`, [triageId, `user:${userId}`, out.rfqId]);
   await audit(tx, { actor: `user:${userId}`, action: 'triage.made_rfq', entity: 'triage_item', entityId: triageId, data: { rfqId: out.rfqId } });
+  // review log R5: the system did not read this mail as an RFQ; the person made one of it. Sign codes only (decision 13): no sender, subject or text.
+  await recordReview(tx, { kind: 'possible_make_rfq', actor: `user:${userId}`, field: 'make_rfq', rfqId: out.rfqId, ctx: card.mailbox_id ? { type: 'mailbox', id: card.mailbox_id as string } : null, systemAnswer: [card.kind as string, ...((card.signs as string[] | null) ?? [])], personAnswer: 'rfq', agreed: false });
   return { rfqId: out.rfqId, reference: out.reference };
 }
 
@@ -596,6 +598,9 @@ export async function linkPartnerReply(db: Db, tenantId: string, mail: InboundMa
     }
     await tx.query(`UPDATE triage_item SET state = 'linked', resolved_by = $2, resolved_at = now(), rfq_id = $3 WHERE id = $1`, [card.id, `user:${userId}`, rfq.id]);
     await audit(tx, { actor: `user:${userId}`, action: 'triage.linked_partner_reply', entity: 'triage_item', entityId: card.id, data: { rfqId: rfq.id } });
+    // review log R31 (ids and sign codes only; the person's answer is the RFQ they chose)
+    const partner = mail.from.address ? (await tx.query(`SELECT id FROM freight_partner WHERE emails @> ARRAY[$1]::text[] LIMIT 1`, [mail.from.address.toLowerCase()])).rows[0] : null;
+    await recordReview(tx, { kind: 'partner_reply_link', actor: `user:${userId}`, field: 'linked', rfqId: rfq.id, ctx: partner ? { type: 'partner', id: partner.id as string } : { type: 'mailbox', id: mail.mailboxId }, systemAnswer: null, personAnswer: rfq.id });
     return { reference: rfq.reference, reason };
   });
 }

@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, canPassOn } from '@spot/kernel';
+import { addTimeline, audit, canPassOn, recordReview } from '@spot/kernel';
 import { decideAssignment, type Assignment } from './assignment.ts';
 import { nextReference } from './reference.ts';
 
@@ -97,6 +97,7 @@ export class RfqError extends Error { constructor(readonly code: 'not_found' | '
 
 /** Any coordinator (or an Owner marked also a coordinator) takes an unassigned RFQ. Two at once: one wins, the other gets `taken`. */
 export async function claimRfq(tx: Tx, rfqId: string, userId: string): Promise<void> {
+  const how = ((await tx.query(`SELECT assigned_how FROM rfq WHERE id = $1`, [rfqId])).rows[0]?.assigned_how as string | null | undefined) ?? null;
   const r = await tx.query(`UPDATE rfq SET assignee_id = $2, assigned_how = 'claimed', assigned_note = NULL, assigned_at = now(), updated_at = now() WHERE id = $1 AND assignee_id IS NULL AND status IN ('open', 'paused') RETURNING reference`, [rfqId, userId]);
   if (!r.rowCount) {
     const exists = (await tx.query(`SELECT assignee_id FROM rfq WHERE id = $1`, [rfqId])).rows[0];
@@ -105,6 +106,7 @@ export async function claimRfq(tx: Tx, rfqId: string, userId: string): Promise<v
   }
   await addTimeline(tx, { rfqId, actor: `user:${userId}`, kind: 'rfq.claimed', data: { by: userId } });
   await audit(tx, { actor: `user:${userId}`, action: 'rfq.claimed', entity: 'rfq', entityId: rfqId });
+  await recordReview(tx, { kind: 'assignment', actor: `user:${userId}`, field: 'claim', rfqId, systemAnswer: how ?? 'unassigned', personAnswer: 'claimed', agreed: null });
 }
 
 /**
@@ -112,7 +114,7 @@ export async function claimRfq(tx: Tx, rfqId: string, userId: string): Promise<v
  * (An RFQ is released to "unassigned" only when the Admin deactivates its holder: packages/access/src/team.ts.) The person it goes to must be an active coordinator.
  */
 export async function passOnRfq(tx: Tx, rfqId: string, by: { id: string; role: string; alsoCoordinator?: boolean }, toUserId: string): Promise<void> {
-  const r = (await tx.query(`SELECT assignee_id FROM rfq WHERE id = $1 FOR UPDATE`, [rfqId])).rows[0];
+  const r = (await tx.query(`SELECT assignee_id, assigned_how FROM rfq WHERE id = $1 FOR UPDATE`, [rfqId])).rows[0];
   if (!r) throw new RfqError('not_found', 'That RFQ could not be found.');
   if (!canPassOn({ userId: by.id, role: by.role as 'owner', alsoCoordinator: by.alsoCoordinator }, r)) throw new RfqError('forbidden', 'You can pass on only an RFQ that is yours.');
   const u = (await tx.query(`SELECT 1 FROM app_user WHERE id = $1 AND status = 'active' AND (role = 'coordinator' OR (role = 'owner' AND also_coordinator))`, [toUserId])).rows[0];
@@ -121,6 +123,7 @@ export async function passOnRfq(tx: Tx, rfqId: string, by: { id: string; role: s
   await tx.query(`UPDATE rfq SET assignee_id = $2, assigned_how = 'passed_on', assigned_note = NULL, assigned_at = now(), passed_from_id = $3, updated_at = now() WHERE id = $1`, [rfqId, toUserId, r.assignee_id]);
   await addTimeline(tx, { rfqId, actor: `user:${by.id}`, kind: 'rfq.passed_on', data: { from: r.assignee_id, to: toUserId } });
   await audit(tx, { actor: `user:${by.id}`, action: 'rfq.passed_on', entity: 'rfq', entityId: rfqId, data: { from: r.assignee_id, to: toUserId } });
+  await recordReview(tx, { kind: 'assignment', actor: `user:${by.id}`, field: 'pass_on', rfqId, systemAnswer: r.assigned_how ?? 'unknown', personAnswer: 'passed_on', agreed: false });
 }
 
 export { decideAssignment };

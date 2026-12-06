@@ -28,3 +28,35 @@ export const DEFINITIONS: Array<{ key: string; text: string }> = [
   { key: 'partner', text: uiText('Partner response: of the freight partners asked (the first request to a partner on an RFQ), how many answered at all, and the median hours from the request to the first answer, in working hours and in calendar hours.') },
   { key: 'sanctions', text: uiText('Sanctions matches: how many were opened, cleared (not the same party) and confirmed in the range, by the day each happened. Counts only: no RFQ, party or list is shown. Each person’s cell shows the matches they cleared or confirmed.') },
 ];
+
+/** The accuracy of the system's own answers (the review log, round L1): one row per kind of review. */
+export interface AccuracyRow { kind: string; reviews: number; withSystemAnswer: number; agreedSeen: number; agreedUnseen: number; corrected: number; upperBound95: number | null }
+export interface Accuracy { scope: 'company' | 'own'; rows: AccuracyRow[] }
+export const REVIEW_KIND_WORDS: Record<string, string> = {
+  place: uiText("A place the person confirmed"),
+  customer_name: uiText("Customer name"),
+  customer_address: uiText("Customer address"),
+  customer_pick: uiText("Customer picked"),
+  possible_make_rfq: uiText("Possible RFQ made into an RFQ"),
+  possible_not_for_us: uiText("Possible RFQ marked not for us"),
+  partner_reply_link: uiText("Partner reply linked"),
+  assignment: uiText("Claim or pass on"),
+  quote_words: uiText("Partner quote, words"),
+  quote_figures: uiText("Partner quote, figures"),
+  quote_by_hand: uiText("Partner quote typed by hand"),
+  reply_option: uiText("Option picked in a partner reply"),
+  coverage: uiText("Coverage answer"),
+  second_lane: uiText("Second-lane review"),
+  markup: uiText("Markup"),
+  option_choice: uiText("Option chosen"),
+  duplicate_hold: uiText("Duplicate hold released"),
+  image_words: uiText("Read from an image, words"),
+  image_figures: uiText("Read from an image, figures"),
+  sanctions_decision: uiText("Sanctions decision"),
+  send: uiText("Send"),
+  quote_lanes: uiText("Lanes a quote covers"),
+  incomplete_ack: uiText("Not priced, acknowledged"),
+  customer_answer: uiText("Customer answer handled"),
+  outcome: uiText("Outcome"),
+  parties: uiText("Consignee, shipper, notify party"),
+};

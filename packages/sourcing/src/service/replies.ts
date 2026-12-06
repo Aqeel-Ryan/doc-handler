@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, footerOwner, loadPortResolver, stampFooter, type JsonReader } from '@spot/kernel';
+import { addTimeline, audit, footerOwner, loadPortResolver, recordReview, stampFooter, type JsonReader } from '@spot/kernel';
 import { resolvePlace } from '@spot/intake';
 import type { Coverage, ObjectStorePort, ReadImages, PartnerReplyRead, QuoteCharge, QuoteReaderContext, QuoteUnit, ReadPartnerReply, ScannerPort, TotalFor } from '../contracts.ts';
 import { alertAssignee, companyInfo, loadRfqContext, loadRfqLanes, type RfqContext } from './context.ts';
@@ -435,6 +435,8 @@ export async function enterQuoteByHand(tx: Tx, actor: string, rfqId: string, par
   await markReplied(tx, rfqId, partnerId, (await requestFor(tx, rfqId, partnerId))?.id ?? null, now);
   await addTimeline(tx, { rfqId, actor, kind: 'quote.entered', data: { partner: partner.name, partner_id: partnerId, quote_id: quoteId, lane_ids: lanes.laneIds, currency: clean.currency, unit_amount: clean.unit_amount, unit: clean.unit, total_amount: total, covers: clean.covers, charge_lines: clean.charges.filter((c) => (c as { hand?: boolean }).hand).length } });
   await audit(tx, { actor, action: 'quote.entered', entity: 'rfq', entityId: rfqId, data: { quote_id: quoteId, partner_id: partnerId } });
+  // review log R29: a price typed by a person (price-bearing: logged only; the reader had no answer to compare with)
+  await recordReview(tx, { kind: 'quote_by_hand', actor, rfqId, ctx: { type: 'partner', id: partnerId }, systemAnswer: null, personAnswer: { currency: clean.currency, unit_amount: clean.unit_amount, unit: clean.unit } });
   return { quoteId, total };
 }
 
@@ -477,6 +479,8 @@ export async function pickReplyOption(tx: Tx, actor: string, replyId: string, op
   await tx.query(`UPDATE partner_reply SET outcome = 'quote', note = $2 WHERE id = $1`, [replyId, JSON.stringify({ ...saved, picked: optionIndex })]);
   await addTimeline(tx, { rfqId: rep.rfq_id, actor, kind: 'quote.picked', data: { partner: partner?.name ?? null, partner_id: rep.partner_id, reply_id: replyId, quote_id: quoteId, lane_ids: lanes.laneIds, option: optionIndex, currency: q.currency, unit_amount: q.unit_amount, unit: q.unit, total_amount: total, reason: saved.reason } });
   await audit(tx, { actor, action: 'quote.picked', entity: 'rfq', entityId: rep.rfq_id, data: { reply_id: replyId, quote_id: quoteId, option: optionIndex } });
+  // review log R10 (and R11): the reader offered options and took none; the person picked one (price-bearing: logged only)
+  await recordReview(tx, { kind: 'reply_option', actor, field: saved.reason && /^[a-z][a-z0-9_.]{0,63}$/.test(saved.reason) ? saved.reason : null, rfqId: rep.rfq_id, ctx: { type: 'partner', id: rep.partner_id }, systemAnswer: null, personAnswer: { option: optionIndex, currency: q.currency, unit_amount: q.unit_amount, unit: q.unit } });
   return { quoteId, total };
 }
 
@@ -486,10 +490,12 @@ const EVIDENCE_OF: Record<string, readonly string[]> = {
   currency: ['currency'], unit_amount: ['price', 'total', 'working'], unit: ['unit'], unit_said: ['unit'], transit_days: ['transit'], etd: ['etd'], valid_until: ['validity'],
   carrier: ['carrier'], routing: ['routing', 'via'], via_port: ['via'], coverage: ['coverage'], notes: [],
 };
+/** The fields of a quote that are amounts, dates or counts (review kind quote_figures); every other field is words (quote_words). */
+const FIGURE_FIELDS: ReadonlySet<string> = new Set(['unit_amount', 'transit_days', 'etd', 'valid_until', 'total_amount', 'charges']);
 const PATCHABLE = ['currency', 'unit_amount', 'unit', 'unit_said', 'transit_days', 'etd', 'valid_until', 'carrier', 'notes', 'routing', 'via_port', 'coverage', 'covers', 'charges'] as const;
 
 /** A person fixes a quote that was read. The old values are recorded on the timeline. Only a received quote can be corrected. */
-export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch: QuotePatch, opts: { totalFor: TotalFor; rfqId?: string }): Promise<{ quoteId: string; total: number | null; changed: string[] }> {
+export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch: QuotePatch, opts: { totalFor: TotalFor; rfqId?: string; /** The caller logs its own review rows (confirmImageQuote). */ noReview?: boolean }): Promise<{ quoteId: string; total: number | null; changed: string[] }> {
   const cur = (await tx.query(
     `SELECT id, rfq_id, lane_id, lane_ids, needs_lane, partner_id, status, currency, unit_amount, unit, unit_said, total_amount, transit_days, to_char(etd, 'YYYY-MM-DD') AS etd, to_char(valid_until, 'YYYY-MM-DD') AS valid_until,
             carrier, notes, routing, via_port, coverage, charges, charge_notes, warnings, confidence, covers, evidence FROM partner_quote WHERE id = $1 FOR UPDATE`, [quoteId])).rows[0];
@@ -533,6 +539,10 @@ export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch
       merged.covers ? JSON.stringify(merged.covers) : null, JSON.stringify(merged.charges), JSON.stringify(evidence)]);
   await addTimeline(tx, { rfqId: cur.rfq_id, actor, kind: 'quote.corrected', data: { quote_id: quoteId, partner_id: cur.partner_id, was, now } });
   await audit(tx, { actor, action: 'quote.corrected', entity: 'rfq', entityId: cur.rfq_id, data: { quote_id: quoteId, fields: changed } });
+  // review log R8 / R9: one row per CHANGED field; the system's answer is the reader's value, the person's is the corrected one
+  if (!opts.noReview) for (const f of changed) {
+    await recordReview(tx, { kind: f === 'lane_ids' ? 'quote_lanes' : FIGURE_FIELDS.has(f) ? 'quote_figures' : 'quote_words', actor, field: f, rfqId: cur.rfq_id, ctx: { type: 'partner', id: cur.partner_id }, systemAnswer: was[f] ?? null, personAnswer: now[f] ?? null });
+  }
   return { quoteId, total, changed };
 }
 
@@ -544,7 +554,7 @@ export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch
 export async function confirmImageQuote(tx: Tx, actor: string, quoteId: string, figures: QuotePatch | undefined | null, opts: { totalFor: TotalFor; rfqId?: string; now?: Date }): Promise<{ quoteId: string; corrected: boolean; changed: string[]; total: number | null }> {
   const personId = /^user:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(actor)?.[1];
   if (!personId) throw new SourcingError('refused', 'Only a person can confirm figures read from an image.');
-  const cur = (await tx.query(`SELECT id, rfq_id, partner_id, status, read_from_image, image_confirmed_by, total_amount FROM partner_quote WHERE id = $1 FOR UPDATE`, [quoteId])).rows[0];
+  const cur = (await tx.query(`SELECT id, rfq_id, partner_id, status, read_from_image, image_confirmed_by, total_amount, trim(currency) AS currency, unit, unit_amount, transit_days, to_char(etd, 'YYYY-MM-DD') AS etd, to_char(valid_until, 'YYYY-MM-DD') AS valid_until FROM partner_quote WHERE id = $1 FOR UPDATE`, [quoteId])).rows[0];
   if (!cur || (opts.rfqId && cur.rfq_id !== opts.rfqId)) throw new SourcingError('not_found', 'That quote could not be found.');
   await assertPartnerOn(tx, cur.partner_id);
   if (!cur.read_from_image) throw new SourcingError('conflict', 'This quote was not read from an image, so there is nothing to confirm.');
@@ -553,7 +563,7 @@ export async function confirmImageQuote(tx: Tx, actor: string, quoteId: string, 
   let changed: string[] = [];
   let total: number | null = cur.total_amount == null ? null : Number(cur.total_amount);
   if (figures && typeof figures === 'object' && Object.keys(figures).length) {
-    const r = await correctQuote(tx, actor, quoteId, figures, { totalFor: opts.totalFor });
+    const r = await correctQuote(tx, actor, quoteId, figures, { totalFor: opts.totalFor, noReview: true });
     changed = r.changed; total = r.total;
   }
   const now = opts.now ?? new Date();
@@ -561,6 +571,13 @@ export async function confirmImageQuote(tx: Tx, actor: string, quoteId: string, 
   const corrected = changed.length > 0;
   await addTimeline(tx, { rfqId: cur.rfq_id, actor, kind: 'quote.image_confirmed', data: { quote_id: quoteId, partner_id: cur.partner_id, corrected, ...(corrected ? { fields: changed } : {}) } });
   await audit(tx, { actor, action: 'quote.image_confirmed', entity: 'rfq', entityId: cur.rfq_id, data: { quote_id: quoteId, corrected } });
+  // review log R18 / R19: one row per field the image reader gave (currency, unit: words; amount, transit, dates: figures); agreed false for a field the person edited
+  const after = changed.length ? (await tx.query(`SELECT trim(currency) AS currency, unit, unit_amount, transit_days, to_char(etd, 'YYYY-MM-DD') AS etd, to_char(valid_until, 'YYYY-MM-DD') AS valid_until FROM partner_quote WHERE id = $1`, [quoteId])).rows[0] : cur;
+  for (const f of ['currency', 'unit', 'unit_amount', 'transit_days', 'etd', 'valid_until'] as const) {
+    if (cur[f] == null) continue;
+    const read = f === 'unit_amount' ? Number(cur[f]) : cur[f], given = f === 'unit_amount' ? Number(after[f]) : after[f];
+    await recordReview(tx, { kind: FIGURE_FIELDS.has(f) ? 'image_figures' : 'image_words', actor, field: f, rfqId: cur.rfq_id, ctx: { type: 'partner', id: cur.partner_id }, systemAnswer: read, personAnswer: given, agreed: !changed.includes(f) });
+  }
   return { quoteId, corrected, changed, total };
 }
 
@@ -582,6 +599,7 @@ export async function assignQuoteLanes(tx: Tx, actor: string, quoteId: string, l
   await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE rfq_id = $1 AND partner_id = $2 AND lane_ids IS NOT DISTINCT FROM $3::uuid[] AND needs_lane = false AND status = 'received' AND id <> $4`, [cur.rfq_id, cur.partner_id, ids, quoteId]);
   await addTimeline(tx, { rfqId: cur.rfq_id, actor, kind: 'quote.lanes_assigned', data: { quote_id: quoteId, partner_id: cur.partner_id, lane_ids: ids, through: ids.length > 1 } });
   await audit(tx, { actor, action: 'quote.lanes_assigned', entity: 'rfq', entityId: cur.rfq_id, data: { quote_id: quoteId, lane_ids: ids } });
+  await recordReview(tx, { kind: 'quote_lanes', actor, field: 'lane_ids', rfqId: cur.rfq_id, ctx: { type: 'partner', id: cur.partner_id }, systemAnswer: null, personAnswer: ids });
   return { quoteId, laneIds: ids, total };
 }
 

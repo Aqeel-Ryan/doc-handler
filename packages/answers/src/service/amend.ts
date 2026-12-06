@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, loadPortResolver, portModeOfLane } from '@spot/kernel';
+import { addTimeline, audit, loadPortResolver, portModeOfLane, recordReview } from '@spot/kernel';
 import { NotReady, upsertQuestionsDraft } from '@spot/intake/service';
 import { screenRfq } from '@spot/sanctions/service';
 import { discardRequestDraft, startSourcing } from '@spot/sourcing/service';
@@ -68,6 +68,7 @@ export async function applyAmendment(tx: Tx, actor: string, rfqId: string, propo
   await tx.query(`UPDATE customer_answer SET handled_by = $2, handled_at = $3 WHERE id = (SELECT answer_id FROM amendment_proposal WHERE id = $1) AND handled_at IS NULL`, [proposalId, actor, now]);
   await addTimeline(tx, { rfqId, actor, kind: 'amendment.applied', data: { fields: keys } });
   await audit(tx, { actor, action: 'amendment.applied', entity: 'rfq', entityId: rfqId, data: { fields: keys, changes: ch } });
+  await recordReview(tx, { kind: 'customer_answer', actor, field: 'amend_apply', rfqId, systemAnswer: 'proposed_change', personAnswer: 'applied', agreed: true });
 
   // ── revise ──
   const sq = (await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE rfq_id = $1 AND status IN ('received', 'selected') RETURNING id`, [rfqId])).rowCount ?? 0;
@@ -92,6 +93,7 @@ export async function dismissAmendment(tx: Tx, actor: string, rfqId: string, pro
   await tx.query(`UPDATE amendment_proposal SET status = 'dismissed', decided_by = $2, decided_at = $3 WHERE id = $1`, [proposalId, actor, now]);
   await tx.query(`UPDATE customer_answer SET handled_by = $2, handled_at = $3 WHERE id = (SELECT answer_id FROM amendment_proposal WHERE id = $1) AND handled_at IS NULL`, [proposalId, actor, now]);
   await addTimeline(tx, { rfqId, actor, kind: 'amendment.dismissed', data: {} });
+  await recordReview(tx, { kind: 'customer_answer', actor, field: 'amend_dismiss', rfqId, systemAnswer: 'proposed_change', personAnswer: 'dismissed', agreed: false });
 }
 
 /** A person confirms the customer's cancellation: the RFQ ends as cancelled (the outcome port records it). */
@@ -101,6 +103,7 @@ export async function confirmCancellation(tx: Tx, actor: string, rfqId: string, 
   await tx.query(`UPDATE amendment_proposal SET status = 'applied', decided_by = $2, decided_at = $3 WHERE id = $1`, [proposalId, actor, now]);
   await tx.query(`UPDATE customer_answer SET handled_by = $2, handled_at = $3 WHERE id = (SELECT answer_id FROM amendment_proposal WHERE id = $1) AND handled_at IS NULL`, [proposalId, actor, now]);
   await addTimeline(tx, { rfqId, actor, kind: 'cancellation.confirmed', data: {} });
+  await recordReview(tx, { kind: 'customer_answer', actor, field: 'cancel_confirm', rfqId, systemAnswer: 'cancellation_read', personAnswer: 'confirmed', agreed: true });
 }
 
 /** A person decides the customer did not mean to cancel: the RFQ is open again. */
@@ -111,6 +114,7 @@ export async function resumeAfterCancellation(tx: Tx, actor: string, rfqId: stri
   await tx.query(`UPDATE amendment_proposal SET status = 'dismissed', decided_by = $2, decided_at = $3 WHERE id = $1`, [proposalId, actor, now]);
   await tx.query(`UPDATE customer_answer SET handled_by = $2, handled_at = $3 WHERE id = (SELECT answer_id FROM amendment_proposal WHERE id = $1) AND handled_at IS NULL`, [proposalId, actor, now]);
   await addTimeline(tx, { rfqId, actor, kind: 'cancellation.resumed', data: {} });
+  await recordReview(tx, { kind: 'customer_answer', actor, field: 'cancel_resume', rfqId, systemAnswer: 'cancellation_read', personAnswer: 'resumed', agreed: false });
 }
 
 /** A person looked at an answer that needed them. */
@@ -121,4 +125,5 @@ export async function markHandled(tx: Tx, actor: string, rfqId: string, answerId
     throw new AnswerError('conflict', 'This answer was already looked at.');
   }
   await addTimeline(tx, { rfqId, actor, kind: 'customer.answer_handled', data: {} });
+  await recordReview(tx, { kind: 'customer_answer', actor, field: 'handled', rfqId, systemAnswer: null, personAnswer: 'handled' });
 }

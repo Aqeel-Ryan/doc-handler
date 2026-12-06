@@ -365,7 +365,7 @@ export class InboxController {
     const pid = this.intakeId(mb, id);
     if (mb.kind === 'common') {
       // the common mailbox: ANY coordinator may undo it, for 12 hours; after that the Undo is gone
-      const r = await withTenant(this.deps.db, req.tenantId, (tx) => undismissCommon(tx, mailboxId, pid, this.deps.now()));
+      const r = await withTenant(this.deps.db, req.tenantId, (tx) => undismissCommon(tx, mailboxId, pid, this.deps.now(), req.session.id));
       if (r === 'expired') throw new Coded(409, 'undo_expired', 'This was dismissed more than 12 hours ago, so it can no longer be brought back here.');
       return { ok: true };
     }

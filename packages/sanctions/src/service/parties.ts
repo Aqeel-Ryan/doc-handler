@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit } from '@spot/kernel';
+import { addTimeline, audit, recordReview } from '@spot/kernel';
 import { SanctionsError } from './errors.ts';
 import { HIT_SELECT, hitView, screenRfq, type HitView, type ScreenResult } from './screen.ts';
 
@@ -62,6 +62,9 @@ export async function setRfqParties(tx: Tx, actor: string, rfqId: string, input:
   await tx.query(`UPDATE rfq SET updated_at = now() WHERE id = $1`, [rfqId]);
   await audit(tx, { actor, action: 'rfq.parties_edited', entity: 'rfq', entityId: rfqId, data: { roles: changed, before: from, after: to } });
   await addTimeline(tx, { rfqId, actor, kind: 'rfq.parties_edited', data: { roles: changed } });
+  // review log R30: one row per party the person changed (system = the name as read or earlier stored; person = the new name, null when cleared)
+  const customerId = ((await tx.query(`SELECT customer_id FROM rfq WHERE id = $1`, [rfqId])).rows[0]?.customer_id as string | null | undefined) ?? null;
+  for (const role of changed) await recordReview(tx, { kind: 'parties', actor, field: role, rfqId, ctx: customerId ? { type: 'customer', id: customerId } : null, systemAnswer: from[role] ?? null, personAnswer: to[role] ?? null });
   const screen = await screenRfq(tx, actor, rfqId, 'rfq_change');
   return { parties: await getRfqParties(tx, rfqId), changed, screen };
 }

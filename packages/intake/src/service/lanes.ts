@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, loadPortResolver, portModeOfLane } from '@spot/kernel';
+import { addTimeline, audit, loadPortResolver, portModeOfLane, recordReview } from '@spot/kernel';
 import type { Mode } from './rfq.ts';
 
 /**
@@ -245,6 +245,9 @@ export async function answerReview(tx: Tx, actor: string, reviewId: string, a: {
   await addTimeline(tx, { rfqId: v.rfq_id, actor, kind: 'review.answered', data });
   await audit(tx, { actor, action: 'review.answered', entity: 'rfq', entityId: v.rfq_id, data });
   const review = (await listReviews(tx, v.rfq_id)).find((x) => x.id === reviewId)!;
+  // review log R14: the system offers no answer; the person says whether one lane is enough or a lane is to be added
+  const partnerId = v.partner_quote_id ? ((await tx.query(`SELECT partner_id FROM partner_quote WHERE id = $1`, [v.partner_quote_id])).rows[0]?.partner_id as string | null | undefined) ?? null : null;
+  await recordReview(tx, { kind: 'second_lane', actor, field: v.kind, rfqId: v.rfq_id, ctx: partnerId ? { type: 'partner', id: partnerId } : null, systemAnswer: null, personAnswer: a.answer });
   let prefill: ReviewAnswerResult['prefill'] = null;
   if (a.answer === 'add_lane') {
     // the place the first rate stops at; a review with no such place (the customer's own words) starts from where lane 1 ends

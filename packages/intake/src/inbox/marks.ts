@@ -3,7 +3,7 @@ import type { Tx } from '@spot/db';
 import { sortMail, type SignCode, type SortLookups } from '../sort/index.ts';
 import type { PossibleReason } from './panel.ts';
 import { cardVisibleSql } from '../service/mail-access.ts';
-import { loadPortResolver, rfqVisibleSql, type Viewer } from '@spot/kernel';
+import { loadPortResolver, recordReview, rfqVisibleSql, type Viewer } from '@spot/kernel';
 
 /** At least two of a route, cargo figures and an ask (or an ask with shipping words): the same "strong" as the sort's. */
 export const strongOf = (signs: SignCode[]): boolean => {
@@ -48,24 +48,40 @@ export async function commonDismissalsOf(tx: Tx, mailboxId: string, providerIds:
   for (const r of rows) { const at = new Date(r.dismissed_at); out.set(byKey.get(r.key_hash)!, { by: r.display_name as string, at: at.toISOString(), canUndo: now.getTime() - at.getTime() < COMMON_UNDO_HOURS * 3_600_000 }); }
   return out;
 }
+/**
+ * Review log R6 / R31 (decision 13: nothing of the mail). A "Not for us" (or its undo) is a review only when the mail is a STORED open mark (a Possible RFQ, or a partner reply the sorter could not link):
+ * the row holds the sign codes and the mailbox id, never a sender, a subject or any text. A mail with no stored mark (an ordinary mail, or a live sign) writes nothing.
+ */
+async function reviewDismissal(tx: Tx, userId: string, mailboxId: string, providerId: string, field: 'not_for_us' | 'undo'): Promise<void> {
+  const t = (await tx.query(`SELECT kind, signs FROM triage_item WHERE mailbox_id = $1 AND provider_ref = $2 AND state = 'open' ORDER BY created_at DESC LIMIT 1`, [mailboxId, providerId])).rows[0];
+  if (!t) return;
+  const signs = [t.kind as string, ...((t.signs as string[] | null) ?? [])];
+  const link = signs.includes('partner_reply_unlinked');
+  await recordReview(tx, { kind: link ? 'partner_reply_link' : 'possible_not_for_us', actor: `user:${userId}`, field, ctx: { type: 'mailbox', id: mailboxId }, systemAnswer: signs, personAnswer: field === 'undo' ? 'undo' : 'not_for_us', agreed: false });
+}
+
 export async function dismissCommon(tx: Tx, userId: string, mailboxId: string, providerId: string): Promise<void> {
-  await tx.query(`INSERT INTO common_dismissal (tenant_id, key_hash, dismissed_by) VALUES (app_current_tenant(), $1, $2) ON CONFLICT DO NOTHING`, [dismissKey(await pepperOf(tx), mailboxId, providerId), userId]);
+  const r = await tx.query(`INSERT INTO common_dismissal (tenant_id, key_hash, dismissed_by) VALUES (app_current_tenant(), $1, $2) ON CONFLICT DO NOTHING`, [dismissKey(await pepperOf(tx), mailboxId, providerId), userId]);
+  if (r.rowCount) await reviewDismissal(tx, userId, mailboxId, providerId, 'not_for_us');
 }
 /** Undo, for any coordinator, within 12 hours of the dismissal; later: false (the Undo is gone). */
-export async function undismissCommon(tx: Tx, mailboxId: string, providerId: string, now: Date): Promise<'undone' | 'expired' | 'none'> {
+export async function undismissCommon(tx: Tx, mailboxId: string, providerId: string, now: Date, userId?: string): Promise<'undone' | 'expired' | 'none'> {
   const key = dismissKey(await pepperOf(tx), mailboxId, providerId);
   const row = (await tx.query(`SELECT dismissed_at FROM common_dismissal WHERE key_hash = $1`, [key])).rows[0];
   if (!row) return 'none';
   if (now.getTime() - new Date(row.dismissed_at).getTime() >= COMMON_UNDO_HOURS * 3_600_000) return 'expired';
   await tx.query(`DELETE FROM common_dismissal WHERE key_hash = $1`, [key]);
+  if (userId) await reviewDismissal(tx, userId, mailboxId, providerId, 'undo');
   return 'undone';
 }
 
 export async function dismiss(tx: Tx, userId: string, mailboxId: string, providerId: string): Promise<void> {
-  await tx.query(`INSERT INTO possible_dismissal (tenant_id, user_id, key_hash) VALUES (app_current_tenant(), $1, $2) ON CONFLICT DO NOTHING`, [userId, dismissKey(await pepperOf(tx), mailboxId, providerId)]);
+  const r = await tx.query(`INSERT INTO possible_dismissal (tenant_id, user_id, key_hash) VALUES (app_current_tenant(), $1, $2) ON CONFLICT DO NOTHING`, [userId, dismissKey(await pepperOf(tx), mailboxId, providerId)]);
+  if (r.rowCount) await reviewDismissal(tx, userId, mailboxId, providerId, 'not_for_us');
 }
 export async function undismiss(tx: Tx, userId: string, mailboxId: string, providerId: string): Promise<void> {
-  await tx.query(`DELETE FROM possible_dismissal WHERE user_id = $1 AND key_hash = $2`, [userId, dismissKey(await pepperOf(tx), mailboxId, providerId)]);
+  const r = await tx.query(`DELETE FROM possible_dismissal WHERE user_id = $1 AND key_hash = $2`, [userId, dismissKey(await pepperOf(tx), mailboxId, providerId)]);
+  if (r.rowCount) await reviewDismissal(tx, userId, mailboxId, providerId, 'undo');
 }
 
 /**

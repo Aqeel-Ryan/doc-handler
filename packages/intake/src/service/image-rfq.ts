@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit } from '@spot/kernel';
+import { addTimeline, audit, recordReview } from '@spot/kernel';
 import { IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, type ImageField, type ImageReadField } from '../read/image-enquiry.ts';
 
 /**
@@ -93,13 +93,22 @@ export async function confirmImageRfq(tx: Tx, actor: string, rfqId: string, o: {
   if (r.image_confirmed_at) throw new ImageRfqError('already_confirmed', 'The fields read from the image were already confirmed.');
   const edited = [...new Set(o.edited ?? [])].filter((n): n is ImageField => isField(n) && !!stored[n]);
   const cur = await currentImageValues(tx, rfqId);
+  const readValue = Object.fromEntries(names.map((n) => [n, stored[n]!.value ?? null]));
+  const readEvidence = Object.fromEntries(names.map((n) => [n, stored[n]!.evidence]));
   for (const n of edited) stored[n] = { ...stored[n]!, by: 'person', value: cur[n] ?? stored[n]!.value };
   await tx.query(`UPDATE rfq SET image_read_fields = $2::jsonb, image_confirmed_by = $3, image_confirmed_at = now(), updated_at = now() WHERE id = $1`, [rfqId, JSON.stringify(stored), m[1]]);
   const corrected = edited.length > 0;
   await addTimeline(tx, { rfqId, actor, kind: 'rfq.image_confirmed', data: { fields: names, corrected, edited } });
   await audit(tx, { actor, action: 'rfq.image_confirmed', entity: 'rfq', entityId: rfqId, data: { fields: names, corrected, edited } });
+  // review log R18 / R19: one row per field the image gave; system = the value read, person = the value confirmed; agreed false for a field the person edited
+  const customerId = ((await tx.query(`SELECT customer_id FROM rfq WHERE id = $1`, [rfqId])).rows[0]?.customer_id as string | null | undefined) ?? null;
+  for (const n of names) {
+    await recordReview(tx, { kind: IMAGE_FIGURE_FIELDS.has(n) ? 'image_figures' : 'image_words', actor, field: n, rfqId, ctx: customerId ? { type: 'customer', id: customerId } : null, systemAnswer: readValue[n], personAnswer: cur[n] ?? null, agreed: !edited.includes(n), evidence: readEvidence[n] });
+  }
   return { corrected, fields: names };
 }
+/** The image fields that are counts, weights, volumes or dates (review kind image_figures); the rest are words. */
+const IMAGE_FIGURE_FIELDS: ReadonlySet<string> = new Set(['container_count', 'trucks', 'pallets', 'weight_kg', 'volume_cbm', 'ready_date', 'needed_by']);
 
 /** The consignee, shipper and notify party an image named (name only, source 'mail', read by 'image'). Screening them is done with the RFQ by packages/sanctions, as for any party. */
 export async function storeImageParties(tx: Tx, rfqId: string, parties: Array<{ role: 'consignee' | 'shipper' | 'notify'; name: string }>, actor: string): Promise<number> {

@@ -1,7 +1,7 @@
 import type { Tx } from '@spot/db';
 import { sanctionsGuard, type HitView } from '@spot/sanctions/service';
 import { assertNoCustomer, SourcingError } from '@spot/sourcing/service';
-import { addTimeline, audit, footerSnapshot, stampFooter, type FooterDraftKind } from '@spot/kernel';
+import { addTimeline, audit, footerSnapshot, recordReview, stampFooter, type FooterDraftKind } from '@spot/kernel';
 import { ADDRESS_NOT_CONFIRMED, isCustomerKind, unconfirmedCustomerRecipient } from '@spot/intake/service';
 import { attachmentShaFor, messageHash } from './hash.ts';
 import { addSignatureForSend } from './signature.ts';
@@ -163,6 +163,8 @@ export async function recordSent(tx: Tx, a: { messageId: string; rfqId: string; 
   }
   await addTimeline(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, kind: 'message.sent', data: { kind: a.kind, recipients: a.to.length } });
   await audit(tx, { actor: `user:${a.userId}`, action: 'message.sent', entity: 'rfq_message', entityId: a.messageId, data: { kind: a.kind, rfc_message_id_hash: a.rfcMessageIdHash } });
+  // review log R24: the person read the draft the PRODUCT prepared and pressed Send (every rfq_message is product-prepared; mail the user writes himself never passes here: decision 42). Logged only.
+  await recordReview(tx, { kind: 'send', actor: `user:${a.userId}`, field: a.kind, rfqId: a.rfqId, systemAnswer: null, personAnswer: 'sent' });
 }
 
 /** It did not go: status 'failed' with a short reason (never the mail text), the claim released. A person decides whether to try again (reopenFailed). */

@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit } from '@spot/kernel';
+import { addTimeline, audit, recordReview } from '@spot/kernel';
 import { listQuotes } from '@spot/sourcing/service';
 import { buildOptions, MAX_OPTIONS, type BuildNote, type OptionLeg, type OptionRow, type Reason, type WarningItem } from '../compare/build.ts';
 import { ackSatisfied, unpricedItems, type UnpricedItem } from '../compare/ack.ts';
@@ -90,6 +90,14 @@ export async function chooseOption(tx: Tx, actor: string, rfqId: string, optionI
   }
   if (ack) await addTimeline(tx, { rfqId, actor, kind: 'compare.acknowledged', data: { option_id: optionId, components: ack.components, reasons: ack.reasons, by: actor } });
   await audit(tx, { actor, action: 'compare.chosen', entity: 'rfq', entityId: rfqId, data: ack ? { ...data, acknowledged: ack.components } : data });
+  // review log R13 (one row per coverage answer), R16 (option choice: price-bearing, logged only), R26 (the acknowledgement of what is not priced)
+  for (const c of covs) {
+    const partnerId = c.quote_ids[0] ? ((await tx.query(`SELECT partner_id FROM partner_quote WHERE id = $1`, [c.quote_ids[0]])).rows[0]?.partner_id as string | null | undefined) ?? null : null;
+    await recordReview(tx, { kind: 'coverage', actor, field: 'covers_destination', rfqId, ctx: partnerId ? { type: 'partner', id: partnerId } : null, systemAnswer: c.preAnswer ?? null, personAnswer: c.answer });
+  }
+  const suggested = ((await tx.query(`SELECT id FROM quote_option WHERE rfq_id = $1 AND status = 'current' AND suggested LIMIT 1`, [rfqId])).rows[0]?.id as string | undefined) ?? null;
+  await recordReview(tx, { kind: 'option_choice', actor, rfqId, systemAnswer: suggested, personAnswer: optionId });
+  if (ack) await recordReview(tx, { kind: 'incomplete_ack', actor, rfqId, systemAnswer: null, personAnswer: ack.components });
   return { optionId, partnerQuoteIds: o.partner_quote_ids, partnerNames: o.partner_names, price: Number(o.price), currency: String(o.currency).trim(), incoterm: o.incoterm, mode: r.mode, validUntil: o.valid_until ? new Date(o.valid_until).toISOString().slice(0, 10) : null, transitDays: o.transit_days, previousOptionId: previous, changed: previous !== optionId, acknowledged: items.map((i) => i.component), coverage: cov };
 }
 

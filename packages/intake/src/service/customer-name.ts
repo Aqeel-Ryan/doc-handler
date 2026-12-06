@@ -1,5 +1,6 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit } from '@spot/kernel';
+import { addTimeline, audit, recordReview } from '@spot/kernel';
+import { upsertQuestionsDraft } from './drafts.ts';
 import { emailDomain, isFreeMailDomain } from '../read/index.ts';
 
 /**
@@ -53,5 +54,34 @@ export async function confirmCustomerName(tx: Tx, customerId: string, o: { name?
   await tx.query(`UPDATE customer SET name_confirmed = true, name_source = 'person', name_confirmed_by = $2, name_confirmed_at = now() WHERE id = $1`, [customerId, o.actor]);
   await audit(tx, { actor: o.actor, action: changed ? 'customer.name_edited_and_confirmed' : 'customer.name_confirmed', entity: 'customer', entityId: customerId, data: { from: c.name, to: changed ? next : c.name } });
   if (o.rfqId) await addTimeline(tx, { rfqId: o.rfqId, actor: o.actor, kind: 'customer.name_confirmed', data: { customerId, edited: changed } });
+  await recordReview(tx, { kind: 'customer_name', actor: o.actor, field: 'name', rfqId: o.rfqId ?? null, ctx: { type: 'customer', id: customerId }, systemAnswer: c.name, personAnswer: changed ? next : c.name, agreed: !changed });
   return { name: changed ? next! : c.name, changed };
+}
+
+export class PickError extends Error { constructor(readonly code: 'unknown_customer' | 'unknown_contact', message: string) { super(message); } }
+
+/**
+ * The person picks the customer (and the contact) of an RFQ the system could not match by itself (review point R4; moved here from the controller, behaviour and codes unchanged).
+ * Throws PickError (unknown_customer, unknown_contact); the review is logged once the pick is stored.
+ */
+export async function pickCustomer(tx: Tx, actor: string, rfqId: string, b: { customerId: string; contactId?: string | null }): Promise<{ ok: true }> {
+  const c = (await tx.query(`SELECT id FROM customer WHERE id = $1`, [b.customerId])).rows[0];
+  if (!c) throw new PickError('unknown_customer', 'That customer could not be found.');
+  let contactId: string | null = null;
+  if (b.contactId) {
+    const k = (await tx.query(`SELECT id FROM customer_contact WHERE id = $1 AND customer_id = $2`, [b.contactId, b.customerId])).rows[0];
+    if (!k) throw new PickError('unknown_contact', 'That contact does not belong to that customer.');
+    contactId = k.id;
+  }
+  const before = (await tx.query(`SELECT customer_id, contact_id FROM rfq WHERE id = $1`, [rfqId])).rows[0];
+  // still held when the customer has contacts with an email and none was chosen
+  const hasContacts = (await tx.query(`SELECT 1 FROM customer_contact WHERE customer_id = $1 AND email IS NOT NULL`, [b.customerId])).rowCount! > 0;
+  const stillPick = contactId || !hasContacts ? null : 'contact';
+  await tx.query(`UPDATE rfq SET customer_id = $2, contact_id = $3, customer_pick_needed = $4, held_reason = CASE WHEN $4::text IS NULL THEN NULL ELSE held_reason END, updated_at = now() WHERE id = $1`, [rfqId, b.customerId, contactId, stillPick]);
+  await addTimeline(tx, { rfqId, actor, kind: 'rfq.customer_picked', data: { customerId: b.customerId, contactId } });
+  await audit(tx, { actor, action: 'rfq.customer_picked', entity: 'rfq', entityId: rfqId, data: { customerId: b.customerId, contactId } });
+  await upsertQuestionsDraft(tx, rfqId, actor);
+  await recordReview(tx, { kind: 'customer_pick', actor, field: 'customer', rfqId, ctx: { type: 'customer', id: b.customerId }, systemAnswer: before?.customer_id ?? null, personAnswer: b.customerId });
+  if (contactId || before?.contact_id) await recordReview(tx, { kind: 'customer_pick', actor, field: 'contact', rfqId, ctx: { type: 'customer', id: b.customerId }, systemAnswer: before?.contact_id ?? null, personAnswer: contactId });
+  return { ok: true };
 }

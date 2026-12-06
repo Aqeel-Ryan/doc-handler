@@ -43,6 +43,18 @@ test.describe('the Owner: policy', () => {
 });
 
 test.describe('the Owner: reports', () => {
+  test('the accuracy of Spot\'s own answers (the review log) is a table of kinds of review with counts and a highest error rate; an empty period says so', async ({ page }, info) => {
+    const lang = langOf(info);
+    await page.goto('/reports?from=2000-01-01&to=2000-01-02');
+    await expect(page.getByTestId('reports-accuracy')).toBeVisible();
+    await expect(page.getByTestId('reports-accuracy')).toContainText(say(lang, 'How right Spot\'s own answers were', 'مدى صحة إجابات Spot نفسها'));
+    await expect(page.getByTestId('accuracy-empty')).toHaveText(say(lang, 'No reviews in this period.', 'لا مراجعات في هذه الفترة.'));
+    await page.goto('/reports');
+    const all = await apiGet<{ scope: string; rows: Array<{ kind: string; reviews: number; upperBound95: number | null }> }>(page, '/reports/accuracy');
+    expect(all.scope).toBe('company');
+    await expect(page.getByTestId('accuracy-row')).toHaveCount(all.rows.length);
+  });
+
   test('shows figures per person with no RFQ, no reference, no customer and no link into an RFQ', async ({ page }, info) => {
     const lang = langOf(info);
     await page.goto('/reports');
@@ -81,6 +93,7 @@ test.describe('the Owner: no RFQ', () => {
     expect(new URL(page.url()).pathname, `status ${board?.status()}`).toMatch(/^\/(reports|policy)$/);
     const one = await page.goto(`/rfqs/${made.id}`);
     expect(one?.status()).toBe(404);
+    for (const screen of ['check', 'price']) expect((await page.goto(`/rfqs/${made.id}/${screen}`))?.status(), `/${screen}`).toBe(404);   // the review screens are not the Owner's either
     const rail = page.locator('nav.sidebar');
     await expect(rail.locator('a[href="/rfqs"]')).toHaveCount(0);
     await expect(rail.locator('a[href="/rfqs/new"]')).toHaveCount(0);
