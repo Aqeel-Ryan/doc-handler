@@ -28,6 +28,7 @@ export default async function PolicyPage() {
       <AssignmentRules rules={ruleList} people={people} />
       <p><Link href="/settings/email-templates" className="task-link" data-testid="settings-email-templates-link"><T>Email templates</T></Link></p>
       <p><Link href="/settings/sanctions" className="task-link" data-testid="settings-sanctions-link"><T>Sanctions reviewers</T></Link></p>
+      <p><Link href="/settings/learning" className="task-link" data-testid="settings-learning-link"><T>What Spot has learned</T></Link></p>
     </div>
   );
 }

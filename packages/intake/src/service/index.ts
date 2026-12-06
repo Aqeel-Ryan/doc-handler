@@ -16,3 +16,4 @@ export * from './rfq-parties.ts';
 export * from './customer-terms.ts';
 export * from './image-rfq.ts';
 export * from './repeat-order.ts';
+export * from './learning-scope.ts';

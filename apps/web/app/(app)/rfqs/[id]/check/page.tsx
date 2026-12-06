@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { api, apiMaybe } from '@/lib/api';
 import type { Partner, RfqDetail, Sourcing as SourcingData } from '@/lib/types';
+import type { RfqSuggestions } from '@/lib/learning';
 import { Latin, PageHead } from '@/components/ui';
 import { T } from '@/components/T';
 import { CheckRequest } from '@/components/features/rfqs/CheckRequest';
@@ -18,6 +19,8 @@ export default async function CheckRequestPage({ params }: { params: Promise<{ i
   const dupe = rfq.possibleDuplicateOf;
   const started = (sourcing?.requests?.length ?? 0) > 0 || (!!sourcing && sourcing.stage !== 'new');   // the partners were asked (or the RFQ is past that step)
   const missing = readiness?.partnerRequests.missing ?? [];
+  // what the server fills in from earlier reviews (decision 46); this request only reads: the screen reports what it drew (RecommendedList)
+  const suggested = started || !rfq.canEdit ? null : await apiMaybe<RfqSuggestions>(`/rfqs/${encodeURIComponent(id)}/suggestions`);
   return (
     <div className="page" data-testid="check-request-page">
       <PageHead title={<T>Check the request</T>} lead={<><Latin className="ref">{rfq.reference}</Latin>{rfq.customer ? <> · <Latin>{rfq.customer.name}</Latin></> : null}</>} />
@@ -29,7 +32,7 @@ export default async function CheckRequestPage({ params }: { params: Promise<{ i
             : <span data-testid="duplicate-assignee"><T>Nobody has it yet.</T></span>}
         </div>
       )}
-      <CheckRequest rfq={rfq} imageRead={detail.imageRead ?? null} missing={started ? [] : missing} lanes={lanes} reviews={detail.reviews ?? []} quotationSent={detail.quotationSent === true} started={started} sourcing={sourcing} confirmations={detail.confirmations ?? []} sameAs={sameAs?.sources ?? []} />
+      <CheckRequest rfq={rfq} imageRead={detail.imageRead ?? null} missing={started ? [] : missing} lanes={lanes} reviews={detail.reviews ?? []} quotationSent={detail.quotationSent === true} started={started} sourcing={sourcing} confirmations={detail.confirmations ?? []} sameAs={sameAs?.sources ?? []} suggestions={suggested?.items ?? []} />
       {started && sourcing && <Sourcing rfqId={rfq.id} canEdit={rfq.canEdit} data={sourcing} missing={[]} partners={partnerList?.items ?? []} />}
       <p className="row-wrap"><Link href={`/rfqs/${rfq.id}/price`} className="task-link" data-testid="to-price"><T>Review the price</T></Link> <Link href={`/rfqs/${rfq.id}`} className="task-link" data-testid="to-rfq"><T>The whole RFQ</T></Link></p>
     </div>

@@ -14,9 +14,10 @@ export default async function SettingsPage() {
   const aliases = await apiMaybe<{ aliases: PlaceAlias[] }>('/settings/aliases');
   return (
     <div className="page narrow">
-      <PageHead title={<T>Place aliases</T>} lead={<T>The names people write for a place, and the place each one means. A coordinator confirms one on an RFQ or adds one here.</T>} />
+      <PageHead title={<T>Place aliases</T>} lead={<T>The names people write for a place, and the place each one means. A coordinator adds one here. A place confirmed on an RFQ is learned instead: Spot suggests it after a few agreeing confirmations (see What Spot has learned).</T>} />
       <PlaceAliases aliases={aliases?.aliases ?? []} canEdit />
       <p><Link href="/settings/sanctions" className="task-link" data-testid="settings-sanctions-link"><T>Sanctions lists</T></Link></p>
+      <p><Link href="/settings/learning" className="task-link" data-testid="settings-learning-link"><T>What Spot has learned</T></Link></p>
     </div>
   );
 }

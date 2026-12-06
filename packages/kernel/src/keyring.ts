@@ -7,7 +7,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
  * they name. `pnpm keys:reencrypt` moves every record to the active key, after which the old key can be dropped.
  *
  * Environment, per purpose (MFA: two-step sign-in secrets; MAIL: mailbox tokens and passwords):
- *   MFA_KEY / MAIL_TOKEN_KEY           the original single key (32 bytes, base64). Loaded under the id "default".
+ *   MFA_KEY / MAIL_TOKEN_KEY / LEARNING_KEY  the original single key (32 bytes, base64). Loaded under the id "default".
  *   MFA_KEYS / MAIL_TOKEN_KEYS         more keys: "id=base64,id=base64" (ids: letters, digits, _ and -, up to 32).
  *   MFA_KEY_ACTIVE / MAIL_TOKEN_KEY_ACTIVE   the id that seals new records. Default: the first id in the list, else "default".
  *
@@ -15,11 +15,12 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
  * (a wrong key fails the GCM tag check) and are rewritten with an id by the re-encrypt job. Nothing here logs a key or a value.
  */
 
-export type KeyPurpose = 'MFA' | 'MAIL';
+export type KeyPurpose = 'MFA' | 'MAIL' | 'LEARN';
 
 const ENV: Record<KeyPurpose, { single: string; many: string; active: string }> = {
   MFA: { single: 'MFA_KEY', many: 'MFA_KEYS', active: 'MFA_KEY_ACTIVE' },
   MAIL: { single: 'MAIL_TOKEN_KEY', many: 'MAIL_TOKEN_KEYS', active: 'MAIL_TOKEN_KEY_ACTIVE' },
+  LEARN: { single: 'LEARNING_KEY', many: 'LEARNING_KEYS', active: 'LEARNING_KEY_ACTIVE' },   // seals the per-company secret that keys the learned entries; with no key, nothing is learned or suggested
 };
 export const DEFAULT_KEY_ID = 'default';
 export const UNVERSIONED = 'unversioned';

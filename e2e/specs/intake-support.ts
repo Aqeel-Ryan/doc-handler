@@ -12,6 +12,8 @@ export async function csrf(page: Page): Promise<string> {
 }
 
 export async function apiGet<T>(page: Page, path: string): Promise<T> {
+  // the RFQ list shows the newest 200 by default and the suites make hundreds: a spec that looks a seeded RFQ up by customer asks for the most the API gives (no position or total is assumed)
+  if (/^\/rfqs\?/.test(path) && !/[?&]limit=/.test(path)) path += '&limit=1000';
   const r = await page.request.get(`${ORIGIN}/api/proxy${path}`);
   expect(r.ok(), `GET ${path} answered ${r.status()}`).toBeTruthy();
   return (await r.json()) as T;

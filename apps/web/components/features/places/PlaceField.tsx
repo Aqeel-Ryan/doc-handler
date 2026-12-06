@@ -33,6 +33,8 @@ export function PlaceField({ label, name, kind, value, onChange, country, confir
   // After Change the box keeps the same words on purpose: leaving it must not look the place up again until the person types or presses Enter.
   const changing = useRef(false);
   const input = useRef<HTMLInputElement>(null);
+  // on an RFQ the words are looked up with what was already confirmed on THIS RFQ (asked once per RFQ); with no RFQ, as before
+  const resolvePath = confirmPath ? confirmPath.replace(/^(\/rfqs\/[^/]+)(?:\/quotes\/[^/]+)?\/places\/confirm$/, '$1/places/resolve') : '/places/resolve';
   const view = placeView(value.resolution);
   const place = (n: string, c: string) => `${n}, ${countryName(c, lang) || c}`;
 
@@ -41,7 +43,7 @@ export function PlaceField({ label, name, kind, value, onChange, country, confir
     if (!text || value.resolution || changing.current) return;
     const mine = ++seq.current;
     setBusy(true); setErr(null); setNote(null);
-    const r = await apiFetch('/places/resolve', json('POST', { text, mode: kind, ...(country ? { country } : {}) })).catch(() => null);
+    const r = await apiFetch(resolvePath, json('POST', { text, mode: kind, ...(country ? { country } : {}) })).catch(() => null);
     if (mine !== seq.current) return;
     setBusy(false);
     if (!r || !r.ok) return setErr(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.'));
@@ -54,9 +56,9 @@ export function PlaceField({ label, name, kind, value, onChange, country, confir
     const text = written.trim() || placeName;
     onChange({ text, locode: code, resolution: { status: 'known', code, name: placeName, country: code.slice(0, 2), text } });
     setSearching(false); setHits(null); setQ('');
-    // The company remembers what a person confirmed, so the same words are settled next time.
+    // On an RFQ the confirmation is kept for that RFQ and counted by what Spot learns (suggested for other requests after a few agreeing reviews); with no RFQ the company remembers it at once.
     const r = await apiFetch(confirmPath ?? '/places/confirm', json('POST', { written: text, locode: code })).catch(() => null);
-    if (r && r.ok) setNote(tr('Saved: next time "{text}" means {place}.', { text, place: placeName }));
+    if (r && r.ok) setNote(confirmPath ? tr('Noted for this request: "{text}" means {place}. Spot suggests it on other requests once it has seen it confirmed a few times.', { text, place: placeName }) : tr('Saved: next time "{text}" means {place}.', { text, place: placeName }));
     else if (r) setErr(await errorText(r));
   }
 

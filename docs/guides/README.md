@@ -49,6 +49,7 @@ Every build round adds or updates the guide of each screen it changes, in the sa
 | Customers (and a customer's page) | /customers, /customers/&lt;id&gt; | [customers.md](customers.md) |
 | Partners | /partners | [partners.md](partners.md) |
 | Settings (place aliases; a coordinator's) | /settings | [settings.md](settings.md) |
+| What Spot has learned | /settings/learning | [learning.md](learning.md) |
 | Policy (the Owner's) | /policy | [policy.md](policy.md) |
 | Reports (the Owner's; later) | /reports | [reports.md](reports.md) |
 | System set-up (the Admin's: domains, integrations, security, caps) | /system/<id> | [system.md](system.md) |

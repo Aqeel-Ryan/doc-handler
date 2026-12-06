@@ -114,6 +114,11 @@ const ROUTES: Record<string, Route> = {
   'GET /inbox/bunch/:rfqId': priv({ rfqId: 'rfq' }, undefined, { grant: { mina: [404] } }),
   // the RFQ and what hangs on it
   'GET /rfqs/:id': priv(RFQ),
+  // learning (decision 46): what an RFQ's screen shows as recommended (the coordinator who works it; the Manager reads the RFQ and nothing of this), and revoking a learned entry (a coordinator who may see it, and the Owner; never the Admin)
+  'GET /rfqs/:id/suggestions': priv(RFQ, undefined, { grant: { mina: [403] } }),
+  'POST /rfqs/:id/suggestions/shown': priv(RFQ, () => ({ targets: [] })),
+  'POST /rfqs/:id/places/resolve': priv(RFQ, () => ({ text: 'Doha port', mode: 'sea' })),
+  'POST /learning/entries/:id/revoke': wide({ id: 'entry' }, undefined, { grant: { owner: 'ok' }, last: true }),
   // a place confirmed on the RFQ (its lanes, the hub) or on one of its quotes (where the rate stops): the RFQ is in the path, the body holds no id (the server works out the customer or the partner for the review log)
   'POST /rfqs/:id/places/confirm': priv(RFQ, empty),
   'POST /rfqs/:id/quotes/:qid/places/confirm': priv({ id: 'rfq', qid: 'quote' }, empty),
@@ -274,6 +279,7 @@ const NO_PARAM: Record<string, Open> = {
   'GET /customers': open(['coord', 'owner']), 'POST /customers': open(['coord'], { body: () => ({ name: 'Nobody Ltd' }) }),
   'GET /places/search': open(EVERYONE), 'POST /places/resolve': open(EVERYONE), 'POST /places/confirm': open(['coord'], { body: () => ({}) }),
   'GET /inbox/notices': open(['coord']),
+  'GET /learning/entries': open(['coord', 'owner']), 'GET /learning/settings': open(['owner']), 'PUT /learning/pause': open(['owner'], { body: () => ({ paused: false }) }), 'PUT /learning/kinds': open(['owner'], { body: () => ({ kind: 'place', trusted: false }) }),
   // the person's OWN footer (step 3c part 2): a coordinator only; for everyone else there is no such page (404, the Admin, the Owner and a manager included); there is no id in any path, so no one can name another person's
   'GET /me/choices/pending': open(['coord'], { denied: 404 }), 'GET /me/choices': open(['coord'], { denied: 404 }), 'POST /me/choices/change': open(['coord'], { denied: 404, body: () => ({ key: 'cc_common', value: 'yes' }) }),
   'GET /me/footer': open(['coord'], { denied: 404 }), 'PUT /me/footer': open(['coord'], { denied: 404, body: () => ({ lines: ['Walk'] }) }), 'POST /me/footer/logo': open(['coord'], { denied: 404, body: () => ({ data: 'AAAA' }) }),
@@ -377,6 +383,7 @@ async function fixtures() {
   f.domain = (await must(call('POST', '/settings/domains', admin, { domain: 'walk-a-freight.test' }))).id;
   await must(call('POST', '/settings/aliases', sara, { written: 'walk port', locode: 'ZZWKB' }));
   f.alias = (await q(A, `SELECT id FROM company_port_alias WHERE alias_norm ILIKE 'walk%'`))[0]!.id;
+  f.entry = await ins(A, 'learned_entry', { kind: 'place', ctx_type: 'company', key_hash: 'c'.repeat(64), value: JSON.stringify('ZZWKB'), created_by: sara.id });
   await must(call('POST', '/team/invites', admin, { email: 'invited@walk-a.test', role: 'coordinator' }));
   f.invite = (await q(A, `SELECT id FROM auth_token WHERE email = 'invited@walk-a.test'`))[0]!.id;
 

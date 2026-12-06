@@ -7,6 +7,7 @@ import { installUsageSink, jsonReaderFromEnv } from '@spot/llm';
 import { objectStoreFromEnv, scannerFromEnv } from '@spot/storage';
 import { afterSalesTick } from '@spot/outcome/service';
 import { purgeAqeel } from '@spot/aqeel/service';
+import { demoteIdleAll } from '@spot/kernel';
 import { alertUnclaimedAll, alertUnhandledMailAll, remindApprovalsAll, chaseAll, pollAll, sweepAll, type PollAllOptions } from './intake.ts';
 import { startE2eInbox } from './e2e-inbox.ts';
 import { fakeVisionEnabled, fakeVisionReader } from './fake-vision.ts';
@@ -27,7 +28,7 @@ const readWith: PollAllOptions = { reader, files, ...(fakeVisionEnabled() ? { im
 const inbox = startE2eInbox(db, readWith);
 
 const every = (name: string, seconds: number) => ({ name, seconds });
-const PASSES = [every('poll', Number(process.env.WORKER_POLL_SECONDS ?? 30)), every('chase', Number(process.env.WORKER_CHASE_SECONDS ?? 900)), every('unclaimed', Number(process.env.WORKER_UNCLAIMED_SECONDS ?? 300)), every('sweep', Number(process.env.WORKER_SWEEP_SECONDS ?? 300)), every('aftersales', Number(process.env.WORKER_AFTERSALES_SECONDS ?? 900)), every('aqeel-purge', Number(process.env.WORKER_AQEEL_PURGE_SECONDS ?? 86400))];
+const PASSES = [every('poll', Number(process.env.WORKER_POLL_SECONDS ?? 30)), every('chase', Number(process.env.WORKER_CHASE_SECONDS ?? 900)), every('unclaimed', Number(process.env.WORKER_UNCLAIMED_SECONDS ?? 300)), every('sweep', Number(process.env.WORKER_SWEEP_SECONDS ?? 300)), every('aftersales', Number(process.env.WORKER_AFTERSALES_SECONDS ?? 900)), every('aqeel-purge', Number(process.env.WORKER_AQEEL_PURGE_SECONDS ?? 86400)), every('learning-idle', Number(process.env.WORKER_LEARNING_IDLE_SECONDS ?? 86400))];
 const queue = new Queue('spot', { connection: { ...connection } });
 for (const p of PASSES) await queue.upsertJobScheduler(p.name, { every: p.seconds * 1000 }, { name: p.name });
 
@@ -42,6 +43,7 @@ const worker = new Worker('spot', async (job) => {
   else if (job.name === 'chase') await chaseAll(db);
   else if (job.name === 'aftersales') await afterSalesTick(db, new Date());
   else if (job.name === 'aqeel-purge') await purgeAqeel(db, new Date());
+  else if (job.name === 'learning-idle') await demoteIdleAll(db, new Date());   // an entry nobody used for 180 days goes back to learning (no mail is read)
 }, { connection: { ...connection } });
 worker.on('failed', (j, e) => console.error(`[worker] ${j?.name} failed: ${e.message}`));
 console.log('worker started');

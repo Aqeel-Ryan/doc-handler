@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, endConfirmation, invalidateFor, laneReviewText, loadPortResolver, portModeOfLane, recordReview, rememberConfirmation } from '@spot/kernel';
+import { addTimeline, aliasNorm, audit, endConfirmation, invalidateFor, laneReviewText, loadPortResolver, noteAppliedEdit, portModeOfLane, recordReview, rememberConfirmation } from '@spot/kernel';
 import type { Mode } from './rfq.ts';
 
 /**
@@ -95,7 +95,7 @@ export async function addSecondLane(tx: Tx, actor: string, rfqId: string, i: Add
   if (lanes.length >= MAX_LANES_ON_SCREEN) throw new LaneError('limit', 'An RFQ has two lanes at most.');
   if (!MODES.includes(i.mode)) throw new LaneError('invalid', 'Choose the mode of the second lane.', { field: 'mode' });
   const equipment = checkEquipment(i.mode, i.equipment);
-  const resolver = await loadPortResolver(tx);
+  const resolver = await loadPortResolver(tx, { rfqId });
   const from = await settlePlace(tx, resolver, i.mode, i.originText, i.originLocode);
   const to = await settlePlace(tx, resolver, i.mode, i.destText, i.destLocode);
   if (!from.text) throw new LaneError('invalid', 'Say where the second lane starts.', { field: 'origin' });
@@ -152,7 +152,7 @@ export async function updateLane(tx: Tx, actor: string, rfqId: string, seq: numb
   if (!cur) throw new LaneError('not_found', 'That lane could not be found.');
   if (p.mode !== undefined && !MODES.includes(p.mode)) throw new LaneError('invalid', 'Choose a mode.', { field: 'mode' });
   const mode = p.mode ?? cur.mode;
-  const resolver = await loadPortResolver(tx);
+  const resolver = await loadPortResolver(tx, { rfqId });
   const next: LaneRow = { ...cur, mode };
   if (p.equipment !== undefined) next.equipment = checkEquipment(mode, p.equipment);
   const side = async (curText: string | null, curCode: string | null, t: string | null | undefined, c: string | null | undefined) => {
@@ -186,6 +186,13 @@ export async function updateLane(tx: Tx, actor: string, rfqId: string, seq: numb
     await tx.query(`UPDATE rfq_lane SET origin_text = $2, origin_locode = $3 WHERE id = $1`, [other.id, next.destText, next.destLocode]);
     changed.push('next_lane_origin');
   }
+  // editing, on the RFQ, a value that a recommendation put there (a place with the same words, another place; the container type) corrects what was learned (decision 46)
+  for (const [sd, was, now] of [['origin', cur.originLocode, next.originLocode], ['dest', cur.destLocode, next.destLocode]] as const) {
+    const wasText = sd === 'origin' ? cur.originText : cur.destText, nowText = sd === 'origin' ? next.originText : next.destText;
+    if (was && now && was !== now && wasText && nowText && aliasNorm(wasText) === aliasNorm(nowText)) await noteAppliedEdit(tx, { actor, rfqId, target: `lane${seq}.${sd}`, value: now });
+  }
+  const ct = (e: Record<string, unknown>) => (typeof e.containerType === 'string' ? e.containerType : typeof e.container_type === 'string' ? e.container_type : null);
+  if (seq === 1 && ct(next.equipment) && ct(next.equipment) !== ct(cur.equipment)) await noteAppliedEdit(tx, { actor, rfqId, target: 'image.container_type', value: ct(next.equipment) });
   const reset = await lanesChanged(tx, rfqId);
   await invalidateFor(tx, rfqId, [...changed.filter((c) => c !== 'next_lane_origin'), ...(cascade ? ['origin'] : [])], actor, 'edit');   // what a changed fact decided stops carrying (decision 43: "or the fact is edited")
   const data = { seq, fields: changed, comparison_reset: reset.reset };

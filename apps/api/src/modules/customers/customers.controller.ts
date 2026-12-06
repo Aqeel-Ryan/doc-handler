@@ -4,7 +4,7 @@ import { withTenant, type Tx } from '@spot/db';
 import { audit } from '@spot/kernel';
 import { can, canEditCustomer, canSetAccountOwner } from '@spot/access';
 import { screenCustomer } from '@spot/sanctions/service';
-import { customerTermsOf, paymentTermsOn, saveCustomerTerms, TERMS_COLUMNS, TermsError } from '@spot/intake/service';
+import { customerTermsOf, noteCustomerNameEdit, paymentTermsOn, saveCustomerTerms, TERMS_COLUMNS, TermsError } from '@spot/intake/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
@@ -102,6 +102,7 @@ export class CustomersController {
       const add = (c: string, v: unknown) => { if (v !== undefined) { set.push(`${c} = $${vals.length + 2}`); vals.push(v); } };
       add('name', b.name); if (b.name) add('name_norm', normName(b.name)); add('country', b.country); add('language', b.language); add('account_owner_id', b.accountOwnerId);
       if (set.length) await tx.query(`UPDATE customer SET ${set.join(', ')} WHERE id = $1`, [id, ...vals]);
+      if (b.name && b.name !== before.name) await noteCustomerNameEdit(tx, req.actor, id, b.name);   // a recommended name that is edited later is a correction (decision 46)
       if (b.paymentTerms !== undefined) {
         const t = b.paymentTerms;
         await saveCustomerTerms(tx, req.actor, id, { kind: t.kind ?? null, days: t.days ?? null, creditLimit: t.creditLimit ?? null, creditCurrency: t.creditCurrency ?? null, note: t.note ?? null, reviewOn: t.reviewOn ?? null })

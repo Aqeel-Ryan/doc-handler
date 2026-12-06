@@ -1,5 +1,6 @@
 import type { Tx } from '@spot/db';
 import { addTimeline, audit, recordReview } from '@spot/kernel';
+import { senderScope } from './learning-scope.ts';
 import { IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, type ImageField, type ImageReadField } from '../read/image-enquiry.ts';
 
 /**
@@ -102,13 +103,22 @@ export async function confirmImageRfq(tx: Tx, actor: string, rfqId: string, o: {
   await audit(tx, { actor, action: 'rfq.image_confirmed', entity: 'rfq', entityId: rfqId, data: { fields: names, corrected, edited } });
   // review log R18 / R19: one row per field the image gave; system = the value read, person = the value confirmed; agreed false for a field the person edited
   const customerId = ((await tx.query(`SELECT customer_id FROM rfq WHERE id = $1`, [rfqId])).rows[0]?.customer_id as string | null | undefined) ?? null;
+  // the learning (words only, never a figure): where the words came from is the customer when there is one, else the sender
+  const scope = customerId ? { type: 'customer' as const, ref: customerId } : await senderScope(tx, rfqId, 'customer');
   for (const n of names) {
-    await recordReview(tx, { kind: IMAGE_FIGURE_FIELDS.has(n) ? 'image_figures' : 'image_words', actor, field: n, rfqId, ctx: customerId ? { type: 'customer', id: customerId } : null, systemAnswer: readValue[n], personAnswer: cur[n] ?? null, agreed: !edited.includes(n), evidence: readEvidence[n] });
+    const read = readValue[n], given = cur[n];
+    const learn = scope && IMAGE_LEARN_FIELDS.has(n) && typeof read === 'string' && typeof given === 'string' && read.trim() ? { phrase: read, value: given, scope, target: `image.${n}` } : undefined;
+    await recordReview(tx, { kind: IMAGE_FIGURE_FIELDS.has(n) ? 'image_figures' : 'image_words', actor, field: n, rfqId, ctx: customerId ? { type: 'customer', id: customerId } : null, systemAnswer: readValue[n], personAnswer: cur[n] ?? null, agreed: !edited.includes(n), evidence: readEvidence[n], ...(learn ? { learn } : {}) });
   }
   return { corrected, fields: names };
 }
 /** The image fields that are counts, weights, volumes or dates (review kind image_figures); the rest are words. */
 const IMAGE_FIGURE_FIELDS: ReadonlySet<string> = new Set(['container_count', 'trucks', 'pallets', 'weight_kg', 'volume_cbm', 'ready_date', 'needed_by']);
+/**
+ * The image WORDS that may be learned (decision 46: words only, never figures): the goods and the container type. Not the Incoterm (it decides what a price covers), not the parties (a wrong name is a wrong
+ * screening), not a place (a lane's place is learned through the place confirmation), not the mode, the customer's name or the reference.
+ */
+export const IMAGE_LEARN_FIELDS: ReadonlySet<string> = new Set(['goods', 'container_type']);
 
 /** The consignee, shipper and notify party an image named (name only, source 'mail', read by 'image'). Screening them is done with the RFQ by packages/sanctions, as for any party. */
 export async function storeImageParties(tx: Tx, rfqId: string, parties: Array<{ role: 'consignee' | 'shipper' | 'notify'; name: string }>, actor: string): Promise<number> {

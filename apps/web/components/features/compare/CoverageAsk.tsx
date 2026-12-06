@@ -26,13 +26,13 @@ export function CoverageAsk({ rfqId, ask, kind, value, onChange }: { rfqId: stri
     if (!no || !ask.prePlace || place.text) return;
     let live = true;
     void (async () => {
-      const r = await apiFetch('/places/resolve', json('POST', { text: ask.prePlace, mode: kind })).catch(() => null);
+      const r = await apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/places/resolve`, json('POST', { text: ask.prePlace, mode: kind })).catch(() => null);
       if (!live) return;
       const p: PlaceValue = !r || !r.ok ? { ...emptyPlace, text: ask.prePlace } : await (async () => { const res = (await r.json()) as Resolution; return { text: ask.prePlace, locode: res.status === 'known' ? res.code : null, resolution: res }; })();
       setPlace(p); onChange({ answer: 'no', place: p });
     })();
     return () => { live = false; };
-  }, [no, ask.prePlace, kind]);
+  }, [no, ask.prePlace, kind, rfqId]);
   const pre = ask.preAnswer;
   return (
     <div className="stack" data-testid="coverage-ask" data-quote={ask.quoteId} style={{ gap: 8, border: '1px solid var(--line, #d1d5db)', borderRadius: 8, padding: 12 }}>

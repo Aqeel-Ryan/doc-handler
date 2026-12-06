@@ -26,7 +26,7 @@ export const E2E_ENV: Record<string, string> = {
   DATABASE_OWNER_URL: dbUrl('spot_owner'), DATABASE_URL: dbUrl('spot_app'),
   REDIS_URL: `redis://127.0.0.1:${process.env.REDIS_PORT ?? 6389}/5`,
   LLM_MODE: 'replay', ANTHROPIC_API_KEY: '',
-  MFA_KEY: Buffer.alloc(32, 5).toString('base64'), MAIL_TOKEN_KEY: Buffer.alloc(32, 6).toString('base64'),
+  MFA_KEY: Buffer.alloc(32, 5).toString('base64'), MAIL_TOKEN_KEY: Buffer.alloc(32, 6).toString('base64'), LEARNING_KEY: Buffer.alloc(32, 8).toString('base64'),
   API_PORT: String(ports.api), WEB_PORT: String(ports.web), HOST: '127.0.0.1',
   API_URL: `http://127.0.0.1:${ports.api}`, WEB_ORIGIN: `http://127.0.0.1:${ports.web}`,
   COOKIE_INSECURE_DEV: '1', NEXT_TELEMETRY_DISABLED: '1', TZ: 'UTC', SIGNIN_LIMIT_PER_10_MIN: '2000', SPOT_RATE_LIMIT_SCALE: '20',   // one address signs in and acts far more often than a person (apps/api/src/common/rate-limit.guard.ts)

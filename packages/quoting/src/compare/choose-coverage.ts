@@ -191,7 +191,7 @@ export async function settleCoverage(tx: Tx, actor: string, rfqId: string, o: { 
     if (a.answer === 'no') {
       const typed = (a.place ?? '').trim();
       if (!typed) throw new QuotingError('place_unresolved', 'Pick the place from the list.', { suggestions: [] });
-      const res = (await loadPortResolver(tx)).resolve(typed, null, portModeOfLane((ask.mode || 'FCL') as 'FCL' | 'LCL' | 'AIR' | 'FTL' | 'LTL'));
+      const res = (await loadPortResolver(tx, { rfqId })).resolve(typed, null, portModeOfLane((ask.mode || 'FCL') as 'FCL' | 'LCL' | 'AIR' | 'FTL' | 'LTL'));
       if (res.status !== 'known') throw new QuotingError('place_unresolved', 'Pick the place from the list.', { suggestions: res.status === 'uncertain' ? res.suggestions.map((s) => ({ code: s.code, name: s.name, country: s.country })) : [] });
       place = typed; locode = res.code;
     }

@@ -17,3 +17,5 @@ export * from './choices.ts';
 export * from './review-log.ts';
 export * from './via.ts';
 export * from './confirmations.ts';
+export * from './limiting-words.ts';
+export * from './learning/index.ts';

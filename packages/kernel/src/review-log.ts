@@ -1,5 +1,7 @@
 import type { Tx } from '@spot/db';
 import { currentVia } from './via.ts';
+import type { LearnInput } from './learning/apply.ts';
+import { prepareLearning } from './learning/entries.ts';
 
 /**
  * THE REVIEW LOG (learning, round L1; docs/plans/LEARNING.md 3.1 as reconciled in docs/records/LEARNING-RECONCILE.md).
@@ -36,15 +38,22 @@ export interface ReviewInput {
   /**
    * How the review was answered (decisions 43 and 44; migration 0051). 'person' (the default) is a person's own act and the only basis the accuracy report counts as a review. 'carried' (an earlier answer of the
    * same RFQ), 'matched' (two independent sources agreed), 'customer_answer' (the customer's own answer to a question MARSA drafted) and 'copied' (Same as RFQ-n) are logged and pointed at their source,
-   * and NEVER count as an agreement or a correction. 'carried_undo' is a person's Undo of such an answer: its own count, never a review.
+   * and NEVER count as an agreement or a correction. 'carried_undo' is a person's Undo of such an answer: its own count, never a review. 'accepted_as_shown' (decision 46): the person SAW a value marked
+   * "recommended" and accepted it with the screen's own button; never an unseen agreement, never in the accuracy bound, its own count. Set by the server (from what it showed), never by a caller.
    */
   basis?: ReviewBasis;
   /** The review row this one was carried from. */
   sourceReviewId?: number | null;
   /** A short pointer to the source: 'quote:<uuid>', 'answer:<uuid>', 'rfq:<uuid>'. */
   sourceRef?: string | null;
+  /**
+   * What the learning may take from this review (docs/plans/LEARNING.md 3.2; decision 46): the words as written, the value the person settled on, where the words came from and where on the RFQ the value goes. Only a
+   * wired kind, for a real person, on an RFQ, from a screen (not an Aqeel card) feeds an entry; if the person was shown this very value as recommended, the row is written with basis 'accepted_as_shown'.
+   * This is the ONLY way an entry is made or changed.
+   */
+  learn?: LearnInput;
 }
-export const REVIEW_BASES = ['person', 'carried', 'matched', 'customer_answer', 'copied', 'carried_undo'] as const;
+export const REVIEW_BASES = ['person', 'carried', 'matched', 'customer_answer', 'copied', 'carried_undo', 'accepted_as_shown'] as const;
 export type ReviewBasis = (typeof REVIEW_BASES)[number];
 
 const USER_ACTOR = /^user:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
@@ -64,6 +73,16 @@ const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof
 const norm = (v: unknown): unknown => (typeof v === 'string' ? v.trim().toLowerCase() : v);
 
 /**
+ * The learning step of a review FAILS SOFT: whatever goes wrong in it (no learning key, a database error inside it) is rolled back to a savepoint and skipped, and the person's confirmation goes on.
+ * A person's act never fails because of learning.
+ */
+async function softly<T>(tx: Tx, fn: () => Promise<T>): Promise<T | null> {
+  await tx.query('SAVEPOINT learning_step');
+  try { const r = await fn(); await tx.query('RELEASE SAVEPOINT learning_step'); return r; }
+  catch { await tx.query('ROLLBACK TO SAVEPOINT learning_step'); await tx.query('RELEASE SAVEPOINT learning_step'); return null; }
+}
+
+/**
  * Appends one review row. `seen` is decided HERE, by the server, never by a caller: it is true only when the system had an answer, because today every system answer is shown to the person (in a later round,
  * when answers are withheld for silent measurement, the server leaves them out of the response and this is where `seen` turns false). A non-person actor is ignored.
  * Returns true when a row was written.
@@ -76,19 +95,25 @@ export async function recordReview(tx: Tx, i: ReviewInput): Promise<boolean> {
 export async function recordReviewRow(tx: Tx, i: ReviewInput): Promise<number | null> {
   const userId = USER_ACTOR.exec(i.actor)?.[1];
   if (!userId) return null;
-  const basis = i.basis ?? 'person';
+  let basis: ReviewBasis = i.basis === 'accepted_as_shown' ? 'person' : i.basis ?? 'person';   // a caller can never claim 'accepted_as_shown': the server decides it from what it showed
+  const via = i.via ?? currentVia();
+  const prep = i.learn ? await softly(tx, () => prepareLearning(tx, { kind: i.kind, field: i.field ?? null, learn: i.learn!, userId, rfqId: i.rfqId ?? null, basis, via })) : null;
+  if (prep?.acceptedAsShown) basis = 'accepted_as_shown';
   const system = i.systemAnswer === undefined || i.systemAnswer === null ? null : clipReview(i.systemAnswer);
   const person = i.personAnswer === undefined ? null : clipReview(i.personAnswer);
   const agreed = i.agreed !== undefined ? i.agreed : system === null ? null : stable(norm(system)) === stable(norm(person));
   const evidence = i.evidence ? (clipReview(i.evidence) as string) : null;
   // a row that is not a person's own act never says "agreed" or "corrected": it is its own count
   const agreedOut = basis === 'person' ? agreed : null;
+  const seen = basis === 'accepted_as_shown' ? true : system !== null;
   const row = await tx.query(
     `INSERT INTO review_log (tenant_id, kind, field, user_id, via, rfq_id, ctx_type, ctx_id, system_answer, person_answer, agreed, seen, evidence, basis, source_review_id, source_ref)
      VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
-    [i.kind, i.field ?? null, userId, i.via ?? currentVia(), i.rfqId ?? null, i.ctx?.type ?? null, i.ctx?.id ?? null,
-      system === null ? null : JSON.stringify(system), person === null ? null : JSON.stringify(person), agreedOut, system !== null, evidence, basis, i.sourceReviewId ?? null, i.sourceRef ? String(clipReview(i.sourceRef)).slice(0, 80) : null]);
-  return Number(row.rows[0].id);
+    [i.kind, i.field ?? null, userId, via, i.rfqId ?? null, i.ctx?.type ?? null, i.ctx?.id ?? null,
+      system === null ? null : JSON.stringify(system), person === null ? null : JSON.stringify(person), agreedOut, seen, evidence, basis, i.sourceReviewId ?? null, i.sourceRef ? String(clipReview(i.sourceRef)).slice(0, 80) : null]);
+  const id = Number(row.rows[0].id);
+  if (prep) await softly(tx, () => prep.commit(id));
+  return id;
 }
 
 /** The smallest error rate p at which at most `k` corrections in `n` answered reviews would still be this unlikely (one-sided 95% upper bound; exact binomial by bisection). null when n = 0. */
@@ -114,6 +139,8 @@ export interface AccuracyRow {
   matched: number;
   customerAnswered: number;
   copied: number;
+  /** Values the person SAW marked "recommended" and accepted with the screen's own button (decision 46): never an unseen agreement, never in the bound. */
+  acceptedAsShown: number;
   /** A person pressed Undo on an answer that was carried: counted here, never as a review, an agreement or a correction. */
   undone: number;
   /** One-sided 95% upper bound on the error rate of the system's answer, over the reviews that had one; null when there were none. */
@@ -135,10 +162,11 @@ export async function reviewAccuracy(tx: Tx, o: { userId?: string | null; from?:
             count(*) FILTER (WHERE basis = 'matched')::int AS matched,
             count(*) FILTER (WHERE basis = 'customer_answer')::int AS customer_answered,
             count(*) FILTER (WHERE basis = 'copied')::int AS copied,
+            count(*) FILTER (WHERE basis = 'accepted_as_shown')::int AS accepted_as_shown,
             count(*) FILTER (WHERE basis = 'carried_undo')::int AS undone
        FROM review_log
       WHERE ($1::uuid IS NULL OR user_id = $1) AND ($2::timestamptz IS NULL OR at >= $2) AND ($3::timestamptz IS NULL OR at < $3)
       GROUP BY kind ORDER BY kind`, [o.userId ?? null, o.from ?? null, o.to ?? null])).rows;
-  return rows.map((r) => ({ kind: r.kind as string, reviews: r.reviews as number, withSystemAnswer: r.answered as number, agreedSeen: r.agreed_seen as number, agreedUnseen: r.agreed_unseen as number, corrected: r.corrected as number, carried: r.carried as number, matched: r.matched as number, customerAnswered: r.customer_answered as number, copied: r.copied as number, undone: r.undone as number,
+  return rows.map((r) => ({ kind: r.kind as string, reviews: r.reviews as number, withSystemAnswer: r.answered as number, agreedSeen: r.agreed_seen as number, agreedUnseen: r.agreed_unseen as number, corrected: r.corrected as number, carried: r.carried as number, matched: r.matched as number, customerAnswered: r.customer_answered as number, copied: r.copied as number, acceptedAsShown: r.accepted_as_shown as number, undone: r.undone as number,
     upperBound95: o.userId ? null : upperErrorBound95(r.answered as number, r.corrected as number) }));
 }

@@ -30,7 +30,7 @@ export const DEFINITIONS: Array<{ key: string; text: string }> = [
 ];
 
 /** The accuracy of the system's own answers (the review log, round L1): one row per kind of review. */
-export interface AccuracyRow { kind: string; reviews: number; withSystemAnswer: number; agreedSeen: number; agreedUnseen: number; corrected: number; carried: number; matched: number; customerAnswered: number; copied: number; undone?: number; upperBound95: number | null }
+export interface AccuracyRow { kind: string; reviews: number; withSystemAnswer: number; agreedSeen: number; agreedUnseen: number; corrected: number; carried: number; matched: number; customerAnswered: number; copied: number; /** values shown as recommended and accepted with the screen's button: never an agreement, never in the bound */ acceptedAsShown?: number; undone?: number; upperBound95: number | null }
 export interface Accuracy { scope: 'company' | 'own'; rows: AccuracyRow[] }
 export const REVIEW_KIND_WORDS: Record<string, string> = {
   place: uiText("A place the person confirmed"),

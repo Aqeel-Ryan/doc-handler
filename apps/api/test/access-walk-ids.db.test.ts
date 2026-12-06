@@ -53,6 +53,7 @@ const QUERY_NAMES: Record<string, string> = {
   'modules/rfqs/rfqs.controller.ts?file': 'walked: an attachment NAME, only ever matched against the RFQ\'s own source mail',
   'modules/rfqs/rfqs.controller.ts?scope': 'not an id: a word',
   'modules/rfqs/rfqs.controller.ts?tab': 'not an id: a word',
+  'modules/rfqs/rfqs.controller.ts?limit': 'not an id: a number (how many of the newest RFQs the person may see; at most 1000)',
   'modules/reports/reports.controller.ts?from': 'not an id: a date (the Owner\'s report range; aggregates only)',
   'modules/reports/reports.controller.ts?to': 'not an id: a date (the Owner\'s report range; aggregates only)',
   'modules/alerts/alerts.controller.ts?before': 'walked: an alert id cursor (the person\'s own)',

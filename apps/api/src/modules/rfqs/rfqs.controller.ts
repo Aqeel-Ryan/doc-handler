@@ -2,8 +2,8 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Pu
 import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
-import { addTimeline, audit, canEditRfq, canPassOn, factsOf, invalidateFor, listAutoConfirmations, loadPortResolver, portModeOfLane, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
-import { cardVisibleSql, addSecondLane, answerReview, claimRfq, copyFromRfq, repeatSources, RepeatError, confirmCustomerName, pickCustomer, PickError, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, redoQuestionsLanguage, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead, AddressError, confirmCustomerAddress, customerAddressView } from '@spot/intake/service';
+import { shownCount, addTimeline, audit, canEditRfq, canPassOn, factsOf, invalidateFor, listAutoConfirmations, loadPortResolver, portModeOfLane, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
+import { cardVisibleSql, addSecondLane, answerReview, claimRfq, copyFromRfq, repeatSources, RepeatError, confirmCustomerName, pickCustomer, PickError, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, redoQuestionsLanguage, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead, AddressError, confirmCustomerAddress, customerAddressView, noteGoodsEdit } from '@spot/intake/service';
 import { assemble, IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, readParties, readPlainRequest, type Facts, type ImageField } from '@spot/intake';
 import { makeReadEnquiryImages } from '@spot/vision';
 import { loadMailAttachment } from './attachment-view.ts';
@@ -24,6 +24,7 @@ import { undoAutoAnswer } from './undo-auto.ts';
 import { startSourcing } from '@spot/sourcing/service';
 import { named } from '../review/named.ts';
 import { READ_ONLY_CUSTOMER } from '../customers/customers.controller.ts';
+import { acceptPlaces, imageSuggestions, nameSuggestion, noteAccepted, pickSuggestion, type SuggestionItem } from '../learning/suggestions.ts';
 
 const PICK_CUSTOMER = z.object({ customerId: z.string().uuid(), contactId: z.string().uuid().optional() });
 const NAME_BODY = z.object({ name: z.string().trim().min(1).max(200).optional() });
@@ -35,6 +36,13 @@ const CHECK_REQUEST = z.object({
   address: z.object({ confirm: z.literal(true) }).strict().optional(),
   image: z.object({ confirm: z.literal(true), fields: z.record(z.string(), z.union([z.string().max(2000), z.number(), z.boolean(), z.null()])).optional() }).strict().optional(),
   release: RELEASE_BODY.strict().optional(),
+  /**
+   * The screen's own button accepts what the screen SHOWED as recommended (decision 46): no confirm click per field. The server applies only what it recorded as shown to this person (a value never shown is never applied,
+   * whatever this says), and an answer given above for the same thing wins. Editing a recommended value is an answer of the person and a correction of what was learned.
+   */
+  accept: z.literal(true).optional(),
+  /** The recommended fields the person took into their own hands with Edit (their targets): the button does not accept a recommendation for them. */
+  edited: z.array(z.string().max(80)).max(20).optional(),
   /** "Looks right, ask the partners": makes the drafts (nothing is sent). */
   start: z.object({ partnerIds: z.array(z.string().uuid()).max(100).optional() }).strict().optional(),
 }).strict();
@@ -202,7 +210,9 @@ export class RfqsController {
   }
 
   @Get()
-  async list(@Req() req: AuthedRequest, @Query('scope') scope?: string, @Query('tab') tab?: string) {
+  async list(@Req() req: AuthedRequest, @Query('scope') scope?: string, @Query('tab') tab?: string, @Query('limit') limitRaw?: string) {
+    // the newest 200 by default; a caller that needs more (a test that reads every RFQ it may see) asks up to 1000. Visibility is the same.
+    const limit = limitRaw && /^\d{1,4}$/.test(limitRaw) ? Math.min(Math.max(Number(limitRaw), 1), 1000) : 200;
     // there is no "all RFQs": the scope is mine, unassigned or passed on by me (or none: what this person may see); a manager's list is their coordinators' RFQs, read only
     if (scope !== undefined && scope !== '' && scope !== 'mine' && scope !== 'unassigned' && scope !== 'passed') throw new Coded(400, 'invalid', 'The scope is mine, unassigned or passed.');
     if (!can(req.session, 'rfq.view') && !can(req.session, 'rfq.view_managed')) throw forbidden('You do not see RFQs.');
@@ -229,7 +239,7 @@ export class RfqsController {
          FROM rfq r LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id
                     LEFT JOIN app_user u ON u.id = r.assignee_id AND u.tenant_id = r.tenant_id
                     LEFT JOIN app_user cu ON cu.id = r.created_by_id AND cu.tenant_id = r.tenant_id
-         WHERE ${where.join(' AND ')} ORDER BY r.created_at DESC LIMIT 200`, [me])).rows;
+         WHERE ${where.join(' AND ')} ORDER BY r.created_at DESC LIMIT ${limit}`, [me])).rows;
       const n = async (extra: string) => Number((await tx.query(`SELECT count(*)::int AS n FROM rfq r WHERE ${vis} AND r.status IN ('open','paused') ${extra}`, [me])).rows[0].n);
       const items = rows.map((r) => {
         const s = statusOf(r);
@@ -493,6 +503,7 @@ export class RfqsController {
     const fields = [...keys, ...(b.lane ? ['lane'] : [])];
     // asked once (decision 43): an earlier answer stops carrying when the fact it rests on is edited (the lane's own edits are handled in updateLane)
     const edited = keys.filter((k) => String(before[k] ?? '') !== String(cols[k] ?? '') && !(k === 'pieces'));
+    if (edited.includes('goods')) await noteGoodsEdit(tx, req.actor, id, b.goods);   // a recommended goods word that is edited later is a correction (decision 46)
     if (edited.length) await invalidateFor(tx, id, factsOf(edited), req.actor, 'edit');
     await addTimeline(tx, { rfqId: id, actor: req.actor, kind: 'rfq.edited', data: { fields } });
     await audit(tx, { actor: req.actor, action: 'rfq.edited', entity: 'rfq', entityId: id, data: { before, fields } });
@@ -597,15 +608,38 @@ export class RfqsController {
       this.mustEdit(req, r);
       await claimIfUnassigned(tx, req, id);   // decision 44d
       const answered: string[] = [];
+      const accepted: SuggestionItem[] = [];
       const fresh = async () => { r = await this.visible(req, tx, id); return r; };
+      const a = (b.accept ? req.actor : null);   // the screen's own button also accepts what was shown as recommended
+      const skip = new Set(b.edited ?? []);
+      if (b.customer == null && a && r.customer_pick_needed && !skip.has('customer_pick')) {
+        const s = await pickSuggestion(tx, a, r, 'accept');
+        if (s) { const v = s.value as { customerId: string; contactId?: string | null }; b.customer = { customerId: v.customerId, ...(v.contactId ? { contactId: v.contactId } : {}) }; accepted.push(s); }
+      }
       if (b.customer) { await named('customer', () => this.pickStep(tx, req, id, b.customer!)); answered.push('customer'); await fresh(); }
+      if (b.name == null && a && !skip.has('customer_name')) {
+        const s = await nameSuggestion(tx, a, r, 'accept');
+        const owner = s ? ((await tx.query(`SELECT account_owner_id FROM customer WHERE id = $1`, [r.customer_id])).rows[0]?.account_owner_id as string | null | undefined) ?? null : null;
+        if (s && canEditCustomer(req.session, owner)) { b.name = { correct: s.value as string }; accepted.push(s); }
+      }
       if (b.name) { await named('name', () => this.nameStep(tx, req, id, r, 'correct' in b.name! ? { name: b.name.correct } : {})); answered.push('name'); await fresh(); }
       if (b.address) { await named('address', () => this.addressStep(tx, req, id)); answered.push('address'); await fresh(); }
+      if (b.image && a) {
+        // the recommended words of the image join the ones the person typed (what the person typed wins); only with the tick that the fields were checked
+        const sug = await imageSuggestions(tx, a, r, 'accept');
+        const fields = { ...(b.image.fields ?? {}) } as Record<string, string | number | boolean | null>;
+        for (const s of sug) if (!(s.field in fields) && !skip.has(s.target)) { fields[s.field] = s.value as string; accepted.push(s); }
+        b.image = { confirm: true, ...(Object.keys(fields).length ? { fields } : {}) };
+      }
       if (b.image) { await named('image', () => this.imageStep(tx, req, id, r, { fields: b.image!.fields })); answered.push('image'); await fresh(); }
       if (b.release) { await named('release', () => this.releaseStep(tx, req, id, b.release!)); answered.push('release'); await fresh(); }
+      if (a) accepted.push(...(await named('places', () => acceptPlaces(tx, a, id, skip))));
+      if (accepted.length) await noteAccepted(tx, req.actor, id, accepted);
+      // what was shown to this person and could not be applied (the entry changed since, the value no longer fits, the person may not set it): said, not hidden
+      const notApplied = a ? await shownCount(tx, id, req.session.id, [...skip]) : 0;
       let started: unknown = null;
       if (b.start) { started = await named('start', () => startSourcing(tx, req.actor, id, { partnerIds: b.start!.partnerIds, now: this.deps.now() })); answered.push('start'); }
-      return { ok: true, answered, started };
+      return { ok: true, answered, started, accepted: accepted.length, notApplied };
     });
   }
 

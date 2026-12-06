@@ -708,3 +708,11 @@ select.input { max-inline-size: 100%; }
 .choice-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line, #d0d5dd); border-radius: 8px; cursor: pointer; }
 .choice-row:has(input:checked) { border-color: var(--accent, #1f4fd8); background: var(--accent-soft, #eef3ff); }
 .choice-row input { margin-block-start: 4px; }
+
+/* Recommended from earlier reviews (decision 46): a dashed outline AND a text mark AND an icon, so the state never rests on colour alone */
+.recommended-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.recommended-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 2px dashed var(--accent); border-radius: var(--r-button); background: var(--accent-12); }
+.recommended-field.trusted { border-style: solid; border-color: var(--hairline); background: var(--surface); }
+.recommended-mark { background: var(--surface); border: 1px solid var(--accent); color: var(--ink); }
+.recommended-label { color: var(--ink-secondary); }
+.recommended-value { flex: 1 1 auto; min-inline-size: 8ch; }

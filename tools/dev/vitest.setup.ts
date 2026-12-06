@@ -31,6 +31,7 @@ process.env.SPOT_RATE_LIMIT_SCALE = '1000';   // the route limits (apps/api/src/
 // Fixed keys for tests only (32 bytes, base64).
 process.env.MFA_KEY = Buffer.alloc(32, 7).toString('base64');
 process.env.MAIL_TOKEN_KEY = Buffer.alloc(32, 9).toString('base64');
+process.env.LEARNING_KEY = Buffer.alloc(32, 11).toString('base64');
 
 if (process.env.SPOT_RECORD !== '1') {
   process.env.LLM_MODE = 'replay';

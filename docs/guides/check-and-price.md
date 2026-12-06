@@ -18,6 +18,7 @@ The RFQ page itself is now the overview: the facts, who has it, the timeline, th
 ## Check the request (`/rfqs/<id>/check`)
 
 1. If Spot does not know who the customer is, **pick the customer** from the list (and the contact).
+1b. **Recommended from earlier reviews.** Values Spot filled in from earlier reviews (a place, a name, a customer, goods or a container type read from an image) are listed in a box with the mark Recommended, from N earlier reviews and an **Edit** button; the count says how many. There is no tick per field: the button at the bottom accepts what is shown, and **Edit** hands that field to you (a correction). Never a coverage answer, a price, a sanctions decision or a number from an image.
 2. If the customer's name came from a mail, choose **This name is right**, or choose **Correct it** and type the name.
 3. If the customer's address did not come from a verified sender, tick **This address is right**. (Name and address are one confirmation: they go together with the button.)
 4. If fields were read from an image, compare each with the attachment, correct what is wrong, and tick **I checked these fields against the attachment**.

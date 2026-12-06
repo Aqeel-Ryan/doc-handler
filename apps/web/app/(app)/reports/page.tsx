@@ -84,15 +84,15 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       {acc && (
         <Card as="section" className="section-card" aria-labelledby="accuracy-h" data-testid="reports-accuracy">
           <h2 id="accuracy-h"><T>How right Spot's own answers were</T></h2>
-          <p className="muted"><T>Each row counts a person confirming or correcting what Spot answered. Nothing is learned from it yet.</T></p>
+          <p className="muted"><T>Each row counts a person confirming or correcting what Spot answered. A value Spot showed as recommended and you accepted is counted on its own and never as an agreement.</T></p>
           {acc.rows.length === 0 ? <p data-testid="accuracy-empty"><T>No reviews in this period.</T></p> : (
             <div className="data-table table-wrap">
               <table data-testid="accuracy-table">
-                <thead><tr><th scope="col"><T>Kind of review</T></th><th scope="col"><T>Reviews</T></th><th scope="col"><T>Spot had an answer</T></th><th scope="col"><T>Agreed</T></th><th scope="col"><T>Corrected</T></th><th scope="col"><T>Answered without a click</T></th><th scope="col"><T>Highest error rate (95% sure)</T></th></tr></thead>
+                <thead><tr><th scope="col"><T>Kind of review</T></th><th scope="col"><T>Reviews</T></th><th scope="col"><T>Spot had an answer</T></th><th scope="col"><T>Agreed</T></th><th scope="col"><T>Corrected</T></th><th scope="col"><T>Answered without a click</T></th><th scope="col"><T>Accepted as recommended</T></th><th scope="col"><T>Highest error rate (95% sure)</T></th></tr></thead>
                 <tbody>{acc.rows.map((r) => (
                   <tr key={r.kind} data-testid="accuracy-row" data-kind={r.kind}>
                     <th scope="row"><TD>{REVIEW_KIND_WORDS[r.kind] ?? r.kind}</TD></th><td><Latin>{r.reviews}</Latin></td><td><Latin>{r.withSystemAnswer}</Latin></td>
-                    <td><Latin>{r.agreedSeen + r.agreedUnseen}</Latin></td><td><Latin>{r.corrected}</Latin></td><td data-testid="accuracy-auto"><Latin>{r.carried + r.matched + r.customerAnswered + r.copied}</Latin></td><td><Latin>{r.upperBound95 == null ? '-' : `${(r.upperBound95 * 100).toFixed(1)}%`}</Latin></td>
+                    <td><Latin>{r.agreedSeen + r.agreedUnseen}</Latin></td><td><Latin>{r.corrected}</Latin></td><td data-testid="accuracy-auto"><Latin>{r.carried + r.matched + r.customerAnswered + r.copied}</Latin></td><td data-testid="accuracy-accepted"><Latin>{r.acceptedAsShown ?? 0}</Latin></td><td><Latin>{r.upperBound95 == null ? '-' : `${(r.upperBound95 * 100).toFixed(1)}%`}</Latin></td>
                   </tr>
                 ))}</tbody>
               </table>

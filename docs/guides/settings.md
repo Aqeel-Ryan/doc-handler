@@ -15,7 +15,7 @@ A coordinator's own settings: the company's place aliases, the words people writ
 
 ## What you can do here
 
-1. **Read the place aliases.** Written as, Means, and where it came from: Starter, Confirmed or Added by hand. A place you confirm on an RFQ is added here by itself, and a new company starts with a set of starter names.
+1. **Read the place aliases.** Written as, Means, and where it came from: Starter, Confirmed or Added by hand. A place you confirm on an RFQ is NOT added here: Spot learns it (see What Spot has learned) and suggests it after 3 agreeing reviews from 2 requests. A new company starts with a set of starter names.
 2. **Add one.** Fill **Written as** and **Place code** (two letters then three, for example QAHMD) and press **Add place name**. **Remove** takes one off.
 3. **Open the sanctions lists.** The link under the aliases shows the lists and how old they are.
 
@@ -26,7 +26,7 @@ A coordinator's own settings: the company's place aliases, the words people writ
 
 ## Things people ask
 
-**Why is a place name here that I never added?** Places confirmed on an RFQ are added automatically, and new companies start with a set of starter names.
+**Why is a place name here that I never added?** New companies start with a set of starter names, and names confirmed before places were learned stay here.
 
 **Where are the working hours, markup and payment terms?** In Policy, which only the Owner opens. Ask the Owner.
 
