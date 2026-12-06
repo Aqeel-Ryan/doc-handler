@@ -72,6 +72,19 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 41. **"Link this mail to an RFQ"** appears only on mail the sorter thinks is a partner reply that is not yet linked to an RFQ. The coordinator picks one of their own RFQs.
 42. **The mailbox in MARSA is the user's own mailbox:** he can do any mail action he wants, to anyone. MARSA's guarantees apply to what MARSA prepares. Everything is audited so the record shows what MARSA prepared and what the user wrote himself. (Replaces the earlier answers 10 and 11 on forwards and on "Continue in the RFQ draft".)
 
+## Decisions of 6 Dec 2026, sixth batch (after Parts A, B and C)
+
+43. **A confirmation is asked once per RFQ.** Anything a person confirmed on an RFQ answers every later review on the same RFQ that asks the same thing.
+44. **MARSA never asks for what is already known.** (a) Two independent sources on the same RFQ agree: no review. (b) The customer's own answer to a question MARSA drafted counts as the confirmation. (c) After a revision, only what changed and what depends on it is re-asked. (d) Acting on an unassigned RFQ claims it. (e) Repeat order: "Same as RFQ-<n>" copies the confirmed fields of an earlier RFQ for one confirmation.
+45. **One press of Send may send all the partner requests of an RFQ, shown together.** A person still presses Send.
+46. **Learning has an early "suggested" stage, on from day one.** After 3 agreeing reviews from 2 different RFQs, the field is shown already filled in, marked "recommended, from 3 earlier reviews", with an Edit button. There is no confirm click per field: the screen's own button accepts what is shown.
+47. **Each company's data is kept clean and structured to best practice,** so the company can use its own dataset for AI later. Per company only; nothing is pooled across companies. The export goes to the Owner. *(This gives the Owner an export of the company's own dataset; the role definitions' "the Owner sees no RFQ" still holds for the screens and reports.)*
+48. **"Ask a colleague":** a coordinator can ask anyone inside the company a question about an RFQ by mail, and the reply links to the RFQ. The colleague needs no account.
+49. **Cargo-fit flags:** piece size, piece weight, stackable, dangerous goods and temperature are captured when the customer states them, and flagged. Arithmetic only, no advice.
+50. **LCL digest:** a per-user switch, off by default. A user who turns it on gets a weekly draft of their own LCL RFQs quoted and won, to send to operations.
+51. **Anything that differs by how a company or a person works is a per-user switch:** off by default, asked the first time it applies to that user, affecting only that user, and changed by asking Aqeel, or on the My choices page when Aqeel is off. Owner policy and Admin settings stay as they are and are never switches.
+52. **Arabic, for now, means the Arabic screen option and reading Arabic from document images.** Everything else is English first.
+
 ## Role definitions (from the owner, 5 Dec 2026)
 
 - **Sales coordinator:** all RFQ work as built. Partners and rate sheets as now. Sees own and unassigned RFQs only. A personal mailbox's cards and 'Not read as RFQs' rows belong to that mailbox's user only; no other role sees or acts on them.
