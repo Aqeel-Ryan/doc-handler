@@ -247,6 +247,59 @@ describe('cards', () => {
   });
 });
 
+describe('the review log\'s `via`: a card the person clicked is marked aqeel, nothing else is', () => {
+  const via = (rfq: string, kind?: string) => rows(`SELECT kind, field, via FROM review_log WHERE rfq_id = $1 ${kind ? `AND kind = '${kind}'` : ''} ORDER BY id`, [rfq]);
+  it('claim, pass on, outcome (and extend, which has no review point) written by a confirmed card say aqeel; the same route without the header, or with a header that names no card of this person, says web; a refused click writes nothing', async () => {
+    // claim
+    const c1 = await seeded(null), c2 = await seeded(null), c3 = await seeded(null);
+    const card = (await ask(sara, `claim ${c1.ref}`, calls(call_('propose_claim', { ref: c1.ref })))).json.cards[0];
+    expect((await call('POST', card.route.path, sara, card.route.body, card.route.headers)).status).toBe(200);
+    expect(await via(c1.id)).toEqual([{ kind: 'assignment', field: 'claim', via: 'aqeel' }]);
+    // the used card clicked again is refused (409) and writes nothing more
+    expect((await call('POST', card.route.path, sara, card.route.body, card.route.headers)).status).toBe(409);
+    expect(await via(c1.id)).toHaveLength(1);
+    // no header: web
+    expect((await call('POST', `/rfqs/${c2.id}/claim`, sara)).status).toBe(200);
+    expect(await via(c2.id)).toEqual([{ kind: 'assignment', field: 'claim', via: 'web' }]);
+    // a header naming a card of ANOTHER person (the card is Sara's, the click is Omar's) is an ordinary click: web
+    const other = (await ask(sara, `claim ${c3.ref}`, calls(call_('propose_claim', { ref: c3.ref })))).json.cards[0];
+    expect((await call('POST', `/rfqs/${c3.id}/claim`, omar, undefined, { 'x-aqeel-card': other.id })).status).toBe(200);
+    expect(await via(c3.id)).toEqual([{ kind: 'assignment', field: 'claim', via: 'web' }]);
+    // a header that names no card at all: web
+    const c4 = await seeded(null);
+    expect((await call('POST', `/rfqs/${c4.id}/claim`, sara, undefined, { 'x-aqeel-card': '11111111-1111-4111-8111-111111111111' })).status).toBe(200);
+    expect((await via(c4.id)).map((r) => r.via)).toEqual(['web']);
+
+    // extend (no review point), then outcome
+    const e = await seeded();
+    await db((tx) => tx.query(`UPDATE rfq SET stage = 'sourcing', rfq_deadline = now() WHERE id = $1`, [e.id]));
+    const ext = (await ask(sara, `extend ${e.ref} by 24 hours`, calls(call_('propose_extend_deadline', { ref: e.ref, hours: '24' })))).json.cards[0];
+    expect((await call('POST', ext.route.path, sara, ext.route.body, ext.route.headers)).status).toBe(200);
+    expect(await via(e.id)).toEqual([]);   // extend is no review point: no row, and nothing else wrote one
+    const r = await seeded();
+    await db((tx) => tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [r.id]));
+    const out = (await ask(sara, `${r.ref} lost on price`, calls(call_('propose_outcome', { ref: r.ref, outcome: 'lost', reason: 'price' })))).json.cards[0];
+    expect((await call('POST', out.route.path, sara, out.route.body, out.route.headers)).status).toBe(200);
+    const outcomeRows = await via(r.id, 'outcome');
+    expect(outcomeRows.length).toBeGreaterThan(0);
+    expect(outcomeRows.every((x) => x.via === 'aqeel')).toBe(true);
+    // the same outcome by the screen's own route (no header): web
+    const w = await seeded();
+    await db((tx) => tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [w.id]));
+    expect((await call('POST', out.route.path.replace(r.id, w.id), sara, out.route.body)).status).toBe(200);
+    const webRows = await via(w.id, 'outcome');
+    expect(webRows.length).toBeGreaterThan(0);
+    expect(webRows.every((x) => x.via === 'web')).toBe(true);
+    // pass on
+    const p1 = await seeded(), p2 = await seeded();
+    const pass = (await ask(sara, `pass ${p1.ref} to Omar`, calls(call_('propose_pass_on', { ref: p1.ref, to_user: 'Omar' })))).json.cards[0];
+    expect((await call('POST', pass.route.path, sara, pass.route.body, pass.route.headers)).status).toBe(200);
+    expect(await via(p1.id)).toEqual([{ kind: 'assignment', field: 'pass_on', via: 'aqeel' }]);
+    expect((await call('POST', `/rfqs/${p2.id}/pass-on`, sara, { toUserId: omar.id })).status).toBe(200);
+    expect(await via(p2.id)).toEqual([{ kind: 'assignment', field: 'pass_on', via: 'web' }]);
+  });
+});
+
 describe('polish off (the default): no polish model call, the note as typed, no "Use my words as typed"', () => {
   it('the planner\'s copy of the note is not used: the words go in as the person typed them', async () => {
     expect((await rows(`SELECT aqeel_polish_enabled FROM company_setting`))[0]!.aqeel_polish_enabled).toBe(false);

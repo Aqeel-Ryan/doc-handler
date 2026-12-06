@@ -3,7 +3,6 @@ import type { Page } from '@playwright/test';
 import { AR } from '../../apps/web/lib/ar-strings';
 import { apiGet } from './intake-support';
 import { deliver } from './journey-support';
-import { asOwner } from './compose-support';
 import { expectDirection, expectNoSidewaysScroll, type Lang } from './support';
 import { arrive, findRow, flagsOf, goInbox, mailboxIdOf, resetFake, resetLooked, rfqOfCustomer, rowOf, rows, state } from './inbox-support';
 
@@ -392,13 +391,34 @@ test.describe('Make an RFQ from any mail (a sorter miss costs one click)', () =>
 });
 
 test.describe('To do', () => {
+  test('130 RFQs waiting: the count says 130 (the true number), the list shows 100 and "Show more" adds the other 30, none twice', async ({ page }) => {
+    const one = (i: number) => ({ rfqId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, reference: `RFQ-2099-${String(i).padStart(4, '0')}`, customer: `Mock Customer ${i}`, reasons: ['check_request'], next: { key: 'check_request', rfqId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, target: { section: 'request', anchor: 'req-h' } }, since: new Date(Date.UTC(2099, 0, 1) - i * 60_000).toISOString(), mails: 1 });
+    const counts = { total: 130, check_request: 130, review_price: 0, send_draft: 0, read_reply: 0, approval_declined: 0, possibleStrong: 0, possibleOther: 0 };
+    const cursors: string[] = [];
+    await page.route('**/inbox/todo*', async (route) => {
+      const c = new URL(route.request().url()).searchParams.get('cursor');
+      if (c) cursors.push(c);
+      const body = c ? { counts, items: Array.from({ length: 30 }, (_, i) => one(101 + i)), nextCursor: null } : { counts, items: Array.from({ length: 100 }, (_, i) => one(1 + i)), nextCursor: 'after-100' };
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    });
+    await goInbox(page);
+    await expect(page.getByTestId('todo-count')).toHaveText('130');
+    await page.getByTestId('tab-todo').click();
+    await expect(page.getByTestId('todo-item')).toHaveCount(100);
+    await expect(page.getByTestId('todo-more')).toBeVisible();
+    await page.getByTestId('todo-more').click();
+    await expect(page.getByTestId('todo-item')).toHaveCount(130);
+    await expect(page.getByTestId('todo-more')).toHaveCount(0);
+    await expect(page.getByTestId('todo-count')).toHaveText('130');
+    expect(cursors).toEqual(['after-100']);
+    expect(new Set(await page.getByTestId('todo-item').evaluateAll((els) => els.map((e) => e.getAttribute('data-rfq')))).size).toBe(130);
+  });
+
   test('lists only RFQ work waiting on this person, as bunches with their next step; the counts match the server', async ({ page }, info) => {
     const l = lang(info);
-    // the list holds the person's 100 most recently changed open RFQs, and the earlier specs make many: the seeded RFQ this test reads is touched so it is among them (not a count or a position the test relies on)
-    await asOwner((q) => q(`UPDATE rfq SET updated_at = now() WHERE customer_id IN (SELECT id FROM customer WHERE name = $1)`, [`Bunch Trading ${l}`]));
     await goInbox(page);
     const todo = await apiGet<{ counts: { total: number }; items: Array<{ rfqId: string; reference: string; reasons: string[]; next: { key: string; rfqId: string; target: { anchor: string } } }> }>(page, `${API_INBOX}/todo`);
-    expect(todo.items.length).toBe(todo.counts.total);
+    expect(todo.items.length).toBe(Math.min(todo.counts.total, 100));   // a page of 100; the count is the true number waiting
     await expect(page.getByTestId('todo-count')).toHaveText(String(todo.counts.total));
     await page.getByTestId('tab-todo').click();
     await expect(page.getByTestId('tab-todo')).toHaveAttribute('aria-selected', 'true');

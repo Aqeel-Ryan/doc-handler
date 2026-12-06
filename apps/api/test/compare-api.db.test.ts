@@ -115,6 +115,10 @@ describe('comparing prices over the API', () => {
     const got = (await call('GET', `/rfqs/${id}/compare`, sara)).json;
     expect(got.options).toHaveLength(2);
     expect(got.chosenOptionId).toBeNull();
+    // MARSA supplies no markup figure (decision 19): a new company has none, so nothing is suggested (null, never 12) until the Owner SETS a default
+    expect((await call('GET', `/rfqs/${id}/margin`, sara)).json).toMatchObject({ cost: null, suggestion: { pct: null, source: 'none', defaultPct: null }, price: null, result: null });
+    expect((await call('GET', '/margin-rules', sara)).json).toMatchObject({ defaultPct: null, defaultExample: null });
+    expect((await call('PATCH', '/settings/policy', owner, { defaultMarginPct: 12 })).json.defaultMarginPct).toBe(12);
     expect((await call('GET', `/rfqs/${id}/margin`, sara)).json).toMatchObject({ cost: null, suggestion: { pct: 12, source: 'default' } });
     const ch = await call('POST', `/rfqs/${id}/compare/choose`, sara, { coverage: { answer: 'yes' }, optionId: options[1]!.id });
     expect(ch.status).toBe(200);
@@ -180,6 +184,14 @@ describe('comparing prices over the API', () => {
     for (const q of ['cost=0&pct=12', 'cost=1000&pct=100', 'cost=abc&pct=1', 'cost=1000', 'pct=5']) expect((await call('GET', `/margin-rules/preview?${q}`, sara)).status).toBe(400);
     const rules = (await call('GET', '/margin-rules', sara)).json;
     expect(rules).toMatchObject({ defaultPct: 12, exampleCost: 1000, defaultExample: { sell: 1120, profit: 120, marginOfSellPct: 10.71 } });
+    // the Owner can clear the default (null) and set it again; a coordinator cannot; 100 and text are refused
+    expect((await call('PATCH', '/settings/policy', sara, { defaultMarginPct: null })).status).toBe(403);
+    expect((await call('PATCH', '/settings/policy', owner, { defaultMarginPct: 100 })).status).toBe(400);
+    expect((await call('PATCH', '/settings/policy', owner, { defaultMarginPct: 'x' })).status).toBe(400);
+    const cleared = await call('PATCH', '/settings/policy', owner, { defaultMarginPct: null });
+    expect(cleared.status).toBe(200); expect(cleared.json.defaultMarginPct).toBeNull();
+    expect((await call('GET', '/margin-rules', sara)).json).toMatchObject({ defaultPct: null, defaultExample: null });
+    expect((await call('PATCH', '/settings/policy', owner, { defaultMarginPct: 12 })).json.defaultMarginPct).toBe(12);
   });
   it('a hand-entered quote with covers and charge lines: complete when they cover the Incoterm; the sourcing view says what it covers and whether Close is offered', async () => {
     const id = (await call('POST', '/rfqs', sara, form())).json.id as string;

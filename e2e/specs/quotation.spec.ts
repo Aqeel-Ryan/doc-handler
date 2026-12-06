@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { langOf } from './intake-support';
 import { openRfqOf, answerOption } from './review-support';
+import { policy } from './roles';
 
 const API = process.env.API_URL ?? 'http://127.0.0.1:4110';
 interface Outbox { mails: Array<{ from: string; to: string[]; subject: string; text: string; attachments: Array<{ filename: string; mimeType: string; base64: string }> }> }
@@ -14,6 +15,24 @@ async function openRfq(page: Page, customer: string) {
 
 // One RFQ with one priced option per language project: the steps go on from one another.
 test.describe.serial('quotation and send', () => {
+  test('no default markup is set: the field starts empty, the button waits for a figure, MARSA names none', async ({ page, browser }, info) => {
+    await policy(browser, info, { defaultMarginPct: null });   // the Owner clears the default (the seed sets 12 as the Owner's policy); put back below
+    try {
+      await openRfq(page, `Quotation Ready ${langOf(info)}`);
+      await answerOption(page);
+      await expect(page.getByTestId('margin-none-set')).toBeVisible();
+      await expect(page.getByTestId('margin-suggestion')).toHaveCount(0);
+      await expect(page.getByTestId('margin-input')).toHaveValue('');
+      await expect(page.getByTestId('quotation-make')).toBeDisabled();
+      await page.getByTestId('margin-input').fill('15');
+      await expect(page.getByTestId('quotation-make')).toBeEnabled();
+      await page.getByTestId('margin-input').fill('');
+      await expect(page.getByTestId('quotation-make')).toBeDisabled();
+    } finally {
+      await policy(browser, info, { defaultMarginPct: 12 });
+    }
+  });
+
   test('the margin must be confirmed before a draft can be made; then the draft shows the price, the lines and the PDF', async ({ page }, info) => {
     await openRfq(page, `Quotation Ready ${langOf(info)}`);
     await expect(page.getByTestId('review-form')).toBeVisible();

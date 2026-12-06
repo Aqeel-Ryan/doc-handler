@@ -1,0 +1,12 @@
+# Round 1.1: fixes from the last report
+
+1. **Markup (decision 19):** with no Owner default and no rule the field starts empty and the draft button is disabled; MARSA supplies no figure; the 12% default is gone (migration 0050, which also clears a stored 12 where the audit log shows the Owner never changed it, writing one audit entry per company: `settings.default_markup_unset`). The Owner may have accepted 12 on purpose: the policy page says "No default markup is set". [verified]
+2. **To do:** every open RFQ of the person is evaluated; only those that wait are listed, newest change first; paged beyond 100 with a cursor and "Show more"; the count is the true total (130 in the test). Cost of evaluating every open RFQ is not measured (REVIEW-LATER). [verified]
+3. **Review log place rows:** the server derives the customer or partner from the RFQ or quote in the route path (`POST /rfqs/:id/places/confirm`, `POST /rfqs/:id/quotes/:qid/places/confirm`); the client sends no id; a rate-sheet quote with no partner writes no context. [verified]
+4. **`via`:** an AsyncLocalStorage marker set to `aqeel` only after a card was actually claimed; claim, pass-on and outcome by card write `via = aqeel`, the same routes without a card write `web`. Send, create and change-choice cards use the same interceptor but are not tested. [verified for three; unverified for send]
+5. **Pill:** on the compare stage it says "Comparing prices"; the inbox change line "partner replies closed" still says closed (not changed: wording). [verified]
+
+## W3 review
+Review agent: no direct conflict with decisions 12, 19, 43, 44; no locked migration edited. Blocking: migration 0050's undo claim was false and nothing recorded which rows it cleared, and the rule could clear a figure an Owner accepted on purpose. Fixed: an audit entry per cleared company, a correct undo statement (restores only a still-empty figure), the audit action classified for the Owner's viewer, the rule and its limits logged in REVIEW-LATER. Non-blocking taken: a null-partner quote no longer writes a half-empty context. Left (logged): place confirm on an unassigned RFQ does not claim it (that is 44d, round 1.2); no benchmark of To do; send/create/change-choice cards untested for `via`; guides still describe a default markup; the compare spec has a conditional assertion.
+
+Checked against DECISIONS.md: decision 19 (no figure of its own): met; decisions 12, 43, 44 not touched; no conflict. Pipeline: see ROUND-1.0.md (one run for both rounds).

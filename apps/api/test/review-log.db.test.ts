@@ -82,6 +82,7 @@ beforeAll(async () => {
   await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
   owner = await signIn('owner@reviewlog.test');
   admin = await signIn(c.adminEmail);
+  expect((await call('PATCH', '/settings/policy', owner, { defaultMarginPct: 12 })).status).toBe(200);   // the Owner SETS a default markup (a new company has none: MARSA supplies no figure)
   for (const [email, name, role] of [['sara@reviewlog.test', 'Sara Coordinator', 'coordinator'], ['omar@reviewlog.test', 'Omar Coordinator', 'coordinator'], ['mina@reviewlog.test', 'Mina Manager', 'manager']] as const) {
     const inv = await inviteVia(appDb(), tenant, email, role);
     await acceptInvite(appDb(), inv.token, name, PW);
@@ -207,6 +208,42 @@ describe('the hooks: each review point writes its own row(s), in the service, af
     const mid = await maxId();
     expect((await call('POST', '/settings/aliases', sara, { written: 'Another harbour', locode: 'QAHMD' })).status).toBe(201);
     expect(await since(mid)).toHaveLength(0);
+  });
+
+  it('[hook:place] the place rows carry the context the SERVER worked out: a lane place of an RFQ has the RFQ and its customer, a quote\'s stop-short place has the RFQ and the quote\'s partner, company level has none; the body never carries an id', async () => {
+    const id = await newRfq();
+    const customer = (await sql((q) => q(`SELECT customer_id FROM rfq WHERE id = $1`, [id]))).rows[0]!.customer_id as string;
+    const p = await newPartner('Stopper');
+    const qid = (await sql((q) => q(`INSERT INTO partner_quote (tenant_id, rfq_id, partner_id, currency, unit_amount, total_amount, unit, valid_until, routing, source, confidence)
+      VALUES (app_current_tenant(), $1, $2, 'USD', 1000, 1000, 'lump_sum', '2099-01-01', 'direct', 'read', 'unsure') RETURNING id`, [id, p]))).rows[0]!.id as string;
+    // a lane place of the RFQ
+    let before = await maxId();
+    let r = await call('POST', `/rfqs/${id}/places/confirm`, sara, { written: `Lane Harbour ${uniq()}`, locode: 'QAHMD' });
+    expect(r.status, r.text).toBe(200);
+    let rows = await since(before);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: 'place', field: 'locode', user_id: sara.id, rfq_id: id, ctx_type: 'customer', ctx_id: customer, via: 'web', person_answer: 'QAHMD' });
+    // a quote's stop-short (coverage) place: the partner of that quote
+    before = await maxId();
+    r = await call('POST', `/rfqs/${id}/quotes/${qid}/places/confirm`, sara, { written: `Stop Harbour ${uniq()}`, locode: 'QAHMD' });
+    expect(r.status, r.text).toBe(200);
+    rows = await since(before);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: 'place', rfq_id: id, ctx_type: 'partner', ctx_id: p, person_answer: 'QAHMD' });
+    // no RFQ: none
+    before = await maxId();
+    expect((await call('POST', '/places/confirm', sara, { written: `Plain Harbour ${uniq()}`, locode: 'QAHMD' })).status).toBe(200);
+    rows = await since(before);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: 'place', rfq_id: null, ctx_type: null, ctx_id: null });
+    // the RFQ must be the person's, and the quote must be this RFQ's: nothing is written otherwise (404, never a row)
+    const other = await newRfq(omar);
+    before = await maxId();
+    expect((await call('POST', `/rfqs/${other}/places/confirm`, sara, { written: `Nope ${uniq()}`, locode: 'QAHMD' })).status).toBe(404);
+    expect((await call('POST', `/rfqs/${other}/quotes/${qid}/places/confirm`, omar, { written: `Nope ${uniq()}`, locode: 'QAHMD' })).status).toBe(404);   // a quote of another RFQ
+    expect((await call('POST', `/rfqs/${id}/quotes/00000000-0000-4000-8000-000000000000/places/confirm`, sara, { written: `Nope ${uniq()}`, locode: 'QAHMD' })).status).toBe(404);
+    expect((await call('POST', `/rfqs/${id}/places/confirm`, sara, { written: `Bad ${uniq()}`, locode: 'XX' })).status).toBe(400);
+    expect(await since(before)).toHaveLength(0);
   });
 
   it('[hook:customer_name] POST /rfqs/:id/customer-name: "this name is right" (agreed) and a corrected name (not agreed)', async () => {

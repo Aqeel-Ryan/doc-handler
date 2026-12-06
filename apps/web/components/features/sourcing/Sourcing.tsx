@@ -86,8 +86,9 @@ export function Sourcing({ rfqId, canEdit, data, missing, partners }: { rfqId: s
       <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
         <h2 id="src-h"><T>Partner prices</T></h2>
         {data.stage === 'sourcing' && <StatusPill tone="wait" icon="clock"><T>Asking partners</T></StatusPill>}
-        {data.stage === 'compare' && <StatusPill tone="ok"><T>Closed for replies</T></StatusPill>}
+        {data.stage === 'compare' && <StatusPill tone="ok"><T>Comparing prices</T></StatusPill>}
       </div>
+      {data.stage === 'compare' && <p className="small muted" style={{ margin: 0 }} data-testid="sourcing-comparing-note"><T>Prices are being compared; late replies still come in.</T></p>}
       <p className="note-box" data-testid="sourcing-no-send"><Icon name="info" /><span><T>The requests wait as drafts: one goes only when you press Send on it, from your own mailbox. A request never names the customer.</T></span></p>
       {data.deadline && data.stage !== 'new' && <Deadline rfqId={rfqId} deadline={formatWhen(data.deadline, lang, zone)} canEdit={canEdit} stage={data.stage} />}
 

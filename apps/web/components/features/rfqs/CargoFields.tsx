@@ -44,7 +44,7 @@ export function EquipmentFields({ mode, value, onChange }: { mode: Mode; value: 
 }
 
 /** Cargo, Incoterm, who our customer is, dates and the transshipment preference. */
-export function CargoFields({ value, onChange, roleSuggested, hubKind = 'sea' }: { value: CargoState; onChange: (v: CargoState) => void; roleSuggested?: boolean; hubKind?: PlaceKind }) {
+export function CargoFields({ value, onChange, roleSuggested, hubKind = 'sea', confirmPath }: { value: CargoState; onChange: (v: CargoState) => void; roleSuggested?: boolean; hubKind?: PlaceKind; /** the RFQ's own place-confirm route (see PlaceField) */ confirmPath?: string }) {
   const tr = useTr();
   const set = <K extends keyof CargoState>(k: K, v: CargoState[K]) => onChange({ ...value, [k]: v });
   return (
@@ -95,7 +95,7 @@ export function CargoFields({ value, onChange, roleSuggested, hubKind = 'sea' }:
           <label className="check-row"><input type="radio" name="pref" value="direct" checked={value.pref === 'direct'} onChange={() => set('pref', 'direct')} /><span><T>Direct only</T></span></label>
           <label className="check-row"><input type="radio" name="pref" value="acceptable" checked={value.pref === 'acceptable'} onChange={() => set('pref', 'acceptable')} /><span><T>Transshipment is acceptable</T></span></label>
           <label className="check-row"><input type="radio" name="pref" value="via" checked={value.pref === 'via'} onChange={() => set('pref', 'via')} /><span><T>Via a named hub</T></span></label>
-          {value.pref === 'via' && <PlaceField label={tr('Which hub')} name="viaHub" kind={hubKind} value={value.viaHub} onChange={(v) => set('viaHub', v)} />}
+          {value.pref === 'via' && <PlaceField label={tr('Which hub')} name="viaHub" kind={hubKind} value={value.viaHub} onChange={(v) => set('viaHub', v)} {...(confirmPath ? { confirmPath } : {})} />}
         </fieldset>
       </section>
     </>

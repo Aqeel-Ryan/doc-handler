@@ -79,7 +79,7 @@ export const UI_NAMES: Readonly<Record<string, readonly [en: string, ar: string]
   claim: ['Claim', 'استلام'],
   clear_filters: ['Clear filters', 'مسح التصفية'],
   close: ['Close', 'إغلاق'],
-  closed_for_replies: ['Closed for replies', 'أُغلق استقبال الردود'],
+  comparing_prices: ['Comparing prices', 'تتم مقارنة الأسعار'],
   code: ['Code', 'الرمز'],
   common_mailbox: ['Common mailbox', 'صندوق البريد المشترك'],
   common_mailbox_address: ['Common mailbox address', 'عنوان صندوق البريد المشترك'],

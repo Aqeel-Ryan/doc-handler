@@ -27,6 +27,9 @@ test.describe.serial('compare and choose', () => {
     await expect(page.getByTestId('margin-box')).toHaveCount(0);
     await expect(page.getByTestId('compare-run')).toHaveCount(0);
     await expect(page.getByTestId('close-compare')).toHaveCount(0);
+    // the pill says what is true: replies are not closed once the comparison is open (late replies still come in)
+    await expect(page.getByTestId('sourcing')).not.toContainText(/Closed for replies|أُغلق استقبال الردود/);
+    if (await page.getByTestId('sourcing-comparing-note').count()) await expect(page.getByTestId('sourcing')).toContainText(langOf(info) === 'ar' ? 'تتم مقارنة الأسعار' : 'Comparing prices');
   });
 
   test('the options: one tick, an incomplete option with its reason, an expired one with its reason; nothing is picked', async ({ page }, info) => {

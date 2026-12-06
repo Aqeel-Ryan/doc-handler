@@ -214,6 +214,7 @@ export function MarginForm({ rfqId, data, revise, onDone, review }: { rfqId: str
         </div>
       )}
       {asking && <AskOnce inline choices={asking} onDone={() => { setAsking(null); void apiFetch('/me/choices/pending?keys=quotation_routing').then(async (r) => { if (r.ok) setShowRouting(((await r.json()) as PendingAnswer).values.quotation_routing === 'show'); }).catch(() => null); }} />}
+      {sug == null && <p className="notice info" role="status" data-testid="margin-none-set"><Icon name="info" size={16} /> <T>No default markup is set: type the markup</T></p>}
       {sug != null && (
         <div className="row-wrap" data-testid="margin-suggestion">
           <span><T vars={{ pct: String(sug) }}>{'Suggested markup on cost: {pct}%'}</T>{data.margin?.source === 'rule' ? <> (<T>from a markup rule</T>)</> : <> (<T>the company’s usual</T>)</>}</span>

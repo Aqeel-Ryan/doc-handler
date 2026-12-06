@@ -16,7 +16,7 @@ export type CoverageValue = { answer: 'yes' } | { answer: 'no'; place: PlaceValu
  * reading suggests, all as TEXT. Yes / No start empty: the suggestion is never selected for the person; what is recorded is their answer, and a different one is noted. "No" asks where the rate stops (the same place field as a
  * new RFQ, pre-filled with the place the partner named; a place is never guessed) and says the second-lane review opens.
  */
-export function CoverageAsk({ ask, kind, value, onChange }: { ask: Ask; kind: PlaceKind; value: CoverageValue; onChange: (v: CoverageValue) => void }) {
+export function CoverageAsk({ rfqId, ask, kind, value, onChange }: { rfqId: string; ask: Ask; kind: PlaceKind; value: CoverageValue; onChange: (v: CoverageValue) => void }) {
   const tr = useTr();
   const [place, setPlace] = useState<PlaceValue>(emptyPlace);
   const read = readWords(ask.read as CompareCoverage | null);
@@ -46,7 +46,7 @@ export function CoverageAsk({ ask, kind, value, onChange }: { ask: Ask; kind: Pl
       </div>
       {no && (
         <div className="stack" style={{ gap: 10 }} data-testid="coverage-no-panel">
-          <PlaceField label={tr('Where does the rate stop? (type the place)')} name={`coverage-stop-${ask.quoteId}`} kind={kind} value={place} onChange={(p) => { setPlace(p); onChange({ answer: 'no', place: p }); }} />
+          <PlaceField label={tr('Where does the rate stop? (type the place)')} name={`coverage-stop-${ask.quoteId}`} kind={kind} value={place} onChange={(p) => { setPlace(p); onChange({ answer: 'no', place: p }); }} confirmPath={`/rfqs/${encodeURIComponent(rfqId)}/quotes/${encodeURIComponent(ask.quoteId)}/places/confirm`} />
           {pre === 'yes' && <p className="small muted" style={{ margin: 0 }} data-testid="coverage-override-note"><Icon name="info" size={14} /> <T>This differs from what Spot read. It is noted that you overrode the reading.</T></p>}
           <p className="note-box" style={{ margin: 0 }}><Icon name="info" /><span><T>Spot will open the second-lane review.</T></span></p>
         </div>

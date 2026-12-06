@@ -100,8 +100,8 @@ export class MarginRulesController {
     if (!can(req.session, 'margin.manage') && !can(req.session, 'rfq.work')) throw forbidden('You cannot see markup rules.');
     return this.in(req, async (tx) => {
       const s = (await tx.query(`SELECT default_margin_pct, min_margin_pct FROM company_setting`)).rows[0] ?? {};
-      const defaultPct = Number(s.default_margin_pct ?? 12);
-      return { items: await listMarginRules(tx), defaultPct, defaultExample: markupResult(EXAMPLE_COST, defaultPct), exampleCost: EXAMPLE_COST, minimumPct: s.min_margin_pct ?? {}, canEdit: can(req.session, 'margin.manage') };
+      const defaultPct = s.default_margin_pct == null ? null : Number(s.default_margin_pct);   // null: the Owner set none (MARSA supplies no figure)
+      return { items: await listMarginRules(tx), defaultPct, defaultExample: defaultPct == null ? null : markupResult(EXAMPLE_COST, defaultPct), exampleCost: EXAMPLE_COST, minimumPct: s.min_margin_pct ?? {}, canEdit: can(req.session, 'margin.manage') };
     });
   }
 

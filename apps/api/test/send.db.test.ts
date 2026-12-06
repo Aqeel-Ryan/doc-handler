@@ -69,6 +69,7 @@ beforeAll(async () => {
   await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
   owner = await signIn('owner@send.test');
   admin = await signIn(c.adminEmail);
+  expect((await call('PATCH', '/settings/policy', owner, { defaultMarginPct: 12 })).status).toBe(200);   // the Owner SETS a default markup: a new company has none (MARSA supplies no figure)
   for (const [email, name, key] of [['sara@send.test', 'Sara Coordinator', 'sara'], ['omar@send.test', 'Omar Coordinator', 'omar']] as const) {
     const inv = await inviteVia(appDb(), tenant, email, 'coordinator');
     await acceptInvite(appDb(), inv.token, name, PW);

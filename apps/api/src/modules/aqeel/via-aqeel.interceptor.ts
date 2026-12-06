@@ -3,6 +3,7 @@
 import { Inject, Injectable, mixin, UseInterceptors, type CallHandler, type ExecutionContext, type NestInterceptor, type Type } from '@nestjs/common';
 import { catchError, from, mergeMap, throwError, type Observable } from 'rxjs';
 import { withTenant } from '@spot/db';
+import { markVia } from '@spot/kernel';
 import { CARD_HEADER, claimCard, finishCard, type CardAction } from '@spot/aqeel/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
@@ -24,6 +25,7 @@ function interceptorFor(action: CardAction): Type<NestInterceptor> {
       const claim = await withTenant(this.deps.db, req.tenantId, (tx) => claimCard(tx, user, id, { action, rfqId: params.id, messageId: params.mid, body: (req.body ?? {}) as Record<string, unknown> }, { now: this.deps.now(), lang: requestLang(req) }));
       if (claim.kind === 'none') return next.handle();
       if (claim.kind === 'refused') throw new Coded(409, claim.code, claim.message);
+      markVia('aqeel');   // the card was claimed: every review this request writes says it came by Aqeel (never for a header that named no card, nor a refused one)
       const done = (status: number, code: string | null) => withTenant(this.deps.db, req.tenantId, (tx) => finishCard(tx, user, id, status, code));
       return next.handle().pipe(
         mergeMap((value) => from(done(200, null).then(() => value))),

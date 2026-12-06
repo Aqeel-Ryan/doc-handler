@@ -5,6 +5,7 @@ import { SEEDED_PHOTO } from '../seed-files';
 import { apiSend, langOf } from './intake-support';
 import { deliver, replyTo, sendOne, SARA_MAILBOX } from './journey-support';
 import { SEAWAY, mailRfq, say, tag, toScreen } from './review-support';
+import { policy } from './roles';
 
 // THE CLICK COUNT (decision 23, A9): how many presses, ticks and choices a coordinator makes between opening the RFQ and the quotation's Send, for the three cases of docs/records/DRIFT-AUDIT.md section 2:
 //   (a) a plain FCL RFQ, known customer, the partner's reply is text;
@@ -56,6 +57,9 @@ const NAMES: Record<Case, string> = { a: 'plain FCL, known customer, text reply'
 
 test.describe('the click count', () => {
   test.describe.configure({ timeout: 240_000 });
+  // MARSA supplies no markup figure: the count is of a company whose Owner has SET a default markup (12 %, as policy), so the field of "Review the price" starts filled and the person's one press confirms it.
+  // Without a default the person TYPES the figure first (typing is not counted either way, so the count is the same).
+  test.beforeAll(async ({ browser }, info) => { await policy(browser, info, { defaultMarginPct: 12 }); });
   for (const c of ['a', 'b', 'c'] as Case[]) {
     test(`(${c}) ${NAMES[c]}: from opening the RFQ to the quotation's Send`, async ({ page }, info) => {
       const lang = langOf(info);

@@ -1,4 +1,5 @@
 import type { Tx } from '@spot/db';
+import { currentVia } from './via.ts';
 
 /**
  * THE REVIEW LOG (learning, round L1; docs/plans/LEARNING.md 3.1 as reconciled in docs/records/LEARNING-RECONCILE.md).
@@ -30,6 +31,7 @@ export interface ReviewInput {
   agreed?: boolean | null;
   /** A supporting sentence of the RFQ's own text (cut to 300 characters). Never mail that is not an RFQ. */
   evidence?: string | null;
+  /** Left out: the request's own marker is used (see via.ts): 'aqeel' only for a card that was claimed, else 'web'. */
   via?: 'web' | 'aqeel';
 }
 
@@ -64,7 +66,7 @@ export async function recordReview(tx: Tx, i: ReviewInput): Promise<boolean> {
   await tx.query(
     `INSERT INTO review_log (tenant_id, kind, field, user_id, via, rfq_id, ctx_type, ctx_id, system_answer, person_answer, agreed, seen, evidence)
      VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-    [i.kind, i.field ?? null, userId, i.via ?? 'web', i.rfqId ?? null, i.ctx?.type ?? null, i.ctx?.id ?? null,
+    [i.kind, i.field ?? null, userId, i.via ?? currentVia(), i.rfqId ?? null, i.ctx?.type ?? null, i.ctx?.id ?? null,
       system === null ? null : JSON.stringify(system), person === null ? null : JSON.stringify(person), agreed, system !== null, evidence]);
   return true;
 }

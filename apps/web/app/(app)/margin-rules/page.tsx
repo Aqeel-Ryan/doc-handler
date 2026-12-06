@@ -9,7 +9,7 @@ import type { MarkupNumbers } from '@/components/features/compare/MarkupNote';
 export default async function Page() {
   await guard('ownerOrWorks');
   const [data, customers] = await Promise.all([
-    api<{ items: Rule[]; defaultPct: number; defaultExample: MarkupNumbers; exampleCost: number; minimumPct: Record<string, number | null>; canEdit: boolean }>('/margin-rules'),
+    api<{ items: Rule[]; defaultPct: number | null; defaultExample: MarkupNumbers | null; exampleCost: number; minimumPct: Record<string, number | null>; canEdit: boolean }>('/margin-rules'),
     apiMaybe<Array<{ id: string; name: string }>>('/customers'),
   ]);
   return (

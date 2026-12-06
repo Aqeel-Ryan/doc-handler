@@ -15,3 +15,4 @@ export * from './draft-words.ts';
 export * from './footer.ts';
 export * from './choices.ts';
 export * from './review-log.ts';
+export * from './via.ts';

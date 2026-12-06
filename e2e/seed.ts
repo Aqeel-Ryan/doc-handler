@@ -515,6 +515,9 @@ await withTenant(db, c.tenantId, async (tx) => {
   await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), (SELECT id FROM app_user WHERE email = 'admin@e2e.test'), 'common', 'imap', 'rfq@e2e.test')`);
   // the Owner's one mailbox sends for every spec and journey of both languages within minutes: the company's hourly cap (30 to start with) is raised, as a busy company may (1 to 500)
   await tx.query(`UPDATE company_setting SET common_mailbox_address = 'rfq@e2e.test', send_hourly_cap = 200`);
+  // MARSA supplies no markup figure (decision 19): a new company has NO default markup. The e2e company's Owner SETS one, as policy (12 %), so the specs that price at the default have it;
+  // e2e/specs/quotation.spec.ts clears it through the policy for the "no default markup" case and puts it back.
+  await tx.query(`UPDATE company_setting SET default_margin_pct = 12`);
   await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address, send_allowed) VALUES (app_current_tenant(), $1, 'personal', 'imap', 'khalid@e2e.test', true)`, [khalid]);
   // the inbox spec (e2e/specs/inbox.spec.ts): Sara's mailbox is connected with the manage tier (above), Omar's for reading only; the mail itself is the fake provider's (apps/api/src/modules/inbox/fake-inbox.ts)
   await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address, mail_tier) VALUES (app_current_tenant(), (SELECT id FROM app_user WHERE email = 'omar@e2e.test'), 'personal', 'microsoft', 'omar@e2e.test', 'read')`);   // a Microsoft 365 mailbox on the read tier: the consent journey (e2e/specs/inbox-compose.spec.ts) allows managing it through the fake Microsoft sign-in (fake-inbox.ts)

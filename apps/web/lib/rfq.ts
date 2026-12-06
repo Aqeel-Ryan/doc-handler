@@ -131,7 +131,7 @@ export const TIMELINE_WORDS: Record<string, string> = {
   'sanctions.confirmed': uiText('Sanctions match confirmed: RFQ stopped'), 'sanctions.cleared': uiText('Sanctions match cleared: not the same party'),
   // the steps of a journey from the partner requests to the customer's answer (until Round 11 these showed as their English code words on an Arabic page)
   'customer.name_confirmed': uiText('The customer name was confirmed'), 'sourcing.started': uiText('Requests to partners were drafted'), 'sourcing.extended': uiText('The wait for partner replies was extended'),
-  'sourcing.closed': uiText('Closed for replies'), 'message.sent': uiText('A message was sent'), 'message.failed': uiText('A message did not go'),
+  'sourcing.closed': uiText('Moved on to comparing prices'), 'message.sent': uiText('A message was sent'), 'message.failed': uiText('A message did not go'),
   'partner.replied': uiText('A partner replied'), 'quote.entered': uiText('A price was entered by hand'), 'quote.corrected': uiText('A price was corrected'),
   'quote.image_confirmed': uiText('The figures read from an image were confirmed'), 'compare.built': uiText('The prices were compared'), 'compare.chosen': uiText('An option was chosen'),
   'approval.requested': uiText('A manager’s approval was asked for'), 'approval.approved': uiText('The manager approved'), 'approval.declined': uiText('The manager declined'),

@@ -219,7 +219,11 @@ describe('To do: only RFQ work that waits on this person', () => {
     expect(t.items.every((i: Record<string, unknown>) => !('subject' in i) && !('from' in i))).toBe(true);
     expect('includesPossible' in t).toBe(false);
     // no option can list Possible RFQs in To do: the old flag, and any other, is a 400; items hold only RFQs
-    for (const qs of ['?includeStrongPossible=1', '?includePossible=1', '?possible=1', '?limit=5']) expect((await call('GET', `/inbox/todo${qs}`, sara)).status).toBe(400);
+    for (const qs of ['?includeStrongPossible=1', '?includePossible=1', '?possible=1', '?limit=0', '?limit=201', '?limit=abc']) expect((await call('GET', `/inbox/todo${qs}`, sara)).status).toBe(400);
+    // paging (never a silent cut): a page size and a cursor are allowed; the count stays the true total, the next cursor is null on the last page
+    const page = (await call('GET', '/inbox/todo?limit=1', sara)).json;
+    expect(page.items).toHaveLength(1); expect(page.counts.total).toBe(t.counts.total);
+    expect(page.nextCursor === null).toBe(t.items.length <= 1);
     expect(JSON.stringify(t.items)).not.toContain('td-p');
     expect((await call('GET', '/inbox/todo', omar)).json.items.map((i: { rfqId: string }) => i.rfqId)).not.toContain(mine);
   });

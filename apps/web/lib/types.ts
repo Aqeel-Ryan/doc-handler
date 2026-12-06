@@ -28,7 +28,7 @@ export interface Settings {
   timezone: string;
   // policy (the Owner edits; coordinators read)
   canEditPolicy?: boolean;
-  defaultMarginPct?: number;
+  defaultMarginPct?: number | null;
   minMarginPct?: Record<string, number | null>;
   approvalMarkupPolicy?: 'none' | 'below_minimum' | 'always';
   approvalWaitHours?: number;

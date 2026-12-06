@@ -23,7 +23,7 @@ const POLICY_FIELDS = {
   workingStart: { col: 'working_start', schema: z.string().regex(/^\d{2}:\d{2}$/) },
   workingEnd: { col: 'working_end', schema: z.string().regex(/^\d{2}:\d{2}$/) },
   timezone: { col: 'timezone', schema: z.string().min(3).max(60) },
-  defaultMarginPct: { col: 'default_margin_pct', schema: z.number().min(0).lt(100) },
+  defaultMarginPct: { col: 'default_margin_pct', schema: z.number().min(0).lt(100).nullable() },   // null clears it: no default markup (MARSA supplies none)
   rfqWaitHours: { col: 'rfq_wait_hours', schema: z.number().int().min(1).max(720) },
   minMarginPct: { col: 'min_margin_pct', schema: z.object(Object.fromEntries(['FCL', 'LCL', 'AIR', 'FTL', 'LTL'].map((m) => [m, z.number().min(0).lt(100).nullable().optional()]))).strict() },
   approvalMarkupPolicy: { col: 'approval_markup_policy', schema: z.enum(['none', 'below_minimum', 'always']) },
@@ -73,7 +73,7 @@ export async function readSettings(db: Deps['db'], tenantId: string, o: { policy
     if (!s) throw notFound();
     const holidays = (await tx.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day, note FROM company_holiday ORDER BY day`)).rows;
     const policy = o.policy ? {
-      defaultMarginPct: s.default_margin_pct, minMarginPct: s.min_margin_pct ?? {}, approvalMarkupPolicy: s.approval_markup_policy, approvalWaitHours: s.approval_wait_hours,
+      defaultMarginPct: s.default_margin_pct == null ? null : Number(s.default_margin_pct), minMarginPct: s.min_margin_pct ?? {}, approvalMarkupPolicy: s.approval_markup_policy, approvalWaitHours: s.approval_wait_hours,
       unclaimedAlertHours: s.unclaimed_alert_hours, rfqWaitHours: s.rfq_wait_hours, quoteCurrency: s.quote_currency, quoteValidDays: s.quote_valid_days,
       fxMaxAgeDays: s.fx_max_age_days, volumetricDivisor: s.volumetric_divisor, paymentTermsEnabled: s.payment_terms_enabled, blockedCountries: s.blocked_countries,
       ...(s.payment_terms_enabled || o.policyEdit ? { paymentTermsStandardDays: s.payment_terms_standard_days, paymentTermsNewCustomer: s.payment_terms_new_customer, paymentTermsMaxDays: s.payment_terms_max_days, creditCostPctPer30: s.credit_cost_pct_per_30 != null ? Number(s.credit_cost_pct_per_30) : null } : {}),

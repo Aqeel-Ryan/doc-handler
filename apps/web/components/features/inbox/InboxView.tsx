@@ -176,6 +176,17 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     if (!r || !r.ok) { setTodoErr(r ? await errorText(r) : down); return; }
     setTodo((await r.json()) as InboxTodo); setTodoErr(null);
   }, [down]);
+  // "Show more": the next page of what waits (the count is the true total from the first answer; the new page is added below, no RFQ twice)
+  const [moreBusy, setMoreBusy] = useState(false);
+  const todoMore = useCallback(async (cursor: string) => {
+    setMoreBusy(true);
+    const r = await apiFetch(`/inbox/todo?cursor=${encodeURIComponent(cursor)}`).catch(() => null);
+    setMoreBusy(false);
+    if (!r || !r.ok) { setTodoErr(r ? await errorText(r) : down); return; }
+    const next = (await r.json()) as InboxTodo;
+    setTodo((cur) => cur ? { ...cur, counts: next.counts, nextCursor: next.nextCursor, items: [...cur.items, ...next.items.filter((n) => !cur.items.some((x) => x.rfqId === n.rfqId))] } : next);
+    setTodoErr(null);
+  }, [down]);
   useEffect(() => { void loadTodo(); }, [loadTodo]);
 
   // the unread count of the folder in view, spoken when it changes
@@ -559,6 +570,11 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
                     </li>
                   ))}
                 </ul>
+              )}
+              {todo && todo.nextCursor && (
+                <p className="pad" data-testid="todo-more-row">
+                  <button type="button" className="button" data-testid="todo-more" disabled={moreBusy} onClick={() => void todoMore(todo.nextCursor!)}>{tr('Show more ({n} more)', { n: Math.max(0, todo.counts.total - todo.items.length) })}</button>
+                </p>
               )}
             </div>
           )}

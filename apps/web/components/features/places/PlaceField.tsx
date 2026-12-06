@@ -20,7 +20,7 @@ export function placeFromResolution(r: Resolution | null | undefined): PlaceValu
  * A place the person types, confirmed in plain sight. Known: code, name and flag. Assumed: "taken as Doha, Qatar" with Change. In doubt: suggestions, one click each, and the choice is remembered
  * for the company (POST /places/confirm). A search box finds a place by name. It never picks a place for the person when there is doubt.
  */
-export function PlaceField({ label, name, kind, value, onChange, country }: { label: string; name: string; kind: PlaceKind; value: PlaceValue; onChange: (v: PlaceValue) => void; country?: string }) {
+export function PlaceField({ label, name, kind, value, onChange, country, confirmPath }: { label: string; name: string; kind: PlaceKind; value: PlaceValue; onChange: (v: PlaceValue) => void; country?: string; /** Where the confirmation is posted: the RFQ's (or its quote's) own route, so the server knows whose words these are. Default: the company-level `/places/confirm`. The body never carries an id. */ confirmPath?: string }) {
   const tr = useTr();
   const lang = useLang();
   const [busy, setBusy] = useState(false);
@@ -55,7 +55,7 @@ export function PlaceField({ label, name, kind, value, onChange, country }: { la
     onChange({ text, locode: code, resolution: { status: 'known', code, name: placeName, country: code.slice(0, 2), text } });
     setSearching(false); setHits(null); setQ('');
     // The company remembers what a person confirmed, so the same words are settled next time.
-    const r = await apiFetch('/places/confirm', json('POST', { written: text, locode: code })).catch(() => null);
+    const r = await apiFetch(confirmPath ?? '/places/confirm', json('POST', { written: text, locode: code })).catch(() => null);
     if (r && r.ok) setNote(tr('Saved: next time "{text}" means {place}.', { text, place: placeName }));
     else if (r) setErr(await errorText(r));
   }

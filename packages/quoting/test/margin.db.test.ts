@@ -16,6 +16,10 @@ describe('margin suggestion: the first enabled rule by position, else the compan
     await as(w, async (tx) => {
       const rfq = await mkRfq(tx, w, 'FCL');   // CN -> QA, FCL
       const cust = (await tx.query(`SELECT customer_id FROM rfq WHERE id = $1`, [rfq.id])).rows[0]!.customer_id as string;
+      // a new company has NO default markup, and MARSA supplies none: nothing is suggested
+      expect(await suggestMargin(tx, { rfqId: rfq.id })).toEqual({ pct: null, source: 'none', defaultPct: null, mode: 'FCL' });
+      expect(await marginPreview(tx, rfq.id)).toMatchObject({ suggestion: { pct: null, source: 'none' }, price: null, result: null, below: false });
+      await tx.query(`UPDATE company_setting SET default_margin_pct = 12`);   // the Owner sets a default
       expect(await suggestMargin(tx, { rfqId: rfq.id })).toMatchObject({ pct: 12, source: 'default', mode: 'FCL' });
       const air = await createMarginRule(tx, a(w), { mode: 'AIR', marginPct: 20 });
       const off = await createMarginRule(tx, a(w), { mode: 'FCL', marginPct: 5, enabled: false });
@@ -85,7 +89,7 @@ describe('the minimum-margin warning is a warning, per mode, off by default', ()
       await runComparison(tx, a(w), rfq.id);
       const opt = (await tx.query(`SELECT id FROM quote_option WHERE rfq_id = $1 AND status = 'current'`, [rfq.id])).rows[0]!.id;
       await chooseOption(tx, a(w), rfq.id, opt, []);
-      await tx.query(`UPDATE company_setting SET min_margin_pct = '{"FCL": 15}'`);
+      await tx.query(`UPDATE company_setting SET min_margin_pct = '{"FCL": 15}', default_margin_pct = 12`);
       expect(await marginPreview(tx, rfq.id)).toMatchObject({ cost: { amount: 1000, currency: 'USD' }, price: 1120, minimum: 15, below: true, suggestion: { pct: 12, source: 'default' } });
     });
   });

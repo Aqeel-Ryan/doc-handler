@@ -59,6 +59,7 @@ const PINNED: Record<string, string> = {
   '0043_rfq_message_footer_snapshot.sql': '5002691662fd9b71818927b913718275ffd40fb3dd261c704688f07c9e534bfd',
   '0044_user_footer.sql': '53b84834aee80cde5a3e968fa3712415f86511ad1e1598ee0671c611351cf322',
   '0049_review_log.sql': '01aea388e82569c9a9c61b00c70e37efe0ab4cb2aa58411ba642a5296610420a',
+  '0050_default_markup_unset.sql': 'b61c614058abd359dbd0bed6b003fa4ed84fca11ba9070e16624f1ad7decc7cc',
   '0048_triage_linked.sql': 'ee491ad44ec4244ac9eb4744c18ffa512e591fa5833c615fdb874ba3c666ef7a',
   '0047_common_dismissal.sql': '609b09fb88ac6f5cd5405d3f0bbb00e9dd99c801635c8e4916eba2861e1f7325',
   '0046_aqeel_card_change_choice.sql': 'e6fb03d31a8b7c35efa37cd3916a9be49aa904163ce6ce1b618f72f1e483605e',

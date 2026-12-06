@@ -191,7 +191,7 @@ function AddLane({ rfqId, first, prefill, onDone, onCancel }: { rfqId: string; f
       <div className="row-2 lane-places">
         {unlocked ? (
           <div className="stack">
-            <PlaceField label={tr('From')} name="lane2From" kind={mode ? MODE_META[mode].place : 'sea'} value={from} onChange={setFrom} />
+            <PlaceField label={tr('From')} name="lane2From" kind={mode ? MODE_META[mode].place : 'sea'} value={from} onChange={setFrom} confirmPath={`/rfqs/${encodeURIComponent(rfqId)}/places/confirm`} />
             {changesFirst && <p className="muted small" style={{ margin: 0 }} data-testid="first-lane-follows"><T>Lane 1 will end here too, so the two lanes join.</T></p>}
             {lane1End.locode && <button type="button" className="button small" onClick={() => { setUnlocked(false); setFrom(lane1End); }}><T>Start where lane 1 ends</T></button>}
           </div>
@@ -203,7 +203,7 @@ function AddLane({ rfqId, first, prefill, onDone, onCancel }: { rfqId: string; f
             <button type="button" className="button small" data-testid="unlock-from" onClick={() => setUnlocked(true)}><T>Start somewhere else (lane 1 ends there too)</T></button>
           </div>
         )}
-        <PlaceField label={tr('To')} name="lane2Dest" kind={mode ? MODE_META[mode].place : 'sea'} value={to} onChange={setTo} />
+        <PlaceField label={tr('To')} name="lane2Dest" kind={mode ? MODE_META[mode].place : 'sea'} value={to} onChange={setTo} confirmPath={`/rfqs/${encodeURIComponent(rfqId)}/places/confirm`} />
       </div>
       {mode ? <EquipmentFields mode={mode} value={equip} onChange={setEquip} /> : <p className="muted small" style={{ margin: 0 }}><T>Choose a mode to see what to fill in for it.</T></p>}
       {err && <p className="form-error" role="alert" data-testid="add-lane-error" style={{ margin: 0 }}>{err}</p>}

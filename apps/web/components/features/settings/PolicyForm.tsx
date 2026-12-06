@@ -35,10 +35,12 @@ export function PolicyForm({ s, canEdit }: { s: Settings; canEdit: boolean }) {
   const [f, setF] = useState({
     unclaimedAlertHours: s.unclaimedAlertHours ?? 4,
     workingDays: s.workingDays, workingStart: hhmm(s.workingStart), workingEnd: hhmm(s.workingEnd), timezone: s.timezone,
-    defaultMarginPct: s.defaultMarginPct ?? 12, rfqWaitHours: s.rfqWaitHours ?? 48, quoteCurrency: s.quoteCurrency ?? 'USD', quoteValidDays: s.quoteValidDays ?? 7,
+    defaultMarginPct: s.defaultMarginPct == null ? '' : String(s.defaultMarginPct), rfqWaitHours: s.rfqWaitHours ?? 48, quoteCurrency: s.quoteCurrency ?? 'USD', quoteValidDays: s.quoteValidDays ?? 7,
     fxMaxAgeDays: s.fxMaxAgeDays ?? 7, volumetricDivisor: s.volumetricDivisor ?? 6000,
     approvalMarkupPolicy: s.approvalMarkupPolicy ?? 'none', approvalWaitHours: s.approvalWaitHours ?? 4,
   });
+  const defaultPct = f.defaultMarginPct.trim() === '' ? null : Number(f.defaultMarginPct.replace(',', '.'));
+  const defaultOk = defaultPct == null || (Number.isFinite(defaultPct) && defaultPct >= 0 && defaultPct < 100);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   // payment terms: OPTIONAL, off by default; the policy fields exist only while the switch is on
   const [pt, setPt] = useState({
@@ -60,7 +62,8 @@ export function PolicyForm({ s, canEdit }: { s: Settings; canEdit: boolean }) {
       if (pt.costOn && !(pct > 0 && pct <= 100)) { setBusy(false); return setSaved({ ok: false, text: tr('Give the credit cost as a percentage above 0 (for example 1.5).') }); }
       Object.assign(terms, { paymentTermsStandardDays: days, paymentTermsNewCustomer: pt.newCustomer, paymentTermsMaxDays: Math.max(0, Math.trunc(pt.maxDays) || 0), creditCostPctPer30: pt.costOn ? pct : null });
     }
-    const body = { ...f, ...terms, quoteCurrency: f.quoteCurrency.trim().toUpperCase() };
+    if (!defaultOk) { setBusy(false); return setSaved({ ok: false, text: tr('Give the default markup as a number from 0 up to (not including) 100, or leave it empty.') }); }
+    const body = { ...f, defaultMarginPct: defaultOk ? defaultPct : null, ...terms, quoteCurrency: f.quoteCurrency.trim().toUpperCase() };
     const r = await apiFetch('/settings/policy', json('PATCH', body));
     setBusy(false);
     if (!r.ok) return setSaved({ ok: false, text: await errorText(r) });
@@ -113,14 +116,14 @@ export function PolicyForm({ s, canEdit }: { s: Settings; canEdit: boolean }) {
         <Card as="section" className="section-card" aria-labelledby="s-sales">
           <h2 id="s-sales"><T>Sales defaults</T></h2>
           <div className="row-2">
-            <label className="field"><span><T>Default markup on cost (%)</T></span><input className="input" type="number" step="0.01" min={0} max={99.99} name="defaultMarginPct" value={f.defaultMarginPct} disabled={ro} onChange={(e) => set('defaultMarginPct', Number(e.target.value))} /></label>
+            <label className="field"><span><T>Default markup on cost (%)</T></span><input className="input" type="number" step="0.01" min={0} max={99.99} name="defaultMarginPct" value={f.defaultMarginPct} disabled={ro} onChange={(e) => set('defaultMarginPct', e.target.value)} /><span className="hint-text"><T>Leave empty for no default markup: then the markup is typed on every quotation.</T></span></label>
             <label className="field"><span><T>Wait for partner replies (hours)</T></span><input className="input" type="number" min={1} max={720} name="rfqWaitHours" value={f.rfqWaitHours} disabled={ro} onChange={(e) => set('rfqWaitHours', Number(e.target.value))} /></label>
             <label className="field"><span><T>Quotation currency</T></span><input className="input" name="quoteCurrency" dir="ltr" maxLength={3} value={f.quoteCurrency} disabled={ro} onChange={(e) => set('quoteCurrency', e.target.value)} /></label>
             <label className="field"><span><T>Quotation valid for (days)</T></span><input className="input" type="number" min={1} max={365} name="quoteValidDays" value={f.quoteValidDays} disabled={ro} onChange={(e) => set('quoteValidDays', Number(e.target.value))} /></label>
             <label className="field"><span><T>Warn when an exchange rate is older than (days)</T></span><input className="input" type="number" min={1} max={365} name="fxMaxAgeDays" value={f.fxMaxAgeDays} disabled={ro} onChange={(e) => set('fxMaxAgeDays', Number(e.target.value))} /></label>
             <label className="field"><span><T>Volumetric divisor (cm³ per kg)</T></span><input className="input" type="number" min={1000} max={20000} step={1} name="volumetricDivisor" dir="ltr" value={f.volumetricDivisor} disabled={ro} onChange={(e) => set('volumetricDivisor', Number(e.target.value))} /><span className="hint-text"><T>Air freight is charged on the greater of the actual weight and the volume divided by this number. 6000 is the usual value.</T></span></label>
           </div>
-          <MarkupNote cost={1000} pct={Number.isFinite(f.defaultMarginPct) && f.defaultMarginPct >= 0 && f.defaultMarginPct < 100 ? f.defaultMarginPct : null} currency="" testId="default-markup-preview" />
+          <MarkupNote cost={1000} pct={defaultOk ? defaultPct : null} currency="" testId="default-markup-preview" />
         </Card>
 
         <Card as="section" className="section-card" aria-labelledby="s-appr" data-testid="approval-policy">

@@ -13,7 +13,7 @@ const MODES = ['FCL', 'LCL', 'AIR', 'FTL', 'LTL'] as const;
 const ANY = '';
 
 /** The company's margin rules, first match wins, and the optional minimum margin per mode. Everyone who works RFQs reads them; the Owner changes them. A rule only SUGGESTS a margin. */
-export function MarginRules({ rules, defaultPct, defaultExample, exampleCost, minimum, canEdit, customers }: { rules: Rule[]; defaultPct: number; defaultExample: MarkupNumbers; exampleCost: number; minimum: Record<string, number | null>; canEdit: boolean; customers: Array<{ id: string; name: string }> }) {
+export function MarginRules({ rules, defaultPct, defaultExample, exampleCost, minimum, canEdit, customers }: { rules: Rule[]; defaultPct: number | null; defaultExample: MarkupNumbers | null; exampleCost: number; minimum: Record<string, number | null>; canEdit: boolean; customers: Array<{ id: string; name: string }> }) {
   const tr = useTr();
   const router = useRouter();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -69,8 +69,12 @@ export function MarginRules({ rules, defaultPct, defaultExample, exampleCost, mi
       <Card as="section" className="section-card" aria-labelledby="mr-h" data-testid="margin-rules">
         <h2 id="mr-h"><T>Markup rules</T></h2>
         <p className="lead"><T>A rule suggests how much to add on top of the cost, as a percent of the cost (a markup on cost). The first rule that fits an RFQ is used; if none fits, the company default is suggested. A person always confirms the markup on the quotation.</T></p>
-        <p style={{ margin: 0 }} data-testid="margin-default"><b><T>Company default</T>:</b> <Latin>{defaultPct}%</Latin></p>
-        <p className="small muted" style={{ margin: 0 }} data-testid="margin-default-example"><MarkupLine r={defaultExample} currency="" testId="margin-default-result" /></p>
+        {defaultPct == null || !defaultExample
+          ? <p style={{ margin: 0 }} data-testid="margin-default"><b><T>Company default</T>:</b> <T>No default markup is set</T></p>
+          : <>
+            <p style={{ margin: 0 }} data-testid="margin-default"><b><T>Company default</T>:</b> <Latin>{defaultPct}%</Latin></p>
+            <p className="small muted" style={{ margin: 0 }} data-testid="margin-default-example"><MarkupLine r={defaultExample} currency="" testId="margin-default-result" /></p>
+          </>}
         {!canEdit && <p className="note-box" data-testid="margin-readonly"><Icon name="lock" /><span><T>Only the Owner can change markup rules.</T></span></p>}
         {rules.length === 0 ? <p className="muted" style={{ margin: 0 }} data-testid="margin-empty"><T>No markup rules yet: the company default is suggested for every shipment.</T></p> : (
           <div className="table-wrap">

@@ -26,7 +26,7 @@ export interface DraftView {
 export interface QuotationData {
   stage: string; status: string;
   chosen: { optionId: string; cost: number | null; currency: string; validUntil: string | null; routing: 'direct' | 'via_hub' | null; /** Two lanes: the quotes of the option in lane order (internal: partner names are for staff only). */ legs?: Array<{ quote_id: string; partner: string; lanes: number[]; transit_days: number | null; routing: 'direct' | 'via_hub' | null; via_port: string | null }>; through?: boolean; transitDays?: number | null; usable: boolean; unpriced: Array<{ component: 'origin' | 'destination'; text: string }>; acknowledgement: { by: string; at: string; components: string[] } | null } | null;
-  margin: { suggestedPct: number; source: 'rule' | 'default'; note: string | null; minimumPct: number | null; mode: string; result: { cost: number; markupPct: number; sell: number; profit: number; marginOfSellPct: number } | null; /** Only while payment terms are on; null = no credit cost. */ creditCostPctPer30?: number | null } | null;
+  margin: { suggestedPct: number | null; source: 'rule' | 'default' | 'none'; note: string | null; minimumPct: number | null; mode: string; result: { cost: number; markupPct: number; sell: number; profit: number; marginOfSellPct: number } | null; /** Only while payment terms are on; null = no credit cost. */ creditCostPctPer30?: number | null } | null;
   quotation: QuotationView | null; history: QuotationView[]; draft: DraftView | null; paymentTerms: boolean;
   /** Set only while the coordinator has a manager and Managers is on. */
   approval?: { markupPolicy: 'none' | 'below_minimum' | 'always'; manager: string } | null;

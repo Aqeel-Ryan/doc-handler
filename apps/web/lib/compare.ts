@@ -41,7 +41,7 @@ export interface Comparison {
   options: CompareOption[]; notes: Array<{ code: string; text: string; params?: Record<string, string> }>; chosenOptionId: string | null; acknowledgement: { by: string; at: string; components: Array<'origin' | 'destination'> } | null; newerQuotes: number; quotationSent: boolean; openReviews?: OpenReview[];
 }
 export interface MarginPreview {
-  suggestion: { pct: number; source: 'rule' | 'default'; ruleId?: string; note?: string | null; defaultPct: number; mode: string };
+  suggestion: { pct: number | null; source: 'rule' | 'default' | 'none'; ruleId?: string; note?: string | null; defaultPct: number | null; mode: string };
   minimum: number | null; below: boolean; cost: { amount: number; currency: string } | null; price: number | null;
   /** What the suggested markup comes to on the cost: sell price, profit, and the margin of the sell price (worked out by the API). */
   result: { cost: number; markupPct: number; sell: number; profit: number; marginOfSellPct: number } | null;

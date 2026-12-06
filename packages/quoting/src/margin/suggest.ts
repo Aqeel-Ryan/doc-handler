@@ -2,11 +2,12 @@ import type { Tx } from '@spot/db';
 import { QuotingError } from '../errors.ts';
 import { markupResult, type MarkupResult } from './price.ts';
 
-export interface MarginSuggestion { pct: number; source: 'rule' | 'default'; ruleId?: string; note?: string | null; defaultPct: number; mode: string }
+/** `pct` is null (source 'none') when the Owner set no default markup and no rule applies: MARSA supplies no figure of its own (decision 19). */
+export interface MarginSuggestion { pct: number | null; source: 'rule' | 'default' | 'none'; ruleId?: string; note?: string | null; defaultPct: number | null; mode: string }
 
 /**
  * The markup on cost SUGGESTED for an RFQ: the first enabled margin rule by position whose mode, origin country, destination country and customer all match (an empty field of a rule matches
- * anything), else the company default. It only suggests: a person confirms the markup on the quotation, and the default is never applied silently.
+ * anything), else the company default when the Owner set one, else nothing (pct null). It only suggests: a person confirms the markup on the quotation, and the default is never applied silently.
  */
 export async function suggestMargin(tx: Tx, o: { rfqId: string }): Promise<MarginSuggestion> {
   const r = (await tx.query(
@@ -18,8 +19,9 @@ export async function suggestMargin(tx: Tx, o: { rfqId: string }): Promise<Margi
     `SELECT id, margin_pct, note FROM margin_rule WHERE enabled
        AND (mode IS NULL OR mode = $1) AND (origin_country IS NULL OR trim(origin_country) = $2) AND (dest_country IS NULL OR trim(dest_country) = $3) AND (customer_id IS NULL OR customer_id = $4)
      ORDER BY position, created_at, id LIMIT 1`, [r.mode, r.origin_country, r.dest_country, r.customer_id])).rows[0];
-  const defaultPct = Number(r.default_margin_pct);
-  return rule ? { pct: Number(rule.margin_pct), source: 'rule', ruleId: rule.id, note: rule.note, defaultPct, mode: r.mode } : { pct: defaultPct, source: 'default', defaultPct, mode: r.mode };
+  const defaultPct = r.default_margin_pct == null ? null : Number(r.default_margin_pct);
+  if (rule) return { pct: Number(rule.margin_pct), source: 'rule', ruleId: rule.id, note: rule.note, defaultPct, mode: r.mode };
+  return defaultPct == null ? { pct: null, source: 'none', defaultPct: null, mode: r.mode } : { pct: defaultPct, source: 'default', defaultPct, mode: r.mode };
 }
 
 /** The company's optional minimum markup on cost for a mode (company_setting.min_margin_pct, per mode; absent or null = off). */
@@ -42,5 +44,5 @@ export async function marginPreview(tx: Tx, rfqId: string): Promise<{ suggestion
   const minimum = await minimumMarginFor(tx, suggestion.mode);
   const o = (await tx.query(`SELECT o.price, trim(o.currency) AS currency FROM rfq r JOIN quote_option o ON o.tenant_id = r.tenant_id AND o.id = r.chosen_option_id WHERE r.id = $1`, [rfqId])).rows[0];
   const cost = o?.price != null ? { amount: Number(o.price), currency: o.currency as string } : null;
-  return { suggestion, minimum, below: minimum != null && suggestion.pct < minimum, cost, price: cost && cost.amount > 0 ? markupResult(cost.amount, suggestion.pct).sell : null, result: cost && cost.amount > 0 ? markupResult(cost.amount, suggestion.pct) : null };
+  return { suggestion, minimum, below: minimum != null && suggestion.pct != null && suggestion.pct < minimum, cost, price: cost && cost.amount > 0 && suggestion.pct != null ? markupResult(cost.amount, suggestion.pct).sell : null, result: cost && cost.amount > 0 && suggestion.pct != null ? markupResult(cost.amount, suggestion.pct) : null };
 }

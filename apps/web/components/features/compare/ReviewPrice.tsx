@@ -137,7 +137,7 @@ export function ReviewPrice({ rfqId, canEdit, comparison, margin, quotation, quo
             <>
               {imgs.map((q) => <ImageFigures key={q.id} q={q} value={figs[q.id] ?? figuresFrom(q)} error={figError[q.id] ?? null} onChange={(v) => setFigs((x) => ({ ...x, [q.id]: v }))} />)}
               {mine('images') && <p className="form-error" role="alert" data-testid="refusal-images">{mine('images')}</p>}
-              {asks.length > 0 && <div className="stack" data-testid="coverage-asks">{asks.map((a) => <CoverageAsk key={a.quoteId} ask={a} kind={kindOf(a)} value={cov[a.quoteId] ?? null} onChange={(v) => setCov((x) => ({ ...x, [a.quoteId]: v }))} />)}</div>}
+              {asks.length > 0 && <div className="stack" data-testid="coverage-asks">{asks.map((a) => <CoverageAsk key={a.quoteId} rfqId={rfqId} ask={a} kind={kindOf(a)} value={cov[a.quoteId] ?? null} onChange={(v) => setCov((x) => ({ ...x, [a.quoteId]: v }))} />)}</div>}
               {unpriced.length > 0 && (
                 <fieldset className="stack" style={{ gap: 6, border: '1px solid var(--line, #d1d5db)', borderRadius: 8, padding: 10 }} data-testid="ack-panel">
                   <legend className="small"><b><T>This option does not price everything</T></b></legend>

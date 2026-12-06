@@ -30,7 +30,7 @@ const VIEWABLE: Record<string, string> = { jpeg: 'image/jpeg', png: 'image/png',
 const changesQuery = z.object({ folder: z.string().regex(OPAQUE).optional(), since: z.string().max(2000).optional() }).strict();
 const panelQuery = z.object({ mailbox: z.string().regex(UUID).optional(), message: z.string().regex(OPAQUE).optional(), rfqId: z.string().regex(UUID).optional(), look: z.enum(['0', '1']).optional() }).strict();
 /** "To do" takes no options at all: a Possible RFQ is only ever COUNTED there (decision 37 item 8, the owner's ruling), so there is no flag that could list one. */
-const todoQuery = z.object({}).strict();
+const todoQuery = z.object({ limit: z.coerce.number().int().min(1).max(200).optional(), cursor: z.string().max(120).optional() }).strict();
 const bunchQuery = z.object({ look: z.enum(['0', '1']).optional() }).strict();
 
 const listQuery = z.object({
@@ -111,8 +111,8 @@ export class InboxController {
   async todo(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response, @Query() query: unknown) {
     this.noStore(res);
     this.mayWork(req);
-    parse(todoQuery, query);
-    return withTenant(this.deps.db, req.tenantId, (tx) => loadTodo(tx, req.session.id));
+    const q = parse(todoQuery, query);
+    return withTenant(this.deps.db, req.tenantId, (tx) => loadTodo(tx, req.session.id, { ...(q.limit ? { limit: q.limit } : {}), ...(q.cursor ? { cursor: q.cursor } : {}) }));
   }
 
   /**

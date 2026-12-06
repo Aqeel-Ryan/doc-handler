@@ -114,6 +114,9 @@ const ROUTES: Record<string, Route> = {
   'GET /inbox/bunch/:rfqId': priv({ rfqId: 'rfq' }, undefined, { grant: { mina: [404] } }),
   // the RFQ and what hangs on it
   'GET /rfqs/:id': priv(RFQ),
+  // a place confirmed on the RFQ (its lanes, the hub) or on one of its quotes (where the rate stops): the RFQ is in the path, the body holds no id (the server works out the customer or the partner for the review log)
+  'POST /rfqs/:id/places/confirm': priv(RFQ, empty),
+  'POST /rfqs/:id/quotes/:qid/places/confirm': priv({ id: 'rfq', qid: 'quote' }, empty),
   'PATCH /rfqs/:id': priv(RFQ, () => ({ goods: 'Tiles' })),
   'GET /rfqs/:id/parties': priv(RFQ),
   'PUT /rfqs/:id/parties': priv(RFQ, () => ({ notify: { name: 'Quiet Notify Co' } })),

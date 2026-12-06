@@ -193,6 +193,8 @@ export type TodoReason = 'check_request' | 'review_price' | 'send_draft' | 'read
 export interface InboxTodo {
   counts: { total: number; check_request: number; review_price: number; send_draft: number; read_reply: number; approval_declined: number; possibleStrong: number; possibleOther: number };
   items: Array<{ rfqId: string; reference: string; customer: string | null; reasons: TodoReason[]; next: NextStep; since: string; mails: number }>;
+  /** `counts.total` is the true number waiting; `items` is a page (100). Pass `nextCursor` back as `?cursor=` for the next page; null on the last. */
+  nextCursor: string | null;
 }
 
 

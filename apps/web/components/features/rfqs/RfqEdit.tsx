@@ -64,13 +64,13 @@ export function RfqEdit({ detail }: { detail: RfqDetail }) {
         <form className="form-stack" onSubmit={save} noValidate data-testid="edit-form">
           <ModePicker value={mode} onChange={(m) => { setMode(m); setEquip({}); }} />
           <div className="row-2">
-            <PlaceField label={tr('From')} name="origin" kind={mode ? MODE_META[mode].place : 'sea'} value={origin} onChange={setOrigin} />
-            <PlaceField label={tr('To')} name="dest" kind={mode ? MODE_META[mode].place : 'sea'} value={dest} onChange={setDest} />
+            <PlaceField label={tr('From')} name="origin" kind={mode ? MODE_META[mode].place : 'sea'} value={origin} onChange={setOrigin} confirmPath={`/rfqs/${encodeURIComponent(rfq.id)}/places/confirm`} />
+            <PlaceField label={tr('To')} name="dest" kind={mode ? MODE_META[mode].place : 'sea'} value={dest} onChange={setDest} confirmPath={`/rfqs/${encodeURIComponent(rfq.id)}/places/confirm`} />
           </div>
           {mode && <EquipmentFields mode={mode} value={equip} onChange={setEquip} />}
           {lanes.length > 1 && !detail.quotationSent && <label className="check" data-testid="also-next"><input type="checkbox" name="alsoUpdateNext" checked={alsoNext} onChange={(e) => setAlsoNext(e.target.checked)} /> <T>If this lane ends somewhere new, the second lane starts there too (the lanes must join)</T></label>}
           {detail.quotationSent && <p className="muted small" style={{ margin: 0 }}><T>A quotation was sent, so the lane is not saved here. The other details are.</T></p>}
-          <CargoFields value={cargo} onChange={setCargo} hubKind={mode ? MODE_META[mode].place : 'sea'} />
+          <CargoFields value={cargo} onChange={setCargo} hubKind={mode ? MODE_META[mode].place : 'sea'} confirmPath={`/rfqs/${encodeURIComponent(rfq.id)}/places/confirm`} />
           <div className="save-row">
             <button type="submit" className="button primary" disabled={busy} data-testid="edit-save"><T>Save</T></button>
             {msg && <span className={`status-line ${msg.ok ? 'ok' : 'bad'}`} role={msg.ok ? 'status' : 'alert'}><Icon name={msg.ok ? 'check' : 'alert'} size={18} />{msg.text}</span>}

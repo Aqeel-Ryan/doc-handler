@@ -20,6 +20,8 @@ export const AUDIT_AREAS: ReadonlyArray<readonly [prefix: string, area: AuditAre
   ['settings.policy_changed', 'business'], ['settings.holidays_replaced', 'business'], ['settings.assignment_rules_replaced', 'business'], ['settings.alias_', 'business'],
   // nobody: mail handling is the mailbox owner's own business; 'settings.changed' is the old single settings entry (policy and system mixed: neither reads it)
   ['triage.', 'none'], ['settings.changed', 'none'],
+  // the one-off migration that cleared a stored 12% default markup (decision 19): the Owner's business, so the Owner can see it and undo it
+  ['settings.default_markup_unset', 'business'],
   // 'mail.sent_plain': ordinary mail a person sent from their own mailbox (step 3c): the mailbox and the COUNT of recipients and files, nothing else. Mail handling is the mailbox owner's own business: neither role reads it
   ['mail.', 'none'],
   // 'footer.updated': a person's own footer changed (the version and which parts, never the words): nobody else reads it, the Admin and the Owner included (DECISIONS 36)
