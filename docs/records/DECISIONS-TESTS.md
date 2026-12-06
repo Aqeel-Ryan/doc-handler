@@ -28,7 +28,7 @@ From now on the report's "Checked against DECISIONS.md" line names every decisio
 | 20 | Credit-limit warning, never blocks | `packages/quoting/test/payment-terms.db.test.ts` (partial) | |
 | 21 | Blocked-country list is the company's | `packages/access/test/new-company-defaults.db.test.ts` (empty by default, and no source file sets a list), `packages/sanctions/test/service.db.test.ts` | |
 | 22 | Sanctions screening | `packages/sanctions/test/service.db.test.ts`, `packages/sanctions/test/parties.db.test.ts`, `apps/api/test/sanctions-api.db.test.ts`, `e2e/specs/sanctions.spec.ts` | |
-| 23 | Two merged review screens | `apps/api/test/checks-inventory.unit.test.ts` (every check, enforced by the server) | **the screens are not built** (waits for a later run); the checks they merge are held by the server and tested. |
+| 23 | Two merged review screens | `apps/api/test/checks-inventory.unit.test.ts` (every check, enforced by the server) | Built as two screens (`/rfqs/<id>/check`, `/rfqs/<id>/price`) that COMPOSE the existing components; tests: strict inventory (15 named `[check:id]` API tests), `e2e/specs/review-screens.spec.ts` (each check seen on the screens, en and ar), journeys 1, 3, 5 through the screens. Merges 2 (compare opens by itself) and 3 (one price screen) are NOT built: no click saved yet (see docs/records/REVIEW-SCREENS.md). |
 | 24 | Aqeel on by default, Admin can switch off | `apps/api/test/aqeel-api.db.test.ts` (partial) | |
 | 25 | Email-first | `e2e/specs/inbox.spec.ts`, `apps/web/test/inbox.unit.test.ts` | the Outlook add-in is not built. |
 | 26 | Mail bunched by context, RFQs separated | `packages/intake/test/inbox-3b.db.test.ts`, `apps/api/test/inbox-3b-api.db.test.ts` | |
@@ -52,4 +52,4 @@ From now on the report's "Checked against DECISIONS.md" line names every decisio
 ## Which decisions cannot be tested by nature, and which wait for a later step
 
 - **By nature (a statement of scope, a design aim or an absence):** 1, 8, 10, 19, 29. (15, the learning from reviews, waits for its round.)
-- **Wait for a later step:** 11 (WhatsApp part), 25 (the Outlook add-in), 27, 28, 33, 34, 35's absences, 23 (the merged screens), 38 (its choice has no consumer until step 4).
+- **Wait for a later step:** 11 (WhatsApp part), 25 (the Outlook add-in), 27, 28, 33, 34, 35's absences, 38 (its choice has no consumer until step 4).
