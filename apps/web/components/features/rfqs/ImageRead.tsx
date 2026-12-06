@@ -1,6 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { reviewAction } from '@/lib/review';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { formatWhen, IMAGE_FIELD_WORDS } from '@/lib/rfq';
 import type { ImageReadField, ImageReadView } from '@/lib/types';
@@ -30,7 +31,7 @@ export function ImageRead({ rfqId, view, canEdit }: { rfqId: string; view: Image
   async function confirm() {
     setBusy(true); setErr(null);
     const changed = Object.fromEntries(view.fields.filter((f) => f.editable && vals[f.name] !== show(f.value)).map((f) => [f.name, BOOLEAN_FIELDS.has(f.name) ? vals[f.name] === 'true' : vals[f.name]!.trim()]));
-    const r = await apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/confirm-image`, json('POST', Object.keys(changed).length ? { fields: changed } : {})).catch(() => null);
+    const r = await reviewAction({ kind: Object.keys(changed).length ? 'correct' : 'confirm', screen: 'check_request', field: 'image_fields', shown: Object.fromEntries(view.fields.map((f) => [f.name, f.value])), confirmed: { ...Object.fromEntries(view.fields.map((f) => [f.name, f.value])), ...changed }, shownFrom: 'read from an image', act: () => apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/confirm-image`, json('POST', Object.keys(changed).length ? { fields: changed } : {})).catch(() => null) });
     setBusy(false);
     if (!r || !r.ok) return setErr(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.'));
     router.refresh();

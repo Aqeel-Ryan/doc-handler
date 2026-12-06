@@ -2368,4 +2368,9 @@ export const AR: Record<string, string> = {
   "Partner reply, not linked": "رد شريك، غير مرتبط",
   "This mail shows the customer's mail to a freight partner.": "تعرض هذه الرسالة رسالة العميل على شريك شحن.",
   "A recipient is a party with a sanctions match that nobody has cleared: {names}.": "أحد المستلمين طرفٌ لديه تطابق عقوبات لم يُبتّ فيه: {names}.",
+  "The whole RFQ": "الطلب كاملاً",
+  "Looks right, ask the partners": "يبدو صحيحاً، اسألوا الشركاء",
+  "Fix what is listed above first: the partners are not asked until the request is ready.": "عالجوا أولاً ما هو مذكور أعلاه: لا يُسأل الشركاء قبل أن يصبح الطلب جاهزاً.",
+  "The partners were asked. Read each request below, then send it.": "تم سؤال الشركاء. اقرؤوا كل طلب أدناه ثم أرسلوه.",
+  "Make the draft at {pct}%": "أعدّوا المسودة بهامش {pct}%",
 };

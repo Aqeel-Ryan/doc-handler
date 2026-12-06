@@ -5,6 +5,7 @@ import { apiFetch, errorText, json } from '@/lib/client';
 import type { Customer } from '@/lib/types';
 import { Icon, Latin } from '@/components/ui';
 import { T, TD, useTr } from '@/components/T';
+import { reviewAction } from '@/lib/review';
 import { ADDRESS_SOURCE_WORDS, NAME_SOURCE_WORDS, READINESS_WORDS } from '@/lib/rfq';
 import type { CustomerAddress } from '@/lib/types';
 
@@ -75,7 +76,7 @@ export function CustomerPick({ rfqId, need, customer }: { rfqId: string; need: '
   async function save() {
     if (!chosen) return;
     setBusy(true); setErr(null);
-    const r = await apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/customer`, json('POST', { customerId: chosen.id, ...(contactId ? { contactId } : {}) })).catch(() => null);
+    const r = await reviewAction({ kind: 'confirm', screen: 'check_request', field: need === 'customer' ? 'customer' : 'customer_contact', shown: customer?.name ?? null, confirmed: { customer: chosen.name, contactId: contactId || null }, shownFrom: 'the customer list', act: () => apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/customer`, json('POST', { customerId: chosen.id, ...(contactId ? { contactId } : {}) })).catch(() => null) });
     setBusy(false);
     if (!r || !r.ok) return setErr(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.'));
     router.refresh();
@@ -117,7 +118,7 @@ export function NameConfirm({ rfqId, name, source, canEdit }: { rfqId: string; n
   const [busy, setBusy] = useState(false);
   async function confirm(body: Record<string, unknown>) {
     setBusy(true); setErr(null);
-    const r = await apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/customer-name`, json('POST', body)).catch(() => null);
+    const r = await reviewAction({ kind: body.name ? 'correct' : 'confirm', screen: 'check_request', field: 'customer_name', shown: name, confirmed: (body.name as string | undefined) ?? name, shownFrom: source ?? null, act: () => apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/customer-name`, json('POST', body)).catch(() => null) });
     setBusy(false);
     if (!r || !r.ok) return setErr(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.'));
     router.refresh();
@@ -155,7 +156,7 @@ export function AddressConfirm({ rfqId, view, canEdit }: { rfqId: string; view: 
   const [busy, setBusy] = useState(false);
   async function confirm() {
     setBusy(true); setErr(null);
-    const r = await apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/customer-address/confirm`, json('POST')).catch(() => null);
+    const r = await reviewAction({ kind: 'confirm', screen: 'check_request', field: 'customer_address', shown: view.address, confirmed: view.address, shownFrom: view.source ?? null, act: () => apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/customer-address/confirm`, json('POST')).catch(() => null) });
     setBusy(false);
     if (!r || !r.ok) return setErr(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.'));
     router.refresh();
@@ -192,7 +193,7 @@ export function Readiness({ rfqId, missing, canEdit }: { rfqId: string; missing:
   const [busy, setBusy] = useState(false);
   async function release() {
     setBusy(true); setErr(null);
-    const r = await apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/release-hold`, json('POST', { note: note.trim() })).catch(() => null);
+    const r = await reviewAction({ kind: 'confirm', screen: 'check_request', field: 'duplicate_hold', shown: 'possible duplicate', confirmed: 'not a duplicate', shownFrom: 'the same customer, route and shipment within 14 days', act: () => apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/release-hold`, json('POST', { note: note.trim() })).catch(() => null) });
     setBusy(false);
     if (!r || !r.ok) return setErr(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.'));
     router.refresh();
