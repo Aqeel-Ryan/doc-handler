@@ -77,4 +77,19 @@ describe('the model and the attachment readers are reached only with an RFQ id o
       expect(READERS.test(text.get(f)!), f).toBe(false);
     }
   });
+  it('the partner reply reader runs on a mail the sorter could not link ONLY from the link route, after a person chose the RFQ (decision 41); the "Link this mail" action exists nowhere else', () => {
+    const ctl = text.get('apps/api/src/modules/inbox/inbox.controller.ts')!;
+    expect(where(/\blinkedPartnerReader\(/)).toEqual(['apps/api/src/modules/inbox/inbox.controller.ts', 'apps/api/src/modules/inbox/link-partner.ts']);
+    const start = ctl.indexOf("@Post(':mailboxId/messages/:id/link-rfq')");
+    const end = ctl.indexOf('@Get(', start);
+    expect(start).toBeGreaterThan(0);
+    expect(ctl.slice(start, end)).toMatch(/linkPartnerReply\([\s\S]*linkedPartnerReader\(/);
+    expect(ctl.slice(0, start) + ctl.slice(end)).not.toMatch(/linkedPartnerReader\(/);
+    // the action: offered only in the partner_reply panel (one branch of the panel route) and rendered only by PartnerReplyBody
+    expect(where(/'link_rfq'/)).toEqual(['apps/api/src/modules/inbox/inbox.controller.ts', 'apps/web/lib/inbox.ts']);
+    expect(where(/data-testid="link-rfq"/)).toEqual(['apps/web/components/features/inbox/RfqPanel.tsx']);
+    const panel = text.get('apps/web/components/features/inbox/RfqPanel.tsx')!;
+    expect(panel.slice(0, panel.indexOf('function PartnerReplyBody'))).not.toMatch(/data-testid="link-rfq"/);
+    expect(ctl.match(/'link_rfq'/g)).toHaveLength(1);
+  });
 });

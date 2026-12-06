@@ -69,7 +69,7 @@ describe('mail with no shipping words that is not linked to an RFQ: where it cam
     });
   });
 
-  it('personal mailbox: a stranger is ordinary mail; a known customer contact and a known partner address are a Possible RFQ marked "probably not"', async () => {
+  it('personal mailbox: a stranger, a known customer contact and a known partner address that write nothing that asks are all ordinary mail (decision 40: no Possible RFQ without a sign of a request)', async () => {
     const w = await world();
     expect((await go(w, mailOf(w, { ...THANKS, box: 'sara', from: stranger(6) }))).outcome).toBe('noise');
     await withTenant(appDb(), w.t, async (tx) => {
@@ -79,7 +79,10 @@ describe('mail with no shipping words that is not linked to an RFQ: where it cam
     await partnerAt(w, 'rates@seaway.test');
     const c1 = await go(w, mailOf(w, { ...THANKS, box: 'sara', from: { address: 'kim@known-co.test', name: 'Kim' } }));
     const c2 = await go(w, mailOf(w, { ...THANKS, box: 'sara', from: { address: 'rates@seaway.test', name: 'Seaway' } }));
-    for (const o of [c1, c2]) { expect(o.outcome).toBe('person'); expect(await card(w, (o as { triageId: string }).triageId)).toMatchObject({ label: 'probably_not_rfq' }); }
+    for (const o of [c1, c2]) expect(o.outcome).toBe('noise');
+    // a known customer who writes WITH A FILE is a Possible RFQ (a person decides what the file is)
+    const withFile = await go(w, mailOf(w, { ...THANKS, box: 'sara', from: { address: 'kim@known-co.test', name: 'Kim' }, attachments: [{ filename: 'notes.pdf', mime: 'application/pdf', bytes: new Uint8Array([1, 2, 3]) }] }));
+    expect(withFile.outcome).toBe('person');
   });
 
   it('automatic or bulk mail is ordinary mail even in the common mailbox (and even when a sign is in it); an invoice counts only in the common mailbox or with another sign; an invoice that also asks for a quote is never ordinary', async () => {

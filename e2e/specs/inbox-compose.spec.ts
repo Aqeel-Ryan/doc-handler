@@ -1,7 +1,6 @@
 import { expect, test, asPerson } from './roles';
-import { apiGet, apiSend, csrf, langOf } from './intake-support';
+import { apiGet, csrf, langOf } from './intake-support';
 import { expectDirection, expectNoSidewaysScroll, ORIGIN } from './support';
-import { mailboxIdOf, rfqOfCustomer } from './inbox-support';
 import {
   API, body, composeDown, draftsOf, FOOTER_LINES, forgetNotices, giveFooter, goInbox, openRow, outbox, removeFooter, resetAll, guardBunch, rfqOutbox, rowOf, rows, saved, setMailbox, t, toCommon, typeAtTop,
 } from './compose-support';
@@ -368,116 +367,29 @@ test.describe('the plain editor: reply, reply all, forward, new mail, drafts', (
   });
 });
 
-test.describe('mail of an RFQ: the RFQ draft editor, never the plain one', () => {
-  test.beforeAll(async ({ browser }, info) => {
-    const ctx = await browser.newContext({ storageState: `e2e/.auth/sara-${langOf(info)}.json`, baseURL: ORIGIN });
-    const page = await ctx.newPage();
-    await page.goto('/account');
-    await giveFooter(page, langOf(info));
-    await ctx.close();
-  });
-  test.afterAll(async ({ browser }, info) => {
-    const ctx = await browser.newContext({ storageState: `e2e/.auth/sara-${langOf(info)}.json`, baseURL: ORIGIN });
-    const page = await ctx.newPage();
-    await page.goto('/account');
-    await removeFooter(page);
-    await ctx.close();
-  });
-
+test.describe('mail of an RFQ: the user\'s own mail (decision 42)', () => {
   let restore: (() => Promise<void>) | null = null;
   test.beforeEach(async ({ page: _p }, info) => { restore = await guardBunch(`Bunch Trading ${langOf(info)}`); });
   test.afterEach(async () => { await restore?.(); });
 
-  test('a reply to the customer of an RFQ opens the RFQ editor with its banner and the footer read-only; a changed footer holds Send until it is refreshed; the one send goes through the RFQ route', async ({ page }, info) => {
-    const lang = langOf(info);
-    const rfq = await rfqOfCustomer(page, `Bunch Trading ${lang}`);
-    await fetch(`${API}/__e2e/inbox/add`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: `m-cust2-${lang}`, subject: `Price today (${lang})`, from: `buyer@bunch-${lang}.test`, inReplyTo: `<bunch-sent-${lang}@e2e.test>`, text: 'Any news on the price?' }) });
-    await goInbox(page);
-    await openRow(page, `Price today (${lang})`);
-    await page.getByTestId('act-reply').click();
-    const dlg = page.getByTestId('rfq-compose');
-    await expect(dlg).toBeVisible();
-    await expect(page.getByTestId('compose')).toHaveCount(0);   // never the plain editor
-    await expect(page.getByTestId('rfq-banner')).toContainText(rfq.reference);
-    await expect(page.getByTestId('rfq-banner')).toContainText(t(lang, 'This mail belongs to RFQ {reference}: it is sent from the RFQ with all its checks.').replace('{reference}', rfq.reference));
-    await expect(dlg.getByTestId('compose-to')).toHaveValue(`buyer@bunch-${lang}.test`);
-    await expect(dlg.getByTestId('compose-to')).toHaveJSProperty('readOnly', true);
-    await expect(dlg.getByTestId('draft-footer')).toContainText(FOOTER_LINES[lang][0]!);
-    await expect(dlg.getByTestId('draft-footer-box')).toHaveAttribute('data-changed', '0');
-    await dlg.getByTestId('compose-body').fill('We are asking our partners and will answer today.');
-    // the person changes their footer meanwhile: the Send route refuses, the editor says why
-    await apiSend(page, 'PUT', '/me/footer', { mode: 'lines', lines: [...FOOTER_LINES[lang], 'Changed line'] });
-    await dlg.getByTestId('compose-send').click();
-    await expect(dlg.getByTestId('compose-fail')).toContainText(t(lang, 'Your footer changed after this draft was made. Read the draft again, then send.'));
-    await expect(dlg.getByTestId('draft-footer-box')).toHaveAttribute('data-changed', '1');
-    await expect(dlg.getByTestId('notice-footer-changed')).toBeVisible();
-    await expect(dlg.getByTestId('compose-send')).toBeDisabled();
-    expect((await rfqOutbox()).mails).toHaveLength(0);
-    await dlg.getByTestId('draft-footer-refresh').click();
-    await expect(dlg.getByTestId('draft-footer-box')).toHaveAttribute('data-changed', '0');
-    await expect(dlg.getByTestId('draft-footer')).toContainText('Changed line');
-    await expect(dlg.getByTestId('compose-send')).toBeEnabled();
-    // the Send route's own check: the customer's address came from an unverified sender, so it must be confirmed first (the editor only shows the answer)
-    await dlg.getByTestId('compose-send').click();
-    await expect(dlg.locator('[data-testid="compose-fail"][data-ok="0"]')).toContainText(t(lang, 'The customer address {address} is not confirmed: it did not come from a verified sender. Confirm it on the RFQ page, then send.').replace('{address}', `buyer@bunch-${lang}.test`));
-    expect((await rfqOutbox()).mails).toHaveLength(0);
-    await apiSend(page, 'POST', `/rfqs/${rfq.id}/customer-address/confirm`);
-    await dlg.getByTestId('compose-send').click();
-    await expect(page.getByTestId('rfq-compose')).toHaveCount(0);
-    await expect(page.getByTestId('undo-toast')).toContainText(t(lang, 'Sent'));
-    const sent = (await rfqOutbox()).mails;
-    expect(sent).toHaveLength(1);
-    expect(sent[0]!.to).toEqual([`buyer@bunch-${lang}.test`]);
-    expect(sent[0]!.text).toContain('We are asking our partners and will answer today.');
-    expect(sent[0]!.text).toContain('Changed line');
-    expect((await outbox()).mails).toHaveLength(0);   // the plain outbox holds nothing
-    expect((await draftsOf('sara@e2e.test'))).toHaveLength(0);
-  });
-
-  test('a forward of RFQ mail to a freight partner is refused in plain words; a reply to the partner is the partner editor', async ({ page }, info) => {
+  test('a reply to the customer of an RFQ opens the PLAIN editor (the user\'s own mail, with the original), and the one send goes out from his own mailbox, to anyone', async ({ page }, info) => {
     const lang = langOf(info);
     await goInbox(page);
-    // the bunch row: its newest mail is the partner's, so Reply is a follow-up to the partner (To fixed, the partner editor)
     await rowOf(page, `bunch ${lang}`).click();
     await expect(page.getByTestId('conversation')).toBeVisible();
     await page.getByTestId('act-reply').click();
-    const dlg = page.getByTestId('rfq-compose');
-    await expect(dlg).toBeVisible();
-    await expect(dlg.getByTestId('rfq-compose-body')).toHaveAttribute('data-kind', 'partner_followup');
-    await expect(dlg.getByTestId('compose-to')).toHaveValue('rates@e2e-seaway.test');
-    await expect(dlg.getByTestId('compose-cc')).toHaveCount(0);
-    await page.keyboard.press('Escape');
-    await expect(dlg).toHaveCount(0);
-    await rowOf(page, `bunch ${lang}`).click();
-    await page.getByTestId('act-forward').click();
-    await expect(dlg).toBeVisible();
-    await expect(dlg.getByTestId('rfq-compose-body')).toHaveAttribute('data-kind', 'rfq_forward');
-    await dlg.getByTestId('compose-to').fill('rates@e2e-seaway.test');
-    await dlg.getByTestId('compose-body').fill('Please look at this.');
-    await dlg.getByTestId('compose-send').click();
-    await expect(dlg.getByTestId('compose-fail')).toContainText(t(lang, 'A forwarded RFQ mail cannot be sent to a freight partner: a partner never sees the customer.'));
-    expect((await rfqOutbox()).mails).toHaveLength(0);
-  });
-
-  test('the plain route refuses RFQ mail even when forced; RFQ mail never reaches the provider\'s Drafts', async ({ page }, info) => {
-    const lang = langOf(info);
-    const mb = await mailboxIdOf(page, 'sara@e2e.test');
-    await goInbox(page);
-    const token = await csrf(page);
-    const list = await apiGet<{ items: Array<{ id: string; subject: string; rfq?: { id: string } }> }>(page, `/inbox/${mb}/messages?folder=inbox`);
-    const bunch = list.items.find((m) => m.rfq && m.subject.includes(`bunch ${lang}`))!;
-    expect(bunch).toBeTruthy();
-    const forced = await page.request.fetch(`${ORIGIN}/api/proxy/inbox/${mb}/messages/${encodeURIComponent(bunch.id)}/reply`, { method: 'POST', headers: { 'x-csrf-token': token, 'content-type': 'application/json' }, data: JSON.stringify({ mode: 'plain' }) });
-    expect(forced.status()).toBe(409);
-    expect(((await forced.json()) as { error: { code: string } }).error.code).toBe('rfq_mail');
-    for (const p of ['reply', 'reply-all', 'forward']) {
-      const r = await page.request.fetch(`${ORIGIN}/api/proxy/inbox/${mb}/messages/${encodeURIComponent(bunch.id)}/${p}`, { method: 'POST', headers: { 'x-csrf-token': token, 'content-type': 'application/json' }, data: JSON.stringify({ mode: 'plain' }) });
-      expect(r.status(), p).toBe(409);
-    }
-    // ordinary mail refused the other way round
-    const ordinary = await page.request.fetch(`${ORIGIN}/api/proxy/inbox/${mb}/messages/m-plain/reply`, { method: 'POST', headers: { 'x-csrf-token': token, 'content-type': 'application/json' }, data: JSON.stringify({ mode: 'rfq' }) });
-    expect(ordinary.status()).toBe(409);
-    expect(await draftsOf('sara@e2e.test')).toHaveLength(0);
+    await expect(page.getByTestId('compose')).toHaveAttribute('data-mode', 'plain');
+    await expect(page.getByTestId('rfq-compose')).toHaveCount(0);
+    await typeAtTop(page, lang === 'ar' ? 'ردي بنفسي.' : 'My own reply.');
+    await saved(page);
+    await page.getByTestId('compose-to').fill('anyone@elsewhere.test');
+    await saved(page);
+    const before = (await outbox()).mails.length;
+    await page.getByTestId('compose-send').click();
+    await expect.poll(async () => (await outbox()).mails.length).toBe(before + 1);
+    const m = (await outbox()).mails.at(-1)!;
+    expect(m.to).toContain('anyone@elsewhere.test');
+    expect((await rfqOutbox()).mails.some((x) => /My own reply|ردي بنفسي/.test(x.text))).toBe(false);   // nothing went through the RFQ's Send route: it is not MARSA's mail
   });
 });
 

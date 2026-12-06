@@ -78,7 +78,6 @@ export const LIMITS: Record<string, () => Limit[]> = {
   'ComposeController.deleteDraft': () => [{ name: 'compose-draft', per: 'user', max: 300, windowMs: 10 * MIN }],
   'ComposeController.attach': () => [{ name: 'compose-attach', per: 'user', max: 40, windowMs: 10 * MIN }],
   'ComposeController.detach': () => [{ name: 'compose-draft', per: 'user', max: 300, windowMs: 10 * MIN }],
-  'ComposeController.continueInRfq': () => [{ name: 'compose-start', per: 'user', max: 60, windowMs: 10 * MIN }],
   'ComposeController.send': () => [{ name: 'compose-send', per: 'user', max: 60, windowMs: 10 * MIN }],   // 60 (owner's answer, 5 Dec 2026; was 20)
   'ComposeController.sendNew': () => [{ name: 'compose-send', per: 'user', max: 20, windowMs: 10 * MIN }],
   // the person's own footer (step 3c part 2): reads and the live preview are limited per person; every change is a click
@@ -90,7 +89,10 @@ export const LIMITS: Record<string, () => Limit[]> = {
   'FooterController.remove': () => [{ name: 'footer-change', per: 'user', max: 60, windowMs: 10 * MIN }],
   'SendController.refresh': () => [{ name: 'send-decide', per: 'user', max: 60, windowMs: 10 * MIN }],
   // the ask-once choices (step 3d): reading what is pending, and a person's answer
+  'InboxController.linkRfq': () => [{ name: 'inbox-make-rfq', per: 'user', max: 30, windowMs: 10 * MIN }],
   'ChoicesController.pending': () => [{ name: 'choice-read', per: 'user', max: 120, windowMs: MIN }],
+  'ChoicesController.mine': () => [{ name: 'choice-read', per: 'user', max: 120, windowMs: MIN }],
+  'ChoicesController.change': () => [{ name: 'choice-change', per: 'user', max: 60, windowMs: 10 * MIN }],
   'ChoicesController.set': () => [{ name: 'choice-change', per: 'user', max: 60, windowMs: 10 * MIN }],
   'ComposeHintsController.hints': () => [{ name: 'inbox-list', per: 'user', max: 120, windowMs: MIN }],
   'NoticesController.list': () => [{ name: 'inbox-list', per: 'user', max: 120, windowMs: MIN }],

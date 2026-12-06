@@ -61,11 +61,11 @@ describe('a Possible RFQ is not read before a person presses "Make an RFQ from i
     const readAttachment: AttachmentReader = async (a) => { asked.push(a.filename); throw new Error('a Possible RFQ must not have its attachment read'); };
     const readImages: ReadEnquiryImages = async () => { images++; throw new Error('a Possible RFQ must not have an image read'); };
     const possible: Array<Partial<InboundMail> & { box?: 'common' | 'sara' }> = [
-      { subject: 'Container', text: `Thanks for the call ${SECRET}`, from: { address: 'x@elsewhere.test', name: 'X' }, box: 'sara' },                       // one shipping word, nothing more
+      { subject: 'Shanghai to Hamad', text: `Thanks for the call ${SECRET}`, from: { address: 'x@elsewhere.test', name: 'X' }, box: 'sara' },                       // a route, nothing more
       { subject: 'Hello', text: `Thank you ${SECRET}`, from: { address: 'kim@known-co.test', name: 'Kim' }, box: 'sara', attachments: att('notes.pdf') },   // a known customer, no ask
       { subject: 'Enquiry', text: 'See attached.', from: { address: 'buyer@gulf-tiles.test', name: 'GT' }, attachments: att('scan.jpg', 'image/jpeg') },   // a scan only, common mailbox
       { subject: 'Documents', text: `Attached ${SECRET}`, from: { address: 'y@elsewhere.test', name: 'Y' }, box: 'sara', attachments: att('RFQ packing list.pdf') },   // a file name that says what it is
-      { subject: 'شحن', text: `مع الشكر ${SECRET}`, from: { address: 'z@elsewhere.test', name: 'Z' }, box: 'sara' },                                      // Arabic shipping word only
+      { subject: 'من شنغهاي إلى حمد', text: `مع الشكر ${SECRET}`, from: { address: 'z@elsewhere.test', name: 'Z' }, box: 'sara' },                                      // an Arabic route only
     ];
     const spy = spyDb(appDb());
     const triageIds: string[] = [];
@@ -79,7 +79,7 @@ describe('a Possible RFQ is not read before a person presses "Make an RFQ from i
     expect(images, 'no image was read').toBe(0);
     const writes = spy.sql.filter((s) => /^\s*(INSERT|UPDATE|DELETE|TRUNCATE|SAVEPOINT)/i.test(s));
     for (const s of writes) expect(s, 'only the ledger and the mark are written').toMatch(/inbound_ledger|triage_item/);
-    for (const p of spy.params.flat()) if (typeof p === 'string') expect(p).not.toMatch(new RegExp(`${SECRET}|Thank|Container|Invoice 7781|Documents|Enquiry`));   // no subject or text in any parameter
+    for (const p of spy.params.flat()) if (typeof p === 'string') expect(p).not.toMatch(new RegExp(`${SECRET}|Thank|Shanghai to Hamad|Invoice 7781|Documents|Enquiry`));   // no subject or text in any parameter
     await withTenant(appDb(), w.t, async (tx) => {
       const marks = (await tx.query(`SELECT kind, label, model_kind, signs, from_addr, from_name, subject, reason FROM triage_item ORDER BY created_at`)).rows;
       expect(marks).toHaveLength(possible.length);
@@ -93,7 +93,7 @@ describe('a Possible RFQ is not read before a person presses "Make an RFQ from i
 
   it('the same Possible RFQ twice is one mark (the second is a duplicate)', async () => {
     const w = await world();
-    const m = mailOf(w, { subject: 'Container', text: 'ok', from: { address: 'x@elsewhere.test', name: 'X' }, box: 'sara' });
+    const m = mailOf(w, { subject: 'Shanghai to Hamad', text: 'ok', from: { address: 'x@elsewhere.test', name: 'X' }, box: 'sara' });
     expect((await handleInbound(appDb(), w.t, m, { reader: null, now: NOW })).outcome).toBe('person');
     expect((await handleInbound(appDb(), w.t, m, { reader: null, now: NOW })).outcome).toBe('duplicate_mail');
     await withTenant(appDb(), w.t, async (tx) => expect((await tx.query(`SELECT count(*)::int AS n FROM triage_item`)).rows[0].n).toBe(1));

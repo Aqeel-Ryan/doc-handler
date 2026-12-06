@@ -2,12 +2,12 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Put, Req 
 import { z } from 'zod';
 import { can, type Person } from '@spot/access';
 import { withTenant } from '@spot/db';
-import { audit, canEditRfq, type Viewer } from '@spot/kernel';
-import { makeRfqMailDraft, partnerOfSender, rfqLinkOf, type RfqLink } from '@spot/intake/inbox';
-import { draftPartnerThreadReply, editRequestDraft, SourcingError } from '@spot/sourcing/service';
+import { audit, type Viewer } from '@spot/kernel';
+import { rfqLinkOf, type RfqLink } from '@spot/intake/inbox';
+import { sanctionsLines } from '@spot/quoting/send';
 import { ccCommonByDefault, ManageDenied } from '@spot/mail';
-import { bodyParts, withComposePort, ComposeGone, ComposeInvalid, FooterUnavailable, type ComposePort } from '@spot/mail/compose';
-import { InboxNotFound, MailNeedsReconnect, MailReadOnly, MailUnavailable, withMailPort, type InboxMessage } from '@spot/mail/inbox';
+import { bodyParts, withComposePort, ComposeGone, ComposeInvalid, FooterUnavailable, type ComposeDraft, type ComposePort } from '@spot/mail/compose';
+import { InboxNotFound, MailNeedsReconnect, MailReadOnly, MailUnavailable, withMailPort } from '@spot/mail/inbox';
 import { sniff } from '@spot/vision';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
@@ -16,7 +16,6 @@ import { guardedStore } from '../../common/storage.ts';
 import { storeFor } from '../send/doors.ts';
 import { FOOTER_TEXT } from '../footer/footer.strings.ts';
 import { parse } from '../../common/zod.ts';
-import { peopleOf, visibleRfq } from '../quotation/rfq-access.ts';
 import { COMPOSE_TEXT } from './compose.strings.ts';
 import { INBOX_TEXT } from './inbox.strings.ts';
 
@@ -102,10 +101,6 @@ export class ComposeController {
   private async rfqOf(req: AuthedRequest, box: Pick<Box, 'id' | 'provider'>, o: { portId: string | null; threadId: string | null; headerIds: Array<string | null | undefined> }): Promise<RfqLink | null> {
     return withTenant(this.deps.db, req.tenantId, (tx) => rfqLinkOf(tx, { mailboxId: box.id, provider: box.provider, portId: o.portId, threadId: o.threadId, headerIds: o.headerIds.filter((x): x is string => !!x) }, this.viewer(req)));
   }
-  private refuseRfq(l: RfqLink): never {
-    if (!l.visible) throw new Coded(409, 'rfq_not_yours', COMPOSE_TEXT.rfqNotYours);
-    throw new Coded(409, 'rfq_mail', COMPOSE_TEXT.rfqMail, { reference: l.reference, rfqId: l.rfqId });
-  }
 
   // ── start: reply, reply all, forward (the mode is decided HERE, per mail) ──
 
@@ -120,12 +115,9 @@ export class ComposeController {
       `SELECT id, kind, provider, address, status, mail_tier, send_allowed, send_paused, user_id FROM mailbox WHERE user_id = $1 AND kind = 'personal' AND status <> 'disconnected' ORDER BY connected_at LIMIT 1`, [req.session.id])).rows[0] as Box | undefined);
     if (!own) throw new Coded(409, 'need_own_mailbox', COMPOSE_TEXT.needOwn);
     const msg = await this.readWith(src.id, (p) => p.message(id, { showImages: false }));
-    const link = await this.rfqOf(req, src, { portId: id, threadId: msg.threadId, headerIds: [msg.messageIdHeader, msg.inReplyTo, ...(msg.references ?? [])] });
-    if (link) {
-      if (hint.mode === 'plain' || !link.visible) this.refuseRfq(link);   // no client bypass: asking for plain on RFQ mail is refused
-      return this.startRfq(req, link, kind, msg, src, own);
-    }
-    if (hint.mode === 'rfq') throw new Coded(409, 'not_rfq', COMPOSE_TEXT.mustUsePlain);
+    // DECISION 42: the mailbox is the user's own. A reply, reply all or forward the user writes on the mail of an RFQ is ordinary mail from his own mailbox, to anyone, with the original where it is
+    // a forward (fetched live, never stored). What MARSA prepares (partner request, quotation, booking confirmation, questions to the customer) still goes only through the one Send route.
+    void hint;
     if (own.mail_tier !== 'manage') throw new Coded(409, 'manage_needed', COMPOSE_TEXT.manageFirst);
     const commonAddress = await this.commonAddress(req);
     const ccCommon = await withTenant(this.deps.db, req.tenantId, (tx) => ccCommonByDefault(req.session.id, { tx }));
@@ -133,32 +125,15 @@ export class ComposeController {
       kind, commonAddress, ccCommon,
       source: { id, sameMailbox: src.id === own.id, fromCommon: src.kind === 'common', message: msg, fetchAttachment: (aid) => this.scanned(rp.attachment(id, aid)) },
     })));
-    return { mode: 'plain' as const, mailboxId: own.id, draft };
+    // the draft is on an RFQ's mail: the identifier of the DRAFT is noted against the RFQ (no text, no address), so a forward, which has no threading, can still be audited as "written by the user on RFQ-x" at Send
+    const link = await this.rfqOf(req, src, { portId: id, threadId: msg.threadId, headerIds: [msg.messageIdHeader, msg.inReplyTo, ...(msg.references ?? [])] });
+    if (link) await withTenant(this.deps.db, req.tenantId, (tx) => tx.query(`INSERT INTO rfq_mail_ref (tenant_id, rfq_id, mailbox_id, provider_id, role, direction, received_at) VALUES (app_current_tenant(), $1, $2, $3, 'draft', 'out', now()) ON CONFLICT DO NOTHING`, [link.rfqId, own.id, draft.id.slice(0, 400)]));
+    return { mode: 'plain' as const, mailboxId: own.id, draft: await this.decorate(req, own, draft) };
   }
 
   private async commonAddress(req: AuthedRequest): Promise<string | null> {
     return withTenant(this.deps.db, req.tenantId, async (tx) => ((await tx.query(`SELECT address FROM mailbox WHERE kind = 'common' AND status <> 'disconnected' LIMIT 1`)).rows[0]?.address
       ?? (await tx.query(`SELECT common_mailbox_address AS address FROM company_setting`)).rows[0]?.address ?? null));
-  }
-
-  private async startRfq(req: AuthedRequest, link: RfqLink, kind: 'reply' | 'replyAll' | 'forward', msg: InboxMessage, src: Box, own: Box) {
-    const common = await this.commonAddress(req);
-    return withTenant(this.deps.db, req.tenantId, async (tx) => {
-      const rfq = await visibleRfq(req, tx, link.rfqId);
-      if (!canEditRfq(this.viewer(req), peopleOf(rfq))) throw new Coded(403, 'forbidden', 'This RFQ is not yours to send for.');
-      const source = { from: msg.from, to: msg.to, cc: msg.cc, subject: msg.subject, messageIdHeader: msg.messageIdHeader, references: msg.references ?? [], fromCommon: src.kind === 'common' };
-      const actor = `user:${req.session.id}`;
-      // a partner's mail is answered by the partner writer (it refuses to name the customer); everything else by the customer-side writer
-      const partnerId = kind === 'forward' ? null : await partnerOfSender(tx, msg.from?.address ?? null);
-      if (partnerId && kind !== 'forward') {
-        try {
-          const made = await draftPartnerThreadReply(tx, { rfqId: link.rfqId, userId: req.session.id, actor, partnerId, senderMailboxId: own.id, senderAddress: own.address, source, kind });
-          return { mode: 'rfq' as const, rfqId: link.rfqId, reference: link.reference, messageId: made.messageId, kind: 'partner_followup' };
-        } catch (e) { if (e instanceof SourcingError) throw new Coded(422, e.code, e.message); throw e; }
-      }
-      const made = await makeRfqMailDraft(tx, { rfqId: link.rfqId, userId: req.session.id, actor, kind, senderMailboxId: own.id, senderAddress: own.address, commonAddress: common, source });
-      return { mode: 'rfq' as const, rfqId: link.rfqId, reference: link.reference, messageId: made.messageId, kind: made.kind };
-    });
   }
 
   /** Bytes of a forwarded file pass the malware scan like every attachment route: no scanner, or a scanner that cannot answer, is a refusal and nothing is copied. */
@@ -191,48 +166,21 @@ export class ComposeController {
   private async draftOp<T>(req: AuthedRequest, mailboxId: string, id: string, f: (p: ComposePort, box: Box) => Promise<T>): Promise<T> {
     const b = await this.ownManaged(req, mailboxId);
     if (!OPAQUE.test(id)) throw notFound(COMPOSE_TEXT.draftGone);
-    return this.composeWith(b.id, req, (p) => f(p, b));
-  }
-
-  /**
-   * "Continue in the RFQ draft" (owner's answer 11): a plain draft whose mail became an RFQ is refused at Send, and the refusal offers this one click. It makes the RFQ's own draft (the same writers, the
-   * same footer, the one Send route) and carries the person's OWN words across: the words they typed, without the footer or the quoted original (those are made again by the RFQ draft). The plain draft is
-   * left where it is, so nothing is lost. A person's click; nothing is sent.
-   */
-  @Post(':mailboxId/drafts/:id/continue-in-rfq') @HttpCode(200)
-  async continueInRfq(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('id') id: string) {
-    return this.draftOp(req, mailboxId, id, async (p, b) => {
-      const d = await p.get(id).catch((e) => this.fail(e, 'draft'));
-      const link = await this.rfqOf(req, b, { portId: id, threadId: d.threadId, headerIds: [d.messageIdHeader, d.inReplyTo, ...d.references] });
-      if (!link) throw new Coded(409, 'not_rfq', COMPOSE_TEXT.mustUsePlain);
-      if (!link.visible) this.refuseRfq(link);
-      const kind = !d.inReplyTo && /^\s*(?:fwd?|fw|تحويل)\s*:/i.test(d.subject) ? 'forward' : 'reply';
-      const first = d.to[0] ?? null;
-      const msg = { from: first ? { name: null, address: first } : null, to: [{ name: null, address: b.address }], cc: [], subject: d.subject, messageIdHeader: d.inReplyTo, references: d.references } as unknown as InboxMessage;
-      const made = await this.startRfq(req, link, kind, msg, b, b);
-      const words = ownWords(d.text);
-      await withTenant(this.deps.db, req.tenantId, async (tx) => {
-        if (made.kind === 'partner_followup') {
-          // a partner's draft is written only through the guarded partner writer: it refuses words that name the customer
-          try { await editRequestDraft(tx, `user:${req.session.id}`, made.messageId, { body: words }, link.rfqId); } catch (e) { if (e instanceof SourcingError) throw new Coded(422, e.code, e.message); throw e; }
-        } else {
-          await tx.query(`UPDATE rfq_message SET body = $2, updated_at = now() WHERE id = $1 AND status = 'draft' AND kind IN ('customer_reply', 'rfq_forward')`, [made.messageId, words]);
-          if (kind === 'forward' && made.kind === 'rfq_forward') await tx.query(`UPDATE rfq_message SET to_addrs = $2, cc_addrs = $3 WHERE id = $1 AND status = 'draft' AND kind = 'rfq_forward'`, [made.messageId, d.to.slice(0, 50), d.cc.slice(0, 50)]);
-        }
-        await audit(tx, { actor: `user:${req.session.id}`, action: 'message.continued_in_rfq', entity: 'rfq_message', entityId: made.messageId, data: { kind: made.kind, words: words.length > 0 } });
-      });
-      return made;
-    });
+    const out = await this.composeWith(b.id, req, (p) => f(p, b));
+    // a save may give the draft a new id (Gmail and IMAP replace the message): the note against the RFQ moves with it
+    const next = (out as { id?: unknown } | null)?.id;
+    if (typeof next === 'string' && next !== id) await withTenant(this.deps.db, req.tenantId, (tx) => tx.query(`UPDATE rfq_mail_ref SET provider_id = $3 WHERE mailbox_id = $1 AND provider_id = $2 AND role = 'draft'`, [b.id, id.slice(0, 400), next.slice(0, 400)])).catch(() => undefined);
+    return out;
   }
 
   @Get(':mailboxId/drafts/:id')
-  async getDraft(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('id') id: string) { return this.draftOp(req, mailboxId, id, (p) => p.get(id)); }
+  async getDraft(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('id') id: string) { return this.draftOp(req, mailboxId, id, async (p, b) => this.decorate(req, b, await p.get(id))); }
 
   @Put(':mailboxId/drafts/:id')
   async saveDraft(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('id') id: string, @Body() body: unknown) {
     const patch = parse(patchSchema, body);
     if (patch.html !== undefined && patch.text !== undefined) throw new Coded(422, 'bad_body', COMPOSE_TEXT.badBody);
-    return this.draftOp(req, mailboxId, id, (p) => p.save(id, patch));
+    return this.draftOp(req, mailboxId, id, async (p, b) => this.decorate(req, b, await p.save(id, patch)));
   }
 
   @Delete(':mailboxId/drafts/:id')
@@ -266,17 +214,46 @@ export class ComposeController {
 
   // ── Send: a person's click; the provider consumes the draft ──
 
+  /**
+   * What a hand-written mail on an RFQ's mail means for the RFQ (decision 42): it is the user's own mail, so nothing here BLOCKS; this only works out what the draft says to him and what the audit records.
+   * `partnerSeesCustomerMail`: the draft carries the original (a quoted reply or a forward) and a recipient is a known freight partner. `openMatch`: a recipient is one of the RFQ's parties and that party has an
+   * uncleared sanctions match (the names are shown to him only if he may see the RFQ). Null when the draft is on no RFQ.
+   */
+  private async rfqFacts(req: AuthedRequest, b: Box, d: ComposeDraft, id: string): Promise<{ rfqId: string; visible: boolean; originalIncluded: boolean; toKnownPartner: boolean; toPartyWithOpenMatch: boolean; matchNames: string[] } | null> {
+    const link = await this.rfqOf(req, b, { portId: id, threadId: d.threadId, headerIds: [d.messageIdHeader, d.inReplyTo, ...d.references] });
+    if (!link) return null;
+    const rcpts = [...d.to, ...d.cc, ...d.bcc].map((x) => x.toLowerCase());
+    const originalIncluded = /Forwarded message/i.test(d.text) || /<blockquote/i.test(d.html) || /^>/m.test(d.text);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const toKnownPartner = rcpts.length > 0 && (await tx.query(`SELECT 1 FROM freight_partner WHERE emails && $1::text[] LIMIT 1`, [rcpts])).rowCount! > 0;
+      const rfq = (await tx.query(`SELECT customer_email, requested_by_email, forwarded_by_email, contact_id FROM rfq WHERE id = $1`, [link.rfqId])).rows[0];
+      const contact = rfq?.contact_id ? ((await tx.query(`SELECT email FROM customer_contact WHERE id = $1`, [rfq.contact_id])).rows[0]?.email as string | undefined) : undefined;
+      const parties = [rfq?.customer_email, rfq?.requested_by_email, rfq?.forwarded_by_email, contact].filter((x): x is string => !!x).map((x) => x.toLowerCase());
+      const toParty = rcpts.some((r) => parties.includes(r));
+      const lines = toParty ? await sanctionsLines(tx, link.rfqId, this.deps.now()) : null;
+      return { rfqId: link.rfqId, visible: link.visible, originalIncluded, toKnownPartner, toPartyWithOpenMatch: !!lines?.blocked, matchNames: link.visible && lines?.blocked ? lines.hits.map((h) => h.partyName) : [] };
+    });
+  }
+
+  /** The draft as the screen reads it, with the notices of decision 42 (a line of words, never a block, no extra click). */
+  private async decorate(req: AuthedRequest, b: Box, d: ComposeDraft): Promise<ComposeDraft & { notices: { partnerSeesCustomerMail: boolean; openMatch: string[] } }> {
+    const f = await this.rfqFacts(req, b, d, d.id);
+    return { ...d, notices: { partnerSeesCustomerMail: !!f && f.originalIncluded && f.toKnownPartner && f.visible, openMatch: f?.matchNames ?? [] } };
+  }
+
   private async sendNow(req: AuthedRequest, b: Box, id: string, p: ComposePort): Promise<{ ok: true; sent: true }> {
     if (!b.send_allowed) throw new Coded(409, 'send_not_allowed', COMPOSE_TEXT.sendNotAllowed);
     if (b.send_paused) throw new Coded(409, 'send_paused', COMPOSE_TEXT.sendPaused);
     const d = await p.get(id).catch((e) => this.fail(e, 'send'));
-    const link = await this.rfqOf(req, b, { portId: id, threadId: d.threadId, headerIds: [d.messageIdHeader, d.inReplyTo, ...d.references] });
-    if (link) this.refuseRfq(link);   // the server's own rule: RFQ mail goes only through the RFQ's Send route
     if (!d.to.length && !d.cc.length && !d.bcc.length) throw new Coded(422, 'no_recipient', COMPOSE_TEXT.noRecipient);
+    const facts = await this.rfqFacts(req, b, d, id);
     await p.sendDraft(id).catch((e) => this.fail(e, 'send'));
     // what is recorded: who, which mailbox, how many recipients and files. Never an address, a subject or text.
     await withTenant(this.deps.db, req.tenantId, (tx) => audit(tx, { actor: `user:${req.session.id}`, action: 'mail.sent_plain', entity: 'mailbox', entityId: b.id, data: { recipients: d.to.length + d.cc.length + d.bcc.length, attachments: d.attachments.length } }))
       .catch((e) => console.error(`[compose] a mail was sent but its audit line could not be written: ${e instanceof Error ? e.message : 'failed'}`));
+    // a hand-written mail on an RFQ: who, when, which RFQ, "written by the user", whether the original was included, whether a recipient was a known partner or a party with an open match. No address, subject or text.
+    if (facts) await withTenant(this.deps.db, req.tenantId, (tx) => audit(tx, { actor: `user:${req.session.id}`, action: 'rfq.mail_written_by_user', entity: 'rfq', entityId: facts.rfqId, data: { writtenBy: 'user', originalIncluded: facts.originalIncluded, toKnownPartner: facts.toKnownPartner, toPartyWithOpenMatch: facts.toPartyWithOpenMatch, mailbox: b.id } }))
+      .catch((e) => console.error(`[compose] a mail on an RFQ was sent but its audit line could not be written: ${e instanceof Error ? e.message : 'failed'}`));
     return { ok: true, sent: true };
   }
 
@@ -315,12 +292,3 @@ export class ComposeController {
   }
 }
 
-/**
- * The words the person typed in a plain draft's text part: everything before the footer ("-- " on a line of its own), the quoted original ("> " lines, "On ... wrote:", a forwarded-message header). The RFQ
- * draft makes its own footer and carries no quoted text (nothing of the customer's mail is copied: DECISIONS 13).
- */
-export function ownWords(text: string): string {
-  const cut = [/\n-- ?\r?\n/, /\n-{5,} ?Forwarded message ?-{5,}/i, /\n>/, /\nOn .{3,200} wrote:\s*(?:\n|$)/i, /\nفي .{3,200} كتب[^\n]*:\s*(?:\n|$)/].map((re) => re.exec(`\n${text}`)?.index).filter((i): i is number => i !== undefined);
-  const end = cut.length ? Math.min(...cut) : text.length + 1;
-  return `\n${text}`.slice(0, end).trim().slice(0, 20000);
-}

@@ -20,7 +20,7 @@ export interface Fixture {
 export interface Sorted { f: Fixture; result: SortResult; sorted: Class }
 
 const DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), 'sort-heldout');
-export const loadSet = (name: 'a' | 'b' | 'c'): Fixture[] => JSON.parse(fs.readFileSync(path.join(DIR, `set-${name}.json`), 'utf8')) as Fixture[];
+export const loadSet = (name: 'a' | 'b' | 'c' | 'd'): Fixture[] => JSON.parse(fs.readFileSync(path.join(DIR, `set-${name}.json`), 'utf8')) as Fixture[];
 
 /** The mail's bulk headers, as `toInbound` reads them from the raw headers (names are case-insensitive). */
 const headerFlags = (h: Record<string, string>) => {
@@ -44,19 +44,22 @@ export async function sortFixture(f: Fixture): Promise<Sorted> {
     knownSender: async (a) => (customers.has(a) ? 'customer' : partners.has(a) ? 'partner' : null),
     insideSender: async (a) => inside(a),
   };
-  const facts: SortFacts = { mailboxKind: f.mailbox, mailboxAddress, from: m.from.address || null, subject: m.subject, attachmentNames: m.attachments.map((a) => a.filename), ...headerFlags(m.headers) };
+  const own = (id: string | null) => !!id && c.companyDomains.some((d) => id.toLowerCase().replace(/>$/, '').endsWith(`@${d.toLowerCase()}`));
+  const answersOwnMail = [m.inReplyTo, ...m.references].some(own);   // the same test the intake makes (sortInbound)
+  const facts: SortFacts = { answersOwnMail, mailboxKind: f.mailbox, mailboxAddress, from: m.from.address || null, subject: m.subject, attachmentNames: m.attachments.map((a) => a.filename), ...headerFlags(m.headers) };
   const result = await sortMail({ facts, lookups, body: () => m.text, resolver: harnessResolver() });
   return { f, result, sorted: classOf(result, partners.has(m.from.address.toLowerCase())) };
 }
 
 /** Sorter outcome to class: rfq_linked from a known partner = PARTNER_REPLY (how the intake tells it: the linked-mail hook finds the sender is a partner); other rfq_linked and every settled mail = RFQ; a sign (quiet marks too) = POSSIBLE_RFQ; none = ORDINARY. */
 export function classOf(r: SortResult, senderIsPartner: boolean): Class {
+  if (r.verdict === 'partner_reply') return 'PARTNER_REPLY';   // "Partner reply, not linked" (decision 41)
   if (r.class === 'rfq_linked') return senderIsPartner ? 'PARTNER_REPLY' : 'RFQ';
   if (r.class === 'none') return 'ORDINARY';
   return r.settled ? 'RFQ' : 'POSSIBLE_RFQ';
 }
 
-export const runSet = async (name: 'a' | 'b' | 'c'): Promise<Sorted[]> => { const out: Sorted[] = []; for (const f of loadSet(name)) out.push(await sortFixture(f)); return out; };
+export const runSet = async (name: 'a' | 'b' | 'c' | 'd'): Promise<Sorted[]> => { const out: Sorted[] = []; for (const f of loadSet(name)) out.push(await sortFixture(f)); return out; };
 
 export type Matrix = Record<Class, Record<Class, number>>;
 const empty = (): Matrix => Object.fromEntries(CLASSES.map((e) => [e, Object.fromEntries(CLASSES.map((s) => [s, 0]))])) as Matrix;

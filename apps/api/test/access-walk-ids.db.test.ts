@@ -76,6 +76,7 @@ const QUERY_NAMES: Record<string, string> = {
 };
 /** file[header] -> what it is. */
 const HEADERS: Record<string, string> = {
+  'modules/choices/choices.controller.ts[CARD_HEADER]': 'a card header on POST /me/choices/change only lets the caller change THEIR OWN answer without the Aqeel-off page; the card is the caller\'s own and checked (aqeel-api.db.test.ts)',
   'modules/approvals/approvals.controller.ts[CARD_HEADER]': 'refused: a decision that carries an Aqeel card is 403 aqeel_cannot_approve (approvals-api.db.test.ts)',
   'modules/aqeel/via-aqeel.interceptor.ts[CARD_HEADER]': 'walked: x-aqeel-card (the person\'s own card, for this route and RFQ)',
   'common/auth.guard.ts[\'x-csrf-token\']': 'not an id: the session\'s CSRF token',

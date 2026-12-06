@@ -9,6 +9,7 @@ export interface ComposeAttachment { id: string; name: string; type: string; siz
 export interface ComposeDraft {
   id: string; mailboxId: string; from: string; to: string[]; cc: string[]; bcc: string[]; subject: string; html: string; text: string;
   attachments: ComposeAttachment[]; attachmentBytes: number; inReplyTo: string | null; references: string[]; threadId: string | null; messageIdHeader: string | null;
+  notices?: ComposeNotices;
 }
 /** What reply, reply all and forward answer: the SERVER decides the path per mail. */
 export type StartAnswer =
@@ -130,6 +131,8 @@ export const hasFooterBlock = (html: string): boolean => /data-marsa-footer/.tes
 // ───────────────────────── what the person is told ─────────────────────────
 
 /** The plain words for a refusal by its code (the server's own sentence is shown; these are for the codes that need an action beside them). */
+/** What a hand-written mail on an RFQ's mail says to the person (decision 42): words only, never a block. */
+export interface ComposeNotices { partnerSeesCustomerMail: boolean; openMatch: string[] }
 export type ComposeFailure = 'manage_needed' | 'need_own_mailbox' | 'rfq_mail' | 'rfq_not_yours' | 'already_sent' | 'draft_gone' | 'send_not_allowed' | 'send_paused' | 'reconnect_needed' | 'forward_to_partner' | 'other';
 export const failureOf = (code: string | null | undefined): ComposeFailure => {
   switch (code) {

@@ -141,7 +141,7 @@ describe('a Possible RFQ keeps a short code, never mail', () => {
       const c = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm) VALUES (app_current_tenant(), 'Known Co', 'known co') RETURNING id`)).rows[0].id;
       await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Kim', 'kim@known-co.test')`, [c]);
     });
-    const m = mailOf(w, { mailboxId: w.saraBox, from: { address: 'kim@known-co.test', name: 'Kim' }, subject: 'Thanks', text: 'Thank you, see you soon.' });
+    const m = mailOf(w, { mailboxId: w.saraBox, from: { address: 'kim@known-co.test', name: 'Kim' }, subject: 'Thanks', text: 'Thank you, see you soon.', attachments: [{ filename: 'notes.pdf', mime: 'application/pdf', bytes: new Uint8Array([1, 2, 3]) }] });
     const out = await handleInbound(appDb(), w.t, m, { reader: null, now: NOW });
     expect(out.outcome).toBe('person');
     await withTenant(appDb(), w.t, async (tx) => {

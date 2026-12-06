@@ -62,10 +62,7 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
     const hit = to.find((x) => inside.includes(x.toLowerCase()));
     if (hit) return refuse(422, 'inside_recipient', `${hit} is the person inside the company who passed this RFQ on, not the customer. Address it to the customer, or choose “send to the requester” on the RFQ.`);
   }
-  if (m.kind === 'rfq_forward') {
-    // a forward of the RFQ's mail goes to people the person chose: never to a freight partner (the mail it is about holds the customer's details), and the customer's own address only once confirmed
-    if ((await tx.query(`SELECT 1 FROM freight_partner WHERE emails && $1::text[] LIMIT 1`, [[...to, ...cc].map((x) => x.toLowerCase())])).rowCount) return refuse(422, 'forward_to_partner', 'A forwarded RFQ mail cannot be sent to a freight partner: a partner never sees the customer.');
-  }
+  // (a forward the user writes himself is plain mail, to anyone: decision 42. An `rfq_forward` draft is no longer made from the inbox.)
   if (isCustomerKind(m.kind) || m.kind === 'rfq_forward') {
     // "address not confirmed": a customer address that did not come from a verified sender is not written to until a person confirms it (one click on the RFQ page)
     const hit = await unconfirmedCustomerRecipient(tx, a.rfqId, [...to, ...cc]);

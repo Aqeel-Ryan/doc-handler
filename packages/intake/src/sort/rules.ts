@@ -12,7 +12,11 @@ import { hasArabic, plainDigits } from '../read/text.ts';
  */
 
 /** The codes of the signs (docs/plans/INBOX.md section 4). Codes only: never text. */
-export const SIGN_CODES = ['shipping_words', 'route', 'cargo_figures', 'price_ask', 'known_customer', 'known_partner', 'invoice_words', 'attachment_only', 'lane_question'] as const;
+/** What a partner's rate reply looks like: a money amount, or the words rates are given in. (Rules only; used for a known partner's mail that no RFQ holds.) */
+export const RATE_SIGNS = /(?:USD|EUR|AED|QAR|SAR|GBP|US\$|\$|€)\s?\d[\d,.]*|\d[\d,.]*\s?(?:USD|EUR|AED|QAR|SAR|GBP)\b|\b(?:all[- ]in|per (?:container|cbm|kg|teu|feu|pallet|shipment)|valid(?:ity)? (?:until|till)|transit time|free days|ocean freight|surcharges?|rate (?:is|are))\b|دولار|درهم|ريال|يورو|صالح\s*حتى|مدة\s*العبور|أجرة\s*الشحن/i;
+export const hasRateSigns = (text: string): boolean => RATE_SIGNS.test(scrubAddresses(plainDigits(text)));
+
+export const SIGN_CODES = ['shipping_words', 'route', 'cargo_figures', 'price_ask', 'known_customer', 'known_partner', 'invoice_words', 'attachment_only', 'lane_question', 'partner_reply_unlinked'] as const;
 export type SignCode = (typeof SIGN_CODES)[number];
 /** Signs that count on their own. The other two (invoice or statement words, a mail that is only an attachment) count only together with one of these, or in the common mailbox. */
 export const STRONG_ALONE: readonly SignCode[] = ['shipping_words', 'route', 'cargo_figures', 'price_ask', 'known_customer', 'known_partner', 'lane_question'];
@@ -39,15 +43,15 @@ export const CARGO = /\b\d{1,3}\s*[x×*]?\s*(?:20|40|45)\s*['’]?\s*(?:gp|dc|hc
  */
 export const ASK = new RegExp([
   String.raw`\b(?:quot(?:e|es|ation|ing)|rfq|enquiry|inquiry|rate request|rates?\b[^.\n]{0,20}\b(?:for|from|to)|pls quote|please quote|can you (?:ship|help|handle|arrange|move|assist|transport|offer)|how much (?:to|for|would|is|does|will)|price for|cost (?:to|of|for) ship|your (?:best )?(?:rates?|prices?|costs?)|need (?:a )?(?:rates?|quote)|who can (?:help|handle|move|ship)|(?:what|how)[^.?\n]{0,25}\b(?:cost|price|rate)s?\b|(?:need|want|looking|wish|would like|have \d+[^.\n]{0,40}) to (?:ship|move|send|transport|haul)|kindly (?:advise|revert)|please (?:advise|revert))`,
-  String.raw`عرض\s*سعر|مطلوب\s*سعر|نحتاج\s*سعر|نرجو\s*(?:عرض|تزويدنا|إفادتنا)|كم\s*(?:ال)?(?:سعر|تكلفة|تكلفه|أجرة|اجره)|ما\s*(?:هو|هي)?\s*سعر|سعركم|(?:تفيدونا|إفادتنا|افيدونا)\s*ب(?:ال)?(?:سعر|تكلفة|تكلفه|أسعار)|(?:نبغى|نبي|نريد|نحتاج|ابغى|أريد|نود)\s*(?:أن\s*|ان\s*)?(?:ن)?(?:شحن|نقل)|تقدرون|هل\s*(?:يمكنكم|تستطيعون|بإمكانكم)|سعر\s*شحن`,
+  String.raw`عرض\s*سعر|طلب\s*(?:ال)?(?:تسعير|تسعيرة|عرض\s*سعر|أسعار|اسعار)|تسعير|مطلوب\s*سعر|نحتاج\s*سعر|نرجو\s*(?:عرض|تزويدنا|إفادتنا)|كم\s*(?:ال)?(?:سعر|تكلفة|تكلفه|أجرة|اجره)|ما\s*(?:هو|هي)?\s*سعر|سعركم|(?:تفيدونا|إفادتنا|افيدونا)\s*ب(?:ال)?(?:سعر|تكلفة|تكلفه|أسعار)|(?:نبغى|نبي|نريد|نحتاج|ابغى|أريد|نود)\s*(?:أن\s*|ان\s*)?(?:ن)?(?:شحن|نقل)|تقدرون|هل\s*(?:يمكنكم|تستطيعون|بإمكانكم)|سعر\s*شحن`,
 ].join('|'), 'i');
 /**
  * Mail that is ABOUT cargo but is not a request: a status or arrival notice, a tracking update, a job application, a supplier's offer of its own services, a rate bulletin. English and Arabic. Used on the
  * SUBJECT: with such a subject and no ask anywhere, the mail is ordinary (rule change 5 against set A). An ask ("please quote", "how much") anywhere in the mail overrides it.
  */
 export const NOT_A_REQUEST = new RegExp([
-  String.raw`\b(?:status update|shipment status|tracking|track and trace|has (?:arrived|been delivered|departed|been shipped|been loaded)|delivered|delivery (?:notice|notification|confirmation|order)|arrival notice|your (?:shipment|order|booking|container|cargo|parcel|package|delivery)|application|applying for|curriculum vitae|resume|cv|vacanc(?:y|ies)|job (?:opening|application)|special offer|our services|company profile|price list|rate sheet|rate (?:update|advisory|notice)|general rate increase|surcharge)\b`,
-  String.raw`تحديث\s*حالة|حالة\s*الشحنة|تتبع|وصلت\s*شحنتكم|تم\s*(?:تحميل|تسليم|توصيل|شحن)|إشعار\s*(?:وصول|تسليم)|طلب\s*توظيف|سيرة\s*ذاتية|التقديم\s*(?:على|لوظيفة)|وظيفة|شاغر|عرض\s*خاص|خدماتنا|قائمة\s*أسعار|النشرة|نشرة`,
+  String.raw`\b(?:status update|shipment status|tracking|track and trace|has (?:arrived|been delivered|departed|been shipped|been loaded)|delivered|delivery (?:notice|notification|confirmation|order)|arrival notice|your (?:shipment|order|booking|container|cargo|parcel|package|delivery)|application|applying for|curriculum vitae|resume|cv|vacanc(?:y|ies)|job (?:opening|application)|special offer|(?:year-end|seasonal|limited|summer|winter|promotional) offer|offer(?:s)? (?:on|for)|promotion|discount|clearance|gated (?:in|out)|discharged|loaded on board|vessel (?:arrival|departure|schedule)|our services|company profile|price list|rate sheet|rate (?:update|advisory|notice)|general rate increase|surcharge)\b`,
+  String.raw`تحديث\s*حالة|حالة\s*الشحنة|تتبع|وصلت\s*شحنتكم|تم\s*(?:تحميل|تسليم|توصيل|شحن)|إشعار\s*(?:وصول|تسليم)|طلب\s*توظيف|سيرة\s*ذاتية|التقديم\s*(?:على|لوظيفة)|وظيفة|شاغر|عرض\s*خاص|عروض|خصم|تخفيضات|وصول\s*(?:ال)?شحنة|تحديث\s*:|خدماتنا|قائمة\s*أسعار|النشرة|نشرة`,
 ].join('|'), 'i');
 /** A back-reference to an earlier shipment instead of a description ("same as before", "as last time", "نفس السابق"): with no route and no cargo figures a person must say which one (rule change 7 against set A). */
 export const VAGUE_REF = /\b(?:same as (?:before|last|previous|usual|the last)|as (?:before|usual|last time)|like (?:last time|before)|the usual)\b|نفس\s*(?:السابق|الشحنة|العرض|الطلب)|كالمعتاد|مثل\s*(?:السابق|المرة\s*(?:الماضية|السابقة))/i;
@@ -59,10 +63,13 @@ export const NO_REPLY_SENDER = NO_REPLY;
 export const NOISE_SUBJECT = NOISE;
 /** The list headers: List-Unsubscribe, List-Id, Precedence bulk or list. Mail that carries one is ordinary, whatever the subject says (owner's answer 2, 5 Dec 2026). */
 export const hasListHeader = (f: { listUnsubscribe?: boolean; listId?: boolean; precedenceBulk?: boolean }): boolean => !!f.listUnsubscribe || !!f.listId || !!f.precedenceBulk;
-/** Auto-Submitted: auto-generated (a purchasing system, a ticket tool) with NO list header: not bulk. With a sign in the subject it is a Possible RFQ; auto-replied (or anything else but "no") is ordinary. */
-export const isAutoGenerated = (f: { listUnsubscribe?: boolean; listId?: boolean; precedenceBulk?: boolean; autoSubmitted?: boolean; autoGenerated?: boolean }): boolean => !hasListHeader(f) && !!f.autoSubmitted && !!f.autoGenerated;
+/**
+ * Automatic mail (owner's B1, 6 Dec 2026): a list header (List-Unsubscribe, List-Id, Precedence bulk or list), Auto-Submitted other than `auto-generated` (an auto-reply), a no-reply sender, newsletter
+ * words in the subject. `Auto-Submitted: auto-generated` is NO verdict by itself: a purchasing system or a ticket tool writes it on real requests, so such a mail with no list header is sorted like any other
+ * (the subject first, the body only when the subject does not settle it).
+ */
 export const isAutomatic = (f: { from: string | null; subject: string; listUnsubscribe?: boolean; listId?: boolean; precedenceBulk?: boolean; autoSubmitted?: boolean; autoGenerated?: boolean }): boolean =>
-  hasListHeader(f) || (!!f.autoSubmitted && !isAutoGenerated(f)) || (!isAutoGenerated(f) && !!f.from && NO_REPLY.test(f.from)) || NOISE.test(f.subject);
+  hasListHeader(f) || (!!f.autoSubmitted && !f.autoGenerated) || (!(f.autoSubmitted && f.autoGenerated) && !!f.from && NO_REPLY.test(f.from)) || NOISE.test(f.subject);
 /** The body-side marker (an unsubscribe line, a newsletter footer, an auto-reply text): same words, over the first 4,000 characters. */
 export const autoInBody = (body: string): boolean => NOISE.test(body.slice(0, 4000));
 
@@ -97,10 +104,11 @@ export const bodyIsOnlyAttachment = (body: string): boolean => {
  * and the mailbox alone. The sort stops at the first rule that settles it, so a mail settled before the first `body: true` rule never has its body touched.
  */
 export const SORT_RULES = [
+  { id: 'partner_reply_unlinked', body: false, says: 'a known partner writes, no RFQ holds the mail, and it answers a mail sent from our own domain: "Partner reply, not linked" (the body is not opened)' },
+  { id: 'body_partner_reply', body: true, says: 'a known partner writes, no RFQ holds the mail, the body carries rate signs and asks nothing of us: "Partner reply, not linked"' },
   { id: 'sent_mail', body: false, says: 'in the Sent folder and on no RFQ we hold: ordinary (Sent mail is only ever linked to an existing RFQ, never makes an RFQ or a Possible RFQ)' },
   { id: 'own_mail', body: false, says: 'sent from this mailbox itself: ordinary' },
-  { id: 'automatic_header', body: false, says: 'a list header (List-Unsubscribe, List-Id, Precedence bulk or list), Auto-Submitted other than auto-generated, a no-reply sender, newsletter or auto-reply words in the subject: ordinary, whatever the subject says' },
-  { id: 'auto_generated_sign', body: false, says: 'Auto-Submitted: auto-generated with no list header AND a sign in the subject (a purchasing system with a real request): a Possible RFQ, never settled' },
+  { id: 'automatic_header', body: false, says: 'a list header (List-Unsubscribe, List-Id, Precedence bulk or list), Auto-Submitted other than auto-generated (an auto-reply), a no-reply sender (except on an auto-generated mail), newsletter or auto-reply words in the subject: ordinary, whatever the subject says' },
   { id: 'link_keys', body: false, says: 'the conversation, or a Message-ID it answers, is on an RFQ: rfq_linked' },
   { id: 'ref_in_subject', body: false, says: 'an RFQ reference in the subject: rfq_linked' },
   { id: 'inside_sender', body: false, says: 'a colleague writes with a request: an ask for a price, or a forward that carries a sign of a request: settled as an RFQ (the body is read only when the subject does not show it)' },

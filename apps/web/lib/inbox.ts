@@ -23,6 +23,10 @@ export interface InboxMessageSummary {
   rfq?: InboxRfqMark;
   /** Step 3b. Present on a "Possible RFQ". Ordinary mail has neither `rfq` nor `possible`. */
   possible?: InboxPossibleMark;
+  /** A known partner's mail that no RFQ holds (decision 41). */
+  partnerReply?: { unlinked: true };
+  /** The COMMON mailbox only (decision 40): a coordinator said "Not for us"; who, when, and whether the Undo is still there (12 hours). */
+  dismissed?: { by: string; at: string; canUndo: boolean };
   /** On the list only. Whether "Make an RFQ from this mail" can work for this mail (the server's own check, the same one the route makes); `makeRfqWhy` is the reason when it cannot. */
   canMakeRfq?: boolean; makeRfqWhy?: 'not_in_inbox' | 'bad_id';
 }
@@ -172,7 +176,8 @@ export interface InboxPanelRfq {
 export type MoodKind = 'urgent' | 'reminder' | 'unhappy';
 export interface InboxMood { kind: MoodKind; /** English label text from the server; the screen words the kind itself, in its own language. */ label: string; sentence: string; reminderCount: number | null }
 export interface InboxPanelPossible { kind: 'possible'; reason: PossibleReason; probablyNot: boolean; actions: ['make_rfq', 'not_for_us']; canMakeRfq: boolean; reasonKey?: 'not_in_inbox' | 'bad_id' }
-export type InboxPanel = InboxPanelRfq | InboxPanelPossible;
+export interface InboxPanelPartnerReply { kind: 'partner_reply'; actions: ['link_rfq', 'not_for_us']; canLink: boolean; rfqs: Array<{ id: string; reference: string; customer: string | null; asked: boolean }> }
+export type InboxPanel = InboxPanelRfq | InboxPanelPossible | InboxPanelPartnerReply;
 
 /** GET /inbox/bunch/:rfqId (look=0 does not set "last looked"): the merged conversation, oldest first, live from the provider. */
 export type InboxBunchItem =

@@ -46,7 +46,7 @@ export async function loadTodo(tx: Tx, userId: string, o: { limit?: number } = {
   }
   // Possible RFQs: counts only (the person's own marks, minus the ones they said "not for us" to)
   const possible = (await tx.query(
-    `SELECT t.mailbox_id, t.provider_ref, t.signs FROM triage_item t WHERE t.state = 'open' AND t.kind <> 'processing_failed' AND ${cardVisibleSql('t', 1)}`, [userId])).rows as Array<{ mailbox_id: string; provider_ref: string; signs: SignCode[] }>;
+    `SELECT t.mailbox_id, t.provider_ref, t.signs FROM triage_item t WHERE t.state = 'open' AND t.kind <> 'processing_failed' AND NOT ('partner_reply_unlinked' = ANY(t.signs)) AND ${cardVisibleSql('t', 1)}`, [userId])).rows as Array<{ mailbox_id: string; provider_ref: string; signs: SignCode[] }>;
   const dismissed = await dismissalsOf(tx, userId);
   for (const p of possible) if (dismissed.has(p.mailbox_id, p.provider_ref)) continue; else if (strongOf(p.signs)) counts.possibleStrong++; else counts.possibleOther++;
   return { counts, items };

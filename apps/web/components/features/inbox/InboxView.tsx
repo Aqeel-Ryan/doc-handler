@@ -406,8 +406,15 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
   const possibleN = (todo?.counts.possibleStrong ?? 0) + (todo?.counts.possibleOther ?? 0);
   // the panel exists only for RFQ mail and a Possible RFQ: the list's marks say so before anything is asked
   const m0 = selected?.kind === 'mail' ? selected.m : selected?.kind === 'bunch' ? selected.latest : null;
-  const hasPanel = !compose && !!selected && !panelGone && (selected.kind === 'bunch' || !!selected.m.rfq || !!selected.m.possible);
+  const hasPanel = !compose && !!selected && !panelGone && (selected.kind === 'bunch' || !!selected.m.rfq || !!selected.m.possible || !!selected.m.partnerReply);
   const panelTarget = selected?.kind === 'bunch' ? (selected.latest && mailboxId ? { mailboxId, messageId: selected.latest.id } : { rfqId: selected.rfqId }) : m0 && mailboxId ? { mailboxId, messageId: m0.id } : null;
+
+  /** Undo a "Not for us" in the common mailbox (any coordinator, within 12 hours): the row's possible mark comes back with the next list. */
+  async function undoDismissed(id: string) {
+    if (!mailboxId) return;
+    const r = await apiFetch(`/inbox/${mailboxId}/messages/${encodeURIComponent(id)}/not-for-us/undo`, json('POST')).catch(() => null);
+    if (r && r.ok) void loadList(false); else if (r) setListNote({ text: await errorText(r), code: null });
+  }
 
   const rowButton = (r: InboxRow, i: number) => {
     const m = r.kind === 'mail' ? r.m : r.latest;
@@ -442,12 +449,21 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
               )}
             </span>
           )}
+          {r.kind === 'mail' && r.m.dismissed && (
+            <span className="row-tags"><span className="small muted" data-testid="dismissed-by"><T vars={{ name: r.m.dismissed.by }}>{'Not for us: dismissed by {name}'}</T></span></span>
+          )}
+          {r.kind === 'mail' && r.m.partnerReply && (
+            <span className="row-tags"><span className="possible-mark quiet" data-testid="partner-reply-mark"><T>Partner reply, not linked</T></span></span>
+          )}
           {r.kind === 'mail' && r.m.possible && (
             <span className="row-tags">
               <span className={`possible-mark${r.m.possible.strong ? ' strong' : r.m.possible.probablyNot ? ' quiet' : ''}`} data-testid="possible-mark" data-strong={r.m.possible.strong ? '' : undefined}><T>Possible RFQ</T></span>
             </span>
           )}
         </button>
+        {r.kind === 'mail' && r.m.dismissed?.canUndo && mailbox?.kind === 'common' && (
+          <button type="button" className="link-btn small" data-testid="undo-dismissed" onClick={() => void undoDismissed(r.m.id)}><T>Undo "Not for us"</T></button>
+        )}
       </li>
     );
   };
@@ -579,8 +595,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
       <div className="inbox-convo">
         {compose?.kind === 'plain' && own
           ? <ComposeEditor key={compose.draft.id} initial={compose.draft} title={compose.title} commonAddress={mailboxes?.find((m) => m.kind === 'common')?.address ?? null} fromCommon={compose.fromCommon}
-              footerOffer={compose.hints.footerOffer} logoDataUrl={logo.current ?? null} narrow={narrow} onClose={composed} onFooterOfferSeen={footerOfferSeen}
-              onContinueInRfq={(r) => { setCompose({ kind: 'rfq', rfqId: r.rfqId, messageId: r.messageId, reference: r.reference }); flash(tr('Your words are in the RFQ draft. The first draft is kept in Drafts.')); }} />
+              footerOffer={compose.hints.footerOffer} logoDataUrl={logo.current ?? null} narrow={narrow} onClose={composed} onFooterOfferSeen={footerOfferSeen} />
           : mailbox && selected
           ? <Conversation key={`${mailbox.id}:${selKey(selected)}`} mailbox={mailbox} item={selected.kind === 'mail' ? selected.m : selected.latest} bunch={selected.kind === 'bunch' ? { rfqId: selected.rfqId, reference: selected.reference } : undefined}
               own={own} onCompose={(k) => startReply(k)} onAllow={() => setConsentOpen(true)} composeNote={composeNote} composeBusy={starting}

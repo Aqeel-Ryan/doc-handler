@@ -71,7 +71,8 @@ export async function handleInbound(db: Db, tenantId: string, mail: InboundMail,
   if (sorted.class === 'none') return { outcome: 'noise', reason: `ordinary mail (${sorted.rule}): nothing was kept` };
   // A POSSIBLE RFQ (a sign the rules cannot settle: the owner's F2 rule, decisions 13 and 32): stored as codes only and NOT READ: no rules reader, no model (neither the enquiry reader nor the
   // classifier), no attachment reader, no image reader. "Make an RFQ from it" does the full read when a person asks for it (makeRfqFromMail below).
-  if (sorted.verdict === 'possible') return storePossible(db, tenantId, mail, key, sorted);
+  // A KNOWN PARTNER's mail that no RFQ holds and that looks like an answer (decision 41): "Partner reply, not linked": the same as a Possible RFQ, codes only, nothing read until a person links it
+  if (sorted.verdict === 'possible' || sorted.verdict === 'partner_reply') return storePossible(db, tenantId, mail, key, sorted);
   // 1. the ledger row, first and on its own: no sender and no subject
   const ledgerId = await withTenant(db, tenantId, async (tx) => {
     const r = await tx.query(
@@ -118,9 +119,17 @@ async function storePossible(db: Db, tenantId: string, mail: InboundMail, key: s
     const ledgerId = r.rows[0].id as string;
     const n = { ...needsPerson('other'), label: sorted.probablyNot ? 'probably_not_rfq' as const : null };
     const triageId = await openTriage(tx, ledgerId, mail, n, sorted.signs);
-    await finish(tx, ledgerId, 'person', `possible RFQ: ${sorted.rule}`);
+    await finish(tx, ledgerId, 'person', `${sorted.partnerReply ? 'partner reply, not linked' : 'possible RFQ'}: ${sorted.rule}`);
     return { outcome: 'person' as const, triageId, reason: n.reason };
   });
+}
+
+/** The mail answers (In-Reply-To or References) a Message-ID that is on one of the company's own domains: a reply to something WE sent. Identifiers only. */
+async function answersOwnMail(tx: Tx, mail: InboundMail): Promise<boolean> {
+  const ids = [...mail.inReplyTo, ...mail.references].filter(Boolean).map((x) => x.toLowerCase().replace(/>$/, ''));
+  if (!ids.length) return false;
+  const domains = (await tx.query(`SELECT lower(domain) AS d FROM company_domain`)).rows.map((r) => r.d as string);
+  return ids.some((id) => domains.some((d) => id.endsWith(`@${d}`)));
 }
 
 /** The sign sort for one mail: the reads it needs (link keys, our reference, a known sender, the mailbox) and nothing else. Exported for the tests and for the live list. */
@@ -159,7 +168,7 @@ export async function sortInbound(tx: Tx, mail: InboundMail): Promise<SortResult
     },
   };
   return sortMail({
-    facts: { mailboxKind: mb?.kind ?? 'unknown', mailboxAddress: mb?.address ?? null, from: mail.from.address || null, subject: mail.subject, attachmentNames: mail.attachments.map((a) => a.filename), ...(mail.headers ?? {}), ...(mail.sent ? { sent: true } : {}) },
+    facts: { answersOwnMail: await answersOwnMail(tx, mail), mailboxKind: mb?.kind ?? 'unknown', mailboxAddress: mb?.address ?? null, from: mail.from.address || null, subject: mail.subject, attachmentNames: mail.attachments.map((a) => a.filename), ...(mail.headers ?? {}), ...(mail.sent ? { sent: true } : {}) },
     lookups, body: () => mail.text, resolver: () => loadPortResolver(tx),
   });
 }
@@ -555,6 +564,40 @@ async function rfqFromCard(tx: Tx, triageId: string, mail: InboundMail, userId: 
   await tx.query(`UPDATE triage_item SET state = 'made_rfq', resolved_by = $2, resolved_at = now(), rfq_id = $3 WHERE id = $1`, [triageId, `user:${userId}`, out.rfqId]);
   await audit(tx, { actor: `user:${userId}`, action: 'triage.made_rfq', entity: 'triage_item', entityId: triageId, data: { rfqId: out.rfqId } });
   return { rfqId: out.rfqId, reference: out.reference };
+}
+
+/**
+ * "Link this mail to an RFQ" (decision 41): a coordinator links a "Partner reply, not linked" to one of their own RFQs. THE CLICK IS WHAT PERMITS THE READ: the mail becomes RFQ mail (its keys and its mail ref
+ * are written, the timeline says a person linked it) and the linked-mail hook (the partner reply reader) runs on it, in a savepoint, exactly as for any partner mail on an RFQ. Only a mail that is an open
+ * "partner reply, not linked" mark can be linked; anything else is refused. Codes and identifiers are all that is written; no text is kept beyond what the reader keeps for a partner reply on an RFQ.
+ */
+export async function linkPartnerReply(db: Db, tenantId: string, mail: InboundMail, rfqId: string, userId: string, o: { onLinkedMail?: LinkedMailHook }): Promise<{ reference: string; reason: string }> {
+  return withTenant(db, tenantId, async (tx) => {
+    const card = (await tx.query(`SELECT id FROM triage_item WHERE mailbox_id = $1 AND provider_ref = $2 AND state = 'open' AND 'partner_reply_unlinked' = ANY(signs) FOR UPDATE`, [mail.mailboxId, mail.providerId])).rows[0];
+    if (!card) throw new Error('not_a_partner_reply');
+    const rfq = (await tx.query(`SELECT id, reference, assignee_id FROM rfq WHERE id = $1 AND status IN ('open', 'paused') AND assignee_id = $2`, [rfqId, userId])).rows[0] as { id: string; reference: string; assignee_id: string | null } | undefined;
+    if (!rfq) throw new Error('not_your_rfq');
+    const keys = linkKeys(mail);
+    if (keys.messageId) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'message_id', $2) ON CONFLICT DO NOTHING`, [rfq.id, keys.messageId]);
+    if (keys.thread) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'thread', $2) ON CONFLICT DO NOTHING`, [rfq.id, keys.thread]);
+    await linkMail(tx, mail, rfq.id, 'partner', undefined);
+    await addTimeline(tx, { rfqId: rfq.id, actor: `user:${userId}`, kind: 'mail.arrived', data: { role: 'partner', linked_by: 'person', unverified: !mail.senderCheck.verified } });
+    let reason = `linked by a person to ${rfq.reference}`;
+    if (o.onLinkedMail) {
+      await tx.query('SAVEPOINT link_hook');
+      try {
+        const done = await o.onLinkedMail(tx, mail, rfq);
+        await tx.query('RELEASE SAVEPOINT link_hook');
+        if (done) reason = `${reason}; ${done.reason}`;
+      } catch (err) {
+        await tx.query('ROLLBACK TO SAVEPOINT link_hook');
+        reason = `${reason}; it could not be read further: ${cut(err instanceof Error ? err.name : String(err), 60)}`;
+      }
+    }
+    await tx.query(`UPDATE triage_item SET state = 'linked', resolved_by = $2, resolved_at = now(), rfq_id = $3 WHERE id = $1`, [card.id, `user:${userId}`, rfq.id]);
+    await audit(tx, { actor: `user:${userId}`, action: 'triage.linked_partner_reply', entity: 'triage_item', entityId: card.id, data: { rfqId: rfq.id } });
+    return { reference: rfq.reference, reason };
+  });
 }
 
 /** Who wrote a mail that belongs to an RFQ: a freight partner, someone inside the company (a colleague, or our own mail seen again), or the customer's side. */

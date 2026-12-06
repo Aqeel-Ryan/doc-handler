@@ -100,7 +100,6 @@ const ROUTES: Record<string, Route> = {
   'POST /inbox/:mailboxId/drafts/:id/attachments': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }, () => ({ name: 'a.pdf', data: Buffer.from('%PDF-1.4 walk').toString('base64') })),
   'DELETE /inbox/:mailboxId/drafts/:id/attachments/:aid': inb({ mailboxId: 'inboxBox', id: 'inboxMsg', aid: 'inboxAtt' }),
   'POST /inbox/:mailboxId/drafts/:id/send': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
-  'POST /inbox/:mailboxId/drafts/:id/continue-in-rfq': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
   'POST /inbox/:mailboxId/send-new': inb({ mailboxId: 'inboxBox' }, () => ({ to: ['x@y.test'], subject: 'S', text: 'x' })),
   // "Allow managing mail": by the mailbox's OWN person only, the Admin included (404): the Admin sees the list and the status, nothing more
   'POST /mailboxes/:id/allow-manage': box({ id: 'mailbox' }, () => ({}), { grant: { admin: [404] } }),
@@ -108,6 +107,7 @@ const ROUTES: Record<string, Route> = {
   // 3b: what changed (polled every 60 s), a Possible RFQ's two buttons, and the bunch of an RFQ. The old triage routes are gone (a plain 404).
   'GET /inbox/:mailboxId/changes': inb({ mailboxId: 'inboxBox' }),
   'POST /inbox/:mailboxId/messages/:id/make-rfq': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
+  'POST /inbox/:mailboxId/messages/:id/link-rfq': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }, () => ({ rfqId: '00000000-0000-4000-8000-000000000000' })),
   'POST /inbox/:mailboxId/messages/:id/not-for-us': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
   'POST /inbox/:mailboxId/messages/:id/not-for-us/undo': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
   // the bunch of an RFQ is mail: the coordinator who may see the RFQ reaches it; the Manager reads the RFQ page but NEVER its mail (404); nobody else sees the RFQ
@@ -124,6 +124,7 @@ const ROUTES: Record<string, Route> = {
   'POST /rfqs/:id/customer': priv(RFQ, () => ({ customerId: f.customer, contactId: f.contact })),
   'POST /rfqs/:id/customer-name': priv(RFQ, empty),
   'POST /rfqs/:id/customer-address/confirm': priv(RFQ, empty),
+  'POST /rfqs/:id/questions-draft/redo': priv(RFQ, empty),
   'POST /rfqs/:id/release-hold': priv(RFQ, () => ({ note: 'checked by hand' })),
   'POST /rfqs/:id/confirm-image': priv(RFQ, empty),
   'GET /rfqs/:id/lanes-review': priv(RFQ),
@@ -264,7 +265,7 @@ const NO_PARAM: Record<string, Open> = {
   'GET /places/search': open(EVERYONE), 'POST /places/resolve': open(EVERYONE), 'POST /places/confirm': open(['coord'], { body: () => ({}) }),
   'GET /inbox/notices': open(['coord']),
   // the person's OWN footer (step 3c part 2): a coordinator only; for everyone else there is no such page (404, the Admin, the Owner and a manager included); there is no id in any path, so no one can name another person's
-  'GET /me/choices/pending': open(['coord'], { denied: 404 }),
+  'GET /me/choices/pending': open(['coord'], { denied: 404 }), 'GET /me/choices': open(['coord'], { denied: 404 }), 'POST /me/choices/change': open(['coord'], { denied: 404, body: () => ({ key: 'cc_common', value: 'yes' }) }),
   'GET /me/footer': open(['coord'], { denied: 404 }), 'PUT /me/footer': open(['coord'], { denied: 404, body: () => ({ lines: ['Walk'] }) }), 'POST /me/footer/logo': open(['coord'], { denied: 404, body: () => ({ data: 'AAAA' }) }),
   'DELETE /me/footer/logo': open(['coord'], { denied: 404 }), 'DELETE /me/footer': open(['coord'], { denied: 404 }), 'POST /me/footer/preview': open(['coord'], { denied: 404, body: () => ({ lines: ['Walk'] }) }),
   'GET /inbox/compose-hints': open(['coord'], { denied: 404 }),

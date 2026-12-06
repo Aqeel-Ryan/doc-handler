@@ -100,8 +100,8 @@ describe('every kind of rfq_message draft has the footer, or a reason not to', (
       for (const k of ['plain.reply', 'plain.replyAll', 'plain.forward']) expect(t, f).toContain(`'${k}'`);
     }
     expect(read('apps/api/src/modules/inbox/compose.controller.ts')).toContain('footerObjects');
-    // the RFQ-linked reply, reply all and forward go through the RFQ writers above (makeRfqMailDraft, draftPartnerThreadReply), never the plain path
-    expect(read('apps/api/src/modules/inbox/compose.controller.ts')).toMatch(/draftPartnerThreadReply[\s\S]*makeRfqMailDraft/);
+    // decision 42: a reply, reply all or forward the user writes on RFQ mail is plain mail like any other (the controller no longer makes RFQ drafts from the inbox)
+    expect(read('apps/api/src/modules/inbox/compose.controller.ts')).not.toMatch(/draftPartnerThreadReply|makeRfqMailDraft/);
   });
   it('the ask-once choice 9 has ONE decision point, footerOnReplies, and it is used for every kind that is not new mail', () => {
     const k = read('packages/kernel/src/footer.ts');

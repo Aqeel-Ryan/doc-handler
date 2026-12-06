@@ -120,7 +120,7 @@ describe('nothing sends without a person', () => {
   it('a card can name only the routes the normal pages call', async () => {
     const { CARD_ROUTES } = await import('../../../packages/aqeel/src/service/cards.ts');
     expect(Object.fromEntries(Object.entries(CARD_ROUTES).map(([k, v]) => [k, `${v.method} ${v.path}`]))).toEqual({
-      send: 'POST /rfqs/:id/messages/:mid/send', claim: 'POST /rfqs/:id/claim', pass_on: 'POST /rfqs/:id/pass-on', extend: 'POST /rfqs/:id/sourcing/extend', outcome: 'POST /rfqs/:id/outcome', create_rfq: 'POST /rfqs',
+      send: 'POST /rfqs/:id/messages/:mid/send', claim: 'POST /rfqs/:id/claim', pass_on: 'POST /rfqs/:id/pass-on', extend: 'POST /rfqs/:id/sourcing/extend', outcome: 'POST /rfqs/:id/outcome', create_rfq: 'POST /rfqs', change_choice: 'POST /me/choices/change',
     });
   });
   it('the draft view Aqeel reads (and what it imports) writes nothing', () => {
@@ -308,12 +308,14 @@ describe('nothing composes or sends ordinary mail without a person (step 3c)', (
     const limits = text.get(path.join(root, 'apps/api/src/common/rate-limit.guard.ts'))!;
     for (const h of ['reply', 'replyAll', 'forward', 'newDraft', 'saveDraft', 'deleteDraft', 'attach', 'detach', 'send', 'sendNew']) expect(limits, h).toContain(`'ComposeController.${h}'`);
   });
-  it('the server refuses the plain route for RFQ mail before it sends, and sends nothing without a recipient check first', () => {
+  it('decision 42: the plain route no longer refuses RFQ mail; it checks the mailbox may send and the recipients, works out the audit facts BEFORE it sends, and sends nothing without a person', () => {
     const t = ctl();
     const send = t.slice(t.indexOf('private async sendNow('));
-    expect(send.indexOf('this.rfqOf(')).toBeGreaterThan(-1);
-    expect(send.indexOf('this.refuseRfq(')).toBeLessThan(send.indexOf('p.sendDraft('));
+    expect(t).not.toMatch(/refuseRfq\(/);
+    expect(send.indexOf('this.rfqFacts(')).toBeGreaterThan(-1);
+    expect(send.indexOf('this.rfqFacts(')).toBeLessThan(send.indexOf('p.sendDraft('));
     expect(send.indexOf('send_allowed')).toBeLessThan(send.indexOf('p.sendDraft('));
+    expect(send.indexOf("'no_recipient'")).toBeLessThan(send.indexOf('p.sendDraft('));
   });
   it('the compose door holds no database access and keeps nothing of a mail', () => {
     for (const f of files.map(rel).filter((f) => f.startsWith(COMPOSE_DIR))) {

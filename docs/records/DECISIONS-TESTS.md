@@ -7,7 +7,7 @@ From now on the report's "Checked against DECISIONS.md" line names every decisio
 | # | Decision | Tests | Note |
 |---|---|---|---|
 | 1 | Standalone product | no test | a statement of scope: there is nothing to run. The drift audit (`DRIFT-AUDIT.md`) is the check. |
-| 2 | Optional features are switches, off by default | partial: `apps/api/test/roles.db.test.ts` (the Managers switch, off by default) | other switches (partner protection, Aqeel's own) have no default-off test. |
+| 2 | Optional features are switches, off by default | `packages/access/test/new-company-defaults.db.test.ts` (every boolean switch of a new company is off but Aqeel's, decision 24), `apps/api/test/roles.db.test.ts` | |
 | 3 | Four roles | `packages/access/test/permissions.unit.test.ts`, `apps/api/test/roles.db.test.ts`, `apps/api/test/access-walk.db.test.ts` | |
 | 4 | One common repository; allot by email | `packages/intake/test/allot.unit.test.ts`, `packages/intake/test/possible-rfq.db.test.ts` (allot line becomes an RFQ), `packages/intake/test/sort.unit.test.ts` | |
 | 5 | A person presses Send | `apps/api/test/no-auto-send.unit.test.ts` (structural), `apps/api/test/send.db.test.ts`, `apps/api/test/compose-api.db.test.ts` | |
@@ -23,12 +23,12 @@ From now on the report's "Checked against DECISIONS.md" line names every decisio
 | 15 | The product learns from reviews | no test found by name in this run | `docs/plans/LEARNING.md` is the plan; check before the learning round. |
 | 16 | Partner protection document | `apps/api/test/access-walk.db.test.ts` (who may upload), `apps/api/test/partner-text-no-customer.db.test.ts` | the partner-sees-shipper-only-in-the-booking rule: partial. |
 | 17 | The Admin is always a separate account | `apps/api/test/roles.db.test.ts` | |
-| 18 | Ask-once choices | `packages/kernel/test/choices.unit.test.ts`, `apps/api/test/choices-api.db.test.ts` | the question on screen has no browser test; changing an answer through Aqeel is not built. |
+| 18 | Ask-once choices | `packages/kernel/test/choices.unit.test.ts` (a choice with no consumer cannot be asked), `apps/api/test/choices-api.db.test.ts`, `apps/api/test/aqeel-api.db.test.ts` (change by card), `e2e/specs/choices.spec.ts` (a fresh user, both languages) | |
 | 19 | The product does not advise on pricing | no test | an absence; the mood and signal code is checked by `packages/signals/test/mood.unit.test.ts` (no price in a label) only in part. |
 | 20 | Credit-limit warning, never blocks | `packages/quoting/test/payment-terms.db.test.ts` (partial) | |
-| 21 | Blocked-country list is the company's | `packages/sanctions/test/service.db.test.ts` (partial) | "the product ships no list of its own" has no test. |
+| 21 | Blocked-country list is the company's | `packages/access/test/new-company-defaults.db.test.ts` (empty by default, and no source file sets a list), `packages/sanctions/test/service.db.test.ts` | |
 | 22 | Sanctions screening | `packages/sanctions/test/service.db.test.ts`, `packages/sanctions/test/parties.db.test.ts`, `apps/api/test/sanctions-api.db.test.ts`, `e2e/specs/sanctions.spec.ts` | |
-| 23 | Two merged review screens | no test | not built yet (INBOX-3D.md section 0). |
+| 23 | Two merged review screens | `apps/api/test/checks-inventory.unit.test.ts` (every check, enforced by the server) | **the screens are not built** (waits for a later run); the checks they merge are held by the server and tested. |
 | 24 | Aqeel on by default, Admin can switch off | `apps/api/test/aqeel-api.db.test.ts` (partial) | |
 | 25 | Email-first | `e2e/specs/inbox.spec.ts`, `apps/web/test/inbox.unit.test.ts` | the Outlook add-in is not built. |
 | 26 | Mail bunched by context, RFQs separated | `packages/intake/test/inbox-3b.db.test.ts`, `apps/api/test/inbox-3b-api.db.test.ts` | |
@@ -44,3 +44,12 @@ From now on the report's "Checked against DECISIONS.md" line names every decisio
 | 36 | Each coordinator's own footer | `packages/mail/test/footer-html.unit.test.ts`, `packages/quoting/test/footer-hash.unit.test.ts`, `apps/api/test/footer-api.db.test.ts`, `apps/api/test/footer-writers.unit.test.ts`, `e2e/specs/footer.spec.ts` | |
 | 37 | Eight social-intelligence behaviours on RFQ mail | `packages/signals/test/*.test.ts`, `packages/intake/test/mood-wiring.db.test.ts`, `apps/worker/test/mood.db.test.ts`, `apps/api/test/alerts-quiet.unit.test.ts`, `packages/intake/test/sent-mail.db.test.ts` (who waits on whom) | behaviours 5 (habits) and 6 (drafts from templates) are partial. |
 | 38 | "Passed on by me" | ask-once choice 1 is built in 3d; the board scope: `apps/api/test/api.db.test.ts` (partial) | the move at the chosen moment: no test (choice 1 has no consumer until step 4). |
+| 39 | "My choices" page when Aqeel is off | `apps/api/test/choices-api.db.test.ts` (absent while Aqeel is on, present when off, own answers only) | the page itself has no browser test. |
+| 40 | Possible RFQ only for mail that may be an RFQ; shared "Not for us" in the common mailbox | `packages/intake/test/sort-heldout.unit.test.ts` (sets A to C: no non-RFQ shown as Possible), `packages/intake/test/sort.unit.test.ts`, `packages/intake/test/common-dismissal.db.test.ts` (second coordinator, undo at 11 and 13 hours) | set D shows 3 non-RFQ mails as Possible (pinned, reported). |
+| 41 | "Link this mail to an RFQ" only on an unlinked partner reply | `packages/intake/test/partner-reply-unlinked.db.test.ts`, `apps/api/test/model-call-sites.unit.test.ts` (the action exists nowhere else; the reader runs only from the link route) | |
+| 42 | The mailbox is the user's own; MARSA's guarantees apply to what MARSA prepares; audited | `apps/api/test/compose-api.db.test.ts` (reply and forward on RFQ mail are plain, to anyone, notices, audit without addresses), `packages/db/test/rls.db.test.ts` (audit rows cannot be changed), `apps/api/test/partner-text-no-customer.db.test.ts` (prepared mail only) | |
+
+## Which decisions cannot be tested by nature, and which wait for a later step
+
+- **By nature (a statement of scope, a design aim or an absence):** 1, 8, 10, 19, 29. (15, the learning from reviews, waits for its round.)
+- **Wait for a later step:** 11 (WhatsApp part), 25 (the Outlook add-in), 27, 28, 33, 34, 35's absences, 23 (the merged screens), 38 (its choice has no consumer until step 4).

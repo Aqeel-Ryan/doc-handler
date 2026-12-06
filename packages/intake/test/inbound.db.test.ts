@@ -252,10 +252,10 @@ describe('link first, the duplicate guard, the ledger', () => {
       await run(w, mailOf(w, { from: { address: `rfq@${w.dom}`, name: 'us' }, subject: 'sent copy', text: secret })),  // noise: our own
       await run(w, mailOf(w, { subject: 'Hello', text: `Just saying hello ${secret}` })),                                // a known customer's chat
     ];
-    expect(outs.map((o) => o.outcome)).toEqual(['rfq', 'noise', 'noise', 'noise', 'person']);   // the last is from the customer the first mail made: a known sender is a sign, so it is a Possible RFQ
+    expect(outs.map((o) => o.outcome)).toEqual(['rfq', 'noise', 'noise', 'noise', 'noise']);   // the last is from the customer the first mail made: a known sender who writes nothing that asks is ordinary mail (decision 40)
     await withTenant(appDb(), w.t, async (tx) => {
       const rows = (await tx.query(`SELECT outcome, reason, subject, from_addr FROM inbound_ledger`)).rows;
-      expect(rows).toHaveLength(2);   // the RFQ's mail and the Possible RFQ: the three ordinary mails left no row at all
+      expect(rows).toHaveLength(1);   // the RFQ's mail only: the four ordinary mails left no row at all
       for (const r of rows) { expect(['handled', 'rfq', 'person']).toContain(r.outcome); expect(r.reason).toBeTruthy(); expect(r.subject).toBeNull(); expect(r.from_addr).toBeNull(); }
       for (const table of ['inbound_ledger', 'triage_item', 'timeline_event', 'audit_entry', 'alert', 'rfq_mail_link', 'rfq_mail_ref']) {
         const hit = (await tx.query(`SELECT count(*)::int AS n FROM ${table} t WHERE t::text LIKE $1`, [`%${secret}%`])).rows[0].n;

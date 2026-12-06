@@ -10,7 +10,6 @@ import { withTenant } from '@spot/db';
 import { Coded } from '../src/common/errors.ts';
 import { appDb, closeDbs, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
-import { fakeOutbox } from '../src/modules/send/doors.ts';
 import { InboxNotFound, MailUnavailable, type InboxMessage, type MailReadPort } from '@spot/mail/inbox';
 import { checkPatch, ComposeGone, FooterUnavailable, firstDraft, replyRecipients, type ComposeDraft, type ComposePort, type StartArgs } from '@spot/mail/compose';
 import { FakeGoogle } from '../../../packages/mail/test/fake-google.ts';
@@ -260,7 +259,6 @@ describe('the once-only notice "manage_consent_needed"', () => {
 });
 
 // ═══════════════════════════ composing ═══════════════════════════
-const ORIG = 'CUSTOMER-ORIGINAL-TEXT-1234';
 describe('reply, reply all, forward: ordinary mail is a provider draft, RFQ mail is an RFQ draft', () => {
   it('ordinary mail in her own mailbox -> mode plain with a provider draft: recipients, Re: subject, the thread headers; nothing in the database', async () => {
     hold(saras, { id: 'o-1', threadId: 't-o1', subject: 'RE: Hello there', from: 'buyer@plain.test', to: ['sara@compose.test', 'peer@plain.test'], cc: ['cc@plain.test'], mid: '<o-1@plain.test>', refs: ['<root@plain.test>'] });
@@ -315,81 +313,53 @@ describe('reply, reply all, forward: ordinary mail is a provider draft, RFQ mail
   });
 });
 
-describe('the one Send route for RFQ mail: a reply, reply all or forward of an RFQ mail is an rfq_message draft; the plain route refuses it', () => {
-  it('a customer mail on an RFQ -> mode rfq: a customer_reply draft (To the customer, Cc the common mailbox, In-Reply-To, no quoted text, the sending mailbox set); asking for plain is refused', async () => {
+describe('DECISION 42: the mailbox is the user\'s own: reply, reply all and forward on the mail of an RFQ are plain mail, to anyone, audited', () => {
+  it('a reply to a customer mail on an RFQ is a provider draft with the quoted original (nothing in MARSA\'s database), it sends to anyone, and the record says it was written by the user', async () => {
     const rfq = await rfqOf(sara.id, { customerEmail: 'buyer@gulf.test', confirmed: true });
     hold(common, { id: 'r-1', threadId: 't-r1', subject: 'Quote request', from: 'buyer@gulf.test', to: ['rfq@compose.test'], mid: '<r-1@gulf.test>', refs: ['<r-0@gulf.test>'] });
     await link(rfq, common, 'r-1');
-    const plain = await call('POST', `/inbox/${common}/messages/r-1/reply`, sara, { mode: 'plain' });
-    expect(plain.status).toBe(409);
-    expect(plain.json.error).toMatchObject({ code: 'rfq_mail', message: 'This mail belongs to RFQ {reference}: send it from the RFQ.' });
-    expect(plain.json.error.params.reference).toMatch(/^RFQ-2026-7/);
     const r = await call('POST', `/inbox/${common}/messages/r-1/reply`, sara, {});
     expect(r.status, r.text).toBe(200);
-    expect(r.json).toMatchObject({ mode: 'rfq', rfqId: rfq, kind: 'customer_reply' });
-    const m = (await q<Record<string, any>>(`SELECT * FROM rfq_message WHERE id = $1`, [r.json.messageId]))[0]!;
-    expect(m).toMatchObject({ kind: 'customer_reply', status: 'draft', recipient_basis: 'customer', to_addrs: ['buyer@gulf.test'], cc_addrs: ['rfq@compose.test'], subject: 'Re: Quote request', in_reply_to: '<r-1@gulf.test>', references_ids: ['<r-0@gulf.test>', '<r-1@gulf.test>'], mailbox_id: saras, body: '' });
-    expect(JSON.stringify(m)).not.toContain(ORIG);   // no quoted customer text is stored
-    expect(sent).toHaveLength(0);   // nothing was sent
-    // it goes through THE Send route, with its checks: the person writes it, reads it, sends it
-    const mid = r.json.messageId as string;
-    expect((await call('PATCH', `/rfqs/${rfq}/messages/${mid}`, sara, { body: 'Dear Buyer, our rate is attached. Regards' })).status).toBe(200);
-    const view = (await call('GET', `/rfqs/${rfq}/messages/${mid}`, sara)).json;
-    expect(view.hash).toMatch(/^[0-9a-f]{64}$/);
-    const before = fakeOutbox.mails.length;
-    const s = await call('POST', `/rfqs/${rfq}/messages/${mid}/send`, sara, { content_hash: view.hash });
-    expect(s.status, s.text).toBe(200);
-    expect(fakeOutbox.mails).toHaveLength(before + 1);
-    const out = fakeOutbox.mails[before]!;
-    expect(out).toMatchObject({ from: 'sara@compose.test', to: ['buyer@gulf.test'], cc: ['rfq@compose.test'], subject: 'Re: Quote request', inReplyTo: ['<r-1@gulf.test>'] });
-    expect(out.text).toContain('our rate is attached');
-    expect(out.html).toContain('our rate is attached');   // text AND HTML (multipart/alternative) on the RFQ path too
-    expect((await call('POST', `/rfqs/${rfq}/messages/${mid}/send`, sara, { content_hash: view.hash })).status).toBe(409);   // at most once
-    expect(fakeOutbox.mails).toHaveLength(before + 1);
+    expect(r.json.mode).toBe('plain');
+    expect(await q(`SELECT id FROM rfq_message WHERE rfq_id = $1`, [rfq])).toEqual([]);   // MARSA prepared nothing
+    const d = r.json.draft as ComposeDraft;
+    const sent0 = sent.length;
+    const put = await call('PUT', `/inbox/${saras}/drafts/${d.id}`, sara, { to: ['anyone@elsewhere.test'], html: '<p>My own words</p>' });
+    expect(put.status, put.text).toBe(200);
+    const s2 = await call('POST', `/inbox/${saras}/drafts/${put.json.id}/send`, sara);
+    expect(s2.status, s2.text).toBe(200);
+    expect(sent).toHaveLength(sent0 + 1);
+    const a = (await q(`SELECT actor, entity_id, data FROM audit_entry WHERE action = 'rfq.mail_written_by_user' ORDER BY id DESC LIMIT 1`))[0]!;
+    expect(a).toMatchObject({ actor: `user:${sara.id}`, entity_id: rfq, data: { writtenBy: 'user', toKnownPartner: false, toPartyWithOpenMatch: false } });
+    expect(JSON.stringify(a.data)).not.toMatch(/elsewhere|anyone|My own words|Quote request/);   // no address, subject or text
   });
-
-  it('a partner\'s mail -> a partner_followup (To the partner, no Cc of the common mailbox, partner_id set); a forward -> rfq_forward (no recipient yet), refused at Send to a partner address', async () => {
+  it('a forward of RFQ mail to a known freight partner is allowed (no refusal); the draft says so in one line (a notice, never a block); the audit records it', async () => {
     const rfq = await rfqOf(sara.id, { customerEmail: 'buyer@gulf.test', confirmed: true });
-    const partner = (await q<{ id: string }>(`INSERT INTO freight_partner (tenant_id, name, name_norm, emails) VALUES (app_current_tenant(), 'Seaway', 'seaway-c', $1) RETURNING id`, [['rates@seaway.test']]))[0]!.id;
-    hold(saras, { id: 'p-1', threadId: 't-p1', subject: 'RE: Rate request', from: 'rates@seaway.test', to: ['sara@compose.test'], mid: '<p-1@seaway.test>' });
-    await link(rfq, saras, 'p-1', 'partner');
-    const r = await call('POST', `/inbox/${saras}/messages/p-1/reply`, sara, {});
-    expect(r.json).toMatchObject({ mode: 'rfq', kind: 'partner_followup' });
-    expect((await q<Record<string, any>>(`SELECT * FROM rfq_message WHERE id = $1`, [r.json.messageId]))[0]).toMatchObject({ kind: 'partner_followup', recipient_basis: 'partner', to_addrs: ['rates@seaway.test'], cc_addrs: [], partner_id: partner, subject: 'Re: Rate request', mailbox_id: saras });
-    const f = await call('POST', `/inbox/${saras}/messages/p-1/forward`, sara, {});
-    expect(f.json).toMatchObject({ mode: 'rfq', kind: 'rfq_forward' });
-    const mid = f.json.messageId as string;
-    expect((await q<Record<string, any>>(`SELECT * FROM rfq_message WHERE id = $1`, [mid]))[0]).toMatchObject({ kind: 'rfq_forward', recipient_basis: 'manual', to_addrs: [], subject: 'Fwd: Rate request', in_reply_to: null });
-    expect((await call('PATCH', `/rfqs/${rfq}/messages/${mid}`, sara, { to: ['rates@seaway.test'], body: 'See below.' })).status).toBe(200);
-    const view = (await call('GET', `/rfqs/${rfq}/messages/${mid}`, sara)).json;
-    const before = fakeOutbox.mails.length;
-    const s = await call('POST', `/rfqs/${rfq}/messages/${mid}/send`, sara, { content_hash: view.hash });
-    expect(s.status).toBe(422);
-    expect(s.json.error.code).toBe('forward_to_partner');
-    expect(fakeOutbox.mails).toHaveLength(before);
-    // to a colleague it goes
-    expect((await call('PATCH', `/rfqs/${rfq}/messages/${mid}`, sara, { to: ['colleague@compose.test'] })).status).toBe(200);
-    const v2 = (await call('GET', `/rfqs/${rfq}/messages/${mid}`, sara)).json;
-    expect((await call('POST', `/rfqs/${rfq}/messages/${mid}/send`, sara, { content_hash: v2.hash })).status).toBe(200);
-    expect(fakeOutbox.mails).toHaveLength(before + 1);
+    await q(`INSERT INTO freight_partner (tenant_id, name, name_norm, emails) VALUES (app_current_tenant(), 'Seaway', 'seaway-d42', $1)`, [['rates@seaway.test']]);
+    hold(saras, { id: 'f-1', threadId: 't-f1', subject: 'Cargo details', from: 'buyer@gulf.test', to: ['sara@compose.test'], mid: '<f-1@gulf.test>' });
+    await link(rfq, saras, 'f-1');
+    const f = await call('POST', `/inbox/${saras}/messages/f-1/forward`, sara, {});
+    expect(f.json.mode).toBe('plain');
+    const d = f.json.draft as ComposeDraft;
+    expect(d.text).toMatch(/Forwarded message/);   // the original is in the draft, fetched live
+    const put = await call('PUT', `/inbox/${saras}/drafts/${d.id}`, sara, { to: ['rates@seaway.test'] });
+    expect(put.json.notices).toMatchObject({ partnerSeesCustomerMail: true });
+    const s2 = await call('POST', `/inbox/${saras}/drafts/${put.json.id}/send`, sara);
+    expect(s2.status, s2.text).toBe(200);
+    const a = (await q(`SELECT data FROM audit_entry WHERE action = 'rfq.mail_written_by_user' ORDER BY id DESC LIMIT 1`))[0]!;
+    expect(a.data).toMatchObject({ writtenBy: 'user', originalIncluded: true, toKnownPartner: true });
   });
-
-  it('an RFQ that is not hers: the mail on it is RFQ mail for her too (never the plain route), and she is told so without the RFQ\'s details', async () => {
+  it('an RFQ that is not hers: she can still reply from her own mailbox; the record names the RFQ, the screen shows her nothing of it', async () => {
     const rfq = await rfqOf(omar.id, { customerEmail: 'x@y.test' });
     hold(saras, { id: 'x-1', subject: 'Not mine', from: 'x@y.test', to: ['sara@compose.test'], mid: '<x-1@y.test>' });
     await link(rfq, saras, 'x-1');
     const r = await call('POST', `/inbox/${saras}/messages/x-1/reply`, sara, {});
-    expect(r.status).toBe(409);
-    expect(r.json.error.code).toBe('rfq_not_yours');
-    expect(JSON.stringify(r.json)).not.toMatch(/RFQ-2026/);
+    expect(r.status).toBe(200);
+    expect(r.json.draft.notices).toEqual({ partnerSeesCustomerMail: false, openMatch: [] });
   });
-
-  it('a mail a person turns into an RFQ later moves to the RFQ path', async () => {
-    hold(saras, { id: 'late-1', threadId: 't-late', subject: 'Later', from: 'z@z.test', to: ['sara@compose.test'], mid: '<late-1@z.test>' });
-    expect((await call('POST', `/inbox/${saras}/messages/late-1/reply`, sara, {})).json.mode).toBe('plain');
-    const rfq = await rfqOf(sara.id, { customerEmail: 'z@z.test', confirmed: true });
-    await link(rfq, saras, 'late-1');
-    expect((await call('POST', `/inbox/${saras}/messages/late-1/reply`, sara, {})).json.mode).toBe('rfq');
+  it('audit rows cannot be changed or deleted by the application role', async () => {
+    await expect(q(`UPDATE audit_entry SET action = 'x' WHERE action = 'rfq.mail_written_by_user'`)).rejects.toThrow(/permission denied|append-only/);
+    await expect(q(`DELETE FROM audit_entry WHERE action = 'rfq.mail_written_by_user'`)).rejects.toThrow(/permission denied|append-only/);
   });
 });
 
@@ -428,28 +398,17 @@ describe('Send for ordinary mail: a person\'s click, once; the draft is the unit
     expect(sent).toHaveLength(before);
   });
 
-  it('the server\'s own rule: a draft whose In-Reply-To or thread links to an RFQ is REFUSED by the plain route, whatever the client says (nothing is sent)', async () => {
+  it('a draft whose In-Reply-To or thread is on an RFQ is NOT refused any more (decision 42): it sends, and the audit names the RFQ', async () => {
     const rfq = await rfqOf(sara.id, { customerEmail: 'q@rfq.test', confirmed: true });
-    // 1. by a Message-ID header the RFQ holds
     await q(`INSERT INTO rfq_mail_ref (tenant_id, rfq_id, mailbox_id, message_id_header, role, direction, received_at) VALUES (app_current_tenant(), $1, $2, '<held-1@rfq.test>', 'sent', 'out', now())`, [rfq, saras]);
     const d = await ready(['q@rfq.test']);
     drafts.set(d.id, { ...drafts.get(d.id)!, inReplyTo: '<held-1@rfq.test>' });
     const before = sent.length;
     const r = await call('POST', `/inbox/${saras}/drafts/${d.id}/send`, sara);
-    expect(r.status).toBe(409);
-    expect(r.json.error).toMatchObject({ code: 'rfq_mail', message: 'This mail belongs to RFQ {reference}: send it from the RFQ.' });
-    // 2. by a References entry
-    drafts.set(d.id, { ...drafts.get(d.id)!, inReplyTo: null, references: ['<other@x.test>', '<held-1@rfq.test>'] });
-    expect((await call('POST', `/inbox/${saras}/drafts/${d.id}/send`, sara)).json.error.code).toBe('rfq_mail');
-    // 3. by the thread (the RFQ's thread key in rfq_mail_ref)
-    drafts.set(d.id, { ...drafts.get(d.id)!, references: [], threadId: 'thread-of-the-rfq' });
-    await q(`INSERT INTO rfq_mail_ref (tenant_id, rfq_id, mailbox_id, provider_id, thread_id, role, direction, received_at) VALUES (app_current_tenant(), $1, $2, 'pid-t', 'thread-of-the-rfq', 'customer', 'in', now())`, [rfq, saras]);
-    expect((await call('POST', `/inbox/${saras}/drafts/${d.id}/send`, sara)).json.error.code).toBe('rfq_mail');
-    // 4. send-new has no thread: it can only be ordinary mail
-    expect(sent).toHaveLength(before);
-    expect(drafts.has(d.id)).toBe(true);   // the draft stays
+    expect(r.status, r.text).toBe(200);
+    expect(sent).toHaveLength(before + 1);
+    expect((await q(`SELECT entity_id FROM audit_entry WHERE action = 'rfq.mail_written_by_user' ORDER BY id DESC LIMIT 1`))[0]!.entity_id).toBe(rfq);
   });
-
   it('send-new: the draft is made first, then sent; a double click with the same key sends once; a failure leaves the draft (its id is in the answer)', async () => {
     const before = sent.length;
     const body = { to: ['new@plain.test'], subject: 'Hello', text: 'Hi there', clientKey: 'key-0001-abcdef' };

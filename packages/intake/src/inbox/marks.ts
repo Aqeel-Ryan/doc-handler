@@ -35,6 +35,32 @@ export async function dismissalsOf(tx: Tx, userId: string): Promise<Dismissals> 
   return { has: (m, p) => keys.has(dismissKey(pepper, m, p)) };
 }
 
+/** How long any coordinator can undo a "Not for us" in the common mailbox (decision 40). */
+export const COMMON_UNDO_HOURS = 12;
+export interface CommonDismissal { by: string; at: string; canUndo: boolean }
+/** The common mailbox's dismissals for these mails: who dismissed each (a name), when, and whether the Undo is still there. */
+export async function commonDismissalsOf(tx: Tx, mailboxId: string, providerIds: string[], now: Date): Promise<Map<string, CommonDismissal>> {
+  const out = new Map<string, CommonDismissal>();
+  if (!providerIds.length) return out;
+  const pepper = await pepperOf(tx);
+  const byKey = new Map(providerIds.map((p) => [dismissKey(pepper, mailboxId, p), p]));
+  const rows = (await tx.query(`SELECT d.key_hash, d.dismissed_at, u.display_name FROM common_dismissal d JOIN app_user u ON u.id = d.dismissed_by AND u.tenant_id = d.tenant_id WHERE d.key_hash = ANY($1)`, [[...byKey.keys()]])).rows;
+  for (const r of rows) { const at = new Date(r.dismissed_at); out.set(byKey.get(r.key_hash)!, { by: r.display_name as string, at: at.toISOString(), canUndo: now.getTime() - at.getTime() < COMMON_UNDO_HOURS * 3_600_000 }); }
+  return out;
+}
+export async function dismissCommon(tx: Tx, userId: string, mailboxId: string, providerId: string): Promise<void> {
+  await tx.query(`INSERT INTO common_dismissal (tenant_id, key_hash, dismissed_by) VALUES (app_current_tenant(), $1, $2) ON CONFLICT DO NOTHING`, [dismissKey(await pepperOf(tx), mailboxId, providerId), userId]);
+}
+/** Undo, for any coordinator, within 12 hours of the dismissal; later: false (the Undo is gone). */
+export async function undismissCommon(tx: Tx, mailboxId: string, providerId: string, now: Date): Promise<'undone' | 'expired' | 'none'> {
+  const key = dismissKey(await pepperOf(tx), mailboxId, providerId);
+  const row = (await tx.query(`SELECT dismissed_at FROM common_dismissal WHERE key_hash = $1`, [key])).rows[0];
+  if (!row) return 'none';
+  if (now.getTime() - new Date(row.dismissed_at).getTime() >= COMMON_UNDO_HOURS * 3_600_000) return 'expired';
+  await tx.query(`DELETE FROM common_dismissal WHERE key_hash = $1`, [key]);
+  return 'undone';
+}
+
 export async function dismiss(tx: Tx, userId: string, mailboxId: string, providerId: string): Promise<void> {
   await tx.query(`INSERT INTO possible_dismissal (tenant_id, user_id, key_hash) VALUES (app_current_tenant(), $1, $2) ON CONFLICT DO NOTHING`, [userId, dismissKey(await pepperOf(tx), mailboxId, providerId)]);
 }
@@ -77,14 +103,15 @@ export interface ListedMail { id: string; threadId: string | null; subject: stri
 /** `mails`: the TRUE number of mails of this RFQ the product holds an identifier for (rfq_mail_ref), never the number loaded on the page: `here` in mailboxes this person may read, `other` in other people's mailboxes. */
 export interface RfqMark { id: string; reference: string; state: string; role: string; mails?: { here: number; other: number } }
 export interface PossibleMark { reason: PossibleReason; strong: boolean; probablyNot: boolean }
-export interface Marks { rfq?: RfqMark; possible?: PossibleMark }
+/** `dismissed`: in the COMMON mailbox a coordinator said "Not for us" (shown on the row with who; the Undo exists for 12 hours). */
+export interface Marks { rfq?: RfqMark; possible?: PossibleMark; /** A known partner's mail that no RFQ holds (decision 41). */ partnerReply?: { unlinked: true }; dismissed?: CommonDismissal }
 
 /**
  * The marks of one page of the list. `rfq`: the mail is in rfq_mail_ref for this mailbox (or its conversation is on an RFQ). `possible`: a stored Possible RFQ mark this person has not
  * dismissed, or else a live sign worked out from the subject and the sender alone (the sort with no body). Ordinary mail ("none") gets neither. A few queries for the whole page, nothing
  * written, nothing of the mail kept.
  */
-export async function marksForPage(tx: Tx, o: { userId: string; viewer: Viewer; mailboxId: string; provider: 'google' | 'microsoft' | 'imap'; mailboxKind: 'personal' | 'common'; mailboxAddress: string; /** The folder in view is Sent: its rows carry no live sign (Sent mail is never a Possible RFQ). */ inSent?: boolean; items: ListedMail[] }): Promise<Map<string, Marks>> {
+export async function marksForPage(tx: Tx, o: { userId: string; viewer: Viewer; mailboxId: string; provider: 'google' | 'microsoft' | 'imap'; mailboxKind: 'personal' | 'common'; mailboxAddress: string; now?: Date; /** The folder in view is Sent: its rows carry no live sign (Sent mail is never a Possible RFQ). */ inSent?: boolean; items: ListedMail[] }): Promise<Map<string, Marks>> {
   const out = new Map<string, Marks>();
   if (!o.items.length) return out;
   const intake = new Map<string, string>();   // intake id -> list id
@@ -117,11 +144,14 @@ export async function marksForPage(tx: Tx, o: { userId: string; viewer: Viewer; 
   for (const x of hidden) {
     for (const id of [...(x.provider_id && intake.has(x.provider_id) ? [intake.get(x.provider_id)!] : []), ...(x.thread_id ? threads.get(x.thread_id) ?? [] : [])]) if (!out.has(id)) out.set(id, {});
   }
-  const dismissed = await dismissalsOf(tx, o.userId);
+  // "Not for us": in a PERSONAL mailbox the person's own; in the COMMON mailbox one shared row for everybody (decision 40), with who and when
+  const common = o.mailboxKind === 'common' ? await commonDismissalsOf(tx, o.mailboxId, [...intake.keys()], o.now ?? new Date()) : null;
+  const mine = common ? null : await dismissalsOf(tx, o.userId);
+  const dismissed: Dismissals = { has: (mb, p) => (common ? common.has(p) : mine!.has(mb, p)) };
   const stored = (await tx.query(
     `SELECT t.provider_ref, t.kind, t.label, t.signs FROM triage_item t WHERE t.mailbox_id = $1 AND t.provider_ref = ANY($2) AND t.state = 'open' AND ${cardVisibleSql('t', 3)}`,
     [o.mailboxId, [...intake.keys()], o.userId])).rows.filter((t) => !dismissed.has(o.mailboxId, t.provider_ref as string));
-  for (const t of stored) { const id = intake.get(t.provider_ref); if (id && !out.has(id)) out.set(id, { possible: { reason: t.kind, strong: strongOf(t.signs), probablyNot: t.label === 'probably_not_rfq' } }); }
+  for (const t of stored) { const id = intake.get(t.provider_ref); if (id && !out.has(id) && (t.signs as string[]).includes('partner_reply_unlinked')) { out.set(id, { partnerReply: { unlinked: true } }); continue; } if (id && !out.has(id)) out.set(id, { possible: { reason: t.kind, strong: strongOf(t.signs), probablyNot: t.label === 'probably_not_rfq' } }); }
   // live signs: subject and sender only, for mail with no mark yet and not dismissed
   const rest = o.inSent ? [] : o.items.filter((m) => !out.has(m.id));
   if (rest.length) {
@@ -142,5 +172,6 @@ export async function marksForPage(tx: Tx, o: { userId: string; viewer: Viewer; 
       if (r.class === 'sign' || r.class === 'known_party') out.set(m.id, { possible: { reason: 'live_sign', strong: r.strong, probablyNot: r.probablyNot } });
     }
   }
+  if (common) for (const [pid, d] of common) { const lid = intake.get(pid); if (lid && !out.get(lid)?.rfq) out.set(lid, { ...(out.get(lid) ?? {}), dismissed: d }); }
   return out;
 }

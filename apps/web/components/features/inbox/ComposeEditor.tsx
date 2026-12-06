@@ -6,7 +6,7 @@ import { fileSize } from '@/lib/inbox';
 import { uiText } from '@/lib/tr';
 import {
   AUTOSAVE_MS, canSend, editorHtml, FILE_WORDS, fileRoom, fileToBase64, keepLogoCid, parseRecipients, pastedText, recipientSummary, recipientText, safeLink, failureOf,
-  type ComposeDraft, type ComposeKind,
+  type ComposeDraft, type ComposeKind, type ComposeNotices,
 } from '@/lib/compose';
 import { Icon } from '@/components/ui';
 import { Dialog, trapKeys } from '@/components/ui/Dialog';
@@ -29,11 +29,9 @@ const TITLES: Record<ComposeTitle, string> = { new: uiText('New mail'), reply: u
  *  - The footer is already in the draft (the data-marsa-footer block, its logo as cid:marsa-footer-logo): it is shown with the logo from the person's own footer, and saved back as it was.
  *  - Escape asks: keep the draft in Drafts, discard it, or keep writing.
  */
-export function ComposeEditor({ initial, title, commonAddress, fromCommon, footerOffer, logoDataUrl, narrow, onClose, onFooterOfferSeen, onContinueInRfq }: {
+export function ComposeEditor({ initial, title, commonAddress, fromCommon, footerOffer, logoDataUrl, narrow, onClose, onFooterOfferSeen }: {
   initial: ComposeDraft; title: ComposeTitle; commonAddress: string | null; fromCommon: boolean; footerOffer: boolean; logoDataUrl: string | null; narrow: boolean;
   onClose: (how: ComposeResult) => void; onFooterOfferSeen: () => void;
-  /** The plain draft's mail became an RFQ: its RFQ draft was made with the person's words; the screen opens it. */
-  onContinueInRfq?: (r: { rfqId: string; reference: string; messageId: string }) => void;
 }) {
   const tr = useTr();
   const trd = useTrD();
@@ -59,6 +57,7 @@ export function ComposeEditor({ initial, title, commonAddress, fromCommon, foote
   const [linkErr, setLinkErr] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [gone, setGone] = useState(false);
+  const [notices, setNotices] = useState<ComposeNotices | null>(initial.notices ?? null);
 
   // the provider's draft: its id (replaced by every save), what the form holds now, and the one-at-a-time queue
   const idRef = useRef(initial.id);
@@ -99,7 +98,7 @@ export function ComposeEditor({ initial, title, commonAddress, fromCommon, foote
         return false;
       }
       const d = (await r.json()) as ComposeDraft;
-      idRef.current = d.id; setFiles(d.attachments);
+      idRef.current = d.id; setFiles(d.attachments); setNotices(d.notices ?? null);
       setSave(dirty.current ? 'pending' : 'saved');
     }
     return true;
@@ -124,21 +123,6 @@ export function ComposeEditor({ initial, title, commonAddress, fromCommon, foote
   }
   const saveErrRef = useRef<string | null>(null);
   saveErrRef.current = saveErr;
-
-  /** "Continue in the RFQ draft": the RFQ's own draft is made with the person's words; the plain draft stays in Drafts, so nothing is lost. */
-  async function continueInRfq() {
-    if (!onContinueInRfq) return;
-    if (timer.current) clearTimeout(timer.current);
-    const done = await serial(async () => {
-      if (!(await saveNow())) return null;   // the latest words are saved first, so the RFQ draft carries them
-      const r = await apiFetch(`/inbox/${mb}/drafts/${encodeURIComponent(idRef.current)}/continue-in-rfq`, json('POST')).catch(() => null);
-      if (!r) return { f: { text: down, code: null as string | null, params: {} as Record<string, unknown> } };
-      if (!r.ok) { const i = await errorInfo(r); return { f: { text: i.text, code: i.code, params: i.params } }; }
-      return { made: (await r.json()) as { rfqId: string; reference: string; messageId: string } };
-    });
-    if (!done) return;
-    if ('made' in done && done.made) onContinueInRfq(done.made); else if ('f' in done && done.f) setFail(done.f as Failure);
-  }
 
   async function discard() {
     setAsking(null); setFail(null);
@@ -307,13 +291,21 @@ export function ComposeEditor({ initial, title, commonAddress, fromCommon, foote
         <div className="note-box error" role="alert" data-testid="compose-fail" data-code={fail.code ?? ''}>
           <Icon name="alert" /><span>{fail.text.replace('{reference}', String(fail.params.reference ?? ''))}</span>
           {failure === 'rfq_mail' && typeof fail.params.rfqId === 'string' && <Link className="button small" href={`/rfqs/${fail.params.rfqId}`}><T>Open the RFQ</T></Link>}
-          {failure === 'rfq_mail' && onContinueInRfq && <button type="button" className="button small primary" data-testid="continue-in-rfq" onClick={() => void continueInRfq()}><T>Continue in the RFQ draft</T></button>}
           {(failure === 'send_not_allowed' || failure === 'manage_needed' || failure === 'reconnect_needed') && <Link className="button small" href="/mailboxes"><T>Open Mailboxes</T></Link>}
           {gone && <button type="button" className="button small" onClick={() => onClose('kept')}><T>Close</T></button>}
         </div>
       )}
       {outOfSync && saveErr && <p className="form-error" role="status" style={{ margin: 0 }} data-testid="compose-save-error">{saveErr}</p>}
 
+      {notices && (notices.partnerSeesCustomerMail || notices.openMatch.length > 0) && (
+        <div className="note-box" role="status" data-testid="compose-notices">
+          <Icon name="info" />
+          <span>
+            {notices.partnerSeesCustomerMail && <span data-testid="notice-partner-sees"><T>This mail shows the customer's mail to a freight partner.</T> </span>}
+            {notices.openMatch.length > 0 && <span data-testid="notice-open-match"><T vars={{ names: notices.openMatch.join(', ') }}>{'A recipient is a party with a sanctions match that nobody has cleared: {names}.'}</T></span>}
+          </span>
+        </div>
+      )}
       <div className="compose-review" data-testid="compose-summary" aria-label={tr('What will be sent')} role="group">
         <p className="small" style={{ margin: 0 }}><b><T>To:</T></b> <bdi dir="ltr">{sum.to.join(', ') || tr('nobody yet')}</bdi>{sum.cc.length > 0 && <> · <b><T>Cc:</T></b> <bdi dir="ltr">{sum.cc.join(', ')}</bdi></>}{sum.bcc.length > 0 && <> · <b><T>Bcc:</T></b> <bdi dir="ltr">{sum.bcc.join(', ')}</bdi></>}</p>
         <p className="small" style={{ margin: 0 }}><b><T>Subject:</T></b> <span dir="auto">{subject || tr('(no subject)')}</span>{files.filter((f) => !f.inline).length > 0 && <> · <T vars={{ n: files.filter((f) => !f.inline).length }}>{'Files: {n}'}</T></>}</p>

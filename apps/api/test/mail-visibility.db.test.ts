@@ -86,15 +86,16 @@ describe('Possible RFQ marks: who sees and who acts', () => {
     expect((await call('POST', `/inbox/${common}/messages/${b}/not-for-us`, sara)).status).toBe(200);
   });
 
-  it('"Not for us" is the person\'s own: Sara\'s list drops the mark, Omar\'s still shows it; Undo brings it back for her; only a hash is stored', async () => {
+  it('"Not for us" in the COMMON mailbox is shared (decision 40): it drops the mark for Sara AND Omar, the row says who, any coordinator can undo it; only a hash, who and when are stored', async () => {
     const m = await mark(common);
     expect(await markOf(sara, common, m)).toBeTruthy();
     await call('POST', `/inbox/${common}/messages/${m}/not-for-us`, sara);
     expect(await markOf(sara, common, m)).toBeUndefined();
-    expect(await markOf(omar, common, m)).toBeTruthy();
-    await call('POST', `/inbox/${common}/messages/${m}/not-for-us/undo`, sara);
+    expect(await markOf(omar, common, m)).toBeUndefined();
+    await call('POST', `/inbox/${common}/messages/${m}/not-for-us/undo`, omar);   // Omar undoes Sara's dismissal
     expect(await markOf(sara, common, m)).toBeTruthy();
-    expect(JSON.stringify(await q(`SELECT * FROM possible_dismissal`))).not.toMatch(/zed|carriers|mark-/);
+    expect(await markOf(omar, common, m)).toBeTruthy();
+    expect(JSON.stringify(await q(`SELECT * FROM common_dismissal`))).not.toMatch(/zed|carriers|mark-/);
   });
 
   it('a mark in a personal mailbox belongs to its person ONLY: nobody else reaches that mailbox (404): not a colleague, not the Owner, not the Admin', async () => {

@@ -9,13 +9,10 @@ import { accuracy, matrixOf, mismatchText, runSet, tableText, type Class } from 
 
 /** Set A after the rules were fixed against it: every mail but these is sorted as expected, and these three are pinned to what they get (a change either way must be a deliberate edit here). */
 const A_KNOWN: Record<string, { expected: Class; sorted: Class; why: string }> = {
-  A24: { expected: 'PARTNER_REPLY', sorted: 'POSSIBLE_RFQ', why: 'the partner replies to a rate request WE sent; its Message-ID is not among the fixture context\'s held ids (production holds every id MARSA sent in rfq_mail_link), so the mail is not linked' },
-  A25: { expected: 'PARTNER_REPLY', sorted: 'POSSIBLE_RFQ', why: 'same as A24' },
-  A26: { expected: 'PARTNER_REPLY', sorted: 'POSSIBLE_RFQ', why: 'same as A24' },
 };
 
 describe('sort held-out, set A (regression: the achieved result is pinned)', () => {
-  it('every mail but the three known ones is sorted as expected; the three are pinned', async () => {
+  it('every mail is sorted as expected (the three partner replies are "Partner reply, not linked", decision 41)', async () => {
     const rows = await runSet('a');
     expect(rows).toHaveLength(40);
     const wrong = rows.filter((r) => r.f.expected !== r.sorted);
@@ -24,7 +21,7 @@ describe('sort held-out, set A (regression: the achieved result is pinned)', () 
       if (known) expect({ id: r.f.id, expected: r.f.expected, sorted: r.sorted }, known.why).toEqual({ id: r.f.id, expected: known.expected, sorted: known.sorted });
       else expect(r.sorted, `${r.f.id} (${r.f.kind}) should be ${r.f.expected}: ${mismatchText(wrong)}`).toBe(r.f.expected);
     }
-    expect(accuracy(rows)).toEqual({ right: 37, of: 40 });
+    expect(accuracy(rows)).toEqual({ right: 40, of: 40 });
   });
 
   it('the costly errors are zero: no RFQ is sorted ordinary (a lost RFQ), no ordinary mail becomes an RFQ (a wrong RFQ), no RFQ is only a Possible RFQ', async () => {
@@ -46,13 +43,9 @@ describe('sort held-out, set A (regression: the achieved result is pinned)', () 
 
 /** Set B, now used (owner, 5 Dec 2026: set B moves to the regression tests with set A): every mail but these four is sorted as expected, and these four are pinned. */
 const B_KNOWN: Record<string, { expected: Class; sorted: Class; why: string }> = {
-  B24: { expected: 'PARTNER_REPLY', sorted: 'POSSIBLE_RFQ', why: 'a partner reply whose Message-ID the fixture context does not hold (P4: a reply that cannot be linked): nothing is built for it' },
-  B25: { expected: 'PARTNER_REPLY', sorted: 'POSSIBLE_RFQ', why: 'same as B24' },
-  B26: { expected: 'PARTNER_REPLY', sorted: 'POSSIBLE_RFQ', why: 'same as B24' },
-  B31: { expected: 'ORDINARY', sorted: 'POSSIBLE_RFQ', why: 'Auto-Submitted: auto-generated with no list header and a sign in the subject is a Possible RFQ (owner\'s answer 2)' },
 };
 describe('sort held-out, set B (regression, with set A)', () => {
-  it('every mail but the four known ones is sorted as expected; no RFQ is ordinary, no ordinary mail is an RFQ', async () => {
+  it('every mail is sorted as expected; no RFQ is ordinary, no ordinary mail is an RFQ', async () => {
     const rows = await runSet('b');
     expect(rows).toHaveLength(40);
     for (const r of rows) {
@@ -63,23 +56,17 @@ describe('sort held-out, set B (regression, with set A)', () => {
     const m = matrixOf(rows);
     expect(m.RFQ.ORDINARY).toBe(0);
     expect(m.ORDINARY.RFQ).toBe(0);
-    expect(accuracy(rows)).toEqual({ right: 36, of: 40 });
+    expect(accuracy(rows)).toEqual({ right: 40, of: 40 });
     if (process.env.SORT_HELDOUT_PRINT === '1') console.info(`${tableText('SET B', rows)}\n${mismatchText(rows)}`);
   });
 });
 
-/** Set C (6 Dec 2026): run ONCE, untouched; 1 RFQ ordinary (C28), 0 ordinary as an RFQ. Pinned as it came: a change either way is a deliberate edit here (docs/records/SORTER-HELDOUT.md). */
+/** Set C (6 Dec 2026): run ONCE, untouched (1 RFQ ordinary: C28, 0 ordinary as an RFQ), then B1 (an auto-generated mail is no verdict by itself; Arabic request words added) turned C07, C27 and C28 into RFQs. Pinned as it is now (docs/records/SORTER-HELDOUT.md). */
 const C_KNOWN: Record<string, { sorted: Class; why: string }> = {
-  C07: { sorted: 'POSSIBLE_RFQ', why: 'purchasing system, auto-generated: a subject sign makes a Possible RFQ, never an RFQ (answer 2)' },
   C12: { sorted: 'POSSIBLE_RFQ', why: 'a PDF-only enquiry waits for a click (answer 1)' },
-  C20: { sorted: 'POSSIBLE_RFQ', why: 'a supplier\'s offer with shipping words and cargo figures' },
-  C27: { sorted: 'POSSIBLE_RFQ', why: 'a colleague\'s instruction the rules do not read as a price ask' },
-  C28: { sorted: 'ORDINARY', why: 'the one lost RFQ: an auto-generated mail with no sign in the subject is ordinary (answer 2)' },
-  C36: { sorted: 'POSSIBLE_RFQ', why: 'personal chatter with a shipping word' },
-  C39: { sorted: 'POSSIBLE_RFQ', why: 'an arrival notice with shipping words' },
 };
 describe('sort held-out, set C (regression, run once untouched)', () => {
-  it('33 of 40 as expected; the seven known are pinned; one RFQ is ordinary and no ordinary mail is an RFQ', async () => {
+  it('39 of 40 as expected; the one known is pinned; no RFQ is ordinary and no ordinary mail is an RFQ', async () => {
     const rows = await runSet('c');
     expect(rows).toHaveLength(40);
     for (const r of rows) {
@@ -88,8 +75,29 @@ describe('sort held-out, set C (regression, run once untouched)', () => {
       else expect(r.sorted, `${r.f.id} (${r.f.kind})`).toBe(r.f.expected);
     }
     const m = matrixOf(rows);
-    expect(m.RFQ.ORDINARY).toBe(1);
+    expect(m.RFQ.ORDINARY).toBe(0);
     expect(m.ORDINARY.RFQ).toBe(0);
-    expect(accuracy(rows)).toEqual({ right: 33, of: 40 });
+    expect(accuracy(rows)).toEqual({ right: 39, of: 40 });
+    expect(rows.filter((r) => r.f.expected === 'ORDINARY' && r.sorted === 'POSSIBLE_RFQ'), 'no mail that is not an RFQ is shown as a Possible RFQ (decision 40)').toEqual([]);
+  });
+});
+
+/** Set D (6 Dec 2026): written blind, run ONCE, untouched: 34 of 40; 1 RFQ ordinary (D13), 0 ordinary as an RFQ, 3 mails that are not RFQs shown as Possible (D29, D30, D35). Pinned as it came. */
+const D_KNOWN: Record<string, { sorted: Class; why: string }> = {
+  D03: { sorted: 'POSSIBLE_RFQ', why: 'details only in an attachment: a person clicks' },
+  D13: { sorted: 'ORDINARY', why: 'the one lost RFQ (Arabic, details in an attachment, no request word the lists know)' },
+  D27: { sorted: 'ORDINARY', why: 'an ambiguous "can you handle" question the lane-question words do not cover' },
+  D29: { sorted: 'POSSIBLE_RFQ', why: 'a known customer mentions freight and asks nothing' },
+  D30: { sorted: 'POSSIBLE_RFQ', why: 'an invoice that also contains a rate-ask phrase' },
+  D35: { sorted: 'POSSIBLE_RFQ', why: 'cargo figures and a shipping word in a note that asks nothing' },
+};
+describe('sort held-out, set D (regression, run once untouched)', () => {
+  it('34 of 40; the six known are pinned; one RFQ ordinary, none ordinary-as-RFQ, three non-RFQ shown as Possible', async () => {
+    const rows = await runSet('d');
+    expect(rows).toHaveLength(40);
+    for (const r of rows) { const k = D_KNOWN[r.f.id]; if (k) expect(r.sorted, k.why).toBe(k.sorted); else expect(r.sorted, `${r.f.id} (${r.f.kind})`).toBe(r.f.expected); }
+    const m = matrixOf(rows);
+    expect(m.RFQ.ORDINARY).toBe(1); expect(m.ORDINARY.RFQ).toBe(0);
+    expect(accuracy(rows)).toEqual({ right: 34, of: 40 });
   });
 });

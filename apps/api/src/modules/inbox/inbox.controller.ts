@@ -1,12 +1,14 @@
-import { Controller, Get, HttpCode, Inject, Param, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { can, type Person } from '@spot/access';
 import { withTenant } from '@spot/db';
 import { fetchOriginal as realFetch } from '@spot/mail';
 import type { Viewer } from '@spot/kernel';
-import { dismiss, loadBunchRefs, makeRfqCapability, loadPanel, loadTodo, marksForPage, portIdOf, undismiss, markLooked, type Marks } from '@spot/intake/inbox';
-import { makeRfqFromMail, toInbound } from '@spot/intake/service';
+import { partnerForSender } from '@spot/sourcing/service';
+import { linkedPartnerReader } from './link-partner.ts';
+import { dismiss, dismissCommon, undismissCommon, loadBunchRefs, makeRfqCapability, loadPanel, loadTodo, marksForPage, portIdOf, undismiss, markLooked, type Marks } from '@spot/intake/inbox';
+import { linkPartnerReply, makeRfqFromMail, toInbound } from '@spot/intake/service';
 import { runWithUsage } from '@spot/llm';
 import { moodForRfq } from '@spot/signals/service';
 import { InboxNotFound, InboxTooLarge, InboxUnsupported, MailNeedsReconnect, MailReadOnly, MailUnavailable, withMailPort, type MailReadPort, type ManageOp } from '@spot/mail/inbox';
@@ -42,7 +44,7 @@ const listQuery = z.object({
 const noBulk = <T extends { bulk?: unknown }>(m: T): Omit<T, 'bulk'> => { const { bulk: _b, ...rest } = m; return rest; };
 
 /** The marks of one message as response fields (nothing for ordinary mail). */
-const pick = (m: Marks | undefined): Partial<Marks> => ({ ...(m?.rfq ? { rfq: m.rfq } : {}), ...(m?.possible ? { possible: m.possible } : {}) });
+const pick = (m: Marks | undefined): Partial<Marks> => ({ ...(m?.rfq ? { rfq: m.rfq } : {}), ...(m?.possible ? { possible: m.possible } : {}), ...(m?.dismissed ? { dismissed: m.dismissed } : {}), ...(m?.partnerReply ? { partnerReply: m.partnerReply } : {}) });
 
 /** What the provider's failures are called to the person (docs/records/INBOX-READ-STATE.md). Anything else is rethrown (a 500, logged without mail). */
 function mailHttp(e: unknown): never {
@@ -140,7 +142,7 @@ export class InboxController {
     const mb = await this.mailbox(req, q.mailbox);
     const msg = await this.viaPort(q.mailbox, (p) => p.message(q.message!, { showImages: false }));
     const item = { id: msg.id, threadId: msg.threadId, subject: msg.subject, from: msg.from?.address ?? null, ...(msg.bulk ? { bulk: msg.bulk } : {}) };
-    const marks = (await withTenant(this.deps.db, req.tenantId, (tx) => marksForPage(tx, { userId: req.session.id, viewer: v, mailboxId: q.mailbox!, provider: mb.provider as 'google' | 'microsoft' | 'imap', mailboxKind: mb.kind, mailboxAddress: mb.address, items: [item] }))).get(msg.id);
+    const marks = (await withTenant(this.deps.db, req.tenantId, (tx) => marksForPage(tx, { now: this.deps.now(), userId: req.session.id, viewer: v, mailboxId: q.mailbox!, provider: mb.provider as 'google' | 'microsoft' | 'imap', mailboxKind: mb.kind, mailboxAddress: mb.address, items: [item] }))).get(msg.id);
     if (marks?.rfq) {
       const participants = [msg.from, ...msg.to, ...msg.cc].filter((a): a is { name: string | null; address: string } => !!a);
       const got = await panelOf(marks.rfq.id, participants);
@@ -151,8 +153,44 @@ export class InboxController {
       const cap = makeRfqCapability(mb.provider as 'google' | 'microsoft' | 'imap', msg.id);   // the same check the two buttons' routes make
       return { kind: 'possible', reason: marks.possible.reason, probablyNot: marks.possible.probablyNot, actions: ['make_rfq', 'not_for_us'], canMakeRfq: cap.ok, ...(cap.ok ? {} : { reasonKey: cap.reasonKey }) };
     }
+    if (marks?.partnerReply) {
+      // "Partner reply, not linked" (decision 41): the reason, the two actions, and the RFQs this person holds (those with a request to this partner first)
+      const cap = makeRfqCapability(mb.provider as 'google' | 'microsoft' | 'imap', msg.id);
+      const rfqs = await withTenant(this.deps.db, req.tenantId, async (tx) => {
+        const partner = msg.from?.address ? await partnerForSender(tx, msg.from.address) : null;
+        return (await tx.query(
+          `SELECT r.id, r.reference, c.name AS customer,
+                  EXISTS (SELECT 1 FROM rfq_message m WHERE m.rfq_id = r.id AND m.kind = 'partner_request' AND m.status = 'sent' AND m.partner_id = $2::uuid) AS asked
+             FROM rfq r LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id
+            WHERE r.assignee_id = $1 AND r.status IN ('open', 'paused') ORDER BY asked DESC, r.created_at DESC LIMIT 100`, [req.session.id, partner?.id ?? null])).rows.map((r) => ({ id: r.id as string, reference: r.reference as string, customer: (r.customer as string | null) ?? null, asked: r.asked === true }));
+      });
+      return { kind: 'partner_reply', actions: ['link_rfq', 'not_for_us'], canLink: cap.ok, rfqs };
+    }
     res.status(204);
     return;
+  }
+
+  /**
+   * "Link this mail to an RFQ" (decision 41). Only for a mail that is an open "Partner reply, not linked" mark, and only to an RFQ this person holds. The click permits the read: the mail is fetched again from the
+   * mailbox, tied to the RFQ as a partner's mail, and the partner reply reader runs on it (the same reading the worker does). Anything else is refused: the action exists nowhere else.
+   */
+  @Post(':mailboxId/messages/:id/link-rfq') @HttpCode(200)
+  async linkRfq(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('id') id: string, @Body() body: unknown) {
+    const b = parse(z.object({ rfqId: z.string().uuid() }).strict(), body);
+    const mb = await this.mailbox(req, mailboxId);
+    const pid = this.intakeId(mb, id);
+    const item = await (this.deps.fetchOriginal ?? realFetch)(this.deps.db, mailboxId, pid).catch(() => null);
+    if (!item) throw new Coded(404, 'mail_gone', INBOX_TEXT.noRfqFromGone);
+    const inbound = await toInbound(item);
+    try {
+      const done = await runWithUsage({ tenantId: req.tenantId }, () => linkPartnerReply(this.deps.db, req.tenantId, inbound, b.rfqId, req.session.id, { onLinkedMail: linkedPartnerReader(this.deps) }));
+      return { ok: true, reference: done.reference };
+    } catch (e) {
+      const m = e instanceof Error ? e.message : '';
+      if (m === 'not_a_partner_reply') throw new Coded(409, 'not_a_partner_reply', 'This mail is not a partner reply waiting to be linked.');
+      if (m === 'not_your_rfq') throw new Coded(409, 'not_your_rfq', 'Choose one of your own open RFQs.');
+      throw e;
+    }
   }
 
   /**
@@ -221,7 +259,7 @@ export class InboxController {
       return p.list(folder, { cursor: q.cursor ?? null, q: q.q?.trim() || null, limit: q.limit });
     });
     const marks = await withTenant(this.deps.db, req.tenantId, (tx) => marksForPage(tx, {
-      userId: req.session.id, viewer: this.viewer(req), mailboxId, provider: mb.provider as 'google' | 'microsoft' | 'imap', mailboxKind: mb.kind, mailboxAddress: mb.address, inSent,
+      now: this.deps.now(), userId: req.session.id, viewer: this.viewer(req), mailboxId, provider: mb.provider as 'google' | 'microsoft' | 'imap', mailboxKind: mb.kind, mailboxAddress: mb.address, inSent,
       items: page.items.map((m) => ({ id: m.id, threadId: m.threadId, subject: m.subject, from: m.from?.address ?? null, ...(m.bulk ? { bulk: m.bulk } : {}) })),
     }));
     // every row says whether "Make an RFQ from this mail" can work for it (the SAME check the route makes), so the toolbar of any mail can offer it or give the one-line reason
@@ -316,7 +354,7 @@ export class InboxController {
   async notForUs(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('id') id: string) {
     const mb = await this.mailbox(req, mailboxId);
     const pid = this.intakeId(mb, id);
-    await withTenant(this.deps.db, req.tenantId, async (tx) => { await dismiss(tx, req.session.id, mailboxId, pid); });
+    await withTenant(this.deps.db, req.tenantId, async (tx) => { if (mb.kind === 'common') await dismissCommon(tx, req.session.id, mailboxId, pid); else await dismiss(tx, req.session.id, mailboxId, pid); });
     return { ok: true };
   }
 
@@ -325,6 +363,12 @@ export class InboxController {
   async notForUsUndo(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('id') id: string) {
     const mb = await this.mailbox(req, mailboxId);
     const pid = this.intakeId(mb, id);
+    if (mb.kind === 'common') {
+      // the common mailbox: ANY coordinator may undo it, for 12 hours; after that the Undo is gone
+      const r = await withTenant(this.deps.db, req.tenantId, (tx) => undismissCommon(tx, mailboxId, pid, this.deps.now()));
+      if (r === 'expired') throw new Coded(409, 'undo_expired', 'This was dismissed more than 12 hours ago, so it can no longer be brought back here.');
+      return { ok: true };
+    }
     await withTenant(this.deps.db, req.tenantId, async (tx) => { await undismiss(tx, req.session.id, mailboxId, pid); });
     return { ok: true };
   }

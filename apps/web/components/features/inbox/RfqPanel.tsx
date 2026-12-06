@@ -48,6 +48,7 @@ export function RfqPanel({ target, onGone, onNotForUs }: {
       {err && <p className="form-error" role="alert">{err}</p>}
       {!err && !panel && <p className="muted small" role="status" aria-busy="true"><T>Reading what is known about this…</T></p>}
       {panel?.kind === 'rfq' && <RfqBody p={panel} />}
+      {panel?.kind === 'partner_reply' && 'messageId' in target && <PartnerReplyBody p={panel} mailboxId={target.mailboxId} messageId={target.messageId} onNotForUs={onNotForUs} />}
       {panel?.kind === 'possible' && 'messageId' in target && <PossibleBody p={panel} mailboxId={target.mailboxId} messageId={target.messageId} onNotForUs={onNotForUs} />}
     </aside>
   );
@@ -203,6 +204,46 @@ function PossibleBody({ p, mailboxId, messageId, onNotForUs }: { p: Extract<Inbo
         <button type="button" className="button primary" disabled={busy !== null} onClick={() => void make()} data-testid="make-rfq"><T>Make an RFQ from it</T></button>
         <button type="button" className="button" disabled={busy !== null} onClick={() => void no()} data-testid="not-for-us"><T>Not for us</T></button>
       </div>)}
+    </div>
+  );
+}
+
+/** "Partner reply, not linked" (decision 41): the reason, a list of the person's own RFQs (those with a request to this partner first) and "Link this mail to an RFQ"; "Not for us" for a wrong guess. */
+function PartnerReplyBody({ p, mailboxId, messageId, onNotForUs }: { p: Extract<InboxPanel, { kind: 'partner_reply' }>; mailboxId: string; messageId: string; onNotForUs: (mailboxId: string, messageId: string, undo: () => Promise<void>) => void }) {
+  const tr = useTr();
+  const router = useRouter();
+  const [pick, setPick] = useState(p.rfqs[0]?.id ?? '');
+  const [busy, setBusy] = useState<'link' | 'no' | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const base = `/inbox/${mailboxId}/messages/${encodeURIComponent(messageId)}`;
+  async function link() {
+    if (!pick) return;
+    setBusy('link'); setErr(null);
+    const r = await apiFetch(`${base}/link-rfq`, json('POST', { rfqId: pick })).catch(() => null);
+    if (!r || !r.ok) { setBusy(null); return setErr(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.')); }
+    router.push(`/rfqs/${pick}`);
+  }
+  async function no() {
+    setBusy('no'); setErr(null);
+    const r = await apiFetch(`${base}/not-for-us`, json('POST')).catch(() => null);
+    setBusy(null);
+    if (!r || !r.ok) return setErr(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.'));
+    onNotForUs(mailboxId, messageId, async () => { await apiFetch(`${base}/not-for-us/undo`, json('POST')).catch(() => null); });
+  }
+  return (
+    <div className="panel-body" data-testid="panel-partner-reply">
+      <p className="panel-why" data-testid="partner-reply-reason"><T>This looks like an answer from a freight partner, but no RFQ holds it yet.</T></p>
+      {err && <p className="form-error" role="alert">{err}</p>}
+      {!p.canLink || !p.rfqs.length ? <p className="small muted" data-testid="cannot-link"><T>You have no open RFQ to link it to.</T></p> : (
+        <label className="field"><span><T>Link it to</T></span>
+          <select className="input" name="linkRfq" value={pick} onChange={(e) => setPick(e.target.value)} data-testid="link-rfq-pick">
+            {p.rfqs.map((x) => <option key={x.id} value={x.id}>{x.reference}{x.customer ? ` · ${x.customer}` : ''}{x.asked ? ` · ${tr('asked this partner')}` : ''}</option>)}
+          </select></label>
+      )}
+      <div className="panel-actions">
+        {p.canLink && p.rfqs.length > 0 && <button type="button" className="button primary" disabled={busy !== null || !pick} onClick={() => void link()} data-testid="link-rfq"><T>Link this mail to an RFQ</T></button>}
+        <button type="button" className="button" disabled={busy !== null} onClick={() => void no()} data-testid="not-for-us"><T>Not for us</T></button>
+      </div>
     </div>
   );
 }

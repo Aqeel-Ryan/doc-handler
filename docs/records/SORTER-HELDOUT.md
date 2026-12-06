@@ -345,3 +345,78 @@ SET B (40 mails)
     POSSIBLE_RFQ                   0             1             0             0
     PARTNER_REPLY                  0             2             0            
 ```
+
+
+---
+
+# 6 Dec 2026, part B: B1, B2, B4 and set D
+
+**B1 (machine-sent mail).** `Auto-Submitted: auto-generated` is no verdict by itself: with no list header such a mail is sorted like any other (the subject first, the body opened when the subject does not settle it). A list header, or `auto-replied`, stays ordinary. **C28:** its Arabic subject was "طلب تسعير رقم ٧٧٠٣ - خدمات نقل" ("pricing request no. 7703 - transport services"): **yes, the word list lacked the request word**: "طلب تسعير" ("pricing request") and "تسعير" were not asks, and "نقل" is not a shipping word. The asks now include "طلب تسعير / طلب عرض سعر / طلب أسعار / تسعير". Rules removed: `auto_generated_sign`.
+
+**B2 (Possible RFQ only when it may be an RFQ, decision 40).** Before the change, mail that was not an RFQ and was shown as Possible: set A 0; set B 1 (B31: a status update, rule `sign_unsettled`, sign `shipping_words`); set C 3 (C20 a supplier's offer: `sign_unsettled` with shipping words and cargo figures; C36 chatter: `body_words`, a shipping word; C39 an arrival notice: `sign_unsettled`, a shipping word). Tightened, as general rules: a lone shipping word is not a sign of a request; a known customer who writes nothing that asks (and no file) is ordinary; a known partner who asks nothing and quotes no rate is ordinary; cargo figures with no ask and no route are not enough when the subject is an offer, a notice or a bulletin (the not-a-request words grew: seasonal offers, discounts, gated in or out, vessel notices, Arabic arrival and update notices). After: sets A, B and C show **0** non-RFQ mails as Possible. **These tightenings were made while looking at sets B and C** (the owner's order was to tighten any rule that marks mail without a real sign): they are not a fair test of themselves; set D, written fresh, is.
+
+**B4 (partner reply, decision 41).** New outcome by rules only: a known partner, the mail not linked to an RFQ, and either it answers a mail whose Message-ID is on our own domain (the body is not opened), or its body carries rate signs (an amount, or the words rates are given in, English and Arabic): "Partner reply, not linked". A known partner who asks us something of its own and quotes no rate is a Possible RFQ; one who writes nothing is ordinary. Sets A, B and C: every partner reply is now sorted as a partner reply (A 40 of 40, B 40 of 40).
+
+## Set D, run once, untouched
+
+Written blind. Counts: 21 RFQ, 3 partner reply, 3 Possible RFQ, 13 ordinary; 20 English, 20 Arabic; 20 common, 20 personal. It includes the three unlinked partner replies, the two requests from a known partner, the two purchasing-system mails with no sign in the subject, and the four mails that mention freight and ask for nothing.
+
+**Verdict: 1 RFQ was sorted as ordinary (the stop rule was more than 2), so the run went on. 0 ordinary mails were sorted as an RFQ. Non-RFQ mails shown as Possible RFQ: 3.**
+
+```
+SET D (40 mails)
+  ALL  (34/40 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                           19             1             0             1
+    POSSIBLE_RFQ                   0             2             0             1
+    PARTNER_REPLY                  0             0             3             0
+    ORDINARY                       0             3             0            10
+  COMMON mailbox  (16/20 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                            9             1             0             1
+    POSSIBLE_RFQ                   0             0             0             1
+    PARTNER_REPLY                  0             0             2             0
+    ORDINARY                       0             1             0             5
+  PERSONAL mailbox  (18/20 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                           10             0             0             0
+    POSSIBLE_RFQ                   0             2             0             0
+    PARTNER_REPLY                  0             0             1             0
+    ORDINARY                       0             2             0             5
+  language en, common mailbox  (7/10 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                            4             1             0             0
+    POSSIBLE_RFQ                   0             0             0             1
+    PARTNER_REPLY                  0             0             1             0
+    ORDINARY                       0             1             0             2
+  language en, personal mailbox  (9/10 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                            5             0             0             0
+    POSSIBLE_RFQ                   0             1             0             0
+    PARTNER_REPLY                  0             0             1             0
+    ORDINARY                       0             1             0             2
+  language ar, common mailbox  (9/10 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                            5             0             0             1
+    PARTNER_REPLY                  0             0             1             0
+    ORDINARY                       0             0             0             3
+  language ar, personal mailbox  (9/10 as expected)
+    expected \ sorted            RFQ  POSSIBLE_RFQ PARTNER_REPLY      ORDINARY
+    RFQ                            5             0             0             0
+    POSSIBLE_RFQ                   0             1             0             0
+    ORDINARY                       0             1             0             3
+
+EVERY MISMATCH (id, mailbox, language, kind, expected, sorted, the rule that fired):
+  D03   common   en details_in_attachment expected RFQ           sorted POSSIBLE_RFQ  rule sign_unsettled  signs [shipping_words]
+  D13   common   ar details_in_attachment expected RFQ           sorted ORDINARY      rule no rule matched (body_words found nothing)  signs []
+  D27   common   en ambiguous_capability_question expected POSSIBLE_RFQ  sorted ORDINARY      rule no rule matched (body_words found nothing)  signs []
+  D29   personal en mentions_freight_asks_nothing expected ORDINARY      sorted POSSIBLE_RFQ  rule sign_unsettled  signs [known_customer, shipping_words]
+  D30   common   en invoice            expected ORDINARY      sorted POSSIBLE_RFQ  rule body_words  signs [price_ask, invoice_words]
+  D35   personal ar mentions_freight_asks_nothing expected ORDINARY      sorted POSSIBLE_RFQ  rule body_words  signs [shipping_words, cargo_figures]
+
+RFQs SORTED AS ORDINARY: 1
+  D13 common ar details_in_attachment: no rule matched
+ORDINARY SORTED AS RFQ: 0
+```
+
+**Every mismatch in one line:** D03 (details only in an attachment, common mailbox: Possible by `sign_unsettled`, expected RFQ: waits for a click); **D13** (an Arabic enquiry whose details are in an attachment: no rule matched: the one lost RFQ); D27 (an ambiguous "can you handle ..." capability question: ordinary, expected Possible); D29 (a known customer mentions freight and asks nothing: Possible by `sign_unsettled`, signs known customer and shipping words: **a non-RFQ shown as Possible**); D30 (an invoice with a rate-ask phrase in it: `body_words`, signs price ask and invoice words: **non-RFQ shown as Possible**); D35 (an Arabic note with cargo figures and a shipping word that asks nothing: `body_words`: **non-RFQ shown as Possible**). The three unlinked partner replies, the two partner requests and the two purchasing-system mails with no subject sign were all sorted as expected. No rule was changed after this run. Set D is pinned in `sort-heldout.unit.test.ts`.

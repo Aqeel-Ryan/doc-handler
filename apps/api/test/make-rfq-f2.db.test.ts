@@ -92,7 +92,7 @@ const reset = () => { log.model.length = 0; log.attachments.length = 0; log.fetc
 describe('F2 over HTTP', () => {
   it('the panel of a Possible RFQ: only {kind, reason, probablyNot, actions, canMakeRfq}; no model call, no attachment read, no mail fetch', async () => {
     const box = await mailbox();
-    held.set(box, [{ id: 'live-1', subject: 'Container', from: 'x@elsewhere.test', text: 'SECRET-PANEL-TEXT 40HC Shanghai' }]);
+    held.set(box, [{ id: 'live-1', subject: 'Shanghai to Hamad', from: 'x@elsewhere.test', text: 'SECRET-PANEL-TEXT 40HC Shanghai' }]);
     // a stored mark as well: the stored form of a Possible RFQ is codes only
     const ledger = (await q<{ id: string }>(`INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, received_at, provider_ref, outcome, reason) VALUES (app_current_tenant(), $1, 'k-1', now(), 'stored-1', 'person', 'possible RFQ: sign_unsettled') RETURNING id`, [box]))[0]!.id;
     await q(`INSERT INTO triage_item (tenant_id, ledger_id, mailbox_id, provider_ref, kind, received_at, reason, signs) VALUES (app_current_tenant(), $1, $2, 'stored-1', 'other', now(), 'It needs a person.', ARRAY['shipping_words'])`, [ledger, box]);

@@ -6,7 +6,7 @@
 import { mismatchText, ruleOf, runSet, tableText } from '../../packages/intake/test/fixtures/sort-heldout-run.ts';
 
 const which = process.argv[2];
-if (which !== 'a' && which !== 'b' && which !== 'c') { console.error('Say which set: a, b or c.'); process.exit(2); }
+if (which !== 'a' && which !== 'b' && which !== 'c' && which !== 'd') { console.error('Say which set: a, b, c or d.'); process.exit(2); }
 const rows = await runSet(which);
 console.log(tableText(`SET ${which.toUpperCase()} (${rows.length} mails)`, rows));
 console.log('\nEVERY MISMATCH (id, mailbox, language, kind, expected, sorted, the rule that fired):');

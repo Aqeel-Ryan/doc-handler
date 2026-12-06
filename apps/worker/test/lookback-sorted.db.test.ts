@@ -47,9 +47,9 @@ describe.each([1, 3, 7])('a look-back of %i day(s), mail sorted by the F2 rules'
     const from = { from: 'ahmed@abc-trading.test', fromName: 'Ahmed Saleh', to: 'rfq@lb.test' };
     const inside = n - 0.5, outside = n + 0.5;   // half a day inside, half a day outside the window
     imap.add(mime({ id: `out-rfq@${n}`, ...from, subject: 'Rates please', body: ENQ }), { at: days(outside) });
-    imap.add(mime({ id: `out-possible@${n}`, ...from, from: 'x@elsewhere.test', subject: 'Container', body: 'Thanks for the call.' }), { at: days(outside + 1) });
+    imap.add(mime({ id: `out-possible@${n}`, ...from, from: 'x@elsewhere.test', subject: 'Shanghai to Hamad', body: 'Thanks for the call.' }), { at: days(outside + 1) });
     imap.add(mime({ id: `in-rfq@${n}`, ...from, subject: 'Rates please', body: ENQ }), { at: days(inside) });
-    imap.add(mime({ id: `in-possible@${n}`, ...from, from: 'y@elsewhere.test', subject: 'Container', body: 'Thanks for the call.' }), { at: days(inside - 0.1) });
+    imap.add(mime({ id: `in-possible@${n}`, ...from, from: 'y@elsewhere.test', subject: 'Shanghai to Hamad', body: 'Thanks for the call.' }), { at: days(inside - 0.1) });
     imap.add(mime({ id: `in-ordinary@${n}`, ...from, from: 'z@elsewhere.test', subject: 'Lunch?', body: 'Are we on for Thursday?' }), { at: days(inside - 0.2) });
 
     expect(await pollAll(appDb(), { reader: null, poll: POLL() })).toBe(0);   // before "Start reading" nothing is read
