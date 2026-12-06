@@ -19,6 +19,19 @@ test.describe('who sees which RFQ', () => {
     const back = await omar.page.goto(`/rfqs/${hers.id}`);
     expect(back?.status()).toBe(404);
     await expect(omar.page.locator('.not-found')).toBeVisible();
+    // the two review screens are the same: not found for anyone who may not see the RFQ
+    for (const screen of ['check', 'price']) {
+      const x = await sara.page.goto(`/rfqs/${his.id}/${screen}`);
+      expect(x?.status(), `/${screen}`).toBe(404);
+      await expect(sara.page.locator('.not-found')).toBeVisible();
+      await expect(sara.page.locator('body')).not.toContainText(his.reference);
+    }
+    // and the new routes of the screens say "not found" too (POST check-request, review-price, compare/open)
+    const csrf = ((await (await sara.page.request.get('/api/proxy/me')).json()) as { csrf: string }).csrf;
+    for (const [path, data] of [['check-request', { address: { confirm: true } }], ['review-price', { option: { id: '00000000-0000-4000-8000-000000000001' }, quotation: { marginPct: 12, language: 'en', showRouting: false } }], ['compare/open', {}]] as const) {
+      const x = await sara.page.request.fetch(`/api/proxy/rfqs/${his.id}/${path}`, { method: 'POST', headers: { 'x-csrf-token': csrf, 'content-type': 'application/json' }, data: JSON.stringify(data) });
+      expect([403, 404], `POST /rfqs/<Omar's>/${path} answered ${x.status()}`).toContain(x.status());
+    }
     // every route that carries an RFQ id says "not found" (the walk of the API tests, here for the ones the pages use)
     for (const path of ['', '/messages', '/quotation', '/approvals', '/sanctions', '/timeline', '/compare', '/sourcing']) {
       const x = await sara.page.request.get(`/api/proxy/rfqs/${his.id}${path}`);

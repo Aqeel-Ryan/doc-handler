@@ -347,4 +347,11 @@ export const SERVER_LABELS: string[] = [
   uiText("Your footer changed after this draft was made. Read the draft again, then send."),
   uiText("Your footer’s logo could not be read from file storage. Nothing was sent. Try again in a few minutes."),
   uiText("This message is not a draft, so its footer cannot be changed."),
+  // what is still missing before partner requests or a quotation (packages/intake/src/service/readiness.ts): the sentences with no place name in them; the others are put into words by their field (lib/readiness-text.ts)
+  uiText("The customer name is not confirmed: confirm it or correct it."),
+  uiText("Pick the customer."),
+  uiText("Pick the customer contact."),
+  uiText("This may be a duplicate of an earlier RFQ: decide, then release the hold."),
+  uiText("This RFQ could not be found."),
+  uiText("Pick the customer first."),
 ];

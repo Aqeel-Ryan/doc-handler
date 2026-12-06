@@ -37,9 +37,8 @@ export function Quotation({ rfqId, canEdit, data }: { rfqId: string; canEdit: bo
       <p className="note-box" data-testid="quotation-note"><Icon name="info" /><span><T>The quotation shows the selling price only: never the cost, the markup or who the partner is. Nothing is sent until you press Send.</T></span></p>
       {(data.fxWarnings ?? []).map((w) => <p key={w.code} className="notice" role="status" data-testid="quotation-fx-warning" dir="auto"><Icon name="alert" size={16} /> <ReasonText r={w} /></p>)}
       {!q && data.chosen && !data.chosen.usable && <p className="notice" role="status" data-testid="quotation-unusable"><T>The chosen option can no longer be used (the prices were compared again, or it is not eligible). Choose an option again in the comparison.</T></p>}
-      {(!q || revising) && data.chosen?.usable && canEdit && <MarginForm rfqId={rfqId} data={data} revise={revising} onDone={() => setRevising(false)} />}
-      {!q && !canEdit && <p className="muted" style={{ margin: 0 }}><T>This RFQ is not yours, so you can read it but not make the quotation.</T></p>}
-      {q && !revising && (
+      {revising && data.chosen?.usable && canEdit && <MarginForm rfqId={rfqId} data={data} revise onDone={() => setRevising(false)} />}
+            {q && !revising && (
         <>
           <Summary q={q} rfqId={rfqId} />
           {q.status === 'draft' && draft && <DraftCard key={draft.hash} rfqId={rfqId} draft={draft} canEdit={canEdit} notice={notice} setNotice={setNotice} />}
@@ -125,8 +124,16 @@ function Withdraw({ rfqId }: { rfqId: string }) {
   );
 }
 
-/** The margin is confirmed by a person: pressing "Use this margin" (the suggestion) or typing one. The draft is not made until they do. */
-function MarginForm({ rfqId, data, revise, onDone }: { rfqId: string; data: QuotationData; revise: boolean; onDone: () => void }) {
+/** What the markup form hands to the screen that posts it (on "Review the price"): the markup, the language, whether the routing is shown, and the payment terms (only while the company switch is on). */
+export interface QuoteInput { marginPct: number; language: 'en' | 'ar' | 'both'; showRouting: boolean; terms?: { kind: 'advance' | 'on_delivery' | 'credit'; days?: number } | null }
+/** `review`: the form is part of "Review the price": the field starts with the SUGGESTED percent, and the ONE button hands the markup to the screen (`onMake`), which posts every answer of the screen together. */
+export interface ReviewMode { onMake: (q: QuoteInput) => void; busy: boolean; blocked: string | null; error: string | null }
+
+/**
+ * The markup on cost. To REVISE a sent quotation it is confirmed by a person: pressing "Use this markup" (the suggestion) or typing one; the draft is not made until they do.
+ * On "Review the price" (`review`) the field starts with the suggestion and the one button of the screen is the confirmation.
+ */
+export function MarginForm({ rfqId, data, revise, onDone, review }: { rfqId: string; data: QuotationData; revise: boolean; onDone: () => void; review?: ReviewMode }) {
   const tr = useTr();
   const trd = useTrD();
   const router = useRouter();
@@ -140,7 +147,9 @@ function MarginForm({ rfqId, data, revise, onDone }: { rfqId: string; data: Quot
   const points = kind === 'credit' && costPct != null && days > 0 ? creditCostPoints(costPct, days) : 0;
   const sug = base != null ? Math.round((base + points) * 100) / 100 : null;   // the SUGGESTED markup: the credit cost raises it, the person still confirms
   const [text, setText] = useState(sug != null ? String(sug) : '');
-  const [confirmed, setConfirmed] = useState(false);   // the suggestion is only in the box: it counts once the person presses the button or types
+  const [confirmed, setConfirmed] = useState(!!review);   // the suggestion is only in the box: it counts once the person presses the button or types (on "Review the price" the one button is the confirmation)
+  // on "Review the price" a credit term that raises the suggestion moves the field to the new suggestion (the person can still type over it)
+  useEffect(() => { if (review && sug != null) setText(String(sug)); }, [sug]);
   const [language, setLanguage] = useState<'en' | 'ar' | 'both'>('en');
   const [showRouting, setShowRouting] = useState(false);
   const [asking, setAsking] = useState<PendingChoice[] | null>(null);
@@ -163,8 +172,10 @@ function MarginForm({ rfqId, data, revise, onDone }: { rfqId: string; data: Quot
   const min = data.margin?.minimumPct ?? null;
   const below = pct != null && min != null && pct < min;
   const ready = confirmed && pct != null;
+  const termsBody = pol ? (kind === 'none' ? null : kind === 'credit' ? { kind, days } : { kind }) : undefined;
   async function make() {
     if (pct == null) return;
+    if (review) { review.onMake({ marginPct: pct, language, showRouting, ...(termsBody !== undefined ? { terms: termsBody } : {}) }); return; }
     setBusy(true); setMsg(null);
     const r = await call(`/rfqs/${encodeURIComponent(rfqId)}/quotation${revise ? '/revise' : ''}`, 'POST', { marginPct: pct, language, showRouting, ...(pol ? { terms: kind === 'none' ? null : kind === 'credit' ? { kind, days } : { kind } } : {}) }, tr('The service is not answering. Try again in a moment.'));
     setBusy(false);
@@ -206,13 +217,13 @@ function MarginForm({ rfqId, data, revise, onDone }: { rfqId: string; data: Quot
       {sug != null && (
         <div className="row-wrap" data-testid="margin-suggestion">
           <span><T vars={{ pct: String(sug) }}>{'Suggested markup on cost: {pct}%'}</T>{data.margin?.source === 'rule' ? <> (<T>from a markup rule</T>)</> : <> (<T>the company’s usual</T>)</>}</span>
-          <button type="button" className="button" data-testid="margin-use" disabled={confirmed && text === String(sug)} onClick={() => { setText(String(sug)); setConfirmed(true); }}><Icon name="check" /><T>Use this markup</T></button>
+          {!review && <button type="button" className="button" data-testid="margin-use" disabled={confirmed && text === String(sug)} onClick={() => { setText(String(sug)); setConfirmed(true); }}><Icon name="check" /><T>Use this markup</T></button>}
         </div>
       )}
       <label className="field" style={{ maxInlineSize: 220 }}><span><T>Markup on cost (%)</T></span>
         <input className="input" name="marginPct" inputMode="decimal" value={text} onChange={(e) => { setText(e.target.value); setConfirmed(true); }} data-testid="margin-input" aria-invalid={text !== '' && pct == null} /></label>
       {text !== '' && pct == null && <p className="form-error" role="alert"><T>Give a number from 0 up to (not including) 100.</T></p>}
-      {!confirmed && <p className="muted" style={{ margin: 0 }} data-testid="margin-unconfirmed"><T>The markup is yours to decide: press “Use this markup” or type one. The draft is not made until you do.</T></p>}
+      {!review && !confirmed && <p className="muted" style={{ margin: 0 }} data-testid="margin-unconfirmed"><T>The markup is yours to decide: press “Use this markup” or type one. The draft is not made until you do.</T></p>}
       {ready && cost != null && <MarkupNote cost={cost} pct={pct} currency={cur} testId="margin-preview" />}
       {below && <p className="notice" role="status" data-testid="margin-below-min"><T vars={{ min: String(min) }}>{'This markup on cost is below the company’s minimum of {min}%. You can still go on.'}</T></p>}
       {data.approval && ((data.approval.markupPolicy === 'always' && pct != null) || (data.approval.markupPolicy === 'below_minimum' && below)) && <p className="notice info" role="status" data-testid="margin-needs-approval"><Icon name="info" size={16} /> <T vars={{ name: data.approval.manager }}>{'{name} is asked to approve this markup. The draft is made, and it can be sent once they approve.'}</T></p>}
@@ -225,10 +236,11 @@ function MarginForm({ rfqId, data, revise, onDone }: { rfqId: string; data: Quot
           <span className="switch-text"><b><T>Show the customer whether it is direct or via transshipment</T></b></span></label>
       </div>
       <div className="row-wrap">
-        <button type="button" className="button primary" disabled={!ready || busy} data-testid="quotation-make" onClick={() => void make()}><Icon name="edit" />{pct != null && ready ? <T vars={{ pct: String(pct) }}>{'Make the draft at {pct}%'}</T> : <T>Make the draft</T>}</button>
+        <button type="button" className="button primary" disabled={!ready || busy || !!review?.busy || !!review?.blocked} data-testid="quotation-make" onClick={() => void make()}><Icon name="edit" />{review ? (pct != null ? <T vars={{ pct: String(pct) }}>{'Make the quotation draft at {pct}%'}</T> : <T>Make the quotation draft</T>) : pct != null && ready ? <T vars={{ pct: String(pct) }}>{'Make the draft at {pct}%'}</T> : <T>Make the draft</T>}</button>
         {revise && <button type="button" className="button" onClick={onDone}><T>Cancel</T></button>}
       </div>
-      {msg && <p className="form-error" role="alert" data-testid="quotation-error">{msg.text}</p>}
+      {review?.blocked && <p className="muted small" style={{ margin: 0 }} data-testid="review-blocked">{review.blocked}</p>}
+      {(msg || review?.error) && <p className="form-error" role="alert" data-testid="quotation-error">{msg?.text ?? review?.error}</p>}
     </div>
   );
 }

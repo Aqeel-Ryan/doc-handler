@@ -26,7 +26,7 @@ export const rowOf = (page: Page, text: string) => page.getByTestId('mail-row').
 /** Finds the row, asking for older mail when it is not on the first page. */
 export async function findRow(page: Page, text: string): Promise<Locator> {
   const r = rowOf(page, text);
-  for (let i = 0; i < 3 && !(await r.count()); i++) { const older = page.getByTestId('older'); if (!(await older.count())) break; await older.click(); await page.waitForTimeout(300); }
+  for (let i = 0; i < 12 && !(await r.count()); i++) { const older = page.getByTestId('older'); if (!(await older.count())) break; await older.click(); await page.waitForTimeout(300); }
   await expect(r).toBeVisible();
   return r;
 }

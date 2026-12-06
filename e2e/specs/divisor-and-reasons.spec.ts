@@ -8,7 +8,7 @@ async function openRfqOf(page: Page, customer: string) {
   const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}`);
+  await page.goto(`/rfqs/${row!.id}/price`);   // "Review the price": the replies, the prices and the comparison
   await expect(page.getByTestId('compare')).toBeVisible();
 }
 
@@ -54,7 +54,6 @@ test.describe.serial('the reasons on a compare row', () => {
   test('a price in a currency with no rate says so in the viewer\'s language, with a real link to the exchange rates page', async ({ page }, info) => {
     const lang = langOf(info);
     await openRfqOf(page, `Reason Link ${lang}`);
-    await page.getByTestId('compare-run').click();
     const row = page.locator(`[data-testid="option-row"][data-partner="E2E Reason Partner ${lang}"]`);
     await expect(row).toBeVisible();
     const reason = row.locator('[data-testid="incomplete-reason"][data-code="no_rate"]');

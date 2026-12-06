@@ -45,14 +45,6 @@ async function openFromBoard(page: Page, reference: string, scope: 'unassigned' 
   await expect(page.locator('main h1')).toContainText(reference);
 }
 
-/** The customer's name was made from the mail ("not confirmed"): a person confirms it with one click. */
-async function confirmName(page: Page, lang: Lang) {
-  await expect(page.getByTestId('name-confirm')).toContainText(say(lang, 'Customer name not confirmed', 'اسم العميل غير مؤكد'));
-  await page.getByTestId('name-ok').click();
-  await expect(page.getByTestId('name-confirm')).toHaveCount(0);
-}
-
-
 /** The two review screens (decision 23): the RFQ's own address plus /check or /price. */
 async function toScreen(page: Page, which: 'check' | 'price') {
   const id = new URL(page.url()).pathname.split('/')[2]!;
@@ -66,9 +58,17 @@ async function toRfq(page: Page) {
   await expect(page.getByTestId('rfq-page')).toBeVisible();
 }
 
-/** "Looks right, ask the partners": ONE press makes a draft for each matching partner; the one to `partner` is read and sent with one press (the others stay drafts). */
-async function askPartners(page: Page, lang: Lang, partner: { name: string; email: string }): Promise<OutMail> {
-  await page.getByTestId('looks-right').click();
+/** On "Check the request": what waits for an answer is ticked by the person (the customer's name made from the mail, an address that did not come from a verified sender); nothing is posted until "Looks right". */
+async function tickAnswers(page: Page, lang: Lang) {
+  if (await page.getByTestId('name-confirm').count()) {
+    await expect(page.getByTestId('name-confirm')).toContainText(say(lang, 'Customer name not confirmed', 'اسم العميل غير مؤكد'));
+    await page.getByTestId('name-ok').check();
+  }
+  if (await page.getByTestId('address-ok').count()) await page.getByTestId('address-ok').check();
+}
+
+/** The one draft to `partner` is read and sent with one press (the others stay drafts): one mail through the fake door. */
+async function sendDraftTo(page: Page, lang: Lang, partner: { name: string; email: string }): Promise<OutMail> {
   const sourcing = page.getByTestId('sourcing');
   await expect(sourcing.getByTestId('sourcing-no-send')).toContainText(say(lang, 'one goes only when you press Send on it', 'لا يُرسل أيّ منها إلا حين تضغطون'));
   const draft = page.locator(`[data-testid="sourcing-draft"][data-partner="${partner.name}"]`).filter({ has: page.getByTestId('sdraft-send') });
@@ -78,7 +78,24 @@ async function askPartners(page: Page, lang: Lang, partner: { name: string; emai
   return sent;
 }
 
-/** Draft the requests to one partner (the others unticked) and send its draft with one press: one mail to that partner, through the fake door. */
+/** "Looks right, ask the partners" on "Check the request": the answers waiting are ticked, ONE press posts them and makes a draft for each matching partner; the one to `partner` is sent with one press. */
+async function askPartners(page: Page, lang: Lang, partner: { name: string; email: string }): Promise<OutMail> {
+  await tickAnswers(page, lang);
+  await page.getByTestId('looks-right').click();
+  await expect(page.getByTestId('asked-partners')).toBeVisible();
+  return sendDraftTo(page, lang, partner);
+}
+
+/** The same, asking ONE partner only: the others in "Who to ask" are unticked before the one press. */
+async function askOnly(page: Page, lang: Lang, partner: { name: string; email: string }): Promise<OutMail> {
+  await expect(page.getByTestId('who-to-ask').locator(`[data-testid="match"][data-name="${partner.name}"]`).first()).toBeVisible();
+  for (const m of await page.getByTestId('who-to-ask').getByTestId('match').all()) {
+    if ((await m.getAttribute('data-name')) !== partner.name && (await m.getByRole('checkbox').isChecked())) await m.getByRole('checkbox').uncheck();
+  }
+  return askPartners(page, lang, partner);
+}
+
+/** Asks one more partner once the partners were asked (a second lane, say): in the partner prices card, the others unticked, "Draft the requests", and the one draft sent with one press. */
 async function requestPartner(page: Page, lang: Lang, partner: { name: string; email: string }): Promise<OutMail> {
   const sourcing = page.getByTestId('sourcing');
   await expect(sourcing.getByTestId('sourcing-no-send')).toContainText(say(lang, 'one goes only when you press Send on it', 'لا يُرسل أيّ منها إلا حين تضغطون'));
@@ -87,59 +104,47 @@ async function requestPartner(page: Page, lang: Lang, partner: { name: string; e
     if ((await m.getAttribute('data-name')) !== partner.name && (await m.getByRole('checkbox').isChecked())) await m.getByRole('checkbox').uncheck();
   }
   await sourcing.getByTestId('start-sourcing').click();
-  const draft = page.locator(`[data-testid="sourcing-draft"][data-partner="${partner.name}"]`).filter({ has: page.getByTestId('sdraft-send') });
-  await expect(draft).toHaveCount(1);
-  const sent = await sendOne(() => draft.getByTestId('sdraft-send').click(), () => expect(draft).toHaveCount(0), partner.email);
-  await expect(page.locator(`[data-testid="sourcing-draft"][data-partner="${partner.name}"]`).last()).toContainText(say(lang, 'Sent', 'أُرسلت'));
-  return sent;
+  return sendDraftTo(page, lang, partner);
 }
 
 /**
- * Close for replies, compare, and choose the partner's option: the coverage question is answered Yes (once per quote of the option), and, for a freight-only price on an FOB RFQ
- * (our customer the buyer), the person acknowledges that the destination charges are not priced (the quotation then says they are not included).
+ * "Review the price": the person picks the option (the comparison opened by itself), answers the coverage question of every quote (Yes), and, for a freight-only price on an FOB RFQ (our customer the buyer), ticks that the
+ * destination charges are not priced (the quotation then says they are not included). Nothing is posted.
  */
-async function compareAndChoose(page: Page, partner: string, o: { close?: boolean; questions?: number; unpriced?: string[] } = {}) {
-  if (o.close !== false) {
-    await page.getByTestId('close-compare').click();
-    await expect(page.getByTestId('close-compare')).toHaveCount(0);
-  }
-  await page.getByTestId('compare-run').click();
+async function pickOption(page: Page, partner: string, o: { questions?: number; unpriced?: string[] } = {}) {
   const row = page.locator(`[data-testid="option-row"][data-partner="${partner}"]`).first();
   await expect(row).toBeVisible();
-  await row.getByTestId('choose').click();
-  for (let i = 0; i < (o.questions ?? 1); i++) {
-    const dialog = page.getByTestId('coverage-dialog');
-    await expect(dialog).toBeVisible();
-    await dialog.getByTestId('coverage-yes').click();
-  }
-  await expect(page.getByTestId('coverage-dialog')).toHaveCount(0);
+  await row.getByTestId('choose').check();
+  await expect(page.getByTestId('coverage-ask')).toHaveCount(o.questions ?? 1);
+  for (const ask of await page.getByTestId('coverage-ask').all()) await ask.getByTestId('coverage-yes').check();
   if (o.unpriced?.length) {
-    const panel = row.getByTestId('ack-panel');
+    const panel = page.getByTestId('ack-panel');
     await expect(panel.getByTestId('ack-item')).toHaveCount(o.unpriced.length);
     for (const [i, c] of o.unpriced.entries()) await expect(panel.getByTestId('ack-item').nth(i)).toHaveAttribute('data-component', c);
     for (const box of await panel.getByRole('checkbox').all()) await box.check();
-    await panel.getByTestId('choose-confirm').click();
   }
-  await expect(page.locator(`[data-testid="option-row"][data-partner="${partner}"]`).first()).toHaveAttribute('data-chosen', 'yes');
 }
 
-/** The markup suggestion used as it is, and the draft made (in Arabic in the Arabic journey, or in both languages when asked). */
+/** The ONE button: the markup is the suggested one in the field; the draft is made (in Arabic in the Arabic journey, or in both languages when asked). */
 async function makeQuotation(page: Page, lang: Lang, sell: string, language?: 'both') {
-  await expect(page.getByTestId('quotation')).toBeVisible();
-  await page.getByTestId('margin-use').click();
   await expect(page.getByTestId('margin-preview')).toContainText(sell);
   if (language ?? ar(lang)) await page.getByTestId('quotation-language').selectOption(language ?? 'ar');
   await page.getByTestId('quotation-make').click();
   await expect(page.getByTestId('quotation-sell')).toContainText(sell);
 }
+/** Pick the option, answer what the screen asks, press the one button. */
+async function reviewAndMake(page: Page, lang: Lang, partner: string, sell: string, o: { questions?: number; unpriced?: string[]; language?: 'both' } = {}) {
+  await pickOption(page, partner, o);
+  await makeQuotation(page, lang, sell, o.language);
+  await expect(page.locator(`[data-testid="option-row"][data-partner="${partner}"]`).first()).toHaveAttribute('data-chosen', 'yes');
+}
 
-/** A mail to the common mailbox from a new customer, made into an RFQ by the intake; the Owner opens it from the board and confirms the customer's name. */
+/** A mail to the common mailbox from a new customer, made into an RFQ by the intake; the person opens it from the board (the RFQ page). */
 async function enquiryToRfq(page: Page, lang: Lang, t: string, more = ''): Promise<{ reference: string; id: string; customerMail: string }> {
   const customerMail = `ahmed@brightline-${t}.test`;
   const arrived = await deliver(COMMON_MAILBOX, { from: customerMail, fromName: 'Ahmed Saleh', to: [COMMON_MAILBOX], subject: `RFQ Shanghai to Hamad ${t}`, text: enquiry(lang, more) });
   expect(arrived.outcome, arrived.reason).toBe('rfq');
   await openFromBoard(page, arrived.reference!);
-  await confirmName(page, lang);
   return { reference: arrived.reference!, id: arrived.rfqId!, customerMail };
 }
 
@@ -163,7 +168,7 @@ test.describe('journeys', () => {
 
     // the customer's name was made from the mail: confirmed with a click; the address came from the verified sender, so it is confirmed already
     await toScreen(k, 'check');
-    await confirmName(k, lang);
+    await expect(k.getByTestId('name-ok')).not.toBeChecked();   // nothing is answered for the person
     await expect(k.getByTestId('address-ok')).toHaveCount(0);
 
     // partner requests: ONE "Looks right" press drafts them, then one is sent with one press (never naming the customer)
@@ -178,9 +183,8 @@ test.describe('journeys', () => {
     await expect(quote).toContainText('1,200');
     await expect(quote.getByTestId('quote-routing')).toHaveText(say(lang, 'Direct', 'مباشر'));
 
-    // close, compare, choose (the coverage question, and what is not priced), markup, the quotation draft and its PDF
-    await compareAndChoose(k, SEAWAY.name, { unpriced: ['destination'] });
-    await makeQuotation(k, lang, '1,344.00');   // 12% on 1,200.00
+    // the comparison opened by itself; the option is picked, its coverage question answered, what is not priced ticked, and ONE button makes the quotation draft at the suggested markup (and its PDF)
+    await reviewAndMake(k, lang, SEAWAY.name, '1,344.00', { unpriced: ['destination'] });   // 12% on 1,200.00
     const pdf = await previewPdf(k);
     expect(pdf).toContain('1,344.00');
     expect(pdf).not.toMatch(/Seaway|1,200\.00/);
@@ -225,16 +229,15 @@ test.describe('journeys', () => {
     // the customer is the one in the forwarded header; the colleague is who asked and forwarded, never the customer
     await expect(page.getByTestId('requested-by')).toContainText(COLLEAGUE);
     await expect(page.getByTestId('rfq-page')).toContainText(customerMail);
-    // the address was read from a forwarded header, not from a verified sender: "address not confirmed", until a person confirms it
+    // the address was read from a forwarded header, not from a verified sender: "address not confirmed", until a person confirms it (a tick on "Check the request", posted with the one button)
+    await toScreen(page, 'check');
     const box = page.getByTestId('address-confirm');
     await expect(box).toContainText(say(lang, 'Address not confirmed', 'العنوان غير مؤكد'));
     await expect(box).toContainText(customerMail);
-    await page.getByTestId('address-ok').click();
-    await expect(page.getByTestId('address-ok')).toHaveCount(0);
-    if (await page.getByTestId('name-confirm').count()) await confirmName(page, lang);
-
-    const request = await requestPartner(page, lang, SEAWAY);
+    await expect(page.getByTestId('address-ok')).not.toBeChecked();
+    const request = await askOnly(page, lang, SEAWAY);
     expect(request.text + request.subject).not.toMatch(/harbourline|Omar|Sara/i);
+    await toRfq(page);
     const tl = page.getByTestId('timeline');
     await expect(tl).toContainText(say(lang, 'The customer address was confirmed', 'تم تأكيد عنوان العميل'));
     await expect(tl).toContainText(say(lang, 'A message was sent', 'أُرسلت رسالة'));
@@ -256,10 +259,12 @@ test.describe('journeys', () => {
     await expect(page.getByTestId('requested-by')).toContainText(COLLEAGUE);
     await toScreen(page, 'check');
     await expect(page.getByTestId('address-confirm')).toContainText(say(lang, 'Address not confirmed', 'العنوان غير مؤكد'));
-    if (await page.getByTestId('name-confirm').count()) await confirmName(page, lang);
 
-    // a partner request goes; the partner's answer came by phone, so the Owner pastes it, where a person would
-    await askPartners(page, lang, SEAWAY);
+    // a partner request goes (the name ticked, the address left alone); the partner's answer came by phone, so the Owner pastes it, where a person would
+    if (await page.getByTestId('name-confirm').count()) await page.getByTestId('name-ok').check();
+    await page.getByTestId('looks-right').click();
+    await expect(page.getByTestId('asked-partners')).toBeVisible();
+    await sendDraftTo(page, lang, SEAWAY);
     await toScreen(page, 'price');
     const paste = page.getByTestId('paste-reply');
     await paste.locator('select[name="pasteReplyPartner"]').selectOption({ label: SEAWAY.name });
@@ -267,16 +272,18 @@ test.describe('journeys', () => {
     await paste.getByTestId('paste-reply-add').click();
     await expect(paste.getByTestId('paste-reply-msg')).toContainText(say(lang, 'The reply was read and a price was found.', 'قُرئ الرد ووُجد فيه سعر.'));
     await expect(page.locator(`[data-testid="quote-row"][data-partner="${SEAWAY.name}"]`).first()).toContainText('1,000');
-    await compareAndChoose(page, SEAWAY.name);   // no Incoterm in the request: the freight is what is compared
-    await makeQuotation(page, lang, '2,240.00');   // 2 containers x 1,000.00, 12% on cost
+    await reviewAndMake(page, lang, SEAWAY.name, '2,240.00');   // no Incoterm in the request: the freight is what is compared; 2 containers x 1,000.00, 12% on cost
 
     // Send is refused while the address is not confirmed: the plain message, and nothing leaves
     await sendsNothing(async () => {
       await page.getByTestId('draft-send').click();
       await expect(page.getByTestId('draft-msg')).toContainText(say(lang, 'is not confirmed: it did not come from a verified sender', 'غير مؤكد: لم يأتِ من مرسل تم التحقق منه'));
     });
-    await page.getByTestId('address-ok').click();
+    await toScreen(page, 'check');
+    await page.getByTestId('address-ok').check();
+    await page.getByTestId('check-save').click();
     await expect(page.getByTestId('address-ok')).toHaveCount(0);
+    await toScreen(page, 'price');
     const quotation = await sendOne(() => page.getByTestId('draft-send').click(), () => expect(page.getByTestId('quotation-sent')).toBeVisible(), customerMail);
     expect(quotation.attachments.map((a) => a.mimeType)).toEqual(['application/pdf']);
     await toRfq(page);
@@ -291,14 +298,13 @@ test.describe('journeys', () => {
     const errors = watchConsole(page);
     await startIn(page, lang);
     await enquiryToRfq(page, lang, t);
-    const request = await requestPartner(page, lang, SEAWAY);
+    await toScreen(page, 'check');
+    const request = await askOnly(page, lang, SEAWAY);
     expect((await deliver(SARA_MAILBOX, replyTo(request, SEAWAY.email, seaRate('900', 'direct service, up to Jebel Ali only')))).outcome).toBe('handled');
-    await page.reload();
+    await toScreen(page, 'price');
     await expect(page.locator(`[data-testid="quote-row"][data-partner="${SEAWAY.name}"]`).first()).toContainText('900');
 
-    // comparing raises the second-lane review: the partner's own words, and "Yes, add a lane"
-    await page.getByTestId('close-compare').click();
-    await page.getByTestId('compare-run').click();
+    // the comparison opens by itself and raises the second-lane review: the partner's own words, and "Yes, add a lane"
     const card = page.getByTestId('lane-review');
     await expect(card).toHaveAttribute('data-kind', 'price_stops_short');
     await expect(card.getByTestId('review-evidence')).toContainText('Jebel Ali');
@@ -322,10 +328,13 @@ test.describe('journeys', () => {
     expect((await deliver(SARA_MAILBOX, replyTo(road, ROAD.email, 'Hello,\nOur rate is USD 450 per truck from Jebel Ali to Hamad, door delivery.\nDestination charges at Hamad: USD 60 per truck.\nTransit time 3 days.\nValid until 31 December 2099.\nRegards, Rashed'))).outcome).toBe('handled');
     await page.reload();
     await expect(page.locator(`[data-testid="quote-row"][data-partner="${ROAD.name}"]`).first()).toContainText('450');
+    await page.getByTestId('compare-again').click();   // the new price is in: compare again
+    await expect(page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}, ${ROAD.name}"]`).first()).toBeVisible();   // rebuilt: the two-lane option is there
+    await expect(page.getByTestId('compare-again')).toBeEnabled();
 
     // the two-lane option: both legs, chosen, and the quotation lists both legs. Each quote is judged against the end of the lane it prices: "up to Jebel Ali only" is complete for lane 1,
     // which ends at Jebel Ali, and the road partner prices the destination charges (FOB makes them ours), so the option is complete and needs no acknowledgement of what is not priced.
-    await compareAndChoose(page, `${SEAWAY.name}, ${ROAD.name}`, { questions: 2 });
+    await pickOption(page, `${SEAWAY.name}, ${ROAD.name}`, { questions: 2 });
     await expect(page.getByTestId('quotation-legs').getByTestId('quotation-leg')).toHaveCount(2);
     await makeQuotation(page, lang, '1,579.20');   // (900 + 450 + 60 destination charges) + 12%
     const pdf = await previewPdf(page);
@@ -335,7 +344,7 @@ test.describe('journeys', () => {
     await finish(page, lang, errors);
   });
 
-  test('5. a partner replies with only a scanned image: the price is "Read from an image", cannot be chosen until the figures are confirmed, then is chosen', async ({ page }, info) => {
+  test('5. a partner replies with only a scanned image: the price is "Read from an image", is picked on "Review the price" with its figures ticked as checked, and the one button makes the draft', async ({ page }, info) => {
     const lang = langOf(info), t = tag(lang);
     const errors = watchConsole(page);
     await startIn(page, lang);
@@ -350,16 +359,17 @@ test.describe('journeys', () => {
     await expect(row.getByTestId('image-file')).toContainText('rate-scan.jpg');
     await expect(row).toContainText('1,150');
 
-    await page.getByTestId('close-compare').click();
-    await page.getByTestId('compare-run').click();
+    // the comparison opened by itself: the option is "Not confirmed" until the figures are checked against the attachment
     const option = page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`);
     await expect(option.getByTestId('ineligible-reason').first()).toHaveAttribute('data-code', 'image_unconfirmed');
-    await expect(option.getByTestId('choose')).toBeDisabled();
-
-    // the person checks the figures against the attachment and confirms them; then it can be chosen
-    await page.locator(`[data-testid="quote-row"][data-partner="${SEAWAY.name}"]`).first().getByTestId('image-confirm').click();
-    await expect(page.locator(`[data-testid="quote-row"][data-partner="${SEAWAY.name}"]`).first().getByTestId('image-confirmed')).toBeVisible();
-    await compareAndChoose(page, SEAWAY.name, { close: false, unpriced: ['destination'] });
+    await option.getByTestId('choose').check();
+    await expect(page.getByTestId('image-confirm-panel')).toBeVisible();
+    await expect(page.getByTestId('quotation-make')).toBeDisabled();   // until the person ticks that they checked the figures
+    await page.getByTestId('image-confirm').check();
+    for (const box of await page.getByTestId('ack-panel').getByRole('checkbox').all()) await box.check();
+    await page.getByTestId('coverage-ask').getByTestId('coverage-yes').check();   // the coverage question is on the screen too (nothing is confirmed yet, so no suggestion)
+    await page.getByTestId('quotation-make').click();
+    await expect(page.getByTestId('quotation-summary')).toBeVisible();
     await toRfq(page);
     await expect(page.getByTestId('timeline')).toContainText(say(lang, 'The figures read from an image were confirmed', 'أُكّدت الأرقام المقروءة من صورة'));
     await finish(page, lang, errors);
@@ -373,14 +383,18 @@ test.describe('journeys', () => {
     await enquiryToRfq(page, lang, t, ar(lang) ? `المرسل إليه: ${consignee}` : `Consignee: ${consignee}`);
     await expect(page.getByTestId('rfq-parties')).toContainText(consignee);
 
-    const sourcing = page.getByTestId('sourcing');
-    for (const m of await sourcing.getByTestId('match').all()) if ((await m.getAttribute('data-name')) !== SEAWAY.name) await m.getByRole('checkbox').uncheck();
-    await sourcing.getByTestId('start-sourcing').click();
+    await toScreen(page, 'check');
+    await expect(page.getByTestId('who-to-ask').locator(`[data-testid="match"][data-name="${SEAWAY.name}"]`).first()).toBeVisible();
+    for (const m of await page.getByTestId('who-to-ask').getByTestId('match').all()) if ((await m.getAttribute('data-name')) !== SEAWAY.name) await m.getByRole('checkbox').uncheck();
+    await tickAnswers(page, lang);
+    await page.getByTestId('looks-right').click();
+    await expect(page.getByTestId('asked-partners')).toBeVisible();
     const draft = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`);
     await sendsNothing(async () => {
       await draft.getByTestId('sdraft-send').click();
       await expect(draft.getByTestId('sdraft-msg')).toContainText(say(lang, 'A possible sanctions match must be reviewed before this can be sent.', 'يجب مراجعة تطابق محتمل مع قوائم العقوبات قبل إرسال هذه الرسالة.'));
     });
+    await toRfq(page);
     await expect(page.getByTestId('timeline')).toContainText(say(lang, 'A message was not sent: a check stopped it', 'لم تُرسل رسالة: أوقفها فحص'));
 
     // the reviewer (the Owner) reads the possible match and clears it with a note
@@ -393,7 +407,9 @@ test.describe('journeys', () => {
     await expect(page.getByTestId('sanctions-open-hit')).toHaveCount(0);
     await expect(page.getByTestId('timeline')).toContainText(say(lang, 'Sanctions match cleared: not the same party', 'أُنهي تطابق العقوبات: ليس الطرف نفسه'));
 
-    await sendOne(() => draft.getByTestId('sdraft-send').click(), () => expect(draft.getByTestId('sdraft-send')).toHaveCount(0), SEAWAY.email);
+    await toScreen(page, 'check');
+    const again = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`);
+    await sendOne(() => again.getByTestId('sdraft-send').click(), () => expect(again.getByTestId('sdraft-send')).toHaveCount(0), SEAWAY.email);
     await finish(page, lang, errors);
   });
 
@@ -403,10 +419,11 @@ test.describe('journeys', () => {
     await startIn(page, lang);
     try {
       const rfq = await enquiryToRfq(page, lang, t);
-      const request = await requestPartner(page, lang, SEAWAY);
+      await toScreen(page, 'check');
+      const request = await askOnly(page, lang, SEAWAY);
       expect((await deliver(SARA_MAILBOX, replyTo(request, SEAWAY.email, seaRate('1,000')))).outcome).toBe('handled');
-      await page.reload();
-      await compareAndChoose(page, SEAWAY.name, { unpriced: ['destination'] });
+      await toScreen(page, 'price');
+      await pickOption(page, SEAWAY.name, { unpriced: ['destination'] });
 
       // off (the company's default): no terms field, no terms in the mail or on the PDF
       await expect(page.getByTestId('terms-choice')).toHaveCount(0);
@@ -416,7 +433,7 @@ test.describe('journeys', () => {
       await expect(page.getByTestId('draft-body')).not.toHaveValue(/payment|الدفع|شروط/i);
       expect(await previewPdf(page)).not.toMatch(/Payment|الدفع/);
       await page.getByTestId('quotation-withdraw').click();
-      await expect(page.getByTestId('margin-form')).toBeVisible();
+      await expect(page.getByTestId('review-form')).toBeVisible();
 
       // the Owner switches them on in Policy (her own browser: the coordinator works the RFQ, the Owner sets the policy)
       const owner = await asPerson(browser, 'owner', info);
@@ -436,7 +453,8 @@ test.describe('journeys', () => {
       await owner.ctx.close();
 
       // the quotation offers the standard days up to the customer's 30 (45 and 60 are not offered), and "Payment within 30 days" is in the mail and on the PDF
-      await page.goto(`/rfqs/${rfq.id}`);
+      await page.goto(`/rfqs/${rfq.id}/price`);
+      await pickOption(page, SEAWAY.name, { unpriced: ['destination'], questions: 0 });
       await expect(page.getByTestId('terms-kind')).toHaveValue('credit');
       expect(await page.getByTestId('terms-days').locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).toEqual(['7', '15', '30']);
       await page.getByTestId('terms-days').selectOption('30');
@@ -447,7 +465,7 @@ test.describe('journeys', () => {
       expect(await previewPdf(page)).toContain('Payment within 30 days');
       // more days than the customer's allowance are refused (the form never offers them; the API says no as well)
       await page.getByTestId('quotation-withdraw').click();
-      await expect(page.getByTestId('margin-form')).toBeVisible();
+      await expect(page.getByTestId('review-form')).toBeVisible();
       const r = await page.request.fetch(`${new URL(page.url()).origin}/api/proxy/rfqs/${rfq.id}/quotation`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': (await apiGet<{ csrf: string }>(page, '/me')).csrf }, data: JSON.stringify({ marginPct: 12, language: lang, terms: { kind: 'credit', days: 45 } }) });
       expect(r.status()).toBeGreaterThanOrEqual(400);
       expect(r.status()).toBeLessThan(500);
@@ -455,7 +473,8 @@ test.describe('journeys', () => {
       // the Owner switches them off again: no terms on the quotation
       await policy(browser, info, { paymentTermsEnabled: false });
       await expect.poll(async () => (await apiGet<{ paymentTermsEnabled: boolean }>(page, '/settings')).paymentTermsEnabled).toBe(false);
-      await page.goto(`/rfqs/${rfq.id}`);
+      await page.goto(`/rfqs/${rfq.id}/price`);
+      await pickOption(page, SEAWAY.name, { unpriced: ['destination'], questions: 0 });
       await expect(page.getByTestId('margin-form')).toBeVisible();
       await expect(page.getByTestId('terms-choice')).toHaveCount(0);
       await finish(page, lang, errors);

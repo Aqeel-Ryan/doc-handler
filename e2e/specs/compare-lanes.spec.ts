@@ -1,12 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { apiGet, langOf } from './intake-support';
+import { langOf } from './intake-support';
+import { openRfqOf as openPrice } from './review-support';
 
 async function openRfqOf(page: Page, customer: string) {
-  await page.goto('/rfqs');
-  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
-  const row = list.items.find((r) => r.customer === customer);
-  expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}`);
+  await openPrice(page, customer);
   await expect(page.getByTestId('compare')).toBeVisible();
 }
 
@@ -15,8 +12,7 @@ test.describe.serial('compare across lanes: legs', () => {
   test('compare: the pair of lane quotes is the sum and the suggestion; a through rate is labelled; legs, earliest validity and the transfer note show', async ({ page }, info) => {
     const lang = langOf(info);
     await openRfqOf(page, `Two Lane Compare ${lang}`);
-    await page.getByTestId('compare-run').click();
-    await expect(page.getByTestId('compare-table')).toBeVisible();
+    await expect(page.getByTestId('compare-table')).toBeVisible();   // opened by the screen itself
     await expect(page.getByTestId('compare-lanes')).toBeVisible();
     await expect(page.getByTestId('option-row')).toHaveCount(2);
     const pair = page.locator('[data-testid="option-row"][data-suggested="yes"]');
@@ -36,22 +32,20 @@ test.describe.serial('compare across lanes: legs', () => {
     await expect(through.locator('[data-testid="option-warning"][data-code="transfer_not_included"]')).toHaveCount(0);
   });
 
-  test('legs: choosing the pair and making the quotation lists both lanes, and the draft mail lists both legs without the cost or the partner', async ({ page }, info) => {
+  test('legs: picking the pair and making the quotation lists both lanes, and the draft mail lists both legs without the cost or the partner', async ({ page }, info) => {
     const lang = langOf(info);
     await openRfqOf(page, `Two Lane Compare ${lang}`);
-    await page.locator('[data-testid="option-row"][data-suggested="yes"]').getByTestId('choose').click();
-    // the coverage of each of the two quotes is confirmed, each about the destination of its own lane
-    for (let i = 0; i < 2; i++) await page.getByTestId('coverage-dialog').getByTestId('coverage-yes').click();
-    await expect(page.getByTestId('badge-chosen')).toBeVisible();
-    await page.reload();
-    await expect(page.getByTestId('quotation')).toBeVisible();
+    await page.locator('[data-testid="option-row"][data-suggested="yes"]').getByTestId('choose').check();
+    // the coverage of each of the two quotes is answered, each about the destination of its own lane
+    await expect(page.getByTestId('coverage-ask')).toHaveCount(2);
+    for (const ask of await page.getByTestId('coverage-ask').all()) await ask.getByTestId('coverage-yes').check();
     await expect(page.getByTestId('quotation-legs')).toBeVisible();
     await expect(page.getByTestId('quotation-leg')).toHaveCount(2);
-    await page.getByTestId('margin-use').click();
     if (lang === 'ar') await page.getByTestId('quotation-language').selectOption('ar');
     await page.getByTestId('show-routing').check();
     await page.getByTestId('quotation-make').click();
     await expect(page.getByTestId('quotation-summary')).toBeVisible();
+    await expect(page.getByTestId('badge-chosen')).toBeVisible();
     const body = page.getByTestId('draft-body');
     await expect(body).toHaveValue(lang === 'ar' ? /المسار 1[\s\S]*المسار 2/ : /Lane 1:[\s\S]*Lane 2:/);
     await expect(body).not.toHaveValue(/E2E Lanes|1,600|1,200/);

@@ -214,6 +214,7 @@ export const READINESS_WORDS: Record<string, string> = {
   origin: uiText('Where it ships from'), destination: uiText('Where it ships to'), mode: uiText('How it moves (the mode)'), container_type: uiText('Container type'),
   count: uiText('How many containers'), cbm: uiText('Volume and weight'), kg: uiText('Weight'), trucks: uiText('How many trucks'), truck_type: uiText('Truck type'),
   image_unconfirmed: uiText('Fields were read from an image: confirm them before asking partners'),
+  pieces: uiText('Pieces'), weight_kg: uiText('Weight'), volume_cbm: uiText('Volume'),
   pallets: uiText('Size of the load'), join: uiText('The lanes must join'), customer: uiText('The customer'), duplicate: uiText('Decide about the possible duplicate'), customer_name: uiText('Confirm the customer name'),
 };
 export const NAME_SOURCE_WORDS: Record<string, string> = {

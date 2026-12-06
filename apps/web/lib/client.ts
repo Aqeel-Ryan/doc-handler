@@ -1,5 +1,6 @@
 'use client';
 import { translate, uiText } from './tr';
+import { readinessLines } from './readiness-text';
 
 /** The CSRF token comes from GET /me (once), not from a cookie. It is dropped on sign-in and sign-out so the next call asks again. */
 let csrf: string | null = null;
@@ -43,8 +44,11 @@ const pageLang = () => (typeof document !== 'undefined' && document.documentElem
 
 /** Error text from an API response (`{ error: { code, message, params } }`), in the reader's language; the English message is the fallback. */
 export async function errorText(r: Response): Promise<string> {
-  const b = (await r.json().catch(() => null)) as { error?: { message?: string; params?: Record<string, string | number> } } | null;
+  const b = (await r.json().catch(() => null)) as { error?: { code?: string; message?: string; params?: Record<string, string | number> } } | null;
   const m = b?.error?.message;
+  // "Not ready": the server's sentences name places and lanes in a way no table can hold; in Arabic each missing item is put into words by its field (lib/readiness-text.ts)
+  const missing = (b?.error?.params as { missing?: Array<{ field: string; text: string }> } | undefined)?.missing;
+  if (m && pageLang() === 'ar' && b?.error?.code === 'not_ready' && Array.isArray(missing) && missing.length) return readinessLines(missing, 'ar').join(' ');
   if (m) return translate(m, pageLang(), b?.error?.params);
   return translate(uiText('Something went wrong ({status}).'), pageLang(), { status: r.status });
 }

@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { AR } from '../../apps/web/lib/ar-strings';
 import { apiGet } from './intake-support';
 import { deliver } from './journey-support';
+import { asOwner } from './compose-support';
 import { expectDirection, expectNoSidewaysScroll, type Lang } from './support';
 import { arrive, findRow, flagsOf, goInbox, mailboxIdOf, resetFake, resetLooked, rfqOfCustomer, rowOf, rows, state } from './inbox-support';
 
@@ -393,6 +394,8 @@ test.describe('Make an RFQ from any mail (a sorter miss costs one click)', () =>
 test.describe('To do', () => {
   test('lists only RFQ work waiting on this person, as bunches with their next step; the counts match the server', async ({ page }, info) => {
     const l = lang(info);
+    // the list holds the person's 100 most recently changed open RFQs, and the earlier specs make many: the seeded RFQ this test reads is touched so it is among them (not a count or a position the test relies on)
+    await asOwner((q) => q(`UPDATE rfq SET updated_at = now() WHERE customer_id IN (SELECT id FROM customer WHERE name = $1)`, [`Bunch Trading ${l}`]));
     await goInbox(page);
     const todo = await apiGet<{ counts: { total: number }; items: Array<{ rfqId: string; reference: string; reasons: string[]; next: { key: string; rfqId: string; target: { anchor: string } } }> }>(page, `${API_INBOX}/todo`);
     expect(todo.items.length).toBe(todo.counts.total);
@@ -437,9 +440,9 @@ test.describe('new mail', () => {
     const readFlags = flagsOf(before, sara);
     await page.getByTestId('mail-panel').evaluate((e) => { e.scrollTop = 220; });
     const scrollBefore = await page.getByTestId('mail-panel').evaluate((e) => e.scrollTop);
-    const firstBefore = await rows(page).first().getAttribute('data-id');
+    const plainBefore = await rowOf(page, 'Plain unread enquiry').getAttribute('data-id');
     const selectedBefore = await page.locator('[data-testid="mail-row"][aria-current="true"]').getAttribute('data-id');
-    const anchorTop = async () => (await rows(page).nth(8).boundingBox())!.y;
+    const anchorTop = async () => (await rowOf(page, 'Customs paperwork flagged').boundingBox())!.y;   // a row found by its own subject
     const anchorBefore = await anchorTop();
     const unreadBefore = Number(await page.getByTestId('unread-inbox').innerText());
     // a mail arrives at the provider
@@ -453,7 +456,7 @@ test.describe('new mail', () => {
     // nothing moved: the scroll position, the first row, the selection, the open conversation
     expect(Math.abs((await page.getByTestId('mail-panel').evaluate((e) => e.scrollTop)) - scrollBefore)).toBeLessThanOrEqual(12);   // the browser's own scroll anchoring may nudge by a few pixels
     expect(Math.abs((await anchorTop()) - anchorBefore), 'the row under the eyes did not move').toBeLessThanOrEqual(12);
-    expect(await rows(page).first().getAttribute('data-id')).toBe(firstBefore);
+    expect(await rowOf(page, 'Plain unread enquiry').getAttribute('data-id')).toBe(plainBefore);   // the mail the person was looking at is where it was
     expect(await page.locator('[data-testid="mail-row"][aria-current="true"]').getAttribute('data-id')).toBe(selectedBefore);
     await expect(rowOf(page, 'Fresh arrival 1')).toHaveCount(0);
     await expect(page.getByTestId('conversation')).toBeVisible();
@@ -473,10 +476,10 @@ test.describe('new mail', () => {
     await pill.click();
     await expect(pill).toHaveCount(0);
     expect(await page.getByTestId('mail-panel').evaluate((e) => e.scrollTop)).toBe(0);
-    await expect(rows(page).nth(0)).toContainText('Fresh arrival');
-    await expect(rows(page).nth(1)).toContainText('Fresh arrival');
-    await expect(rows(page).nth(0)).toHaveAttribute('data-unread', '');
-    await expect(rows(page).nth(1)).toHaveAttribute('data-unread', '');
+    for (const subject of ['Fresh arrival 1', 'Fresh arrival 2']) {
+      await expect(rowOf(page, subject)).toHaveAttribute('data-unread', '');
+      expect((await rowOf(page, subject).boundingBox())!.y, `${subject} is above the older mail`).toBeLessThan((await rowOf(page, 'Plain unread enquiry').boundingBox())!.y);
+    }
     // and still: only the one write the person made
     expect((await state()).writes).toEqual(before.writes);
   });
@@ -500,8 +503,8 @@ test.describe('new mail', () => {
     await page.clock.fastForward(61_000);
     await expect(rowOf(page, 'Fresh at the top 1')).toBeVisible();
     await expect(page.getByTestId('new-pill')).toHaveCount(0);                         // no pill
-    await expect(rows(page).nth(0)).toContainText('Fresh at the top 1');                // on top
-    await expect(rows(page).nth(0)).toHaveAttribute('data-unread', '');                // unread
+    await expect(rowOf(page, 'Fresh at the top 1')).toHaveAttribute('data-unread', '');   // unread
+    expect((await rowOf(page, 'Fresh at the top 1').boundingBox())!.y, 'on top: above the older mail').toBeLessThan((await rowOf(page, 'Plain unread enquiry').boundingBox())!.y);
     await expect(page.locator('[data-testid="mail-row"][aria-current="true"]')).toHaveAttribute('data-id', selectedId!);   // the same mail is still selected
     await expect(page.getByTestId('conversation')).toHaveAttribute('data-kept', 'yes'); // the conversation was not rebuilt
     await expect(page.locator('[data-own] iframe')).toBeVisible();
@@ -509,7 +512,8 @@ test.describe('new mail', () => {
     // a second one, the same way
     await arrive({ subject: 'Fresh at the top 2', from: 'fresh2@sender.test' });
     await page.clock.fastForward(61_000);
-    await expect(rows(page).nth(0)).toContainText('Fresh at the top 2');
+    await expect(rowOf(page, 'Fresh at the top 2')).toBeVisible();
+    expect((await rowOf(page, 'Fresh at the top 2').boundingBox())!.y).toBeLessThan((await rowOf(page, 'Plain unread enquiry').boundingBox())!.y);
     await expect(page.getByTestId('new-pill')).toHaveCount(0);
     await expect(page.getByTestId('conversation')).toHaveAttribute('data-kept', 'yes');
     // the provider's record: no read flag changed, no write beyond the person's own, the new mails are still unread there

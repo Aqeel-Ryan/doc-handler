@@ -41,6 +41,10 @@ const BODY_FIELDS: Record<string, string> = {
   'modules/sourcing/sourcing.controller.ts#partnerId': 'walked: paste a reply, quote by hand (company-wide partner)',
   'modules/sourcing/sourcing.controller.ts#replyId': 'walked: quote by hand on a reply (of this RFQ and partner)',
   'modules/inbox/inbox.controller.ts#rfqId': 'checked: the panel\'s ?rfqId goes through the usual RFQ visibility (own and unassigned; 404 for anyone else, a Manager included): walked in access-walk.db.test.ts and inbox-3b-api.db.test.ts',
+  'modules/rfqs/rfqs.controller.ts#partnerIds': 'walked: "Looks right" starts sourcing through the same startSourcing as sourcing/start (company-wide partners, active)',
+  'modules/review/review.controller.ts#id': 'walked: review the price, option.id (an option of this RFQ)',
+  'modules/review/review.controller.ts#quoteIds': 'walked: review the price, option.quoteIds (matched only against the CURRENT options of this RFQ)',
+  'modules/review/review.controller.ts#quoteId': 'walked: review the price, images[].quoteId (a quote of this RFQ: confirmImageQuote checks the RFQ)',
   'modules/sourcing/sourcing.controller.ts#laneIds': 'walked: paste, pick, quote by hand, quote lanes, quote correction, confirm image figures (lanes of this RFQ)',
 };
 /** file?name -> what it is. */
@@ -227,6 +231,9 @@ const PROBES: Array<[string, string, string, Probe]> = [];
 const add = (cas: string, route: string, field: string, p: Omit<Probe, 'who'> & { who?: () => Who }) => PROBES.push([cas, route, field, { who: () => sara, ...p }]);
 for (const [cas, k] of [['1', 's2'], ['2', 'o'], ['4', 'b']] as const) {
   add(cas, 'POST /rfqs/:id/compare/choose', 'optionId', { label: `option of ${k}`, method: 'POST', path: () => `${S1()}/compare/choose`, body: () => ({ optionId: f[`${k}Option`] }) });
+  add(cas, 'POST /rfqs/:id/review-price', 'id', { label: `option of ${k}`, method: 'POST', path: () => `${S1()}/review-price`, body: () => ({ option: { id: f[`${k}Option`] }, quotation: { marginPct: 10, language: 'en' } }) });
+  add(cas, 'POST /rfqs/:id/review-price', 'quoteIds', { label: `quotes of ${k}`, method: 'POST', path: () => `${S1()}/review-price`, body: () => ({ option: { quoteIds: [f[`${k}Quote`]] }, quotation: { marginPct: 10, language: 'en' } }) });
+  add(cas, 'POST /rfqs/:id/review-price', 'quoteId', { label: `quote of ${k}`, method: 'POST', path: () => `${S1()}/review-price`, body: () => ({ images: [{ quoteId: f[`${k}Quote`] }], option: { id: f.s1Option }, quotation: { marginPct: 10, language: 'en' } }) });
   add(cas, 'POST /rfqs/:id/outcome', 'quote_id', { label: `sent quotation of ${k}`, method: 'POST', path: () => `/rfqs/${f.wonRfq}/outcome`, body: () => ({ outcome: 'won', quote_id: f[`${k}Cq`] }) });
   add(cas, 'POST /rfqs/:id/sourcing/quotes', 'replyId', { label: `reply of ${k}`, method: 'POST', path: () => `${S1()}/sourcing/quotes`, body: () => quote({ replyId: f[`${k}Reply`] }) });
   for (const lane of ['Lane1', 'Lane2']) {

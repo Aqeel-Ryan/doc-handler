@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
-import { withTenant } from '@spot/db';
+import { withTenant, type Tx } from '@spot/db';
 import { can } from '@spot/access';
 import { addTimeline } from '@spot/kernel';
 import { ackSatisfied, unpricedItems } from '@spot/quoting';
@@ -18,12 +18,25 @@ import { quotingError, runOnRfq } from './rfq-access.ts';
 import { storeFor } from '../send/doors.ts';
 import { guardedStore } from '../../common/storage.ts';
 
-const quoteBody = z.object({
+export const quoteBody = z.object({
   marginPct: z.number().min(0).max(99.99), language: z.enum(['en', 'ar', 'both']), showRouting: z.boolean().default(false), note: z.string().trim().max(500).nullable().optional(),
   /** Optional payment terms: null or absent = none stated. Refused while the company switch is off. */
   terms: z.object({ kind: z.enum(['advance', 'on_delivery', 'credit']), days: z.number().optional() }).strict().nullable().optional(),
 }).strict();
 const email = z.string().trim().toLowerCase().email();
+
+/**
+ * Makes the quotation draft inside a transaction already open (the one route here, and "Review the price" which runs it after its other answers). THE SERVER'S OWN CHECK (docs/records/CHECKS-INVENTORY.md): a quotation
+ * needs a customer and a CONFIRMED customer name.
+ */
+export async function makeQuotationDraft(tx: Tx, deps: Deps, req: AuthedRequest, id: string, b: z.infer<typeof quoteBody>, revise: boolean, store: ReturnType<typeof guardedStore>) {
+  const notReady = (await rfqReadiness(tx, id)).quotation.missing.filter((m) => m.field === 'customer' || m.field === 'customer_name');
+  if (notReady.length) throw new Coded(409, 'not_ready', notReady.map((m) => m.text).join(' '), { missing: notReady });
+  const fn = revise ? reviseQuotation : draftQuotation;
+  const made = await fn(tx, req.actor, id, { marginPct: b.marginPct, language: b.language, showRouting: b.showRouting, note: b.note ?? null, terms: b.terms ?? null }, { store, now: deps.now() });
+  const { creditWarnings: _creditWarnings, ...rest } = made;   // the same warnings are on quotation.warnings (present only while terms are switched on)
+  return { ...rest, draft: await draftView(tx, id, made.messageId, deps.now()), fxWarnings: await fxWarnings(tx, made.quotation.optionId, { now: deps.now() }) };
+}
 
 /** The customer quotation of an RFQ (step 3): the margin the person confirms, the PDF, and the draft mail. Nothing here sends: the one Send route is in the send module. */
 @Controller('rfqs/:id/quotation')
@@ -76,15 +89,7 @@ export class QuotationController {
   private draft(req: AuthedRequest, id: string, b: z.infer<typeof quoteBody>, revise: boolean) {
     if (!can(req.session, 'rfq.work')) throw forbidden('You cannot make a quotation.');
     const store = this.store();
-    return runOnRfq(this.deps, req, id, true, async (tx) => {
-      // THE SERVER'S OWN CHECK (docs/records/CHECKS-INVENTORY.md): a quotation needs a customer and a CONFIRMED customer name; before 3d only the page held this back
-      const notReady = (await rfqReadiness(tx, id)).quotation.missing.filter((m) => m.field === 'customer' || m.field === 'customer_name');
-      if (notReady.length) throw new Coded(409, 'not_ready', notReady.map((m) => m.text).join(' '), { missing: notReady });
-      const fn = revise ? reviseQuotation : draftQuotation;
-      const made = await fn(tx, req.actor, id, { marginPct: b.marginPct, language: b.language, showRouting: b.showRouting, note: b.note ?? null, terms: b.terms ?? null }, { store, now: this.deps.now() });
-      const { creditWarnings: _creditWarnings, ...rest } = made;   // the same warnings are on quotation.warnings (present only while terms are switched on)
-      return { ...rest, draft: await draftView(tx, id, made.messageId, this.deps.now()), fxWarnings: await fxWarnings(tx, made.quotation.optionId, { now: this.deps.now() }) };
-    });
+    return runOnRfq(this.deps, req, id, true, (tx) => makeQuotationDraft(tx, this.deps, req, id, b, revise, store));
   }
 
   @Delete()

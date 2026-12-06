@@ -3,7 +3,7 @@ import { apiGet, apiSend, langOf, unique } from './intake-support';
 
 test('a blank lane says which fields are missing before partner requests can start', async ({ page }) => {
   const made = await apiSend<{ id: string }>(page, 'POST', '/rfqs', { customer: { name: unique('E2E Blank'), email: `b${Date.now().toString(36)}@blank-e2e.test` }, lane: { mode: 'FCL', equipment: {} }, source: 'form' });
-  await page.goto(`/rfqs/${made.id}`);
+  await page.goto(`/rfqs/${made.id}/check`);
   const notice = page.getByTestId('readiness');
   await expect(notice).toBeVisible();
   for (const f of ['origin', 'destination', 'container_type', 'count']) await expect(notice.locator(`li[data-field="${f}"]`)).toBeVisible();
@@ -16,26 +16,30 @@ async function openRfqOf(page: import('@playwright/test').Page, customer: string
   const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}`);
-  await expect(page.getByTestId('rfq-page')).toBeVisible();
+  await page.goto(`/rfqs/${row!.id}/check`);
+  await expect(page.getByTestId('check-request-page')).toBeVisible();
+  return row!.id;
 }
 
-test('a customer name made from a mail is "not confirmed": one click confirms it and the notice goes, and it stays gone', async ({ page }, info) => {
+test('a customer name made from a mail is "not confirmed": one tick and the one button confirm it, the notice goes, and it stays gone', async ({ page }, info) => {
   const name = `Unconfirmed Click Co ${langOf(info)}`;
-  await openRfqOf(page, name);
+  const id = await openRfqOf(page, name);
   await expect(page.getByTestId('name-confirm')).toContainText(name);
-  await page.getByTestId('name-ok').click();
+  await expect(page.getByTestId('name-ok')).not.toBeChecked();   // nothing is answered for the person
+  await page.getByTestId('name-ok').check();
+  await page.getByTestId('looks-right').click();
   await expect(page.getByTestId('name-confirm')).toHaveCount(0);
   await page.reload();
   await expect(page.getByTestId('name-confirm')).toHaveCount(0);
+  await page.goto(`/rfqs/${id}`);
   await expect(page.getByTestId('timeline')).toContainText(langOf(info) === 'ar' ? 'تم تأكيد اسم العميل' : 'The customer name was confirmed');   // in the page's language (Round 11)
 });
 
 test('the name can be corrected instead: the new name is kept and confirmed', async ({ page }, info) => {
   await openRfqOf(page, `Unconfirmed Edit Co ${langOf(info)}`);
-  await page.getByTestId('name-edit').click();
+  await page.getByTestId('name-edit').check();
   await page.locator('input[name="customerName"]').fill(`Edit Company ${langOf(info)} W.L.L.`);
-  await page.getByTestId('name-save').click();
+  await page.getByTestId('looks-right').click();
   await expect(page.getByTestId('name-confirm')).toHaveCount(0);
-  await expect(page.getByTestId('rfq-page')).toContainText(`Edit Company ${langOf(info)} W.L.L.`);
+  await expect(page.getByTestId('check-request-page')).toContainText(`Edit Company ${langOf(info)} W.L.L.`);
 });

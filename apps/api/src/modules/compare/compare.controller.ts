@@ -53,6 +53,19 @@ export class CompareController {
   }
 
   /**
+   * "Review the price" opens the comparison by itself (decision 23, merge 2): the stored one when it is current, else it is built now. Closing sourcing is not needed (a comparison may be built while partners
+   * are still asked); "Compare again" is `compare/run`, which always rebuilds. Nothing is chosen.
+   */
+  @Post('compare/open') @HttpCode(200)
+  async open(@Req() req: AuthedRequest, @Param('id') id: string) {
+    return this.run(req, id, true, async (tx) => {
+      const has = (await tx.query(`SELECT 1 FROM quote_option WHERE rfq_id = $1 AND status = 'current' LIMIT 1`, [id])).rowCount! > 0;
+      if (!has) await runComparison(tx, req.actor, id, { now: this.deps.now() });
+      return getComparison(tx, id, { lang: requestLang(req) });
+    });
+  }
+
+  /**
    * Choose one option for the quotation. A complete, eligible one is chosen as it is. An INCOMPLETE one needs `acknowledgedReasons`: the components it does not price ("destination") or their
    * reason codes; without all of them the answer is 422 with `params.unpriced` listing what is not priced. An ineligible option, or one whose freight is unpriced, is 422 whatever is sent.
    * 409 once a quotation was sent. A person confirms the coverage of EVERY quote of the option (once: not again for the same quotes): `coverage` is `{answer:'yes'}`, `{answer:'no', place}` or an ARRAY of them in question order (one per quote

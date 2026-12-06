@@ -11,23 +11,36 @@ Verified against the code on 2026-12-06.
 
 ## What these screens are for
 
-Two screens that gather, in the order of the work, what used to be spread over the RFQ page. Nothing was removed: every check is still made by the server, so a step that is not ready is refused with what is missing.
+Two screens that hold, in the order of the work, what used to be spread over the RFQ page. Nothing is answered for you: every answer is a tick, a choice, a typed correction or a note that you give, and one button at the end of each screen posts them all together. The server still makes every check, in one step: if one answer is refused nothing of the screen is kept, and the words of the refusal appear beside the answer they are about.
 
-## Check the request
+The RFQ page itself is now the overview: the facts, who has it, the timeline, the parties, the sanctions check, the answers to the customer, the outcome and the hand-over. It has a clear link to each of the two screens.
 
-1. If Spot does not know who the customer is, **pick the customer** (and the contact).
-2. If the customer's name came from a mail, press **This name is right**, or correct it.
-3. If the customer's address did not come from a verified sender, press **This address is right** (a quotation cannot go to it before).
-4. If fields were read from an image, check them against the attachment and confirm.
-5. Fix the places and the equipment under the lanes; decide a possible duplicate (release the hold with a note).
-6. Press **Looks right, ask the partners**. Spot makes one request per partner; you read each one and send it (Send is its own step).
+## Check the request (`/rfqs/<id>/check`)
 
-## Review the price
+1. If Spot does not know who the customer is, **pick the customer** from the list (and the contact).
+2. If the customer's name came from a mail, choose **This name is right**, or choose **Correct it** and type the name.
+3. If the customer's address did not come from a verified sender, tick **This address is right**. (Name and address are one confirmation: they go together with the button.)
+4. If fields were read from an image, compare each with the attachment, correct what is wrong, and tick **I checked these fields against the attachment**.
+5. The places and the equipment are shown with the lanes; what is still missing is listed (fix it on the RFQ page). For a possible duplicate, write why it is not one: the note is the decision, and it releases the hold.
+6. Under **Who to ask** the partners that fit are ticked; untick one, or tick one that nearly fits.
+7. Press **Looks right, ask the partners**. Spot posts every answer on the screen and makes one request per partner. Nothing is sent: you read each request and press its own **Send**.
 
-1. Read the partners' replies; confirm the figures Spot read from an image.
-2. Choose an option. Answer the coverage question; tick what is not priced when the option is incomplete.
-3. Clear a sanctions match if one is open (only a named reviewer can).
-4. Give the markup and the terms and press **Make the draft at X%**; read the draft and send it. A manager's approval, where the terms need it, is asked for here.
+If the partners were asked already and a name or an address is still waiting, **Save these answers** posts the ticks without asking again.
+
+## Review the price (`/rfqs/<id>/price`)
+
+1. The replies and the prices are shown. **The comparison opens by itself** once a partner price is in: there is no "Close and compare" and no "Compare the prices". If new prices arrive later, press **Compare again**.
+2. **Choose an option** (a radio; none is chosen for you, the suggested one is only marked). For the option you chose the screen shows what must be answered:
+   - a price read from a partner's image: the figures with their fields and **I checked these against the attachment**;
+   - the **coverage question** for each quote ("This rate covers delivery to ...?"), with the partner's own sentence and Spot's reading as text; Yes and No start empty. For a price read from an image Spot has no suggestion (nothing is confirmed yet);
+   - a tick for each thing the option does not price ("Destination charges are not priced");
+   - the cost, the **markup on cost** (the field starts with the suggested percent and shows what it comes to), the payment terms (only when the company switch is on), the language of the quotation and whether to show direct or via.
+3. Press **Make the quotation draft at X%**. The draft, its PDF and its Send appear on the same screen. A manager's approval, where the terms need it, is asked for after the draft.
+4. Clear a sanctions match if one is open (only a named reviewer can).
+
+## What is not merged
+
+Send of a partner request, Send of the quotation, the sanctions review and the manager's approval keep their own buttons.
 
 ## What Spot never does here
 

@@ -40,13 +40,13 @@ await withTenant(db, c.tenantId, async (tx) => {
   const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address, mail_tier) VALUES (app_current_tenant(), $1, 'personal', 'imap', 'sara@e2e.test', 'manage')`, [sara]);
 });
-// two RFQs whose customer name was made from a mail and is "not confirmed" (one to confirm with a click, one to correct)
+// two RFQs whose customer name was made from a mail and is "not confirmed" (one to confirm with a tick, one to correct); their places are confirmed, so "Looks right" can ask the partners
 await withTenant(db, c.tenantId, async (tx) => {
   const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
   for (const name of ['Unconfirmed Click Co en', 'Unconfirmed Edit Co en', 'Unconfirmed Click Co ar', 'Unconfirmed Edit Co ar']) {   // one set per language project: a test changes its own
     const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed, name_source) VALUES (app_current_tenant(), $1, $2, false, 'domain') RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
     await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2)`, [cust, `c@${name.split(' ')[1]!.toLowerCase()}-${name.split(' ')[3]}.test`]);
-    await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: null, destText: 'Hamad', destLocode: null, equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
+    await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
   }
 });
 // Round 3: one freight partner (China to Qatar, full container) and, per language, an RFQ that is ready for partner requests (customer 'Sourcing Ready en' / 'ar', Shanghai to Hamad confirmed)

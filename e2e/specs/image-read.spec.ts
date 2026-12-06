@@ -1,27 +1,27 @@
 import fs from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { SEEDED_PHOTO } from '../seed-files';
-import { apiGet, langOf } from './intake-support';
+import { langOf } from './intake-support';
+import { makeWithImage, openRfqOf as openPrice } from './review-support';
 
 async function openRfqOf(page: Page, customer: string) {
-  await page.goto('/rfqs');
-  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
-  const row = list.items.find((r) => r.customer === customer);
-  expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}`);
+  await openPrice(page, customer);
   await expect(page.getByTestId('quotes')).toBeVisible();
 }
 const rowOf = (page: Page, partner: string) => page.locator(`[data-testid="option-row"][data-partner="${partner}"]`);
 
 test.describe.serial('prices read from an image', () => {
-  test('the price says it was read from an image, with the attachment link and the confirm panel', async ({ page }, info) => {
+  test('the price says it was read from an image, with the attachment link; picking its option shows the figures to check and the tick', async ({ page }, info) => {
     const lang = langOf(info);
     await openRfqOf(page, `Image Read ${lang}`);
     const row = page.locator(`[data-testid="quote-row"][data-partner="E2E Image Read Partner ${lang}"]`);
     await expect(row.getByTestId('image-label')).toBeVisible();
     await expect(row.getByTestId('image-label')).toHaveText(/Read from an image: check it against the attachment|قُرئ من صورة: قارنوه بالمرفق/);
     await expect(row.getByTestId('image-file')).toContainText('rates-photo.jpg');
-    await expect(row.getByTestId('image-confirm-panel')).toBeVisible();
+    await expect(page.getByTestId('image-confirm-panel')).toHaveCount(0);   // the figures to check appear with the option that holds them
+    await rowOf(page, `E2E Image Read Partner ${lang}`).getByTestId('choose').check();
+    await expect(page.getByTestId('image-confirm-panel')).toBeVisible();
+    await expect(page.getByTestId('image-confirm')).not.toBeChecked();   // nothing is ticked for the person
   });
 
   test('the attachment link on the received quote downloads the stored file, byte for byte', async ({ page }, info) => {
@@ -35,11 +35,10 @@ test.describe.serial('prices read from an image', () => {
     }
   });
 
-  test('in Compare it is Not confirmed, with the reason, never the suggestion, and cannot be chosen', async ({ page }, info) => {
+  test('in Compare it is Not confirmed, with the reason, and never the suggestion', async ({ page }, info) => {
     const lang = langOf(info);
     await openRfqOf(page, `Image Read ${lang}`);
-    await page.getByTestId('compare-run').click();
-    await expect(page.getByTestId('compare-table')).toBeVisible();
+    await expect(page.getByTestId('compare-table')).toBeVisible();   // opened by the screen itself
     const img = rowOf(page, `E2E Image Read Partner ${lang}`);
     await expect(img).toHaveAttribute('data-eligible', 'no');
     await expect(img).toHaveAttribute('data-suggested', 'no');
@@ -48,14 +47,16 @@ test.describe.serial('prices read from an image', () => {
     await expect(rowOf(page, `E2E Image Typed ${lang}`)).toHaveAttribute('data-suggested', 'yes');
   });
 
-  test('one click on Confirm records it, and the label becomes "confirmed by"', async ({ page }, info) => {
+  test('the tick that the figures were checked is recorded with the one button, and the label becomes "confirmed by"', async ({ page }, info) => {
     const lang = langOf(info);
     await openRfqOf(page, `Image Read ${lang}`);
+    await rowOf(page, `E2E Image Read Partner ${lang}`).getByTestId('choose').check();
+    await expect(page.getByTestId('quotation-make')).toBeDisabled();   // until the figures are ticked as checked
+    await makeWithImage(page);
     const row = page.locator(`[data-testid="quote-row"][data-partner="E2E Image Read Partner ${lang}"]`);
-    await row.getByTestId('image-confirm').click();
     await expect(row.getByTestId('image-confirmed')).toBeVisible();
     await expect(row.getByTestId('image-label')).toHaveCount(0);
-    await expect(row.getByTestId('image-confirm-panel')).toHaveCount(0);
+    await expect(page.getByTestId('image-confirm-panel')).toHaveCount(0);
   });
 
   test('a file that could not be read says so and offers to enter the price by hand', async ({ page }, info) => {

@@ -4,7 +4,7 @@ import { SEEDED_PHOTO } from '../seed-files';
 import { apiGet, apiSend, langOf, unique } from './intake-support';
 import { outbox, replyTo, deliver, sendOne, sendsNothing, SARA_MAILBOX } from './journey-support';
 import { PEOPLE } from './support';
-import { SEAWAY, askPartners, chooseByApi, confirmName, finish, handQuote, isAr, mailRfq, makeDraftUi, say, tag, toScreen } from './review-support';
+import { SEAWAY, answerOption, askPartners, confirmName, finish, handQuote, isAr, looksRight, mailRfq, reviewPriceUi, saveAnswers, say, tag, tickName, toScreen } from './review-support';
 
 // The two review screens (decision 23): "Check the request" (/rfqs/<id>/check) and "Review the price" (/rfqs/<id>/price). docs/records/CHECKS-INVENTORY.md lists fifteen checks the SERVER enforces; each test below
 // is named with a check id ("[screen:<id>]") and proves that the person SEES that check on the screen where it applies: the notice, the button held back, or the refusal in words. Where the check only shows after a
@@ -31,22 +31,27 @@ test.describe('the review screens show the server\'s checks', () => {
     const box = page.getByTestId('address-confirm');
     await expect(box).toContainText(say(lang, 'Address not confirmed', 'العنوان غير مؤكد'));
     await expect(box).toContainText(customerMail);
-    await expect(page.getByTestId('address-ok')).toBeVisible();
-    if (await page.getByTestId('name-confirm').count()) await confirmName(page, lang);
+    await expect(page.getByTestId('address-ok')).not.toBeChecked();   // nothing is answered for the person
+    // the name is ticked and the partners are asked; the address is left as it is
+    if (await page.getByTestId('name-confirm').count()) await tickName(page, lang);
+    await page.getByTestId('looks-right').click();
+    await expect(page.getByTestId('asked-partners')).toBeVisible();
 
     // a priced option is chosen, the quotation is drafted on "Review the price", and Send is refused with the plain message: nothing leaves
     await handQuote(page, id, SEAWAY.name);
-    await chooseByApi(page, id, SEAWAY.name);
     await toScreen(page, id, 'price');
-    await expect(page.getByTestId('address-confirm')).toContainText(say(lang, 'Address not confirmed', 'العنوان غير مؤكد'));
-    await makeDraftUi(page, lang);
+    await expect(page.getByTestId('check-owed')).toContainText(say(lang, 'The customer address is not confirmed yet', 'لم يُؤكَّد عنوان العميل بعد'));
+    await reviewPriceUi(page, lang);
     await sendsNothing(async () => {
       await page.getByTestId('draft-send').click();
       await expect(page.getByTestId('draft-msg')).toContainText(say(lang, 'is not confirmed: it did not come from a verified sender', 'غير مؤكد: لم يأتِ من مرسل تم التحقق منه'));
     });
-    // one click confirms it, here; the notice goes and the quotation goes
-    await page.getByTestId('address-ok').click();
+    // one tick confirms it, on "Check the request" (the partners were asked: "Save these answers"); the notice goes and the quotation goes
+    await toScreen(page, id, 'check');
+    await page.getByTestId('address-ok').check();
+    await saveAnswers(page);
     await expect(page.getByTestId('address-ok')).toHaveCount(0);
+    await toScreen(page, id, 'price');
     await sendOne(() => page.getByTestId('draft-send').click(), () => expect(page.getByTestId('quotation-sent')).toBeVisible(), customerMail);
     await finish(page, lang);
   });
@@ -57,24 +62,25 @@ test.describe('the review screens show the server\'s checks', () => {
     await toScreen(page, rfq.id, 'check');
     await expect(page.getByTestId('name-confirm')).toContainText(say(lang, 'Customer name not confirmed', 'اسم العميل غير مؤكد'));
     await expect(page.getByTestId('name-confirm')).toContainText(say(lang, 'A quotation cannot be drafted until you confirm the name', 'لا يمكن إعداد عرض سعر قبل تأكيد الاسم'));
-    await expect(page.getByTestId('name-ok')).toBeVisible();
-
+    await expect(page.getByTestId('name-ok')).not.toBeChecked();   // nothing is answered for the person
+    await page.getByTestId('looks-right').click();   // the partners are asked; the name is not ticked
+    await expect(page.getByTestId('asked-partners')).toBeVisible();
     await handQuote(page, rfq.id, SEAWAY.name, { covers: { origin: false, freight: true, destination: true } });
-    await chooseByApi(page, rfq.id, SEAWAY.name);
     await toScreen(page, rfq.id, 'price');
-    await expect(page.getByTestId('name-confirm')).toContainText(say(lang, 'Customer name not confirmed', 'اسم العميل غير مؤكد'));
-    await page.getByTestId('margin-use').click();
+    await expect(page.getByTestId('check-owed')).toContainText(say(lang, 'The customer name is not confirmed yet', 'لم يُؤكَّد اسم العميل بعد'));
+    await answerOption(page);
     await page.getByTestId('quotation-make').click();
     await expect(page.getByTestId('quotation-error')).toBeVisible();   // the server's refusal, in the person's words
-    await expect(page.getByTestId('quotation-error')).toContainText(/customer name is not confirmed|اسم العميل/);   // (the server's sentence reaches the Arabic page in English: it has no Arabic text yet)
+    await expect(page.getByTestId('quotation-error')).toContainText(say(lang, 'customer name is not confirmed', 'اسم العميل غير مؤكد'));
     await expect(page.getByTestId('quotation-summary')).toHaveCount(0);
-    await confirmName(page, lang);   // the markup stays confirmed: the same press now makes the draft
-    await page.getByTestId('quotation-make').click();
-    await expect(page.getByTestId('quotation-summary')).toBeVisible();
+    await toScreen(page, rfq.id, 'check');
+    await confirmName(page, lang);
+    await toScreen(page, rfq.id, 'price');
+    await reviewPriceUi(page, lang);
     await finish(page, lang);
   });
 
-  test('[screen:lane_places_equipment] a request without its places or equipment lists what is missing, and "Looks right" stays off', async ({ page }, info) => {
+  test('[screen:lane_places_equipment] a request without its places or equipment lists what is missing, and "Looks right" is refused with it', async ({ page }, info) => {
     const lang = langOf(info);
     const made = await apiSend<{ id: string }>(page, 'POST', '/rfqs', { customer: { name: unique('E2E Blank'), email: `b${Date.now().toString(36)}@blank-e2e.test` }, lane: { mode: 'FCL', equipment: {} }, source: 'form' });
     await toScreen(page, made.id, 'check');
@@ -83,13 +89,13 @@ test.describe('the review screens show the server\'s checks', () => {
     const words = { origin: ['Where it ships from', 'من أين تُشحن'], destination: ['Where it ships to', 'إلى أين تُشحن'], container_type: ['Container type', 'نوع الحاوية'] } as const;
     for (const [f, [en, a]] of Object.entries(words)) await expect(notice.locator(`li[data-field="${f}"]`)).toContainText(say(lang, en, a));
     await expect(notice.locator('li[data-field="count"]')).toBeVisible();
-    await expect(page.getByTestId('looks-right')).toBeDisabled();
-    await expect(page.getByTestId('looks-right-wait')).toContainText(say(lang, 'Fix what is listed above first', 'عالجوا أولاً ما هو مذكور أعلاه'));
+    await page.getByTestId('looks-right').click();
+    await expect(page.getByTestId('refusal-start')).toContainText(say(lang, 'where it ships from', 'من أين تُشحن'));   // the server's refusal, beside the button, in the person's words
     await expect(page.getByTestId('sourcing')).toHaveCount(0);   // no partner draft exists
     await finish(page, lang);
   });
 
-  test('[screen:duplicate_hold] a possible duplicate holds the request on "Check the request" until a person releases it with a note', async ({ page }, info) => {
+  test('[screen:duplicate_hold] a possible duplicate holds the request on "Check the request" until a person writes a note that releases it', async ({ page }, info) => {
     const lang = langOf(info), t = tag(lang);
     const more = `Our ref: PO-77${Date.now() % 100000}`;   // the same shipment: size, goods and the customer's own reference agree
     const first = await mailRfq(page, lang, t, { more });
@@ -100,16 +106,17 @@ test.describe('the review screens show the server\'s checks', () => {
     await expect(page.getByTestId('duplicate-note')).toContainText(say(lang, 'Freight partners are not asked until you decide', 'لا يُسأل شركاء الشحن حتى تقرروا'));
     const notice = page.getByTestId('readiness');
     await expect(notice.locator('li[data-field="duplicate"]')).toContainText(say(lang, 'Decide about the possible duplicate', 'القرار بشأن احتمال التكرار'));
-    await expect(page.getByTestId('looks-right')).toBeDisabled();
-    await expect(page.getByTestId('release-hold')).toBeDisabled();   // a note is needed
+    await page.getByTestId('looks-right').click();   // no note: the server holds it, beside the button
+    await expect(page.getByTestId('refusal-start')).toBeVisible();
+    await expect(page.getByTestId('asked-partners')).toHaveCount(0);
     await notice.locator('input[name="releaseNote"]').fill(say(lang, 'A different shipment: checked with the customer.', 'شحنة أخرى: تحققنا مع العميل.'));
-    await page.getByTestId('release-hold').click();
+    await page.getByTestId('looks-right').click();   // the note releases the hold and the partners are asked, in one press
+    await expect(page.getByTestId('asked-partners')).toBeVisible();
     await expect(page.getByTestId('readiness')).toHaveCount(0);
-    await expect(page.getByTestId('looks-right')).toBeEnabled();
     await finish(page, lang);
   });
 
-  test('[screen:image_read_confirmed] fields read from an image are marked, hold "Looks right", and are confirmed by one click', async ({ page }, info) => {
+  test('[screen:image_read_confirmed] fields read from an image are marked, hold "Looks right" until ticked as checked, and are confirmed with the one button', async ({ page }, info) => {
     const lang = langOf(info);
     await page.goto('/rfqs/new');
     await page.getByTestId('image-files').setInputFiles({ name: 'request.jpg', mimeType: 'image/jpeg', buffer: JPEG });
@@ -125,18 +132,20 @@ test.describe('the review screens show the server\'s checks', () => {
     await expect(page.getByTestId('image-read-label')).toHaveText(say(lang, 'Read from an image: check it against the attachment', 'قُرئ من صورة: قارنوه بالمرفق'));
     await expect(page.getByTestId('image-read').locator('[data-field="origin"]').getByTestId('image-evidence')).toContainText('Shanghai');
     await expect(page.getByTestId('readiness').locator('li[data-field="image_unconfirmed"]')).toContainText(say(lang, 'Fields were read from an image: confirm them before asking partners', 'قُرئت حقول من صورة: أكّدوها قبل سؤال الشركاء'));
-    await expect(page.getByTestId('looks-right')).toBeDisabled();
-    await page.getByTestId('rfq-image-confirm').click();
+    await expect(page.getByTestId('rfq-image-confirm')).not.toBeChecked();   // nothing is ticked for the person
+    await page.getByTestId('looks-right').click();   // not ticked: the server refuses, beside the button
+    await expect(page.getByTestId('refusal-start')).toBeVisible();
+    await page.getByTestId('rfq-image-confirm').check();
+    await page.getByTestId('looks-right').click();
     await expect(page.getByTestId('rfq-image-confirmed')).toBeVisible();
     await expect(page.getByTestId('readiness').locator('li[data-field="image_unconfirmed"]')).toHaveCount(0);
     await finish(page, lang);
   });
 
-  test('[screen:partner_image_figures_confirmed] a price read from a partner\'s image is labelled on "Review the price", cannot be chosen, and is chosen once the figures are confirmed', async ({ page }, info) => {
+  test('[screen:partner_image_figures_confirmed] a price read from a partner\'s image is labelled on "Review the price", is picked there, and its figures are confirmed with the one button', async ({ page }, info) => {
     const lang = langOf(info), t = tag(lang);
     const rfq = await mailRfq(page, lang, t);
     await toScreen(page, rfq.id, 'check');
-    await confirmName(page, lang);
     const request = await askPartners(page, lang, SEAWAY);
     const scan = await deliver(SARA_MAILBOX, replyTo(request, SEAWAY.email, 'Dear colleague,\nPlease see our rate in the attached scan.\nRegards, Wei', { attachments: [{ filename: 'rate-scan.jpg', mime: 'image/jpeg', bytes: SEEDED_PHOTO }] }));
     expect(scan.outcome, scan.reason).toBe('handled');
@@ -145,38 +154,51 @@ test.describe('the review screens show the server\'s checks', () => {
     const row = () => page.locator(`[data-testid="quote-row"][data-partner="${SEAWAY.name}"]`).first();
     await expect(row().getByTestId('image-label')).toHaveText(say(lang, 'Read from an image: check it against the attachment', 'قُرئ من صورة: قارنوه بالمرفق'));
     await expect(row().getByTestId('image-file')).toContainText('rate-scan.jpg');
-    await page.getByTestId('close-compare').click();
-    await page.getByTestId('compare-run').click();
-    const option = page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`);
+    const option = page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`);   // the comparison opened by itself
     await expect(option.getByTestId('ineligible-reason').first()).toHaveAttribute('data-code', 'image_unconfirmed');
     await expect(option.getByTestId('badge-ineligible')).toContainText(say(lang, 'Not confirmed', 'غير مؤكَّد'));
-    await expect(option.getByTestId('choose')).toBeDisabled();
-    await row().getByTestId('image-confirm').click();
-    await expect(row().getByTestId('image-confirmed')).toBeVisible();
-    await page.getByTestId('compare-run').click();
-    await expect(page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`).first().getByTestId('choose')).toBeEnabled();
+    await option.getByTestId('choose').check();   // it can be picked: the figures are checked on this screen, beside it
+    const panel = page.getByTestId('image-confirm-panel');
+    await expect(panel).toBeVisible();
+    await expect(panel.getByTestId('image-confirm')).not.toBeChecked();
+    await expect(page.getByTestId('quotation-make')).toBeDisabled();
+    await expect(page.getByTestId('review-blocked')).toContainText(say(lang, 'Tick that you checked the figures', 'ضعوا علامة بأنكم راجعتم الأرقام'));
+    await panel.getByTestId('image-confirm').check();
+    for (const box of await page.getByTestId('ack-panel').getByRole('checkbox').all()) await box.check();
+    // the coverage question is on the screen too (from what the quote says: nothing is confirmed yet, so Spot suggests no answer), and is answered by the person
+    await expect(page.getByTestId('coverage-ask').getByTestId('coverage-pre-read')).toHaveAttribute('data-pre', 'none');
+    await expect(page.getByTestId('quotation-make')).toBeDisabled();
+    await page.getByTestId('coverage-ask').getByTestId('coverage-yes').check();
+    await page.getByTestId('quotation-make').click();
+    await expect(page.getByTestId('quotation-summary')).toBeVisible();
+    await expect(page.locator(`[data-testid="quote-row"][data-partner="${SEAWAY.name}"]`).first().getByTestId('image-confirmed')).toBeVisible();
     await finish(page, lang);
   });
 
-  test('[screen:coverage_confirmed] choosing an option on "Review the price" asks the coverage question first, and nothing is chosen until a person answers', async ({ page }, info) => {
+  test('[screen:coverage_confirmed] picking an option on "Review the price" asks the coverage question, and nothing is chosen until a person answers and presses the one button', async ({ page }, info) => {
     const lang = langOf(info), t = tag(lang);
     const rfq = await mailRfq(page, lang, t);
+    await toScreen(page, rfq.id, 'check');
+    await looksRight(page, lang);   // the name is ticked and the partners are asked, so that the draft is not refused for the name
     await handQuote(page, rfq.id, SEAWAY.name, { covers: { origin: false, freight: true, destination: true }, coverageText: 'port to port' });
     await toScreen(page, rfq.id, 'price');
-    if (await page.getByTestId('close-compare').count()) await page.getByTestId('close-compare').click();
-    await page.getByTestId('compare-run').click();
-    const row = page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`).first();
+    const row = page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`).first();   // the comparison opened by itself
     await expect(row).toBeVisible();
-    await row.getByTestId('choose').click();
-    const dialog = page.getByTestId('coverage-dialog');
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByTestId('coverage-question')).toContainText(say(lang, 'This rate covers delivery to', 'هل يشمل هذا السعر التسليم إلى'));
-    await expect(dialog.getByTestId('coverage-question')).toContainText(/Hamad|حمد/);
-    await expect(dialog.getByTestId('coverage-yes')).toBeVisible();
-    await expect(dialog.getByTestId('coverage-no')).toBeVisible();
-    await expect(row).not.toHaveAttribute('data-chosen', 'yes');   // asked, not assumed
-    await dialog.getByTestId('coverage-yes').click();
-    await expect(page.getByTestId('coverage-dialog')).toHaveCount(0);
+    await expect(row).toHaveAttribute('data-selected', 'no');   // nothing is picked for the person
+    await row.getByTestId('choose').check();
+    const ask = page.getByTestId('coverage-ask');
+    await expect(ask).toBeVisible();
+    await expect(ask.getByTestId('coverage-question')).toContainText(say(lang, 'This rate covers delivery to', 'هل يشمل هذا السعر التسليم إلى'));
+    await expect(ask.getByTestId('coverage-question')).toContainText(/Hamad|حمد/);
+    await expect(ask.getByTestId('coverage-pre-read')).toBeVisible();   // Spot's reading is text
+    await expect(ask.getByTestId('coverage-yes')).not.toBeChecked();   // asked, not assumed
+    await expect(ask.getByTestId('coverage-no')).not.toBeChecked();
+    await expect(page.getByTestId('quotation-make')).toBeDisabled();
+    await expect(page.getByTestId('review-blocked')).toContainText(say(lang, 'Answer the coverage question', 'أجيبوا عن سؤال التغطية'));
+    await expect(row).not.toHaveAttribute('data-chosen', 'yes');
+    await ask.getByTestId('coverage-yes').check();
+    await page.getByTestId('quotation-make').click();
+    await expect(page.getByTestId('quotation-summary')).toBeVisible();
     await expect(page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`).first()).toHaveAttribute('data-chosen', 'yes');
     await finish(page, lang);
   });
@@ -184,24 +206,25 @@ test.describe('the review screens show the server\'s checks', () => {
   test('[screen:incomplete_acknowledged] an option that does not price everything is chosen only after the person ticks what is not priced', async ({ page }, info) => {
     const lang = langOf(info), t = tag(lang);
     const rfq = await mailRfq(page, lang, t);   // FOB, our customer the buyer: freight AND destination are to be priced
+    await toScreen(page, rfq.id, 'check');
+    await looksRight(page, lang);
     await handQuote(page, rfq.id, SEAWAY.name);   // freight only
     await toScreen(page, rfq.id, 'price');
-    if (await page.getByTestId('close-compare').count()) await page.getByTestId('close-compare').click();
-    await page.getByTestId('compare-run').click();
     const row = page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`).first();
     await expect(row.getByTestId('part-destination')).toHaveAttribute('data-state', 'missing');
-    await row.getByTestId('choose').click();
-    for (let i = 0; i < 1; i++) await page.getByTestId('coverage-dialog').getByTestId('coverage-yes').click();
-    const panel = row.getByTestId('ack-panel');
+    await row.getByTestId('choose').check();
+    for (const ask of await page.getByTestId('coverage-ask').all()) await ask.getByTestId('coverage-yes').check();
+    const panel = page.getByTestId('ack-panel');
     await expect(panel).toContainText(say(lang, 'This option does not price everything', 'هذا الخيار لا يسعّر كل شيء'));
     await expect(panel.getByTestId('ack-item')).toHaveCount(1);
     await expect(panel.getByTestId('ack-item').first()).toHaveAttribute('data-component', 'destination');
     await expect(panel.getByTestId('ack-item').first()).toContainText(say(lang, 'I understand this is not priced and will be stated as not included', 'أُقرّ بأنه غير مسعّر وسيُذكر أنه غير مشمول'));
-    await expect(panel.getByTestId('choose-confirm')).toBeDisabled();
+    await expect(page.getByTestId('quotation-make')).toBeDisabled();
     await expect(row).not.toHaveAttribute('data-chosen', 'yes');
     await panel.getByRole('checkbox').check();
-    await expect(panel.getByTestId('choose-confirm')).toBeEnabled();
-    await panel.getByTestId('choose-confirm').click();
+    await expect(page.getByTestId('quotation-make')).toBeEnabled();
+    await page.getByTestId('quotation-make').click();
+    await expect(page.getByTestId('quotation-summary')).toBeVisible();
     await expect(page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`).first()).toHaveAttribute('data-chosen', 'yes');
     await finish(page, lang);
   });
@@ -247,12 +270,10 @@ test.describe('the review screens show the server\'s checks', () => {
 
       const rfq = await mailRfq(page, lang, t);
       await toScreen(page, rfq.id, 'check');
-      await confirmName(page, lang);
+      await looksRight(page, lang);
       await handQuote(page, rfq.id, SEAWAY.name, { covers: { origin: false, freight: true, destination: true } });
-      await chooseByApi(page, rfq.id, SEAWAY.name);
       await toScreen(page, rfq.id, 'price');
-      await expect(page.getByTestId('quotation')).toBeVisible();
-      await page.getByTestId('margin-use').click();
+      await answerOption(page);
       await expect(page.getByTestId('margin-needs-approval')).toBeVisible();
       if (isAr(lang)) await page.getByTestId('quotation-language').selectOption('ar');
       await page.getByTestId('quotation-make').click();
@@ -276,8 +297,7 @@ test.describe('the review screens show the server\'s checks', () => {
     const rfq = await mailRfq(page, lang, t);
     expect(rfq.customer).not.toBe('');
     await toScreen(page, rfq.id, 'check');
-    await confirmName(page, lang);
-    await page.getByTestId('looks-right').click();
+    await looksRight(page, lang);
     const draft = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`);
     await expect(draft).toHaveCount(1);
     await expect(draft.locator('textarea[name="sdraftBody"]')).not.toHaveValue(new RegExp(rfq.customer, 'i'));
@@ -295,11 +315,10 @@ test.describe('the review screens show the server\'s checks', () => {
     const lang = langOf(info), t = tag(lang);
     const rfq = await mailRfq(page, lang, t);
     await toScreen(page, rfq.id, 'check');
-    await confirmName(page, lang);
+    await looksRight(page, lang);
     await handQuote(page, rfq.id, SEAWAY.name, { covers: { origin: false, freight: true, destination: true } });
-    await chooseByApi(page, rfq.id, SEAWAY.name);
     await toScreen(page, rfq.id, 'price');
-    await makeDraftUi(page, lang);
+    await reviewPriceUi(page, lang);
     await expect(page.getByTestId('quotation-valid')).toContainText(/20\d\d-\d\d-\d\d/);   // the person reads how long it holds
 
     // the same quotation is withdrawn and made again from another window (a second tab, a colleague): this page still shows the old draft
@@ -316,11 +335,10 @@ test.describe('the review screens show the server\'s checks', () => {
     const lang = langOf(info), t = tag(lang);
     const rfq = await mailRfq(page, lang, t);
     await toScreen(page, rfq.id, 'check');
-    await confirmName(page, lang);
+    await looksRight(page, lang);
     await handQuote(page, rfq.id, SEAWAY.name, { covers: { origin: false, freight: true, destination: true } });
-    await chooseByApi(page, rfq.id, SEAWAY.name);
     await toScreen(page, rfq.id, 'price');
-    await makeDraftUi(page, lang);
+    await reviewPriceUi(page, lang);
     const before = await page.getByTestId('draft-body').inputValue();
 
     // another window (or the signature, the footer) changes the message after this page opened it
@@ -346,14 +364,13 @@ test.describe('the review screens show the server\'s checks', () => {
       // Sara (who may send) makes the RFQ ready and passes it on to Omar, who now holds it and presses Send
       const sara = await mailRfq(page, lang, tag(lang));
       await toScreen(page, sara.id, 'check');
-      await confirmName(page, lang);
+      await looksRight(page, lang);
       await handQuote(page, sara.id, SEAWAY.name, { covers: { origin: false, freight: true, destination: true } });
-      await chooseByApi(page, sara.id, SEAWAY.name);
       const omarId = (await apiGet<{ user: { id: string } }>(p, '/me')).user.id;
       await apiSend(page, 'POST', `/rfqs/${sara.id}/pass-on`, { toUserId: omarId });
       const made = { id: sara.id };
       await toScreen(p, made.id, 'price');
-      await makeDraftUi(p, lang);
+      await reviewPriceUi(p, lang);
       await sendsNothing(async () => {
         await p.getByTestId('draft-send').click();
         await expect(p.getByTestId('draft-msg')).toContainText(say(lang, 'has not been allowed to send', 'لم يُسمح لصندوق بريدكم بالإرسال'));
@@ -366,7 +383,7 @@ test.describe('the review screens show the server\'s checks', () => {
     const lang = langOf(info), t = tag(lang);
     const rfq = await mailRfq(page, lang, t);
     await toScreen(page, rfq.id, 'check');
-    await confirmName(page, lang);
+    await tickName(page, lang);
     const before = (await outbox()).length;
     await page.getByTestId('looks-right').click();
     await expect(page.getByTestId('asked-partners')).toContainText(say(lang, 'The partners were asked. Read each request below, then send it.', 'تم سؤال الشركاء. اقرؤوا كل طلب أدناه ثم أرسلوه.'));

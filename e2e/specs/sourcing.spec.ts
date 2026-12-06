@@ -1,49 +1,48 @@
 import { expect, test, type Page } from '@playwright/test';
-import { apiGet, apiSend, langOf, unique } from './intake-support';
+import { apiSend, langOf, unique } from './intake-support';
+import { openRfqOf as openScreen } from './review-support';
 
-async function openRfqOf(page: Page, customer: string) {
-  await page.goto('/rfqs');
-  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
-  const row = list.items.find((r) => r.customer === customer);
-  expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}`);
-  await expect(page.getByTestId('sourcing')).toBeVisible();
+/** A seeded RFQ on one of the two screens: "Check the request" (who to ask, the drafts) or "Review the price" (the replies, the prices, the comparison). */
+async function openRfqOf(page: Page, customer: string, which: 'check' | 'price' = 'price') {
+  await openScreen(page, customer, which);
 }
 
-test('an RFQ that is not ready lists what is missing and the button stays off', async ({ page }) => {
+test('an RFQ that is not ready lists what is missing and the one button is refused with it', async ({ page }) => {
   const made = await apiSend<{ id: string }>(page, 'POST', '/rfqs', { customer: { name: unique('E2E Blank'), email: `b${Date.now().toString(36)}@blank-e2e.test` }, lane: { mode: 'FCL', equipment: {} }, source: 'form' });
-  await page.goto(`/rfqs/${made.id}`);
-  const missing = page.getByTestId('sourcing-missing');
+  await page.goto(`/rfqs/${made.id}/check`);
+  const missing = page.getByTestId('readiness');
   await expect(missing).toBeVisible();
   for (const f of ['origin', 'destination', 'container_type']) await expect(missing.locator(`li[data-field="${f}"]`)).toBeVisible();
-  await expect(page.getByTestId('start-sourcing')).toBeDisabled();
-  await expect(page.getByTestId('sourcing-no-send')).toBeVisible();
+  await expect(page.getByTestId('start-sourcing')).toHaveCount(0);   // the one button of the screen asks the partners
+  await page.getByTestId('looks-right').click();
+  await expect(page.getByTestId('refusal-start')).toBeVisible();
+  await expect(page.getByTestId('sourcing')).toHaveCount(0);   // no partner draft exists
 });
 
 // One ready RFQ per language: the steps below go on from one another.
 test.describe.serial('a ready RFQ', () => {
   test('drafting the requests writes one draft for the matching partner, without the customer', async ({ page }, info) => {
     const customer = `Sourcing Ready ${langOf(info)}`;
-    await openRfqOf(page, customer);
+    await openRfqOf(page, customer, 'check');
     const match = page.locator('[data-testid="match"][data-name="E2E Seaway Lines"]');
     await expect(match).toBeVisible();
     await expect(match.getByTestId('match-reason')).toContainText('CN');
-    await expect(page.getByTestId('sourcing-missing')).toHaveCount(0);
-    await page.getByTestId('start-sourcing').click();
+    await expect(page.getByTestId('readiness')).toHaveCount(0);
+    await page.getByTestId('looks-right').click();
     const draft = page.locator('[data-testid="sourcing-draft"][data-partner="E2E Seaway Lines"]');
     await expect(draft).toBeVisible();
     await expect(draft.locator('textarea[name="sdraftBody"]')).not.toHaveValue(new RegExp(customer, 'i'));
     await expect(draft.locator('input[name="sdraftSubject"]')).not.toHaveValue(new RegExp(customer, 'i'));
     await expect(draft).toContainText('rates@e2e-seaway.test');
     await expect(page.getByTestId('deadline')).toBeVisible();
-    // "Close and compare" is not offered while no price is in and the deadline is ahead; the Extend choices run from 1 day to 30 days
+    // there is no "Close and compare" any more: the comparison opens by itself on "Review the price"; the Extend choices run from 1 day to 30 days
     await expect(page.getByTestId('close-compare')).toHaveCount(0);
     expect(await page.locator('select[name="extendHours"] option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).toEqual(['24', '48', '72', '120', '168', '336', '720']);
   });
 
   test('a draft edited to name the customer is refused, with the reason shown', async ({ page }, info) => {
     const customer = `Sourcing Ready ${langOf(info)}`;
-    await openRfqOf(page, customer);
+    await openRfqOf(page, customer, 'check');
     const draft = page.locator('[data-testid="sourcing-draft"][data-partner="E2E Seaway Lines"]');
     const body = draft.locator('textarea[name="sdraftBody"]');
     await body.fill(`${await body.inputValue()}\nThis is for ${customer}.`);
@@ -87,9 +86,9 @@ test.describe.serial('a ready RFQ', () => {
 // A price typed in says what it covers: the boxes (freight ticked to start with) and the charge lines decide whether the comparison treats it as complete (FOB, our customer the buyer: freight and destination).
 test.describe.serial('a hand-entered price says what it covers', () => {
   const partnerOption = 'E2E Seaway Lines';
-  test('Close and compare is offered only once a price is in; a price with freight only is incomplete in the comparison', async ({ page }, info) => {
+  test('the comparison opens by itself once a price is in; a price with freight only is incomplete in the comparison', async ({ page }, info) => {
     await openRfqOf(page, `Hand Entry ${langOf(info)}`);
-    await expect(page.getByTestId('close-compare')).toHaveCount(0);
+    await expect(page.getByTestId('compare-table')).toHaveCount(0);   // no price yet: nothing to compare
     await page.getByTestId('quote-enter').click();
     const form = page.getByTestId('quote-form');
     await expect(form.getByTestId('quote-covers')).toBeVisible();
@@ -102,8 +101,7 @@ test.describe.serial('a hand-entered price says what it covers', () => {
     const row = page.locator('[data-testid="quote-row"]', { hasText: '1,000' });
     await expect(row).toBeVisible();
     await expect(row.getByTestId('quote-covers-line')).toBeVisible();
-    await expect(page.getByTestId('close-compare')).toBeVisible();
-    await page.getByTestId('compare-run').click();
+    await expect(page.getByTestId('compare-table')).toBeVisible();   // opened by the screen itself: nobody pressed "Close and compare"
     const opt = page.locator(`[data-testid="option-row"][data-partner="${partnerOption}"]`);
     await expect(opt).toHaveAttribute('data-complete', 'no');
     await expect(opt.getByTestId('part-destination')).toHaveAttribute('data-state', 'missing');
@@ -117,7 +115,7 @@ test.describe.serial('a hand-entered price says what it covers', () => {
     await form.getByTestId('covers-destination').check();
     await form.getByTestId('quote-save').click();
     await expect(form).toHaveCount(0);
-    await page.getByTestId('compare-run').click();
+    await page.getByTestId('compare-again').click();
     await expect(opt()).toHaveAttribute('data-complete', 'yes');
     await expect(opt().getByTestId('part-destination')).toHaveAttribute('data-state', 'priced');
     await expect(opt().getByTestId('part-destination')).toContainText(langOf(test.info()) === 'ar' ? 'مشمول في السعر المكتوب' : 'covered by the typed price');
@@ -131,7 +129,7 @@ test.describe.serial('a hand-entered price says what it covers', () => {
     await again.locator('input[name="lineAmount0"]').fill('250');
     await again.getByTestId('quote-save').click();
     await expect(again).toHaveCount(0);
-    await page.getByTestId('compare-run').click();
+    await page.getByTestId('compare-again').click();
     await expect(opt()).toHaveAttribute('data-complete', 'yes');
     await expect(opt().getByTestId('option-price')).toContainText('1,250');
     await expect(opt().getByTestId('part-destination')).toContainText('250');
@@ -156,10 +154,10 @@ test('a quote read from a mail shows the sentence each value came from, beside t
 test.describe.serial('a two-lane RFQ', () => {
   test('drafting the requests writes ONE request for the partner that covers both lanes, with both lanes listed and no customer', async ({ page }, info) => {
     const customer = `Two Lane Draft ${langOf(info)}`;
-    await openRfqOf(page, customer);
+    await openRfqOf(page, customer, 'check');
     await expect(page.getByTestId('lane-heading')).toHaveCount(2);
     await expect(page.getByTestId('one-request-note')).toBeVisible();
-    await page.getByTestId('start-sourcing').click();
+    await page.getByTestId('looks-right').click();
     const both = page.locator('[data-testid="sourcing-draft"][data-partner="E2E Both Lanes"]');
     await expect(both).toBeVisible();
     await expect(page.locator('[data-testid="sourcing-draft"][data-partner="E2E Both Lanes"]')).toHaveCount(1);

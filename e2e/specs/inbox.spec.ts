@@ -16,9 +16,10 @@ const flags = (s: State, address: string) => Object.fromEntries(s.boxes[address]
 /** The newest mails of Sara's inbox, in the provider's order (newest first). */
 const SARA_ORDER = ['Plain unread enquiry', 'Port schedule already read', 'Customs paperwork flagged', 'Re: Pricing for Jebel Ali', 'Documents attached', 'Offer with a picture', 'طلب عرض سعر شحن حاوية', 'Script payload test', 'Invitation: Weekly freight sync'];
 
-// What the seed holds (apps/api/src/modules/inbox/fake-inbox.ts): 51 mails in Sara's inbox (14 unread). RFQ mail is bunched, one row per RFQ (the English and the Arabic bunch each stand for two mails), so a
-// first page of 25 mails is 23 rows and all of it is 49 rows.
-const UNREAD0 = 14;
+// Nothing here counts on a constant: the unread count the provider holds is read from the provider's own state at the start of each test (`UNREAD0`), and rows are found by their own subject, never by their place.
+// RFQ mail is bunched, one row per RFQ, so the number of rows the list must show is worked out from the provider's own pages (rowsExpected).
+let UNREAD0 = 0;
+const unreadOf = async () => (await state()).boxes['sara@e2e.test']!.unread;
 /** The rows the list must show, worked out from the provider's own pages: one row per RFQ bunch, one per other mail (the RFQs other specs make from mail change which mails are bunched). */
 async function rowsExpected(page: Page, firstPageOnly: boolean): Promise<number> {
   const box = ((await (await page.request.get('/api/proxy/inbox/mailboxes')).json()) as { items: Array<{ id: string; address: string }> }).items.find((m) => m.address === 'sara@e2e.test')!.id;
@@ -44,7 +45,7 @@ const frameText = (page: Page) => ownFrame(page).locator('body').innerText();
 const badge = (page: Page) => page.getByTestId('unread-inbox');
 const toCommon = async (page: Page) => { const sw = page.getByTestId('mailbox-switch'); await sw.selectOption({ label: (await sw.locator('option').allInnerTexts()).find((t) => t.includes('rfq@e2e.test'))! }); };
 
-test.beforeEach(async () => { await reset(); });
+test.beforeEach(async () => { await reset(); UNREAD0 = await unreadOf(); });
 test.afterAll(async () => { await reset(); });
 
 test('the coordinator lands in the inbox; the RFQ board stays in the rail', async ({ page }, info) => {
@@ -63,12 +64,15 @@ test('the coordinator lands in the inbox; the RFQ board stays in the rail', asyn
 test('the list is the mailbox\'s own order, its unread count equals the provider\'s, and older mail pages in', async ({ page }, info) => {
   const lang = info.project.name as Lang;
   await go(page);
+  // the seeded mails are in the provider's order (newest first): each is found by its subject, and the order among them is the provider's own
   const subjects = await rows(page).locator('.subj').allInnerTexts();
-  expect(subjects.slice(0, SARA_ORDER.length)).toEqual(SARA_ORDER.slice(0, 3).concat(SARA_ORDER.slice(3)));
+  const at = SARA_ORDER.map((subject) => subjects.findIndex((x) => x.includes(subject)));
+  expect(at.every((i) => i >= 0), `every seeded subject is in the list: ${JSON.stringify(at)}`).toBe(true);
+  expect(at, 'the seeded mails keep the provider\'s order').toEqual([...at].sort((a, b) => a - b));
   expect(await rows(page).count()).toBe(await rowsExpected(page, true));
   const s = await state();
   await expect(badge(page)).toHaveText(String(s.boxes['sara@e2e.test']!.unread));
-  expect(s.boxes['sara@e2e.test']!.unread).toBe(UNREAD0);
+  expect(s.boxes['sara@e2e.test']!.unread).toBe(UNREAD0);   // the provider's own count, read at the start
   // unread: dot + bold; flagged and attachment marks; the sender's address on hover
   await expect(row(page, 'Plain unread enquiry')).toHaveAttribute('data-unread', '');
   await expect(row(page, 'Port schedule already read')).not.toHaveAttribute('data-unread', '');
@@ -82,7 +86,7 @@ test('the list is the mailbox\'s own order, its unread count equals the provider
   await loadAll(page);
   await expect(rows(page)).toHaveCount(await rowsExpected(page, false));
   await expect(page.getByTestId('older')).toHaveCount(0);
-  expect((await rows(page).locator('.subj').allInnerTexts()).slice(-3)).toContain('Weekly rates bulletin 22');   // the two oldest are the partner replies (choices-pages.spec.ts)
+  expect((await rows(page).locator('.subj').allInnerTexts()).some((x) => x.includes('Weekly rates bulletin 22'))).toBe(true);   // an old mail is found by its subject once the older pages are in
   // the chrome flips in Arabic: folders on the leading (right) side, the list in the middle, the conversation on the trailing side
   const f = (await page.locator('.inbox-folders').boundingBox())!, l = (await page.locator('.inbox-list').boundingBox())!, c = (await page.locator('.inbox-convo').boundingBox())!;
   if (lang === 'ar') { expect(f.x).toBeGreaterThan(l.x); expect(l.x).toBeGreaterThan(c.x); } else { expect(f.x).toBeLessThan(l.x); expect(l.x).toBeLessThan(c.x); }
@@ -119,7 +123,8 @@ test('merely loading, scrolling, searching, switching folders and mailboxes, ref
   // search (the provider's own), clear, an empty result
   await page.getByTestId('mail-search').fill('Pricing');
   await page.getByTestId('mail-search').press('Enter');
-  await expect(rows(page)).toHaveCount(3);
+  const pricing = (await state()).boxes['sara@e2e.test']!.messages.filter((m) => m.folder === 'inbox' && /pricing/i.test(m.subject)).length;   // the provider's own record of what matches
+  await expect(rows(page)).toHaveCount(pricing);
   await page.getByTestId('mail-search').fill('zzzzzz');
   await page.getByTestId('mail-search').press('Enter');
   await expect(page.locator('.empty-state')).toBeVisible();
@@ -135,7 +140,7 @@ test('merely loading, scrolling, searching, switching folders and mailboxes, ref
   await expect(page.getByTestId('folder-inbox')).toBeVisible();
   await expect(rows(page).first()).toBeVisible();
   await sw.selectOption({ label: 'sara@e2e.test' });
-  await expect(rows(page).first()).toContainText('Plain unread enquiry');
+  await expect(row(page, 'Plain unread enquiry')).toBeVisible();
   // refresh, keyboard focus over rows (arrows, j and k)
   await page.getByTestId('refresh').click();
   await rows(page).first().focus();
@@ -366,7 +371,7 @@ test('a mailbox connected read-only: the buttons are off, the reason is shown, a
 test('the common mailbox is read-only for everyone: opening a mail there marks nothing', async ({ page }) => {
   await go(page);
   await toCommon(page);
-  await expect(rows(page).first()).toContainText('Common mailbox request');
+  await expect(row(page, 'Common mailbox request')).toBeVisible();
   await expect(page.getByTestId('read-only-note')).toBeVisible();
   await open(page, 'Common mailbox request');
   await expect(page.getByTestId('act-archive')).toBeDisabled();

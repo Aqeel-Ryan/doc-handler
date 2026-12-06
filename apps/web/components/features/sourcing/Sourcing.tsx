@@ -1,6 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { formatWhen, READINESS_WORDS } from '@/lib/rfq';
 import { CONFIDENCE_WORDS, coverageText, FILE_STATUS_WORDS, KIND_WORDS, MESSAGE_STATUS_WORDS, money, OUTCOME_WORDS, parseAmount, REQUEST_KIND_WORDS, routingText, UNIT_WORDS, UNITS } from '@/lib/sourcing';
@@ -95,7 +95,6 @@ export function Sourcing({ rfqId, canEdit, data, missing, partners }: { rfqId: s
       <Requests rfqId={rfqId} canEdit={canEdit} requests={data.requests} holding={data.holding} lanes={data.lanes ?? []} />
       <Replies rfqId={rfqId} canEdit={canEdit} replies={data.replies} partners={partners} lanes={data.lanes ?? []} requests={data.requests} />
       <Quotes rfqId={rfqId} canEdit={canEdit} quotes={quotes} partners={partners} lanes={data.lanes ?? []} />
-      {canEdit && data.stage === 'sourcing' && data.canClose && <Close rfqId={rfqId} />}
     </Card>
   );
 }
@@ -144,7 +143,7 @@ function Deadline({ rfqId, deadline, canEdit, stage }: { rfqId: string; deadline
 }
 
 /** Who fits each lane, why, and who nearly does. Tick the ones to ask, then "Draft the requests": ONE request per partner, whatever the number of lanes. */
-function Suggestions({ rfqId, canEdit, suggestions, lanes, missing }: { rfqId: string; canEdit: boolean; suggestions: SourcingSuggestion[]; lanes: SourcingLane[]; missing: Missing }) {
+export function Suggestions({ rfqId, canEdit, suggestions, lanes, missing, onChosen }: { rfqId: string; canEdit: boolean; suggestions: SourcingSuggestion[]; lanes: SourcingLane[]; missing: Missing; /** On "Check the request": the partners picked are reported here and the ONE button of that screen drafts the requests (this component's own button is not shown). */ onChosen?: (partnerIds: string[]) => void }) {
   const tr = useTr();
   const router = useRouter();
   const two = suggestions.length > 1;
@@ -158,6 +157,8 @@ function Suggestions({ rfqId, canEdit, suggestions, lanes, missing }: { rfqId: s
   const lacking = notReady ?? missing;
   // a partner that fits several lanes is one choice (one request), ticked or not in every lane at once
   const chosen = [...new Set(suggestions.flatMap((l) => [...l.matches.filter((m) => !off.has(m.partnerId)).map((m) => m.partnerId), ...l.nearMisses.filter((m) => on.has(m.partnerId)).map((m) => m.partnerId)]))];
+  const chosenKey = chosen.join(',');
+  useEffect(() => { onChosen?.(chosen); }, [chosenKey]);
 
   async function start() {
     setBusy(true); setErr(null); setSaid(null); setNotReady(null);
@@ -213,13 +214,13 @@ function Suggestions({ rfqId, canEdit, suggestions, lanes, missing }: { rfqId: s
         );
       })}
       {two && <p className="note-box" data-testid="one-request-note"><Icon name="info" /><span><T>One request per partner: partners that cover both lanes are asked for a rate per lane or a through rate.</T></span></p>}
-      {lacking.length > 0 && (
+      {!onChosen && lacking.length > 0 && (
         <div className="notice" data-testid="sourcing-missing" role="status">
           <p style={{ margin: '0 0 6px' }}><b><T>The requests cannot be drafted yet. Still missing:</T></b></p>
           <ul style={{ margin: 0, paddingInlineStart: 22 }}>{lacking.map((m) => <li key={m.field} data-field={m.field}>{READINESS_WORDS[m.field] ? <TD>{READINESS_WORDS[m.field]!}</TD> : m.text}</li>)}</ul>
         </div>
       )}
-      {canEdit && (
+      {canEdit && !onChosen && (
         <div className="row-wrap">
           <button type="button" className="button primary" disabled={busy || lacking.length > 0 || chosen.length === 0} data-testid="start-sourcing" onClick={() => void start()}><Icon name="fileText" /><T>Draft the requests</T></button>
           {chosen.length === 0 && lacking.length === 0 && <span className="small muted"><T>Tick at least one partner.</T></span>}
@@ -537,47 +538,15 @@ function openHandEntry() {
 }
 
 /**
- * A price read from a page image (a scan, a photo, a screenshot). There is no text to check the figures against, so the amber label stays until a person has checked them against the attachment
- * and pressed Confirm (one click, recorded). Until then the price cannot be chosen in Compare. The sentences the model transcribed are shown next to the link to the attachment.
+ * A price read from a page image (a scan, a photo, a screenshot). There is no text to check the figures against, so the amber label stays until a person has checked them against the attachment on "Review the price"
+ * (the figures to check, and the tick that they were checked, are on that screen, beside the option; the one button there records it). Until then the price cannot be chosen. The sentences the model transcribed are shown next to the link to the attachment.
  */
-function ImageRead({ rfqId, q, canEdit }: { rfqId: string; q: SourcingQuote; canEdit: boolean }) {
-  const tr = useTr();
-  const trd = useTrD();
+function ImageRead({ rfqId, q }: { rfqId: string; q: SourcingQuote }) {
   const lang = useLang();
   const zone = useZone();
-  const router = useRouter();
-  const [currency, setCurrency] = useState(q.currency);
-  const [amount, setAmount] = useState(String(q.unit_amount));
-  const [unit, setUnit] = useState(q.unit);
-  const [transit, setTransit] = useState(q.transit_days != null ? String(q.transit_days) : '');
-  const [valid, setValid] = useState(q.valid_until ?? '');
-  const [routing, setRouting] = useState<string>(q.routing ?? '');
-  const [stops, setStops] = useState<string>(q.coverage?.to ?? '');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
   const files = (q.image_files ?? []).filter((f) => f.id && q.reply_id);
   const lines = Object.entries(q.evidence ?? {}).filter(([k, v]) => k !== 'from_image' && k !== 'typed' && v);
   if (!q.read_from_image) return null;
-  async function confirm() {
-    const n = parseAmount(amount);
-    if (!/^[A-Za-z]{3}$/.test(currency.trim())) return setErr(tr('The currency is three letters, for example USD.'));
-    if (n === null || n <= 0) return setErr(tr('The price must be a number above zero.'));
-    const days = transit.trim() ? Number(transit) : null;
-    if (days !== null && (!Number.isInteger(days) || days <= 0)) return setErr(tr('The transit time is a whole number of days.'));
-    const figures: Record<string, unknown> = {};
-    if (currency.trim().toUpperCase() !== q.currency.trim()) figures.currency = currency.trim().toUpperCase();
-    if (n !== q.unit_amount) figures.unit_amount = n;
-    if (unit !== q.unit) figures.unit = unit;
-    if (days !== q.transit_days) figures.transit_days = days;
-    if ((valid || null) !== q.valid_until) figures.valid_until = valid || null;
-    if ((routing || null) !== q.routing) { figures.routing = routing || null; if (routing !== 'via_hub') figures.via_port = null; }
-    if ((stops || null) !== (q.coverage?.to ?? null)) figures.coverage = { from: q.coverage?.from ?? null, to: (stops || null) as 'port' | 'airport' | 'door' | null, covers_to: q.coverage?.covers_to ?? null, text: q.coverage?.text ?? null };
-    setBusy(true); setErr(null);
-    const r = await send(`/rfqs/${encodeURIComponent(rfqId)}/sourcing/quotes/${encodeURIComponent(q.id)}/confirm-image`, 'POST', Object.keys(figures).length ? { figures } : {}, tr('The service is not answering. Try again in a moment.'));
-    setBusy(false);
-    if (!r.ok) return setErr(r.text);
-    router.refresh();
-  }
   const confirmed = !!q.image_confirmed_by;
   return (
     <div className="stack" data-testid="image-read" data-confirmed={confirmed ? 'yes' : 'no'}>
@@ -588,24 +557,6 @@ function ImageRead({ rfqId, q, canEdit }: { rfqId: string; q: SourcingQuote; can
       {lines.length > 0 && !confirmed && (
         <details className="small muted" data-testid="image-transcribed"><summary><T>What the model read from the image</T></summary>
           <ul className="plain-list">{lines.map(([k, v]) => <li key={k}><q dir="auto">{v}</q></li>)}</ul></details>
-      )}
-      {!confirmed && canEdit && (
-        <div className="stack" data-testid="image-confirm-panel">
-          <b><T>Confirm these figures</T></b>
-          <div className="inline-form">
-            <label className="field"><span><T>Currency</T></span><input className="input" name="imgCurrency" dir="ltr" maxLength={3} value={currency} onChange={(e) => setCurrency(e.target.value)} /></label>
-            <label className="field"><span><T>Price</T></span><input className="input" name="imgAmount" dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
-            <label className="field"><span><T>The price is</T></span><select className="input" name="imgUnit" value={unit} onChange={(e) => setUnit(e.target.value)}>{UNITS.map((u) => <option key={u} value={u}>{trd(UNIT_WORDS[u]!)}</option>)}</select></label>
-          </div>
-          <div className="inline-form">
-            <label className="field"><span><T>Transit time (days)</T></span><input className="input" name="imgTransit" dir="ltr" inputMode="numeric" value={transit} onChange={(e) => setTransit(e.target.value)} /></label>
-            <label className="field"><span><T>Valid until</T></span><input className="input" name="imgValid" type="date" dir="ltr" value={valid} onChange={(e) => setValid(e.target.value)} /></label>
-            <label className="field"><span><T>Route</T></span><select className="input" name="imgRouting" value={routing} onChange={(e) => setRouting(e.target.value)}><option value="">{tr('Not stated')}</option><option value="direct">{tr('Direct')}</option><option value="via_hub">{tr('Via a hub')}</option></select></label>
-            <label className="field"><span><T>Where the price stops</T></span><select className="input" name="imgStops" value={stops} onChange={(e) => setStops(e.target.value)}><option value="">{tr('Not stated')}</option><option value="port">{tr('Port')}</option><option value="airport">{tr('Airport')}</option><option value="door">{tr('Door')}</option></select></label>
-          </div>
-          {err && <p className="status-line bad" role="alert" style={{ margin: 0 }}><Icon name="alert" size={18} />{err}</p>}
-          <div><button type="button" className="button primary" disabled={busy} data-testid="image-confirm" onClick={() => void confirm()}><Icon name="check" size={16} /><T>Confirm</T></button></div>
-        </div>
       )}
     </div>
   );
@@ -632,7 +583,7 @@ function Quotes({ rfqId, canEdit, quotes, partners, lanes }: { rfqId: string; ca
                   {lanes.length > 1 && <td data-label={tr('Lane')}><LaneCell rfqId={rfqId} q={q} lanes={lanes} canEdit={canEdit} /></td>}
                   <td data-label={tr('Price')}><Latin>{q.currency} {money(q.unit_amount)}</Latin> <span className="small muted">{UNIT_WORDS[q.unit] ? <TD>{UNIT_WORDS[q.unit]!}</TD> : q.unit}</span>
                     <Snippet q={q} k="price" also={['currency', 'unit', 'total', 'working']} />
-                    <ImageRead rfqId={rfqId} q={q} canEdit={canEdit} />
+                    <ImageRead rfqId={rfqId} q={q} />
                     {q.source === 'sheet' && <SheetBreakdown charges={q.charges} />}
                     {q.covers && <div className="small muted" data-testid="quote-covers-line"><T>Price covers</T>: {(['origin', 'freight', 'destination'] as const).filter((k) => q.covers![k]).map((k) => trd(COMPONENT_WORDS[k]!)).join(', ')}</div>}</td>
                   <td data-label={tr('Total')}>{q.total_amount != null ? <Latin>{q.currency} {money(q.total_amount)}</Latin> : <span className="muted"><T>Not worked out</T></span>}</td>
@@ -817,27 +768,5 @@ function QuoteForm({ rfqId, partners, quote, lanes, onClose }: { rfqId: string; 
         <button type="button" className="button" onClick={onClose}><T>Cancel</T></button>
       </div>
     </form>
-  );
-}
-
-/** Stops asking partners. Shown only when the server would allow it (a price is in, or the deadline has passed). */
-function Close({ rfqId }: { rfqId: string }) {
-  const tr = useTr();
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  async function close() {
-    setBusy(true); setErr(null);
-    const r = await send(`/rfqs/${encodeURIComponent(rfqId)}/sourcing/close`, 'POST', undefined, tr('The service is not answering. Try again in a moment.'));
-    setBusy(false);
-    if (!r.ok) return setErr(r.text);
-    router.refresh();
-  }
-  return (
-    <div className="stack" data-testid="close-sourcing">
-      <p className="muted small" style={{ margin: 0 }}><T>This stops asking partners and keeps the prices you have. You then compare the prices.</T></p>
-      <div><button type="button" className="button" disabled={busy} data-testid="close-compare" onClick={() => void close()}><Icon name="check" /><T>Close and compare</T></button></div>
-      {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
-    </div>
   );
 }

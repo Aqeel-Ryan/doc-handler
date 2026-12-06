@@ -14,7 +14,7 @@ export interface CompareLane { seq: number; mode: string; origin: string | null;
 export interface CompareOption {
   /** Two lanes: the quotes the option is made of, in lane order (empty on a one-lane RFQ). */
   legs: CompareLeg[]; /** Two lanes: one quote prices both lanes. */ through: boolean;
-  id: string; partners: string[]; price: number | null; currency: string;
+  id: string; /** The partner quotes this option is made of. */ partnerQuoteIds: string[]; partners: string[]; price: number | null; currency: string;
   /** The rate-sheet lines this option rests on (empty for a partner's quote): internal, the quotation never says it. */
   sheets?: Array<{ name: string; version: number; lineNo: number }>;
   components: { origin: ComponentResult; freight: ComponentResult; destination: ComponentResult; /** The exchange rates the price rests on. */ fx?: Array<{ base: string; quote: string; rate: number; as_of: string; entered_by: string | null; age_days: number; stale: boolean }> };

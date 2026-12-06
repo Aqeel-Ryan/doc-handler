@@ -20,6 +20,7 @@ import { AuditController } from './modules/system/audit.controller.ts';
 import { HealthController } from './modules/system/health.controller.ts';
 import { TeamController } from './modules/team/team.controller.ts';
 import { EmailTemplatesController, QuotationController } from './modules/quotation/quotation.controller.ts';
+import { ReviewController } from './modules/review/review.controller.ts';
 import { SendController } from './modules/send/send.controller.ts';
 import { ReportsController } from './modules/reports/reports.controller.ts';
 import { ApprovalsController } from './modules/approvals/approvals.controller.ts';
@@ -46,7 +47,7 @@ import { LOGO_PATH, footerLogoBodyParser } from './modules/footer/footer-body.ts
 import { ATTACH_PATH, composeAttachBodyParser } from './modules/inbox/compose-body.ts';
 import { E2eInboxController, E2eMicrosoftController, fakeInboxEnabled } from './modules/inbox/fake-inbox.ts';
 
-export const CONTROLLERS = [InboxController, ComposeController, NoticesController, ComposeHintsController, FooterController, ChoicesController, AqeelController, HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, RatesController, FxController, SanctionsController, QuotationController, EmailTemplatesController, ApprovalsController, SendController, ReportsController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), ...(fakeInboxEnabled() ? [E2eInboxController, E2eMicrosoftController] : []), AuditController, AnswersController];
+export const CONTROLLERS = [ReviewController, InboxController, ComposeController, NoticesController, ComposeHintsController, FooterController, ChoicesController, AqeelController, HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, RatesController, FxController, SanctionsController, QuotationController, EmailTemplatesController, ApprovalsController, SendController, ReportsController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), ...(fakeInboxEnabled() ? [E2eInboxController, E2eMicrosoftController] : []), AuditController, AnswersController];
 
 export async function createApp(deps: Deps, extraControllers: (new (...args: never[]) => object)[] = []): Promise<NestExpressApplication> {
   @Module({

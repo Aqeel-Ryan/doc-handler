@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
 import { addTimeline, audit, canEditRfq, canPassOn, loadPortResolver, portModeOfLane, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
-import { cardVisibleSql, addSecondLane, answerReview, claimRfq, confirmCustomerName, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, redoQuestionsLanguage, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead, AddressError, confirmCustomerAddress, customerAddressView } from '@spot/intake/service';
+import { cardVisibleSql, addSecondLane, answerReview, claimRfq, confirmCustomerName, pickCustomer, PickError, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, redoQuestionsLanguage, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead, AddressError, confirmCustomerAddress, customerAddressView } from '@spot/intake/service';
 import { assemble, IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, readParties, readPlainRequest, type Facts, type ImageField } from '@spot/intake';
 import { makeReadEnquiryImages } from '@spot/vision';
 import { loadMailAttachment } from './attachment-view.ts';
@@ -20,8 +20,23 @@ import { parse } from '../../common/zod.ts';
 import { ViaAqeel } from '../aqeel/via-aqeel.interceptor.ts';
 import { can, canEditCustomer } from '@spot/access';
 import { peopleOf, viewerOf } from '../quotation/rfq-access.ts';
+import { startSourcing } from '@spot/sourcing/service';
+import { named } from '../review/named.ts';
 import { READ_ONLY_CUSTOMER } from '../customers/customers.controller.ts';
 
+const PICK_CUSTOMER = z.object({ customerId: z.string().uuid(), contactId: z.string().uuid().optional() });
+const NAME_BODY = z.object({ name: z.string().trim().min(1).max(200).optional() });
+const RELEASE_BODY = z.object({ note: z.string().trim().min(3).max(300) });
+/** The answers of "Check the request" (decision 23, merge 1): each present key is an explicit answer by the person; nothing is answered by default. */
+const CHECK_REQUEST = z.object({
+  customer: PICK_CUSTOMER.optional(),
+  name: z.union([z.object({ confirm: z.literal(true) }).strict(), z.object({ correct: z.string().trim().min(1).max(200) }).strict()]).optional(),
+  address: z.object({ confirm: z.literal(true) }).strict().optional(),
+  image: z.object({ confirm: z.literal(true), fields: z.record(z.string(), z.union([z.string().max(2000), z.number(), z.boolean(), z.null()])).optional() }).strict().optional(),
+  release: RELEASE_BODY.strict().optional(),
+  /** "Looks right, ask the partners": makes the drafts (nothing is sent). */
+  start: z.object({ partnerIds: z.array(z.string().uuid()).max(100).optional() }).strict().optional(),
+}).strict();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MODES = ['FCL', 'LCL', 'AIR', 'FTL', 'LTL'] as const;
 const INCOTERMS = ['EXW', 'FCA', 'FAS', 'FOB', 'CFR', 'CIF', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP'] as const;
@@ -519,43 +534,63 @@ export class RfqsController {
   /** Picks (or confirms) the customer and contact of a held RFQ. */
   @Post(':id/customer') @HttpCode(200)
   async pickCustomer(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
-    const b = parse(z.object({ customerId: z.string().uuid(), contactId: z.string().uuid().optional() }), body);
+    const b = parse(PICK_CUSTOMER, body);
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
       this.mustEdit(req, r);
-      const c = (await tx.query(`SELECT id FROM customer WHERE id = $1`, [b.customerId])).rows[0];
-      if (!c) throw new Coded(422, 'unknown_customer', 'That customer could not be found.');
-      let contactId: string | null = null;
-      if (b.contactId) {
-        const k = (await tx.query(`SELECT id FROM customer_contact WHERE id = $1 AND customer_id = $2`, [b.contactId, b.customerId])).rows[0];
-        if (!k) throw new Coded(422, 'unknown_contact', 'That contact does not belong to that customer.');
-        contactId = k.id;
-      }
-      // still held when the customer has contacts with an email and none was chosen
-      const hasContacts = (await tx.query(`SELECT 1 FROM customer_contact WHERE customer_id = $1 AND email IS NOT NULL`, [b.customerId])).rowCount! > 0;
-      const stillPick = contactId || !hasContacts ? null : 'contact';
-      await tx.query(`UPDATE rfq SET customer_id = $2, contact_id = $3, customer_pick_needed = $4, held_reason = CASE WHEN $4::text IS NULL THEN NULL ELSE held_reason END, updated_at = now() WHERE id = $1`, [id, b.customerId, contactId, stillPick]);
-      await addTimeline(tx, { rfqId: id, actor: req.actor, kind: 'rfq.customer_picked', data: { customerId: b.customerId, contactId } });
-      await audit(tx, { actor: req.actor, action: 'rfq.customer_picked', entity: 'rfq', entityId: id, data: { customerId: b.customerId, contactId } });
-      await upsertQuestionsDraft(tx, id, req.actor);
-      return { ok: true };
+      return this.pickStep(tx, req, id, b);
+    });
+  }
+
+  private async pickStep(tx: Tx, req: AuthedRequest, id: string, b: z.infer<typeof PICK_CUSTOMER>) {
+    try { return await pickCustomer(tx, req.actor, id, b); }
+    catch (e) { if (e instanceof PickError) throw new Coded(422, e.code, e.message); throw e; }
+  }
+
+  /**
+   * "Check the request" in ONE request (decision 23, merge 1): the customer pick, the name (confirmed or corrected), the address, the fields read from the customer's image, the duplicate release (with its note) and
+   * "Looks right, ask the partners". The existing service function of each answer runs, in this order, in ONE transaction: all or nothing. A refusal is that check's own (its own code) and names the answer (`params.answer`:
+   * customer, name, address, image, release, start); nothing posted is kept. Nothing is sent: the drafts wait for a person's Send.
+   */
+  @Post(':id/check-request') @HttpCode(200)
+  async checkRequest(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const b = parse(CHECK_REQUEST, body, 'That answer is not valid.');
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      let r = await this.visible(req, tx, id);
+      this.mustEdit(req, r);
+      const answered: string[] = [];
+      const fresh = async () => { r = await this.visible(req, tx, id); return r; };
+      if (b.customer) { await named('customer', () => this.pickStep(tx, req, id, b.customer!)); answered.push('customer'); await fresh(); }
+      if (b.name) { await named('name', () => this.nameStep(tx, req, id, r, 'correct' in b.name! ? { name: b.name.correct } : {})); answered.push('name'); await fresh(); }
+      if (b.address) { await named('address', () => this.addressStep(tx, req, id)); answered.push('address'); await fresh(); }
+      if (b.image) { await named('image', () => this.imageStep(tx, req, id, r, { fields: b.image!.fields })); answered.push('image'); await fresh(); }
+      if (b.release) { await named('release', () => this.releaseStep(tx, req, id, b.release!)); answered.push('release'); await fresh(); }
+      let started: unknown = null;
+      if (b.start) { started = await named('start', () => startSourcing(tx, req.actor, id, { partnerIds: b.start!.partnerIds, now: this.deps.now() })); answered.push('start'); }
+      return { ok: true, answered, started };
     });
   }
 
   /** "This customer name is right" (one click) or a corrected name. A quotation cannot be drafted until a person has done one of them. Recorded. */
   @Post(':id/customer-name') @HttpCode(200)
   async customerName(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
-    const b = parse(z.object({ name: z.string().trim().min(1).max(200).optional() }), body);
+    const b = parse(NAME_BODY, body);
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
       this.mustEdit(req, r);
+      return this.nameStep(tx, req, id, r, b);
+    });
+  }
+
+  private async nameStep(tx: Tx, req: AuthedRequest, id: string, r: Record<string, any>, b: z.infer<typeof NAME_BODY>) {
+    {
       if (!r.customer_id) throw new Coded(409, 'no_customer', 'Pick the customer first.');
       // confirming the name as it is belongs to the RFQ; changing it is a change to the customer: its account owner and the Owner only (none set: any coordinator)
       const cust = (await tx.query(`SELECT name, account_owner_id FROM customer WHERE id = $1`, [r.customer_id])).rows[0];
       if (cust && b.name && b.name !== cust.name && !canEditCustomer(req.session, cust.account_owner_id)) throw forbidden(READ_ONLY_CUSTOMER);
       try { return await confirmCustomerName(tx, r.customer_id, { name: b.name, actor: req.actor, rfqId: id }); }
       catch (e) { if (e instanceof NameError) throw new Coded(e.code === 'exists' ? 409 : 422, e.code, e.message); throw e; }
-    });
+    }
   }
 
   /**
@@ -567,23 +602,33 @@ export class RfqsController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
       this.mustEdit(req, r);
-      try { return await confirmCustomerAddress(tx, id, { userId: req.session.id, actor: req.actor, now: this.deps.now() }); }
-      catch (e) { if (e instanceof AddressError) throw new Coded(409, e.code, e.message); throw e; }
+      return this.addressStep(tx, req, id);
     });
+  }
+
+  private async addressStep(tx: Tx, req: AuthedRequest, id: string) {
+    try { return await confirmCustomerAddress(tx, id, { userId: req.session.id, actor: req.actor, now: this.deps.now() }); }
+    catch (e) { if (e instanceof AddressError) throw new Coded(409, e.code, e.message); throw e; }
   }
 
   /** A person decides the possible duplicate is not one (or goes ahead anyway): the hold on partner requests is released, with a note. Recorded. */
   @Post(':id/release-hold') @HttpCode(200)
   async release(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
-    const b = parse(z.object({ note: z.string().trim().min(3).max(300) }), body, 'Write a short note on why it is released.');
+    const b = parse(RELEASE_BODY, body, 'Write a short note on why it is released.');
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
       this.mustEdit(req, r);
+      return this.releaseStep(tx, req, id, b);
+    });
+  }
+
+  private async releaseStep(tx: Tx, req: AuthedRequest, id: string, b: z.infer<typeof RELEASE_BODY>) {
+    {
       try { await releaseHold(tx, id, req.actor, b.note); } catch (e) { throw new Coded(409, 'no_hold', e instanceof Error ? e.message : 'Nothing to release.'); }
       await addTimeline(tx, { rfqId: id, actor: req.actor, kind: 'rfq.hold_released', data: { note: b.note } });
       await audit(tx, { actor: req.actor, action: 'rfq.hold_released', entity: 'rfq', entityId: id, data: { note: b.note } });
       return { ok: true };
-    });
+    }
   }
 
   /**
@@ -596,6 +641,12 @@ export class RfqsController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
       this.mustEdit(req, r);
+      return this.imageStep(tx, req, id, r, b);
+    });
+  }
+
+  private async imageStep(tx: Tx, req: AuthedRequest, id: string, r: Record<string, any>, b: z.infer<typeof confirmImageSchema>) {
+    {
       const stored = (r.image_read_fields ?? {}) as Record<string, unknown>;
       if (!Object.keys(stored).length) throw new Coded(409, 'nothing_to_confirm', 'Nothing on this RFQ was read from an image.');
       if (r.image_confirmed_at) throw new Coded(409, 'already_confirmed', 'The fields read from the image were already confirmed.');
@@ -614,7 +665,7 @@ export class RfqsController {
         if (x instanceof ImageRfqError) throw new Coded(x.code === 'not_found' ? 404 : x.code === 'forbidden' ? 403 : x.code === 'invalid' ? 422 : 409, x.code, x.message);
         throw x;
       }
-    });
+    }
   }
 
   /** Rebuilds the comparison after a review answer changed what it says (only when one was built; a refusal such as "a quotation was sent" is not an error here). */

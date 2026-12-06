@@ -1,5 +1,6 @@
 import { expect, test } from './roles';
 import { expectNoSidewaysScroll } from './support';
+import { apiGet } from './intake-support';
 import type { Who } from './support';
 
 test.use({ viewport: { width: 390, height: 800 } });
@@ -29,3 +30,17 @@ for (const who of Object.keys(PAGES) as Array<keyof typeof PAGES>) {
     });
   });
 }
+
+// the two review screens of an RFQ (Check the request, Review the price) at 390 pixels: nothing scrolls sideways, in the person's own language
+test.describe('the review screens', () => {
+  test.use({ who: 'sara' as Who });
+  test('"Check the request" and "Review the price" do not scroll sideways at 390 pixels', async ({ page }) => {
+    const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
+    const ready = list.items.find((r) => r.customer?.startsWith('Compare Ready')) ?? list.items[0]!;
+    for (const screen of ['check', 'price']) {
+      await page.goto(`/rfqs/${ready.id}/${screen}`);
+      await expect(page.getByTestId(screen === 'check' ? 'check-request-page' : 'review-price-page')).toBeVisible();
+      await expectNoSidewaysScroll(page);
+    }
+  });
+});

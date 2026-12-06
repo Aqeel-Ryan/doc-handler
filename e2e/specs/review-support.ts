@@ -37,6 +37,17 @@ export async function toScreen(page: Page, id: string, which: 'check' | 'price')
   await expect(page.getByTestId(which === 'check' ? 'check-request-page' : 'review-price-page')).toBeVisible();
 }
 
+/** Opens a seeded RFQ by its customer's name, on one of the screens: "Check the request", "Review the price" or the RFQ page itself (the overview). Returns its id. */
+export async function openRfqOf(page: Page, customer: string, which: 'check' | 'price' | 'rfq' = 'price'): Promise<string> {
+  await page.goto('/rfqs');
+  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
+  const row = list.items.find((r) => r.customer === customer);
+  expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
+  await page.goto(which === 'rfq' ? `/rfqs/${row!.id}` : `/rfqs/${row!.id}/${which}`);
+  await expect(page.getByTestId(which === 'check' ? 'check-request-page' : which === 'price' ? 'review-price-page' : 'rfq-page')).toBeVisible();
+  return row!.id;
+}
+
 /** The end of every test: still in the person's language and direction, and nothing scrolls sideways. */
 export async function finish(page: Page, lang: Lang) {
   await expect(page.locator('html')).toHaveAttribute('lang', lang);
@@ -44,18 +55,38 @@ export async function finish(page: Page, lang: Lang) {
   await expectNoSidewaysScroll(page);
 }
 
-/** The customer's name was made from the mail ("not confirmed"): a person confirms it with one click, on the screen they are on. */
-export async function confirmName(page: Page, lang: Lang) {
+/**
+ * "Check the request": the customer's name (from the mail: "not confirmed") and the address, answered by the person with a tick; nothing posts yet. `askPartners` / `looksRight` posts them with the one button.
+ * Where the partners were asked already, `saveAnswers` posts the ticks without asking again.
+ */
+export async function tickName(page: Page, lang: Lang) {
   await expect(page.getByTestId('name-confirm')).toContainText(say(lang, 'Customer name not confirmed', 'اسم العميل غير مؤكد'));
-  await page.getByTestId('name-ok').click();
+  await page.getByTestId('name-ok').check();
+}
+export async function tickAddress(page: Page) { await page.getByTestId('address-ok').check(); }
+/** The person presses "Save these answers" (the partners were asked before): the ticks are posted and the notices go. */
+export async function saveAnswers(page: Page) {
+  await page.getByTestId('check-save').click();
+  await expect(page.getByTestId('check-save')).toHaveCount(0);
+}
+/** The name ticked and posted on a screen where the partners were asked already. */
+export async function confirmName(page: Page, lang: Lang) {
+  await tickName(page, lang);
+  await saveAnswers(page);
   await expect(page.getByTestId('name-confirm')).toHaveCount(0);
 }
-
-/** On "Check the request": ONE "Looks right" press makes the drafts; the one to `partner` is read and sent with one press (the others stay drafts). */
-export async function askPartners(page: Page, lang: Lang, partner: { name: string; email: string }): Promise<OutMail> {
+/** On "Check the request": the notices of this RFQ that wait for an answer are ticked (name, address), then "Looks right, ask the partners": the drafts are made (nothing is sent). */
+export async function looksRight(page: Page, lang: Lang) {
+  if (await page.getByTestId('name-ok').count()) await page.getByTestId('name-ok').check();
+  if (await page.getByTestId('address-ok').count()) await page.getByTestId('address-ok').check();
   await page.getByTestId('looks-right').click();
-  const sourcing = page.getByTestId('sourcing');
-  await expect(sourcing.getByTestId('sourcing-no-send')).toContainText(say(lang, 'one goes only when you press Send on it', 'لا يُرسل أيّ منها إلا حين تضغطون'));
+  await expect(page.getByTestId('asked-partners')).toBeVisible();
+  await expect(page.getByTestId('sourcing').getByTestId('sourcing-no-send')).toContainText(say(lang, 'one goes only when you press Send on it', 'لا يُرسل أيّ منها إلا حين تضغطون'));
+}
+
+/** On "Check the request": ONE "Looks right" press (with the name and address ticked) makes the drafts; the one to `partner` is read and sent with one press (the others stay drafts). */
+export async function askPartners(page: Page, lang: Lang, partner: { name: string; email: string }): Promise<OutMail> {
+  await looksRight(page, lang);
   const draft = page.locator(`[data-testid="sourcing-draft"][data-partner="${partner.name}"]`).filter({ has: page.getByTestId('sdraft-send') });
   await expect(draft).toHaveCount(1);
   const sent = await sendOne(() => draft.getByTestId('sdraft-send').click(), () => expect(draft).toHaveCount(0), partner.email);
@@ -77,21 +108,49 @@ export async function handQuote(page: Page, rfqId: string, partnerName: string, 
   });
 }
 
-/** Compares and chooses `partnerName`'s option through the API: the coverage question answered Yes, and everything not priced acknowledged (what a person's clicks in the dialog do). */
-export async function chooseByApi(page: Page, rfqId: string, partnerName: string) {
-  const cmp = await apiSend<{ options: Array<{ id: string; partners: string[]; unpriced: Array<{ component: string }>; coverageQuestion: { questions: unknown[] } }> }>(page, 'POST', `/rfqs/${rfqId}/compare/run`);
+/** The comparison, built and read through the API (what "Review the price" opens by itself): the option of `partnerName`. */
+export async function optionOf(page: Page, rfqId: string, partnerName: string) {
+  const cmp = await apiSend<{ options: Array<{ id: string; partners: string[]; unpriced: Array<{ component: string }>; coverageQuestion: { questions: unknown[] } }> }>(page, 'POST', `/rfqs/${rfqId}/compare/open`);
   const o = cmp.options.find((x) => x.partners.includes(partnerName));
   expect(o, `an option of ${partnerName}`).toBeTruthy();
-  const coverage = o!.coverageQuestion.questions.map(() => ({ answer: 'yes' }));
-  await apiSend(page, 'POST', `/rfqs/${rfqId}/compare/choose`, { optionId: o!.id, acknowledgedReasons: o!.unpriced.map((u) => u.component), ...(coverage.length ? { coverage } : {}) });
+  return o!;
 }
 
-/** On "Review the price": the markup suggestion used as it is and the draft made (Arabic quotation in the Arabic run). */
-export async function makeDraftUi(page: Page, lang: Lang) {
-  await expect(page.getByTestId('quotation')).toBeVisible();
-  await page.getByTestId('margin-use').click();
-  if (isAr(lang)) await page.getByTestId('quotation-language').selectOption('ar');
+/** Picks the option of `partner` (the first one when none is named) on "Review the price" and answers what the screen asks about it: Yes to each coverage question, a tick on everything the option does not price. Nothing is pressed after. */
+export async function answerOption(page: Page, partner?: string) {
+  const row = partner ? page.locator(`[data-testid="option-row"][data-partner="${partner}"]`).first() : page.getByTestId('option-row').first();
+  await expect(row).toBeVisible();
+  await row.getByTestId('choose').check();
+  await expect(page.getByTestId('review-form')).toBeVisible();
+  for (const ask of await page.getByTestId('coverage-ask').all()) await ask.getByTestId('coverage-yes').check();
+  for (const box of await page.getByTestId('ack-panel').getByRole('checkbox').all()) await box.check();
+}
+
+/**
+ * On "Review the price": the person picks the option of `partner`, answers what the screen asks about it, picks the language and presses the ONE button: the quotation draft is made at the markup the field starts
+ * with (the suggested one). Returns once the draft is on the screen.
+ */
+export async function reviewPriceUi(page: Page, lang: Lang, o: { partner?: string; language?: 'en' | 'ar' | 'both'; markup?: string } = {}) {
+  await answerOption(page, o.partner);
+  if (o.markup) await page.getByTestId('margin-input').fill(o.markup);
+  const language = o.language ?? (isAr(lang) ? 'ar' : undefined);
+  if (language) await page.getByTestId('quotation-language').selectOption(language);
   await page.getByTestId('quotation-make').click();
   await expect(page.getByTestId('quotation-summary')).toBeVisible();
   await expect(page.getByTestId('draft-send').or(page.getByTestId('draft-waiting-approval'))).toBeVisible();
+}
+
+/** The figures of a partner's image ticked as checked, the coverage question answered, what is not priced ticked, and the one button pressed (the server may still ask a question the screen did not show: it is answered and the button pressed again). */
+export async function makeWithImage(page: Page) {
+  await page.getByTestId('image-confirm').first().check();
+  for (const box of await page.getByTestId('ack-panel').getByRole('checkbox').all()) await box.check();
+  for (const ask of await page.getByTestId('coverage-ask').all()) await ask.getByTestId('coverage-yes').check();
+  await page.getByTestId('quotation-make').click();
+  const refused = page.getByTestId('refusal-option');
+  await expect(refused.or(page.getByTestId('quotation-summary'))).toBeVisible();
+  if (await refused.count()) {
+    for (const ask of await page.getByTestId('coverage-ask').all()) await ask.getByTestId('coverage-yes').check();
+    await page.getByTestId('quotation-make').click();
+  }
+  await expect(page.getByTestId('quotation-summary')).toBeVisible();
 }

@@ -8,7 +8,7 @@ async function openRfqOf(page: Page, customer: string) {
   const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}`);
+  await page.goto(`/rfqs/${row!.id}/price`);   // "Review the price": the replies, the prices and the comparison
   return row!.id;
 }
 const rowOf = (page: Page, partner: string) => page.locator(`[data-testid="option-row"][data-partner="${partner}"]`);
@@ -75,7 +75,6 @@ test.describe.serial('the comparison fills a destination gap from our tariff', (
   test('the option row shows the destination filled, says our tariff, is complete, and the stored note carries the amount', async ({ page }, info) => {
     const lang = langOf(info);
     const id = await openRfqOf(page, `Tariff Ready ${lang}`);
-    await page.getByTestId('compare-run').click();
     const row = rowOf(page, `E2E Tariff Ready Partner ${lang}`);
     await expect(row).toBeVisible();
     await expect(row).toHaveAttribute('data-complete', 'yes');
@@ -91,7 +90,7 @@ test.describe.serial('the comparison fills a destination gap from our tariff', (
 test.describe.serial('an ambiguous figure is picked with one click', () => {
   test('two buttons, the explanation, and a pick turns the reply into a quote', async ({ page }, info) => {
     const lang = langOf(info);
-    await openRfqOf(page, `Ambiguous Figure ${lang}`);
+    const rfqId = await openRfqOf(page, `Ambiguous Figure ${lang}`);
     const options = page.getByTestId('reply-options');
     await expect(options).toBeVisible();
     await expect(page.getByTestId('ambiguous-explanation')).toContainText('3.700');
@@ -104,7 +103,7 @@ test.describe.serial('an ambiguous figure is picked with one click', () => {
     await buttons.nth(1).click();
     await expect(page.getByTestId('pick-option')).toHaveCount(0);
     await expect(page.getByTestId('reply').first().locator('.pill, .status-pill').first()).toBeVisible();
-    const quotes = await apiGet<{ quotes: Array<{ unit_amount: string | number; confidence: string; source: string }> }>(page, `/rfqs/${page.url().split('/').pop()}/sourcing`);
+    const quotes = await apiGet<{ quotes: Array<{ unit_amount: string | number; confidence: string; source: string }> }>(page, `/rfqs/${rfqId}/sourcing`);
     expect(quotes.quotes).toHaveLength(1);
     expect(Number(quotes.quotes[0]!.unit_amount)).toBe(3700);
     expect(quotes.quotes[0]).toMatchObject({ confidence: 'unsure', source: 'read' });
@@ -114,7 +113,7 @@ test.describe.serial('an ambiguous figure is picked with one click', () => {
 test.describe.serial('a price with no currency stated', () => {
   test('the rows are offered with no currency; nothing is taken until the person sets it', async ({ page }, info) => {
     const lang = langOf(info);
-    await openRfqOf(page, `Blank Currency ${lang}`);
+    const rfq = await openRfqOf(page, `Blank Currency ${lang}`);
     await expect(page.getByTestId('reply-options')).toHaveAttribute('data-reason', 'needs_currency');
     await expect(page.getByTestId('options-why')).toContainText(lang === 'ar' ? 'حدّدوا العملة' : 'Set the currency');
     const field = page.getByTestId('pick-currency');
@@ -123,7 +122,6 @@ test.describe.serial('a price with no currency stated', () => {
     await expect(buttons).toHaveCount(2);
     await buttons.nth(0).click();
     await expect(page.getByTestId('reply').first().getByRole('alert')).toContainText(lang === 'ar' ? 'حدّدوا العملة أولاً' : 'Set the currency first');
-    const rfq = page.url().split('/').pop();
     expect((await apiGet<{ quotes: unknown[] }>(page, `/rfqs/${rfq}/sourcing`)).quotes).toHaveLength(0);
     await field.fill('eur');
     await buttons.nth(0).click();

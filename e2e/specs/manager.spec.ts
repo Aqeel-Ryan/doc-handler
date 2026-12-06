@@ -3,6 +3,7 @@ import type { Browser, Page, TestInfo } from '@playwright/test';
 import { apiGet, apiSend, langOf } from './intake-support';
 import { outbox, sendOne } from './journey-support';
 import { PEOPLE, type Lang } from './support';
+import { answerOption } from './review-support';
 
 // The Manager role (decision 3 and the role definitions): exists only when the Admin switches "Managers" on; the Admin gives each coordinator one manager (or none); a manager READS the RFQs of
 // their coordinators, cost and markup included, and decides three things only (markup, credit terms, skipping the partner-protection document). Here: the switch, the read-only view, and the
@@ -26,10 +27,10 @@ async function rfqOf(page: Page, customer: string) {
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
   return row!;
 }
-/** Sara's own steps up to the quotation draft: use the suggested markup (12%) or type one, and make the draft. */
+/** Sara's own steps up to the quotation draft on "Review the price": pick the option and answer what it asks, keep the suggested markup (12%) or type one, and press the one button. */
 async function makeDraft(page: Page, lang: Lang, pct?: string) {
-  await expect(page.getByTestId('quotation')).toBeVisible();
-  if (pct) await page.getByTestId('margin-input').fill(pct); else await page.getByTestId('margin-use').click();
+  await answerOption(page);
+  if (pct) await page.getByTestId('margin-input').fill(pct);
   if (lang === 'ar') await page.getByTestId('quotation-language').selectOption('ar');
   await page.getByTestId('quotation-make').click();
   await expect(page.getByTestId('quotation-summary')).toBeVisible();
@@ -90,9 +91,12 @@ test.describe.serial('the Manager', () => {
     await expect(p.getByTestId('scope')).toHaveCount(0);   // no Mine / Unassigned: a manager reads, nothing more
     await p.goto(`/rfqs/${mine.id}`);
     await expect(p.getByTestId('rfq-page')).toBeVisible();
-    await expect(p.getByTestId('quotation')).toContainText(say(lang, 'you can read it but not make the quotation', 'فيمكنكم قراءته'));   // read only: no markup form (her cost and markup view is in the approval journey, once a quotation exists)
+    await p.goto(`/rfqs/${mine.id}/price`);
+    await expect(p.getByTestId('review-price-page')).toBeVisible();
+    await expect(p.getByTestId('review-form')).toHaveCount(0);   // read only: no review form, no markup form (her cost and markup view is in the approval journey, once a quotation exists)
+    await expect(p.getByTestId('choose').first()).toBeDisabled();
     // and nothing to change anything with
-    for (const id of ['edit-toggle', 'claim', 'pass-on', 'reassign', 'margin-use', 'quotation-make', 'draft-send', 'partner-request', 'start-sourcing']) await expect(p.getByTestId(id), id).toHaveCount(0);
+    for (const id of ['edit-toggle', 'claim', 'pass-on', 'reassign', 'margin-use', 'quotation-make', 'draft-send', 'partner-request', 'start-sourcing', 'looks-right', 'compare-again']) await expect(p.getByTestId(id), id).toHaveCount(0);
     // the server says no as well
     const csrf = ((await (await p.request.get('/api/proxy/me')).json()) as { csrf: string }).csrf;
     const hit = async (method: string, path: string, data: unknown = {}) => (await p.request.fetch(`/api/proxy${path}`, { method, headers: { 'x-csrf-token': csrf, 'content-type': 'application/json' }, data: JSON.stringify(data) })).status();
@@ -112,7 +116,8 @@ test.describe.serial('the Manager', () => {
     await policy(browser, info, { approvalMarkupPolicy: 'always' });
     const sara = await asPerson(browser, 'sara', info);
     const rfq = await rfqOf(sara.page, `Approval Send ${lang}`);
-    await sara.page.goto(`/rfqs/${rfq.id}`);
+    await sara.page.goto(`/rfqs/${rfq.id}/price`);
+    await answerOption(sara.page);
     await expect(sara.page.getByTestId('margin-needs-approval')).toBeVisible();
     await makeDraft(sara.page, lang);
     const waiting = sara.page.getByTestId('draft-waiting-approval');
@@ -132,7 +137,7 @@ test.describe.serial('the Manager', () => {
     const mina = await asPerson(browser, 'mina', info);
     await mina.page.goto('/rfqs');
     await expect(mina.page.getByTestId('board-row').filter({ hasText: rfq.reference })).toContainText(/\S/);
-    await mina.page.goto(`/rfqs/${rfq.id}`);
+    await mina.page.goto(`/rfqs/${rfq.id}/price`);
     const decide = mina.page.getByTestId('approval-decide');
     await expect(decide).toBeVisible();
     await expect(decide.getByTestId('approval-figures')).toContainText('1,000.00');
@@ -161,13 +166,13 @@ test.describe.serial('the Manager', () => {
     await policy(browser, info, { approvalMarkupPolicy: 'always' });
     const sara = await asPerson(browser, 'sara', info);
     const rfq = await rfqOf(sara.page, `Approval Decline ${lang}`);
-    await sara.page.goto(`/rfqs/${rfq.id}`);
+    await sara.page.goto(`/rfqs/${rfq.id}/price`);
     await makeDraft(sara.page, lang);
     await expect(sara.page.getByTestId('draft-waiting-approval')).toBeVisible();
     const before = (await outbox()).length;
 
     const mina = await asPerson(browser, 'mina', info);
-    await mina.page.goto(`/rfqs/${rfq.id}`);
+    await mina.page.goto(`/rfqs/${rfq.id}/price`);
     const decide = mina.page.getByTestId('approval-decide');
     await decide.getByTestId('approval-decline-start').click();
     await expect(decide.getByTestId('approval-decline')).toBeDisabled();   // no reason yet
@@ -194,7 +199,7 @@ test.describe.serial('the Manager', () => {
     const sara = await asPerson(browser, 'sara', info);
     const rfq = await rfqOf(sara.page, `Approval Decline ${lang}`);
     const reason = say(lang, 'The markup is too low for this customer.', 'نسبة الربح منخفضة لهذا العميل.');
-    await sara.page.goto(`/rfqs/${rfq.id}`);
+    await sara.page.goto(`/rfqs/${rfq.id}/price`);
     await expect(sara.page.getByTestId('approval-declined')).toContainText(reason);
     const ask = sara.page.getByTestId('approval-ask');
     await expect(ask).toBeDisabled();                                                     // a note is needed, even with the same terms
@@ -213,7 +218,7 @@ test.describe.serial('the Manager', () => {
     expect((await outbox()).length).toBe(before);                                         // asking sends nothing
 
     const mina = await asPerson(browser, 'mina', info);
-    await mina.page.goto(`/rfqs/${rfq.id}`);
+    await mina.page.goto(`/rfqs/${rfq.id}/price`);
     const decide = mina.page.getByTestId('approval-decide');
     await expect(decide).toBeVisible();
     await expect(decide.getByTestId('approval-ask-note')).toContainText(note);
@@ -233,14 +238,14 @@ test.describe.serial('the Manager', () => {
     await policy(browser, info, { approvalMarkupPolicy: 'always' });
     const sara = await asPerson(browser, 'sara', info);
     const rfq = await rfqOf(sara.page, `Approval Withdraw ${lang}`);
-    await sara.page.goto(`/rfqs/${rfq.id}`);
+    await sara.page.goto(`/rfqs/${rfq.id}/price`);
     await makeDraft(sara.page, lang);
     await expect(sara.page.getByTestId('approval-waiting')).toBeVisible();
     const before = (await outbox()).length;
 
     // Mina decides or reads: she has no withdraw or cancel, in the page or in the API
     const mina = await asPerson(browser, 'mina', info);
-    await mina.page.goto(`/rfqs/${rfq.id}`);
+    await mina.page.goto(`/rfqs/${rfq.id}/price`);
     await expect(mina.page.getByTestId('approval-decide')).toBeVisible();
     await expect(mina.page.getByTestId('approval-withdraw')).toHaveCount(0);
     await expect(mina.page.getByRole('button', { name: /cancel|withdraw|إلغاء|سحب/i })).toHaveCount(0);
@@ -261,6 +266,7 @@ test.describe.serial('the Manager', () => {
     await expect(sara.page.getByTestId('quotation-withdraw')).toBeVisible();               // still a draft she can work on
     await expect(sara.page.getByTestId('approval-ask')).toBeEnabled();                     // asking again needs no note after a withdrawal
     expect((await outbox()).length).toBe(before);
+    await sara.page.goto(`/rfqs/${rfq.id}`);
     await expect(sara.page.getByTestId('timeline')).toContainText(say(lang, 'The request for approval was withdrawn', 'سُحب طلب الموافقة'));
 
     // Mina has nothing left to decide, and an alert that it was withdrawn
@@ -282,7 +288,7 @@ test.describe.serial('the Manager', () => {
     await policy(browser, info, { approvalMarkupPolicy: 'always' });
     const sara = await asPerson(browser, 'sara', info);
     const rfq = await rfqOf(sara.page, `Approval Change ${lang}`);
-    await sara.page.goto(`/rfqs/${rfq.id}`);
+    await sara.page.goto(`/rfqs/${rfq.id}/price`);
     await makeDraft(sara.page, lang);   // the suggested 12%
     await expect(sara.page.getByTestId('draft-waiting-approval')).toBeVisible();
     const asked = await apiGet<{ requests: Array<{ id: string; status: string }> }>(sara.page, `/rfqs/${rfq.id}/approvals`);
@@ -291,7 +297,7 @@ test.describe.serial('the Manager', () => {
 
     // she changes her mind: withdraws the draft and makes it again at 15%
     await sara.page.getByTestId('quotation-withdraw').click();
-    await expect(sara.page.getByTestId('margin-form')).toBeVisible();
+    await expect(sara.page.getByTestId('review-form')).toBeVisible();
     await makeDraft(sara.page, lang, '15');
     await expect(sara.page.getByTestId('quotation-sell')).toContainText('1,150.00');
     await expect(sara.page.getByTestId('draft-waiting-approval')).toBeVisible();
@@ -303,7 +309,7 @@ test.describe.serial('the Manager', () => {
 
     // the manager is asked only about the new terms: 15%, 1,150.00
     const mina = await asPerson(browser, 'mina', info);
-    await mina.page.goto(`/rfqs/${rfq.id}`);
+    await mina.page.goto(`/rfqs/${rfq.id}/price`);
     await expect(mina.page.getByTestId('approval-decide')).toHaveCount(1);
     await expect(mina.page.getByTestId('approval-figures')).toContainText('1,150.00');
     await expect(mina.page.getByTestId('approval-figures')).not.toContainText('1,120.00');

@@ -123,6 +123,9 @@ const ROUTES: Record<string, Route> = {
   'POST /rfqs/:id/pass-on': priv(RFQ, () => ({ toUserId: omar.id }), { last: true }),
   'POST /rfqs/:id/customer': priv(RFQ, () => ({ customerId: f.customer, contactId: f.contact })),
   'POST /rfqs/:id/customer-name': priv(RFQ, empty),
+  'POST /rfqs/:id/check-request': priv(RFQ, empty),
+  'POST /rfqs/:id/review-price': priv(RFQ, () => ({ option: { id: f.option }, quotation: { marginPct: 10, language: 'en' } })),
+  'POST /rfqs/:id/compare/open': priv(RFQ, empty),
   'POST /rfqs/:id/customer-address/confirm': priv(RFQ, empty),
   'POST /rfqs/:id/questions-draft/redo': priv(RFQ, empty),
   'POST /rfqs/:id/release-hold': priv(RFQ, () => ({ note: 'checked by hand' })),
@@ -282,7 +285,7 @@ const NO_PARAM: Record<string, Open> = {
   'GET /sanctions/reviewers': open(['owner']),
   'GET /email-templates': open(['owner']), 'POST /email-templates/preview': open(['owner'], { body: () => ({ kind: 'x', language: 'en', subject: 's', body: 'b' }) }),
   'GET /alerts': open(EVERYONE, { refs: true }), 'GET /alerts/count': open(EVERYONE), 'POST /alerts/read': open(EVERYONE, { refs: true }),
-  'GET /reports': open(['owner']), 'GET /archive': open(['coord', 'mgr']), 'GET /archive/stats': open(['coord', 'mgr']), 'GET /audit': open(['owner', 'admin']),
+  'GET /reports': open(['owner']), 'GET /reports/accuracy': open(['owner', 'coord']), 'GET /archive': open(['coord', 'mgr']), 'GET /archive/stats': open(['coord', 'mgr']), 'GET /audit': open(['owner', 'admin']),
   'GET /aqeel/status': open(['coord']), 'POST /aqeel/ask': open(['coord'], { body: () => ({ question: 'what needs me?' }) }), 'GET /aqeel/conversation': open(['coord']), 'DELETE /aqeel/conversation': open(['coord']), 'GET /aqeel/usage': open(['admin']),
 };
 

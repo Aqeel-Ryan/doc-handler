@@ -7,7 +7,7 @@ async function openRfqOf(page: Page, customer: string) {
   const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}`);
+  await page.goto(`/rfqs/${row!.id}/price`);   // "Review the price": the replies, the prices and the comparison
   await expect(page.getByTestId('compare')).toBeVisible();
 }
 
@@ -60,7 +60,6 @@ test.describe.serial('exchange rates', () => {
   test('a price on a stale rate still ranks, and its row warns and says which rate it rests on', async ({ page }, info) => {
     const lang = langOf(info);
     await openRfqOf(page, `Fx Stale ${lang}`);
-    await page.getByTestId('compare-run').click();
     const row = page.locator(`[data-testid="option-row"][data-partner="E2E Fx Partner ${lang}"]`);
     await expect(row).toBeVisible();
     await expect(row).toHaveAttribute('data-suggested', 'yes');

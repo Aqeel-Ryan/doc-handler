@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { apiGet } from './intake-support';
 
 test('the skip link is the first stop and takes you to the content', async ({ page }) => {
   await page.goto('/rfqs');
@@ -27,4 +28,17 @@ test('buttons and links in the rail are at least 44 pixels tall, and status pill
   expect(seg.height).toBeGreaterThanOrEqual(44);
   await page.goto('/design');
   for (const t of await page.getByTestId('design-ltr').locator('.status-pill').all()) expect((await t.innerText()).trim().length).toBeGreaterThan(0);
+});
+
+test('the review screens: every field has a name a screen reader can read, and every tick and choice is a real control', async ({ page }) => {
+  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
+  const rfq = list.items.find((r) => r.customer?.startsWith('Compare Ready')) ?? list.items[0]!;
+  for (const screen of ['check', 'price']) {
+    await page.goto(`/rfqs/${rfq.id}/${screen}`);
+    await expect(page.getByTestId(screen === 'check' ? 'check-request-page' : 'review-price-page')).toBeVisible();
+    const unnamed = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('main input:not([type=hidden]), main select, main textarea')]
+      .filter((e) => !(e.getAttribute('aria-label') || e.getAttribute('aria-labelledby') || (e as HTMLInputElement).labels?.length || e.getAttribute('title')))
+      .map((e) => e.getAttribute('name') || e.tagName));
+    expect(unnamed, `${screen}: unnamed fields`).toEqual([]);
+  }
 });

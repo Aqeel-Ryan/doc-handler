@@ -1,31 +1,31 @@
 import { expect, test, type Page } from '@playwright/test';
-import { apiGet, langOf } from './intake-support';
+import { langOf } from './intake-support';
+import { openRfqOf, answerOption } from './review-support';
 
 const API = process.env.API_URL ?? 'http://127.0.0.1:4110';
 interface Outbox { mails: Array<{ from: string; to: string[]; subject: string; text: string; attachments: Array<{ filename: string; mimeType: string; base64: string }> }> }
 const outbox = async (): Promise<Outbox> => (await fetch(`${API}/__e2e/outbox`)).json() as Promise<Outbox>;
 
+/** "Review the price" of the seeded RFQ: the form to make the quotation is there once an option is picked (nothing is picked for the person). */
 async function openRfq(page: Page, customer: string) {
-  await page.goto('/rfqs');
-  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
-  const row = list.items.find((r) => r.customer === customer);
-  expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}`);
-  await expect(page.getByTestId('quotation')).toBeVisible();
+  await openRfqOf(page, customer, 'price');
+  await expect(page.getByTestId('compare')).toBeVisible();
 }
 
-// One chosen option per language project: the steps go on from one another.
+// One RFQ with one priced option per language project: the steps go on from one another.
 test.describe.serial('quotation and send', () => {
   test('the margin must be confirmed before a draft can be made; then the draft shows the price, the lines and the PDF', async ({ page }, info) => {
     await openRfq(page, `Quotation Ready ${langOf(info)}`);
-    await expect(page.getByTestId('quotation-make')).toBeDisabled();
-    await expect(page.getByTestId('margin-unconfirmed')).toBeVisible();
-    await expect(page.getByTestId('margin-input')).toHaveValue('12');   // the suggestion is in the box ...
-    await expect(page.getByTestId('quotation-make')).toBeDisabled();    // ... but it counts only once the person presses "Use this margin" or types
-    await page.getByTestId('margin-use').click();
+    await expect(page.getByTestId('review-form')).toBeVisible();
+    await expect(page.getByTestId('margin-form')).toHaveCount(0);   // nothing is picked for the person: no draft can be made yet
+    await answerOption(page);
+    await expect(page.getByTestId('margin-input')).toHaveValue('12');   // the field starts with the suggested markup ...
+    await expect(page.getByTestId('margin-use')).toHaveCount(0);        // ... and the one button is the person's confirmation of it
+    await expect(page.getByTestId('quotation-make')).toContainText(/12/);
     await expect(page.getByTestId('margin-preview')).toContainText('1,120.00');
     await page.getByTestId('margin-input').fill('15');
     await expect(page.getByTestId('margin-preview')).toContainText('1,150.00');
+    await expect(page.getByTestId('quotation-make')).toContainText(/15/);
     await page.getByTestId('show-routing').check();
     if (langOf(info) === 'ar') await page.getByTestId('quotation-language').selectOption('ar');   // the Arabic project makes an Arabic quotation (text, subject and PDF)
     await page.getByTestId('quotation-make').click();
@@ -44,7 +44,7 @@ test.describe.serial('quotation and send', () => {
   });
 
   test('editing the draft makes Send wait for a save; Send then sends exactly one mail with the PDF and none of the cost or margin', async ({ page }, info) => {
-    await openRfq(page, `Quotation Ready ${langOf(info)}`);
+    await openRfqOf(page, `Quotation Ready ${langOf(info)}`, 'price');
     const before = (await outbox()).mails.length;
     const body = page.getByTestId('draft-body');
     await body.fill(`${await body.inputValue()}\nThank you.`);

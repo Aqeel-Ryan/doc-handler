@@ -1,41 +1,27 @@
 'use client';
-import { useRouter } from 'next/navigation';
-import { useState } from 'react';
-import { reviewAction } from '@/lib/review';
-import { apiFetch, errorText, json } from '@/lib/client';
+import type { CheckAnswers, Refusal as RefusalState } from '@/lib/check';
+import { show } from '@/lib/check';
+import { Refusal } from './Refusal';
 import { formatWhen, IMAGE_FIELD_WORDS } from '@/lib/rfq';
-import type { ImageReadField, ImageReadView } from '@/lib/types';
+import type { ImageReadView } from '@/lib/types';
 import { Card, Icon, Latin } from '@/components/ui';
-import { T, TD, useLang, useTr, useZone } from '@/components/T';
+import { T, TD, useLang, useZone } from '@/components/T';
 import { ImageAttachment } from './ImageAttachment';
 
 const MODES = ['FCL', 'LCL', 'AIR', 'FTL', 'LTL'];
 const BOOLEAN_FIELDS = new Set(['dangerous_goods', 'reefer']);
-const show = (v: ImageReadField['value']) => (v === null || v === undefined ? '' : String(v));
 
 /**
  * Fields read from a scan or a photo are marked, each with the sentence the model transcribed for it and the file it came from, until a person checks them against the attachment and presses
  * "Confirm these fields" (one click, or after correcting a value). Partner requests cannot start before that. The sentences are shown to staff who may edit the RFQ only.
  * The attachment itself is not kept by Spot: it is in the mail, in the mailbox, and is fetched from there to be shown beside the values.
  */
-export function ImageRead({ rfqId, view, canEdit }: { rfqId: string; view: ImageReadView; canEdit: boolean }) {
-  const tr = useTr();
+export function ImageRead({ rfqId, view, canEdit, value, onChange, refusal }: { rfqId: string; view: ImageReadView; canEdit: boolean; value: CheckAnswers['image']; onChange: (v: CheckAnswers['image']) => void; refusal: RefusalState | null }) {
   const lang = useLang();
   const zone = useZone();
-  const router = useRouter();
-  const [vals, setVals] = useState<Record<string, string>>(() => Object.fromEntries(view.fields.map((f) => [f.name, show(f.value)])));
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  const vals = value.vals;
+  const setVals = (v: Record<string, string>) => onChange({ ...value, vals: v });
   const files = [...new Set(view.fields.map((f) => f.filename).filter((f): f is string => !!f))];
-
-  async function confirm() {
-    setBusy(true); setErr(null);
-    const changed = Object.fromEntries(view.fields.filter((f) => f.editable && vals[f.name] !== show(f.value)).map((f) => [f.name, BOOLEAN_FIELDS.has(f.name) ? vals[f.name] === 'true' : vals[f.name]!.trim()]));
-    const r = await reviewAction({ kind: Object.keys(changed).length ? 'correct' : 'confirm', screen: 'check_request', field: 'image_fields', shown: Object.fromEntries(view.fields.map((f) => [f.name, f.value])), confirmed: { ...Object.fromEntries(view.fields.map((f) => [f.name, f.value])), ...changed }, shownFrom: 'read from an image', act: () => apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/confirm-image`, json('POST', Object.keys(changed).length ? { fields: changed } : {})).catch(() => null) });
-    setBusy(false);
-    if (!r || !r.ok) return setErr(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.'));
-    router.refresh();
-  }
 
   return (
     <Card as="section" className="section-card image-read" aria-labelledby="image-h" data-testid="image-read">
@@ -44,7 +30,7 @@ export function ImageRead({ rfqId, view, canEdit }: { rfqId: string; view: Image
         <p className="status-line ok" role="status" data-testid="rfq-image-confirmed"><Icon name="check" size={18} />
           <span><T>The fields read from the image were checked by</T> <b dir="auto">{view.confirmedBy?.name ?? ''}</b>{view.confirmedAt ? <> · <span className="muted small">{formatWhen(view.confirmedAt, lang, zone)}</span></> : null}.</span></p>
       ) : (
-        <p className="lead" style={{ margin: 0 }}><T>Spot read these from a scan or a photo and cannot check them against any text. Compare each one with the attachment, correct what is wrong, then confirm. Partner requests wait until you do.</T></p>
+        <p className="lead" style={{ margin: 0 }}><T>Spot read these from a scan or a photo and cannot check them against any text. Compare each one with the attachment, correct what is wrong, then tick that you checked them. Partner requests wait until you do.</T></p>
       )}
       <div className="image-compare">
       <ul className="plain-list image-fields" data-testid="image-fields">
@@ -81,11 +67,9 @@ export function ImageRead({ rfqId, view, canEdit }: { rfqId: string; view: Image
       </div>
       <p className="note-box" style={{ margin: 0 }}><Icon name="info" /><span><T>Spot does not keep the attachment: it is fetched from the mailbox only to show it. You can also open the mail there, or the original you uploaded.</T></span></p>
       {canEdit && !view.confirmed && (
-        <div className="row-wrap">
-          <button type="button" className="button primary" data-testid="rfq-image-confirm" disabled={busy} onClick={() => void confirm()}><Icon name="check" /><T>Confirm these fields</T></button>
-        </div>
+        <label className="check-row"><input type="checkbox" name="imageChecked" data-testid="rfq-image-confirm" checked={value.ticked} onChange={(e) => onChange({ ...value, ticked: e.target.checked })} /><span><T>I checked these fields against the attachment</T></span></label>
       )}
-      {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
+      <Refusal answer="image" refusal={refusal} />
     </Card>
   );
 }

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { apiGet, langOf } from './intake-support';
 import { asPerson, policy } from './roles';
+import { answerOption } from './review-support';
 
 // Payment terms are OPTIONAL and OFF by default. This spec runs the whole story per language on seeded customers ("Terms Off/None/Ready <lang>"): switched off there is no field anywhere and the
 // mail carries nothing; switched on, a quotation can still go with none; credit comes from the standard list up to the customer's days; the limit warns; the credit cost only suggests.
@@ -13,8 +14,8 @@ async function openRfq(page: Page, customer: string) {
   const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}`);
-  await expect(page.getByTestId('quotation')).toBeVisible();
+  await page.goto(`/rfqs/${row!.id}/price`);
+  await expect(page.getByTestId('review-price-page')).toBeVisible();
   return row!.id;
 }
 const customerId = async (page: Page, name: string) => {
@@ -42,10 +43,10 @@ test.describe.serial('payment terms', () => {
     await page.goto(`/customers/${ready}`);
     await expect(page.getByTestId('customer-terms')).toHaveCount(0);
     const id = await openRfq(page, `Terms Off ${lang}`);
+    await answerOption(page);   // the markup and the terms are for the option the person picks
     await expect(page.getByTestId('margin-form')).toBeVisible();
     await expect(page.getByTestId('terms-choice')).toHaveCount(0);
     expect((await apiGet<{ paymentTerms: boolean; termsPolicy: unknown }>(page, `/rfqs/${id}/quotation`))).toMatchObject({ paymentTerms: false, termsPolicy: null });
-    await page.getByTestId('margin-use').click();
     if (lang === 'ar') await page.getByTestId('quotation-language').selectOption('ar');
     await page.getByTestId('quotation-make').click();
     await expect(page.getByTestId('quotation-summary')).toBeVisible();
@@ -53,7 +54,7 @@ test.describe.serial('payment terms', () => {
     await expect(page.getByTestId('quotation-credit-warning')).toHaveCount(0);
     await expect(page.getByTestId('draft-body')).not.toHaveValue(/payment|الدفع|شروط/i);
     await page.getByTestId('quotation-withdraw').click();
-    await expect(page.getByTestId('margin-form')).toBeVisible();
+    await expect(page.getByTestId('review-form')).toBeVisible();
   });
 
   test('the Owner switches payment terms on, sets the policy and the credit cost, and it is kept', async ({ browser }, info) => {
@@ -78,12 +79,12 @@ test.describe.serial('payment terms', () => {
   test('switched on, a customer with no days of their own gets no credit; a quotation goes out with none, and the mail says nothing of terms', async ({ page }, info) => {
     const lang = langOf(info);
     await openRfq(page, `Terms None ${lang}`);
+    await answerOption(page);
     await expect(page.getByTestId('terms-choice')).toBeVisible();
     await expect(page.getByTestId('terms-kind')).toHaveValue('advance');   // the company's default for a new customer ...
     await page.getByTestId('terms-kind').selectOption('none');            // ... but "No payment terms" is always a choice
     await expect(page.getByTestId('terms-no-credit')).toBeVisible();
     expect(await page.getByTestId('terms-kind').locator('option[value="credit"]').evaluate((o) => (o as HTMLOptionElement).disabled)).toBe(true);
-    await page.getByTestId('margin-use').click();
     if (lang === 'ar') await page.getByTestId('quotation-language').selectOption('ar');
     await page.getByTestId('quotation-make').click();
     await expect(page.getByTestId('quotation-summary')).toBeVisible();
@@ -101,13 +102,14 @@ test.describe.serial('payment terms', () => {
   test('credit up to the customer’s days, from the standard list: the credit cost is a suggestion, the limit only warns, and the terms are stated in the mail but never the limit or the note', async ({ page }, info) => {
     const lang = langOf(info);
     await openRfq(page, `Terms Ready ${lang}`);
+    await answerOption(page);
     await expect(page.getByTestId('terms-kind')).toHaveValue('credit');   // this customer's own terms are the default
     const options = await page.getByTestId('terms-days').locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
     expect(options).toEqual(['7', '15', '30']);                              // the standard list, up to the customer's 30 days
     await page.getByTestId('terms-days').selectOption('30');
     await expect(page.getByTestId('credit-cost-working')).toBeVisible();    // "Credit for 30 days adds 1.5 points ..."
     await expect(page.getByTestId('margin-suggestion')).toContainText('13.5');
-    await page.getByTestId('margin-use').click();
+    await expect(page.getByTestId('margin-input')).toHaveValue('13.5');   // the field follows the suggestion, which the person can still type over
     await expect(page.getByTestId('margin-preview')).toContainText('1,135.00');
     if (lang === 'ar') await page.getByTestId('quotation-language').selectOption('ar');
     await page.getByTestId('quotation-make').click();

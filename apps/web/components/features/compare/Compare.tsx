@@ -2,37 +2,36 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
-import { coverageBody, coverageWords, COMPONENT_WORDS, routingWords, UNPRICED_WORDS, type CompareLane, type CompareOption, type Comparison, type CoverageAnswer, type MarginPreview } from '@/lib/compare';
+import { coverageWords, COMPONENT_WORDS, routingWords, UNPRICED_WORDS, type CompareOption, type Comparison } from '@/lib/compare';
 import { ReasonText } from './ReasonText';
-import { placeKindOf } from '@/lib/rfq';
-import { CoverageDialog } from './CoverageDialog';
 import { money } from '@/lib/sourcing';
 import { Card, Icon, Latin, StatusPill } from '@/components/ui';
 import { T, TD, useLang, useTr, useTrD } from '@/components/T';
 import { dayWords, rateText } from '@/lib/fx';
-import { MarkupLine } from './MarkupNote';
 import { SheetSource } from '@/components/features/rates/SheetSource';
 
 const COMPONENTS = ['origin', 'freight', 'destination'] as const;
 
-/** "Compare and choose": every partner price side by side, in the company's currency, with what is priced and what is missing. The suggestion is only a tick. */
-export function Compare({ rfqId, canEdit, comparison, margin }: { rfqId: string; canEdit: boolean; comparison: Comparison; margin: MarginPreview | null }) {
+/**
+ * "Compare and choose" on "Review the price": every partner price side by side, in the company's currency, with what is priced and what is missing. The comparison is opened by the screen itself (POST compare/open);
+ * "Compare again" rebuilds it. The suggestion is only a mark: nothing is chosen until the person picks an option (a radio, empty at the start). The pick is held by the screen and posted with the one button.
+ */
+export function Compare({ rfqId, canEdit, comparison, selectedId, onSelect, pickable, opening }: { rfqId: string; canEdit: boolean; comparison: Comparison; selectedId: string | null; onSelect: (o: CompareOption) => void; pickable: (o: CompareOption) => boolean; opening: boolean }) {
   const tr = useTr();
   const trd = useTrD();
   const router = useRouter();
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const c = comparison;
   const has = c.options.length > 0;
 
-  async function call(path: string, body?: unknown): Promise<boolean> {
-    setBusy(path); setErr(null);
-    const r = await apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/compare/${path}`, json('POST', body ?? {})).catch(() => null);
-    setBusy(null);
-    if (!r) { setErr(tr('The service is not answering. Try again in a moment.')); return false; }
-    if (!r.ok) { setErr(await errorText(r)); return false; }
+  async function again() {
+    setBusy(true); setErr(null);
+    const r = await apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/compare/run`, json('POST', {})).catch(() => null);
+    setBusy(false);
+    if (!r) return setErr(tr('The service is not answering. Try again in a moment.'));
+    if (!r.ok) return setErr(await errorText(r));
     router.refresh();
-    return true;
   }
 
   const parts = c.needed.needs.map((n) => trd(COMPONENT_WORDS[n] ?? n)).join(', ');
@@ -41,14 +40,14 @@ export function Compare({ rfqId, canEdit, comparison, margin }: { rfqId: string;
       : c.needed.assumption.startsWith('Spot has no rule') ? tr('Spot has no rule for the Incoterm {term}, so the prices are compared on the freight only.', { term: c.incoterm ?? '' })
         : tr('The RFQ has no Incoterm, so the prices are compared on the freight only.')
     : null;
-  const chosen = c.options.find((o) => o.chosen) ?? null;
+  const selected = c.options.find((o) => o.id === selectedId) ?? null;
 
   return (
     <Card as="section" className="section-card" aria-labelledby="cmp-h" data-testid="compare">
       <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
         <h2 id="cmp-h"><T>Compare and choose</T></h2>
-        {chosen && <StatusPill tone="ok" icon="check"><T>An option is chosen</T></StatusPill>}
-        {!chosen && has && <StatusPill tone="wait" icon="clock"><T>Choose an option</T></StatusPill>}
+        {selected && <StatusPill tone="ok" icon="check"><T>An option is picked</T></StatusPill>}
+        {!selected && has && <StatusPill tone="wait" icon="clock"><T>Choose an option</T></StatusPill>}
       </div>
       {(c.openReviews ?? []).map((v) => (
         <div key={v.id} className="notice" style={{ margin: 0 }} data-testid="open-review" data-kind={v.kind} role="status">
@@ -73,50 +72,37 @@ export function Compare({ rfqId, canEdit, comparison, margin }: { rfqId: string;
       {c.newerQuotes > 0 && <p className="notice" style={{ margin: 0 }} data-testid="compare-newer" role="status"><T vars={{ n: c.newerQuotes }}>{'{n} new price(s) arrived since the last comparison: compare again.'}</T></p>}
       {c.notes.map((n) => <p key={n.code} className="notice" style={{ margin: 0 }} data-testid={`compare-note-${n.code}`} role="status"><ReasonText r={n} /></p>)}
 
+      {opening && <p className="muted" style={{ margin: 0 }} data-testid="compare-opening" role="status"><T>Opening the comparison…</T></p>}
       {canEdit && !c.quotationSent && (
         <div>
-          <button type="button" className="button primary" data-testid="compare-run" disabled={busy !== null} onClick={() => void call('run')}><Icon name="table" /><T>Compare the prices</T></button>
+          <button type="button" className="button" data-testid="compare-again" disabled={busy} onClick={() => void again()}><Icon name="table" /><T>Compare again</T></button>
         </div>
       )}
       {c.quotationSent && <p className="muted" style={{ margin: 0 }} data-testid="compare-sent"><T>A quotation was already sent, so the choice is closed.</T></p>}
       {err && <p className="form-error" role="alert" style={{ margin: 0 }} data-testid="compare-error">{err}</p>}
 
-      {!has ? <p className="muted" style={{ margin: 0 }} data-testid="compare-empty"><T>Nothing is compared yet. Press “Compare the prices” once partner prices are in.</T></p> : (
+      {!has ? <p className="muted" style={{ margin: 0 }} data-testid="compare-empty"><T>Nothing is compared yet: the comparison opens by itself once a partner price is in.</T></p> : (
         <div className="table-wrap">
           <table className="stack-table" data-testid="compare-table">
             <thead><tr><th><T>Partner</T></th><th><T>Price</T></th><th><T>What is priced</T></th><th><T>Transit time</T></th><th><T>Valid until</T></th><th><T>Route</T></th><th><T>Where the price stops</T></th><th><T>Notes</T></th><th><span className="visually-hidden"><T>Actions</T></span></th></tr></thead>
-            <tbody>{c.options.map((o) => <Row key={o.id} o={o} lanes={c.lanes ?? []} canEdit={canEdit} locked={c.quotationSent} busy={busy !== null} kind={placeKindOf(c.mode as Parameters<typeof placeKindOf>[0])} onChoose={(acknowledgedReasons, coverage) => call('choose', { optionId: o.id, acknowledgedReasons, ...(coverage ? { coverage } : {}) })} ack={o.chosen ? c.acknowledgement : null} />)}</tbody>
+            <tbody>{c.options.map((o) => <Row key={o.id} o={o} canEdit={canEdit} locked={c.quotationSent} ok={pickable(o)} selected={o.id === selectedId} onSelect={() => onSelect(o)} ack={o.chosen ? c.acknowledgement : null} />)}</tbody>
           </table>
         </div>
       )}
 
-      {chosen && margin && <MarginBox margin={margin} />}
     </Card>
   );
 }
 
-function Row({ o, lanes, canEdit, locked, busy, kind, onChoose, ack }: { o: CompareOption; lanes: CompareLane[]; canEdit: boolean; locked: boolean; busy: boolean; kind: ReturnType<typeof placeKindOf>; onChoose: (acknowledged: string[], coverage?: CoverageAnswer | CoverageAnswer[]) => Promise<boolean>; ack: Comparison['acknowledgement'] }) {
+function Row({ o, canEdit, locked, ok, selected, onSelect, ack }: { o: CompareOption; canEdit: boolean; locked: boolean; ok: boolean; selected: boolean; onSelect: () => void; ack: Comparison['acknowledgement'] }) {
   const tr = useTr();
   const lang = useLang();
   const trd = useTrD();
   const route = routingWords(o);
   const cover = coverageWords(o.coverage);
-  const [asking, setAsking] = useState(false);
-  const [dialog, setDialog] = useState(false);
-  const [answers, setAnswers] = useState<CoverageAnswer[]>([]);
-  // one question for EVERY quote of the option not yet answered (lane order), each about the destination of the lane that quote prices
-  const asks = o.coverageQuestion?.needed ? o.coverageQuestion.questions : [];
-  const ask = asks[Math.min(answers.length, Math.max(asks.length - 1, 0))];
-  const askLeg = o.legs.find((l) => l.quote_id === ask?.quoteId);
-  const askKind = askLeg ? placeKindOf((lanes[(askLeg.lanes[askLeg.lanes.length - 1] ?? 1) - 1]?.mode ?? 'FCL') as Parameters<typeof placeKindOf>[0]) : kind;
-  const cov = coverageBody(answers);
-  const [ticked, setTicked] = useState<Set<string>>(new Set());
-  // an incomplete option can be chosen once the person ticks every thing it does not price; an ineligible one, or one whose freight is unpriced, never
-  const can = o.eligible && o.choosable && !locked;
-  const why = o.chosen ? null : !o.eligible ? tr('Cannot be chosen: it is not eligible.') : !o.choosable ? tr('Cannot be chosen: its freight is not priced.') : locked ? tr('A quotation was already sent.') : null;
-  const allTicked = o.unpriced.length > 0 && o.unpriced.every((u) => ticked.has(u.component));
+  const why = o.chosen ? null : !o.eligible && !ok ? tr('Cannot be chosen: it is not eligible.') : !o.choosable && !ok ? tr('Cannot be chosen: its freight is not priced.') : locked ? tr('A quotation was already sent.') : null;
   return (
-    <tr data-testid="option-row" data-partner={o.partners.join(', ')} data-suggested={o.suggested ? 'yes' : 'no'} data-complete={o.complete ? 'yes' : 'no'} data-eligible={o.eligible ? 'yes' : 'no'} data-chosen={o.chosen ? 'yes' : 'no'}>
+    <tr data-testid="option-row" data-partner={o.partners.join(', ')} data-suggested={o.suggested ? 'yes' : 'no'} data-complete={o.complete ? 'yes' : 'no'} data-eligible={o.eligible ? 'yes' : 'no'} data-chosen={o.chosen ? 'yes' : 'no'} data-selected={selected ? 'yes' : 'no'}>
       <td data-label={tr('Partner')}>{o.sheets && o.sheets.length > 0 ? o.sheets.map((x, i) => <SheetSource key={i} name={x.name} version={x.version} lineNo={x.lineNo} />) : <Who o={o} />}</td>
       <td data-label={tr('Price')} data-testid="option-price">
         {o.price != null ? <b><Latin>{o.currency} {money(o.price)}</Latin></b> : <span className="muted"><T>Not priced</T></span>}
@@ -174,43 +160,18 @@ function Row({ o, lanes, canEdit, locked, busy, kind, onChoose, ack }: { o: Comp
         </div>
       </td>
       <td className="action-col" data-label={tr('Actions')}>
-        {o.chosen ? (
-          <div className="stack" style={{ gap: 6 }}>
-            <StatusPill tone="ok" icon="check"><span data-testid="badge-chosen"><T>Chosen</T></span></StatusPill>
-            {!o.complete && ack && <div className="small" data-testid="chosen-ack"><Icon name="info" size={14} /> <T>Acknowledged as not priced, and stated as not included in the quotation:</T> {ack.components.map((k, i) => <span key={k}>{i > 0 ? ', ' : ' '}{trd(UNPRICED_WORDS[k] ?? k)}</span>)}</div>}
-          </div>
-        ) : (
-          <>
-            <button type="button" className="button" data-testid="choose" disabled={!canEdit || !can || busy} title={why ?? undefined} aria-expanded={o.complete ? undefined : asking}
-              onClick={() => { if (asks.length > answers.length) setDialog(true); else if (o.complete) void onChoose([], cov); else setAsking((v) => !v); }}><Icon name="check" size={16} /><T>Choose this option</T></button>
-            {why && <div className="small muted" data-testid="choose-why">{why}</div>}
-            {dialog && (
-              <CoverageDialog key={answers.length} ask={ask!} kind={askKind} busy={busy} onCancel={() => { setDialog(false); setAnswers([]); }}
-                onAnswer={(a) => {
-                  const next = [...answers, a];
-                  setAnswers(next);
-                  if (next.length < asks.length) return;   // the next quote's question
-                  setDialog(false);
-                  if (o.complete) void onChoose([], coverageBody(next)).then((ok) => { if (!ok) setAnswers([]); }); else setAsking(true);
-                }} />
-            )}
-            {asking && !o.complete && can && (
-              <fieldset className="stack" style={{ gap: 6, marginBlockStart: 8, border: '1px solid var(--line, #d1d5db)', borderRadius: 8, padding: 10 }} data-testid="ack-panel">
-                <legend className="small"><b><T>This option does not price everything</T></b></legend>
-                {o.unpriced.map((u) => (
-                  <label key={u.component} className="small" data-testid="ack-item" data-component={u.component} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-                    <input type="checkbox" name={`ack-${u.component}`} checked={ticked.has(u.component)} onChange={(e) => setTicked((prev) => { const n = new Set(prev); if (e.target.checked) n.add(u.component); else n.delete(u.component); return n; })} />
-                    <span><b>{trd(UNPRICED_WORDS[u.component] ?? u.text)}</b>. <T>I understand this is not priced and will be stated as not included</T>.</span>
-                  </label>
-                ))}
-                <div className="row-wrap">
-                  <button type="button" className="button primary" data-testid="choose-confirm" disabled={!allTicked || busy} onClick={() => void onChoose([...ticked], cov).then((ok) => { if (ok) setAsking(false); })}><Icon name="check" size={16} /><T>Choose with this acknowledgement</T></button>
-                  <button type="button" className="button" onClick={() => setAsking(false)}><T>Cancel</T></button>
-                </div>
-              </fieldset>
-            )}
-          </>
-        )}
+        <div className="stack" style={{ gap: 6 }}>
+          {o.chosen && (
+            <>
+              <StatusPill tone="ok" icon="check"><span data-testid="badge-chosen"><T>Chosen</T></span></StatusPill>
+              {!o.complete && ack && <div className="small" data-testid="chosen-ack"><Icon name="info" size={14} /> <T>Acknowledged as not priced, and stated as not included in the quotation:</T> {ack.components.map((k, i) => <span key={k}>{i > 0 ? ', ' : ' '}{trd(UNPRICED_WORDS[k] ?? k)}</span>)}</div>}
+            </>
+          )}
+          {!locked && (
+            <label className="check-row"><input type="radio" name="optionPick" data-testid="choose" checked={selected} disabled={!canEdit || !ok} onChange={onSelect} title={why ?? undefined} /><span><T>Choose this option</T></span></label>
+          )}
+          {why && <div className="small muted" data-testid="choose-why">{why}</div>}
+        </div>
       </td>
     </tr>
   );
@@ -226,23 +187,6 @@ function Who({ o }: { o: CompareOption }) {
         <span key={l.quote_id} data-testid="option-leg">{i > 0 && ' + '}<b><T vars={{ n: l.lanes[0]! }}>{'Lane {n}'}</T></b>: <span dir="auto">{l.partner}</span>, {l.price != null ? <Latin>{o.currency} {money(l.price)}</Latin> : <T>Not priced</T>}</span>
       ))}
       {o.price != null && <> = <b><Latin>{o.currency} {money(o.price)}</Latin></b></>}
-    </div>
-  );
-}
-
-/** The markup on cost that is SUGGESTED for the chosen option. No control here confirms it: the markup is confirmed when the quotation is prepared. */
-function MarginBox({ margin }: { margin: MarginPreview }) {
-  const s = margin.suggestion;
-  return (
-    <div className="note-box" data-testid="margin-box" style={{ display: 'block' }}>
-      <h3 style={{ margin: 0 }}><Icon name="percent" size={18} /> {s.source === 'rule' ? <T vars={{ pct: s.pct }}>{'Suggested markup on cost {pct}% (a markup rule matched)'}</T> : <T vars={{ pct: s.pct }}>{'Suggested markup on cost {pct}% (company default)'}</T>}</h3>
-      {s.source === 'rule' && s.note && <p className="small muted" style={{ margin: '4px 0 0' }} dir="auto" data-testid="margin-rule-note">{s.note}</p>}
-      {margin.cost && <p style={{ margin: '4px 0 0' }} data-testid="margin-cost"><T>Cost</T>: <Latin>{margin.cost.currency} {money(margin.cost.amount)}</Latin>{margin.price != null && <> · <T>At that markup the price would be</T> <b><Latin>{margin.cost.currency} {money(margin.price)}</Latin></b>.</>}</p>}
-      {margin.result && margin.cost && <p className="small" style={{ margin: '4px 0 0' }} data-testid="margin-numbers"><MarkupLine r={margin.result} currency={margin.cost.currency} testId="margin-result" /></p>}
-      {margin.below && margin.minimum != null && (
-        <p style={{ margin: '6px 0 0' }} data-testid="margin-minimum-warning" role="status"><StatusPill tone="need" icon="alert"><T vars={{ pct: s.pct, min: margin.minimum, mode: s.mode }}>{'A markup on cost of {pct}% is below the company’s minimum of {min}% for {mode}. You can still go on.'}</T></StatusPill></p>
-      )}
-      <p className="small muted" style={{ margin: '6px 0 0' }}><T>This is only a suggestion. You confirm the markup on cost when you prepare the quotation.</T></p>
     </div>
   );
 }

@@ -2,18 +2,14 @@ import Link from 'next/link';
 import { api, apiMaybe, getTr, lang as getLang, me as getMe } from '@/lib/api';
 import { worksRfqs } from '@/lib/roles';
 import { formatWhen, howArrivedText, piecesLines, statusTone, timelineWord, transPref } from '@/lib/rfq';
-import type { Partner, RfqDetail, Sourcing as SourcingData, Team } from '@/lib/types';
+import type { RfqDetail, Team } from '@/lib/types';
 import { Card, Icon, Latin, PageHead, StatusPill } from '@/components/ui';
 import { T, TD } from '@/components/T';
-import { AddressConfirm, AssigneeControls, CustomerPick, NameConfirm, Readiness } from '@/components/features/rfqs/RfqActions';
+import { AssigneeControls } from '@/components/features/rfqs/RfqActions';
 import { RfqEdit } from '@/components/features/rfqs/RfqEdit';
 import { RfqParties } from '@/components/features/rfqs/RfqParties';
-import { ImageRead } from '@/components/features/rfqs/ImageRead';
 import { Lanes } from '@/components/features/rfqs/Lanes';
 import { Drafts } from '@/components/features/rfqs/Drafts';
-import { Sourcing } from '@/components/features/sourcing/Sourcing';
-import { QuotationPanel } from '@/components/features/quotation/QuotationPanel';
-import { ComparePanel } from '@/components/features/compare/ComparePanel';
 import { CustomerAnswer } from '@/components/features/answers/CustomerAnswer';
 import { SanctionsReview } from '@/components/features/sanctions/SanctionsReview';
 import { ApprovalPanel } from '@/components/features/approvals/ApprovalPanel';
@@ -23,7 +19,7 @@ import { OutcomePanel } from '@/components/features/outcome/OutcomePanel';
 export default async function RfqPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const detail = await api<RfqDetail>(`/rfqs/${encodeURIComponent(id)}`);
-  const [me, team, tr, lang, sourcing, partnerList] = await Promise.all([getMe(), apiMaybe<Team>('/team'), getTr(), getLang(), apiMaybe<SourcingData>(`/rfqs/${encodeURIComponent(id)}/sourcing`), apiMaybe<{ items: Partner[] }>('/partners')]);
+  const [me, team, tr, lang] = await Promise.all([getMe(), apiMaybe<Team>('/team'), getTr(), getLang()]);
   const { rfq, lanes, messages, timeline, readiness } = detail;
   const people = (team?.users ?? []).filter((u) => u.status === 'active').map((u) => ({ id: u.id, name: u.displayName }));   // coordinators only: the people an RFQ can be passed to
   // Timeline entries carry people as ids (data.to, data.from); the names come from the team list and the current assignee.
@@ -61,11 +57,15 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
         </div>
       )}
       {rfq.heldReason && <div className="notice" data-testid="held-reason" role="status">{rfq.heldReason}</div>}
-      {rfq.customerPickNeeded && <CustomerPick rfqId={rfq.id} need={rfq.customerPickNeeded} customer={rfq.customer} />}
-      {rfq.customer && rfq.customer.nameConfirmed === false && <NameConfirm rfqId={rfq.id} name={rfq.customer.name} source={rfq.customer.nameSource} canEdit={rfq.canEdit} />}
-      {rfq.customerAddress && <AddressConfirm rfqId={rfq.id} view={rfq.customerAddress} canEdit={rfq.canEdit} />}
-      {detail.imageRead && <ImageRead rfqId={rfq.id} view={detail.imageRead} canEdit={rfq.canEdit} />}
-      {readiness && !readiness.partnerRequests.ok && <Readiness rfqId={rfq.id} missing={readiness.partnerRequests.missing} canEdit={rfq.canEdit} />}
+      <Card as="section" className="section-card" aria-labelledby="next-h" data-testid="next-steps">
+        <h2 id="next-h"><T>The work on this RFQ</T></h2>
+        <p className="lead" style={{ margin: 0 }}><T>The request is checked on one screen and the price is reviewed on another. The facts, the people and the history stay here.</T></p>
+        <div className="row-wrap">
+          <Link href={`/rfqs/${rfq.id}/check`} className="button primary" data-testid="to-check"><T>Check the request</T></Link>
+          <Link href={`/rfqs/${rfq.id}/price`} className="button" data-testid="to-price"><T>Review the price</T></Link>
+        </div>
+        {readiness && !readiness.partnerRequests.ok && <p className="muted small" style={{ margin: 0 }} data-testid="not-ready-note"><T>The partners cannot be asked yet: open “Check the request” to see what is missing.</T></p>}
+      </Card>
 
       <div className="grid-2">
         <div className="stack">
@@ -130,9 +130,6 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
       {/* read again when the parties change, and when anything new is on the timeline (a send the check stopped screens the RFQ: the card shows the match it found, not the earlier "no match") */}
       <SanctionsReview key={`${(detail.parties ?? []).map((p) => `${p.role}:${p.name}:${p.country ?? ''}`).join('|')}#${timeline.length}`} rfqId={rfq.id} canDecide={worksRfqs(me.user) && me.user.sanctionsReviewer} />
 
-      {sourcing && <Sourcing rfqId={rfq.id} canEdit={rfq.canEdit} data={sourcing} missing={readiness?.partnerRequests.ok === false ? readiness.partnerRequests.missing : []} partners={partnerList?.items ?? []} />}
-      {sourcing && <ComparePanel rfqId={rfq.id} canEdit={rfq.canEdit} stage={sourcing.stage} />}
-      <QuotationPanel rfqId={rfq.id} canEdit={rfq.canEdit} />
       <ApprovalPanel rfqId={rfq.id} canEdit={rfq.canEdit} />
       <OutcomePanel rfqId={rfq.id} />
 
