@@ -1,0 +1,55 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 195,
+  "output_tokens": 574,
+  "answer": {
+    "outcome": "quote",
+    "currency": "EUR",
+    "unit_amount": 72,
+    "unit": "per_cbm",
+    "unit_said": "per cbm",
+    "price_evidence": "LCL Antwerp - Hamad Port: EUR 72 per cbm, min 1 cbm. Transit approx 26 days.",
+    "breaks": [],
+    "min_charge": 1,
+    "min_evidence": "LCL Antwerp - Hamad Port: EUR 72 per cbm, min 1 cbm. Transit approx 26 days.",
+    "transit_days": 26,
+    "transit_evidence": "LCL Antwerp - Hamad Port: EUR 72 per cbm, min 1 cbm. Transit approx 26 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "port",
+    "coverage_to": "port",
+    "covers_to": "Hamad Port",
+    "coverage_text": "This is port to port only, excluding inland delivery and customs clearance in Qatar.",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "LCL freight Antwerp - Hamad Port",
+        "currency": "EUR",
+        "amount": 72,
+        "basis": "per_cbm",
+        "basis_said": "per cbm",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "LCL Antwerp - Hamad Port: EUR 72 per cbm, min 1 cbm. Transit approx 26 days."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "This is port to port only, excluding inland delivery and customs clearance in Qatar."
+    ],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T21:59:28.506Z"
+}

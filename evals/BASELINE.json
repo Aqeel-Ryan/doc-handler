@@ -1,8 +1,8 @@
 {
- "commit": "ed85bb1",
+ "commit": "81748fd",
  "dirty": true,
- "accepted_at": "2026-12-07T21:00:27.158Z",
- "reason": "round 3.3 W3 review: new eval cargo-facts-product (the product path through readEnquiry: 50/81, 0 shown wrong; 8 blind mails not read as an enquiry, listed for the owner); cargo-facts-merged (the model's reading merged with the rules) unchanged at 77/81",
+ "accepted_at": "2026-12-07T22:33:02.978Z",
+ "reason": "round 3.4 W3 rescore: partner-quote-blind 16/30 under the corrected scoring (road totals worked out in the harness; money wrong 0; stop-short read as reaching 0); no other score changed",
  "scores": {
   "sorter-set-a": {
    "passed": 40,
@@ -55,19 +55,24 @@
    "score": 1
   },
   "partner-quote-fresh": {
-   "passed": 9,
+   "passed": 10,
    "total": 30,
-   "score": 0.3
+   "score": 0.3333333333333333
   },
   "partner-quote-heldout": {
-   "passed": 4,
+   "passed": 5,
    "total": 25,
-   "score": 0.16
+   "score": 0.2
+  },
+  "partner-quote-blind": {
+   "passed": 16,
+   "total": 30,
+   "score": 0.5333333333333333
   },
   "vision-read": {
-   "passed": 140,
+   "passed": 142,
    "total": 167,
-   "score": 0.8383233532934131
+   "score": 0.8502994011976048
   },
   "aqeel-plan": {
    "passed": 133,

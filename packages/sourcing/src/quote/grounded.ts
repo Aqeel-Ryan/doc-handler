@@ -2,13 +2,15 @@ import { appearsIn, arabicDaysStated, parseLooseDate, round2 } from '@spot/intak
 import { canonicalCurrency, chargeableWeight, DEFAULT_VOLUMETRIC_DIVISOR } from '@spot/kernel';
 // The pure air arithmetic of packages/rates (a relative import: @spot/rates depends on @spot/sourcing, so the package cannot be imported from here without a cycle).
 import { airFreight, type WeightBreak } from '../../../rates/src/arith.ts';
-import type { Coverage, PartnerOptions, PartnerQuoteRead, PartnerReplyRead, QuoteReaderContext, QuoteUnit } from '../contracts.ts';
-import { expiredWarning, type ChargeBasis, type ChargeLine, type ChargeSection } from './charges.ts';
-import { coverageSaid, limitedSaid, routingSaid } from './coverage.ts';
+import type { Coverage, PartnerOptions, PartnerQuoteRead, PartnerReplyRead, QuoteReaderContext, QuoteUnit, ReplyMail } from '../contracts.ts';
+import { expiredWarning, scheduleWarnings, type ChargeBasis, type ChargeLine, type ChargeSection } from './charges.ts';
+import { coverageSaid, limitedSaid, limitingLine, routingSaid } from './coverage.ts';
 import { currenciesIn, currencyStated, dateOk, DIRECT_WORDS, dottedToken, evidenceIn, figureOk, lineWith, PLACE_WORDS, squashText, unitsIn, unitStated, VIA_WORDS } from './ground.ts';
 import type { ModelQuote } from './model.ts';
 import type { RulesRead } from './rules.ts';
 import { headerAbove } from './rows.ts';
+import { forwardedRead } from './text.ts';
+import { stripQuoted } from '@spot/mail';
 
 /**
  * THE CODE CHECKS WHAT THE MODEL READ. Every value the model returned comes with the sentence it was read from. Here each value is held against the mail:
@@ -45,7 +47,8 @@ export function groundModelRead(m: ModelQuote, text: string, ctx: QuoteReaderCon
   const note = (n: string) => { notes.push(n); };
   // (c) A currency or unit stated in a table's header or caption counts for the cells under it: only where the cell's own sentence names none.
   const headerCur = (cur: string, e: string, amount: number): string | null => { if (currenciesIn(e).size) return null; const h = headerOf(e, amount); const in_ = h ? currenciesIn(h) : null; return in_?.size === 1 && in_.has(cur) ? h : null; };
-  const headerUnit = (unit: QuoteUnit, e: string, amount: number): string | null => { if (unitsIn(e).size) return null; const h = headerOf(e, amount); return h && unitsIn(h).has(unit) ? h : null; };
+  // Round 3.4: a table's TOTAL row ("TOTAL 2,700" under "per truck (AED):") names no unit of its own: "total" there is the sum of the rows, not a lump sum, so the caption's unit counts.
+  const headerUnit = (unit: QuoteUnit, e: string, amount: number): string | null => { if (unitsIn(e).size && !totalRowOnly(e)) return null; const h = headerOf(e, amount); return h && unitsIn(h).has(unit) ? h : null; };
 
   // (f) The rules saw ONE price written d.ddd: neither the rules' value nor the model's is taken; both readings go to a person, whatever the model said.
   if (rules?.kind === 'options' && rules.reason === 'ambiguous_figure') return { read: rules, notes: [rules.why ?? 'A figure was written with a dot and three digits: it could be two different prices.'] };
@@ -190,7 +193,11 @@ export function groundModelRead(m: ModelQuote, text: string, ctx: QuoteReaderCon
   }
 
   // COVERAGE: only the partner's phrase, in the mail; the rules' phrasing table checks what the phrase states.
+  // THE SECOND HARD RULE (round 3.4, beside "no wrong money figure"): coverage is never read as reaching the destination when the reply says it stops short. The partner's limiting
+  // words are looked for in the WHOLE mail, not only in the model's phrase: when they are there the reading is `limited`, a door end is not taken, and a reply whose coverage the model
+  // left blank still carries the stop short. Unsure is "not stated" (null), never "reaches".
   let coverage: Coverage | null = null;
+  const limitedInMail = limitedSaid(text);
   const asked = m.coverage_from || m.coverage_to || m.covers_to || m.coverage_text;
   if (asked) {
     const e = m.coverage_text ? g(m.coverage_text) : null;
@@ -206,14 +213,28 @@ export function groundModelRead(m: ModelQuote, text: string, ctx: QuoteReaderCon
         note(`The ${field === 'from' ? 'start' : 'end'} of the rate the model gave (${v}) is not what its sentence says${t ? ` (${t})` : ''}: it was left out.`);
         return null;
       };
-      const from = kind('from', m.coverage_from), to = kind('to', m.coverage_to);
+      const from = kind('from', m.coverage_from);
+      let to = kind('to', m.coverage_to);
+      const limited = limitedSaid(e) || limitedInMail;
+      if (limited && to === 'door') { note('The model says the rate runs to the door, but the mail says it stops short: the end of the rate was left out.'); to = null; }
       // A place counts only when the partner's own phrase states it as where the rate is delivered or stops ("DAP Doha", "up to Jebel Ali only"); one merely mentioned is not.
       const stated = table?.covers_to ?? null;
       const placeOk = !!m.covers_to && !!stated && (appearsIn(m.covers_to, stated) || appearsIn(stated, m.covers_to)) && appearsIn(m.covers_to, e);
       if (m.covers_to && !placeOk) note(`The place the model gave for where the rate stops (“${m.covers_to}”) is not stated in the sentence as where it is delivered or stops: it was left out.`);
-      const limited = limitedSaid(e);
-      if (from || to || placeOk || limited) { coverage = { from, to, covers_to: placeOk ? m.covers_to.trim() : null, text: e.slice(0, 200), ...(limited ? { limited: true } : {}) }; ev.coverage = e; }
+      if (from || to || placeOk || limited) {
+        coverage = { from, to, covers_to: placeOk ? m.covers_to.trim() : null, text: e.slice(0, 200), ...(limited ? { limited: true } : {}) };
+        ev.coverage = e;
+      }
     }
+  }
+  // The model gave no coverage (or none of it held), and the mail holds the partner's limiting words: the stop short is kept, from the rules' phrasing table on the whole mail,
+  // never a door end (that would be reaching).
+  if (!coverage && limitedInMail) {
+    const said = coverageSaid(text);
+    const reaches = said?.to === 'door';
+    const why = limitingLine(text);
+    coverage = { from: said?.from ?? null, to: reaches ? null : said?.to ?? null, covers_to: reaches ? null : said?.covers_to ?? null, text: (why ?? said?.text ?? '').slice(0, 200) || null, limited: true };
+    if (why) ev.coverage = why;
   }
 
   // Warnings, what is not included, conditions: the partner's own sentences, copied; a sentence that is not in the mail is dropped.
@@ -221,6 +242,13 @@ export function groundModelRead(m: ModelQuote, text: string, ctx: QuoteReaderCon
   const warnings = keep(m.warnings, 'warning');
   const notIncluded = keep(m.not_included, 'note about what is not included');
   const conditionsKept = m.conditions ? keep([m.conditions], 'condition') : [];
+  // Round 3.4: a sentence the model copied as a condition or a "not included" line that is a schedule or price caveat of the partner's ("ETD subject to vessel space", "schedule not
+  // guaranteed", "subject to PSS USD 300") is ALSO a warning, whatever list the model put it in. The code checks the model's own sentences with the rules' caveat words (charges.ts
+  // scheduleWarnings); it adds no sentence the model did not copy (the rules cross-check the price only).
+  const sq = (x: string) => squashText(x).replace(/[\s.,;:]+$/, '');
+  for (const w of [...conditionsKept, ...notIncluded].flatMap((s) => scheduleWarnings(s))) {
+    if (!warnings.some((k) => sq(k).includes(sq(w)) || sq(w).includes(sq(k)))) warnings.push(w.slice(0, 300));
+  }
   const expired = expiredWarning(validUntil, today);
   if (expired) warnings.unshift(expired);
   if (warnings.length) ev.warnings = warnings.filter((w) => w !== expired).join('\n').slice(0, 600);
@@ -247,13 +275,20 @@ export function groundModelRead(m: ModelQuote, text: string, ctx: QuoteReaderCon
   // (d) ARITHMETIC: the parts must sum to the partner's stated total. If they do not, the stated total stands as the partner's total, with a warning, and both are shown.
   const allIn = charges.find((c) => c.section === 'freight' && c.all_in);
   const parts = charges.filter((c) => c.section === 'freight' && c.part && c.currency === (allIn?.currency ?? cur));
+  // Round 3.4: every line the model marks as a part of the all-in (an origin THC inside the total too), for the case where the freight parts alone do not add up but all the parts do
+  const allParts = charges.filter((c) => c.part && !c.all_in && c.currency === (allIn?.currency ?? cur));
   const statedTotal = allIn?.amount ?? m.unit_amount;
+  const sumOf = (xs: ChargeLine[]) => round2(xs.reduce((t, c) => t + c.amount, 0));
+  const allAddUp = allParts.length > 1 && Math.abs(sumOf(allParts) - statedTotal) <= 0.01;
   if (parts.length > 1) {
-    const sum = round2(parts.reduce((t, c) => t + c.amount, 0));
-    if (Math.abs(sum - statedTotal) > 0.01) {
+    const sum = sumOf(parts);
+    if (Math.abs(sum - statedTotal) > 0.01 && !allAddUp) {
       const w = `The parts do not add up to the total: ${parts.map((p) => p.amount).join(' + ')} = ${sum}, the partner states ${statedTotal}. The stated total was taken; check it.`;
       warnings.push(w); note(w);
     }
+  } else if (allIn && allParts.length > 1 && !allAddUp) {
+    // the lines listed under the total (freight, border, escort...) do not add up to it: said beside the price, the stated total stands
+    chargeNotes.push(`The lines listed add up to ${sumOf(allParts)} (${allParts.map((p) => p.amount).join(' + ')}); the partner states a total of ${statedTotal}. The stated total was taken.`);
   }
   if (allIn && Math.abs(allIn.amount - m.unit_amount) > 0.001) note(`The all-in line (${allIn.amount}) is not the rate the model reported (${m.unit_amount}).`);
   if (allIn?.evidence) ev.total = allIn.evidence;
@@ -267,8 +302,12 @@ export function groundModelRead(m: ModelQuote, text: string, ctx: QuoteReaderCon
   return { read, notes };
 }
 
+/** A table's total row and nothing else: "TOTAL 2,700", "Grand total USD 950" (the only unit it names is the word "total" itself). */
+const totalRowOnly = (e: string): boolean => /^\W*(?:grand\s+)?(?:total|ttl)\b/i.test(e.trim()) && [...unitsIn(e)].every((u) => u === 'lump_sum');
+
 /** The first line of the text for which the test holds. */
 const lineNaming = (text: string, has: (line: string) => boolean): string | null => text.split('\n').map((l) => l.trim()).find((l) => l && has(l)) ?? null;
+
 
 /**
  * AIR WEIGHT BREAKS. The model lists the breaks (each with its sentence); the code checks every figure is in the mail, then picks the break BY ARITHMETIC from the chargeable weight of the RFQ
@@ -355,3 +394,16 @@ function breakRead(m: ModelQuote, T: string, text: string, ctx: QuoteReaderConte
 }
 
 export { lineWith };
+
+export const FORWARDED_PRICE_WHY = 'The price is written only in a forwarded message, not in the partner’s own words: a person confirms it before it is taken.';
+/**
+ * Round 3.4 (W3 review, change J): a forwarded offer is read (partnerWords) and sent to the model when the partner's own words hold no figure, but a single price whose evidence lies only
+ * in the forwarded (quoted) part is never taken as the partner's price: it becomes ONE option for a person. A price whose sentence is also in the subject, the partner's own words or
+ * an attachment stays a quote. Every other reading (declined, options, nothing) is left as it is.
+ */
+export function forwardedPriceForPerson(read: PartnerReplyRead, mail: ReplyMail): GroundedResult {
+  if (read?.kind !== 'quote' || !forwardedRead(mail.body)) return { read, notes: [] };
+  const own = squashText(`${mail.subject}\n${stripQuoted(mail.body)}${mail.attachments ? `\n${mail.attachments}` : ''}`);
+  if (read.evidence?.price && evidenceIn(read.evidence.price, own)) return { read, notes: [] };
+  return { read: { kind: 'options', options: [asOption(read, 'Read from the forwarded message')], read_by: read.read_by, why: FORWARDED_PRICE_WHY, ...(read.evidence?.price ? { evidence: { price: read.evidence.price } } : {}) }, notes: [FORWARDED_PRICE_WHY] };
+}

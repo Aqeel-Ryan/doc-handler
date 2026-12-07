@@ -237,6 +237,14 @@
     "version": 3,
     "sha256": "f3137dbe8a44e951f1ec25c9132e60c9e69cac7e7dfeebcd3e6df54150e963f1",
     "file": "prompts/partner-quote/v3.md",
+    "current": false
+  },
+  {
+    "id": "partner-quote",
+    "task": "partner-quote",
+    "version": 4,
+    "sha256": "365b7772593361d4161aa9f9ade00c5fdf159e4cf09ce539803b8452eb321e83",
+    "file": "prompts/partner-quote/v4.md",
     "current": true
   },
   {

@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 147,
+  "output_tokens": 415,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 3100,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "price_evidence": "RE: RFQ 40HC rate - USD 3100 all in",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 19,
+    "transit_evidence": "Direct vessel, no transhipment, 19 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2027-01-15",
+    "valid_evidence": "Valid till 15 Jan 2027.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "direct",
+    "via_port": "",
+    "routing_evidence": "Direct vessel, no transhipment, 19 days.",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "All in freight",
+        "currency": "USD",
+        "amount": 3100,
+        "basis": "per_container",
+        "basis_said": "40HC",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "RE: RFQ 40HC rate - USD 3100 all in"
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T21:57:38.751Z"
+}

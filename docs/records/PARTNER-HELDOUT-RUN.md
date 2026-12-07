@@ -1,21 +1,21 @@
 # HELD-OUT partner-reply check (rules frozen; the cases were written without seeing the reader), 2026-12-07
 
 Model readings: 25 of 25 cases (0 without one).
-Synthetic replies only (fixtures/partner-heldout), 25 cases, today = 2026-12-01. Live calls: 25 answered, 0 refused/failed (cap 80, counting both); cost from the usage log USD 0.148357 (cap 0.45). Replayed from cassettes: 25.
-Tokens (live calls): 5276 in, 11518 out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): 0.
+Synthetic replies only (fixtures/partner-heldout), 25 cases, today = 2026-12-01. Live calls: 25 answered, 0 refused/failed (cap 60, counting both); cost from the usage log USD 0.152935 (cap 0.35). Replayed from cassettes: 25.
+Tokens (live calls): 5335 in, 11794 out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): 0.
 
 ## Per task
-- partner-quote (claude-sonnet-5-5): 25 calls (0 failed), 5276 in / 11518 out tokens, USD 0.148357
+- partner-quote (claude-sonnet-5-5): 25 calls (0 failed), 5335 in / 11794 out tokens, USD 0.152935
 
-## Outcome and fields: rules alone match a person's reading in 5 of 25 cases; the model asked directly in 7 of 25; the whole flow (rules check the model) in 4 of 25. The rules' and the model's outcome differ in 4.
+## Outcome and fields: rules alone match a person's reading in 5 of 25 cases; the model asked directly in 8 of 25; the whole flow (rules check the model) in 5 of 25. The rules' and the model's outcome differ in 2.
 (A case counts as right when every field the truth sets matches: outcome, currency, unit, price, routing, via port, coverage, transit, validity, warnings, total.)
 
 | case | group | truth | rules alone | model (direct) | whole flow | differences |
 |---|---|---|---|---|---|---|
-| ho-fcl-01 | fcl-table | quote USD 1980/per_container | nothing | quote USD 1980/per_container | quote USD 1980/per_container | 9 |
-| ho-fcl-02 | fcl-via-hub | quote USD 1150/per_container | nothing | quote USD 1150/per_container | quote USD 1150/per_container | 10 |
+| ho-fcl-01 | fcl-table | quote USD 1980/per_container | quote USD 1450/per_container | quote USD 1980/per_container | options (2) | 4 |
+| ho-fcl-02 | fcl-via-hub | quote USD 1150/per_container | quote USD 1150/per_container | quote USD 1150/per_container | quote USD 1150/per_container | 4 |
 | ho-fcl-03 | fcl-subject-only | quote USD 1200/per_container | quote USD 1200/lump_sum | quote USD 1200/per_container | options (2) | 1 |
-| ho-fcl-04 | fcl-stop-short | quote EUR 2150/per_container | quote EUR 2150/per_container | quote EUR 2150/per_container | quote EUR 2150/per_container | 3 |
+| ho-fcl-04 | fcl-stop-short | quote EUR 2150/per_container | quote EUR 2150/per_container | quote EUR 2150/per_container | quote EUR 2150/per_container | 2 |
 | ho-fcl-05 | fcl-stop-short-ar | quote SAR 5100/per_container | quote SAR 5100/per_container | quote SAR 5100/per_container | quote SAR 5100/per_container | 3 |
 | ho-fcl-06 | fcl-decline | declined | declined | declined | declined | agree |
 | ho-lcl-01 | lcl-wm-caps | quote USD 68/per_cbm | quote USD 68/per_cbm | quote USD 68/per_cbm | quote USD 68/per_cbm | 2 |
@@ -25,55 +25,43 @@ Tokens (live calls): 5276 in, 11518 out. Failed reads in the usage log (refused 
 | ho-lcl-05 | lcl-stop-short | quote EUR 72/per_cbm | quote EUR 72/per_cbm | quote EUR 72/per_cbm | quote EUR 72/per_cbm | 1 |
 | ho-air-01 | air-weight-breaks | quote USD 3.1/per_kg | nothing | quote USD null/per_kg | quote USD 3.1/per_kg | 9 |
 | ho-air-02 | air-ar | quote USD 2.15/per_kg | quote USD 2.15/per_kg | quote USD 2.15/per_kg | quote USD 2.15/per_kg | 4 |
-| ho-air-03 | air-attachment-lump | quote EUR 1450/lump_sum | quote EUR 1450/lump_sum | quote EUR 1450/lump_sum | quote EUR 1450/lump_sum | 3 |
+| ho-air-03 | air-attachment-lump | quote EUR 1450/lump_sum | quote EUR 1450/lump_sum | quote EUR 1.45/lump_sum | options (1) | 5 |
 | ho-air-04 | air-stop-short | quote CNY 24.5/per_kg | quote CNY 24.5/per_kg | quote CNY 24.5/per_kg | quote CNY 24.5/per_kg | 2 |
-| ho-air-05 | air-warning | quote INR 265/per_kg | quote INR 265/per_kg | quote INR 265/per_kg | quote INR 265/per_kg | 2 |
-| ho-ftl-01 | ftl-caps | quote SAR 3800/per_truck | quote SAR 3800/per_truck | quote SAR 3800/per_truck | quote SAR 3800/per_truck | 3 |
-| ho-ftl-02 | ftl-stop-short-ar | quote AED 6500/per_truck | quote AED 6500/per_truck | quote AED 6500/per_truck | quote AED 6500/per_truck | 4 |
-| ho-ftl-03 | ftl-expired | quote SAR 4200/per_truck | quote SAR 4200/per_truck | quote SAR 4200/per_truck | quote SAR 4200/per_truck | 3 |
+| ho-air-05 | air-warning | quote INR 265/per_kg | quote INR 265/per_kg | quote INR 265/per_kg | quote INR 265/per_kg | 1 |
+| ho-ftl-01 | ftl-caps | quote SAR 3800/per_truck | quote SAR 3800/per_truck | quote SAR 3800/per_truck | quote SAR 3800/per_truck | 2 |
+| ho-ftl-02 | ftl-stop-short-ar | quote AED 6500/per_truck | quote AED 6500/per_truck | quote AED 6500/per_truck | quote AED 6500/per_truck | 2 |
+| ho-ftl-03 | ftl-expired | quote SAR 4200/per_truck | quote SAR 4200/per_truck | quote SAR 4200/per_truck | quote SAR 4200/per_truck | 2 |
 | ho-ftl-04 | ftl-question | nothing | nothing | nothing | nothing | agree |
-| ho-ftl-05 | ftl-forwarded-mixed | quote USD 1150/per_truck | quote USD 1150/per_truck | quote USD 1150/per_truck | quote USD 1150/per_truck | 5 |
-| ho-ltl-01 | ltl-warning | quote AED 450/per_pallet | quote AED 450/per_pallet | quote AED 450/per_pallet | quote AED 450/per_pallet | 2 |
+| ho-ftl-05 | ftl-forwarded-mixed | quote USD 1150/per_truck | quote USD 1150/per_truck | quote USD 1150/per_truck | quote USD 1150/per_truck | 4 |
+| ho-ltl-01 | ltl-warning | quote AED 450/per_pallet | quote AED 450/per_pallet | quote AED 450/per_pallet | quote AED 450/per_pallet | agree |
 | ho-ltl-02 | ltl-ar-per-kg | quote SAR 0.65/per_kg | quote SAR 0.65/per_kg | quote SAR 0.65/per_kg | quote SAR 0.65/per_kg | 3 |
 | ho-ltl-03 | ltl-decline-ar | declined | declined | declined | declined | agree |
 | ho-ltl-04 | ltl-mixed-lump | quote QAR 2300/lump_sum | nothing | quote QAR 2300/lump_sum | quote QAR 2300/lump_sum | 8 |
 
 ## Stop-short statements
 Cases with a stop-short statement (truth.stopShort): 5 of 25 (ho-fcl-04, ho-fcl-05, ho-lcl-05, ho-air-04, ho-ftl-02).
-- the RULES alone caught: 4 of 5
-- the MODEL asked directly caught: 2 of 5; the model has no "limited" field, so this counts its coverage_text holding a limiting phrase
-- the WHOLE FLOW caught: 2 of 5
-- ho-fcl-04: rules caught; model MISSED; flow MISSED
+- the RULES alone caught: 5 of 5
+- the MODEL asked directly caught: 4 of 5; the model has no "limited" field, so this counts its coverage_text holding a limiting phrase
+- the WHOLE FLOW caught: 5 of 5
+- ho-fcl-04: rules caught; model caught; flow caught
 - ho-fcl-05: rules caught; model caught; flow caught
 - ho-lcl-05: rules caught; model caught; flow caught
-- ho-air-04: rules MISSED; model MISSED; flow MISSED
-- ho-ftl-02: rules caught; model MISSED; flow MISSED
+- ho-air-04: rules caught; model MISSED; flow caught
+- ho-ftl-02: rules caught; model caught; flow caught
 False alarms (a reading that says stop-short where the truth does not): rules 0, whole flow 0.
 
 ## Every difference between rules, model and truth (field by field)
-- **ho-fcl-01** (fcl-table) outcome: rules "nothing" / model "quote" / truth "quote": MODEL right
-- **ho-fcl-01** (fcl-table) currency: rules null / model "USD" / truth "USD": MODEL right
-- **ho-fcl-01** (fcl-table) unit: rules null / model "per_container" / truth "per_container": MODEL right
-- **ho-fcl-01** (fcl-table) unit_amount: rules null / model 1980 / truth 1980: MODEL right
+- **ho-fcl-01** (fcl-table) unit_amount: rules 1450 / model 1980 / truth 1980: MODEL right
 - **ho-fcl-01** (fcl-table) routing: rules null / model null / truth "direct": both wrong (they agree with each other)
-- **ho-fcl-01** (fcl-table) coverage: rules null / model {"from":"port","to":"port","covers_to":"Hamad Port"} / truth {"from":"port","to":"port","covers_to":"Hamad Port"}: MODEL right
-- **ho-fcl-01** (fcl-table) transit_days: rules null / model 24 / truth 24: MODEL right
-- **ho-fcl-01** (fcl-table) valid_until: rules null / model "2026-12-31" / truth "2026-12-31": MODEL right
-- **ho-fcl-01** (fcl-table) total: rules null / model 1980 / truth 1980: MODEL right
-- **ho-fcl-02** (fcl-via-hub) outcome: rules "nothing" / model "quote" / truth "quote": MODEL right
-- **ho-fcl-02** (fcl-via-hub) currency: rules null / model "USD" / truth "USD": MODEL right
-- **ho-fcl-02** (fcl-via-hub) unit: rules null / model "per_container" / truth "per_container": MODEL right
-- **ho-fcl-02** (fcl-via-hub) unit_amount: rules null / model 1150 / truth 1150: MODEL right
+- **ho-fcl-01** (fcl-table) coverage: rules {"from":"port","to":"port","covers_to":null} / model {"from":"port","to":"port","covers_to":"Hamad Port"} / truth {"from":"port","to":"port","covers_to":"Hamad Port"}: MODEL right
+- **ho-fcl-01** (fcl-table) total: rules 1450 / model 1980 / truth 1980: MODEL right
 - **ho-fcl-02** (fcl-via-hub) routing: rules null / model "via_hub" / truth "via_hub": MODEL right
 - **ho-fcl-02** (fcl-via-hub) via_port: rules null / model "jebel ali" / truth "Jebel Ali": MODEL right
 - **ho-fcl-02** (fcl-via-hub) coverage: rules null / model null / truth {"from":"port","to":"port","covers_to":"Hamad Port"}: both wrong (they agree with each other)
 - **ho-fcl-02** (fcl-via-hub) transit_days: rules null / model 16 / truth 16: MODEL right
-- **ho-fcl-02** (fcl-via-hub) valid_until: rules null / model "2026-12-20" / truth "2026-12-20": MODEL right
-- **ho-fcl-02** (fcl-via-hub) total: rules null / model 1150 / truth 1150: MODEL right
 - **ho-fcl-03** (fcl-subject-only) unit: rules "lump_sum" / model "per_container" / truth "per_container": MODEL right
 - **ho-fcl-04** (fcl-stop-short) routing: rules null / model null / truth "via_hub": both wrong (they agree with each other)
 - **ho-fcl-04** (fcl-stop-short) via_port: rules null / model null / truth "Jebel Ali": both wrong (they agree with each other)
-- **ho-fcl-04** (fcl-stop-short) stopShort: rules true / model false / truth true: RULES right
 - **ho-fcl-05** (fcl-stop-short-ar) routing: rules null / model null / truth "via_hub": both wrong (they agree with each other)
 - **ho-fcl-05** (fcl-stop-short-ar) via_port: rules null / model null / truth "Dammam": both wrong (they agree with each other)
 - **ho-fcl-05** (fcl-stop-short-ar) coverage: rules {"from":null,"to":"port","covers_to":null} / model {"from":null,"to":"port","covers_to":"ميناء الدمام"} / truth {"from":"port","to":"port","covers_to":"Dammam"}: both wrong
@@ -98,28 +86,22 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **ho-air-02** (air-ar) valid_until: rules null / model "2026-12-31" / truth "2026-12-31": MODEL right
 - **ho-air-03** (air-attachment-lump) routing: rules null / model "direct" / truth "direct": MODEL right
 - **ho-air-03** (air-attachment-lump) coverage: rules null / model null / truth {"from":"airport","to":"airport","covers_to":"DOH"}: both wrong (they agree with each other)
+- **ho-air-03** (air-attachment-lump) unit_amount: rules 1450 / model 1.45 / truth 1450: RULES right
 - **ho-air-03** (air-attachment-lump) warnings: rules false / model true / truth false: RULES right
+- **ho-air-03** (air-attachment-lump) total: rules 1450 / model 1.45 / truth 1450: RULES right
 - **ho-air-04** (air-stop-short) coverage: rules {"from":null,"to":null,"covers_to":"DOH"} / model {"from":null,"to":"airport","covers_to":"DOH airport"} / truth {"from":"airport","to":"airport","covers_to":"DOH"}: both wrong
-- **ho-air-04** (air-stop-short) stopShort: rules false / model false / truth true: both wrong (they agree with each other)
+- **ho-air-04** (air-stop-short) stopShort: rules true / model false / truth true: RULES right
 - **ho-air-05** (air-warning) coverage: rules null / model null / truth {"from":"airport","to":"airport","covers_to":"DOH"}: both wrong (they agree with each other)
-- **ho-air-05** (air-warning) warnings: rules true / model false / truth true: RULES right
 - **ho-ftl-01** (ftl-caps) routing: rules null / model null / truth "direct": both wrong (they agree with each other)
-- **ho-ftl-01** (ftl-caps) coverage: rules {"from":"door","to":"door","covers_to":"DOHA DOOR TO"} / model {"from":"door","to":"door","covers_to":"DOHA"} / truth {"from":"door","to":"door","covers_to":"Doha"}: MODEL right
-- **ho-ftl-01** (ftl-caps) total: rules null / model null / truth 3800: both wrong (they agree with each other)
-- **ho-ftl-02** (ftl-stop-short-ar) coverage: rules {"from":null,"to":"port","covers_to":null} / model {"from":null,"to":null,"covers_to":"منفذ أبو سمرة الحدودي"} / truth {"from":"door","to":null,"covers_to":"Abu Samra border"}: both wrong
+- **ho-ftl-01** (ftl-caps) coverage: rules {"from":"door","to":"door","covers_to":"DOHA DOOR TO"} / model {"from":"door","to":"door","covers_to":"Doha"} / truth {"from":"door","to":"door","covers_to":"Doha"}: MODEL right
+- **ho-ftl-02** (ftl-stop-short-ar) coverage: rules {"from":null,"to":"port","covers_to":null} / model {"from":null,"to":"port","covers_to":"منفذ أبو سمرة الحدودي"} / truth {"from":"door","to":null,"covers_to":"Abu Samra border"}: both wrong
 - **ho-ftl-02** (ftl-stop-short-ar) transit_days: rules null / model 2 / truth 2: MODEL right
-- **ho-ftl-02** (ftl-stop-short-ar) total: rules null / model null / truth 6500: both wrong (they agree with each other)
-- **ho-ftl-02** (ftl-stop-short-ar) stopShort: rules true / model false / truth true: RULES right
 - **ho-ftl-03** (ftl-expired) routing: rules null / model null / truth "direct": both wrong (they agree with each other)
-- **ho-ftl-03** (ftl-expired) total: rules null / model null / truth 4200: both wrong (they agree with each other)
 - **ho-ftl-03** (ftl-expired) warnings: rules true / model false / truth true: RULES right
 - **ho-ftl-05** (ftl-forwarded-mixed) routing: rules null / model null / truth "direct": both wrong (they agree with each other)
 - **ho-ftl-05** (ftl-forwarded-mixed) coverage: rules {"from":"door","to":"door","covers_to":null} / model {"from":"door","to":"door","covers_to":"الدوحة"} / truth {"from":"door","to":"door","covers_to":"Doha"}: both wrong
 - **ho-ftl-05** (ftl-forwarded-mixed) transit_days: rules null / model 4 / truth 4: MODEL right
 - **ho-ftl-05** (ftl-forwarded-mixed) valid_until: rules null / model "2026-12-25" / truth "2026-12-25": MODEL right
-- **ho-ftl-05** (ftl-forwarded-mixed) total: rules null / model null / truth 1150: both wrong (they agree with each other)
-- **ho-ltl-01** (ltl-warning) coverage: rules null / model {"from":null,"to":null,"covers_to":"DOH"} / truth null: RULES right
-- **ho-ltl-01** (ltl-warning) warnings: rules true / model false / truth true: RULES right
 - **ho-ltl-02** (ltl-ar-per-kg) routing: rules null / model null / truth "direct": both wrong (they agree with each other)
 - **ho-ltl-02** (ltl-ar-per-kg) coverage: rules null / model {"from":null,"to":"door","covers_to":"الدوحة"} / truth {"from":"door","to":"door","covers_to":"Doha"}: both wrong
 - **ho-ltl-02** (ltl-ar-per-kg) transit_days: rules null / model 2 / truth 2: MODEL right
@@ -133,31 +115,30 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **ho-ltl-04** (ltl-mixed-lump) total: rules null / model 2300 / truth 2300: MODEL right
 
 ## Whole flow (rules check the model) that differs from truth
-- **ho-fcl-01**: the whole flow differs from truth in routing, coverage, warnings: routing null (truth "direct"); coverage {"from":"port","to":"port","covers_to":null} (truth {"from":"port","to":"port","covers_to":"Hamad Port"}); warnings true (truth false) [reader notes: The place the model gave for where the rate stops (“Hamad Port”) is not stated in the sentence as where it is delivered or stops: it was left out. The parts do not add up to the total: 1450 + 330 = 1780, the partner states 1980. The stated total was taken; check it.]
-- **ho-fcl-02**: the whole flow differs from truth in coverage: coverage null (truth {"from":"port","to":"port","covers_to":"Hamad Port"})
+- **ho-fcl-01**: the whole flow differs from truth in outcome, currency, unit, unit_amount, routing, coverage, transit_days, valid_until, total: outcome "options" (truth "quote"); currency null (truth "USD"); unit null (truth "per_container"); unit_amount null (truth 1980); routing null (truth "direct"); coverage null (truth {"from":"port","to":"port","covers_to":"Hamad Port"}); transit_days null (truth 24); valid_until null (truth "2026-12-31"); total null (truth 1980) [reader notes: The model read USD 1,980 per 40HC and the rules read USD 1,450 per container: nothing was taken.]
+- **ho-fcl-02**: the whole flow differs from truth in coverage: coverage null (truth {"from":"port","to":"port","covers_to":"Hamad Port"}) [reader notes: The sailing date the model gave (2026-12-03) is not a date the sentence writes: it was left out.]
 - **ho-fcl-03**: the whole flow differs from truth in outcome, currency, unit, unit_amount, total: outcome "options" (truth "quote"); currency null (truth "USD"); unit null (truth "per_container"); unit_amount null (truth 1200); total null (truth 1200) [reader notes: The model read USD 1,200 per 40HC and the rules read USD 1,200 lump sum: nothing was taken.]
-- **ho-fcl-04**: the whole flow differs from truth in routing, via_port, coverage, stopShort: routing null (truth "via_hub"); via_port null (truth "Jebel Ali"); coverage {"from":"port","to":"port","covers_to":null} (truth {"from":"port","to":"port","covers_to":"Jebel Ali"}); stopShort false (truth true) [reader notes: The place the model gave for where the rate stops (“Jebel Ali”) is not stated in the sentence as where it is delivered or stops: it was left out.]
+- **ho-fcl-04**: the whole flow differs from truth in routing, via_port, coverage: routing null (truth "via_hub"); via_port null (truth "Jebel Ali"); coverage {"from":null,"to":"port","covers_to":"Jebel Ali"} (truth {"from":"port","to":"port","covers_to":"Jebel Ali"}) [reader notes: The start of the rate the model gave (port) is not what its sentence says: it was left out.]
 - **ho-fcl-05**: the whole flow differs from truth in routing, via_port, coverage: routing null (truth "via_hub"); via_port null (truth "Dammam"); coverage {"from":null,"to":"port","covers_to":null} (truth {"from":"port","to":"port","covers_to":"Dammam"}) [reader notes: The place the model gave for where the rate stops (“ميناء الدمام”) is not stated in the sentence as where it is delivered or stops: it was left out.]
 - **ho-lcl-01**: the whole flow differs from truth in coverage: coverage {"from":"port","to":"port","covers_to":null} (truth {"from":"port","to":"port","covers_to":"Doha"}) [reader notes: The place the model gave for where the rate stops (“Doha”) is not stated in the sentence as where it is delivered or stops: it was left out.]
 - **ho-lcl-02**: the whole flow differs from truth in coverage: coverage null (truth {"from":"port","to":"port","covers_to":"Doha"})
-- **ho-lcl-03**: the whole flow differs from truth in coverage, warnings: coverage {"from":"port","to":null,"covers_to":null} (truth {"from":"port","to":"port","covers_to":"Doha"}); warnings false (truth true) [reader notes: The place the model gave for where the rate stops (“Doha”) is not stated in the sentence as where it is delivered or stops: it was left out.]
+- **ho-lcl-03**: the whole flow differs from truth in coverage: coverage {"from":"port","to":null,"covers_to":null} (truth {"from":"port","to":"port","covers_to":"Doha"}) [reader notes: The place the model gave for where the rate stops (“Doha”) is not stated in the sentence as where it is delivered or stops: it was left out.]
 - **ho-lcl-05**: the whole flow differs from truth in coverage: coverage {"from":"port","to":"port","covers_to":null} (truth {"from":"port","to":"port","covers_to":"Hamad Port"}) [reader notes: The place the model gave for where the rate stops (“Hamad Port”) is not stated in the sentence as where it is delivered or stops: it was left out.]
 - **ho-air-01**: the whole flow differs from truth in coverage: coverage null (truth {"from":"airport","to":"airport","covers_to":"DOH"}) [reader notes: A weight break (0 kg, 0) has no sentence that is in the mail: it was dropped.]
 - **ho-air-02**: the whole flow differs from truth in routing, coverage: routing null (truth "direct"); coverage {"from":"airport","to":"airport","covers_to":null} (truth {"from":"airport","to":"airport","covers_to":"DOH"}) [reader notes: The place the model gave for where the rate stops (“مطار الدوحة”) is not stated in the sentence as where it is delivered or stops: it was left out.]
-- **ho-air-03**: the whole flow differs from truth in coverage, warnings: coverage null (truth {"from":"airport","to":"airport","covers_to":"DOH"}); warnings true (truth false)
-- **ho-air-04**: the whole flow differs from truth in coverage, stopShort: coverage {"from":null,"to":"airport","covers_to":"DOH airport"} (truth {"from":"airport","to":"airport","covers_to":"DOH"}); stopShort false (truth true)
-- **ho-air-05**: the whole flow differs from truth in coverage, warnings: coverage null (truth {"from":"airport","to":"airport","covers_to":"DOH"}); warnings false (truth true)
-- **ho-ftl-01**: the whole flow differs from truth in routing, total: routing null (truth "direct"); total null (truth 3800)
-- **ho-ftl-02**: the whole flow differs from truth in coverage, total, stopShort: coverage null (truth {"from":"door","to":null,"covers_to":"Abu Samra border"}); total null (truth 6500); stopShort false (truth true) [reader notes: The place the model gave for where the rate stops (“منفذ أبو سمرة الحدودي”) is not stated in the sentence as where it is delivered or stops: it was left out.]
-- **ho-ftl-03**: the whole flow differs from truth in routing, total: routing null (truth "direct"); total null (truth 4200)
-- **ho-ftl-05**: the whole flow differs from truth in routing, coverage, total: routing null (truth "direct"); coverage {"from":"door","to":"door","covers_to":null} (truth {"from":"door","to":"door","covers_to":"Doha"}); total null (truth 1150) [reader notes: The place the model gave for where the rate stops (“الدوحة”) is not stated in the sentence as where it is delivered or stops: it was left out.]
-- **ho-ltl-01**: the whole flow differs from truth in warnings: warnings false (truth true) [reader notes: The coverage the model gave (“”) is not written in the mail: it was left out.]
+- **ho-air-03**: the whole flow differs from truth in outcome, currency, unit, unit_amount, routing, coverage, transit_days, valid_until, total: outcome "options" (truth "quote"); currency null (truth "EUR"); unit null (truth "lump_sum"); unit_amount null (truth 1450); routing null (truth "direct"); coverage null (truth {"from":"airport","to":"airport","covers_to":"DOH"}); transit_days null (truth 1); valid_until null (truth "2026-12-22"); total null (truth 1450) [reader notes: The rate the model returned (1.45) does not appear in the mail: the price was dropped.]
+- **ho-air-04**: the whole flow differs from truth in coverage: coverage {"from":null,"to":"airport","covers_to":"DOH airport"} (truth {"from":"airport","to":"airport","covers_to":"DOH"})
+- **ho-air-05**: the whole flow differs from truth in coverage: coverage null (truth {"from":"airport","to":"airport","covers_to":"DOH"})
+- **ho-ftl-01**: the whole flow differs from truth in routing: routing null (truth "direct")
+- **ho-ftl-02**: the whole flow differs from truth in coverage: coverage {"from":null,"to":"port","covers_to":null} (truth {"from":"door","to":null,"covers_to":"Abu Samra border"}) [reader notes: The place the model gave for where the rate stops (“منفذ أبو سمرة الحدودي”) is not stated in the sentence as where it is delivered or stops: it was left out.]
+- **ho-ftl-03**: the whole flow differs from truth in routing, coverage: routing null (truth "direct"); coverage {"from":"door","to":"door","covers_to":null} (truth {"from":"door","to":"door","covers_to":"Doha"}) [reader notes: The place the model gave for where the rate stops (“Doha”) is not stated in the sentence as where it is delivered or stops: it was left out.]
+- **ho-ftl-05**: the whole flow differs from truth in routing, coverage: routing null (truth "direct"); coverage {"from":"door","to":"door","covers_to":null} (truth {"from":"door","to":"door","covers_to":"Doha"}) [reader notes: The place the model gave for where the rate stops (“الدوحة”) is not stated in the sentence as where it is delivered or stops: it was left out.]
 - **ho-ltl-02**: the whole flow differs from truth in routing, coverage: routing null (truth "direct"); coverage {"from":null,"to":"door","covers_to":null} (truth {"from":"door","to":"door","covers_to":"Doha"}) [reader notes: The place the model gave for where the rate stops (“الدوحة”) is not stated in the sentence as where it is delivered or stops: it was left out.]
 - **ho-ltl-04**: the whole flow differs from truth in routing, coverage: routing null (truth "direct"); coverage {"from":null,"to":"door","covers_to":null} (truth {"from":"door","to":"door","covers_to":"Doha"}) [reader notes: The place the model gave for where the rate stops (“الدوحة”) is not stated in the sentence as where it is delivered or stops: it was left out.]
 
 ## What the rules alone read differently from truth (reader findings; no rule was tuned)
-- **ho-fcl-01** (fcl-table): rules differ from truth in outcome "nothing" (truth "quote"); currency null (truth "USD"); unit null (truth "per_container"); unit_amount null (truth 1980); routing null (truth "direct"); coverage null (truth {"from":"port","to":"port","covers_to":"Hamad Port"}); transit_days null (truth 24); valid_until null (truth "2026-12-31"); total null (truth 1980)
-- **ho-fcl-02** (fcl-via-hub): rules differ from truth in outcome "nothing" (truth "quote"); currency null (truth "USD"); unit null (truth "per_container"); unit_amount null (truth 1150); routing null (truth "via_hub"); via_port null (truth "Jebel Ali"); coverage null (truth {"from":"port","to":"port","covers_to":"Hamad Port"}); transit_days null (truth 16); valid_until null (truth "2026-12-20"); total null (truth 1150)
+- **ho-fcl-01** (fcl-table): rules differ from truth in unit_amount 1450 (truth 1980); routing null (truth "direct"); coverage {"from":"port","to":"port","covers_to":null} (truth {"from":"port","to":"port","covers_to":"Hamad Port"}); total 1450 (truth 1980)
+- **ho-fcl-02** (fcl-via-hub): rules differ from truth in routing null (truth "via_hub"); via_port null (truth "Jebel Ali"); coverage null (truth {"from":"port","to":"port","covers_to":"Hamad Port"}); transit_days null (truth 16)
 - **ho-fcl-03** (fcl-subject-only): rules differ from truth in unit "lump_sum" (truth "per_container")
 - **ho-fcl-04** (fcl-stop-short): rules differ from truth in routing null (truth "via_hub"); via_port null (truth "Jebel Ali")
 - **ho-fcl-05** (fcl-stop-short-ar): rules differ from truth in routing null (truth "via_hub"); via_port null (truth "Dammam"); coverage {"from":null,"to":"port","covers_to":null} (truth {"from":"port","to":"port","covers_to":"Dammam"})
@@ -168,17 +149,18 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **ho-air-01** (air-weight-breaks): rules differ from truth in outcome "nothing" (truth "quote"); currency null (truth "USD"); unit null (truth "per_kg"); unit_amount null (truth 3.1); routing null (truth "direct"); coverage null (truth {"from":"airport","to":"airport","covers_to":"DOH"}); transit_days null (truth 2); valid_until null (truth "2026-12-15"); total null (truth 992)
 - **ho-air-02** (air-ar): rules differ from truth in routing null (truth "direct"); coverage null (truth {"from":"airport","to":"airport","covers_to":"DOH"}); transit_days null (truth 1); valid_until null (truth "2026-12-31")
 - **ho-air-03** (air-attachment-lump): rules differ from truth in routing null (truth "direct"); coverage null (truth {"from":"airport","to":"airport","covers_to":"DOH"})
-- **ho-air-04** (air-stop-short): rules differ from truth in coverage {"from":null,"to":null,"covers_to":"DOH"} (truth {"from":"airport","to":"airport","covers_to":"DOH"}); stopShort false (truth true)
+- **ho-air-04** (air-stop-short): rules differ from truth in coverage {"from":null,"to":null,"covers_to":"DOH"} (truth {"from":"airport","to":"airport","covers_to":"DOH"})
 - **ho-air-05** (air-warning): rules differ from truth in coverage null (truth {"from":"airport","to":"airport","covers_to":"DOH"})
-- **ho-ftl-01** (ftl-caps): rules differ from truth in routing null (truth "direct"); coverage {"from":"door","to":"door","covers_to":"DOHA DOOR TO"} (truth {"from":"door","to":"door","covers_to":"Doha"}); total null (truth 3800)
-- **ho-ftl-02** (ftl-stop-short-ar): rules differ from truth in coverage {"from":null,"to":"port","covers_to":null} (truth {"from":"door","to":null,"covers_to":"Abu Samra border"}); transit_days null (truth 2); total null (truth 6500)
-- **ho-ftl-03** (ftl-expired): rules differ from truth in routing null (truth "direct"); total null (truth 4200)
-- **ho-ftl-05** (ftl-forwarded-mixed): rules differ from truth in routing null (truth "direct"); coverage {"from":"door","to":"door","covers_to":null} (truth {"from":"door","to":"door","covers_to":"Doha"}); transit_days null (truth 4); valid_until null (truth "2026-12-25"); total null (truth 1150)
+- **ho-ftl-01** (ftl-caps): rules differ from truth in routing null (truth "direct"); coverage {"from":"door","to":"door","covers_to":"DOHA DOOR TO"} (truth {"from":"door","to":"door","covers_to":"Doha"})
+- **ho-ftl-02** (ftl-stop-short-ar): rules differ from truth in coverage {"from":null,"to":"port","covers_to":null} (truth {"from":"door","to":null,"covers_to":"Abu Samra border"}); transit_days null (truth 2)
+- **ho-ftl-03** (ftl-expired): rules differ from truth in routing null (truth "direct")
+- **ho-ftl-05** (ftl-forwarded-mixed): rules differ from truth in routing null (truth "direct"); coverage {"from":"door","to":"door","covers_to":null} (truth {"from":"door","to":"door","covers_to":"Doha"}); transit_days null (truth 4); valid_until null (truth "2026-12-25")
 - **ho-ltl-02** (ltl-ar-per-kg): rules differ from truth in routing null (truth "direct"); coverage null (truth {"from":"door","to":"door","covers_to":"Doha"}); transit_days null (truth 2)
 - **ho-ltl-04** (ltl-mixed-lump): rules differ from truth in outcome "nothing" (truth "quote"); currency null (truth "QAR"); unit null (truth "lump_sum"); unit_amount null (truth 2300); routing null (truth "direct"); coverage null (truth {"from":"door","to":"door","covers_to":"Doha"}); transit_days null (truth 3); total null (truth 2300)
 
 ## Values the model gave that are not in the reply (dropped by the check)
 - **ho-air-02**: transit_days=1
+- **ho-air-03**: unit_amount=1.45, charge "All-in lump sum per consignment"=1.45
 - **ho-ftl-02**: transit_days=2
 - **ho-ltl-02**: transit_days=2
 

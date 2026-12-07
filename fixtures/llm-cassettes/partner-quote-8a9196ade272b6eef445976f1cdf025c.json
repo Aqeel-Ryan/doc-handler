@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 122,
+  "output_tokens": 423,
+  "answer": {
+    "outcome": "quote",
+    "currency": "SAR",
+    "unit_amount": 1800,
+    "unit": "per_truck",
+    "unit_said": "trailer",
+    "price_evidence": "SAR 1,800 per trailer, 1 day, valid Dec.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 1,
+    "transit_evidence": "SAR 1,800 per trailer, 1 day, valid Dec.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-31",
+    "valid_evidence": "SAR 1,800 per trailer, 1 day, valid Dec.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight per trailer",
+        "currency": "SAR",
+        "amount": 1800,
+        "basis": "per_truck",
+        "basis_said": "per trailer",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "SAR 1,800 per trailer, 1 day, valid Dec."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T22:06:34.085Z"
+}

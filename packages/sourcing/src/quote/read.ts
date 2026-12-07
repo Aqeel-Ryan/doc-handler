@@ -1,7 +1,7 @@
 import type { JsonReader } from '@spot/kernel';
 import { markAssumedCurrency } from './assumed.ts';
 import type { PartnerReplyRead, ReadPartnerReply, ReplyMail } from '../contracts.ts';
-import { groundModelRead } from './grounded.ts';
+import { forwardedPriceForPerson, groundModelRead } from './grounded.ts';
 import { QUOTE_INSTRUCTIONS, QUOTE_SCHEMA, ModelQuoteZ, type ModelQuote } from './model.ts';
 import { heuristicQuote, type RulesRead } from './rules.ts';
 import { modelText } from './text.ts';
@@ -41,11 +41,13 @@ const asFallback = (rules: RulesRead): PartnerReplyRead => (rules?.kind === 'quo
 export const readPartnerReply: ReadPartnerReply = async (mail: ReplyMail, ctx) => {
   const rules = heuristicQuote(mail, ctx.today, ctx.lane);
   const text = modelText(mail);
-  const rulesOnly = (modelFailed: boolean, notes: string[]) => ({ read: markAssumedCurrency(asFallback(rules), text), usedModel: false, modelFailed, notes });
+  // a price written only in a forwarded message is offered to a person, never taken (forwardedPriceForPerson), on either path
+  const rulesOnly = (modelFailed: boolean, notes: string[]) => { const f = forwardedPriceForPerson(asFallback(rules), mail); return { read: markAssumedCurrency(f.read, text), usedModel: false, modelFailed, notes: [...notes, ...f.notes] }; };
   if (!ctx.reader) return rulesOnly(false, []);
   const { data, failed } = await askModel(ctx.reader, `${askedFor(ctx)}${text}`);
   if (failed) return rulesOnly(true, ['The model call failed: the rules’ reading stands.']);
   if (!data) return rulesOnly(false, ['The model gave no usable answer: the rules’ reading stands.']);
-  const { read, notes } = groundModelRead(data, text, ctx, rules);
-  return { read: markAssumedCurrency(read, text), usedModel: true, modelFailed: false, notes };
+  const grounded = groundModelRead(data, text, ctx, rules);
+  const f = forwardedPriceForPerson(grounded.read, mail);
+  return { read: markAssumedCurrency(f.read, text), usedModel: true, modelFailed: false, notes: [...grounded.notes, ...f.notes] };
 };

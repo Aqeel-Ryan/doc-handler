@@ -1,0 +1,10 @@
+# Round 3.4 recording runs (partner-quote loop; cap USD 4.00, a money cap, W10)
+
+**Attempt 1, stated before the call (8 Dec 2026):** partner-quote prompt v4 and the grounding/rule changes A, B, D-L of `docs/records/PARTNER-LOOP-3.4.md` (change C reverted, listed for the owner); the fixtures' lane keys normalised (the fresh and held-out requests change). Calls: record-partner-cases 57, record-partner-fresh 30, record-partner-heldout 25 = **112 calls, about USD 0.6 to 0.85** (the same 112 cost USD 0.625 in round 3.3). Money caps: 0.70, 0.40, 0.35 (sum 1.45). Pre-flight first; scripts stop at the first refusal.
+
+**Attempt 1, actual:** pre-flight OK; main 57 answered (USD 0.307), fresh 30 (USD 0.185), held-out 25 (USD 0.153); 0 refused. **USD 0.644 of 4.00.**
+**W10 check (per case, against the last commit `81748fd`):** partner-quote against the truth 53 → 55 of 57: gained ar-ftl, stop-arabic-undelivered, hard-pss; **lost ltl-sar-dap, listed**: the truth reaches the door ("DAP Doha"), the reading now leaves coverage "not stated" (the safe direction, the owner's "when unsure, not stated"); no money figure, no tool, no name involved; this is the main set scored against its TRUTH (`tools/scripts/partner-fields.ts`), 55 of 57; the `partner-quote` eval itself compares with the recorded run (`observed.json`, rewritten by this recording) and stays 57/57. Fresh 9 → 10 of 30 (gained fr-04), held-out 4 → 5 of 25 (gained ho-ltl-01), vision-read 140 → 142 fields (two warnings); no other case lost. Within W10: no stop.
+
+**Blind set (stated before the call):** the 30 replies of `fixtures/partner-blind/partner-blind-30.json` (written by the permission-enforced blind-set writer from `docs/records/blind-brief/partner-30.md`; truths fixed before any run), run ONCE untouched: 30 calls, about USD 0.22, money cap USD 0.40; call cap 40 (the run was started with `MAX_CALLS=40`; the script's own default is 32, `PARTNER-BLIND-RUN.dry-pass.md`). Both caps count answered and refused calls.
+
+**Blind set, actual:** pre-flight OK; 30 answered, 0 refused, **USD 0.215**. Round 3.4 total: **USD 0.86 of 4.00**.

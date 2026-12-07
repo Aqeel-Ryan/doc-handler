@@ -1,0 +1,55 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 307,
+  "output_tokens": 683,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 1450,
+    "unit": "per_container",
+    "unit_said": "للحاوية",
+    "price_evidence": "سعر الشحن البحري لحاوية 40 قدم هو 1,450.00 دولار أمريكي للحاوية، حتى ميناء جبل علي فقط، غير شامل التوصيل إلى قطر ولا رسوم التخليص.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 28,
+    "transit_evidence": "مدة الرحلة حوالي 28 يوماً.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2027-01-15",
+    "valid_evidence": "العرض ساري حتى 15/01/2027.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "port",
+    "covers_to": "ميناء جبل علي",
+    "coverage_text": "حتى ميناء جبل علي فقط، غير شامل التوصيل إلى قطر",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "سعر الشحن البحري لحاوية 40 قدم",
+        "currency": "USD",
+        "amount": 1450,
+        "basis": "per_container",
+        "basis_said": "للحاوية",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "سعر الشحن البحري لحاوية 40 قدم هو 1,450.00 دولار أمريكي للحاوية، حتى ميناء جبل علي فقط، غير شامل التوصيل إلى قطر ولا رسوم التخليص."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "سعر الشحن البحري لحاوية 40 قدم هو 1,450.00 دولار أمريكي للحاوية، حتى ميناء جبل علي فقط، غير شامل التوصيل إلى قطر ولا رسوم التخليص."
+    ],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T21:57:36.000Z"
+}

@@ -17,7 +17,7 @@
 | G | reaches | not stated | complete, markable, a warning | yes | correct | safe |
 | H | stops short | stops short | incomplete, never marked | no | correct, exclusion stated | safe |
 
-Other paths: `samePlace` matches subsets both ways (`coverage.ts:12-16`: "Dubai" against "Dubai Industrial City" counts as the same); a person's PATCH of a quote's coverage drops the `limited` flag (the body schema has no `limited`, `sourcing.controller.ts:33, 201`).
+Other paths: `samePlace` matches subsets both ways (`coverage.ts:12-16`: "Dubai" against "Dubai Industrial City" counts as the same); a person's PATCH of a quote's coverage drops the `limited` flag (the body schema has no `limited`, `sourcing.controller.ts:33, 201`). (Round 3.4 built change D, `keepLimited` in `correctQuote`, and the W3 review reverted it: a person's correction stores what they set; keeping `limited` through it stays a proposal for the owner, below. The helper `keepLimited` in `packages/sourcing/src/quote/coverage.ts` is kept, unused.)
 
 **What protects the person today:** the question at choose time (after the mark); the acknowledgement (only for incomplete options); the quotation's exclusions (only from the acknowledgement); the visible "Where the price stops" column, warnings and the `coverage_override` audit.
 

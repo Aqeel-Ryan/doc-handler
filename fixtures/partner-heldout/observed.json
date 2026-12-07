@@ -1,26 +1,10 @@
 {
   "ho-fcl-01": {
     "rules": {
-      "outcome": "nothing",
-      "currency": null,
-      "unit": null,
-      "unit_amount": null,
-      "routing": null,
-      "via_port": null,
-      "coverage": null,
-      "transit_days": null,
-      "valid_until": null,
-      "warnings": false,
-      "cautions": "",
-      "total": null,
-      "options": 0,
-      "stopShort": false
-    },
-    "withModel": {
       "outcome": "quote",
       "currency": "USD",
       "unit": "per_container",
-      "unit_amount": 1980,
+      "unit_amount": 1450,
       "routing": null,
       "via_port": null,
       "coverage": {
@@ -30,18 +14,14 @@
       },
       "transit_days": 24,
       "valid_until": "2026-12-31",
-      "warnings": true,
-      "cautions": "The parts do not add up to the total: 1450 + 330 = 1780, the partner states 1980. The stated total was taken; check it. | Dest charges at Hamad as per tariff, for consignee. |  | O/F | BAF | Origin THC | TOTAL",
-      "total": 1980,
+      "warnings": false,
+      "cautions": "Destination charges are NOT included (for the consignee’s account). | Read from a rate sheet: check the price against the attachment.",
+      "total": 1450,
       "options": 0,
-      "stopShort": false,
-      "usedModel": true
+      "stopShort": false
     },
-    "modelStatus": "asked"
-  },
-  "ho-fcl-02": {
-    "rules": {
-      "outcome": "nothing",
+    "withModel": {
+      "outcome": "options",
       "currency": null,
       "unit": null,
       "unit_amount": null,
@@ -53,6 +33,26 @@
       "warnings": false,
       "cautions": "",
       "total": null,
+      "options": 2,
+      "stopShort": false,
+      "usedModel": true
+    },
+    "modelStatus": "asked"
+  },
+  "ho-fcl-02": {
+    "rules": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_container",
+      "unit_amount": 1150,
+      "routing": null,
+      "via_port": null,
+      "coverage": null,
+      "transit_days": null,
+      "valid_until": "2026-12-20",
+      "warnings": false,
+      "cautions": " | o/f",
+      "total": 1150,
       "options": 0,
       "stopShort": false
     },
@@ -140,17 +140,17 @@
       "routing": null,
       "via_port": null,
       "coverage": {
-        "from": "port",
+        "from": null,
         "to": "port",
-        "covers_to": null
+        "covers_to": "Jebel Ali"
       },
       "transit_days": 21,
       "valid_until": "2026-12-15",
       "warnings": false,
-      "cautions": "Please note: rate valid to Jebel Ali only, onward delivery to Doha is not included. | ",
+      "cautions": "Please note: rate valid to Jebel Ali only, onward delivery to Doha is not included. |  | Freight Hamburg - Jebel Ali",
       "total": 2150,
       "options": 0,
-      "stopShort": false,
+      "stopShort": true,
       "usedModel": true
     },
     "modelStatus": "asked"
@@ -267,7 +267,7 @@
       "transit_days": 28,
       "valid_until": "2026-12-31",
       "warnings": false,
-      "cautions": " | LCL freight, THC/BAF included",
+      "cautions": " | All-in freight (THC/BAF included)",
       "total": 408,
       "options": 0,
       "stopShort": false,
@@ -342,8 +342,8 @@
       },
       "transit_days": 22,
       "valid_until": null,
-      "warnings": false,
-      "cautions": "Subject to peak season surcharge, amount tbc. | Freight",
+      "warnings": true,
+      "cautions": "Subject to peak season surcharge, amount tbc. | Subject to peak season surcharge, amount tbc. | Freight",
       "total": 12600,
       "options": 0,
       "stopShort": false,
@@ -499,7 +499,7 @@
       "transit_days": 1,
       "valid_until": "2026-12-31",
       "warnings": false,
-      "cautions": " | Air freight",
+      "cautions": "",
       "total": 1032,
       "options": 0,
       "stopShort": false,
@@ -525,19 +525,19 @@
       "stopShort": false
     },
     "withModel": {
-      "outcome": "quote",
-      "currency": "EUR",
-      "unit": "lump_sum",
-      "unit_amount": 1450,
-      "routing": "direct",
+      "outcome": "options",
+      "currency": null,
+      "unit": null,
+      "unit_amount": null,
+      "routing": null,
       "via_port": null,
       "coverage": null,
-      "transit_days": 1,
-      "valid_until": "2026-12-22",
-      "warnings": true,
-      "cautions": "pls confirm asap as space is tight. |  | All-in lump sum",
-      "total": 1450,
-      "options": 0,
+      "transit_days": null,
+      "valid_until": null,
+      "warnings": false,
+      "cautions": "",
+      "total": null,
+      "options": 1,
       "stopShort": false,
       "usedModel": true
     },
@@ -562,7 +562,7 @@
       "cautions": "Rate is up to DOH airport only. Customs clearance and delivery to your door in Doha are not included.",
       "total": 5390,
       "options": 0,
-      "stopShort": false
+      "stopShort": true
     },
     "withModel": {
       "outcome": "quote",
@@ -579,10 +579,10 @@
       "transit_days": 2,
       "valid_until": null,
       "warnings": false,
-      "cautions": "Customs clearance and delivery to your door in Doha are not included. |  | Air freight PVG-DOH",
+      "cautions": "Customs clearance and delivery to your door in Doha are not included. |  | Air freight",
       "total": 5390,
       "options": 0,
-      "stopShort": false,
+      "stopShort": true,
       "usedModel": true
     },
     "modelStatus": "asked"
@@ -614,8 +614,8 @@
       "coverage": null,
       "transit_days": null,
       "valid_until": "2026-12-31",
-      "warnings": false,
-      "cautions": "Space not guaranteed, subject to availability at time of booking. Flights may be rescheduled by the airline. | All-in air freight DEL-DOH",
+      "warnings": true,
+      "cautions": "Space not guaranteed, subject to availability at time of booking. | Flights may be rescheduled by the airline. | Space not guaranteed, subject to availability at time of booking. | GSA rate DEL-DOH all in",
       "total": 106000,
       "options": 0,
       "stopShort": false,
@@ -640,7 +640,7 @@
       "valid_until": "2026-12-20",
       "warnings": false,
       "cautions": "",
-      "total": null,
+      "total": 3800,
       "options": 0,
       "stopShort": false
     },
@@ -654,13 +654,13 @@
       "coverage": {
         "from": "door",
         "to": "door",
-        "covers_to": "DOHA"
+        "covers_to": "Doha"
       },
       "transit_days": 2,
       "valid_until": "2026-12-20",
       "warnings": false,
-      "cautions": "PRICE INCLUDES SALWA BORDER CHARGES. | Full truck Dammam to Doha door to door",
-      "total": null,
+      "cautions": " | Full truck Dammam to Doha door to door",
+      "total": 3800,
       "options": 0,
       "stopShort": false,
       "usedModel": true
@@ -684,7 +684,7 @@
       "valid_until": "2026-12-18",
       "warnings": false,
       "cautions": "",
-      "total": null,
+      "total": 6500,
       "options": 0,
       "stopShort": true
     },
@@ -695,14 +695,18 @@
       "unit_amount": 6500,
       "routing": null,
       "via_port": null,
-      "coverage": null,
+      "coverage": {
+        "from": null,
+        "to": "port",
+        "covers_to": null
+      },
       "transit_days": 2,
       "valid_until": "2026-12-18",
       "warnings": false,
       "cautions": "غير شامل التوصيل داخل قطر ولا رسوم الجمارك. |  | سعر الشاحنة الكاملة",
-      "total": null,
+      "total": 6500,
       "options": 0,
-      "stopShort": false,
+      "stopShort": true,
       "usedModel": true
     },
     "modelStatus": "asked"
@@ -724,7 +728,7 @@
       "valid_until": "2026-11-15",
       "warnings": true,
       "cautions": "Quote expired: its validity (2026-11-15) is already past (read on 2026-12-01). Ask the partner to reconfirm the rate. |  | Our rate Riyadh to Doha door to door is",
-      "total": null,
+      "total": 4200,
       "options": 0,
       "stopShort": false
     },
@@ -738,13 +742,13 @@
       "coverage": {
         "from": "door",
         "to": "door",
-        "covers_to": "Doha"
+        "covers_to": null
       },
       "transit_days": 3,
       "valid_until": "2026-11-15",
       "warnings": true,
       "cautions": "Quote expired: its validity (2026-11-15) is already past (read on 2026-12-01). Ask the partner to reconfirm the rate. |  | Freight Riyadh to Doha",
-      "total": null,
+      "total": 4200,
       "options": 0,
       "stopShort": false,
       "usedModel": true
@@ -804,7 +808,7 @@
       "valid_until": null,
       "warnings": false,
       "cautions": "",
-      "total": null,
+      "total": 1150,
       "options": 0,
       "stopShort": false
     },
@@ -823,8 +827,8 @@
       "transit_days": 4,
       "valid_until": "2026-12-25",
       "warnings": false,
-      "cautions": "",
-      "total": null,
+      "cautions": " | Freight",
+      "total": 1150,
       "options": 0,
       "stopShort": false,
       "usedModel": true
@@ -858,8 +862,8 @@
       "coverage": null,
       "transit_days": 3,
       "valid_until": null,
-      "warnings": false,
-      "cautions": "Pls note schedule subject to change without notice. | Freight DXB to DOH",
+      "warnings": true,
+      "cautions": "Pls note schedule subject to change without notice. |  | Freight DXB to DOH",
       "total": 2700,
       "options": 0,
       "stopShort": false,
@@ -899,7 +903,7 @@
       "transit_days": 2,
       "valid_until": null,
       "warnings": false,
-      "cautions": " | LTL freight",
+      "cautions": " | الشحن الجزئي",
       "total": 1170,
       "options": 0,
       "stopShort": false,

@@ -1,0 +1,732 @@
+[
+  {
+    "id": "pb01",
+    "group": "en/FCL",
+    "lane": { "mode": "FCL", "equipment": { "container_type": "40HC", "count": 2 } },
+    "incoterm": "FOB",
+    "cargo": { "weightKg": 22000, "volumeCbm": null },
+    "reply": {
+      "subject": "RE: 2x40HC Shanghai - Jebel Ali",
+      "body": "Hi Rania,\n\nUSD 1,850/40HC Shanghai - Jebel Ali, direct, TT 22 days, valid to 15 Dec.\n\nBrgds\nKevin Lau\nBlue Harbor Shipping Agency"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_container",
+      "unit_amount": 1850,
+      "total": 3700,
+      "routing": "direct",
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 22,
+      "valid_until": "2026-12-15",
+      "warnings": false,
+      "stopShort": false,
+      "why": "Easy: a one-line answer with rate, routing, transit and a short date, all in one sentence."
+    }
+  },
+  {
+    "id": "pb02",
+    "group": "en/FCL",
+    "lane": { "mode": "FCL", "equipment": { "container_type": "20GP", "count": 3 } },
+    "incoterm": "FOB",
+    "cargo": { "weightKg": 54000, "volumeCbm": null },
+    "reply": {
+      "subject": "RE: Enquiry NFX-4471 - 3 x 20GP Nhava Sheva to Dammam",
+      "body": "Dear Mr. Haddad,\n\nRe: Your enquiry ref. NFX-4471, 3 x 20GP Nhava Sheva to Dammam\n\nThank you for your enquiry of 30 November. We are pleased to offer as follows:\n\nPort of loading: Nhava Sheva\nPort of discharge: Dammam\nTerms: CY/CY\nOcean freight: USD 975 per 20GP\nRouting: transshipment at Jebel Ali\nTransit time: 14 days\nValidity: until 31 December 2026\n\nWe look forward to receiving your booking.\n\nYours faithfully,\n\nSuresh Menon\nSenior Pricing Executive\nIndigo Wave Lines Agency Pvt. Ltd.\n4th Floor, Harbour Point, Ballard Road, Mumbai 400001\nTel: +91 22 5550 1840 | Mob: +91 98 5550 7712\nsuresh.menon@indigowave.example"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_container",
+      "unit_amount": 975,
+      "total": 2925,
+      "routing": "via_hub",
+      "via_port": "Jebel Ali",
+      "coverage": { "from": "port", "to": "port", "covers_to": null },
+      "transit_days": 14,
+      "valid_until": "2026-12-31",
+      "warnings": false,
+      "stopShort": false,
+      "why": "Formal letter with labelled lines; the hub is written as transshipment and coverage as CY/CY."
+    }
+  },
+  {
+    "id": "pb03",
+    "group": "en/FCL",
+    "lane": { "mode": "FCL", "equipment": { "container_type": "40GP", "count": 1 } },
+    "incoterm": "FOB",
+    "cargo": { "weightKg": 16500, "volumeCbm": null },
+    "reply": {
+      "subject": "RE: Rate req 1x40GP Ningbo/Sohar",
+      "body": "Hello Ahmed,\n\nPlease see our offer for 1x40GP Ningbo - Sohar:\n\n| Charge        | Basis     | Amount    |\n|---------------|-----------|-----------|\n| Ocean freight | per 40GP  | USD 1,400 |\n| BAF           | per 40GP  | USD 210   |\n| LSS           | per 40GP  | USD 65    |\n| Doc fee       | per B/L   | USD 50    |\n| Total         |           | USD 1,725 |\n\nT/T: 25 days, direct call.\nValid till end of month.\nNote: BAF is reviewed monthly and may change for sailings from January.\n\nRegards,\nLily Zhou\nEastgate Logistics (Ningbo) Co.\nTel +86 574 5550 6630"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_container",
+      "unit_amount": 1725,
+      "total": 1725,
+      "routing": "direct",
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 25,
+      "valid_until": "2026-12-31",
+      "warnings": true,
+      "stopShort": false,
+      "why": "Pipe table of charges with a total line; validity is 'end of month' and BAF carries a change warning."
+    }
+  },
+  {
+    "id": "pb04",
+    "group": "en/FCL",
+    "lane": { "mode": "FCL", "equipment": { "container_type": "40HC", "count": 1 } },
+    "incoterm": "FOB",
+    "cargo": { "weightKg": 24000, "volumeCbm": null },
+    "reply": {
+      "subject": "RE: RE: Rate request 1x40HC Qingdao - Jeddah",
+      "body": "Hi Omar,\n\nGood news, the line has revised. We can now do USD 2,150 per 40HC, routing via Salalah, transit 28 days. Valid until 20/12/2026.\n\nSpace on the next two sailings is tight, so please book early.\n\nThanks\nJason Wu\nRedcliff Freight Agency, Qingdao\n\n-----Original Message-----\nFrom: Jason Wu\nSent: 27 November 2026 10:12\nTo: Omar Fadel\nSubject: RE: Rate request 1x40HC Qingdao - Jeddah\n\nHi Omar,\n\nRate is USD 2,400 per 40HC via Salalah, 30 days, valid till 30 Nov.\n\nJason\n\n-----Original Message-----\nFrom: Omar Fadel\nSent: 26 November 2026 15:40\nSubject: Rate request 1x40HC Qingdao - Jeddah\n\nDear Jason, please quote 1x40HC Qingdao to Jeddah, FOB, 24 tons general cargo. Thanks, Omar"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_container",
+      "unit_amount": 2150,
+      "total": 2150,
+      "routing": "via_hub",
+      "via_port": "Salalah",
+      "coverage": null,
+      "transit_days": 28,
+      "valid_until": "2026-12-20",
+      "warnings": true,
+      "stopShort": false,
+      "why": "Hard: an older, higher figure with its own transit and expired date sits in the thread below the new answer."
+    }
+  },
+  {
+    "id": "pb05",
+    "group": "en/FCL",
+    "lane": { "mode": "FCL", "equipment": { "container_type": "20GP", "count": 2 } },
+    "incoterm": "CFR",
+    "cargo": { "weightKg": 36000, "volumeCbm": null },
+    "reply": {
+      "subject": "RE: 2x20GP JEA - MBA",
+      "body": "Dear Fatima,\n\nOcean freight Jebel Ali to Mombasa: USD 1,100 per 20GP, BAF included, direct service, transit 13 days.\n\nLocal charges at Jebel Ali (payable locally):\n- THC: AED 840 per container\n- B/L fee: AED 300 per B/L\n- Seal: AED 50 per container\n\nRates valid until further notice.\n\nKind regards\nDavid Okoro\nCoastline Shipping Services LLC\nOffice 1207, Marina Tower, Dubai, UAE\nT +971 4 555 0192 | M +971 50 555 0384\ndavid.okoro@coastline-ship.example"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_container",
+      "unit_amount": 1100,
+      "total": 2200,
+      "routing": "direct",
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 13,
+      "valid_until": null,
+      "warnings": false,
+      "stopShort": false,
+      "why": "Freight per unit in USD with local charges listed separately in AED; validity 'until further notice' gives no date."
+    }
+  },
+  {
+    "id": "pb06",
+    "group": "en/FCL",
+    "lane": { "mode": "FCL", "equipment": { "container_type": "40HC", "count": 1 } },
+    "incoterm": "EXW",
+    "cargo": { "weightKg": 12000, "volumeCbm": 62 },
+    "reply": {
+      "subject": "RE: D2D quote 1x40HC Shenzhen to Riyadh",
+      "body": "Hi Sara,\n\nAll-in door to door, shipper's factory in Shenzhen (Longgang) to consignee warehouse in Riyadh 2nd Industrial City:\n\nUSD 4,680 per 40HC all-in\nIncludes: pickup, export customs, ocean freight, THC both ends, import clearance, delivery\nExcludes: duties and taxes, inspection if any\n\nTransit about 35 days door to door.\nOffer valid 14 days.\n\nBest\nMarco Tan\nSilkPath Global Forwarding\nwww.silkpath.test"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_container",
+      "unit_amount": 4680,
+      "total": 4680,
+      "routing": null,
+      "via_port": null,
+      "coverage": { "from": "door", "to": "door", "covers_to": null },
+      "transit_days": 35,
+      "valid_until": "2026-12-15",
+      "warnings": false,
+      "stopShort": false,
+      "why": "All-in door-to-door price with an includes/excludes list; validity is relative (14 days from today)."
+    }
+  },
+  {
+    "id": "pb07",
+    "group": "en/FCL",
+    "lane": { "mode": "FCL", "equipment": { "container_type": "40HC", "count": 2 } },
+    "incoterm": "FOB",
+    "cargo": { "weightKg": 40000, "volumeCbm": null },
+    "reply": {
+      "subject": "RE: 2x40HC Busan to Riyadh dry port",
+      "body": "Dear Khalid,\n\nThank you for the request. Please note our rate covers up to Dammam port only. Inland haulage Dammam to Riyadh dry port is not included and should be arranged separately.\n\nRate: USD 2,300 per 40HC, CY Busan / CY Dammam\nService: direct\nTransit: 26 days\nValid through 24 Dec 2026\n\nRegards,\nMin-jun Park\nHanbit Ocean Agency Co., Ltd.\n\n> From: Khalid Aziz\n> Sent: 30 November 2026\n> Please quote 2x40HC Busan to Riyadh dry port, FOB Busan, 20 t per box."
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_container",
+      "unit_amount": 2300,
+      "total": 4600,
+      "routing": "direct",
+      "via_port": null,
+      "coverage": { "from": "port", "to": "port", "covers_to": "Dammam" },
+      "transit_days": 26,
+      "valid_until": "2026-12-24",
+      "warnings": false,
+      "stopShort": true,
+      "why": "The partner says in plain words the price stops at Dammam port while the request asked for Riyadh dry port."
+    }
+  },
+  {
+    "id": "pb08",
+    "group": "en/FCL",
+    "lane": { "mode": "FCL", "equipment": { "container_type": "20GP", "count": 1 } },
+    "incoterm": "FOB",
+    "cargo": { "weightKg": 14000, "volumeCbm": null },
+    "reply": {
+      "subject": "RE: ANR-AQJ 1x20",
+      "body": "Hi Lina,\n\n1x20DV Antwerp - Aqaba\nEUR 1,480/20DV + ETS EUR 45 + LSS EUR 30 = EUR 1,555 all in\nvia Piraeus, transit 17 days\nvalid until 30 Nov 2026\n\nCheers\nPieter Vandenberg\nScheldt Line Services NV\n+32 3 555 0418"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "EUR",
+      "unit": "per_container",
+      "unit_amount": 1555,
+      "total": 1555,
+      "routing": "via_hub",
+      "via_port": "Piraeus",
+      "coverage": null,
+      "transit_days": 17,
+      "valid_until": "2026-11-30",
+      "warnings": true,
+      "stopShort": false,
+      "why": "Surcharges written beside the base rate with a summed all-in figure, and the validity date has already passed."
+    }
+  },
+  {
+    "id": "pb09",
+    "group": "en/LCL",
+    "lane": { "mode": "LCL", "equipment": { "cbm": 4.5, "kg": 1200 } },
+    "incoterm": "FOB",
+    "cargo": { "weightKg": 1200, "volumeCbm": 4.5 },
+    "reply": {
+      "subject": "RE: LCL 4.5 cbm SHA-JEA",
+      "body": "Dear Nadia,\n\nLCL Shanghai to Jebel Ali, CFS/CFS:\nUSD 38 per W/M (1 cbm = 1,000 kg), minimum 1 W/M\nTransit 20 days, direct\nValid till end of month\n\nDestination CFS charges as per Jebel Ali tariff, for consignee account.\n\nBest regards\nTina Huang\nGrandBay Consolidators Ltd"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_cbm",
+      "unit_amount": 38,
+      "total": 171,
+      "routing": "direct",
+      "via_port": null,
+      "coverage": { "from": "port", "to": "port", "covers_to": null },
+      "transit_days": 20,
+      "valid_until": "2026-12-31",
+      "warnings": false,
+      "stopShort": false,
+      "why": "W/M rate: volume (4.5) outweighs 1.2 t so the rate applies per cbm; CFS/CFS means port to port."
+    }
+  },
+  {
+    "id": "pb10",
+    "group": "en/LCL",
+    "lane": { "mode": "LCL", "equipment": { "cbm": 2.8, "kg": 600 } },
+    "incoterm": "FCA",
+    "cargo": { "weightKg": 600, "volumeCbm": 2.8 },
+    "reply": {
+      "subject": "RE: Your enquiry - LCL Hamburg / Dammam",
+      "body": "Dear Mr. Saleh,\n\nWith reference to your enquiry, we are pleased to quote for 2.8 cbm / 600 kg general cargo from Hamburg to Dammam:\n\nOcean freight: EUR 55.00 per w/m\nOrigin charges (CFS handling, export clearance): EUR 18.00 per cbm, payable at origin\nDocumentation fee: EUR 35.00 per shipment\n\nService via Jebel Ali, transit time approximately 30 days port to port.\nThis offer is valid until 15 January 2027.\n\nShould you require any further information, please do not hesitate to contact us.\n\nKind regards\n\nKatrin Albers\nNordsee Consolidation GmbH\nKaiser-Wilhelm-Strasse 88, 20355 Hamburg\nPhone +49 40 5550 2214\nFax +49 40 5550 2299"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "EUR",
+      "unit": "per_cbm",
+      "unit_amount": 55,
+      "total": 154,
+      "routing": "via_hub",
+      "via_port": "Jebel Ali",
+      "coverage": { "from": "port", "to": "port", "covers_to": null },
+      "transit_days": 30,
+      "valid_until": "2027-01-15",
+      "warnings": false,
+      "stopShort": false,
+      "why": "Formal letter; the freight rate per w/m must be kept apart from origin charges per cbm and a per-shipment fee."
+    }
+  },
+  {
+    "id": "pb11",
+    "group": "en/LCL",
+    "lane": { "mode": "LCL", "equipment": { "cbm": 6, "kg": 2100 } },
+    "incoterm": "FOB",
+    "cargo": { "weightKg": 2100, "volumeCbm": 6 },
+    "reply": {
+      "subject": "RE: LCL Chennai - Doha 6 cbm",
+      "body": "Hi Yusuf, all-in USD 690 for your 6 cbm, CFS Chennai to CFS Hamad Port, via Colombo, approx. 18 days. Offer valid 14 days.\n\nThanks,\nPriya\nMeridian Cargo Links"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "lump_sum",
+      "unit_amount": 690,
+      "total": 690,
+      "routing": "via_hub",
+      "via_port": "Colombo",
+      "coverage": { "from": "port", "to": "port", "covers_to": null },
+      "transit_days": 18,
+      "valid_until": "2026-12-15",
+      "warnings": false,
+      "stopShort": false,
+      "why": "A lump sum for the whole lot in one run-on line, not a per-cbm rate."
+    }
+  },
+  {
+    "id": "pb12",
+    "group": "en/LCL",
+    "lane": { "mode": "LCL", "equipment": { "cbm": 3.2, "kg": 900 } },
+    "incoterm": "FOB",
+    "cargo": { "weightKg": 900, "volumeCbm": 3.2 },
+    "reply": {
+      "subject": "RE: LCL offer Ambarli - Jeddah",
+      "body": "Hello Hana,\n\nPlease find our LCL offer, Ambarli to Jeddah:\n\nCharge            Calc             Amount (USD)\nOcean freight     3.2 cbm x 42     134.40\nCFS Ambarli       3.2 cbm x 12      38.40\nB/L fee           per B/L           45.00\n----------------------------------------------\nTotal                              217.80\n\nTransit: 16 days direct.\nValidity: 31.12.2026\n\nBest regards,\nEmre Kaya\nBosphorus Groupage Ltd.\nTel +90 212 555 0147"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "lump_sum",
+      "unit_amount": 217.8,
+      "total": 217.8,
+      "routing": "direct",
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 16,
+      "valid_until": "2026-12-31",
+      "warnings": false,
+      "stopShort": false,
+      "why": "Aligned-column table with per-cbm lines and a fixed fee summed into one total; the currency is only in the column header."
+    }
+  },
+  {
+    "id": "pb13",
+    "group": "en/LCL",
+    "lane": { "mode": "LCL", "equipment": { "cbm": 1.5, "kg": 380 } },
+    "incoterm": "EXW",
+    "cargo": { "weightKg": 380, "volumeCbm": 1.5 },
+    "reply": {
+      "subject": "RE: LCL ex Milan to Kuwait",
+      "body": "Hi Bader,\n\nFor 1.5 cbm / 380 kg ex Milan:\n€ 165 per cbm, pickup from shipper's door in Milan included, delivered up to Shuwaikh port (CFS). Destination charges not included.\nTransit about 30 days.\nValid till 31.12.2026\n\nCiao,\nGiulia Ferraro\nLombarda Cargo Srl\nVia dei Tessitori 14, Milano\n+39 02 5550 7781\n\n> Please quote LCL 1.5 cbm / 380 kg, pickup Milan to Shuwaikh port, Kuwait. Thanks, Bader"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "EUR",
+      "unit": "per_cbm",
+      "unit_amount": 165,
+      "total": 247.5,
+      "routing": null,
+      "via_port": null,
+      "coverage": { "from": "door", "to": "port", "covers_to": "Shuwaikh port" },
+      "transit_days": 30,
+      "valid_until": "2026-12-31",
+      "warnings": false,
+      "stopShort": false,
+      "why": "Currency only as the euro symbol; coverage is door to a named port, which is what was asked, so it does not stop short."
+    }
+  },
+  {
+    "id": "pb14",
+    "group": "en/LCL",
+    "lane": { "mode": "LCL", "equipment": { "cbm": 8, "kg": 3500 } },
+    "incoterm": "FOB",
+    "cargo": { "weightKg": 3500, "volumeCbm": 8 },
+    "reply": {
+      "subject": "RE: LCL Mundra - Sohar 8 cbm",
+      "body": "Dear Ali,\n\nLCL Mundra - Sohar: 29 USD/cbm, direct, transit 9 days, valid until 10th of January.\n\nPlease note a GRI may apply from 1 January; we will confirm before loading.\n\nRegards,\nVikram Shah\nSaffron Seas Consol\nMob +91 97 5550 4410"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_cbm",
+      "unit_amount": 29,
+      "total": 232,
+      "routing": "direct",
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 9,
+      "valid_until": "2027-01-10",
+      "warnings": true,
+      "stopShort": false,
+      "why": "Currency code after the number, a validity date without a year that falls in the next year, and a GRI warning."
+    }
+  },
+  {
+    "id": "pb15",
+    "group": "en/air",
+    "lane": { "mode": "air", "equipment": { "kg": 320, "chargeable_kg": 410 } },
+    "incoterm": "FCA",
+    "cargo": { "weightKg": 320, "volumeCbm": 2.46 },
+    "reply": {
+      "subject": "RE: Air FRA-DXB 320 kg",
+      "body": "Hi Reem,\n\nFRA-DXB airport to airport: EUR 2.85/kg chargeable, all in (FSC/SSC incl.), direct, 1 day. Valid 7 days.\n\nRgds\nJonas Weber\nTaunus Air Cargo GmbH"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "EUR",
+      "unit": "per_kg",
+      "unit_amount": 2.85,
+      "total": 1168.5,
+      "routing": "direct",
+      "via_port": null,
+      "coverage": { "from": "airport", "to": "airport", "covers_to": null },
+      "transit_days": 1,
+      "valid_until": "2026-12-08",
+      "warnings": false,
+      "stopShort": false,
+      "why": "Short all-in per-kg rate; the total must use the chargeable weight (410 kg), not the actual 320 kg."
+    }
+  },
+  {
+    "id": "pb16",
+    "group": "en/air",
+    "lane": { "mode": "air", "equipment": { "kg": 1250, "chargeable_kg": 1480 } },
+    "incoterm": "FOB",
+    "cargo": { "weightKg": 1250, "volumeCbm": 8.88 },
+    "reply": {
+      "subject": "RE: Air freight quotation HKG - RUH / ref Q-26-1187",
+      "body": "Dear Ms. Khoury,\n\nThank you for your enquiry. Please find our quotation attached.\n\nKind regards,\n\nEdmund Cheung\nAccount Manager\nVictoria Peak Air Logistics Ltd.\nUnit 9, 12/F, Cargo Plaza, Chek Lap Kok, Hong Kong\nTel +852 5550 3371 | Mobile +852 5550 9902",
+      "attachments": "QUOTATION Q-26-1187\nVictoria Peak Air Logistics Ltd.\nDate: 1 December 2026\n\nOrigin: Hong Kong (HKG) airport\nDestination: Riyadh (RUH) airport\nActual weight: 1,250 kg   Chargeable weight: 1,480 kg\n\nAir freight         USD 3.10 per kg\nFuel surcharge      USD 0.95 per kg\nSecurity surcharge  USD 0.15 per kg\nTotal               USD 4.20 per chargeable kg\n\nRouting: via Doha\nTransit time: 3 days\nValid until 12 December 2026\n\nTerms: airport to airport. Subject to our standard trading conditions."
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_kg",
+      "unit_amount": 4.2,
+      "total": 6216,
+      "routing": "via_hub",
+      "via_port": "Doha",
+      "coverage": { "from": "airport", "to": "airport", "covers_to": null },
+      "transit_days": 3,
+      "valid_until": "2026-12-12",
+      "warnings": false,
+      "stopShort": false,
+      "why": "The whole price is only in the attachment, as a charge list summed per chargeable kg."
+    }
+  },
+  {
+    "id": "pb17",
+    "group": "en/air",
+    "lane": { "mode": "air", "equipment": { "kg": 600, "chargeable_kg": 600 } },
+    "incoterm": "FCA",
+    "cargo": { "weightKg": 600, "volumeCbm": 2.1 },
+    "reply": {
+      "subject": "RE: BOM-BAH 600 kg",
+      "body": "Hello Maryam,\n\nBOM - BAH, +500 kg rate:\nUSD 1.95 per kg, fuel included\nOrigin charges: X-ray INR 2 per kg, AWB fee USD 25, handling INR 1,500 per shipment\nFlight: direct, next available, transit 1 day\nRate valid until further notice\n\nThanks & regards\nRohit Nair\nKonkan Air Logistics\nMob +91 99 5550 3321\nAndheri East, Mumbai"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_kg",
+      "unit_amount": 1.95,
+      "total": 1170,
+      "routing": "direct",
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 1,
+      "valid_until": null,
+      "warnings": false,
+      "stopShort": false,
+      "why": "Per-kg rate with origin charges in two currencies listed separately; no validity date."
+    }
+  },
+  {
+    "id": "pb18",
+    "group": "en/air",
+    "lane": { "mode": "air", "equipment": { "kg": 300, "chargeable_kg": 340 } },
+    "incoterm": "FOB",
+    "cargo": { "weightKg": 300, "volumeCbm": 2.04 },
+    "reply": {
+      "subject": "RE: KUL-JED air rates",
+      "body": "Hi Tariq,\n\nKUL - JED via Muscat, US$ per kg, all-in:\n\nMin      -45     +45     +100    +300    +500\n120.00   6.10    4.80    3.95    3.40    3.10\n\nFor your 340 kg chargeable the +300 rate applies. Transit 2 days. Valid till 18 Dec.\n\nBest regards,\nAmir Hakim\nLangkawi Air Freight Sdn Bhd\n+60 3 5550 8124"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "per_kg",
+      "unit_amount": 3.4,
+      "total": 1156,
+      "routing": "via_hub",
+      "via_port": "Muscat",
+      "coverage": null,
+      "transit_days": 2,
+      "valid_until": "2026-12-18",
+      "warnings": false,
+      "stopShort": false,
+      "why": "A weight-break table with six figures; the partner names the break that applies, and the currency is written as US$."
+    }
+  },
+  {
+    "id": "pb19",
+    "group": "en/air",
+    "lane": { "mode": "air", "equipment": { "kg": 70, "chargeable_kg": 95 } },
+    "incoterm": "FCA",
+    "cargo": { "weightKg": 70, "volumeCbm": 0.57 },
+    "reply": {
+      "subject": "RE: RE: CDG-AMM 70 kg",
+      "body": "Hi Dana,\n\nRevised: EUR 4.40/kg all in, CDG - AMM direct, 1 day. Valid for shipments tendered by 15/12.\nSpace on the Thursday flight is tight.\n\nRegards\nClaire Morel\nSeine Air Services\n\nOn 28/11/2026, Claire Morel wrote:\n> CDG - AMM EUR 4.90/kg all in, direct, valid 30/11.\n> Claire"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "EUR",
+      "unit": "per_kg",
+      "unit_amount": 4.4,
+      "total": 418,
+      "routing": "direct",
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 1,
+      "valid_until": "2026-12-15",
+      "warnings": true,
+      "stopShort": false,
+      "why": "Revised rate above an older quoted rate; validity written as a tender deadline; a space warning."
+    }
+  },
+  {
+    "id": "pb20",
+    "group": "en/air",
+    "lane": { "mode": "air", "equipment": { "kg": 45, "chargeable_kg": 52 } },
+    "incoterm": "EXW",
+    "cargo": { "weightKg": 45, "volumeCbm": 0.31 },
+    "reply": {
+      "subject": "RE: EXW Seoul to DXB, 45 kg",
+      "body": "Dear Hamad,\n\nFlat USD 395 for the 52 kg chargeable, including pickup at your shipper in Seoul (Guro-gu), export clearance and air freight to DXB airport. Delivered at DXB airport; destination clearance and delivery not included.\nTransit 3 working days.\n\nKind regards\nJi-woo Han\nHangang Express Air\n\n> Please quote EXW Seoul to DXB airport, 45 kg / 52 kg chargeable. Hamad"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "USD",
+      "unit": "lump_sum",
+      "unit_amount": 395,
+      "total": 395,
+      "routing": null,
+      "via_port": null,
+      "coverage": { "from": "door", "to": "airport", "covers_to": "DXB airport" },
+      "transit_days": 3,
+      "valid_until": null,
+      "warnings": false,
+      "stopShort": false,
+      "why": "A flat price, not per kg, covering door to a named airport, which matches the request; no validity given."
+    }
+  },
+  {
+    "id": "pb21",
+    "group": "en/road",
+    "lane": { "mode": "road", "equipment": { "trucks": 1 } },
+    "incoterm": null,
+    "cargo": { "weightKg": 20000, "volumeCbm": null },
+    "reply": {
+      "subject": "RE: truck DMM-RUH",
+      "body": "SAR 1,800 per trailer, 1 day, valid Dec.\n\nFaisal\nEastern Line Transport"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "SAR",
+      "unit": "per_truck",
+      "unit_amount": 1800,
+      "total": 1800,
+      "routing": null,
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 1,
+      "valid_until": "2026-12-31",
+      "warnings": false,
+      "stopShort": false,
+      "why": "Very short reply; 'valid Dec.' means through the end of December."
+    }
+  },
+  {
+    "id": "pb22",
+    "group": "en/road",
+    "lane": { "mode": "road", "equipment": { "trucks": 2 } },
+    "incoterm": "DAP",
+    "cargo": { "weightKg": 44000, "volumeCbm": null },
+    "reply": {
+      "subject": "RE: FTL quotation Jebel Ali to Riyadh - 2 trucks",
+      "body": "Dear Mr. Rashid,\n\nWe are pleased to offer AED 6,500 per 40ft flatbed trailer, door to door from Jebel Ali Free Zone to your consignee in Riyadh (Al Sulay). Transit 4 days including border clearance at Al Ghuwaifat / Batha.\n\nDetention at the border after 24 hours is charged AED 400 per truck per day.\n\nValid until 31 December 2026.\n\nBest regards,\n\nAnwar Siddiqui\nOperations Manager\nDesert Arrow Transport LLC\nP.O. Box 55501, Dubai, UAE\nTel +971 4 555 0771\nMob +971 55 555 0912\nanwar@desertarrow.example"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "AED",
+      "unit": "per_truck",
+      "unit_amount": 6500,
+      "total": 13000,
+      "routing": null,
+      "via_port": null,
+      "coverage": { "from": "door", "to": "door", "covers_to": null },
+      "transit_days": 4,
+      "valid_until": "2026-12-31",
+      "warnings": true,
+      "stopShort": false,
+      "why": "Formal FTL offer with a second AED figure for border detention that must not be taken as the rate."
+    }
+  },
+  {
+    "id": "pb23",
+    "group": "en/road",
+    "lane": { "mode": "road", "equipment": { "pallets": 6 } },
+    "incoterm": null,
+    "cargo": { "weightKg": 4200, "volumeCbm": null },
+    "reply": {
+      "subject": "RE: 6 pallets Jeddah - Medina",
+      "body": "Hi Abeer,\n\nSAR 160 per pallet (max 1,000 kg per pallet, standard 120x100), Jeddah to Medina, delivery next day. Minimum charge 4 pallets.\nValid until 31/01/2027.\n\nBest,\nYazan Mansour\nRed Sea Pallet Express\nTel: +966 12 555 0433 | Mobile: +966 55 555 0816\nIndustrial Area Phase 3, Jeddah"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "SAR",
+      "unit": "per_pallet",
+      "unit_amount": 160,
+      "total": 960,
+      "routing": null,
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 1,
+      "valid_until": "2027-01-31",
+      "warnings": false,
+      "stopShort": false,
+      "why": "Per-pallet rate surrounded by other numbers (weight limit, size, minimum); transit written as 'next day'."
+    }
+  },
+  {
+    "id": "pb24",
+    "group": "en/road",
+    "lane": { "mode": "road", "equipment": { "trucks": 1 } },
+    "incoterm": "DAP",
+    "cargo": { "weightKg": 18000, "volumeCbm": null },
+    "reply": {
+      "subject": "RE: 1 truck Sohar to Dubai Al Quoz",
+      "body": "Dear Layla,\n\nOMR 420 per truck, loading at Sohar. We deliver up to the Hatta border only; UAE side trucking to Dubai to be arranged by your agent.\nTransit 1 day to the border. Valid 14 days.\n\nRegards\nHamed Al-Balushi\nBatinah Haulage SAOC\nMob +968 9555 0271\n\n> Please quote 1 truck Sohar to our warehouse in Al Quoz, Dubai. 18 t. Layla"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "OMR",
+      "unit": "per_truck",
+      "unit_amount": 420,
+      "total": 420,
+      "routing": null,
+      "via_port": null,
+      "coverage": { "from": null, "to": null, "covers_to": "Hatta border" },
+      "transit_days": 1,
+      "valid_until": "2026-12-15",
+      "warnings": false,
+      "stopShort": true,
+      "why": "The haulier delivers only to the border while the request asked for a Dubai warehouse."
+    }
+  },
+  {
+    "id": "pb25",
+    "group": "en/road",
+    "lane": { "mode": "road", "equipment": { "trucks": 3 } },
+    "incoterm": null,
+    "cargo": { "weightKg": 60000, "volumeCbm": null },
+    "reply": {
+      "subject": "RE: 3 trucks Kuwait - Dammam",
+      "body": "Hello Noura,\n\nTruck type\tRate\tTransit\n40ft flatbed\tKWD 280 per truck\t2 days\n\nRates valid until end of the year. Customs at Nuwaiseeb border by our broker included.\n\nRegards\nSalem Al-Ajmi\nGulf Crossing Haulage W.L.L.\nShuwaikh Industrial, Kuwait\n+965 5550 3318"
+    },
+    "truth": {
+      "outcome": "quote",
+      "currency": "KWD",
+      "unit": "per_truck",
+      "unit_amount": 280,
+      "total": 840,
+      "routing": null,
+      "via_port": null,
+      "coverage": null,
+      "transit_days": 2,
+      "valid_until": "2026-12-31",
+      "warnings": false,
+      "stopShort": false,
+      "why": "Tab-separated one-row table; the total needs the lane's three trucks."
+    }
+  },
+  {
+    "id": "pb26",
+    "group": "en/road",
+    "lane": { "mode": "road", "equipment": { "trucks": 1 } },
+    "incoterm": null,
+    "cargo": { "weightKg": 22000, "volumeCbm": null },
+    "reply": {
+      "subject": "RE: Aqaba to Amman 1 FTL",
+      "body": "Hi Kareem,\n\n1,450 dollars per truck Aqaba port to Amman, 1 day, valid until 20 Dec.\n\nThanks\nNabil\nPetra Road Freight"
+    },
+    "truth": {
+      "outcome": "options",
+      "options": 1,
+      "note": "The only figure is in bare 'dollars', a word that names several currencies, so a person must settle the currency.",
+      "why": "Looks like a clean quote, but the currency is only the word 'dollars'."
+    }
+  },
+  {
+    "id": "pb27",
+    "group": "en/other",
+    "lane": { "mode": "FCL", "equipment": { "container_type": "40HC", "count": 1 } },
+    "incoterm": "FOB",
+    "cargo": { "weightKg": 21000, "volumeCbm": null },
+    "reply": {
+      "subject": "RE: 1x40HC Tianjin - Umm Qasr",
+      "body": "Dear Hussein,\n\nThank you for your request for 1x40HC Tianjin to Umm Qasr. Unfortunately we do not serve Umm Qasr at present and are unable to quote this lane.\n\nWe hope to be of service on other routes.\n\nBest regards\nGrace Li\nNorthbay Container Agency\nTel +86 22 5550 4417"
+    },
+    "truth": {
+      "outcome": "declined",
+      "why": "A polite refusal with no figure."
+    }
+  },
+  {
+    "id": "pb28",
+    "group": "en/other",
+    "lane": { "mode": "LCL", "equipment": { "cbm": 5, "kg": 1800 } },
+    "incoterm": "FOB",
+    "cargo": { "weightKg": 1800, "volumeCbm": 5 },
+    "reply": {
+      "subject": "RE: LCL Ho Chi Minh - Jebel Ali 5 cbm",
+      "body": "Hi Ayesha,\n\nReceived with thanks. We are checking with our co-loader in Ho Chi Minh; rates to follow by Thursday.\n\nRegards\nMinh Tran\nSaigon Star Consolidators"
+    },
+    "truth": {
+      "outcome": "nothing",
+      "why": "An acknowledgement that promises rates later; no price yet."
+    }
+  },
+  {
+    "id": "pb29",
+    "group": "en/other",
+    "lane": { "mode": "air", "equipment": { "kg": 500, "chargeable_kg": 620 } },
+    "incoterm": "FCA",
+    "cargo": { "weightKg": 500, "volumeCbm": 3.72 },
+    "reply": {
+      "subject": "RE: Air BKK-DMM 500 kg",
+      "body": "Hi Mohammed,\n\nWe have three options for your 620 kg chargeable, all-in per kg:\n\nOption A: direct, USD 5.20/kg, 1 day\nOption B: via Doha, USD 4.10/kg, 3 days\nOption C: economy via Colombo, USD 3.60/kg, 5 days\n\nAll valid until 14 Dec. Let us know which one you prefer.\n\nRegards\nSomchai Rattana\nChao Phraya Air Cargo Co., Ltd."
+    },
+    "truth": {
+      "outcome": "options",
+      "options": 3,
+      "note": "Three priced service levels and the partner leaves the choice to the forwarder.",
+      "why": "Three clean prices; none is the single answer for the lane."
+    }
+  },
+  {
+    "id": "pb30",
+    "group": "en/other",
+    "lane": { "mode": "road", "equipment": { "pallets": 10 } },
+    "incoterm": null,
+    "cargo": { "weightKg": 6500, "volumeCbm": null },
+    "reply": {
+      "subject": "RE: 10 pallets Riyadh - Dammam",
+      "body": "Dear Waleed,\n\nThanks for the enquiry. Before we can price, please confirm the pallet dimensions and whether a tail-lift is needed at delivery. We will revert with our best rate.\n\nBest regards\nOsama Haddadin\nCentral Plains Logistics\nTel +966 11 555 0624"
+    },
+    "truth": {
+      "outcome": "nothing",
+      "why": "The partner asks questions back and gives no figure at all."
+    }
+  }
+]

@@ -1,0 +1,41 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 227,
+  "output_tokens": 372,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 2150,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "price_evidence": "We can now do USD 2,150 per 40HC, routing via Salalah, transit 28 days.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 28,
+    "transit_evidence": "We can now do USD 2,150 per 40HC, routing via Salalah, transit 28 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-20",
+    "valid_evidence": "Valid until 20/12/2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "via_hub",
+    "via_port": "Salalah",
+    "routing_evidence": "We can now do USD 2,150 per 40HC, routing via Salalah, transit 28 days.",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [],
+    "options": [],
+    "warnings": [
+      "Space on the next two sailings is tight, so please book early."
+    ],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T22:05:35.281Z"
+}

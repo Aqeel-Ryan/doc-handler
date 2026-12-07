@@ -14,11 +14,15 @@ const tabular = (l: string) => l.length <= MAX_LINE && !/[.!?؟]$/.test(l.trim()
 /** A line that holds a figure that could be an amount: container sizes and years are not. */
 const hasAmount = (l: string) => /\d{2,}|\d[.,]\d/.test(plainDigits(l).replace(/\b(?:20|40|45)\s*['’]?\s*(?:ft|gp|dc|dv|hc|hq|st|std|rf)?\b|\b20\d\d\b/gi, ' '));
 
+/** A ruled line of a text table ("--------", "=====", "+----+"). */
+const RULE_LINE = /^[\s\-=_*+|.]{3,}$/;
+
 /** The header and caption lines above a table row, nearest first (at most two: header, caption). Empty when the line is not in a table. */
 function headersOfLine(lines: string[], i: number): string[] {
   if (!tabular(lines[i]!)) return [];
   let j = i - 1;
-  while (j >= 0 && lines[j]!.trim() && tabular(lines[j]!) && hasAmount(lines[j]!)) j--;   // the rows above it
+  // the rows above it, and (round 3.4) a ruled line between the rows and their total ("-------" over "TOTAL 2,700")
+  while (j >= 0 && lines[j]!.trim() && tabular(lines[j]!) && (hasAmount(lines[j]!) || RULE_LINE.test(lines[j]!))) j--;
   const out: string[] = [];
   let blanks = 0;
   for (; j >= 0 && out.length < 2; j--) {

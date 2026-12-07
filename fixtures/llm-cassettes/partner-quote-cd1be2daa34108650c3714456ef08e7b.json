@@ -1,0 +1,55 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 227,
+  "output_tokens": 509,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 395,
+    "unit": "lump_sum",
+    "unit_said": "Flat",
+    "price_evidence": "Flat USD 395 for the 52 kg chargeable, including pickup at your shipper in Seoul (Guro-gu), export clearance and air freight to DXB airport.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 3,
+    "transit_evidence": "Transit 3 working days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "door",
+    "coverage_to": "airport",
+    "covers_to": "DXB airport",
+    "coverage_text": "including pickup at your shipper in Seoul (Guro-gu), export clearance and air freight to DXB airport",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "All-in flat rate incl. pickup, export clearance and air freight",
+        "currency": "USD",
+        "amount": 395,
+        "basis": "flat",
+        "basis_said": "Flat",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "Flat USD 395 for the 52 kg chargeable, including pickup at your shipper in Seoul (Guro-gu), export clearance and air freight to DXB airport."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "destination clearance and delivery not included."
+    ],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T22:06:31.299Z"
+}

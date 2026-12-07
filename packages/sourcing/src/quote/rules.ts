@@ -4,7 +4,7 @@ import { AR_UNIT, PER_UNIT, STRONG_UNIT, unitOf } from './units.ts';
 import { expiredWarning, readCharges, saidBasis } from './charges.ts';
 import { coverageSaid, routingSaid } from './coverage.ts';
 import { BARE_DOLLAR, CURRENCIES, CURRENCY_ALT, codeOk, normaliseCurrencyWords, toIso } from './currencies.ts';
-import { chargeText, rulesText } from './text.ts';
+import { chargeText, collapseSpaces, rulesTextRaw } from './text.ts';
 import { DIRECT_WORDS, lineWith } from './ground.ts';
 
 /** The rules' reading of a partner's reply: no model. What the model path checks against, and the whole reading when there is no model. */
@@ -79,6 +79,8 @@ function leadingUnit(text: string, lane: RulesLane | null): Cand[] {
     if (amount) out.push({ currency: toIso(p.cur), amount, unit, said, line, seg: '', stale: false, odd: false, token: p.n });
   };
   const EN_LEAD = new RegExp(String.raw`(?:(?:rate|price|cost|freight|charge)s?\s+(?:per|/|for\s+each)\s*(?:(?:one|1|a|single)\s+)?(?<u>${STRONG_UNIT})\s*(?:(?:rate|price)\s*)?(?:is|are|=|:|-|–|@)?|(?:per|/|for\s+each)\s*(?:(?:one|1|a|single)\s+)?(?<u2>${STRONG_UNIT})\s*(?:(?:rate|price)\s*)?(?:is|are|=|:|-|–|@))\s*${PRICE('')}`, 'gi');
+  // Round 3.4: "40HC rate - USD 3100 all in", "40HC rate: USD 1,450" (the size, then "rate", then the price; not after "2 x", which is a count): per container.
+  const SIZE_RATE = new RegExp(String.raw`(?<![\d][ \t]*[x×][ \t]*)(?<![\w])(?<u>${STRONG_UNIT})[ \t]+(?:rate|price|freight|o\/f)[ \t]*(?:is|=|:|-|–|@)?[ \t]*${PRICE('')}`, 'gi');
   const AR_LEAD = new RegExp(String.raw`(?:(?:سعر|السعر|بسعر|لكل|لل|ل)\s*(?<a>${AR_UNIT})|(?<a2>${AR_UNIT})\s*(?:بسعر|سعرها|سعره|السعر))\s*(?:بسعر|هو|سعره|:|=|-|–)?\s*${PRICE('')}`, 'g');
   // N x SIZE then the price: N = 1 is one container; more than one is a total, only when the partner says "total" or "=".
   const N_FIRST = new RegExp(String.raw`(?<lead>total|sum|all-?in|overall)?[ \t:]*(?:(?:for|of)[ \t]*)?(?<k>\d{1,3})[ \t]*[x×][ \t]*(?<u>${STRONG_UNIT})[ \t]*(?<link>total|all-?in|=>|→|=|:|-|–|is|@)?[ \t]*${PRICE('')}`, 'gi');
@@ -108,6 +110,11 @@ function leadingUnit(text: string, lane: RulesLane | null): Cand[] {
       if (!p || !u) continue;
       add(line, p, unitOf(u), saidBasis(u));
     }
+    if (out.length) continue;
+    for (const m of line.matchAll(SIZE_RATE)) {
+      const g = m.groups!; const p = priceOf(g, ''); const u = g.u!;
+      if (p && sameSize(saidBasis(u), lane)) add(line, p, 'per_container', say(u));
+    }
   }
   // Rows for several sizes are a rate sheet: the table reader picks the lane's row.
   const rows = out.filter((c) => c.unit === 'per_container' && /^(20|40|45)/.test(norm(c.said ?? '')));
@@ -115,8 +122,29 @@ function leadingUnit(text: string, lane: RulesLane | null): Cand[] {
   return out;
 }
 
+/**
+ * Round 3.4: "1 450 AED per truck", "AED 1 450" (a space between the thousands, as much of Europe and the Gulf writes it) is 1450. Run on the text BEFORE its spaces are collapsed
+ * (rulesTextRaw), so that the gap between the groups is exactly what the partner typed. Joined ONLY when:
+ *  - each gap between the groups is ONE literal space, no-break space or thin space (never a tab, never two spaces: that is a column);
+ *  - the figure stands right beside its currency;
+ *  - before a currency that follows it ("1 450 AED"), the first group is not a count: not after a count word with any separator ("option 2 100 USD", "no. 3 450 USD", "2 x 1 450",
+ *    "Pallets 4 120 USD", "Trucks: 3 450 USD"; "per truck 1 450 AED" is a unit, not a count), not after another figure, and not in a column (after a tab, a "|" or two spaces: "Trucks\t3 450 USD").
+ * Where it is not joined the rules read the last group (450) and the cross-check with the model disagrees, so nothing is taken: never a wrong figure.
+ */
+const COUNT_WORDS = String.raw`option|opt|no|nr|item|line|row|qty|quantity|x|×|units?|pcs|pieces?|pkgs?|packages?|pallets?|plts?|trucks?|trailers?|vehicles?|loads?|containers?|cntrs?|ctrs?|boxes|box|cartons?|ctns?|crates?|drums?|bags?|rolls?|shipments?|teus?|feus?|bookings?|count|nos`;
+export function joinSpacedThousands(text: string): string {
+  const cur = `(?:${CURRENCY_ALT}|US\\$|${BARE_DOLLAR}|€|£)`;
+  const notCount = String.raw`(?<!(?<!\bper[ \t]+|\/[ \t]*)\b(?:${COUNT_WORDS})\.?[ \t:=#|\-]*)(?<![#\d.,x×][ \t]?)(?<![\t|][ ]*)(?<! {2})`;
+  const fig = String.raw`(\d{1,3})((?:[ \u00a0\u2009\u202f]\d{3})+)((?:[.,]\d{1,2})?)(?![\d.,]?\d)`;
+  const join = (whole: string, groups: string, dec: string) => `${whole}${groups.replace(/[ \u00a0\u2009\u202f]/g, '')}${dec}`;
+  return text
+    .replace(new RegExp(String.raw`${notCount}\b${fig}(?=[ \t]*${cur})`, 'gi'), (_m, w: string, g: string, d: string) => join(w, g, d))
+    .replace(new RegExp(String.raw`(${cur}[ \t]*\$?[ \t]*)${fig}`, 'gi'), (_m, c: string, w: string, g: string, d: string) => `${c}${join(w, g, d)}`);
+}
+
 export function heuristicQuote(mail: ReplyMail, today: Date, lane: RulesLane | null): RulesRead {
-  const text = normaliseCurrencyWords(rulesText(mail));
+  // the spaced thousands are joined on the text as typed (a tab or two spaces between figures is a column), then the spaces collapsed and the currency words read again on that text
+  const text = normaliseCurrencyWords(collapseSpaces(joinSpacedThousands(normaliseCurrencyWords(rulesTextRaw(mail)))));
   const cur = `(${CURRENCY_ALT}|US\\$|${BARE_DOLLAR}|€|£)`;
   const num = String.raw`(\d[\d,.']*\d|\d)`;
   let found: Found | null = null;

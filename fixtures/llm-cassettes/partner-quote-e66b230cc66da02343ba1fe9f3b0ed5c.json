@@ -1,0 +1,55 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 302,
+  "output_tokens": 460,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 4680,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "price_evidence": "USD 4,680 per 40HC all-in",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 35,
+    "transit_evidence": "Transit about 35 days door to door.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-15",
+    "valid_evidence": "Offer valid 14 days.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "door",
+    "coverage_to": "door",
+    "covers_to": "Riyadh 2nd Industrial City",
+    "coverage_text": "All-in door to door, shipper's factory in Shenzhen (Longgang) to consignee warehouse in Riyadh 2nd Industrial City:",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "All-in door to door",
+        "currency": "USD",
+        "amount": 4680,
+        "basis": "per_container",
+        "basis_said": "per 40HC",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "USD 4,680 per 40HC all-in"
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "Excludes: duties and taxes, inspection if any"
+    ],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T22:05:42.656Z"
+}

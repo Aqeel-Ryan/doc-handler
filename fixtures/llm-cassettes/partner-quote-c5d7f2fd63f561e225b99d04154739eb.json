@@ -1,0 +1,56 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 246,
+  "output_tokens": 515,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 1450,
+    "unit": "lump_sum",
+    "unit_said": "lump sum",
+    "price_evidence": "for the 380 kg we can do USD 1.450,00 all-in for the whole shipment (lump sum).",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-12",
+    "valid_evidence": "Valid until 12 Dec 2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "All-in freight",
+        "currency": "USD",
+        "amount": 1450,
+        "basis": "per_shipment",
+        "basis_said": "lump sum",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "for the 380 kg we can do USD 1.450,00 all-in for the whole shipment (lump sum)."
+      }
+    ],
+    "options": [],
+    "warnings": [
+      "Be aware: capacity is very tight before the holidays and cargo may be offloaded and moved to the next day's flight without notice.",
+      "We cannot guarantee the departure date."
+    ],
+    "not_included": [],
+    "conditions": "capacity is very tight before the holidays and cargo may be offloaded and moved to the next day's flight without notice. We cannot guarantee the departure date.",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T21:58:19.798Z"
+}

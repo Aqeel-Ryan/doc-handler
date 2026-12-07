@@ -1,0 +1,81 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 322,
+  "output_tokens": 633,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 50,
+    "unit": "per_cbm",
+    "unit_said": "cbm",
+    "price_evidence": "All-in ocean freight USD 50.00 / cbm",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 32,
+    "transit_evidence": "Transit: approx. 30-32 days",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-30",
+    "valid_evidence": "Validity: until 30 December 2026",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "All-in ocean freight",
+        "currency": "USD",
+        "amount": 50,
+        "basis": "per_cbm",
+        "basis_said": "cbm",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "All-in ocean freight USD 50.00 / cbm"
+      },
+      {
+        "section": "origin",
+        "label": "CFS / THC",
+        "currency": "USD",
+        "amount": 14,
+        "basis": "per_cbm",
+        "basis_said": "cbm",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false,
+        "evidence": "CFS / THC USD 14.00 / cbm"
+      },
+      {
+        "section": "origin",
+        "label": "B/L fee",
+        "currency": "USD",
+        "amount": 45,
+        "basis": "per_bl",
+        "basis_said": "B/L",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false,
+        "evidence": "B/L fee USD 45.00 / B/L"
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "Please note that destination charges at Hamad Port are not included, and cargo must be palletised."
+    ],
+    "conditions": "cargo must be palletised",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T21:55:24.689Z"
+}

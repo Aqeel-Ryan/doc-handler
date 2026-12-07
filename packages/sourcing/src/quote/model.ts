@@ -102,18 +102,22 @@ Rules:
 3. price_evidence holds the price with its currency and unit when the sender wrote them there. Copy amounts exactly as written: no multiplying, converting or rounding.
 4. routing is "direct" only when the sender writes direct, non-stop or no transhipment (or مباشر), and "via_hub" only with a named port (via X, transhipment at X, عبر X). The transit time, a door-to-door service and the mode leave routing "none".
 5. Coverage (where the rate starts and stops) comes only from the sender's own phrase, copied into coverage_text. Without such a phrase, coverage_from, coverage_to and coverage_text stay "", whatever the mode, the route or the Incoterm.
-6. When the mail gives parts and then an all-in or total line, the all-in line is the rate and the parts are marked part.
-7. Several alternative prices (carriers, routings): outcome "options", one entry each, and choose none.
-8. Air weight breaks (-45kg 5.20, +100kg 3.60 ...): outcome quote, unit per_kg, unit_amount 0, one entry per break in breaks (from_kg 0 for the first); choose no break.
-9. Origin and destination local charges go in charges under their section; they are not the freight rate.
-10. warnings and not_included are the sender's own sentences, copied as written.
-11. Dates are YYYY-MM-DD; a day and month with no year means the next time that date comes after the mail date.
-12. Read the sender's new text and attachments only: quoted earlier messages and signatures are left out.
+6. When the mail says anywhere that the rate stops before the destination ("X only", "up to X only", "port to port only", "airport to airport only", "excluding inland or delivery", "delivery not included", "حتى ... فقط", "غير شامل التوصيل"), coverage_to is never "door": covers_to is the place the rate stops at. When it is unclear where the rate stops, leave coverage "" (not stated): never take it as reaching the destination.
+7. When the mail gives parts and then an all-in or total line, the all-in line is the rate and the parts are marked part.
+8. Several alternative prices (carriers, routings): outcome "options", one entry each, and choose none.
+9. Air weight breaks (-45kg 5.20, +100kg 3.60 ...): outcome quote, unit per_kg, unit_amount 0, one entry per break in breaks (from_kg 0 for the first); choose no break.
+10. Origin and destination local charges go in charges under their section; they are not the freight rate.
+11. warnings and not_included are the sender's own sentences, copied as written. A sentence saying space or the schedule is not guaranteed, or that the cargo may be delayed, is a warning even when it is also a condition.
+12. Dates are YYYY-MM-DD; a day and month with no year means the next time that date comes after the mail date.
+13. Read the sender's new text and attachments only: quoted earlier messages and signatures are left out. An offer the sender forwards (a colleague's or a carrier's reply passed on) is the sender's text.
 <example>
 "USD 1,450 per 40HC CY/CY Shanghai - Jebel Ali, transit 22-25 days." currency USD, unit_amount 1450, unit per_container, unit_said "40HC", transit_days 25, coverage_text "CY/CY", coverage_from port, coverage_to port.
 </example>
 <example>
 "Our best rate is USD 1,450 per 40HC, valid until end of month." coverage_from "", coverage_to "", coverage_text "": the sender says nothing about where the rate starts or stops.
+</example>
+<example>
+"USD 1,980 per 40HC CY/CY, up to Dammam only. Inland trucking to Riyadh is not included." coverage_from port, coverage_to port, covers_to "Dammam", coverage_text "CY/CY, up to Dammam only": the rate stops at Dammam, never the door.
 </example>
 <example>
 "Air DXB-LHR: -45kg 5.20, +45kg 4.10, +100kg 3.60 USD/kg." outcome quote, unit per_kg, unit_amount 0, breaks: from_kg 0 rate 5.20, from_kg 45 rate 4.10, from_kg 100 rate 3.60, each with its line as evidence.

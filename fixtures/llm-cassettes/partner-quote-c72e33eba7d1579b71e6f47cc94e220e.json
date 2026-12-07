@@ -1,0 +1,64 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 252,
+  "output_tokens": 535,
+  "answer": {
+    "outcome": "options",
+    "currency": "",
+    "unit_amount": 0,
+    "unit": "none",
+    "unit_said": "",
+    "price_evidence": "",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-16",
+    "valid_evidence": "Valid 15 days from today.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "door",
+    "covers_to": "Doha",
+    "coverage_text": "Dammam to Doha door",
+    "charges": [],
+    "options": [
+      {
+        "currency": "SAR",
+        "unit_amount": 2400,
+        "unit": "per_truck",
+        "unit_said": "per truck",
+        "label": "Option A - standard curtain truck, 5 days",
+        "evidence": "Option A - standard curtain truck, 5 days: SAR 2,400"
+      },
+      {
+        "currency": "SAR",
+        "unit_amount": 3100,
+        "unit": "per_truck",
+        "unit_said": "per truck",
+        "label": "Option B - express with team drivers, 3 days",
+        "evidence": "Option B - express with team drivers, 3 days: SAR 3,100"
+      },
+      {
+        "currency": "SAR",
+        "unit_amount": 4200,
+        "unit": "per_truck",
+        "unit_said": "per truck",
+        "label": "Option C - temperature-controlled (reefer) truck, 4 days",
+        "evidence": "Option C - temperature-controlled (reefer) truck, 4 days: SAR 4,200"
+      }
+    ],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T21:58:39.965Z"
+}

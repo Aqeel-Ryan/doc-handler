@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 205,
+  "output_tokens": 567,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 690,
+    "unit": "lump_sum",
+    "unit_said": "for your 6 cbm",
+    "price_evidence": "all-in USD 690 for your 6 cbm, CFS Chennai to CFS Hamad Port, via Colombo, approx. 18 days.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 18,
+    "transit_evidence": "all-in USD 690 for your 6 cbm, CFS Chennai to CFS Hamad Port, via Colombo, approx. 18 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-15",
+    "valid_evidence": "Offer valid 14 days.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "via_hub",
+    "via_port": "Colombo",
+    "routing_evidence": "all-in USD 690 for your 6 cbm, CFS Chennai to CFS Hamad Port, via Colombo, approx. 18 days.",
+    "coverage_from": "port",
+    "coverage_to": "port",
+    "covers_to": "Hamad Port",
+    "coverage_text": "CFS Chennai to CFS Hamad Port",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "All-in freight",
+        "currency": "USD",
+        "amount": 690,
+        "basis": "flat",
+        "basis_said": "for your 6 cbm",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "all-in USD 690 for your 6 cbm, CFS Chennai to CFS Hamad Port, via Colombo, approx. 18 days."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T22:05:59.882Z"
+}

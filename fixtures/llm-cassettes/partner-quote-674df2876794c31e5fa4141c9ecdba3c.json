@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 173,
+  "output_tokens": 464,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 1450,
+    "unit": "per_truck",
+    "unit_said": "per truck",
+    "price_evidence": "1,450 dollars per truck Aqaba port to Amman, 1 day, valid until 20 Dec.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 1,
+    "transit_evidence": "1,450 dollars per truck Aqaba port to Amman, 1 day, valid until 20 Dec.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-20",
+    "valid_evidence": "1,450 dollars per truck Aqaba port to Amman, 1 day, valid until 20 Dec.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight",
+        "currency": "USD",
+        "amount": 1450,
+        "basis": "per_truck",
+        "basis_said": "per truck",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "1,450 dollars per truck Aqaba port to Amman, 1 day, valid until 20 Dec."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T22:06:50.358Z"
+}

@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 207,
+  "output_tokens": 566,
+  "answer": {
+    "outcome": "quote",
+    "currency": "EUR",
+    "unit_amount": 2.85,
+    "unit": "per_kg",
+    "unit_said": "kg chargeable",
+    "price_evidence": "FRA-DXB airport to airport: EUR 2.85/kg chargeable, all in (FSC/SSC incl.), direct, 1 day.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 1,
+    "transit_evidence": "FRA-DXB airport to airport: EUR 2.85/kg chargeable, all in (FSC/SSC incl.), direct, 1 day.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-08",
+    "valid_evidence": "Valid 7 days.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "direct",
+    "via_port": "",
+    "routing_evidence": "FRA-DXB airport to airport: EUR 2.85/kg chargeable, all in (FSC/SSC incl.), direct, 1 day.",
+    "coverage_from": "airport",
+    "coverage_to": "airport",
+    "covers_to": "DXB",
+    "coverage_text": "airport to airport",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "All-in air freight (FSC/SSC incl.)",
+        "currency": "EUR",
+        "amount": 2.85,
+        "basis": "per_kg",
+        "basis_said": "kg chargeable",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "FRA-DXB airport to airport: EUR 2.85/kg chargeable, all in (FSC/SSC incl.), direct, 1 day."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T22:06:12.309Z"
+}

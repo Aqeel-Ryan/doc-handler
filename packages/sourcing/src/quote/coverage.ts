@@ -62,11 +62,36 @@ const LIMITING: RegExp[] = [
   new RegExp(String.raw`\b(?:${ci('excluding')}|${ci('excl')}\.?|${ci('not including')}|${ci('not incl')}\.?|${ci('exclusive of')}|${ci('without')})\s+(?:${ci('the')}\s+)?(?:${ci('inland')}|${ci('trucking')}|${ci('haulage')}|${ci('local delivery')}|${ci('delivery')}|${ci('onward delivery')}|${ci('onward carriage')}|${ci('last-mile')})`),
   /\b(?:inland|onward|final|local|door)\s+(?:delivery|haulage|trucking|carriage)\b[^.\n]{0,40}\b(?:not\s+(?:included|covered)|excluded)\b/i,
   /\bport[\s-]*to[\s-]*port\s+only\b|\bP2P\s+only\b|\b(?:CY|CFS)\s+only\b/i,
-  /حتى\s+(?:ميناء\s+)?[\u0600-\u06FF]+(?:\s+[\u0600-\u06FF]+){0,2}\s+فقط/,
+  // round 3.4: "Delivery not included", "delivery to Doha is excluded" (a delivery order fee is not a delivery). Never across a comma or a semicolon: "Delivery included, duties not
+  // included" names another thing as not included.
+  /\bdelivery(?!\s+order)\b[^.,;\n]{0,30}\b(?:not\s+(?:included|covered)|excluded)\b/i,
+  // round 3.4: "airport to airport only" is the air form of "port to port only"
+  /\bairport[\s-]*to[\s-]*airport\s+only\b|\bA2A\s+only\b/i,
+  /(?:حتى|لغاية)\s+(?:ميناء\s+|منفذ\s+|مطار\s+)?[\u0600-\u06FF]+(?:\s+[\u0600-\u06FF]+){0,2}\s+فقط/,
   /غير\s+شامل(?:ة)?\s+(?:ال)?(?:توصيل|تسليم)|لا\s+يشمل\s+(?:ال)?(?:توصيل|تسليم)/,
+  // round 3.4: "لا يشمل التخليص الجمركي ولا التوصيل" / "... والتوصيل": the delivery is excluded further on in the same clause. The words between never cross a comma ("،"), a full stop
+  // or a word joined by "و" ("لا يشمل التخليص، السعر شامل التوصيل" and "لا يشمل التخليص والسعر شامل التوصيل" exclude the clearance only); "و" / "ولا" may lead the delivery word itself.
+  /(?:لا\s+يشمل|غير\s+شامل(?:ة)?)(?:\s+(?!و)[^\s.,،;؛\n]+){0,6}?\s+(?:و?لا\s+|و)?(?:ال)?(?:توصيل|تسليم)/,
 ];
 /** Does the text hold a limiting phrase of the partner's own? */
 export const limitedSaid = (text: string): boolean => LIMITING.some((re) => re.test(text));
+
+/** The line of the text that holds the partner's limiting words (trimmed), or null: the words a person is shown beside a stop-short reading. */
+export function limitingLine(text: string): string | null {
+  for (const line of text.split('\n')) if (LIMITING.some((re) => re.test(line))) return line.trim().replace(/\s+/g, ' ').slice(0, 200);
+  return null;
+}
+
+/**
+ * Round 3.4: a person's correction of a quote's coverage never drops the partner's limiting words. When the reading before was `limited`, the corrected coverage stays `limited`
+ * (an empty correction keeps the limit and the words it came from), so the comparison still treats the rate as stopping short (quoting compare/coverage.ts).
+ * NOT USED (round 3.4 W3 review): wiring it into correctQuote (change D) was reverted, a person's correction stores what they set. Kept for the owner's proposal (COVERAGE-EFFECT.md).
+ */
+export function keepLimited(before: Coverage | null | undefined, next: Coverage | null | undefined): Coverage | null {
+  if (before?.limited !== true) return next ?? null;
+  if (!next) return { from: null, to: null, covers_to: null, text: before.text ?? null, limited: true };
+  return { ...next, text: next.text ?? before.text ?? null, limited: true };
+}
 
 /** The partner's own words about where the rate starts and stops. Null when the text does not say. `limited: true` only from their limiting words. */
 export function coverageSaid(text: string): Coverage | null {

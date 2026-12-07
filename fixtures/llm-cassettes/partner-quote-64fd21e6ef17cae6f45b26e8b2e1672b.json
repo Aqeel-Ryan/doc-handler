@@ -1,0 +1,41 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 236,
+  "output_tokens": 392,
+  "answer": {
+    "outcome": "quote",
+    "currency": "AED",
+    "unit_amount": 1450,
+    "unit": "per_truck",
+    "unit_said": "truck",
+    "price_evidence": "rate is 1 450 AED per truck, Jebel Ali to your warehouse in Doha.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 3,
+    "transit_evidence": "Transit 3 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-14",
+    "valid_evidence": "Rate valid till 14 Dec 2026.",
+    "carrier": "Desert Line Trucking",
+    "carrier_evidence": "Desert Line Trucking",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "door",
+    "covers_to": "Doha",
+    "coverage_text": "Jebel Ali to your warehouse in Doha",
+    "charges": [],
+    "options": [],
+    "warnings": [
+      "there is heavy congestion at the Batha border, trucks can be delayed up to 2 days."
+    ],
+    "not_included": [],
+    "conditions": "fuel surcharge of 4% will apply to all trips from 15 Dec 2026",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T21:58:36.487Z"
+}

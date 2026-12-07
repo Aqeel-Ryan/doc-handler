@@ -1,0 +1,55 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 270,
+  "output_tokens": 502,
+  "answer": {
+    "outcome": "quote",
+    "currency": "EUR",
+    "unit_amount": 165,
+    "unit": "per_cbm",
+    "unit_said": "per cbm",
+    "price_evidence": "€ 165 per cbm, pickup from shipper's door in Milan included, delivered up to Shuwaikh port (CFS).",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 30,
+    "transit_evidence": "Transit about 30 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-31",
+    "valid_evidence": "Valid till 31.12.2026",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "door",
+    "coverage_to": "port",
+    "covers_to": "Shuwaikh port",
+    "coverage_text": "pickup from shipper's door in Milan included, delivered up to Shuwaikh port (CFS)",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight incl. pickup Milan to Shuwaikh CFS",
+        "currency": "EUR",
+        "amount": 165,
+        "basis": "per_cbm",
+        "basis_said": "per cbm",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "€ 165 per cbm, pickup from shipper's door in Milan included, delivered up to Shuwaikh port (CFS)."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "Destination charges not included."
+    ],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T22:06:06.496Z"
+}

@@ -1,0 +1,55 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 205,
+  "output_tokens": 498,
+  "answer": {
+    "outcome": "quote",
+    "currency": "EUR",
+    "unit_amount": 4.4,
+    "unit": "per_kg",
+    "unit_said": "kg",
+    "price_evidence": "Revised: EUR 4.40/kg all in, CDG - AMM direct, 1 day.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 1,
+    "transit_evidence": "Revised: EUR 4.40/kg all in, CDG - AMM direct, 1 day.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-15",
+    "valid_evidence": "Valid for shipments tendered by 15/12.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "direct",
+    "via_port": "",
+    "routing_evidence": "Revised: EUR 4.40/kg all in, CDG - AMM direct, 1 day.",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "All in freight",
+        "currency": "EUR",
+        "amount": 4.4,
+        "basis": "per_kg",
+        "basis_said": "kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "Revised: EUR 4.40/kg all in, CDG - AMM direct, 1 day."
+      }
+    ],
+    "options": [],
+    "warnings": [
+      "Space on the Thursday flight is tight."
+    ],
+    "not_included": [],
+    "conditions": "Valid for shipments tendered by 15/12.",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T22:06:27.221Z"
+}

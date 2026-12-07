@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 252,
+  "output_tokens": 401,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 4.05,
+    "unit": "per_kg",
+    "unit_said": "per kg chargeable",
+    "price_evidence": "General cargo: USD 4.05 per kg chargeable",
+    "breaks": [],
+    "min_charge": 120,
+    "min_evidence": "Min charge USD 120",
+    "transit_days": 1,
+    "transit_evidence": "Transit: 1 day",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-11-15",
+    "valid_evidence": "Rate valid until 15 Nov 2026",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "General cargo",
+        "currency": "USD",
+        "amount": 4.05,
+        "basis": "per_kg",
+        "basis_said": "per kg chargeable",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "General cargo: USD 4.05 per kg chargeable"
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T21:58:24.305Z"
+}

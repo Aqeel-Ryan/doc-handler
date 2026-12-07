@@ -425,8 +425,8 @@
   {
    "commit": "dirty",
    "dirty": true,
-   "basedOn": "ed85bb1",
-   "at": "2026-12-07T21:20:17.368Z",
+   "basedOn": "81748fd",
+   "at": "2026-12-07T22:33:02.978Z",
    "scores": {
     "sorter-set-a": {
      "passed": 40,
@@ -479,19 +479,24 @@
      "score": 1
     },
     "partner-quote-fresh": {
-     "passed": 9,
+     "passed": 10,
      "total": 30,
-     "score": 0.3
+     "score": 0.3333333333333333
     },
     "partner-quote-heldout": {
-     "passed": 4,
+     "passed": 5,
      "total": 25,
-     "score": 0.16
+     "score": 0.2
+    },
+    "partner-quote-blind": {
+     "passed": 16,
+     "total": 30,
+     "score": 0.5333333333333333
     },
     "vision-read": {
-     "passed": 140,
+     "passed": 142,
      "total": 167,
-     "score": 0.8383233532934131
+     "score": 0.8502994011976048
     },
     "aqeel-plan": {
      "passed": 133,

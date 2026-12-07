@@ -1,10 +1,10 @@
 export { readPartnerReply, PARTNER_QUOTE_TASK, askModel as askPartnerModel, askedFor } from './read.ts';
 export { markAssumedCurrency } from './assumed.ts';
-export { modelText } from './text.ts';
+export { modelText, partnerWords } from './text.ts';
 export { totalFor, revenueTons } from './total.ts';
 export { CURRENCIES } from './currencies.ts';
-export { coverageSaid, routingSaid, limitedSaid, COVERAGE_NOT_STATED_TEXT } from './coverage.ts';
-export { heuristicQuote, wordsOf } from './rules.ts';
+export { coverageSaid, routingSaid, limitedSaid, limitingLine, keepLimited, COVERAGE_NOT_STATED_TEXT } from './coverage.ts';
+export { heuristicQuote, wordsOf, joinSpacedThousands } from './rules.ts';
 export { QUOTE_SCHEMA, QUOTE_INSTRUCTIONS, BLANK_MODEL_QUOTE, ModelQuoteZ, UNITS } from './model.ts';
 export type { ModelQuote } from './model.ts';
 export { groundModelRead, type HeaderOf, type GroundedResult as GroundedResultLike } from './grounded.ts';

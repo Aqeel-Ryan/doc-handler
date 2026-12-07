@@ -1,0 +1,56 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 188,
+  "output_tokens": 445,
+  "answer": {
+    "outcome": "quote",
+    "currency": "INR",
+    "unit_amount": 265,
+    "unit": "per_kg",
+    "unit_said": "kg",
+    "price_evidence": "Our GSA rate DEL-DOH is INR 265/kg all in.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-31",
+    "valid_evidence": "Valid until 31.12.2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "GSA rate DEL-DOH all in",
+        "currency": "INR",
+        "amount": 265,
+        "basis": "per_kg",
+        "basis_said": "kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "Our GSA rate DEL-DOH is INR 265/kg all in."
+      }
+    ],
+    "options": [],
+    "warnings": [
+      "Space not guaranteed, subject to availability at time of booking.",
+      "Flights may be rescheduled by the airline."
+    ],
+    "not_included": [],
+    "conditions": "Space not guaranteed, subject to availability at time of booking.",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T21:59:43.458Z"
+}

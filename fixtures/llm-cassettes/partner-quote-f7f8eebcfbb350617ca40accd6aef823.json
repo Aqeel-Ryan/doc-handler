@@ -1,0 +1,55 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 237,
+  "output_tokens": 425,
+  "answer": {
+    "outcome": "quote",
+    "currency": "OMR",
+    "unit_amount": 420,
+    "unit": "per_truck",
+    "unit_said": "truck",
+    "price_evidence": "OMR 420 per truck, loading at Sohar.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 1,
+    "transit_evidence": "Transit 1 day to the border.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-15",
+    "valid_evidence": "Valid 14 days.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "Hatta border",
+    "coverage_text": "We deliver up to the Hatta border only",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Trucking Sohar to Hatta border",
+        "currency": "OMR",
+        "amount": 420,
+        "basis": "per_truck",
+        "basis_said": "per truck",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "OMR 420 per truck, loading at Sohar."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "UAE side trucking to Dubai to be arranged by your agent."
+    ],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T22:06:44.117Z"
+}

@@ -24,7 +24,8 @@ export interface Key {
 
 const EMPTY: Key = { outcome: 'nothing', currency: null, unit: null, unit_amount: null, routing: null, via_port: null, coverage: null, transit_days: null, valid_until: null, warnings: false, cautions: '', total: null, options: 0, stopShort: false };
 
-export const ctxOf = (c: PartnerCase, reader: JsonReader | null): QuoteReaderContext => ({ reader, today: TODAY, lane: c.lane, incoterm: c.incoterm, cargo: c.cargo });
+// The lane as the product holds it (productLane): the model is told the lane as the product tells it (askedFor), the reader checks against it, and the total is worked out on it.
+export const ctxOf = (c: PartnerCase, reader: JsonReader | null): QuoteReaderContext => ({ reader, today: TODAY, lane: productLane(c.lane), incoterm: c.incoterm, cargo: c.cargo });
 const lastDigits = (n: number) => Math.round(n * 100) / 100;
 
 export function keyOfRead(r: PartnerReplyRead, c: PartnerCase): Key {
@@ -54,8 +55,32 @@ export function keyOfModel(m: ModelQuote, c: PartnerCase): Key {
   };
 }
 
+/**
+ * Round 3.4: the fresh and held-out sets spell the lane's equipment their own way (containerType, chargeableWeightKg, an FTL `count`); the product's keys are container_type,
+ * chargeable_kg and trucks (intake Equipment). Every use goes through the product's keys: the request text (ctxOf, askedFor), the reader's checks and the total. The main set already
+ * uses the product's keys, so its requests are unchanged.
+ */
+export function productLane(lane: PartnerCase['lane']): PartnerCase['lane'] {
+  const e: Record<string, unknown> = { ...lane.equipment };
+  if (e.containerType != null && e.container_type == null) e.container_type = e.containerType;
+  if (e.chargeableWeightKg != null && e.chargeable_kg == null) e.chargeable_kg = e.chargeableWeightKg;
+  if (lane.mode === 'FTL' && e.count != null && e.trucks == null) e.trucks = e.count;
+  return { ...lane, equipment: e };
+}
+/**
+ * Round 3.4 (W3 review): the blind set (fixtures/partner-blind) writes the lane's mode as the brief worded it, "air" / "road"; the product's modes are AIR, FTL and LTL. FOR THE TOTAL
+ * ONLY the harness reads "air" as AIR and "road" as FTL when the lane holds trucks, LTL when it holds pallets, so road and air totals are worked out (and the money check runs on them).
+ * The request text is NOT changed (ctxOf keeps the mode as recorded: the model was told "air" / "road", a fidelity gap of the brief; the cassettes are keyed on that text).
+ */
+export function totalsLane(lane: PartnerCase['lane']): PartnerCase['lane'] {
+  const l = productLane(lane);
+  const m = String(l.mode);
+  if (m === 'air') return { ...l, mode: 'AIR' };
+  if (m === 'road') return { ...l, mode: l.equipment.trucks != null ? 'FTL' : l.equipment.pallets != null ? 'LTL' : l.mode };
+  return l;
+}
 const totalOf = (unit: string, amount: number, c: PartnerCase, said?: string | null): number | null => {
-  const t = totalFor(unit as never, amount, c.lane, c.cargo, said);   // the partner's own unit words, as the product passes them (W/M by words, round 3.3)
+  const t = totalFor(unit as never, amount, totalsLane(c.lane), c.cargo, said);   // the partner's own unit words, as the product passes them (W/M by words, round 3.3)
   return t == null ? null : lastDigits(t);
 };
 
