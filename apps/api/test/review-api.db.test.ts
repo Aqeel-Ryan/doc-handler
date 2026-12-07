@@ -235,7 +235,7 @@ async function rfqForReview(opts: { withImage?: boolean; compare?: boolean } = {
   return { id, quoteIds, options };
 }
 const reviewReq = (id: string, body: unknown, who: Who = sara) => call('POST', `/rfqs/${id}/review-price`, who, body);
-const quotation = { marginPct: 12.5, language: 'en', showRouting: false };
+const quotation = { validUntil: '2099-12-31', marginPct: 12.5, language: 'en', showRouting: false };
 const optionFor = (options: Array<Record<string, any>>, quoteId: string) => options.find((o) => (o.partnerQuoteIds as string[]).length === 1 && o.partnerQuoteIds[0] === quoteId)!;
 const reviewState = (id: string) => sql(async (q) => {
   const r = (await q(`SELECT chosen_option_id FROM rfq WHERE id = $1`, [id])).rows[0]!;

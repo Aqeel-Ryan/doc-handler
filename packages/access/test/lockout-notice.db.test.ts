@@ -19,7 +19,7 @@ describe('the lock is recorded and told in the app, never by email', () => {
   it('records the lock with its counts and raises an alert for the Admin (not the Owner); the person is told once at their next sign-in', async () => {
     const u = await newUser(db, T, 'coordinator');
     await lockIt(u.email, 10, '10.60.1', t0);
-    expect(await outcome(beginSignIn(db, u.email, PASSWORD, { now: at(60), ip: '10.60.1.99' }))).toBe('locked');
+    expect(await outcome(beginSignIn(db, u.email, PASSWORD, { now: at(60), ip: '10.60.1.99' }))).toBe('ok');   // nobody is locked out: the person's own sign-in is not blocked
     const rec = await rows(T, `SELECT failures, sources, seen_at, locked_until > locked_at AS later FROM account_lockout WHERE user_id = $1`, [u.id]);
     expect(rec).toHaveLength(1);
     expect(rec[0]).toMatchObject({ failures: ACCOUNT_FAILS_PER_15_MIN, sources: 10, seen_at: null, later: true });
@@ -71,10 +71,9 @@ describe('the lock is recorded and told in the app, never by email', () => {
     expect(await rows(other.tenantId, `SELECT 1 FROM account_lockout`)).toHaveLength(0);
     expect(await takeLockoutNotice(db, T, u.id, at(1000))).not.toBeNull();
   });
-  it('the lock rule itself is unchanged: 10 failures lock for 15 minutes from every address', async () => {
+  it('the attack state is not a lock: ten failures from ten sources do not refuse the person, now or 14 minutes later', async () => {
     const u = await newUser(db, T, 'coordinator');
     await lockIt(u.email, 10, '10.65.1', t0);
-    expect(await outcome(beginSignIn(db, u.email, PASSWORD, { now: at(14 * 60), ip: '10.65.9.9' }))).toBe('locked');
-    expect(await outcome(beginSignIn(db, u.email, PASSWORD, { now: at(16 * 60), ip: '10.65.9.9' }))).toBe('ok');
+    expect(await outcome(beginSignIn(db, u.email, PASSWORD, { now: at(14 * 60), ip: '10.65.9.9' }))).toBe('ok');
   });
 });

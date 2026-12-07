@@ -1,3 +1,5 @@
+> **Update 7 Dec 2026 (round 2.1, batch 2):** this plan is historical. The settings `quoteValidDays`, `paymentTermsNewCustomer` and `creditCostPctPer30` named below no longer exist (decisions 54 to 56, migration 0062), and sign-in no longer has an account-wide lock (`docs/records/HARDENING-LIMITS.md`).
+
 # Roles, approvals and "Not read as RFQs": plan (documents only, no code written)
 
 Written 5 Dec 2026 against the owner's spec (Part 2, sections 2 to 6). Tags: **[verified]** = read in the file named; **[unverified]** = inferred or not read. This plan does not argue with the spec; where the spec is silent it gives a default and lists it under "Questions for the owner" (section 14). The companion plan for the Won step is `docs/plans/AFTER-WON.md`.
@@ -46,7 +48,7 @@ Derived from `MATRIX` in `permissions.ts`. `-` is no. "own" means own and unassi
 | Customers: create, edit own accounts (`canEditCustomer`) | yes | - | - (standing terms only, below) | - | Owner all |
 | Customers' standing terms, credit terms (`policy.manage`) | - | - | yes | - | Owner |
 | Default and minimum markup, markup rules (`margin.manage`) | - | - | yes | - | Owner |
-| Approval policy, wait time, payment-terms policy, quote validity, quote currency (SPLIT of `settings.manage`: NEW `policy.company`) | - | - | yes | - | Owner |
+| Approval policy, wait time, payment-terms policy, quote validity (RETIRED 7 Dec 2026, decision 56: the coordinator gives the date; no company setting), quote currency (SPLIT of `settings.manage`: NEW `policy.company`) | - | - | yes | - | Owner |
 | Destination tariff (`tariff.manage`) | - | - | yes | - | Owner |
 | Sanctions: name who is a reviewer, set "coordinators may clear" (NEW `sanctions.name`) | - | - | yes | - | Owner (team.manage / settings) |
 | Sanctions: clear a hit (`sanctions.review`, conditional) | named coordinator, or any if the Owner allows | - | - [Q9] | - | Owner, conditional coordinator |
@@ -152,7 +154,7 @@ No approval tool in `packages/aqeel/src/catalogue.ts`; the approval routes are n
 ## 8. Settings split (who may PATCH which field)
 
 `PATCH /settings` is split in two routes with disjoint field lists; each rejects a field that belongs to the other (400, not silently dropped).
-- **Owner** (`policy.company`): `defaultMarginPct, minMarginPct, approvalMarkupPolicy, approvalWaitHours, paymentTermsEnabled, paymentTermsStandardDays, paymentTermsNewCustomer, paymentTermsMaxDays, creditCostPctPer30` [Q7: the last, proposal 7], `quoteCurrency, quoteValidDays, fxMaxAgeDays, volumetricDivisor` [Q10], `rfqWaitHours, unclaimedAlertHours, workingDays, workingStart, workingEnd, timezone` and holidays [Q10], `coordinatorsMayClear`, `blockedCountries` [proposal 7], aliases, assignment rules, templates and locks, learning, destination tariff, margin rules, customers' standing terms.
+- **Owner** (`policy.company`): `defaultMarginPct, minMarginPct, approvalMarkupPolicy, approvalWaitHours, paymentTermsEnabled, paymentTermsStandardDays, paymentTermsMaxDays` (`paymentTermsNewCustomer` and `creditCostPctPer30` were RETIRED on 7 Dec 2026 by decisions 55 and 54, and `quoteValidDays` by decision 56: migration 0062) [Q7: the last, proposal 7], `quoteCurrency, quoteValidDays, fxMaxAgeDays, volumetricDivisor` [Q10], `rfqWaitHours, unclaimedAlertHours, workingDays, workingStart, workingEnd, timezone` and holidays [Q10], `coordinatorsMayClear`, `blockedCountries` [proposal 7], aliases, assignment rules, templates and locks, learning, destination tariff, margin rules, customers' standing terms.
 - **Admin** (`settings.system`): `commonMailboxAddress, mfaRequired, mailViaGateway, imageReadsPerDay, aqeelEnabled, aqeelDailyQuestions, aqeelDailyUsd, aqeelRetentionDays, sanctionsMaxAgeDays` (list-file age), `managersEnabled, partnerProtectionEnabled, protectionCaseNewCustomer, protectionCaseNewPartner`, domains, the send hourly cap, WhatsApp and mail integration.
 - `GET /settings`: each role gets only its own group plus what every role needs to work (working calendar for the coordinators' clocks, quote currency). The Admin never receives markup, payment-terms or margin fields.
 - Both write one `settings.changed` audit row per field with before and after (as today).

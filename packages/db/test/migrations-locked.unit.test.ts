@@ -75,6 +75,8 @@ const PINNED: Record<string, string> = {
   '0059_ask_colleague.sql': '60c84ecd7b2b7c784c2fc4d0375ca0fb85845cf5ac017b65b6c3ff211efff9cc',
   '0060_cargo_facts.sql': '085c85d9b907a3c0f719f5a67c03e1069e191a4220db78cfd185ad990e7a9b86',
   '0061_lcl_digest.sql': '938441a5397deca7266ae7294c2beb324f13d164dac1e6cb1333d8f4eece8dce',
+  '0062_pricing_settings_retired.sql': '0a16fa1395408117631a919be0ad2f98cf4c7ca6f11b57a8e65804e46b42605c',
+  '0063_signin_known.sql': 'cd2e84835d71f078fe023e20d3d2cbdbfa84ea642f49600be028f82e2ec27f60',
 };
 
 /** Edited once before any deployment: exempt from the git comparison (HEAD holds the older text), but pinned above at the CURRENT text, so any further change fails. */

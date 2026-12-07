@@ -23,18 +23,23 @@ export const PUBLIC_KEY = 'spot:public';
 export const Public = () => SetMetadata(PUBLIC_KEY, true);
 
 const PROD = () => process.env.NODE_ENV === 'production';
+export const DEVICE_COOKIE_NAME = () => (PROD() ? '__Host-spot_device' : 'spot_device');
 export const SESSION_COOKIE = () => (PROD() ? '__Host-spot_session' : 'spot_session');
 const secureCookies = () => PROD() || process.env.COOKIE_INSECURE_DEV !== '1';
 
 export function readCookie(req: { headers: Record<string, string | string[] | undefined> }, name: string): string | null {
   for (const part of String(req.headers.cookie ?? '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0 && part.slice(0, i).trim() === name) { try { return decodeURIComponent(part.slice(i + 1).trim()); } catch { return null; } }   // a malformed value ("%") is ignored, never a 500
   }
   return null;
 }
 export function setSessionCookie(res: Response, s: { sessionToken: string; expiresAt: Date }) {
   res.cookie(SESSION_COOKIE(), s.sessionToken, { secure: secureCookies(), sameSite: 'lax', path: '/', expires: s.expiresAt, httpOnly: true });
+}
+/** The known-device cookie (docs/records/LOCKOUT-PROPOSAL.md): issued after a FULL sign-in, 60 days, HttpOnly, Secure; the API keeps only its hash. */
+export function setDeviceCookie(res: Response, token: string) {
+  res.cookie(DEVICE_COOKIE_NAME(), token, { secure: secureCookies(), sameSite: 'lax', path: '/', maxAge: 60 * 86_400_000, httpOnly: true });
 }
 export function clearSessionCookie(res: Response) {
   res.clearCookie(SESSION_COOKIE(), { path: '/', secure: secureCookies(), sameSite: 'lax' });
@@ -66,6 +71,16 @@ export class AuthGuard implements CanActivate {
  * share (INTERNAL_PROXY_SECRET); the header is believed only with that secret. Without the secret configured, it is never believed
  * (a stranger could otherwise pick their own address and dodge the sign-in limits).
  */
+/**
+ * The client address ONLY when the trusted proxy vouched for it (the shared secret matched); null otherwise. In production the sign-in routes use this and FAIL CLOSED when it is null: with no vouched address
+ * every visitor would be the proxy's address and every sign-in count would merge into one source (docs/records/LOCKOUT-PROPOSAL.md).
+ */
+export function trustedClientIp(req: { headers: Record<string, string | string[] | undefined> }): string | null {
+  const secret = process.env.INTERNAL_PROXY_SECRET;
+  const given = String(req.headers['x-spot-proxy-secret'] ?? '');
+  const claimed = String(req.headers['x-spot-client-ip'] ?? '');
+  return secret && claimed && given.length === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret)) ? claimed.slice(0, 80) : null;
+}
 export function clientIp(req: { ip?: string; headers: Record<string, string | string[] | undefined> }): string {
   const secret = process.env.INTERNAL_PROXY_SECRET;
   const given = String(req.headers['x-spot-proxy-secret'] ?? '');

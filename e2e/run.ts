@@ -30,6 +30,7 @@ export const E2E_ENV: Record<string, string> = {
   MFA_KEY: Buffer.alloc(32, 5).toString('base64'), MAIL_TOKEN_KEY: Buffer.alloc(32, 6).toString('base64'), LEARNING_KEY: Buffer.alloc(32, 8).toString('base64'),
   API_PORT: String(ports.api), WEB_PORT: String(ports.web), HOST: '127.0.0.1',
   API_URL: `http://127.0.0.1:${ports.api}`, WEB_ORIGIN: `http://127.0.0.1:${ports.web}`,
+  INTERNAL_PROXY_SECRET: 'e2e-proxy-secret-0123456789abcdef',   // `next start` runs as production: the web service refuses to start without it
   COOKIE_INSECURE_DEV: '1', NEXT_TELEMETRY_DISABLED: '1', TZ: 'UTC', SIGNIN_LIMIT_PER_10_MIN: '2000', SPOT_RATE_LIMIT_SCALE: '20',   // one address signs in and acts far more often than a person (apps/api/src/common/rate-limit.guard.ts)
   // files go to the Spot MinIO container (its development credentials, as in .env.example), in a bucket of their own, so a seeded file can be downloaded in the browser
   S3_ENDPOINT: `http://127.0.0.1:${process.env.S3_PORT ?? 4576}`, S3_REGION: 'me-central-1', S3_BUCKET: 'spot-e2e', S3_ACCESS_KEY: 'spot-dev', S3_SECRET_KEY: 'spot-dev-secret',

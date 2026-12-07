@@ -1,3 +1,4 @@
+import { forgetKnown } from './known.ts';
 import { withTenant, type Db } from '@spot/db';
 import { audit } from '@spot/kernel';
 import { AuthError, checkPassword, hashPassword, normaliseEmail, signOutEverywhere } from './auth.ts';
@@ -18,7 +19,7 @@ export async function resetOwnerAccess(db: Db, emailIn: string, o: { newPassword
   await withTenant(db, c.tenant_id, async (tx) => {
     const u = (await tx.query(`SELECT role, status FROM app_user WHERE id = $1`, [c.user_id])).rows[0];
     if (!u || (u.role !== 'owner' && u.role !== 'admin') || u.status !== 'active') throw new AuthError('forbidden', 'This resets an active Admin or Owner only.');
-    await tx.query(`UPDATE auth_credential SET password_hash = $2, password_changed_at = now(), failed_count = 0, locked_until = NULL, mfa_failed_count = 0, mfa_locked_until = NULL WHERE user_id = $1`, [c.user_id, hash]);
+    await tx.query(`UPDATE auth_credential SET password_hash = $2, password_changed_at = now() WHERE user_id = $1`, [c.user_id, hash]);
     if (o.clearMfa) {
       await tx.query(`DELETE FROM user_recovery_code WHERE user_id = $1`, [c.user_id]);
       await tx.query(`DELETE FROM user_mfa WHERE user_id = $1`, [c.user_id]);
@@ -28,5 +29,8 @@ export async function resetOwnerAccess(db: Db, emailIn: string, o: { newPassword
   });
   await db.query(`UPDATE auth_mfa_challenge SET used_at = now() WHERE user_id = $1 AND used_at IS NULL`, [c.user_id]);
   await db.query(`DELETE FROM signin_fail WHERE kind = 'user' AND subject = $1`, [subjectOf(email)]);
+  // the way back: the attack state, the shared budget, the code counters and every known device and source of this account are cleared too
+  await db.query(`DELETE FROM rate_hit WHERE key LIKE '%:' || $1 OR key LIKE 'mfa-fail:%:' || $2 || ':%'`, [subjectOf(email), c.user_id]);
+  await forgetKnown(db, c.tenant_id, c.user_id);
   return { userId: c.user_id, tenantId: c.tenant_id };
 }

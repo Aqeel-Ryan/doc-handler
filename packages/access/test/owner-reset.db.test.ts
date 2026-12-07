@@ -14,7 +14,6 @@ describe('the Admin and Owner way back in (server-side reset)', () => {
     const s = await acceptInvite(db, c.inviteToken, 'Lost Admin', 'old-password-123');
     await withTenant(db, c.tenantId, async (tx) => {
       await tx.query(`INSERT INTO user_mfa (user_id, tenant_id, secret_ciphertext, confirmed_at) VALUES ($1, app_current_tenant(), 'x', now())`, [s.userId]);
-      await tx.query(`UPDATE auth_credential SET failed_count = 9, locked_until = now() + interval '1 hour' WHERE user_id = $1`, [s.userId]);
     });
     await resetOwnerAccess(db, email, { newPassword: 'brand-new-password-1', clearMfa: true }, 'system:cli:test@host');
     expect(await sessionUser(db, s.sessionToken)).toBeNull();

@@ -24,11 +24,19 @@ import { creditLimitWarnings, loadTermsPolicy, storedTerms, termsLine, validateT
  *  - the markup is required input and never defaulted (the compare API shows the suggestion; the person presses "Use this markup" or types one);
  *  - sell = markupResult(cost, markupPct).sell: the OLD formula, a MARKUP on cost (sell = cost * (1 + markup/100), round2), the one definition in packages/quoting/src/margin/price.ts;
  *  - an option that is INCOMPLETE can be quoted only when the person acknowledged what is not priced when choosing it; the quotation (mail and PDF) then states each exclusion (customer_quote.exclusions) and never states a component as included that was not priced;
- *  - validity = the earlier of the option's own validity and today + company_setting.quote_valid_days; a chosen option past its validity cannot be drafted from;
+ *  - validity (decision 56) is the person's date, required in the input (the screen starts it at the EARLIEST validity among the partner quotes of the chosen option, and empty when no partner gave one): MARSA supplies no validity of its own. A date in the past is refused; a date later than the partner's earliest is allowed, with a notice (`validityNotice`). A chosen option past its own validity cannot be drafted from;
  *  - the minimum-margin warning (company_setting.min_margin_pct, per mode) is stored as below_minimum and shown: a warning, never a block;
  *  - payment terms are OPTIONAL (./terms.ts): with the company switch off customer_quote.terms is null and nothing about them appears anywhere; with it on they are stated only when the coordinator chose some.
  */
-export interface QuotationInput { marginPct: number; language: PdfLanguage; showRouting: boolean; note?: string | null; /** Optional payment terms; refused while the company switch is off, or beyond what the customer may have. */ terms?: QuoteTerms | null }
+/** With no partner validity to start from, the coordinator's date may be at most this many days from today. */
+export const MAX_UNGROUNDED_DAYS = 400;
+export interface QuotationInput {
+  marginPct: number; language: PdfLanguage; showRouting: boolean; note?: string | null;
+  /** The last day the quotation is valid (YYYY-MM-DD), required: the coordinator gives it (decision 56). */
+  validUntil: string;
+  /** Payment terms: with the company switch ON the coordinator must say: `undefined` (nothing chosen) is refused, `null` is the explicit "No payment terms" (decision 55). Refused while the switch is off when not null, or beyond what the customer may have. */
+  terms?: QuoteTerms | null;
+}
 export interface QuotationDeps { store: ObjectStore; /** Replaced in tests that have no Chromium. */ render?: (d: QuotePdfData) => Promise<Uint8Array>; now?: Date }
 
 export interface QuotationView {
@@ -139,12 +147,17 @@ async function makePdf(tx: Tx, quoteId: string, tenantId: string, version: numbe
 /** The HTML of the PDF, for a quotation (used by the layout test and nowhere that sends). */
 export async function quotationHtml(tx: Tx, quoteId: string): Promise<string> { return quoteHtml(await quotePdfData(tx, quoteId, null)); }
 
-async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: QuotationInput, deps: QuotationDeps, revise: boolean): Promise<{ quotation: QuotationView; messageId: string; warnings: string[]; creditWarnings: CreditWarning[]; approval: ApprovalState }> {
+async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: QuotationInput, deps: QuotationDeps, revise: boolean): Promise<{ quotation: QuotationView; messageId: string; warnings: string[]; /** A one-line notice, not a block: the date is later than the partner's validity. */ validityNotice: string | null; creditWarnings: CreditWarning[]; approval: ApprovalState }> {
   const uid = userId(actor);
   const now = deps.now ?? new Date();
   if (typeof input.marginPct !== 'number' || !Number.isFinite(input.marginPct) || input.marginPct < 0 || input.marginPct >= 100) throw new QuotingError('invalid', 'Confirm the markup on cost: a number from 0 up to (not including) 100 percent.');
   if (!['en', 'ar', 'both'].includes(input.language)) throw new QuotingError('invalid', 'Choose the language of the quotation.');
   const marginPct = Math.round(input.marginPct * 100) / 100;
+  const today = todayIso(now);
+  const validUntil = input.validUntil;
+  const day = typeof validUntil === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(validUntil) ? new Date(`${validUntil}T00:00:00Z`) : null;
+  if (!day || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== validUntil) throw new QuotingError('invalid', 'Give the date until which the quotation is valid.');
+  if (validUntil < today) throw new QuotingError('invalid', `The valid-until date is in the past. Give today or a later date.`);
   const r = (await tx.query(
     `SELECT r.*, c.language AS customer_language, c.name AS customer_name, k.email AS contact_email, k.name AS contact_name, (SELECT common_mailbox_address FROM company_setting) AS common_mailbox
        FROM rfq r LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id LEFT JOIN customer_contact k ON k.id = r.contact_id AND k.tenant_id = r.tenant_id WHERE r.id = $1 FOR UPDATE OF r`, [rfqId])).rows[0];
@@ -165,20 +178,20 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   }
   if (!o.eligible) throw new QuotingError('refused', `The chosen option is not eligible. ${o.ineligible_reason ?? ''}`.trim());
   if (o.price == null || Number(o.price) <= 0) throw new QuotingError('refused', 'The chosen option has no price.');
-  const today = todayIso(now);
   if (o.valid_str && o.valid_str < today) throw new QuotingError('refused', `The chosen option’s price expired on ${dayText(o.valid_str)}. Ask the partner for a new price, or compare again.`);
   const live = (await tx.query(`SELECT id, status, version, message_id FROM customer_quote WHERE rfq_id = $1 AND status IN ('draft', 'sent', 'accepted') ORDER BY version DESC`, [rfqId])).rows;
   if (live.some((q) => q.status === 'accepted')) throw new QuotingError('conflict', 'The customer accepted a quotation. It is final.');
   if (!revise && live.some((q) => q.status === 'sent')) throw new QuotingError('conflict', 'A quotation was already sent. To replace it, revise it: the customer is then sent a new version.');
 
-  const cs = (await tx.query(`SELECT quote_valid_days FROM company_setting`)).rows[0];
   const policy = await loadTermsPolicy(tx, rfqId);
   const approver = await approvalContext(tx, rfqId);
-  const terms = validateTerms(input.terms ?? null, policy, { approvalAvailable: !!approver?.manager });   // refused (nothing is changed yet) when switched off, not in the company's list, or beyond what this customer may have (unless the manager can approve it)
+  const terms = validateTerms(input.terms, policy, { approvalAvailable: !!approver?.manager });   // refused (nothing is changed yet) when switched off, not in the company's list, or beyond what this customer may have (unless the manager can approve it)
   const cost = Number(o.price), currency = String(o.currency).trim();
   const sell = markupResult(cost, marginPct).sell;
-  const byDays = addDaysIso(today, Number(cs.quote_valid_days));
-  const validUntil = o.valid_str && o.valid_str < byDays ? o.valid_str : byDays;
+  // no partner gave a date: the person's own date is bounded (not years away by a typing slip)
+  if (!o.valid_str && validUntil > addDaysIso(today, MAX_UNGROUNDED_DAYS)) throw new QuotingError('invalid', 'The valid-until date is too far away. Give a date within 400 days from today.');
+  const laterThanPartner = !!o.valid_str && validUntil > o.valid_str;   // a notice, not a block (decision 56)
+  const validityNotice = laterThanPartner ? `This is later than the partner’s validity (${dayText(o.valid_str)})` : null;
   const mode = await modeOf(tx, rfqId);
   const minimum = await minimumMarginFor(tx, mode);
   const below = minimum != null && marginPct < minimum;
@@ -256,7 +269,7 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   // a manager's approval, when the rules ask for it (markup by the Owner's policy, credit beyond the allowance): the step is prepared and the Send is blocked until the manager decides
   await ensureApprovals(tx, { quoteId, actor, now });
 
-  const data = { version, option_id: o.id, margin_pct: marginPct, below_minimum: below, language: input.language, revised: revise && live.some((q) => q.status === 'sent'), ...(policy.enabled ? { terms } : {}) };
+  const data = { version, option_id: o.id, margin_pct: marginPct, below_minimum: below, language: input.language, valid_until: validUntil, partner_valid_until: o.valid_str ?? null, later_than_partner: laterThanPartner, revised: revise && live.some((q) => q.status === 'sent'), ...(policy.enabled ? { terms } : {}) };
   await addTimeline(tx, { rfqId, actor, kind: 'quotation.drafted', data });
   await audit(tx, { actor, action: 'quotation.drafted', entity: 'customer_quote', entityId: quoteId, data: { ...data, cost, sell, currency, note: input.note ?? null } });
   // review log R15 (decision 19: price-bearing, logged only): the suggested markup against the markup the person confirmed
@@ -265,7 +278,7 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   const view = toView(q, minimum, mode, policy.enabled);
   const creditWarnings = policy.enabled ? await creditLimitWarnings(tx, { rfqId, sell, currency, now }) : [];
   if (policy.enabled) view.warnings = creditWarnings;
-  return { quotation: view, messageId, warnings: below && minimum != null ? [minimumWarningText(mode, marginPct, minimum)] : [], creditWarnings, approval: await approvalState(tx, rfqId, uid) };
+  return { quotation: view, messageId, warnings: below && minimum != null ? [minimumWarningText(mode, marginPct, minimum)] : [], validityNotice, creditWarnings, approval: await approvalState(tx, rfqId, uid) };
 }
 
 /** Drafts the quotation (a new version when an older draft stands). Refused while a sent one stands: revise it instead. */

@@ -19,7 +19,7 @@ const NO_DATA: QuotationData = { stage: '', status: '', chosen: null, margin: nu
 
 /**
  * "REVIEW THE PRICE" (decision 23, merges 2 and 3): ONE screen. The comparison opens by itself (POST compare/open, once, when partner prices are in and nothing is compared yet); "Compare again" rebuilds it.
- * The person picks an option (a radio: nothing is picked for them, the suggested one is only marked), and for the one picked the screen shows what has to be answered: the figures read from a partner's image with
+ * The person picks an option (a radio: nothing is picked for them, the Lowest price one is only marked), and for the one picked the screen shows what has to be answered: the figures read from a partner's image with
  * a tick that they were checked against the attachment, the coverage question(s) (the partner's sentence and Spot's reading are TEXT: Yes and No start empty), a tick for each thing the option does not price, the cost, the
  * markup (starting with the SUGGESTED percent), the payment terms (only when the company switch is on) and the language. ONE button, "Make the quotation draft at X%", posts every answer
  * (POST /rfqs/:id/review-price); the server checks each in one transaction and a refusal is shown beside the answer it names (`error.params.answer`).
@@ -121,7 +121,7 @@ export function ReviewPrice({ rfqId, canEdit, comparison, margin, quotation, quo
     ...(quotation ?? NO_DATA),
     chosen: { optionId: sel.id, cost: sel.price, currency: sel.currency, validUntil: sel.validUntil, routing: sel.routing, transitDays: sel.transitDays, through: sel.through, usable: true, unpriced: unpriced.map((u) => ({ component: u.component, text: u.text })), acknowledgement: null,
       legs: sel.legs.map((l) => ({ quote_id: l.quote_id, partner: l.partner, lanes: l.lanes, transit_days: l.transit_days, routing: l.routing, via_port: l.via_port })) },
-    margin: { suggestedPct: margin.suggestion.pct, source: margin.suggestion.source, note: margin.suggestion.note ?? null, minimumPct: margin.minimum, mode: margin.suggestion.mode, result: null, ...(quotation?.margin?.creditCostPctPer30 != null ? { creditCostPctPer30: quotation.margin.creditCostPctPer30 } : {}) },
+    margin: { suggestedPct: margin.suggestion.pct, source: margin.suggestion.source, note: margin.suggestion.note ?? null, minimumPct: margin.minimum, mode: margin.suggestion.mode, result: null },
   } : null;
   const mine = (a: string) => (refusal && refusal.answer === a ? refusal.text : null);
 

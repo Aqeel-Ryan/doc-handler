@@ -25,7 +25,7 @@ async function chosen(tx: Tx, rfqId: string, o: { price?: number; valid?: string
   await tx.query(`UPDATE rfq SET chosen_option_id = $2, stage = 'quote' WHERE id = $1`, [rfqId, id]);
   return id;
 }
-const input = { marginPct: 12, language: 'en' as const, showRouting: false };
+const input = { validUntil: '2026-11-19', marginPct: 12, language: 'en' as const, showRouting: false };
 
 describe('drafting the quotation', () => {
   it('prices cost + margin as a markup (the old formula), stores the PDF and writes a draft to the customer', async () => {
@@ -53,17 +53,41 @@ describe('drafting the quotation', () => {
     });
   });
 
-  it('validity is the earlier of the option’s validity and today + the company days; Arabic and both languages write the body from the right template', async () => {
+  it('validity is the coordinator’s date (decision 56): required, never defaulted from a setting; later than the partner’s shows a notice, a past date is refused; Arabic and both languages write the body from the right template', async () => {
     const w = await world(worlds);
     await as(w, async (tx) => {
       const rfq = await mkRfq(tx, w, 'FCL');
       await chosen(tx, rfq.id, { valid: '2026-11-14' });
-      expect((await draftQuotation(tx, actor(w), rfq.id, { ...input, language: 'ar' }, deps)).quotation.validUntil).toBe('2026-11-14');
+      // later than the partner's earliest validity: allowed, with a one-line notice (not a block); the date stored is the person's own
+      const later = await draftQuotation(tx, actor(w), rfq.id, { ...input, language: 'ar', validUntil: '2026-11-30' }, deps);
+      expect(later.quotation.validUntil).toBe('2026-11-30');
+      expect(later.validityNotice).toBe('This is later than the partner’s validity (14 Nov 2026)');
+      expect((await tx.query(`SELECT data FROM audit_entry WHERE action = 'quotation.drafted' ORDER BY at DESC LIMIT 1`)).rows[0].data).toMatchObject({ valid_until: '2026-11-30', partner_valid_until: '2026-11-14', later_than_partner: true });
+      // the partner's own date, or earlier: no notice
+      const same = await draftQuotation(tx, actor(w), rfq.id, { ...input, language: 'ar', validUntil: '2026-11-14' }, deps);
+      expect(same.quotation.validUntil).toBe('2026-11-14');
+      expect(same.validityNotice).toBeNull();
       const both = await draftQuotation(tx, actor(w), rfq.id, { ...input, language: 'both' }, deps);
       const body = (await tx.query(`SELECT body, subject FROM rfq_message WHERE id = $1`, [both.messageId])).rows[0];
       expect(body.body).toContain('Dear Quillon Pemberton');
       expect(body.body).toContain('السيد/السيدة Quillon Pemberton');
       expect(body.body).toContain('————————————');
+    });
+  });
+
+  it('the date is required and a date in the past is refused, in plain words; with no partner validity the quotation still needs the date (nothing is filled in)', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL');
+      await chosen(tx, rfq.id, { valid: null });
+      const { validUntil: _v, ...noDate } = input;
+      await expect(draftQuotation(tx, actor(w), rfq.id, noDate as typeof input, deps)).rejects.toThrow(/Give the date until which the quotation is valid/);
+      await expect(draftQuotation(tx, actor(w), rfq.id, { ...input, validUntil: '2026-13-45' }, deps)).rejects.toThrow(/Give the date until which/);
+      await expect(draftQuotation(tx, actor(w), rfq.id, { ...input, validUntil: '2026-11-11' }, deps)).rejects.toThrow(/in the past/);
+      await expect(draftQuotation(tx, actor(w), rfq.id, { ...input, validUntil: '2028-01-01' }, deps)).rejects.toThrow(/too far away/);   // no partner date: at most 400 days from today
+      expect((await draftQuotation(tx, actor(w), rfq.id, { ...input, validUntil: '2027-12-17' }, deps)).quotation.validUntil).toBe('2027-12-17');   // today (2026-11-12) + 400 days
+      expect((await draftQuotation(tx, actor(w), rfq.id, { ...input, validUntil: '2026-11-12' }, deps)).quotation.validUntil).toBe('2026-11-12');   // today is not the past
+      expect((await tx.query(`SELECT count(*)::int AS n FROM customer_quote WHERE rfq_id = $1`, [rfq.id])).rows[0].n).toBe(2);   // the refusals made nothing: only the two good drafts exist
     });
   });
 
@@ -169,7 +193,7 @@ describe('the real PDF of a real quotation (needs Chromium; skipped with a reaso
     await as(w, async (tx) => {
       const rfq = await mkRfq(tx, w, 'FCL');
       await chosen(tx, rfq.id, { price: 1234.56, routing: 'via_hub' });
-      const made = await draftQuotation(tx, actor(w), rfq.id, { marginPct: 12.5, language: 'both', showRouting: true }, { store, render: renderQuotePdf, now: NOW });
+      const made = await draftQuotation(tx, actor(w), rfq.id, { validUntil: '2026-11-19', marginPct: 12.5, language: 'both', showRouting: true }, { store, render: renderQuotePdf, now: NOW });
       const pdf = await quotationPdf(tx, store, rfq.id);
       const t = (await extractText({ filename: 'q.pdf', mime: 'application/pdf', bytes: pdf!.bytes })).text;
       expect(t).toContain('1,388.88');   // 1234.56 * 1.125

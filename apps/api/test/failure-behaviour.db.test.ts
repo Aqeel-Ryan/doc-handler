@@ -59,7 +59,7 @@ async function rfqWithOption(): Promise<string> {
   });
   return id;
 }
-const draft = (id: string) => call('POST', `/rfqs/${id}/quotation`, sara, { marginPct: 12.5, language: 'en', showRouting: true });
+const draft = (id: string) => call('POST', `/rfqs/${id}/quotation`, sara, { validUntil: '2099-12-31', marginPct: 12.5, language: 'en', showRouting: true });
 async function makeDraft(id: string) { const r = await draft(id); expect(r.status, r.text).toBe(200); return { mid: r.json.messageId as string, hash: r.json.draft.hash as string }; }
 const send = (id: string, mid: string, hash: string) => call('POST', `/rfqs/${id}/messages/${mid}/send`, sara, { content_hash: hash });
 const row = (mid: string) => sql(async (tx) => (await tx.query(`SELECT status, error, claimed_by FROM rfq_message WHERE id = $1`, [mid])).rows[0]);

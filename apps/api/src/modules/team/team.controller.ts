@@ -1,8 +1,9 @@
-import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { withTenant } from '@spot/db';
 import { reconcileApprovals } from '@spot/quoting/approval';
-import { can, createInvite, listTeam, revokeInvite, setManager, updateUser } from '@spot/access';
+import { audit } from '@spot/kernel';
+import { can, clearSignInLimits, createInvite, listTeam, revokeInvite, setManager, updateUser } from '@spot/access';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { teamHttp } from '../../common/auth-errors.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
@@ -66,6 +67,17 @@ export class TeamController {
       if (!r) throw notFound();
       return { ok: true };
     } catch (e) { return teamHttp(e); }
+  }
+
+  /** "Clear sign-in limits" for one person: the delays, the attack state, the shared budget and the code counters of the account (never the known devices). The Admin's; audited. */
+  @Post('users/:id/clear-sign-in-limits') @HttpCode(200)
+  async clearLimits(@Req() req: AuthedRequest, @Param('id') id: string) {
+    if (!can(req.session, 'team.manage')) throw forbidden('Only the Admin can clear sign-in limits.');
+    if (!UUID.test(id)) throw notFound();
+    const r = await clearSignInLimits(this.deps.db, req.tenantId, id);
+    if (!r) throw notFound();
+    await withTenant(this.deps.db, req.tenantId, (tx) => audit(tx, { actor: req.actor, action: 'auth.sign_in_limits_cleared', entity: 'user', entityId: id, data: {} }));
+    return { ok: true };
   }
 
   /** Gives a coordinator a manager, or takes it away (managerId null). The Admin's, and only while the Managers switch is on. */

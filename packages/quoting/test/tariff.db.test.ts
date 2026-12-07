@@ -182,7 +182,7 @@ describe('the quotation never states where a destination price came from', () =>
       await chooseOption(tx, actor(w), rfq.id, o.id, [], { now: NOW });
       let seen: QuotePdfData | null = null;
       const render = async (d: QuotePdfData) => { seen = d; return new TextEncoder().encode('%PDF-1.4 test'); };
-      const made = await draftQuotation(tx, actor(w), rfq.id, { marginPct: 10, language: 'both', showRouting: false }, { store: new MemoryObjectStore(), render, now: NOW });
+      const made = await draftQuotation(tx, actor(w), rfq.id, { validUntil: '2099-12-31', marginPct: 10, language: 'both', showRouting: false }, { store: new MemoryObjectStore(), render, now: NOW });
       expect(made.quotation.cost).toBe(1040);
       expect(seen).not.toBeNull();
       const everything = JSON.stringify({ seen, mail: (await tx.query(`SELECT subject, body FROM rfq_message WHERE id = $1`, [made.messageId])).rows[0], q: made.quotation });

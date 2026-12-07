@@ -14,7 +14,7 @@ const COMPONENTS = ['origin', 'freight', 'destination'] as const;
 
 /**
  * "Compare and choose" on "Review the price": every partner price side by side, in the company's currency, with what is priced and what is missing. The comparison is opened by the screen itself (POST compare/open);
- * "Compare again" rebuilds it. The suggestion is only a mark: nothing is chosen until the person picks an option (a radio, empty at the start). The pick is held by the screen and posted with the one button.
+ * "Compare again" rebuilds it. Lowest price is only a mark: nothing is chosen until the person picks an option (a radio, empty at the start). The pick is held by the screen and posted with the one button.
  */
 export function Compare({ rfqId, canEdit, comparison, selectedId, onSelect, pickable, opening }: { rfqId: string; canEdit: boolean; comparison: Comparison; selectedId: string | null; onSelect: (o: CompareOption) => void; pickable: (o: CompareOption) => boolean; opening: boolean }) {
   const tr = useTr();
@@ -57,7 +57,7 @@ export function Compare({ rfqId, canEdit, comparison, selectedId, onSelect, pick
           <div className="small muted"><T>Answer it in the second-lane review above, near the lanes.</T></div>
         </div>
       ))}
-      <p className="note-box" data-testid="compare-tick-note"><Icon name="info" /><span><T>The suggestion is only a tick: you choose.</T></span></p>
+      <p className="note-box" data-testid="compare-tick-note"><Icon name="info" /><span><T>Lowest price is only a mark: you choose.</T></span></p>
       {(c.lanes ?? []).length > 1 && (
         <p style={{ margin: 0 }} data-testid="compare-lanes">
           {(c.lanes ?? []).map((l, i) => <span key={l.seq}>{i > 0 && ' · '}<b><T vars={{ n: l.seq }}>{'Lane {n}'}</T></b>: <span dir="auto">{l.origin} → {l.destination}</span></span>)}
@@ -141,11 +141,11 @@ function Row({ o, canEdit, locked, ok, selected, onSelect, ack }: { o: CompareOp
       <td data-label={tr('Where the price stops')} data-testid="option-coverage"><TD vars={cover.vars}>{cover.text}</TD></td>
       <td data-label={tr('Notes')}>
         <div className="stack" style={{ gap: 6 }}>
-          {o.suggested && <div><StatusPill tone="ok" icon="check"><span data-testid="badge-suggested"><T>Suggested</T></span></StatusPill></div>}
+          {o.suggested && <div><StatusPill tone="ok" icon="check"><span data-testid="badge-suggested"><T>Lowest price</T></span></StatusPill></div>}
           {!o.complete && (
             <div data-testid="badge-incomplete"><StatusPill tone="need" icon="alert"><T>Incomplete</T></StatusPill>
               <ul className="plain-list small">{o.incompleteReasons.map((r, i) => <li key={i} data-testid="incomplete-reason" data-code={r.code} dir="auto"><ReasonText r={r} /></li>)}</ul>
-              {o.eligible && o.choosable && !o.chosen && <div className="small muted" data-testid="incomplete-choosable"><T>It is never suggested or ranked first, but you can choose it by acknowledging what is not priced.</T></div>}</div>
+              {o.eligible && o.choosable && !o.chosen && <div className="small muted" data-testid="incomplete-choosable"><T>It is never marked Lowest price or ranked first, but you can choose it by acknowledging what is not priced.</T></div>}</div>
           )}
           {!o.eligible && (
             <div data-testid="badge-ineligible"><StatusPill tone="need" icon="ban">{o.ineligible.some((r) => r.code === 'image_unconfirmed') ? <T>Not confirmed</T> : <T>Not eligible</T>}</StatusPill>

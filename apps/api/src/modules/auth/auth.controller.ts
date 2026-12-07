@@ -3,10 +3,10 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant } from '@spot/db';
 import {
-  acceptInvite, beginSignIn, needsStaffMfa, changePassword, completeMfaSignIn, confirmMfaSetup, disableMfa, inviteInfo, mfaStatus, signOut, startMfaSetup, takeLockoutNotice, updateProfile,
+  acceptInvite, beginSignIn, needsStaffMfa, changePassword, completeMfaSignIn, confirmMfaSetup, disableMfa, inviteInfo, mfaStatus, signOut, startMfaSetup, takeLockoutNotice, takeNewPlaceNotice, updateProfile,
   type SignedIn,
 } from '@spot/access';
-import { clearSessionCookie, clientIp as ip, csrfFor, Public, setSessionCookie, type AuthedRequest } from '../../common/auth.guard.ts';
+import { clearSessionCookie, clientIp, trustedClientIp, csrfFor, DEVICE_COOKIE_NAME, Public, readCookie, setDeviceCookie, setSessionCookie, type AuthedRequest } from '../../common/auth.guard.ts';
 import { authHttp } from '../../common/auth-errors.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded } from '../../common/errors.ts';
@@ -17,8 +17,20 @@ import { parse } from '../../common/zod.ts';
 export class AuthController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
 
+  /** The sign-in source. In production the proxy must have vouched for it: otherwise sign-in fails closed with a log line (never one merged source for every visitor). */
+  private source(req: AuthedRequest): string {
+    const t = trustedClientIp(req);
+    if (t) return t;
+    if ((process.env.NODE_ENV ?? '').trim().toLowerCase() === 'production') {
+      console.error('sign-in refused: the web proxy did not vouch for the visitor\'s address (x-spot-client-ip with a matching x-spot-proxy-secret). Check INTERNAL_PROXY_SECRET in both services.');
+      throw new Coded(503, 'unavailable', 'The service is not answering. Try again in a moment.');
+    }
+    return clientIp(req);
+  }
+
   private done(res: Response, s: SignedIn) {
     setSessionCookie(res, s);
+    if (s.deviceToken) setDeviceCookie(res, s.deviceToken);   // after a FULL sign-in only: the browser becomes a known device for 60 days
     return { step: 'signed_in' as const };
   }
 
@@ -26,7 +38,7 @@ export class AuthController {
   async signIn(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
     const b = parse(z.object({ email: z.string().max(320), password: z.string().max(400) }), body);
     try {
-      const r = await beginSignIn(this.deps.db, b.email, b.password, { ip: ip(req), userAgent: String(req.headers['user-agent'] ?? ''), now: this.deps.now() });
+      const r = await beginSignIn(this.deps.db, b.email, b.password, { ip: this.source(req), userAgent: String(req.headers['user-agent'] ?? ''), now: this.deps.now(), deviceToken: readCookie(req, DEVICE_COOKIE_NAME()) });
       return r.kind === 'mfa' ? { step: 'mfa' as const, challenge: r.challenge } : this.done(res, r.session);
     } catch (e) { return authHttp(e); }
   }
@@ -34,7 +46,7 @@ export class AuthController {
   @Public() @Post('auth/mfa') @HttpCode(200)
   async mfa(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
     const b = parse(z.object({ challenge: z.string().max(200), code: z.string().max(40) }), body);
-    try { return this.done(res, await completeMfaSignIn(this.deps.db, b.challenge, b.code, { ip: ip(req), userAgent: String(req.headers['user-agent'] ?? ''), now: this.deps.now() })); }
+    try { return this.done(res, await completeMfaSignIn(this.deps.db, b.challenge, b.code, { ip: this.source(req), userAgent: String(req.headers['user-agent'] ?? ''), now: this.deps.now(), deviceToken: readCookie(req, DEVICE_COOKIE_NAME()) })); }
     catch (e) { return authHttp(e); }
   }
 
@@ -56,7 +68,7 @@ export class AuthController {
   @Public() @Post('invites/:token/accept') @HttpCode(200)
   async accept(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response, @Param('token') token: string, @Body() body: unknown) {
     const b = parse(z.object({ displayName: z.string().trim().min(1).max(120), password: z.string().max(400) }), body);
-    try { return this.done(res, await acceptInvite(this.deps.db, token, b.displayName, b.password, { ip: ip(req), userAgent: String(req.headers['user-agent'] ?? ''), now: this.deps.now() })); }
+    try { return this.done(res, await acceptInvite(this.deps.db, token, b.displayName, b.password, { ip: this.source(req), userAgent: String(req.headers['user-agent'] ?? ''), now: this.deps.now() })); }
     catch (e) { return authHttp(e); }
   }
 
@@ -77,10 +89,10 @@ export class AuthController {
     };
   }
 
-  /** "Your account was locked on <time> after N wrong attempts from <n> sources": the newest lock the person has not been told about, once (it is marked seen as it is read), or `{ notice: null }`. No email is ever sent for a lock. */
+  /** "Someone tried to sign in to your account N times from <n> sources": the newest episode of guessing the person has not been told about, once (it is marked seen as it is read), or `{ notice: null }`; and `newPlace`, true once when this session began from a source the account did not know. No email is ever sent. */
   @Get('me/lockout-notice')
   async lockoutNotice(@Req() req: AuthedRequest) {
-    return { notice: await takeLockoutNotice(this.deps.db, req.tenantId, req.session.id, this.deps.now()) };
+    return { notice: await takeLockoutNotice(this.deps.db, req.tenantId, req.session.id, this.deps.now()), newPlace: await takeNewPlaceNotice(this.deps.db, req.tenantId, req.session.sessionId) };
   }
 
   @Patch('me')
@@ -116,7 +128,7 @@ export class AuthController {
     // the password is re-checked first (a stolen session proves nothing about it)
     const { passwordMatches } = await import('@spot/access');
     if (!(await passwordMatches(this.deps.db, req.session.id, b.password, this.deps.now()))) throw new Coded(401, 'invalid', 'Your password is not right.');
-    try { await disableMfa(this.deps.db, req.tenantId, req.session.id, b.code, this.deps.now()); } catch (e) { return authHttp(e); }
+    try { await disableMfa(this.deps.db, req.tenantId, req.session.id, b.code, this.deps.now(), req.session.sessionId); } catch (e) { return authHttp(e); }
     return { ok: true };
   }
 }

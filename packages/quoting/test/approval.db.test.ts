@@ -17,7 +17,7 @@ const actor = (w: World) => `user:${w.user}`;
 const store = new MemoryObjectStore();
 const render = async () => new TextEncoder().encode('%PDF-1.4 test pdf');
 const deps = { store, render, now: NOW };
-const input = { marginPct: 12, language: 'en' as const, showRouting: false };
+const input = { validUntil: '2099-12-31', marginPct: 12, language: 'en' as const, showRouting: false };
 
 async function chosen(tx: Tx, rfqId: string, price = 1000): Promise<string> {
   const id = (await tx.query(
@@ -71,7 +71,7 @@ describe('approval is asked only when Managers is on AND the coordinator has a m
     await as(w, async (tx) => {
       await tx.query(`UPDATE company_setting SET managers_enabled = true, approval_markup_policy = 'always', min_margin_pct = '{"FCL": 10}', payment_terms_enabled = true, payment_terms_max_days = 30`);
       const rfq = await mkRfq(tx, w, 'FCL'); await chosen(tx, rfq.id);
-      const made = await draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: 5 }, deps);
+      const made = await draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: 5, terms: null }, deps);
       expect(await requests(tx, rfq.id)).toEqual([]);
       expect(stoppedByApproval(await trySend(tx, w, rfq.id, made.messageId))).toBe(false);
       await expect(draftQuotation(tx, actor(w), rfq.id, { ...input, terms: { kind: 'credit', days: 60 } }, deps)).rejects.toThrow(/More days than this customer may have/);

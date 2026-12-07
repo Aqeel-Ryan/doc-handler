@@ -4,7 +4,7 @@ import { asPerson, policy } from './roles';
 import { answerOption } from './review-support';
 
 // Payment terms are OPTIONAL and OFF by default. This spec runs the whole story per language on seeded customers ("Terms Off/None/Ready <lang>"): switched off there is no field anywhere and the
-// mail carries nothing; switched on, a quotation can still go with none; credit comes from the standard list up to the customer's days; the limit warns; the credit cost only suggests.
+// mail carries nothing; switched on, NOTHING is pre-selected (decision 55: the coordinator picks, "No payment terms" included; the customer's standing terms are shown as a fact); credit comes from the standard list up to the customer's days; the limit warns; the markup never moves because of credit (decision 54).
 // The company switch is put back OFF at the end, whatever happens. The Owner holds the policy and the customers' standing terms; the coordinator Sara works the quotations (read only on the policy).
 const API = process.env.API_URL ?? 'http://127.0.0.1:4110';
 interface Outbox { mails: Array<{ to: string[]; subject: string; text: string; attachments: Array<{ mimeType: string }> }> }
@@ -26,7 +26,7 @@ const customerId = async (page: Page, name: string) => {
 };
 
 test.afterAll(async ({ browser }, info) => {
-  await policy(browser, info, { paymentTermsEnabled: false, creditCostPctPer30: null });
+  await policy(browser, info, { paymentTermsEnabled: false });
 });
 
 test.describe.serial('payment terms', () => {
@@ -57,21 +57,21 @@ test.describe.serial('payment terms', () => {
     await expect(page.getByTestId('review-form')).toBeVisible();
   });
 
-  test('the Owner switches payment terms on, sets the policy and the credit cost, and it is kept', async ({ browser }, info) => {
+  test('the Owner switches payment terms on and sets the policy (no credit cost, no new-customer default: decisions 54 and 55), and it is kept', async ({ browser }, info) => {
     const { ctx, page } = await asPerson(browser, 'owner', info);
     await page.goto('/policy');
     await page.locator('input[name="paymentTermsEnabled"]').check();
     await expect(page.getByTestId('payment-terms-policy')).toBeVisible();
     await page.locator('input[name="paymentTermsStandardDays"]').fill('0, 7, 15, 30, 45, 60');
-    await page.locator('select[name="paymentTermsNewCustomer"]').selectOption('advance');
+    await expect(page.locator('select[name="paymentTermsNewCustomer"]')).toHaveCount(0);
+    await expect(page.locator('input[name="creditCostOn"]')).toHaveCount(0);
+    await expect(page.locator('input[name="creditCostPctPer30"]')).toHaveCount(0);
     await page.locator('input[name="paymentTermsMaxDays"]').fill('0');
-    await page.locator('input[name="creditCostOn"]').check();
-    await page.locator('input[name="creditCostPctPer30"]').fill('1.5');
     await page.getByRole('button', { name: /Save policy|حفظ السياسات/ }).click();
-    await expect.poll(async () => (await apiGet<{ paymentTermsEnabled: boolean; creditCostPctPer30: number | null }>(page, '/settings')).creditCostPctPer30).toBe(1.5);
+    await expect.poll(async () => (await apiGet<{ paymentTermsEnabled: boolean }>(page, '/settings')).paymentTermsEnabled).toBe(true);
     await page.reload();
     await expect(page.locator('input[name="paymentTermsEnabled"]')).toBeChecked();
-    await expect(page.locator('input[name="creditCostPctPer30"]')).toHaveValue('1.5');
+    expect(await apiGet<Record<string, unknown>>(page, '/settings')).not.toHaveProperty('creditCostPctPer30');
     expect((await apiGet<{ paymentTermsStandardDays: number[] }>(page, '/settings')).paymentTermsStandardDays).toEqual([0, 7, 15, 30, 45, 60]);
     await ctx.close();
   });
@@ -81,8 +81,11 @@ test.describe.serial('payment terms', () => {
     await openRfq(page, `Terms None ${lang}`);
     await answerOption(page);
     await expect(page.getByTestId('terms-choice')).toBeVisible();
-    await expect(page.getByTestId('terms-kind')).toHaveValue('advance');   // the company's default for a new customer ...
-    await page.getByTestId('terms-kind').selectOption('none');            // ... but "No payment terms" is always a choice
+    await expect(page.getByTestId('terms-kind')).toHaveValue('');   // nothing is pre-selected: not even "In advance" (decision 55)
+    await expect(page.getByTestId('terms-unchosen')).toBeVisible();
+    await expect(page.getByTestId('quotation-make')).toBeDisabled();   // until the coordinator chooses
+    await page.getByTestId('terms-kind').selectOption('none');            // "No payment terms" is an explicit choice
+    await expect(page.getByTestId('terms-unchosen')).toHaveCount(0);
     await expect(page.getByTestId('terms-no-credit')).toBeVisible();
     expect(await page.getByTestId('terms-kind').locator('option[value="credit"]').evaluate((o) => (o as HTMLOptionElement).disabled)).toBe(true);
     if (lang === 'ar') await page.getByTestId('quotation-language').selectOption('ar');
@@ -99,23 +102,28 @@ test.describe.serial('payment terms', () => {
     expect(m.at(-1)!.attachments[0]!.mimeType).toBe('application/pdf');
   });
 
-  test('credit up to the customer’s days, from the standard list: the credit cost is a suggestion, the limit only warns, and the terms are stated in the mail but never the limit or the note', async ({ page }, info) => {
+  test('credit up to the customer’s days, from the standard list: the standing terms are shown but not selected, the markup does not move, the limit only warns, and the terms are stated in the mail but never the limit or the note', async ({ page }, info) => {
     const lang = langOf(info);
     await openRfq(page, `Terms Ready ${lang}`);
     await answerOption(page);
-    await expect(page.getByTestId('terms-kind')).toHaveValue('credit');   // this customer's own terms are the default
+    await expect(page.getByTestId('terms-kind')).toHaveValue('');   // this customer's own terms are SHOWN as a fact, never pre-selected
+    await expect(page.getByTestId('terms-standing')).toContainText(/30/);
+    await page.getByTestId('terms-kind').selectOption('credit');
     const options = await page.getByTestId('terms-days').locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
-    expect(options).toEqual(['7', '15', '30']);                              // the standard list, up to the customer's 30 days
+    expect(options).toEqual(['0', '7', '15', '30']);                         // '0' is the empty "Choose the days"                              // the standard list, up to the customer's 30 days
+    await expect(page.getByTestId('terms-days')).toHaveValue('0');           // the days are not pre-selected either (decision 55)
+    await expect(page.getByTestId('terms-unchosen')).toBeVisible();
+    await expect(page.getByTestId('quotation-make')).toBeDisabled();
     await page.getByTestId('terms-days').selectOption('30');
-    await expect(page.getByTestId('credit-cost-working')).toBeVisible();    // "Credit for 30 days adds 1.5 points ..."
-    await expect(page.getByTestId('margin-suggestion')).toContainText('13.5');
-    await expect(page.getByTestId('margin-input')).toHaveValue('13.5');   // the field follows the suggestion, which the person can still type over
-    await expect(page.getByTestId('margin-preview')).toContainText('1,135.00');
+    await expect(page.getByTestId('credit-cost-working')).toHaveCount(0);   // the credit-cost uplift is gone (decision 54)
+    await expect(page.getByTestId('margin-suggestion')).toContainText('12');
+    await expect(page.getByTestId('margin-input')).toHaveValue('12');   // the markup does not move because of credit
+    await expect(page.getByTestId('margin-preview')).toContainText('1,120.00');
     if (lang === 'ar') await page.getByTestId('quotation-language').selectOption('ar');
     await page.getByTestId('quotation-make').click();
     await expect(page.getByTestId('quotation-summary')).toBeVisible();
     await expect(page.getByTestId('quotation-terms')).toBeVisible();
-    await expect(page.getByTestId('quotation-credit-warning')).toBeVisible();   // 1,135 is over the limit of 500: a warning, the draft is made all the same
+    await expect(page.getByTestId('quotation-credit-warning')).toBeVisible();   // 1,120 is over the limit of 500: a warning, the draft is made all the same
     await expect(page.getByTestId('quotation-credit-warning')).toHaveAttribute('data-code', 'credit_limit_exceeded');
     const body = page.getByTestId('draft-body');
     await expect(body).toHaveValue(lang === 'ar' ? /شروط الدفع: الدفع خلال 30 يومًا/ : /Payment terms: Payment within 30 days/);

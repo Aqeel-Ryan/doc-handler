@@ -137,10 +137,10 @@ auth_credential,user_id,uuid,false,The user the credential belongs to. [security
 auth_credential,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
 auth_credential,email,text,false,"The sign-in email address. [personal data, security]",,none,true,false,false,true,never
 auth_credential,password_hash,text,false,"Salted hash of the password. [secret, security]",,none,false,false,false,true,never
-auth_credential,failed_count,integer,false,Failed password attempts since the last success. [security],,none,false,false,false,true,never
-auth_credential,locked_until,timestamp with time zone,true,Password lock ends (UTC). [security],,utc_instant,false,false,false,true,never
-auth_credential,mfa_failed_count,integer,false,Failed second-factor attempts since the last success. [security],,none,false,false,false,true,never
-auth_credential,mfa_locked_until,timestamp with time zone,true,Second-factor lock ends (UTC). [security],,utc_instant,false,false,false,true,never
+auth_credential,failed_count,integer,false,"Not used since round 2.1 (no account-wide password lock exists); kept as a column, always 0.",,none,false,false,false,true,never
+auth_credential,locked_until,timestamp with time zone,true,"Not used since round 2.1 (no account-wide password lock exists); kept as a column, always empty.",,utc_instant,false,false,false,true,never
+auth_credential,mfa_failed_count,integer,false,"Not used since round 2.1 (the code step is limited per source and per known device in rate_hit, never per account); kept as a column, always 0.",,none,false,false,false,true,never
+auth_credential,mfa_locked_until,timestamp with time zone,true,"Not used since round 2.1 (no account-wide second-step lock exists); kept as a column, always empty.",,utc_instant,false,false,false,true,never
 auth_credential,fail_alert_at,timestamp with time zone,true,When the user was last warned about failed attempts (UTC). [security],,utc_instant,false,false,false,true,never
 auth_credential,password_changed_at,timestamp with time zone,false,When the password was last changed (UTC). [security],,utc_instant,false,false,false,true,never
 auth_mfa_challenge,token_hash,character(64),false,"Hash of the challenge token. [secret, security]",,none,false,false,false,true,never
@@ -162,6 +162,7 @@ auth_session,expires_at,timestamp with time zone,false,When the session ends (UT
 auth_session,revoked_at,timestamp with time zone,true,When it was signed out (UTC). [security],,utc_instant,false,false,false,true,never
 auth_session,ip,text,true,"Network address of the session. [personal data, security]",,none,true,false,false,true,never
 auth_session,user_agent,text,true,"Browser identification of the session. [personal data, security]",,none,true,false,false,true,never
+auth_session,new_place,boolean,false,True when the session began from a source not known to the account before; the person is told once.,,none,false,false,false,true,never
 auth_token,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,never
 auth_token,token_hash,character(64),false,"Hash of the token. [secret, security]",,none,false,false,false,true,never
 auth_token,purpose,text,false,"invite, reset or recovery.",,none,false,false,false,false,never
@@ -234,13 +235,10 @@ company_setting,timezone,text,false,The company's time zone as an IANA name (for
 company_setting,default_margin_pct,"numeric(5,2)",true,The default markup in percent; empty when the Owner has set none.,,none,false,false,false,false,export
 company_setting,rfq_wait_hours,integer,false,Hours before a waiting RFQ is flagged (hours).,,none,false,false,false,false,export
 company_setting,quote_currency,character(3),false,The company's quotation currency (ISO 4217; code list ref_currency).,ref_currency,none,false,false,false,false,export
-company_setting,quote_valid_days,integer,false,How many days a quotation stays valid (days).,,none,false,false,false,false,export
 company_setting,min_margin_pct,jsonb,false,"The minimum markup in percent, per mode (JSON).",,none,false,false,false,false,export
 company_setting,payment_terms_enabled,boolean,false,True when credit terms are in use.,,none,false,false,false,false,export
 company_setting,payment_terms_standard_days,integer[],false,The standard credit-day choices (days).,,none,false,false,false,false,export
-company_setting,payment_terms_new_customer,text,false,Payment terms rule for a new customer.,,none,false,false,false,false,export
 company_setting,payment_terms_max_days,integer,false,The longest credit period allowed (days).,,none,false,false,false,false,export
-company_setting,credit_cost_pct_per_30,"numeric(5,2)",true,Cost of credit in percent per 30 days.,,none,false,false,false,false,export
 company_setting,sanctions_max_age_days,integer,false,Days after which a sanctions list counts as stale (days).,,none,false,false,false,false,export
 company_setting,sanctions_review_threshold,"numeric(4,3)",false,Match score from which a possible sanctions match is raised (0 to 1).,,none,false,false,false,false,export
 company_setting,blocked_countries,character(2)[],false,Countries the company does not serve (ISO 3166-1 alpha-2 codes).,,none,false,false,false,false,export
@@ -1098,6 +1096,14 @@ signin_fail,ip_key,text,false,"The network key. [personal data, security]",,none
 signin_fail,fails,integer,false,Failed attempts.,,none,false,false,false,false,never
 signin_fail,last_fail_at,timestamp with time zone,false,When (UTC). [security],,utc_instant,false,false,false,true,never
 signin_fail,next_allowed_at,timestamp with time zone,true,Earliest next try (UTC). [security],,utc_instant,false,false,false,true,never
+signin_known,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,never
+signin_known,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
+signin_known,user_id,uuid,false,The user the device or source is known to.,,none,false,false,false,true,never
+signin_known,kind,text,false,device (a browser holding the device cookie) or source (a network address).,,none,false,false,false,true,never
+signin_known,key_hash,text,false,"SHA-256 of the device token, or of the user and the network source; never the token or the address.",,none,false,false,false,true,never
+signin_known,created_at,timestamp with time zone,false,When it first became known (UTC).,,utc_instant,false,false,false,true,never
+signin_known,last_used_at,timestamp with time zone,false,Last full sign-in from it (UTC).,,utc_instant,false,false,false,true,never
+signin_known,expires_at,timestamp with time zone,false,When it stops counting as known (UTC; 60 days after the last full sign-in).,,utc_instant,false,false,false,true,never
 timeline_event,id,bigint,false,Unique ID of the row.,,none,false,false,false,false,export
 timeline_event,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,export
 timeline_event,rfq_id,uuid,true,The RFQ.,,none,false,false,false,false,export

@@ -472,7 +472,7 @@ describe('the one button says what it did not apply; the price of a partner quot
     const st = await call('GET', '/learning/settings', owner);
     expect(st.json.kinds.map((k: { kind: string }) => k.kind)).not.toContain('quote_words');
     const id = await newRfq(sara, form());
-    expect((await call('POST', `/rfqs/${id}/review-price`, sara, { option: { quoteIds: [id] }, accept: true, quotation: { marginPct: 10, language: 'en', showRouting: false } })).status).toBe(400);
+    expect((await call('POST', `/rfqs/${id}/review-price`, sara, { option: { quoteIds: [id] }, accept: true, quotation: { validUntil: '2099-12-31', marginPct: 10, language: 'en', showRouting: false } })).status).toBe(400);
     expect(await sql(async (q) => (await q(`SELECT count(*)::int AS n FROM learned_entry WHERE kind = 'quote_words'`)).rows[0]!.n)).toBe(0);
     expect((await call('GET', `/rfqs/${id}/suggestions?screen=price`, sara)).json.items.filter((i: { kind: string }) => i.kind === 'quote_words')).toEqual([]);
   });

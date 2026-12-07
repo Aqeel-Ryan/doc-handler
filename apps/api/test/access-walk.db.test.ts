@@ -139,7 +139,7 @@ const ROUTES: Record<string, Route> = {
   'POST /rfqs/:id/customer': priv(RFQ, () => ({ customerId: f.customer, contactId: f.contact })),
   'POST /rfqs/:id/customer-name': priv(RFQ, empty),
   'POST /rfqs/:id/check-request': priv(RFQ, empty),
-  'POST /rfqs/:id/review-price': priv(RFQ, () => ({ option: { id: f.option }, quotation: { marginPct: 10, language: 'en' } })),
+  'POST /rfqs/:id/review-price': priv(RFQ, () => ({ option: { id: f.option }, quotation: { validUntil: '2099-12-31', marginPct: 10, language: 'en' } })),
   'POST /rfqs/:id/compare/open': priv(RFQ, empty),
   'POST /rfqs/:id/customer-address/confirm': priv(RFQ, empty),
   'POST /rfqs/:id/questions-draft/redo': priv(RFQ, empty),
@@ -196,8 +196,8 @@ const ROUTES: Record<string, Route> = {
   'POST /rfqs/:id/compare/choose': priv(RFQ, () => ({ optionId: f.option })),
   'GET /rfqs/:id/margin': priv(RFQ),
   'GET /rfqs/:id/quotation': priv(RFQ),
-  'POST /rfqs/:id/quotation': priv(RFQ, () => ({ marginPct: 10, language: 'en' })),
-  'POST /rfqs/:id/quotation/revise': priv(RFQ, () => ({ marginPct: 10, language: 'en' })),
+  'POST /rfqs/:id/quotation': priv(RFQ, () => ({ validUntil: '2099-12-31', marginPct: 10, language: 'en' })),
+  'POST /rfqs/:id/quotation/revise': priv(RFQ, () => ({ validUntil: '2099-12-31', marginPct: 10, language: 'en' })),
   'DELETE /rfqs/:id/quotation': priv(RFQ, undefined, { last: true }),
   'PATCH /rfqs/:id/quotation/message': priv(RFQ, () => ({ subject: 'Your quotation' })),
   'GET /rfqs/:id/quotation/pdf': priv(RFQ),
@@ -252,6 +252,7 @@ const ROUTES: Record<string, Route> = {
   'DELETE /team/invites/:id': adm({ id: 'invite' }, undefined, { last: true }),
   'PATCH /team/users/:id': adm({ id: 'user' }, () => ({ status: 'active' })),
   'PUT /team/users/:id/manager': adm({ id: 'user' }, () => ({ managerId: mina.id })),
+  'POST /team/users/:id/clear-sign-in-limits': adm({ id: 'user' }, () => ({})),
   // place aliases are the coordinators' (confirm and add)
   'DELETE /settings/aliases/:id': wide({ id: 'alias' }, undefined, { last: true }),
 };

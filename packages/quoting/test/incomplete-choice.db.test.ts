@@ -159,7 +159,7 @@ describe('the quotation from an incomplete option states what is not included, i
     await runComparison(tx, actor(w), rfq.id, { now: NOW });
     const inc = (await options(tx, rfq.id))[0]!;
     await chooseOption(tx, actor(w), rfq.id, inc.id, acked, { now: NOW });
-    const made = await draftQuotation(tx, actor(w), rfq.id, { marginPct: 12, language, showRouting: false }, deps);
+    const made = await draftQuotation(tx, actor(w), rfq.id, { validUntil: '2099-12-31', marginPct: 12, language, showRouting: false }, deps);
     return { rfq, made };
   }
 
@@ -191,7 +191,7 @@ describe('the quotation from an incomplete option states what is not included, i
       await readQuote(tx, rfq.id, await mkPartner(tx, { name: 'Full' }), 1000, { charges: [{ section: 'destination', label: 'THC', currency: 'USD', amount: 300, basis: 'flat', total: 300 }] });
       await runComparison(tx, actor(w), rfq.id, { now: NOW });
       await chooseOption(tx, actor(w), rfq.id, (await options(tx, rfq.id))[0]!.id);
-      const made = await draftQuotation(tx, actor(w), rfq.id, { marginPct: 10, language: 'both', showRouting: false }, deps);
+      const made = await draftQuotation(tx, actor(w), rfq.id, { validUntil: '2099-12-31', marginPct: 10, language: 'both', showRouting: false }, deps);
       expect(made.quotation.exclusions).toEqual([]);
       const body = (await tx.query(`SELECT body FROM rfq_message WHERE id = $1`, [made.messageId])).rows[0]!.body as string;
       expect(body).not.toMatch(/not included|غير مشمول|Please note/);
@@ -214,9 +214,9 @@ describe('the quotation from an incomplete option states what is not included, i
     await as(w, async (tx) => {
       const { rfq } = await chosenIncomplete(tx, w, 'en');
       await tx.query(`UPDATE rfq SET chosen_ack = NULL WHERE id = $1`, [rfq.id]);
-      await expect(draftQuotation(tx, actor(w), rfq.id, { marginPct: 12, language: 'en', showRouting: false }, deps)).rejects.toThrow(/not acknowledged/);
+      await expect(draftQuotation(tx, actor(w), rfq.id, { validUntil: '2099-12-31', marginPct: 12, language: 'en', showRouting: false }, deps)).rejects.toThrow(/not acknowledged/);
       await tx.query(`UPDATE rfq SET chosen_ack = '{"components": ["origin"]}' WHERE id = $1`, [rfq.id]);
-      await expect(draftQuotation(tx, actor(w), rfq.id, { marginPct: 12, language: 'en', showRouting: false }, deps)).rejects.toThrow(/not acknowledged/);
+      await expect(draftQuotation(tx, actor(w), rfq.id, { validUntil: '2099-12-31', marginPct: 12, language: 'en', showRouting: false }, deps)).rejects.toThrow(/not acknowledged/);
     });
   });
 
@@ -235,7 +235,7 @@ describe('the quotation from an incomplete option states what is not included, i
         const missing = want[priced.join(',')]!;
         expect(o.complete).toBe(missing.length === 0);
         if (missing.length) await chooseOption(tx, actor(w), rfq.id, o.id, missing); else await chooseOption(tx, actor(w), rfq.id, o.id);
-        const made = await draftQuotation(tx, actor(w), rfq.id, { marginPct: 10, language: 'both', showRouting: false }, deps);
+        const made = await draftQuotation(tx, actor(w), rfq.id, { validUntil: '2099-12-31', marginPct: 10, language: 'both', showRouting: false }, deps);
         expect(made.quotation.exclusions.map((e) => e.component)).toEqual(missing);
         const body = (await tx.query(`SELECT body FROM rfq_message WHERE id = $1`, [made.messageId])).rows[0]!.body as string;
         const html = await quotationHtml(tx, made.quotation.id);
@@ -259,7 +259,7 @@ describe('the quotation from an incomplete option states what is not included, i
       await runComparison(tx, actor(w2), rfq.id, { now: NOW });
       await chooseOption(tx, actor(w2), rfq.id, (await options(tx, rfq.id))[0]!.id, ['destination']);
       for (const language of ['en', 'ar', 'both'] as const) {
-        const made = await draftQuotation(tx, actor(w2), rfq.id, { marginPct: 12, language, showRouting: false }, { store, render: renderQuotePdf, now: NOW });
+        const made = await draftQuotation(tx, actor(w2), rfq.id, { validUntil: '2099-12-31', marginPct: 12, language, showRouting: false }, { store, render: renderQuotePdf, now: NOW });
         const key = (await tx.query(`SELECT pdf_key FROM customer_quote WHERE id = $1`, [made.quotation.id])).rows[0]!.pdf_key as string;
         const text = ((await extractText({ filename: 'q.pdf', mime: 'application/pdf', bytes: await store.get(key) })) as { text?: string }).text ?? '';
         expect(text).toContain('1,120.00');

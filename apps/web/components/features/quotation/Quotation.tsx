@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { formatWhen } from '@/lib/rfq';
-import { creditCostPoints, EXCLUSION_WORDS, LANGUAGES, parsePct, type CreditWarning, type DraftView, type PaymentTerms, type QuotationData, type SanctionsHit } from '@/lib/quotation';
+import { dayText, EXCLUSION_WORDS, LANGUAGES, parsePct, type CreditWarning, type DraftView, type PaymentTerms, type QuotationData, type SanctionsHit } from '@/lib/quotation';
 import { Card, Icon, Latin } from '@/components/ui';
 import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
 import { MarkupNote } from '@/components/features/compare/MarkupNote';
@@ -125,8 +125,8 @@ function Withdraw({ rfqId }: { rfqId: string }) {
 }
 
 /** What the markup form hands to the screen that posts it (on "Review the price"): the markup, the language, whether the routing is shown, and the payment terms (only while the company switch is on). */
-export interface QuoteInput { marginPct: number; language: 'en' | 'ar' | 'both'; showRouting: boolean; terms?: { kind: 'advance' | 'on_delivery' | 'credit'; days?: number } | null }
-/** `review`: the form is part of "Review the price": the field starts with the SUGGESTED percent, and the ONE button hands the markup to the screen (`onMake`), which posts every answer of the screen together. */
+export interface QuoteInput { marginPct: number; language: 'en' | 'ar' | 'both'; showRouting: boolean; /** The last day the quotation is valid (YYYY-MM-DD): the coordinator's date (decision 56). */ validUntil: string; terms?: { kind: 'advance' | 'on_delivery' | 'credit'; days?: number } | null }
+/** `review`: the form is part of "Review the price": the markup field starts with the SUGGESTED percent (the markup never moves because of credit: decision 54), and the ONE button hands the markup to the screen (`onMake`), which posts every answer of the screen together. */
 export interface ReviewMode { onMake: (q: QuoteInput) => void; busy: boolean; blocked: string | null; error: string | null }
 
 /**
@@ -138,18 +138,21 @@ export function MarginForm({ rfqId, data, revise, onDone, review }: { rfqId: str
   const trd = useTrD();
   const router = useRouter();
   const base = data.margin?.suggestedPct ?? null;
-  // payment terms: only while the company switch is on. "No terms" is always a choice; the default follows the company's policy (and the customer's own terms)
+  // payment terms: only while the company switch is on. The coordinator PICKS (decision 55): nothing is chosen at the start; "No payment terms" is an explicit choice; the customer's standing terms are shown as a fact, never pre-selected
   const pol = data.paymentTerms ? (data.termsPolicy ?? null) : null;
-  const firstDefault: 'none' | 'advance' | 'on_delivery' | 'credit' = pol ? (pol.newCustomerDefault === 'credit' && pol.allowedDays.length === 0 ? 'none' : pol.newCustomerDefault) : 'none';
-  const [kind, setKind] = useState<'none' | 'advance' | 'on_delivery' | 'credit'>(firstDefault);
-  const [days, setDays] = useState<number>(pol?.allowedDays[0] ?? pol?.approvalDays?.[0] ?? 0);
-  const costPct = pol ? (data.margin?.creditCostPctPer30 ?? null) : null;
-  const points = kind === 'credit' && costPct != null && days > 0 ? creditCostPoints(costPct, days) : 0;
-  const sug = base != null ? Math.round((base + points) * 100) / 100 : null;   // the SUGGESTED markup: the credit cost raises it, the person still confirms
+  const [kind, setKind] = useState<'' | 'none' | 'advance' | 'on_delivery' | 'credit'>('');
+  const [days, setDays] = useState<number>(0);   // the days of credit start EMPTY too (decision 55): not even the smallest allowed day is chosen for the coordinator
+  const sug = base;   // the SUGGESTED markup never moves because of credit (decision 54); the person still confirms
   const [text, setText] = useState(sug != null ? String(sug) : '');
   const [confirmed, setConfirmed] = useState(!!review);   // the suggestion is only in the box: it counts once the person presses the button or types (on "Review the price" the one button is the confirmation)
-  // on "Review the price" a credit term that raises the suggestion moves the field to the new suggestion (the person can still type over it)
-  useEffect(() => { if (review && sug != null) setText(String(sug)); }, [sug]);
+  // the quotation's validity (decision 56): starts at the EARLIEST validity among the partner quotes of the chosen option (empty when no partner gave one); the coordinator can change it
+  const partnerValid = data.chosen?.validUntil ?? null;
+  const [validUntil, setValidUntil] = useState<string>(partnerValid ?? '');
+  // another option picked on "Review the price": the date starts again at that option's partner validity (never carried from the other option)
+  useEffect(() => { setValidUntil(partnerValid ?? ''); }, [partnerValid, data.chosen?.optionId]);
+  const today = new Date().toISOString().slice(0, 10);
+  const validPast = validUntil !== '' && validUntil < today;
+  const validLater = validUntil !== '' && partnerValid != null && validUntil > partnerValid;
   const [language, setLanguage] = useState<'en' | 'ar' | 'both'>('en');
   const [showRouting, setShowRouting] = useState(false);
   const [asking, setAsking] = useState<PendingChoice[] | null>(null);
@@ -171,13 +174,15 @@ export function MarginForm({ rfqId, data, revise, onDone, review }: { rfqId: str
   const cost = data.chosen?.cost ?? null, cur = data.chosen?.currency ?? '';
   const min = data.margin?.minimumPct ?? null;
   const below = pct != null && min != null && pct < min;
-  const ready = confirmed && pct != null;
-  const termsBody = pol ? (kind === 'none' ? null : kind === 'credit' ? { kind, days } : { kind }) : undefined;
+  const termsPending = !!pol && (kind === '' || (kind === 'credit' && days === 0));
+  const validMissing = validUntil === '';
+  const ready = confirmed && pct != null && !termsPending && !validMissing && !validPast;
+  const termsBody = pol ? (kind === 'none' ? null : kind === 'credit' ? (days > 0 ? { kind, days } : undefined) : kind === '' ? undefined : { kind }) : undefined;
   async function make() {
-    if (pct == null) return;
-    if (review) { review.onMake({ marginPct: pct, language, showRouting, ...(termsBody !== undefined ? { terms: termsBody } : {}) }); return; }
+    if (pct == null || validUntil === '') return;
+    if (review) { review.onMake({ marginPct: pct, language, showRouting, validUntil, ...(termsBody !== undefined ? { terms: termsBody } : {}) }); return; }
     setBusy(true); setMsg(null);
-    const r = await call(`/rfqs/${encodeURIComponent(rfqId)}/quotation${revise ? '/revise' : ''}`, 'POST', { marginPct: pct, language, showRouting, ...(pol ? { terms: kind === 'none' ? null : kind === 'credit' ? { kind, days } : { kind } } : {}) }, tr('The service is not answering. Try again in a moment.'));
+    const r = await call(`/rfqs/${encodeURIComponent(rfqId)}/quotation${revise ? '/revise' : ''}`, 'POST', { marginPct: pct, language, showRouting, validUntil, ...(pol ? { terms: termsBody } : {}) }, tr('The service is not answering. Try again in a moment.'));
     setBusy(false);
     if (!r.ok) return setMsg({ ok: false, text: r.text });
     onDone(); router.refresh();
@@ -197,20 +202,21 @@ export function MarginForm({ rfqId, data, revise, onDone, review }: { rfqId: str
         <div className="stack" data-testid="terms-choice">
           <label className="field" style={{ maxInlineSize: 320 }}><span><T>Payment terms</T></span>
             <select className="input" name="quoteTerms" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} data-testid="terms-kind">
-              <option value="none">{tr('No payment terms')}</option><option value="advance">{tr('In advance')}</option><option value="on_delivery">{tr('On delivery')}</option>
+              <option value="" disabled>{tr('Choose payment terms')}</option><option value="none">{tr('No payment terms')}</option><option value="advance">{tr('In advance')}</option><option value="on_delivery">{tr('On delivery')}</option>
               <option value="credit" disabled={pol.allowedDays.length === 0 && (pol.approvalDays ?? []).length === 0}>{tr('Credit')}</option>
             </select></label>
           {kind === 'credit' && (
             <label className="field" style={{ maxInlineSize: 220 }}><span><T>Days of credit</T></span>
               <select className="input" name="quoteTermsDays" value={days} onChange={(e) => setDays(Number(e.target.value))} data-testid="terms-days">
+                <option value={0} disabled>{tr('Choose the days')}</option>
                 {pol.allowedDays.map((d) => <option key={d} value={d}>{tr('{n|day}', { n: d })}</option>)}
                 {(pol.approvalDays ?? []).map((d) => <option key={d} value={d}>{tr('{n|day} (needs the manager’s approval)', { n: d })}</option>)}
               </select></label>
           )}
           {kind === 'credit' && (pol.approvalDays ?? []).includes(days) && <p className="notice info" role="status" data-testid="credit-needs-approval"><Icon name="info" size={16} /> <T vars={{ name: data.approval?.manager ?? '', n: days }}>{'Credit of {n|day} is beyond what this customer may have. {name} must approve it before the quotation can be sent.'}</T></p>}
           {pol.allowedDays.length === 0 && <p className="muted small" style={{ margin: 0 }} data-testid="terms-no-credit"><T>No credit can be offered to this customer. The Owner sets the days this customer may have on the customer record.</T></p>}
-          {points > 0 && <p className="note-box" data-testid="credit-cost-working"><Icon name="info" /><span><T vars={{ n: days, pts: String(points), pct: String(costPct) }}>{'Credit for {n|day} adds {pts} points to the suggested markup ({pct}% per 30 days). It is a suggestion: you confirm the markup.'}</T></span></p>}
-          <p className="muted small" style={{ margin: 0 }}><T>Stating payment terms is your choice: a quotation can go out with none.</T></p>
+          {pol.standing && <p className="muted small" style={{ margin: 0 }} data-testid="terms-standing"><T vars={{ terms: pol.standing.kind === 'credit' ? (pol.standing.days ? tr('{n|day}', { n: pol.standing.days }) : tr('Credit')) : pol.standing.kind === 'advance' ? tr('In advance') : tr('On delivery') }}>{'This customer’s standing terms: {terms}'}</T></p>}
+          <p className="muted small" style={{ margin: 0 }}><T>Stating payment terms is your choice: pick one, or No payment terms.</T></p>
         </div>
       )}
       {asking && <AskOnce inline choices={asking} onDone={() => { setAsking(null); void apiFetch('/me/choices/pending?keys=quotation_routing').then(async (r) => { if (r.ok) setShowRouting(((await r.json()) as PendingAnswer).values.quotation_routing === 'show'); }).catch(() => null); }} />}
@@ -228,6 +234,13 @@ export function MarginForm({ rfqId, data, revise, onDone, review }: { rfqId: str
       {ready && cost != null && <MarkupNote cost={cost} pct={pct} currency={cur} testId="margin-preview" />}
       {below && <p className="notice" role="status" data-testid="margin-below-min"><T vars={{ min: String(min) }}>{'This markup on cost is below the company’s minimum of {min}%. You can still go on.'}</T></p>}
       {data.approval && ((data.approval.markupPolicy === 'always' && pct != null) || (data.approval.markupPolicy === 'below_minimum' && below)) && <p className="notice info" role="status" data-testid="margin-needs-approval"><Icon name="info" size={16} /> <T vars={{ name: data.approval.manager }}>{'{name} is asked to approve this markup. The draft is made, and it can be sent once they approve.'}</T></p>}
+      <div className="stack" data-testid="validity-choice">
+        <label className="field" style={{ maxInlineSize: 220 }}><span><T>Valid until</T></span>
+          <input className="input" type="date" name="validUntil" dir="ltr" value={validUntil} min={today} onChange={(e) => setValidUntil(e.target.value)} data-testid="valid-until-input" aria-invalid={validPast} /></label>
+        {partnerValid && <p className="muted small" style={{ margin: 0 }} data-testid="valid-partner"><T vars={{ date: dayText(partnerValid) }}>{'The partner’s quote is valid until {date}.'}</T></p>}
+        {validLater && <p className="notice info" role="status" data-testid="valid-later-notice"><Icon name="info" size={16} /> <T vars={{ date: dayText(partnerValid ?? '') }}>{'This is later than the partner’s validity ({date})'}</T></p>}
+        {validPast && <p className="form-error" role="alert" data-testid="valid-past"><T>The valid-until date is in the past. Give today or a later date.</T></p>}
+      </div>
       <div className="inline-form">
         <label className="field" style={{ maxInlineSize: 260 }}><span><T>Language of the quotation</T></span>
           <select className="input" name="quoteLanguage" value={language} onChange={(e) => setLanguage(e.target.value as 'en' | 'ar' | 'both')} data-testid="quotation-language">
@@ -240,6 +253,8 @@ export function MarginForm({ rfqId, data, revise, onDone, review }: { rfqId: str
         <button type="button" className="button primary" disabled={!ready || busy || !!review?.busy || !!review?.blocked} data-testid="quotation-make" onClick={() => void make()}><Icon name="edit" />{review ? (pct != null ? <T vars={{ pct: String(pct) }}>{'Make the quotation draft at {pct}%'}</T> : <T>Make the quotation draft</T>) : pct != null && ready ? <T vars={{ pct: String(pct) }}>{'Make the draft at {pct}%'}</T> : <T>Make the draft</T>}</button>
         {revise && <button type="button" className="button" onClick={onDone}><T>Cancel</T></button>}
       </div>
+      {termsPending && <p className="muted small" style={{ margin: 0 }} data-testid="terms-unchosen">{kind === 'credit' ? <T>Choose the days of credit to go on.</T> : <T>Choose the payment terms, or No payment terms, to go on.</T>}</p>}
+      {validMissing && <p className="muted small" style={{ margin: 0 }} data-testid="valid-missing">{partnerValid == null ? <T>No partner gave a validity: enter the date this quotation is valid until.</T> : <T>Enter the date this quotation is valid until.</T>}</p>}
       {review?.blocked && <p className="muted small" style={{ margin: 0 }} data-testid="review-blocked">{review.blocked}</p>}
       {(msg || review?.error) && <p className="form-error" role="alert" data-testid="quotation-error">{msg?.text ?? review?.error}</p>}
     </div>

@@ -19,8 +19,10 @@ import { storeFor } from '../send/doors.ts';
 import { guardedStore } from '../../common/storage.ts';
 
 export const quoteBody = z.object({
-  marginPct: z.number().min(0).max(99.99), language: z.enum(['en', 'ar', 'both']), showRouting: z.boolean().default(false), note: z.string().trim().max(500).nullable().optional(),
-  /** Optional payment terms: null or absent = none stated. Refused while the company switch is off. */
+  marginPct: z.number().min(0).max(99.99), language: z.enum(['en', 'ar', 'both']),
+  /** The last day the quotation is valid (decision 56): required; MARSA supplies none. The partner's earliest validity is only where the screen starts. */
+  validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), showRouting: z.boolean().default(false), note: z.string().trim().max(500).nullable().optional(),
+  /** Payment terms (decision 55): while the company switch is on the key must be present (null = "No payment terms", an explicit choice; absent = nothing chosen, refused). Refused while the switch is off unless null. */
   terms: z.object({ kind: z.enum(['advance', 'on_delivery', 'credit']), days: z.number().optional() }).strict().nullable().optional(),
 }).strict();
 const email = z.string().trim().toLowerCase().email();
@@ -33,7 +35,7 @@ export async function makeQuotationDraft(tx: Tx, deps: Deps, req: AuthedRequest,
   const notReady = (await rfqReadiness(tx, id)).quotation.missing.filter((m) => m.field === 'customer' || m.field === 'customer_name');
   if (notReady.length) throw new Coded(409, 'not_ready', notReady.map((m) => m.text).join(' '), { missing: notReady });
   const fn = revise ? reviseQuotation : draftQuotation;
-  const made = await fn(tx, req.actor, id, { marginPct: b.marginPct, language: b.language, showRouting: b.showRouting, note: b.note ?? null, terms: b.terms ?? null }, { store, now: deps.now() });
+  const made = await fn(tx, req.actor, id, { marginPct: b.marginPct, language: b.language, showRouting: b.showRouting, note: b.note ?? null, validUntil: b.validUntil, terms: b.terms }, { store, now: deps.now() });
   const { creditWarnings: _creditWarnings, ...rest } = made;   // the same warnings are on quotation.warnings (present only while terms are switched on)
   return { ...rest, draft: await draftView(tx, id, made.messageId, deps.now()), fxWarnings: await fxWarnings(tx, made.quotation.optionId, { now: deps.now() }) };
 }
@@ -60,12 +62,12 @@ export class QuotationController {
       const ap = await approvalContext(tx, id);   // who would be asked to approve, and when (the Owner's policy): the form says so before the draft is made
       return {
         stage: r.stage, status: r.status, chosen: opt ? { unpriced, optionId: opt.id, cost: opt.price, currency: opt.currency, validUntil: opt.valid_until, routing: opt.routing, transitDays: opt.transit_days, through: opt.components?.through === true, legs: opt.components?.legs ?? [], usable: opt.eligible && opt.status === 'current' && opt.price != null && (opt.complete || incompleteUsable), acknowledgement: r.chosen_ack ?? null } : null,
-        margin: preview ? { suggestedPct: preview.suggestion.pct, source: preview.suggestion.source, note: preview.suggestion.note ?? null, minimumPct: preview.minimum, mode: preview.suggestion.mode, result: preview.result, ...(policy.enabled ? { creditCostPctPer30: policy.creditCostPctPer30 } : {}) } : null,
+        margin: preview ? { suggestedPct: preview.suggestion.pct, source: preview.suggestion.source, note: preview.suggestion.note ?? null, minimumPct: preview.minimum, mode: preview.suggestion.mode, result: preview.result } : null,
         quotation: q.current, history: q.history, draft, paymentTerms: policy.enabled,
         /** Only while the coordinator has a manager and Managers is on: the Owner's markup policy and the manager's name (null = nobody is asked: today's rules). */
         approval: ap?.manager ? { markupPolicy: ap.markupPolicy, manager: ap.manager.name } : null,
         /** Only while the company switch is on (null otherwise): what the coordinator may choose for this customer. The Owner sets the days on the customer record. */
-        termsPolicy: policy.enabled ? { standardDays: policy.standardDays, allowedDays: allowedDays(policy), approvalDays: ap?.manager ? policy.standardDays.filter((d) => d >= 1 && d > customerCap(policy)) : [], newCustomerDefault: policy.customer.kind ?? policy.newCustomer, customerHasTerms: policy.customer.kind != null, hasLimit: policy.customer.limit != null } : null,
+        termsPolicy: policy.enabled ? { standardDays: policy.standardDays, allowedDays: allowedDays(policy), approvalDays: ap?.manager ? policy.standardDays.filter((d) => d >= 1 && d > customerCap(policy)) : [], customerHasTerms: policy.customer.kind != null, standing: policy.customer.kind ? (policy.customer.kind === 'credit' ? { kind: 'credit' as const, days: policy.customer.days } : { kind: policy.customer.kind }) : null, hasLimit: policy.customer.limit != null } : null,
         /** Exchange-rate warnings of the chosen option (a rate older than the company's limit): shown here, never a block, never on the PDF or in the mail. */
         fxWarnings: await fxWarnings(tx, r.chosen_option_id ?? null, { now: this.deps.now(), lang: requestLang(req) }),
       };
@@ -75,14 +77,14 @@ export class QuotationController {
   /** Makes the draft: the margin must be confirmed in the body (there is no default). Returns the quotation, its draft, and the minimum-margin warning when it applies. */
   @Post() @HttpCode(200)
   async make(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
-    const b = parse(quoteBody, body, 'Confirm the markup on cost (0 to 99.99 percent) and choose the language of the quotation.');
+    const b = parse(quoteBody, body, 'Confirm the markup on cost (0 to 99.99 percent), give the date the quotation is valid until, and choose the language of the quotation.');
     return this.draft(req, id, b, false);
   }
 
   /** A new version over one that was already sent. */
   @Post('revise') @HttpCode(200)
   async revise(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
-    const b = parse(quoteBody, body, 'Confirm the markup on cost (0 to 99.99 percent) and choose the language of the quotation.');
+    const b = parse(quoteBody, body, 'Confirm the markup on cost (0 to 99.99 percent), give the date the quotation is valid until, and choose the language of the quotation.');
     return this.draft(req, id, b, true);
   }
 

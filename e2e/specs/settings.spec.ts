@@ -7,15 +7,15 @@ test.describe('the Owner: policy', () => {
   test('saves a policy value and it is kept; there is no visibility choice anywhere (nobody sees all RFQs)', async ({ page }) => {
     await page.goto('/policy');
     await expect(page.locator('select[name="rfqVisibility"]')).toHaveCount(0);
-    const input = page.locator('input[name="quoteValidDays"]');
+    const input = page.locator('input[name="fxMaxAgeDays"]');
     const before = await input.inputValue();
     const next = before === '14' ? '15' : '14';
     await input.fill(next);
     await page.locator('form button[type="submit"]').first().click();
     await expect(page.locator('.status-line.ok').first()).toBeVisible();
     await page.reload();
-    await expect(page.locator('input[name="quoteValidDays"]')).toHaveValue(next);
-    await page.locator('input[name="quoteValidDays"]').fill(before);
+    await expect(page.locator('input[name="fxMaxAgeDays"]')).toHaveValue(next);
+    await page.locator('input[name="fxMaxAgeDays"]').fill(before);
     await page.locator('form button[type="submit"]').first().click();
     await expect(page.locator('.status-line.ok').first()).toBeVisible();
   });
@@ -31,7 +31,7 @@ test.describe('the Owner: policy', () => {
   test('the API refuses a system field from the Owner and a policy field from the Admin', async ({ page, browser }, info) => {
     const own = await page.request.fetch('/api/proxy/settings/policy', { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-csrf-token': ((await (await page.request.get('/api/proxy/me')).json()) as { csrf: string }).csrf }, data: JSON.stringify({ sendHourlyCap: 10 }) });
     expect(own.status()).toBe(400);
-    await expect(asPersonApi(browser, 'admin', info, 'PATCH', '/settings/policy', { quoteValidDays: 20 })).rejects.toThrow(/403/);
+    await expect(asPersonApi(browser, 'admin', info, 'PATCH', '/settings/policy', { fxMaxAgeDays: 20 })).rejects.toThrow(/403/);
   });
 });
 

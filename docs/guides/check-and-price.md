@@ -2,7 +2,7 @@
 screen: Check the request, Review the price
 path: /rfqs/<id>/check, /rfqs/<id>/price
 who: Coordinators (and an Owner marked as also a coordinator) for the RFQs they may change. A manager and the Owner see the RFQ but do not work these screens.
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 
 # Check the request, Review the price
@@ -31,11 +31,11 @@ If the partners were asked already and a name or an address is still waiting, **
 ## Review the price (`/rfqs/<id>/price`)
 
 1. The replies and the prices are shown. **The comparison opens by itself** once a partner price is in: there is no "Close and compare" and no "Compare the prices". If new prices arrive later, press **Compare again**.
-2. **Choose an option** (a radio; none is chosen for you, the suggested one is only marked). For the option you chose the screen shows what must be answered:
+2. **Choose an option** (a radio; none is chosen for you, the **Lowest price** one is only marked). For the option you chose the screen shows what must be answered:
    - a price read from a partner's image: the figures with their fields and **I checked these against the attachment**;
    - the **coverage question** for each quote ("This rate covers delivery to ...?"), with the partner's own sentence and Spot's reading as text; Yes and No start empty. For a price read from an image Spot has no suggestion (nothing is confirmed yet);
    - a tick for each thing the option does not price ("Destination charges are not priced");
-   - the cost, the **markup on cost** (the field starts with the suggested percent and shows what it comes to), the payment terms (only when the company switch is on), the language of the quotation and whether to show direct or via.
+   - the cost, the **markup on cost** (the field starts with the suggested percent and shows what it comes to), the payment terms (only when the company switch is on; nothing is chosen to start with, and you pick one or **No payment terms**), **Valid until** (it starts at the earliest validity among the partner quotes of the option; when no partner gave one it is empty and you enter the date; a date later than the partner's shows the note "This is later than the partner's validity", and a date in the past is refused), the language of the quotation and whether to show direct or via. The draft button stays off, with a plain message, until the terms (when the switch is on) and the date are given.
 3. Press **Make the quotation draft at X%**. The draft, its PDF and its Send appear on the same screen. A manager's approval, where the terms need it, is asked for after the draft.
 4. Clear a sanctions match if one is open (only a named reviewer can).
 

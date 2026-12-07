@@ -50,12 +50,12 @@ const SENTENCES: Record<string, Make> = {
   arrives_late: (p, l) => pick(l, `It arrives about ${p.arrival ?? ''}, after the ${p.needed ?? ''} the customer needs it by.`, `يصل نحو ${p.arrival ?? ''}، بعد ${p.needed ?? ''} الذي يحتاجه العميل قبله.`),
   via_hub_direct_only: (p, l) => (p.port ? pick(l, `It goes via ${p.port}, and the customer asked for a direct service.`, `يمر عبر ${p.port}، وقد طلب العميل خدمة مباشرة.`) : pick(l, 'It goes via a hub, and the customer asked for a direct service.', 'يمر عبر ميناء تحويل، وقد طلب العميل خدمة مباشرة.')),
   routing_not_stated: (_p, l) => pick(l, 'The partner did not say whether it is direct, and the customer asked for a direct service.', 'لم يذكر الشريك إن كانت الخدمة مباشرة، وقد طلب العميل خدمة مباشرة.'),
-  // the sender's own warning is the partner's words (shown as they are in the list of warnings); here is the sentence for why the option is not the suggestion
-  sender_warning: (p, l) => (p.warning ? pick(l, `Its sender warns about it (“${p.warning}”), so it is never the suggestion: read their mail first.`, `يحذّر مرسله منه («${p.warning}»)، لذا لا يُقترح أبداً: اقرؤوا بريدهم أولاً.`) : null),
+  // the sender's own warning is the partner's words (shown as they are in the list of warnings); here is the sentence for why the option is not marked Lowest price (decision 57)
+  sender_warning: (p, l) => (p.warning ? pick(l, `Its sender warns about it (“${p.warning}”), so it is never marked Lowest price: read their mail first.`, `يحذّر مرسله منه («${p.warning}»)، لذا لا يُعلَّم بـ«أقل سعر» أبداً: اقرؤوا بريدهم أولاً.`) : null),
   dearer: (p, l) => pick(l, `Dearer by ${p.currency ?? ''} ${p.amount ?? ''}.`, `أغلى بمقدار ${p.currency ?? ''} ${p.amount ?? ''}.`),
-  longer_transit: (_p, l) => pick(l, 'The same price as the suggestion, with a longer or unstated transit time.', 'السعر نفسه كالمقترح، مع مدة عبور أطول أو غير مذكورة.'),
-  same_as_suggestion: (_p, l) => pick(l, 'The same price and transit time as the suggestion.', 'السعر ومدة العبور نفسهما كالمقترح.'),
-  no_suggestion: (_p, l) => pick(l, 'Nothing is suggested: every option that fits carries a warning from its own sender.', 'لا شيء مقترح: كل عرض مناسب يحمل تحذيراً من مرسله.'),
+  longer_transit: (_p, l) => pick(l, 'The same price as the Lowest price option, with a longer or unstated transit time.', 'السعر نفسه كخيار «أقل سعر»، مع مدة عبور أطول أو غير مذكورة.'),
+  same_as_suggestion: (_p, l) => pick(l, 'The same price and transit time as the Lowest price option.', 'السعر ومدة العبور نفسهما كخيار «أقل سعر».'),
+  no_suggestion: (_p, l) => pick(l, 'No option is marked Lowest price: every option that fits carries a warning from its own sender.', 'لا خيار معلَّم بـ«أقل سعر»: كل عرض مناسب يحمل تحذيراً من مرسله.'),
   coverage_not_stated: (_p, l) => pick(l, 'Coverage not stated (taken as the lane asked)', 'التغطية غير مذكورة (تُؤخذ كما طلب المسار)'),
   low_certainty: (_p, l) => pick(l, 'The price was read with low certainty: check the partner’s mail.', 'قُرئ السعر بثقة منخفضة: راجعوا بريد الشريك.'),
   fx_stale: (p, l) => {

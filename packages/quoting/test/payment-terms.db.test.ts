@@ -16,7 +16,7 @@ const actor = (w: World) => `user:${w.user}`;
 const store = new MemoryObjectStore();
 const render = async () => new TextEncoder().encode('%PDF-1.4 test pdf');
 const deps = { store, render, now: NOW };
-const input = { marginPct: 12, language: 'en' as const, showRouting: false };
+const input = { validUntil: '2027-01-15', marginPct: 12, language: 'en' as const, showRouting: false };
 const on = (tx: Tx, set = '') => tx.query(`UPDATE company_setting SET payment_terms_enabled = true ${set}`);
 
 async function chosen(tx: Tx, rfqId: string, price = 1000, currency = 'USD'): Promise<string> {
@@ -73,13 +73,20 @@ describe('payment terms: switched off (the default)', () => {
 });
 
 describe('payment terms: switched on', () => {
-  it('a quotation can still go with none: nothing on the page or in the mail', async () => {
+  it('a quotation can still go with none, when the coordinator says so: nothing on the page or in the mail', async () => {
     const w = await world(worlds);
     await as(w, async (tx) => {
       await on(tx);
       const rfq = await mkRfq(tx, w, 'FCL');
       await chosen(tx, rfq.id);
-      const made = await draftQuotation(tx, actor(w), rfq.id, input, deps);
+      // nothing is pre-selected (decision 55): with the switch on, a quotation with the terms left unchosen is refused in plain words and nothing is made
+      await expect(draftQuotation(tx, actor(w), rfq.id, input, deps)).rejects.toThrow(/Choose the payment terms: in advance, on delivery, credit, or No payment terms\./);
+      expect((await tx.query(`SELECT 1 FROM customer_quote WHERE rfq_id = $1`, [rfq.id])).rowCount).toBe(0);
+      // a customer's standing terms and the Owner's old new-customer kind do not choose for the coordinator either
+      await tx.query(`UPDATE customer SET terms_kind = 'credit', terms_days = 30 WHERE id = $1`, [await customerOf(tx, rfq.id)]);
+      await expect(draftQuotation(tx, actor(w), rfq.id, input, deps)).rejects.toThrow(/Choose the payment terms/);
+      await tx.query(`UPDATE customer SET terms_kind = NULL, terms_days = NULL WHERE id = $1`, [await customerOf(tx, rfq.id)]);
+      const made = await draftQuotation(tx, actor(w), rfq.id, { ...input, terms: null }, deps);   // "No payment terms" is an explicit choice
       expect(made.quotation.terms).toBeNull();
       expect(made.quotation.warnings).toEqual([]);
       expect(await quotationHtml(tx, made.quotation.id)).not.toMatch(/Payment|payment-terms/);
@@ -109,7 +116,7 @@ describe('payment terms: switched on', () => {
       await saveTemplate(tx, actor(w), 'quotation', 'en', { subject: 'Quote {{reference}}', body: 'Dear {{customer_name}}, the price is {{price}}.' });
       const appended = await draftQuotation(tx, actor(w), rfq.id, { ...input, terms: { kind: 'advance' } }, deps);
       expect(await mail(appended.messageId)).toMatch(/price is USD 1,120\.00\.\n\nPayment terms: Payment in advance$/);
-      const noneAppended = await draftQuotation(tx, actor(w), rfq.id, input, deps);
+      const noneAppended = await draftQuotation(tx, actor(w), rfq.id, { ...input, terms: null }, deps);
       expect(await mail(noneAppended.messageId)).not.toMatch(/Payment/);
       await saveTemplate(tx, actor(w), 'quotation', 'en', { subject: 'Quote {{reference}}', body: 'Hello. {{payment_terms}}\nBye.' });
       const placed = await draftQuotation(tx, actor(w), rfq.id, { ...input, terms: { kind: 'credit', days: 7 } }, deps);
@@ -255,8 +262,6 @@ describe('the customer’s own terms', () => {
       await expect(tx.query(`UPDATE customer SET credit_limit = 10 WHERE id = $1`, [cust])).rejects.toThrow(/customer_credit_limit_currency_ck/);
       await tx.query('ROLLBACK TO SAVEPOINT a');
       await expect(tx.query(`UPDATE company_setting SET payment_terms_standard_days = '{}'`)).rejects.toThrow(/company_setting_terms_days_ck/);
-      await tx.query('ROLLBACK TO SAVEPOINT a');
-      await expect(tx.query(`UPDATE company_setting SET credit_cost_pct_per_30 = 0`)).rejects.toThrow(/company_setting_credit_cost_ck/);
     });
   });
 });

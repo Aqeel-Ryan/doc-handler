@@ -271,7 +271,7 @@ describe('what the Undo and the claim do to what already exists', () => {
       const o = (await tx.query(`INSERT INTO quote_option (tenant_id, rfq_id, run_id, partner_quote_ids, partner_names, currency, price, complete, eligible, valid_until, transit_days, routing) VALUES (app_current_tenant(), $1, gen_random_uuid(), ARRAY[gen_random_uuid()], ARRAY['Some Partner'], 'USD', 1000, true, true, '2099-01-01', 20, 'direct') RETURNING id`, [id])).rows[0].id;
       await tx.query(`UPDATE rfq SET chosen_option_id = $2, stage = 'quote', coverage_confirmed = $3::jsonb WHERE id = $1`, [id, o, JSON.stringify([{ option_id: o, quote_ids: [quoteId], answer: 'yes', by: `user:${sara.id}`, at: new Date().toISOString(), destination: 'Hamad', place: null, place_locode: null, basis: 'carried', textKey: 'Hamad | words' }])]);
     });
-    const made = await call('POST', `/rfqs/${id}/quotation`, sara, { marginPct: 12.5, language: 'en', showRouting: true });
+    const made = await call('POST', `/rfqs/${id}/quotation`, sara, { validUntil: '2099-12-31', marginPct: 12.5, language: 'en', showRouting: true });
     expect(made.status, made.text).toBe(200);
     const mid = made.json.messageId as string, hash = made.json.draft.hash as string;
     expect((await call('POST', `/rfqs/${id}/confirmations/undo`, sara, { field: 'coverage', target: quoteId })).status).toBe(200);

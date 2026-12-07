@@ -2,7 +2,7 @@
 screen: Compare and choose, Quotation
 path: /rfqs/<id> (the "Compare and choose" and "Quotation" sections of the RFQ page)
 who: Everyone who can open the RFQ can read it. Owner, the assignee, or anyone while the RFQ is unassigned can change it.
-updated: 2026-12-04
+updated: 2026-12-07
 ---
 
 # Compare and choose, and the quotation
@@ -13,12 +13,12 @@ updated: 2026-12-04
 
 ## What you can do here
 
-1. **Compare the prices.** Press **Compare the prices**. The tick marks the cheapest option that is complete, eligible and carries no warning from its own sender. It is only a tick.
+1. **Compare the prices.** Press **Compare the prices**. The mark **Lowest price** is on the cheapest option that is complete, eligible and carries no warning from its own sender. The other options are ranked below it, each with how much dearer it is. It is only a mark: nothing is chosen for you.
 2. **Choose a complete option.** Press **Choose this option**.
-3. **Choose an incomplete option.** An option is incomplete when something the Incoterm makes ours (origin or destination charges) was not priced. It is never suggested and never ranked above a complete option. You may still choose it: press **Choose this option**; a panel lists what is not priced, for example "Destination charges are not priced", each with a box "I understand this is not priced and will be stated as not included". **Choose with this acknowledgement** stays off until every box is ticked. The timeline records who acknowledged what.
+3. **Choose an incomplete option.** An option is incomplete when something the Incoterm makes ours (origin or destination charges) was not priced. It is never marked Lowest price and never ranked above a complete option. You may still choose it: press **Choose this option**; a panel lists what is not priced, for example "Destination charges are not priced", each with a box "I understand this is not priced and will be stated as not included". **Choose with this acknowledgement** stays off until every box is ticked. The timeline records who acknowledged what.
 4. **Make the quotation.** The selling price is the priced cost plus the markup, as usual. For an incomplete option the quotation says what is not included, one line per part: "Destination charges not included" (Arabic: رسوم الوجهة غير مشمولة) and "Origin charges not included" (رسوم المنشأ غير مشمولة), in the mail and on the PDF, in the language(s) of the quotation. Spot never says that something is included when it was not priced.
 5. **Confirm the markup on cost.** Press **Use this markup** or type one. Beside it Spot shows the selling price, the margin of the selling price and the profit.
-5a. **Payment terms (only while switched on in Policy).** Next to the markup, **Payment terms** offers **No payment terms**, **In advance**, **On delivery** and **Credit** with **Days of credit** from the company's standard list, up to the days the customer may have. A quotation can always go out with none. Terms you choose are on the PDF and in the email, in the quotation's language; the credit limit and the customer's note never are. If the customer has a credit limit and this quotation plus their other open and won quotations is over it, you see a warning here (never on the PDF or the email). If the company has set a credit cost, choosing credit raises the suggested markup, with the working shown; you still confirm it. While the switch is off none of this appears. See [payment-terms.md](payment-terms.md).
+5a. **Payment terms (only while switched on in Policy).** Next to the markup, **Payment terms** starts with nothing chosen. You pick **No payment terms**, **In advance**, **On delivery** or **Credit** with **Days of credit** from the company's standard list, up to the days the customer may have; the draft cannot be made until you pick. The customer's standing terms are shown beside it as a fact, not selected. Terms you choose are on the PDF and in the email, in the quotation's language; the credit limit and the customer's note never are. If the customer has a credit limit and this quotation plus their other open and won quotations is over it, you see a warning here (never on the PDF or the email). The markup never moves because of credit. While the switch is off none of this appears. See [payment-terms.md](payment-terms.md).
 
 6. **Read the exchange-rate line.** When a partner's price is in another currency, the row under the price says which rate it rests on, for example "USD to QAR 3.64, as of 3 Dec, entered by Sara". If a rate is older than the company's limit (7 days to start with; see [exchange-rates.md](exchange-rates.md)), the row also shows a warning: "Exchange rate USD to QAR is 12 days old (limit 7): check it." The option is still compared, ranked and choosable. The same warning is shown on the quotation draft when the chosen option used that rate. It is for you only: it is never on the PDF or in the mail. A price in a currency with no rate at all is not ranked, and the row says so.
 
@@ -49,7 +49,7 @@ updated: 2026-12-04
 
 ## Prices read from an image
 
-A partner price that was read from a photo or a scan is **Not confirmed** in the comparison until a person confirms its figures on the RFQ page (Partner prices). Until then the option is not eligible: it shows the reason *Read from an image: confirm the figures before this can be chosen*, it is never the suggestion, and Choose is refused. After the confirmation (and a new comparison) it is an ordinary option.
+A partner price that was read from a photo or a scan is **Not confirmed** in the comparison until a person confirms its figures on the RFQ page (Partner prices). Until then the option is not eligible: it shows the reason *Read from an image: confirm the figures before this can be chosen*, it is never marked Lowest price, and Choose is refused. After the confirmation (and a new comparison) it is an ordinary option.
 
 ## Related screens
 

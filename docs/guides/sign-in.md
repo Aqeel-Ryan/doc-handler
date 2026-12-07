@@ -2,12 +2,12 @@
 screen: Sign in
 path: /sign-in (a new person first uses /invite/<token>)
 who: Everyone with an account. No role is needed to sign in; the page shows before you are signed in.
-updated: 2026-12-03
+updated: 2026-12-07
 ---
 
 # Sign in and two-step sign-in
 
-Verified against the code on 2026-12-03.
+Verified against the code on 2026-12-07.
 
 ## What this screen is for
 
@@ -29,7 +29,7 @@ Signing in with your email and password and, if you turned on two-step sign-in, 
 
 ## Things people ask
 
-**I get "Wait ... then try again" or I am locked out.** After a few wrong passwords Spot makes you wait, and the wait grows. After 5 wrong passwords the account is locked for 15 minutes; after 5 wrong codes the second step is locked for 15 minutes.
+**I get "Wait ... then try again", or "Too many tries on this account from new places".** After a few wrong passwords from your own place Spot makes you wait, and the wait grows; only that place waits. Nobody can lock you out of your account by guessing at your address: when many wrong passwords come from places your account has never signed in from, Spot goes into a guarded state for 30 minutes and lets those new places try only ten times an hour in all. Sign in from a browser you have used before (it keeps a cookie after a full sign-in) or from a place you have used, or wait. If you are an Admin or an Owner and cannot get in at all, ask the person who runs the server to run the reset (see Owner lock-out in the setup checklist). The second step is closed only to the place that gets five codes wrong; your own browser is not held by other people's wrong codes. You are told in the app, once, when someone tried, and when you sign in from a new place. The Admin can also open Team and press **Clear sign-in limits** beside a person: it clears that person's waits, the guarded state and the counters at once (it does not remove the browsers they have used before), and it is recorded in the audit log. An Admin who is shut out themselves asks another Admin or uses the server reset.
 
 **The code is not accepted.** Check your phone's clock and use the newest 6-digit code. The code step must be finished within about 5 minutes of the password step, else you start again.
 

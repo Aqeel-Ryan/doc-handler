@@ -323,7 +323,7 @@ test.describe('the review screens show the server\'s checks', () => {
 
     // the same quotation is withdrawn and made again from another window (a second tab, a colleague): this page still shows the old draft
     await apiSend(page, 'DELETE', `/rfqs/${rfq.id}/quotation`);
-    await apiSend(page, 'POST', `/rfqs/${rfq.id}/quotation`, { marginPct: 12, language: 'en', showRouting: false });
+    await apiSend(page, 'POST', `/rfqs/${rfq.id}/quotation`, { validUntil: '2099-12-31', marginPct: 12, language: 'en', showRouting: false });
     await sendsNothing(async () => {
       await page.getByTestId('draft-send').click();
       await expect(page.getByTestId('draft-msg')).toContainText(isAr(lang) ? /ليست مسودة|استُبدل عرض السعر هذا أو سُحب/ : /not a draft|replaced or withdrawn/);

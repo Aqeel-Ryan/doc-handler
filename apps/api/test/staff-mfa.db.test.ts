@@ -70,7 +70,7 @@ describe('two-step sign-in is required for the Admin and the Owner', () => {
     expect(needsStaffMfa('manager', {} as never)).toBe(false);
     expect(needsStaffMfa('owner', {} as never)).toBe(true);
     expect(needsStaffMfa('admin', { SPOT_TEST_SKIP_STAFF_MFA: '1' } as never)).toBe(false);   // outside production only
-    const env = { NODE_ENV: 'production', WEB_ORIGIN: 'https://spot.example', DATABASE_URL: 'postgres://u:p@db/x', MFA_KEY: Buffer.alloc(32, 7).toString('base64'), SPOT_TEST_SKIP_STAFF_MFA: '1' } as NodeJS.ProcessEnv;
+    const env = { NODE_ENV: 'production', WEB_ORIGIN: 'https://spot.example', DATABASE_URL: 'postgres://u:p@db/x', MFA_KEY: Buffer.alloc(32, 7).toString('base64'), INTERNAL_PROXY_SECRET: 'a-shared-secret-of-24-chars!', SPOT_TEST_SKIP_STAFF_MFA: '1' } as NodeJS.ProcessEnv;
     expect(() => assertSafeAuthConfig(env)).toThrow(/SPOT_TEST_SKIP_STAFF_MFA/);
     delete env.SPOT_TEST_SKIP_STAFF_MFA;
     expect(() => assertSafeAuthConfig(env)).not.toThrow();

@@ -16,11 +16,11 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 
 ## Size
 
-99 tables, 1162 columns. Export classes: never 554, export 573, export_opt_in 29, export_pseudonym 6.
+100 tables, 1168 columns. Export classes: never 563, export 570, export_opt_in 29, export_pseudonym 6.
 
 ## Tables
 
-- [account_lockout](#account_lockout): A sign-in lock on a user's account after repeated failures (security record, not business data).
+- [account_lockout](#account_lockout): A time a user's account was guessed at: the attack state began after repeated wrong attempts from unknown sources (security record, not business data). Nobody was locked out by it.
 - [alert](#alert): A notice shown to one user in the app (an item that needs their attention).
 - [amendment_proposal](#amendment_proposal): A change to an RFQ that the customer asked for in a reply, waiting for a person to accept or decline.
 - [app_user](#app_user): A person with an account in the company (coordinator, manager, owner or admin).
@@ -112,6 +112,7 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 - [sanction_screening](#sanction_screening): One run of the sanctions screen on a customer, partner, party or RFQ.
 - [schema_migration](#schema_migration) (not company-scoped): Which database migrations have been applied (technical).
 - [signin_fail](#signin_fail) (not company-scoped): A sign-in throttle record (security only).
+- [signin_known](#signin_known): A browser (device cookie) or network source known to a user's account from a full sign-in (security record, not business data); hashes only.
 - [timeline_event](#timeline_event): The RFQ's timeline: one row per thing that happened to it (append-only).
 - [triage_item](#triage_item): A "Possible RFQ" mark on a mail: the sorter was not sure it was an RFQ. Holds no mail text since migration 0038.
 - [user_choice](#user_choice): A person's saved answer to an ask-once question (decisions 18 and 51).
@@ -122,7 +123,7 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 
 ### account_lockout
 
-A sign-in lock on a user's account after repeated failures (security record, not business data).
+A time a user's account was guessed at: the attack state began after repeated wrong attempts from unknown sources (security record, not business data). Nobody was locked out by it.
 
 | Column | Type | Null | What it holds | Code list | Time | Flags | Export |
 |---|---|---|---|---|---|---|---|
@@ -362,10 +363,10 @@ A user's password hash and sign-in lock state (security only).
 | `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | never |
 | `email` | text | no | The sign-in email address. [personal data, security] |  |  | personal, secret/security | never |
 | `password_hash` | text | no | Salted hash of the password. [secret, security] |  |  | secret/security | never |
-| `failed_count` | integer | no | Failed password attempts since the last success. [security] |  |  | secret/security | never |
-| `locked_until` | timestamp with time zone | yes | Password lock ends (UTC). [security] |  | UTC | secret/security | never |
-| `mfa_failed_count` | integer | no | Failed second-factor attempts since the last success. [security] |  |  | secret/security | never |
-| `mfa_locked_until` | timestamp with time zone | yes | Second-factor lock ends (UTC). [security] |  | UTC | secret/security | never |
+| `failed_count` | integer | no | Not used since round 2.1 (no account-wide password lock exists); kept as a column, always 0. |  |  | secret/security | never |
+| `locked_until` | timestamp with time zone | yes | Not used since round 2.1 (no account-wide password lock exists); kept as a column, always empty. |  | UTC | secret/security | never |
+| `mfa_failed_count` | integer | no | Not used since round 2.1 (the code step is limited per source and per known device in rate_hit, never per account); kept as a column, always 0. |  |  | secret/security | never |
+| `mfa_locked_until` | timestamp with time zone | yes | Not used since round 2.1 (no account-wide second-step lock exists); kept as a column, always empty. |  | UTC | secret/security | never |
 | `fail_alert_at` | timestamp with time zone | yes | When the user was last warned about failed attempts (UTC). [security] |  | UTC | secret/security | never |
 | `password_changed_at` | timestamp with time zone | no | When the password was last changed (UTC). [security] |  | UTC | secret/security | never |
 
@@ -401,6 +402,7 @@ A signed-in session (security only).
 | `revoked_at` | timestamp with time zone | yes | When it was signed out (UTC). [security] |  | UTC | secret/security | never |
 | `ip` | text | yes | Network address of the session. [personal data, security] |  |  | personal, secret/security | never |
 | `user_agent` | text | yes | Browser identification of the session. [personal data, security] |  |  | personal, secret/security | never |
+| `new_place` | boolean | no | True when the session began from a source not known to the account before; the person is told once. |  |  | secret/security | never |
 
 ### auth_token
 
@@ -543,13 +545,10 @@ The company's settings and Owner policy: one row per company.
 | `default_margin_pct` | numeric(5,2) | yes | The default markup in percent; empty when the Owner has set none. |  |  |  | export |
 | `rfq_wait_hours` | integer | no | Hours before a waiting RFQ is flagged (hours). |  |  |  | export |
 | `quote_currency` | character(3) | no | The company's quotation currency (ISO 4217; code list ref_currency). | ref_currency |  |  | export |
-| `quote_valid_days` | integer | no | How many days a quotation stays valid (days). |  |  |  | export |
 | `min_margin_pct` | jsonb | no | The minimum markup in percent, per mode (JSON). |  |  |  | export |
 | `payment_terms_enabled` | boolean | no | True when credit terms are in use. |  |  |  | export |
 | `payment_terms_standard_days` | integer[] | no | The standard credit-day choices (days). |  |  |  | export |
-| `payment_terms_new_customer` | text | no | Payment terms rule for a new customer. |  |  |  | export |
 | `payment_terms_max_days` | integer | no | The longest credit period allowed (days). |  |  |  | export |
-| `credit_cost_pct_per_30` | numeric(5,2) | yes | Cost of credit in percent per 30 days. |  |  |  | export |
 | `sanctions_max_age_days` | integer | no | Days after which a sanctions list counts as stale (days). |  |  |  | export |
 | `sanctions_review_threshold` | numeric(4,3) | no | Match score from which a possible sanctions match is raised (0 to 1). |  |  |  | export |
 | `blocked_countries` | character(2)[] | no | Countries the company does not serve (ISO 3166-1 alpha-2 codes). |  |  |  | export |
@@ -1862,6 +1861,21 @@ A sign-in throttle record (security only). (Shared data: not owned by one compan
 | `fails` | integer | no | Failed attempts. |  |  |  | never |
 | `last_fail_at` | timestamp with time zone | no | When (UTC). [security] |  | UTC | secret/security | never |
 | `next_allowed_at` | timestamp with time zone | yes | Earliest next try (UTC). [security] |  | UTC | secret/security | never |
+
+### signin_known
+
+A browser (device cookie) or network source known to a user's account from a full sign-in (security record, not business data); hashes only.
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | Unique ID of the row. |  |  |  | never |
+| `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | never |
+| `user_id` | uuid | no | The user the device or source is known to. |  |  | secret/security | never |
+| `kind` | text | no | device (a browser holding the device cookie) or source (a network address). |  |  | secret/security | never |
+| `key_hash` | text | no | SHA-256 of the device token, or of the user and the network source; never the token or the address. |  |  | secret/security | never |
+| `created_at` | timestamp with time zone | no | When it first became known (UTC). |  | UTC | secret/security | never |
+| `last_used_at` | timestamp with time zone | no | Last full sign-in from it (UTC). |  | UTC | secret/security | never |
+| `expires_at` | timestamp with time zone | no | When it stops counting as known (UTC; 60 days after the last full sign-in). |  | UTC | secret/security | never |
 
 ### timeline_event
 

@@ -1,5 +1,7 @@
 # DRIFT AUDIT: the code as built against `docs/DECISIONS.md` (5 Dec 2026)
 
+> **Update 7 Dec 2026 (round 2.1, batch 2):** this audit is dated; where it names `quoteValidDays` (row on quote validity) or `credit_cost_pct_per_30` (row 7) those settings are RETIRED (decisions 54 and 56, migration 0062), and the blocked-country list is now editable by the Owner on the Policy page (decision 21). It is not rewritten: read it as of its date.
+
 Read-only audit of the code as it stood on 5 Dec 2026. Nothing was changed, run or called. Paths are relative to the repo root; `file:line` is as read. `[unverified]` marks anything not confirmed in code. No file looked half-edited while reading; if another agent changed a file since, line numbers may have moved.
 
 Headline: the code has TWO roles (`packages/access/src/permissions.ts:7`). Managers, Admin, the partner protection document, the booking confirmation to the partner, WhatsApp and learning from reviews are not built (searched by name: no code, and `docs/plans/LEARNING.md` does not exist; `docs/plans/` holds only `AQEEL.md` and `SPOT-PLAN.md`). Everything the Owner does today is therefore a mixture of the four roles in the definitions.

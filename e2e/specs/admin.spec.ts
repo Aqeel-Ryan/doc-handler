@@ -129,7 +129,7 @@ test.describe('the Admin: sees no RFQ, price, markup or report', () => {
     }
     // the settings the Admin reads carry no markup, payment-terms or margin field
     const settings = await apiGet<Record<string, unknown>>(page, '/settings');
-    for (const k of ['defaultMarginPct', 'minMarginPct', 'paymentTermsEnabled', 'approvalMarkupPolicy', 'quoteValidDays', 'volumetricDivisor']) expect(settings, k).not.toHaveProperty(k);
+    for (const k of ['defaultMarginPct', 'minMarginPct', 'paymentTermsEnabled', 'approvalMarkupPolicy', 'fxMaxAgeDays', 'volumetricDivisor']) expect(settings, k).not.toHaveProperty(k);
     expect(settings).toHaveProperty('managersEnabled');
   });
 });

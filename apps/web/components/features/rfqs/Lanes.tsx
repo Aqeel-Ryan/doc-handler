@@ -96,7 +96,7 @@ export function Lanes({ rfqId, canEdit, lanes, reviews, quotationSent, transship
               <button type="button" className="button primary" data-testid="review-add-lane" disabled={busy !== null} onClick={() => void answer(rv, 'add_lane')}><Icon name="plus" size={16} /><T>Yes, add a lane</T></button>
             </div>
           )}
-          {rv.kind === 'price_stops_short' && <p className="muted small" style={{ margin: 0 }}><T>If you say one lane is enough, this quote is marked as not reaching the destination: it is never the cheaper or the suggested one.</T></p>}
+          {rv.kind === 'price_stops_short' && <p className="muted small" style={{ margin: 0 }}><T>If you say one lane is enough, this quote is marked as not reaching the destination: it is never the cheaper one or marked Lowest price.</T></p>}
         </Card>
       ))}
 

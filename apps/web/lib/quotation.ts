@@ -10,8 +10,6 @@ export interface QuotationView {
 }
 export type PaymentTerms = { kind: 'advance' | 'on_delivery' | 'credit'; days?: number };
 export interface CreditWarning { code: 'credit_limit_exceeded' | 'credit_limit_no_rate'; text: string; params: Record<string, string> }
-/** Points a credit adds to the SUGGESTED markup: pct per 30 days x days / 30 (the same working as the API's creditCostPoints). */
-export const creditCostPoints = (pctPer30: number, days: number): number => Math.round(pctPer30 * (days / 30) * 100) / 100;
 export interface SanctionsHit { id: string; partyRole: string; partyName: string; entryName: string; listName: string; score: number; status: string }
 export interface DraftView {
   id: string; kind: string; status: 'draft' | 'sending' | 'sent' | 'failed' | 'cancelled' | 'superseded'; to: string[]; cc: string[]; subject: string; body: string; language: string; recipientBasis: string; hash: string;
@@ -26,18 +24,23 @@ export interface DraftView {
 export interface QuotationData {
   stage: string; status: string;
   chosen: { optionId: string; cost: number | null; currency: string; validUntil: string | null; routing: 'direct' | 'via_hub' | null; /** Two lanes: the quotes of the option in lane order (internal: partner names are for staff only). */ legs?: Array<{ quote_id: string; partner: string; lanes: number[]; transit_days: number | null; routing: 'direct' | 'via_hub' | null; via_port: string | null }>; through?: boolean; transitDays?: number | null; usable: boolean; unpriced: Array<{ component: 'origin' | 'destination'; text: string }>; acknowledgement: { by: string; at: string; components: string[] } | null } | null;
-  margin: { suggestedPct: number | null; source: 'rule' | 'default' | 'none'; note: string | null; minimumPct: number | null; mode: string; result: { cost: number; markupPct: number; sell: number; profit: number; marginOfSellPct: number } | null; /** Only while payment terms are on; null = no credit cost. */ creditCostPctPer30?: number | null } | null;
+  margin: { suggestedPct: number | null; source: 'rule' | 'default' | 'none'; note: string | null; minimumPct: number | null; mode: string; result: { cost: number; markupPct: number; sell: number; profit: number; marginOfSellPct: number } | null } | null;
   quotation: QuotationView | null; history: QuotationView[]; draft: DraftView | null; paymentTerms: boolean;
   /** Set only while the coordinator has a manager and Managers is on. */
   approval?: { markupPolicy: 'none' | 'below_minimum' | 'always'; manager: string } | null;
   /** Only while payment terms are on: what may be chosen for this customer (allowedDays: the standard list up to their days; the Owner sets the days on the customer record). */
-  termsPolicy?: { standardDays: number[]; allowedDays: number[]; /** Days beyond the allowance: offered only when a manager can approve them. */ approvalDays?: number[]; newCustomerDefault: 'advance' | 'on_delivery' | 'credit'; customerHasTerms: boolean; hasLimit: boolean } | null;
+  termsPolicy?: { standardDays: number[]; allowedDays: number[]; /** Days beyond the allowance: offered only when a manager can approve them. */ approvalDays?: number[]; customerHasTerms: boolean; /** The customer's own standing terms, shown as a fact beside the choice (never pre-selected). */ standing: { kind: 'advance' | 'on_delivery' | 'credit'; days?: number | null } | null; hasLimit: boolean } | null;
   /** Exchange-rate warnings of the chosen option: shown on this screen, never a block, never on the PDF or in the mail. */
   fxWarnings?: Array<{ code: string; text: string; from: 'compare'; params: Record<string, string>; link?: { href: string; label: string } }>;
 }
 
 /** What a quotation says is not included, by component (the PDF and the mail say the same words, in the quotation's language). */
 export const EXCLUSION_WORDS: Record<string, string> = { origin: uiText('Origin charges not included'), destination: uiText('Destination charges not included') };
+/** 2026-12-20 -> "20 Dec 2026": the same words the server writes in the validity notice (packages/quoting dayText), in both languages. */
+export function dayText(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m ? `${Number(m[3])} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m[2]) - 1]} ${m[1]}` : iso;
+}
 export const parsePct = (s: string): number | null => {
   const t = s.trim().replace(',', '.');
   if (!/^\d{1,2}(\.\d{1,2})?$/.test(t)) return null;

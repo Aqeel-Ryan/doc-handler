@@ -172,7 +172,7 @@ async function rfqForReview(opts: { withImage?: boolean; compare?: boolean } = {
   if (opts.compare !== false) { const run = await call('POST', `/rfqs/${id}/compare/run`, sara); expect(run.status, run.text).toBe(200); options = run.json.options; }
   return { id, quoteIds, partners, options };
 }
-const quotation = { marginPct: 12.5, language: 'en', showRouting: false };
+const quotation = { validUntil: '2099-12-31', marginPct: 12.5, language: 'en', showRouting: false };
 const optionFor = (options: Array<Record<string, any>>, quoteId: string) => options.find((o) => (o.partnerQuoteIds as string[]).length === 1 && o.partnerQuoteIds[0] === quoteId)!;
 /** An RFQ of sara's with a chosen, complete, eligible option (cost 1000), ready for a quotation and for Send. */
 async function rfqWithOption(): Promise<string> {
@@ -468,7 +468,7 @@ describe('the hooks: each review point writes its own row(s), in the service, af
     const mid = await maxId();
     expect((await call('POST', `/rfqs/${id}/quotation`, sara, { language: 'en' })).status).toBe(400);   // the margin is never defaulted: refused, nothing written
     expect(await since(mid)).toHaveLength(0);
-    expect((await call('POST', `/rfqs/${id}/quotation`, sara, { marginPct: 15, language: 'en', showRouting: false })).status).toBe(200);
+    expect((await call('POST', `/rfqs/${id}/quotation`, sara, { validUntil: '2099-12-31', marginPct: 15, language: 'en', showRouting: false })).status).toBe(200);
     const rows = await rowsOf(id, 'markup');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ field: 'draft', user_id: sara.id, ctx_type: 'customer', system_answer: 12, person_answer: 15, agreed: false, seen: true });
@@ -532,7 +532,7 @@ describe('the hooks: each review point writes its own row(s), in the service, af
 
   it('[hook:send] POST /rfqs/:id/messages/:mid/send (a message the product prepared): one row; a refused send writes none', async () => {
     const id = await rfqWithOption();
-    const d = await call('POST', `/rfqs/${id}/quotation`, sara, { marginPct: 12.5, language: 'en', showRouting: true });
+    const d = await call('POST', `/rfqs/${id}/quotation`, sara, { validUntil: '2099-12-31', marginPct: 12.5, language: 'en', showRouting: true });
     expect(d.status, d.text).toBe(200);
     const mid = await maxId();
     const stale = await call('POST', `/rfqs/${id}/messages/${d.json.messageId}/send`, sara, { content_hash: 'f'.repeat(64) });

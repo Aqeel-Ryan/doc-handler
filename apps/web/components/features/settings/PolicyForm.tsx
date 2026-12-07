@@ -3,8 +3,9 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import type { Settings } from '@/lib/types';
-import { Icon, Card, Latin } from '@/components/ui';
-import { T, TD, useTr } from '@/components/T';
+import { Icon, Card } from '@/components/ui';
+import { T, TD, useLang, useTr } from '@/components/T';
+import { countryName } from '@/lib/rfq';
 import { uiText } from '@/lib/tr';
 import { MarkupNote } from '@/components/features/compare/MarkupNote';
 
@@ -35,7 +36,7 @@ export function PolicyForm({ s, canEdit }: { s: Settings; canEdit: boolean }) {
   const [f, setF] = useState({
     unclaimedAlertHours: s.unclaimedAlertHours ?? 4,
     workingDays: s.workingDays, workingStart: hhmm(s.workingStart), workingEnd: hhmm(s.workingEnd), timezone: s.timezone,
-    defaultMarginPct: s.defaultMarginPct == null ? '' : String(s.defaultMarginPct), rfqWaitHours: s.rfqWaitHours ?? 48, quoteCurrency: s.quoteCurrency ?? 'USD', quoteValidDays: s.quoteValidDays ?? 7,
+    defaultMarginPct: s.defaultMarginPct == null ? '' : String(s.defaultMarginPct), rfqWaitHours: s.rfqWaitHours ?? 48, quoteCurrency: s.quoteCurrency ?? 'USD',
     fxMaxAgeDays: s.fxMaxAgeDays ?? 7, volumetricDivisor: s.volumetricDivisor ?? 6000,
     approvalMarkupPolicy: s.approvalMarkupPolicy ?? 'none', approvalWaitHours: s.approvalWaitHours ?? 4,
   });
@@ -44,8 +45,8 @@ export function PolicyForm({ s, canEdit }: { s: Settings; canEdit: boolean }) {
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   // payment terms: OPTIONAL, off by default; the policy fields exist only while the switch is on
   const [pt, setPt] = useState({
-    enabled: s.paymentTermsEnabled === true, days: (s.paymentTermsStandardDays ?? [0, 7, 15, 30, 45, 60]).join(', '), newCustomer: s.paymentTermsNewCustomer ?? 'advance',
-    maxDays: s.paymentTermsMaxDays ?? 0, costOn: s.creditCostPctPer30 != null, costPct: String(s.creditCostPctPer30 ?? 1),
+    enabled: s.paymentTermsEnabled === true, days: (s.paymentTermsStandardDays ?? [0, 7, 15, 30, 45, 60]).join(', '),
+    maxDays: s.paymentTermsMaxDays ?? 0,
   });
   const setP = <K extends keyof typeof pt>(k: K, v: (typeof pt)[K]) => setPt((x) => ({ ...x, [k]: v }));
   const [saved, setSaved] = useState<Saved>(null);
@@ -58,9 +59,7 @@ export function PolicyForm({ s, canEdit }: { s: Settings; canEdit: boolean }) {
     if (pt.enabled) {
       const days = pt.days.split(/[,;\s]+/).filter(Boolean).map(Number);
       if (!days.length || days.some((d) => !Number.isInteger(d) || d < 0 || d > 365)) { setBusy(false); return setSaved({ ok: false, text: tr('Give the standard days as whole numbers from 0 to 365, separated by commas.') }); }
-      const pct = Number(pt.costPct.replace(',', '.'));
-      if (pt.costOn && !(pct > 0 && pct <= 100)) { setBusy(false); return setSaved({ ok: false, text: tr('Give the credit cost as a percentage above 0 (for example 1.5).') }); }
-      Object.assign(terms, { paymentTermsStandardDays: days, paymentTermsNewCustomer: pt.newCustomer, paymentTermsMaxDays: Math.max(0, Math.trunc(pt.maxDays) || 0), creditCostPctPer30: pt.costOn ? pct : null });
+      Object.assign(terms, { paymentTermsStandardDays: days, paymentTermsMaxDays: Math.max(0, Math.trunc(pt.maxDays) || 0) });
     }
     if (!defaultOk) { setBusy(false); return setSaved({ ok: false, text: tr('Give the default markup as a number from 0 up to (not including) 100, or leave it empty.') }); }
     const body = { ...f, defaultMarginPct: defaultOk ? defaultPct : null, ...terms, quoteCurrency: f.quoteCurrency.trim().toUpperCase() };
@@ -81,6 +80,20 @@ export function PolicyForm({ s, canEdit }: { s: Settings; canEdit: boolean }) {
     if (!r.ok) return setHMsg({ ok: false, text: await errorText(r) });
     setHolidays(next); setHMsg({ ok: true, text: tr('Saved') });
     router.refresh();
+  }
+
+  // the company's own blocked-country list (decision 21): the Owner keeps it; each change saves at once and is audited with its before and after
+  const lang = useLang();
+  const [blocked, setBlocked] = useState<string[]>([...(s.blockedCountries ?? [])].sort());
+  const [bCode, setBCode] = useState('');
+  const [bMsg, setBMsg] = useState<Saved>(null);
+  async function putBlocked(next: string[]): Promise<boolean> {
+    setBMsg(null);
+    const r = await apiFetch('/settings/policy', json('PATCH', { blockedCountries: next }));
+    if (!r.ok) { setBMsg({ ok: false, text: await errorText(r) }); return false; }
+    setBlocked(next); setBMsg({ ok: true, text: tr('Saved') });
+    router.refresh();
+    return true;
   }
 
   return (
@@ -119,7 +132,6 @@ export function PolicyForm({ s, canEdit }: { s: Settings; canEdit: boolean }) {
             <label className="field"><span><T>Default markup on cost (%)</T></span><input className="input" type="number" step="0.01" min={0} max={99.99} name="defaultMarginPct" value={f.defaultMarginPct} disabled={ro} onChange={(e) => set('defaultMarginPct', e.target.value)} /><span className="hint-text"><T>Leave empty for no default markup: then the markup is typed on every quotation.</T></span></label>
             <label className="field"><span><T>Wait for partner replies (hours)</T></span><input className="input" type="number" min={1} max={720} name="rfqWaitHours" value={f.rfqWaitHours} disabled={ro} onChange={(e) => set('rfqWaitHours', Number(e.target.value))} /></label>
             <label className="field"><span><T>Quotation currency</T></span><input className="input" name="quoteCurrency" dir="ltr" maxLength={3} value={f.quoteCurrency} disabled={ro} onChange={(e) => set('quoteCurrency', e.target.value)} /></label>
-            <label className="field"><span><T>Quotation valid for (days)</T></span><input className="input" type="number" min={1} max={365} name="quoteValidDays" value={f.quoteValidDays} disabled={ro} onChange={(e) => set('quoteValidDays', Number(e.target.value))} /></label>
             <label className="field"><span><T>Warn when an exchange rate is older than (days)</T></span><input className="input" type="number" min={1} max={365} name="fxMaxAgeDays" value={f.fxMaxAgeDays} disabled={ro} onChange={(e) => set('fxMaxAgeDays', Number(e.target.value))} /></label>
             <label className="field"><span><T>Volumetric divisor (cm³ per kg)</T></span><input className="input" type="number" min={1000} max={20000} step={1} name="volumetricDivisor" dir="ltr" value={f.volumetricDivisor} disabled={ro} onChange={(e) => set('volumetricDivisor', Number(e.target.value))} /><span className="hint-text"><T>Air freight is charged on the greater of the actual weight and the volume divided by this number. 6000 is the usual value.</T></span></label>
           </div>
@@ -144,32 +156,19 @@ export function PolicyForm({ s, canEdit }: { s: Settings; canEdit: boolean }) {
         <Card as="section" className="section-card" aria-labelledby="s-terms" data-testid="payment-terms-settings">
           <h2 id="s-terms"><T>Payment terms</T></h2>
           <p className="lead"><T>Optional. While this is off there are no credit fields anywhere, nothing is required, and quotations and PDFs carry no payment terms.</T></p>
-          <Switch name="paymentTermsEnabled" checked={pt.enabled} disabled={ro} onChange={(v) => setP('enabled', v)} title={tr('Offer payment terms on quotations')} hint={tr('Stating terms on a quotation stays the coordinator’s choice: a quotation can always go out with none.')} />
+          <Switch name="paymentTermsEnabled" checked={pt.enabled} disabled={ro} onChange={(v) => setP('enabled', v)} title={tr('Offer payment terms on quotations')} hint={tr('The coordinator picks the terms on each quotation: nothing is pre-selected.')} />
           {pt.enabled && (
             <div className="stack" data-testid="payment-terms-policy">
               <label className="field"><span><T>Standard terms offered (days, separated by commas)</T></span>
                 <input className="input" name="paymentTermsStandardDays" dir="ltr" value={pt.days} disabled={ro} onChange={(e) => setP('days', e.target.value)} />
                 <span className="hint-text"><T>A coordinator picks credit days from this list, up to the days that customer may have.</T></span></label>
               <div className="row-2">
-                <label className="field"><span><T>Default for a new customer</T></span>
-                  <select className="input" name="paymentTermsNewCustomer" value={pt.newCustomer} disabled={ro} onChange={(e) => setP('newCustomer', e.target.value as typeof pt.newCustomer)}>
-                    <option value="advance">{tr('Payment in advance')}</option><option value="on_delivery">{tr('Payment on delivery')}</option><option value="credit">{tr('Credit')}</option>
-                  </select></label>
                 <label className="field"><span><T>Most days a coordinator may offer a customer with no terms of their own</T></span>
                   <input className="input" type="number" min={0} max={365} name="paymentTermsMaxDays" value={pt.maxDays} disabled={ro} onChange={(e) => setP('maxDays', Number(e.target.value))} />
                   <span className="hint-text"><T>0 means no credit unless the Owner sets days on the customer record.</T></span></label>
               </div>
-              <Switch name="creditCostOn" checked={pt.costOn} disabled={ro} onChange={(v) => setP('costOn', v)} title={tr('Credit costs money: raise the suggested markup when credit is offered')} hint={tr('A suggestion only: the coordinator still confirms the markup.')} />
-              {pt.costOn && <label className="field" style={{ maxInlineSize: 260 }}><span><T>Credit cost (percent per 30 days)</T></span>
-                <input className="input" name="creditCostPctPer30" inputMode="decimal" dir="ltr" value={pt.costPct} disabled={ro} onChange={(e) => setP('costPct', e.target.value)} /></label>}
             </div>
           )}
-        </Card>
-
-        <Card as="section" className="section-card" aria-labelledby="s-safe">
-          <h2 id="s-safe"><T>Blocked countries</T></h2>
-          <p className="lead" style={{ margin: '0 0 8px' }}><T>This list is the company's own and is empty to start. A route or party in a listed country opens a review. Editing the list arrives in a later round.</T></p>
-          {(s.blockedCountries ?? []).length > 0 && <ul className="tag-list">{(s.blockedCountries ?? []).map((c) => <li key={c}><Latin>{c}</Latin></li>)}</ul>}
         </Card>
 
         {canEdit ? (
@@ -179,6 +178,33 @@ export function PolicyForm({ s, canEdit }: { s: Settings; canEdit: boolean }) {
           </div>
         ) : <div className="note-box"><Icon name="info" size={18} /><span><T>Only the Owner can change policy.</T></span></div>}
       </form>
+
+      <Card as="section" className="section-card" aria-labelledby="s-safe" data-testid="blocked-countries">
+        <h2 id="s-safe"><T>Blocked countries</T></h2>
+        <p className="lead" style={{ margin: '0 0 8px' }}><T>This list is the company's own and is empty to start; the Owner keeps it. A route or party in a listed country opens a review.</T></p>
+        {blocked.length === 0 ? <p className="muted" style={{ margin: 0 }} data-testid="blocked-empty"><T>No countries are blocked.</T></p> : (
+          <ul className="people-list" data-testid="blocked-list">
+            {blocked.map((c) => (
+              <li key={c} data-code={c}><span><b dir="ltr">{c}</b> <span dir="auto">{countryName(c, lang)}</span></span>
+                {canEdit && <button type="button" className="button small" data-testid="blocked-remove" onClick={() => void putBlocked(blocked.filter((x) => x !== c))}><T>Remove</T></button>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {canEdit && (
+          <form className="inline-form" noValidate onSubmit={(e) => {
+            e.preventDefault();
+            const code = bCode.trim().toUpperCase();
+            if (!/^[A-Z]{2}$/.test(code)) return setBMsg({ ok: false, text: tr('Give the two-letter country code, for example IR.') });
+            if (blocked.includes(code)) return setBMsg({ ok: false, text: tr('That country is already on the list.') });
+            void putBlocked([...blocked, code].sort()).then((ok) => { if (ok) setBCode(''); });
+          }}>
+            <label className="field"><span><T>Country code (two letters)</T></span><input className="input" name="blockedCode" dir="ltr" maxLength={2} value={bCode} onChange={(e) => setBCode(e.target.value)} data-testid="blocked-code" /></label>
+            <button className="button" type="submit" data-testid="blocked-add"><Icon name="plus" /><T>Add country</T></button>
+          </form>
+        )}
+        <Result r={bMsg} />
+      </Card>
 
       <Card as="section" className="section-card" aria-labelledby="s-hol">
         <h2 id="s-hol"><T>Holidays</T></h2>

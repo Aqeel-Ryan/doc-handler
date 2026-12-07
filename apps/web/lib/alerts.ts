@@ -15,7 +15,7 @@ export const ALERT_KINDS: Record<string, AlertKindView> = {
   sanctions: { label: uiText('Sanctions'), icon: 'shield' },
   quote_expiring: { label: uiText('Quotation about to expire'), icon: 'clock' },
   rfq_expired: { label: uiText('Quotation expired'), icon: 'alert' },
-  account_locked: { label: uiText('Account locked'), icon: 'alert' },
+  account_locked: { label: uiText('Sign-in guessed at'), icon: 'alert' },
   customer_answered: { label: uiText('The customer answered'), icon: 'mail' },
   approval_needed: { label: uiText('Needs your approval'), icon: 'check' },
   approval_decided: { label: uiText('Your manager decided'), icon: 'check' },
@@ -33,7 +33,7 @@ export const alertKind = (kind: string): AlertKindView => ALERT_KINDS[kind] ?? U
  */
 const PATTERNS: Array<{ re: RegExp; text: string; vars: string[] }> = [
   // goes to the Admin (packages/access/src/lockout-notice.ts)
-  { re: /^(.+): the account was locked after (\d+) wrong attempts? from (\d+) sources?\.$/, text: uiText('{person}: the account was locked after {n|attempt} from {s|source}.'), vars: ['person', 'n', 's'] },
+  { re: /^(.+): someone made (\d+) attempts? to sign in from (\d+) sources?; none got in and nobody was locked out\.$/, text: uiText('{person}: someone made {n|attempt} to sign in from {s|source}; none got in and nobody was locked out.'), vars: ['person', 'n', 's'] },
   { re: /^(\S+): a new RFQ for you\.$/, text: uiText('{ref}: a new RFQ for you.'), vars: ['ref'] },
   { re: /^(\S+): a new mail arrived on this RFQ\.$/, text: uiText('{ref}: a new mail arrived on this RFQ.'), vars: ['ref'] },
   { re: /^(\S+): a mail on this RFQ could not be read; please look at it\.$/, text: uiText('{ref}: a mail on this RFQ could not be read; please look at it.'), vars: ['ref'] },

@@ -50,7 +50,7 @@ async function rfqWithOption(who: Who = sara, confirmAddress = true): Promise<st
   return id;
 }
 async function makeDraft(id: string, who: Who = sara, margin = 12.5): Promise<{ mid: string; hash: string; json: any }> {
-  const r = await call('POST', `/rfqs/${id}/quotation`, who, { marginPct: margin, language: 'en', showRouting: true });
+  const r = await call('POST', `/rfqs/${id}/quotation`, who, { validUntil: '2099-12-31', marginPct: margin, language: 'en', showRouting: true });
   expect(r.status, r.text).toBe(200);
   return { mid: r.json.messageId, hash: r.json.draft.hash, json: r.json };
 }
@@ -94,7 +94,7 @@ describe('the quotation API', () => {
   it('the margin is never defaulted: a body without it is refused, and nothing is drafted', async () => {
     const id = await rfqWithOption();
     expect((await call('POST', `/rfqs/${id}/quotation`, sara, { language: 'en' })).status).toBe(400);
-    expect((await call('POST', `/rfqs/${id}/quotation`, sara, { marginPct: 100, language: 'en' })).status).toBe(400);
+    expect((await call('POST', `/rfqs/${id}/quotation`, sara, { validUntil: '2099-12-31', marginPct: 100, language: 'en' })).status).toBe(400);
     const view = (await call('GET', `/rfqs/${id}/quotation`, sara)).json;
     expect(view.quotation).toBeNull();
     expect(view.margin.suggestedPct).toBe(12);   // shown as a suggestion only
@@ -103,13 +103,13 @@ describe('the quotation API', () => {
   it('[check:customer_name_confirmed] THE SERVER refuses a quotation while the customer name is not confirmed (409 not_ready), with the same words the page shows; once confirmed it is drafted (docs/records/CHECKS-INVENTORY.md)', async () => {
     const id = await rfqWithOption();
     await sql(async (tx) => { await tx.query(`UPDATE customer SET name_confirmed = false WHERE id = (SELECT customer_id FROM rfq WHERE id = $1)`, [id]); });
-    const r = await call('POST', `/rfqs/${id}/quotation`, sara, { marginPct: 12.5, language: 'en', showRouting: false });
+    const r = await call('POST', `/rfqs/${id}/quotation`, sara, { validUntil: '2099-12-31', marginPct: 12.5, language: 'en', showRouting: false });
     expect(r.status, r.text).toBe(409);
     expect(r.json.error.code).toBe('not_ready');
     expect(JSON.stringify(r.json.error.params.missing)).toMatch(/customer_name/);
     expect((await call('GET', `/rfqs/${id}/quotation`, sara)).json.quotation).toBeNull();   // nothing was drafted
     await sql(async (tx) => { await tx.query(`UPDATE customer SET name_confirmed = true WHERE id = (SELECT customer_id FROM rfq WHERE id = $1)`, [id]); });
-    expect((await call('POST', `/rfqs/${id}/quotation`, sara, { marginPct: 12.5, language: 'en', showRouting: false })).status).toBe(200);
+    expect((await call('POST', `/rfqs/${id}/quotation`, sara, { validUntil: '2099-12-31', marginPct: 12.5, language: 'en', showRouting: false })).status).toBe(200);
   });
   it('drafts with the margin, returns cost and margin to the person, never in the mail, and streams the PDF only for a visible RFQ', async () => {
     const id = await rfqWithOption();
@@ -124,7 +124,7 @@ describe('the quotation API', () => {
     expect(pdf.status).toBe(200);
     expect(pdf.headers.get('content-type')).toBe('application/pdf');
     expect((await fetch(`${base}/rfqs/${id}/quotation/pdf`, { headers: { cookie: omar.cookie } })).status).toBe(404);
-    expect((await call('POST', `/rfqs/${id}/quotation`, omar, { marginPct: 5, language: 'en' })).status).toBe(404);
+    expect((await call('POST', `/rfqs/${id}/quotation`, omar, { validUntil: '2099-12-31', marginPct: 5, language: 'en' })).status).toBe(404);
     // an edit changes the hash; a withdrawn draft is gone
     const edited = await call('PATCH', `/rfqs/${id}/quotation/message`, sara, { body: `${d.json.draft.body}\nP.S. Thank you.` });
     expect(edited.json.hash).not.toBe(d.hash);
@@ -134,7 +134,7 @@ describe('the quotation API', () => {
   it('an option that is not usable is refused with its stored reason', async () => {
     const id = await rfqWithOption();
     await sql((tx) => tx.query(`UPDATE quote_option SET eligible = false, ineligible_reason = 'Arrives after the needed-by date.' WHERE rfq_id = $1`, [id]));
-    const r = await call('POST', `/rfqs/${id}/quotation`, sara, { marginPct: 10, language: 'en' });
+    const r = await call('POST', `/rfqs/${id}/quotation`, sara, { validUntil: '2099-12-31', marginPct: 10, language: 'en' });
     expect(r.status).toBe(422);
     expect(r.json.error.message).toMatch(/needed-by/);
   });

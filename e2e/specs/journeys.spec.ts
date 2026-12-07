@@ -455,8 +455,12 @@ test.describe('journeys', () => {
       // the quotation offers the standard days up to the customer's 30 (45 and 60 are not offered), and "Payment within 30 days" is in the mail and on the PDF
       await page.goto(`/rfqs/${rfq.id}/price`);
       await pickOption(page, SEAWAY.name, { unpriced: ['destination'], questions: 0 });
-      await expect(page.getByTestId('terms-kind')).toHaveValue('credit');
-      expect(await page.getByTestId('terms-days').locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).toEqual(['7', '15', '30']);
+      await expect(page.getByTestId('terms-kind')).toHaveValue('');   // nothing is pre-selected (decision 55); the customer's own 30 days are shown as a fact
+      await expect(page.getByTestId('terms-standing')).toContainText(/30/);
+      await page.getByTestId('terms-kind').selectOption('credit');
+      expect(await page.getByTestId('terms-days').locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).toEqual(['0', '7', '15', '30']);   // '0' is the empty "Choose the days"
+      await expect(page.getByTestId('terms-days')).toHaveValue('0');   // not even the smallest allowed day is chosen (decision 55)
+      await expect(page.getByTestId('quotation-make')).toBeDisabled();
       await page.getByTestId('terms-days').selectOption('30');
       await makeQuotation(page, lang, '1,120.00', ar(lang) ? 'both' : undefined);
       await expect(page.getByTestId('quotation-terms')).toBeVisible();
@@ -466,7 +470,7 @@ test.describe('journeys', () => {
       // more days than the customer's allowance are refused (the form never offers them; the API says no as well)
       await page.getByTestId('quotation-withdraw').click();
       await expect(page.getByTestId('review-form')).toBeVisible();
-      const r = await page.request.fetch(`${new URL(page.url()).origin}/api/proxy/rfqs/${rfq.id}/quotation`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': (await apiGet<{ csrf: string }>(page, '/me')).csrf }, data: JSON.stringify({ marginPct: 12, language: lang, terms: { kind: 'credit', days: 45 } }) });
+      const r = await page.request.fetch(`${new URL(page.url()).origin}/api/proxy/rfqs/${rfq.id}/quotation`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': (await apiGet<{ csrf: string }>(page, '/me')).csrf }, data: JSON.stringify({ validUntil: '2099-12-31', marginPct: 12, language: lang, terms: { kind: 'credit', days: 45 } }) });
       expect(r.status()).toBeGreaterThanOrEqual(400);
       expect(r.status()).toBeLessThan(500);
 

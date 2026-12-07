@@ -35,12 +35,11 @@ export interface Settings {
   unclaimedAlertHours?: number;
   rfqWaitHours?: number;
   quoteCurrency?: string;
-  quoteValidDays?: number;
   fxMaxAgeDays?: number;
   volumetricDivisor?: number;
   paymentTermsEnabled?: boolean;
   /** The payment-terms policy: present for the Owner, and for everyone while the switch is on. */
-  paymentTermsStandardDays?: number[]; paymentTermsNewCustomer?: 'advance' | 'on_delivery' | 'credit'; paymentTermsMaxDays?: number; creditCostPctPer30?: number | null;
+  paymentTermsStandardDays?: number[]; paymentTermsMaxDays?: number;
   blockedCountries?: string[];
   holidays?: Array<{ day: string; note: string | null }>;
   // system (the Admin)

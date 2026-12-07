@@ -1,8 +1,9 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
-import { createMfaChallenge, MFA_LOCK_MINUTES, needsStaffMfa } from './mfa.ts';
-import { ACCOUNT_LOCK_MINUTES, ALERT_AFTER, clearSignIn, noteFailure, subjectOf, takeSignIn, throttleText, Throttled } from './signin-throttle.ts';
-import type { Lockout } from './lockout.ts';
+import { createMfaChallenge, needsStaffMfa } from './mfa.ts';
+import { ALERT_AFTER, ATTACK_MINUTES, clearSignIn, noteFailure, subjectOf, takeSignIn, throttleText, Throttled } from './signin-throttle.ts';
+import { forgetKnown, recordFullSignIn, sourceKey, standingOf, type Standing } from './known.ts';
+import { rateLimit } from '@spot/db';
 import { recordLockout } from './lockout-notice.ts';
 import { withTenant, type Db, type Tx } from '@spot/db';
 import { audit, loadKeyring } from '@spot/kernel';
@@ -11,13 +12,9 @@ import { isRole, type Role } from './permissions.ts';
 /**
  * Sign-in, sessions, passwords and invites. Self-hosted, boring primitives:
  * Argon2id (OWASP: 19 MiB, 2 passes, 1 lane), 32-byte random tokens stored only as SHA-256,
- * per-account lockout in the database, single-use expiring invites.
+ * sign-in delays and the attack state in the database (signin-throttle.ts; NO account-wide lock: a stranger cannot keep a person out), single-use expiring invites.
  */
 
-export const LOCK_AFTER_FAILURES = 5;
-export const LOCK_MINUTES = 15;
-/** Password tries per account; taken atomically before the check (lockout.ts), so parallel guesses cannot multiply them. */
-export const PASSWORD_LOCKOUT: Lockout = { table: 'auth_credential', key: 'user_id', count: 'failed_count', until: 'locked_until', max: LOCK_AFTER_FAILURES, minutes: LOCK_MINUTES };
 export const SESSION_IDLE_HOURS = 12;
 export const SESSION_ABSOLUTE_DAYS = 7;
 export const INVITE_DAYS = 7;
@@ -56,38 +53,47 @@ export const hashPassword = (pw: string) => hash(pw, ARGON);
 // Verifying against this when the email is unknown keeps the response time the same either way.
 let dummyHash: Promise<string> | null = null;
 
-export interface SignedIn { sessionToken: string; csrfToken: string; userId: string; tenantId: string; expiresAt: Date }
+export interface SignedIn { sessionToken: string; csrfToken: string; userId: string; tenantId: string; expiresAt: Date; /** The device cookie to set after a FULL sign-in (the API sets `spot_device`); absent for a session made some other way (an invite). */ deviceToken?: string }
 
 export type SignInStep = { kind: 'signed_in'; session: SignedIn } | { kind: 'mfa'; challenge: string; expiresAt: Date };
 
 /** What the person is told for a wrong email or password, for a deactivated account and for an address with no account at all: one sentence. */
 export const SIGN_IN_FAILED = 'Email or password is incorrect.';
 export interface FailureAlert { userId: string; tenantId: string; email: string; count: number; at: Date }
-export interface SessionMeta { ip?: string | null; userAgent?: string | null; now?: Date }
+export interface SessionMeta { ip?: string | null; userAgent?: string | null; now?: Date; /** The `spot_device` cookie the browser sent, if any. */ deviceToken?: string | null }
 
 /** Password step. A person with two-step sign-in on gets a challenge instead of a session; the code completes it (completeMfaSignIn). */
 export async function beginSignIn(db: Db, email: string, password: string, meta: SessionMeta & { onManyFailures?: (a: FailureAlert) => Promise<void> } = {}): Promise<SignInStep> {
   const now = meta.now ?? new Date();
   const e = normaliseEmail(email);
-  const subject = subjectOf(e), ip = meta.ip ?? 'unknown';
-  // The attempt is taken first, before anything slow or revealing, keyed on the address's hash so an unknown address is treated exactly like a known one.
-  try { await takeSignIn(db, 'user', subject, ip, now); }
-  catch (x) { if (x instanceof Throttled) throw lockedError(x); throw x; }
+  const subject = subjectOf(e), ip = sourceKey(meta.ip ?? 'unknown');
   const c = (await db.query(
-    `SELECT user_id, tenant_id, password_hash, mfa_locked_until FROM auth_credential WHERE email = $1`, [e])).rows[0];
+    `SELECT user_id, tenant_id, password_hash FROM auth_credential WHERE email = $1`, [e])).rows[0];
+  let st: Standing = { deviceKey: null, knownSource: false, hasMfa: false };
   if (c) {
     // app_user is tenant data: read its status inside the account's own tenant.
     const u = await withTenant(db, c.tenant_id, async (tx) => (await tx.query(
       `SELECT status, EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = app_user.id AND m.confirmed_at IS NOT NULL) AS has_mfa FROM app_user WHERE id = $1`, [c.user_id])).rows[0]);
     c.status = u?.status; c.has_mfa = !!u?.has_mfa;
+    st = await standingOf(db, c.tenant_id, c.user_id, { deviceToken: meta.deviceToken, source: ip, hasMfa: c.has_mfa, now });
   }
+  // The attempt is taken before anything slow, keyed on the address's hash so an unknown address is treated exactly like a known one (it has no second factor and no known device).
+  try { await takeSignIn(db, 'user', subject, ip, now, st); }
+  catch (x) {
+    if (x instanceof Throttled) {
+      if (x.budget && c && (await rateLimit.hit(db, `signin-budget-audit:${subject}`, 3_600_000, now)) === 1) await auditTenant(db, c.tenant_id, { actor: 'system:auth', action: 'auth.sign_in_budget_exhausted', entity: 'user', entityId: c.user_id, data: { per_hour: 10 } });
+      throw lockedError(x);
+    }
+    throw x;
+  }
+  const known = !!st.deviceKey || st.knownSource;
   const fail = async (): Promise<never> => {
-    const { accountFailsLastHour, lockedNow } = await noteFailure(db, 'user', subject, ip, now);
+    const { accountFailsLastHour, attackStarted } = await noteFailure(db, 'user', subject, ip, now, { standing: st });
     if (c) {
-      await auditTenant(db, c.tenant_id, { actor: `user:${c.user_id}`, action: 'auth.sign_in_failed', entity: 'user', entityId: c.user_id, data: { ip: meta.ip ?? null, failures_last_hour: accountFailsLastHour } });
-      if (lockedNow) {
-        await auditTenant(db, c.tenant_id, { actor: 'system:auth', action: 'auth.sign_in_locked', entity: 'user', entityId: c.user_id, data: { ip: meta.ip ?? null, minutes: ACCOUNT_LOCK_MINUTES } });
-        // No email (owner's rule). The lock is recorded: the person is told in the app at their next sign-in, and the Owner (the Admin, once that role exists) gets an in-app alert.
+      await auditTenant(db, c.tenant_id, { actor: `user:${c.user_id}`, action: 'auth.sign_in_failed', entity: 'user', entityId: c.user_id, data: { ip: meta.ip ?? null, known, failures_last_hour: accountFailsLastHour } });
+      if (attackStarted) {
+        await auditTenant(db, c.tenant_id, { actor: 'system:auth', action: 'auth.sign_in_attack_started', entity: 'user', entityId: c.user_id, data: { ip: meta.ip ?? null, minutes: ATTACK_MINUTES, failures_last_hour: accountFailsLastHour } });
+        // No email (owner's rule). The episode is recorded: the person is told in the app at their next sign-in, and the Admin gets an in-app alert. Nobody is locked out by it.
         await recordLockout(db, c.tenant_id, c.user_id, subject, now).catch(() => undefined);
       }
       // The owner of the account is told, once, when it is being guessed at (at most every six hours).
@@ -104,16 +110,26 @@ export async function beginSignIn(db: Db, email: string, password: string, meta:
     return fail();
   }
   const ok = await verify(c.password_hash, password).catch(() => false);
-  if (ok) await clearSignIn(db, 'user', subject, ip);   // the right password: this address starts again
+  if (ok) await clearSignIn(db, 'user', subject, ip, st);   // the right password: this source (or device) starts again
   if (!ok || c.status !== 'active') return fail();
   if (c.has_mfa) {
-    if (c.mfa_locked_until && new Date(c.mfa_locked_until) > now) throw new AuthError('locked', `Too many wrong codes. Try again in ${MFA_LOCK_MINUTES} minutes.`);
     const ch = await createMfaChallenge(db, c.tenant_id, c.user_id, { ip: meta.ip, now });
     return { kind: 'mfa', challenge: ch.token, expiresAt: ch.expiresAt };
   }
-  const s = await createSession(db, c.user_id, c.tenant_id, meta);
-  await auditTenant(db, c.tenant_id, { actor: `user:${c.user_id}`, action: 'auth.signed_in', entity: 'user', entityId: c.user_id, data: { ip: meta.ip ?? null } });
-  return { kind: 'signed_in', session: s };
+  return { kind: 'signed_in', session: await finishSignIn(db, c.tenant_id, c.user_id, meta, { mfa: false }) };
+}
+
+/**
+ * A FULL sign-in (the password, and the code where the account has one): the session, the device cookie and the known source are made, the sign-in is audited with whether the device was known and whether
+ * the source is new, and a session from a new source carries that for the person's one notice ("You signed in from a new place").
+ */
+export async function finishSignIn(db: Db, tenantId: string, userId: string, meta: SessionMeta, o: { mfa: boolean }): Promise<SignedIn> {
+  const now = meta.now ?? new Date();
+  const known = await recordFullSignIn(db, tenantId, userId, { deviceToken: meta.deviceToken, source: sourceKey(meta.ip ?? 'unknown'), now });
+  const s = await createSession(db, userId, tenantId, meta);
+  if (known.newSource) await db.query(`UPDATE auth_session SET new_place = true WHERE token_hash = $1`, [sha256(s.sessionToken)]);
+  await auditTenant(db, tenantId, { actor: `user:${userId}`, action: 'auth.signed_in', entity: 'user', entityId: userId, data: { ip: meta.ip ?? null, ...(o.mfa ? { mfa: true } : {}), known_device: known.knownDevice, new_source: known.newSource } });
+  return { ...s, deviceToken: known.deviceToken };
 }
 
 /** Is this the right password for the person? (Used before a sensitive change such as turning two-step sign-in on.) */
@@ -183,7 +199,8 @@ export async function signOutEverywhere(db: Db | Tx, userId: string, exceptSessi
 export async function changePassword(db: Db, tenantId: string, userId: string, current: string, next: string, keepSessionId: string | null): Promise<void> {
   checkPassword(next);
   if (!(await passwordMatches(db, userId, current))) throw new AuthError('invalid', 'Your current password is not right.');
-  await db.query(`UPDATE auth_credential SET password_hash = $2, password_changed_at = now(), failed_count = 0, locked_until = NULL WHERE user_id = $1`, [userId, await hashPassword(next)]);
+  await db.query(`UPDATE auth_credential SET password_hash = $2, password_changed_at = now() WHERE user_id = $1`, [userId, await hashPassword(next)]);
+  await forgetKnown(db, tenantId, userId);   // a new password: every device and source is forgotten (the person's own session is kept; the next full sign-in makes them known again)
   await signOutEverywhere(db, userId, keepSessionId);
   await auditTenant(db, tenantId, { actor: `user:${userId}`, action: 'auth.password_changed', entity: 'user', entityId: userId });
 }
@@ -195,6 +212,8 @@ export function assertSafeAuthConfig(env: NodeJS.ProcessEnv = process.env): void
   if (env.COOKIE_INSECURE_DEV) problems.push('COOKIE_INSECURE_DEV is a development setting');
   try { loadKeyring('MFA', env); } catch (e) { problems.push(e instanceof Error ? e.message : 'the MFA keys are unreadable'); }
   if (env.SPOT_TEST_SKIP_STAFF_MFA) problems.push('SPOT_TEST_SKIP_STAFF_MFA is a test setting: the Admin and the Owner must have two-step sign-in');
+  // the trusted source: without the secret shared with the web service everyone is the proxy's address and every sign-in count merges (LOCKOUT-PROPOSAL.md)
+  if ((env.INTERNAL_PROXY_SECRET ?? '').trim().length < 24) problems.push('INTERNAL_PROXY_SECRET must be set (at least 24 characters, the same value in the API and the web service): without it every visitor counts as the proxy and the sign-in limits merge');
   if (!env.WEB_ORIGIN?.startsWith('https://')) problems.push('WEB_ORIGIN must be the https address of the web service');
   if (/\/\/(?:postgres:postgres|spot_app:spot_app|spot_owner:spot_owner)@/.test(env.DATABASE_URL ?? '')) problems.push('DATABASE_URL carries one of the development passwords from packages/db/bootstrap/roles.sql');
   if (problems.length) throw new Error(`Refusing to start in production:\n - ${problems.join('\n - ')}`);

@@ -20,7 +20,7 @@ async function confirmCoverage(page: Page, questions = 1) {
 const rowOf = (page: Page, partner: string) => page.locator(`[data-testid="option-row"][data-partner="${partner}"]`);
 
 test.describe.serial('compare and choose', () => {
-  test('the comparison opens by itself, and the suggestion is said to be only a tick', async ({ page }, info) => {
+  test('the comparison opens by itself, and the Lowest price mark is said to be only a mark', async ({ page }, info) => {
     await openRfqOf(page, `Compare Ready ${langOf(info)}`);
     await expect(page.getByTestId('compare-table')).toBeVisible();   // nobody pressed "Compare the prices": the screen opened it
     await expect(page.getByTestId('compare-tick-note')).toBeVisible();
@@ -42,6 +42,8 @@ test.describe.serial('compare and choose', () => {
     const alpha = rowOf(page, `E2E Compare Alpha ${lang}`);
     await expect(alpha).toHaveAttribute('data-suggested', 'yes');
     await expect(alpha.getByTestId('choose')).not.toBeChecked();
+    await expect(alpha.getByTestId('badge-suggested')).toHaveText(lang === 'ar' ? 'أقل سعر' : 'Lowest price');   // the mark says Lowest price (decision 57), never Suggested
+    await expect(page.getByTestId('compare-tick-note')).toContainText(lang === 'ar' ? 'أقل سعر' : 'Lowest price');
     await expect(alpha.getByTestId('option-price')).toContainText('1,300');
     await expect(alpha.getByTestId('option-routing')).toHaveText(/Direct|مباشر/);
     await expect(alpha.getByTestId('option-coverage')).toHaveText(/Port to port|من ميناء إلى ميناء/);

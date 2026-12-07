@@ -129,7 +129,7 @@ describe('Managers: the switch, the assignment and the manager\'s read-only view
     expect((await call('GET', `/rfqs/${mine}/margin`, mina)).status).toBe(200);
     expect((await call('GET', `/rfqs/${notMine}`, mina)).status).toBe(404);
     // no edit, send, claim, pass on, price change, customer, partner, setting or mail
-    for (const [method, path, body] of [['PATCH', `/rfqs/${mine}`, { goods: 'x' }], ['POST', `/rfqs/${mine}/claim`, {}], ['POST', `/rfqs/${mine}/pass-on`, { toUserId: omar.id }], ['POST', `/rfqs/${mine}/quotation`, { marginPct: 5, language: 'en' }],
+    for (const [method, path, body] of [['PATCH', `/rfqs/${mine}`, { goods: 'x' }], ['POST', `/rfqs/${mine}/claim`, {}], ['POST', `/rfqs/${mine}/pass-on`, { toUserId: omar.id }], ['POST', `/rfqs/${mine}/quotation`, { validUntil: '2099-12-31', marginPct: 5, language: 'en' }],
       ['POST', '/rfqs', { lane: { mode: 'FCL' } }], ['POST', '/customers', { name: 'Mina Co' }], ['POST', '/partners', { name: 'Mina Lines', emails: ['m@mina.test'] }], ['PATCH', '/settings/policy', { defaultMarginPct: 9 }], ['GET', '/mailboxes', undefined]] as const) {
       const r = await call(method, path, mina, body);
       if (method === 'GET') expect(r.json.items, path).toEqual([]); else expect([403, 404], `${method} ${path}`).toContain(r.status);

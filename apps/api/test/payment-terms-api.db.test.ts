@@ -47,7 +47,7 @@ async function rfqWithOption(): Promise<{ id: string; customerId: string }> {
   });
   return { id, customerId };
 }
-const quote = (id: string, extra: Record<string, unknown> = {}) => call('POST', `/rfqs/${id}/quotation`, sara, { marginPct: 10, language: 'en', showRouting: false, ...extra });
+const quote = (id: string, extra: Record<string, unknown> = {}) => call('POST', `/rfqs/${id}/quotation`, sara, { validUntil: '2099-12-31', marginPct: 10, language: 'en', showRouting: false, ...extra });
 const settings = (patch: Record<string, unknown>) => call('PATCH', '/settings/policy', owner, patch);
 const bodyOf = (mid: string) => sql(async (tx) => String((await tx.query(`SELECT body FROM rfq_message WHERE id = $1`, [mid])).rows[0].body));
 const TERMS_KEYS = ['paymentTerms', 'terms', 'warnings', 'creditLimit', 'creditDays', 'allowedDays', 'termsPolicy'];
@@ -81,14 +81,13 @@ describe('payment terms: switched off (the default)', () => {
     const { id, customerId } = await rfqWithOption();
     const s = (await call('GET', '/settings', sara)).json;
     expect(s.paymentTermsEnabled).toBe(false);
-    for (const k of ['paymentTermsStandardDays', 'paymentTermsNewCustomer', 'paymentTermsMaxDays', 'creditCostPctPer30']) expect(s).not.toHaveProperty(k);
+    for (const k of ['paymentTermsStandardDays', 'paymentTermsMaxDays']) expect(s).not.toHaveProperty(k);
     const c = (await call('GET', `/customers/${customerId}`, sara)).json;
     expect(c).not.toHaveProperty('paymentTerms');
     expect(JSON.stringify((await call('GET', '/customers', sara)).json)).not.toMatch(/paymentTerms|creditLimit/);
     const before = (await call('GET', `/rfqs/${id}/quotation`, sara)).json;
     expect(before.paymentTerms).toBe(false);
     expect(before.termsPolicy).toBeNull();
-    expect(before.margin).not.toHaveProperty('creditCostPctPer30');
     const made = await quote(id);
     expect(made.status, made.text).toBe(200);
     for (const k of ['terms', 'warnings']) expect(made.json.quotation).not.toHaveProperty(k);
@@ -123,11 +122,15 @@ describe('payment terms: who may write', () => {
     expect((await settings({ paymentTermsStandardDays: [] })).status).toBe(400);
     expect((await settings({ paymentTermsStandardDays: [400] })).status).toBe(400);
     expect((await settings({ paymentTermsMaxDays: -1 })).status).toBe(400);
-    expect((await settings({ creditCostPctPer30: 0 })).status).toBe(400);
-    const r = await settings({ paymentTermsStandardDays: [60, 0, 30, 30, 7], paymentTermsNewCustomer: 'on_delivery', paymentTermsMaxDays: 15, creditCostPctPer30: 1.5 });
+    // the retired settings (decisions 54, 55, 56) are no longer fields: refused, not silently ignored
+    for (const k of ['creditCostPctPer30', 'paymentTermsNewCustomer', 'quoteValidDays']) expect((await settings({ [k]: 1 })).status, k).toBe(400);
+    const r = await settings({ paymentTermsStandardDays: [60, 0, 30, 30, 7], paymentTermsMaxDays: 15 });
     expect(r.status, r.text).toBe(200);
-    expect(r.json).toMatchObject({ paymentTermsEnabled: false, paymentTermsStandardDays: [0, 7, 30, 60], paymentTermsNewCustomer: 'on_delivery', paymentTermsMaxDays: 15, creditCostPctPer30: 1.5 });
-    expect((await settings({ creditCostPctPer30: null, paymentTermsStandardDays: [0, 7, 15, 30, 45, 60], paymentTermsNewCustomer: 'advance', paymentTermsMaxDays: 0 })).json.creditCostPctPer30).toBeNull();
+    expect(r.json).toMatchObject({ paymentTermsEnabled: false, paymentTermsStandardDays: [0, 7, 30, 60], paymentTermsMaxDays: 15 });
+    expect(r.json).not.toHaveProperty('creditCostPctPer30');
+    expect(r.json).not.toHaveProperty('paymentTermsNewCustomer');
+    expect(r.json).not.toHaveProperty('quoteValidDays');
+    await settings({ paymentTermsStandardDays: [0, 7, 15, 30, 45, 60], paymentTermsMaxDays: 0 });
   });
 });
 
@@ -139,10 +142,13 @@ describe('payment terms: switched on', () => {
     expect(cs.paymentTerms).toEqual({ kind: null, days: null, creditLimit: null, creditCurrency: null, note: null, reviewOn: null });
     const view = (await call('GET', `/rfqs/${id}/quotation`, sara)).json;
     expect(view.paymentTerms).toBe(true);
-    expect(view.termsPolicy).toMatchObject({ allowedDays: [], newCustomerDefault: 'advance', customerHasTerms: false });   // no days of their own: the company's most is 0
+    expect(view.termsPolicy).toMatchObject({ allowedDays: [], customerHasTerms: false, standing: null });   // no days of their own: the company's most is 0
 
-    // none: a quotation goes out without any
-    const none = await quote(id);
+    // nothing is pre-selected (decision 55): with the switch on, nothing chosen is refused; "No payment terms" is the explicit null
+    const unchosen = await quote(id);
+    expect(unchosen.status).toBe(400);
+    expect(unchosen.json.error.message).toMatch(/Choose the payment terms/);
+    const none = await quote(id, { terms: null });
     expect(none.status).toBe(200);
     expect(none.json.quotation.terms).toBeNull();
     expect(await bodyOf(none.json.messageId)).not.toMatch(/payment/i);
@@ -158,7 +164,7 @@ describe('payment terms: switched on', () => {
     // the Owner gives this customer 30 days: 30 is accepted, 45 refused, 20 (off the list) refused
     expect((await call('PATCH', `/customers/${customerId}`, owner, { paymentTerms: { kind: 'credit', days: 30, creditLimit: 5000, creditCurrency: 'USD', note: 'Pays slowly', reviewOn: '2027-06-01' } })).status).toBe(200);
     expect((await call('GET', `/customers/${customerId}`, sara)).json.paymentTerms).toMatchObject({ kind: 'credit', days: 30, creditLimit: 5000, creditCurrency: 'USD', note: 'Pays slowly', reviewOn: '2027-06-01' });
-    expect((await call('GET', `/rfqs/${id}/quotation`, sara)).json.termsPolicy).toMatchObject({ allowedDays: [7, 15, 30], customerHasTerms: true, newCustomerDefault: 'credit', hasLimit: true });
+    expect((await call('GET', `/rfqs/${id}/quotation`, sara)).json.termsPolicy).toMatchObject({ allowedDays: [7, 15, 30], customerHasTerms: true, standing: { kind: 'credit', days: 30 }, hasLimit: true });   // the customer's standing terms are SHOWN, never pre-selected
     const ok = await quote(id, { terms: { kind: 'credit', days: 30 } });
     expect(ok.status, ok.text).toBe(200);
     expect(ok.json.quotation.terms).toEqual({ kind: 'credit', days: 30 });
@@ -168,13 +174,16 @@ describe('payment terms: switched on', () => {
     expect(off.status).toBe(422);
     expect(off.json.error.message).toMatch(/standard payment terms/);
     expect((await quote(id, { terms: { kind: 'advance', days: 5 } })).status).toBe(400);
+    // credit with no days is refused (the server never picks a day for the coordinator: decision 55)
+    const noDays = await quote(id, { terms: { kind: 'credit' } });
+    expect(noDays.status).toBe(400);
+    expect(noDays.json.error.message).toMatch(/number of days of credit/);
     // the limit and the note are never in the mail
     expect(await bodyOf(ok.json.messageId)).not.toMatch(/5,000|Pays slowly|limit/i);
     expect(ok.json.quotation.warnings).toEqual([]);   // 1,100 is under 5,000
   });
 
-  it('the limit warns, never blocks; and a coordinator reads the credit-cost setting', async () => {
-    await settings({ creditCostPctPer30: 1.5 });
+  it('the limit warns, never blocks (decision 20)', async () => {
     const { id, customerId } = await rfqWithOption();
     await call('PATCH', `/customers/${customerId}`, owner, { paymentTerms: { kind: 'credit', days: 60, creditLimit: 1000, creditCurrency: 'USD' } });
     const made = await quote(id, { terms: { kind: 'credit', days: 45 } });
@@ -184,8 +193,8 @@ describe('payment terms: switched on', () => {
     expect(made.json.quotation.warnings[0].text).toContain('This product does not know what has been paid; the figure counts open and won quotations only.');
     const again = (await call('GET', `/rfqs/${id}/quotation`, sara)).json;
     expect(again.quotation.warnings[0].code).toBe('credit_limit_exceeded');
-    expect(again.margin.creditCostPctPer30).toBe(1.5);
+    expect(again.margin).not.toHaveProperty('creditCostPctPer30');   // the markup never moves because of credit (decision 54)
     expect(await bodyOf(made.json.messageId)).not.toMatch(/limit|warn|paid/i);
-    await settings({ creditCostPctPer30: null, paymentTermsEnabled: false });
+    await settings({ paymentTermsEnabled: false });
   });
 });

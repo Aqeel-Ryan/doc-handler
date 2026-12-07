@@ -1,7 +1,7 @@
 {
  "_readme": "Plain-English description of every table and column of the data. The COMMENT ON statements of the dictionary migrations are generated from this file; the db test fails when a column is not described here (docs/records/DATA-DICTIONARY.md says how to add one). `f` lists what the column holds: personal (a person's name, address, phone or similar), mail (words that came from a mail), model (a model's output), secret, auth.",
  "tables": {
-  "account_lockout": "A sign-in lock on a user's account after repeated failures (security record, not business data).",
+  "account_lockout": "A time a user's account was guessed at: the attack state began after repeated wrong attempts from unknown sources (security record, not business data). Nobody was locked out by it.",
   "alert": "A notice shown to one user in the app (an item that needs their attention).",
   "amendment_proposal": "A change to an RFQ that the customer asked for in a reply, waiting for a person to accept or decline.",
   "app_user": "A person with an account in the company (coordinator, manager, owner or admin).",
@@ -93,6 +93,7 @@
   "sanction_screening": "One run of the sanctions screen on a customer, partner, party or RFQ.",
   "schema_migration": "Which database migrations have been applied (technical).",
   "signin_fail": "A sign-in throttle record (security only).",
+  "signin_known": "A browser (device cookie) or network source known to a user's account from a full sign-in (security record, not business data); hashes only.",
   "timeline_event": "The RFQ's timeline: one row per thing that happened to it (append-only).",
   "triage_item": "A \"Possible RFQ\" mark on a mail: the sorter was not sure it was an RFQ. Holds no mail text since migration 0038.",
   "user_choice": "A person's saved answer to an ask-once question (decisions 18 and 51).",
@@ -563,25 +564,25 @@
    ]
   },
   "auth_credential.failed_count": {
-   "d": "Failed password attempts since the last success.",
+   "d": "Not used since round 2.1 (no account-wide password lock exists); kept as a column, always 0.",
    "f": [
     "auth"
    ]
   },
   "auth_credential.locked_until": {
-   "d": "Password lock ends (UTC).",
+   "d": "Not used since round 2.1 (no account-wide password lock exists); kept as a column, always empty.",
    "f": [
     "auth"
    ]
   },
   "auth_credential.mfa_failed_count": {
-   "d": "Failed second-factor attempts since the last success.",
+   "d": "Not used since round 2.1 (the code step is limited per source and per known device in rate_hit, never per account); kept as a column, always 0.",
    "f": [
     "auth"
    ]
   },
   "auth_credential.mfa_locked_until": {
-   "d": "Second-factor lock ends (UTC).",
+   "d": "Not used since round 2.1 (no account-wide second-step lock exists); kept as a column, always empty.",
    "f": [
     "auth"
    ]
@@ -680,6 +681,12 @@
   },
   "auth_session.last_seen_at": {
    "d": "Last time the session was used (UTC).",
+   "f": [
+    "auth"
+   ]
+  },
+  "auth_session.new_place": {
+   "d": "True when the session began from a source not known to the account before; the person is told once.",
    "f": [
     "auth"
    ]
@@ -946,9 +953,6 @@
   "company_setting.common_mailbox_address": {
    "d": "Address of the shared RFQ mailbox."
   },
-  "company_setting.credit_cost_pct_per_30": {
-   "d": "Cost of credit in percent per 30 days."
-  },
   "company_setting.default_margin_pct": {
    "d": "The default markup in percent; empty when the Owner has set none."
   },
@@ -985,9 +989,6 @@
   "company_setting.payment_terms_max_days": {
    "d": "The longest credit period allowed (days)."
   },
-  "company_setting.payment_terms_new_customer": {
-   "d": "Payment terms rule for a new customer."
-  },
   "company_setting.payment_terms_standard_days": {
    "d": "The standard credit-day choices (days)."
   },
@@ -999,9 +1000,6 @@
   },
   "company_setting.quote_currency": {
    "d": "The company's quotation currency (ISO 4217; code list ref_currency)."
-  },
-  "company_setting.quote_valid_days": {
-   "d": "How many days a quotation stays valid (days)."
   },
   "company_setting.rfq_wait_hours": {
    "d": "Hours before a waiting RFQ is flagged (hours)."
@@ -3895,6 +3893,49 @@
    "d": "The thing throttled (hashed).",
    "f": [
     "secret",
+    "auth"
+   ]
+  },
+  "signin_known.created_at": {
+   "d": "When it first became known (UTC).",
+   "f": [
+    "auth"
+   ]
+  },
+  "signin_known.expires_at": {
+   "d": "When it stops counting as known (UTC; 60 days after the last full sign-in).",
+   "f": [
+    "auth"
+   ]
+  },
+  "signin_known.id": {
+   "d": "Unique ID of the row."
+  },
+  "signin_known.key_hash": {
+   "d": "SHA-256 of the device token, or of the user and the network source; never the token or the address.",
+   "f": [
+    "secret",
+    "auth"
+   ]
+  },
+  "signin_known.kind": {
+   "d": "device (a browser holding the device cookie) or source (a network address).",
+   "f": [
+    "auth"
+   ]
+  },
+  "signin_known.last_used_at": {
+   "d": "Last full sign-in from it (UTC).",
+   "f": [
+    "auth"
+   ]
+  },
+  "signin_known.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "signin_known.user_id": {
+   "d": "The user the device or source is known to.",
+   "f": [
     "auth"
    ]
   },

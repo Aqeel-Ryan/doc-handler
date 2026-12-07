@@ -7,12 +7,13 @@ import { todayIso } from './price-format.ts';
 
 /**
  * OPTIONAL payment and credit terms. A company switch (company_setting.payment_terms_enabled), OFF by default. While it is off there is no field anywhere, nothing is required and the quotation and
- * the PDF carry no payment terms. While it is on, stating terms on a quotation is still the coordinator's choice: a quotation can go out with none.
- *  - the standard terms offered (a list of days), the default for a new customer and the most days a coordinator may offer a customer with no terms of their own are the COMPANY's policy (Owner);
+ * the PDF carry no payment terms. While it is on, the coordinator PICKS the terms (decision 55): nothing is pre-selected, not even "In advance"; "No payment terms" is an explicit choice, so a quotation can
+ * still go out with none, but not without the coordinator saying so (the wire: `terms` absent = nothing chosen, refused; `terms: null` = No payment terms).
+ *  - the standard terms offered (a list of days) and the most days a coordinator may offer a customer with no terms of their own are the COMPANY's policy (Owner): LIMITS, not defaults;
  *  - a customer may have terms of their own (kind, credit days, a limit and its currency, a note, a review date: all optional, Owner-only to write);
  *  - the coordinator picks from the standard list, up to that customer's days. More is REFUSED with a plain message. There is no approval flow;
  *  - a credit LIMIT only WARNS: this product does not know what has been paid;
- *  - an optional credit cost (percent per 30 days) raises the SUGGESTED markup when credit is offered. A suggestion only.
+ *  - the markup never moves because of credit (decision 54): there is no credit-cost uplift.
  */
 export const TERMS_KINDS = ['advance', 'on_delivery', 'credit'] as const;
 export type TermsKind = (typeof TERMS_KINDS)[number];
@@ -24,33 +25,36 @@ export const NOT_KNOWN_PAID = 'This product does not know what has been paid; th
 export const OVER_DAYS = 'More days than this customer may have. The Owner sets the days this customer may have on the customer record.';
 
 export interface TermsPolicy {
-  enabled: boolean; standardDays: number[]; newCustomer: TermsKind; maxDays: number; creditCostPctPer30: number | null;
+  enabled: boolean; standardDays: number[]; maxDays: number;
   customer: { id: string | null; kind: TermsKind | null; days: number | null; limit: number | null; limitCurrency: string | null };
 }
 /** The days that may be chosen for credit on this customer: the standard list up to the customer's own days (the company's most when the customer has none), from 1 day. */
 export const customerCap = (p: TermsPolicy): number => p.customer.days ?? p.maxDays;
 export const allowedDays = (p: TermsPolicy): number[] => p.standardDays.filter((d) => d >= 1 && d <= customerCap(p));
 
-/** Points added to the SUGGESTED markup by credit: pct per 30 days x (days / 30), to two places. 1.5 per 30 days and 45 days is 2.25. */
-export const creditCostPoints = (pctPer30: number, days: number): number => Math.round(pctPer30 * (days / 30) * 100) / 100;
-
 const kindOk = (k: unknown): k is TermsKind => typeof k === 'string' && (TERMS_KINDS as readonly string[]).includes(k);
 
 /** The policy for the customer of an RFQ (the customer part is empty when the RFQ has none). */
 export async function loadTermsPolicy(tx: Tx, rfqId: string | null): Promise<TermsPolicy> {
   const r = (await tx.query(
-    `SELECT s.payment_terms_enabled, s.payment_terms_standard_days, s.payment_terms_new_customer, s.payment_terms_max_days, s.credit_cost_pct_per_30,
+    `SELECT s.payment_terms_enabled, s.payment_terms_standard_days, s.payment_terms_max_days,
             c.id AS customer_id, c.terms_kind, c.terms_days, c.credit_limit, trim(c.credit_currency) AS credit_currency
        FROM company_setting s LEFT JOIN rfq r ON r.id = $1 LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id`, [rfqId])).rows[0];
   return {
-    enabled: !!r?.payment_terms_enabled, standardDays: ((r?.payment_terms_standard_days ?? []) as number[]).map(Number).sort((a, b) => a - b), newCustomer: kindOk(r?.payment_terms_new_customer) ? r.payment_terms_new_customer : 'advance',
-    maxDays: Number(r?.payment_terms_max_days ?? 0), creditCostPctPer30: r?.credit_cost_pct_per_30 != null ? Number(r.credit_cost_pct_per_30) : null,
+    enabled: !!r?.payment_terms_enabled, standardDays: ((r?.payment_terms_standard_days ?? []) as number[]).map(Number).sort((a, b) => a - b),
+    maxDays: Number(r?.payment_terms_max_days ?? 0),
     customer: { id: r?.customer_id ?? null, kind: kindOk(r?.terms_kind) ? r.terms_kind : null, days: r?.terms_days != null ? Number(r.terms_days) : null, limit: r?.credit_limit != null ? Number(r.credit_limit) : null, limitCurrency: r?.credit_currency ?? null },
   };
 }
 
-/** Checks what the coordinator chose against the policy and returns what is stored (null = none stated). Throws QuotingError: refused (422) or invalid (400). */
+export const TERMS_NOT_CHOSEN = 'Choose the payment terms: in advance, on delivery, credit, or No payment terms.';
+/**
+ * Checks what the coordinator chose against the policy and returns what is stored (null = none stated). Throws QuotingError: refused (422) or invalid (400).
+ * With the company switch ON, `undefined` (nothing chosen) is refused: the coordinator picks, nothing is pre-selected (decision 55); `null` is the explicit "No payment terms".
+ * With the switch OFF nothing changes: absent or null is none, anything else is refused.
+ */
 export function validateTerms(input: unknown, p: TermsPolicy, o: { approvalAvailable?: boolean } = {}): QuoteTerms | null {
+  if (input === undefined && p.enabled) throw new QuotingError('invalid', TERMS_NOT_CHOSEN);
   if (input == null) return null;
   if (!p.enabled) throw new QuotingError('refused', 'Payment terms are switched off.');
   const t = input as { kind?: unknown; days?: unknown };

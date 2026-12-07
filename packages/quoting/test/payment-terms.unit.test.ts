@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { allowedDays, creditCostPoints, customerCap, termsLine, termsText, validateTerms, type TermsPolicy } from '../src/quotation/terms.ts';
+import { allowedDays, customerCap, TERMS_NOT_CHOSEN, termsLine, termsText, validateTerms, type TermsPolicy } from '../src/quotation/terms.ts';
 import { quoteHtml, type QuotePdfData } from '../src/pdf/html.ts';
 import { ALLOWED_PLACEHOLDERS, defaultTemplate, renderTemplate, validateTemplate } from '../src/quotation/templates.ts';
 
 const policy = (o: Omit<Partial<TermsPolicy>, 'customer'> & { customer?: Partial<TermsPolicy['customer']> } = {}): TermsPolicy => ({
-  enabled: true, standardDays: [0, 7, 15, 30, 45, 60], newCustomer: 'advance', maxDays: 0, creditCostPctPer30: null, ...o,
+  enabled: true, standardDays: [0, 7, 15, 30, 45, 60], maxDays: 0, ...o,
   customer: { id: 'c', kind: null, days: null, limit: null, limitCurrency: null, ...(o.customer ?? {}) },
 });
 
@@ -12,7 +12,11 @@ describe('payment terms: the policy', () => {
   it('switched off, a terms object is refused in plain words; none is always fine', () => {
     expect(() => validateTerms({ kind: 'advance' }, policy({ enabled: false }))).toThrow(/Payment terms are switched off/);
     expect(validateTerms(null, policy({ enabled: false }))).toBeNull();
-    expect(validateTerms(undefined, policy())).toBeNull();
+    expect(validateTerms(undefined, policy({ enabled: false }))).toBeNull();   // switched off: nothing changes, nothing is asked
+  });
+  it('switched on, nothing chosen is refused; No payment terms (null) is an explicit choice (decision 55)', () => {
+    expect(() => validateTerms(undefined, policy())).toThrow(TERMS_NOT_CHOSEN);
+    expect(validateTerms(null, policy())).toBeNull();
   });
   it('advance and on delivery need nothing else; days belong to credit only', () => {
     expect(validateTerms({ kind: 'advance' }, policy())).toEqual({ kind: 'advance' });
@@ -67,13 +71,11 @@ describe('payment terms: the words', () => {
   });
 });
 
-describe('payment terms: the credit cost is a suggestion with its working', () => {
-  it('pct per 30 days times days over 30, in points', () => {
-    expect(creditCostPoints(1, 45)).toBe(1.5);
-    expect(creditCostPoints(1.5, 30)).toBe(1.5);
-    expect(creditCostPoints(1.5, 45)).toBe(2.25);
-    expect(creditCostPoints(2, 7)).toBe(0.47);
-    expect(creditCostPoints(1, 0)).toBe(0);
+describe('payment terms: the markup never moves because of credit (decision 54)', () => {
+  it('the credit-cost uplift is gone from the terms module', async () => {
+    const m = await import('../src/quotation/terms.ts');
+    expect('creditCostPoints' in m).toBe(false);
+    expect(Object.keys(policy())).not.toContain('creditCostPctPer30');
   });
 });
 

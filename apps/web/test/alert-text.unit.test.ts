@@ -54,8 +54,8 @@ describe('alert text', () => {
     expect(alertLine('RFQ-1: Han River has not answered after 2 reminders. Please call.', 'ar')).toContain('Han River');
     expect(alertLine('Something else entirely', 'ar')).toBe('Something else entirely');
     // the lock alert (to the Owner today, to the Admin once that role exists): counted nouns read right in Arabic, the name untouched
-    expect(alertLine('Sara: the account was locked after 10 wrong attempts from 3 sources.', 'ar')).toBe('Sara: تم قفل الحساب بعد 10 محاولات من 3 مصادر.');
-    expect(alertLine('Sara: the account was locked after 10 wrong attempts from 1 source.', 'ar')).toContain('مصدر واحد');
+    expect(alertLine('Sara: someone made 10 attempts to sign in from 3 sources; none got in and nobody was locked out.', 'ar')).toBe('Sara: قام شخص بـ 10 محاولات لتسجيل الدخول من 3 مصادر؛ لم تنجح أي منها ولم يُقفل أحد.');
+    expect(alertLine('Sara: someone made 10 attempts to sign in from 1 source; none got in and nobody was locked out.', 'ar')).toContain('مصدر واحد');
     expect(ALERT_KINDS.account_locked).toBeTruthy();
   });
 });

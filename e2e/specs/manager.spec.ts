@@ -103,7 +103,7 @@ test.describe.serial('the Manager', () => {
     expect(await hit('PATCH', `/rfqs/${mine.id}`, { goods: 'changed' })).toBe(403);
     expect(await hit('POST', `/rfqs/${mine.id}/claim`)).toBe(403);
     expect(await hit('POST', `/rfqs/${mine.id}/pass-on`, { toUserId: PEOPLE.omar.email })).toBeGreaterThanOrEqual(400);
-    expect(await hit('POST', `/rfqs/${mine.id}/quotation`, { marginPct: 12, language: 'en' })).toBe(403);
+    expect(await hit('POST', `/rfqs/${mine.id}/quotation`, { validUntil: '2099-12-31', marginPct: 12, language: 'en' })).toBe(403);
     expect([403, 404]).toContain(await hit('POST', '/rfqs', { source: 'form' }));
     // another coordinator's RFQ is not found, as for any stranger
     const other = await p.goto(`/rfqs/${sold.id}`);

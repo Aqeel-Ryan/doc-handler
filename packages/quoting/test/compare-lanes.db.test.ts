@@ -275,7 +275,7 @@ describe('choosing and quoting a two-lane option', () => {
       expect(chosen).toMatchObject({ price: 1600, transitDays: 27 });
       expect(chosen.partnerNames).toEqual(['Han River Secret Lines', 'Gulf Haulage Secret']);
 
-      const made = await draftQuotation(tx, actor(w), r.id, { marginPct: 25, language: 'both', showRouting: true }, deps);
+      const made = await draftQuotation(tx, actor(w), r.id, { validUntil: '2026-11-19', marginPct: 25, language: 'both', showRouting: true }, deps);
       expect(made.quotation).toMatchObject({ cost: 1600, sell: 2000, validUntil: '2026-11-19' });
       const html = (await quotationHtml(tx, made.quotation.id)).replace(/<style>[\s\S]*?<\/style>/, '');
       expect(html).toContain('Service 1');
@@ -308,7 +308,7 @@ describe('choosing and quoting a two-lane option', () => {
       await runComparison(tx, actor(w), r.id, { now: NOW });
       const [o] = await current(tx, r.id);
       await chooseRaw(tx, actor(w), r.id, o.id, [], { coverage: [{ answer: 'yes' }] });
-      const hidden = await draftQuotation(tx, actor(w), r.id, { marginPct: 10, language: 'ar', showRouting: false }, deps);
+      const hidden = await draftQuotation(tx, actor(w), r.id, { validUntil: '2099-12-31', marginPct: 10, language: 'ar', showRouting: false }, deps);
       const h1 = await quotationHtml(tx, hidden.quotation.id);
       expect(h1).toContain('نوع الشحن 1');
       expect(h1).toContain('نوع الشحن 2');
@@ -316,7 +316,7 @@ describe('choosing and quoting a two-lane option', () => {
       expect(h1).not.toContain('مباشر');
       expect(h1).not.toContain('Thru Secret');
       expect(h1).not.toContain('مدة الانتقال');   // a through quote: no transfer note
-      const shown = await draftQuotation(tx, actor(w), r.id, { marginPct: 10, language: 'ar', showRouting: true }, deps);
+      const shown = await draftQuotation(tx, actor(w), r.id, { validUntil: '2099-12-31', marginPct: 10, language: 'ar', showRouting: true }, deps);
       expect(await quotationHtml(tx, shown.quotation.id)).toContain('مباشر');
     });
   });

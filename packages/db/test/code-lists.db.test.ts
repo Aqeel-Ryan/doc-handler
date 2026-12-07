@@ -45,7 +45,7 @@ describe('currency and time zone', () => {
     await ownerDb().query(`ALTER TABLE company_setting DISABLE TRIGGER company_setting_timezone_guard`);
     try { await withTenant(ownerDb(), t, (tx) => tx.query(`UPDATE company_setting SET timezone = 'Mars/Olympus'`)); } finally { await ownerDb().query(`ALTER TABLE company_setting ENABLE TRIGGER company_setting_timezone_guard`); }
     await withTenant(appDb(), t, async (tx) => {
-      await tx.query(`UPDATE company_setting SET quote_valid_days = 21, aqeel_enabled = false`);       // not blocked by the odd zone
+      await tx.query(`UPDATE company_setting SET fx_max_age_days = 21, aqeel_enabled = false`);       // not blocked by the odd zone
       expect((await tx.query(`SELECT timezone FROM company_setting`)).rows[0].timezone).toBe('Mars/Olympus');
       await tx.query('SAVEPOINT s');
       await expect(tx.query(`UPDATE company_setting SET timezone = 'Mars/Phobos'`)).rejects.toMatchObject({ code: '23514' });

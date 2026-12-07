@@ -2,7 +2,7 @@
 screen: Policy
 path: /policy
 who: Only the Owner. Everyone else gets the plain not-found page.
-updated: 2026-12-05
+updated: 2026-12-07
 ---
 
 # Policy
@@ -19,10 +19,10 @@ The sections above Holidays save together with one **Save policy** button ("Save
 
 1. **Waiting times.** **Alert when an RFQ is unclaimed for (working hours)**: 1 to 240, 4 to start with. The coordinators are told once; nobody else is. A mail that only looks like a request raises no alert.
 2. **Working days and hours.** Tick the days (Friday and Saturday are off to start with), set **Starts** and **Ends**, and the **Time zone**. Waiting times and alerts count only these hours.
-3. **Sales defaults.** **Default markup on cost (%)**, **Wait for partner replies (hours)**, **Quotation currency**, **Quotation valid for (days)**, **Warn when an exchange rate is older than (days)** and **Volumetric divisor (cm³ per kg)** (6000 to start with). The minimum markup per mode is set on the Markup rules page. The markup is only a suggestion on the quotation: a coordinator confirms it.
+3. **Sales defaults.** **Default markup on cost (%)**, **Wait for partner replies (hours)**, **Quotation currency**, **Warn when an exchange rate is older than (days)** and **Volumetric divisor (cm³ per kg)** (6000 to start with). The minimum markup per mode is set on the Markup rules page. The markup is only a suggestion on the quotation: a coordinator confirms it. A quotation's validity is not a company setting: it starts at the partner's validity and the coordinator gives the date.
 4. **When a manager's approval is needed.** **Approve the markup on a quotation**: Never (the start), When the markup is below the minimum, or Always; and **Remind the manager once after (working hours)**. It applies only while the Admin has switched Managers on and a coordinator has a manager. The approval step itself arrives in a later round.
-5. **Payment terms (optional).** **Offer payment terms on quotations** is off to start with; ticked, the policy appears: **Standard terms offered (days, separated by commas)**, **Default for a new customer**, **Most days a coordinator may offer a customer with no terms of their own**, and the optional credit-cost switch. A customer's standing terms are set on the customer's page. See payment-terms.
-6. **Blocked countries.** The company's own list, empty to start, read-only here for now.
+5. **Payment terms (optional).** **Offer payment terms on quotations** is off to start with; ticked, the policy appears: **Standard terms offered (days, separated by commas)** and **Most days a coordinator may offer a customer with no terms of their own**. These only limit what a coordinator can pick; nothing is pre-selected. A customer's standing terms are set on the customer's page. See payment-terms.
+6. **Blocked countries.** The company's own list, empty to start; Spot ships no list. The Owner adds a country by its two-letter code (**Country code (two letters)**, **Add country**) and takes one off with **Remove**; each change saves at once and is audited. A route or party in a listed country opens a sanctions review.
 7. **Holidays.** Choose a **Day**, optionally a **Note (optional)**, press **Add holiday**; **Remove** takes one off. Waiting times skip these days. It saves at once.
 8. **Assignment rules.** Press **Add a rule**: Mode, **From country**, **To country**, **Cargo type**, **Assign to** (an active coordinator) and an **On** tick; **Move up** or **Move down**; **Save the rules**. When nobody is named in the mail, the first rule from the top that fits gives the RFQ to that coordinator. A rule that names nothing fits every RFQ; if none fits the RFQ stays unassigned.
 

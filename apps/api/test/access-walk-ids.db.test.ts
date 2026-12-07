@@ -235,9 +235,9 @@ const PROBES: Array<[string, string, string, Probe]> = [];
 const add = (cas: string, route: string, field: string, p: Omit<Probe, 'who'> & { who?: () => Who }) => PROBES.push([cas, route, field, { who: () => sara, ...p }]);
 for (const [cas, k] of [['1', 's2'], ['2', 'o'], ['4', 'b']] as const) {
   add(cas, 'POST /rfqs/:id/compare/choose', 'optionId', { label: `option of ${k}`, method: 'POST', path: () => `${S1()}/compare/choose`, body: () => ({ optionId: f[`${k}Option`] }) });
-  add(cas, 'POST /rfqs/:id/review-price', 'id', { label: `option of ${k}`, method: 'POST', path: () => `${S1()}/review-price`, body: () => ({ option: { id: f[`${k}Option`] }, quotation: { marginPct: 10, language: 'en' } }) });
-  add(cas, 'POST /rfqs/:id/review-price', 'quoteIds', { label: `quotes of ${k}`, method: 'POST', path: () => `${S1()}/review-price`, body: () => ({ option: { quoteIds: [f[`${k}Quote`]] }, quotation: { marginPct: 10, language: 'en' } }) });
-  add(cas, 'POST /rfqs/:id/review-price', 'quoteId', { label: `quote of ${k}`, method: 'POST', path: () => `${S1()}/review-price`, body: () => ({ images: [{ quoteId: f[`${k}Quote`] }], option: { id: f.s1Option }, quotation: { marginPct: 10, language: 'en' } }) });
+  add(cas, 'POST /rfqs/:id/review-price', 'id', { label: `option of ${k}`, method: 'POST', path: () => `${S1()}/review-price`, body: () => ({ option: { id: f[`${k}Option`] }, quotation: { validUntil: '2099-12-31', marginPct: 10, language: 'en' } }) });
+  add(cas, 'POST /rfqs/:id/review-price', 'quoteIds', { label: `quotes of ${k}`, method: 'POST', path: () => `${S1()}/review-price`, body: () => ({ option: { quoteIds: [f[`${k}Quote`]] }, quotation: { validUntil: '2099-12-31', marginPct: 10, language: 'en' } }) });
+  add(cas, 'POST /rfqs/:id/review-price', 'quoteId', { label: `quote of ${k}`, method: 'POST', path: () => `${S1()}/review-price`, body: () => ({ images: [{ quoteId: f[`${k}Quote`] }], option: { id: f.s1Option }, quotation: { validUntil: '2099-12-31', marginPct: 10, language: 'en' } }) });
   add(cas, 'POST /rfqs/:id/outcome', 'quote_id', { label: `sent quotation of ${k}`, method: 'POST', path: () => `/rfqs/${f.wonRfq}/outcome`, body: () => ({ outcome: 'won', quote_id: f[`${k}Cq`] }) });
   add(cas, 'POST /rfqs/:id/sourcing/quotes', 'replyId', { label: `reply of ${k}`, method: 'POST', path: () => `${S1()}/sourcing/quotes`, body: () => quote({ replyId: f[`${k}Reply`] }) });
   for (const lane of ['Lane1', 'Lane2']) {

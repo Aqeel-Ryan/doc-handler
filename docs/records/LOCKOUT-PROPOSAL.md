@@ -1,6 +1,6 @@
 # Proposal: a lock an outsider cannot use against the genuine person
 
-PROPOSAL, nothing built (5 Dec 2026). Owner: "an outsider who knows an address must not be able to keep that person out; count failures per address and network source; a correct password with the second factor still gets in."
+**BUILT in round 2.1 of batch 2 (7 Dec 2026, ordered by the coordinator; all three parts, with this document's own recommendations as the defaults; see `docs/records/rounds/ROUND-2.1-SURVEY.md` (d) and `docs/records/HARDENING-LIMITS.md`).** Originally: PROPOSAL, nothing built (5 Dec 2026). Owner: "an outsider who knows an address must not be able to keep that person out; count failures per address and network source; a correct password with the second factor still gets in."
 
 **Today** (`packages/access/src/signin-throttle.ts`, HARDENING-LIMITS.md): per (address, source) 3 free tries then 4 s doubling to 15 min; per source 30 failures / 10 min; **per account 10 failures from anywhere in 15 min lock it for 15 min for everyone, a right password included**; 5 wrong codes per account lock the code step 15 min. The last two are the hole: repeating them keeps the person out for ever.
 

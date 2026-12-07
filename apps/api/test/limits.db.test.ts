@@ -144,31 +144,63 @@ describe('composing ordinary mail (step 3c): a modest limit per person', () => {
   });
 });
 
-describe('sign-in lock', () => {
-  it('10 failures on one account from 10 addresses lock it for 15 minutes everywhere, audited; an address with no account behaves the same; the lock ends', async () => {
+describe('sign-in: the attack state (nobody is locked out by a stranger)', () => {
+  it('10 failures from 10 addresses start the attack state, audited; a ghost address behaves the same; unknown places share 10 checks, the 11th is refused unchecked; the person signs in after it, gets a device cookie, and is told once; the Admin has an alert', async () => {
     const ghost = `ghost-${randomUUID().slice(0, 6)}@limits.test`;
     const run = async (email: string) => {
-      for (let i = 0; i < 10; i++) expect((await call('POST', '/auth/sign-in', { body: { email, password: 'wrong-password-here' } })).status).toBe(401);
-      return call('POST', '/auth/sign-in', { body: { email, password: PW } });
+      for (let i = 0; i < 10; i++) expect((await call('POST', '/auth/sign-in', { body: { email, password: 'wrong-password-here' } })).status).toBe(401);   // the state begins with the tenth
+      for (let i = 0; i < 10; i++) expect((await call('POST', '/auth/sign-in', { body: { email, password: 'wrong-password-here' } })).status).toBe(401);   // the shared budget: ten checks
+      return call('POST', '/auth/sign-in', { body: { email, password: PW } });   // the eleventh, even with the right password: refused unchecked
     };
     const real = await run(SARA_MAIL), none = await run(ghost);
     expect(real.status).toBe(429); expect(none.status).toBe(429);
     expect(real.json.error).toEqual(none.json.error);   // no enumeration
-    expect(real.json.error.message).toMatch(/locked for 15 minutes/);
-    const audited = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`SELECT count(*)::int AS n FROM audit_entry WHERE action = 'auth.sign_in_locked' AND entity_id = $1`, [sara.id])).rows[0].n);
-    expect(audited).toBe(1);
-    later(16 * 60_000);
+    expect(real.json.error.message).toBe('Too many tries on this account from new places. Sign in from a device you have used before, or try again later.');
+    const count = (action: string) => withTenant(appDb(), tenant, async (tx) => (await tx.query(`SELECT count(*)::int AS n FROM audit_entry WHERE action = $2 AND entity_id = $1`, [sara.id, action])).rows[0].n);
+    expect(await count('auth.sign_in_attack_started')).toBe(1);
+    expect(await count('auth.sign_in_locked')).toBe(0);
+    later(2 * 3_600_000 + 60_000);   // the state has ended and a new hour has begun
     const back = await call('POST', '/auth/sign-in', { body: { email: SARA_MAIL, password: PW } });
     expect(back.status).toBe(200);
-    // no email: the lock is told in the app. The person sees it once at the next sign-in; the Owner has an alert (the Admin, once that role exists).
+    expect((back.headers.getSetCookie?.() ?? []).some((c) => /^spot_device=/.test(c) && /HttpOnly/i.test(c))).toBe(true);   // a FULL sign-in makes the browser a known device
+    // no email: told in the app. The person sees it once at the next sign-in; the Admin has an alert (the Owner does not).
     const who = { cookie: cookieOf(back.headers), csrf: '' };
-    const notice = (await call('GET', '/me/lockout-notice', { who })).json.notice;
-    expect(notice).toMatchObject({ failures: 10, sources: 10 });
-    expect((await call('GET', '/me/lockout-notice', { who })).json.notice).toBeNull();
-    const alerts = (await call('GET', '/alerts', { who: admin })).json.items as Array<{ kind: string; text: string }>;   // the lock alert is the Admin's
+    const first = (await call('GET', '/me/lockout-notice', { who })).json;
+    expect(first.notice).toMatchObject({ failures: 10, sources: 10 });
+    expect(first.newPlace).toBe(true);   // this sign-in came from an address the account did not know
+    expect((await call('GET', '/me/lockout-notice', { who })).json).toEqual({ notice: null, newPlace: false });
+    const alerts = (await call('GET', '/alerts', { who: admin })).json.items as Array<{ kind: string; text: string }>;
     expect(((await call('GET', '/alerts', { who: owner })).json.items as Array<{ kind: string }>).some((a) => a.kind === 'account_locked')).toBe(false);
-    expect(alerts.some((a) => a.kind === 'account_locked' && /^Sara Coordinator: the account was locked after 10 wrong attempts from 10 sources\.$/.test(a.text))).toBe(true);
+    expect(alerts.some((a) => a.kind === 'account_locked' && /^Sara Coordinator: someone made 10 attempts to sign in from 10 sources; none got in and nobody was locked out\.$/.test(a.text))).toBe(true);
     expect(alerts.filter((a) => a.kind === 'account_locked').every((a) => !a.text.includes('@'))).toBe(true);
+  });
+  it('the Admin clears the sign-in limits of one person: refused while the budget is used up, signed in right after; only the Admin; audited; another company\'s person is not found', async () => {
+    for (let i = 0; i < 25; i++) await call('POST', '/auth/sign-in', { body: { email: SARA_MAIL, password: 'wrong-password-here' } });
+    expect((await call('POST', '/auth/sign-in', { body: { email: SARA_MAIL, password: PW } })).status).toBe(429);
+    expect((await call('POST', `/team/users/${sara.id}/clear-sign-in-limits`, { who: owner, body: {} })).status).toBe(403);
+    expect((await call('POST', `/team/users/${sara.id}/clear-sign-in-limits`, { who: sara, body: {} })).status).toBe(403);
+    expect((await call('POST', `/team/users/${randomUUID()}/clear-sign-in-limits`, { who: admin, body: {} })).status).toBe(404);
+    expect((await call('POST', `/team/users/${sara.id}/clear-sign-in-limits`, { who: admin, body: {} })).status).toBe(200);
+    expect((await call('POST', '/auth/sign-in', { body: { email: SARA_MAIL, password: PW } })).status).toBe(200);
+    const n = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`SELECT count(*)::int AS n FROM audit_entry WHERE action = 'auth.sign_in_limits_cleared' AND entity_id = $1`, [sara.id])).rows[0].n);
+    expect(n).toBe(1);
+  });
+  it('a malformed cookie value never makes a sign-in route a 500', async () => {
+    const send = (path: string, cookie: string, body: unknown) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', cookie, 'x-spot-proxy-secret': SECRET, 'x-spot-client-ip': ip() }, body: JSON.stringify(body) });
+    expect((await send('/auth/sign-in', 'spot_device=%', { email: SARA_MAIL, password: PW })).status).toBe(200);
+    expect((await send('/auth/sign-in', 'spot_device=%E0%A4%A; spot_session=%', { email: SARA_MAIL, password: 'wrong-password-here' })).status).toBe(401);
+    expect((await send('/auth/mfa', 'spot_device=%', { challenge: 'nope', code: '123456' })).status).toBeLessThan(500);
+    expect((await fetch(base + '/me', { headers: { cookie: 'spot_session=%' } })).status).toBe(401);
+  });
+  it('the device cookie is believed: the same browser signs in from a new address while the budget is used up', async () => {
+    const email = SARA_MAIL;
+    const first = await call('POST', '/auth/sign-in', { body: { email, password: PW } });
+    expect(first.status).toBe(200);
+    const device = (first.headers.getSetCookie?.() ?? []).map((c) => c.split(';')[0]!).find((c) => c.startsWith('spot_device='))!;
+    for (let i = 0; i < 25; i++) await call('POST', '/auth/sign-in', { body: { email, password: 'wrong-password-here' } });
+    expect((await call('POST', '/auth/sign-in', { body: { email, password: PW } })).status).toBe(429);
+    const withCookie = await fetch(base + '/auth/sign-in', { method: 'POST', headers: { 'content-type': 'application/json', cookie: device, 'x-spot-proxy-secret': SECRET, 'x-spot-client-ip': ip() }, body: JSON.stringify({ email, password: PW }) });
+    expect(withCookie.status).toBe(200);
   });
   it('the wait from one address is sent as a template with its number, so the web can say it in Arabic', async () => {
     const from = ip(), email = `wait-${randomUUID().slice(0, 6)}@limits.test`;

@@ -157,6 +157,13 @@ function UserRow({ u, isMe, managers, managersOn }: { u: TeamUser; isMe: boolean
     }
     router.refresh();
   }
+  const [cleared, setCleared] = useState(false);
+  async function clearLimits() {
+    setErr(null); setCleared(false);
+    const r = await apiFetch(`/team/users/${encodeURIComponent(u.id)}/clear-sign-in-limits`, json('POST', {}));
+    if (!r.ok) return setErr(await errorText(r));
+    setCleared(true);
+  }
   async function setManager(managerId: string) {
     setErr(null);
     const r = await apiFetch(`/team/users/${encodeURIComponent(u.id)}/manager`, json('PUT', { managerId: managerId || null }));
@@ -199,6 +206,8 @@ function UserRow({ u, isMe, managers, managersOn }: { u: TeamUser; isMe: boolean
         <div className="row-wrap">
           <StatusPill tone={active ? 'ok' : 'neutral'} icon={active ? 'check' : 'ban'}>{active ? tr('Active') : tr('Turned off')}</StatusPill>
           {!isMe && <button className="button small" type="button" onClick={() => patch({ status: active ? 'deactivated' : 'active' })}>{active ? tr('Turn off') : tr('Turn on')}</button>}
+          {active && <button className="button small" type="button" data-testid="clear-sign-in-limits" onClick={() => void clearLimits()}>{tr('Clear sign-in limits')}</button>}
+          {cleared && <span className="muted small" role="status" data-testid="limits-cleared"><T>Sign-in limits cleared.</T></span>}
         </div>
         {active && <p className="muted small" style={{ margin: '6px 0 0' }}><T>Turning someone off gives their open RFQs back to unassigned.</T></p>}
         {err && <p className="form-error" role="alert" style={{ margin: '6px 0 0' }}>{err}</p>}

@@ -29,7 +29,7 @@ async function rfqFor(who: Who, scopeTenant = A): Promise<string> {
   await q(scopeTenant, `UPDATE rfq SET chosen_option_id = (SELECT id FROM quote_option WHERE rfq_id = $1), stage = 'quote' WHERE id = $1`, [id]);
   return id;
 }
-const draft = (id: string, who: Who, marginPct: number, extra: Record<string, unknown> = {}) => call('POST', `/rfqs/${id}/quotation`, who, { marginPct, language: 'en', showRouting: false, ...extra });
+const draft = (id: string, who: Who, marginPct: number, extra: Record<string, unknown> = {}) => call('POST', `/rfqs/${id}/quotation`, who, { validUntil: '2099-12-31', marginPct, language: 'en', showRouting: false, ...extra });
 const send = (id: string, d: { messageId: string; draft: { hash: string } }, who: Who) => call('POST', `/rfqs/${id}/messages/${d.messageId}/send`, who, { content_hash: d.draft.hash });
 const pendingId = async (id: string, kind = 'markup') => (await q<{ id: string }>(A, `SELECT id FROM approval_request WHERE rfq_id = $1 AND kind = $2 AND status = 'pending'`, [id, kind]))[0]!.id;
 const decide = (id: string, aid: string, who: Who, what: 'approve' | 'decline', body: unknown = {}, headers: Record<string, string> = {}) => call('POST', `/rfqs/${id}/approvals/${aid}/${what}`, who, body, headers);

@@ -14,7 +14,7 @@ export const PUBLIC_WEBMAIL = new Set(['gmail.com', 'googlemail.com', 'outlook.c
 
 /**
  * The company's settings are split by who owns them (docs/plans/ROLES.md section 8). Two lists with no field in common; each route refuses a field that belongs to the other (400, never silently dropped).
- *   POLICY (the Owner, policy.company): markup, when approval is needed, payment terms, quote validity and currency, the working calendar, waiting times, the blocked-country list.
+ *   POLICY (the Owner, policy.company): markup, when approval is needed, payment terms, quotation currency, the working calendar, waiting times, the blocked-country list.
  *   SYSTEM (the Admin, settings.system): the common mailbox address, security, caps, Aqeel on or off, the Managers switch, the partner-protection switches, the sanctions-list age.
  */
 const POLICY_FIELDS = {
@@ -29,16 +29,13 @@ const POLICY_FIELDS = {
   approvalMarkupPolicy: { col: 'approval_markup_policy', schema: z.enum(['none', 'below_minimum', 'always']) },
   approvalWaitHours: { col: 'approval_wait_hours', schema: z.number().int().min(1).max(240) },
   quoteCurrency: { col: 'quote_currency', schema: z.string().regex(/^[A-Z]{3}$/) },
-  quoteValidDays: { col: 'quote_valid_days', schema: z.number().int().min(1).max(365) },
   fxMaxAgeDays: { col: 'fx_max_age_days', schema: z.number().int().min(1).max(365) },
   volumetricDivisor: { col: 'volumetric_divisor', schema: z.number().int().min(1000).max(20000) },
-  blockedCountries: { col: 'blocked_countries', schema: z.array(z.string().regex(/^[A-Z]{2}$/)).max(300) },
+  blockedCountries: { col: 'blocked_countries', schema: z.array(z.string().regex(/^[A-Z]{2}$/).refine((c) => isCountryCode(c), 'That is not a country code (two letters, for example IR).')).max(300).transform((a) => [...new Set(a)].sort()) },   // the Owner's own list (decision 21); the product ships none
   // payment terms: OPTIONAL, off by default (the policy fields are the company's; a customer's own terms are on the customer record)
   paymentTermsEnabled: { col: 'payment_terms_enabled', schema: z.boolean() },
   paymentTermsStandardDays: { col: 'payment_terms_standard_days', schema: z.array(z.number().int().min(0).max(365)).min(1).max(40).transform((a) => [...new Set(a)].sort((x, y) => x - y)) },
-  paymentTermsNewCustomer: { col: 'payment_terms_new_customer', schema: z.enum(['advance', 'on_delivery', 'credit']) },
   paymentTermsMaxDays: { col: 'payment_terms_max_days', schema: z.number().int().min(0).max(365) },
-  creditCostPctPer30: { col: 'credit_cost_pct_per_30', schema: z.number().gt(0).max(100).nullable() },
 } as const;
 const SYSTEM_FIELDS = {
   commonMailboxAddress: { col: 'common_mailbox_address', schema: z.string().trim().toLowerCase().email().nullable() },
@@ -74,9 +71,9 @@ export async function readSettings(db: Deps['db'], tenantId: string, o: { policy
     const holidays = (await tx.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day, note FROM company_holiday ORDER BY day`)).rows;
     const policy = o.policy ? {
       defaultMarginPct: s.default_margin_pct == null ? null : Number(s.default_margin_pct), minMarginPct: s.min_margin_pct ?? {}, approvalMarkupPolicy: s.approval_markup_policy, approvalWaitHours: s.approval_wait_hours,
-      unclaimedAlertHours: s.unclaimed_alert_hours, rfqWaitHours: s.rfq_wait_hours, quoteCurrency: s.quote_currency, quoteValidDays: s.quote_valid_days,
+      unclaimedAlertHours: s.unclaimed_alert_hours, rfqWaitHours: s.rfq_wait_hours, quoteCurrency: s.quote_currency,
       fxMaxAgeDays: s.fx_max_age_days, volumetricDivisor: s.volumetric_divisor, paymentTermsEnabled: s.payment_terms_enabled, blockedCountries: s.blocked_countries,
-      ...(s.payment_terms_enabled || o.policyEdit ? { paymentTermsStandardDays: s.payment_terms_standard_days, paymentTermsNewCustomer: s.payment_terms_new_customer, paymentTermsMaxDays: s.payment_terms_max_days, creditCostPctPer30: s.credit_cost_pct_per_30 != null ? Number(s.credit_cost_pct_per_30) : null } : {}),
+      ...(s.payment_terms_enabled || o.policyEdit ? { paymentTermsStandardDays: s.payment_terms_standard_days, paymentTermsMaxDays: s.payment_terms_max_days } : {}),
       holidays, canEditPolicy: !!o.policyEdit,
     } : {};
     const system = o.system ? {

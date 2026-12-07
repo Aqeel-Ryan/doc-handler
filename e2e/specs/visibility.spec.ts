@@ -28,7 +28,7 @@ test.describe('who sees which RFQ', () => {
     }
     // and the new routes of the screens say "not found" too (POST check-request, review-price, compare/open)
     const csrf = ((await (await sara.page.request.get('/api/proxy/me')).json()) as { csrf: string }).csrf;
-    for (const [path, data] of [['check-request', { address: { confirm: true } }], ['review-price', { option: { id: '00000000-0000-4000-8000-000000000001' }, quotation: { marginPct: 12, language: 'en', showRouting: false } }], ['compare/open', {}]] as const) {
+    for (const [path, data] of [['check-request', { address: { confirm: true } }], ['review-price', { option: { id: '00000000-0000-4000-8000-000000000001' }, quotation: { validUntil: '2099-12-31', marginPct: 12, language: 'en', showRouting: false } }], ['compare/open', {}]] as const) {
       const x = await sara.page.request.fetch(`/api/proxy/rfqs/${his.id}/${path}`, { method: 'POST', headers: { 'x-csrf-token': csrf, 'content-type': 'application/json' }, data: JSON.stringify(data) });
       expect([403, 404], `POST /rfqs/<Omar's>/${path} answered ${x.status()}`).toContain(x.status());
     }

@@ -28,6 +28,8 @@ export const AUDIT_AREAS: ReadonlyArray<readonly [prefix: string, area: AuditAre
   ['settings.default_markup_unset', 'business'],
   // the one-off migration that reset a stored time zone that was not an IANA name to UTC (one entry per company, data {from}): the Owner's business
   ['settings.timezone_reset', 'business'],
+  // the one-off migration 0062 that retired three settings (decisions 54, 55, 56), one entry per company with its old value in data {from}: the Owner's business, so the Owner can read the old value and undo it
+  ['settings.credit_cost_removed', 'business'], ['settings.quote_valid_days_removed', 'business'], ['settings.payment_terms_new_customer_removed', 'business'],
   // 'mail.sent_plain': ordinary mail a person sent from their own mailbox (step 3c): the mailbox and the COUNT of recipients and files, nothing else. Mail handling is the mailbox owner's own business: neither role reads it
   ['mail.', 'none'],
   // 'footer.updated': a person's own footer changed (the version and which parts, never the words): nobody else reads it, the Admin and the Owner included (DECISIONS 36)

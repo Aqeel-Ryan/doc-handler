@@ -179,7 +179,7 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
     };
   }
 
-  // the suggestion: the cheapest complete eligible option without a warning from its own sender; ties go to the shorter transit. Only a tick.
+  // the mark "Lowest price" (decision 57; the internal name stays `suggested`): the cheapest complete eligible option without a warning from its own sender; ties go to the shorter transit. Only a tick.
   const live = rows.filter((r) => r.complete && r.eligible && r.price != null);
   const senderWarned = (r: OptionRow) => r.warnings.some((w) => w.from === 'sender');
   const order = (a: OptionRow, b: OptionRow) => a.price! - b.price! || (a.transitDays ?? Infinity) - (b.transitDays ?? Infinity);
@@ -190,10 +190,10 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
   for (const r of live) {
     if (r === pick) continue;
     let code: string, text: string, params: Record<string, string>;
-    if (senderWarned(r)) { const w = r.warnings.find((x) => x.from === 'sender')!; code = 'sender_warning'; params = { warning: w.text }; text = `Its sender warns about it (“${w.text}”), so it is never the suggestion: read their mail first.`; }
+    if (senderWarned(r)) { const w = r.warnings.find((x) => x.from === 'sender')!; code = 'sender_warning'; params = { warning: w.text }; text = `Its sender warns about it (“${w.text}”), so it is never marked Lowest price: read their mail first.`; }
     else if (pick && r.price! > pick.price!) { code = 'dearer'; params = { currency, amount: fmt(round2(r.price! - pick.price!)) }; text = `Dearer by ${currency} ${params.amount}.`; }
-    else if (pick) { code = 'longer_transit'; params = {}; text = r.transitDays != null && pick.transitDays != null && r.transitDays === pick.transitDays ? 'The same price and transit time as the suggestion.' : 'The same price as the suggestion, with a longer or unstated transit time.'; if (text.startsWith('The same price and')) code = 'same_as_suggestion'; }
-    else { code = 'no_suggestion'; params = {}; text = 'Nothing is suggested: every option that fits carries a warning from its own sender.'; }
+    else if (pick) { code = 'longer_transit'; params = {}; text = r.transitDays != null && pick.transitDays != null && r.transitDays === pick.transitDays ? 'The same price and transit time as the Lowest price option.' : 'The same price as the Lowest price option, with a longer or unstated transit time.'; if (text.startsWith('The same price and')) code = 'same_as_suggestion'; }
+    else { code = 'no_suggestion'; params = {}; text = 'No option is marked Lowest price: every option that fits carries a warning from its own sender.'; }
     r.notSuggestedReason = text;
     r.components.why.not_suggested = { code, params };
   }

@@ -67,7 +67,7 @@ async function rfqWithOption(who: Who): Promise<string> {
   return id;
 }
 async function makeDraft(id: string, who: Who, language: 'en' | 'ar' = 'en') {
-  const r = await call('POST', `/rfqs/${id}/quotation`, who, { marginPct: 12.5, language, showRouting: true });
+  const r = await call('POST', `/rfqs/${id}/quotation`, who, { validUntil: '2099-12-31', marginPct: 12.5, language, showRouting: true });
   expect(r.status, r.text).toBe(200);
   return { mid: r.json.messageId as string, hash: r.json.draft.hash as string, draft: r.json.draft };
 }

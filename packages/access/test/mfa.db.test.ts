@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  beginSignIn, completeMfaSignIn, confirmMfaSetup, disableMfa, mfaStatus, MFA_LOCK_AFTER, MFA_LOCK_MINUTES, MFA_MAX_ATTEMPTS, openSecret, resetMfaForUser, sessionUser, setMfaRequired, startMfaSetup, userHasMfa, RECOVERY_CODE_COUNT,
+  beginSignIn, completeMfaSignIn, confirmMfaSetup, disableMfa, mfaStatus, MFA_FAILS_PER_SOURCE, MFA_FAILS_UNKNOWN_PER_HOUR, MFA_LOCK_AFTER, MFA_LOCK_MINUTES, MFA_MAX_ATTEMPTS, openSecret, resetMfaForUser, sessionUser, setMfaRequired, startMfaSetup, userHasMfa, RECOVERY_CODE_COUNT,
 } from '../src/index.ts';
 import { withTenant, type Db } from '@spot/db';
 import { auditCount, connect, newCompany, newUser, outcome, PASSWORD, tally, totp, wrong, wrongCode } from './helpers.ts';
@@ -18,7 +18,7 @@ async function withMfa(role: 'owner' | 'admin' | 'coordinator' = 'coordinator') 
   const recovery = await confirmMfaSetup(db, T, u.id, totp(secret, t0), t0);
   return { ...u, secret, otpauth, recovery };
 }
-const challenge = async (email: string, now: Date) => { const r = await beginSignIn(db, email, PASSWORD, { now }); if (r.kind !== 'mfa') throw new Error('expected a second step'); return r.challenge; };
+const challenge = async (email: string, now: Date, deviceToken?: string | null) => { const r = await beginSignIn(db, email, PASSWORD, { now, deviceToken, ip: '10.99.99.99' }); if (r.kind !== 'mfa') throw new Error('expected a second step'); return r.challenge; };
 
 describe('setting up two-step sign-in', () => {
   it('needs the password, shows pending until a code confirms, then gives ten recovery codes once', async () => {
@@ -94,33 +94,58 @@ describe('the two-step sign-in flow', () => {
   });
 });
 
-describe('the second step is limited per account, not per challenge', () => {
-  it('five wrong codes over five challenges lock it; no new challenge; a challenge made before the lock is useless even with the right code', async () => {
+describe('the second step is limited per source and per known device, never per account (LOCKOUT-PROPOSAL.md)', () => {
+  const ipOf = (i: number) => `10.80.${i}.1`;
+  // an hour-aligned base in the future: every offset below stays inside one 15-minute and one hour counting window, and each right code is a later 30-second step (a code is never accepted twice)
+  const base = new Date(Math.ceil(Date.now() / 3_600_000) * 3_600_000 + 60_000);
+  const k = (n: number) => new Date(base.getTime() + n * 40_000);
+  it('five wrong codes from one source close the code step to THAT source; a right code from another source still gets in', async () => {
     const u = await withMfa();
-    for (let i = 0; i < MFA_LOCK_AFTER; i++) expect(await outcome(completeMfaSignIn(db, await challenge(u.email, min(1)), wrongCode(u.secret, min(1)), { now: min(1) }))).toBe('invalid');
-    expect(await outcome(beginSignIn(db, u.email, PASSWORD, { now: min(1) }))).toBe('locked');
-    const ch = await challenge(u.email, min(MFA_LOCK_MINUTES + 1));
-    expect(await outcome(completeMfaSignIn(db, ch, totp(u.secret, min(1)), { now: min(1) }))).toBe('locked');
-    expect(await auditCount(db, T, u.id, 'auth.mfa_locked')).toBeGreaterThanOrEqual(1);
+    for (let i = 0; i < MFA_FAILS_PER_SOURCE; i++) expect(await outcome(completeMfaSignIn(db, await challenge(u.email, min(1)), wrongCode(u.secret, min(1)), { now: min(1), ip: ipOf(1) }))).toBe('invalid');
+    expect(await outcome(completeMfaSignIn(db, await challenge(u.email, min(1)), totp(u.secret, min(1)), { now: min(1), ip: ipOf(1) }))).toBe('locked');   // that source, even with the right code
+    expect(await outcome(beginSignIn(db, u.email, PASSWORD, { now: min(1), ip: ipOf(1) }))).toBe('ok');   // the password step is not held by wrong codes
+    expect((await completeMfaSignIn(db, await challenge(u.email, min(1)), totp(u.secret, min(1)), { now: min(1), ip: ipOf(2) })).userId).toBe(u.id);   // another source: nobody locked the account
+    expect((await db.query(`SELECT mfa_locked_until FROM auth_credential WHERE user_id = $1`, [u.id])).rows[0].mfa_locked_until).toBeNull();
   });
-  it('a burst: 30 challenges, 30 parallel wrong codes: at most five are checked', async () => {
+  it('a burst: 30 challenges, 30 parallel wrong codes from one source: at most five are checked', async () => {
     const u = await withMfa();
     const chs: string[] = [];
     for (let i = 0; i < 30; i++) chs.push(await challenge(u.email, min(1)));
-    const out = tally(await Promise.all(chs.map((ch) => outcome(completeMfaSignIn(db, ch, wrongCode(u.secret, min(1)), { now: min(1) })))));
-    expect(out.invalid ?? 0, JSON.stringify(out)).toBeLessThanOrEqual(MFA_LOCK_AFTER);
-    expect(await auditCount(db, T, u.id, 'auth.mfa_failed')).toBeLessThanOrEqual(MFA_LOCK_AFTER);
-    expect(await outcome(beginSignIn(db, u.email, PASSWORD, { now: min(1) }))).toBe('locked');
+    const out = tally(await Promise.all(chs.map((ch) => outcome(completeMfaSignIn(db, ch, wrongCode(u.secret, min(1)), { now: min(1), ip: ipOf(3) })))));
+    expect(out.invalid ?? 0, JSON.stringify(out)).toBeLessThanOrEqual(MFA_FAILS_PER_SOURCE);
+    expect((out.invalid ?? 0) + (out.locked ?? 0)).toBe(30);
   });
-  it('a correct password alone never resets the count; after the lock ends the right code signs in', async () => {
+  it('unknown sources share ten wrong codes an hour; a known source or device is never held by them', async () => {
     const u = await withMfa();
-    for (let i = 0; i < MFA_LOCK_AFTER - 1; i++) await completeMfaSignIn(db, await challenge(u.email, min(1)), wrongCode(u.secret, min(1)), { now: min(1) }).catch(() => undefined);
-    expect((await db.query(`SELECT mfa_failed_count FROM auth_credential WHERE user_id = $1`, [u.id])).rows[0].mfa_failed_count).toBe(MFA_LOCK_AFTER - 1);
-    const t2 = min(2);
-    expect((await completeMfaSignIn(db, await challenge(u.email, t2), totp(u.secret, t2), { now: t2 })).userId).toBe(u.id);
-    expect((await db.query(`SELECT mfa_failed_count FROM auth_credential WHERE user_id = $1`, [u.id])).rows[0].mfa_failed_count).toBe(0);
+    // a full sign-in from one source and one browser makes both known
+    const first = await completeMfaSignIn(db, await challenge(u.email, k(0)), totp(u.secret, k(0)), { now: k(0), ip: ipOf(50) });
+    expect(first.deviceToken).toBeTruthy();
+    // ten different unknown sources, one wrong code each: the hourly count of unknown sources is used up
+    for (let i = 0; i < MFA_FAILS_UNKNOWN_PER_HOUR; i++) expect(await outcome(completeMfaSignIn(db, await challenge(u.email, k(1)), wrongCode(u.secret, k(1)), { now: k(1), ip: ipOf(60 + i) }))).toBe('invalid');
+    expect(await outcome(completeMfaSignIn(db, await challenge(u.email, k(2)), totp(u.secret, k(2)), { now: k(2), ip: ipOf(99) }))).toBe('locked');   // a new unknown source: refused
+    // the known source and the known device (from a source nobody knows) both still get in
+    expect((await completeMfaSignIn(db, await challenge(u.email, k(3)), totp(u.secret, k(3)), { now: k(3), ip: ipOf(50) })).userId).toBe(u.id);
+    expect((await completeMfaSignIn(db, await challenge(u.email, k(4), first.deviceToken), totp(u.secret, k(4)), { now: k(4), ip: ipOf(98), deviceToken: first.deviceToken })).userId).toBe(u.id);
   });
-  it('turning two-step off needs a code under the same limit: a burst of 30 checks at most five', async () => {
+  it('a right code gives its try back: only wrong codes count', async () => {
+    const u = await withMfa();
+    for (let i = 0; i < 3 * MFA_FAILS_PER_SOURCE; i++) expect((await completeMfaSignIn(db, await challenge(u.email, k(i)), totp(u.secret, k(i)), { now: k(i), ip: ipOf(4) })).userId).toBe(u.id);
+  });
+  it('a stolen session cannot lock the real person out: wrong codes on "turn two-step off" are counted per session and never touch sign-in (password step, code step, known device)', async () => {
+    const u = await withMfa();
+    const real = await completeMfaSignIn(db, await challenge(u.email, k(0)), totp(u.secret, k(0)), { now: k(0), ip: ipOf(30) });   // the real person: a known device
+    for (let i = 0; i < MFA_LOCK_AFTER; i++) expect(await outcome(disableMfa(db, T, u.id, wrongCode(u.secret, k(1)), k(1), 'stolen-session'))).toBe('invalid');
+    expect(await outcome(disableMfa(db, T, u.id, totp(u.secret, k(1)), k(1), 'stolen-session'))).toBe('locked');   // that session is done, even with a right code
+    // nothing about it is read by sign-in: no column, no counter
+    const cred = (await db.query(`SELECT mfa_locked_until FROM auth_credential WHERE user_id = $1`, [u.id])).rows[0];
+    expect(cred.mfa_locked_until).toBeNull();
+    expect(await outcome(beginSignIn(db, u.email, PASSWORD, { now: k(2), ip: ipOf(31) }))).toBe('ok');                       // the password step, from a new place
+    expect(await outcome(beginSignIn(db, u.email, PASSWORD, { now: k(2), ip: ipOf(30), deviceToken: real.deviceToken }))).toBe('ok');   // the known device
+    expect((await completeMfaSignIn(db, await challenge(u.email, k(3)), totp(u.secret, k(3)), { now: k(3), ip: ipOf(32) })).userId).toBe(u.id);   // the code step
+    // the real person's own session still turns it off with a right code (its own counter is untouched)
+    expect(await outcome(disableMfa(db, T, u.id, totp(u.secret, k(4)), k(4), 'the-real-session'))).toBe('ok');
+  });
+  it('turning two-step off needs a code under the signed-in person\'s own limit: a burst of 30 checks at most five', async () => {
     const u = await withMfa();
     const out = tally(await Promise.all(Array.from({ length: 30 }, () => outcome(disableMfa(db, T, u.id, wrongCode(u.secret, min(1)), min(1))))));
     expect(out.invalid ?? 0, JSON.stringify(out)).toBeLessThanOrEqual(MFA_LOCK_AFTER);
