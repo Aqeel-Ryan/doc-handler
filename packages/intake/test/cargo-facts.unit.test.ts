@@ -114,3 +114,61 @@ describe('the evidence', () => {
     expect(readCargoFacts('Dear sir, please quote 2 x 40HC from Shanghai to Hamad. Cargo: tiles, 24 tons, ready 20 December. FOB.')).toEqual({});
   });
 });
+
+// ROUND 3.0: negations. A keyword next to a negation is never read as the positive fact; an explicit pattern gives stackable = false; a negation the rules cannot place makes the fact absent.
+describe('negations (round 3.0)', () => {
+  it('"X: no" and "X? nope" answers are read as not stackable', () => {
+    for (const t of ['Stackable: NO.', 'stackable? nope.', 'Stackable - no', 'Stackable: N', 'Stacking: no', 'stackable = false', 'Cartons are not stackable.', 'البضاعة قابلة للتكديس: لا']) {
+      expect(readCargoFacts(t).stackable?.value, t).toBe(false);
+    }
+  });
+  it('"X: yes" and plain positives stay true', () => {
+    for (const t of ['Stackable: yes', 'Stackable - Y', 'Cartons can be stacked, max 2 high.', 'Pallets are stackable.', 'Not DG. Pallets are stackable.']) {
+      expect(readCargoFacts(t).stackable?.value, t).toBe(true);
+    }
+  });
+  it('a stacking word with a negation the rules cannot place is not shown', () => {
+    for (const t of ['It is not DG and stackable.', 'Never stack-able in practice.', 'No idea if stacking works.']) {
+      expect(readCargoFacts(t).stackable, t).toBeUndefined();
+    }
+  });
+  it('a negated reefer, frozen, chilled or controlled word is not a temperature', () => {
+    for (const t of ['No reefer needed.', 'not temperature controlled', 'Reefer: no', 'No temperature control required.', 'The goods are not frozen.', 'No refrigeration needed.', 'without cold chain', 'Temperature: ambient.', 'Reefer not required.', 'بدون تبريد']) {
+      expect(readCargoFacts(t).temperature, t).toBeUndefined();
+    }
+  });
+  it('a negated mode word makes every bare mode word of the mail unsure, but a stated figure is still read', () => {
+    expect(readCargoFacts('Not frozen. Chilled transport please.').temperature).toBeUndefined();
+    expect(readCargoFacts('No reefer needed for the boxes. Keep at +2 to +8 °C.').temperature?.value).toMatchObject({ min: 2, max: 8, mode: 'range' });
+    expect(readCargoFacts('Chilled vegetables.').temperature?.value.mode).toBe('chilled');
+    expect(readCargoFacts('Reefer: yes').temperature?.value.mode).toBe('chilled');
+  });
+  it('negated dangerous goods say nothing', () => {
+    for (const t of ['Not DG.', 'non DG cargo', 'DG: no', 'Hazardous: No', 'Dangerous goods: none', 'No hazmat.', 'Nothing hazardous.', 'It is not dangerous.', 'The cargo is not a DG shipment.']) {
+      expect(readCargoFacts(t).dangerous_goods, t).toBeUndefined();
+    }
+  });
+  it('dangerous goods positives stay', () => {
+    expect(readCargoFacts('Pallets carry flammable liquid, IMO class 3, UN1993.').dangerous_goods?.value).toEqual({ un: ['1993'], classes: ['3'] });
+    expect(readCargoFacts('DG: yes, UN 1950 class 2.1').dangerous_goods?.value.un).toEqual(['1950']);
+  });
+  it('a negation in the same sentence as a UN number is unsure: no dangerous-goods fact', () => {
+    expect(readCargoFacts('Not hazardous, UN1263 paint.').dangerous_goods).toBeUndefined();
+  });
+  it('a negation binds to its own fact only (W3 review, round 3.0)', () => {
+    const a = readCargoFacts('Frozen fish not stackable.');
+    expect(a.temperature?.value.mode).toBe('frozen');
+    expect(a.stackable?.value).toBe(false);
+    const b = readCargoFacts('Chilled goods no DG.');
+    expect(b.temperature?.value.mode).toBe('chilled');
+    expect(b.dangerous_goods).toBeUndefined();
+    const c = readCargoFacts('Hazardous material not to be stacked.');
+    expect(c.dangerous_goods?.value).toEqual({ un: [], classes: [] });
+    expect(c.stackable?.value).toBe(false);
+  });
+  it('a negation further away in the clause is never read as stackable = true', () => {
+    for (const t of ['None of the pallets can be stacked.', 'We do not think the cargo is stackable.']) {
+      expect(readCargoFacts(t).stackable?.value, t).not.toBe(true);
+    }
+  });
+});

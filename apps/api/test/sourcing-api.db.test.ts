@@ -120,7 +120,7 @@ describe('sourcing on an RFQ', () => {
     const partner = (await call('GET', '/partners', sara)).json.items[0].id as string;
     // the quote body takes any currency text (up to 30 letters): the service reads an unambiguous name as its code and refuses the rest with a 400
     const typed = (currency: string) => call('POST', `/rfqs/${id}/sourcing/quotes`, sara, { partnerId: partner, currency, unit_amount: 100, unit: 'per_container', covers: { origin: false, freight: true, destination: false } });
-    for (const bad of ['$', 'dollar', 'XYZ']) expect((await typed(bad)).status, bad).toBe(400);
+    for (const bad of ['dollar', 'XYZ']) expect((await typed(bad)).status, bad).toBe(400);   // a typed '$' is USD since decision 64 (currency-aliases tests)
     expect((await typed('euro')).status).toBe(200);
     expect((await call('GET', `/rfqs/${id}/sourcing`, sara)).json.quotes.map((q: { currency: string }) => q.currency.trim())).toContain('EUR');
     const pasted = await call('POST', `/rfqs/${id}/sourcing/replies`, sara, { partnerId: partner, text: 'Our rate is USD 1,450 per 40HC, direct service, port to port, valid until 31 Dec 2026.' });

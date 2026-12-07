@@ -3,8 +3,8 @@
   {
    "commit": "dirty",
    "dirty": true,
-   "basedOn": "f85e2f2",
-   "at": "2026-12-07T03:55:41.997Z",
+   "basedOn": "ca23f90",
+   "at": "2026-12-07T12:07:40.485Z",
    "scores": {
     "sorter-set-a": {
      "passed": 40,
@@ -67,9 +67,9 @@
      "score": null
     },
     "vision-read": {
-     "passed": 141,
-     "total": 167,
-     "score": 0.844311377245509
+     "passed": 134,
+     "total": 160,
+     "score": 0.8375
     },
     "aqeel-plan": {
      "passed": 132,
@@ -80,6 +80,11 @@
      "passed": 120,
      "total": 122,
      "score": 0.9836065573770492
+    },
+    "aqeel-guide-real-wording": {
+     "passed": 0,
+     "total": 5,
+     "score": 0
     },
     "aqeel-polish": {
      "passed": 20,
@@ -92,9 +97,9 @@
      "score": 1
     },
     "cargo-facts-blind": {
-     "passed": 55,
+     "passed": 57,
      "total": 81,
-     "score": 0.6790123456790124
+     "score": 0.7037037037037037
     }
    }
   }

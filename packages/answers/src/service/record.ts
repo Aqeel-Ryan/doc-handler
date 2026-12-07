@@ -49,7 +49,7 @@ const alert = (tx: Tx, userId: string | null, rfqId: string, text: string) => us
 /**
  * The hook for a mail linked to an RFQ. Null = not a customer's mail (a partner's, a stranger's): nothing is done. A customer's mail from an unverified sender is only noted.
  * Before any quotation was sent the answer is not stored: one alert. After one was sent the mail is read; only a PLAIN yes records the acceptance (the quotation accepted, the RFQ won
- * through the outcome port); anything else leaves everything as it is and waits as "needs a person". The mail text is read in memory and not kept.
+ * through the outcome port), and only when the mail replies in the thread of the LATEST version's quotation mail and choice 3 allows it; anything else leaves everything as it is and waits as "needs a person". The mail text is read in memory and not kept.
  */
 export async function handleCustomerMail(tx: Tx, mail: HookMail, rfq: HookRfq, deps: RecordDeps): Promise<{ reason: string; intent: string } | null> {
   if (!(await isCustomerSender(tx, rfq.id, mail.from.address))) return null;
@@ -84,6 +84,9 @@ export async function handleCustomerMail(tx: Tx, mail: HookMail, rfq: HookRfq, d
   if (read.plainYes && read.intent === 'accept') {
     const stale = !!(await tx.query(`SELECT 1 FROM amendment_proposal WHERE rfq_id = $1 AND status = 'applied' AND kind = 'change' AND decided_at > $2`, [rfq.id, quote.sent_at])).rowCount;
     if (oldVersion != null) extra = ` (this answers version ${oldVersion}; version ${quote!.version} was sent after, so it was not accepted by itself)`;
+    // round 3.0 (owner, batch 3): a yes is taken as an acceptance of the LATEST version only when the mail names it (it replies in the thread of that version's quotation mail);
+    // a plain yes with no thread link, or linking to no quotation mail, goes to a person whatever choice 3 says
+    else if (named !== quote.version) extra = ` (it does not name the latest quotation, version ${quote.version}, so it was not accepted by itself)`;
     else if (cur.status !== 'open') extra = ' (the RFQ is not open, so it was not accepted by itself)';
     else if (stale) extra = ' (the RFQ was changed after the quotation went out, so it was not accepted by itself)';
     // ask-once choice 3 (decision 18; round 2.3): "ask me first" (the default, and what an unassigned RFQ uses) leaves the plain yes WAITING for a person, who records Won with one click; only a person who chose

@@ -28,6 +28,7 @@ export interface PartnerQuoteRead {
   read_by: 'rules' | 'model' | 'rules+model';
   /**
    * The sentence of the mail each value came from (verbatim; checked to be in the mail). Keys: price, currency, unit, total, transit, etd, validity, carrier, routing, via, coverage, warnings, working.
+   * Key currency_assumed (decision 64): not a sentence but the word the currency was ASSUMED from ('$' or 'dirham'); shown beside the price as "read from $".
    * A value with no key had no sentence (not stated, or the rules could not say which one).
    */
   evidence: Record<string, string>;
@@ -38,7 +39,7 @@ export interface PartnerQuoteRead {
 }
 export interface PartnerDecline { kind: 'declined'; reason: string | null; read_by: string; readFromImage?: boolean }
 export interface PartnerOptions {
-  kind: 'options'; options: Array<{ /** '' when the partner states no currency: the person must set it before the option becomes a quote. */ currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string; label: string; /** The sentence this reading came from. */ evidence?: string }>; read_by: string; why?: string;
+  kind: 'options'; options: Array<{ /** '' when the partner states no currency: the person must set it before the option becomes a quote. */ currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string; label: string; /** The sentence this reading came from. */ evidence?: string; /** Decision 64: '$' or 'dirham' when the currency was assumed from that word. */ currency_assumed?: string }>; read_by: string; why?: string;
   /**
    * 'ambiguous_figure': ONE price written as d.ddd ("USD 3.700 per container"), which is 3.7 or 3,700: both are offered, neither is taken, a person picks.
    * 'disagree': the model and the rules read different prices: both are shown, neither is taken.

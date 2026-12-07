@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addPlaces, appDb, cleanup, mkPartner, mkRfq, NOW, withTenant, world, type World } from '../../sourcing/test/service-kit.ts';
 import type { Mode } from '@spot/sourcing';
 import type { Tx } from '@spot/db';
-import { getComparison, runComparison, QuotingError } from '../src/service/index.ts';
+import { createTariffLine, getComparison, runComparison, QuotingError } from '../src/service/index.ts';
 import { chooseWithCoverage as chooseOption } from './choose-kit.ts';
 
 /** These tests are not about the coverage question (see coverage-confirm.db.test.ts): their quotes do not state where the rate stops, so they answer Yes. */
@@ -10,11 +10,14 @@ import { chooseWithCoverage as chooseOption } from './choose-kit.ts';
 
 const worlds: string[] = [];
 beforeAll(async () => { await addPlaces(); });
-afterAll(async () => { await cleanup(worlds); });
+afterAll(async () => {
+  for (const t of worlds) await withTenant(appDb(), t, (tx) => tx.query(`DELETE FROM destination_tariff`)).catch(() => {});
+  await cleanup(worlds);
+});
 const as = <T>(w: World, fn: (tx: Tx) => Promise<T>) => withTenant(appDb(), w.t, fn);
 const actor = (w: World) => `user:${w.user}`;
 
-interface Q { total?: number | null; currency?: string; transit?: number | null; etd?: string | null; valid?: string | null; routing?: 'direct' | 'via_hub' | null; via?: string | null; coverage?: unknown; warnings?: string[]; charges?: unknown[]; status?: string; source?: 'read' | 'hand'; received?: string; confidence?: string }
+interface Q { total?: number | null; currency?: string; transit?: number | null; etd?: string | null; valid?: string | null; routing?: 'direct' | 'via_hub' | null; via?: string | null; coverage?: unknown; warnings?: string[]; charges?: unknown[]; status?: string; source?: 'read' | 'hand' | 'sheet'; received?: string; confidence?: string }
 async function quote(tx: Tx, rfqId: string, partnerId: string, q: Q = {}): Promise<string> {
   const lane = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1`, [rfqId])).rows[0]!.id;
   const total = q.total === undefined ? 1000 : q.total;
@@ -83,6 +86,69 @@ describe('what the Incoterm makes ours is never left out of the price', () => {
       expect(Number(ok.price)).toBe(1300);
       expect(ok.components.destination).toMatchObject({ state: 'priced', amount: 300, from: 'quote' });
       expect(ok.components.origin.state).toBe('not_needed');
+    });
+  });
+  it('round 3.0: a charge line whose quantity the RFQ does not state is not priced for one: the section leaves it out and a warning asks a person (in the reader\'s language); the LCL minimum is said', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await rfqAt(tx, w, 'FCL', { incoterm: 'FOB', customerRole: 'buyer' });
+      const b = await mkPartner(tx, { name: 'Pallet Lines' });
+      await quote(tx, rfq.id, b, { total: 1000, charges: [...dest(300), { section: 'destination', label: 'Handling', currency: 'USD', amount: 8, basis: 'per_pallet' }] });
+      await runComparison(tx, actor(w), rfq.id, { now: NOW });
+      const o = (await options(tx, rfq.id))[0]!;
+      expect(o.components.destination).toMatchObject({ state: 'priced', amount: 300 });                    // never 300 + 8 x "1 pallet"
+      expect(o.warnings).toContainEqual(expect.objectContaining({ code: 'charge_qty_missing', from: 'compare', params: { label: 'Handling', what: 'pallet_count' }, text: 'Handling: the RFQ has no pallet count, so this charge is not worked out: ask the customer or enter it.' }));
+      // the option lacks that charge, so it is never marked Lowest price (decision 57: the cheapest COMPLETE option; W3 review 3.0), and the reason says why
+      expect(o.suggested).toBe(false);
+      expect(o.components.why.not_suggested).toMatchObject({ code: 'qty_not_stated' });
+      const ar = await getComparison(tx, rfq.id, { lang: 'ar' });
+      expect(ar.options[0]!.warnings.find((x) => x.code === 'charge_qty_missing')!.text).toContain('لا يذكر الطلب عدد المنصات');
+    });
+    await as(w, async (tx) => {
+      const rfq = await rfqAt(tx, w, 'LCL', { incoterm: 'FOB', customerRole: 'buyer', weightKg: 200, volumeCbm: 0.4 });
+      const b = await mkPartner(tx, { name: 'Small LCL' });
+      await quote(tx, rfq.id, b, { total: 1000, charges: [...dest(100), { section: 'destination', label: 'CFS', currency: 'USD', amount: 20, basis: 'per_cbm' }] });
+      await runComparison(tx, actor(w), rfq.id, { now: NOW });
+      const o = (await options(tx, rfq.id))[0]!;
+      expect(o.components.destination).toMatchObject({ state: 'priced', amount: 120 });                    // the W/M minimum of 1 cbm stays
+      expect(o.warnings).toContainEqual(expect.objectContaining({ code: 'lcl_minimum', params: { label: 'CFS', wm: '0.4' }, text: 'CFS: charged as 1 cbm, the LCL minimum (the cargo is 0.4 cbm W/M).' }));
+    });
+    await as(w, async (tx) => {
+      // the freight itself per cbm (W/M) on a cargo under 1 cbm: charged as 1, and said
+      const rfq = await rfqAt(tx, w, 'LCL', { incoterm: 'FOB', customerRole: 'buyer', weightKg: 200, volumeCbm: 0.4 });
+      const b = await mkPartner(tx, { name: 'Per cbm' });
+      const id = await quote(tx, rfq.id, b, { total: 45, charges: dest(100) });
+      await tx.query(`UPDATE partner_quote SET unit = 'per_cbm', unit_amount = 45 WHERE id = $1`, [id]);
+      await runComparison(tx, actor(w), rfq.id, { now: NOW });
+      const o = (await options(tx, rfq.id))[0]!;
+      expect(o.warnings).toContainEqual(expect.objectContaining({ code: 'lcl_minimum', params: { part: 'freight', wm: '0.4' }, text: 'Freight: charged as 1 cbm, the LCL minimum (the cargo is 0.4 cbm W/M).' }));
+    });
+  });
+  it('round 3.0: the W/M minimum of 1 cbm on a rate-sheet step and on our own destination tariff reaches the comparison as Spot\'s sentence (en and ar)', async () => {
+    const w = await world(worlds);
+    const small = { incoterm: 'FOB', customerRole: 'buyer', weightKg: 100, volumeCbm: 0.4 };
+    await as(w, async (tx) => {
+      // a rate-sheet quote whose freight step was charged at the minimum (as packages/rates/src/price.ts stores it)
+      const rfq = await rfqAt(tx, w, 'LCL', small);
+      const step = { section: 'freight', label: 'Freight', currency: 'USD', amount: 38, basis: 'per_cbm', qty: null, stated_total: 38, total: 38, part: true, sheet: { line_no: 2, kind: 'rate', unit: 'cbm', quantity: 1, basis: 'per_cbm', note: 'lcl_minimum', note_params: { wm: 0.4 } } };
+      await quote(tx, rfq.id, await mkPartner(tx, { name: 'Sheet' }), { total: 38, source: 'sheet', charges: [step, ...dest(100)] });
+      await runComparison(tx, actor(w), rfq.id, { now: NOW });
+      const o = (await options(tx, rfq.id))[0]!;
+      expect(o.warnings).toContainEqual(expect.objectContaining({ code: 'lcl_minimum', from: 'compare', params: expect.objectContaining({ part: 'freight', wm: '0.4', source: 'sheet' }), text: 'Freight: charged as 1 cbm, the LCL minimum (the cargo is 0.4 cbm W/M).' }));
+      expect(o.warnings.filter((x: { code: string }) => x.code === 'lcl_minimum')).toHaveLength(1);       // said once (the sheet's note, not the read-quote rule too)
+    });
+    await as(w, async (tx) => {
+      // our own destination tariff fills the destination: its per-cbm line on 0.4 cbm is charged as 1 and said
+      await createTariffLine(tx, actor(w), { locode: 'QAHMD', mode: 'LCL', label: 'CFS handling', amount: 20, currency: 'USD', basis: 'per_cbm', validFrom: '2026-01-01' });
+      const rfq = await rfqAt(tx, w, 'LCL', small);
+      await tx.query(`UPDATE rfq_lane SET equipment = '{"cbm": 0.4, "kg": 100}'::jsonb WHERE rfq_id = $1`, [rfq.id]);
+      await quote(tx, rfq.id, await mkPartner(tx, { name: 'Freight Only' }), { total: 300 });
+      await runComparison(tx, actor(w), rfq.id, { now: NOW });
+      const o = (await options(tx, rfq.id))[0]!;
+      expect(o.components.destination).toMatchObject({ state: 'filled', amount: 20, from: 'tariff' });
+      expect(o.warnings).toContainEqual(expect.objectContaining({ code: 'lcl_minimum', params: { label: 'CFS handling', wm: '0.4', source: 'tariff' }, text: 'CFS handling: charged as 1 cbm, the LCL minimum (the cargo is 0.4 cbm W/M).' }));
+      const ar = await getComparison(tx, rfq.id, { lang: 'ar' });
+      expect(ar.options[0]!.warnings.find((x) => x.code === 'lcl_minimum')!.text).toContain('الحد الأدنى لشحن LCL');
     });
   });
   it('seller side: a customer who is the seller of FOB pays only the origin; EXW buyer needs the origin too', async () => {

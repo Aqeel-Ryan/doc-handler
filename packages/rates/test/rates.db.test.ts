@@ -55,12 +55,13 @@ describe('reading a sheet: places go through the resolver of RFQs', () => {
       expect((await getSheet(tx, made.id)).rateLines.map((l) => [l.lineNo, l.origin.code, l.destination.code])).toEqual([[2, 'CNSGH', 'QAHMD'], [4, 'CNSGH', 'QAHMD']]);
     });
   });
-  it('a sheet in RMB is a sheet in CNY (an unambiguous name); "$", "dollar" and a code that is not a currency are refused as before', async () => {
+  it('a sheet in RMB is a sheet in CNY (an unambiguous name), a bare "$" a sheet in USD (decision 64); "dollar" and a code that is not a currency are refused as before', async () => {
     const w = await world(worlds);
     await as(w, async (tx) => {
       const made = await createSheet(tx, actor(w), sheet('Renminbi', 'FCL', ['rate,CNSGH,QAHMD,40HC,per container,5200,,,,,,,,,,'], { currency: 'rmb' }));
       expect(made.currency).toBe('CNY');
-      for (const bad of ['$', 'dollar', 'XYZ']) await expect(createSheet(tx, actor(w), sheet(`Bad ${bad}`, 'FCL', ['rate,CNSGH,QAHMD,40HC,per container,5200,,,,,,,,,,'], { currency: bad })), bad).rejects.toMatchObject({ code: 'invalid' });
+      expect((await createSheet(tx, actor(w), sheet('Dollar sign', 'FCL', ['rate,CNSGH,QAHMD,40HC,per container,5200,,,,,,,,,,'], { currency: '$' }))).currency).toBe('USD');
+      for (const bad of ['dollar', 'XYZ']) await expect(createSheet(tx, actor(w), sheet(`Bad ${bad}`, 'FCL', ['rate,CNSGH,QAHMD,40HC,per container,5200,,,,,,,,,,'], { currency: bad })), bad).rejects.toMatchObject({ code: 'invalid' });
     });
   });
   it('air: an airport code reads, a seaport-only place says it has no airport; road: a truck sheet reads city places', async () => {

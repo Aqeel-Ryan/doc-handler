@@ -76,25 +76,26 @@ test.describe('weekly LCL list', () => {
     await expect(page.getByTestId('lcl-digest-aqeel-note')).toContainText('ask Aqeel');   // decisions 39 and 51: while Aqeel is on, no switch here
     await expect(page.getByTestId('lcl-digest-off')).toHaveCount(0);
     await setAqeel(false);
-    await page.reload();
-    await expect(page.getByTestId('lcl-digest-on')).toBeChecked();
-    await expect(page.getByTestId('lcl-digest-to')).toHaveValue('omar@e2e.test');
-    // Omar: not asked, off, no address, and no digest of hers
-    const omar = await browser.newContext({ baseURL: ORIGIN, storageState: 'e2e/.auth/omar-en.json' });
-    const theirs = await (await omar.request.get(`${ORIGIN}/api/proxy/me/lcl-digest`)).json() as { on: boolean; answered: boolean; address: string | null; digests: unknown[] };
-    expect(theirs).toMatchObject({ on: false, answered: false, address: null, digests: [] });
-    const pend = await (await omar.request.get(`${ORIGIN}/api/proxy/me/choices/pending?keys=lcl_digest`)).json() as { choices: unknown[] };
-    expect(pend.choices).toHaveLength(0);   // he has made no quotation on an LCL lane: not asked
-    // she switches it off on her page: saved, and Omar's is still as it was
-    await page.getByTestId('lcl-digest-off').check();
-    await expect(page.getByTestId('lcl-digest-msg')).toContainText('Saved');
-    await page.reload();
-    await expect(page.getByTestId('lcl-digest-off')).toBeChecked();
-    expect(await (await omar.request.get(`${ORIGIN}/api/proxy/me/lcl-digest`)).json()).toMatchObject({ on: false, answered: false });
-    await page.getByTestId('lcl-digest-on').check();
-    await expect(page.getByTestId('lcl-digest-msg')).toContainText('Saved');
-    await omar.close();
-    await setAqeel(true);
+    try {   // Aqeel is switched back on for the company even when a step below fails (round 3.0)
+      await page.reload();
+      await expect(page.getByTestId('lcl-digest-on')).toBeChecked();
+      await expect(page.getByTestId('lcl-digest-to')).toHaveValue('omar@e2e.test');
+      // Omar: not asked, off, no address, and no digest of hers
+      const omar = await browser.newContext({ baseURL: ORIGIN, storageState: 'e2e/.auth/omar-en.json' });
+      const theirs = await (await omar.request.get(`${ORIGIN}/api/proxy/me/lcl-digest`)).json() as { on: boolean; answered: boolean; address: string | null; digests: unknown[] };
+      expect(theirs).toMatchObject({ on: false, answered: false, address: null, digests: [] });
+      const pend = await (await omar.request.get(`${ORIGIN}/api/proxy/me/choices/pending?keys=lcl_digest`)).json() as { choices: unknown[] };
+      expect(pend.choices).toHaveLength(0);   // he has made no quotation on an LCL lane: not asked
+      // she switches it off on her page: saved, and Omar's is still as it was
+      await page.getByTestId('lcl-digest-off').check();
+      await expect(page.getByTestId('lcl-digest-msg')).toContainText('Saved');
+      await page.reload();
+      await expect(page.getByTestId('lcl-digest-off')).toBeChecked();
+      expect(await (await omar.request.get(`${ORIGIN}/api/proxy/me/lcl-digest`)).json()).toMatchObject({ on: false, answered: false });
+      await page.getByTestId('lcl-digest-on').check();
+      await expect(page.getByTestId('lcl-digest-msg')).toContainText('Saved');
+      await omar.close();
+    } finally { await setAqeel(true); }
   });
 
   test('a prepared list is opened as a draft in her OWN mailbox: she reads and sends it herself; MARSA sends nothing', async ({ page }) => {

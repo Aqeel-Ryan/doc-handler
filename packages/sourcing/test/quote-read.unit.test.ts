@@ -151,9 +151,31 @@ describe('every charge a quote gives is itemised, and the partner’s own warnin
     // no truck count is NOT one truck: the charge has no total and the note says to ask or enter it (a total the partner wrote still stands)
     const none = priceCharges(readCharges('Freight rate QAR 900 per truck\nO/F QAR 40 per pallet'), { ...JOB, trucks: null, pallets: 6 });
     expect(none.charges.map((c) => [c.basis, c.total])).toEqual([['per_truck', null], ['per_pallet', 240]]);
-    expect(none.charge_notes.join(' ')).toMatch(/The RFQ has no truck count: ask the customer or enter it\./);
+    expect(none.qty_notes).toEqual([{ code: 'charge_qty_missing', params: { label: 'Freight rate', what: 'truck_count' } }]);
     expect(sectionTotals(none.charges).find((x) => x.total === 900)).toBeUndefined();
     expect(priceCharges(readCharges('Freight rate QAR 900 per truck = QAR 1800'), { ...JOB, trucks: null }).charges[0]!.total).toBe(1800);
+  });
+  it('round 3.0: a quantity the RFQ does not state is ASKED, never assumed: per container, per kg, per pallet and per cbm with no figure are not worked out and a note asks a person; a quantity or total the partner wrote still stands', () => {
+    const none = { volume_cbm: null, weight_kg: null, container_count: null, chargeable_kg: null, trucks: null, pallets: null };
+    const x = priceCharges(readCharges('THC USD 120 per container\nAir freight USD 3.20 / kg\nHandling USD 8 per pallet\nCFS USD 20 / W/M\nDOC USD 40 / BL'), none);
+    expect(x.charges.map((c) => [c.basis, c.total])).toEqual([['per_container', null], ['per_kg', null], ['per_pallet', null], ['per_cbm', null], ['per_bl', 40]]);
+    expect(x.qty_notes.map((n) => n.params.what)).toEqual(['container_count', 'weight', 'pallet_count', 'volume_or_weight']);
+    expect(x.qty_notes.every((n) => n.code === 'charge_qty_missing')).toBe(true);
+    expect(sectionTotals(x.charges).reduce((t, s) => t + s.total, 0)).toBe(40);                      // nothing priced for "one" of anything
+    // the partner's own quantity or total stands
+    expect(priceCharges(readCharges('THC USD 120 per container x 2'), none).charges[0]!.total).toBe(240);
+    expect(priceCharges(readCharges('THC USD 120 per container = USD 360'), none).charges[0]!.total).toBe(360);
+    // stated quantities are used as before, with no note
+    const y = priceCharges(readCharges('THC USD 120 per container\nAir freight USD 3.20 / kg\nHandling USD 8 per pallet'), { ...none, container_count: 2, weight_kg: 100, pallets: 3 });
+    expect(y.charges.map((c) => c.total)).toEqual([240, 320, 24]); expect(y.qty_notes).toEqual([]);
+  });
+  it('round 3.0: the W/M minimum of 1 cbm stays and is SAID when it applies; one of volume or weight is enough for W/M', () => {
+    const small = priceCharges(readCharges('CFS USD 20 / W/M'), { volume_cbm: 0.4, weight_kg: 200, container_count: null });
+    expect(small.charges[0]!.total).toBe(20);
+    expect(small.qty_notes).toEqual([{ code: 'lcl_minimum', params: { label: 'CFS', wm: '0.4' } }]);
+    expect(priceCharges(readCharges('CFS USD 20 / W/M'), { volume_cbm: 3, weight_kg: null, container_count: null })).toMatchObject({ qty_notes: [] });
+    expect(priceCharges(readCharges('CFS USD 20 / W/M'), { volume_cbm: 3, weight_kg: null, container_count: null }).charges[0]!.total).toBe(60);
+    expect(priceCharges(readCharges('CFS USD 20 / W/M'), { volume_cbm: null, weight_kg: 500, container_count: null }).qty_notes[0]!.code).toBe('lcl_minimum');
   });
   it('prose with amounts that is not a charge line is left alone; the word "try" is not the lira', () => {
     expect(readCharges('We shipped 3,200 kg last time.\nThe cargo value is USD 40,000.').charges).toEqual([]);

@@ -20,10 +20,10 @@ export const LOGO_CID = 'marsa-footer-logo';
 export type FooterDraftKind =
   | 'plain.new' | 'plain.reply' | 'plain.replyAll' | 'plain.forward'
   | 'rfq.customer_reply' | 'rfq.partner_followup' | 'rfq.rfq_forward' | 'rfq.colleague_question'
-  | 'rfq.quotation' | 'rfq.customer_questions' | 'rfq.partner_request' | 'rfq.partner_reminder' | 'rfq.customer_reminder' | 'rfq.partner_protection' | 'rfq.partner_booking';
+  | 'rfq.quotation' | 'rfq.customer_questions' | 'rfq.partner_request' | 'rfq.partner_reminder' | 'rfq.customer_reminder' | 'rfq.partner_protection' | 'rfq.partner_booking' | 'rfq.handover';
 
 /** The kinds that start a NEW mail (never a reply or a forward): the footer is always put on these. The others consult `footerOnReplies`. */
-const NEW_MAIL_KINDS: readonly FooterDraftKind[] = ['plain.new', 'rfq.quotation', 'rfq.customer_questions', 'rfq.partner_request', 'rfq.partner_reminder', 'rfq.customer_reminder', 'rfq.colleague_question', 'rfq.partner_protection', 'rfq.partner_booking'];
+const NEW_MAIL_KINDS: readonly FooterDraftKind[] = ['plain.new', 'rfq.quotation', 'rfq.customer_questions', 'rfq.partner_request', 'rfq.partner_reminder', 'rfq.customer_reminder', 'rfq.colleague_question', 'rfq.partner_protection', 'rfq.partner_booking', 'rfq.handover'];
 
 /**
  * THE decision point of the ask-once choice 9 (footer on replies and forwards too, or only on new mail): the person's saved answer (packages/kernel/src/choices.ts), else yes (the footer goes on everything,

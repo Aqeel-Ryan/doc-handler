@@ -1,6 +1,6 @@
 import { appearsIn, datesIn, parseAmount, plainDigits } from '@spot/intake';
 import type { QuoteUnit } from '../contracts.ts';
-import { CURRENCY_ALT, codeOk, normaliseCurrencyWords } from './currencies.ts';
+import { BARE_DOLLAR, CURRENCY_ALT, codeOk, normaliseCurrencyWords } from './currencies.ts';
 
 /**
  * THE CHECKS the model's reading must pass. Pure. The model returns every value together with the SENTENCE of the mail it came from; nothing here reads a price,
@@ -52,8 +52,8 @@ export function currenciesIn(text: string): Set<string> {
   const t = normaliseCurrencyWords(plainDigits(text));
   const out = new Set<string>();
   for (const m of t.matchAll(new RegExp(CURRENCY_ALT, 'gi'))) if (codeOk(m[0])) out.add(m[0].toUpperCase());
-  if (/US\$|\$|\bdollars?\b/i.test(t)) out.add('USD');
-  if (/€|\beuros?\b|يورو/i.test(t)) out.add('EUR');
+  if (/US\$/.test(t) || new RegExp(BARE_DOLLAR, 'i').test(t)) out.add('USD');   // a bare '$' is USD (decision 64); a bare "dollar(s)" is not read (many dollars: a person reads it)
+  if (/€|يورو/.test(t)) out.add('EUR');   // the words euro/euros come from the ONE table (normaliseCurrencyWords: next to a figure only)
   if (/£|\bpounds? sterling\b/i.test(t)) out.add('GBP');
   return out;
 }

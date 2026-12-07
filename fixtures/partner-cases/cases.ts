@@ -216,10 +216,12 @@ const UNIT: PartnerCase[] = [
     Q({ currency: 'USD', unit: 'lump_sum', unit_amount: 2900, transit_days: 28, total: 2900 })),
   c('unit-ar-single', 'unit/ar', lane('FCL', { container_type: '40HC', count: 2 }), 'FOB', NOCARGO, 'RE: طلب سعر شحن حاويتين',
     'مرحباً،\n\nسعر الحاوية الواحدة 1450 دولار، مدة الشحن 25 يوم.\n\nمع التحية،\nخالد',
-    Q({ currency: 'USD', unit: 'per_container', unit_amount: 1450, transit_days: 25, total: 2900 })),
+    // decision 64 (batch 3, round 3.0): a bare "دولار" is the word "dollar", an ambiguous currency word: the figure is offered and a person sets the currency (was USD before)
+    { outcome: 'options', options: 1, note: 'A bare دولار names no one currency (decision 64): the figure is offered with the currency blank for a person.' }),
   c('unit-ar-indic', 'unit/ar', lane('FCL', { container_type: '40HC', count: 2 }), 'FOB', NOCARGO, 'RE: عرض سعر ٢ حاوية',
     'مرحباً،\n\nالسعر ١٬٤٥٠ دولار للحاوية ٤٠ قدم. مدة الشحن ٢٥ يوم.\n\nمع التحية،\nسالم',
-    Q({ currency: 'USD', unit: 'per_container', unit_amount: 1450, transit_days: 25, total: 2900 })),
+    // decision 64 (batch 3, round 3.0): a bare "دولار" is the word "dollar", an ambiguous currency word: the figure is offered and a person sets the currency (was USD before)
+    { outcome: 'options', options: 1, note: 'A bare دولار names no one currency (decision 64): the figure is offered with the currency blank for a person.' }),
   c('unit-ar-cbm', 'unit/ar', lane('LCL', { cbm: 5, kg: 800 }), 'FOB', { weightKg: 800, volumeCbm: 5 }, 'RE: شحن مجمع LCL',
     'مرحباً،\n\nالسعر USD 12 للمتر المكعب، مدة الشحن 30 يوم.\n\nمع التحية،\nنورة',
     Q({ currency: 'USD', unit: 'per_cbm', unit_amount: 12, transit_days: 30, total: 60 })),

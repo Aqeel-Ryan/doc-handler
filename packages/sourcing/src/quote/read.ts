@@ -1,4 +1,5 @@
 import type { JsonReader } from '@spot/kernel';
+import { markAssumedCurrency } from './assumed.ts';
 import type { PartnerReplyRead, ReadPartnerReply, ReplyMail } from '../contracts.ts';
 import { groundModelRead } from './grounded.ts';
 import { QUOTE_INSTRUCTIONS, QUOTE_SCHEMA, ModelQuoteZ, type ModelQuote } from './model.ts';
@@ -39,12 +40,12 @@ const asFallback = (rules: RulesRead): PartnerReplyRead => (rules?.kind === 'quo
  */
 export const readPartnerReply: ReadPartnerReply = async (mail: ReplyMail, ctx) => {
   const rules = heuristicQuote(mail, ctx.today, ctx.lane);
-  const rulesOnly = (modelFailed: boolean, notes: string[]) => ({ read: asFallback(rules), usedModel: false, modelFailed, notes });
-  if (!ctx.reader) return rulesOnly(false, []);
   const text = modelText(mail);
+  const rulesOnly = (modelFailed: boolean, notes: string[]) => ({ read: markAssumedCurrency(asFallback(rules), text), usedModel: false, modelFailed, notes });
+  if (!ctx.reader) return rulesOnly(false, []);
   const { data, failed } = await askModel(ctx.reader, `${askedFor(ctx)}${text}`);
   if (failed) return rulesOnly(true, ['The model call failed: the rules’ reading stands.']);
   if (!data) return rulesOnly(false, ['The model gave no usable answer: the rules’ reading stands.']);
   const { read, notes } = groundModelRead(data, text, ctx, rules);
-  return { read, usedModel: true, modelFailed: false, notes };
+  return { read: markAssumedCurrency(read, text), usedModel: true, modelFailed: false, notes };
 };

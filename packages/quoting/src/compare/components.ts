@@ -102,7 +102,7 @@ export interface ComparedReason { code: 'part_missing' | 'no_rate' | 'freight_un
  * What our own destination tariff offers for this shipment (looked up and priced by the caller; this file stays pure). `found`: at least one line applies to the RFQ's destination, mode and size.
  * `totals`: the priced lines per currency; `unpriced`: lines the RFQ cannot price (their words), in which case the tariff is not used.
  */
-export interface TariffOffer { found: boolean; totals: Array<{ currency: string; total: number }>; unpriced: string[] }
+export interface TariffOffer { found: boolean; totals: Array<{ currency: string; total: number }>; unpriced: string[]; /** Lines on which the W/M minimum of 1 cbm took over (round 3.0): said on an option the tariff fills. */ minimum?: Array<{ label: string; wm: number }> }
 export interface Compared { components: Record<Component, PartResult>; price: number | null; reasons: ComparedReason[] }
 
 export interface PricedInput {

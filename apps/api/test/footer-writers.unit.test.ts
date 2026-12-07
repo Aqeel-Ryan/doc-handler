@@ -26,6 +26,7 @@ export const FOOTER_KINDS: Record<string, { writers: Array<{ file: string; fn: s
   ] },
   partner_protection: { writers: [{ file: 'packages/outcome/src/service/booking.ts', fn: 'answerProtection', footerKinds: ['rfq.partner_protection'] }] },
   partner_booking: { writers: [{ file: 'packages/outcome/src/service/booking.ts', fn: 'draftBooking', footerKinds: ['rfq.partner_booking'] }] },
+  handover: { writers: [{ file: 'packages/outcome/src/service/handover.ts', fn: 'draftHandoverMail', footerKinds: ['rfq.handover'] }] },
   partner_followup: { writers: [
     { file: 'packages/sourcing/src/service/replies.ts', fn: 'draftFollowup', footerKinds: ['rfq.partner_followup'] },
     { file: 'packages/sourcing/src/service/thread-reply.ts', fn: 'draftPartnerThreadReply', footerKinds: ['rfq.partner_followup'] },

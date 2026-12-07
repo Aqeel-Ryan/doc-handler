@@ -30,7 +30,7 @@ export function figuresToPost(q: SourcingQuote, v: Figures): { figures: Record<s
 export function ImageFigures({ q, value, onChange, error }: { q: SourcingQuote; value: Figures; onChange: (v: Figures) => void; error: string | null }) {
   const tr = useTr();
   const trd = useTrD();
-  const lines = Object.entries(q.evidence ?? {}).filter(([k, v]) => k !== 'from_image' && k !== 'typed' && v);
+  const lines = Object.entries(q.evidence ?? {}).filter(([k, v]) => k !== 'from_image' && k !== 'typed' && k !== 'currency_assumed' && v);
   const set = (p: Partial<Figures>) => onChange({ ...value, ...p });
   return (
     <div className="stack" data-testid="image-confirm-panel" data-quote={q.id}>

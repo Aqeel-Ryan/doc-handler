@@ -1,6 +1,6 @@
 import { parseAmount, round2 } from '@spot/intake';
 import type { QuoteCharge } from '../contracts.ts';
-import { CURRENCIES, codeOk, toIso } from './currencies.ts';
+import { BARE_DOLLAR, CURRENCIES, codeOk, toIso } from './currencies.ts';
 import { CONTAINER_UNIT } from './units.ts';
 import { revenueTons } from './total.ts';
 
@@ -23,7 +23,7 @@ export interface ChargeLine extends QuoteCharge {
 export interface QuoteExtras { charges: ChargeLine[]; warnings: string[]; charge_notes: string[] }
 
 const NUM = String.raw`\d[\d,.]*\d|\d`;
-const ITEM = new RegExp(`(?<![A-Za-z])(${CURRENCIES.join('|')}|US\\$|\\$|€|£) ?(${NUM})|(${NUM}) ?(${CURRENCIES.join('|')})(?![A-Za-z])`, 'gi');
+const ITEM = new RegExp(`(?<![A-Za-z])(${CURRENCIES.join('|')}|US\\$|${BARE_DOLLAR}|€|£) ?\\$? ?(${NUM})|(${NUM}) ?(${CURRENCIES.join('|')})(?![A-Za-z])`, 'gi');
 const BASIS = new RegExp(String.raw`^\s*(?:\/|p\s*\/|per|p\.)\s*(w\s*\/\s*m|r\s*\/\s*t|rev(?:enue)?\.?\s*ton|frt\s*ton|cbm|m3|m³|cubic\s+met(?:er|re)|b\s*\/\s*l|bl\b|bill(?: of lading)?|doc(?:ument)?\b|set\b|shipment|shpt|consignment|entry|awb\b|air\s*waybill|kgs?\b|kilo(?:gram)?s?\b|pallets?\b|plt\b|truck(?:load)?\b|trip\b|trailer\b|${CONTAINER_UNIT})`, 'i');
 const QTY = new RegExp(String.raw`^\s*[x×*]\s*(${NUM})`, 'i');
 
@@ -191,30 +191,57 @@ export function expiredWarning(validUntil: string | null, today: Date): string |
 /** Said when a per-truck charge meets a job with no truck count (the same words as the rate sheets and `totalFor`). */
 export const NO_TRUCK_COUNT_NOTE = 'The RFQ has no truck count: ask the customer or enter it.';
 
-/** What the job holds, as far as a charge's basis needs it. Anything missing is simply not multiplied by (counted as 1). */
+/** What the job holds, as far as a charge's basis needs it. A quantity the RFQ does not state is NEVER assumed (round 3.0, batch 3): the line is not worked out and a person is asked. */
 export interface ChargeJob { volume_cbm: number | null; weight_kg?: number | null; container_count: number | null; chargeable_kg?: number | null; trucks?: number | null; pallets?: number | null }
+
+/** Which quantity a basis needs, as the code word of the "ask" note. */
+export type MissingQuantity = 'container_count' | 'weight' | 'truck_count' | 'pallet_count' | 'volume_or_weight';
+/**
+ * A note about a charge line's quantity, as a CODE and its params (worded in the reader's language at display time by the quoting reasons):
+ * `charge_qty_missing` the RFQ does not state the quantity the line is charged on, so it is not worked out (ask the customer or enter it);
+ * `lcl_minimum` a per-cbm (W/M) line on a cargo under 1 cbm (W/M) is charged as 1, the minimum, and this says so.
+ */
+export interface QuantityNote { code: 'charge_qty_missing' | 'lcl_minimum'; params: { label: string; what?: MissingQuantity; wm?: string } }
+
+const pos = (v: number | null | undefined): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
 
 /**
  * What each charge comes to for THIS job. The partner's own line total is kept when they give one, and checked: if their quantity is not ours
- * (they priced 7.5 cbm, the job says 9), that is said, because the total will move.
+ * (they priced 7.5 cbm, the job says 9), that is said, because the total will move. A quantity the RFQ does not state is never taken as 1: the line
+ * gets no total (unless the partner wrote their own quantity or total) and a `charge_qty_missing` note asks a person. The W/M minimum of 1 cbm stays and is noted.
  */
-export function priceCharges(x: QuoteExtras, job: ChargeJob): QuoteExtras {
+export function priceCharges(x: QuoteExtras, job: ChargeJob): QuoteExtras & { qty_notes: QuantityNote[] } {
   const notes = [...x.charge_notes];
-  const rt = revenueTons(job);
+  const qtyNotes: QuantityNote[] = [];
+  const cbm = pos(job.volume_cbm), kg = pos(job.weight_kg);
+  const wm = cbm == null && kg == null ? null : Math.max(cbm ?? 0, (kg ?? 0) / 1000);   // the cargo's own W/M figure, before the minimum
   const countable = (b: ChargeBasis) => b === 'per_cbm' || b === 'per_container' || b === 'per_kg' || b === 'per_truck' || b === 'per_pallet';
-  const oursFor = (b: ChargeBasis): number => (b === 'per_cbm' ? rt : b === 'per_container' ? (job.container_count ?? 1) : b === 'per_kg' ? (job.chargeable_kg ?? job.weight_kg ?? 1) : b === 'per_truck' ? (job.trucks ?? 1)  /* only a quantity for the notes below: a per-truck TOTAL is never worked out from it, see `noTrucks` */ : b === 'per_pallet' ? (job.pallets ?? 1) : 1);
+  /** The job's quantity for a basis, or what is missing. per_bl, per_shipment, flat, per_awb: one, by their meaning. */
+  const oursFor = (b: ChargeBasis): { q: number } | { missing: MissingQuantity } => {
+    switch (b) {
+      case 'per_cbm': return wm == null ? { missing: 'volume_or_weight' } : { q: revenueTons(job) };
+      case 'per_container': { const n = pos(job.container_count); return n == null ? { missing: 'container_count' } : { q: n }; }
+      case 'per_kg': { const n = pos(job.chargeable_kg) ?? kg; return n == null ? { missing: 'weight' } : { q: n }; }
+      case 'per_truck': { const n = pos(job.trucks); return n == null ? { missing: 'truck_count' } : { q: n }; }
+      case 'per_pallet': { const n = pos(job.pallets); return n == null ? { missing: 'pallet_count' } : { q: n }; }
+      default: return { q: 1 };
+    }
+  };
   const unitName = (b: ChargeBasis) => (b === 'per_cbm' ? 'cbm (W/M)' : b === 'per_container' ? 'container(s)' : b === 'per_kg' ? 'kg' : b === 'per_truck' ? 'truck(s)' : 'pallet(s)');
   const charges = x.charges.map((c) => {
-    const ours = oursFor(c.basis);
-    // no truck count: a per-truck charge is NOT priced for one truck (the partner's own total, if they wrote one, still stands); a person is told to ask or enter it
-    const noTrucks = c.basis === 'per_truck' && c.qty == null && c.stated_total == null && !(typeof job.trucks === 'number' && job.trucks > 0);
-    if (noTrucks) { notes.push(`${c.label}: ${NO_TRUCK_COUNT_NOTE}`); return { ...c, total: null }; }
-    const worked = round2(c.amount * (c.qty ?? ours));
+    const o = oursFor(c.basis);
     if (c.stated_total != null && c.qty != null && Math.abs(c.amount * c.qty - c.stated_total) > 0.5) notes.push(`${c.label}: the partner’s arithmetic does not add up (${c.amount} x ${c.qty} is ${round2(c.amount * c.qty)}, they wrote ${c.stated_total}).`);
-    if (c.qty != null && countable(c.basis) && Math.abs(c.qty - ours) > 0.01 && !c.part) notes.push(`${c.label}: the partner priced ${c.qty} ${unitName(c.basis)}, the job has ${round2(ours)}: the total will change.`);
-    return { ...c, total: c.stated_total ?? worked };
+    if ('missing' in o) {
+      // the RFQ does not state the quantity: the line is NOT priced for one (the partner's own quantity or total, if they wrote one, still stands); a person is asked
+      if (c.qty == null && c.stated_total == null) { qtyNotes.push({ code: 'charge_qty_missing', params: { label: c.label, what: o.missing } }); return { ...c, total: null }; }
+      return { ...c, total: c.stated_total ?? round2(c.amount * c.qty!) };
+    }
+    if (c.qty != null && countable(c.basis) && Math.abs(c.qty - o.q) > 0.01 && !c.part) notes.push(`${c.label}: the partner priced ${c.qty} ${unitName(c.basis)}, the job has ${round2(o.q)}: the total will change.`);
+    // the W/M minimum of 1 cbm stays; when it is what the line is charged on, it is said
+    if (c.basis === 'per_cbm' && c.qty == null && c.stated_total == null && wm != null && wm < 1) qtyNotes.push({ code: 'lcl_minimum', params: { label: c.label, wm: String(round2(wm)) } });
+    return { ...c, total: c.stated_total ?? round2(c.amount * (c.qty ?? o.q)) };
   });
-  return { charges, warnings: x.warnings, charge_notes: [...new Set(notes)] };
+  return { charges, warnings: x.warnings, charge_notes: [...new Set(notes)], qty_notes: qtyNotes.filter((n, i, a) => a.findIndex((m) => m.code === n.code && m.params.label === n.params.label && m.params.what === n.params.what) === i) };
 }
 
 /** The totals a person compares: the freight, the origin charges, the destination charges, per currency. */

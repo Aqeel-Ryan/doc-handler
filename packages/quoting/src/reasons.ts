@@ -23,6 +23,15 @@ const count = (n: string | undefined, lang: ReasonLang): string => { const v = N
 type Make = (p: Record<string, string>, l: ReasonLang) => string | null;
 const pick = (l: ReasonLang, en: string, ar: string): string => (l === 'ar' ? ar : en);
 
+/** The quantity a charge line needs and the RFQ does not state (code word of `charge_qty_missing`). */
+const QTY_WORDS: Record<string, { en: string; ar: string }> = {
+  container_count: { en: 'container count', ar: 'عدد الحاويات' },
+  weight: { en: 'weight', ar: 'الوزن' },
+  truck_count: { en: 'truck count', ar: 'عدد الشاحنات' },
+  pallet_count: { en: 'pallet count', ar: 'عدد المنصات' },
+  volume_or_weight: { en: 'volume or weight', ar: 'الحجم أو الوزن' },
+};
+
 /** Every code the compare, tariff, exchange-rate and quotation code stores, with its sentence in both languages. */
 const SENTENCES: Record<string, Make> = {
   part_missing: (p, l) => {
@@ -55,7 +64,8 @@ const SENTENCES: Record<string, Make> = {
   dearer: (p, l) => pick(l, `Dearer by ${p.currency ?? ''} ${p.amount ?? ''}.`, `أغلى بمقدار ${p.currency ?? ''} ${p.amount ?? ''}.`),
   longer_transit: (_p, l) => pick(l, 'The same price as the Lowest price option, with a longer or unstated transit time.', 'السعر نفسه كخيار «أقل سعر»، مع مدة عبور أطول أو غير مذكورة.'),
   same_as_suggestion: (_p, l) => pick(l, 'The same price and transit time as the Lowest price option.', 'السعر ومدة العبور نفسهما كخيار «أقل سعر».'),
-  no_suggestion: (_p, l) => pick(l, 'No option is marked Lowest price: every option that fits carries a warning from its own sender.', 'لا خيار معلَّم بـ«أقل سعر»: كل عرض مناسب يحمل تحذيراً من مرسله.'),
+  qty_not_stated: (_p, l) => pick(l, 'A charge in it has no quantity in the RFQ, so its price is not complete: it is never marked Lowest price until the quantity is entered.', 'فيه رسم لا يذكر الطلب كميته، فسعره غير مكتمل: لا يُعلَّم بـ«أقل سعر» حتى تُدخَل الكمية.'),
+  no_suggestion: (_p, l) => pick(l, 'No option is marked Lowest price: every option that fits carries a warning from its own sender or a charge with no quantity.', 'لا خيار معلَّم بـ«أقل سعر»: كل عرض مناسب يحمل تحذيراً من مرسله أو رسماً بلا كمية.'),
   coverage_not_stated: (_p, l) => pick(l, 'Coverage not stated (taken as the lane asked)', 'التغطية غير مذكورة (تُؤخذ كما طلب المسار)'),
   low_certainty: (_p, l) => pick(l, 'The price was read with low certainty: check the partner’s mail.', 'قُرئ السعر بثقة منخفضة: راجعوا بريد الشريك.'),
   fx_stale: (p, l) => {
@@ -73,10 +83,21 @@ const SENTENCES: Record<string, Make> = {
   transit_not_stated: (_p, l) => pick(l, 'A transit time is missing for one lane, so no total transit time is shown.', 'مدة العبور غير مذكورة لأحد المسارين، لذا لا تُعرض مدة العبور الإجمالية.'),
   lanes_do_not_connect: (p, l) => pick(l, `Lane 2 leaves on ${p.departs ?? ''}, before lane 1 arrives on ${p.arrives ?? ''}.`, `يغادر المسار 2 في ${p.departs ?? ''}، قبل وصول المسار 1 في ${p.arrives ?? ''}.`),
   image_unconfirmed: (_p, l) => pick(l, 'Read from an image: confirm the figures before this can be chosen', 'قُرئ من صورة: أكّدوا الأرقام قبل أن يمكن اختياره'),
+  // round 3.0 (batch 3): a quantity the RFQ does not state is asked, never assumed; the W/M minimum of 1 cbm stays and is said
+  charge_qty_missing: (p, l) => {
+    const w = QTY_WORDS[p.what ?? ''];
+    if (!w || !p.label) return null;
+    return pick(l, `${p.label}: the RFQ has no ${w.en}, so this charge is not worked out: ask the customer or enter it.`, `${p.label}: لا يذكر الطلب ${w.ar}، لذا لم تُحسب هذه الرسوم: اسألوا العميل أو أدخلوه.`);
+  },
+  lcl_minimum: (p, l) => {
+    const who = p.part === 'freight' ? pick(l, 'Freight', 'أجرة الشحن') : p.label;
+    if (!who || !p.wm) return null;
+    return pick(l, `${who}: charged as 1 cbm, the LCL minimum (the cargo is ${p.wm} cbm W/M).`, `${who}: تُحتسب على أساس 1 متر مكعب، وهو الحد الأدنى لشحن LCL (البضاعة ${p.wm} متر مكعب وزناً/حجماً).`);
+  },
   no_quotes: (_p, l) => pick(l, 'No partner has sent a price that can be compared yet.', 'لم يرسل أي شريك سعراً يمكن مقارنته بعد.'),
 };
 
-const LEG_CODES = ['part_missing', 'no_rate', 'freight_unpriced', 'stops_short', 'coverage_not_stated', 'low_certainty'];
+const LEG_CODES = ['part_missing', 'no_rate', 'freight_unpriced', 'stops_short', 'coverage_not_stated', 'low_certainty', 'charge_qty_missing', 'lcl_minimum'];
 
 /** The codes with a sentence here. */
 export const REASON_CODES: readonly string[] = Object.keys(SENTENCES);

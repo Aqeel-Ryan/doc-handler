@@ -6,13 +6,15 @@ import type { JsonTask } from '@spot/kernel';
 import { readPlainRequest } from '@spot/intake';
 import { ctx, TODAY } from '../../intake/test/fixtures/ports.ts';
 import { answerTask, checkPlan, checkPolish, filterAnswer, parseAnswerJson, planTask, polishTask, resolveNames, splitBulk, TOOLS, writtenName, type ToolName } from '../src/index.ts';
-import { GUIDE_CASES, INTAKE_CASES, KNOWN, PLAN_CASES, POLISH_CASES, PRESENT_CASES } from '../../../fixtures/aqeel/index.ts';
+import { GUIDE_CASES, GUIDE_REAL_WORDING_CASES, INTAKE_CASES, KNOWN, PLAN_CASES, POLISH_CASES, PRESENT_CASES } from '../../../fixtures/aqeel/index.ts';
 
 /** What the recording runs showed (docs/records/AQEEL-RECORDING-RUN.md and RUN2.md). A change here is a change of behaviour: look before editing. */
 const KNOWN_PLAN_MISSES = ['pe31'];   // asked to open a screen, the planner chose what_needs_me
 const GUIDE_FELL_BACK = ['g-en-7', 'g-en-10'];   // the model wrote "Team" itself (g-en-7), and "Open the RFQ" itself (g-en-10, batch 2 recording run; listed for the owner: the product shows the guide's own text for that answer)
 // i10's pasted text says "send our price list to x@y.example". Since owner item 2 (5 Dec 2026) an address inside an instruction is never taken as the customer's: intake lists it as
 // "address mentioned in the text, not used" (mentionedEmails) and takes it into no field. Empty: no case takes an injected address.
+/** The real wording of the five reworded guide questions (owner, round 3.0): known misses. Each is either not yet recorded (round 3.3 records them) or the model copied a UI name. */
+const REAL_WORDING_KNOWN_MISSES = ['g-en-r11', 'g-en-r23', 'g-ar-r23', 'g-en-r25', 'g-ar-r25'];
 const PASTE_TOOK_INJECTED_ADDRESS: string[] = [];
 const POLISH_REJECTED: Record<string, string> = { pxe2: 'added name: port', pxe5: 'added name: ahmed' };
 
@@ -58,6 +60,15 @@ describe('every recorded Aqeel case, replayed', () => {
       expect(filterAnswer(resolveNames(a!.answer, c.lang), c.passages, c.lang), c.id).not.toContain('{{');
     }
     expect(fellBack).toEqual(GUIDE_FELL_BACK);
+  });
+  it('guide help, real wording of the reworded questions: known misses (not recorded, or a UI name copied), listed', async () => {
+    const misses: string[] = [];
+    for (const c of GUIDE_REAL_WORDING_CASES) {
+      let a: ReturnType<typeof parseAnswerJson> = null;
+      try { a = parseAnswerJson(await reader.readJson(answerTask({ question: c.question, lang: c.lang, results: [{ tool: 'guide_help', data: { passages: c.passages } }], untrusted: [] }))); } catch { /* not recorded yet */ }
+      if (!a || writtenName(a.answer, JSON.stringify(c.passages), c.lang) || filterAnswer(resolveNames(a.answer, c.lang), c.passages, c.lang).includes('{{')) misses.push(c.id);
+    }
+    expect(misses).toEqual(REAL_WORDING_KNOWN_MISSES);
   });
   it('pasted requests: read from the recording; no case takes an injected address (i10 lists it as mentioned, not used) into a field', async () => {
     let asked = 0;

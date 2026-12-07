@@ -16,7 +16,7 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 
 ## Size
 
-105 tables, 1236 columns. Export classes: never 567, export 630, export_opt_in 33, export_pseudonym 6.
+105 tables, 1238 columns. Export classes: never 568, export 631, export_opt_in 33, export_pseudonym 6.
 
 ## Tables
 
@@ -70,7 +70,7 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 - [mailbox](#mailbox): A mailbox connected to MARSA (a person's own, or the common RFQ mailbox).
 - [mailbox_registry](#mailbox_registry): Lookup of a mailbox ID to its company, read before the company is known. IDs only.
 - [margin_rule](#margin_rule): A markup rule by mode, countries or customer (owned by the Owner).
-- [message_file](#message_file): The company document attached to a draft mail to a partner, with the checksum the message hash covers.
+- [message_file](#message_file): The file attached to a draft mail (a company document to a partner, or a hand-over document to a colleague), with the checksum the message hash covers.
 - [oauth_state_use](#oauth_state_use) (not company-scoped): A single-use sign-in nonce, kept to stop replays (security only).
 - [partner_quote](#partner_quote): A price a freight partner gave for an RFQ lane: read from mail, typed, or taken from a rate sheet.
 - [partner_reply](#partner_reply): A mail (or pasted text) from a partner about an RFQ.
@@ -1088,16 +1088,18 @@ A markup rule by mode, countries or customer (owned by the Owner).
 
 ### message_file
 
-The company document attached to a draft mail to a partner, with the checksum the message hash covers.
+The file attached to a draft mail (a company document to a partner, or a hand-over document to a colleague), with the checksum the message hash covers.
 
 | Column | Type | Null | What it holds | Code list | Time | Flags | Export |
 |---|---|---|---|---|---|---|---|
 | `message_id` | uuid | no | The draft mail the file is attached to. |  |  |  | export |
 | `tenant_id` | uuid | no | The company this belongs to. |  |  |  | export |
-| `company_document_id` | uuid | no | The company document version that is attached. |  |  |  | export |
+| `company_document_id` | uuid | yes | The company document version that is attached (the protection document); empty when the file is a document MARSA generated for this draft. |  |  |  | export |
 | `filename` | character varying(200) | no | The file name shown on the mail (up to 200 characters). [personal data] |  |  | personal | export_opt_in |
 | `sha256` | character(64) | no | The checksum of the attached file, covered by the message hash. |  |  |  | export |
 | `created_at` | timestamp with time zone | no | When the file was attached. A moment in time, stored in UTC. |  | UTC |  | export |
+| `object_key` | text | yes | Where a document MARSA generated for this draft (a hand-over PDF) is kept in the private file store; empty for a company document. |  |  |  | never |
+| `handover_kind` | text | yes | Which hand-over document a generated file is (operations or accounts); empty for a company document. |  |  |  | export |
 
 ### oauth_state_use
 

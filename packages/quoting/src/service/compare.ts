@@ -106,6 +106,8 @@ export interface SheetSource { name: string; version: number; lineNo: number }
 export interface OptionView {
   /** The rate-sheet lines this option rests on (empty for a partner's quote). Internal: the quotation never says it. */
   sheets: SheetSource[];
+  /** Decision 64: the partner prices of this option whose currency was ASSUMED from a bare '$' or dirham (the currency and the word), shown beside the price as "read from $". */
+  currencyAssumed: Array<{ currency: string; from: string }>;
   id: string; partnerQuoteIds: string[]; partners: string[]; price: number | null; currency: string; components: OptionRow['components'];
   complete: boolean; incompleteReasons: Reason[]; eligible: boolean; ineligibleReason: string | null; ineligible: Array<{ code: string; params: Record<string, string>; text: string }>;
   suggested: boolean; notSuggestedReason: string | null; notSuggested: { code: string; params: Record<string, string>; text: string } | null; rank: number | null;
@@ -175,6 +177,8 @@ export async function getComparison(tx: Tx, rfqId: string, o: { lang?: ReasonLan
   const revision = (await revisionOpen(tx, rfqId)) ? { standingVersion: Number((await tx.query(`SELECT max(version) AS v FROM customer_quote WHERE rfq_id = $1 AND status = 'sent'`, [rfqId])).rows[0].v) } : null;
   const sheetOf = new Map((await tx.query(`SELECT id, sheet_name, sheet_version, sheet_line_no FROM partner_quote WHERE sheet_line_id IS NOT NULL AND id = ANY($1)`, [rows.flatMap((o) => o.partner_quote_ids as string[])])).rows
     .map((x) => [x.id as string, { name: x.sheet_name as string, version: x.sheet_version as number, lineNo: x.sheet_line_no as number }] as const));
+  const assumedOf = new Map((await tx.query(`SELECT id, trim(currency) AS currency, evidence->>'currency_assumed' AS assumed FROM partner_quote WHERE id = ANY($1) AND evidence ? 'currency_assumed'`, [rows.flatMap((o) => o.partner_quote_ids as string[])])).rows
+    .map((x) => [x.id as string, { currency: x.currency as string, from: x.assumed as string }] as const));
   const questions = new Map<string, OptionView['coverageQuestion']>();
   for (const o of rows) { const q = await coverageQuestion(tx, rfqId, o.id, o.partner_quote_ids); questions.set(o.id, { needed: q.needed, destination: q.destination, auto: q.auto, questions: (q.pending ?? []).map(({ mode: _mode, ...p }) => p) }); }
   const openReviews: OpenReview[] = (await tx.query(
@@ -187,7 +191,8 @@ export async function getComparison(tx: Tx, rfqId: string, o: { lang?: ReasonLan
     const ns = o.components?.why?.not_suggested as { code: string; params?: Record<string, string> } | null | undefined;
     const notSuggested = ns ? { ...store(ns), text: reasonText(ns.code, ns.params, lang) ?? o.not_suggested_reason ?? '' } : null;
     return {
-    id: o.id, sheets: (o.partner_quote_ids as string[]).flatMap((id) => sheetOf.get(id) ?? []), partnerQuoteIds: o.partner_quote_ids, partners: o.partner_names, price: o.price == null ? null : Number(o.price), currency: String(o.currency).trim(), components: o.components,
+    id: o.id, sheets: (o.partner_quote_ids as string[]).flatMap((id) => sheetOf.get(id) ?? []),
+    currencyAssumed: [...new Map((o.partner_quote_ids as string[]).flatMap((id) => assumedOf.get(id) ?? []).map((a) => [`${a.currency}|${a.from}`, a])).values()], partnerQuoteIds: o.partner_quote_ids, partners: o.partner_names, price: o.price == null ? null : Number(o.price), currency: String(o.currency).trim(), components: o.components,
     complete: o.complete, incompleteReasons: (o.incomplete_reasons as Reason[]).map((x) => localizeReason(x, lang)), eligible: o.eligible, ineligibleReason: ineligible.length && ineligible.every((x) => x.text) ? ineligible.map((x) => x.text).join(' ') : o.ineligible_reason, ineligible,
     suggested: o.suggested, notSuggestedReason: notSuggested ? notSuggested.text : o.not_suggested_reason, notSuggested, rank: o.rank,
     validUntil: o.valid_until_s, transitDays: o.transit_days, routing: o.routing, viaPort: o.via_port, coverage: o.coverage, warnings: ((o.warnings ?? []) as WarningItem[]).map((w) => (w.from === 'compare' ? localizeReason(w, lang) : w)), incoterm: o.incoterm, chosen: o.id === r.chosen_option_id,

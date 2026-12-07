@@ -22,9 +22,14 @@ const mail = (text: string, o: { from?: string; senderCheck?: { verified: boolea
 
 async function sentQuote(tx: Parameters<Parameters<typeof withTenant>[2]>[0], w: World, rfqId: string): Promise<string> {
   const o = (await tx.query(`INSERT INTO quote_option (tenant_id, rfq_id, run_id, partner_quote_ids, currency, price, complete, eligible) VALUES (app_current_tenant(), $1, gen_random_uuid(), ARRAY[gen_random_uuid()], 'USD', 1000, true, true) RETURNING id`, [rfqId])).rows[0].id;
-  return (await tx.query(`INSERT INTO customer_quote (tenant_id, rfq_id, version, option_id, currency, cost_amount, margin_pct, sell_amount, margin_confirmed_by, valid_until, status, created_by, sent_at)
-    VALUES (app_current_tenant(), $1, 1, $2, 'USD', 1000, 10, 1100, $3, '2099-01-01', 'sent', $3, $4) RETURNING id`, [rfqId, o, w.user, new Date(NOW.getTime() - 3600_000)])).rows[0].id as string;
+  // the quotation went in its own mail with its own Message-ID (QUOTE_MSGID): a reply in that thread names it
+  const m = (await tx.query(`INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, recipient_basis, to_addrs, subject, body, rfc_message_id, rfc_message_id_hash, created_by, sent_at) VALUES (app_current_tenant(), $1, 'quotation', 'sent', 'customer', ARRAY['buyer@zebrafinch.example'], 'Quotation', 'Our quotation is attached.', $2, $3, 'test', $4) RETURNING id`, [rfqId, QUOTE_MSGID, hashMessageId(QUOTE_MSGID), new Date(NOW.getTime() - 3600_000)])).rows[0].id as string;
+  return (await tx.query(`INSERT INTO customer_quote (tenant_id, rfq_id, version, option_id, currency, cost_amount, margin_pct, sell_amount, margin_confirmed_by, valid_until, status, message_id, created_by, sent_at)
+    VALUES (app_current_tenant(), $1, 1, $2, 'USD', 1000, 10, 1100, $3, '2099-01-01', 'sent', $5, $3, $4) RETURNING id`, [rfqId, o, w.user, new Date(NOW.getTime() - 3600_000), m])).rows[0].id as string;
 }
+const QUOTE_MSGID = '<quotation-v1@spot.test>';
+/** A reply in the thread of the sent quotation (it names version 1, the only one). */
+const inThread = (text: string): HookMail => ({ ...mail(text), inReplyTo: [QUOTE_MSGID], references: [QUOTE_MSGID] });
 const hook = (tx: never, m: HookMail, rfq: { id: string; reference: string; assignee_id?: string | null }, w: World) => handleCustomerMail(tx, m, { ...rfq, assignee_id: rfq.assignee_id === undefined ? w.user : rfq.assignee_id }, { reader: null, ports, now: NOW });
 
 describe('the hook', () => {
@@ -36,7 +41,7 @@ describe('the hook', () => {
       // ask-once choice 3 (decision 18): only a person who chose "record it as won at once" has a plain yes recorded by itself
       await saveChoice(tx, { userId: w.user, key: 'plain_yes_from_customer', value: 'record_won', actor: `user:${w.user}` });
       calls.length = 0;
-      const out = await hook(tx as never, mail('Yes, accepted. Please proceed.'), r, w);
+      const out = await hook(tx as never, inThread('Yes, accepted. Please proceed.'), r, w);
       expect(out?.intent).toBe('customer_accept');
       expect(calls).toEqual([['record', { outcome: 'won', how: 'mail', quoteId: q }]]);
       expect((await tx.query(`SELECT status FROM customer_quote WHERE id = $1`, [q])).rows[0].status).toBe('accepted');
@@ -52,7 +57,7 @@ describe('the hook', () => {
     await withTenant(appDb(), w.t, async (tx) => {
       const r0 = await mkRfq(tx, w, 'FCL'); const q = await sentQuote(tx, w, r0.id);
       calls.length = 0;
-      const out = await hook(tx as never, mail('Yes, accepted. Please proceed.'), { ...r0, assignee_id: w.user }, w);
+      const out = await hook(tx as never, inThread('Yes, accepted. Please proceed.'), { ...r0, assignee_id: w.user }, w);
       expect(out?.intent).toBe('customer_accept');
       expect(out?.reason).toContain('waits for a person to record it');
       expect(calls).toEqual([]);
@@ -60,8 +65,8 @@ describe('the hook', () => {
       expect((await tx.query(`SELECT plain_yes, handled_at FROM customer_answer`)).rows[0]).toMatchObject({ plain_yes: true, handled_at: null });
       await saveChoice(tx, { userId: w.user, key: 'plain_yes_from_customer', value: 'ask_me', actor: `user:${w.user}` });
       calls.length = 0;
-      await hook(tx as never, mail('Yes, accepted. Please proceed.'), { ...r0, assignee_id: w.user }, w);
-      await hook(tx as never, mail('Yes, accepted. Please proceed.'), { ...r0, assignee_id: null }, w);
+      await hook(tx as never, inThread('Yes, accepted. Please proceed.'), { ...r0, assignee_id: w.user }, w);
+      await hook(tx as never, inThread('Yes, accepted. Please proceed.'), { ...r0, assignee_id: null }, w);
       expect(calls).toEqual([]);
     });
   });
@@ -239,8 +244,31 @@ describe('the revised quotation: the customer answers (decision 53)', () => {
     });
     await withTenant(appDb(), w.t, async (tx) => {
       const r = { ...(await mkRfq(tx, w, 'FCL')), assignee_id: w.user }; const { v2 } = await replaced(tx, w, r.id); calls.length = 0;
-      await hook(tx as never, mail('Yes, accepted.'), r, w);                          // no thread named: it answers the latest
-      expect(calls).toEqual([['record', { outcome: 'won', how: 'mail', quoteId: v2 }]]);
+      // round 3.0: no thread named: it names no version, so it goes to a person (whatever choice 3 says); it is attached to the latest version, unhandled
+      const out = await hook(tx as never, mail('Yes, accepted.'), r, w);
+      expect(calls).toEqual([]);
+      expect(out?.reason).toContain('it does not name the latest quotation, version 2');
+      expect((await tx.query(`SELECT status FROM customer_quote WHERE id = $1`, [v2])).rows[0].status).toBe('sent');
+      expect((await tx.query(`SELECT quote_id, answers_version, handled_at, plain_yes FROM customer_answer WHERE rfq_id = $1`, [r.id])).rows[0]).toMatchObject({ quote_id: v2, answers_version: null, handled_at: null, plain_yes: true });
+      // a reply in a thread that is no quotation mail of this RFQ names no version either
+      await hook(tx as never, reply('Yes, accepted.', '<some-other-mail@spot.test>'), r, w);
+      expect(calls).toEqual([]);
+    });
+  });
+  it('[answered:plain_yes_must_name_latest] with ONE version: a plain yes with no thread link, or in another thread, waits for a person even when choice 3 is "record it as won"; the same yes in the quotation\'s thread is recorded', async () => {
+    const w = await world(worlds);
+    await withTenant(appDb(), w.t, async (tx) => {
+      await saveChoice(tx, { userId: w.user, key: 'plain_yes_from_customer', value: 'record_won', actor: `user:${w.user}` });
+      const r = { ...(await mkRfq(tx, w, 'FCL')), assignee_id: w.user }; const q = await sentQuote(tx, w, r.id); calls.length = 0;
+      const out = await hook(tx as never, mail('Yes, accepted. Please proceed.'), r, w);
+      expect(calls).toEqual([]);
+      expect(out?.reason).toContain('it does not name the latest quotation, version 1');
+      expect((await tx.query(`SELECT status FROM customer_quote WHERE id = $1`, [q])).rows[0].status).toBe('sent');
+      expect((await listAnswers(tx, r.id)).answers[0]).toMatchObject({ needsPerson: true, quoteId: q });
+      await hook(tx as never, reply('Yes, accepted.', '<unrelated@spot.test>'), r, w);
+      expect(calls).toEqual([]);
+      await hook(tx as never, inThread('Yes, accepted.'), r, w);
+      expect(calls).toEqual([['record', { outcome: 'won', how: 'mail', quoteId: q }]]);
     });
   });
 });

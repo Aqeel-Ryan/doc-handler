@@ -77,36 +77,102 @@ function pieceWeight(sentences: string[]): PieceWeight | null {
   return b ? { value: b.value, unit: b.unit, evidence: clipEvidence(b.s), how: 'read_by_rules' } : null;
 }
 
+// ── NEGATIONS (round 3.0) ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// A keyword with a negation word close to it ("no reefer needed", "Stackable: NO", "not temperature controlled") is never read as the positive fact. Where an explicit pattern settles the polarity
+// (stackable = false, "not DG", "no reefer") that pattern is used; where nothing settles it, the fact is NOT shown (absent): a fact the rules are unsure of is not a fact.
+
+/** A negation word, English or Arabic. */
+const NEG_WORD = /^(?:no|not|nope|never|non|without|none|nothing|n\/a|nil|neither|nor|cannot|can'?t|don'?t|doesn'?t|isn'?t|aren'?t|won'?t|mustn'?t|لا|غير|بدون|ليس|ليست|دون)$/i;
+/** "X: no", "X? nope", "X - N", "X = false": the answer written after the keyword. */
+const ANSWER_NO = String.raw`\s*(?:[:?=\-–—]\s*)+(?:no|nope|n|none|nil|n\/a|false|x|لا)(?![\w])`;
+const ANSWER_YES = String.raw`\s*(?:[:?=\-–—]\s*)+(?:yes|yep|y|ok|true|نعم)(?![\w])`;
+
+/** A word that names a cargo fact of its own: a negation on the far side of it belongs to that fact, not to the keyword being checked. */
+const FACT_WORD = /^(?:stack\w*|dg|haz\w*|hazmat|dangerous|imdg|imo|un\d*|flammable|corrosive|frozen|freezer|chilled|refrigerat\w*|reefer|temperature|temp|controlled|climate|تكديس|للتكديس|خطرة|مبرد|مبردة|تبريد|مجمد)$/i;
+/** The clause around a position: not past a comma, a semicolon, a bracket or "but". */
+const CLAUSE_CUT = /[,;()]|\bbut\b|،/i;
+const wordsOf = (t: string) => t.split(/\s+/).map((w) => w.replace(/^[^\w؀-ۿ'/]+|[^\w؀-ۿ'/]+$/g, '')).filter(Boolean);
+/** The post forms that negate the keyword before them: "X not required / needed / allowed / possible", "X: no", "X? nope". */
+const POST_NEG = new RegExp(String.raw`^(?:\s*(?:is|are)?\s*(?:not|never)\s+(?:required|needed|necessary|allowed|possible|permitted|wanted)\b|${ANSWER_NO})`, 'i');
+
+/**
+ * Is the keyword at [index, index+length) negated? Only a negation BEFORE it in the same clause, at most three words back and with no other fact's word in between ("no reefer", "not temperature
+ * controlled"; but not "no DG chilled", where the "no" is the DG's), or one of the post forms ("reefer not required", "Reefer: no").
+ */
+function negatedNear(s: string, index: number, length: number): boolean {
+  const before = wordsOf(s.slice(0, index).split(CLAUSE_CUT).pop() ?? '');
+  for (const w of before.slice(-3).reverse()) {
+    if (NEG_WORD.test(w)) return true;
+    if (FACT_WORD.test(w)) return false;
+  }
+  return POST_NEG.test(s.slice(index + length).split(CLAUSE_CUT)[0] ?? '');
+}
+
+/** Is there a negation word anywhere in the clause of the keyword at `index` (for stackable: a negation the patterns do not settle makes it unsure)? */
+function negationInClause(s: string, index: number, length: number): boolean {
+  const before = s.slice(0, index).split(CLAUSE_CUT).pop() ?? '', after = s.slice(index + length).split(CLAUSE_CUT)[0] ?? '';
+  return [...wordsOf(before), ...wordsOf(after)].some((w) => NEG_WORD.test(w));
+}
+
+/** Every match of `re` (a global copy is made) in the sentence, with whether it is negated (bound to it) and whether its clause holds any negation at all. */
+function hits(s: string, re: RegExp): Array<{ negated: boolean; clauseNeg: boolean }> {
+  const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+  return [...s.matchAll(g)].map((m) => ({ negated: negatedNear(s, m.index!, m[0].length), clauseNeg: negationInClause(s, m.index!, m[0].length) }));
+}
+
 type Stack = NonNullable<CargoFacts['stackable']>;
-const NOT_STACKABLE = /\b(?:non[- ]?stackable|not\s+stackable|un-?stackable|cannot\s+be\s+stacked|can'?t\s+be\s+stacked|can\s*not\s+stack|do\s+not\s+stack|don'?t\s+stack|no\s+stacking|must\s+not\s+be\s+stacked|not\s+to\s+be\s+stacked|stacking\s+(?:is\s+)?not\s+(?:allowed|possible|permitted))\b|غير\s+قابل(?:ة)?\s+للتكديس|لا\s+يمكن\s+تكديس|بدون\s+تكديس|ممنوع\s+التكديس/i;
-const STACKABLE = /\b(?:stackable|can\s+be\s+stacked|stacking\s+(?:is\s+)?(?:ok|allowed|possible|permitted))\b|قابل(?:ة)?\s+للتكديس/i;
+const NOT_STACKABLE = new RegExp(String.raw`\b(?:non[- ]?stackable|not\s+stackable|un-?stackable|cannot\s+be\s+stacked|can'?t\s+be\s+stacked|can\s*not\s+(?:be\s+)?stack(?:ed)?|do\s+not\s+stack|don'?t\s+stack|no\s+stacking|must\s+not\s+be\s+stacked|not\s+to\s+be\s+stacked|(?:is|are)\s+not\s+stackable|stacking\s+(?:is\s+)?not\s+(?:allowed|possible|permitted))\b|\b(?:stackable|stacking|stack)${ANSWER_NO}|غير\s+قابل(?:ة)?\s+للتكديس|لا\s+يمكن\s+تكديس|بدون\s+تكديس|ممنوع\s+التكديس|قابل(?:ة)?\s+للتكديس${ANSWER_NO}`, 'i');
+const STACKABLE = new RegExp(String.raw`\b(?:stackable|can\s+be\s+stacked|stacking\s+(?:is\s+)?(?:ok|allowed|possible|permitted))\b|\b(?:stackable|stacking)${ANSWER_YES}|قابل(?:ة)?\s+للتكديس`, 'i');
+/** Any stacking word, to find one with a negation the patterns above do not settle. */
+const STACK_WORD = /\bstack(?:able|ing|ed)?\b|للتكديس|تكديس/i;
 function stackable(sentences: string[]): Stack | null {
-  for (const s of sentences) if (NOT_STACKABLE.test(s)) return { value: false, unit: null, evidence: clipEvidence(s), how: 'read_by_rules' };
-  for (const s of sentences) if (STACKABLE.test(s)) return { value: true, unit: null, evidence: clipEvidence(s), how: 'read_by_rules' };
-  return null;
+  let no: string | null = null, yes: string | null = null, unsure = false;
+  for (const s of sentences) {
+    if (NOT_STACKABLE.test(s)) { no ??= s; continue; }
+    const ws = hits(s, STACK_WORD);
+    if (!ws.length) continue;
+    if (ws.some((w) => w.clauseNeg) && !new RegExp(String.raw`\b(?:stackable|stacking)${ANSWER_YES}`, 'i').test(s)) { unsure = true; continue; }
+    if (STACKABLE.test(s)) yes ??= s;
+  }
+  if (no) return { value: false, unit: null, evidence: clipEvidence(no), how: 'read_by_rules' };
+  if (unsure) return null;   // a stacking word with a negation the rules cannot place: not shown
+  return yes ? { value: true, unit: null, evidence: clipEvidence(yes), how: 'read_by_rules' } : null;
 }
 
 type DG = NonNullable<CargoFacts['dangerous_goods']>;
-const NOT_DG = /\b(?:non[- ]?(?:dg|haz(?:ardous)?|dangerous)|not\s+(?:dangerous|hazardous)|no\s+(?:dg|dangerous\s+goods|hazardous))\b|ليست\s+خطرة|غير\s+خطرة/i;
+const NOT_DG = new RegExp(String.raw`\b(?:non[- ]?(?:dg|haz(?:ardous)?|hazmat|dangerous)|not\s+(?:a\s+)?(?:dg|dangerous|hazardous|haz|hazmat|imo|imdg)|no\s+(?:dg|dangerous\s+goods|hazardous|hazmat|haz|imo|imdg)|nothing\s+(?:hazardous|dangerous)|(?:dg|dangerous\s+goods?|hazardous|haz|hazmat|imo|imdg)${ANSWER_NO})\b|ليست\s+خطرة|غير\s+خطرة|ليست\s+بضائع\s+خطرة`, 'i');
 const DG_WORD = /\b(?:dangerous\s+goods?|hazardous|hazmat|haz\b|imdg|imo|iata\s+dgr|msds|sds|flammable|corrosive|lithium\s+batter(?:y|ies)|DG)\b|بضائع\s+خطرة|مواد\s+خطرة|بضاعة\s+خطرة/i;
 function dangerousGoods(sentences: string[]): DG | null {
   const un = new Set<string>(), classes = new Set<string>();
   let evidence: string | null = null;
+  let unsure = false;
   for (const s of sentences) {
-    if (NOT_DG.test(s)) continue;
     const u = [...s.matchAll(/\bUN\s*(?:no\.?\s*)?(\d{4})\b/gi)].map((m) => m[1]!);
-    const hasWord = DG_WORD.test(s);
+    const words = hits(s, DG_WORD);
+    if (NOT_DG.test(s) || words.some((w) => w.negated)) {
+      if (u.length) unsure = true;   // "not hazardous" in the same sentence as a UN number: the rules cannot tell which is meant
+      continue;
+    }
+    const hasWord = words.length > 0;
     const c = [...s.matchAll(/\b(?:imdg|imo|dg|hazard(?:ous)?|dangerous(?:\s+goods)?)?\s*class\s*(?:no\.?\s*)?([1-9](?:\.\d)?)\b/gi)].filter((m) => hasWord || u.length > 0 || /\b(?:imdg|imo)\s*class/i.test(m[0])).map((m) => m[1]!);
     if (!u.length && !c.length && !hasWord) continue;
     u.forEach((x) => un.add(x)); c.forEach((x) => classes.add(x));
     evidence ??= clipEvidence(s);
   }
+  if (unsure) return null;
   return evidence ? { value: { un: [...un].slice(0, 10), classes: [...classes].slice(0, 10) }, unit: null, evidence, how: 'read_by_rules' } : null;
 }
 
 type Temp = NonNullable<CargoFacts['temperature']>;
 const DEG = String.raw`\s*(?:°|º|degrees?|deg\.?)?\s*([CF])?\b`;
+const FROZEN = /\b(?:frozen|deep[- ]?frozen|freezer)\b|مجمد/i;
+const CHILLED = /\b(?:chilled|refrigerated|refrigeration|cold\s+chain|reefer)\b|مبرد|مبردة|تبريد/i;
+const CONTROLLED = /\b(?:temperature[- ]controlled|controlled\s+temperature|climate[- ]controlled|temp(?:erature)?\s+control(?:led)?)\b/i;
+/** A temperature-mode word in the sentence that is negated ("no reefer needed", "not temperature controlled", "reefer: no", "بدون تبريد"). */
+const modeNegated = (s: string): boolean => [FROZEN, CHILLED, CONTROLLED].some((re) => hits(s, re).some((h) => h.negated));
 function temperature(sentences: string[]): Temp | null {
+  // a mode word that is negated anywhere makes every bare mode word of the mail unsure ("not frozen ... chilled" is left to a person); a stated figure is still read
+  const anyNegated = sentences.some(modeNegated);
   for (const s of sentences) {
     // "+2 to +8 °C", "2-8C", "between 2 and 8 degrees C", "+2°C to +8°C"; minus signs: -, − or the word "minus"
     const n = String.raw`((?:[-+−]|minus\s+)?\d{1,3}(?:\.\d+)?)`;
@@ -122,9 +188,10 @@ function temperature(sentences: string[]): Temp | null {
       const v = toNum(one[1]!);
       if (Math.abs(v) <= 80) return { value: { min: v, max: v, mode: 'range' }, unit: (one[2] ?? 'C').toUpperCase() as TempUnit, evidence: clipEvidence(s), how: 'read_by_rules' };
     }
-    if (/\b(?:frozen|deep[- ]?frozen|freezer)\b|مجمد/i.test(s)) return { value: { min: null, max: null, mode: 'frozen' }, unit: null, evidence: clipEvidence(s), how: 'read_by_rules' };
-    if (/\b(?:chilled|refrigerated|cold\s+chain|reefer)\b|مبرد|مبردة|تبريد/i.test(s)) return { value: { min: null, max: null, mode: 'chilled' }, unit: null, evidence: clipEvidence(s), how: 'read_by_rules' };
-    if (/\b(?:temperature[- ]controlled|controlled\s+temperature|climate[- ]controlled|temp(?:erature)?\s+control)\b/i.test(s)) return { value: { min: null, max: null, mode: 'controlled' }, unit: null, evidence: clipEvidence(s), how: 'read_by_rules' };
+    if (anyNegated) continue;
+    if (FROZEN.test(s)) return { value: { min: null, max: null, mode: 'frozen' }, unit: null, evidence: clipEvidence(s), how: 'read_by_rules' };
+    if (CHILLED.test(s)) return { value: { min: null, max: null, mode: 'chilled' }, unit: null, evidence: clipEvidence(s), how: 'read_by_rules' };
+    if (CONTROLLED.test(s)) return { value: { min: null, max: null, mode: 'controlled' }, unit: null, evidence: clipEvidence(s), how: 'read_by_rules' };
   }
   return null;
 }

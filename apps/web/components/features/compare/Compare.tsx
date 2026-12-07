@@ -9,6 +9,7 @@ import { Card, Icon, Latin, StatusPill } from '@/components/ui';
 import { T, TD, useLang, useTr, useTrD } from '@/components/T';
 import { dayWords, rateText } from '@/lib/fx';
 import { SheetSource } from '@/components/features/rates/SheetSource';
+import { AssumedCurrency } from '@/components/features/sourcing/AssumedCurrency';
 
 const COMPONENTS = ['origin', 'freight', 'destination'] as const;
 
@@ -106,6 +107,7 @@ function Row({ o, canEdit, locked, ok, selected, onSelect, ack }: { o: CompareOp
       <td data-label={tr('Partner')}>{o.sheets && o.sheets.length > 0 ? o.sheets.map((x, i) => <SheetSource key={i} name={x.name} version={x.version} lineNo={x.lineNo} />) : <Who o={o} />}</td>
       <td data-label={tr('Price')} data-testid="option-price">
         {o.price != null ? <b><Latin>{o.currency} {money(o.price)}</Latin></b> : <span className="muted"><T>Not priced</T></span>}
+        {(o.currencyAssumed ?? []).map((x) => <div key={`${x.currency}|${x.from}`} className="small muted" data-testid="option-currency-assumed"><Latin>{x.currency}</Latin><AssumedCurrency from={x.from} currency={x.currency} /></div>)}
         {o.price != null && !o.complete && <div className="small muted"><T>only what is priced so far</T></div>}
         {(o.components.fx ?? []).map((r) => (
           <div key={`${r.base}>${r.quote}`} className="small muted" data-testid="option-fx" data-stale={r.stale ? 'yes' : 'no'} dir="auto">

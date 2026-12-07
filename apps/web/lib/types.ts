@@ -179,7 +179,7 @@ export interface SourcingQuote {
   evidence?: Record<string, string>;
   /** Read from a page image (a scan or a photo): cannot be chosen until a person confirms the figures. */
   read_from_image?: boolean; image_confirmed_by?: string | null; image_confirmed_by_name?: string | null; image_confirmed_at?: string | null; image_corrected?: boolean; image_files?: Array<{ id: string | null; filename: string }>;
-  charges: Array<{ section: string; label: string; currency: string; amount: number; basis: string; hand?: boolean; total?: number | null; sheet?: { line_no: number; kind: string; unit: string; quantity: number; basis: string; break_from_kg?: number; note?: string } }>;
+  charges: Array<{ section: string; label: string; currency: string; amount: number; basis: string; hand?: boolean; total?: number | null; sheet?: { line_no: number; kind: string; unit: string; quantity: number; basis: string; break_from_kg?: number; note?: string; note_params?: Record<string, string | number> } }>;
 }
 export interface SourcingReplyFile { id: string; filename: string; mime_type: string; bytes: number; status: string; scan: string | null; /** Per file: 'read' (sent to the model as an image), 'not_read' (read_note says why), 'text'. */ read_status?: 'read' | 'not_read' | 'text' | null; read_note?: string | null }
 export interface SourcingReply { id: string; request_id: string | null; partner_id: string; partner_name: string; source: 'mail' | 'pasted'; subject: string | null; body: string; truncated: boolean; received_at: string; outcome: 'quote' | 'options' | 'declined' | 'question' | 'nothing'; read_by: string | null; note: string | null; files: SourcingReplyFile[]; quotes: SourcingQuote[] }

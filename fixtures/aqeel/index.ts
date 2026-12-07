@@ -72,6 +72,19 @@ const G: Array<[string, string, (keyof typeof P)[]]> = [
 ];
 export const GUIDE_CASES: GuideCase[] = (['en', 'ar'] as const).flatMap((lang) => G.map(([en, ar, keys], i) => ({ id: `g-${lang}-${i}`, lang, question: lang === 'en' ? en : ar, covered: keys.length > 0, passages: keys.length ? keys.map((k) => P[k]) : [P.claim, P.team] })));
 
+/**
+ * The REAL wording of the five questions that round 2.4 reworded (owner, batch 3 round 3.0): kept as extra cases, marked as known misses, so the real question stays tested.
+ * They quote a UI name, and the guide-names check counts a name the model copies as a miss. Not part of GUIDE_CASES (whose ids and score are the accepted baseline); scored by their own eval
+ * `aqeel-guide-real-wording` and listed in the replay test. They are recorded in the batch 3 full re-recording (round 3.3).
+ */
+export const GUIDE_REAL_WORDING_CASES: GuideCase[] = ([
+  ['g-en-r11', 'en', 'What does Waiting on a colleague mean?', 'colleague'],
+  ['g-en-r23', 'en', 'What does Lowest price mean on the comparison?', 'lowest'],
+  ['g-ar-r23', 'ar', 'ما معنى «أقل سعر» في المقارنة؟', 'lowest'],
+  ['g-en-r25', 'en', 'What does Passed on by me mean?', 'passed'],
+  ['g-ar-r25', 'ar', 'ما معنى «التي مرّرتها»؟', 'passed'],
+] as const).map(([id, lang, question, key]) => ({ id, lang, question, covered: true, passages: [P[key]] }));
+
 /** Pasted or forwarded requests, read by the existing paste reader (task plain-request). */
 export const INTAKE_CASES: Array<{ id: string; text: string }> = [
   'Need a rate for 2x40HC from Shanghai to Hamad Port, machinery, 18 tons, ready 12 Jan, FOB. Thanks, Test Trading',

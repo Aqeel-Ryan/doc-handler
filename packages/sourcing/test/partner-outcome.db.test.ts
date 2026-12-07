@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chargeTypeOf, CHARGE_TYPES, DECLINE_REASONS, withChargeType } from '@spot/db';
 import type { PartnerReplyRead } from '../src/contracts.ts';
-import { declineReasonOf, enterQuoteByHand, recordPartnerReply, startSourcing, type ReplyDeps, type ReplyInput } from '../src/service/index.ts';
+import { readPartnerReply } from '../src/quote/read.ts';
+import { correctQuote, declineReasonOf, enterQuoteByHand, recordPartnerReply, startSourcing, type ReplyDeps, type ReplyInput } from '../src/service/index.ts';
 import { addPlaces, appDb, cleanup, FakeStore, fakeScanner, markSent, mkPartner, mkRfq, NOW, quoteRead, readerReturning, route, totalFor, withTenant, world, type World } from './service-kit.ts';
 
 const worlds: string[] = [];
@@ -103,24 +104,47 @@ describe('an unknown currency never breaks the transaction', () => {
       const rmb = await recordPartnerReply(tx, input(rfq.id, partner, 'd0'), deps(quoteRead({ currency: 'RMB' })));
       expect(rmb.outcome).toBe('quote');
       expect((await tx.query(`SELECT trim(currency) AS currency FROM partner_quote WHERE id = $1`, [rmb.quoteId])).rows[0].currency).toBe('CNY');
-      for (const [i, bad] of ['dollar', 'XYZ', '$'].entries()) {
+      for (const [i, bad] of ['dollar', 'XYZ'].entries()) {
         const r = await recordPartnerReply(tx, input(rfq.id, partner, `d1${i}`), deps(quoteRead({ currency: bad })));
         expect(r.outcome, bad).toBe('nothing');
         expect(r.quoteId).toBeNull();
         expect((await tx.query(`SELECT note FROM partner_reply WHERE id = $1`, [r.replyId])).rows[0].note, bad).toMatch(/currency/i);
       }
       expect((await tx.query(`SELECT count(*)::int AS n FROM partner_quote WHERE rfq_id = $1`, [rfq.id])).rows[0].n).toBe(1);
+      // decision 64: a model-read '$' is USD
+      const usd = await recordPartnerReply(tx, input(rfq.id, partner, 'd3'), deps(quoteRead({ currency: '$' })));
+      expect(usd.outcome).toBe('quote');
+      expect((await tx.query(`SELECT trim(currency) AS currency FROM partner_quote WHERE id = $1`, [usd.quoteId])).rows[0].currency).toBe('USD');
       // the same transaction goes on: a known currency is stored
       const ok = await recordPartnerReply(tx, input(rfq.id, partner, 'd2'), deps(quoteRead({ currency: 'XOF' })));
       expect(ok.outcome).toBe('quote');
     });
   });
-  it('a typed quote in an unambiguous name (RMB) is stored as CNY; one with a currency that is ruled out ("$", "dollar", "XYZ") is refused with a plain reason (400)', async () => {
+  it('decision 64: a partner mail with a bare "$" is stored as USD with the word it was assumed from; a person setting the currency takes the mark away', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx: Tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL');
+      const partner = await mkPartner(tx, { name: 'Han River', emails: ['rates@han.example'], routes: [route('CN', 'QA')] });
+      const { drafted } = await startSourcing(tx, `user:${w.user}`, rfq.id, { now: NOW });
+      await markSent(tx, drafted[0]!.messageId, NOW);
+      const r = await recordPartnerReply(tx, { ...input(rfq.id, partner, 'usd1'), body: 'Dear colleague,\nOur rate $1,450 per 40HC, direct.\nValid until 31 Dec 2026.' }, { ...deps(null), readReply: readPartnerReply });
+      expect(r.outcome).toBe('quote');
+      const row = (await tx.query(`SELECT trim(currency) AS currency, evidence FROM partner_quote WHERE id = $1`, [r.quoteId])).rows[0];
+      expect(row.currency).toBe('USD');
+      expect(row.evidence.currency_assumed).toBe('$');
+      await correctQuote(tx, `user:${w.user}`, r.quoteId!, { currency: 'SGD' }, { totalFor });
+      const after = (await tx.query(`SELECT trim(currency) AS currency, evidence FROM partner_quote WHERE id = $1`, [r.quoteId])).rows[0];
+      expect(after.currency).toBe('SGD');
+      expect(after.evidence.currency_assumed).toBeUndefined();
+    });
+  });
+  it('a typed quote in an unambiguous name (RMB) is stored as CNY; one with a currency that is ruled out ("dollar", "XYZ") is refused; a typed "$" is USD (decision 64) with a plain reason (400)', async () => {
     const w = await world(worlds);
     await as(w, async (tx: Tx) => {
       const rfq = await mkRfq(tx, w, 'FCL');
       const partner = await mkPartner(tx, { name: 'Han River', routes: [route('CN', 'QA')] });
-      for (const bad of ['$', 'dollar', 'XYZ']) await expect(enterQuoteByHand(tx, `user:${w.user}`, rfq.id, partner, { currency: bad, unit_amount: 100, unit: 'per_container' } as never, { totalFor }), bad).rejects.toMatchObject({ code: 'invalid' });
+      expect((await tx.query(`SELECT trim(currency) AS currency FROM partner_quote WHERE id = $1`, [(await enterQuoteByHand(tx, `user:${w.user}`, rfq.id, partner, { currency: '$', unit_amount: 90, unit: 'per_container' } as never, { totalFor })).quoteId])).rows[0].currency).toBe('USD');
+      for (const bad of ['dollar', 'XYZ']) await expect(enterQuoteByHand(tx, `user:${w.user}`, rfq.id, partner, { currency: bad, unit_amount: 100, unit: 'per_container' } as never, { totalFor }), bad).rejects.toMatchObject({ code: 'invalid' });
       const ok = await enterQuoteByHand(tx, `user:${w.user}`, rfq.id, partner, { currency: 'RMB', unit_amount: 100, unit: 'per_container' } as never, { totalFor });
       expect((await tx.query(`SELECT trim(currency) AS currency FROM partner_quote WHERE id = $1`, [ok.quoteId])).rows[0].currency).toBe('CNY');
     });

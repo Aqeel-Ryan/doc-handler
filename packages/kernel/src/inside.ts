@@ -39,3 +39,6 @@ export async function loadInsideCheck(tx: Tx): Promise<(address: string | null |
   const domains = (await tx.query(`SELECT domain FROM company_domain`)).rows.map((r) => r.domain as string);
   return makeInsideCheck({ userEmails: users, companyDomains: domains });
 }
+
+/** Said when a hand-over mail (decision 66) is addressed outside the company: at the draft, at an edit and at Send. `{address}` is filled by the screen from the error's params. */
+export const HANDOVER_OUTSIDE = '{address} is not inside the company. A hand-over document goes only to a person of the company or an address on its own domains.';

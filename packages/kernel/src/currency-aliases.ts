@@ -40,13 +40,24 @@ export const CURRENCY_ALIASES: readonly CurrencyAlias[] = [
   { alias: 'RAND', code: 'ZAR', why: 'the rand is the South African currency only' },
 ];
 
-/** Never read by THIS TABLE (more than one meaning). Note: the older quote reader (heuristicQuote, CURRENCY_SYMBOLS, ground.ts) still reads a bare '$' / "dollar" as USD and a bare "dirham" as AED in a partner's mail text; that is older behaviour listed for the owner in REVIEW-LATER, not changed by this table. Everywhere else (a typed or model-read currency field, a sheet, the tariff) these words stay as written and are refused, so a person sets the currency. The test keeps this list and the aliases apart. */
+/**
+ * Read with an ASSUMPTION (decision 64, 8 Dec 2026): a bare '$' is read as USD and a bare "dirham" as AED, in EVERY reader (a partner's mail, a model's or a person's currency field, a sheet, the tariff).
+ * The price shows it as assumed ("read from $") beside the figure; the currency stays editable and no extra click is asked. "US$", "USD$" and "UAE dirham" name the country and are plain aliases (not assumed).
+ */
+export interface AssumedCurrencyWord { word: string; code: string; shown: string; why: string }
+export const ASSUMED_CURRENCY_WORDS: readonly AssumedCurrencyWord[] = [
+  { word: '$', code: 'USD', shown: '$', why: 'decision 64: a bare dollar sign is read as the US dollar and shown as assumed' },
+  { word: 'DIRHAM', code: 'AED', shown: 'dirham', why: 'decision 64: a bare dirham is read as the UAE dirham and shown as assumed' },
+  { word: 'DIRHAMS', code: 'AED', shown: 'dirham', why: 'decision 64: a bare dirham is read as the UAE dirham and shown as assumed' },
+  { word: 'DH', code: 'AED', shown: 'dirham', why: 'decision 64: the dirham abbreviation, read as the UAE dirham and shown as assumed' },
+  { word: 'DHS', code: 'AED', shown: 'dirham', why: 'decision 64: the dirham abbreviation, read as the UAE dirham and shown as assumed' },
+  { word: 'درهم', code: 'AED', shown: 'dirham', why: 'decision 64: the Arabic word for dirham, read as the UAE dirham and shown as assumed' },
+];
+
+/** Never read (more than one meaning): in every reader these words stay as written and are refused or left "not stated", so a person sets the currency. The test keeps this list, the aliases and the assumed words apart. */
 export const AMBIGUOUS_CURRENCY_WORDS: readonly AmbiguousCurrencyWord[] = [
-  { word: '$', why: 'US, Canadian, Australian, Singapore, Hong Kong and other dollars' },
   { word: 'DOLLAR', why: 'many dollars' },
   { word: 'DOLLARS', why: 'many dollars' },
-  { word: 'DIRHAM', why: 'UAE and Moroccan' },
-  { word: 'DIRHAMS', why: 'UAE and Moroccan' },
   { word: 'RIYAL', why: 'Qatari, Saudi and others' },
   { word: 'RIYALS', why: 'Qatari, Saudi and others' },
   { word: 'RIAL', why: 'Omani, Iranian and Yemeni' },
@@ -83,8 +94,35 @@ export function currencyAlias(text: string | null | undefined): CurrencyAlias | 
  * so the caller's own check refuses or hands them to a person exactly as before). Never guesses.
  */
 export function canonicalCurrency(text: string | null | undefined): string {
-  if (typeof text !== 'string') return '';
-  return currencyAlias(text)?.code ?? text.trim().toUpperCase();
+  return readCurrencyField(text).code;
+}
+
+const ASSUMED: ReadonlyMap<string, AssumedCurrencyWord> = new Map(ASSUMED_CURRENCY_WORDS.map((a) => [a.word, a]));
+
+/** A currency field as a code, and what it was ASSUMED from ('$' or 'dirham', decision 64) or null when the field named the currency itself. Never guesses anything else. */
+export function readCurrencyField(text: string | null | undefined): { code: string; assumedFrom: string | null } {
+  if (typeof text !== 'string') return { code: '', assumedFrom: null };
+  const alias = currencyAlias(text);
+  if (alias) return { code: alias.code, assumedFrom: null };
+  const a = ASSUMED.get(squash(text).replace(/\.$/, ''));
+  if (a) return { code: a.code, assumedFrom: a.shown };
+  return { code: text.trim().toUpperCase(), assumedFrom: null };
+}
+
+/**
+ * In running text (a partner's mail): what a figure in `code` was assumed from, or null. USD is assumed when the text has a bare '$' (not US$, A$, C$, HK$ ...) and never names USD itself
+ * (the code, US$, "US dollar(s)"); AED when the text has a bare dirham (dirham, Dh, Dhs, درهم) and never names AED itself (the code, "UAE dirham", درهم إماراتي).
+ */
+export function currencyAssumedIn(text: string, code: string): string | null {
+  if (code === 'USD') {
+    if (/(?<![A-Za-z])USD(?![A-Za-z])|US\s?\$|\bUS\s*dollars?\b|United\s+States\s+dollars?|دولار(?:ات)?\s+(?:ال)?أمريكي/i.test(text)) return null;
+    return /(?<![A-Za-z])\$/.test(text) ? '$' : null;
+  }
+  if (code === 'AED') {
+    if (/(?<![A-Za-z])AED(?![A-Za-z])|\bUAE\s+dirhams?\b|درهم\s+إماراتي/i.test(text)) return null;
+    return /\bdirhams?\b|\bDhs?\.?(?=\s?\d)|(?<=\d\s?)Dhs?\b|درهم/i.test(text) ? 'dirham' : null;
+  }
+  return null;
 }
 
 /** Alias WORDS found inside running text (a partner's mail), as [pattern, code]: only the alphabetic aliases, each matched as a whole word. The symbols are read by the quote reader's own symbol rules. */

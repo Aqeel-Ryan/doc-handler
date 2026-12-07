@@ -214,6 +214,9 @@ const ROUTES: Record<string, Route> = {
   'GET /rfqs/:id/handover/operations.csv': priv(RFQ),
   'GET /rfqs/:id/handover/accounts.pdf': priv(RFQ),
   'GET /rfqs/:id/handover/accounts.csv': priv(RFQ),
+  // decision 66: "Prepare mail" beside each document (the holder only; a manager reads but prepares nothing); an outside address so the walk changes nothing
+  'POST /rfqs/:id/handover/operations/mail': priv(RFQ, () => ({ to: 'nobody@outside-walk.test' })),
+  'POST /rfqs/:id/handover/accounts/mail': priv(RFQ, () => ({ to: 'nobody@outside-walk.test' })),
   // AFTER WON, the Booking card (round 2.3): the coordinator who holds the RFQ works it; Mina reads it; nobody else reaches it; none of it sends mail
   'GET /rfqs/:id/booking': priv(RFQ),
   'POST /rfqs/:id/booking/parties/confirm': priv(RFQ, empty),

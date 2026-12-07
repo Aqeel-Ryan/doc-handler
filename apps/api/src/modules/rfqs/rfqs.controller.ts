@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Pu
 import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
-import { shownCount, addTimeline, audit, canEditRfq, canPassOn, factsOf, invalidateFor, listAutoConfirmations, loadPortResolver, portModeOfLane, flagDuplicatesFor, recordFieldSources, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
+import { HANDOVER_OUTSIDE, shownCount, addTimeline, audit, canEditRfq, canPassOn, factsOf, invalidateFor, listAutoConfirmations, loadPortResolver, portModeOfLane, flagDuplicatesFor, recordFieldSources, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
 import { ColleagueError, mustBeInside, cardVisibleSql, addSecondLane, answerReview, claimRfq, copyFromRfq, repeatSources, RepeatError, confirmCustomerName, pickCustomer, PickError, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, redoQuestionsLanguage, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead, AddressError, confirmCustomerAddress, customerAddressView, noteGoodsEdit } from '@spot/intake/service';
 import { assemble, IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, readParties, readPlainRequest, type Facts, type ImageField } from '@spot/intake';
 import { makeReadEnquiryImages } from '@spot/vision';
@@ -871,6 +871,8 @@ export class RfqsController {
       if (m.status !== 'draft') throw new Coded(409, 'not_a_draft', 'Only a draft can be edited.');
       // a question to a colleague stays INSIDE the company (decision 48): a Cc is checked like the address it was drafted to (and Send checks again)
       if (m.kind === 'colleague_question' && b.cc?.length) { try { await mustBeInside(tx, b.cc); } catch (e) { if (e instanceof ColleagueError) throw new Coded(422, e.code, e.message, e.params); throw e; } }
+      // a hand-over mail stays INSIDE the company too (decision 66): the same check on a Cc, with its own words (and Send checks again)
+      if (m.kind === 'handover' && b.cc?.length) { try { await mustBeInside(tx, b.cc); } catch (e) { if (e instanceof ColleagueError) throw new Coded(422, e.code, e.code === 'outside_address' ? HANDOVER_OUTSIDE : e.message, e.params); throw e; } }
       const set: string[] = []; const vals: unknown[] = [];
       const add = (c: string, v: unknown) => { if (v !== undefined) { set.push(`${c} = $${vals.length + 2}`); vals.push(v); } };
       add('subject', b.subject); add('body', b.body); add('language', b.language); add('cc_addrs', b.cc); add('to_addrs', b.to);

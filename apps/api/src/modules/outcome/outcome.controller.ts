@@ -4,7 +4,9 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
 import { LOST_REASONS, LOST_REASON_CODES } from '@spot/outcome';
-import { cancelRfq, handoverCsv, handoverPdf, handoverSheet, noteHandover, outcomeState, type HandoverKind, pauseRfq, recordOutcome, reopenRfq, resumeRfq } from '@spot/outcome/service';
+import { cancelRfq, draftHandoverMail, HandoverMailError, handoverCsv, handoverMustBeInside, handoverPdf, handoverSheet, noteHandover, outcomeState, type HandoverKind, pauseRfq, recordOutcome, reopenRfq, resumeRfq } from '@spot/outcome/service';
+import { sha256Hex } from '../send/bytes.ts';
+import { storeFor } from '../send/doors.ts';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded } from '../../common/errors.ts';
@@ -16,6 +18,7 @@ import { notFound } from '../../common/errors.ts';
 const outcomeBody = z.object({
   outcome: z.enum(['won', 'lost', 'cancelled']), reason_code: z.enum(LOST_REASON_CODES).nullable().optional(), reason_note: z.string().max(500).nullable().optional(), quote_id: z.string().regex(UUID).nullable().optional(),
 }).strict();
+const mailBody = z.object({ to: z.string().trim().min(3).max(254) }).strict();
 const textBody = z.object({ reason: z.string().max(300).nullable().optional(), note: z.string().max(500).nullable().optional() }).strict();
 
 /** How an RFQ ends (won, lost, cancelled), pausing it, reopening it and its hand-over sheet. An RFQ the person may not see is 404; changing it needs it to be theirs (403). Nothing here sends mail. */
@@ -98,6 +101,39 @@ export class OutcomeController {
     res.setHeader('Content-Disposition', `attachment; filename="Handover-${kind}-${sheet.reference}.pdf"`);
     res.send(Buffer.from(bytes));
   }
+
+  /**
+   * DECISION 66: "Prepare mail" beside a hand-over download. Makes a DRAFT (kind 'handover') to ONE address INSIDE the company with the document's PDF attached; nothing is sent here. The coordinator reads it and
+   * presses Send through the ONE Send route (POST /rfqs/:id/messages/:mid/send), which checks the address again. The RFQ must be theirs to work on (403 otherwise; 404 when not visible: never the Owner or the
+   * Admin); a Manager reads the documents but prepares no mail. 422 outside_address / bad_address; 409 when not won or no booking confirmation was sent; 503 without a PDF engine or file storage.
+   */
+  private async prepareMail(req: AuthedRequest, id: string, kind: HandoverKind, body: unknown) {
+    if (!UUID.test(id)) throw notFound();
+    const b = parse(mailBody, body, 'Give the email address of a colleague inside the company.');
+    const store = storeFor(this.deps);
+    if (!store) throw new Coded(503, 'no_file_storage', 'File storage is not set up, so the document cannot be attached. Download it instead.');
+    const inside = (e: unknown): never => { if (e instanceof HandoverMailError) throw new Coded(e.code === 'not_confirmed' ? 409 : 422, e.code === 'not_confirmed' ? 'booking_not_confirmed' : e.code, e.message, e.params); throw e; };
+    // first the checks that need no PDF (visible, theirs, inside, won and confirmed): a refusal makes no file
+    const sheet = await this.run(req, id, true, async (tx) => {
+      try { await handoverMustBeInside(tx, [b.to.toLowerCase()]); } catch (e) { inside(e); }
+      const s = await handoverSheet(tx, id);
+      if (!s.legs.some((l) => l.confirmed)) throw new Coded(409, 'booking_not_confirmed', 'The hand-over documents are made once a booking confirmation has been sent for this RFQ.');
+      return s;
+    });
+    let bytes: Uint8Array;
+    try { bytes = await handoverPdf(kind, sheet); } catch (e) {
+      if (e instanceof Error && e.name === 'PdfEngineMissing') throw new Coded(503, 'no_pdf_engine', e.message);
+      throw e;
+    }
+    const sha = sha256Hex(bytes);
+    const key = `handover/${req.tenantId}/${id}/${kind}-${sha.slice(0, 16)}-${this.deps.now().getTime()}.pdf`;
+    await store.put(key, bytes, 'application/pdf');
+    return this.run(req, id, true, async (tx) => {
+      try { return await draftHandoverMail(tx, { actor: req.actor, userId: req.session.id, rfqId: id, kind, to: b.to, sheet, pdf: { key, sha256: sha } }); } catch (e) { return inside(e); }
+    });
+  }
+  @Post('handover/operations/mail') @HttpCode(200) opsMail(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) { return this.prepareMail(req, id, 'operations', body); }
+  @Post('handover/accounts/mail') @HttpCode(200) accMail(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) { return this.prepareMail(req, id, 'accounts', body); }
 
   @Get('handover/operations.pdf') opsPdf(@Req() req: AuthedRequest, @Param('id') id: string, @Res() res: Response) { return this.document(req, id, 'operations', 'pdf', res); }
   @Get('handover/operations.csv') opsCsv(@Req() req: AuthedRequest, @Param('id') id: string, @Res() res: Response) { return this.document(req, id, 'operations', 'csv', res); }

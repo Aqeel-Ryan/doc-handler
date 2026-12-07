@@ -17,6 +17,8 @@ export interface CompareOption {
   id: string; /** The partner quotes this option is made of. */ partnerQuoteIds: string[]; partners: string[]; price: number | null; currency: string;
   /** The rate-sheet lines this option rests on (empty for a partner's quote): internal, the quotation never says it. */
   sheets?: Array<{ name: string; version: number; lineNo: number }>;
+  /** Decision 64: a partner price whose currency was assumed from a bare '$' or dirham: the currency and the word ("read from $"). */
+  currencyAssumed?: Array<{ currency: string; from: string }>;
   components: { origin: ComponentResult; freight: ComponentResult; destination: ComponentResult; /** The exchange rates the price rests on. */ fx?: Array<{ base: string; quote: string; rate: number; as_of: string; entered_by: string | null; age_days: number; stale: boolean }> };
   complete: boolean; incompleteReasons: CompareReason[]; eligible: boolean; ineligibleReason: string | null; ineligible: Array<{ code: string; params: Record<string, string>; text: string }>;
   suggested: boolean; notSuggestedReason: string | null; notSuggested: { code: string; params: Record<string, string>; text: string } | null; rank: number | null;

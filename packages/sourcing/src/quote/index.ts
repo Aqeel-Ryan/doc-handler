@@ -1,4 +1,5 @@
 export { readPartnerReply, PARTNER_QUOTE_TASK, askModel as askPartnerModel, askedFor } from './read.ts';
+export { markAssumedCurrency } from './assumed.ts';
 export { modelText } from './text.ts';
 export { totalFor, revenueTons } from './total.ts';
 export { CURRENCIES } from './currencies.ts';
@@ -8,7 +9,7 @@ export { QUOTE_SCHEMA, QUOTE_INSTRUCTIONS, BLANK_MODEL_QUOTE, ModelQuoteZ, UNITS
 export type { ModelQuote } from './model.ts';
 export { groundModelRead, type HeaderOf, type GroundedResult as GroundedResultLike } from './grounded.ts';
 export { figuresIn, figuresIn as numbersIn, evidenceIn, squashText, currencyStated, unitStated, DIRECT_WORDS } from './ground.ts';
-export { readCharges, saidBasis, withoutListMarkers, scheduleWarnings, expiredWarning, priceCharges, sectionTotals } from './charges.ts';
+export { readCharges, saidBasis, withoutListMarkers, scheduleWarnings, expiredWarning, priceCharges, sectionTotals, type QuantityNote, type MissingQuantity } from './charges.ts';
 export type { ChargeLine, ChargeBasis, ChargeSection, QuoteExtras, ChargeJob } from './charges.ts';
 export { NEEDS_CURRENCY_WHY } from './grounded.ts';
 export { headerAbove, placeMatches, containerKind, equipmentMatches, rowMatches, type RowKey } from './rows.ts';

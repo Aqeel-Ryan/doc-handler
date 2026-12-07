@@ -7,7 +7,8 @@ import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { acceptInvite } from '@spot/access';
 import { withTenant, type Tx } from '@spot/db';
-import { setPdfRendererForTests } from '@spot/quoting/pdf';
+import { pdfEngineAvailable, setPdfRendererForTests } from '@spot/quoting/pdf';
+import { createHash } from 'node:crypto';
 import { MemoryObjectStore } from '@spot/storage';
 
 /** Remembers what was kept and what was deleted again, so a test can see that no object is left without its row. */
@@ -254,6 +255,79 @@ describe('the booking confirmation through the Send route', () => {
   });
 });
 
+// DECISION 66: a hand-over document can be SENT. "Prepare mail" makes a draft to an address INSIDE the company with the document attached; the person presses Send through THE Send route; an outside address is
+// refused at the draft, at an edit and at Send. Visibility is unchanged (the RFQ's holder only).
+describe('decision 66: the hand-over mail', () => {
+  it('inside addresses only (draft, edit, Send); the PDF read is the PDF sent; one press, one mail; on the timeline and in the audit; reopen cancels an unsent draft', async (ctx) => {
+    await call('PATCH', '/settings/system', admin, { partnerProtectionEnabled: false });
+    const { id, legId } = await wonRfq({ parties: 'person' });
+    const path = `/rfqs/${id}/handover/accounts/mail`;
+    // not before a booking confirmation was sent (the same rule as the download)
+    const early = await call('POST', path, sara, { to: 'omar@booking.test' });
+    expect(early.status).toBe(409); expect(early.json.error.code).toBe('booking_not_confirmed');
+    await sql((tx) => tx.query(`UPDATE booking_leg SET confirmed_at = now(), confirmed_by = $2, confirmed_how = 'by_hand' WHERE id = $1`, [legId, sara.id]));
+    for (const who of [owner, admin, omar]) expect((await call('POST', path, who, { to: 'omar@booking.test' })).status).toBe(404);
+    const drafts = async () => Number((await sql((tx) => tx.query(`SELECT count(*)::int AS n FROM rfq_message WHERE rfq_id = $1 AND kind = 'handover'`, [id]))).rows[0].n);
+    const out = await call('POST', path, sara, { to: 'accounts@outside-firm.example' });
+    expect(out.status).toBe(422); expect(out.json.error.code).toBe('outside_address');
+    expect(out.json.error.message).toContain('A hand-over document goes only to a person of the company');
+    expect((await call('POST', path, sara, { to: 'not-an-address' })).status).toBe(422);
+    expect(await drafts()).toBe(0);
+    if (!(await pdfEngineAvailable())) { expect((await call('POST', path, sara, { to: 'omar@booking.test' })).status).toBe(503); ctx.skip(); return; }
+    const before = fakeOutbox.mails.length;
+    const made = await call('POST', path, sara, { to: 'Omar@Booking.test' });
+    expect(made.status, made.text).toBe(200);
+    expect(fakeOutbox.mails.length, 'a draft sends nothing').toBe(before);
+    const mid = made.json.messageId as string;
+    const f = (await sql((tx) => tx.query(`SELECT object_key, handover_kind, filename, sha256, company_document_id FROM message_file WHERE message_id = $1`, [mid]))).rows[0];
+    expect(f).toMatchObject({ handover_kind: 'accounts', company_document_id: null });
+    expect(store.kept.has(f.object_key)).toBe(true);
+    const stored = await store.get(f.object_key);
+    expect(createHash('sha256').update(stored).digest('hex')).toBe(String(f.sha256).trim());
+    let v = await view(id, mid);
+    expect(v).toMatchObject({ kind: 'handover', to: ['omar@booking.test'], status: 'draft' });
+    expect(v.attachment.filename).toMatch(/^Handover-accounts-.+\.pdf$/);
+    expect(v.body).toContain('Internal: do not send to the customer');
+    // the booking card lists it; a Manager-style reader is not tested here (none in this company); the RFQ's holder only
+    expect((await call('GET', `/rfqs/${id}/booking`, sara)).json.handoverMails).toMatchObject([{ kind: 'accounts', messageId: mid, status: 'draft' }]);
+    // an edit of the Cc to an outside address is refused; an edit made anywhere else (here: the database) is refused at Send
+    const cc = await call('PATCH', `/rfqs/${id}/messages/${mid}`, sara, { cc: ['someone@outside-firm.example'] });
+    expect(cc.status).toBe(422); expect(cc.json.error.message).toContain('A hand-over document goes only');
+    await sql((tx) => tx.query(`UPDATE rfq_message SET to_addrs = ARRAY['accounts@outside-firm.example'] WHERE id = $1`, [mid]));
+    v = await view(id, mid);
+    const refused = await send(id, mid, v.hash);
+    expect(refused.status).toBe(422); expect(refused.json.error.code).toBe('outside_recipient');
+    expect(fakeOutbox.mails.length).toBe(before);
+    // a new draft replaces the unsent one; Send through THE Send route: one mail, to the colleague, with the PDF that was read
+    const again = await call('POST', path, sara, { to: 'omar@booking.test' });
+    const mid2 = again.json.messageId as string;
+    expect((await sql((tx) => tx.query(`SELECT status FROM rfq_message WHERE id = $1`, [mid]))).rows[0].status).toBe('cancelled');
+    v = await view(id, mid2);
+    const ok = await send(id, mid2, v.hash);
+    expect(ok.status, ok.text).toBe(200);
+    expect(fakeOutbox.mails.length).toBe(before + 1);
+    const mail = fakeOutbox.mails.at(-1)!;
+    expect(mail.to).toEqual(['omar@booking.test']);
+    const pdf = mail.attachments.find((a) => a.mimeType === 'application/pdf')!;
+    expect(pdf.filename).toMatch(/^Handover-accounts-.+\.pdf$/);
+    const f2 = (await sql((tx) => tx.query(`SELECT sha256 FROM message_file WHERE message_id = $1`, [mid2]))).rows[0];
+    expect(createHash('sha256').update(Buffer.from(pdf.base64, 'base64')).digest('hex')).toBe(String(f2.sha256).trim());
+    expect((await send(id, mid2, v.hash)).status).toBe(409);   // one press, one mail
+    expect(fakeOutbox.mails.length).toBe(before + 1);
+    const tl = (await sql((tx) => tx.query(`SELECT kind FROM timeline_event WHERE rfq_id = $1 ORDER BY id`, [id]))).rows.map((r) => r.kind);
+    expect(tl.filter((k) => k === 'handover.mail_drafted')).toHaveLength(2); expect(tl).toContain('message.sent');
+    const au = (await sql((tx) => tx.query(`SELECT action FROM audit_entry WHERE entity_id = $1`, [mid2]))).rows.map((r) => r.action);
+    expect(au).toContain('handover.accounts.drafted'); expect(au).toContain('message.sent');
+    expect((await call('GET', `/rfqs/${id}/booking`, sara)).json.handoverMails).toMatchObject([{ kind: 'accounts', messageId: mid2, status: 'sent' }]);
+    // reopening the RFQ cancels an unsent draft; the sent mail stays on record
+    const ops = await call('POST', `/rfqs/${id}/handover/operations/mail`, sara, { to: 'omar@booking.test' });
+    expect(ops.status).toBe(200);
+    expect((await call('POST', `/rfqs/${id}/reopen`, sara, {})).status).toBe(200);
+    const st = (await sql((tx) => tx.query(`SELECT id, status FROM rfq_message WHERE id = ANY($1)`, [[mid2, ops.json.messageId]]))).rows;
+    expect(Object.fromEntries(st.map((r) => [r.id, r.status]))).toEqual({ [mid2]: 'sent', [ops.json.messageId]: 'cancelled' });
+  });
+});
+
 // The review log (docs/records/REVIEW-LOG.md; decisions 15 and 18): the service function that does the person's act writes the row in the same transaction, only a person's act is logged, and a refused act leaves nothing.
 describe('the review-log hooks of After Won', () => {
   const log = (id: string) => sql(async (tx) => (await tx.query(`SELECT kind, field, person_answer, system_answer FROM review_log WHERE rfq_id = $1 AND kind IN ('protection_choice', 'booking', 'parties') ORDER BY id`, [id])).rows);
@@ -306,6 +380,7 @@ describe('two first uploads at the same moment (review item 9)', () => {
     expect([x.status, y.status]).toEqual([200, 200]);
     const rows = (await sql((tx) => tx.query(`SELECT object_key, replaced_at FROM company_document`))).rows;
     expect(rows.filter((r) => !r.replaced_at)).toHaveLength(1);
-    expect(new Set(rows.map((r) => r.object_key))).toEqual(store.kept);   // every kept object has its row: the loser's first object was deleted again
+    const handoverKeys = (await sql((tx) => tx.query(`SELECT object_key FROM message_file WHERE object_key IS NOT NULL`))).rows.map((r) => r.object_key as string);   // the hand-over PDFs of decision 66, each with its row
+    expect(new Set([...rows.map((r) => r.object_key), ...handoverKeys])).toEqual(store.kept);   // every kept object has its row: the loser's first object was deleted again
   });
 });

@@ -41,7 +41,7 @@ function cleanInput(i: SheetInput): { name: string; mode: SheetMode; currency: s
   const name = String(i.name ?? '').trim().replace(/\s+/g, ' ');
   if (name.length < 2 || name.length > 120) bad('Give the sheet a name (2 to 120 letters), for example “Shanghai FCL Q4”.');
   if (!(SHEET_MODES as readonly string[]).includes(String(i.mode))) bad('Choose the mode of the sheet: FCL, LCL, AIR, FTL or LTL.');
-  const currency = canonicalCurrency(String(i.currency ?? ''));   // an unambiguous name (RMB, euro) is its code; a typed '$' or 'dollar' is still refused
+  const currency = canonicalCurrency(String(i.currency ?? ''));   // an unambiguous name (RMB, euro) is its code; a typed '$' is USD and dirham AED (decision 64); 'dollar' is still refused
   if (!/^[A-Z]{3}$/.test(currency) || !isCurrencyCode(currency)) bad('The currency is a 3-letter code such as USD or QAR, one of the standard currency codes.');
   const xlsx = i.xlsx ? String(i.xlsx) : null;
   const csv = xlsx ? '' : String(i.csv ?? '');

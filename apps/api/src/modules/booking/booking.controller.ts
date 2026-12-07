@@ -42,7 +42,9 @@ export class BookingController {
     return this.run(req, id, false, async (tx) => {
       const rfq = await visibleRfq(req, tx, id);
       let canEdit = true; try { mustEdit(req, rfq); } catch { canEdit = false; }
-      return { ...(await bookingState(tx, id, req.session.id)), canEdit };
+      const state = await bookingState(tx, id, req.session.id);
+      // a hand-over mail is mail: a Manager reads the RFQ, never its mail (not even who it went to; W3 review 3.0, as send.controller)
+      return { ...state, handoverMails: req.session.role === 'manager' ? [] : state.handoverMails, canEdit };
     });
   }
 

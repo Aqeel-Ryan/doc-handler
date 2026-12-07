@@ -9,6 +9,7 @@ import { neededComponents, type TariffOffer, type ComparedReason, type Component
 import { ackSatisfied, unpricedItems } from './ack.ts';
 import { stopShortAnswers } from './stop-short-answers.ts';
 import { stopsShort } from './coverage.ts';
+import { reasonText } from '../reasons.ts';
 import { comparedAcrossLanes, planOptions, scheduleOf } from './lanes.ts';
 import { companyRateBook } from '../fx/service.ts';
 import { todayIn } from '../fx/dates.ts';
@@ -79,7 +80,7 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
     const lines = await tariffFor(tx, { locode: last.ctx.lane.destLocode, mode: last.ctx.lane.mode, equipmentKey: equipmentKeyOf(last.ctx.lane.mode, eq), on: today });
     if (lines.length) {
       const p = priceTariffLines(lines, { mode: last.ctx.lane.mode, equipment: eq, volumeCbm: last.job.volume_cbm, weightKg: last.job.weight_kg });
-      tariffOffer = { found: true, totals: p.totals, unpriced: p.unpriced.map((u) => `${u.label} (${u.why})`) };
+      tariffOffer = { found: true, totals: p.totals, unpriced: p.unpriced.map((u) => `${u.label} (${u.why})`), minimum: p.priced.filter((x) => x.minimum_wm != null).map((x) => ({ label: x.label, wm: x.minimum_wm! })) };
     }
   }
 
@@ -155,9 +156,24 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
       const leg = pair ? { leg: String(k + 1) } : undefined;
       for (const w of q.warnings ?? []) warnings.push({ code: 'sender_warning', text: `${who}${String(w)}`, from: 'sender' });
       for (const n of prepared[k]!.x.charge_notes) warnings.push({ code: 'charge_note', text: `${who}${n}`, from: 'note' });
+      // round 3.0: a charge line whose quantity the RFQ does not state is not worked out (a person is asked); the W/M minimum of 1 cbm, when it applies, is said
+      for (const n of prepared[k]!.x.qty_notes) { const params = { ...n.params, ...(leg ?? {}) } as Record<string, string>; warnings.push({ code: n.code, text: reasonText(n.code, params, 'en') ?? n.code, params, from: 'compare' }); }
+      const j = jobFacts(k);
+      const wm = j.job.volume_cbm == null && j.job.weight_kg == null ? null : Math.max(j.job.volume_cbm ?? 0, (j.job.weight_kg ?? 0) / 1000);
+      // a rate-sheet quote: the step on which the W/M minimum took over carries the coded note (packages/rates/src/price.ts); said here as Spot's sentence
+      for (const c of (q.charges ?? []) as Array<{ label?: string; section?: string; sheet?: { note?: string; note_params?: Record<string, unknown> } }>) {
+        if (c.sheet?.note !== 'lcl_minimum') continue;
+        const params = { ...(c.section === 'freight' ? { part: 'freight' } : { label: String(c.label ?? '') }), wm: String(c.sheet.note_params?.wm ?? ''), source: 'sheet', ...(leg ?? {}) };
+        warnings.push({ code: 'lcl_minimum', text: reasonText('lcl_minimum', params, 'en') ?? 'lcl_minimum', params, from: 'compare' });
+      }
+      if (q.source !== 'sheet' && q.unit === 'per_cbm' && j.ctx.lane.mode === 'LCL' && q.total_amount != null && wm != null && wm < 1) { const params = { part: 'freight', wm: String(Math.round(wm * 100) / 100), ...(leg ?? {}) }; warnings.push({ code: 'lcl_minimum', text: reasonText('lcl_minimum', params, 'en') ?? 'lcl_minimum', params, from: 'compare' }); }
       if (q.coverage == null) warnings.push({ code: 'coverage_not_stated', text: COVERAGE_NOT_STATED_TEXT, from: 'compare', ...(leg ? { params: leg } : {}) });
       if (q.confidence === 'unsure') warnings.push({ code: 'low_certainty', text: 'The price was read with low certainty: check the partner’s mail.', from: 'compare', ...(leg ? { params: leg } : {}) });
     });
+    // our own destination tariff filled the destination: a line of it charged at the W/M minimum of 1 cbm is said
+    if ((cmp.components as { destination?: { from?: string | null } }).destination?.from === 'tariff') {
+      for (const m of tariffOffer?.minimum ?? []) { const params = { label: m.label, wm: String(m.wm), source: 'tariff' }; warnings.push({ code: 'lcl_minimum', text: reasonText('lcl_minimum', params, 'en') ?? 'lcl_minimum', params, from: 'compare' }); }
+    }
     if (pair) warnings.push({ code: 'transfer_not_included', text: 'Transfer time between lanes is not included.', from: 'compare' });
     if (sched.transitMissing) warnings.push({ code: 'transit_not_stated', text: 'A transit time is missing for one lane, so no total transit time is shown.', from: 'compare' });
 
@@ -182,18 +198,22 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
   // the mark "Lowest price" (decision 57; the internal name stays `suggested`): the cheapest complete eligible option without a warning from its own sender; ties go to the shorter transit. Only a tick.
   const live = rows.filter((r) => r.complete && r.eligible && r.price != null);
   const senderWarned = (r: OptionRow) => r.warnings.some((w) => w.from === 'sender');
+  // a charge whose quantity the RFQ does not state is not worked out (round 3.0: asked, never assumed): the option's price lacks it, so it is never marked Lowest price (decision 57: the cheapest COMPLETE option)
+  const qtyMissing = (r: OptionRow) => r.warnings.some((w) => w.code === 'charge_qty_missing');
+  const unmarkable = (r: OptionRow) => senderWarned(r) || qtyMissing(r);
   const order = (a: OptionRow, b: OptionRow) => a.price! - b.price! || (a.transitDays ?? Infinity) - (b.transitDays ?? Infinity);
   live.sort(order);
   live.forEach((r, i) => { r.rank = i + 1; });
-  const pick = live.find((r) => !senderWarned(r)) ?? null;
+  const pick = live.find((r) => !unmarkable(r)) ?? null;
   if (pick) pick.suggested = true;
   for (const r of live) {
     if (r === pick) continue;
     let code: string, text: string, params: Record<string, string>;
     if (senderWarned(r)) { const w = r.warnings.find((x) => x.from === 'sender')!; code = 'sender_warning'; params = { warning: w.text }; text = `Its sender warns about it (“${w.text}”), so it is never marked Lowest price: read their mail first.`; }
+    else if (qtyMissing(r)) { code = 'qty_not_stated'; params = {}; text = reasonText('qty_not_stated', {}, 'en')!; }
     else if (pick && r.price! > pick.price!) { code = 'dearer'; params = { currency, amount: fmt(round2(r.price! - pick.price!)) }; text = `Dearer by ${currency} ${params.amount}.`; }
     else if (pick) { code = 'longer_transit'; params = {}; text = r.transitDays != null && pick.transitDays != null && r.transitDays === pick.transitDays ? 'The same price and transit time as the Lowest price option.' : 'The same price as the Lowest price option, with a longer or unstated transit time.'; if (text.startsWith('The same price and')) code = 'same_as_suggestion'; }
-    else { code = 'no_suggestion'; params = {}; text = 'No option is marked Lowest price: every option that fits carries a warning from its own sender.'; }
+    else { code = 'no_suggestion'; params = {}; text = reasonText('no_suggestion', {}, 'en')!; }
     r.notSuggestedReason = text;
     r.components.why.not_suggested = { code, params };
   }

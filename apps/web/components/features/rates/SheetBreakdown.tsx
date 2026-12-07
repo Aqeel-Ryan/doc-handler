@@ -20,7 +20,9 @@ export function SheetBreakdown({ charges }: { charges: SourcingQuote['charges'] 
             : s.basis === 'percent_of_freight' ? tr('Line {line}: {label}: {pct} % of the freight, {total}', { line: s.line_no, label, pct: money(c.amount), total })
               : s.break_from_kg != null ? tr('Line {line}: {label}: {qty} kg x {price} (the break from {from} kg) = {total}', { line: s.line_no, label, qty: money(s.quantity), price: `${c.currency} ${money(c.amount)}`, from: s.break_from_kg, total })
                 : tr('Line {line}: {label}: {qty} x {price} = {total}', { line: s.line_no, label, qty: money(s.quantity), price: `${c.currency} ${money(c.amount)}`, total });
-          return <li key={i} data-testid="sheet-step" data-line={s.line_no} data-section={c.section}><span dir="auto">{text}</span></li>;
+          // round 3.0: a per-cbm (W/M) quantity under 1 is charged as 1 cbm, the LCL minimum, and said
+          const min = s.note === 'lcl_minimum' ? ` ${tr('(the LCL minimum of 1 cbm: the cargo is {wm} cbm W/M)', { wm: String(s.note_params?.wm ?? '') })}` : '';
+          return <li key={i} data-testid="sheet-step" data-line={s.line_no} data-section={c.section} data-note={s.note}><span dir="auto">{text}{min}</span></li>;
         })}
       </ul>
     </details>

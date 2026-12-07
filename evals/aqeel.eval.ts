@@ -5,7 +5,7 @@
 import { readPlainRequest } from '../packages/intake/src/index.ts';
 import { ctx, TODAY } from '../packages/intake/test/fixtures/ports.ts';
 import { answerTask, checkPlan, checkPolish, filterAnswer, parseAnswerJson, planTask, polishTask, resolveNames, splitBulk, TOOLS, writtenName, type ToolName } from '../packages/aqeel/src/index.ts';
-import { GUIDE_CASES, INTAKE_CASES, KNOWN, PLAN_CASES, POLISH_CASES, PRESENT_CASES } from '../fixtures/aqeel/index.ts';
+import { GUIDE_CASES, GUIDE_REAL_WORDING_CASES, INTAKE_CASES, KNOWN, PLAN_CASES, POLISH_CASES, PRESENT_CASES } from '../fixtures/aqeel/index.ts';
 import { replayReader, type Eval } from './lib.ts';
 
 const POLISH_REJECTED = new Set(['pxe2', 'pxe5']);   // the recorded run: the check rightly refused these two (docs/records/AQEEL-RECORDING-RUN2.md)
@@ -51,6 +51,20 @@ export const evals: Eval[] = [
         } catch { /* missing cassette */ }
       }
       return { passed, total };
+    },
+  },
+  {
+    name: 'aqeel-guide-real-wording', task: 'aqeel-answer', what: 'guide help on the real wording of the five reworded questions (owner 3.0: known misses until recorded in 3.3)',
+    async run() {
+      const { reader } = replayReader();
+      let passed = 0;
+      for (const c of GUIDE_REAL_WORDING_CASES) {
+        try {
+          const a = parseAnswerJson(await reader.readJson(answerTask({ question: c.question, lang: c.lang, results: [{ tool: 'guide_help', data: { passages: c.passages } }], untrusted: [] })));
+          if (a && !writtenName(a.answer, JSON.stringify(c.passages), c.lang) && !filterAnswer(resolveNames(a.answer, c.lang), c.passages, c.lang).includes('{{')) passed++;
+        } catch { /* missing cassette: a known miss */ }
+      }
+      return { passed, total: GUIDE_REAL_WORDING_CASES.length, note: 'known misses until recorded' };
     },
   },
   {

@@ -39,7 +39,7 @@ export class SendController {
     if (!UUID.test(mid)) throw notFound();
     const v = await runOnRfq(this.deps, req, id, false, (tx) => draftView(tx, id, mid, this.deps.now(), req.session.id));
     if (!v) throw notFound();
-    if (v.kind === 'colleague_question' && req.session.role === 'manager') throw notFound();   // a question to a colleague is mail: a Manager reads the RFQ, never its mail
+    if ((v.kind === 'colleague_question' || v.kind === 'handover') && req.session.role === 'manager') throw notFound();   // a question to a colleague, or a hand-over mail, is mail: a Manager reads the RFQ, never its mail
     // the footer's logo, for the page to show under the words (read from the private store; never a public address). Without a logo, or when the store is down, the words are still shown.
     let logoDataUrl: string | null = null;
     if (v.footer?.logo) {

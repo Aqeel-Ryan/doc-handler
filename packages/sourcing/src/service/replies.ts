@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { isCurrencyCode, withChargeType, type Tx } from '@spot/db';
 import { addTimeline, audit, canonicalCurrency, DEFAULT_VOLUMETRIC_DIVISOR, footerOwner, loadPortResolver, movePassedOn, recordReview, stampFooter, type JsonReader } from '@spot/kernel';
 import { resolvePlace } from '@spot/intake';
+import { markAssumedCurrency } from '../quote/assumed.ts';
 import type { Coverage, ObjectStorePort, ReadImages, PartnerReplyRead, QuoteCharge, QuoteReaderContext, QuoteUnit, ReadPartnerReply, ScannerPort, TotalFor } from '../contracts.ts';
 import { alertAssignee, companyInfo, loadRfqContext, loadRfqLanes, type RfqContext } from './context.ts';
 import { assertNoCustomer } from './customer-guard.ts';
@@ -75,6 +76,14 @@ function cleanCoverage(c: unknown): Coverage | null {
 }
 
 /** The evidence of a quote, checked: at most 30 keys, each a short name with a text of at most 600 characters. */
+/** The sentences an image reading came from, as one text: decision 64's assumed mark is decided on what the reading itself quotes (an image has no mail text). */
+function readEvidenceText(r: PartnerReplyRead): string {
+  if (!r) return '';
+  if (r.kind === 'quote') return Object.values(r.evidence ?? {}).join('\n');
+  if (r.kind === 'options') return [...r.options.map((o) => o.evidence ?? ''), ...Object.values(r.evidence ?? {})].join('\n');
+  return '';
+}
+
 export function cleanEvidence(e: unknown): Record<string, string> {
   if (!e || typeof e !== 'object' || Array.isArray(e)) return {};
   const out: Record<string, string> = {};
@@ -100,7 +109,7 @@ export function cleanHandCharges(lines: unknown): QuoteCharge[] {
     const label = str(o.label, 120);
     if (!label) throw new SourcingError('invalid', `Charge line ${n}: give it a name.`);
     if (!SECTIONS.includes(o.section as never)) throw new SourcingError('invalid', `Charge line ${n}: choose origin, freight, destination or other.`);
-    const currency = canonicalCurrency(typeof o.currency === 'string' ? o.currency : '');   // an unambiguous name (RMB, euro) is its code
+    const currency = canonicalCurrency(typeof o.currency === 'string' ? o.currency : '');   // an unambiguous name (RMB, euro) is its code; '$' is USD and dirham AED (decision 64)
     if (!/^[A-Z]{3}$/.test(currency)) throw new SourcingError('invalid', `Charge line ${n}: the currency must be a three-letter code, for example USD.`);
     if (typeof o.amount !== 'number' || !Number.isFinite(o.amount) || o.amount <= 0 || o.amount > 1e9) throw new SourcingError('invalid', `Charge line ${n}: the amount must be a number above zero.`);
     const basis = typeof o.basis === 'string' && BASES.includes(o.basis as never) ? o.basis : 'flat';
@@ -112,7 +121,7 @@ export function cleanHandCharges(lines: unknown): QuoteCharge[] {
 export function cleanQuote(q: QuoteFields, lenient: boolean): CleanQuote {
   const warnings = [...(q.warnings ?? [])];
   const bad = (m: string): never => { throw new SourcingError('invalid', m); };
-  const currency = canonicalCurrency(typeof q.currency === 'string' ? q.currency : '');   // RMB, CNH, euro, £ ... are read as their one code; '$', 'dollar' and the rest are not (they stay as written and fail below)
+  const currency = canonicalCurrency(typeof q.currency === 'string' ? q.currency : '');   // RMB, CNH, euro, £ ... are read as their one code; a bare '$' is USD and a bare dirham AED (decision 64); 'dollar' and the other ambiguous words are not (they stay as written and fail below)
   if (!/^[A-Z]{3}$/.test(currency)) bad('The currency must be a three-letter code, for example USD.');
   if (!isCurrencyCode(currency)) bad(`${currency} is not a currency code Spot knows, so the currency is not stated: a person sets it.`);
   if (typeof q.unit_amount !== 'number' || !Number.isFinite(q.unit_amount) || q.unit_amount <= 0) bad('The amount must be a number above zero.');
@@ -348,7 +357,7 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
       else {
         for (const f of r.files) if (f.id && f.status !== 'text') fileRead.set(f.id, { status: f.status, note: f.reason });
         readNotes.push(...r.notes);
-        if (r.kind === 'read') { imageRead = 'read'; read = r.read; imageFiles = r.files.filter((f) => f.status === 'read').map((f) => ({ id: f.id, filename: f.filename })); }
+        if (r.kind === 'read') { imageRead = 'read'; read = markAssumedCurrency(r.read, readEvidenceText(r.read)); imageFiles = r.files.filter((f) => f.status === 'read').map((f) => ({ id: f.id, filename: f.filename })); }
         else if (r.kind === 'unreadable') { imageRead = 'unreadable'; imageNote = `This file could not be read: ${r.reason}. Enter the price by hand.`; }
         else if (r.kind === 'capped') { imageRead = 'capped'; imageNote = r.message; }
       }
@@ -482,7 +491,7 @@ export async function pickReplyOption(tx: Tx, actor: string, replyId: string, op
   const rep = (await tx.query(`SELECT id, rfq_id, partner_id, request_id, outcome, note, read_by, received_at FROM partner_reply WHERE id = $1 FOR UPDATE`, [replyId])).rows[0];
   if (!rep || (deps.rfqId && rep.rfq_id !== deps.rfqId)) throw new SourcingError('not_found', 'That reply could not be found.');
   await assertPartnerOn(tx, rep.partner_id);
-  let saved: { options?: Array<{ currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string; evidence?: string }>; reason?: string | null; picked?: number; readFromImage?: boolean; imageFiles?: Array<{ id: string | null; filename: string }> } = {};
+  let saved: { options?: Array<{ currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string; evidence?: string; currency_assumed?: string }>; reason?: string | null; picked?: number; readFromImage?: boolean; imageFiles?: Array<{ id: string | null; filename: string }> } = {};
   try { saved = rep.note ? JSON.parse(rep.note) : {}; } catch { saved = {}; }
   if (saved.picked != null || (rep.outcome === 'quote' && Array.isArray(saved.options))) throw new SourcingError('conflict', 'An option of this reply was already chosen.');
   if (rep.outcome !== 'options' || !Array.isArray(saved.options)) throw new SourcingError('conflict', 'This reply has no options to choose from.');
@@ -490,9 +499,9 @@ export async function pickReplyOption(tx: Tx, actor: string, replyId: string, op
   if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex >= saved.options.length) throw new SourcingError('invalid', 'Choose one of the options that were read.');
   const o = saved.options[optionIndex]!;
   // an option with no currency takes the person's; an option with one keeps its own
-  const typed = o.currency ? null : (deps.currency ?? '').trim().toUpperCase();
+  const typed = o.currency ? null : canonicalCurrency(deps.currency ?? '');   // a typed '$' is USD, a typed dirham AED (decision 64); an ambiguous word stays as written and is refused below
   if (typed !== null && !/^[A-Z]{3}$/.test(typed)) throw new SourcingError('refused', SET_CURRENCY_FIRST);
-  const q = cleanQuote({ currency: typed ?? o.currency, unit_amount: o.unit_amount, unit: o.unit, unit_said: o.unit_said ?? null, confidence: 'unsure', evidence: o.evidence ? { price: o.evidence, ...(typed ? { typed: 'currency' } : { currency: o.evidence }), unit: o.evidence } : {} }, true);
+  const q = cleanQuote({ currency: typed ?? o.currency, unit_amount: o.unit_amount, unit: o.unit, unit_said: o.unit_said ?? null, confidence: 'unsure', evidence: { ...(o.evidence ? { price: o.evidence, ...(typed ? { typed: 'currency' } : { currency: o.evidence }), unit: o.evidence } : {}), ...(!typed && o.currency_assumed ? { currency_assumed: o.currency_assumed } : {}) } }, true);
   const rfqLanes = await rfqLaneIdsOf(tx, rep.rfq_id);
   const req = rep.request_id ? ((await tx.query(`SELECT lane_id, lane_ids FROM rfq_message WHERE id = $1`, [rep.request_id])).rows[0] ?? null) : null;
   const asked = assignedFromRequest(rfqLanes, req);
@@ -557,6 +566,7 @@ export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch
   const evidence = cleanEvidence(cur.evidence);
   const typed = new Set((evidence.typed ?? '').split(',').filter(Boolean));
   for (const f of changed) for (const k of EVIDENCE_OF[f] ?? []) { delete evidence[k]; typed.add(k); }
+  if (changed.includes('currency')) delete evidence.currency_assumed;   // a currency a person set is no longer assumed (decision 64)
   if (typed.size) evidence.typed = [...typed].join(',');
   await tx.query(
     `UPDATE partner_quote SET currency = $2, unit_amount = $3, unit = $4, unit_said = $5, total_amount = $6, transit_days = $7, etd = $8, valid_until = $9, carrier = $10, notes = $11, routing = $12, via_port = $13, coverage = $14,

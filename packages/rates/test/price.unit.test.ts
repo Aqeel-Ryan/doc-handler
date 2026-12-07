@@ -33,6 +33,17 @@ describe('priceFromSheet: hand-worked figures', () => {
     expect(r).toMatchObject({ ok: true, freight: 60 });
     if (r.ok) expect(r.steps.map((s) => s.kind)).toEqual(['rate', 'minimum']);
   });
+  it('round 3.0: the W/M minimum of 1 cbm stays and its step carries the coded note lcl_minimum with the cargo\'s own figure (freight, extra and surcharge); none at 1 cbm or more', () => {
+    const l = line({ lineNo: 2, basis: 'per_cbm', amount: 38 });
+    const r = priceFromSheet({ ...base, mode: 'LCL', line: l, group: [l], cargo: { weightKg: 100, volumeCbm: 0.4, equipment: {} } });
+    expect(r).toMatchObject({ ok: true, freight: 38 });
+    if (r.ok) expect(r.steps[0]).toMatchObject({ kind: 'rate', qty: 1, noteCode: 'lcl_minimum', noteParams: { wm: 0.4 } });
+    const big = priceFromSheet({ ...base, mode: 'LCL', line: l, group: [l], cargo: { weightKg: 4200, volumeCbm: 3, equipment: {} } });
+    if (big.ok) expect(big.steps[0]!.noteCode).toBeUndefined();
+    const x = line({ lineNo: 3, section: 'destination', basis: 'per_cbm', amount: 12, label: 'CFS' });
+    const withExtra = priceFromSheet({ ...base, mode: 'LCL', line: l, group: [l], extras: [x], cargo: { weightKg: 300, volumeCbm: 0.5, equipment: {} } });
+    if (withExtra.ok) expect(withExtra.steps.find((s) => s.kind === 'extra')).toMatchObject({ qty: 1, total: 12, noteCode: 'lcl_minimum', noteParams: { wm: 0.5 } });
+  });
   it('LCL with a volume and no weight is not priced (nothing guessed)', () => {
     const l = line({ lineNo: 2, basis: 'per_cbm', amount: 38 });
     expect(priceFromSheet({ ...base, mode: 'LCL', line: l, group: [l], cargo: { weightKg: null, volumeCbm: 3, equipment: {} } })).toMatchObject({ ok: false, code: 'no_weight' });

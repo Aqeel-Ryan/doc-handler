@@ -51,7 +51,7 @@
   "mailbox": "A mailbox connected to MARSA (a person's own, or the common RFQ mailbox).",
   "mailbox_registry": "Lookup of a mailbox ID to its company, read before the company is known. IDs only.",
   "margin_rule": "A markup rule by mode, countries or customer (owned by the Owner).",
-  "message_file": "The company document attached to a draft mail to a partner, with the checksum the message hash covers.",
+  "message_file": "The file attached to a draft mail (a company document to a partner, or a hand-over document to a colleague), with the checksum the message hash covers.",
   "oauth_state_use": "A single-use sign-in nonce, kept to stop replays (security only).",
   "partner_quote": "A price a freight partner gave for an RFQ lane: read from mail, typed, or taken from a rate sheet.",
   "partner_reply": "A mail (or pasted text) from a partner about an RFQ.",
@@ -2187,10 +2187,13 @@
    "d": "Who changed it last."
   },
   "message_file.company_document_id": {
-   "d": "The company document version that is attached."
+   "d": "The company document version that is attached (the protection document); empty when the file is a document MARSA generated for this draft."
   },
   "message_file.created_at": {
    "d": "When the file was attached."
+  },
+  "message_file.handover_kind": {
+   "d": "Which hand-over document a generated file is (operations or accounts); empty for a company document."
   },
   "message_file.filename": {
    "d": "The file name shown on the mail (up to 200 characters).",
@@ -2200,6 +2203,9 @@
   },
   "message_file.message_id": {
    "d": "The draft mail the file is attached to."
+  },
+  "message_file.object_key": {
+   "d": "Where a document MARSA generated for this draft (a hand-over PDF) is kept in the private file store; empty for a company document."
   },
   "message_file.sha256": {
    "d": "The checksum of the attached file, covered by the message hash."

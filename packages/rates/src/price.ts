@@ -13,8 +13,8 @@ export interface PriceStep {
   section: Section; lineNo: number; label: string; basis: LineBasis | 'percent_of_freight'; unit: string; qty: number; amount: number; total: number; currency: string;
   /** The break the chargeable weight fell in (air). */
   breakFromKg?: number;
-  /** Said in words by the screen from the code: minimum (the minimum took over). */
-  noteCode?: 'minimum';
+  /** Said in words by the screen from the code: minimum (the sheet's minimum charge took over); lcl_minimum (round 3.0: a per-cbm W/M quantity under 1 is charged as 1 cbm, and said). */
+  noteCode?: 'minimum' | 'lcl_minimum';
   noteParams?: Record<string, string | number>;
 }
 export type PriceResult =
@@ -110,6 +110,19 @@ export function breakRow(rows: readonly SheetLine[], kg: number): SheetLine | nu
   return pick;
 }
 
+/** The cargo's own W/M figure (the greater of cbm and tonnes) BEFORE the minimum of 1 cbm; null when it is not an LCL per-cbm quantity or the RFQ states neither figure. */
+function lclRawWm(basis: LineBasis | 'percent_of_freight', mode: SheetMode, c: SheetCargo): number | null {
+  if (basis !== 'per_cbm' || mode !== 'LCL') return null;
+  const e = c.equipment ?? {};
+  const cbm = pos(c.volumeCbm) ?? pos(e.cbm), kg = pos(c.weightKg) ?? pos(e.kg);
+  return cbm == null || kg == null ? null : Math.max(cbm, kg / 1000);
+}
+/** The coded note of a step whose quantity is the W/M minimum (said by the comparison and the breakdown), or nothing. */
+const lclNote = (basis: LineBasis | 'percent_of_freight', mode: SheetMode, c: SheetCargo): Pick<PriceStep, 'noteCode' | 'noteParams'> => {
+  const wm = lclRawWm(basis, mode, c);
+  return wm != null && wm < 1 ? { noteCode: 'lcl_minimum', noteParams: { wm: round2(wm) } } : {};
+};
+
 export function priceFromSheet(i: PriceInput): PriceResult {
   const steps: PriceStep[] = [];
   const notes: string[] = [];
@@ -138,7 +151,7 @@ export function priceFromSheet(i: PriceInput): PriceResult {
     if (!q.ok) return fail(q);
     tons = q.tons;
     const gross = round2(line.amount * q.q.qty);
-    steps.push({ kind: 'rate', section: 'freight', lineNo: line.lineNo, label: line.label, basis: line.basis, unit: q.q.unit, qty: q.q.qty, amount: line.amount, total: gross, currency: i.currency, });
+    steps.push({ kind: 'rate', section: 'freight', lineNo: line.lineNo, label: line.label, basis: line.basis, unit: q.q.unit, qty: q.q.qty, amount: line.amount, total: gross, currency: i.currency, ...lclNote(line.basis, i.mode, i.cargo) });
     freightBase = gross;
     if (line.minCharge != null && gross < line.minCharge) {
       steps.push({ kind: 'minimum', section: 'freight', lineNo: line.lineNo, label: line.label, basis: line.basis, unit: q.q.unit, qty: 1, amount: line.minCharge, total: line.minCharge, currency: i.currency, noteCode: 'minimum', noteParams: { minimum: line.minCharge } });
@@ -155,7 +168,7 @@ export function priceFromSheet(i: PriceInput): PriceResult {
     const cur = s.basis === 'percent_of_freight' ? i.currency : s.currency ?? i.currency;
     if (s.section === 'freight' && cur !== i.currency) return `${s.label} (line ${s.lineNo}): it is in ${cur} and the freight is in ${i.currency}.`;
     const total = s.basis === 'percent_of_freight' ? round2((freightBase * s.amount) / 100) : round2(s.amount * q.q.qty);
-    steps.push({ kind: s.kind, section: s.section, lineNo: s.lineNo, label: s.label, basis: s.basis, unit: q.q.unit, qty: s.basis === 'percent_of_freight' ? 1 : q.q.qty, amount: s.amount, total, currency: cur });
+    steps.push({ kind: s.kind, section: s.section, lineNo: s.lineNo, label: s.label, basis: s.basis, unit: q.q.unit, qty: s.basis === 'percent_of_freight' ? 1 : q.q.qty, amount: s.amount, total, currency: cur, ...lclNote(s.basis, i.mode, i.cargo) });
     if (s.section === 'freight') freight = round2(freight + total);
     return null;
   };
@@ -164,7 +177,7 @@ export function priceFromSheet(i: PriceInput): PriceResult {
     const q = quantityOf(x.basis, i.mode, i.cargo);
     if (!q.ok) return { ok: false, why: `${x.label || `line ${x.lineNo}`} (line ${x.lineNo}): ${q.why}`, code: q.code, params: { line: String(x.lineNo) } };
     const gross = round2(x.amount * q.q.qty);
-    steps.push({ kind: 'extra', section: x.section, lineNo: x.lineNo, label: x.label, basis: x.basis, unit: q.q.unit, qty: q.q.qty, amount: x.amount, total: x.minCharge != null && gross < x.minCharge ? x.minCharge : gross, currency: i.currency });
+    steps.push({ kind: 'extra', section: x.section, lineNo: x.lineNo, label: x.label, basis: x.basis, unit: q.q.unit, qty: q.q.qty, amount: x.amount, total: x.minCharge != null && gross < x.minCharge ? x.minCharge : gross, currency: i.currency, ...lclNote(x.basis, i.mode, i.cargo) });
   }
   for (const s of [...origin, ...dest]) { const why = apply(s); if (why) return { ok: false, why, code: 'surcharge_unpriced', params: { line: String(s.lineNo) } }; }
   return { ok: true, unit, unitAmount, currency: i.currency, freight: round2(freight), steps, chargeable, revenueTons: tons, notes };

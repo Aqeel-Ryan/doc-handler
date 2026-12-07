@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Tx } from '@spot/db';
-import { addTimeline, audit } from '@spot/kernel';
+import { addTimeline, audit, HANDOVER_OUTSIDE, loadInsideCheck, stampFooter } from '@spot/kernel';
 import { FONT_DIR, renderHtmlPdf } from '@spot/quoting/pdf';
 import { storedTerms, termsText } from '@spot/quoting/quotation';
 import { equipmentLine, SourcingError } from '@spot/sourcing/service';
@@ -204,4 +204,70 @@ export const handoverPdf = (kind: HandoverKind, s: HandoverSheet): Promise<Uint8
 export async function noteHandover(tx: Tx, actor: string, rfqId: string, kind: HandoverKind, format: 'pdf' | 'csv'): Promise<void> {
   await addTimeline(tx, { rfqId, actor, kind: `handover.${kind}`, data: { format } });
   await audit(tx, { actor, action: `handover.${kind}`, entity: 'rfq', entityId: rfqId, data: { format } });
+}
+
+// ───────────────────────── sending a hand-over document (decision 66) ─────────────────────────
+/**
+ * DECISION 66: a hand-over document can be SENT as well as downloaded. Sending is a mail MARSA PREPARES (kind 'handover'): template words only (no model, decision 37), addressed to ONE address INSIDE the company
+ * (an active user of the company or an address on one of its own domains: the same check as "Ask a colleague", decision 48), with the document's PDF attached. The PDF is generated when the draft is made and kept
+ * in the private file store, so the coordinator sends exactly the bytes they read (the sha256 is covered by the message hash). Nothing is sent here: the person reads the draft and presses Send through the ONE
+ * Send route, which checks the address again (prepareSend). An address outside the company is refused when the draft is made, when it is edited, and at Send.
+ */
+export { HANDOVER_OUTSIDE };
+export class HandoverMailError extends Error {
+  constructor(readonly code: 'bad_address' | 'outside_address' | 'not_confirmed', message: string, readonly params: Record<string, string> = {}) { super(message); }
+}
+const EMAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
+
+/** Throws HandoverMailError unless every address is a well-formed address INSIDE the company. */
+export async function handoverMustBeInside(tx: Tx, addresses: string[]): Promise<void> {
+  const inside = await loadInsideCheck(tx);
+  for (const a of addresses) {
+    if (!EMAIL.test(a)) throw new HandoverMailError('bad_address', '“{address}” is not an email address.', { address: a });
+    if (!inside(a)) throw new HandoverMailError('outside_address', HANDOVER_OUTSIDE, { address: a });
+  }
+}
+
+export const handoverFilename = (kind: HandoverKind, reference: string): string => `Handover-${kind}-${reference}.pdf`.replace(/[^A-Za-z0-9._ -]+/g, '_').slice(0, 120);
+
+/** The words of the mail (English, MARSA's own template; the document itself carries the facts). */
+export function handoverMessage(kind: HandoverKind, s: HandoverSheet): { subject: string; body: string } {
+  const what = kind === 'operations' ? 'the operations hand-over' : 'the accounts hand-over';
+  const lane = s.lanes.map((l) => [l.origin && l.destination ? `${l.origin} to ${l.destination}` : null, l.mode].filter(Boolean).join(', ')).filter(Boolean).join('; ');
+  return {
+    subject: `[${s.reference}] ${handoverTitle(kind)}`,
+    body: [`Hello,`, `${s.reference}${lane ? ` (${lane})` : ''} was won. Attached is ${what} document.`, `${INTERNAL_HEADING}.`, 'Thank you.'].join('\n\n'),
+  };
+}
+
+/**
+ * Makes the DRAFT (a person's click). `pdf` is the document the caller rendered and stored (key and sha256). The RFQ must be won with at least one booking confirmation sent (the same rule as the download).
+ * Writes the message, its file, the sender's footer, a timeline row and an audit row (decision 42: what MARSA prepared is on record). Sends nothing.
+ */
+export async function draftHandoverMail(tx: Tx, a: { actor: string; userId: string; rfqId: string; kind: HandoverKind; to: string; sheet: HandoverSheet; pdf: { key: string; sha256: string }; mailboxId?: string | null }): Promise<{ messageId: string }> {
+  const to = a.to.trim().toLowerCase();
+  await handoverMustBeInside(tx, [to]);
+  if (!a.sheet.legs.some((l) => l.confirmed)) throw new HandoverMailError('not_confirmed', 'The hand-over documents are made once a booking confirmation has been sent for this RFQ.');
+  const m = handoverMessage(a.kind, a.sheet);
+  // an earlier unsent draft of the same document is replaced by this one (a sent one stays on record)
+  await tx.query(`UPDATE rfq_message m SET status = 'cancelled', updated_at = now() FROM message_file f WHERE f.message_id = m.id AND f.tenant_id = m.tenant_id AND m.rfq_id = $1 AND m.kind = 'handover' AND f.handover_kind = $2 AND m.status = 'draft'`, [a.rfqId, a.kind]);
+  const box = a.mailboxId ?? (await tx.query(`SELECT source_mailbox_id FROM rfq WHERE id = $1`, [a.rfqId])).rows[0]?.source_mailbox_id ?? null;
+  const id = (await tx.query(
+    `INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, recipient_basis, to_addrs, cc_addrs, subject, body, language, mailbox_id, created_by)
+     VALUES (app_current_tenant(), $1, 'handover', 'draft', 'manual', $2, '{}', $3, $4, 'en', $5, $6) RETURNING id`,
+    [a.rfqId, [to], m.subject.slice(0, 300), m.body, box, a.actor])).rows[0].id as string;
+  const filename = handoverFilename(a.kind, a.sheet.reference);
+  await tx.query(`INSERT INTO message_file (message_id, tenant_id, company_document_id, object_key, handover_kind, filename, sha256) VALUES ($1, app_current_tenant(), NULL, $2, $3, $4, $5)`, [id, a.pdf.key, a.kind, filename, a.pdf.sha256]);
+  await stampFooter(tx, id, 'rfq.handover', a.userId);
+  await addTimeline(tx, { rfqId: a.rfqId, actor: a.actor, kind: 'handover.mail_drafted', data: { kind: a.kind, message_id: id } });
+  await audit(tx, { actor: a.actor, action: `handover.${a.kind}.drafted`, entity: 'rfq_message', entityId: id, data: { rfq: a.rfqId, kind: a.kind, sha256: a.pdf.sha256 } });
+  return { messageId: id };
+}
+
+/** The hand-over mails of an RFQ (the newest of each kind that is not cancelled), for the card: which kind, the draft's id, its status and recipient. Reads only. */
+export async function handoverMails(tx: Tx, rfqId: string): Promise<Array<{ kind: HandoverKind; messageId: string; status: string; to: string[]; sentAt: Date | null }>> {
+  const rows = (await tx.query(
+    `SELECT DISTINCT ON (f.handover_kind) f.handover_kind, m.id, m.status, m.to_addrs, m.sent_at FROM rfq_message m JOIN message_file f ON f.message_id = m.id AND f.tenant_id = m.tenant_id
+      WHERE m.rfq_id = $1 AND m.kind = 'handover' AND m.status <> 'cancelled' ORDER BY f.handover_kind, m.created_at DESC`, [rfqId])).rows;
+  return rows.map((r) => ({ kind: r.handover_kind as HandoverKind, messageId: r.id, status: r.status, to: r.to_addrs, sentAt: r.sent_at ?? null }));
 }

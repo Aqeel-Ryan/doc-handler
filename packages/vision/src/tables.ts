@@ -1,3 +1,4 @@
+import { canonicalCurrency } from '@spot/kernel';
 import type { PartnerReplyRead, QuoteReaderContext, QuoteUnit } from '@spot/sourcing';
 import { containerKind, currenciesIn, currencyStated, NEEDS_CURRENCY_WHY, figuresIn, groundModelRead, rowMatches, unitsIn, type GroundedResultLike, type HeaderOf, type ModelQuote } from '@spot/sourcing/quote';
 import type { VisionQuote } from './model.ts';
@@ -15,7 +16,7 @@ const only = <T,>(s: Set<T>): T | null => (s.size === 1 ? [...s][0]! : null);
 
 /** The option with currency and unit filled from its header where its own line names none; null (with why) where the header says otherwise than the model. */
 function underHeader(o: Option, notes: string[]): Option | null {
-  const model = o.currency.trim().toUpperCase();
+  const model = canonicalCurrency(o.currency);   // one rule (decision 64): a bare '$' is USD, a bare dirham AED; an ambiguous word stays as written
   const headCur = currenciesIn(o.evidence).size ? null : only(currenciesIn(o.header_evidence));
   if (headCur && model && model !== headCur) { notes.push(`An option (${model} ${money(o.unit_amount)}) differs from its column header (${headCur}): it was dropped.`); return null; }
   const heads = unitsIn(o.evidence).size ? new Set<QuoteUnit>() : unitsIn(o.header_evidence);
@@ -71,7 +72,7 @@ function groundBreaks(m: VisionQuote, T: string, ctx: QuoteReaderContext): Groun
   if (!named || (groups.length === 1 && (!ctx.places || matched.length === 1))) return groundModelRead(m as ModelQuote, T, ctx, null, headerOf);
   if (matched.length !== 1) {
     const why = `The sheet lists weight breaks for ${groups.length} lane(s) and ${matched.length ? 'more than one' : 'none'} could be told to be the lane asked: nothing was taken, a person picks.`;
-    const currency = (b: Break) => only(currenciesIn(b.header_evidence)) ?? m.currency.trim().toUpperCase();
+    const currency = (b: Break) => only(currenciesIn(b.header_evidence)) ?? canonicalCurrency(m.currency);
     // a currency the sheet states neither over nor beside the break stays blank for the person to set
     const stated = (b: Break) => { const c = currency(b); return /^[A-Z]{3}$/.test(c) && currencyStated(c, b.evidence, `${T}\n${b.header_evidence}`) ? c : ''; };
     const options = m.breaks.filter((b) => b.rate_per_kg > 0).map((b) => ({ currency: stated(b), unit_amount: b.rate_per_kg, unit: 'per_kg' as const, label: `${b.row_origin} to ${b.row_destination}, from ${b.from_kg} kg`.slice(0, 140), evidence: b.evidence }));

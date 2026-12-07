@@ -22,6 +22,12 @@ export const SERVER_LABELS: string[] = [
   uiText("The customer did not state this, so there is nothing to remove."),
   uiText("“{address}” is not an email address."),
   uiText("{address} is not inside the company. A question to a colleague goes only to a person of the company or an address on its own domains."),
+  // the hand-over mail (decision 66: packages/kernel/src/inside.ts, apps/api/src/modules/outcome/outcome.controller.ts, packages/quoting/src/send/prepare.ts)
+  uiText("{address} is not inside the company. A hand-over document goes only to a person of the company or an address on its own domains."),
+  uiText("Give the email address of a colleague inside the company."),
+  uiText("File storage is not set up, so the document cannot be attached. Download it instead."),
+  uiText("This RFQ is no longer won, so its hand-over document is not sent. Make it again if the RFQ is won again."),
+  uiText("This message has no hand-over document attached. Make the draft again."),
   // approvals and reports (packages/quoting/src/approval, apps/api/src/modules/approvals, packages/quoting/src/send/prepare.ts, apps/api/src/modules/reports)
   uiText("Waiting for approval by {name}."),
   uiText("Waiting for approval."),

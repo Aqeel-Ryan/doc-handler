@@ -7,6 +7,7 @@ import {
   type PartyDetail, type PartyLine,
 } from '@spot/sourcing/service';
 import { PROTECTION_DECLINE_REASONS, PROTECTION_SKIP_REASONS, DECLINE_REASONS } from '@spot/db';
+import { handoverMails } from './handover.ts';
 
 /**
  * AFTER WON (round 2.3; decisions 16, 38, 43, 44, 47; docs/plans/AFTER-WON.md as reconciled). When an RFQ is WON, one LEG per chosen partner is made on the accepted option (`booking_leg`).
@@ -135,6 +136,8 @@ export async function startBooking(tx: Tx, actor: string, rfqId: string, o: { no
 /** The RFQ was reopened: the legs of this win are cancelled (what was SENT stays sent; unsent drafts are cancelled), "Booking confirmed" and "Passed on" are cleared, a pending skip request is cancelled. */
 export async function cancelLegs(tx: Tx, actor: string, rfqId: string, now: Date = new Date()): Promise<number> {
   const legs = (await tx.query(`SELECT id, protection_message_id, confirmation_message_id, skip_approval_id FROM booking_leg WHERE rfq_id = $1 AND cancelled_at IS NULL`, [rfqId])).rows;
+  // an unsent hand-over mail (decision 66) is for the win that is now undone: cancelled (a sent one stays on record)
+  await tx.query(`UPDATE rfq_message SET status = 'cancelled', updated_at = now() WHERE rfq_id = $1 AND kind = 'handover' AND status = 'draft'`, [rfqId]);
   for (const l of legs) {
     for (const m of [l.protection_message_id, l.confirmation_message_id]) if (m) await tx.query(`UPDATE rfq_message SET status = 'cancelled', updated_at = now() WHERE id = $1 AND status = 'draft'`, [m]);
     if (l.skip_approval_id) await tx.query(`UPDATE approval_request SET status = 'cancelled', cancelled_why = 'quotation withdrawn' WHERE id = $1 AND status IN ('pending', 'approved')`, [l.skip_approval_id]);
@@ -164,6 +167,8 @@ export interface BookingView {
   rfqStatus: string; assigneeId: string | null; protectionOn: boolean; document: { id: string; version: number; filename: string } | null;
   legs: LegView[]; parties: PartyView[]; partiesConfirmed: boolean; missing: string[];
   bookingConfirmedAt: Date | null; passedOnAt: Date | null; handoverMoment: string | null; allConfirmed: boolean; anyConfirmed: boolean; manager: string | null; detail: PartyDetail;
+  /** The hand-over mails made so far (decision 66): the newest draft or sent mail of each document. */
+  handoverMails: Awaited<ReturnType<typeof handoverMails>>;
 }
 
 /** What the Booking card shows. Stored rows only: it writes nothing and sends nothing. `viewerId` picks the choice 2 answer for the partner text. */
@@ -215,6 +220,7 @@ export async function bookingState(tx: Tx, rfqId: string, viewerId: string | nul
     legs, parties, partiesConfirmed: missing.length === 0 && named.every((p) => p.source === 'person'), missing,
     bookingConfirmedAt: rfq.booking_confirmed_at, passedOnAt: rfq.passed_on_at, handoverMoment: rfq.handover_moment,
     allConfirmed: legs.length > 0 && legs.every((x) => x.state === 'confirmed'), anyConfirmed: legs.some((x) => x.state === 'confirmed'), manager: ctx?.manager?.name ?? null, detail,
+    handoverMails: rfq.status === 'won' ? await handoverMails(tx, rfqId) : [],
   };
 }
 

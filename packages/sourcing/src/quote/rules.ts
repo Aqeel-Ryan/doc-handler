@@ -3,7 +3,7 @@ import type { Mode, PartnerDecline, PartnerOptions, PartnerQuoteRead, QuoteUnit,
 import { AR_UNIT, PER_UNIT, STRONG_UNIT, unitOf } from './units.ts';
 import { expiredWarning, readCharges, saidBasis } from './charges.ts';
 import { coverageSaid, routingSaid } from './coverage.ts';
-import { CURRENCIES, CURRENCY_ALT, codeOk, normaliseCurrencyWords, toIso } from './currencies.ts';
+import { BARE_DOLLAR, CURRENCIES, CURRENCY_ALT, codeOk, normaliseCurrencyWords, toIso } from './currencies.ts';
 import { chargeText, rulesText } from './text.ts';
 import { DIRECT_WORDS, lineWith } from './ground.ts';
 
@@ -53,7 +53,7 @@ interface Cand { currency: string; amount: number; unit: QuoteUnit; said?: strin
 type Found = { currency: string; amount: number; unit: QuoteUnit; said?: string; /** The line of the mail the price was read from, when the rules know it. */ line?: string };
 
 /** A currency and a figure, either order: "USD 1,450" or "1,450 USD". The groups are named so one pattern holds both. */
-const PRICE = (k: string) => String.raw`(?:(?<c${k}>${CURRENCY_ALT}|US\$|\$|€|£)[ \t]*(?<n${k}>\d[\d,.']*\d|\d)|(?<m${k}>\d[\d,.']*\d|\d)[ \t]*(?<d${k}>${CURRENCY_ALT})(?![A-Za-z]))`;
+const PRICE = (k: string) => String.raw`(?:(?<c${k}>${CURRENCY_ALT}|US\$|${BARE_DOLLAR}|€|£)[ \t]*\$?[ \t]*(?<n${k}>\d[\d,.']*\d|\d)|(?<m${k}>\d[\d,.']*\d|\d)[ \t]*(?<d${k}>${CURRENCY_ALT})(?![A-Za-z]))`;
 const priceOf = (g: Record<string, string | undefined>, k: string): { cur: string; n: string } | null => {
   const cur = g[`c${k}`] ?? g[`d${k}`]; const n = g[`n${k}`] ?? g[`m${k}`];
   return cur && n && codeOk(cur) ? { cur, n } : null;
@@ -117,7 +117,7 @@ function leadingUnit(text: string, lane: RulesLane | null): Cand[] {
 
 export function heuristicQuote(mail: ReplyMail, today: Date, lane: RulesLane | null): RulesRead {
   const text = normaliseCurrencyWords(rulesText(mail));
-  const cur = `(${CURRENCY_ALT}|US\\$|\\$|€|£)`;
+  const cur = `(${CURRENCY_ALT}|US\\$|${BARE_DOLLAR}|€|£)`;
   const num = String.raw`(\d[\d,.']*\d|\d)`;
   let found: Found | null = null;
   let options: PartnerOptions['options'] | null = null;
@@ -128,7 +128,7 @@ export function heuristicQuote(mail: ReplyMail, today: Date, lane: RulesLane | n
   const notFreight = new Set(extras.charges.filter((c) => c.section !== 'freight').map((c) => `${c.currency}|${c.amount}`));
   // "USD 1,850 per 40HC", "$1850/cbm", "1,850 USD per container". EVERY price on a line is looked at with the words just before it, so
   // "O/F USD 1850/40HC + THC USD 180" is the freight and not the THC; a minimum, an expired earlier rate and a local charge are not the price.
-  const reA = new RegExp(`${cur}[ \\t]*${num}${PER_UNIT}`, 'gi');
+  const reA = new RegExp(`${cur}[ \\t]*\\$?[ \\t]*${num}${PER_UNIT}`, 'gi');   // "CAD $1,450": the code, then its own sign
   const reB = new RegExp(`${num}[ \\t]*${cur}(?![A-Za-z])${PER_UNIT}`, 'gi');
   const LOCAL = /\b(local|origin chg|dest(?:ination)?\s*(?:chg|charges?)|thc|d\/o|cfs|handling|customs clearance|documentation|doc fee|doc|dthc|othc|waiting|detention|demurrage|storage)\b/i;
   const TOTALISH = /=>|→|\ball-?in(?:clusive)?\b|\btotal\b|\bttl\b|\bnett?\b|\bsum\b|\bgrand\b/i;
@@ -195,9 +195,9 @@ export function heuristicQuote(mail: ReplyMail, today: Date, lane: RulesLane | n
   if (options) return { kind: 'options', options, read_by: 'rules' };
   if (!found) {
     // A lump sum: "total USD 3,700", "all-in 3700 USD", "rate: USD 3,700", "QAR 850 all inclusive"
-    const l = new RegExp(String.raw`(?:total|all-?in|lump\s*sum|rate|offer|quote|price)[^\d\n$€£]{0,20}${cur}[ \t]*${num}`, 'i').exec(text)
+    const l = new RegExp(String.raw`(?:total|all-?in|lump\s*sum|rate|offer|quote|price)[^\d\n$€£]{0,20}${cur}[ \t]*\$?[ \t]*${num}`, 'i').exec(text)
       ?? new RegExp(String.raw`(?:total|all-?in|lump\s*sum|rate|offer|quote|price)[^\d\n$€£]{0,20}${num}[ \t]*${cur}(?![A-Za-z])`, 'i').exec(text)
-      ?? new RegExp(String.raw`${cur}[ \t]*${num}[^\d\n]{0,15}(?:all[- ]?in(?:clusive)?|total|lump\s*sum|nett?)\b`, 'i').exec(text)
+      ?? new RegExp(String.raw`${cur}[ \t]*\$?[ \t]*${num}[^\d\n]{0,15}(?:all[- ]?in(?:clusive)?|total|lump\s*sum|nett?)\b`, 'i').exec(text)
       ?? new RegExp(String.raw`${num}[ \t]*${cur}(?![A-Za-z])[^\d\n]{0,15}(?:all[- ]?in(?:clusive)?|total|lump\s*sum|nett?)\b`, 'i').exec(text);
     if (l) {
       const isCur = (s: string) => CURRENCIES.concat(['US$', '$', '€', '£']).some((c) => c.toLowerCase() === s.toLowerCase());
@@ -264,7 +264,7 @@ const norm = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, '').replace('H
  * the lane asked for; a lump of rows with no container type is not guessed at. The currency is the first one named anywhere on the sheet.
  */
 function tableRate(text: string, lane: RulesLane | null): Found | null {
-  const cur = new RegExp(`(${CURRENCY_ALT})|(US\\$|\\$|€|£)`, 'i').exec(text);
+  const cur = new RegExp(`(${CURRENCY_ALT})|(US\\$|${BARE_DOLLAR}|€|£)`, 'i').exec(text);
   if (!cur || !codeOk(cur[1] ?? 'USD')) return null;
   const currency = cur[2] ? toIso(cur[2]) : toIso(cur[1]!);
   const num = /(\d{1,3}(?:[,.]\d{3})+(?:[.,]\d{1,2})?|\d{2,6}(?:[.,]\d{1,2})?)/;

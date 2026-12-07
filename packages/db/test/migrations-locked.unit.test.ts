@@ -79,6 +79,7 @@ const PINNED: Record<string, string> = {
   '0063_signin_known.sql': 'cd2e84835d71f078fe023e20d3d2cbdbfa84ea642f49600be028f82e2ec27f60',
   '0064_revised_quotation.sql': 'b429388ae92afe8144c93d7158b235c7566da87d57e33b1f137946bf8f50e8b5',
   '0065_after_won.sql': '41e9fdaf1905dbefc176e7c4a091d62a18bde8c6ec51fb6f282e22eea589c75a',
+  '0066_handover_mail.sql': '2f19695b885b4c1a4ad71cc975f99dc739ddb477b3185508fa77b9e9247bc1a8',
 };
 
 /** Edited once before any deployment: exempt from the git comparison (HEAD holds the older text), but pinned above at the CURRENT text, so any further change fails. */

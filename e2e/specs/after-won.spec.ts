@@ -148,6 +148,19 @@ test.describe.serial('After Won', () => {
     expect(pdf.status()).toBe(200);
     expect((await pdf.body()).subarray(0, 4).toString()).toBe('%PDF');
 
+    // decision 66: "Prepare mail" beside the download. An address outside the company is refused (nothing is drafted); an inside address makes a draft with the PDF attached; Send is one mail, to the colleague
+    await page.getByTestId('handover-acc-prepare').click();
+    await page.getByTestId('handover-acc-to').fill('accounts@outside-firm.example');
+    await page.getByTestId('handover-acc-make').click();
+    await expect(page.getByTestId('handover-acc-error')).toContainText(say(lang, 'is not inside the company', 'ليس داخل الشركة'));
+    await expect(page.getByTestId('handover-acc-mail-draft')).toHaveCount(0);
+    await page.getByTestId('handover-acc-to').fill('omar@e2e.test');
+    await page.getByTestId('handover-acc-make').click();
+    await expect(page.getByTestId('handover-acc-mail-draft')).toBeVisible();
+    await expect(page.getByTestId('handover-acc-mail-body')).toContainText('Internal: do not send to the customer');
+    const handed = await sendOne(() => page.getByTestId('handover-acc-mail-send').click(), () => expect(page.getByTestId('handover-acc-sent')).toBeVisible(), 'omar@e2e.test');
+    expect(handed.attachments.map((a) => a.filename)).toEqual(expect.arrayContaining([expect.stringMatching(/^Handover-accounts-.+\.pdf$/)]));
+
     // "Passed on by me" (decision 38): the won RFQ is in the list, and no longer in "Mine"; it is still Sara's
     await page.goto('/rfqs?scope=passed&tab=all');
     await expect(page.getByText(customer, { exact: true })).toBeVisible();

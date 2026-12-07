@@ -16,7 +16,10 @@ export interface BookingData {
   rfqStatus: string; assigneeId: string | null; protectionOn: boolean; document: { id: string; version: number; filename: string } | null;
   legs: BookingLeg[]; parties: Array<{ role: string; name: string; country: string | null; address: string | null; source: 'mail' | 'person' }>; partiesConfirmed: boolean; missing: string[];
   bookingConfirmedAt: string | null; passedOnAt: string | null; handoverMoment: string | null; allConfirmed: boolean; anyConfirmed: boolean; manager: string | null; detail: 'with_contact' | 'name_only'; canEdit: boolean;
+  /** The hand-over mails made so far (decision 66): the newest of each document that is not cancelled. */
+  handoverMails: HandoverMailRow[];
 }
+export interface HandoverMailRow { kind: 'operations' | 'accounts'; messageId: string; status: string; to: string[]; sentAt: string | null }
 /** The reasons a coordinator may give for skipping the document, and a partner for declining it or the booking (the same codes as packages/db/src/code-lists.ts). */
 export const SKIP_REASONS = [
   { code: 'partner_known_in_practice', label: uiText('We know this partner well') }, { code: 'customer_requested', label: uiText('The customer asked for this partner') },

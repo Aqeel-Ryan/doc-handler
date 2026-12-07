@@ -1,7 +1,7 @@
 import type { Tx } from '@spot/db';
 import { sanctionsGuard, type HitView } from '@spot/sanctions/service';
 import { assertNoCustomer, assertNoCustomerBooking, SourcingError } from '@spot/sourcing/service';
-import { addTimeline, audit, bookingBlocked, closeRevision, footerSnapshot, recordReview, stampFooter, type FooterDraftKind } from '@spot/kernel';
+import { addTimeline, audit, bookingBlocked, closeRevision, footerSnapshot, HANDOVER_OUTSIDE, recordReview, stampFooter, type FooterDraftKind } from '@spot/kernel';
 import { ADDRESS_NOT_CONFIRMED, ColleagueError, isCustomerKind, mustBeInside, unconfirmedCustomerRecipient } from '@spot/intake/service';
 import { attachmentShaFor, messageHash } from './hash.ts';
 import { addSignatureForSend } from './signature.ts';
@@ -58,6 +58,15 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
       if (e instanceof ColleagueError) return refuse(422, 'outside_recipient', e.message, e.params);
       throw e;
     }
+  }
+  if (m.kind === 'handover') {
+    // decision 66: a hand-over document goes ONLY inside the company (the "Ask a colleague" check, decision 48), checked again here whatever edited the draft; and only for an RFQ that is still won
+    try { await mustBeInside(tx, [...to, ...cc]); } catch (e) {
+      if (e instanceof ColleagueError) return refuse(422, 'outside_recipient', e.code === 'outside_address' ? HANDOVER_OUTSIDE : e.message, e.params);
+      throw e;
+    }
+    const st = (await tx.query(`SELECT status FROM rfq WHERE id = $1`, [a.rfqId])).rows[0]?.status;
+    if (st !== 'won') return refuse(409, 'not_won', 'This RFQ is no longer won, so its hand-over document is not sent. Make it again if the RFQ is won again.');
   }
   if (partner) {
     // The partner-facing rule runs again at send: text edited anywhere (the database too) that names the customer is refused.
@@ -149,6 +158,12 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
     const f = (await tx.query(`SELECT d.object_key, d.filename, d.sha256 FROM message_file f JOIN company_document d ON d.tenant_id = f.tenant_id AND d.id = f.company_document_id WHERE f.message_id = $1`, [m.id])).rows[0];
     if (!f) return refuse(409, 'no_document', 'This message has no protection document attached. Make the draft again.');
     attachment = { key: f.object_key, sha256: String(f.sha256).trim(), filename: String(f.filename).replace(/[^A-Za-z0-9._ -]+/g, '_').slice(0, 120) || 'Partner-protection-document.pdf' };
+  }
+  if (m.kind === 'handover') {
+    // the hand-over PDF made with the draft (decision 66): the exact bytes the person read (the Send route checks the sha256 again before attaching)
+    const f = (await tx.query(`SELECT object_key, filename, sha256 FROM message_file WHERE message_id = $1 AND object_key IS NOT NULL`, [m.id])).rows[0];
+    if (!f) return refuse(409, 'no_document', 'This message has no hand-over document attached. Make the draft again.');
+    attachment = { key: f.object_key, sha256: String(f.sha256).trim(), filename: String(f.filename).replace(/[^A-Za-z0-9._ -]+/g, '_').slice(0, 120) || 'Handover.pdf' };
   }
   const claimed = await tx.query(
     `UPDATE rfq_message SET status = 'sending', claimed_at = $3, claimed_by = $2, mailbox_id = $4, error = NULL, updated_at = now() WHERE id = $1 AND status = 'draft' RETURNING id`, [m.id, a.userId, now, mailbox.id]);

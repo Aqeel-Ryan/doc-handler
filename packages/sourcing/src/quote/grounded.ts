@@ -1,5 +1,5 @@
 import { appearsIn, arabicDaysStated, parseLooseDate, round2 } from '@spot/intake';
-import { chargeableWeight, DEFAULT_VOLUMETRIC_DIVISOR } from '@spot/kernel';
+import { canonicalCurrency, chargeableWeight, DEFAULT_VOLUMETRIC_DIVISOR } from '@spot/kernel';
 // The pure air arithmetic of packages/rates (a relative import: @spot/rates depends on @spot/sourcing, so the package cannot be imported from here without a cycle).
 import { airFreight, type WeightBreak } from '../../../rates/src/arith.ts';
 import type { Coverage, PartnerOptions, PartnerQuoteRead, PartnerReplyRead, QuoteReaderContext, QuoteUnit } from '../contracts.ts';
@@ -68,7 +68,7 @@ export function groundModelRead(m: ModelQuote, text: string, ctx: QuoteReaderCon
     const options: PartnerOptions['options'] = [];
     for (const o of m.options) {
       const e = g(o.evidence);
-      const cur = o.currency.toUpperCase();
+      const cur = canonicalCurrency(o.currency);   // one rule in every reader (decision 64): '$' is USD and 'dirham' AED, marked assumed at readPartnerReply; anything ambiguous stays as written
       if (!e) { note(`An option (${o.label || o.unit_amount}) has no sentence that is in the mail: it was dropped.`); continue; }
       if (!(o.unit_amount > 0) || !figureOk(o.unit_amount, e, text)) { note(`An option's price (${o.unit_amount}) does not appear in the mail: it was dropped.`); continue; }
       // a sentence that names a DIFFERENT currency contradicts the option; one that names none, with none stated elsewhere for it, is offered with the currency blank
@@ -85,7 +85,7 @@ export function groundModelRead(m: ModelQuote, text: string, ctx: QuoteReaderCon
 
   // ───────────── a quote ─────────────
   const ev: Record<string, string> = {};
-  const cur = m.currency.trim().toUpperCase();
+  const cur = canonicalCurrency(m.currency);   // decision 64, as above
 
   // The model's reading of the price, as options for a person (used when the model and the rules disagree).
   const modelOption = (label: string, e: string | null): PartnerOptions['options'][number] => ({ currency: cur, unit_amount: m.unit_amount, unit: m.unit as QuoteUnit, ...(m.unit_said ? { unit_said: m.unit_said } : {}), label, ...(e ? { evidence: e } : {}) });

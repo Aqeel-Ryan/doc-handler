@@ -380,10 +380,10 @@ describe('AIR WEIGHT BREAKS: the code picks the break by arithmetic from the cha
 
 describe('Arabic: sentences, digits and words', () => {
   it('Arabic-Indic digits in the mail are the same figures; the Arabic sentence is kept verbatim as the evidence', async () => {
-    const body = 'مرحباً،\nالسعر ١٬٤٥٠ دولار للحاوية ٤٠ قدم. مدة الشحن ٢٥ يوم.';
-    const r = await read(modelAnswer({ currency: 'USD', unit_amount: 1450, unit: 'per_container', price_evidence: 'السعر ١٬٤٥٠ دولار للحاوية ٤٠ قدم.', transit_days: 25, transit_evidence: 'مدة الشحن ٢٥ يوم.' }), body);
+    const body = 'مرحباً،\nالسعر ١٬٤٥٠ دولار أمريكي للحاوية ٤٠ قدم. مدة الشحن ٢٥ يوم.';
+    const r = await read(modelAnswer({ currency: 'USD', unit_amount: 1450, unit: 'per_container', price_evidence: 'السعر ١٬٤٥٠ دولار أمريكي للحاوية ٤٠ قدم.', transit_days: 25, transit_evidence: 'مدة الشحن ٢٥ يوم.' }), body);
     expect(q(r)).toMatchObject({ currency: 'USD', unit_amount: 1450, unit: 'per_container', transit_days: 25 });
-    expect(q(r).evidence).toMatchObject({ price: 'السعر ١٬٤٥٠ دولار للحاوية ٤٠ قدم.', transit: 'مدة الشحن ٢٥ يوم.' });
+    expect(q(r).evidence).toMatchObject({ price: 'السعر ١٬٤٥٠ دولار أمريكي للحاوية ٤٠ قدم.', transit: 'مدة الشحن ٢٥ يوم.' });
   });
   it('Arabic routing words (مباشر) and a Latin figure in an Arabic sentence', async () => {
     const body = 'السعر USD 2,050 لكل حاوية 40HC، خدمة مباشرة.';

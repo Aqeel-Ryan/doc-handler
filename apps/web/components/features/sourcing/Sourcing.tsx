@@ -15,6 +15,7 @@ import { DraftFooter } from '@/components/features/quotation/DraftFooter';
 import { SheetBreakdown } from '@/components/features/rates/SheetBreakdown';
 import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
 import { StuckSending } from '@/components/features/quotation/StuckSending';
+import { AssumedCurrency } from './AssumedCurrency';
 
 type Missing = Array<{ field: string; text: string }>;
 interface Reply<D = unknown> { ok: boolean; data: D | null; text: string; missing?: Missing; code?: string; noReviewer?: boolean }
@@ -371,17 +372,17 @@ function Replies({ rfqId, canEdit, replies, partners, lanes, requests }: { rfqId
 }
 
 /** The several prices a partner gave (stored with the reply as JSON): shown as a short list for a person to pick from. `reason` is set when ONE figure was ambiguous (3.700). */
-function optionsOf(note: string | null): { items: string[]; evidence: Array<string | null>; why: string | null; reason: string | null; seen: string | null; choices: Array<{ figure: string; words: string; amount: string }>; blank: boolean[] } | null {
+function optionsOf(note: string | null): { items: string[]; evidence: Array<string | null>; why: string | null; reason: string | null; seen: string | null; choices: Array<{ figure: string; words: string; amount: string }>; blank: boolean[]; assumed: Array<string | null> } | null {
   if (!note) return null;
   try {
-    const o = JSON.parse(note) as { options?: Array<{ currency?: string; unit_amount?: number; unit_said?: string; label?: string; evidence?: string }>; why?: string | null; reason?: string | null; evidence?: { price?: string } };
+    const o = JSON.parse(note) as { options?: Array<{ currency?: string; unit_amount?: number; unit_said?: string; label?: string; evidence?: string; currency_assumed?: string }>; why?: string | null; reason?: string | null; evidence?: { price?: string } };
     if (!Array.isArray(o.options)) return null;
     const choices = o.options.map((x) => {
       const m = /^(.*?)\s*\((.*)\)\s*$/.exec(x.label ?? '');
       const amount = typeof x.unit_amount === 'number' ? money(x.unit_amount) : '';
       return { figure: (m?.[1] ?? x.label ?? amount).trim(), words: (m?.[2] ?? amount).trim(), amount };
     });
-    return { items: o.options.map((x) => `${x.label ? `${x.label}: ` : ''}${x.currency ?? ''} ${typeof x.unit_amount === 'number' ? money(x.unit_amount) : ''} ${x.unit_said ?? ''}`.replace(/\s+/g, ' ').trim()), evidence: o.options.map((x) => (typeof x.evidence === 'string' && x.evidence ? x.evidence : null)), why: o.why ?? null, reason: o.reason ?? null, seen: typeof o.evidence?.price === 'string' ? o.evidence.price : null, choices, blank: o.options.map((x) => !x.currency) };
+    return { items: o.options.map((x) => `${x.label ? `${x.label}: ` : ''}${x.currency ?? ''} ${typeof x.unit_amount === 'number' ? money(x.unit_amount) : ''} ${x.unit_said ?? ''}`.replace(/\s+/g, ' ').trim()), evidence: o.options.map((x) => (typeof x.evidence === 'string' && x.evidence ? x.evidence : null)), why: o.why ?? null, reason: o.reason ?? null, seen: typeof o.evidence?.price === 'string' ? o.evidence.price : null, choices, blank: o.options.map((x) => !x.currency), assumed: o.options.map((x) => (typeof x.currency_assumed === 'string' ? x.currency_assumed : null)) };
   } catch { return null; }
 }
 
@@ -452,7 +453,7 @@ function ReplyCard({ rfqId, r, canEdit, lanes, asked }: { rfqId: string; r: Sour
           <ul className="plain-list">
             {opts.items.map((o, i) => (
               <li key={i}>
-                <span dir="auto">{o}</span>
+                <span dir="auto">{o}</span><AssumedCurrency from={opts.assumed[i]} />
                 {opts.evidence[i] && <div className="small muted evidence" data-testid="option-evidence"><q dir="auto">{opts.evidence[i]}</q></div>}
                 {canEdit && pickable && <button type="button" className="button small" disabled={busy} data-testid="pick-option" onClick={() => void pick(i, opts.blank[i])}><T>Use this one</T></button>}
               </li>
@@ -577,7 +578,7 @@ function ImageRead({ rfqId, q }: { rfqId: string; q: SourcingQuote }) {
   const lang = useLang();
   const zone = useZone();
   const files = (q.image_files ?? []).filter((f) => f.id && q.reply_id);
-  const lines = Object.entries(q.evidence ?? {}).filter(([k, v]) => k !== 'from_image' && k !== 'typed' && v);
+  const lines = Object.entries(q.evidence ?? {}).filter(([k, v]) => k !== 'from_image' && k !== 'typed' && k !== 'currency_assumed' && v);
   if (!q.read_from_image) return null;
   const confirmed = !!q.image_confirmed_by;
   return (
@@ -613,7 +614,7 @@ function Quotes({ rfqId, canEdit, quotes, partners, lanes, quoteCurrency }: { rf
                 <tr key={q.id} data-testid="quote-row" data-partner={q.partner_name}>
                   <td data-label={tr('Partner')}>{q.sheet_name ? <SheetSource name={q.sheet_name} version={q.sheet_version ?? 1} lineNo={q.sheet_line_no ?? 0} /> : <b dir="auto">{q.partner_name}</b>}{q.carrier && <div className="small muted" dir="auto">{q.carrier}</div>}<Snippet q={q} k="carrier" /></td>
                   {lanes.length > 1 && <td data-label={tr('Lane')}><LaneCell rfqId={rfqId} q={q} lanes={lanes} canEdit={canEdit} /></td>}
-                  <td data-label={tr('Price')}><Latin>{q.currency} {money(q.unit_amount)}</Latin> <span className="small muted">{UNIT_WORDS[q.unit] ? <TD>{UNIT_WORDS[q.unit]!}</TD> : q.unit}</span>
+                  <td data-label={tr('Price')}><Latin>{q.currency} {money(q.unit_amount)}</Latin><AssumedCurrency from={q.evidence?.currency_assumed} currency={q.currency} /> <span className="small muted">{UNIT_WORDS[q.unit] ? <TD>{UNIT_WORDS[q.unit]!}</TD> : q.unit}</span>
                     <Snippet q={q} k="price" also={['currency', 'unit', 'total', 'working']} />
                     <ImageRead rfqId={rfqId} q={q} />
                     {q.source === 'sheet' && <SheetBreakdown charges={q.charges} />}

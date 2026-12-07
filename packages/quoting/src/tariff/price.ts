@@ -14,7 +14,7 @@ export interface TariffLine {
 }
 /** What the RFQ holds: the lane's mode and equipment, and the cargo totals. */
 export interface TariffCargo { mode: string; equipment: Record<string, unknown>; volumeCbm?: number | null; weightKg?: number | null }
-export interface PricedTariffLine { id: string; label: string; basis: TariffBasis; amount: number; currency: string; quantity: number; total: number }
+export interface PricedTariffLine { id: string; label: string; basis: TariffBasis; amount: number; currency: string; quantity: number; total: number; /** Set when the W/M minimum of 1 cbm took over: the cargo's own W/M figure (round 3.0: said, never hidden). */ minimum_wm?: number }
 export interface UnpricedTariffLine { id: string; label: string; basis: TariffBasis; why: string }
 export interface TariffPricing { priced: PricedTariffLine[]; unpriced: UnpricedTariffLine[]; totals: Array<{ currency: string; total: number }> }
 
@@ -52,13 +52,21 @@ export function quantityFor(basis: TariffBasis, c: TariffCargo): { qty: number |
   }
 }
 
+/** The cargo's own W/M figure (the greater of cbm and tonnes) BEFORE the minimum of 1; null when neither is stated. */
+function wmOf(_b: TariffBasis, c: TariffCargo): number | null {
+  const eq = Object.fromEntries(Object.entries(c.equipment ?? {}).map(([k, v]) => [k.replace(/[A-Z]/g, (x) => `_${x.toLowerCase()}`), v]));
+  const cbm = positive(c.volumeCbm) ?? positive(eq.cbm), kg = positive(c.weightKg) ?? positive(eq.kg);
+  return cbm == null && kg == null ? null : Math.max(cbm ?? 0, (kg ?? 0) / 1000);
+}
+
 /** Multiplies each line by its basis for this cargo (LCL per cbm: the greater of cbm and tonnes, never under 1). Totals per currency, rounded to 2 places. */
 export function priceTariffLines(lines: TariffLine[], cargo: TariffCargo): TariffPricing {
   const priced: PricedTariffLine[] = [], unpriced: UnpricedTariffLine[] = [];
   for (const l of lines) {
     const q = quantityFor(l.basis, cargo);
     if (q.qty == null) { unpriced.push({ id: l.id, label: l.label, basis: l.basis, why: q.why }); continue; }
-    priced.push({ id: l.id, label: l.label, basis: l.basis, amount: l.amount, currency: l.currency, quantity: q.qty, total: round2(l.amount * q.qty) });
+    const wm = l.basis === 'per_cbm' ? wmOf(l.basis, cargo) : null;
+    priced.push({ id: l.id, label: l.label, basis: l.basis, amount: l.amount, currency: l.currency, quantity: q.qty, total: round2(l.amount * q.qty), ...(wm != null && wm < 1 ? { minimum_wm: round2(wm) } : {}) });
   }
   const m = new Map<string, number>();
   for (const p of priced) m.set(p.currency, round2((m.get(p.currency) ?? 0) + p.total));

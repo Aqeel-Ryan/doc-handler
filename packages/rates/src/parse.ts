@@ -207,7 +207,7 @@ export function parseSheetGrid(grid: CsvRow[], o: { mode: SheetMode; currency: s
       if (!s) { problem(line, 'section_bad', { value: raw }); return null; }
       return s;
     })();
-    const currencyRaw = canonicalCurrency(get('currency'));   // RMB in a cell is CNY; '$' stays as written and does not match the sheet
+    const currencyRaw = canonicalCurrency(get('currency'));   // RMB in a cell is CNY; a bare '$' is USD and a bare dirham AED (decision 64); 'dollar' stays as written and does not match the sheet
     const equipRaw = get('equipment');
     const equipment = ((): string | null => {
       if (!equipRaw) return null;

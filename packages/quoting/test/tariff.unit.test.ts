@@ -17,6 +17,9 @@ describe('priceTariffLines: each basis multiplies by what the RFQ holds (golden 
     expect(priceTariffLines(l, { mode: 'LCL', equipment: { cbm: 7.5, kg: 3000 } }).priced[0]).toMatchObject({ quantity: 7.5, total: 75 });
     expect(priceTariffLines(l, { mode: 'LCL', equipment: {}, volumeCbm: 3, weightKg: 9000 }).priced[0]).toMatchObject({ quantity: 9, total: 90 });
     expect(priceTariffLines(l, { mode: 'LCL', equipment: { cbm: 0.4, kg: 100 } }).priced[0]).toMatchObject({ quantity: 1, total: 10 });
+    // round 3.0: the minimum stays and is marked with the cargo's own W/M figure (said by the comparison); not marked at 1 or more
+    expect(priceTariffLines(l, { mode: 'LCL', equipment: { cbm: 0.4, kg: 100 } }).priced[0]!.minimum_wm).toBe(0.4);
+    expect(priceTariffLines(l, { mode: 'LCL', equipment: { cbm: 7.5, kg: 3000 } }).priced[0]!.minimum_wm).toBeUndefined();
   });
   it('per kg uses the chargeable weight, then the cargo weight; per truck and per pallet use the lane count', () => {
     expect(priceTariffLines([line('per_kg', 0.5, { mode: 'AIR' })], { mode: 'AIR', equipment: { chargeable_kg: 450 }, weightKg: 400 }).priced[0]!.total).toBe(225);

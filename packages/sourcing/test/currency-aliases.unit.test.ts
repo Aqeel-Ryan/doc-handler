@@ -4,6 +4,8 @@ import { heuristicQuote } from '../src/quote/index.ts';
 import { cleanQuote } from '../src/service/index.ts';
 import { currenciesIn } from '../src/quote/ground.ts';
 import { normaliseCurrencyWords } from '../src/quote/currencies.ts';
+import { markAssumedCurrency } from '../src/quote/assumed.ts';
+import { readPartnerReply } from '../src/quote/read.ts';
 
 // Currency names with exactly one meaning are read as their ISO code by rules; anything ambiguous is not (it goes to a person as before).
 const TODAY = new Date('2026-11-16');
@@ -37,8 +39,8 @@ describe('a partner quote that names its currency in a non-ISO but unambiguous w
 });
 
 describe('what the alias table does not resolve', () => {
-  it("'$' and the ambiguous words are NOT read by the alias table, so cleanQuote still refuses them (a person sets the currency; the older mail-text reader's bare '$' = USD is separate and unchanged)", () => {
-    for (const w of ['$', 'dollar', 'Dollars', 'dirham', 'riyal', 'rupee', 'peso', 'krona', 'franc', 'dinar', 'yuan', 'pound']) {
+  it("the ambiguous words are NOT read, so cleanQuote still refuses them (a person sets the currency); a bare 'dollar' among them since decision 64", () => {
+    for (const w of ['dollar', 'Dollars', 'riyal', 'rupee', 'peso', 'krona', 'franc', 'dinar', 'yuan', 'pound']) {
       expect(canonicalCurrency(w), w).toBe(w.toUpperCase());
       expect(() => cleanQuote({ ...base, currency: w }, false), w).toThrow(/currency/i);
     }
@@ -46,5 +48,50 @@ describe('what the alias table does not resolve', () => {
   it('a code that is not a currency stays refused', () => {
     expect(() => cleanQuote({ ...base, currency: 'XYZ' }, false)).toThrow(/not a currency code Spot knows/);
     expect(() => cleanQuote({ ...base, currency: 'ZZZ' }, true)).toThrow();
+  });
+});
+
+describe('decision 64: a bare $ is USD and a bare dirham AED in every reader, shown as assumed', () => {
+  it('a typed or model-read $ or dirham is the code (a hand price typed "$" is USD); US$ and UAE dirham too', () => {
+    expect(cleanQuote({ ...base, currency: '$' }, false).currency).toBe('USD');
+    expect(cleanQuote({ ...base, currency: 'dirham' }, false).currency).toBe('AED');
+    expect(cleanQuote({ ...base, currency: 'Dhs' }, true).currency).toBe('AED');
+  });
+  it('the rules read a bare $ as USD and the reading carries currency_assumed "$"', async () => {
+    const { read } = await readPartnerReply({ subject: 'Re: rate request', body: 'Dear colleague,\nOur rate $1,450 per 40HC, direct.\nValid until 31 Dec 2026.' }, { today: TODAY, lane: lane as never, reader: null } as never);
+    expect(read).toMatchObject({ kind: 'quote', currency: 'USD', unit_amount: 1450 });
+    expect(read && read.kind === 'quote' ? read.evidence.currency_assumed : null).toBe('$');
+  });
+  it('US$ and a mail that names USD elsewhere are not marked', async () => {
+    const a = await readPartnerReply({ subject: 'Re: rate request', body: 'Our rate US$ 1,450 per 40HC, direct.' }, { today: TODAY, lane: lane as never, reader: null } as never);
+    expect(a.read).toMatchObject({ kind: 'quote', currency: 'USD' });
+    expect(a.read && a.read.kind === 'quote' ? a.read.evidence.currency_assumed : null).toBeUndefined();
+    const b = await readPartnerReply({ subject: 'Re: rate request', body: 'All rates in USD.\nOur rate $1,450 per 40HC, direct.' }, { today: TODAY, lane: lane as never, reader: null } as never);
+    expect(b.read && b.read.kind === 'quote' ? b.read.evidence.currency_assumed : null).toBeUndefined();
+  });
+  it('a bare dirham is AED and marked; "UAE dirham" is AED and not marked', () => {
+    const q = { kind: 'quote', currency: 'AED', unit_amount: 2300, unit: 'per_truck', evidence: {} } as never;
+    expect((markAssumedCurrency(q, 'Trucking 2,300 dirhams per trip') as { evidence: Record<string, string> }).evidence.currency_assumed).toBe('dirham');
+    expect((markAssumedCurrency(q, 'Trucking 2,300 UAE dirhams per trip') as { evidence: Record<string, string> }).evidence.currency_assumed).toBeUndefined();
+    expect([...currenciesIn('Trucking 2,300 dirhams per trip')]).toEqual(['AED']);
+  });
+  it('a bare "dollar(s)" is no longer read as USD (a person reads it); nor is A$, C$ or HK$', () => {
+    expect([...currenciesIn('Our rate is 1,450 dollars per container')]).toEqual([]);
+    expect([...currenciesIn('Our rate is A$ 1,450 per container')]).toEqual([]);
+    expect([...currenciesIn('السعر 1450 دولار للحاوية')]).toEqual([]);
+    expect([...currenciesIn('السعر 1450 دولار أمريكي للحاوية')]).toEqual(['USD']);
+    const q = heuristicQuote({ subject: 'Re: rate request', body: 'Our rate 1,450 dollars per 40HC, direct.' }, TODAY, lane);
+    expect(q?.kind === 'quote' ? q.currency : null).not.toBe('USD');
+    const h = heuristicQuote({ subject: 'Re: rate request', body: 'Our rate HK$ 1,450 per 40HC, direct.' }, TODAY, lane);
+    expect(h?.kind === 'quote' ? h.currency : null).not.toBe('USD');
+  });
+  it('a "$" right after another currency code is that currency, never a bare (assumed) USD: "CAD $1,450", "SGD $900" (W3 review 3.0)', () => {
+    expect([...currenciesIn('Our rate is CAD $1,450 per container')]).toEqual(['CAD']);
+    expect([...currenciesIn('Our rate is SGD$900 per container')]).toEqual(['SGD']);
+    expect([...currenciesIn('Our rate is CAD  $1,450 or cad $1,450')]).toEqual(['CAD']);
+    const c = heuristicQuote({ subject: 'Re: rate request', body: 'Our rate CAD $1,450 per 40HC, direct.' }, TODAY, lane);
+    expect(c?.kind === 'quote' ? [c.currency, c.unit_amount] : null).toEqual(['CAD', 1450]);
+    const u = heuristicQuote({ subject: 'Re: rate request', body: 'Our rate USD $1,450 per 40HC, direct.' }, TODAY, lane);
+    expect(u?.kind === 'quote' ? u.currency : null).toBe('USD');
   });
 });

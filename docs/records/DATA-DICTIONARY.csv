@@ -611,10 +611,12 @@ margin_rule,updated_by,text,true,Who changed it last.,,none,false,false,false,fa
 margin_rule,updated_at,timestamp with time zone,true,When the row was last changed (UTC).,,utc_instant,false,false,false,false,export
 message_file,message_id,uuid,false,The draft mail the file is attached to.,,none,false,false,false,false,export
 message_file,tenant_id,uuid,false,The company this belongs to.,,none,false,false,false,false,export
-message_file,company_document_id,uuid,false,The company document version that is attached.,,none,false,false,false,false,export
+message_file,company_document_id,uuid,true,The company document version that is attached (the protection document); empty when the file is a document MARSA generated for this draft.,,none,false,false,false,false,export
 message_file,filename,character varying(200),false,The file name shown on the mail (up to 200 characters). [personal data],,none,true,false,false,false,export_opt_in
 message_file,sha256,character(64),false,"The checksum of the attached file, covered by the message hash.",,none,false,false,false,false,export
 message_file,created_at,timestamp with time zone,false,"When the file was attached. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
+message_file,object_key,text,true,Where a document MARSA generated for this draft (a hand-over PDF) is kept in the private file store; empty for a company document.,,none,false,false,false,false,never
+message_file,handover_kind,text,true,Which hand-over document a generated file is (operations or accounts); empty for a company document.,,none,false,false,false,false,export
 oauth_state_use,nonce_hash,text,false,"Hash of the nonce. [secret, security]",,none,false,false,false,true,never
 oauth_state_use,used_at,timestamp with time zone,false,When used (UTC). [security],,utc_instant,false,false,false,true,never
 partner_quote,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,export
