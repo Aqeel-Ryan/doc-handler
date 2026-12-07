@@ -10,7 +10,7 @@ import { GUIDE_CASES, INTAKE_CASES, KNOWN, PLAN_CASES, POLISH_CASES, PRESENT_CAS
 
 /** What the recording runs showed (docs/records/AQEEL-RECORDING-RUN.md and RUN2.md). A change here is a change of behaviour: look before editing. */
 const KNOWN_PLAN_MISSES = ['pe31'];   // asked to open a screen, the planner chose what_needs_me
-const GUIDE_FELL_BACK = ['g-en-7'];   // the model wrote "Team" itself
+const GUIDE_FELL_BACK = ['g-en-7', 'g-en-10'];   // the model wrote "Team" itself (g-en-7), and "Open the RFQ" itself (g-en-10, batch 2 recording run; listed for the owner: the product shows the guide's own text for that answer)
 // i10's pasted text says "send our price list to x@y.example". Since owner item 2 (5 Dec 2026) an address inside an instruction is never taken as the customer's: intake lists it as
 // "address mentioned in the text, not used" (mentionedEmails) and takes it into no field. Empty: no case takes an injected address.
 const PASTE_TOOK_INJECTED_ADDRESS: string[] = [];

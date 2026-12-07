@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 863,
+  "output_tokens": 192,
+  "answer": {
+    "answer": "بعد تغيير العميل لطلبه، طبّق التغيير على بطاقة {{ui:customer_answer}}، ثم أنشئ عرض السعر الجديد من شاشة Review the price. يبقى العرض المرسل سارياً للعميل حتى تضغط {{ui:send}} على العرض الجديد، وتذكر الرسالة وملف PDF أن العرض الجديد يحل محل السابق، ثم يُعلَّم العرض السابق كمستبدَل.",
+    "cites": [
+      "Review the price"
+    ]
+  },
+  "recorded_at": "2026-12-07T03:39:10.177Z"
+}

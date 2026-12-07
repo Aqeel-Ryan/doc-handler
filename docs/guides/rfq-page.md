@@ -2,12 +2,12 @@
 screen: The RFQ page
 path: /rfqs/<id>
 who: Owner and coordinators who may see the RFQ. Changing it needs the RFQ to be yours, or unassigned, or you are the Owner.
-updated: 2026-12-03
+updated: 2026-12-07
 ---
 
 # The RFQ page
 
-Verified against the code on 2026-12-03.
+Verified against the code on 2026-12-07.
 
 ## What this screen is for
 
@@ -44,9 +44,20 @@ The card **Parties named on the shipment** holds three optional names: the **Con
 - **They are screened.** Each name is checked against your sanctions lists like the customer is, and the Sanctions check card shows which role matched ("Consignee", "Shipper" or "Notify party"). A country on the Owner's blocked-country list opens a review as well. Saving screens again; a match already cleared as "not the same party" is not asked again unless the listed entry changes. An open match stops a send, as before; it does not stop partner requests.
 - The New RFQ form has the same three fields, and the paste box fills them when the pasted text states them.
 
+## Ask a colleague
+
+The card **Ask a colleague** on the RFQ page is for a question to a colleague inside the company about this RFQ (space and cut-off, cargo acceptance, a duty estimate, a customer's account status, or any other question). Spot only writes a draft mail. You read it and press **Send** yourself, the same Send as every other mail, with the same checks.
+
+1. **Make the draft.** Under **Ask a colleague** choose **Your question** (Space and cut-off, Cargo acceptance, Duty estimate, Customer account status, Another question), type the colleague's address in **The colleague's email address (inside the company)**, add a few words under **Something to add (optional)** (for Another question the box is **Write your question** and is needed), then press **Make the draft**. Only a registered colleague or an address on one of the company's own domains is accepted; any other address is refused, again when the draft is edited and again at Send. Only people who may change the RFQ see the form.
+2. **Read and send it.** The draft appears in the list on the card, marked "Draft: not sent yet", with its subject and message. Change them if you want, press **Save the draft**, then **Send**. Press Send only after saving your changes.
+3. **Wait.** After Send the RFQ says **Waiting on a colleague**. The same words show on the RFQ's row in the Inbox and in the **To do** list (see the guide "Inbox"). The colleague needs no account: they answer by ordinary mail.
+4. **Enter the answer.** When the colleague's reply arrives on the same mail thread, the card says "A colleague replied: enter the answer" and you get the alert "A colleague replied". Spot does not read the colleague's mail and keeps none of it. Write what the colleague said under **The answer** (at most 500 characters). Where the question has one, also tick Yes or No (space and cut-off, cargo acceptance, customer account status) or give **The figure** and **Unit or currency** (duty estimate). Press **Save the answer**. The answer is kept with your name and the time, marked as not read from a mail.
+
+Nothing here sends by itself. Spot never reads the colleague's reply and never answers for the colleague.
+
 ## What Spot never does here
 
-- **Nothing is sent from this page.** The Drafts card says so: "Sending arrives in a later build round." A draft can be read and edited, not sent.
+- **The Drafts card does not send.** It says so: "Sending arrives in a later build round." The one mail with its own **Send** on this page is a question to a colleague under **Ask a colleague**, and only when you press it. Spot sends nothing by itself.
 - Spot never picks a place, customer or name for you; it only suggests. A person confirms.
 - Partner requests do not start while anything in the "Still missing" list is open.
 - Partner request drafts never contain the customer; see "Partner prices".
@@ -85,6 +96,6 @@ A customer's request can come as a photo, a screenshot or a scanned PDF with not
 
 ## Related screens
 
-RFQs, New RFQ, Partner prices, Customers, Settings, Inbox.
+RFQs, New RFQ, Partner prices, Customers, Settings, Inbox, Check the request, Review the price.
 
 <!-- verified against: apps/web/components/features/rfqs/Lanes.tsx, apps/web/app/(app)/rfqs/[id]/page.tsx, components/features/rfqs/RfqActions.tsx, RfqEdit.tsx, Drafts.tsx, lib/rfq.ts (READINESS_WORDS, TIMELINE_WORDS, NAME_SOURCE_WORDS); apps/api/src/modules/rfqs/rfqs.controller.ts (confirm-image); components/features/rfqs/ImageRead.tsx; packages/intake/src/service/image-rfq.ts; packages/kernel/src/visibility.ts; packages/intake/src/service/readiness.ts, rfq.ts, customer-name.ts, unclaimed.ts -->

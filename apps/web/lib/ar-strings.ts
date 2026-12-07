@@ -2474,6 +2474,7 @@ export const AR: Record<string, string> = {
   "1 recommended value was not applied. Check it below.": "لم تُطبَّق قيمة موصى بها واحدة. راجعوها في الأسفل.",
   "{n} recommended values were not applied. Check them below.": "عدد القيم الموصى بها التي لم تُطبَّق: {n}. راجعوها في الأسفل.",
   "My weekly LCL list": "قائمتي الأسبوعية لطلبات LCL",
+  "To change this answer, ask Aqeel.": "لتغيير هذه الإجابة، اسألوا عقيل.",
   "A weekly list of your own LCL RFQs that you quoted or won, with volume, weight, ready date and stage and no prices. MARSA prepares the text; you read it and send it yourself.": "قائمة أسبوعية بطلبات LCL الخاصة بكم التي عرضتم سعرها أو كسبتموها، مع الحجم والوزن وتاريخ الجاهزية والمرحلة ودون أسعار. تُحضّر MARSA النص، وتقرؤونه وترسلونه بأنفسكم.",
   "Connect your own mailbox and allow managing mail first.": "اربطوا صندوق بريدكم أولاً واسمحوا بإدارة البريد.",
   "The draft is in the Drafts of your mailbox. Open your inbox, read it and send it yourself.": "المسودة في مسودات صندوق بريدكم. افتحوا البريد الوارد واقرؤوها وأرسلوها بأنفسكم.",

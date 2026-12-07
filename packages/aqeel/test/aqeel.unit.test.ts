@@ -142,10 +142,10 @@ describe('money, rules, guides', () => {
     })(path.join(root, 'apps/web/app/(app)'), '');
     const covered = fs.readdirSync(path.join(root, 'docs/guides')).filter((f) => f.endsWith('.md') && f !== 'README.md')
       .flatMap((f) => (/^path:\s*(.+)$/m.exec(fs.readFileSync(path.join(root, 'docs/guides', f), 'utf8'))?.[1] ?? '').match(/\/[a-z0-9<>/-]*/g) ?? []);
-    // '/account/lcl-digest' (round 1.5 of batch 1): its guide waits for the recording run. A guide is retrieved into the model's answer prompt, so adding or changing one changes recorded prompts; docs/records/RECORDING-PLAN-BATCH1.md lists the guides to write then
-    const without = pages.filter((p) => !['/design', '/freight-partners', '/aqeel', '/account/lcl-digest'].includes(p) && !covered.includes(p));
-    // two sub-screens of Settings are described in settings.md; the Owner's protection document page (round 2.3) has no guide yet: a guide changes an answer prompt, so it waits for the grouped recording run (docs/records/RECORDING-PLAN-BATCH2.md, "Guide changed (round 2.3)")
-    expect(without.filter((p) => !['/settings/email-templates', '/settings/sanctions', '/settings/protection'].includes(p))).toEqual([]);
+    // every screen has a guide, except the design page, the freight-partners redirect and Aqeel's own page
+    const without = pages.filter((p) => !['/design', '/freight-partners', '/aqeel'].includes(p) && !covered.includes(p));
+    // two sub-screens of Settings are described in settings.md
+    expect(without.filter((p) => !['/settings/email-templates', '/settings/sanctions'].includes(p))).toEqual([]);
     expect(loadGuides().length).toBeGreaterThan(50);
     expect(searchGuides('claim unassigned RFQ board').length).toBeGreaterThan(0);
     expect(searchGuides('zebra helicopter recipe')).toEqual([]);
@@ -154,13 +154,13 @@ describe('money, rules, guides', () => {
 
 describe('the recording fixtures', () => {
   it('about 210 calls in the shape of I4', () => {
-    expect(PLAN_CASES.length).toBe(122);   // 110 + 12 for the two choice tools (6 Dec 2026)
+    expect(PLAN_CASES.length).toBe(133);   // 110 + 12 for the two choice tools (6 Dec 2026) + 6 for the weekly LCL list + 5 for Lowest price and choices 1 to 3 (batch 2 recording run)
     expect(PRESENT_CASES.length).toBe(70);
-    expect(GUIDE_CASES.length).toBe(20);
+    expect(GUIDE_CASES.length).toBe(52);   // 20 + 32 for the features built since (batch 1 and 2 recording run), in both languages
     expect(INTAKE_CASES.length).toBe(10);
     expect(PLAN_CASES.length + PRESENT_CASES.length + GUIDE_CASES.length + INTAKE_CASES.length + POLISH_CASES.length).toBeLessThanOrEqual(400);
-    expect(new Set(PLAN_CASES.map((c) => c.id)).size).toBe(122);
-    expect(PLAN_CASES.filter((c) => c.lang === 'ar').length).toBe(56);
+    expect(new Set(PLAN_CASES.map((c) => c.id)).size).toBe(133);
+    expect(PLAN_CASES.filter((c) => c.lang === 'ar').length).toBe(58);
     for (const c of PLAN_CASES) for (const t of c.expect.tools) expect(TOOL_NAMES, c.id).toContain(t);
   });
 });
@@ -181,5 +181,17 @@ describe('polish is off in the starter prompts and the guides', () => {
     expect(JSON.stringify(p)).not.toMatch(/polish|tidy|reword/i);
     expect(JSON.stringify(STARTERS)).not.toMatch(/polish|tidy/i);
     expect(loadGuides().filter((g) => /polish|tidy|tidies|tidied|as typed\*\*/i.test(g.text)).map((g) => `${g.file}: ${g.heading}`)).toEqual([]);
+  });
+});
+
+describe('the planner names the weekly LCL list and every choice (batch 2 recording run)', () => {
+  it('the choice tool line and its enum carry lcl_digest (on|off), and every choice is named', async () => {
+    const { TOOLS: T } = await import('../src/index.ts');
+    const { CHOICES } = await import('@spot/kernel');
+    expect(T.propose_choice_change.doc).toContain('lcl_digest (on|off)');
+    expect(T.propose_choice_change.args.safeParse({ choice: 'lcl_digest', value: 'on' }).success).toBe(true);
+    for (const c of CHOICES) expect(T.propose_choice_change.doc, c.key).toContain(c.key);
+    expect(T.explain_why.doc).toContain('Lowest price');
+    expect(T.explain_why.doc).not.toMatch(/suggested/i);
   });
 });

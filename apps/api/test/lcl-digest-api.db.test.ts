@@ -92,8 +92,11 @@ describe('the LCL digest question', () => {
     expect((await call('PUT', '/me/choices/lcl_digest', sara, { value: 'off' })).status).toBe(409);   // answered once; a change is a change
   });
 
-  it('A changes it, with Aqeel ON, on its own page route (Aqeel\'s planner does not name it yet); B is unaffected in both directions', async () => {
+  it('with Aqeel ON a change goes through Aqeel only (decisions 39, 51): the plain route says ask Aqeel, the card\'s own press changes it; with Aqeel OFF the page changes it (the card route is proved in the Aqeel tests); B is unaffected in both directions', async () => {
     await sql((tx) => tx.query(`UPDATE company_setting SET aqeel_enabled = true`));
+    expect((await call('POST', '/me/choices/change', sara, { key: 'lcl_digest', value: 'off' })).status).toBe(409);
+    expect((await call('GET', '/me/lcl-digest', sara)).json.on).toBe(true);
+    await sql((tx) => tx.query(`UPDATE company_setting SET aqeel_enabled = false`));
     const ch = await call('POST', '/me/choices/change', sara, { key: 'lcl_digest', value: 'off' });
     expect(ch.status, ch.text).toBe(200);
     expect((await call('GET', '/me/lcl-digest', sara)).json.on).toBe(false);
@@ -101,17 +104,19 @@ describe('the LCL digest question', () => {
     expect((await call('PUT', '/me/choices/lcl_digest', omar, { value: 'on' })).status).toBe(200);
     expect((await call('GET', '/me/lcl-digest', omar)).json.on).toBe(true);
     expect((await call('GET', '/me/lcl-digest', sara)).json.on).toBe(false);
-    // every OTHER choice still says "ask Aqeel" while Aqeel is on
+    // every choice says "ask Aqeel" while Aqeel is on
+    await sql((tx) => tx.query(`UPDATE company_setting SET aqeel_enabled = true`));
+    expect((await call('POST', '/me/choices/change', sara, { key: 'lcl_digest', value: 'on' })).status).toBe(409);
     expect((await call('POST', '/me/choices/change', sara, { key: 'cc_common', value: 'no' })).status).toBe(409);
     // the saved answers: one row per person
     const rows = await sql(async (tx) => (await tx.query(`SELECT user_id, value FROM user_choice WHERE key = 'lcl_digest' ORDER BY value`)).rows);
     expect(rows).toEqual([{ user_id: sara.id, value: 'off' }, { user_id: omar.id, value: 'on' }].sort((a, b) => a.value.localeCompare(b.value)));
   });
 
-  it('Aqeel\'s planner is untouched: the new key is on the ask-once list but not on the planner\'s list', () => {
+  it('Aqeel\'s planner names the key: it is on the ask-once list and on the planner\'s list (batch 2 recording run)', () => {
     expect(CHOICES.map((c) => c.key)).toContain('lcl_digest');
-    expect(PLANNER_CHOICES.map((c) => c.key)).not.toContain('lcl_digest');
-    expect(PLANNER_CHOICES).toHaveLength(9);
+    expect(PLANNER_CHOICES.map((c) => c.key)).toContain('lcl_digest');
+    expect(PLANNER_CHOICES).toHaveLength(10);
   });
 
   it('nobody but a person who writes mail has it (404): the Admin, the Owner who is not a coordinator, a manager', async () => {

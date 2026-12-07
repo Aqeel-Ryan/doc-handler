@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 876,
+  "output_tokens": 558,
+  "answer": {
+    "answer": "تعني أنك طلبت من زميل داخل الشركة معلومة عن هذا الطلب (RFQ)، وأن الطلب ينتظر رده. تظهر الحالة {{ui:waiting_on_a_colleague}} إلى أن يصل الرد. بعد أن يصل الرد، أدخل ما قاله الزميل في حقل {{ui:the_answer}} واضغط {{ui:save_the_answer}}. لا يرسل سبوت البريد ولا يقرأ الرد، لذلك عليك أنت الضغط على {{ui:send}} بعد مراجعة المسودة.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T03:38:59.303Z"
+}

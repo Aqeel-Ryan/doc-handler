@@ -3,8 +3,8 @@
   {
    "commit": "dirty",
    "dirty": true,
-   "basedOn": "c5c0a22",
-   "at": "2026-12-07T03:21:11.743Z",
+   "basedOn": "f85e2f2",
+   "at": "2026-12-07T03:55:41.997Z",
    "scores": {
     "sorter-set-a": {
      "passed": 40,
@@ -72,14 +72,14 @@
      "score": 0.844311377245509
     },
     "aqeel-plan": {
-     "passed": 121,
-     "total": 122,
-     "score": 0.9918032786885246
+     "passed": 132,
+     "total": 133,
+     "score": 0.9924812030075187
     },
     "aqeel-answer": {
-     "passed": 89,
-     "total": 90,
-     "score": 0.9888888888888889
+     "passed": 120,
+     "total": 122,
+     "score": 0.9836065573770492
     },
     "aqeel-polish": {
      "passed": 20,

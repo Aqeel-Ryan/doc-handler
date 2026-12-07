@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 870,
+  "output_tokens": 129,
+  "answer": {
+    "answer": "Waiting on a colleague is the status an RFQ shows after you have asked a colleague a question and sent the mail yourself, until their reply arrives. Once the reply comes in, enter what the colleague said under {{ui:the_answer}} and press {{ui:save_the_answer}}. Spot does not send the mail or read the reply.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T03:38:33.395Z"
+}

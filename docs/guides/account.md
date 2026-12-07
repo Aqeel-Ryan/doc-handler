@@ -2,12 +2,12 @@
 screen: Account
 path: /account
 who: Everyone signed in, for their own account only.
-updated: 2026-12-03
+updated: 2026-12-07
 ---
 
 # Account
 
-Verified against the code on 2026-12-03.
+Verified against the code on 2026-12-07.
 
 ## What this screen is for
 
@@ -25,6 +25,7 @@ Your own details: your name, language and handle, your password, and two-step si
 4. **Turn it off.** When it is on, the box says "On" and how many recovery codes are left. Type **Password (to turn it off)** and **Current code or a recovery code**, then press **Turn off**. If your company requires two-step sign-in, you see "Your company requires two-step sign-in, so it cannot be turned off." instead.
 5. **Switch language.** Besides the Language box here, the menu on your name has a language button (see the guide "Language switch").
 6. **Sign out.** From the same menu.
+7. **Open your weekly LCL list.** People who write mail see the link **My weekly LCL list** on this page, but only after Spot has asked them about it (the first time they make a quotation for an LCL RFQ). It opens the page "My weekly LCL list" (see that guide).
 
 ## What Spot never does here
 
@@ -48,6 +49,6 @@ Your own details: your name, language and handle, your password, and two-step si
 
 ## Related screens
 
-Sign in, Team, Policy, Language switch.
+Sign in, Team, Policy, Language switch, My weekly LCL list.
 
 <!-- verified against: apps/web/app/(app)/account/page.tsx, components/features/account/AccountView.tsx; apps/api/src/modules/auth/auth.controller.ts; packages/access/src/team.ts (updateProfile, HANDLE_RE), mfa.ts (RECOVERY_CODE_COUNT), auth.ts (MIN_PASSWORD) -->

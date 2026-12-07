@@ -10,9 +10,9 @@ import { AddressForm } from '@/components/features/choices/LclDigestAsk';
 
 /**
  * The weekly LCL list (decision 50), the person's own page. The switch (their ask-once answer, off until they answer), the address it goes to, and the lists MARSA prepared. MARSA only prepares the text:
- * "Open as a draft in my mailbox" puts it in the Drafts of the person's OWN mailbox, and they read it and send it themselves.
+ * While Aqeel is on, the answer is changed by asking Aqeel (decisions 39 and 51), so the page shows it and does not offer the switch. "Open as a draft in my mailbox" puts it in the Drafts of the person's OWN mailbox, and they read it and send it themselves.
  */
-export function LclDigestView({ initial, choice }: { initial: LclDigestData; choice: PendingChoice | null }) {
+export function LclDigestView({ initial, choice, aqeelOn }: { initial: LclDigestData; choice: PendingChoice | null; aqeelOn: boolean }) {
   const lang = useLang();
   const tr = useTr();
   const zone = useZone();
@@ -43,7 +43,14 @@ export function LclDigestView({ initial, choice }: { initial: LclDigestData; cho
   return (
     <div className="stack" data-testid="lcl-digest-page">
       {!d.answered && <p className="muted" data-testid="lcl-digest-not-asked"><T>You are asked about this the first time you make a quotation for an LCL RFQ.</T></p>}
-      {q && d.answered && (
+      {q && d.answered && aqeelOn && (
+        <div className="stack" style={{ gap: 4 }} data-testid="lcl-digest-aqeel-note">
+          <b dir="auto">{w(q.question)}</b>
+          <span dir="auto">{w(q.options.find((o) => o.value === (d.on ? 'on' : 'off'))!.label)}</span>
+          <span className="small muted"><T>To change this answer, ask Aqeel.</T></span>
+        </div>
+      )}
+      {q && d.answered && !aqeelOn && (
         <fieldset className="stack" style={{ border: 0, padding: 0, gap: 8 }} data-testid="lcl-digest-switch">
           <legend><b dir="auto">{w(q.question)}</b></legend>
           {q.options.map((o) => (

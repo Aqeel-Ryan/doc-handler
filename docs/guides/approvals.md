@@ -17,7 +17,7 @@ What asks for approval (the Owner sets the first in Policy; the others follow th
 
 - **The markup**: never, only when it is below the company's minimum, or always (the Owner's choice, "Approval of the markup").
 - **The credit terms**: credit within the days this customer may have needs nothing. Credit beyond them (still one of the company's standard terms) needs approval instead of being refused.
-- **Skipping the partner protection document**: the engine is ready; its screens come in a later round.
+- **Skipping the partner protection document** (see the guide "Booking"): when a coordinator answers No to "Send the partner protection document to <partner> first?" and has a manager, the manager has to approve; the card says "Waiting for approval by <name>." If the manager declines, the Booking card shows "<name> declined skipping it:" with the reason and asks again. A coordinator with no manager gives a reason from the list and the skip is recorded without an approval.
 
 ## What you can do here
 

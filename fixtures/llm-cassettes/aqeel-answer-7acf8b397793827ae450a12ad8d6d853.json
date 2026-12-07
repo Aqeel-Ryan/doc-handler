@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 817,
+  "output_tokens": 211,
+  "answer": {
+    "answer": "لا يكون إرسال مستند حماية الشريك إلزاميًا دائمًا؛ فهو يظهر فقط عندما يفعّل المسؤول هذا الخيار. عندها يُطلب منك الاختيار: اضغط {{ui:yes_send_it}} لإنشاء مسودة مع إرفاق المستند، أو اضغط {{ui:skip_the_document}} واذكر السبب. وإذا كان هناك تخطٍّ، يوافق عليه المدير.",
+    "cites": [
+      "{{ui:partner_protection_document}}",
+      "/settings/protection"
+    ]
+  },
+  "recorded_at": "2026-12-07T03:39:20.855Z"
+}

@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 825,
+  "output_tokens": 210,
+  "answer": {
+    "answer": "لا تتوفر في النتائج سبب محدد لوجود علامة على طول القطعة. ما تذكره الإرشادات أن بطاقة {{ui:what_the_customer_said_about_the_pieces}} تعرض ما كتبه العميل عن كل قطعة، مثل طولها، مع الحد المعتاد بجانبه، وأن لكل علامة خيارَي {{ui:ask_a_colleague}} و{{ui:this_was_read_wrongly_remove_it}}، وأنها معلومات لا تعليمات.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T03:39:00.839Z"
+}

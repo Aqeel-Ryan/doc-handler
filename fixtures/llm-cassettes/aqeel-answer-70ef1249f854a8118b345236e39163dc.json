@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 880,
+  "output_tokens": 536,
+  "answer": {
+    "answer": "لسؤال زميل عن طلب التسعير: من قسم {{ui:ask_a_colleague}} اختر السؤال، واكتب عنوان بريد الزميل داخل الشركة، ثم اضغط {{ui:make_the_draft}}. اقرأ المسودة، ثم اضغط {{ui:send}} بنفسك. بعدها يظهر على طلب التسعير {{ui:waiting_on_a_colleague}} حتى يصل الرد. أدخل ما قاله الزميل في {{ui:the_answer}} واضغط {{ui:save_the_answer}}. لا يرسل Spot البريد ولا يقرأ الرد.",
+    "cites": [
+      "The RFQ page",
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T03:38:55.927Z"
+}

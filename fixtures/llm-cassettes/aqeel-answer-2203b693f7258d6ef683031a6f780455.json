@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 812,
+  "output_tokens": 112,
+  "answer": {
+    "answer": "Under {{ui:same_as_an_earlier_rfq_of_this_customer}}, choose the earlier RFQ and press {{ui:copy}}. It copies places, cargo, equipment and Incoterm where this request has nothing yet. It never copies a price or a partner.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T03:38:43.943Z"
+}

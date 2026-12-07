@@ -192,10 +192,10 @@ const explain_why: Tool = (c, a) => c.run(async (tx) => {
   if (a.subject === 'option') {
     const cmp = await getComparison(tx, r.id, { lang: c.lang });
     const options = cmp.options.filter((o) => !a.id || o.id === a.id || o.partners.some((p) => squash(p).includes(squash(a.id))))
-      .map((o) => ({ partners: o.partners, complete: o.complete, eligible: o.eligible, suggested: o.suggested, why_incomplete: o.incompleteReasons.map((x) => x.text), why_not_eligible: o.eligible ? null : o.ineligibleReason, why_not_suggested: o.suggested ? null : o.notSuggestedReason }));
+      .map((o) => ({ partners: o.partners, complete: o.complete, eligible: o.eligible, lowest_price: o.suggested, why_incomplete: o.incompleteReasons.map((x) => x.text), why_not_eligible: o.eligible ? null : o.ineligibleReason, why_not_lowest_price: o.suggested ? null : o.notSuggestedReason }));
     return {
       data: { reference: r.reference, options }, present: options.length > 0, ...about(r as never),
-      lines: (d, l) => d.options.length ? list(d.options.map((o: any) => `${o.partners.join(' + ')}: ${[...o.why_incomplete, o.why_not_eligible, o.why_not_suggested].filter(Boolean).join(' ') || t(l, 'no reason is stored against it', 'لا يوجد سبب مسجل')}`)) : t(l, 'No comparison is stored for this RFQ.', 'لا توجد مقارنة محفوظة لهذا الطلب.'),
+      lines: (d, l) => d.options.length ? list(d.options.map((o: any) => `${o.partners.join(' + ')}: ${[...o.why_incomplete, o.why_not_eligible, o.why_not_lowest_price].filter(Boolean).join(' ') || t(l, 'no reason is stored against it', 'لا يوجد سبب مسجل')}`)) : t(l, 'No comparison is stored for this RFQ.', 'لا توجد مقارنة محفوظة لهذا الطلب.'),
     };
   }
   const wanted = a.id ? await partnerBy(tx, a.id) : null;
@@ -510,7 +510,7 @@ const propose_outcome: Tool = (c, a) => c.run(async (tx) => {
 
 const list_my_choices: Tool = (c) => c.run(async (tx) => {
   const rows: Array<{ choice: string; question: string; answer: string; options: string[] }> = [];
-  for (const d of ASKABLE.filter((x) => x.planner !== false)) {   // a choice the planner does not name is not offered back to it
+  for (const d of ASKABLE) {
     const v = await savedChoice(tx, c.user.id, d.key);
     if (!v) continue;
     rows.push({ choice: d.key, question: c.lang === 'ar' ? d.question.ar : d.question.en, answer: (c.lang === 'ar' ? d.options.find((o) => o.value === v)?.label.ar : d.options.find((o) => o.value === v)?.label.en) ?? v, options: d.options.map((o) => o.value) });

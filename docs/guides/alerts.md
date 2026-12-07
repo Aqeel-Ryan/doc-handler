@@ -2,12 +2,12 @@
 screen: Alerts
 path: /alerts
 who: Owner and coordinators. Everyone sees only their own alerts.
-updated: 2026-12-04
+updated: 2026-12-07
 ---
 
 # Alerts
 
-Verified against the code on 2026-12-04.
+Verified against the code on 2026-12-07.
 
 ## What this screen is for
 
@@ -16,12 +16,16 @@ Spot writes an alert when something needs you: a new RFQ for you, mail on one of
 ## What you can do here
 
 1. **See how many are unread.** The bell shows a number when there are unread alerts. It checks again every minute and whenever you come back to the window.
-2. **Read your alerts.** Open the bell. Each alert has an icon, a name for its kind (New RFQ for you, RFQ nobody has taken, New mail on your RFQ, A partner answered, Needs a person to read, Draft ready to review, Partner has not answered, Sanctions, Mail still waiting for a person), a line of text with the RFQ reference, and the time. Unread ones are marked **Unread**.
+2. **Read your alerts.** Open the bell. Each alert has an icon, a name for its kind (New RFQ for you, RFQ nobody has taken, New mail on your RFQ, A partner answered, Needs a person to read, Draft ready to review, Partner has not answered, Sanctions, Mail still waiting for a person, A colleague replied, Your weekly LCL list is ready), a line of text with the RFQ reference, and the time. Unread ones are marked **Unread**.
 3. **Open the RFQ.** An alert about an RFQ has **Open the RFQ**. Opening it marks that alert as read.
 4. **Mark all as read.** Press **Mark all as read**. The bell number goes away.
 5. **See older alerts.** The page shows the newest 30. Press **Show older alerts** for more.
 
 **Sanctions (the named reviewers only).** A possible match waiting for review, and a confirmed match, are told to the people the Owner named as sanctions reviewers. The Owner gets no sanctions alert.
+
+**A colleague replied.** When the reply to a question you asked a colleague (see the guide "The RFQ page") arrives on its mail thread, you get one alert, "A colleague replied" with the line "{reference}: a colleague replied. Enter the answer on the RFQ." Open the RFQ and enter the answer under Ask a colleague. Spot does not read the colleague's mail.
+
+**Your weekly LCL list is ready.** When Spot has prepared your weekly list (see the guide "My weekly LCL list"), you get one alert, "Your weekly LCL list for {date} is ready. Open it as a draft in your mailbox." Its button **Open my weekly list** opens the page My weekly LCL list. It is not about an RFQ, so it has no **Open the RFQ** button.
 
 **A mail that could not be read.** When Spot could not read a mail at all (reading it failed), one plain alert goes to the mailbox's person (for the common mailbox, every coordinator). It names no sender or subject. The button on the alert opens the Inbox with the filter **Possible RFQs** on. A mail that only looks like a request raises no alert: it is a small mark in the Inbox list.
 
@@ -43,4 +47,4 @@ An alert holds a reference and a short line. It never holds a document, a custom
 
 RFQs, The RFQ page, Inbox, Possible RFQ.
 
-<!-- verified against: apps/api/src/modules/alerts/alerts.controller.ts, apps/web/app/(app)/alerts/page.tsx, components/features/alerts/AlertsView.tsx, components/layout/AlertBell.tsx, lib/alerts.ts -->
+<!-- verified against: packages/intake/src/service/colleague.ts, packages/outcome/src/service/lcl-digest.ts, apps/api/src/modules/alerts/alerts.controller.ts, apps/web/app/(app)/alerts/page.tsx, components/features/alerts/AlertsView.tsx, components/layout/AlertBell.tsx, lib/alerts.ts -->

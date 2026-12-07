@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 839,
+  "output_tokens": 179,
+  "answer": {
+    "answer": "على طلب عرض سعر مربوح، بعد تحديد الشاحن والمستلم، اضغط {{ui:looks_right}}، ثم اكتب تأكيد الحجز واقرأه، واضغط {{ui:send}} بنفسك. بعد ذلك تظهر {{ui:hand_over_documents}}: {{ui:for_operations_pdf}} و{{ui:for_accounts_pdf}}.",
+    "cites": [
+      "{{ui:booking}}",
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T03:39:17.018Z"
+}

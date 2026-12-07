@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 877,
+  "output_tokens": 469,
+  "answer": {
+    "answer": "لا تذكر الإرشادات أسماء زملاء بعينهم. في صفحة طلب عرض السعر، ضمن {{ui:ask_a_colleague}} اختر السؤال واكتب عنوان بريد الزميل داخل الشركة، ثم اضغط {{ui:make_the_draft}}. بعد ذلك تراجع المسودة وتضغط {{ui:send}} بنفسك.",
+    "cites": [
+      "The RFQ page"
+    ]
+  },
+  "recorded_at": "2026-12-07T03:39:05.141Z"
+}

@@ -20,6 +20,14 @@ export interface ToolDef { kind: ToolKind; args: z.ZodType<Record<string, unknow
 const def = (kind: ToolKind, shape: z.ZodRawShape, doc: string, o: { money?: string[]; readsOutside?: boolean } = {}): ToolDef =>
   ({ kind, args: z.object(shape).strict() as unknown as z.ZodType<Record<string, unknown>>, doc, money: o.money ?? [], readsOutside: o.readsOutside });
 
+/** A few words per saved answer, in the planner's tool line, so that a person's own words find the right choice key (a key like passed_on_moment says little). */
+const CHOICE_GLOSS: Record<string, string> = {
+  passed_on_moment: 'when an RFQ moves to "Passed on by me"', shipper_details_in_booking: 'how much of the shipper the partner sees in the booking confirmation',
+  plain_yes_from_customer: 'what happens when a customer answers a quotation with a plain yes', partner_deadline_passed: 'what happens when the partners\' deadline passes',
+  cc_common: 'the common mailbox in Cc', quotation_routing: 'show or hide the routing on the quotation', quotation_layout: 'quotation lines or one total',
+  draft_language_unknown: 'the language of drafts when the customer\'s language is not known', footer_on_replies: 'your footer on replies and forwards', lcl_digest: 'the weekly LCL list of your own RFQs (on = prepare it each week)',
+};
+
 export const TOOLS = {
   // There is no "all RFQs" scope (docs/DECISIONS.md 12): the scopes are mine and unassigned, and no scope means what the person may see (rfqVisibleSql: own and unassigned).
   // NOTE: the doc line below still names `all` because that line is part of the planner prompt, which the replay cassettes key on (changing it changes every aqeel-plan cassette hash:
@@ -29,7 +37,7 @@ export const TOOLS = {
   rfq_status: def('read', { ref }, 'Where one RFQ stands and what it waits on. args: ref'),
   what_needs_me: def('read', {}, 'What waits for the person today: drafts to send, unclaimed RFQs, mail needing a person, replies, expiring quotations, reviews. no args'),
   partners_not_replied: def('read', { ref: ref.optional() }, 'Partners asked for a price who have not answered. args: ref? (none = all the person\'s RFQs)'),
-  explain_why: def('read', { ref, subject: z.enum(['option', 'partner']), id: word(80).optional() }, 'The stored reasons why a price option is incomplete, not eligible or not suggested (subject=option), or why a partner was not matched (subject=partner). args: ref, subject, id? (an option id, or a partner name or id)'),
+  explain_why: def('read', { ref, subject: z.enum(['option', 'partner']), id: word(80).optional() }, 'The stored reasons why a price option is incomplete, not eligible or not marked Lowest price (subject=option), or why a partner was not matched (subject=partner). args: ref, subject, id? (an option id, or a partner name or id)'),
   partner_response_times: def('read', { partner: word(80).optional(), days: int(1, 365).optional(), mode: MODE.optional() }, 'How fast partners answer. args: partner?, days? 1-365, mode?'),
   past_partner_quotes: def('read', { origin: word(60), destination: word(60), mode: MODE, months: int(1, 24).optional() }, 'Earlier partner prices for a route. args: origin, destination (place names in English or UN/LOCODE), mode FCL|LCL|AIR|FTL|LTL, months? 1-24', { money: ['quotes'] }),
   outcome_stats: def('read', { from: date.optional(), to: date.optional(), group_by: z.enum(['none', 'mode', 'month']).optional() }, 'Won, lost, expired, cancelled counts, win rate and lost reasons. args: from? YYYY-MM-DD, to?, group_by? none|mode|month', { money: ['value'] }),
@@ -50,10 +58,10 @@ export const TOOLS = {
   propose_pass_on: def('act', { ref, to_user: word(80) }, 'Show a card to pass an RFQ to a colleague. args: ref, to_user = the name the person typed'),
   propose_extend_deadline: def('act', { ref, hours: int(1, 720) }, 'Show a card to give partners more working hours. args: ref, hours 1-720'),
   propose_outcome: def('act', { ref, outcome: z.enum(['won', 'lost']), reason: z.enum(['price', 'timing', 'competitor', 'no_response', 'customer_cancelled', 'cannot_serve', 'duplicate', 'other']).optional() }, 'Show a card to record won or lost. args: ref, outcome won|lost, reason? (needed for lost) price|timing|competitor|no_response|customer_cancelled|cannot_serve|duplicate|other'),
-  // ask-once answers (decision 18, step 3d). The doc line names ALL nine choices on purpose: a choice becomes askable when its step is built (it is refused until then, by the card), and the planner prompt, which the recordings are keyed on, must not change each time.
+  // ask-once answers (decision 18, step 3d). The doc line names ALL ten choices on purpose: a choice becomes askable when its step is built (it is refused until then, by the card), and the planner prompt, which the recordings are keyed on, must not change each time.
   // ask-once answers (decision 18, step 3d): the person's own saved answers to the questions MARSA asked once, and a card to change one
-  list_my_choices: def('read', {}, 'The person\'s saved answers to the questions MARSA asked them once (for example: the footer on replies, the common mailbox in Cc, the language of drafts). no args'),
-  propose_choice_change: def('act', { choice: z.enum(CHOICES.map((c) => c.key) as [string, ...string[]]), value: word(32) }, `Show a card to change one saved answer. args: choice ${CHOICES.map((c) => `${c.key} (${c.options.map((o) => o.value).join('|')})`).join(', ')}, value = one of that choice's options`),
+  list_my_choices: def('read', {}, 'The person\'s saved answers to the questions MARSA asked them once (for example: the footer on replies, the common mailbox in Cc, the language of drafts, the weekly LCL list). no args'),
+  propose_choice_change: def('act', { choice: z.enum(CHOICES.map((c) => c.key) as [string, ...string[]]), value: word(32) }, `Show a card to change one saved answer: use it to turn one on or off or to pick another option (list_my_choices only reads them). args: choice ${CHOICES.map((c) => `${c.key} (${c.options.map((o) => o.value).join('|')}) = ${CHOICE_GLOSS[c.key] ?? c.key}`).join('; ')}; value = one of that choice's options`),
 } as const satisfies Record<string, ToolDef>;
 
 export type ToolName = keyof typeof TOOLS;

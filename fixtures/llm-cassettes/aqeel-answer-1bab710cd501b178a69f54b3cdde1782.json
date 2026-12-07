@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 845,
+  "output_tokens": 126,
+  "answer": {
+    "answer": "Apply the customer's change on the {{ui:customer_answer}} card, then make the new quotation on the price screen. The earlier sent version stays valid for the customer until you press {{ui:send}} on the new one. The mail and PDF will say the new quotation replaces the earlier one, and the earlier one is then marked replaced.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T03:46:11.092Z"
+}

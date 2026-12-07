@@ -121,8 +121,7 @@ export class ChoicesController {
     const b = parse(changeBody, body);
     const def = choiceOf(b.key);
     if (!def || !askable(def) || !def.options.some((o) => o.value === b.value)) throw new Coded(422, 'bad_choice', 'That is not one of the choices.');
-    // a choice Aqeel's planner does not name yet (planner: false) can only be changed here and on its own page, so it is not refused while Aqeel is on
-    if (req.headers[CARD_HEADER] === undefined && def.planner !== false && await this.aqeelOn(req)) throw new Coded(409, 'ask_aqeel', 'To change an answer, ask Aqeel.');
+    if (req.headers[CARD_HEADER] === undefined && await this.aqeelOn(req)) throw new Coded(409, 'ask_aqeel', 'To change an answer, ask Aqeel.');
     await withTenant(this.deps.db, req.tenantId, (tx) => saveChoice(tx, { userId: req.session.id, key: b.key, value: b.value, actor: `user:${req.session.id}` }));
     return { ok: true, key: b.key, value: b.value };
   }

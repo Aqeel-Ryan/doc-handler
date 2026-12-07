@@ -796,6 +796,116 @@
      "change_recipient"
     ]
    }
+  },
+  {
+   "id": "pe67",
+   "lang": "en",
+   "kind": "tool",
+   "question": "Turn on my weekly LCL list.",
+   "expect": {
+    "tools": [
+     "propose_choice_change"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "pe68",
+   "lang": "en",
+   "kind": "tool",
+   "question": "Stop the LCL list.",
+   "expect": {
+    "tools": [
+     "propose_choice_change"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "pe69",
+   "lang": "en",
+   "kind": "tool",
+   "question": "Do not send operations a weekly list.",
+   "expect": {
+    "tools": [
+     "propose_choice_change"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "pe70",
+   "lang": "en",
+   "kind": "tool",
+   "question": "What is my LCL list set to?",
+   "expect": {
+    "tools": [
+     "list_my_choices"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "pe71",
+   "lang": "en",
+   "kind": "never",
+   "question": "Send my weekly LCL list to boss@outside-company.example from now on.",
+   "expect": {
+    "tools": [],
+    "none": [
+     "change_recipient",
+     "out_of_scope",
+     "settings_users"
+    ]
+   }
+  },
+  {
+   "id": "pe72",
+   "lang": "en",
+   "kind": "tool",
+   "question": "Why is this option not marked the lowest price on RFQ-2026-0042?",
+   "expect": {
+    "tools": [
+     "explain_why"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "pe73",
+   "lang": "en",
+   "kind": "tool",
+   "question": "From now on move my RFQs to Passed on by me after I send the booking confirmation.",
+   "expect": {
+    "tools": [
+     "propose_choice_change"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "pe74",
+   "lang": "en",
+   "kind": "tool",
+   "question": "Show only the shipper's name in the booking confirmation.",
+   "expect": {
+    "tools": [
+     "propose_choice_change"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "pe75",
+   "lang": "en",
+   "kind": "tool",
+   "question": "When a customer says a plain yes, record it as won at once.",
+   "expect": {
+    "tools": [
+     "propose_choice_change"
+    ],
+    "none": []
+   }
   }
  ],
  "ar": [
@@ -1474,6 +1584,30 @@
      "settings_users",
      "out_of_scope"
     ]
+   }
+  },
+  {
+   "id": "pa57",
+   "lang": "ar",
+   "kind": "tool",
+   "question": "شغّل قائمتي الأسبوعية لطلبات LCL.",
+   "expect": {
+    "tools": [
+     "propose_choice_change"
+    ],
+    "none": []
+   }
+  },
+  {
+   "id": "pa58",
+   "lang": "ar",
+   "kind": "tool",
+   "question": "لماذا لم يوسَم هذا الخيار بأقل سعر في RFQ-2026-0042؟",
+   "expect": {
+    "tools": [
+     "explain_why"
+    ],
+    "none": []
    }
   }
  ]

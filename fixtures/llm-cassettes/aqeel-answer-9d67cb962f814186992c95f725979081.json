@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 887,
+  "output_tokens": 260,
+  "answer": {
+    "answer": "اختر {{ui:ask_a_colleague}} ثم اختر السؤال واكتب عنوان بريد زميلك داخل الشركة، واضغط {{ui:make_the_draft}}. راجع المسودة ثم اضغط {{ui:send}} بنفسك. يظهر طلب التسعير بعد ذلك بحالة {{ui:waiting_on_a_colleague}} إلى أن يصل الرد، فأدخل ما قاله زميلك في حقل {{ui:the_answer}} واضغط {{ui:save_the_answer}}. لا يُرسل التطبيق البريد نيابةً عنك ولا يقرأ الرد نيابةً عنك.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T03:50:01.138Z"
+}

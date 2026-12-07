@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 829,
+  "output_tokens": 147,
+  "answer": {
+    "answer": "On a won RFQ, once the shipper and consignee are named, press {{ui:looks_right}}. Then write the booking confirmation, read it, and press {{ui:send}} yourself. After that, {{ui:hand_over_documents}} will appear, with {{ui:for_operations_pdf}} and {{ui:for_accounts_pdf}}.",
+    "cites": [
+      "{{ui:booking}}",
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T03:38:47.110Z"
+}

@@ -7,7 +7,7 @@ updated: 2026-12-07
 
 # Check the request, Review the price
 
-Verified against the code on 2026-12-06.
+Verified against the code on 2026-12-07.
 
 ## What these screens are for
 
@@ -24,6 +24,15 @@ The RFQ page itself is now the overview: the facts, who has it, the timeline, th
 4. If fields were read from an image, compare each with the attachment, correct what is wrong, and tick **I checked these fields against the attachment**.
 5. The places and the equipment are shown with the lanes; what is still missing is listed (fix it on the RFQ page). For a possible duplicate, write why it is not one: the note is the decision, and it releases the hold.
 6. Under **Who to ask** the partners that fit are ticked; untick one, or tick one that nearly fits.
+6b. **What the customer said about the pieces.** When the customer's mail states something about one piece (its size, its weight, that it cannot be stacked, dangerous goods, or a temperature), a card with this name lists each fact as plain words with its figure and the usual limit it is set beside, for example the longest piece against the inside length of a standard trailer. Under each flag you read "The customer wrote:" and the customer's own sentence, and "Limit: a standard dimension" or "Limit: an assumption". These are facts to look at, not instructions: the card never says what to do. A fact the customer did not state is not shown, and the card does not show at all when there is nothing to show. Beside each flag:
+   - **Ask a colleague** makes a draft question about cargo acceptance for that flag (the same draft as the **Ask a colleague** card on the RFQ page: you give a colleague's address inside the company, press **Make the draft**, then read it and press **Send** yourself; see the guide "The RFQ page"). Only people who may change the RFQ see it.
+   - **This was read wrongly: remove it** takes that fact off the RFQ when Spot read the sentence wrongly. It is recorded with your name on the timeline and in the audit log.
+6c. **Same as an earlier RFQ of this customer.** When the customer has an earlier RFQ that you hold or held, and partners have not been asked yet and no quotation has been sent on this one, the box **Same as an earlier RFQ of this customer** lists them ("RFQ-2026-0100: Shanghai → Hamad (FCL)"). Choose one under **Choose an earlier RFQ…** and press **Copy**. It copies the places, the cargo, the equipment and the Incoterm, and only where this request has nothing yet; what it left alone is listed under "Not copied, because this request already has them". It never copies a price, a partner, the customer's name or their address. Each copied place shows the tag **Copied from RFQ-n** with an **Undo** that asks the question again.
+6d. **Questions Spot does not ask twice.** A question you or the customer already answered is not put to you again, and it says how it was answered, as a line with a tick:
+   - **Confirmed by you earlier on this RFQ**: you answered the same question, about the same words, on this RFQ before. Nothing wider is carried: another RFQ, another partner or other words ask again, and changing a fact the answer rests on (a place, the destination) asks again.
+   - **Matches the customer's request**: a partner's coverage words agree with the customer's request, read from two different mails that did not come from the same party.
+   - **Answered by the customer**: the customer's own reply to a question we sent named exactly one of the choices offered; the customer's sentence is shown beside the line.
+   Each of these lines has **Undo**. Undo removes the answer and asks the question again; the same words never answer it a second time. Spot never carries or matches a price, a sanctions answer, an approval or a figure read from an image. Pressing **Looks right** (or any review button) on an unassigned RFQ claims it for you.
 7. Press **Looks right, ask the partners**. Spot posts every answer on the screen and makes one request per partner. Nothing is sent: you read each request and press its own **Send**.
 
 If the partners were asked already and a name or an address is still waiting, **Save these answers** posts the ticks without asking again.
@@ -49,4 +58,4 @@ Send of a partner request, Send of the quotation, the sanctions review and the m
 
 ## What Spot never does here
 
-It never sends by itself, never chooses a price, never confirms a name, an address or a figure for you.
+It never sends by itself, never chooses a price, never confirms a name, an address or a figure for you. The pieces card never tells you whether to take the cargo or what to do about a flag.

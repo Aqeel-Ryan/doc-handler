@@ -2,6 +2,7 @@ import pg from 'pg';
 import { expect, test } from '@playwright/test';
 import { apiGet, langOf, makeRfq } from './intake-support';
 import { ORIGIN } from './support';
+import { asPersonApi } from './roles';
 
 // THE WEEKLY LCL LIST (decisions 50 and 51), in the browser, English first (decision 52): asked once, inline, the first time this person has a quotation on an LCL lane; off until answered; the address is inside the
 // company only; another person's answer is never shown to or changed for this person; the list is opened as a draft in the person's OWN mailbox (nothing is sent by MARSA). The worker's weekly pass has its own tests
@@ -68,9 +69,14 @@ test.describe('weekly LCL list', () => {
     await expect(page.getByTestId('lcl-digest-ask')).toHaveCount(0);
   });
 
-  test('her page: the switch is on, changeable without Aqeel; another person is never asked early and nothing of hers changes for them', async ({ page, browser }) => {
+  test('her page: with Aqeel on the answer is shown and changed by asking Aqeel; with Aqeel off the switch changes it; another person is never asked early and nothing of hers changes for them', async ({ page, browser }, info) => {
+    const setAqeel = (on: boolean) => asPersonApi(browser, 'admin', info, 'PATCH', '/settings/system', { aqeelEnabled: on });
     await page.goto('/account');
     await page.getByRole('link', { name: 'My weekly LCL list' }).click();
+    await expect(page.getByTestId('lcl-digest-aqeel-note')).toContainText('ask Aqeel');   // decisions 39 and 51: while Aqeel is on, no switch here
+    await expect(page.getByTestId('lcl-digest-off')).toHaveCount(0);
+    await setAqeel(false);
+    await page.reload();
     await expect(page.getByTestId('lcl-digest-on')).toBeChecked();
     await expect(page.getByTestId('lcl-digest-to')).toHaveValue('omar@e2e.test');
     // Omar: not asked, off, no address, and no digest of hers
@@ -88,6 +94,7 @@ test.describe('weekly LCL list', () => {
     await page.getByTestId('lcl-digest-on').check();
     await expect(page.getByTestId('lcl-digest-msg')).toContainText('Saved');
     await omar.close();
+    await setAqeel(true);
   });
 
   test('a prepared list is opened as a draft in her OWN mailbox: she reads and sends it herself; MARSA sends nothing', async ({ page }) => {

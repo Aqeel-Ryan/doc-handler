@@ -2,12 +2,12 @@
 screen: Inbox
 path: /inbox
 who: Coordinators, and an Owner the Admin marked as also a coordinator. Each sees their own mailbox and the company's common mailbox, nothing else. A manager, a plain Owner and the Admin have no inbox.
-updated: 2026-12-05
+updated: 2026-12-07
 ---
 
 # Inbox
 
-Verified against the code on 2026-12-05.
+Verified against the code on 2026-12-07.
 
 ## What this screen is for
 
@@ -20,8 +20,8 @@ Mail that belongs to an RFQ is bunched: one row per RFQ. Ordinary mail is never 
 1. **Choose a mailbox.** Under **Mailbox** pick your own mailbox or the common mailbox. You never see anyone else's.
 2. **Choose a folder.** The folder list shows Inbox, Sent, Drafts, Archive and any others your provider has. The number beside a folder is your mailbox's own unread count. Drafts are listed to read only.
 3. **Read the list.** Each row shows the sender (hover for the address), the subject, one line of the text, the time, a dot and bold type when it is unread, a flag when flagged and a paperclip when it has attachments. Use the arrow keys (or j and k) to move along the rows, and Enter to open one.
-3b. **Bunches.** All the mail of one RFQ is one row: the newest mail's sender, subject and one line of text, how many of its mails are in the list, and a chip with the RFQ's reference, who wrote the newest mail (Customer, Partner, Colleague or Sent by us) and the RFQ's state. The row stands where its newest mail stands, so RFQ rows and ordinary rows are mixed by time. Press the row to read the whole conversation of the RFQ, oldest first, across its threads and mailboxes. A mail of the RFQ that is in a colleague's mailbox is only said to exist ("a mail in Omar's mailbox is part of this RFQ"): you see no sender, subject or text of it. A mail the mailbox no longer has says so.
-3c. **To do and All.** **To do** lists only RFQ work waiting on you, one row per RFQ with what waits (read a reply, check the request, review a price, send a draft) and one button for the next step, which opens the RFQ page at that section. Its number is how many RFQs wait. A line there says how many Possible RFQs there are and opens the list with the filter **Possible RFQs** on (a filter, not a group). **All** is the folder's mail.
+3b. **Bunches.** All the mail of one RFQ is one row: the newest mail's sender, subject and one line of text, how many of its mails are in the list, and a chip with the RFQ's reference, who wrote the newest mail (Customer, Partner, Colleague or Sent by us) and the RFQ's state. When you have asked a colleague a question about the RFQ (see the guide "The RFQ page"), one more chip says **Waiting on a colleague** until the colleague's reply arrives, then "A colleague replied: enter the answer" until you have entered it. The row stands where its newest mail stands, so RFQ rows and ordinary rows are mixed by time. Press the row to read the whole conversation of the RFQ, oldest first, across its threads and mailboxes. A mail of the RFQ that is in a colleague's mailbox is only said to exist ("a mail in Omar's mailbox is part of this RFQ"): you see no sender, subject or text of it. A mail the mailbox no longer has says so.
+3c. **To do and All.** **To do** lists only RFQ work waiting on you, one row per RFQ with what waits (read a reply, check the request, review a price, send a draft, an approval that was declined, **Waiting on a colleague** for a question you sent and "A colleague replied: enter the answer" for a reply you have not entered yet) and one button for the next step, which opens the RFQ page at that section. Its number is how many RFQs wait. A line there says how many Possible RFQs there are and opens the list with the filter **Possible RFQs** on (a filter, not a group). **All** is the folder's mail.
 3d. **What Aqeel found.** Choosing an RFQ row, or a mail with the Possible RFQ mark, opens a panel: the reference, the route with country flags, the RFQ's state, the eight fields (customer, shipper, consignee, mode, route, Incoterm, cargo, ready date) each marked as from the mail, typed, confirmed or missing, what is still missing, who is waiting on whom (for example the customer for two days, or two partners), who is in the mail (customer, a new person copied in, partner, colleague), what changed since you last looked, the customer's habits when they are clear, and one next-step button. When the customer's own words show urgency, a reminder or unhappiness, a small label shows with their sentence. Only you see it. Ordinary mail has no panel. Choosing a row asks for the panel once; pointing at a row never does.
 4. **Find mail.** Type in **Search this mailbox** and press Enter. Your mail provider does the search. **Clear search** brings the list back. **Show older mail** loads the next page. **Refresh** reads the list again.
 5. **Read a conversation.** Press a row. The conversation shows every message of the thread, oldest first; older ones are folded, and pressing one opens it. Links open in a new tab and show their real address when you point at them.

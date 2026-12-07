@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 879,
+  "output_tokens": 191,
+  "answer": {
+    "answer": "الزملاء الذين يمكنك أن تسألهم هم من تكتب عناوين بريدهم داخل الشركة. من شاشة طلب التسعير، اختر السؤال من {{ui:ask_a_colleague}}، ثم اكتب عنوان الزميل واضغط {{ui:make_the_draft}}، وراجع المسودة واضغط {{ui:send}} بنفسك. لا يُرسل البريد عنك ولا يُقرأ الرد عنك.",
+    "cites": [
+      "The RFQ page"
+    ]
+  },
+  "recorded_at": "2026-12-07T03:46:26.207Z"
+}

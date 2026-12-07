@@ -2,16 +2,16 @@
 screen: Outcome (step 4 of the RFQ page)
 path: /rfqs/<id>
 who: Owner and coordinators; changing the outcome needs the RFQ to be yours (or unassigned). Others can read it.
-updated: 2026-12-03
+updated: 2026-12-07
 ---
 
 # Outcome (step 4 of the RFQ page)
 
-Verified against the code on 2026-12-03.
+Verified against the code on 2026-12-07.
 
 ## What this screen is for
 
-The last step card on the RFQ page, "4 Outcome". It records how the RFQ ended: the customer accepted (won), the customer said no or went quiet (lost), the quotation ran out (expired), or it was cancelled. You can also pause an RFQ, and reopen one that was closed by mistake. For a won RFQ it gives the hand-over sheet for the team that books the shipment.
+The last step card on the RFQ page, "4 Outcome". It records how the RFQ ended: the customer accepted (won), the customer said no or went quiet (lost), the quotation ran out (expired), or it was cancelled. You can also pause an RFQ, and reopen one that was closed by mistake. For a won RFQ the Booking card below it takes over (see the guide "Booking").
 
 ## What you can do here
 
@@ -20,14 +20,14 @@ The last step card on the RFQ page, "4 Outcome". It records how the RFQ ended: t
 3. **Pause.** Press **Pause**, optionally say why, then **Pause it**. Unsent drafts to partners and the customer are withdrawn and nothing is chased until you press **Resume**.
 4. **Cancel.** Press **Cancel**, optionally choose a reason, then **Yes, cancel it**. Unsent drafts are withdrawn.
 5. **Tell partners.** After a stop, the card says "Tell these partners: ..." with the names of partners who were asked for a rate and have not answered. Spot cannot call a sent request back; you write to them.
-6. **Reopen.** On a closed RFQ press **Reopen**, add a note if you like, then **Yes, reopen it**. The old outcome stays under "Earlier outcomes". A won RFQ can be reopened even after the hand-over sheet was used; the timeline says so.
-7. **Hand-over sheet.** On a won RFQ press **Hand-over sheet (PDF)** or **Hand-over sheet (CSV)**. It lists the customer, contact, lane, cargo, Incoterm, the chosen option, the partners and their rates, the cost, the markup, the selling price, the validity and the references. The CSV opens in Excel with Arabic text readable.
+6. **Reopen.** On a closed RFQ press **Reopen**, add a note if you like, then **Yes, reopen it**. The old outcome stays under "Earlier outcomes". A won RFQ can be reopened even after a hand-over document was used; the card then says "If a hand-over sheet was already used, tell the team." and the timeline says so.
+7. **After won: the Booking card.** On a won RFQ the **Booking** card sits below this one. It holds the optional partner protection document, the booking confirmation to each partner, and, once a booking confirmation was sent, the four hand-over documents **For operations (PDF)**, **For operations (CSV)**, **For accounts (PDF)** and **For accounts (CSV)**. There is no hand-over sheet button on this card any more. See the guide "Booking".
 
 ## What Spot never does here
 
 - It never sends anything from this card. Reminders to the customer are drafts that you read and send from the drafts list.
 - It never decides for you. Only a quotation that ran out with no answer is closed by Spot itself (as expired); everything else is your click.
-- The hand-over sheet is internal: it shows cost and partner rates and is headed "Internal: do not send to the customer". Nothing is booked or sent anywhere from it.
+- The hand-over documents are internal, for your team only, and are headed "Internal: do not send to the customer". Nothing is booked or sent from them.
 
 ## Things people ask
 
@@ -45,6 +45,6 @@ The last step card on the RFQ page, "4 Outcome". It records how the RFQ ended: t
 
 ## Related screens
 
-The RFQ page, Compare, choose and quotation, Archive, Alerts
+The RFQ page, Booking, Compare, choose and quotation, Archive, Alerts
 
 <!-- verified against: packages/outcome/src/service/{outcome,handover,aftersales}.ts, apps/api/src/modules/outcome/outcome.controller.ts, apps/web/components/features/outcome/Outcome.tsx, apps/worker/src/main.ts -->

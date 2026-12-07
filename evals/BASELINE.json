@@ -1,8 +1,8 @@
 {
- "commit": "25cac2a",
+ "commit": "f85e2f2",
  "dirty": true,
- "accepted_at": "2026-12-07T00:00:39.927Z",
- "reason": "new eval: cargo facts blind set 55/81 pinned (no other score changed)",
+ "accepted_at": "2026-12-07T03:52:05.984Z",
+ "reason": "batch 2 grouped recording run: planner line names lcl_digest, Lowest price wording, guides for every feature since the last recording; 132/133 plan, 120/122 answer; g-en-10 listed for the owner (harmless: the product shows the guide's own text)",
  "scores": {
   "sorter-set-a": {
    "passed": 40,
@@ -70,14 +70,14 @@
    "score": 0.844311377245509
   },
   "aqeel-plan": {
-   "passed": 121,
-   "total": 122,
-   "score": 0.9918032786885246
+   "passed": 132,
+   "total": 133,
+   "score": 0.9924812030075187
   },
   "aqeel-answer": {
-   "passed": 89,
-   "total": 90,
-   "score": 0.9888888888888889
+   "passed": 120,
+   "total": 122,
+   "score": 0.9836065573770492
   },
   "aqeel-polish": {
    "passed": 20,

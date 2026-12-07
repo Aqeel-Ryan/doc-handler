@@ -1,7 +1,7 @@
 ---
 screen: System set-up
 path: /system/<id>
-who: Only the Admin. Four pages: Domains, Integrations, Security and Caps. Everyone else gets the plain not-found page.
+who: Only the Admin. Five pages: Domains, Integrations, Security, Caps and Partner protection document (described in the guide "Partner protection document"). Everyone else gets the plain not-found page.
 updated: 2026-12-05
 ---
 

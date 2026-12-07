@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 846,
+  "output_tokens": 672,
+  "answer": {
+    "answer": "يظهر هذا الوسم لأنك أنت أو العميل أجبتم عن هذا السؤال سابقاً في هذا الطلب، فلا يعيد التطبيق طرحه. الوسم هو {{ui:confirmed_by_you_earlier_on_this_rfq}}. إذا أردت أن يُطرح السؤال من جديد، فاضغط {{ui:undo}}.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T03:46:34.269Z"
+}

@@ -2,12 +2,12 @@
 screen: RFQs
 path: /rfqs
 who: Coordinators (and an Owner the Admin marked as also a coordinator) see their own RFQs and the unassigned ones, never anyone else's. A manager sees a read-only list of their coordinators' RFQs. The Owner and the Admin do not see RFQs.
-updated: 2026-12-05
+updated: 2026-12-07
 ---
 
 # RFQs (the board)
 
-Verified against the code on 2026-12-03.
+Verified against the code on 2026-12-07.
 
 ## What this screen is for
 
@@ -15,7 +15,7 @@ This is the RFQ board (the Inbox is the coordinator's home; the board is one cli
 
 ## What you can do here
 
-1. **See your own work.** Choose **Mine** under "Whose RFQs". The other choices are **Unassigned** (nobody has taken it yet) and **Passed on by me** (RFQs you handed to a colleague: you read them, you cannot change them). There is no "all RFQs" choice. Each choice shows a count.
+1. **See your own work.** Choose **Mine** under "Whose RFQs". The other choices are **Unassigned** (nobody has taken it yet) and **Passed on by me** (your own won RFQs after hand-over: an RFQ moves there at the moment you chose the first time, either after the partner's reply or after you sent the booking confirmation; it is still yours and you can still work on it. A won RFQ that has not moved there yet stays under Mine for 90 days). There is no "all RFQs" choice. Each choice shows a count.
 2. **Choose what to list.** Under "Which RFQs", **To do** shows RFQs that are yours or unassigned. **All** also lists the RFQs you may read in the chosen group, such as ones you created or passed on. The address of the page remembers your choice, so a reload or a shared link keeps it.
 3. **Claim an unassigned RFQ.** On a row with nobody in the Who column, press **Claim**. If someone else pressed it a moment earlier you see "Someone else claimed that RFQ a moment ago. It is theirs now." and the RFQ is theirs. Any coordinator can claim.
 4. **Open an RFQ.** Press its reference (the number in the Request column). The mode (sea, air, truck) is shown under it.

@@ -12,3 +12,11 @@ Hard cap: 150 calls or USD 0.50 (`packages/llm/src/capped.ts`); the cap was neve
 
 API refusals of a schema: none. Failed calls: none. (Run 1's usage lines were overwritten by run 2; the numbers above are from the run's printed totals. `fixtures/mail-cases/usage.jsonl` now appends.)
 Re-run any time, free: `REPORT_ONLY=1 pnpm exec tsx tools/scripts/record-cases.ts` (replays the cassettes). A live re-record needs `SPOT_RECORD=1` and the key in `.env`.
+
+## Aqeel grouped recording run, batch 2 round 2.4 (7 Dec 2026; `docs/records/rounds/RECORDING-RUN-BATCH2.md`)
+| attempt | calls | USD | what |
+|---|---|---|---|
+| 1 | 165 | 0.0523 | 133 aqeel-plan (prompt v2) + 32 new guide cases |
+| 2 | 155 | 0.0522 | 133 aqeel-plan (prompt v3) + 22 guide cases |
+| 3 | 13 | 0.0024 | guide cases |
+| **total** | **333** | **0.1069** | cap 600 calls or USD 2.00; usage lines in `fixtures/aqeel/usage.jsonl` |

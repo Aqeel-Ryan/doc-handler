@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 782,
+  "output_tokens": 98,
+  "answer": {
+    "answer": "The Owner presses {{ui:download_the_dataset}} on the Owner's reports page to get one file with the company's own data and a dictionary. The file never holds mail text. The switch for names and phone numbers stays off until the Owner turns it on.",
+    "cites": [
+      "/reports"
+    ]
+  },
+  "recorded_at": "2026-12-07T03:46:17.580Z"
+}

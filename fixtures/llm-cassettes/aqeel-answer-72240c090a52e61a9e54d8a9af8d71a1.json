@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 761,
+  "output_tokens": 90,
+  "answer": {
+    "answer": "Press {{ui:Send all}} above the list on the Partner prices screen. Each request is sent through its own {{ui:send}} with all the checks, so any request that is stopped stays as a draft and shows the reason.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T03:38:45.609Z"
+}

@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 836,
+  "output_tokens": 133,
+  "answer": {
+    "answer": "تظهر مستندات التسليم بعد أن تضغط بنفسك على {{ui:send}} بعد كتابة تأكيد الحجز وقراءته، وهي {{ui:for_operations_pdf}} و{{ui:for_accounts_pdf}}، ضمن {{ui:hand_over_documents}}.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T03:39:18.452Z"
+}

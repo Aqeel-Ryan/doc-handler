@@ -64,7 +64,9 @@ Every build round adds or updates the guide of each screen it changes, in the sa
 | Rate sheets (upload and check a CSV, versions, activate; the "Use my rate sheets" button) | /rate-sheets | [rate-sheets.md](rate-sheets.md) |
 | Destination tariff (placeholder page) | /destination-tariff | [coming-soon-screens.md](coming-soon-screens.md) |
 | Markup rules and the markup on cost | /margin-rules, Policy | [markup-rules.md](markup-rules.md) |
-| Outcome (step 4 of the RFQ page: won, lost, pause, cancel, reopen, hand-over sheet) | /rfqs/&lt;id&gt; | [outcome.md](outcome.md) |
+| Outcome (step 4 of the RFQ page: won, lost, pause, cancel, reopen) | /rfqs/&lt;id&gt; | [outcome.md](outcome.md) |
+| Booking (the card of a won RFQ: protection document, booking confirmation, hand-over documents, Passed on by me) | /rfqs/&lt;id&gt; | [booking.md](booking.md) |
+| Partner protection document (the Owner's upload, the Admin's switch) | /settings/protection, /system/protection | [protection-document.md](protection-document.md) |
 | Archive (closed RFQs and the numbers) | /archive | [archive.md](archive.md) |
 | Compare, choose and quotation (incomplete options, what a hand-entered price covers) | /rfqs/<id> | [compare-and-quotation.md](compare-and-quotation.md) |
 | The second lane and the second-lane review (add or remove a second lane, "does this RFQ need a second lane?") | /rfqs/<id> | [second-lane.md](second-lane.md) |
@@ -74,6 +76,7 @@ Every build round adds or updates the guide of each screen it changes, in the sa
 | My footer (your email footer: lines, logo, your own HTML footer; the preview) | /account/footer | [footer.md](footer.md) |
 | Check the request, Review the price (the two screens that gather the work on an RFQ) | /rfqs/<id>/check, /rfqs/<id>/price | [check-and-price.md](check-and-price.md) |
 | My choices (your answers to the questions Spot asks once; only while Aqeel is off) | /account/choices | [choices.md](choices.md) |
+| My weekly LCL list (the switch, the colleague's address, the lists Spot prepared) | /account/lcl-digest | [lcl-digest.md](lcl-digest.md) |
 
 Not given a guide on purpose: the page at /design (a specimen of the app's colours and parts, not in the menu) and /freight-partners (it redirects to Partners).
 
