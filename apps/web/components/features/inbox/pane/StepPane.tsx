@@ -7,7 +7,7 @@ import { Icon } from '@/components/ui';
 import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
 import { AssigneeControls } from '@/components/features/rfqs/RfqActions';
 import { About, RouteLine } from './About';
-import { PaneReloadProvider } from './refresh';
+import { PaneMessagesProvider, PaneReloadProvider, usePaneMessageStore } from './refresh';
 import { StepContent } from './StepContent';
 import { usePaneData } from './usePaneData';
 
@@ -34,6 +34,9 @@ export function StepPane({ p, wish, widening, onWiden, onReloadPanel, onGone }: 
   const won = p.state.status === 'won';
   const current: StepKey = p.work?.step ?? stepFromState({ status: p.state.status, stage: p.state.stage, next: p.next?.key });
   const [viewed, setViewed] = useState<StepKey>(() => openable(current, wish, won));
+  // the answers to the person's own acts: kept here, so they stay on screen when the pane follows the work to its next step; forgotten when the person opens a step themselves
+  const messages = usePaneMessageStore();
+  const open = useCallback((s: StepKey) => { messages.clear(); setViewed(s); }, [messages.clear]);
   const before = useRef(current);
   // the work moved: follow it from the current step; stay on an earlier one the person chose to look at
   useEffect(() => {
@@ -81,7 +84,7 @@ export function StepPane({ p, wish, widening, onWiden, onReloadPanel, onGone }: 
           {rail.map((s, i) => (
             <li key={s.key} data-mark={s.mark}>
               <button type="button" className="pane-step-btn" data-testid={`pane-step-${s.key}`} data-mark={s.mark} aria-current={s.viewed ? 'step' : undefined} disabled={!s.canOpen}
-                onClick={() => setViewed(s.key)}>
+                onClick={() => open(s.key)}>
                 <span className="pane-step-n" aria-hidden="true">{s.mark === 'done' ? <Icon name="check" size={12} /> : i + 1}</span>
                 <span className="pane-step-name"><TD>{STEP_WORDS[s.key]}</TD></span>
                 <span className="visually-hidden"> ({s.mark === 'done' ? tr('done') : s.mark === 'current' ? tr('next step') : tr('later')})</span>
@@ -94,7 +97,7 @@ export function StepPane({ p, wish, widening, onWiden, onReloadPanel, onGone }: 
       {viewed !== current && (
         <p className="notice pane-back" role="status" data-testid="pane-looking-back">
           <T vars={{ step: trd(STEP_WORDS[viewed]) }}>{'You are looking at an earlier step: {step}.'}</T>{' '}
-          <button type="button" className="pane-link task-link" onClick={() => setViewed(current)} data-testid="pane-to-current"><T vars={{ step: trd(STEP_WORDS[current]) }}>{'Back to the next step: {step}'}</T></button>
+          <button type="button" className="pane-link task-link" onClick={() => open(current)} data-testid="pane-to-current"><T vars={{ step: trd(STEP_WORDS[current]) }}>{'Back to the next step: {step}'}</T></button>
         </p>
       )}
 
@@ -104,7 +107,7 @@ export function StepPane({ p, wish, widening, onWiden, onReloadPanel, onGone }: 
         {failed && <p className="form-error" role="alert"><T>The service is not answering. Try again in a moment.</T> <button type="button" className="button small" onClick={reload}><T>Try again</T></button></p>}
         {loaded !== viewed && !failed && <p className="muted small" role="status" aria-busy="true"><T>Reading what is known about this…</T></p>}
         {/* a step's content shows only with its own reads done: a component that acts on what it reads (the comparison opening itself) never acts on another step's data */}
-        {loaded === viewed && <PaneReloadProvider reload={reloadAll}><StepContent step={viewed} data={data} onStep={setViewed} workKey={p.work ? `${p.work.step}|${p.work.tag.code}|${JSON.stringify(p.work.tag.params ?? {})}` : ''} /></PaneReloadProvider>}
+        {loaded === viewed && <PaneReloadProvider reload={reloadAll}><PaneMessagesProvider value={messages.value}><StepContent step={viewed} data={data} onStep={open} workKey={p.work ? `${p.work.step}|${p.work.tag.code}|${JSON.stringify(p.work.tag.params ?? {})}` : ''} /></PaneMessagesProvider></PaneReloadProvider>}
       </section>
     </div>
   );

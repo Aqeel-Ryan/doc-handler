@@ -502,7 +502,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   if (partiesRead.parties.length) await storeMailParties(tx, created.id, partiesRead.parties, 'system:intake');   // the parties the mail named, by rules, name only
   if (imageRead) {   // everything read from the image is flagged: partner requests wait until a person confirms it
     await storeImageParties(tx, created.id, imageRead.parties, 'system:intake');
-    await markImageRead(tx, created.id, imageRead.fields, 'system:intake');
+    await markImageRead(tx, created.id, imageRead.fields, 'system:intake', { mailText: mail.text });   // rule 7 (a): the mail's own text, while in hand
   }
   // the keys that tie later mail to this RFQ (hashes only)
   if (keys.messageId) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'message_id', $2) ON CONFLICT DO NOTHING`, [created.id, keys.messageId]);

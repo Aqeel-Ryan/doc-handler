@@ -1,8 +1,8 @@
 import { isBlank } from '@spot/kernel';
 import { expect, test } from '@playwright/test';
 import { asPerson } from './roles';
-import { apiGet, apiSend, makeRfq, unique } from './intake-support';
-import { toScreen } from './review-support';
+import { apiGet, apiSend, langOf, makeRfq, unique } from './intake-support';
+import { say, toScreen } from './review-support';
 
 // LEARNING, THE SUGGESTED STAGE (decision 46), in English first (decision 52): after 3 agreeing reviews from 2 different RFQs a place word is shown already filled in on "Check the request", marked "recommended, from 3
 // earlier reviews" (a text mark, not colour alone), with an Edit button and the count; the screen's own button ("Looks right") accepts it; editing it is a correction that resets the entry. The Owner's list
@@ -115,5 +115,42 @@ test.describe('learning: the suggested stage', () => {
     await page.goto('/settings/learning');
     await expect(page.getByTestId('learning-list')).toBeVisible();
     await expect(page.getByTestId('learning-controls')).toHaveCount(0);
+  });
+});
+
+// LEARNING.md section 8, test 16 (round 3.5): "From N earlier reviews" and "Stop recommending this" (plan 3.9 "Undo and stop doing this") on the pane's "Check the request" step, IN BOTH LANGUAGES: the stop asks
+// once more, revokes the entry (the Owner's list then says Revoked), and the field is no longer recommended on this RFQ or the next.
+test.describe('learning: stop recommending this, from the RFQ\'s step', () => {
+  test.describe.configure({ timeout: 300_000, mode: 'serial' });
+  test('a recommended place carries its count; Stop asks once more, then the entry is revoked and nothing is recommended any more', async ({ page }, info) => {
+    const lang = langOf(info);
+    const phrase = unique(`Quorvel Wharf ${lang}`);
+    const ready = async () => {
+      const r = await makeRfq(page, { dest: phrase });
+      await apiSend(page, 'PATCH', `/rfqs/${r.id}`, { lane: { originText: 'Shanghai', originLocode: 'CNSHA' } });
+      await apiSend(page, 'POST', `/rfqs/${r.id}/customer-address/confirm`);
+      return r;
+    };
+    for (let i = 0; i < 3; i++) { const r = await ready(); await apiSend(page, 'POST', `/rfqs/${r.id}/places/confirm`, { written: phrase, locode: 'QAHMD' }); }
+    const id = (await apiGet<{ entries: Array<{ id: string; shown: string | null }> }>(page, '/learning/entries')).entries.find((e) => e.shown === phrase)!.id;
+    let rfq = await ready(); while (isBlank(id, rfq.id)) rfq = await ready();
+    await toScreen(page, rfq.id, 'check');
+    const item = page.getByTestId('recommended-item');
+    await expect(item).toHaveCount(1);
+    await expect(item.getByTestId('recommended-mark')).toContainText(say(lang, 'Recommended, from 3 earlier reviews', 'موصى به، بناءً على مراجعات سابقة (العدد: 3)'));
+    await item.getByTestId('recommended-stop').click();
+    await expect(item.getByTestId('recommended-stop-ask')).toContainText(say(lang, 'Spot will not recommend this again, for anyone.', 'لن يوصي Spot بهذا مرة أخرى لأي أحد.'));
+    await item.getByTestId('recommended-stop-no').click();   // kept: nothing changed
+    await expect(item.getByTestId('recommended-stop-ask')).toHaveCount(0);
+    await item.getByTestId('recommended-stop').click();
+    await item.getByTestId('recommended-stop-yes').click();
+    await expect(page.getByTestId('recommended-item')).toHaveCount(0);
+    const e = (await apiGet<{ entries: Array<{ id: string; state: string }> }>(page, '/learning/entries')).entries.find((x) => x.id === id)!;
+    expect(e.state).toBe('revoked');
+    // the lane was not given the place: the person answers it
+    expect((await apiGet<{ lanes: Array<{ dest: { locode: string | null } }> }>(page, `/rfqs/${rfq.id}`)).lanes[0]!.dest.locode).toBeNull();
+    const next = await ready();
+    await toScreen(page, next.id, 'check');
+    await expect(page.getByTestId('recommended-item')).toHaveCount(0);
   });
 });

@@ -2,6 +2,8 @@
 export type SuggestionKind = 'place' | 'customer_name' | 'customer_pick' | 'image_words';
 export interface SuggestionItem {
   kind: SuggestionKind; target: string; field: string; written: string; value: unknown; display: string; recommended: boolean; from: number;
+  /** The learned entry: "Stop recommending this" revokes it. */
+  entryId: string;
   lane?: number; side?: 'origin' | 'dest';
 }
 export interface RfqSuggestions { paused: boolean; items: SuggestionItem[]; recommended: number }

@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { MODES, MODE_META } from '@/lib/rfq';
-import type { AssignmentRule } from '@/lib/types';
+import type { AssignmentProposal, AssignmentRule } from '@/lib/types';
 import { uiText } from '@/lib/tr';
 import { Card, Icon } from '@/components/ui';
 import { T, TD, useTr, useTrD } from '@/components/T';
@@ -15,8 +15,12 @@ const CARGO_TYPES = [
 type Row = { mode: string; originCountry: string; destCountry: string; cargoType: string; assigneeId: string; enabled: boolean };
 const toRow = (r: AssignmentRule): Row => ({ mode: r.mode ?? '', originCountry: r.originCountry ?? '', destCountry: r.destCountry ?? '', cargoType: r.cargoType ?? '', assigneeId: r.assigneeId, enabled: r.enabled });
 
-/** Assignment rules, Owner only: first match wins, in this order. A row that names nothing matches every RFQ. */
-export function AssignmentRules({ rules, people }: { rules: AssignmentRule[]; people: Array<{ id: string; name: string }> }) {
+/**
+ * Assignment rules, Owner only: first match wins, in this order. A row that names nothing matches every RFQ.
+ * "Proposed from your team's claims" (LEARNING.md 3.10, R7, round 3.5): what the server proposes from who claimed which kind of RFQ. "Add to the rules" only adds a row here: nothing changes until the Owner presses
+ * "Save the rules". A proposal is never applied by itself.
+ */
+export function AssignmentRules({ rules, people, proposals = [] }: { rules: AssignmentRule[]; people: Array<{ id: string; name: string }>; proposals?: AssignmentProposal[] }) {
   const tr = useTr();
   const trd = useTrD();
   const router = useRouter();
@@ -26,6 +30,10 @@ export function AssignmentRules({ rules, people }: { rules: AssignmentRule[]; pe
   const set = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const move = (i: number, d: -1 | 1) => setRows((rs) => { const j = i + d; if (j < 0 || j >= rs.length) return rs; const n = [...rs]; [n[i], n[j]] = [n[j]!, n[i]!]; return n; });
   const bad = (c: string) => c.trim() !== '' && !/^[A-Za-z]{2}$/.test(c.trim());
+  const keyOf = (p: { mode: string; originCountry: string; destCountry: string }) => `${p.mode}|${p.originCountry.trim().toUpperCase()}|${p.destCountry.trim().toUpperCase()}`;
+  // a proposal already in the list (added, or a rule of the same kind) is not offered again
+  const open = proposals.filter((p) => !rows.some((r) => keyOf(r) === keyOf(p)));
+  const addProposal = (p: AssignmentProposal) => { setMsg(null); setRows((rs) => [...rs, { mode: p.mode, originCountry: p.originCountry, destCountry: p.destCountry, cargoType: '', assigneeId: p.assigneeId, enabled: true }]); };
 
   async function save() {
     if (rows.some((r) => !r.assigneeId)) return setMsg({ ok: false, text: tr('Choose who each rule assigns to.') });
@@ -73,6 +81,20 @@ export function AssignmentRules({ rules, people }: { rules: AssignmentRule[]; pe
           </li>
         ))}
       </ol>
+      {open.length > 0 && (
+        <div className="notice stack" data-testid="rule-proposals" role="status">
+          <h3 className="small" style={{ margin: 0 }}><T>Proposed from your team’s claims</T></h3>
+          <p className="small" style={{ margin: 0 }}><T>Nothing changes until you save the rules. A proposal is never applied by itself.</T></p>
+          <ul className="plain-list">
+            {open.map((p) => (
+              <li key={keyOf(p)} className="row-wrap" data-testid="rule-proposal">
+                <span><T vars={{ mode: trd(MODE_META[p.mode as keyof typeof MODE_META]?.label ?? p.mode), from: p.originCountry, to: p.destCountry, name: p.assigneeName, n: p.claims }}>{'{mode} from {from} to {to}: {name} claimed {n} of these RFQs, nobody else did.'}</T></span>
+                <button type="button" className="button small" data-testid="rule-proposal-add" onClick={() => addProposal(p)}><Icon name="plus" size={16} /><T>Add to the rules</T></button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="save-row">
         <button type="button" className="button" data-testid="rule-add" onClick={() => setRows([...rows, { mode: '', originCountry: '', destCountry: '', cargoType: '', assigneeId: '', enabled: true }])}><Icon name="plus" /><T>Add a rule</T></button>
         <button type="button" className="button primary" disabled={busy} data-testid="rules-save" onClick={() => void save()}><T>Save the rules</T></button>

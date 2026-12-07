@@ -122,7 +122,9 @@ export interface TimelineEntry { id: string; at: string; actor: string | null; a
 /** A consignee, shipper or notify party named on the RFQ (all optional); read from the mail, or entered by a person. */
 export interface RfqParty { role: 'consignee' | 'shipper' | 'notify'; name: string; country: string | null; addressText: string | null; source: 'mail' | 'person'; readBy: string | null }
 /** What was read from a scan or a photo (GET /rfqs/:id). `evidence` and `attachmentId` are empty for a person who may not edit the RFQ. */
-export interface ImageReadField { name: string; value: string | number | boolean | null; readValue: string | number | boolean | null; evidence: string; attachmentId: string | null; filename: string | null; by: 'image' | 'person'; editable: boolean }
+export interface ImageReadField { name: string; value: string | number | boolean | null; readValue: string | number | boolean | null; evidence: string; attachmentId: string | null; filename: string | null; by: 'image' | 'person'; editable: boolean;
+  /** The plan's three groups (LEARNING.md 3.8; image rule 7 (a)): the server says 'proved' (the mail's own text states this figure with its unit) or 'need'. A field with a recommended word goes in the memory group. */
+  group?: 'proved' | 'need'; proof?: string | null }
 export interface ImageReadView { fields: ImageReadField[]; confirmedBy: { id: string; name: string | null } | null; confirmedAt: string | null; confirmed: boolean; fromMailbox?: boolean }
 export interface CustomerAddress { address: string | null; source: string | null; confirmed: boolean; confirmedAt: string | null; confirmedBy: string | null; mentioned: string[] }
 export interface RfqDetail {
@@ -150,6 +152,8 @@ export interface RfqDetail {
   readiness?: { partnerRequests: { ok: boolean; missing: Array<{ field: string; text: string }> }; quotation: { ok: boolean; missing: Array<{ field: string; text: string }> } };
 }
 
+/** The one proposed rule (LEARNING.md 3.10, R7): made from the team's claims, shown to the Owner, never applied by itself. */
+export interface AssignmentProposal { mode: string; originCountry: string; destCountry: string; assigneeId: string; assigneeName: string; claims: number }
 export interface AssignmentRule { id?: string; mode?: string | null; originCountry?: string | null; destCountry?: string | null; cargoType?: string | null; assigneeId: string; enabled: boolean }
 export interface PlaceAlias { id: string; aliasNorm: string; locode: string; placeName: string | null; source: 'starter' | 'confirmed' | 'manual'; confirmedBy?: string | null; confirmedAt?: string }
 

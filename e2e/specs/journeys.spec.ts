@@ -211,9 +211,13 @@ test.describe('journeys', () => {
     expect(answer.outcome, answer.reason).toBe('handled');
     await toPane(k);   // the customer's answer is worked in the RFQ's pane, on its next step
     await expect(k.getByTestId('answer-needs-you')).toBeVisible();
-    await expect(k.getByTestId('ask-once-question')).toBeVisible();      // choice 3, asked where it applies
-    await k.getByTestId('ask-once-option-ask_me').click();
-    await k.getByTestId('ask-once-save').click();
+    // choice 3, asked where it applies: once per person (Khalid in both language runs). The English run answers it; the Arabic run, after it, is asked only if the answer is not kept yet
+    if (ar(lang)) await k.getByTestId('ask-once-question').waitFor({ timeout: 4000 }).catch(() => undefined);
+    if (!ar(lang) || await k.getByTestId('ask-once-question').count()) {
+      await expect(k.getByTestId('ask-once-question')).toBeVisible();
+      await k.getByTestId('ask-once-option-ask_me').click();
+      await k.getByTestId('ask-once-save').click();
+    }
     await k.getByTestId('outcome-won').click();
     await k.getByTestId('outcome-confirm').click();
     await expect(k.getByTestId('outcome-card')).toHaveAttribute('data-status', 'won');

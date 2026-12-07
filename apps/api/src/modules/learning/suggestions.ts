@@ -21,11 +21,13 @@ export interface SuggestionItem {
   display: string;
   recommended: boolean;
   from: number;
+  /** The entry it comes from: "Stop recommending this" revokes it (POST /learning/entries/:id/revoke; the same rights as Revoke in Settings). */
+  entryId: string;
   lane?: number; side?: 'origin' | 'dest';
 }
 /** 'peek': read-only (a screen's request). 'show': record that the person was shown it. 'accept': the person's button, only what was shown to them. */
 type As = 'peek' | 'show' | 'accept';
-const item = (kind: SuggestionItem['kind'], s: Suggestion, o: Pick<SuggestionItem, 'field' | 'written' | 'display'> & Partial<SuggestionItem>): SuggestionItem => ({ kind, target: s.target, value: s.value, recommended: s.recommended, from: s.from, ...o });
+const item = (kind: SuggestionItem['kind'], s: Suggestion, o: Pick<SuggestionItem, 'field' | 'written' | 'display'> & Partial<SuggestionItem>): SuggestionItem => ({ kind, target: s.target, value: s.value, recommended: s.recommended, from: s.from, entryId: s.entryId, ...o });
 
 // ───────────── places ─────────────
 export async function placeSuggestions(tx: Tx, actor: string, rfqId: string, as: As, only?: ReadonlySet<string>): Promise<SuggestionItem[]> {

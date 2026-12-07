@@ -1,5 +1,5 @@
 'use client';
-import { useRouter } from '@/components/features/inbox/pane/refresh';
+import { usePaneMessage, useRouter } from '@/components/features/inbox/pane/refresh';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sendAll } from '@/lib/send-all';
 import { apiFetch, errorText, json } from '@/lib/client';
@@ -397,7 +397,8 @@ function ReplyCard({ rfqId, r, canEdit, lanes, asked }: { rfqId: string; r: Sour
   const [busy, setBusy] = useState(false);
   // a two-lane RFQ: which lane(s) the chosen price covers (the lane of a one-lane request is taken as the start)
   const [pickLane, setPickLane] = useState(asked.length === 1 ? asked[0]! : '');
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // kept by the pane: a price taken from an option can move the work to its next step (the pane follows); this answer stays on screen there
+  const [msg, setMsg] = usePaneMessage<{ ok: boolean; text: string }>(`reply:${r.id}`);
   // an option read with no currency: the person types it; nothing is filled in for them
   const [currency, setCurrency] = useState('');
   const down = tr('The service is not answering. Try again in a moment.');
@@ -528,7 +529,8 @@ function PasteReply({ rfqId, partners, lanes }: { rfqId: string; partners: Partn
   const [text, setText] = useState('');
   const [pasteLane, setPasteLane] = useState('');
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // kept by the pane: the first price moves the work to "Compare prices" and the pane follows it; this answer stays on screen there
+  const [msg, setMsg] = usePaneMessage<{ ok: boolean; text: string }>(`paste-reply:${rfqId}`);
   async function paste(e: React.FormEvent) {
     e.preventDefault();
     if (!partnerId || !text.trim()) return setMsg({ ok: false, text: tr('Choose the partner and paste the reply.') });

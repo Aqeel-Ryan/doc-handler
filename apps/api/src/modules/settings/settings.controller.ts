@@ -4,6 +4,7 @@ import { isCountryCode, normaliseCountry, withTenant } from '@spot/db';
 import { audit, listCompanyAliases, saveCompanyAlias } from '@spot/kernel';
 import { can } from '@spot/access';
 import { reconcileApprovals } from '@spot/quoting/approval';
+import { assignmentProposals } from '@spot/intake/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
@@ -223,6 +224,8 @@ export class AssignmentRulesController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => ({
       rules: (await tx.query(`SELECT r.position, r.mode, r.origin_country AS "originCountry", r.dest_country AS "destCountry", r.cargo_type AS "cargoType", r.assignee_id AS "assigneeId", r.enabled, u.display_name AS "assigneeName"
                               FROM assignment_rule r LEFT JOIN app_user u ON u.id = r.assignee_id AND u.tenant_id = r.tenant_id ORDER BY r.position`)).rows,
+      // the one proposed rule (LEARNING.md 3.10, R7): shown to the Owner, who owns these rules; never applied: "Add to the rules" only adds an unsaved row
+      proposals: await assignmentProposals(tx),
     }));
   }
 

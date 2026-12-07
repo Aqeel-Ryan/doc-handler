@@ -2,6 +2,7 @@ import type { Tx } from '@spot/db';
 import { addTimeline, audit, recordReview } from '@spot/kernel';
 import { senderScope } from './learning-scope.ts';
 import { IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, type ImageField, type ImageReadField } from '../read/image-enquiry.ts';
+import { proveFigureByText, type FigureProof } from '../read/image-proof.ts';
 
 /**
  * An RFQ whose fields were read from an image (a scan or a photo): rfq.image_read_fields holds, per field, the sentence the model transcribed for it and the file it came from. Partner requests
@@ -11,7 +12,11 @@ import { IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, type ImageFiel
 export class ImageRfqError extends Error {
   constructor(readonly code: 'not_found' | 'forbidden' | 'nothing_to_confirm' | 'already_confirmed' | 'invalid', message: string) { super(message); }
 }
-export interface StoredImageField { evidence: string; attachmentId: string | null; filename: string | null; by: 'image' | 'person'; value?: string | number | boolean }
+export interface StoredImageField {
+  evidence: string; attachmentId: string | null; filename: string | null; by: 'image' | 'person'; value?: string | number | boolean;
+  /** Image rule 7 (a), decided at intake while the mail was in hand: the sentence of the mail's own text that states this figure with its unit (300 characters at most). Never from history; confirms nothing by itself. */
+  proof?: FigureProof;
+}
 export const IMAGE_UNCONFIRMED_TEXT = 'Fields were read from an image: confirm them before asking partners';
 export const IMAGE_RFQ_NOTE = 'Read from an image: check it against the attachment';
 
@@ -44,12 +49,13 @@ export async function currentImageValues(tx: Tx, rfqId: string): Promise<Partial
  * Flags the RFQ as read from an image: keeps the fields that really ended up on the RFQ (a value the lane could not hold, such as a truck count on a container RFQ, is not shown as read).
  * Called by the inbound intake and by the API when a person creates an RFQ from the "Read an image" page. The confirmation columns start empty.
  */
-export async function markImageRead(tx: Tx, rfqId: string, fields: ImageReadField[], actor: string): Promise<ImageField[]> {
+export async function markImageRead(tx: Tx, rfqId: string, fields: ImageReadField[], actor: string, o: { /** The mail's own text, in hand at intake (never stored): rule 7 (a) looks for each figure in it. */ mailText?: string | null } = {}): Promise<ImageField[]> {
   const cur = await currentImageValues(tx, rfqId);
   const stored: Record<string, StoredImageField> = {};
   for (const f of fields) {
     if (!isField(f.name) || !f.evidence?.trim() || cur[f.name] === undefined) continue;
-    stored[f.name] = { evidence: short(f.evidence), attachmentId: f.attachmentId ? String(f.attachmentId).slice(0, 200) : null, filename: f.filename ? String(f.filename).slice(0, 200) : null, by: 'image', value: cur[f.name] };
+    const proof = proveFigureByText(f.name, cur[f.name], o.mailText);
+    stored[f.name] = { evidence: short(f.evidence), attachmentId: f.attachmentId ? String(f.attachmentId).slice(0, 200) : null, filename: f.filename ? String(f.filename).slice(0, 200) : null, by: 'image', value: cur[f.name], ...(proof ? { proof } : {}) };
   }
   const names = Object.keys(stored) as ImageField[];
   if (!names.length) return [];
@@ -60,7 +66,16 @@ export async function markImageRead(tx: Tx, rfqId: string, fields: ImageReadFiel
 }
 
 export interface ImageReadView {
-  fields: Array<{ name: ImageField; value: string | number | boolean | null; readValue: string | number | boolean | null; evidence: string; attachmentId: string | null; filename: string | null; by: 'image' | 'person'; editable: boolean }>;
+  fields: Array<{
+    name: ImageField; value: string | number | boolean | null; readValue: string | number | boolean | null; evidence: string; attachmentId: string | null; filename: string | null; by: 'image' | 'person'; editable: boolean;
+    /**
+     * The plan's three groups (LEARNING.md 3.8), decided here: 'proved' = a figure the mail's own text states with its unit (rule 7 (a)) and still as read; 'need' = everything else. (The third group, a word
+     * recommended from earlier reviews, is the suggested stage: the screen places a field there when the server sent an image_words suggestion for it.) Every group is confirmed by the person's one tick.
+     */
+    group: 'proved' | 'need';
+    /** The sentence that proves it (only for a person who may edit the RFQ, like the evidence). */
+    proof: string | null;
+  }>;
   confirmedBy: { id: string; name: string | null } | null; confirmedAt: string | null; confirmed: boolean;
 }
 /** What the RFQ page shows, or null when no image was read for the RFQ. `withEvidence` is false for a person who may not edit the RFQ: they see the field names and values, never the sentences. */
@@ -74,9 +89,16 @@ export async function imageReadView(tx: Tx, rfqId: string, withEvidence: boolean
     fields: names.map((n) => ({
       name: n, value: cur[n] ?? null, readValue: stored[n]!.value ?? null, evidence: withEvidence ? stored[n]!.evidence : '', attachmentId: withEvidence ? stored[n]!.attachmentId : null, filename: withEvidence ? stored[n]!.filename : null,
       by: stored[n]!.by, editable: (IMAGE_EDITABLE_FIELDS as readonly string[]).includes(n),
+      ...proofOf(stored[n]!, cur[n], withEvidence),
     })),
     confirmedBy: r.image_confirmed_by ? { id: r.image_confirmed_by, name: r.display_name ?? null } : null, confirmedAt: r.image_confirmed_at ? new Date(r.image_confirmed_at).toISOString() : null, confirmed: !!r.image_confirmed_at,
   };
+}
+
+/** Rule 7 (a) as shown: proved only while the figure on the RFQ is still the one that was read and proved (a person's edit, or a later change, puts it back with the rest). */
+function proofOf(f: StoredImageField, now: unknown, withEvidence: boolean): { group: 'proved' | 'need'; proof: string | null } {
+  const still = !!f.proof && f.by === 'image' && f.value !== undefined && now !== undefined && String(now) === String(f.value);
+  return { group: still ? 'proved' : 'need', proof: still && withEvidence ? f.proof!.sentence : null };
 }
 
 /**
