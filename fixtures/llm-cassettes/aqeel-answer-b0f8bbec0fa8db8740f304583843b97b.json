@@ -1,0 +1,16 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 426,
+  "output_tokens": 256,
+  "answer": {
+    "answer": "لديك 4 طلبات تسعير (RFQ). جميعها من CNSHA إلى QAHMD بنوع FCL، وحالتها \"Getting partner prices\"، والمسؤولة عنها Sara، وآخر تحديث 2026-12-01 09:00:\n- RFQ-2026-0110 (CUSTOMER_1)\n- RFQ-2026-0111 (CUSTOMER_2)\n- RFQ-2026-0112 (CUSTOMER_3)\n- RFQ-2026-0113 (CUSTOMER_4)",
+    "cites": [
+      "RFQ-2026-0110",
+      "RFQ-2026-0111",
+      "RFQ-2026-0112",
+      "RFQ-2026-0113"
+    ]
+  },
+  "recorded_at": "2026-12-07T15:58:20.152Z"
+}

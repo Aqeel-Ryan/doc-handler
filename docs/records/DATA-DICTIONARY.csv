@@ -552,6 +552,8 @@ llm_usage,cost,"numeric(12,6)",true,Cost of the call in currency.,,none,false,fa
 llm_usage,currency,character(3),false,Currency of cost (ISO 4217; code list ref_currency).,ref_currency,none,false,false,false,false,export
 llm_usage,user_id,uuid,true,"The person whose action caused the call, if any.",,none,false,false,false,false,export
 llm_usage,rfq_id,uuid,true,"The RFQ the call was made for, when there was one.",,none,false,false,false,false,export
+llm_usage,cache_creation_input_tokens,integer,true,"Tokens written to the prompt cache by this call (count; the cached part is the instructions and the schema, never the mail text).",,none,false,false,false,false,export
+llm_usage,cache_read_input_tokens,integer,true,Tokens read from the prompt cache by this call (count).,,none,false,false,false,false,export
 mailbox,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,never
 mailbox,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
 mailbox,user_id,uuid,false,The person who owns it.,,none,false,false,false,false,never

@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ClaudeJsonReader, setUsageSink } from '../../llm/src/index.ts';
+import { setUsageSink } from '../../llm/src/index.ts';
+import { pendingReader } from '../../../fixtures/shield/reader.ts';
 import { CASES } from '../../../fixtures/answer-cases/index.ts';
 import { keyOf, runCase, type Key } from '../../../fixtures/answer-cases/run.ts';
 
@@ -44,6 +45,12 @@ describe('every recorded case', () => {
     it.skip('SKIPPED: no recording yet (fixtures/answer-cases/observed.json is missing). The owner records the cassettes after approving the cost estimate: SPOT_RECORD=1 pnpm exec tsx tools/scripts/record-answer-cases.ts', () => undefined);
     return;
   }
-  const replay = new ClaudeJsonReader({ mode: 'replay' });
-  it.each(CASES.filter((c) => observed[c.id]))('$id', async (c) => { expect(JSON.parse(JSON.stringify(keyOf(await runCase(c, replay))))).toEqual(observed[c.id]); });
+  // through the name-shield gateway with the fixture dictionary (decision 28). The full re-recording is done: a recorded case whose shielded text has no cassette FAILS (never skipped)
+  const replay = pendingReader();
+  it.for(CASES.filter((c) => observed[c.id]))('$id', async (c) => {
+    replay.reset();
+    const key: unknown = JSON.parse(JSON.stringify(keyOf(await runCase(c, replay))));
+    expect(replay.missing, `${c.id}: no cassette for the shielded text`).toBe(0);
+    expect(key).toEqual(observed[c.id]);
+  });
 });

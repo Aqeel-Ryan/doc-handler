@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, loadInsideCheck, stampFooter } from '@spot/kernel';
+import { addTimeline, audit, loadInsideCheck, stampFooter, assertNoPlaceholder } from '@spot/kernel';
 import type { FlagKindCargo } from '@spot/kernel/cargo';
 export { loadInsideCheck };
 
@@ -77,6 +77,7 @@ export async function draftColleagueQuestion(tx: Tx, a: { rfqId: string; userId:
   if (a.template === 'other' && !note) throw new ColleagueError('note_needed', 'Write your question.');
   const f = await factsOf(tx, a.rfqId);
   const mail = colleagueMail(a.template, f, note, (a.context ?? '').slice(0, 300) || null);
+  assertNoPlaceholder('a draft', [mail.subject, mail.body]);   // name shield (decision 28)
   const made = (await tx.query(
     `INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, recipient_basis, to_addrs, cc_addrs, subject, body, language, mailbox_id, created_by)
      VALUES (app_current_tenant(), $1, 'colleague_question', 'draft', 'manual', $2, '{}', $3, $4, 'en', $5, $6) RETURNING id`,

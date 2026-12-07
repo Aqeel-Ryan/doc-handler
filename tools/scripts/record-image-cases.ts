@@ -1,12 +1,15 @@
 // THE IMAGE RECORDING RUN. Calls the live model on SYNTHETIC images (fixtures/image-cases) through the real vision readers and writes cassettes + a per-field report.
 //   SPOT_RECORD=1 pnpm exec tsx tools/scripts/record-image-cases.ts   (the key is read from .env; never printed). Calls only what has no cassette; writes IMAGE-RECORDING-RUN2.md.
 //   ONLY=multiline   with SPOT_RECORD=1: only the 13 multi-line cases may call the model; every other case is replayed.
-//   REPORT_ONLY=1 pnpm exec tsx tools/scripts/record-image-cases.ts   (replays cassettes; no key, no call, no cost)
-// Hard cap: 40 calls or USD 0.50. One call per case (all of a case's files in one request, as the product does).
+//   REPORT_ONLY=1 pnpm exec tsx tools/scripts/record-image-cases.ts   (dry pass: replays cassettes; no key, no call, no cost; writes ONLY docs/records/IMAGE-RECORDING-RUN.dry-pass.md)
+// Hard cap: 40 calls or USD 0.50 by default (MAX_CALLS / MAX_USD replace it). One call per case (all of a case's files in one request, as the product does).
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadEnv } from '../../packages/db/src/env.ts';
-import { anthropicClient, cappedClient, cassetteDir, ClaudeJsonReader, setUsageSink, type CapStats } from '../../packages/llm/src/index.ts';
+import { createGateway, fixedDictionary, cassetteDir, setUsageSink } from '../../packages/llm/src/index.ts';
+import type { CapStats } from '../../packages/llm/src/record.ts';
+import { capOf, dropKeyOnDryPass, endRun, haltNote, liveCallsLine, PendingCalls, REPORT_ONLY, runClient } from './lib/recording.ts';
+import { FIXTURE_DICTIONARY } from '../../fixtures/shield/dictionary.ts';
 import { readEnquiryFromImagesDetailed, readPartnerQuoteFromImagesDetailed } from '../../packages/vision/src/index.ts';
 import { IMAGE_CASES } from '../../fixtures/image-cases/index.ts';
 import type { ImageCase } from '../../fixtures/image-cases/types.ts';
@@ -17,12 +20,12 @@ import { PORT_ROW_SQL } from '../../packages/kernel/src/ports/ports.ts';
 import { fullKey } from '../../packages/kernel/src/ports/port-resolver.ts';
 import { STARTER_ALIASES } from '../../packages/kernel/src/ports/starter-aliases.ts';
 
-const CAP = { calls: 40, usd: 0.5 };
-/** The client stops BEFORE a call once this much is spent: the room under the cap for the call about to be made, so the total cannot pass CAP.usd. */
-const STOP_AT_USD = 0.46;
+const CAP = capOf({ calls: 40, usd: 0.5 });
+/** The client stops BEFORE a call once this much is spent: the room under the cap for the call about to be made (USD 0.04, more than one image call), so the total cannot pass CAP.usd. */
+const STOP_AT_USD = Math.max(0, CAP.usd - 0.04);
 const MULTILINE = ['photo-rate-sheet', 'low-res-scan', 'arabic-rate-sheet', 'merged-cells', 'image-only-pdf'];
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
-const reportOnly = process.env.REPORT_ONLY === '1';
+const reportOnly = REPORT_ONLY;
 const usage: Array<{ task: string; status: string; cost: number | null }> = [];
 type V = 'right' | 'wrong' | 'blank' | 'n/a';
 const near = (a: number, b: number) => Math.abs(a - b) < 0.006;
@@ -49,18 +52,23 @@ const containerOf = (eq: Record<string, unknown>) => ({ ...eq, ...(typeof eq.typ
 
 async function main() {
   loadEnv();   // the script loads .env itself (the database address for the place table; the key on a live run); nothing from it is printed
+  dropKeyOnDryPass();
   if (!reportOnly) { if (process.env.SPOT_RECORD !== '1' || !process.env.ANTHROPIC_API_KEY) { console.error('Set SPOT_RECORD=1 with the key in .env, or REPORT_ONLY=1.'); process.exitCode = 2; return; } }
   setUsageSink((e) => { usage.push({ task: e.task, status: e.status, cost: e.cost }); });
-  const capped = cappedClient(anthropicClient(process.env.ANTHROPIC_API_KEY ?? 'unused'), { maxCalls: CAP.calls, maxUsd: STOP_AT_USD });
+  const capped = runClient({ calls: CAP.calls, usd: STOP_AT_USD });
   const cap: CapStats = capped.stats;
-  const reader = new ClaudeJsonReader({ mode: reportOnly ? 'replay' : 'fill', client: capped.client, dir: cassetteDir() });
+  const reader = createGateway({ dictionary: fixedDictionary(FIXTURE_DICTIONARY), mode: reportOnly ? 'replay' : 'fill', client: capped.client, dir: cassetteDir() });
   const ports = await placeResolver();
   const code = (t: string, mode: string | null) => { const r = resolvePlace(ports, t, mode as never); return r.status === 'known' ? r.code : null; };
-  const replayOnly = new ClaudeJsonReader({ mode: 'replay', dir: cassetteDir() });
+  const replayOnly = createGateway({ dictionary: fixedDictionary(FIXTURE_DICTIONARY), mode: 'replay', dir: cassetteDir() });
+  const pending = new PendingCalls();   // dry pass: the requests with no cassette (what a live run would call)
+  if (reportOnly) pending.watch(reader);
   const rows: Row[] = [];
   // the multi-line cases first: if the cap is reached, it is reached after them
   const cases = [...(IMAGE_CASES as ImageCase[])].sort((a, b) => Number(!MULTILINE.includes(a.group)) - Number(!MULTILINE.includes(b.group)));
   for (const c of cases) {
+    if (cap.stopped) break;   // the provider refused a call: the run stops at once (no further call is sent, the report says so)
+    pending.caseId = c.id;
     const rd = process.env.ONLY === 'multiline' && !MULTILINE.includes(c.group) ? replayOnly : reader;
     const files = c.files.map((f, i) => ({ id: `${c.id}-${i}`, filename: path.basename(f), mime: c.mimeTypes[i] ?? 'image/png', bytes: new Uint8Array(fs.readFileSync(path.join(root, 'fixtures/image-cases', f))) }));
     const costBefore = usage.reduce((s, u) => s + (u.cost ?? 0), 0), callsBefore = cap.calls;
@@ -124,15 +132,15 @@ async function main() {
     }
     row.cost = usage.reduce((s, u) => s + (u.cost ?? 0), 0) - costBefore;
     rows.push(row);
-    process.stdout.write(`${c.id.padEnd(30)} ${c.truth.kind.padEnd(13)} ${row.status.padEnd(10)} ${row.got.slice(0, 60)}  [calls ${cap.calls}, USD ${cap.spent.toFixed(4)}]\n`);
+    process.stdout.write(`${c.id.padEnd(30)} ${c.truth.kind.padEnd(13)} ${row.status.padEnd(10)} ${row.got.slice(0, 60)}  [calls ${cap.answered} answered / ${cap.refused} refused, USD ${cap.spent.toFixed(4)}]\n`);
   }
   const fields = ['outcome', 'currency', 'unit', 'amount', 'transit', 'validity', 'routing', 'coverage', 'warnings', 'mode', 'origin', 'destination', 'equipment', 'goods', 'weight_kg', 'incoterm', 'ready_date', 'consignee', 'shipper', 'notify', 'not_accepted'];
   const tally = (rs: Row[]) => fields.map((f) => { const v = rs.map((r) => r.fields[f]).filter((x) => x && x !== 'n/a'); return v.length ? `| ${f} | ${v.filter((x) => x === 'right').length} | ${v.filter((x) => x === 'wrong').length} | ${v.filter((x) => x === 'blank').length} |` : null; }).filter(Boolean);
   const groups = [...new Set(rows.map((r) => r.group))];
-  const total = usage.reduce((s, u) => s + (u.cost ?? 0), 0), liveCalls = cap.calls;
+  const total = usage.reduce((s, u) => s + (u.cost ?? 0), 0), liveCalls = cap.answered;   // calls the provider answered: a refused call is not a reading and costs no tokens
   const md = [
     `# Image recording run (${reportOnly ? 'replay' : 'live'})`, '',
-    `Synthetic images only (fixtures/image-cases), ${rows.length} cases, ${IMAGE_CASES.reduce((s, c) => s + c.files.length, 0)} files. Live calls: ${liveCalls} (cap ${CAP.calls}); cost from the usage log USD ${total.toFixed(4)} (cap ${CAP.usd}).`,
+    `Synthetic images only (fixtures/image-cases), ${rows.length} cases, ${IMAGE_CASES.reduce((s, c) => s + c.files.length, 0)} files. ${liveCallsLine(cap)} (cap ${CAP.calls}, counting both); cost from the usage log USD ${total.toFixed(4)} (cap ${CAP.usd})${haltNote(cap)}.`,
     liveCalls ? `Cost per image file: USD ${(total / IMAGE_CASES.reduce((s, c) => s + c.files.length, 0)).toFixed(4)} (average over all files); per call USD ${(total / liveCalls).toFixed(4)}.` : '',
     '', '## Per field (all cases)', '', '| field | right | wrong | blank |', '|---|---|---|---|', ...tally(rows), '',
     ...groups.flatMap((g) => [`### ${g}`, '', '| field | right | wrong | blank |', '|---|---|---|---|', ...tally(rows.filter((r) => r.group === g)), '']),
@@ -141,8 +149,11 @@ async function main() {
     ...rows.flatMap((r) => r.compared.map((c) => `- ${r.id}: ${c}`)), '',
     '## Wrong values with nothing to flag them', '', ...(rows.flatMap((r) => r.wrongAccepted.map((w) => `- ${r.id}: ${w}`)).length ? rows.flatMap((r) => r.wrongAccepted.map((w) => `- ${r.id}: ${w}`)) : ['none']), '',
     'Every image-read quote or RFQ is marked "Read from an image", is unsure, is never suggested, and cannot be chosen (or start partner requests) until a person confirms it: the confirmation panel is the safeguard for a wrong value.',
+    ...(reportOnly ? pending.report('record-image-cases', CAP, `MAX_CALLS / MAX_USD; the client stops at USD ${STOP_AT_USD.toFixed(2)} spent; ONLY=multiline lets only the multi-line cases call`) : []),
   ].join('\n');
-  fs.writeFileSync(path.join(root, `docs/records/IMAGE-RECORDING-${reportOnly ? 'REPLAY' : 'RUN2'}.md`), `${md}\n`);
+  // a dry pass writes ONLY its own report (IMAGE-RECORDING-REPLAY.md, the record of the last replay, is left as it is)
+  fs.writeFileSync(path.join(root, `docs/records/IMAGE-RECORDING-${reportOnly ? 'RUN.dry-pass' : 'RUN2'}.md`), `${md}\n`);
   console.log(`\n${md.split('\n').slice(0, 40).join('\n')}`);
+  endRun(cap);
 }
 main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exitCode = 1; });

@@ -1,6 +1,7 @@
 // THE MODEL RECORDING RUN. Calls the live model on SYNTHETIC mail (fixtures/mail-cases) for every reader, writes the cassettes, and reports.
 //   SPOT_RECORD=1 pnpm exec tsx tools/scripts/record-cases.ts            (the key is read from .env; it is never printed)
-// Hard cap: 150 calls or USD 0.50, whichever comes first; at the cap the run stops and says so. Cassettes hold only the synthetic text, never a customer's.
+//   REPORT_ONLY=1 pnpm exec tsx tools/scripts/record-cases.ts            (dry pass: replay only, no key, no call; writes ONLY docs/records/MODEL-RECORDING-RUN.dry-pass.md, with the live calls a run would make now)
+// Hard cap: 150 calls or USD 0.50 by default (MAX_CALLS / MAX_USD replace it), whichever comes first; at the cap the run stops and says so. Cassettes hold only the synthetic text, never a customer's.
 // For every case: the rules alone, then the model (asked directly), then the whole flow with the model (the classifier for a card). Differences are listed, with which side matched a person's reading (truth).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,17 +11,22 @@ import { PortResolver, type PortRow } from '../../packages/kernel/src/index.ts';
 import { PORT_ROW_SQL } from '../../packages/kernel/src/ports/ports.ts';
 import { STARTER_ALIASES } from '../../packages/kernel/src/ports/starter-aliases.ts';
 import { fullKey } from '../../packages/kernel/src/ports/port-resolver.ts';
-import { anthropicClient, cappedClient, ClaudeJsonReader, setUsageSink, cassetteDir, type CapStats } from '../../packages/llm/src/index.ts';
+import { createGateway, fixedDictionary, setUsageSink, cassetteDir } from '../../packages/llm/src/index.ts';
+import { emptyCapStats, type CapStats } from '../../packages/llm/src/record.ts';
+import { capOf, dropKeyOnDryPass, endRun, halted, haltNote, liveCallsLine, PendingCalls, REPORT_ONLY, runClient } from './lib/recording.ts';
+import { FIXTURE_DICTIONARY } from '../../fixtures/shield/dictionary.ts';
 import { resolvePlace, askModel, ENQUIRY_INSTRUCTIONS, ENQUIRY_SCHEMA, enquiryModelText, groundModel, parseModel, PLAIN_REQUEST_INSTRUCTIONS, PLAIN_REQUEST_SCHEMA, parsePlain, plainModelText, squash } from '../../packages/intake/src/read/index.ts';
 import { CASES, TODAY, type Case, type Truth } from '../../fixtures/mail-cases/index.ts';
 import { runCase, type Outcome } from '../../fixtures/mail-cases/run.ts';
 
 loadEnv();
-const CAP_CALLS = 150, CAP_USD = 0.5;
+dropKeyOnDryPass();
+const CAP = capOf({ calls: 150, usd: 0.5 });
+const CAP_CALLS = CAP.calls, CAP_USD = CAP.usd;
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 
 const usage: Array<{ task: string; model: string; status: string; in: number | null; out: number | null; cost: number | null }> = [];
-let cap: CapStats = { calls: 0, spent: 0, capHit: false, refusals: [] };
+let cap: CapStats = emptyCapStats();
 
 async function resolver(): Promise<PortResolver> {
   const pool = createPool(process.env.DATABASE_OWNER_URL);
@@ -48,20 +54,35 @@ function factsOfGrounded(g: ReturnType<typeof groundModel>): Facts {
   return { mode: g.mode, origin: g.originText, dest: g.destText, count: g.containerCount ?? g.trucks ?? g.pallets, kg: g.weightKg, cbm: g.volumeCbm, incoterm: g.incoterm, ready: g.readyDate };
 }
 
+/**
+ * The classifier is asked only when the enquiry reader did not read an RFQ, so on a dry pass (no new enquiry answer) it is reached only where the rules alone send the mail there.
+ * The last recorded flow (fixtures/mail-cases/observed.json) says where it went: a kind is set only by the classifier.
+ */
+function classifierNote(): string[] {
+  const f = path.join(root, 'fixtures/mail-cases/observed.json');
+  if (!fs.existsSync(f)) return [];
+  const o = JSON.parse(fs.readFileSync(f, 'utf8')) as Record<string, { withModel: { kind: string | null } | null }>;
+  const ids = Object.entries(o).filter(([, v]) => v.withModel?.kind).map(([k]) => k);
+  return ['', `mail-classify follows the enquiry answers, so its row above is not exact: on a dry pass the enquiry request finds no cassette, the flow falls back to the rules, and the classifier is reached wherever the rules alone send the mail to it. A live run asks it only where the new enquiry answer does not read an RFQ. In the last recorded flow (observed.json) the classifier was asked in ${ids.length} cases (${ids.join(', ') || 'none'}).`];
+}
+
 async function main(): Promise<void> {
-  const reportOnly = process.env.REPORT_ONLY === '1';   // replays the cassettes already recorded: no key, no call, no cost
+  const reportOnly = REPORT_ONLY;   // replays the cassettes already recorded: no key, no call, no cost
   if (!reportOnly && (process.env.SPOT_RECORD !== '1' || !process.env.ANTHROPIC_API_KEY)) { console.error('Set SPOT_RECORD=1 and have ANTHROPIC_API_KEY in .env (never printed). Nothing was called.'); process.exitCode = 2; return; }
   setUsageSink((e) => { usage.push({ task: e.task, model: e.model, status: e.status, in: e.inputTokens, out: e.outputTokens, cost: e.cost }); });
   const res = await resolver(); RES = res;
-  const capped = cappedClient(anthropicClient(process.env.ANTHROPIC_API_KEY ?? 'unused'), { maxCalls: CAP_CALLS, maxUsd: CAP_USD });
+  const capped = runClient(CAP);
   const client = capped.client; cap = capped.stats;
   const dir = cassetteDir();
-  const recorder = new ClaudeJsonReader({ mode: reportOnly ? 'replay' : 'fill', client, dir });   // direct calls: the model is asked about EVERY case, rules complete or not
-  const flow = new ClaudeJsonReader({ mode: reportOnly ? 'replay' : 'fill', client, dir });         // the product's own path: replays what was just recorded, calls only for the classifier
+  const recorder = createGateway({ dictionary: fixedDictionary(FIXTURE_DICTIONARY), mode: reportOnly ? 'replay' : 'fill', client, dir });   // direct calls: the model is asked about EVERY case, rules complete or not
+  const flow = createGateway({ dictionary: fixedDictionary(FIXTURE_DICTIONARY), mode: reportOnly ? 'replay' : 'fill', client, dir });         // the product's own path: replays what was just recorded, calls only for the classifier
+  const pending = new PendingCalls();   // dry pass: the requests with no cassette (what a live run would call)
+  if (reportOnly) { pending.watch(recorder); pending.watch(flow); }
 
   const results: Array<{ c: Case; rules: Outcome; withModel: Outcome | null; modelFacts: Facts | null; modelDropped: string[]; modelSaidEnquiry: boolean | null; modelFailed: boolean }> = [];
   for (const c of CASES) {
-    if (cap.capHit) break;
+    if (halted(cap)) break;
+    pending.caseId = c.id;
     const rules = await runCase(c, { reader: null, resolver: res });
     let withModel: Outcome | null = null, modelFacts: Facts | null = null, modelFailed = false, modelSaid: boolean | null = null; let dropped: string[] = [];
     if (rules.outcome !== 'noise') {
@@ -83,7 +104,7 @@ async function main(): Promise<void> {
       withModel = await runCase(c, { reader: flow, resolver: res });
     }
     results.push({ c, rules, withModel, modelFacts, modelDropped: dropped, modelSaidEnquiry: modelSaid, modelFailed });
-    process.stdout.write(`${c.id.padEnd(20)} rules=${rules.outcome.padEnd(5)} model=${(withModel?.outcome ?? '-').padEnd(5)} truth=${c.truth.outcome}  [calls ${cap.calls}, USD ${cap.spent.toFixed(4)}]\n`);
+    process.stdout.write(`${c.id.padEnd(20)} rules=${rules.outcome.padEnd(5)} model=${(withModel?.outcome ?? '-').padEnd(5)} truth=${c.truth.outcome}  [calls ${cap.answered} answered / ${cap.refused} refused, USD ${cap.spent.toFixed(4)}]\n`);
   }
 
   // ── the report ──
@@ -122,10 +143,10 @@ async function main(): Promise<void> {
   const byTask: Record<string, { n: number; cost: number }> = {};
   for (const u of usage) { const x = (byTask[`${u.task} (${u.model})`] ??= { n: 0, cost: 0 }); if (u.status === 'ok' || u.status === 'failed') { x.n++; x.cost += u.cost ?? 0; } }
   const md = [
-    `# Model recording run, ${new Date().toISOString().slice(0, 10)}`,
+    `# Model recording run, ${new Date().toISOString().slice(0, 10)}${reportOnly ? ' (DRY PASS: replay only, no live call)' : ''}`,
     '',
-    `Synthetic mail only (fixtures/mail-cases). ${stats.cases} cases. Live calls: ${cap.calls} (cap ${CAP_CALLS}); cost from the usage log USD ${sum((u) => u.cost).toFixed(6)} (cap ${CAP_USD})${cap.capHit ? ' **CAP REACHED: the run stopped early**' : ''}.`,
-    `Tokens: ${sum((u) => u.in)} in, ${sum((u) => u.out)} out. Failed calls: ${usage.filter((u) => u.status === 'failed').length}.`,
+    `Synthetic mail only (fixtures/mail-cases). ${stats.cases} cases. ${liveCallsLine(cap)} (cap ${CAP_CALLS}, counting both); cost from the usage log USD ${sum((u) => u.cost).toFixed(6)} (cap ${CAP_USD})${haltNote(cap)}.`,
+    `Tokens: ${sum((u) => u.in)} in, ${sum((u) => u.out)} out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): ${usage.filter((u) => u.status === 'failed').length}.`,
     '',
     '## Per task', ...Object.entries(byTask).map(([k, v]) => `- ${k}: ${v.n} calls, USD ${v.cost.toFixed(6)}`),
     '',
@@ -134,14 +155,20 @@ async function main(): Promise<void> {
     '| case | group | truth | rules alone | with model | differences |', '|---|---|---|---|---|---|', ...lines,
     '', '## Every difference', ...diffs,
     '', '## Refused or failed API calls', ...(cap.refusals.length ? cap.refusals.map((x) => `- ${x}`) : ['- none']),
+    ...(reportOnly ? pending.report('record-cases', CAP, 'MAX_CALLS / MAX_USD', classifierNote()) : []),
   ].join('\n');
   fs.mkdirSync(path.join(root, 'docs/records'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'docs/records/MODEL-RECORDING-RUN.md'), `${md}\n`);
-  fs.appendFileSync(path.join(root, 'fixtures/mail-cases/usage.jsonl'), usage.length ? `${usage.map((u) => JSON.stringify({ ...u, run: new Date().toISOString() })).join('\n')}\n` : '');
-  // what the flow did, so the replay test can hold it still
-  const observed = Object.fromEntries(results.map((r) => { return [r.c.id, { rules: { outcome: r.rules.outcome }, withModel: r.withModel ? { outcome: r.withModel.outcome, label: r.withModel.label, kind: r.withModel.kind, readBy: r.withModel.readBy } : null }]; }));
-  fs.writeFileSync(path.join(root, 'fixtures/mail-cases/observed.json'), `${JSON.stringify(observed, null, 2)}\n`);
-  console.log(`\n${md.split('\n').slice(0, 14).join('\n')}\n(full report: docs/records/MODEL-RECORDING-RUN.md)`);
-  if (cap.capHit) process.exitCode = 3;
+  // a dry pass writes ONLY its own report: never the live run's report, the usage log or observed.json
+  const reportFile = reportOnly ? 'MODEL-RECORDING-RUN.dry-pass.md' : 'MODEL-RECORDING-RUN.md';
+  fs.writeFileSync(path.join(root, 'docs/records', reportFile), `${md}\n`);
+  if (!reportOnly) {
+    if (usage.length) fs.appendFileSync(path.join(root, 'fixtures/mail-cases/usage.jsonl'), `${usage.map((u) => JSON.stringify({ ...u, run: new Date().toISOString() })).join('\n')}\n`);
+    // what the flow did, so the replay test can hold it still
+    const observed = Object.fromEntries(results.map((r) => { return [r.c.id, { rules: { outcome: r.rules.outcome }, withModel: r.withModel ? { outcome: r.withModel.outcome, label: r.withModel.label, kind: r.withModel.kind, readBy: r.withModel.readBy } : null }]; }));
+    // not after a refusal: a run cut short would drop the cases it did not reach from observed.json (the replay test holds it)
+    if (!cap.stopped) fs.writeFileSync(path.join(root, 'fixtures/mail-cases/observed.json'), `${JSON.stringify(observed, null, 2)}\n`);
+  }
+  console.log(`\n${md.split('\n').slice(0, 14).join('\n')}\n(full report: docs/records/${reportFile})`);
+  endRun(cap);
 }
 main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exitCode = 1; });

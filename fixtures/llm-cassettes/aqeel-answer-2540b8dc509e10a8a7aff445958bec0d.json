@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 213,
+  "output_tokens": 199,
+  "answer": {
+    "answer": "تظهر مستندات التسليم بعد أن تُسمّي الشاحن والمرسل إليه على عرض سعر فاز، وتضغط {{ui:looks_right}}، وتكتب تأكيد الحجز وتراجعه، ثم تضغط {{ui:send}} بنفسك. بعد ذلك تظهر {{ui:hand_over_documents}}، وهي {{ui:for_operations_pdf}} و{{ui:for_accounts_pdf}}.",
+    "cites": [
+      "{{ui:booking}}",
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T16:01:03.445Z"
+}

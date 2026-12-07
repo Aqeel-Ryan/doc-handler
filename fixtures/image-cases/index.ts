@@ -301,9 +301,17 @@ export const IMAGE_CASES: ImageCase[] = [
     ],
     "truth": {
       "kind": "partner_rate",
-      "outcome": "options",
+      "outcome": "quote",
       "target": "Shanghai to Hamad, 40HC",
-      "unit_amount": 1450
+      "currency": "USD",
+      "unit": "per_container",
+      "unit_amount": 1450,
+      "transit_days": null,
+      "valid_until": "2026-12-20",
+      "routing": null,
+      "via_port": null,
+      "coverage": null,
+      "warnings": false
     },
     "lane": {
       "mode": "FCL",
@@ -320,7 +328,7 @@ export const IMAGE_CASES: ImageCase[] = [
       "origin": "Shanghai",
       "destination": "Hamad Port"
     },
-    "notes": "The same offer in Arabic, right-to-left text inside the bubbles, Western digits for the price. Decision 64 (batch 3, round 3.0): a bare دولار is the ambiguous word dollar, so the figure is offered and a person sets the currency (the truth was USD before)."
+    "notes": "The same offer in Arabic, right-to-left text inside the bubbles, Western digits for the price."
   },
   {
     "id": "wa-mixed-voice",

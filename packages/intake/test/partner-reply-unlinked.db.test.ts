@@ -11,11 +11,18 @@ import { FakeReader, modelAnswer } from './fixtures/ports.ts';
  */
 const PLACES = [['CNSGH', 'CN', 'Shanghai', '12345---'], ['QADOH', 'QA', 'Doha', '1--45---']] as const;
 beforeAll(async () => { for (const [code, c, name, fn] of PLACES) await ownerDb().query(`INSERT INTO ref_unlocode (code, country, name, functions, source) VALUES ($1,$2,$3,$4,'test') ON CONFLICT DO NOTHING`, [code, c, name, fn]); });
-afterAll(async () => { await ownerDb().query(`DELETE FROM ref_unlocode WHERE source = 'test' AND code = ANY($1)`, [PLACES.map((p) => p[0])]).catch(() => undefined); await closeDbs(); });
+const tenants: string[] = [];
+afterAll(async () => {
+  // the lanes point at the shared test places: they go first, or the places cannot go and the next file's cleanup meets them
+  for (const t of tenants) await withTenant(appDb(), t, (tx) => tx.query(`DELETE FROM rfq_lane`)).catch((e) => console.error('CLEANUP-PARTNER-LINK', e.message));
+  await ownerDb().query(`DELETE FROM ref_unlocode WHERE source = 'test' AND code = ANY($1)`, [PLACES.map((p) => p[0])]).catch((e) => console.error('CLEANUP-PARTNER-LINK', e.message));
+  await closeDbs();
+});
 const NOW = new Date('2026-11-12T08:00:00Z');
 let seq = 0;
 async function world() {
   const t = await makeCompany('Partner Link Co');
+  tenants.push(t);
   const dom = `pl${Math.random().toString(36).slice(2, 7)}.test`;
   return withTenant(appDb(), t, async (tx) => {
     const user = async (email: string, name: string) => (await tx.query(`INSERT INTO app_user (tenant_id, email, display_name, handle, role) VALUES (app_current_tenant(), $1, $2, $3, 'coordinator') RETURNING id`, [email, name, name.split(' ')[0]!.toLowerCase()])).rows[0].id as string;

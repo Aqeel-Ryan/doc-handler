@@ -489,7 +489,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   const created = await createRfq(tx, {
     source, actor: 'system:intake', now,
     customerId, contactId, customerEmail: customer.email ?? heldEmail, customerEmailSource: emailSource, mentionedEmails: mentioned, customerNameRead: customer.name ?? names.fallback?.name ?? null, customerRef: r.customerRef, customerPickNeeded: hold,
-    goods: r.cargo.goods, weightKg: r.cargo.weightKg, volumeCbm: r.cargo.volumeCbm, pieces: r.cargo.pieces, cargoFacts: r.cargoFacts, dangerousGoods: r.cargo.dangerousGoods, reefer: r.cargo.reefer, outOfGauge: r.cargo.outOfGauge,
+    goods: r.cargo.goods, weightKg: r.cargo.weightKg, volumeCbm: r.cargo.volumeCbm, pieces: r.cargo.pieces, cargoFacts: r.cargoFacts, cargoChecks: r.cargoChecks, dangerousGoods: r.cargo.dangerousGoods, reefer: r.cargo.reefer, outOfGauge: r.cargo.outOfGauge,
     incoterm: r.cargo.incoterm, readyDate: r.cargo.readyDate, neededBy: r.cargo.neededBy, transshipmentPref: r.transshipment.pref, viaHubLocode: r.transshipment.viaHub?.status === 'known' ? r.transshipment.viaHub.code : null,
     lane, flags, assumptions, openQuestions: questions, heldReason,
     requestedById: requester?.id ?? null, requestedByEmail: requester?.email ?? null, requestedByName: requester?.name ?? null,

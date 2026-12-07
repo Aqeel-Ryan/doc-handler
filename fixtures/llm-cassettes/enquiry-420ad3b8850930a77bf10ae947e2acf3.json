@@ -1,0 +1,66 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 130,
+  "output_tokens": 416,
+  "answer": {
+    "is_enquiry": false,
+    "customer_name": "",
+    "mode": "none",
+    "origin": "",
+    "destination": "",
+    "goods": "",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "unsure",
+    "unsure_fields": [
+      "is_enquiry",
+      "goods"
+    ],
+    "piece_size": {
+      "length": 1.2,
+      "width": 1,
+      "height": 1.4,
+      "unit": "m",
+      "sentence": "Each pallet is 1.2m x 1m x 1.4m and 410 kg."
+    },
+    "piece_weight": {
+      "value": 410,
+      "unit": "kg",
+      "sentence": "Each pallet is 1.2m x 1m x 1.4m and 410 kg."
+    },
+    "stackable": {
+      "value": "no",
+      "sentence": "No stacking."
+    },
+    "dangerous_goods": {
+      "value": "yes",
+      "un_numbers": [
+        "1993"
+      ],
+      "classes": [
+        "3"
+      ],
+      "sentence": "The pallets carry flammable liquid, IMO class 3, UN1993."
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-07T19:54:17.067Z"
+}

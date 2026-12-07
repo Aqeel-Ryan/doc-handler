@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 190,
+  "output_tokens": 440,
+  "answer": {
+    "outcome": "quote",
+    "currency": "SAR",
+    "unit_amount": 1450,
+    "unit": "lump_sum",
+    "unit_said": "lump sum",
+    "price_evidence": "للشحنة (3 pallets) السعر الإجمالي 1,450.00 SAR lump sum للشحنة كاملة.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 3,
+    "transit_evidence": "مدة التوصيل 3 أيام.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-25",
+    "valid_evidence": "valid until 25/12/2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Total freight",
+        "currency": "SAR",
+        "amount": 1450,
+        "basis": "flat",
+        "basis_said": "lump sum",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "للشحنة (3 pallets) السعر الإجمالي 1,450.00 SAR lump sum للشحنة كاملة."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T16:06:42.162Z"
+}

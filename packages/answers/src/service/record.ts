@@ -1,6 +1,6 @@
 import type { Tx } from '@spot/db';
 import type { JsonReader } from '@spot/kernel';
-import { addTimeline, AUTOMATION, audit, choiceValue } from '@spot/kernel';
+import { addTimeline, AUTOMATION, audit, choiceValue, assertNoPlaceholderIn } from '@spot/kernel';
 import { hashMessageId } from '@spot/mail';
 import { readCustomerAnswer, type AnswerRead } from '../read/reader.ts';
 import type { Intent } from '../read/rules.ts';
@@ -71,6 +71,7 @@ export async function handleCustomerMail(tx: Tx, mail: HookMail, rfq: HookRfq, d
   const named = quote ? await versionAnswered(tx, rfq.id, mail) : null;
   const oldVersion = named != null && named < quote!.version ? named : null;
   const read: AnswerRead = await readCustomerAnswer({ subject: mail.subject, body: mail.text }, { reader: deps.reader, today: now, quote: { sellAmount: quote.sell } });
+  assertNoPlaceholderIn('a customer answer', read, [mail.subject, mail.text]);   // name shield (decision 28): the reading (values, sentences, notes) holds no placeholder the mail did not
   // the ledger row of THIS mail: by its mailbox and provider id (the ledger no longer holds the sender)
   const ledger = mail.mailboxId && mail.providerId ? (await tx.query(`SELECT id FROM inbound_ledger WHERE mailbox_id = $1 AND provider_ref = $2 AND outcome = 'received' ORDER BY created_at DESC LIMIT 1`, [mail.mailboxId, mail.providerId])).rows[0]?.id ?? null : null;
   const readBy = read.readBy;

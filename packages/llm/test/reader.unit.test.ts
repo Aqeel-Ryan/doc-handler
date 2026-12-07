@@ -3,7 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JsonTask, LlmModeName } from '@spot/kernel';
-import { cassetteFile, CassetteMissing, ClaudeJsonReader, jsonReaderFromEnv, recordCassette, runWithUsage, setUsageSink, UsageSinkMissing, writeCassette, type MessagesCreate, type UsageEntry } from '../src/index.ts';
+import { cassetteFile, CassetteMissing, createGateway, EMPTY_DICTIONARY, fixedDictionary, jsonReaderFromEnv, runWithUsage, ShieldedReader, setUsageSink, UsageSinkMissing, writeCassette, type MessagesCreate, type UsageEntry } from '../src/index.ts';
+import { recordCassette } from '../src/record.ts';
+
+// The raw reader is reached only through the gateway (decision 28). With the empty dictionary this text has nothing to shield, so these tests see the raw reader's behaviour.
+const EMPTY = fixedDictionary(EMPTY_DICTIONARY);
 
 const MAIL = 'Dear team, please quote 2x40HC from Jebel Ali to Mombasa. Regards, Synthetic Sender';
 const task: JsonTask = { name: 'enquiry', instructions: 'Read the enquiry.', schema: { type: 'object' }, text: MAIL };
@@ -24,13 +28,15 @@ let dir: string;
 let got: UsageEntry[];
 beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cassettes-')); got = []; setUsageSink((e) => { got.push(e); }); });
 afterEach(() => { setUsageSink(null); fs.rmSync(dir, { recursive: true, force: true }); });
-const reader = (mode: LlmModeName, f = fake()) => ({ r: new ClaudeJsonReader({ mode, dir, client: f.client, env: {} as never }), f });
+const reader = (mode: LlmModeName, f = fake()) => ({ r: createGateway({ mode, dir, client: f.client, env: {} as never, dictionary: EMPTY }), f });
 
 describe('a live read', () => {
   it('sends the schema as structured output with the routed model and gives the parsed answer', async () => {
     const { r, f } = reader('live');
     expect(await r.readJson(task)).toEqual({ mode: 'FCL' });
-    expect(f.calls[0]).toMatchObject({ model: HAIKU, system: task.instructions, messages: [{ role: 'user', content: MAIL }], output_config: { effort: 'low', format: { type: 'json_schema', schema: task.schema } } });
+    // round 3.3 (P12): the cache breakpoint sits on the system block only; the mail text in the user turn carries none
+    expect(f.calls[0]).toMatchObject({ model: HAIKU, system: [{ type: 'text', text: task.instructions, cache_control: { type: 'ephemeral' } }], messages: [{ role: 'user', content: MAIL }], output_config: { effort: 'low', format: { type: 'json_schema', schema: task.schema } } });
+    expect(JSON.stringify((f.calls[0] as { messages: unknown }).messages)).not.toMatch(/cache_control/);
     expect(f.calls[0]).not.toHaveProperty('temperature');
     expect(r.failures).toBe(0);
     expect(r.usage).toEqual({ calls: 1, input_tokens: 1000, output_tokens: 100 });
@@ -100,11 +106,11 @@ describe('replay', () => {
     writeCassette(cassetteFile(dir, HAIKU, task), { task: task.name, model: HAIKU, answer: { ok: 1 } });
     const { r } = reader('replay');
     for (const t of [{ ...task, text: `${MAIL}.` }, { ...task, instructions: 'x' }, { ...task, schema: { type: 'array' } }, { ...task, name: 'plain-request' }]) await expect(r.readJson(t)).rejects.toBeInstanceOf(CassetteMissing);
-    const other = new ClaudeJsonReader({ mode: 'replay', dir, model: 'claude-sonnet-5-5', env: {} as never });
+    const other = createGateway({ dictionary: EMPTY, mode: 'replay', dir, model: 'claude-sonnet-5-5', env: {} as never });
     await expect(other.readJson(task)).rejects.toBeInstanceOf(CassetteMissing);
   });
   it('is the default mode', async () => {
-    const r = new ClaudeJsonReader({ dir, env: {} as never });
+    const r = createGateway({ dictionary: EMPTY, dir, env: {} as never });
     await expect(r.readJson(task)).rejects.toBeInstanceOf(CassetteMissing);
   });
 });
@@ -144,22 +150,22 @@ describe('record, fill, fallback', () => {
 
 describe('recordCassette', () => {
   it('refuses to call the live model without SPOT_RECORD=1 and a key', async () => {
-    await expect(recordCassette(task, { env: {} as never, dir })).rejects.toThrow(/SPOT_RECORD=1/);
-    await expect(recordCassette(task, { env: { SPOT_RECORD: '1' } as never, dir })).rejects.toThrow(/ANTHROPIC_API_KEY/);
+    await expect(recordCassette(task, { env: {} as never, dir, dictionary: EMPTY })).rejects.toThrow(/SPOT_RECORD=1/);
+    await expect(recordCassette(task, { env: { SPOT_RECORD: '1' } as never, dir, dictionary: EMPTY })).rejects.toThrow(/ANTHROPIC_API_KEY/);
   });
   it('writes the cassette (with a given client) that replay then reads; a bad answer writes nothing', async () => {
-    const r = await recordCassette(task, { env: {} as never, dir, client: fake().client });
+    const r = await recordCassette(task, { env: {} as never, dir, client: fake().client, dictionary: EMPTY });
     expect(r.answer).toEqual({ mode: 'FCL' });
     expect(fs.existsSync(r.file)).toBe(true);
-    expect(await new ClaudeJsonReader({ mode: 'replay', dir, env: {} as never }).readJson(task)).toEqual({ mode: 'FCL' });
-    await expect(recordCassette({ ...task, text: 'other' }, { env: {} as never, dir, client: fake({ text: 'no json' }).client })).rejects.toThrow(/Nothing recorded/);
+    expect(await createGateway({ dictionary: EMPTY, mode: 'replay', dir, env: {} as never }).readJson(task)).toEqual({ mode: 'FCL' });
+    await expect(recordCassette({ ...task, text: 'other' }, { env: {} as never, dir, client: fake({ text: 'no json' }).client, dictionary: EMPTY })).rejects.toThrow(/Nothing recorded/);
   });
 });
 
 describe('jsonReaderFromEnv', () => {
   const E = (o: Record<string, string>) => o as NodeJS.ProcessEnv;
   it('in the tests, replay mode (the default) gives a replay reader with no key: a missing recording fails loudly', () => {
-    expect(jsonReaderFromEnv(undefined, E({ NODE_ENV: 'test' }))).toBeInstanceOf(ClaudeJsonReader);
+    expect(jsonReaderFromEnv(undefined, E({ NODE_ENV: 'test' }))).toBeInstanceOf(ShieldedReader);
     expect(jsonReaderFromEnv(undefined, E({ NODE_ENV: 'test', LLM_MODE: 'replay' }))?.id).toBe('anthropic:replay');
   });
   it('outside the tests, replay means no model at all: the rules read, and a mail with no recording never throws in the middle of intake', () => {

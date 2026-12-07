@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 216,
+  "output_tokens": 171,
+  "answer": {
+    "answer": "في شاشة {{ui:booking}}، بعد تسمية الشاكر والمرسل إليه، اضغط {{ui:looks_right}}، ثم اكتب تأكيد الحجز واقرأه واضغط {{ui:send}} بنفسك. بعد ذلك تظهر {{ui:hand_over_documents}}: {{ui:for_operations_pdf}} و{{ui:for_accounts_pdf}}.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T19:41:50.423Z"
+}

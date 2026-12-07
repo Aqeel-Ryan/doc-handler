@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 139,
+  "output_tokens": 99,
+  "answer": {
+    "answer": "لاستلام طلب غير مُسند، افتح {{ui:rfqs}} واختر صفًا لا يوجد فيه أحد في عمود {{ui:who}}، ثم اضغط {{ui:claim}}.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T19:41:05.187Z"
+}

@@ -1,5 +1,6 @@
 import type { Tx } from '@spot/db';
 import { auditAreaOf } from './audit-area.ts';
+import { assertNoPlaceholderIn } from './placeholder.ts';
 
 export interface AuditInput {
   actor: string; // user:<id> | system:<component>
@@ -11,6 +12,7 @@ export interface AuditInput {
 
 /** Append-only (grants and triggers refuse UPDATE/DELETE). Every row is also hash-chained by a trigger. */
 export async function audit(tx: Tx, e: AuditInput): Promise<void> {
+  assertNoPlaceholderIn('the audit log', e.data);   // name shield (decision 28): a placeholder is never stored
   await tx.query(
     `INSERT INTO audit_entry (tenant_id, actor, action, entity, entity_id, data)
      VALUES (app_current_tenant(), $1, $2, $3, $4, $5)`,

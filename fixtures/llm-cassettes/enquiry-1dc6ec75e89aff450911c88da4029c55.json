@@ -1,0 +1,63 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 125,
+  "output_tokens": 417,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "LCL",
+    "origin": "Shenzhen",
+    "destination": "Hamburg",
+    "goods": "lithium ion batteries",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "certain",
+    "unsure_fields": [],
+    "piece_size": {
+      "length": 0,
+      "width": 0,
+      "height": 0,
+      "unit": "none",
+      "sentence": ""
+    },
+    "piece_weight": {
+      "value": 0,
+      "unit": "none",
+      "sentence": ""
+    },
+    "stackable": {
+      "value": "yes",
+      "sentence": "Cartons can be stacked, max 2 high."
+    },
+    "dangerous_goods": {
+      "value": "yes",
+      "un_numbers": [
+        "3480"
+      ],
+      "classes": [
+        "9"
+      ],
+      "sentence": "Cargo: lithium ion batteries, UN 3480, Class 9."
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-07T15:48:32.985Z"
+}

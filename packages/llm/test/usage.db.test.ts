@@ -5,7 +5,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { JsonTask } from '@spot/kernel';
 import { withTenant } from '@spot/db';
 import { appDb, closeDbs, makeCompany } from '../../../tools/dev/testkit.ts';
-import { cassetteFile, ClaudeJsonReader, installUsageSink, runWithUsage, setUsageSink, UsageSinkMissing, writeCassette, type MessagesCreate } from '../src/index.ts';
+import { cassetteFile, createGateway, EMPTY_DICTIONARY, fixedDictionary, installUsageSink, runWithUsage, setUsageSink, UsageSinkMissing, writeCassette, type MessagesCreate } from '../src/index.ts';
+
+const EMPTY = fixedDictionary(EMPTY_DICTIONARY);   // through the gateway (decision 28); nothing in these texts is shielded
 
 const MAIL = 'Please quote 1x20GP Hamad to Nhava Sheva. Synthetic Sender, Synthetic Freight LLC.';
 const task: JsonTask = { name: 'mail-classify', instructions: 'Classify.', schema: { type: 'object' }, text: MAIL };
@@ -26,7 +28,7 @@ afterAll(async () => { fs.rmSync(dir, { recursive: true, force: true }); await c
 describe('llm_usage', () => {
   it('a live call writes task, model, tokens, cost and no mail text', async () => {
     installUsageSink(appDb());
-    const r = new ClaudeJsonReader({ mode: 'live', dir, client: client(), env: {} as never });
+    const r = createGateway({ dictionary: EMPTY, mode: 'live', dir, client: client(), env: {} as never });
     expect(await runWithUsage({ tenantId: tenant }, () => r.readJson(task))).toEqual({ kind: 'enquiry' });
     const [row] = await rows();
     expect(row).toMatchObject({ tenant_id: tenant, task: 'mail-classify', model: HAIKU, status: 'ok', input_tokens: 2000, output_tokens: 200, currency: 'USD' });
@@ -36,7 +38,7 @@ describe('llm_usage', () => {
   });
   it('a call with no sink is refused, and the model is not called', async () => {
     const c = client();
-    const r = new ClaudeJsonReader({ mode: 'live', dir, client: c, env: {} as never });
+    const r = createGateway({ dictionary: EMPTY, mode: 'live', dir, client: c, env: {} as never });
     await expect(runWithUsage({ tenantId: tenant }, () => r.readJson(task))).rejects.toBeInstanceOf(UsageSinkMissing);
     expect(c.n).toBe(0);
     expect(await rows()).toHaveLength(1);
@@ -45,7 +47,7 @@ describe('llm_usage', () => {
     installUsageSink(appDb());
     writeCassette(cassetteFile(dir, HAIKU, task), { task: task.name, model: HAIKU, input_tokens: 2000, output_tokens: 200, answer: { kind: 'enquiry' } });
     const c = client();
-    const r = new ClaudeJsonReader({ mode: 'replay', dir, client: c, env: {} as never });
+    const r = createGateway({ dictionary: EMPTY, mode: 'replay', dir, client: c, env: {} as never });
     expect(await runWithUsage({ tenantId: tenant }, () => r.readJson(task))).toEqual({ kind: 'enquiry' });
     expect(c.n).toBe(0);
     const all = await rows();
@@ -58,7 +60,7 @@ describe('llm_usage', () => {
     const bad: MessagesCreate = { beta: { messages: { create: async () => { throw new Error('boom'); } } } };
     const quiet = console.error; console.error = () => undefined;
     try {
-      const r = new ClaudeJsonReader({ mode: 'live', dir, client: bad, env: {} as never });
+      const r = createGateway({ dictionary: EMPTY, mode: 'live', dir, client: bad, env: {} as never });
       expect(await runWithUsage({ tenantId: tenant }, () => r.readJson({ ...task, text: 'another' }))).toBeNull();
       expect(r.failures).toBe(1);
     } finally { console.error = quiet; }

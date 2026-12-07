@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 168,
+  "output_tokens": 458,
+  "answer": {
+    "outcome": "quote",
+    "currency": "INR",
+    "unit_amount": 4200,
+    "unit": "per_cbm",
+    "unit_said": "cbm",
+    "price_evidence": "Their rate is INR 4,200 per cbm, Mundra CFS to Doha, transit 22 days.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 22,
+    "transit_evidence": "Their rate is INR 4,200 per cbm, Mundra CFS to Doha, transit 22 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "port",
+    "coverage_to": "",
+    "covers_to": "Doha",
+    "coverage_text": "Mundra CFS to Doha",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight",
+        "currency": "INR",
+        "amount": 4200,
+        "basis": "per_cbm",
+        "basis_said": "per cbm",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "Their rate is INR 4,200 per cbm, Mundra CFS to Doha, transit 22 days."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "Subject to peak season surcharge, amount tbc.",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T16:07:25.848Z"
+}

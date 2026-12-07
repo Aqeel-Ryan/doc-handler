@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, addWorkingHours, audit, footerOwner, stampFooter } from '@spot/kernel';
+import { addTimeline, addWorkingHours, audit, footerOwner, stampFooter, assertNoPlaceholder } from '@spot/kernel';
 import { assertCanStartPartnerRequests } from '@spot/intake/service';
 import { withdrawPartnerDrafts } from './chase.ts';
 import { alertAssignee, companyCalendar, companyInfo, loadRfqContext, loadRfqLanes, type LaneDetail, type RfqContext } from './context.ts';
@@ -54,6 +54,7 @@ async function draftForPartners(tx: Tx, actor: string, rfqId: string, ctx: RfqCo
     const rl = asked.map(requestLane);
     const base = { ...input, lane: rl[0]!, partner: { name: p.name }, company: company.name, deadline, zone: company.zone, language: p.language };
     const m = partnerRequestMessage(asked.length > 1 ? { ...base, lanes: rl, finalDestination: { name: finalLane.destName, locode: finalLane.destLocode ?? '' } } : base);
+    assertNoPlaceholder('a draft', [m.subject, m.body]);   // name shield (decision 28)
     const id = (await tx.query(
       `INSERT INTO rfq_message (tenant_id, rfq_id, kind, recipient_basis, to_addrs, subject, body, language, in_reply_to, mailbox_id, partner_id, lane_id, lane_ids, created_by)
        VALUES (app_current_tenant(), $1, 'partner_request', 'partner', $2, $3, $4, $5, NULL, $6, $7, $8, $9, $10) RETURNING id`,
@@ -188,6 +189,7 @@ export async function editRequestDraft(tx: Tx, actor: string, messageId: string,
   const subject = edit.subject !== undefined ? clip(edit.subject.trim(), 300) : (m.subject as string);
   const body = edit.body !== undefined ? clip(edit.body, 20000) : (m.body as string);
   if (!subject) throw new SourcingError('invalid', 'The subject cannot be empty.');
+  assertNoPlaceholder('a draft', [subject, body]);   // name shield (decision 28): an edit (or Aqeel's polish) never stores a placeholder
   let to = m.to_addrs as string[], basis = m.recipient_basis as string;
   if (edit.to !== undefined) {
     to = [...new Set(edit.to.map((e) => e.trim().toLowerCase()).filter(Boolean))];

@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 144,
+  "output_tokens": 116,
+  "answer": {
+    "answer": "شركة Pearl Cargo لم ترد بعد على RFQ-2026-0112. طُلب منها التسعير في 2026-11-28 10:00، والموعد النهائي 2026-12-03 10:00، وأُرسلت لها تذكيرين.",
+    "cites": [
+      "RFQ-2026-0112"
+    ]
+  },
+  "recorded_at": "2026-12-07T20:03:05.842Z"
+}

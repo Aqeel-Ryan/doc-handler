@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 175,
+  "output_tokens": 409,
+  "answer": {
+    "outcome": "quote",
+    "currency": "AED",
+    "unit_amount": 450,
+    "unit": "per_pallet",
+    "unit_said": "pallet",
+    "price_evidence": "pls see rate: AED 450 per pallet DXB to DOH, min 3 pallets.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 3,
+    "transit_evidence": "aprox 3 days transit.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight DXB to DOH",
+        "currency": "AED",
+        "amount": 450,
+        "basis": "per_pallet",
+        "basis_said": "per pallet",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "pls see rate: AED 450 per pallet DXB to DOH, min 3 pallets."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "Pls note schedule subject to change without notice.",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T16:08:04.014Z"
+}

@@ -2,8 +2,8 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nest
 import { z } from 'zod';
 import { withTenant } from '@spot/db';
 import { audit, addTimeline, recordFieldSources } from '@spot/kernel';
-import { CARGO_LIMITS, CARGO_FACT_KEYS, cargoFlags, cleanCargoFacts, type CargoFactKey, FLAG_KINDS } from '@spot/kernel/cargo';
-import { colleagueQuestions, ColleagueError, draftColleagueQuestion, enterAnswer, TEMPLATES, STRUCTURED, ANSWER_MAX, NOTE_MAX } from '@spot/intake/service';
+import { CARGO_LIMITS, CARGO_FACT_KEYS, cargoFactLines, cargoFlags, cleanCargoFacts, type CargoFactKey, FLAG_KINDS } from '@spot/kernel/cargo';
+import { cargoCheckViews, CargoCheckError, colleagueQuestions, ColleagueError, confirmCargoCheck, draftColleagueQuestion, enterAnswer, removeCargoCheck, TEMPLATES, STRUCTURED, ANSWER_MAX, NOTE_MAX } from '@spot/intake/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, notFound } from '../../common/errors.ts';
@@ -17,6 +17,8 @@ import { mustEdit, UUID, visibleRfq } from '../quotation/rfq-access.ts';
  *   POST /rfqs/:id/colleague-questions/:qid/answer   the coordinator ENTERS the answer (text up to 500 characters, a yes/no or a figure where the template has one); nothing reads the colleague's mail
  *   GET  /rfqs/:id/cargo-flags                       the cargo facts the customer stated and the flags worked out from them (arithmetic only); reads only
  *   POST /rfqs/:id/cargo-facts/remove                a person takes off a fact that was read wrongly ({ key }; recorded as the person's own act)
+ *   POST /rfqs/:id/cargo-checks/confirm              a fact the model and the rules did not agree on: the person keeps one reading ({ key, source: model|rules }); it becomes the fact (round 3.3)
+ *   POST /rfqs/:id/cargo-checks/remove               the same item, removed: no reading becomes a fact ({ key })
  * Only a person who may edit the RFQ writes; a Manager reads the RFQ and nothing else here (403); an RFQ nobody may see is 404.
  */
 const ask = z.object({
@@ -32,6 +34,11 @@ const noManager = (req: AuthedRequest): void => { if (req.session.role === 'mana
 
 const asHttp = (e: unknown): never => {
   if (e instanceof ColleagueError) throw new Coded(e.code === 'not_found' ? 404 : e.code === 'already_answered' || e.code === 'not_sent' || e.code === 'closed' ? 409 : 422, e.code, e.message, e.params);
+  throw e;
+};
+
+const checkHttp = (e: unknown): never => {
+  if (e instanceof CargoCheckError) throw new Coded(409, e.code === 'not_found' ? 'not_to_check' : 'no_reading', e.message);
   throw e;
 };
 
@@ -83,15 +90,15 @@ export class ColleagueController {
     const count = (Array.isArray(r?.pieces) ? r.pieces : []).reduce((n: number, p: any) => n + (Number(p?.qty) > 0 ? Number(p.qty) : 0), 0) || null;
     const eq = (r?.equipment ?? {}) as Record<string, unknown>;
     const containerType = typeof eq.container_type === 'string' ? eq.container_type : typeof eq.containerType === 'string' ? eq.containerType : null;
-    return { facts, flags: cargoFlags(facts, { mode: r?.mode ?? null, containerType }, { count: count ?? undefined }) };
+    return { facts, flags: cargoFlags(facts, { mode: r?.mode ?? null, containerType }, { count: count ?? undefined }), checks: cargoCheckViews(r?.cargo_facts).map((c) => ({ ...c, readings: c.readings.map((x) => ({ ...x, line: cargoFactLines({ [c.key]: x.fact }) })) })) };
   }
 
   @Get('cargo-flags')
   async cargo(@Req() req: AuthedRequest, @Param('id') id: string) {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       await visibleRfq(req, tx, id);
-      const { facts, flags } = await this.flags(tx, id);
-      return { facts, flags, limits: CARGO_LIMITS };
+      const { facts, flags, checks } = await this.flags(tx, id);
+      return { facts, flags, checks, limits: CARGO_LIMITS };
     });
   }
 
@@ -107,6 +114,26 @@ export class ColleagueController {
       await addTimeline(tx, { rfqId: id, actor: req.actor, kind: 'cargo.fact_removed', data: { key } });
       await audit(tx, { actor: req.actor, action: 'rfq.cargo_fact_removed', entity: 'rfq', entityId: id, data: { key } });
       return { ok: true };
+    });
+  }
+
+  @Post('cargo-checks/confirm') @HttpCode(200)
+  async confirmCheck(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const b = parse(z.object({ key: z.enum(CARGO_FACT_KEYS), source: z.enum(['model', 'rules']) }).strict(), body, 'Say which detail and which reading to keep.');
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const rfq = await visibleRfq(req, tx, id);
+      mustEdit(req, rfq, 'This RFQ is not yours to change.');
+      try { return await confirmCargoCheck(tx, { rfqId: id, key: b.key, source: b.source, actor: req.actor }); } catch (e) { return checkHttp(e); }
+    });
+  }
+
+  @Post('cargo-checks/remove') @HttpCode(200)
+  async removeCheck(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const { key } = parse(z.object({ key: z.enum(CARGO_FACT_KEYS) }).strict(), body, 'Say which detail to remove.');
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const rfq = await visibleRfq(req, tx, id);
+      mustEdit(req, rfq, 'This RFQ is not yours to change.');
+      try { return await removeCargoCheck(tx, { rfqId: id, key, actor: req.actor }); } catch (e) { return checkHttp(e); }
     });
   }
 }

@@ -1,0 +1,21 @@
+{
+  "task": "mood-read",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 115,
+  "output_tokens": 112,
+  "answer": {
+    "labels": [
+      {
+        "kind": "reminder",
+        "sentence": "للمرة الثالثة نطلب الرد على طلبنا بخصوص شحنة نينغبو.",
+        "reminder_count": 3
+      },
+      {
+        "kind": "unhappy",
+        "sentence": "لم نتلق رداً حتى الآن.",
+        "reminder_count": 0
+      }
+    ]
+  },
+  "recorded_at": "2026-12-07T15:54:02.065Z"
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENQUIRY_SCHEMA, IMAGE_FIELDS } from '@spot/intake';
+import { ENQUIRY_BASE_SCHEMA, IMAGE_FIELDS } from '@spot/intake';
 import { readEnquiryFromImages, readEnquiryFromImagesDetailed, VISION_ENQUIRY_INSTRUCTIONS, VISION_ENQUIRY_SCHEMA, VISION_READ_TASK } from '../src/index.ts';
 import { att, enquiryAnswer, fakeReader, jpeg, LINE, pdfOf, png } from './kit.ts';
 
@@ -10,7 +10,7 @@ const ok = (r: Awaited<ReturnType<typeof read>>) => { if (r.kind !== 'read') thr
 
 describe('the schema comes from the text reader schema', () => {
   it('every field the two readers share has the text reader\'s own type, and every field has its evidence and file', () => {
-    const own = (ENQUIRY_SCHEMA as { properties: Record<string, { type: string }> }).properties;
+    const own = (ENQUIRY_BASE_SCHEMA as { properties: Record<string, { type: string }> }).properties;
     const p = (VISION_ENQUIRY_SCHEMA as { properties: Record<string, { type: string }> }).properties;
     for (const f of IMAGE_FIELDS) {
       expect(p[f], f).toBeTruthy();
@@ -33,7 +33,7 @@ describe('one vision call', () => {
     expect(t.images).toHaveLength(2);
     expect(t.documents).toHaveLength(1);
     expect(t.instructions).toBe(VISION_ENQUIRY_INSTRUCTIONS);
-    expect(t.instructions).toMatch(/DATA/); expect(t.instructions).toMatch(/VERBATIM/); expect(t.instructions).toMatch(/never infer, guess/i);
+    expect(t.instructions).toMatch(/pictures are data/i); expect(t.instructions).toMatch(/verbatim/i); expect(t.instructions).toMatch(/not visible in the image/i);
     expect(t.text).toMatch(/1\. a\.jpg/);
   });
   it('a clear reading: checked facts, every field with its evidence sentence and file, marked readFromImage and unsure', async () => {

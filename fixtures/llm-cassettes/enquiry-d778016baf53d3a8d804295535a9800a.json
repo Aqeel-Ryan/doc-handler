@@ -1,0 +1,61 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 161,
+  "output_tokens": 508,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "Fresh Dairy SA",
+    "mode": "FTL",
+    "origin": "Lyon",
+    "destination": "Milan",
+    "goods": "chilled goods",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 33,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "weight_kg"
+    ],
+    "piece_size": {
+      "length": 120,
+      "width": 80,
+      "height": 150,
+      "unit": "cm",
+      "sentence": "33 pallets, each 120x80x150 cm, 550 kg gross per pallet, not stackable."
+    },
+    "piece_weight": {
+      "value": 550,
+      "unit": "kg",
+      "sentence": "33 pallets, each 120x80x150 cm, 550 kg gross per pallet, not stackable."
+    },
+    "stackable": {
+      "value": "no",
+      "sentence": "33 pallets, each 120x80x150 cm, 550 kg gross per pallet, not stackable."
+    },
+    "dangerous_goods": {
+      "value": "not_stated",
+      "un_numbers": [],
+      "classes": [],
+      "sentence": ""
+    },
+    "temperature": {
+      "mode": "range",
+      "min": "1",
+      "max": "4",
+      "unit": "C",
+      "sentence": "FTL chilled goods from Lyon to Milan, +1 to +4 C."
+    }
+  },
+  "recorded_at": "2026-12-07T15:49:08.730Z"
+}

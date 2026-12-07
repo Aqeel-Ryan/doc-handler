@@ -22,5 +22,6 @@ export function guardedStore(store: ObjectStore, message = STORAGE_DOWN): Object
     put: wrap((key: string, bytes: Uint8Array, contentType: string) => store.put(key, bytes, contentType)),
     get: wrap((key: string, versionId?: string | null) => store.get(key, versionId)),
     purge: wrap((key: string) => store.purge(key)),
+    ...(store.list ? { list: wrap((prefix: string) => store.list!(prefix)) } : {}),
   };
 }

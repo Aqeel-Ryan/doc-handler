@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 224,
+  "output_tokens": 606,
+  "answer": {
+    "answer": "يظهر هذا الوسم مع علامة صح لأن إجابة على هذا السؤال أعطتها شركتكم سابقاً في هذا الطلب، وفي تطبيق سبوت لا يُسأل السؤال مرة أخرى حين تكون الإجابة معروفة. الوسم هو {{ui:confirmed_by_you_earlier_on_this_rfq}}. إذا أردت إعادة طرح السؤال، اضغط {{ui:undo}} على هذا البند.",
+    "cites": [
+      "The RFQ page",
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T19:41:43.787Z"
+}

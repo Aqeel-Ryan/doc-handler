@@ -2,7 +2,7 @@
 // company goes in `untrusted` only. Prepare tools write drafts made from templates (never model prose). Act tools only build a card (cards.ts): they import no act.
 import type { Tx } from '@spot/db';
 import { can, canReviewSanctions } from '@spot/access';
-import { ASKABLE, savedChoice, addTimeline, stampFooter, countText, loadPortResolver, portModeOfLane, rfqVisibleSql, workingMinutesBetween, type CountedNoun, type JsonReader, greetingName } from '@spot/kernel';
+import { ASKABLE, savedChoice, addTimeline, stampFooter, countText, loadPortResolver, portModeOfLane, rfqVisibleSql, workingMinutesBetween, type CountedNoun, type JsonReader, greetingName, assertNoPlaceholder } from '@spot/kernel';
 import { cardVisibleSql, readerContext, rfqReadiness, upsertQuestionsDraft, pasteView } from '@spot/intake/service';
 import { readPlainRequest } from '@spot/intake';
 import { loadWorkList, WORK_PAGE_MAX, type TagCode } from '@spot/intake/inbox';
@@ -384,6 +384,7 @@ const prepare_reminder: Tool = (c, a) => c.run(async (tx) => {
     const vars = { customer_name: greetingName(q.contact_name, q.customer_name), reference: r.reference, route: q.route ?? '', valid_until: dayText(q.valid_until), signature: String(q.signature ?? '').trim(), company_name: company.name };
     const parts = [];
     for (const l of langs) parts.push(renderTemplate('customer_reminder', l, vars, await loadTemplate(tx, 'customer_reminder', l)));
+    assertNoPlaceholder('a draft', parts.flatMap((p) => [p.subject, p.body]));   // name shield (decision 28): no placeholder in a draft
     const id = (await tx.query(
       `INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, recipient_basis, to_addrs, cc_addrs, subject, body, language, in_reply_to, references_ids, mailbox_id, created_by)
        VALUES (app_current_tenant(), $1, 'customer_reminder', 'draft', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
@@ -404,6 +405,7 @@ const prepare_reminder: Tool = (c, a) => c.run(async (tx) => {
   const lanes = laneIds.length > 1 ? await lanesFor(tx, r.id, laneIds) : undefined;
   const language = m.language === 'ar' ? 'ar' : 'en';
   const msg = partnerReminderMessage({ reference: ctx.reference, lane: toRequestInput(ctx.facts).lane, lanes, partner: { name: m.name }, company: company.name, requestedOn: new Date(m.sent_at), step: Number(m.reminders_sent) + 1, language, requestSubject: m.subject || null });
+  assertNoPlaceholder('a draft', [msg.subject, msg.body]);   // name shield (decision 28)
   const id = (await tx.query(
     `INSERT INTO rfq_message (tenant_id, rfq_id, kind, recipient_basis, to_addrs, subject, body, language, mailbox_id, partner_id, lane_id, created_by)
      VALUES (app_current_tenant(), $1, 'partner_reminder', 'partner', $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`, [r.id, m.emails, msg.subject, msg.body, language, m.mailbox_id, who, m.lane_id, actor(c.user)])).rows[0].id as string;

@@ -1,0 +1,59 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 228,
+  "output_tokens": 454,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "LCL",
+    "origin": "Genoa",
+    "destination": "Jebel Ali",
+    "goods": "industrial pumps",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "certain",
+    "unsure_fields": [],
+    "piece_size": {
+      "length": 1200,
+      "width": 800,
+      "height": 1000,
+      "unit": "mm",
+      "sentence": "The pumps are packed individually in wooden cases of 1200 x 800 x 1000 mm."
+    },
+    "piece_weight": {
+      "value": 640,
+      "unit": "kg",
+      "sentence": "The weight per case is 640 kg."
+    },
+    "stackable": {
+      "value": "no",
+      "sentence": "Because of the pump housing the cases must not be stacked."
+    },
+    "dangerous_goods": {
+      "value": "no",
+      "un_numbers": [],
+      "classes": [],
+      "sentence": "Please note that the goods are non-hazardous and no dangerous goods are included."
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-07T19:54:03.903Z"
+}

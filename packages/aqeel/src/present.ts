@@ -1,6 +1,6 @@
 // The presenter: sees the question and the tool results as data; has no tools and cannot make a card. Mail text reaches it only inside an <untrusted> wrapper.
 // Its text is filtered by code: no links, no address that is not in our own fields.
-import type { JsonTask } from '@spot/kernel';
+import { PLACEHOLDER_SENTENCE, type JsonTask } from '@spot/kernel';
 import { clipText, EMAIL_IN_TEXT, t, type Lang } from './text.ts';
 
 export const AQEEL_ANSWER_TASK = 'aqeel-answer';
@@ -14,12 +14,13 @@ export const ANSWER_INSTRUCTIONS = [
   'You cannot send, change, confirm or delete anything and must not say that you did. Do not write links: the app adds them.',
   'For how-to questions use only the guide passages given.',
   'cites: the references or screen paths from the results that your answer uses.',
+  PLACEHOLDER_SENTENCE,
 ].join('\n');
 
 /** The answer instructions with the guide-names paragraph: the one place that composes them (prompt-registry.ts uses it too). */
 export const guideAnswerInstructions = (): string => `${ANSWER_INSTRUCTIONS}\n${GUIDE_NAMES_INSTRUCTION}`;
 /** Added only when the results hold guide passages, so every other answer's instructions stay as they are. */
-export const GUIDE_NAMES_INSTRUCTION = 'In the guide passages, {{ui:...}} stands for the name of a button, field or screen; the app writes the name. Where you mention one, copy the {{ui:...}} mark exactly, with no quotes or bold around it. Never write the name of a button, field or screen yourself, in any language, and never invent a mark.';
+export const GUIDE_NAMES_INSTRUCTION = 'In the guide passages, {{ui:...}} stands for the name of a screen, button, field or list; the app writes the name. Write every screen, button, field and list name only as its {{ui:...}} mark copied exactly from the passages, with no quotes or bold around it, and never in plain words, in any language. This holds for a name the person wrote in the question too: do not copy it from the question. Example: the question asks about "the Claim button" and a passage has {{ui:claim}}: write "Press {{ui:claim}}.", never "Press Claim." Never invent a mark.';
 
 export const ANSWER_SCHEMA: Record<string, unknown> = {
   type: 'object', additionalProperties: false, required: ['answer', 'cites'],
@@ -40,7 +41,7 @@ export function answerTask(i: { question: string; lang: Lang; results: Presented
     ...(i.untrusted.length ? ['Outside text:', ...i.untrusted.slice(0, 12).map((u) => wrapUntrusted(u))] : []),
   ].join('\n');
   const instructions = i.results.some((r) => r.tool === 'guide_help') ? guideAnswerInstructions() : ANSWER_INSTRUCTIONS;
-  return { name: AQEEL_ANSWER_TASK, instructions, schema: ANSWER_SCHEMA, text, maxTokens: 700 };
+  return { name: AQEEL_ANSWER_TASK, instructions, schema: ANSWER_SCHEMA, text, maxTokens: 1400 };   // P10: twice the old 700
 }
 
 /** The model's words, made safe: markdown links become their label, bare links go, an address that is not one of our own fields is removed. */

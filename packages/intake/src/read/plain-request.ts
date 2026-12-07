@@ -1,10 +1,11 @@
 import { z } from 'zod';
-import { assemble, askModel, ENQUIRY_SCHEMA, groundModel, mergeFacts, type EnquiryContext, type EnquiryRead } from './enquiry.ts';
+import { assemble, askModel, ENQUIRY_BASE_SCHEMA, groundModel, mergeFacts, type EnquiryContext, type EnquiryRead } from './enquiry.ts';
 import { readFacts } from './enquiry-rules.ts';
 import { appearsIn, emailAppears } from './ground.ts';
 import { EMAIL_IN_TEXT, EMAIL_RE } from './text.ts';
 import { instructionCue, isInstructionAddress, mentionedNotUsed } from './instruction-address.ts';
 import type { MailText } from './types.ts';
+import { MAIL_READING_BLOCK } from './prompt-blocks.ts';
 
 /**
  * A plain request from inside: "Please quote ABC Trading, 2 x 40HC Shanghai to Hamad, contact Ahmed". Rules first; the model (task `plain-request`)
@@ -72,19 +73,18 @@ const PlainZ = z.object({
 });
 
 export const PLAIN_REQUEST_SCHEMA = {
-  ...ENQUIRY_SCHEMA,
+  ...ENQUIRY_BASE_SCHEMA,
   properties: {
-    ...ENQUIRY_SCHEMA.properties,
+    ...ENQUIRY_BASE_SCHEMA.properties,
     customer_name: { type: 'string', description: 'the CUSTOMER company the request is for, as written in the mail (not the sender\'s own company); empty when not stated' },
     contact_name: { type: 'string', description: 'the customer\'s contact person as written; empty when not stated' },
     contact_email: { type: 'string', description: 'the customer contact\'s email address exactly as written in the mail; empty when the mail has none. Never make one up.' },
   },
-  required: [...ENQUIRY_SCHEMA.required, 'contact_name', 'contact_email'],
+  required: [...ENQUIRY_BASE_SCHEMA.required, 'contact_name', 'contact_email'],
 };
-export const PLAIN_REQUEST_INSTRUCTIONS = `A colleague at a freight forwarder writes to the team asking for a quotation for one of their customers, in English or Arabic (for example "Please quote ABC Trading, 2 x 40HC Shanghai to Hamad, contact Ahmed").
-Extract the customer company, the contact name and email, the route, the cargo, the equipment, the Incoterm and the dates, as ONE shipment.
-Copy only what the mail actually says, in the words written. Never guess and never invent an email address: use "" or 0 when a value is not stated.
-mode: FCL full containers, LCL part container, AIR air freight, FTL full truck, LTL part truck load, none when not said.`;
+export const PLAIN_REQUEST_INSTRUCTIONS = `A colleague at a freight forwarder writes to the team asking for a quotation for one of their customers, in English or Arabic (for example "Please quote CUSTOMER_1, 2 x 40HC Shanghai to Hamad, contact PERSON_1").
+${MAIL_READING_BLOCK}
+Extract the customer company, the contact name and email, the route, the cargo, the equipment, the Incoterm and the dates, as one shipment. The contact email is an address written in the email, copied exactly; use "" when the email gives none.`;
 
 export const plainModelText = (mail: MailText): string => `Subject: ${mail.subject}\n\n${mail.body}`;
 export const parsePlain = (raw: unknown) => { const p = PlainZ.safeParse(raw); return p.success ? p.data : null; };

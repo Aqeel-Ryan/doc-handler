@@ -26,7 +26,19 @@ export interface CargoFlagView {
   ref: { kind: 'box' | 'trailer' | 'forklift' | 'reefer'; box?: string } | null; limitKey: string | null; source: 'standard dimension' | 'assumption' | null; crosses: boolean;
   detail?: Record<string, unknown>; evidence: string;
 }
-export interface CargoFlagsData { facts: Record<string, unknown>; flags: CargoFlagView[]; limits: Array<{ key: string; value: number; unit: string; source: string; note: string }> }
+/** A cargo fact the two readings of the mail (the model and the rules) did not agree on: never shown as a fact; the person keeps one reading or removes it (round 3.3). */
+export type CargoFactKey = 'piece_size' | 'piece_weight' | 'stackable' | 'dangerous_goods' | 'temperature';
+export interface CargoCheckView {
+  key: CargoFactKey; why: 'differ' | 'model_only' | 'rules_only';
+  readings: Array<{ source: 'model' | 'rules'; fact: { evidence: string }; line: { en: string[]; ar: string[] } }>;
+}
+export interface CargoFlagsData { facts: Record<string, unknown>; flags: CargoFlagView[]; checks?: CargoCheckView[]; limits: Array<{ key: string; value: number; unit: string; source: string; note: string }> }
+export const FACT_WORDS: Record<CargoFactKey, string> = {
+  piece_size: uiText('Piece size'), piece_weight: uiText('Piece weight'), stackable: uiText('Stacking'), dangerous_goods: uiText('Dangerous goods'), temperature: uiText('Temperature'),
+};
+export const CHECK_WHY_WORDS: Record<CargoCheckView['why'], string> = {
+  differ: uiText('The two readings of the mail differ'), model_only: uiText('Only one of the two readings of the mail found this'), rules_only: uiText('Only the rules read this; it was not confirmed by a second reading'),
+};
 
 type Tr = (text: string, vars?: Record<string, string | number | null | undefined>) => string;
 /**

@@ -1,0 +1,60 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 210,
+  "output_tokens": 419,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 0,
+    "unit": "per_kg",
+    "unit_said": "USD/kg",
+    "price_evidence": "",
+    "breaks": [
+      {
+        "from_kg": 0,
+        "rate_per_kg": 5.2,
+        "evidence": "-45kg 5.20 USD/kg"
+      },
+      {
+        "from_kg": 45,
+        "rate_per_kg": 4.1,
+        "evidence": "+45kg 4.10 USD/kg"
+      },
+      {
+        "from_kg": 100,
+        "rate_per_kg": 3.6,
+        "evidence": "+100kg 3.60 USD/kg"
+      },
+      {
+        "from_kg": 300,
+        "rate_per_kg": 3.1,
+        "evidence": "+300kg 3.10 USD/kg"
+      }
+    ],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 2,
+    "transit_evidence": "Transit 2 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T16:04:34.391Z"
+}

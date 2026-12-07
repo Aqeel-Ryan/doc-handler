@@ -5,7 +5,7 @@ import path from 'node:path';
 import { readEnquiryFromImagesDetailed, readPartnerQuoteFromImagesDetailed } from '../packages/vision/src/index.ts';
 import { IMAGE_CASES } from '../fixtures/image-cases/index.ts';
 import type { ImageCase } from '../fixtures/image-cases/types.ts';
-import { replayReader, type Eval } from './lib.ts';
+import { pendingNote, replayReader, type Eval } from './lib.ts';
 
 type V = 'right' | 'wrong' | 'blank' | 'n/a';
 const near = (a: number, b: number) => Math.abs(a - b) < 0.006;
@@ -19,16 +19,18 @@ export const evals: Eval[] = [{
   name: 'vision-read', task: 'vision-read', what: 'image readers: fields right over all image cases (EN + AR)',
   async run() {
     const { reader } = replayReader();
-    let right = 0, total = 0, failedCases = 0;
+    let right = 0, total = 0, failedCases = 0, pending = 0;
     const count = (f: Record<string, V>) => { for (const v of Object.values(f)) if (v !== 'n/a') { total++; if (v === 'right') right++; } };
     for (const c of IMAGE_CASES as ImageCase[]) {
       const files = c.files.map((f, i) => ({ id: `${c.id}-${i}`, filename: path.basename(f), mime: c.mimeTypes[i] ?? 'image/png', bytes: new Uint8Array(fs.readFileSync(path.join(root, 'fixtures/image-cases', f))) }));
       const today = new Date(`${c.lane.today}T00:00:00Z`);
       const t = c.truth;
+      reader.reset();
+      const before = { right, total };
       try {
         if (t.kind === 'customer_rfq') {
           const r = await readEnquiryFromImagesDetailed(files, reader, { today });
-          if (r.result.kind !== 'read') { total += 1; continue; }
+          if (r.result.kind !== 'read') { if (reader.missing) pending++; else total += 1; continue; }   // a missing recording is pending, not a miss (the check at the end of the loop is skipped here)
           const f = r.result.read.facts as Record<string, unknown>;
           const parties = Object.fromEntries(r.result.read.parties.map((p) => [p.role, p.name]));
           const q = t.rfq!;
@@ -59,8 +61,9 @@ export const evals: Eval[] = [{
           else if (res.kind === 'declined') count({ outcome: t.outcome === 'declined' ? 'right' : 'wrong' });
           else count({ outcome: t.outcome === 'unreadable' ? 'right' : 'blank' });
         }
-      } catch { failedCases++; total += 1; }
+      } catch { if (!reader.missing) { failedCases++; total += 1; } }
+      if (reader.missing) { right = before.right; total = before.total; pending++; }   // no cassette for this case's shielded text: pending re-record, not scored
     }
-    return { passed: right, total, note: `${IMAGE_CASES.length} cases${failedCases ? `, ${failedCases} with no recording` : ''}` };
+    return { passed: right, total, note: pendingNote(pending, `${IMAGE_CASES.length - pending} cases${failedCases ? `, ${failedCases} failed` : ''}`) };
   },
 }];

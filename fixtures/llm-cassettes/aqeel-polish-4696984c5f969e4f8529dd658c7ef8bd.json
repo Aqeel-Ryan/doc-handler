@@ -1,0 +1,10 @@
+{
+  "task": "aqeel-polish",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 49,
+  "output_tokens": 47,
+  "answer": {
+    "text": "Could you please confirm the number of free days at destination? We require 14 days. Our reference is RFQ-2026-0042."
+  },
+  "recorded_at": "2026-12-07T19:42:29.744Z"
+}

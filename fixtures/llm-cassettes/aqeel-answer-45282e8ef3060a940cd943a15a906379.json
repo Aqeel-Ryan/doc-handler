@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 169,
+  "output_tokens": 150,
+  "answer": {
+    "answer": "يضغط المالك على {{ui:download_the_dataset}} في صفحة تقارير المالك، فيحصل على ملف واحد يضم بيانات الشركة مع قاموس للبيانات. لا يتضمن الملف نص الرسائل البريدية. خيار الأسماء وأرقام الهواتف مغلق حتى يفعّله المالك.",
+    "cites": [
+      "The Owner's reports page"
+    ]
+  },
+  "recorded_at": "2026-12-07T16:01:09.715Z"
+}

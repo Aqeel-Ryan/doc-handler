@@ -10,7 +10,7 @@ export function rulesText(mail: ReplyMail): string {
 
 /** The exact text the model is given, and the text its answer is checked against: one function, so both sides see the same mail. */
 export function modelText(mail: ReplyMail): string {
-  return `Subject: ${mail.subject}\n\n${stripQuoted(mail.body).slice(0, 12000)}${mail.attachments ? `\n\n--- Attachment text ---\n${mail.attachments.slice(0, 20000)}` : ''}`;
+  return `<email>\nSubject: ${mail.subject}\n\n${stripQuoted(mail.body).slice(0, 12000)}\n</email>${mail.attachments ? `\n\n<attachment>\n${mail.attachments.slice(0, 20000)}\n</attachment>` : ''}`;
 }
 
 /** The text the charge reader sees: the partner's new words and the attachments, without the subject. */

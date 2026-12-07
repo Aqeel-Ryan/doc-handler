@@ -4,7 +4,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
 import { LOST_REASONS, LOST_REASON_CODES } from '@spot/outcome';
-import { cancelRfq, draftHandoverMail, HandoverMailError, handoverCsv, handoverMustBeInside, handoverPdf, handoverSheet, noteHandover, outcomeState, type HandoverKind, pauseRfq, recordOutcome, reopenRfq, resumeRfq } from '@spot/outcome/service';
+import { cancelRfq, draftHandoverMail, dropUnusedHandoverPdf, HandoverMailError, handoverKey, purgeCancelledHandoverFiles, handoverCsv, handoverMustBeInside, handoverPdf, handoverSheet, noteHandover, outcomeState, type HandoverKind, pauseRfq, recordOutcome, reopenRfq, resumeRfq } from '@spot/outcome/service';
 import { sha256Hex } from '../send/bytes.ts';
 import { storeFor } from '../send/doors.ts';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
@@ -66,9 +66,12 @@ export class OutcomeController {
   }
 
   @Post('reopen') @HttpCode(200)
-  reopen(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+  async reopen(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
     const b = parse(textBody, body);
-    return this.run(req, id, true, (tx) => reopenRfq(tx, req.actor, id, { note: b.note ?? null, now: this.deps.now() }));
+    const r = await this.run(req, id, true, (tx) => reopenRfq(tx, req.actor, id, { note: b.note ?? null, now: this.deps.now() }));
+    const store = storeFor(this.deps);
+    if (store) await purgeCancelledHandoverFiles(this.deps.db, req.tenantId, store, id);   // an unsent hand-over draft was cancelled: its PDF goes (owner, round 3.3)
+    return r;
   }
 
   /**
@@ -126,11 +129,19 @@ export class OutcomeController {
       throw e;
     }
     const sha = sha256Hex(bytes);
-    const key = `handover/${req.tenantId}/${id}/${kind}-${sha.slice(0, 16)}-${this.deps.now().getTime()}.pdf`;
+    const key = handoverKey(req.tenantId, id, kind, sha, this.deps.now());
     await store.put(key, bytes, 'application/pdf');
-    return this.run(req, id, true, async (tx) => {
-      try { return await draftHandoverMail(tx, { actor: req.actor, userId: req.session.id, rfqId: id, kind, to: b.to, sheet, pdf: { key, sha256: sha } }); } catch (e) { return inside(e); }
-    });
+    let made: { messageId: string };
+    try {
+      made = await this.run(req, id, true, async (tx) => {
+        try { return await draftHandoverMail(tx, { actor: req.actor, userId: req.session.id, rfqId: id, kind, to: b.to, sheet, pdf: { key, sha256: sha } }); } catch (e) { return inside(e); }
+      });
+    } catch (e) {
+      await dropUnusedHandoverPdf(store, key);   // drafting failed after the PDF was stored: no draft holds it, so it goes now (owner, round 3.3; the sweep removes it if this fails)
+      throw e;
+    }
+    await purgeCancelledHandoverFiles(this.deps.db, req.tenantId, store, id);   // the unsent draft this one replaced: its PDF goes (a failure is logged; the sweep tries again)
+    return made;
   }
   @Post('handover/operations/mail') @HttpCode(200) opsMail(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) { return this.prepareMail(req, id, 'operations', body); }
   @Post('handover/accounts/mail') @HttpCode(200) accMail(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) { return this.prepareMail(req, id, 'accounts', body); }

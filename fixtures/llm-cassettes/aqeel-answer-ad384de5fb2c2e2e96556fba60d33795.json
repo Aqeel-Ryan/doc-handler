@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 264,
+  "output_tokens": 746,
+  "answer": {
+    "answer": "اختر السؤال تحت {{ui:ask_a_colleague}}، واكتب عنوان بريد الزميل داخل الشركة، ثم اضغط {{ui:make_the_draft}}. اقرأ المسودة ثم اضغط {{ui:send}} بنفسك، فلن يُرسل البريد عنك. بعد ذلك يظهر على طلب التسعير {{ui:waiting_on_a_colleague}} حتى يصل الرد. عند وصوله، اكتب ما قاله الزميل تحت {{ui:the_answer}} واضغط {{ui:save_the_answer}}.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T16:00:33.490Z"
+}

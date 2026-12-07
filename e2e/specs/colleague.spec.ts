@@ -94,7 +94,7 @@ test.describe.serial('ask a colleague', () => {
     expect(final.length).toBeGreaterThanOrEqual(1);
   });
 
-  test('cargo flags on "Check the request": read from the customer\'s mail by rules, shown as plain facts with the figure and its limit; "Ask a colleague" beside one makes the cargo-acceptance draft; nothing when the customer said nothing', async ({ page }) => {
+  test('cargo flags on "Check the request": read from the customer\'s mail by rules alone they are "Check these details" items, never facts; a kept reading is a plain fact with the figure and its limit; "Ask a colleague" beside one makes the cargo-acceptance draft; nothing when the customer said nothing', async ({ page }) => {
     // an RFQ made by a form states nothing about the pieces: no flag, no box
     const plain = await makeRfq(page);
     await page.goto(paneUrl(plain.id, 'check_request'));
@@ -107,6 +107,17 @@ test.describe.serial('ask a colleague', () => {
     await page.goto(paneUrl(got.rfqId!, 'check_request'));
     const flags = page.getByTestId('cargo-flags');
     await expect(flags).toBeVisible();
+    // the rules alone read them (no model reading here): one reading is never shown as a fact (round 3.3 review): each is a check item for the person
+    await expect(flags.getByTestId('cargo-flag')).toHaveCount(0);
+    await expect(flags.getByTestId('cargo-check')).toHaveCount(2);
+    for (const key of ['piece_size', 'stackable']) {
+      const item = flags.locator(`[data-testid="cargo-check"][data-key="${key}"]`);
+      await expect(item).toHaveAttribute('data-why', 'rules_only');
+      await expect(item.getByTestId('cargo-check-reading')).toHaveCount(1);
+      await item.getByTestId('cargo-check-keep').click();   // the person keeps the rules' reading: it becomes the fact
+      await expect(item).toHaveCount(0);
+    }
+    await expect(flags.getByTestId('cargo-checks')).toHaveCount(0);
     const long = flags.getByTestId('cargo-flag').filter({ has: page.locator('[data-testid="cargo-flag-text"]', { hasText: 'Longest piece' }) });
     await expect(long.getByTestId('cargo-flag-text')).toHaveText('Longest piece 13.2 m; the inside length of a 40HC is 12.032 m');
     await expect(long).toContainText('The customer wrote: “The longest piece is 13.2 m.”');

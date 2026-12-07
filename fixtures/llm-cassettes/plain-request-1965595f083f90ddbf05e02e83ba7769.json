@@ -1,0 +1,32 @@
+{
+  "task": "plain-request",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 125,
+  "output_tokens": 254,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "CUSTOMER_1",
+    "mode": "FCL",
+    "origin": "Shanghai",
+    "destination": "Hamad port",
+    "goods": "ceramic tiles",
+    "container_type": "40HC",
+    "container_count": 2,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "FOB",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "certain",
+    "unsure_fields": [],
+    "contact_name": "CUSTOMER_PERSON_1",
+    "contact_email": "OUTSIDE_EMAIL_1"
+  },
+  "recorded_at": "2026-12-07T19:32:09.944Z"
+}

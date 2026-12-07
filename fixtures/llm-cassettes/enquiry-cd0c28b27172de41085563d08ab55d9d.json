@@ -1,0 +1,67 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 169,
+  "output_tokens": 465,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "none",
+    "origin": "",
+    "destination": "Lagos",
+    "goods": "units (environmentally hazardous stuff)",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "mode",
+      "origin",
+      "goods"
+    ],
+    "piece_size": {
+      "length": 1,
+      "width": 1,
+      "height": 2,
+      "unit": "m",
+      "sentence": "so we got these units, about 1m by 1m by 2m i think (1 x 1 x 2 m), weigh like 750kg a pop."
+    },
+    "piece_weight": {
+      "value": 750,
+      "unit": "kg",
+      "sentence": "so we got these units, about 1m by 1m by 2m i think (1 x 1 x 2 m), weigh like 750kg a pop."
+    },
+    "stackable": {
+      "value": "no",
+      "sentence": "stackable? nope."
+    },
+    "dangerous_goods": {
+      "value": "yes",
+      "un_numbers": [
+        "3077"
+      ],
+      "classes": [
+        "9"
+      ],
+      "sentence": "they are DG: UN3077 class 9, environmentally hazardous stuff."
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-07T19:31:00.513Z"
+}

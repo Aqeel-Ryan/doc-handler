@@ -9,7 +9,12 @@ export type CargoFactKey = (typeof CARGO_FACT_KEYS)[number];
 export type LengthUnit = 'mm' | 'cm' | 'm' | 'in' | 'ft';
 export type WeightUnit = 'kg' | 't' | 'lb';
 export type TempUnit = 'C' | 'F';
-export type CargoHow = 'read_by_rules' | 'confirmed_by_person' | 'typed';
+/**
+ * How a fact was read. `read_by_rules`: the rules alone, held only inside a "check this" item since round 3.3 (one reading is never shown as a fact; older rows may still hold it). `agreed`: the enquiry model and the rules read the same fact from the mail (decision 44a: shown, no review).
+ * `read_by_model`: the model's own reading, held only inside a "check this" item (never shown as a fact until a person confirms it). `confirmed_by_person` / `typed`: a person's own act.
+ */
+export const CARGO_HOWS = ['read_by_rules', 'agreed', 'read_by_model', 'confirmed_by_person', 'typed'] as const;
+export type CargoHow = (typeof CARGO_HOWS)[number];
 
 interface FactBase { /** The customer's sentence that says it, at most 300 characters. */ evidence: string; how: CargoHow }
 export interface PieceSizeFact extends FactBase { value: { length: number; width: number | null; height: number | null }; unit: LengthUnit }
@@ -201,13 +206,13 @@ export function cargoFactLines(facts: CargoFacts | null | undefined): { en: stri
   return { en, ar };
 }
 
-/** What a stored `rfq.cargo_facts` value may hold: each key is one of the five, with the shape its fact needs. Anything else is dropped (the column holds only what the rules or a person put there). */
+/** What a stored `rfq.cargo_facts` value may hold: each key is one of the five, with the shape its fact needs. Anything else is dropped (the column holds what the rules, the model and the rules together, or a person put there; the "check this" items under `to_check` are never returned here: cleanCargoChecks). */
 export function cleanCargoFacts(raw: unknown): CargoFacts {
   const out: CargoFacts = {};
   if (!raw || typeof raw !== 'object') return out;
   const r = raw as Record<string, any>;
   const ev = (x: any) => clipEvidence(String(x?.evidence ?? ''));
-  const how = (x: any): CargoHow => (x?.how === 'typed' || x?.how === 'confirmed_by_person' ? x.how : 'read_by_rules');
+  const how = (x: any): CargoHow => ((CARGO_HOWS as readonly string[]).includes(x?.how) ? x.how : 'read_by_rules');
   const n = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
   const LU: LengthUnit[] = ['mm', 'cm', 'm', 'in', 'ft'], WU: WeightUnit[] = ['kg', 't', 'lb'];
   const s = r.piece_size;
@@ -220,5 +225,54 @@ export function cleanCargoFacts(raw: unknown): CargoFacts {
   if (d && d.value && Array.isArray(d.value.un) && Array.isArray(d.value.classes)) out.dangerous_goods = { value: { un: d.value.un.map(String).filter((x: string) => /^\d{4}$/.test(x)).slice(0, 10), classes: d.value.classes.map(String).filter((x: string) => /^[1-9](\.\d)?$/.test(x)).slice(0, 10) }, unit: null, evidence: ev(d), how: how(d) };
   const t = r.temperature;
   if (t && t.value && ['range', 'controlled', 'chilled', 'frozen'].includes(t.value.mode)) out.temperature = { value: { min: typeof t.value.min === 'number' ? t.value.min : null, max: typeof t.value.max === 'number' ? t.value.max : null, mode: t.value.mode }, unit: t.unit === 'F' ? 'F' : t.unit === 'C' ? 'C' : null, evidence: ev(t), how: how(t) };
+  return out;
+}
+
+// ── model and rules: the cross-check (round 3.3; owner's order, decisions 44a and 49) ──────────────────────────────────────────────────────────────────────
+
+/** Is a person to look at this fact, and why: the model and the rules read different values, or only one of the two read it at all. */
+export type CargoCheckWhy = 'differ' | 'model_only' | 'rules_only';
+/** One "check this" item: the readings of one fact that were NOT shown as a fact. The person confirms one reading (it becomes the fact, `confirmed_by_person`) or removes the item. */
+export type CargoCheck<K extends CargoFactKey = CargoFactKey> = { why: CargoCheckWhy; model?: NonNullable<CargoFacts[K]>; rules?: NonNullable<CargoFacts[K]> };
+export type CargoChecks = { [K in CargoFactKey]?: CargoCheck<K> };
+/** Where the checks are kept: one key of the same `rfq.cargo_facts` object (cleanCargoFacts never returns it, so nothing that reads the facts ever sees a check as a fact). */
+export const CARGO_CHECKS_KEY = 'to_check';
+
+const near = (a: number | null | undefined, b: number | null | undefined): boolean => (a == null || b == null ? a == null && b == null : Math.abs(a - b) <= Math.max(1e-6, Math.abs(b) * 0.01));
+const sameSet = (a: string[], b: string[]): boolean => { const x = new Set(a.map((v) => v.trim().toUpperCase())), y = new Set(b.map((v) => v.trim().toUpperCase())); return x.size === y.size && [...x].every((v) => y.has(v)); };
+
+/** Do two readings of one fact say the same thing? Units are converted first (120 cm = 1.2 m; 1 t = 1000 kg; 46.4 F = 8 C), figures within 1 percent. Arithmetic only. */
+export function sameCargoFact<K extends CargoFactKey>(key: K, a: NonNullable<CargoFacts[K]>, b: NonNullable<CargoFacts[K]>): boolean {
+  switch (key) {
+    case 'piece_size': {
+      const x = a as PieceSizeFact, y = b as PieceSizeFact, m = (v: number | null, u: LengthUnit) => (v == null ? null : toMetres(v, u));
+      return near(m(x.value.length, x.unit), m(y.value.length, y.unit)) && near(m(x.value.width, x.unit), m(y.value.width, y.unit)) && near(m(x.value.height, x.unit), m(y.value.height, y.unit));
+    }
+    case 'piece_weight': { const x = a as PieceWeightFact, y = b as PieceWeightFact; return near(toKg(x.value, x.unit), toKg(y.value, y.unit)); }
+    case 'stackable': return (a as StackableFact).value === (b as StackableFact).value;
+    case 'dangerous_goods': { const x = a as DangerousGoodsFact, y = b as DangerousGoodsFact; return sameSet(x.value.un, y.value.un) && sameSet(x.value.classes, y.value.classes); }
+    case 'temperature': {
+      const x = a as TemperatureFact, y = b as TemperatureFact, c = (v: number | null, u: TempUnit | null) => (v == null ? null : toCelsius(v, u));
+      const figures = x.value.min != null || x.value.max != null || y.value.min != null || y.value.max != null;
+      return figures ? near(c(x.value.min, x.unit), c(y.value.min, y.unit)) && near(c(x.value.max, x.unit), c(y.value.max, y.unit)) : x.value.mode === y.value.mode;
+    }
+    default: return false;
+  }
+}
+
+/** What a stored `rfq.cargo_facts.to_check` may hold: each reading cleaned like a fact (cleanCargoFacts), the reason one of the three. Anything else is dropped. */
+export function cleanCargoChecks(raw: unknown): CargoChecks {
+  const out: CargoChecks = {};
+  const tc = raw && typeof raw === 'object' ? (raw as Record<string, any>)[CARGO_CHECKS_KEY] : null;
+  if (!tc || typeof tc !== 'object') return out;
+  const model = cleanCargoFacts(Object.fromEntries(CARGO_FACT_KEYS.map((k) => [k, tc[k]?.model])));
+  const rules = cleanCargoFacts(Object.fromEntries(CARGO_FACT_KEYS.map((k) => [k, tc[k]?.rules])));
+  for (const k of CARGO_FACT_KEYS) {
+    const why = tc[k]?.why;
+    if (!['differ', 'model_only', 'rules_only'].includes(why)) continue;
+    const m = model[k], r = rules[k];
+    if (!m && !r) continue;
+    (out as Record<string, CargoCheck>)[k] = { why, ...(m ? { model: { ...m, how: 'read_by_model' } } : {}), ...(r ? { rules: { ...r, how: 'read_by_rules' } } : {}) } as CargoCheck;
+  }
   return out;
 }

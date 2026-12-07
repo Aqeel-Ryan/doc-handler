@@ -1,0 +1,65 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 233,
+  "output_tokens": 514,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 0,
+    "unit": "per_kg",
+    "unit_said": "USD per kg (chargeable wt)",
+    "price_evidence": "Rates ex HKG to DOH, general cargo, USD per kg (chargeable wt):",
+    "breaks": [
+      {
+        "from_kg": 0,
+        "rate_per_kg": 0,
+        "evidence": ""
+      },
+      {
+        "from_kg": 45,
+        "rate_per_kg": 3.85,
+        "evidence": "+45kg     3.85"
+      },
+      {
+        "from_kg": 100,
+        "rate_per_kg": 3.4,
+        "evidence": "+100kg    3.40"
+      },
+      {
+        "from_kg": 300,
+        "rate_per_kg": 3.1,
+        "evidence": "+300kg    3.10"
+      },
+      {
+        "from_kg": 500,
+        "rate_per_kg": 2.85,
+        "evidence": "+500kg    2.85"
+      }
+    ],
+    "min_charge": 85,
+    "min_evidence": "Min      85.00 per shipment",
+    "transit_days": 2,
+    "transit_evidence": "Direct flights daily, transit 2 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-15",
+    "valid_evidence": "Valid to 15-Dec-26.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "direct",
+    "via_port": "",
+    "routing_evidence": "Direct flights daily, transit 2 days.",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T19:47:54.788Z"
+}

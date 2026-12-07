@@ -1,0 +1,16 @@
+{
+  "task": "mood-read",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 177,
+  "output_tokens": 120,
+  "answer": {
+    "labels": [
+      {
+        "kind": "urgent",
+        "sentence": "نَحْتَاجُ إِلَى رَدِّكُمْ عَاجِلًا، فَالشَّحْنَةُ يَجِبُ أَنْ تَغَادِرَ هَذَا الْأُسْبُوعَ.",
+        "reminder_count": 0
+      }
+    ]
+  },
+  "recorded_at": "2026-12-07T15:54:08.108Z"
+}

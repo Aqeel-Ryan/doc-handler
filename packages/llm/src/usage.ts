@@ -20,6 +20,9 @@ export interface UsageEntry {
   status: 'ok' | 'failed' | 'replayed';
   inputTokens: number | null;
   outputTokens: number | null;
+  /** Prompt-cache tokens the API reported (round 3.3, P12): written to and read from the cache. Null when not reported (a replay, a failed call). */
+  cacheCreationTokens?: number | null;
+  cacheReadTokens?: number | null;
   cost: number | null;
   currency: string;
 }
@@ -41,20 +44,20 @@ export const runWithUsage = <T>(ctx: Ctx, fn: () => T): T => als.run({ ...als.ge
 export const currentTenant = (): string | null => als.getStore()?.tenantId ?? null;
 
 /** Records one call. Refused when no sink is installed; a sink that fails fails the call. */
-export async function recordUsage(e: { task: string; model: string; status: UsageEntry['status']; input?: number | null; output?: number | null; tenantId?: string | null }, env: NodeJS.ProcessEnv = process.env): Promise<void> {
+export async function recordUsage(e: { task: string; model: string; status: UsageEntry['status']; input?: number | null; output?: number | null; cacheWrite?: number | null; cacheRead?: number | null; tenantId?: string | null }, env: NodeJS.ProcessEnv = process.env): Promise<void> {
   if (!sink) throw new UsageSinkMissing();
   const known = e.input != null && e.output != null;
   // a replay costs nothing; a failed call has no known cost; an unpriced model has cost null
-  const priced = e.status === 'replayed' ? { cost: 0, currency: 'USD' } : known && e.status === 'ok' ? costOf(e.model, { input: e.input!, output: e.output! }, env) : { cost: null, currency: null };
+  const priced = e.status === 'replayed' ? { cost: 0, currency: 'USD' } : known && e.status === 'ok' ? costOf(e.model, { input: e.input!, output: e.output!, cacheWrite: e.cacheWrite ?? 0, cacheRead: e.cacheRead ?? 0 }, env) : { cost: null, currency: null };
   await sink({
     at: new Date(), tenantId: e.tenantId === undefined ? currentTenant() : e.tenantId, userId: als.getStore()?.userId ?? null, rfqId: als.getStore()?.rfqId ?? null, task: e.task, model: e.model, status: e.status,
-    inputTokens: e.input ?? null, outputTokens: e.output ?? null, cost: priced.cost, currency: priced.currency ?? 'USD',
+    inputTokens: e.input ?? null, outputTokens: e.output ?? null, cacheCreationTokens: e.cacheWrite ?? null, cacheReadTokens: e.cacheRead ?? null, cost: priced.cost, currency: priced.currency ?? 'USD',
   });
 }
 
 /** One line per call, no text: for runs with no company. */
 const fileSink: UsageSink = (e) => {
-  if (process.env.LLM_USAGE_LOG) fs.appendFileSync(process.env.LLM_USAGE_LOG, `${JSON.stringify({ task: e.task, model: e.model, status: e.status, in: e.inputTokens, out: e.outputTokens, cost: e.cost, currency: e.currency })}\n`);
+  if (process.env.LLM_USAGE_LOG) fs.appendFileSync(process.env.LLM_USAGE_LOG, `${JSON.stringify({ task: e.task, model: e.model, status: e.status, in: e.inputTokens, out: e.outputTokens, cacheWrite: e.cacheCreationTokens ?? null, cacheRead: e.cacheReadTokens ?? null, cost: e.cost, currency: e.currency })}\n`);
 };
 
 /** The sink for the API and the worker: a call for a company is written to llm_usage; one with no company goes to LLM_USAGE_LOG. */
@@ -62,7 +65,7 @@ export function installUsageSink(db: Db): void {
   setUsageSink(async (e) => {
     if (!e.tenantId) return fileSink(e);
     await withTenant(db, e.tenantId, (tx) => tx.query(
-      `INSERT INTO llm_usage (tenant_id, task, model, status, input_tokens, output_tokens, cost, currency, at, user_id, rfq_id) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-      [e.task.slice(0, 120), e.model, e.status, e.inputTokens, e.outputTokens, e.cost, e.currency, e.at, e.userId ?? null, e.rfqId ?? null]));
+      `INSERT INTO llm_usage (tenant_id, task, model, status, input_tokens, output_tokens, cost, currency, at, user_id, rfq_id, cache_creation_input_tokens, cache_read_input_tokens) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      [e.task.slice(0, 120), e.model, e.status, e.inputTokens, e.outputTokens, e.cost, e.currency, e.at, e.userId ?? null, e.rfqId ?? null, e.cacheCreationTokens ?? null, e.cacheReadTokens ?? null]));
   });
 }

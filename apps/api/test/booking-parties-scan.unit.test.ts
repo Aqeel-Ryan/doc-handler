@@ -25,6 +25,7 @@ const READS = new Set([
   'packages/outcome/src/service/booking.ts',     // the Booking card and the booking readiness
   'packages/outcome/src/service/handover.ts',    // the hand-over documents (internal)
   'packages/kernel/src/booking-state.ts',        // readiness of the booking confirmation
+  'packages/llm/src/shield/db-source.ts',        // the name shield's dictionary (decision 28): the names are HIDDEN from the model, kept in memory, never written anywhere
 ]);
 describe('who reads the parties of an RFQ', () => {
   it('only the booking confirmation\'s own code, the screens and the sanctions screening read rfq_party', () => {

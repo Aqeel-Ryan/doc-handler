@@ -1,0 +1,10 @@
+{
+  "task": "mood-read",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 161,
+  "output_tokens": 9,
+  "answer": {
+    "labels": []
+  },
+  "recorded_at": "2026-12-07T15:54:09.653Z"
+}

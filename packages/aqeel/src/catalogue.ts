@@ -30,12 +30,11 @@ const CHOICE_GLOSS: Record<string, string> = {
 
 export const TOOLS = {
   // There is no "all RFQs" scope (docs/DECISIONS.md 12): the scopes are mine and unassigned, and no scope means what the person may see (rfqVisibleSql: own and unassigned).
-  // NOTE: the doc line below still names `all` because that line is part of the planner prompt, which the replay cassettes key on (changing it changes every aqeel-plan cassette hash:
-  // a re-recording, which needs a live key). Until then a plan that says scope `all` is read as no scope at all: it can never widen what the person sees.
+  // Round 3.3 (P13): the doc line no longer offers `all`. The argument parser still reads a stray `all` as no scope (an older plan or a model's slip): it can never widen what the person sees.
   find_rfqs: def('read', { text: word(80).optional(), scope: z.preprocess((v) => (v === 'all' ? undefined : v), z.enum(['mine', 'unassigned']).optional()), stage: z.enum(['new', 'sourcing', 'compare', 'quote', 'awaiting', 'closed']).optional(), status: z.enum(['open', 'paused', 'won', 'lost', 'expired', 'cancelled']).optional(), mode: MODE.optional(), limit: int(1, 10).optional() },
-    'List or search RFQs. text = a reference, customer, partner or place. args: text?, scope? mine|unassigned|all, stage? new|sourcing|compare|quote|awaiting|closed, status? open|paused|won|lost|expired|cancelled, mode?, limit? 1-10'),
+    'List or search RFQs. text = a reference, customer, partner or place. args: text?, scope? mine|unassigned, stage? new|sourcing|compare|quote|awaiting|closed, status? open|paused|won|lost|expired|cancelled, mode?, limit? 1-10'),
   rfq_status: def('read', { ref }, 'Where one RFQ stands and what it waits on. args: ref'),
-  what_needs_me: def('read', {}, 'What waits for the person today: drafts to send, unclaimed RFQs, mail needing a person, replies, expiring quotations, reviews. no args'),
+  what_needs_me: def('read', {}, 'What waits for the person today, from the Needs me filter of the inbox: drafts to send, unclaimed RFQs, replies and answers waiting, expiring quotations, other next steps. no args'),
   partners_not_replied: def('read', { ref: ref.optional() }, 'Partners asked for a price who have not answered. args: ref? (none = all the person\'s RFQs)'),
   explain_why: def('read', { ref, subject: z.enum(['option', 'partner']), id: word(80).optional() }, 'The stored reasons why a price option is incomplete, not eligible or not marked Lowest price (subject=option), or why a partner was not matched (subject=partner). args: ref, subject, id? (an option id, or a partner name or id)'),
   partner_response_times: def('read', { partner: word(80).optional(), days: int(1, 365).optional(), mode: MODE.optional() }, 'How fast partners answer. args: partner?, days? 1-365, mode?'),

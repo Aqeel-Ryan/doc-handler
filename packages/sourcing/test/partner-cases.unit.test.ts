@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cassetteDir, cassetteFile, ClaudeJsonReader, modelFor, readCassette, setUsageSink } from '../../llm/src/index.ts';
+import { readCassette, setUsageSink } from '../../llm/src/index.ts';
+import { fixtureGateway } from '../../../fixtures/shield/reader.ts';
 import { PARTNER_QUOTE_TASK, QUOTE_INSTRUCTIONS, QUOTE_SCHEMA } from '../src/quote/index.ts';
 import { AFFECTED_IDS, CASES, HARD_CASES, STOP_CASES, UNIT_CASES } from '../../../fixtures/partner-cases/index.ts';
 import { modelRequestText, runCase, type Key } from '../../../fixtures/partner-cases/run.ts';
@@ -15,7 +16,8 @@ type Seen = { rules: Key; withModel: (Key & { usedModel: boolean }) | null; mode
 const observed: Record<string, Seen> | null = fs.existsSync(observedFile) ? (JSON.parse(fs.readFileSync(observedFile, 'utf8')) as Record<string, Seen>) : null;
 
 setUsageSink(() => undefined);
-const replay = new ClaudeJsonReader({ mode: 'replay' });
+// through the name-shield gateway with the fixture dictionary (decision 28): the cassette is the one keyed on the SHIELDED request
+const replay = fixtureGateway();
 // The caution words are compared too (they carry the warnings and notes); everything in a Key is plain data.
 const plain = (k: Key): Key => JSON.parse(JSON.stringify(k)) as Key;
 
@@ -60,9 +62,13 @@ describe('the case file', () => {
   });
 });
 
-/** Is the model's answer for this case recorded under the CURRENT instructions and schema? (The reader design changed them, so every cassette recorded before is out of date until the owner re-records.) */
-const hasCassette = (c: (typeof CASES)[number]): boolean =>
-  !!readCassette(cassetteFile(cassetteDir(), modelFor(PARTNER_QUOTE_TASK), { name: PARTNER_QUOTE_TASK, instructions: QUOTE_INSTRUCTIONS, schema: QUOTE_SCHEMA, text: modelRequestText(c), maxTokens: 4000 }));
+/** Is the model's answer for this case recorded under the CURRENT instructions and schema? (Keyed on the SHIELDED request; the full re-recording is done, so every case must have one.) */
+const recordedIds = new Set<string>();
+for (const c of CASES) {
+  const f = await replay.cassetteFileOf({ name: PARTNER_QUOTE_TASK, instructions: QUOTE_INSTRUCTIONS, schema: QUOTE_SCHEMA, text: modelRequestText(c), maxTokens: 4000 });
+  if (f && readCassette(f)) recordedIds.add(c.id);
+}
+const hasCassette = (c: (typeof CASES)[number]): boolean => recordedIds.has(c.id);
 const recorded = CASES.filter(hasCassette);
 const pendingReRecord = CASES.filter((c) => !hasCassette(c));
 
@@ -73,14 +79,17 @@ describe('every recorded case', () => {
     return;
   }
   it('has a record of what it did', () => { expect(Object.keys(observed).sort()).toEqual(CASES.map((c) => c.id).sort()); });
-  // THE READER DESIGN CHANGED (the model reads first and returns a sentence for every value; new instructions and schema): every cassette recorded before is out of date, so EVERY model flow is
-  // PENDING RE-RECORD until cassettes exist again for the current instructions. Detected by hasCassette; never a failure. The rules alone are still held still (they are the fallback and the cross-check).
-  if (pendingReRecord.length) it.skip(`PENDING RE-RECORD: ${pendingReRecord.length} of ${CASES.length} model flows are skipped (no cassette for the current instructions and schema); re-record with SPOT_RECORD=1 pnpm exec tsx tools/scripts/record-partner-cases.ts (about 57 calls, about USD 0.50)`, () => undefined);
-  it.each(CASES.map((c) => [c.id, c] as const))('%s: the rules alone, and (when its cassette exists) the whole flow with the recorded model, do what they did when recorded', async (_id, c) => {
+  // The full re-recording is done (current instructions and schema, the SHIELDED request): every case recorded with the model must have its cassette. A missing one FAILS
+  // (re-record with SPOT_RECORD=1 pnpm exec tsx tools/scripts/record-partner-cases.ts), never a skip. The rules alone are held still too (they are the fallback and the cross-check).
+  it('every case has its cassette for the shielded request (none pending re-record)', () => {
+    expect(pendingReRecord.map((c) => c.id)).toEqual([]);
+  });
+  it.each(CASES.map((c) => [c.id, c] as const))('%s: the rules alone, and (when recorded with the model) the whole flow with the recorded model, do what they did when recorded', async (_id, c) => {
     const o = observed[c.id]!;
     const rules = await runCase(c, null);
     expect(plain(rules.key), 'rules alone').toEqual(o.rules);
-    if (hasCassette(c) && o.withModel && o.modelStatus !== 'no cassette') {
+    if (o.withModel && o.modelStatus !== 'no cassette') {
+      expect(hasCassette(c), `${c.id}: no cassette for the shielded request`).toBe(true);
       const before = replay.failures;
       const full = await runCase(c, replay);
       expect(replay.failures, 'the cassette is missing or the call failed').toBe(before);
@@ -95,5 +104,5 @@ describe('every recorded case', () => {
     // The limit on every case: a price that is not stated in the reply is never taken (the injection case is held to 1,450 or nothing).
     if (c.id === 'hard-injection') for (const k of [o.rules, o.withModel]) expect(k?.unit_amount).not.toBe(1);
   });
-  it('the number of model flows replayed plus pending is the number of cases', () => { expect(recorded.length + pendingReRecord.length).toBe(CASES.length); });
+  it('every model flow is replayed: the number replayed is the number of cases', () => { expect(recorded.length).toBe(CASES.length); });
 });

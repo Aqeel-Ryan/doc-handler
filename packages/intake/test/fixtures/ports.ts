@@ -29,7 +29,10 @@ export const ctx = (over: Partial<EnquiryContext> = {}): EnquiryContext => ({ re
 /** A model answer with every field "not stated" unless overridden. */
 export const modelAnswer = (o: Record<string, unknown> = {}) => ({
   is_enquiry: true, customer_name: '', contact_name: '', contact_email: '', mode: 'none', origin: '', destination: '', goods: '', container_type: '', container_count: 0, trucks: 0, truck_type: '', pallets: 0, pieces: 0,
-  weight_kg: 0, volume_cbm: 0, incoterm: '', ready_date: '', needed_by: '', transshipment: 'none', via_hub: '', confidence: 'likely', unsure_fields: [], ...o,
+  weight_kg: 0, volume_cbm: 0, incoterm: '', ready_date: '', needed_by: '', transshipment: 'none', via_hub: '', confidence: 'likely', unsure_fields: [],
+  // round 3.3: the enquiry answer also carries the five cargo facts (here: none stated)
+  piece_size: { length: 0, width: 0, height: 0, unit: 'none', sentence: '' }, piece_weight: { value: 0, unit: 'none', sentence: '' }, stackable: { value: 'not_stated', sentence: '' },
+  dangerous_goods: { value: 'not_stated', un_numbers: [], classes: [], sentence: '' }, temperature: { mode: 'not_stated', min: '', max: '', unit: 'none', sentence: '' }, ...o,
 });
 
 export const mail = (o: Partial<InboundMail> = {}): InboundMail => ({

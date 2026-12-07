@@ -1,4 +1,5 @@
 import { ViaAqeel } from '../aqeel/via-aqeel.interceptor.ts';
+import { assertNoPlaceholder } from '@spot/kernel';
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { withTenant } from '@spot/db';
@@ -192,6 +193,7 @@ export class SendController {
 
   /** The one place a door is used. */
   private async deliver(req: AuthedRequest, m: ClaimedMessage, mb: MailboxToUse, attachments: Array<{ filename: string; contentType: string; bytes: Uint8Array; contentId?: string }>, handingOver: () => void): Promise<{ providerMessageId: string | null; rfcId: string }> {
+    assertNoPlaceholder('the send door', [m.subject, m.body, m.footer?.text]);   // name shield (decision 28): a placeholder never leaves in a mail
     const door = openDoor(this.deps.db, req.tenantId, mb.row);
     // Every mail goes as multipart/alternative: the plain text the person read, and the HTML made from the SAME words (renderEmailHtml: nothing added). The content hash covers the text, so it covers both.
     let html = renderEmailHtml(m.body, m.language === 'ar' || m.language === 'both' ? m.language : 'en');

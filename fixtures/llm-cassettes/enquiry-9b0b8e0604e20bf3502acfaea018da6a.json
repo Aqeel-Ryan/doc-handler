@@ -1,0 +1,65 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 121,
+  "output_tokens": 400,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "FCL",
+    "origin": "Mumbai",
+    "destination": "Hamad port",
+    "goods": "aerosols",
+    "container_type": "20GP",
+    "container_count": 1,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 9000,
+    "volume_cbm": 0,
+    "incoterm": "CIF",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "weight_kg"
+    ],
+    "piece_size": {
+      "length": 0,
+      "width": 0,
+      "height": 0,
+      "unit": "none",
+      "sentence": ""
+    },
+    "piece_weight": {
+      "value": 0,
+      "unit": "none",
+      "sentence": ""
+    },
+    "stackable": {
+      "value": "not_stated",
+      "sentence": ""
+    },
+    "dangerous_goods": {
+      "value": "yes",
+      "un_numbers": [
+        "1950"
+      ],
+      "classes": [
+        "2.1"
+      ],
+      "sentence": "Please quote 1 x 20GP from Mumbai to Hamad port, aerosols, UN1950 class 2.1, about 9 tons. CIF."
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-07T19:32:39.426Z"
+}

@@ -5,7 +5,7 @@ import { assertRuntimeRole, createPool } from '@spot/db';
 import { loadEnv } from '@spot/db/env';
 import { installUsageSink, jsonReaderFromEnv } from '@spot/llm';
 import { objectStoreFromEnv, scannerFromEnv } from '@spot/storage';
-import { afterSalesTick, lclDigestAll } from '@spot/outcome/service';
+import { afterSalesTick, lclDigestAll, sweepHandoverFiles } from '@spot/outcome/service';
 import { purgeAqeel } from '@spot/aqeel/service';
 import { demoteIdleAll, refreshDuplicatesAll } from '@spot/kernel';
 import { alertUnclaimedAll, alertUnhandledMailAll, remindApprovalsAll, chaseAll, pollAll, sweepAll, type PollAllOptions } from './intake.ts';
@@ -18,7 +18,7 @@ const connection = { url: process.env.REDIS_URL ?? 'redis://127.0.0.1:6389', max
 const db = createPool();
 await assertRuntimeRole(db);
 installUsageSink(db);               // no model call is made without a usage record
-const reader = jsonReaderFromEnv(); // null unless a model is switched on: then the rules read everything
+const reader = jsonReaderFromEnv(db); // null unless a model is switched on: then the rules read everything. Always the name-shield gateway, with each company's dictionary from the database (decision 28)
 
 let files = null;
 try { files = { store: objectStoreFromEnv(process.env), scanner: scannerFromEnv(process.env) }; await files.store.ensureReady(); } catch (e) { console.error(`[worker] file storage is not available: ${(e as Error).message}. Partner replies are kept as text; their attachments are not.`); files = null; }
@@ -28,7 +28,7 @@ const readWith: PollAllOptions = { reader, files, ...(fakeVisionEnabled() ? { im
 const inbox = startE2eInbox(db, readWith);
 
 const every = (name: string, seconds: number) => ({ name, seconds });
-const PASSES = [every('poll', Number(process.env.WORKER_POLL_SECONDS ?? 30)), every('chase', Number(process.env.WORKER_CHASE_SECONDS ?? 900)), every('unclaimed', Number(process.env.WORKER_UNCLAIMED_SECONDS ?? 300)), every('sweep', Number(process.env.WORKER_SWEEP_SECONDS ?? 300)), every('aftersales', Number(process.env.WORKER_AFTERSALES_SECONDS ?? 900)), every('aqeel-purge', Number(process.env.WORKER_AQEEL_PURGE_SECONDS ?? 86400)), every('learning-idle', Number(process.env.WORKER_LEARNING_IDLE_SECONDS ?? 86400)), every('duplicates', Number(process.env.WORKER_DUPLICATES_SECONDS ?? 86400)), every('lcl-digest', Number(process.env.WORKER_LCL_DIGEST_SECONDS ?? 21600))];
+const PASSES = [every('poll', Number(process.env.WORKER_POLL_SECONDS ?? 30)), every('chase', Number(process.env.WORKER_CHASE_SECONDS ?? 900)), every('unclaimed', Number(process.env.WORKER_UNCLAIMED_SECONDS ?? 300)), every('sweep', Number(process.env.WORKER_SWEEP_SECONDS ?? 300)), every('aftersales', Number(process.env.WORKER_AFTERSALES_SECONDS ?? 900)), every('aqeel-purge', Number(process.env.WORKER_AQEEL_PURGE_SECONDS ?? 86400)), every('learning-idle', Number(process.env.WORKER_LEARNING_IDLE_SECONDS ?? 86400)), every('duplicates', Number(process.env.WORKER_DUPLICATES_SECONDS ?? 86400)), every('lcl-digest', Number(process.env.WORKER_LCL_DIGEST_SECONDS ?? 21600)), every('handover-files', Number(process.env.WORKER_HANDOVER_FILES_SECONDS ?? 3600))];
 const queue = new Queue('spot', { connection: { ...connection } });
 for (const p of PASSES) await queue.upsertJobScheduler(p.name, { every: p.seconds * 1000 }, { name: p.name });
 
@@ -45,6 +45,7 @@ const worker = new Worker('spot', async (job) => {
   else if (job.name === 'aqeel-purge') await purgeAqeel(db, new Date());
   else if (job.name === 'duplicates') await refreshDuplicatesAll(db);   // the daily full recompute of the possible-duplicate marks (nothing is merged; no mail is read)
   else if (job.name === 'lcl-digest') await lclDigestAll(db, new Date());   // once a week per person who switched it on: a TEXT and an alert; no mailbox is touched and nothing is sent
+  else if (job.name === 'handover-files') { if (files) await sweepHandoverFiles(db, files.store, new Date()); }   // decision 66 (owner, 3.3): a cancelled or replaced hand-over draft's PDF, and a stored PDF no row holds, are deleted
   else if (job.name === 'learning-idle') await demoteIdleAll(db, new Date());   // an entry nobody used for 180 days goes back to learning (no mail is read)
 }, { connection: { ...connection } });
 worker.on('failed', (j, e) => console.error(`[worker] ${j?.name} failed: ${e.message}`));

@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 236,
+  "output_tokens": 565,
+  "answer": {
+    "outcome": "quote",
+    "currency": "SAR",
+    "unit_amount": 3800,
+    "unit": "per_truck",
+    "unit_said": "PER TRUCK",
+    "price_evidence": "FULL TRUCK DAMMAM TO DOHA DOOR TO DOOR: SAR 3,800 PER TRUCK.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 2,
+    "transit_evidence": "PRICE INCLUDES SALWA BORDER CHARGES. TRANSIT 2 DAYS.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-20",
+    "valid_evidence": "VALID TILL 20/12/2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "door",
+    "coverage_to": "door",
+    "covers_to": "DOHA",
+    "coverage_text": "FULL TRUCK DAMMAM TO DOHA DOOR TO DOOR: SAR 3,800 PER TRUCK.",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Full truck Dammam to Doha door to door",
+        "currency": "SAR",
+        "amount": 3800,
+        "basis": "per_truck",
+        "basis_said": "PER TRUCK",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "FULL TRUCK DAMMAM TO DOHA DOOR TO DOOR: SAR 3,800 PER TRUCK."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "PRICE INCLUDES SALWA BORDER CHARGES.",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T19:48:10.049Z"
+}

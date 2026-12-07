@@ -1,12 +1,12 @@
-# Customer-answer recording run, 2026-12-03
+# Customer-answer recording run, 2026-12-07
 
-Synthetic customer answers only (fixtures/answer-cases). 40 cases. Live calls: 40 (cap 80); cost from the usage log USD 0.006133 (cap 0.3). Tokens: 40160 in, 4226 out.
+Synthetic customer answers only (fixtures/answer-cases). 40 cases. Live calls: 40 answered, 0 refused/failed (cap 100, counting both); cost from the usage log USD 0.002841 (cap 0.05). Tokens: 2466 in, 3810 out.
 
 ## Estimate for the owner to approve (not yet run)
-- The run asks the model once for EVERY case so rules and model can be compared: 40 calls (the product itself asks only for mail the rules cannot decide). Cap: 80 calls / USD 0.3.
+- The run asks the model once for EVERY case so rules and model can be compared: 40 calls (the product itself asks only for mail the rules cannot decide). Cap: 100 calls / USD 0.05.
 - Tokens per call, about 650 in (instructions, schema, mail) and 90 out. Haiku 5.5 at USD 0.10 in / 0.50 out per million tokens: about USD 0.0001 per call, so about USD 0.005 for the whole run, well under the cap.
 
-## Outcomes: rules alone matched a person's reading in 40 of 40; the model asked directly in 39; the whole flow (intent and plain yes) in 40. A plain yes read where the truth is not one: 0.
+## Outcomes: rules alone matched a person's reading in 40 of 40; the model asked directly in 38; the whole flow (intent and plain yes) in 40. A plain yes read where the truth is not one: 0.
 
 | case | lang | truth | rules alone | model | whole flow | differences |
 |---|---|---|---|---|---|---|
@@ -29,7 +29,7 @@ Synthetic customer answers only (fixtures/answer-cases). 40 cases. Live calls: 4
 | counter-pay900 | en | counter | counter | counter | counter | agree |
 | counter-better | en | counter | counter | counter | counter | agree |
 | counter-khasm | ar | counter | counter | counter | counter | agree |
-| too_expensive-high | en | counter | counter | counter | counter | agree |
+| too_expensive-high | en | counter | counter | reject | counter | 1 |
 | too_expensive-budget | en | counter | counter | reject | counter | 1 |
 | too_expensive-ghali | ar | counter | counter | counter | counter | agree |
 | question-sail | en | question | question | question | question | agree |
@@ -52,6 +52,7 @@ Synthetic customer answers only (fixtures/answer-cases). 40 cases. Live calls: 4
 | other-shukran | ar | other | other (undecided) | other | other | agree |
 
 ## Every difference
+- **too_expensive-high** intent: rules counter / model reject / truth counter: rules THIS side right, model wrong
 - **too_expensive-budget** intent: rules counter / model reject / truth counter: rules THIS side right, model wrong
 
 ## Refused or failed API calls

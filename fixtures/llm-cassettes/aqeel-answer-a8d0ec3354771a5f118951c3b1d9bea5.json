@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 221,
+  "output_tokens": 176,
+  "answer": {
+    "answer": "يمكنك فتح {{ui:my_weekly_lcl_list}} من صفحة {{ui:account}}، أو بالضغط على {{ui:open_my_weekly_list}} في التنبيه. ضمن {{ui:your_weekly_lists}} اضغط {{ui:open_as_a_draft_in_my_mailbox}} ثم أرسلها بنفسك.",
+    "cites": [
+      "{{ui:my_weekly_lcl_list}}",
+      "/account/lcl-digest"
+    ]
+  },
+  "recorded_at": "2026-12-07T16:00:42.025Z"
+}

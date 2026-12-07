@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 119,
+  "output_tokens": 59,
+  "answer": {
+    "answer": "On the RFQ page, press {{ui:add_a_second_lane}}. The second lane must start where the first one ends.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T15:59:29.026Z"
+}

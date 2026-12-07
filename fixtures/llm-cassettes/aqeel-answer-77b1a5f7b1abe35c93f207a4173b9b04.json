@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 146,
+  "output_tokens": 158,
+  "answer": {
+    "answer": "لم يطابق الشريك Pearl Cargo الطلب RFQ-2026-0112 على المسار رقم 1 (CN->QA) لأن ميناء المنشأ لديه هو CNNGB، بينما الطلب يتطلب CNSHA. الشريك يخدم الدولتين نفسيهما لكن ميناء المنشأ مختلف.",
+    "cites": [
+      "RFQ-2026-0112",
+      "explain_why"
+    ]
+  },
+  "recorded_at": "2026-12-07T20:03:15.760Z"
+}

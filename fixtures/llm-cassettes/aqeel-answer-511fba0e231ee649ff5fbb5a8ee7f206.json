@@ -1,0 +1,16 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 258,
+  "output_tokens": 219,
+  "answer": {
+    "answer": "لا، النظام لا يرسل السؤال عنك. تختار السؤال تحت {{ui:ask_a_colleague}} وتكتب عنوان الزميل داخل الشركة ثم تضغط {{ui:make_the_draft}}. بعد ذلك تقرأ المسودة وتضغط {{ui:send}} بنفسك. ولا يُرسل البريد ولا يُقرأ الرد نيابةً عنك.",
+    "cites": [
+      "{{ui:rfqs}}",
+      "{{ui:ask_a_colleague}}",
+      "{{ui:make_the_draft}}",
+      "{{ui:send}}"
+    ]
+  },
+  "recorded_at": "2026-12-07T19:41:37.667Z"
+}

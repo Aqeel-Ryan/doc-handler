@@ -88,21 +88,28 @@ describe('what the Incoterm makes ours is never left out of the price', () => {
       expect(ok.components.origin.state).toBe('not_needed');
     });
   });
-  it('round 3.0: a charge line whose quantity the RFQ does not state is not priced for one: the section leaves it out and a warning asks a person (in the reader\'s language); the LCL minimum is said', async () => {
+  it('owner 2026-12-08: a charge line whose quantity the RFQ does not state is not priced for one, and the option is INCOMPLETE (a reason in the reader\'s language, never ranked or marked); the LCL minimum is said', async () => {
     const w = await world(worlds);
     await as(w, async (tx) => {
       const rfq = await rfqAt(tx, w, 'FCL', { incoterm: 'FOB', customerRole: 'buyer' });
       const b = await mkPartner(tx, { name: 'Pallet Lines' });
       await quote(tx, rfq.id, b, { total: 1000, charges: [...dest(300), { section: 'destination', label: 'Handling', currency: 'USD', amount: 8, basis: 'per_pallet' }] });
+      const c = await mkPartner(tx, { name: 'Dearer Complete' });
+      await quote(tx, rfq.id, c, { total: 1500, charges: dest(300) });
       await runComparison(tx, actor(w), rfq.id, { now: NOW });
-      const o = (await options(tx, rfq.id))[0]!;
+      const rows = await options(tx, rfq.id);
+      const o = rows.find((r) => r.partner_names[0] === 'Pallet Lines')!;
       expect(o.components.destination).toMatchObject({ state: 'priced', amount: 300 });                    // never 300 + 8 x "1 pallet"
-      expect(o.warnings).toContainEqual(expect.objectContaining({ code: 'charge_qty_missing', from: 'compare', params: { label: 'Handling', what: 'pallet_count' }, text: 'Handling: the RFQ has no pallet count, so this charge is not worked out: ask the customer or enter it.' }));
-      // the option lacks that charge, so it is never marked Lowest price (decision 57: the cheapest COMPLETE option; W3 review 3.0), and the reason says why
-      expect(o.suggested).toBe(false);
-      expect(o.components.why.not_suggested).toMatchObject({ code: 'qty_not_stated' });
+      expect(o).toMatchObject({ complete: false, rank: null, suggested: false, price: 1300 });
+      expect(o.incomplete_reasons).toEqual([{ code: 'charge_qty_missing', component: 'destination', params: { label: 'Handling', what: 'pallet_count', section: 'destination' }, text: 'Handling: the RFQ has no pallet count, so this charge is not worked out: ask the customer or enter it.' }]);
+      expect(o.warnings.some((x: { code: string }) => x.code === 'charge_qty_missing')).toBe(false);       // a reason, not also a warning
+      // the cheapest COMPLETE option is marked (decision 57), even though it is dearer than the incomplete one
+      expect(rows.find((r) => r.partner_names[0] === 'Dearer Complete')).toMatchObject({ complete: true, suggested: true, rank: 1 });
       const ar = await getComparison(tx, rfq.id, { lang: 'ar' });
-      expect(ar.options[0]!.warnings.find((x) => x.code === 'charge_qty_missing')!.text).toContain('لا يذكر الطلب عدد المنصات');
+      const arOpt = ar.options.find((x) => x.partners[0] === 'Pallet Lines')!;
+      expect(arOpt.incompleteReasons[0]!.text).toContain('لا يذكر الطلب عدد المنصات');
+      expect(arOpt.unpriced).toEqual([{ component: 'charges', codes: ['charge_qty_missing'], text: 'رسوم لا يذكر الطلب كميتها غير مسعّرة: Handling (الوجهة)', charges: [{ label: 'Handling', section: 'destination' }] }]);
+      expect(arOpt.choosable).toBe(true);
     });
     await as(w, async (tx) => {
       const rfq = await rfqAt(tx, w, 'LCL', { incoterm: 'FOB', customerRole: 'buyer', weightKg: 200, volumeCbm: 0.4 });
@@ -122,6 +129,64 @@ describe('what the Incoterm makes ours is never left out of the price', () => {
       await runComparison(tx, actor(w), rfq.id, { now: NOW });
       const o = (await options(tx, rfq.id))[0]!;
       expect(o.warnings).toContainEqual(expect.objectContaining({ code: 'lcl_minimum', params: { part: 'freight', wm: '0.4' }, text: 'Freight: charged as 1 cbm, the LCL minimum (the cargo is 0.4 cbm W/M).' }));
+    });
+  });
+  it('owner 2026-12-08: the missing-quantity reason is raised only for charges in sections the option prices', async () => {
+    const w = await world(worlds);
+    const pallet = (section: string, label: string) => ({ section, label, currency: 'USD', amount: 8, basis: 'per_pallet' });
+    await as(w, async (tx) => {
+      // FOB buyer: the origin is not ours (not needed), and a freight or other line read from a mail is shown, not added: none of them makes the option incomplete
+      const rfq = await rfqAt(tx, w, 'FCL', { incoterm: 'FOB', customerRole: 'buyer' });
+      await quote(tx, rfq.id, await mkPartner(tx, { name: 'Shown Only' }), { total: 1000, charges: [...dest(300), ...origin(50), pallet('origin', 'Origin handling'), pallet('freight', 'Freight pallet fee'), pallet('other', 'Pallet fee')] });
+      await runComparison(tx, actor(w), rfq.id, { now: NOW });
+      const o = (await options(tx, rfq.id))[0]!;
+      expect(o).toMatchObject({ complete: true, suggested: true });
+      expect(o.incomplete_reasons).toEqual([]);
+    });
+    await as(w, async (tx) => {
+      // a destination our own tariff fills: the partner's destination lines (all with no quantity) are not used, so no reason about them
+      await createTariffLine(tx, actor(w), { locode: 'QAHMD', mode: 'FCL', label: 'THC', amount: 200, currency: 'USD', basis: 'per_bl', validFrom: '2026-01-01' });
+      const rfq = await rfqAt(tx, w, 'FCL', { incoterm: 'FOB', customerRole: 'buyer' });
+      await quote(tx, rfq.id, await mkPartner(tx, { name: 'Tariff Fills' }), { total: 1000, charges: [pallet('destination', 'Handling')] });
+      await runComparison(tx, actor(w), rfq.id, { now: NOW });
+      const o = (await options(tx, rfq.id))[0]!;
+      expect(o.components.destination).toMatchObject({ state: 'filled', from: 'tariff' });
+      expect(o).toMatchObject({ complete: true });
+      await tx.query(`DELETE FROM destination_tariff`);
+    });
+    await as(w, async (tx) => {
+      // an origin that IS ours (EXW buyer) priced from the quote's lines: its line with no quantity counts
+      const rfq = await rfqAt(tx, w, 'FCL', { incoterm: 'EXW', customerRole: 'buyer' });
+      await quote(tx, rfq.id, await mkPartner(tx, { name: 'Origin Lines' }), { total: 1000, charges: [...dest(300), ...origin(50), pallet('origin', 'Origin handling')] });
+      await runComparison(tx, actor(w), rfq.id, { now: NOW });
+      const o = (await options(tx, rfq.id))[0]!;
+      expect(o.incomplete_reasons.map((r: { code: string; component: string }) => [r.code, r.component])).toEqual([['charge_qty_missing', 'origin']]);
+    });
+  });
+  it('owner 2026-12-08: entering the missing figure on the RFQ (its pallet count) prices the line on the next comparison, and the option is complete', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await rfqAt(tx, w, 'FCL', { incoterm: 'FOB', customerRole: 'buyer' });
+      await quote(tx, rfq.id, await mkPartner(tx, { name: 'Pallet Lines' }), { total: 1000, charges: [...dest(300), { section: 'destination', label: 'Handling', currency: 'USD', amount: 8, basis: 'per_pallet' }] });
+      await runComparison(tx, actor(w), rfq.id, { now: NOW });
+      expect((await options(tx, rfq.id))[0]).toMatchObject({ complete: false });
+      await tx.query(`UPDATE rfq_lane SET equipment = equipment || '{"pallets": 5}'::jsonb WHERE rfq_id = $1`, [rfq.id]);
+      await runComparison(tx, actor(w), rfq.id, { now: NOW });
+      const o = (await options(tx, rfq.id))[0]!;
+      expect(o).toMatchObject({ complete: true, suggested: true, price: 1340 });                      // 1000 + 300 + 8 x 5
+      expect(o.components.destination).toMatchObject({ state: 'priced', amount: 340 });
+    });
+  });
+  it('owner 2026-12-08: a W/M line on LCL with only the volume is asked (never charged on the volume alone)', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await rfqAt(tx, w, 'LCL', { incoterm: 'FOB', customerRole: 'buyer', volumeCbm: 3, weightKg: null });
+      await tx.query(`UPDATE rfq_lane SET equipment = '{"cbm": 3}'::jsonb WHERE rfq_id = $1`, [rfq.id]);
+      await quote(tx, rfq.id, await mkPartner(tx, { name: 'WM Lines' }), { total: 1000, charges: [...dest(100), { section: 'destination', label: 'CFS', currency: 'USD', amount: 20, basis: 'per_cbm', said: 'W/M' }] });
+      await runComparison(tx, actor(w), rfq.id, { now: NOW });
+      const o = (await options(tx, rfq.id))[0]!;
+      expect(o.components.destination).toMatchObject({ state: 'priced', amount: 100 });
+      expect(o.incomplete_reasons).toEqual([expect.objectContaining({ code: 'charge_qty_missing', params: { label: 'CFS', what: 'weight', basis: 'wm', section: 'destination' }, text: 'CFS: the RFQ has no weight, and a W/M charge needs both the volume and the weight, so this charge is not worked out: ask the customer or enter it.' })]);
     });
   });
   it('round 3.0: the W/M minimum of 1 cbm on a rate-sheet step and on our own destination tariff reaches the comparison as Spot\'s sentence (en and ar)', async () => {

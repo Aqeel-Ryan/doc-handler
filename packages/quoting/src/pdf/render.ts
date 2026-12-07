@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { chromium, type Browser } from 'playwright-core';
+import { assertNoPlaceholder, assertNoPlaceholderIn } from '@spot/kernel';
 import { quoteHtml, type QuotePdfData } from './html.ts';
 
 /**
@@ -45,6 +46,7 @@ export async function pdfEngineAvailable(): Promise<boolean> {
 }
 
 export async function renderHtmlPdf(html: string): Promise<Uint8Array> {
+  assertNoPlaceholder('a PDF', html);   // name shield (decision 28): no placeholder in a document
   browser ??= launch().catch((e) => { browser = null; throw e; });
   const b = await browser;
   if (idle) clearTimeout(idle);
@@ -64,7 +66,7 @@ export async function renderHtmlPdf(html: string): Promise<Uint8Array> {
 let override: ((d: QuotePdfData) => Promise<Uint8Array>) | null = null;
 /** Tests of the API that have no Chromium (or want no browser) replace the renderer; null puts the real one back. Never set in the running product. */
 export const setPdfRendererForTests = (fn: ((d: QuotePdfData) => Promise<Uint8Array>) | null): void => { override = fn; };
-export const renderQuotePdf = (d: QuotePdfData): Promise<Uint8Array> => (override ? override(d) : renderHtmlPdf(quoteHtml(d)));
+export const renderQuotePdf = (d: QuotePdfData): Promise<Uint8Array> => { assertNoPlaceholderIn('the quotation PDF', d); return override ? override(d) : renderHtmlPdf(quoteHtml(d)); };
 
 /** Closes the shared browser now (tests, shutdown). */
 export async function closePdfEngine(): Promise<void> { const p = browser; browser = null; if (idle) clearTimeout(idle); await p?.then((x) => x.close()).catch(() => undefined); }

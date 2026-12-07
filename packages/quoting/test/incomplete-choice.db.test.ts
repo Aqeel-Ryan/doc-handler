@@ -271,6 +271,71 @@ describe('the quotation from an incomplete option states what is not included, i
   });
 });
 
+describe('owner 2026-12-08: a charge whose quantity the RFQ does not state makes the option incomplete; the quotation states it as not included', () => {
+  const handling = { section: 'destination', label: 'Handling', currency: 'USD', amount: 8, basis: 'per_pallet' };
+  async function palletOption(tx: Tx, w: World) {
+    const rfq = await rfqAt(tx, w, 'FCL', { incoterm: 'FOB', customerRole: 'buyer' });
+    await readQuote(tx, rfq.id, await mkPartner(tx, { name: 'Zanzibar Pallets' }), 1000, { charges: [{ section: 'destination', label: 'THC', currency: 'USD', amount: 300, basis: 'flat', total: 300 }, handling] });
+    await runComparison(tx, actor(w), rfq.id, { now: NOW });
+    return { rfq, o: (await options(tx, rfq.id))[0]! };
+  }
+  it('choosing it needs the acknowledgement (the item "charges" or its code); refused without, with the charges listed', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const { rfq, o } = await palletOption(tx, w);
+      expect(o).toMatchObject({ complete: false, rank: null, suggested: false });
+      const err = await chooseOption(tx, actor(w), rfq.id, o.id).catch((e) => e);
+      expect(err).toMatchObject({ code: 'refused', params: { missing: ['charges'], unpriced: [{ component: 'charges', codes: ['charge_qty_missing'], text: 'Charges whose quantity the RFQ does not state are not priced: Handling (destination)', charges: [{ label: 'Handling', section: 'destination' }] }] } });
+      expect(err.message).toMatch(/acknowledge that charges whose quantity the RFQ does not state are not priced: Handling \(destination\)\. It will be stated as not included/);
+      await expect(chooseOption(tx, actor(w), rfq.id, o.id, ['destination'])).rejects.toMatchObject({ code: 'refused' });
+      const res = await chooseOption(tx, actor(w), rfq.id, o.id, ['charges'], { now: NOW });
+      expect(res).toMatchObject({ price: 1300, acknowledged: ['charges'] });
+      expect((await tx.query(`SELECT chosen_ack FROM rfq WHERE id = $1`, [rfq.id])).rows[0]!.chosen_ack).toMatchObject({ components: ['charges'], reasons: ['charge_qty_missing:charges'], charges: [{ label: 'Handling', section: 'destination' }] });
+      await chooseOption(tx, actor(w), rfq.id, o.id, ['charge_qty_missing'], { now: NOW });   // the code counts too
+      // a comparison run again keeps the acknowledged choice while the same charge is still unpriced
+      await runComparison(tx, actor(w), rfq.id, { now: NOW });
+      expect((await tx.query(`SELECT chosen_option_id FROM rfq WHERE id = $1`, [rfq.id])).rows[0]!.chosen_option_id).not.toBeNull();
+    });
+  });
+  it('the quotation states each such charge as not included, in the mail and the PDF page, in English and Arabic; the priced components are not claimed missing', async () => {
+    for (const language of ['en', 'ar', 'both'] as const) {
+      const w = await world(worlds);
+      await as(w, async (tx) => {
+        const { rfq, o } = await palletOption(tx, w);
+        await chooseOption(tx, actor(w), rfq.id, o.id, ['charges'], { now: NOW });
+        const made = await draftQuotation(tx, actor(w), rfq.id, { validUntil: '2099-12-31', marginPct: 10, language, showRouting: false }, deps);
+        expect(made.quotation.exclusions).toEqual([{ component: 'charges', code: 'charge_not_included', label: 'Handling', section: 'destination' }]);
+        expect(made.quotation.sell).toBe(1430);
+        const body = (await tx.query(`SELECT body FROM rfq_message WHERE id = $1`, [made.messageId])).rows[0]!.body as string;
+        const html = await quotationHtml(tx, made.quotation.id);
+        if (language !== 'ar') { expect(body).toContain('- Handling not included (its quantity was not stated)'); expect(html).toContain('Handling not included (its quantity was not stated)'); }
+        if (language !== 'en') { expect(body).toContain('- Handling غير مشمولة (لم تُذكر كميتها)'); expect(html).toContain('Handling غير مشمولة (لم تُذكر كميتها)'); }
+        expect(body).not.toMatch(/Destination charges not included|رسوم الوجهة غير مشمولة/);
+        expect(body).not.toMatch(/Zanzibar/);
+      });
+    }
+  });
+  it('a line a person typed under freight with no quantity counts (it is added to the freight); entering the count on the RFQ makes the option complete with no exclusion', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await rfqAt(tx, w, 'FCL', { incoterm: 'CFR', customerRole: 'seller' });
+      const p = await mkPartner(tx, { name: 'Phone Partner' });
+      await enterQuoteByHand(tx, actor(w), rfq.id, p, { ...hand, covers: { origin: true, freight: true, destination: false }, hand_charges: [{ section: 'freight', label: 'Pallet fee', amount: 5, currency: 'USD', basis: 'per_pallet' }] } as never, handDeps);
+      await runComparison(tx, actor(w), rfq.id, { now: NOW });
+      const o = (await options(tx, rfq.id))[0]!;
+      expect(o).toMatchObject({ complete: false });
+      expect(o.incomplete_reasons).toEqual([expect.objectContaining({ code: 'charge_qty_missing', component: 'freight', params: { label: 'Pallet fee', what: 'pallet_count', section: 'freight' } })]);
+      await tx.query(`UPDATE rfq_lane SET equipment = equipment || '{"pallets": 10}'::jsonb WHERE rfq_id = $1`, [rfq.id]);
+      await runComparison(tx, actor(w), rfq.id, { now: NOW });
+      const again = (await options(tx, rfq.id))[0]!;
+      expect(again).toMatchObject({ complete: true, suggested: true, price: 1050 });
+      await chooseOption(tx, actor(w), rfq.id, again.id, [], { now: NOW });
+      const made = await draftQuotation(tx, actor(w), rfq.id, { validUntil: '2099-12-31', marginPct: 10, language: 'en', showRouting: false }, deps);
+      expect(made.quotation.exclusions).toEqual([]);
+    });
+  });
+});
+
 describe('a hand-entered price says what it covers', () => {
   async function handQuote(tx: Tx, w: World, term: string, role: 'buyer' | 'seller', body: Record<string, unknown>) {
     const rfq = await rfqAt(tx, w, 'FCL', { incoterm: term, customerRole: role });

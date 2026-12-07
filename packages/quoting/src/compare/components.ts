@@ -102,7 +102,7 @@ export interface ComparedReason { code: 'part_missing' | 'no_rate' | 'freight_un
  * What our own destination tariff offers for this shipment (looked up and priced by the caller; this file stays pure). `found`: at least one line applies to the RFQ's destination, mode and size.
  * `totals`: the priced lines per currency; `unpriced`: lines the RFQ cannot price (their words), in which case the tariff is not used.
  */
-export interface TariffOffer { found: boolean; totals: Array<{ currency: string; total: number }>; unpriced: string[]; /** Lines on which the W/M minimum of 1 cbm took over (round 3.0): said on an option the tariff fills. */ minimum?: Array<{ label: string; wm: number }> }
+export interface TariffOffer { found: boolean; totals: Array<{ currency: string; total: number }>; unpriced: string[]; /** The same lines with what is missing in Arabic (the reason's `lines_ar`). */ unpricedAr?: string[]; /** Lines on which the W/M minimum of 1 cbm took over (round 3.0): said on an option the tariff fills. */ minimum?: Array<{ label: string; wm: number }> }
 export interface Compared { components: Record<Component, PartResult>; price: number | null; reasons: ComparedReason[] }
 
 export interface PricedInput {
@@ -184,7 +184,7 @@ export function comparedPrice(need: Needed, q: PricedInput, convert: (amount: nu
       // OUR OWN destination tariff fills a destination gap nobody priced (a partner's own destination charges, when stated, were taken above and always win: nothing is added twice)
       if (c === 'destination' && tariff?.found) {
         if (tariff.unpriced.length) {
-          reasons.push({ code: 'part_missing', component: c, text: `Nobody priced the destination charges, and under ${need.incoterm ?? 'this Incoterm'} it is ours to pay. Our tariff has a line that cannot be worked out for this shipment: ${tariff.unpriced.join('; ')}.`, params: { component: c, incoterm: need.incoterm ?? '', note: '', tariff: 'unpriced', lines: tariff.unpriced.join('; ') } });
+          reasons.push({ code: 'part_missing', component: c, text: `Nobody priced the destination charges, and under ${need.incoterm ?? 'this Incoterm'} it is ours to pay. Our tariff has a line that cannot be worked out for this shipment: ${tariff.unpriced.join('; ')}.`, params: { component: c, incoterm: need.incoterm ?? '', note: '', tariff: 'unpriced', lines: tariff.unpriced.join('; '), ...(tariff.unpricedAr?.length ? { lines_ar: tariff.unpricedAr.join('؛ ') } : {}) } });
           continue;
         }
         let sum = 0, noRate: string | null = null;

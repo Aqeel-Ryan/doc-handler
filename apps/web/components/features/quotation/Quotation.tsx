@@ -3,7 +3,7 @@ import { useRouter } from '@/components/features/inbox/pane/refresh';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { formatWhen } from '@/lib/rfq';
-import { dayText, EXCLUSION_WORDS, LANGUAGES, parsePct, type CreditWarning, type DraftView, type PaymentTerms, type QuotationData, type SanctionsHit } from '@/lib/quotation';
+import { dayText, exclusionLines, LANGUAGES, parsePct, type CreditWarning, type DraftView, type PaymentTerms, type QuotationData, type SanctionsHit } from '@/lib/quotation';
 import { Card, Icon, Latin } from '@/components/ui';
 import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
 import { MarkupNote } from '@/components/features/compare/MarkupNote';
@@ -57,6 +57,7 @@ export function Quotation({ rfqId, canEdit, data }: { rfqId: string; canEdit: bo
 function Summary({ q, rfqId }: { q: NonNullable<QuotationData['quotation']>; rfqId: string }) {
   const lang = useLang();
   const zone = useZone();
+  const tr = useTr();
   const trd = useTrD();
   const money = (n: number) => `${q.currency} ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return (
@@ -72,7 +73,7 @@ function Summary({ q, rfqId }: { q: NonNullable<QuotationData['quotation']>; rfq
       {q.exclusions.length > 0 && (
         <div className="notice" data-testid="quotation-exclusions" role="status">
           <p style={{ margin: 0 }}><b><T>The quotation states that this is not included:</T></b></p>
-          <ul className="plain-list">{q.exclusions.map((e) => <li key={e.component} data-component={e.component} dir="auto">{trd(EXCLUSION_WORDS[e.component] ?? e.component)}</li>)}</ul>
+          <ul className="plain-list">{exclusionLines(q.exclusions).map((e) => <li key={e.key} data-component={e.component} dir="auto">{e.label != null ? tr('{label} not included (its quantity was not stated)', { label: e.label }) : trd(e.text)}</li>)}</ul>
         </div>
       )}
       {q.terms && <p style={{ margin: 0 }} data-testid="quotation-terms"><b><T>Payment terms</T>:</b> <TermsWords t={q.terms} /></p>}
@@ -197,7 +198,7 @@ export function MarginForm({ rfqId, data, revise, onDone, review }: { rfqId: str
       {data.chosen && data.chosen.unpriced.length > 0 && (
         <div className="notice" data-testid="form-exclusions" role="status">
           <p style={{ margin: 0 }}><b><T>This quotation will state that this is not included:</T></b></p>
-          <ul className="plain-list">{data.chosen.unpriced.map((u) => <li key={u.component} dir="auto">{trd(EXCLUSION_WORDS[u.component] ?? u.component)}</li>)}</ul>
+          <ul className="plain-list">{exclusionLines(data.chosen.unpriced).map((e) => <li key={e.key} data-component={e.component} dir="auto">{e.label != null ? tr('{label} not included (its quantity was not stated)', { label: e.label }) : trd(e.text)}</li>)}</ul>
         </div>
       )}
       {data.chosen && (data.chosen.legs?.length ?? 0) > 0 && <ChosenLegs chosen={data.chosen} />}

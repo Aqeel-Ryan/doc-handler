@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { rfqVisibleSql, addTimeline, audit, type Viewer } from '@spot/kernel';
+import { rfqVisibleSql, addTimeline, audit, type Viewer, assertNoPlaceholder } from '@spot/kernel';
 import { stampFooter, ccCommonByDefault, forwardSubject, hashMessageId, replyRecipients, replySubject, normaliseAddress, type FooterDraftKind } from '@spot/mail';
 import { hashThreadKey } from '../read/link.ts';
 import { intakeIdOf } from './marks.ts';
@@ -87,6 +87,7 @@ export async function makeRfqMailDraft(tx: Tx, a: { rfqId: string; userId: strin
     basis = rfq.customer_email && toLower.includes(String(rfq.customer_email).toLowerCase()) ? 'customer' : rfq.requested_by_email && toLower.includes(String(rfq.requested_by_email).toLowerCase()) ? 'requester' : 'manual';
   }
   const footerKind: FooterDraftKind = `rfq.${rfqKind}`;
+  assertNoPlaceholder('a draft', [subject]);   // name shield (decision 28)
   const made = (await tx.query(
     `INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, recipient_basis, to_addrs, cc_addrs, subject, body, language, in_reply_to, references_ids, mailbox_id, created_by)
      VALUES (app_current_tenant(), $1, $2, 'draft', $3, $4, $5, $6, $7, 'en', $8, $9, $10, $11) RETURNING id`,

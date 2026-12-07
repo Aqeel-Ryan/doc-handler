@@ -1,0 +1,34 @@
+{
+  "task": "plain-request",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 112,
+  "output_tokens": 216,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "شركة الأفق التجارية",
+    "mode": "FCL",
+    "origin": "بوسان",
+    "destination": "ميناء حمد",
+    "goods": "",
+    "container_type": "40GP",
+    "container_count": 3,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "container_type"
+    ],
+    "contact_name": "يوسف",
+    "contact_email": "youssef@alofoq.test"
+  },
+  "recorded_at": "2026-12-07T19:52:15.821Z"
+}

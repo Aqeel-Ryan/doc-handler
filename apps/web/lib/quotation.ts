@@ -3,7 +3,7 @@ import type { DraftApproval } from './approval';
 
 export interface QuotationView {
   id: string; version: number; status: 'draft' | 'sent' | 'accepted' | 'rejected' | 'expired' | 'superseded' | 'withdrawn'; currency: string;
-  cost: number; marginPct: number; sell: number; profit: number; marginOfSellPct: number; exclusions: Array<{ component: 'origin' | 'destination'; code: string }>; belowMinimum: boolean; minimumWarning: string | null; validUntil: string; language: 'en' | 'ar' | 'both'; showRouting: boolean;
+  cost: number; marginPct: number; sell: number; profit: number; marginOfSellPct: number; exclusions: Array<{ component: 'origin' | 'destination' | 'charges'; code: string; /** A charge whose quantity was not stated: its own name and section. */ label?: string; section?: string }>; belowMinimum: boolean; minimumWarning: string | null; validUntil: string; language: 'en' | 'ar' | 'both'; showRouting: boolean;
   optionId: string; messageId: string | null; pdfSha256: string | null; hasPdf: boolean; createdAt: string; sentAt: string | null;
   /** Decision 53: the version that replaced this one (when it was sent), and the earlier SENT version this one replaces. */
   replacedByVersion: number | null; replacedAt: string | null; replaces: { version: number; sentAt: string } | null;
@@ -25,7 +25,7 @@ export interface DraftView {
 }
 export interface QuotationData {
   stage: string; status: string;
-  chosen: { optionId: string; cost: number | null; currency: string; validUntil: string | null; routing: 'direct' | 'via_hub' | null; /** Two lanes: the quotes of the option in lane order (internal: partner names are for staff only). */ legs?: Array<{ quote_id: string; partner: string; lanes: number[]; transit_days: number | null; routing: 'direct' | 'via_hub' | null; via_port: string | null }>; through?: boolean; transitDays?: number | null; usable: boolean; unpriced: Array<{ component: 'origin' | 'destination'; text: string }>; acknowledgement: { by: string; at: string; components: string[] } | null } | null;
+  chosen: { optionId: string; cost: number | null; currency: string; validUntil: string | null; routing: 'direct' | 'via_hub' | null; /** Two lanes: the quotes of the option in lane order (internal: partner names are for staff only). */ legs?: Array<{ quote_id: string; partner: string; lanes: number[]; transit_days: number | null; routing: 'direct' | 'via_hub' | null; via_port: string | null }>; through?: boolean; transitDays?: number | null; usable: boolean; unpriced: Array<{ component: 'origin' | 'destination' | 'charges'; text: string; /** 'charges': the lines whose quantity the RFQ does not state. */ charges?: Array<{ label: string; section: string }> }>; acknowledgement: { by: string; at: string; components: string[] } | null } | null;
   margin: { suggestedPct: number | null; source: 'rule' | 'default' | 'none'; note: string | null; minimumPct: number | null; mode: string; result: { cost: number; markupPct: number; sell: number; profit: number; marginOfSellPct: number } | null } | null;
   quotation: QuotationView | null; history: QuotationView[]; draft: DraftView | null; paymentTerms: boolean;
   /** Decision 53: a revision is open (the customer changed the request after a quotation was sent): the version the customer holds until the new one is sent. */
@@ -40,6 +40,15 @@ export interface QuotationData {
 
 /** What a quotation says is not included, by component (the PDF and the mail say the same words, in the quotation's language). */
 export const EXCLUSION_WORDS: Record<string, string> = { origin: uiText('Origin charges not included'), destination: uiText('Destination charges not included') };
+/**
+ * The lines the quotation states as not included, from its stored exclusions or from the chosen option's unpriced items: one per component (its words in `text`), and one per charge whose
+ * quantity the RFQ does not state (owner, 2026-12-08: its own name in `label`; the screen says "{label} not included (its quantity was not stated)").
+ */
+export function exclusionLines(xs: Array<{ component: string; label?: string; charges?: Array<{ label: string }> }>): Array<{ key: string; component: string; text: string; label?: string }> {
+  return xs.flatMap((x, i) => (x.component === 'charges'
+    ? (x.charges ?? (x.label != null ? [{ label: x.label }] : [])).map((c, j) => ({ key: `charges-${i}-${j}`, component: 'charges', text: '', label: c.label }))
+    : [{ key: `${x.component}-${i}`, component: x.component, text: EXCLUSION_WORDS[x.component] ?? x.component }]));
+}
 /** 2026-12-20 -> "20 Dec 2026": the same words the server writes in the validity notice (packages/quoting dayText), in both languages. */
 export function dayText(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);

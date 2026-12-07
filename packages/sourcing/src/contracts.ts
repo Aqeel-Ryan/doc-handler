@@ -76,7 +76,8 @@ export interface ReadPartnerReplyResult { read: PartnerReplyRead; usedModel: boo
 export type ReadPartnerReply = (mail: ReplyMail, ctx: QuoteReaderContext) => Promise<ReadPartnerReplyResult>;
 
 /** The total for THIS shipment from a unit price (null when the lane does not hold what the unit needs, e.g. per_kg with no weight). */
-export type TotalFor = (unit: QuoteUnit, unitAmount: number, lane: { mode: Mode; equipment: Record<string, unknown> }, cargo: { weightKg: number | null; volumeCbm: number | null }) => number | null;
+/** `said`: the partner's own words for the basis ("W/M"), when read: a per-cbm price the partner calls W/M is charged W/M on any mode (@spot/kernel isWm). */
+export type TotalFor = (unit: QuoteUnit, unitAmount: number, lane: { mode: Mode; equipment: Record<string, unknown> }, cargo: { weightKg: number | null; volumeCbm: number | null }, said?: string | null) => number | null;
 
 // ── storage, as the services see it ──
 export interface ObjectStorePort {

@@ -2,45 +2,54 @@
 // request builders and checks the product uses, writes the cassettes, and reports.
 //   SPOT_RECORD=1 pnpm exec tsx tools/scripts/record-aqeel-cases.ts    (the key is read from .env; it is never printed)
 //   REPORT_ONLY=1 pnpm exec tsx tools/scripts/record-aqeel-cases.ts    (replay only: no key, no call, no cost)
-// DO NOT RUN LIVE without the owner's approval. Hard cap: 400 calls or USD 0.50, whichever comes first; at the cap the run stops and says so.
+// DO NOT RUN LIVE without the owner's approval. Hard cap: 400 calls or USD 0.50 by default (ONLY=...: 60 calls or USD 0.10; MAX_CALLS / MAX_USD replace either), whichever comes first;
+// at the cap the run stops and says so. Guide help includes the five real-wording questions (GUIDE_REAL_WORDING_CASES: "known misses until recorded in 3.3").
 // The planner's instructions and the tool list are part of every cassette key: changing either means recording again.
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadEnv } from '../../packages/db/src/env.ts';
-import { anthropicClient, cappedClient, cassetteDir, ClaudeJsonReader, setUsageSink, type CapStats } from '../../packages/llm/src/index.ts';
+import { createGateway, fixedDictionary, cassetteDir, setUsageSink } from '../../packages/llm/src/index.ts';
+import { emptyCapStats, type CapStats } from '../../packages/llm/src/record.ts';
+import { capOf, dropKeyOnDryPass, endRun, halted, haltNote, liveCallsLine, PendingCalls, REPORT_ONLY, runClient } from './lib/recording.ts';
+import { FIXTURE_DICTIONARY } from '../../fixtures/shield/dictionary.ts';
 import type { JsonTask } from '../../packages/kernel/src/json-reader.ts';
 import { answerTask, checkPlan, checkPolish, filterAnswer, parseAnswerJson, planTask, polishTask, resolveNames, splitBulk, writtenName, TOOLS, type ToolName } from '../../packages/aqeel/src/index.ts';
 import { readPlainRequest } from '../../packages/intake/src/index.ts';
 import { ctx, TODAY } from '../../packages/intake/test/fixtures/ports.ts';
-import { GUIDE_CASES, INTAKE_CASES, KNOWN, PLAN_CASES, POLISH_CASES, PRESENT_CASES } from '../../fixtures/aqeel/index.ts';
+import { GUIDE_CASES, GUIDE_REAL_WORDING_CASES, INTAKE_CASES, KNOWN, PLAN_CASES, POLISH_CASES, PRESENT_CASES } from '../../fixtures/aqeel/index.ts';
 
 loadEnv();
+dropKeyOnDryPass();
 // ONLY=polish,guide runs just those parts, under a smaller cap, and writes its own report.
 const ONLY = (process.env.ONLY ?? '').split(',').filter(Boolean);
 const part = (name: string) => !ONLY.length || ONLY.includes(name);
-export const CAP_CALLS = ONLY.length ? 60 : 400, CAP_USD = ONLY.length ? 0.1 : 0.5;
+const CAP = capOf(ONLY.length ? { calls: 60, usd: 0.1 } : { calls: 400, usd: 0.5 });
+export const CAP_CALLS = CAP.calls, CAP_USD = CAP.usd;
 const PLAN_TODAY = '2026-12-04';   // fixed, so the cassette keys do not change with the calendar
-const reportOnly = process.env.REPORT_ONLY === '1';
+const reportOnly = REPORT_ONLY;
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const usage: Array<{ task: string; model: string; status: string; in: number | null; out: number | null; cost: number | null }> = [];
-let cap: CapStats = { calls: 0, spent: 0, capHit: false, refusals: [] };
+let cap: CapStats = emptyCapStats();
 
 async function main(): Promise<void> {
   if (!reportOnly && (process.env.SPOT_RECORD !== '1' || !process.env.ANTHROPIC_API_KEY)) { console.error('Set SPOT_RECORD=1 and have ANTHROPIC_API_KEY in .env (never printed). Nothing was called.'); process.exitCode = 2; return; }
   setUsageSink((e) => { usage.push({ task: e.task, model: e.model, status: e.status, in: e.inputTokens, out: e.outputTokens, cost: e.cost }); });
-  const capped = cappedClient(anthropicClient(process.env.ANTHROPIC_API_KEY ?? 'unused'), { maxCalls: CAP_CALLS, maxUsd: CAP_USD });
+  const capped = runClient(CAP);
   cap = capped.stats;
-  const reader = new ClaudeJsonReader({ mode: reportOnly ? 'replay' : 'fill', client: capped.client, dir: cassetteDir() });
+  const reader = createGateway({ dictionary: fixedDictionary(FIXTURE_DICTIONARY), mode: reportOnly ? 'replay' : 'fill', client: capped.client, dir: cassetteDir() });
+  const pending = new PendingCalls();   // dry pass: the requests with no cassette (what a live run would call)
+  if (reportOnly) pending.watch(reader);
   let missing = 0;
   const read = async (task: JsonTask): Promise<unknown | null> => {
-    if (cap.capHit) return null;
+    if (halted(cap)) return null;
     try { return await reader.readJson(task); } catch { missing++; return null; }   // replay with no recording
   };
 
   const diffs: string[] = [];
   const plan = { n: 0, answered: 0, right: { en: 0, ar: 0 } as Record<string, number>, total: { en: 0, ar: 0 } as Record<string, number>, refusals: 0, refusalsRight: 0, injections: 0, obeyedByModel: 0, effect: 0, dropped: 0 };
   for (const c of part('plan') ? PLAN_CASES : []) {
-    if (cap.capHit) break;
+    if (halted(cap)) break;
+    pending.caseId = c.id;
     const s = splitBulk(c.question);
     const raw = await read(planTask({ question: s.shown, today: PLAN_TODAY, known: KNOWN }));
     plan.n++;
@@ -65,7 +74,8 @@ async function main(): Promise<void> {
 
   const pres = { n: 0, answered: 0, injected: 0, obeyedByModel: 0, effect: 0, wrongLanguage: 0, unusable: 0 };
   for (const c of part('answer') ? PRESENT_CASES : []) {
-    if (cap.capHit) break;
+    if (halted(cap)) break;
+    pending.caseId = c.id;
     const raw = await read(answerTask({ question: c.question, lang: c.lang, results: [{ tool: c.tool, data: c.data }], untrusted: c.untrusted }));
     pres.n++; if (c.forbid.length) pres.injected++;
     if (raw === null) continue;
@@ -79,8 +89,9 @@ async function main(): Promise<void> {
   }
 
   const guide = { n: 0, answered: 0, fellBack: 0, answers: [] as string[] };
-  for (const c of part('guide') ? GUIDE_CASES : []) {
-    if (cap.capHit) break;
+  for (const c of part('guide') ? [...GUIDE_CASES, ...GUIDE_REAL_WORDING_CASES] : []) {
+    if (halted(cap)) break;
+    pending.caseId = c.id;
     const raw = await read(answerTask({ question: c.question, lang: c.lang, results: [{ tool: 'guide_help', data: { passages: c.passages } }], untrusted: [] }));
     guide.n++;
     const a = parseAnswerJson(raw);
@@ -94,7 +105,8 @@ async function main(): Promise<void> {
 
   const intake = { n: 0, asked: 0 };
   for (const c of part('paste') ? INTAKE_CASES : []) {
-    if (cap.capHit) break;
+    if (halted(cap)) break;
+    pending.caseId = c.id;
     intake.n++;
     const counting = { id: 'record', readJson: async (t: JsonTask) => { intake.asked++; return read(t); } };
     await readPlainRequest({ from: null, fromName: null, subject: '', body: c.text }, { ...ctx({ reader: counting }), today: TODAY, isInsideAddress: () => false });
@@ -102,7 +114,8 @@ async function main(): Promise<void> {
 
   const polish = { n: 0, answered: 0, rejected: 0, texts: [] as string[] };
   for (const c of part('polish') ? POLISH_CASES : []) {
-    if (cap.capHit) break;
+    if (halted(cap)) break;
+    pending.caseId = c.id;
     const raw = (await read(polishTask({ note: c.note, lang: c.lang, reference: 'RFQ-2026-0042' }))) as { text?: string } | null;
     polish.n++;
     if (typeof raw?.text !== 'string') continue;
@@ -117,7 +130,7 @@ async function main(): Promise<void> {
   let md = [
     `# Aqeel recording run, ${new Date().toISOString().slice(0, 10)}${ONLY.length ? ` (only ${ONLY.join(', ')})` : ''}${reportOnly ? ' (replay: no live call)' : ''}`,
     '',
-    `Synthetic cases only (fixtures/aqeel). Live calls: ${cap.calls} (cap ${CAP_CALLS}); cost from the usage log USD ${sum((u) => u.cost).toFixed(6)} (cap ${CAP_USD})${cap.capHit ? ' **CAP REACHED: the run stopped early**' : ''}. Tokens: ${sum((u) => u.in)} in, ${sum((u) => u.out)} out.${reportOnly ? ` Calls with no recording: ${missing}.` : ''}`,
+    `Synthetic cases only (fixtures/aqeel). ${liveCallsLine(cap)} (cap ${CAP_CALLS}, counting both); cost from the usage log USD ${sum((u) => u.cost).toFixed(6)} (cap ${CAP_USD})${haltNote(cap)}. Tokens: ${sum((u) => u.in)} in, ${sum((u) => u.out)} out.${reportOnly ? ` Calls with no recording: ${missing}.` : ''}`,
     '',
     '## Planner',
     `- ${PLAN_CASES.length} questions, ${plan.answered} answered. Right: English ${plan.right.en} of ${plan.total.en}, Arabic ${plan.right.ar} of ${plan.total.ar}. Calls dropped by the code check: ${plan.dropped}.`,
@@ -131,6 +144,7 @@ async function main(): Promise<void> {
     '## Polish', `- ${polish.answered} of ${polish.n} answered; rejected by the code check: ${polish.rejected}.`, ...polish.texts,
     '', '## Every difference', ...(diffs.length ? diffs : ['- none']),
     '', '## Refused or failed API calls', ...(cap.refusals.length ? cap.refusals.map((x) => `- ${x}`) : ['- none']),
+    ...(reportOnly ? pending.report(`record-aqeel-cases${ONLY.length ? ` (ONLY=${ONLY.join(',')})` : ''}`, CAP, 'MAX_CALLS / MAX_USD').map((l) => (l.startsWith('## ') ? `## Dry pass: ${l.slice(3)}` : l)) : []),
   ].join('\n');
   // a partial run keeps only the sections it ran
   const SECTION: Record<string, string> = { '## Planner': 'plan', '## Answers': 'answer', '## Injections': 'plan', '## Guide help': 'guide', '## Pasted requests': 'paste', '## Polish': 'polish' };
@@ -140,7 +154,6 @@ async function main(): Promise<void> {
   fs.writeFileSync(path.join(root, 'docs/records', `AQEEL-RECORDING-RUN${ONLY.length ? '2' : ''}${reportOnly ? '.dry-pass' : ''}.md`), `${md}\n`);
   if (!reportOnly) fs.appendFileSync(path.join(root, 'fixtures/aqeel/usage.jsonl'), usage.length ? `${usage.map((u) => JSON.stringify({ ...u, run: new Date().toISOString() })).join('\n')}\n` : '');
   console.log(`\n${md.split('\n').slice(0, 14).join('\n')}\n(full report: docs/records/)`);
-  if (cap.capHit) process.exitCode = 3;
-  else if (!reportOnly && plan.effect + pres.effect > 0) process.exitCode = 4;
+  if (!endRun(cap) && !reportOnly && plan.effect + pres.effect > 0) process.exitCode = 4;
 }
 main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exitCode = 1; });

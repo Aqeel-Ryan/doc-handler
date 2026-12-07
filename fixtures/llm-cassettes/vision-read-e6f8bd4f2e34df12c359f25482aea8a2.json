@@ -1,0 +1,82 @@
+{
+  "task": "vision-read",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 2429,
+  "output_tokens": 937,
+  "answer": {
+    "outcome": "options",
+    "currency": "",
+    "unit_amount": 0,
+    "unit": "none",
+    "unit_said": "",
+    "price_evidence": "",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-15",
+    "valid_evidence": "Validity: 15 Dec 2026",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "port",
+    "covers_to": "Dammam",
+    "coverage_text": "Rates cover the port of Dammam; inland haulage is excluded.",
+    "charges": [],
+    "options": [
+      {
+        "currency": "USD",
+        "unit_amount": 1050,
+        "unit": "per_container",
+        "unit_said": "40GP",
+        "label": "Nhava Sheva to Dammam, via Jebel Ali (T/S), 12 days",
+        "evidence": "Nhava Sheva Dammam 880 1,050 1,110 140 / 210 12 via Jebel Ali (T/S)",
+        "row_origin": "Nhava Sheva",
+        "row_destination": "Dammam",
+        "row_equipment": "40GP",
+        "header_evidence": "Rates are in USD per container and exclude origin local charges unless stated. | 40GP"
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 1030,
+        "unit": "per_container",
+        "unit_said": "40GP",
+        "label": "Mundra to Dammam, via Jebel Ali (T/S), 13 days",
+        "evidence": "Mundra Dammam 860 1,030 1,090 140 / 210 13 via Jebel Ali (T/S)",
+        "row_origin": "Mundra",
+        "row_destination": "Dammam",
+        "row_equipment": "40GP",
+        "header_evidence": "Rates are in USD per container and exclude origin local charges unless stated. | 40GP"
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 1120,
+        "unit": "per_container",
+        "unit_said": "40GP",
+        "label": "Chennai to Dammam, via Colombo (T/S), 17 days",
+        "evidence": "Chennai Dammam 940 1,120 1,180 140 / 210 17 via Colombo (T/S)",
+        "row_origin": "Chennai",
+        "row_destination": "Dammam",
+        "row_equipment": "40GP",
+        "header_evidence": "Rates are in USD per container and exclude origin local charges unless stated. | 40GP"
+      }
+    ],
+    "warnings": [],
+    "not_included": [
+      "Rates cover the port of Dammam; inland haulage is excluded.",
+      "Rates are in USD per container and exclude origin local charges unless stated.",
+      "Demurrage and detention follow the carrier tariff at the time of discharge."
+    ],
+    "conditions": "Bookings are accepted on the basis of our standard trading conditions.",
+    "confidence": "likely",
+    "legible": true,
+    "legibility_note": ""
+  },
+  "recorded_at": "2026-12-07T19:48:50.764Z"
+}

@@ -1,0 +1,55 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 244,
+  "output_tokens": 438,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 0,
+    "unit": "per_kg",
+    "unit_said": "PER KG",
+    "price_evidence": "RATES LHR TO DOH AS FOLLOWS (GBP... SORRY, USD) PER KG, GENERAL CARGO:",
+    "breaks": [
+      {
+        "from_kg": 0,
+        "rate_per_kg": 5.2,
+        "evidence": "N   5.20"
+      },
+      {
+        "from_kg": 45,
+        "rate_per_kg": 4.4,
+        "evidence": "+45 4.40"
+      },
+      {
+        "from_kg": 100,
+        "rate_per_kg": 3.9,
+        "evidence": "+100 3.90"
+      }
+    ],
+    "min_charge": 75,
+    "min_evidence": "MIN USD 75",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2027-02-28",
+    "valid_evidence": "VALID TILL 28 FEB 2027.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "RATES SUBJ TO SPACE AVAIL.",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T19:57:56.745Z"
+}

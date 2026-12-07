@@ -29,15 +29,22 @@ const QTY_WORDS: Record<string, { en: string; ar: string }> = {
   weight: { en: 'weight', ar: 'الوزن' },
   truck_count: { en: 'truck count', ar: 'عدد الشاحنات' },
   pallet_count: { en: 'pallet count', ar: 'عدد المنصات' },
-  volume_or_weight: { en: 'volume or weight', ar: 'الحجم أو الوزن' },
+  volume: { en: 'volume', ar: 'الحجم' },
+  volume_and_weight: { en: 'volume and no weight', ar: 'الحجم ولا الوزن' },
+  volume_or_weight: { en: 'volume or weight', ar: 'الحجم أو الوزن' },   // notes stored before the ruling of 2026-12-08
 };
+/** "the RFQ has no pallet count" in either language (the tariff's unpriced lines, the charge notes). Null for a word this file does not know. */
+export function missingQuantityText(what: string | undefined, lang: ReasonLang): string | null {
+  const w = QTY_WORDS[what ?? ''];
+  return w ? pick(lang, `the RFQ has no ${w.en}`, `لا يذكر الطلب ${w.ar}`) : null;
+}
 
 /** Every code the compare, tariff, exchange-rate and quotation code stores, with its sentence in both languages. */
 const SENTENCES: Record<string, Make> = {
   part_missing: (p, l) => {
     if (!PART[p.component ?? '']) return null;
     const first = pick(l, `Nobody priced the ${part(p.component, l)}, and under ${p.incoterm || 'this Incoterm'} it is ours to pay.`, `لم يسعّر أحد ${part(p.component, l)}، وبموجب ${p.incoterm || 'هذا الشرط'} علينا دفعه.`);
-    if (p.component === 'destination' && p.tariff === 'unpriced') return `${first} ${pick(l, `Our tariff has a line that cannot be worked out for this shipment: ${p.lines ?? ''}.`, `في تعرفتنا بند لا يمكن حسابه لهذه الشحنة: ${p.lines ?? ''}.`)}`;
+    if (p.component === 'destination' && p.tariff === 'unpriced') return `${first} ${pick(l, `Our tariff has a line that cannot be worked out for this shipment: ${p.lines ?? ''}.`, `في تعرفتنا بند لا يمكن حسابه لهذه الشحنة: ${p.lines_ar ?? p.lines ?? ''}.`)}`;
     if (p.component === 'destination') return `${first} ${pick(l, 'No tariff line matches this port, mode and size.', 'لا يوجد بند في التعرفة يطابق هذا الميناء وهذا النمط وهذا الحجم.')}`;
     return first;
   },
@@ -87,6 +94,8 @@ const SENTENCES: Record<string, Make> = {
   charge_qty_missing: (p, l) => {
     const w = QTY_WORDS[p.what ?? ''];
     if (!w || !p.label) return null;
+    // a W/M line with one of the two figures: it needs both (owner, 2026-12-08), and the sentence says so
+    if (p.basis === 'wm') return pick(l, `${p.label}: the RFQ has no ${w.en}, and a W/M charge needs both the volume and the weight, so this charge is not worked out: ask the customer or enter it.`, `${p.label}: لا يذكر الطلب ${w.ar}، ورسوم الوزن/الحجم تحتاج إلى الحجم والوزن معاً، لذا لم تُحسب هذه الرسوم: اسألوا العميل أو أدخلوه.`);
     return pick(l, `${p.label}: the RFQ has no ${w.en}, so this charge is not worked out: ask the customer or enter it.`, `${p.label}: لا يذكر الطلب ${w.ar}، لذا لم تُحسب هذه الرسوم: اسألوا العميل أو أدخلوه.`);
   },
   lcl_minimum: (p, l) => {

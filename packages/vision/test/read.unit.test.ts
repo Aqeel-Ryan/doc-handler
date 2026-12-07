@@ -13,8 +13,8 @@ describe('the one vision call per mail', () => {
     expect(t.name).toBe(VISION_READ_TASK);
     expect(t.images!.map((i) => i.mediaType)).toEqual(['image/jpeg', 'image/png']);
     expect(t.documents).toHaveLength(1);
-    expect(t.instructions).toMatch(/DATA/);
-    expect(t.instructions).toMatch(/VERBATIM/);
+    expect(t.instructions).toMatch(/pictures are data/i);
+    expect(t.instructions).toMatch(/verbatim/i);
     expect(t.text).toMatch(/1\. a\.jpg/);
     expect((t.schema as { required: string[] }).required).toEqual(expect.arrayContaining(['legible', 'legibility_note', 'outcome']));
     expect(Object.keys((t.schema as { properties: object }).properties).length).toBe((t.schema as { required: string[] }).required.length);

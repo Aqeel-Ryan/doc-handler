@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@spot/db';
 import { addressDraft } from '@spot/intake/service';
-import { addTimeline, audit, countText, footerOwner, greetingName, recordReview, revisionOpen, stampFooter } from '@spot/kernel';
+import { addTimeline, audit, countText, footerOwner, greetingName, recordReview, revisionOpen, stampFooter, assertNoPlaceholder } from '@spot/kernel';
 import { equipmentLine } from '@spot/sourcing/service';
 import type { ObjectStore } from '@spot/storage';
 import { QuotingError } from '../errors.ts';
 import { localizeReason, type ReasonLang } from '../reasons.ts';
-import { ackSatisfied, exclusionLines, exclusionText, unpricedItems, type Exclusion } from '../compare/ack.ts';
+import { ackSatisfied, exclusionLines, exclusionText, namedExclusions, storedAck, unpricedItems, type Exclusion } from '../compare/ack.ts';
 import { minimumMarginFor, minimumWarningText, suggestMargin } from '../margin/suggest.ts';
 import { markupResult } from '../margin/price.ts';
 import { modeLabel, quoteHtml, routingLabel, type PdfLanguage, type QuotePdfData } from '../pdf/html.ts';
@@ -199,10 +199,14 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   let exclusions: Exclusion[] = [];
   if (!o.complete) {
     const u = unpricedItems(o.incomplete_reasons as Array<{ code: string; component: string; text: string }>);
-    const ack = (r.chosen_ack ?? null) as { components?: string[] } | null;
+    const ack = storedAck(r.chosen_ack ?? null);
     if (u.blocking.length) throw new QuotingError('refused', `The chosen option cannot be quoted: ${u.blocking.map((x) => x.text).join(' ')}`.trim());
-    if (!ack || !ackSatisfied(u.items, ack.components ?? []).ok) throw new QuotingError('refused', `The chosen option is incomplete and what is not priced was not acknowledged. Choose it again and acknowledge: ${u.items.map((i) => i.text).join('; ')}.`);
-    exclusions = exclusionLines(u.items);
+    if (!ack || !ackSatisfied(u.items, ack.components, ack.charges).ok) throw new QuotingError('refused', `The chosen option is incomplete and what is not priced was not acknowledged. Choose it again and acknowledge: ${u.items.map((i) => i.text).join('; ')}.`);
+    // a charge whose type is known is named by the type (ref_charge_type) on the customer's quotation; the partner's own label only when no type is known
+    const lines = exclusionLines(u.items);
+    const codes = [...new Set(lines.flatMap((e) => (e.component === 'charges' && e.charge_type ? [e.charge_type] : [])))];
+    const names = new Map(codes.length ? (await tx.query(`SELECT code, label FROM ref_charge_type WHERE code = ANY($1::text[])`, [codes])).rows.map((x) => [x.code as string, x.label as string]) : []);
+    exclusions = namedExclusions(lines, names);
   }
   if (!o.eligible) throw new QuotingError('refused', `The chosen option is not eligible. ${o.ineligible_reason ?? ''}`.trim());
   if (o.price == null || Number(o.price) <= 0) throw new QuotingError('refused', 'The chosen option has no price.');
@@ -301,6 +305,7 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   const body = parts.map((p) => p.body).join(`\n\n${BOTH_DIVIDER}\n\n`);
   const basis = r.reply_to_requester ? 'requester' : 'customer';
   const addr = addressDraft({ basis, customerEmail: r.contact_email ?? r.customer_email, requesterEmail: r.requested_by_email, commonMailbox: r.common_mailbox, originalMessageId: r.thread_message_id, originalSubject: r.thread_subject, reference: r.reference });
+  assertNoPlaceholder('a draft', [subject, body]);   // name shield (decision 28)
   const messageId = (await tx.query(
     `INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, recipient_basis, to_addrs, cc_addrs, subject, body, language, in_reply_to, references_ids, created_by)
      VALUES (app_current_tenant(), $1, 'quotation', 'draft', $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,

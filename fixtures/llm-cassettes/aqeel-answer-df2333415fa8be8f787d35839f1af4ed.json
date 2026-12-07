@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 147,
+  "output_tokens": 400,
+  "answer": {
+    "answer": "«التي مرّرتها» تعني الطلبات (RFQs) التي فزت بها ثم سلّمتها لغيرك بعد التسليم. في اللوحة اختر {{ui:passed_on_by_me}}، وهي ما زالت مسجلة باسمك ويمكنك متابعة العمل عليها.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T16:01:22.747Z"
+}

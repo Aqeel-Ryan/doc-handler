@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 169,
+  "output_tokens": 466,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 70,
+    "unit": "per_cbm",
+    "unit_said": "cbm",
+    "price_evidence": "Our LCL rate is USD 70 per cbm, transit 27 days, valid until 20 December 2026.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 27,
+    "transit_evidence": "Our LCL rate is USD 70 per cbm, transit 27 days, valid until 20 December 2026.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-20",
+    "valid_evidence": "Our LCL rate is USD 70 per cbm, transit 27 days, valid until 20 December 2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "LCL rate",
+        "currency": "USD",
+        "amount": 70,
+        "basis": "per_cbm",
+        "basis_said": "cbm",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "Our LCL rate is USD 70 per cbm, transit 27 days, valid until 20 December 2026."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T19:43:44.012Z"
+}

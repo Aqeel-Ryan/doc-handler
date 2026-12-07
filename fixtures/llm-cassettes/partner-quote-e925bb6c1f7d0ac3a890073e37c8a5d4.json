@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 156,
+  "output_tokens": 386,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 2900,
+    "unit": "lump_sum",
+    "unit_said": "2 x 40HC total",
+    "price_evidence": "Total for 2 x 40HC USD 2,900 all in.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 28,
+    "transit_evidence": "Transit 28 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Total for 2 x 40HC all in",
+        "currency": "USD",
+        "amount": 2900,
+        "basis": "flat",
+        "basis_said": "total for 2 x 40HC",
+        "qty": 0,
+        "stated_total": 2900,
+        "all_in": true,
+        "part": false,
+        "evidence": "Total for 2 x 40HC USD 2,900 all in."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T16:05:00.642Z"
+}

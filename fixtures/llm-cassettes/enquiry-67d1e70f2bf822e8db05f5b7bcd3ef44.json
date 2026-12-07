@@ -1,0 +1,62 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 106,
+  "output_tokens": 357,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "none",
+    "origin": "",
+    "destination": "Chennai",
+    "goods": "CNC machines",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 2,
+    "weight_kg": 4600,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "mode",
+      "origin"
+    ],
+    "piece_size": {
+      "length": 0,
+      "width": 0,
+      "height": 0,
+      "unit": "none",
+      "sentence": ""
+    },
+    "piece_weight": {
+      "value": 2.3,
+      "unit": "t",
+      "sentence": "Each machine weighs 2.3 t."
+    },
+    "stackable": {
+      "value": "no",
+      "sentence": "Do not stack them, they are top heavy."
+    },
+    "dangerous_goods": {
+      "value": "not_stated",
+      "un_numbers": [],
+      "classes": [],
+      "sentence": ""
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-07T19:29:58.396Z"
+}

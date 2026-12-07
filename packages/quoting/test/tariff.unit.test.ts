@@ -33,6 +33,16 @@ describe('priceTariffLines: each basis multiplies by what the RFQ holds (golden 
     expect(r.unpriced[0]!.why).toMatch(/containers/);
     expect(r.totals).toEqual([{ currency: 'QAR', total: 40 }, { currency: 'USD', total: 10 }]);
   });
+  it('owner 2026-12-08: an LCL per-cbm line is W/M and needs BOTH the volume and the weight (one of them is never enough, the other never 0); off LCL a per-cbm line needs the volume and is charged on it', () => {
+    const l = [line('per_cbm', 10, { mode: 'LCL' })];
+    expect(priceTariffLines(l, { mode: 'LCL', equipment: {}, volumeCbm: 3 }).unpriced[0]).toMatchObject({ what: 'weight', why: 'the RFQ has no weight' });
+    expect(priceTariffLines(l, { mode: 'LCL', equipment: {}, weightKg: 900 }).unpriced[0]).toMatchObject({ what: 'volume', why: 'the RFQ has no volume' });
+    expect(priceTariffLines(l, { mode: 'LCL', equipment: {} }).unpriced[0]).toMatchObject({ what: 'volume_and_weight' });
+    expect(priceTariffLines(l, { mode: 'LCL', equipment: {}, weightKg: 900 }).priced).toEqual([]);
+    expect(priceTariffLines([line('per_cbm', 10)], { mode: 'FCL', equipment: { count: 1 }, volumeCbm: 25, weightKg: 30000 }).priced[0]).toMatchObject({ quantity: 25, total: 250 });
+    expect(priceTariffLines([line('per_cbm', 10)], { mode: 'FCL', equipment: { count: 1 }, weightKg: 30000 }).unpriced[0]).toMatchObject({ what: 'volume' });
+    expect(priceTariffLines([line('per_kg', 1)], { mode: 'FCL', equipment: { count: 1 }, volumeCbm: 25 }).unpriced[0]).toMatchObject({ what: 'weight' });
+  });
   it('the size key of an RFQ: 40 HC, 40hq and 40\'HC are 40HC; only FCL has one', () => {
     expect(equipmentKeyOf('FCL', { container_type: '40 hq' })).toBe('40HC');
     expect(equipmentKeyOf('FCL', { containerType: "40'HC" })).toBe('40HC');

@@ -1,0 +1,34 @@
+{
+  "task": "plain-request",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 62,
+  "output_tokens": 191,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "LTL",
+    "origin": "الرياض",
+    "destination": "الدوحة",
+    "goods": "مواد غذائية",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 8,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "mode"
+    ],
+    "contact_name": "",
+    "contact_email": ""
+  },
+  "recorded_at": "2026-12-07T19:42:24.426Z"
+}

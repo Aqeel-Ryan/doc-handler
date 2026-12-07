@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 143,
+  "output_tokens": 378,
+  "answer": {
+    "outcome": "quote",
+    "currency": "AED",
+    "unit_amount": 5200,
+    "unit": "per_truck",
+    "unit_said": "per truck",
+    "price_evidence": "السعر AED 5,200 per truck شامل التوصيل.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 3,
+    "transit_evidence": "مدة النقل 3 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "door",
+    "covers_to": "",
+    "coverage_text": "شامل التوصيل",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight",
+        "currency": "AED",
+        "amount": 5200,
+        "basis": "per_truck",
+        "basis_said": "per truck",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "السعر AED 5,200 per truck شامل التوصيل."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T19:55:52.615Z"
+}

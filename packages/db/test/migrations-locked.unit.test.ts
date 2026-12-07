@@ -80,6 +80,8 @@ const PINNED: Record<string, string> = {
   '0064_revised_quotation.sql': 'b429388ae92afe8144c93d7158b235c7566da87d57e33b1f137946bf8f50e8b5',
   '0065_after_won.sql': '41e9fdaf1905dbefc176e7c4a091d62a18bde8c6ec51fb6f282e22eea589c75a',
   '0066_handover_mail.sql': '2f19695b885b4c1a4ad71cc975f99dc739ddb477b3185508fa77b9e9247bc1a8',
+  '0068_handover_file_delete.sql': '8ad6522e3ab437658f8dff79a6aa17eb2a99a55110e9ecde4b26b5385900f3c7',
+  '0067_llm_usage_cache.sql': 'b737115f8b6b10df235e2b38677739dd42ca7f3b2a83b9092df4c18a2096e0a1',
 };
 
 /** Edited once before any deployment: exempt from the git comparison (HEAD holds the older text), but pinned above at the CURRENT text, so any further change fails. */

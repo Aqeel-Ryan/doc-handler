@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 141,
+  "output_tokens": 107,
+  "answer": {
+    "answer": "Only the Owner can invite someone. Go to the team screen {{ui:team}}, press {{ui:invite_someone}}, enter the colleague's email and role, press {{ui:create_invite_link}}, then press {{ui:copy_link}} to copy the invite link.",
+    "cites": [
+      "/team"
+    ]
+  },
+  "recorded_at": "2026-12-07T15:59:30.363Z"
+}

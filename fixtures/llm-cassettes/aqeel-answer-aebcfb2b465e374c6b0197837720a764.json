@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 151,
+  "output_tokens": 119,
+  "answer": {
+    "answer": "أضف سعر الصرف من شاشة {{ui:exchange_rates}}: اختر تحت {{ui:enter_a_rate}} العملة المصدر والعملة الهدف والسعر والتاريخ، ثم اضغط {{ui:save_the_rate}}.",
+    "cites": [
+      "/exchange-rates"
+    ]
+  },
+  "recorded_at": "2026-12-07T16:00:13.569Z"
+}

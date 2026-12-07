@@ -1,0 +1,60 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 261,
+  "output_tokens": 555,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 0,
+    "unit": "per_kg",
+    "unit_said": "USD/kg",
+    "price_evidence": "أسعار الشحن الجوي من إسطنبول إلى الدوحة (airport to airport) بالدولار لكل كيلو:",
+    "breaks": [
+      {
+        "from_kg": 0,
+        "rate_per_kg": 3.9,
+        "evidence": "N (حتى 100 kg): 3.90"
+      },
+      {
+        "from_kg": 100,
+        "rate_per_kg": 3.4,
+        "evidence": "+100 kg: 3.40"
+      },
+      {
+        "from_kg": 500,
+        "rate_per_kg": 3.1,
+        "evidence": "+500 kg: 3.10"
+      },
+      {
+        "from_kg": 1000,
+        "rate_per_kg": 2.85,
+        "evidence": "+1000 kg: 2.85"
+      }
+    ],
+    "min_charge": 60,
+    "min_evidence": "Min: 60 USD",
+    "transit_days": 1,
+    "transit_evidence": "الرحلات يومياً، transit 1 day.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-31",
+    "valid_evidence": "الأسعار سارية حتى 31/12/2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "airport",
+    "coverage_to": "airport",
+    "covers_to": "الدوحة",
+    "coverage_text": "أسعار الشحن الجوي من إسطنبول إلى الدوحة (airport to airport) بالدولار لكل كيلو:",
+    "charges": [],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T16:05:58.029Z"
+}

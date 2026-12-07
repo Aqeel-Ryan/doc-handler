@@ -2,8 +2,11 @@ import { z } from 'zod';
 import { chargeableWeight, DEFAULT_VOLUMETRIC_DIVISOR, type JsonReader, type PortResolver } from '@spot/kernel';
 import { stripQuoted } from '@spot/mail';
 import { BLOCKING_FIELDS, FIELD_LABEL, blocks, missingFor, modeContradiction, placeQuestion, type Missing } from './ambiguity.ts';
-import type { CargoFacts } from '@spot/kernel/cargo';
+import type { CargoChecks, CargoFacts } from '@spot/kernel/cargo';
 import { readCargoFacts } from './cargo-facts.ts';
+import { mergeCargoFacts } from './cargo-merge.ts';
+import { CARGO_MODEL_KEYS, CARGO_MODEL_PROPERTIES, CargoModelZ, groundModelCargo, type ModelCargo } from './cargo-model.ts';
+import { MAIL_READING_BLOCK, wrapEmail } from './prompt-blocks.ts';
 import { enquiryFlags, findSecondLeg, looksLikeEnquiry, readFacts, type Facts } from './enquiry-rules.ts';
 import { arabicContainerTypes, arabicModeStated, type CountNoun } from './arabic.ts';
 import { appearsIn, countWordsIn, datesIn, incotermSpelled, numberAppears } from './ground.ts';
@@ -51,8 +54,13 @@ export interface EnquiryRead {
   /** The customer's preference only: "direct only", or "via Jebel Ali". Never a second lane. */
   transshipment: { pref: 'direct_only' | 'acceptable' | 'via_hub'; viaHub: ReadPlace | null };
   flags: Flag[];
-  /** What the customer stated about the pieces (size, weight, stackable, dangerous goods, temperature), each with its sentence; read by RULES only (decision 49), never by the model. Empty when nothing was stated. */
+  /**
+   * What the customer stated about the pieces (size, weight, stackable, dangerous goods, temperature), each with its sentence (decision 49). Read by the rules; when the enquiry model was asked it read
+   * them too, and only a fact both agree on is here (how 'agreed'); without the model's reading nothing is here (the rules' facts go to `cargoChecks`, why 'rules_only'). Empty when nothing was stated.
+   */
   cargoFacts: CargoFacts;
+  /** The facts the model and the rules did not agree on (they differ, or only one read it): never shown as a fact; a person confirms or removes each ("check this", decisions 43 and 60). */
+  cargoChecks: CargoChecks;
   assumptions: Assumption[];
   questions: Question[];
   missing: Missing[];
@@ -78,7 +86,7 @@ export type EnquiryResult =
   | { status: 'unread'; reason: string };
 
 // ── the model ──
-const ModelZ = z.object({
+const BaseZ = z.object({
   is_enquiry: z.boolean(), customer_name: z.string().max(200), mode: z.enum(['FCL', 'LCL', 'AIR', 'FTL', 'LTL', 'none']),
   origin: z.string().max(120), destination: z.string().max(120), goods: z.string().max(300),
   container_type: z.string().max(30), container_count: z.number().int().min(0).max(10000), trucks: z.number().int().min(0).max(1000), truck_type: z.string().max(40),
@@ -88,11 +96,18 @@ const ModelZ = z.object({
   transshipment: z.enum(['direct_only', 'via_hub', 'none']), via_hub: z.string().max(120),
   confidence: z.enum(['certain', 'likely', 'unsure']), unsure_fields: z.array(z.string().max(40)).max(20),
 });
-export type ModelEnquiry = z.infer<typeof ModelZ>;
+/** The lane-and-cargo fields every enquiry-like reader shares (the classifier, the colleague's request and the image reader build on it). */
+export type ModelEnquiry = z.infer<typeof BaseZ>;
+/**
+ * The enquiry reader's own answer: the shared fields, plus the five cargo facts each with its sentence (round 3.3), parsed apart: an answer whose cargo part does not fit is still read for the lane,
+ * and its cargo is null (the model's cargo reading failed: the rules' facts stand, as when the model is not asked).
+ */
+export type ModelEnquiryAnswer = ModelEnquiry & { cargo: ModelCargo | null };
 
 // Plain (not nullable) on purpose: the model API refuses a schema with many optional fields. "" and 0 mean "not stated".
 const str = (description: string) => ({ type: 'string', description });
-export const ENQUIRY_SCHEMA = {
+/** The shared fields (no cargo facts): the classifier and the colleague's request schema are built from this one, so their schemas do not grow with the enquiry's. */
+export const ENQUIRY_BASE_SCHEMA = {
   type: 'object',
   properties: {
     is_enquiry: { type: 'boolean', description: 'true only when the sender is asking for a freight quote or rate for a shipment' },
@@ -120,12 +135,21 @@ export const ENQUIRY_SCHEMA = {
   required: ['is_enquiry', 'customer_name', 'mode', 'origin', 'destination', 'goods', 'container_type', 'container_count', 'trucks', 'truck_type', 'pallets', 'pieces', 'weight_kg', 'volume_cbm', 'incoterm', 'ready_date', 'needed_by', 'transshipment', 'via_hub', 'confidence', 'unsure_fields'],
   additionalProperties: false,
 };
-export const ENQUIRY_INSTRUCTIONS = `You read an email, in English or Arabic, received by a freight forwarder and decide whether the sender is asking for a quote for moving cargo as ONE shipment from one place to one place.
-Copy only what the email actually says, in the words written. Never guess a value: use "" or 0 when it is not stated. Weights in kilograms (convert tonnes), volumes in cubic metres.
-mode: FCL for full containers, LCL for a part container, AIR for air freight, FTL for a full truck, LTL for a part truck load; none when the mail does not say.
-If the mail names a second leg (for example by sea to a port, then by truck inland), describe only the FIRST leg; the second is handled by a person.
-When a value could mean two things, still give your best reading but list its field in unsure_fields.
-Set is_enquiry to false for newsletters, invoices, receipts, automatic replies, replies to a quote already sent, and anything that is not a request to move cargo.`;
+/** The enquiry reader's schema: the shared fields and the five cargo facts (P15). */
+export const ENQUIRY_SCHEMA = {
+  ...ENQUIRY_BASE_SCHEMA,
+  properties: { ...ENQUIRY_BASE_SCHEMA.properties, ...CARGO_MODEL_PROPERTIES },
+  required: [...ENQUIRY_BASE_SCHEMA.required, ...CARGO_MODEL_KEYS],
+};
+export const ENQUIRY_INSTRUCTIONS = `You read an email received by a freight forwarder, in English or Arabic, and decide whether the sender is asking for a quote to move cargo as one shipment from one place to one place.
+${MAIL_READING_BLOCK}
+When the email names a second leg (for example by sea to a port, then by truck inland), describe the first leg only; a person handles the second.
+<example>
+Email: "Please quote 2 x 40HC Shanghai to Jebel Ali by sea, then trucking to Riyadh." Read: mode FCL, origin Shanghai, destination Jebel Ali, container_type 40HC, container_count 2. The truck leg to Riyadh is the second leg: leave it out.
+</example>
+When a value could mean two things, give your best reading and list its field in unsure_fields.
+Cargo facts (piece_size, piece_weight, stackable, dangerous_goods, temperature): fill one only when the customer states it, and copy into its sentence the one sentence or line of the email that states it, exactly as written. A total weight of the shipment is not a piece weight. Leave a fact empty (0, "" or not_stated) when the email does not state it.
+Set is_enquiry to true for a request to move cargo; set it to false for newsletters, invoices, receipts, automatic replies, replies to a quote already sent and any other mail.`;
 
 const MODE_WORDS: Record<Mode, RegExp> = {
   FCL: /\bfcl\b|container|\b(?:20|40|45)\s*['’]?\s*(?:ft|gp|dc|hc|hq|rf|ot)\b|full container|حاوية|حاويات/i,
@@ -199,13 +223,18 @@ export async function askModel<T>(taskName: string, instructions: string, schema
   const reader = ctx.reader;
   if (!reader) return { data: null, failed: false };
   const before = reader.failures ?? 0;
-  const raw = await reader.readJson({ name: taskName, instructions, schema, text: `Received ${ctx.today.toISOString().slice(0, 10)}\n\n${text.slice(0, 8000)}` }).catch(() => null);
+  const raw = await reader.readJson({ name: taskName, instructions, schema, text: `Received ${ctx.today.toISOString().slice(0, 10)}\n\n${wrapEmail(text.slice(0, 8000))}` }).catch(() => null);
   const failed = (reader.failures ?? 0) > before;
   return { data: failed ? null : parse(raw), failed };
 }
 /** The exact text the model is given for an enquiry: one function, so the recording run and the product ask the same question (and meet the same cassette). */
 export const enquiryModelText = (mail: MailText): string => `From: ${mail.fromName ?? ''} <${mail.from ?? ''}>\nSubject: ${mail.subject}\n\n${mail.body}`;
-export const parseModel = (raw: unknown): ModelEnquiry | null => { const p = ModelZ.safeParse(raw); return p.success ? p.data : null; };
+export const parseModel = (raw: unknown): ModelEnquiryAnswer | null => {
+  const p = BaseZ.safeParse(raw);
+  if (!p.success) return null;
+  const c = CargoModelZ.safeParse(raw);
+  return { ...p.data, cargo: c.success ? c.data : null };
+};
 
 /** Merge: a rule's value stands; the model fills only what the rules left blank. */
 export function mergeFacts(rules: Facts, model: Partial<Facts>): Facts {
@@ -231,7 +260,7 @@ export async function readEnquiry(mail: MailText, ctx: EnquiryContext): Promise<
     if (!data.is_enquiry) return { status: 'not_enquiry', by: 'model', reason: 'the model read it as not a request to move cargo' };
     const merged = mergeFacts(rules, groundModel(data, text, ctx.today));
     const unsure = data.unsure_fields;
-    return { status: 'read', read: assemble(merged, text, mail, ctx, { readBy: rulesQualify ? 'rules+model' : 'model', confidence: data.confidence, modelFailed: false, unsure }) };
+    return { status: 'read', read: assemble(merged, text, mail, ctx, { readBy: rulesQualify ? 'rules+model' : 'model', confidence: data.confidence, modelFailed: false, unsure, modelCargo: data.cargo ? groundModelCargo(data.cargo, text) : null }) };
   }
   if (rulesQualify) return { status: 'read', read: assemble(rules, text, mail, ctx, { readBy: 'rules', confidence: rules.routeFound ? 'likely' : 'unsure', modelFailed: failed }) };
   return failed ? { status: 'failed', reason: 'the model call failed and the rules could not read the mail' } : { status: 'unread', reason: 'it looks like an enquiry but could not be read' };
@@ -246,7 +275,7 @@ const UNSURE: Record<string, { field: string; fact: keyof Facts }> = {
 };
 
 /** Builds the answer from the facts: resolves the places for the mode, works out the equipment, the questions, flags and second-leg report. */
-export function assemble(f: Facts, text: string, mail: MailText | null, ctx: EnquiryContext, how: { readBy: EnquiryRead['readBy']; confidence: EnquiryRead['confidence']; modelFailed: boolean; unsure?: string[] }): EnquiryRead {
+export function assemble(f: Facts, text: string, mail: MailText | null, ctx: EnquiryContext, how: { readBy: EnquiryRead['readBy']; confidence: EnquiryRead['confidence']; modelFailed: boolean; unsure?: string[]; /** The enquiry model's grounded cargo facts; null or absent when the model was not asked about them (the rules' facts then go to the person as 'rules_only' checks). */ modelCargo?: CargoFacts | null }): EnquiryRead {
   const plain = plainDigits(text);
   const mode = f.mode ?? null;
   const assumptions: Assumption[] = [...f.assumptions];
@@ -320,6 +349,7 @@ export function assemble(f: Facts, text: string, mail: MailText | null, ctx: Enq
   const laneFacts = { mode: effectiveMode, origin, destination: dest, equipment, goods: f.goods, weightKg, volumeCbm, readyDate: f.readyDate, incoterm: f.incoterm };
   const missing = missingFor(laneFacts, questions.map((q) => q.field));
   const places = [origin, dest].filter((p) => p.status !== 'empty');
+  const cargo = mergeCargoFacts(readCargoFacts(text), how.modelCargo ?? null);
   const read: EnquiryRead = {
     mode: effectiveMode, origin, dest, equipment, customerName, customerEmail, customerRef: f.customerRef ?? null,
     cargo: {
@@ -328,7 +358,7 @@ export function assemble(f: Facts, text: string, mail: MailText | null, ctx: Enq
       incoterm: f.incoterm ?? null, readyDate: f.readyDate ?? null, neededBy: f.neededBy ?? null, urgency: f.urgency ?? null,
     },
     transshipment: { pref, viaHub },
-    flags, cargoFacts: readCargoFacts(text), assumptions, questions, missing, blocks: blocks(missing, questions, places),
+    flags, cargoFacts: cargo.facts, cargoChecks: cargo.checks, assumptions, questions, missing, blocks: blocks(missing, questions, places),
     possibleSecondLeg: second.leg, ids: externalIds(extractIds(plain)),
     confidence: how.confidence, readBy: how.readBy, modelFailed: how.modelFailed,
   };

@@ -7,7 +7,7 @@ export interface CompareWarning { code: string; text: string; from: 'sender' | '
 export interface CompareCoverage { from: 'port' | 'airport' | 'door' | null; to: 'port' | 'airport' | 'door' | null; covers_to: string | null; text: string | null; limited?: boolean }
 export interface ComponentResult { state: 'priced' | 'filled' | 'missing' | 'not_needed'; amount: number | null; currency: string; from: 'quote' | 'tariff' | 'covered' | null; note: string | null }
 /** What an incomplete option does not price, as the coordinator acknowledges it to choose the option. */
-export interface UnpricedItem { component: 'origin' | 'destination'; codes: string[]; text: string }
+export interface UnpricedItem { component: 'origin' | 'destination' | 'charges'; codes: string[]; /** In the reader's language (the API writes it). */ text: string; /** 'charges': the lines whose quantity the RFQ does not state (owner, 2026-12-08). */ charges?: Array<{ label: string; section: string }> }
 /** One quote of an option on a TWO-lane RFQ, in lane order (`lanes`: the lane numbers it prices; a through quote has both). `price` is the quote's part of the option's price, in the company currency. */
 export interface CompareLeg { quote_id: string; partner: string; lanes: number[]; price: number | null; currency: string; quote_total: number | null; transit_days: number | null; etd: string | null; valid_until: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null }
 export interface CompareLane { seq: number; mode: string; origin: string | null; destination: string | null }
@@ -42,7 +42,7 @@ export interface Comparison {
   /** The RFQ's lanes in order (one or two). */
   lanes?: CompareLane[];
   needed: { needs: string[]; pay: string[]; conditional: string[]; stated: string[]; assumption: string | null; warning: string | null; rule: string; askWhatToPrice: boolean };
-  options: CompareOption[]; notes: Array<{ code: string; text: string; params?: Record<string, string> }>; chosenOptionId: string | null; acknowledgement: { by: string; at: string; components: Array<'origin' | 'destination'> } | null; newerQuotes: number; quotationSent: boolean; /** Decision 53: a revision is open: what is chosen now becomes the next version. */ revision?: { standingVersion: number } | null; openReviews?: OpenReview[];
+  options: CompareOption[]; notes: Array<{ code: string; text: string; params?: Record<string, string> }>; chosenOptionId: string | null; acknowledgement: { by: string; at: string; components: Array<'origin' | 'destination' | 'charges'> } | null; newerQuotes: number; quotationSent: boolean; /** Decision 53: a revision is open: what is chosen now becomes the next version. */ revision?: { standingVersion: number } | null; openReviews?: OpenReview[];
 }
 export interface MarginPreview {
   suggestion: { pct: number | null; source: 'rule' | 'default' | 'none'; ruleId?: string; note?: string | null; defaultPct: number | null; mode: string };

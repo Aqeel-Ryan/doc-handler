@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 161,
+  "output_tokens": 393,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 2200,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "price_evidence": "USD 2,200 per 40HC, transit 25 days.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 25,
+    "transit_evidence": "USD 2,200 per 40HC, transit 25 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight",
+        "currency": "USD",
+        "amount": 2200,
+        "basis": "per_container",
+        "basis_said": "40HC",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "USD 2,200 per 40HC, transit 25 days."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "ETD subject to vessel space, schedule not guaranteed.",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T16:04:41.559Z"
+}

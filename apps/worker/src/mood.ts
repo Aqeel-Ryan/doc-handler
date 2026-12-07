@@ -44,7 +44,8 @@ export function fakeMoodReader(): JsonReader {
       if (task.name !== 'mood-read') return null;
       // like the real reader, every read is written to the usage log (no model, so a replay: cost 0), which is what the cap counts
       if (hasUsageSink()) await recordUsage({ task: 'mood-read', model: 'fake-mood', status: 'replayed', input: 0, output: 0 });
-      const mail = task.text.split('\nEmail:\n')[1] ?? '';
+      // the mail is inside <email> tags (mood-read v2 on, round 3.3); the older "Email:" line is read too
+      const mail = /<email>\n?([\s\S]*?)\n?<\/email>/.exec(task.text)?.[1] ?? task.text.split('\nEmail:\n')[1] ?? '';
       const sentence = mail.split(/(?<=[.!?؟])\s+|\n+/).map((s) => s.trim()).find((s) => /\burgent\b|عاجل/i.test(s));
       return { labels: sentence ? [{ kind: 'urgent', sentence, reminder_count: 0 }] : [] };
     },

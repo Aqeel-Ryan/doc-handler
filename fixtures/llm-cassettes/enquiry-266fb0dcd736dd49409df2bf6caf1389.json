@@ -1,0 +1,61 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 139,
+  "output_tokens": 378,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "LCL",
+    "origin": "",
+    "destination": "Rotterdam",
+    "goods": "3 wooden crates",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 3,
+    "weight_kg": 1450,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "origin"
+    ],
+    "piece_size": {
+      "length": 120,
+      "width": 80,
+      "height": 95,
+      "unit": "cm",
+      "sentence": "we have 3 wooden crates ready for LCL shipment to Rotterdam, each crate 120 x 80 x 95 cm."
+    },
+    "piece_weight": {
+      "value": 0,
+      "unit": "none",
+      "sentence": ""
+    },
+    "stackable": {
+      "value": "not_stated",
+      "sentence": ""
+    },
+    "dangerous_goods": {
+      "value": "not_stated",
+      "un_numbers": [],
+      "classes": [],
+      "sentence": ""
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-07T19:53:50.984Z"
+}

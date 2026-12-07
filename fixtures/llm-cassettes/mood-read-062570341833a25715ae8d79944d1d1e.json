@@ -1,0 +1,16 @@
+{
+  "task": "mood-read",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 129,
+  "output_tokens": 325,
+  "answer": {
+    "labels": [
+      {
+        "kind": "reminder",
+        "sentence": "ما زلنا ننتظر ردكم.",
+        "reminder_count": 1
+      }
+    ]
+  },
+  "recorded_at": "2026-12-07T19:35:06.736Z"
+}

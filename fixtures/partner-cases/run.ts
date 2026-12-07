@@ -50,12 +50,12 @@ export function keyOfModel(m: ModelQuote, c: PartnerCase): Key {
     outcome: 'quote', currency: m.currency.toUpperCase() || null, unit: m.unit === 'none' ? null : m.unit, unit_amount: m.unit_amount || null, routing: m.routing === 'none' ? null : m.routing,
     via_port: m.via_port || null, coverage: cov, transit_days: m.transit_days || null, valid_until: m.valid_until || null, warnings: m.warnings.length > 0,
     cautions: [...m.warnings, m.conditions, ...m.not_included, ...m.charges.map((x) => x.label)].join(' | ').slice(0, 500),
-    total: m.unit === 'none' || !m.unit_amount ? null : totalOf(m.unit, m.unit_amount, c), options: 0, stopShort: !!m.coverage_text && limitedSaid(m.coverage_text),
+    total: m.unit === 'none' || !m.unit_amount ? null : totalOf(m.unit, m.unit_amount, c, m.unit_said), options: 0, stopShort: !!m.coverage_text && limitedSaid(m.coverage_text),
   };
 }
 
-const totalOf = (unit: string, amount: number, c: PartnerCase): number | null => {
-  const t = totalFor(unit as never, amount, c.lane, c.cargo);
+const totalOf = (unit: string, amount: number, c: PartnerCase, said?: string | null): number | null => {
+  const t = totalFor(unit as never, amount, c.lane, c.cargo, said);   // the partner's own unit words, as the product passes them (W/M by words, round 3.3)
   return t == null ? null : lastDigits(t);
 };
 

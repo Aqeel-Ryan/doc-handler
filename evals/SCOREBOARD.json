@@ -312,8 +312,8 @@
   {
    "commit": "dirty",
    "dirty": true,
-   "basedOn": "ca088ee",
-   "at": "2026-12-07T14:55:46.329Z",
+   "basedOn": "ed85bb1",
+   "at": "2026-12-07T21:20:17.368Z",
    "scores": {
     "sorter-set-a": {
      "passed": 40,
@@ -351,9 +351,9 @@
      "score": 1
     },
     "mood-read": {
-     "passed": 29,
+     "passed": 28,
      "total": 29,
-     "score": 1
+     "score": 0.9655172413793104
     },
     "customer-answer": {
      "passed": 40,
@@ -367,23 +367,23 @@
     },
     "partner-quote-fresh": {
      "passed": 9,
-     "total": 29,
-     "score": 0.3103448275862069
+     "total": 30,
+     "score": 0.3
     },
     "partner-quote-heldout": {
-     "passed": 0,
-     "total": 0,
-     "score": null
+     "passed": 4,
+     "total": 25,
+     "score": 0.16
     },
     "vision-read": {
-     "passed": 134,
-     "total": 160,
-     "score": 0.8375
+     "passed": 140,
+     "total": 167,
+     "score": 0.8383233532934131
     },
     "aqeel-plan": {
-     "passed": 132,
+     "passed": 133,
      "total": 133,
-     "score": 0.9924812030075187
+     "score": 1
     },
     "aqeel-answer": {
      "passed": 120,
@@ -391,14 +391,14 @@
      "score": 0.9836065573770492
     },
     "aqeel-guide-real-wording": {
-     "passed": 0,
+     "passed": 3,
      "total": 5,
-     "score": 0
+     "score": 0.6
     },
     "aqeel-polish": {
-     "passed": 20,
+     "passed": 19,
      "total": 20,
-     "score": 1
+     "score": 0.95
     },
     "plain-request-aqeel": {
      "passed": 10,
@@ -409,6 +409,16 @@
      "passed": 57,
      "total": 81,
      "score": 0.7037037037037037
+    },
+    "cargo-facts-product": {
+     "passed": 50,
+     "total": 81,
+     "score": 0.6172839506172839
+    },
+    "cargo-facts-merged": {
+     "passed": 77,
+     "total": 81,
+     "score": 0.9506172839506173
     }
    }
   }

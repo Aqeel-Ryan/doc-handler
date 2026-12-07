@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 182,
+  "output_tokens": 478,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 0.32,
+    "unit": "per_kg",
+    "unit_said": "per kg",
+    "price_evidence": "pls note our rate: USD 0.32 per kg, min chrg USD 90, Muscat to Doha door2door.",
+    "breaks": [],
+    "min_charge": 90,
+    "min_evidence": "pls note our rate: USD 0.32 per kg, min chrg USD 90, Muscat to Doha door2door.",
+    "transit_days": 5,
+    "transit_evidence": "Transit 5 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2027-01-31",
+    "valid_evidence": "Valdity till 31 Jan 2027.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "door",
+    "coverage_to": "door",
+    "covers_to": "Doha",
+    "coverage_text": "Muscat to Doha door2door",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight",
+        "currency": "USD",
+        "amount": 0.32,
+        "basis": "per_kg",
+        "basis_said": "per kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "pls note our rate: USD 0.32 per kg, min chrg USD 90, Muscat to Doha door2door."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T19:47:12.193Z"
+}

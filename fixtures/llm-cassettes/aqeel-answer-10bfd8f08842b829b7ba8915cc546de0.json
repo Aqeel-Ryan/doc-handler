@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 256,
+  "output_tokens": 207,
+  "answer": {
+    "answer": "Open the RFQ and go to {{ui:ask_a_colleague}}. Choose your question, type the colleague's address inside the company, and press {{ui:make_the_draft}}. Read the draft, then press {{ui:send}} yourself, since the mail is never sent for you. The RFQ will show {{ui:waiting_on_a_colleague}} until the reply arrives. When it does, enter what the colleague said under {{ui:the_answer}} and press {{ui:save_the_answer}}.",
+    "cites": [
+      "{{ui:rfqs}} > {{ui:ask_a_colleague}}"
+    ]
+  },
+  "recorded_at": "2026-12-07T15:59:40.501Z"
+}

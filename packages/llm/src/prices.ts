@@ -17,13 +17,19 @@ export function priceFor(model: string, env: NodeJS.ProcessEnv = process.env): P
   return p && Number.isFinite(p.in) && Number.isFinite(p.out) ? p : null;
 }
 
-export interface Tokens { input: number; output: number }
+/** `cacheWrite` / `cacheRead`: the prompt-cache tokens the API reports beside `input` (round 3.3, P12): written at 1.25 times and read at 0.1 times the input price (5-minute cache). */
+export interface Tokens { input: number; output: number; cacheWrite?: number; cacheRead?: number }
+export const CACHE_WRITE_FACTOR = 1.25;
+export const CACHE_READ_FACTOR = 0.1;
 
 /** Pure: the cost of one call, rounded to 6 places. */
 export function costOf(model: string, tokens: Tokens, env: NodeJS.ProcessEnv = process.env): { cost: number | null; currency: string | null } {
   const p = priceFor(model, env);
   if (!p) return { cost: null, currency: null };
-  const long = p.longAbove !== undefined && tokens.input > p.longAbove && Number.isFinite(p.longIn) && Number.isFinite(p.longOut);
+  const write = tokens.cacheWrite ?? 0, read = tokens.cacheRead ?? 0;
+  const prompt = tokens.input + write + read;   // the size of the prompt decides the long tier, cached or not
+  const long = p.longAbove !== undefined && prompt > p.longAbove && Number.isFinite(p.longIn) && Number.isFinite(p.longOut);
   const [pin, pout] = long ? [p.longIn!, p.longOut!] : [p.in, p.out];
-  return { cost: Math.round(((tokens.input * pin + tokens.output * pout) / 1_000_000) * 1e6) / 1e6, currency: p.currency ?? null };
+  const inputCost = tokens.input * pin + write * pin * CACHE_WRITE_FACTOR + read * pin * CACHE_READ_FACTOR;
+  return { cost: Math.round(((inputCost + tokens.output * pout) / 1_000_000) * 1e6) / 1e6, currency: p.currency ?? null };
 }

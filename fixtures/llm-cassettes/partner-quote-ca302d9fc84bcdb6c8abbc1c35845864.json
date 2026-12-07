@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 201,
+  "output_tokens": 491,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 85,
+    "unit": "per_cbm",
+    "unit_said": "W/M",
+    "price_evidence": "LCL Genoa to Hamad Port CFS: USD 85 per cbm (W/M).",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 16,
+    "transit_evidence": "It is a DIRECT sailing, no transhipment, about 16 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2027-01-14",
+    "valid_evidence": "Rate valid until 14 Jan 2027.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "direct",
+    "via_port": "",
+    "routing_evidence": "It is a DIRECT sailing, no transhipment, about 16 days.",
+    "coverage_from": "",
+    "coverage_to": "port",
+    "covers_to": "Hamad Port",
+    "coverage_text": "LCL Genoa to Hamad Port CFS: USD 85 per cbm (W/M).",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "LCL freight",
+        "currency": "USD",
+        "amount": 85,
+        "basis": "per_cbm",
+        "basis_said": "W/M",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "LCL Genoa to Hamad Port CFS: USD 85 per cbm (W/M)."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T19:57:40.723Z"
+}

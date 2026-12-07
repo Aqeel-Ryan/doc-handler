@@ -31,7 +31,7 @@ const ENGLISH: Array<[string, string, number, number | null]> = [
 const TOTALS: Array<[string, number]> = [
   ['Total for 2 x 40HC USD 2,900', 2900], ['Total for 2 x 40HC: USD 2,900', 2900], ['2 x 40HC = USD 2,900', 2900], ['USD 2,900 for 2 x 40HC', 2900], ['USD 2,900 total for 2 x 40HC', 2900], ['All-in 2 x 40HC USD 2,900', 2900],
 ];
-// a bare Arabic "دولار" (many dollars) is not read as USD since decision 64 (8 Dec 2026): the phrasings name the US dollar; the bare word is in currency-aliases.unit.test.ts
+// a bare Arabic "دولار" is read as USD like a bare '$' (decision 64, the owner's ruling in 3.3), marked as assumed; the named and the bare phrasings are both here
 const ARABIC: Array<[string, string, number, number | null]> = [
   ['السعر USD 1,450 لكل حاوية', 'per_container', 1450, 2900], ['السعر USD 1,450 للحاوية', 'per_container', 1450, 2900], ['السعر USD 1,450 للحاوية الواحدة', 'per_container', 1450, 2900],
   ['السعر USD 1,450 للحاوية 40 قدم', 'per_container', 1450, 2900], ['السعر USD 1,450 لكل حاوية 40 قدم', 'per_container', 1450, 2900], ['السعر USD 1,450 لكل كونتينر', 'per_container', 1450, 2900],
@@ -39,6 +39,7 @@ const ARABIC: Array<[string, string, number, number | null]> = [
   ['سعر الحاوية: USD 1,450', 'per_container', 1450, 2900], ['سعر الحاوية الواحدة 1450 دولار أمريكي', 'per_container', 1450, 2900], ['حاوية 40 قدم بسعر 1450 دولار أمريكي', 'per_container', 1450, 2900],
   ['السعر لحاوية 40HC: 1450 دولار أمريكي', 'per_container', 1450, 2900], ['السعر ١٤٥٠ دولار أمريكي للحاوية', 'per_container', 1450, 2900], ['السعر USD ١٬٤٥٠ لكل حاوية 40 قدم', 'per_container', 1450, 2900],
   ['السعر 1450 دولار أمريكي للحاوية', 'per_container', 1450, 2900], ['السعر ١٤٥٠ درهم للحاوية', 'per_container', 1450, 2900],
+  ['سعر الحاوية الواحدة 1450 دولار', 'per_container', 1450, 2900], ['حاوية 40 قدم بسعر 1450 دولار', 'per_container', 1450, 2900], ['السعر ١٬٤٥٠ دولار للحاوية ٤٠ قدم', 'per_container', 1450, 2900],
   // the siblings
   ['السعر USD 12 للمتر المكعب', 'per_cbm', 12, null], ['السعر USD 3.2 للكيلو', 'per_kg', 3.2, null], ['السعر USD 1,450 للشاحنة', 'per_truck', 1450, null],
   ['السعر USD 95 للمنصة', 'per_pallet', 95, null], ['السعر USD 95 للبالتة', 'per_pallet', 95, null], ['السعر USD 95 للطبلية', 'per_pallet', 95, null],

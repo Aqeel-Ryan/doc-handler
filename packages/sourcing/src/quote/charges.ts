@@ -1,4 +1,5 @@
 import { parseAmount, round2 } from '@spot/intake';
+import { isWm } from '@spot/kernel';
 import type { QuoteCharge } from '../contracts.ts';
 import { BARE_DOLLAR, CURRENCIES, codeOk, toIso } from './currencies.ts';
 import { CONTAINER_UNIT } from './units.ts';
@@ -192,34 +193,55 @@ export function expiredWarning(validUntil: string | null, today: Date): string |
 export const NO_TRUCK_COUNT_NOTE = 'The RFQ has no truck count: ask the customer or enter it.';
 
 /** What the job holds, as far as a charge's basis needs it. A quantity the RFQ does not state is NEVER assumed (round 3.0, batch 3): the line is not worked out and a person is asked. */
-export interface ChargeJob { volume_cbm: number | null; weight_kg?: number | null; container_count: number | null; chargeable_kg?: number | null; trucks?: number | null; pallets?: number | null }
+export interface ChargeJob {
+  volume_cbm: number | null; weight_kg?: number | null; container_count: number | null; chargeable_kg?: number | null; trucks?: number | null; pallets?: number | null;
+  /** The lane's mode. On LCL (or when not known) a per-cbm line is a W/M line; elsewhere a per-cbm line is charged on the volume alone (as the rate sheets and the tariff do). */
+  mode?: string | null;
+}
 
-/** Which quantity a basis needs, as the code word of the "ask" note. */
-export type MissingQuantity = 'container_count' | 'weight' | 'truck_count' | 'pallet_count' | 'volume_or_weight';
+/**
+ * Which quantity a basis needs, as the code word of the "ask" note (owner's ruling, 2026-12-08: a W/M charge needs BOTH the volume and the weight; a per-cbm line needs the volume;
+ * a per-kg line needs the weight; a missing figure is asked, never counted as 0). `volume_or_weight` is kept only so notes stored before the ruling still read.
+ */
+export type MissingQuantity = 'container_count' | 'weight' | 'truck_count' | 'pallet_count' | 'volume' | 'volume_and_weight' | 'volume_or_weight';
 /**
  * A note about a charge line's quantity, as a CODE and its params (worded in the reader's language at display time by the quoting reasons):
  * `charge_qty_missing` the RFQ does not state the quantity the line is charged on, so it is not worked out (ask the customer or enter it);
  * `lcl_minimum` a per-cbm (W/M) line on a cargo under 1 cbm (W/M) is charged as 1, the minimum, and this says so.
  */
-export interface QuantityNote { code: 'charge_qty_missing' | 'lcl_minimum'; params: { label: string; what?: MissingQuantity; wm?: string } }
+export interface QuantityNote {
+  code: 'charge_qty_missing' | 'lcl_minimum';
+  /** `basis: 'wm'` on a charge_qty_missing note: the line is W/M, which needs both figures (the sentence says so). */
+  params: { label: string; what?: MissingQuantity; wm?: string; basis?: 'wm' };
+  /** The section of the line the note is about, and whether a person typed the line (a typed freight or other line is added to the freight; a read one is shown only). */
+  section?: ChargeSection; hand?: boolean;
+}
+
+/** Whether a per-cbm line is charged W/M (the greater of the volume in cbm and the weight in tonnes): the ONE rule of @spot/kernel `isWm` (LCL, a job of unknown mode, or the partner wrote W/M). */
+export const isWmLine = (c: { basis: ChargeBasis; said?: string | null }, mode: string | null | undefined): boolean => c.basis === 'per_cbm' && isWm(mode, c.said);
 
 const pos = (v: number | null | undefined): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
 
 /**
  * What each charge comes to for THIS job. The partner's own line total is kept when they give one, and checked: if their quantity is not ours
  * (they priced 7.5 cbm, the job says 9), that is said, because the total will move. A quantity the RFQ does not state is never taken as 1: the line
- * gets no total (unless the partner wrote their own quantity or total) and a `charge_qty_missing` note asks a person. The W/M minimum of 1 cbm stays and is noted.
+ * gets no total (unless the partner wrote their own quantity or total) and a `charge_qty_missing` note asks a person. A W/M line needs BOTH the volume and the weight (owner, 2026-12-08:
+ * one of them alone is never enough, the other is never 0); a plain per-cbm line needs the volume. The W/M minimum of 1 cbm stays and is noted when both figures are there.
  */
 export function priceCharges(x: QuoteExtras, job: ChargeJob): QuoteExtras & { qty_notes: QuantityNote[] } {
   const notes = [...x.charge_notes];
   const qtyNotes: QuantityNote[] = [];
   const cbm = pos(job.volume_cbm), kg = pos(job.weight_kg);
-  const wm = cbm == null && kg == null ? null : Math.max(cbm ?? 0, (kg ?? 0) / 1000);   // the cargo's own W/M figure, before the minimum
+  // the cargo's own W/M figure, before the minimum: only when BOTH figures are stated (a missing one is never counted as 0)
+  const wm = cbm == null || kg == null ? null : Math.max(cbm, kg / 1000);
   const countable = (b: ChargeBasis) => b === 'per_cbm' || b === 'per_container' || b === 'per_kg' || b === 'per_truck' || b === 'per_pallet';
-  /** The job's quantity for a basis, or what is missing. per_bl, per_shipment, flat, per_awb: one, by their meaning. */
-  const oursFor = (b: ChargeBasis): { q: number } | { missing: MissingQuantity } => {
-    switch (b) {
-      case 'per_cbm': return wm == null ? { missing: 'volume_or_weight' } : { q: revenueTons(job) };
+  /** The job's quantity for a line, or what is missing. per_bl, per_shipment, flat, per_awb: one, by their meaning. */
+  const oursFor = (c: ChargeLine): { q: number } | { missing: MissingQuantity } => {
+    switch (c.basis) {
+      case 'per_cbm':
+        // W/M needs the volume AND the weight; a plain per-cbm line (not LCL, not W/M in the partner's words) needs the volume
+        if (isWmLine(c, job.mode)) return wm == null ? { missing: cbm == null && kg == null ? 'volume_and_weight' : cbm == null ? 'volume' : 'weight' } : { q: revenueTons({ volume_cbm: cbm, weight_kg: kg }) };
+        return cbm == null ? { missing: 'volume' } : { q: cbm };
       case 'per_container': { const n = pos(job.container_count); return n == null ? { missing: 'container_count' } : { q: n }; }
       case 'per_kg': { const n = pos(job.chargeable_kg) ?? kg; return n == null ? { missing: 'weight' } : { q: n }; }
       case 'per_truck': { const n = pos(job.trucks); return n == null ? { missing: 'truck_count' } : { q: n }; }
@@ -229,19 +251,23 @@ export function priceCharges(x: QuoteExtras, job: ChargeJob): QuoteExtras & { qt
   };
   const unitName = (b: ChargeBasis) => (b === 'per_cbm' ? 'cbm (W/M)' : b === 'per_container' ? 'container(s)' : b === 'per_kg' ? 'kg' : b === 'per_truck' ? 'truck(s)' : 'pallet(s)');
   const charges = x.charges.map((c) => {
-    const o = oursFor(c.basis);
+    const o = oursFor(c);
     if (c.stated_total != null && c.qty != null && Math.abs(c.amount * c.qty - c.stated_total) > 0.5) notes.push(`${c.label}: the partner’s arithmetic does not add up (${c.amount} x ${c.qty} is ${round2(c.amount * c.qty)}, they wrote ${c.stated_total}).`);
     if ('missing' in o) {
       // the RFQ does not state the quantity: the line is NOT priced for one (the partner's own quantity or total, if they wrote one, still stands); a person is asked
-      if (c.qty == null && c.stated_total == null) { qtyNotes.push({ code: 'charge_qty_missing', params: { label: c.label, what: o.missing } }); return { ...c, total: null }; }
+      if (c.qty == null && c.stated_total == null) {
+        const wmLine = isWmLine(c, job.mode) && o.missing !== 'volume_and_weight';
+        qtyNotes.push({ code: 'charge_qty_missing', params: { label: c.label, what: o.missing, ...(wmLine ? { basis: 'wm' as const } : {}) }, section: c.section, ...((c as { hand?: boolean }).hand ? { hand: true } : {}) });
+        return { ...c, total: null };
+      }
       return { ...c, total: c.stated_total ?? round2(c.amount * c.qty!) };
     }
     if (c.qty != null && countable(c.basis) && Math.abs(c.qty - o.q) > 0.01 && !c.part) notes.push(`${c.label}: the partner priced ${c.qty} ${unitName(c.basis)}, the job has ${round2(o.q)}: the total will change.`);
     // the W/M minimum of 1 cbm stays; when it is what the line is charged on, it is said
-    if (c.basis === 'per_cbm' && c.qty == null && c.stated_total == null && wm != null && wm < 1) qtyNotes.push({ code: 'lcl_minimum', params: { label: c.label, wm: String(round2(wm)) } });
+    if (isWmLine(c, job.mode) && c.qty == null && c.stated_total == null && wm != null && wm < 1) qtyNotes.push({ code: 'lcl_minimum', params: { label: c.label, wm: String(round2(wm)) }, section: c.section, ...((c as { hand?: boolean }).hand ? { hand: true } : {}) });
     return { ...c, total: c.stated_total ?? round2(c.amount * (c.qty ?? o.q)) };
   });
-  return { charges, warnings: x.warnings, charge_notes: [...new Set(notes)], qty_notes: qtyNotes.filter((n, i, a) => a.findIndex((m) => m.code === n.code && m.params.label === n.params.label && m.params.what === n.params.what) === i) };
+  return { charges, warnings: x.warnings, charge_notes: [...new Set(notes)], qty_notes: qtyNotes.filter((n, i, a) => a.findIndex((m) => m.code === n.code && m.params.label === n.params.label && m.params.what === n.params.what && m.section === n.section) === i) };
 }
 
 /** The totals a person compares: the freight, the origin charges, the destination charges, per currency. */

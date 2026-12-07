@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 208,
+  "output_tokens": 149,
+  "answer": {
+    "answer": "Open {{ui:my_weekly_lcl_list}} from the {{ui:account}} page, or press {{ui:open_my_weekly_list}} on the alert. Under {{ui:your_weekly_lists}}, press {{ui:open_as_a_draft_in_my_mailbox}} and send it yourself.",
+    "cites": [
+      "{{ui:my_weekly_lcl_list}}",
+      "/account/lcl-digest"
+    ]
+  },
+  "recorded_at": "2026-12-07T19:40:42.212Z"
+}

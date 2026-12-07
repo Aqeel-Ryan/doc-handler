@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 145,
+  "output_tokens": 92,
+  "answer": {
+    "answer": "On the RFQ page, when there are several request drafts, press the button above the list that sends all the requests. Each request still goes through its own {{ui:send}} with every check, and any request that is stopped stays as a draft and shows why.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T19:40:52.683Z"
+}

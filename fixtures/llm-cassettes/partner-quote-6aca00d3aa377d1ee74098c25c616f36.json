@@ -1,0 +1,56 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 213,
+  "output_tokens": 406,
+  "answer": {
+    "outcome": "options",
+    "currency": "",
+    "unit_amount": 0,
+    "unit": "none",
+    "unit_said": "",
+    "price_evidence": "",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [],
+    "options": [
+      {
+        "currency": "USD",
+        "unit_amount": 1900,
+        "unit": "per_container",
+        "unit_said": "40HC",
+        "label": "Option A: direct service, transit 18 days",
+        "evidence": "Option A: direct service, USD 1,900 per 40HC, transit 18 days."
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 1650,
+        "unit": "per_container",
+        "unit_said": "40HC",
+        "label": "Option B: via Colombo, transit 27 days",
+        "evidence": "Option B: via Colombo, USD 1,650 per 40HC, transit 27 days."
+      }
+    ],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T19:44:39.535Z"
+}

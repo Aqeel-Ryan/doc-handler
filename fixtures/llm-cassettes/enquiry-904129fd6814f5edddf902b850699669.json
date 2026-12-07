@@ -1,0 +1,62 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 130,
+  "output_tokens": 395,
+  "answer": {
+    "is_enquiry": false,
+    "customer_name": "",
+    "mode": "none",
+    "origin": "",
+    "destination": "",
+    "goods": "export crates",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "unsure",
+    "unsure_fields": [
+      "is_enquiry",
+      "goods"
+    ],
+    "piece_size": {
+      "length": 120,
+      "width": 80,
+      "height": 90,
+      "unit": "cm",
+      "sentence": "we have crates for export, each crate is 120 cm long, 80 cm wide and 90 cm high."
+    },
+    "piece_weight": {
+      "value": 200,
+      "unit": "kg",
+      "sentence": "Weight is two hundred kg per crate."
+    },
+    "stackable": {
+      "value": "no",
+      "sentence": "They are not stackable."
+    },
+    "dangerous_goods": {
+      "value": "not_stated",
+      "un_numbers": [],
+      "classes": [],
+      "sentence": ""
+    },
+    "temperature": {
+      "mode": "range",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": "Temperature is ambient, nothing special."
+    }
+  },
+  "recorded_at": "2026-12-07T19:30:27.780Z"
+}

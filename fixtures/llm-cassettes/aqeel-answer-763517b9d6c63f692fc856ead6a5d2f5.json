@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 266,
+  "output_tokens": 232,
+  "answer": {
+    "answer": "يعني أنك سألت أحد زملائك داخل الشركة ولم يصل رده بعد. يبقى الطلب بالحالة {{ui:waiting_on_a_colleague}} حتى يصل الرد. عند وصوله، أدخل ما قاله الزميل تحت {{ui:the_answer}} ثم اضغط {{ui:save_the_answer}}. لا يُرسل البريد نيابةً عنك ولا يُقرأ الرد نيابةً عنك، لذلك يجب أن تضغط {{ui:send}} بنفسك.",
+    "cites": [
+      "{{ui:rfqs}}",
+      "Ask a colleague"
+    ]
+  },
+  "recorded_at": "2026-12-07T19:41:29.456Z"
+}

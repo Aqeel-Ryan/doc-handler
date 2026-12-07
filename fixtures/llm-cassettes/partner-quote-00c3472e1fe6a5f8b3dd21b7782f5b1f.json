@@ -1,0 +1,55 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 315,
+  "output_tokens": 533,
+  "answer": {
+    "outcome": "quote",
+    "currency": "AED",
+    "unit_amount": 6500,
+    "unit": "per_truck",
+    "unit_said": "truck",
+    "price_evidence": "Rate: AED 6,500 per truck, direct truck, 3 days transit.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 3,
+    "transit_evidence": "Rate: AED 6,500 per truck, direct truck, 3 days transit.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-20",
+    "valid_evidence": "The offer is valid until 20 December 2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "direct",
+    "via_port": "",
+    "routing_evidence": "Rate: AED 6,500 per truck, direct truck, 3 days transit.",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight per truck",
+        "currency": "AED",
+        "amount": 6500,
+        "basis": "per_truck",
+        "basis_said": "per truck",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "Rate: AED 6,500 per truck, direct truck, 3 days transit."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "Waiting time beyond 24 hours is charged separately."
+    ],
+    "conditions": "The rate includes fuel and border fees at Ghuwaifat. Waiting time beyond 24 hours is charged separately. The truck can take up to 24 tons, maximum 13.6 m of loading length.",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T19:44:10.124Z"
+}

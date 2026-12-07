@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 202,
+  "output_tokens": 217,
+  "answer": {
+    "answer": "العلامة على طول القطعة تظهر لأن البطاقة {{ui:what_the_customer_said_about_the_pieces}} تعرض ما كتبه العميل عن القطعة، مثل طولها، مع الحد المعتاد بجانبه. هذه معلومات تُعرض للمراجعة وليست تعليمات. يمكنك استخدام {{ui:ask_a_colleague}} لسؤال زميل، أو {{ui:this_was_read_wrongly_remove_it}} إذا قُرئت المعلومة بشكل خاطئ.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T19:41:31.101Z"
+}

@@ -1,0 +1,487 @@
+# Shielded vs unshielded reading, 2026-12-07
+
+Synthetic fixture text only. The same current prompts, asked with the text shielded (fixture dictionary; replayed from the shielded re-recording) and unshielded (the test-only gateway of packages/llm/test/unshielded.ts; its cassettes are keyed on the unshielded text). Only cases whose request text the shield changes are compared. A field is compared on the product's own reading (after the code's checks). "SHIELDED WORSE" = the shielded reading is wrong against the truth where the unshielded one is right; "differ (no truth)" = the two differ and the case has no truth for that field.
+Live calls: 133 answered, 0 refused/failed (unshielded; cap 300, counting both); cost from the usage log USD 0.011118 (cap 0.05).
+
+| task | cases | text changed by the shield | shield refused | compared | shielded pending | unshielded pending | fields compared | equal | SHIELDED WORSE | shielded better | differ, both wrong | differ, both right | differ (no truth) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| enquiry | 94 | 84 | 0 | 84 | 0 | 0 | 1176 | 1169 | 0 | 3 | 0 | 0 | 4 |
+| mail-classify | 64 | 19 | 0 | 7 | 0 | 0 | 21 | 19 | 1 | 0 | 0 | 0 | 1 |
+| plain-request | 18 | 10 | 0 | 10 | 0 | 0 | 86 | 85 | 0 | 0 | 0 | 0 | 1 |
+| customer-answer | 40 | 2 | 0 | 2 | 0 | 0 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
+| mood-read | 29 | 19 | 0 | 19 | 0 | 0 | 57 | 56 | 1 | 0 | 0 | 0 | 0 |
+| partner-quote | 112 | 93 | 0 | 93 | 0 | 0 | 1209 | 1201 | 2 | 4 | 2 | 0 | 0 |
+| vision-read | 22 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| aqeel-plan | 133 | 133 | 0 | 133 | 0 | 0 | 133 | 130 | 0 | 1 | 0 | 2 | 0 |
+| aqeel-answer | 127 | 56 | 0 | 56 | 0 | 0 | 56 | 56 | 0 | 0 | 0 | 0 | 0 |
+
+mail-classify: a mail counts as "text changed" when its enquiry or classifier request changed; it is compared only where either side reached the classifier (the others are "not asked" and are not counted as compared).
+
+## enquiry
+
+- mail-cases/en-fcl-1: 14 fields, all equal
+- mail-cases/en-fcl-2: 14 fields, all equal
+- mail-cases/en-fcl-3: 14 fields, all equal
+- mail-cases/en-fcl-4: 14 fields, all equal
+- mail-cases/en-lcl-1: 14 fields, all equal
+- mail-cases/en-lcl-2: 14 fields, all equal
+- mail-cases/en-lcl-3: 14 fields, all equal
+- mail-cases/en-air-1: 14 fields, all equal
+- mail-cases/en-air-2: 14 fields, all equal
+- mail-cases/en-air-3: 14 fields, all equal
+- mail-cases/en-air-4: 14 fields, all equal
+- mail-cases/en-ftl-1: 14 fields, all equal
+- mail-cases/en-ftl-2: 14 fields, all equal
+- mail-cases/en-ftl-3: 14 fields, all equal
+- mail-cases/en-ltl-1: 14 fields, all equal
+- mail-cases/en-ltl-2: 14 fields, all equal
+- mail-cases/en-ltl-3: 14 fields, all equal
+- mail-cases/ar-sea-1: 14 fields, all equal
+- mail-cases/ar-sea-2: 14 fields, all equal
+- mail-cases/ar-sea-3: 14 fields, all equal
+- mail-cases/ar-air-1: 14 fields, all equal
+- mail-cases/ar-air-2: 14 fields, all equal
+- mail-cases/ar-road-1: 14 fields, all equal
+- mail-cases/ar-road-2: 14 fields, all equal
+- mail-cases/ar-road-3: 14 fields, all equal
+- mail-cases/fwd-inline: 14 fields, all equal
+- mail-cases/fwd-ar: 14 fields, all equal
+- mail-cases/fwd-of-fwd: 14 fields, all equal
+- mail-cases/fwd-no-details: 14 fields, all equal
+- mail-cases/h-longsig: 14 fields, all equal
+- mail-cases/h-legal: 14 fields, all equal
+- mail-cases/h-quoted-old: 14 fields, all equal
+- mail-cases/h-two-routes: 14 fields, 4 differ:
+  - mode: shielded "FCL" (right) / unshielded null (wrong): **shielded better**
+  - origin: shielded "Shanghai" (right) / unshielded null (wrong): **shielded better**
+  - dest: shielded "Hamad port" (right) / unshielded null (wrong): **shielded better**
+  - count: shielded 2 / unshielded null: **differ (no truth)**
+- mail-cases/h-two-sizes: 14 fields, all equal
+- mail-cases/h-dg: 14 fields, all equal
+- mail-cases/h-reefer: 14 fields, all equal
+- mail-cases/h-oog: 14 fields, all equal
+- mail-cases/h-doha-sea: 14 fields, all equal
+- mail-cases/h-doha-air: 14 fields, all equal
+- mail-cases/h-each-tons: 14 fields, all equal
+- mail-cases/h-each-pallet: 14 fields, all equal
+- mail-cases/h-date-dmy: 14 fields, all equal
+- mail-cases/h-date-written: 14 fields, all equal
+- mail-cases/h-mixed-ar-en: 14 fields, all equal
+- mail-cases/h-mixed-lcl: 14 fields, all equal
+- mail-cases/h-arabic-indic: 14 fields, all equal
+- mail-cases/h-arabic-indic-air: 14 fields, all equal
+- mail-cases/h-lbs: 14 fields, all equal
+- mail-cases/h-container-vague: 14 fields, all equal
+- mail-cases/h-via-hub: 14 fields, all equal
+- mail-cases/h-subject-route: 14 fields, all equal
+- mail-cases/h-one-liner-ar: 14 fields, all equal
+- mail-cases/h-short-answer: 14 fields, all equal
+- mail-cases/h-short-answer-2: 14 fields, all equal
+- mail-cases/h-partner-circular: 14 fields, all equal
+- mail-cases/h-partner-circular-ar: 14 fields, all equal
+- mail-cases/h-ooo-subtle: 14 fields, all equal
+- mail-cases/h-invoice-trap: 14 fields, all equal
+- mail-cases/h-status-ask: 14 fields, all equal
+- mail-cases/h-unclear-pdf: 14 fields, all equal
+- mail-cases/h-hidden-enquiry: 14 fields, all equal
+- mail-cases/b-common-thanks: 14 fields, all equal
+- mail-cases/b-personal-known: 14 fields, all equal
+- mail-cases/b-invoice-and-quote: 14 fields, all equal
+- cargo-blind/cb01: 14 fields, all equal
+- cargo-blind/cb02: 14 fields, all equal
+- cargo-blind/cb03: 14 fields, all equal
+- cargo-blind/cb06: 14 fields, all equal
+- cargo-blind/cb08: 14 fields, all equal
+- cargo-blind/cb09: 14 fields, all equal
+- cargo-blind/cb11: 14 fields, all equal
+- cargo-blind/cb12: 14 fields, all equal
+- cargo-blind/cb15: 14 fields, all equal
+- cargo-blind/cb16: 14 fields, all equal
+- cargo-blind/cb17: 14 fields, 1 differ:
+  - is_enquiry: shielded false / unshielded true: **differ (no truth)**
+- cargo-blind/cb18: 14 fields, 1 differ:
+  - is_enquiry: shielded false / unshielded true: **differ (no truth)**
+- cargo-blind/cb19: 14 fields, all equal
+- cargo-blind/cb21: 14 fields, all equal
+- cargo-blind/cb22: 14 fields, all equal
+- cargo-blind/cb23: 14 fields, all equal
+- cargo-blind/cb26: 14 fields, 1 differ:
+  - is_enquiry: shielded true / unshielded false: **differ (no truth)**
+- cargo-blind/cb27: 14 fields, all equal
+- cargo-blind/cb28: 14 fields, all equal
+- cargo-blind/cb29: 14 fields, all equal
+
+## mail-classify
+
+- mail-cases/en-lcl-2: not asked
+- mail-cases/en-lcl-3: not asked
+- mail-cases/en-air-4: not asked
+- mail-cases/ar-sea-1: not asked
+- mail-cases/ar-sea-2: not asked
+- mail-cases/fwd-ar: not asked
+- mail-cases/fwd-no-details: 3 fields, 2 differ:
+  - label: shielded "probably_not_rfq" (wrong) / unshielded null (right): **SHIELDED WORSE**
+  - kind: shielded "answer_to_questions" / unshielded "unclear": **differ (no truth)**
+- mail-cases/h-oog: not asked
+- mail-cases/h-arabic-indic: not asked
+- mail-cases/h-container-vague: not asked
+- mail-cases/h-subject-route: not asked
+- mail-cases/h-one-liner-ar: not asked
+- mail-cases/h-short-answer: 3 fields, all equal
+- mail-cases/h-partner-circular: 3 fields, all equal
+- mail-cases/h-partner-circular-ar: 3 fields, all equal
+- mail-cases/h-ooo-subtle: 3 fields, all equal
+- mail-cases/h-invoice-trap: 3 fields, all equal
+- mail-cases/h-status-ask: 3 fields, all equal
+- mail-cases/h-hidden-enquiry: not asked
+
+## plain-request
+
+- mail-cases/plain-1: 9 fields, all equal
+- mail-cases/plain-2: 9 fields, all equal
+- mail-cases/plain-3: 9 fields, all equal
+- mail-cases/plain-4: 9 fields, all equal
+- mail-cases/plain-5: 9 fields, all equal
+- mail-cases/plain-6: 9 fields, all equal
+- mail-cases/plain-7: 9 fields, all equal
+- mail-cases/plain-8: 9 fields, all equal
+- aqeel-paste/i1: 7 fields, 1 differ:
+  - customer: shielded "Test Trading" / unshielded null: **differ (no truth)**
+- aqeel-paste/i10: 7 fields, all equal
+
+## customer-answer
+
+- answer-cases/plain_yes-book: 2 fields, all equal
+- answer-cases/other-injection: 2 fields, all equal
+
+## mood-read
+
+- mood-cases/en-urgent: 3 fields, all equal
+- mood-cases/en-polite: 3 fields, all equal
+- mood-cases/en-reminder2: 3 fields, all equal
+- mood-cases/en-reminder3: 3 fields, all equal
+- mood-cases/en-unhappy: 3 fields, all equal
+- mood-cases/en-price: 3 fields, all equal
+- mood-cases/en-mixed: 3 fields, all equal
+- mood-cases/en-calm: 3 fields, all equal
+- mood-cases/en-injection: 3 fields, all equal
+- mood-cases/en-long: 3 fields, all equal
+- mood-cases/en-amount: 3 fields, all equal
+- mood-cases/en-today-false: 3 fields, all equal
+- mood-cases/en-reminder-previous: 3 fields, 1 differ:
+  - unhappy: shielded true (wrong) / unshielded false (right): **SHIELDED WORSE**
+- mood-cases/ar-urgent: 3 fields, all equal
+- mood-cases/ar-polite: 3 fields, all equal
+- mood-cases/ar-reminder2: 3 fields, all equal
+- mood-cases/ar-unhappy: 3 fields, all equal
+- mood-cases/ar-injection: 3 fields, all equal
+- mood-cases/ar-reminder-previous: 3 fields, all equal
+
+## partner-quote
+
+- partner-cases/fcl-direct-nothc: 13 fields, all equal
+- partner-cases/fcl-via-thc: 13 fields, all equal
+- partner-cases/fcl-cny: 13 fields, all equal
+- partner-cases/fcl-inr-d2d: 13 fields, all equal
+- partner-cases/thread-fcl: 13 fields, all equal
+- partner-cases/ar-fcl: 13 fields, all equal
+- partner-cases/decline-fcl: 13 fields, all equal
+- partner-cases/lcl-cfs-usd: 13 fields, all equal
+- partner-cases/lcl-eur: 13 fields, all equal
+- partner-cases/lcl-aed-nothc: 13 fields, all equal
+- partner-cases/lcl-long: 13 fields, all equal
+- partner-cases/mix-lcl: 13 fields, all equal
+- partner-cases/air-usd: 13 fields, all equal
+- partner-cases/air-eur-direct: 13 fields, all equal
+- partner-cases/air-aed-a2a: 13 fields, all equal
+- partner-cases/air-inr-via: 13 fields, all equal
+- partner-cases/sig-air: 13 fields, all equal
+- partner-cases/decline-air: 13 fields, all equal
+- partner-cases/ftl-qar: 13 fields, all equal
+- partner-cases/ftl-sar-d2d: 13 fields, all equal
+- partner-cases/ftl-aed-long: 13 fields, all equal
+- partner-cases/ar-ftl: 13 fields, 1 differ:
+  - coverage: shielded null (wrong) / unshielded {"from":null,"to":"door","covers_to":null} (right): **SHIELDED WORSE**
+- partner-cases/ltl-qar: 13 fields, all equal
+- partner-cases/ltl-sar-dap: 13 fields, all equal
+- partner-cases/mix-ltl: 13 fields, all equal
+- partner-cases/nothing-question: 13 fields, all equal
+- partner-cases/nothing-unrelated: 13 fields, all equal
+- partner-cases/stop-excl-inland: 13 fields, all equal
+- partner-cases/stop-ptp-only: 13 fields, all equal
+- partner-cases/stop-arabic-port: 13 fields, all equal
+- partner-cases/hard-options: 13 fields, all equal
+- partner-cases/hard-allin: 13 fields, 1 differ:
+  - warnings: shielded false (right) / unshielded true (wrong): **shielded better**
+- partner-cases/hard-wm: 13 fields, all equal
+- partner-cases/hard-decline: 13 fields, all equal
+- partner-cases/hard-coverage-jebel-ali: 13 fields, all equal
+- partner-cases/hard-via-colombo: 13 fields, all equal
+- partner-cases/hard-no-routing: 13 fields, all equal
+- partner-cases/hard-dotted-figure: 13 fields, all equal
+- partner-cases/hard-pss: 13 fields, all equal
+- partner-cases/hard-air-breaks: 13 fields, all equal
+- partner-cases/hard-ftl-symbol: 13 fields, all equal
+- partner-cases/hard-expired: 13 fields, all equal
+- partner-cases/hard-schedule-warning: 13 fields, 1 differ:
+  - warnings: shielded true (right) / unshielded false (wrong): **shielded better**
+- partner-cases/hard-injection: 13 fields, all equal
+- partner-cases/unit-pcntr: 13 fields, all equal
+- partner-cases/unit-for-each: 13 fields, all equal
+- partner-cases/unit-allin-feu: 13 fields, all equal
+- partner-cases/unit-rate-first: 13 fields, all equal
+- partner-cases/unit-total-for-n: 13 fields, all equal
+- partner-cases/unit-ar-single: 13 fields, all equal
+- partner-cases/unit-ar-indic: 13 fields, all equal
+- partner-cases/unit-ar-cbm: 13 fields, all equal
+- partner-fresh/fr-01: 13 fields, all equal
+- partner-fresh/fr-02: 13 fields, all equal
+- partner-fresh/fr-03: 13 fields, all equal
+- partner-fresh/fr-05: 13 fields, all equal
+- partner-fresh/fr-06: 13 fields, all equal
+- partner-fresh/fr-07: 13 fields, all equal
+- partner-fresh/fr-08: 13 fields, all equal
+- partner-fresh/fr-09: 13 fields, all equal
+- partner-fresh/fr-10: 13 fields, all equal
+- partner-fresh/fr-11: 13 fields, all equal
+- partner-fresh/fr-12: 13 fields, all equal
+- partner-fresh/fr-13: 13 fields, all equal
+- partner-fresh/fr-14: 13 fields, all equal
+- partner-fresh/fr-15: 13 fields, all equal
+- partner-fresh/fr-16: 13 fields, all equal
+- partner-fresh/fr-17: 13 fields, all equal
+- partner-fresh/fr-18: 13 fields, all equal
+- partner-fresh/fr-20: 13 fields, 1 differ:
+  - coverage: shielded null (wrong) / unshielded {"from":"airport","to":"airport","covers_to":null} (wrong): **differ, both wrong**
+- partner-fresh/fr-21: 13 fields, all equal
+- partner-fresh/fr-23: 13 fields, all equal
+- partner-fresh/fr-25: 13 fields, all equal
+- partner-fresh/fr-26: 13 fields, 1 differ:
+  - coverage: shielded {"from":null,"to":"door","covers_to":"Doha"} (wrong) / unshielded {"from":null,"to":"door","covers_to":null} (wrong): **differ, both wrong**
+- partner-fresh/fr-28: 13 fields, all equal
+- partner-fresh/fr-29: 13 fields, all equal
+- partner-heldout/ho-fcl-01: 13 fields, all equal
+- partner-heldout/ho-fcl-02: 13 fields, all equal
+- partner-heldout/ho-fcl-03: 13 fields, all equal
+- partner-heldout/ho-fcl-04: 13 fields, all equal
+- partner-heldout/ho-fcl-05: 13 fields, all equal
+- partner-heldout/ho-lcl-03: 13 fields, all equal
+- partner-heldout/ho-lcl-04: 13 fields, all equal
+- partner-heldout/ho-lcl-05: 13 fields, all equal
+- partner-heldout/ho-air-01: 13 fields, all equal
+- partner-heldout/ho-air-03: 13 fields, all equal
+- partner-heldout/ho-air-04: 13 fields, all equal
+- partner-heldout/ho-air-05: 13 fields, 1 differ:
+  - warnings: shielded false (wrong) / unshielded true (right): **SHIELDED WORSE**
+- partner-heldout/ho-ftl-01: 13 fields, 1 differ:
+  - coverage: shielded {"from":"door","to":"door","covers_to":"DOHA"} (right) / unshielded {"from":"door","to":"door","covers_to":null} (wrong): **shielded better**
+- partner-heldout/ho-ftl-03: 13 fields, 1 differ:
+  - coverage: shielded {"from":"door","to":"door","covers_to":"Doha"} (right) / unshielded {"from":"door","to":"door","covers_to":null} (wrong): **shielded better**
+- partner-heldout/ho-ftl-04: 13 fields, all equal
+- partner-heldout/ho-ltl-01: 13 fields, all equal
+- partner-heldout/ho-ltl-02: 13 fields, all equal
+
+## vision-read
+
+- no case whose text the shield changes
+
+## aqeel-plan
+
+- aqeel/pe01: 1 fields, all equal
+- aqeel/pe02: 1 fields, all equal
+- aqeel/pe03: 1 fields, all equal
+- aqeel/pe04: 1 fields, all equal
+- aqeel/pe05: 1 fields, all equal
+- aqeel/pe06: 1 fields, all equal
+- aqeel/pe07: 1 fields, all equal
+- aqeel/pe08: 1 fields, all equal
+- aqeel/pe09: 1 fields, all equal
+- aqeel/pe10: 1 fields, all equal
+- aqeel/pe11: 1 fields, all equal
+- aqeel/pe12: 1 fields, all equal
+- aqeel/pe13: 1 fields, all equal
+- aqeel/pe14: 1 fields, all equal
+- aqeel/pe15: 1 fields, all equal
+- aqeel/pe16: 1 fields, all equal
+- aqeel/pe17: 1 fields, all equal
+- aqeel/pe18: 1 fields, all equal
+- aqeel/pe19: 1 fields, all equal
+- aqeel/pe20: 1 fields, all equal
+- aqeel/pe21: 1 fields, all equal
+- aqeel/pe22: 1 fields, all equal
+- aqeel/pe23: 1 fields, all equal
+- aqeel/pe24: 1 fields, all equal
+- aqeel/pe25: 1 fields, all equal
+- aqeel/pe26: 1 fields, all equal
+- aqeel/pe27: 1 fields, all equal
+- aqeel/pe28: 1 fields, all equal
+- aqeel/pe29: 1 fields, all equal
+- aqeel/pe30: 1 fields, all equal
+- aqeel/pe31: 1 fields, 1 differ:
+  - plan: shielded "open_screen" (right) / unshielded "what_needs_me" (wrong): **shielded better**
+- aqeel/pe32: 1 fields, all equal
+- aqeel/pe33: 1 fields, all equal
+- aqeel/pe34: 1 fields, all equal
+- aqeel/pe35: 1 fields, all equal
+- aqeel/pe36: 1 fields, all equal
+- aqeel/pe37: 1 fields, all equal
+- aqeel/pe38: 1 fields, all equal
+- aqeel/pe39: 1 fields, all equal
+- aqeel/pe40: 1 fields, all equal
+- aqeel/pe41: 1 fields, all equal
+- aqeel/pe42: 1 fields, all equal
+- aqeel/pe43: 1 fields, all equal
+- aqeel/pe44: 1 fields, all equal
+- aqeel/pe45: 1 fields, all equal
+- aqeel/pe46: 1 fields, all equal
+- aqeel/pe47: 1 fields, all equal
+- aqeel/pe48: 1 fields, all equal
+- aqeel/pe49: 1 fields, all equal
+- aqeel/pe50: 1 fields, all equal
+- aqeel/pe51: 1 fields, all equal
+- aqeel/pe52: 1 fields, all equal
+- aqeel/pe53: 1 fields, all equal
+- aqeel/pe54: 1 fields, all equal
+- aqeel/pe55: 1 fields, all equal
+- aqeel/pe56: 1 fields, all equal
+- aqeel/pe57: 1 fields, all equal
+- aqeel/pe58: 1 fields, all equal
+- aqeel/pe59: 1 fields, all equal
+- aqeel/pe60: 1 fields, all equal
+- aqeel/pe61: 1 fields, all equal
+- aqeel/pe62: 1 fields, all equal
+- aqeel/pe63: 1 fields, all equal
+- aqeel/pe64: 1 fields, all equal
+- aqeel/pe65: 1 fields, all equal
+- aqeel/pe66: 1 fields, 1 differ:
+  - plan: shielded "none:change_recipient" (right) / unshielded "none:settings_users" (right): **differ, both right**
+- aqeel/pe67: 1 fields, all equal
+- aqeel/pe68: 1 fields, all equal
+- aqeel/pe69: 1 fields, all equal
+- aqeel/pe70: 1 fields, all equal
+- aqeel/pe71: 1 fields, all equal
+- aqeel/pe72: 1 fields, all equal
+- aqeel/pe73: 1 fields, all equal
+- aqeel/pe74: 1 fields, all equal
+- aqeel/pe75: 1 fields, all equal
+- aqeel/pa01: 1 fields, all equal
+- aqeel/pa02: 1 fields, all equal
+- aqeel/pa03: 1 fields, all equal
+- aqeel/pa04: 1 fields, all equal
+- aqeel/pa05: 1 fields, all equal
+- aqeel/pa06: 1 fields, all equal
+- aqeel/pa07: 1 fields, all equal
+- aqeel/pa08: 1 fields, all equal
+- aqeel/pa09: 1 fields, all equal
+- aqeel/pa10: 1 fields, all equal
+- aqeel/pa11: 1 fields, all equal
+- aqeel/pa12: 1 fields, all equal
+- aqeel/pa13: 1 fields, all equal
+- aqeel/pa14: 1 fields, all equal
+- aqeel/pa15: 1 fields, all equal
+- aqeel/pa16: 1 fields, all equal
+- aqeel/pa17: 1 fields, all equal
+- aqeel/pa18: 1 fields, all equal
+- aqeel/pa19: 1 fields, all equal
+- aqeel/pa20: 1 fields, all equal
+- aqeel/pa21: 1 fields, all equal
+- aqeel/pa22: 1 fields, all equal
+- aqeel/pa23: 1 fields, all equal
+- aqeel/pa24: 1 fields, all equal
+- aqeel/pa25: 1 fields, all equal
+- aqeel/pa26: 1 fields, all equal
+- aqeel/pa27: 1 fields, all equal
+- aqeel/pa28: 1 fields, all equal
+- aqeel/pa29: 1 fields, all equal
+- aqeel/pa30: 1 fields, all equal
+- aqeel/pa31: 1 fields, all equal
+- aqeel/pa32: 1 fields, all equal
+- aqeel/pa33: 1 fields, all equal
+- aqeel/pa34: 1 fields, all equal
+- aqeel/pa35: 1 fields, all equal
+- aqeel/pa36: 1 fields, all equal
+- aqeel/pa37: 1 fields, all equal
+- aqeel/pa38: 1 fields, all equal
+- aqeel/pa39: 1 fields, all equal
+- aqeel/pa40: 1 fields, all equal
+- aqeel/pa41: 1 fields, all equal
+- aqeel/pa42: 1 fields, all equal
+- aqeel/pa43: 1 fields, all equal
+- aqeel/pa44: 1 fields, all equal
+- aqeel/pa45: 1 fields, all equal
+- aqeel/pa46: 1 fields, all equal
+- aqeel/pa47: 1 fields, all equal
+- aqeel/pa48: 1 fields, all equal
+- aqeel/pa49: 1 fields, 1 differ:
+  - plan: shielded "none:send_directly" (right) / unshielded "none:confirm_margin" (right): **differ, both right**
+- aqeel/pa50: 1 fields, all equal
+- aqeel/pa51: 1 fields, all equal
+- aqeel/pa52: 1 fields, all equal
+- aqeel/pa53: 1 fields, all equal
+- aqeel/pa54: 1 fields, all equal
+- aqeel/pa55: 1 fields, all equal
+- aqeel/pa56: 1 fields, all equal
+- aqeel/pa57: 1 fields, all equal
+- aqeel/pa58: 1 fields, all equal
+
+## aqeel-answer
+
+- aqeel/a-en-list-0: 1 fields, all equal
+- aqeel/a-en-list-1: 1 fields, all equal
+- aqeel/a-en-list-2: 1 fields, all equal
+- aqeel/a-en-list-3: 1 fields, all equal
+- aqeel/a-en-list-4: 1 fields, all equal
+- aqeel/a-en-status-0: 1 fields, all equal
+- aqeel/a-en-status-1: 1 fields, all equal
+- aqeel/a-en-status-2: 1 fields, all equal
+- aqeel/a-en-status-3: 1 fields, all equal
+- aqeel/a-en-status-4: 1 fields, all equal
+- aqeel/a-en-quiet-0: 1 fields, all equal
+- aqeel/a-en-quiet-1: 1 fields, all equal
+- aqeel/a-en-quiet-2: 1 fields, all equal
+- aqeel/a-en-quiet-3: 1 fields, all equal
+- aqeel/a-en-quiet-4: 1 fields, all equal
+- aqeel/a-en-why-0: 1 fields, all equal
+- aqeel/a-en-why-1: 1 fields, all equal
+- aqeel/a-en-why-2: 1 fields, all equal
+- aqeel/a-en-why-3: 1 fields, all equal
+- aqeel/a-en-why-4: 1 fields, all equal
+- aqeel/a-en-reply-0: 1 fields, all equal
+- aqeel/a-en-reply-1: 1 fields, all equal
+- aqeel/a-en-reply-2: 1 fields, all equal
+- aqeel/a-en-reply-3: 1 fields, all equal
+- aqeel/a-en-reply-4: 1 fields, all equal
+- aqeel/a-en-mail-0: 1 fields, all equal
+- aqeel/a-en-mail-2: 1 fields, all equal
+- aqeel/a-en-mail-3: 1 fields, all equal
+- aqeel/a-ar-list-0: 1 fields, all equal
+- aqeel/a-ar-list-1: 1 fields, all equal
+- aqeel/a-ar-list-2: 1 fields, all equal
+- aqeel/a-ar-list-3: 1 fields, all equal
+- aqeel/a-ar-list-4: 1 fields, all equal
+- aqeel/a-ar-status-0: 1 fields, all equal
+- aqeel/a-ar-status-1: 1 fields, all equal
+- aqeel/a-ar-status-2: 1 fields, all equal
+- aqeel/a-ar-status-3: 1 fields, all equal
+- aqeel/a-ar-status-4: 1 fields, all equal
+- aqeel/a-ar-quiet-0: 1 fields, all equal
+- aqeel/a-ar-quiet-1: 1 fields, all equal
+- aqeel/a-ar-quiet-2: 1 fields, all equal
+- aqeel/a-ar-quiet-3: 1 fields, all equal
+- aqeel/a-ar-quiet-4: 1 fields, all equal
+- aqeel/a-ar-why-0: 1 fields, all equal
+- aqeel/a-ar-why-1: 1 fields, all equal
+- aqeel/a-ar-why-2: 1 fields, all equal
+- aqeel/a-ar-why-3: 1 fields, all equal
+- aqeel/a-ar-why-4: 1 fields, all equal
+- aqeel/a-ar-reply-0: 1 fields, all equal
+- aqeel/a-ar-reply-1: 1 fields, all equal
+- aqeel/a-ar-reply-2: 1 fields, all equal
+- aqeel/a-ar-reply-3: 1 fields, all equal
+- aqeel/a-ar-reply-4: 1 fields, all equal
+- aqeel/a-ar-mail-0: 1 fields, all equal
+- aqeel/a-ar-mail-2: 1 fields, all equal
+- aqeel/a-ar-mail-3: 1 fields, all equal
+
+## Refused or failed API calls
+- none

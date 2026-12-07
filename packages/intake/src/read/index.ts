@@ -20,3 +20,6 @@ export * from './classify.ts';
 export * from './parties.ts';
 export * from './image-enquiry.ts';
 export * from './cargo-facts.ts';
+export * from './cargo-model.ts';
+export * from './cargo-merge.ts';
+export * from './prompt-blocks.ts';

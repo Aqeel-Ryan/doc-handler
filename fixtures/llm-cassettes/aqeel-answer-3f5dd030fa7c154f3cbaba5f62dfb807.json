@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 145,
+  "output_tokens": 110,
+  "answer": {
+    "answer": "لم يطابق الشريك PARTNER_1 الطلب RFQ-2026-0111 لأنه يخدم الدولتين (CN->QA) لكن ميناء المنشأ لديه هو CNNGB وليس CNSHA.",
+    "cites": [
+      "RFQ-2026-0111"
+    ]
+  },
+  "recorded_at": "2026-12-07T15:58:46.479Z"
+}

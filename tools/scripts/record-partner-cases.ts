@@ -10,7 +10,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadEnv } from '../../packages/db/src/env.ts';
-import { anthropicClient, cappedClient, cassetteDir, cassetteFile, ClaudeJsonReader, modelFor, readCassette, setUsageSink, type CapStats } from '../../packages/llm/src/index.ts';
+import { createGateway, fixedDictionary, modelFor, cassetteDir, readCassette, setUsageSink } from '../../packages/llm/src/index.ts';
+import { emptyCapStats, type CapStats } from '../../packages/llm/src/record.ts';
+import { capOf, endRun, haltNote, liveCallsLine, PendingCalls, runClient } from './lib/recording.ts';
+import { FIXTURE_DICTIONARY } from '../../fixtures/shield/dictionary.ts';
 import { askPartnerModel, PARTNER_QUOTE_TASK, QUOTE_INSTRUCTIONS, QUOTE_SCHEMA } from '../../packages/sourcing/src/quote/index.ts';
 import { AFFECTED_IDS, CASES, type PartnerCase } from '../../fixtures/partner-cases/index.ts';
 import { differences, keyOfModel, keyOfTruth, mentionsOk, modelRequestText, runCase, sameField, type Key } from '../../fixtures/partner-cases/run.ts';
@@ -19,13 +22,14 @@ import { differences, keyOfModel, keyOfTruth, mentionsOk, modelRequestText, runC
 export const CAP_ALL = { calls: 62, usd: 0.6 };
 export const CAP_AFFECTED = { calls: 30, usd: 0.3 };
 const onlyAffected = process.env.ONLY === 'affected';
-const { calls: CAP_CALLS, usd: CAP_USD } = onlyAffected ? CAP_AFFECTED : CAP_ALL;
+const CAP = capOf(onlyAffected ? CAP_AFFECTED : CAP_ALL);   // MAX_CALLS / MAX_USD replace the default
+const { calls: CAP_CALLS, usd: CAP_USD } = CAP;
 const RUN_CASES: PartnerCase[] = onlyAffected ? CASES.filter((c) => AFFECTED_IDS.includes(c.id)) : CASES;
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const reportOnly = process.env.REPORT_ONLY === '1';   // replays the cassettes already recorded: no key, no call, no cost
 
 const usage: Array<{ task: string; model: string; status: string; in: number | null; out: number | null; cost: number | null }> = [];
-let cap: CapStats = { calls: 0, spent: 0, capHit: false, refusals: [] };
+let cap: CapStats = emptyCapStats();
 
 interface Row {
   c: PartnerCase; rules: Key; rulesNotes: string[];
@@ -42,18 +46,31 @@ async function main(): Promise<void> {
     if (process.env.SPOT_RECORD !== '1' || !process.env.ANTHROPIC_API_KEY) { console.error('Set SPOT_RECORD=1 and have ANTHROPIC_API_KEY in .env (never printed), or run with REPORT_ONLY=1. Nothing was called.'); process.exitCode = 2; return; }
   }
   setUsageSink((e) => { usage.push({ task: e.task, model: e.model, status: e.status, in: e.inputTokens, out: e.outputTokens, cost: e.cost }); });
-  const capped = cappedClient(anthropicClient(process.env.ANTHROPIC_API_KEY ?? 'unused'), { maxCalls: CAP_CALLS, maxUsd: CAP_USD });
+  const capped = runClient(CAP);   // on a dry pass a client that never calls
   cap = capped.stats;
   const dir = cassetteDir();
-  const recorder = new ClaudeJsonReader({ mode: reportOnly ? 'replay' : 'fill', client: capped.client, dir });   // direct calls: the model is asked about EVERY case
-  const flow = new ClaudeJsonReader({ mode: 'replay', dir });   // the product's whole path replays what was just recorded: it never calls
+  const recorder = createGateway({ dictionary: fixedDictionary(FIXTURE_DICTIONARY), mode: reportOnly ? 'replay' : 'fill', client: capped.client, dir });   // direct calls: the model is asked about EVERY case
+  const flow = createGateway({ dictionary: fixedDictionary(FIXTURE_DICTIONARY), mode: 'replay', dir });   // the product's whole path replays what was just recorded: it never calls
   const model = modelFor(PARTNER_QUOTE_TASK);
-  const hasCassette = (c: PartnerCase) => !!readCassette(cassetteFile(dir, model, { name: PARTNER_QUOTE_TASK, instructions: QUOTE_INSTRUCTIONS, schema: QUOTE_SCHEMA, text: modelRequestText(c), maxTokens: 4000 }));
+  // recorded = a cassette exists for the SHIELDED request (name-shield gateway, fixture dictionary: decision 28)
+  const keyer = createGateway({ dictionary: fixedDictionary(FIXTURE_DICTIONARY), mode: 'replay', dir });
+  const recordedIds = new Set<string>();
+  // dry pass: one request per case with no cassette (the direct ask; the whole flow only replays it). flowPending: a flow request with no cassette, which a live run would NOT record.
+  const pending = new PendingCalls(), flowPending = new PendingCalls();
+  for (const c of RUN_CASES) {
+    const task = { name: PARTNER_QUOTE_TASK, instructions: QUOTE_INSTRUCTIONS, schema: QUOTE_SCHEMA, text: modelRequestText(c), maxTokens: 4000 };
+    const f = await keyer.cassetteFileOf(task);
+    if (f && readCassette(f)) recordedIds.add(c.id); else if (reportOnly) await pending.note(keyer, task, c.id);
+  }
+  if (reportOnly) flowPending.watch(flow);
+  const hasCassette = (c: PartnerCase) => recordedIds.has(c.id);
   const noCassettesAtStart = RUN_CASES.filter((c) => !hasCassette(c)).length;
   if (reportOnly && noCassettesAtStart === RUN_CASES.length) console.log(`NO CASSETTES EXIST YET for the ${RUN_CASES.length} cases (model ${model}, dir ${dir}): this is the RULES ALONE. Nothing is asked of a model.\n`);
 
   const rows: Row[] = [];
   for (const c of RUN_CASES) {
+    if (cap.stopped) break;   // the provider refused a call: the run stops at once (no further call is sent, the report says so)
+    flowPending.caseId = c.id;
     const rules = await runCase(c, null);
     const row: Row = { c, rules: rules.key, rulesNotes: rules.result.notes, model: { status: 'no cassette', key: null }, flow: null };
     if (!reportOnly && cap.capHit) row.model.status = 'cap';
@@ -70,7 +87,7 @@ async function main(): Promise<void> {
       }
     }
     rows.push(row);
-    process.stdout.write(`${c.id.padEnd(26)} truth=${c.truth.outcome.padEnd(8)} rules=${kindOf(row.rules).padEnd(28)} model=${row.model.status === 'asked' ? kindOf(row.model.key) : row.model.status}  [calls ${cap.calls}, USD ${cap.spent.toFixed(4)}]\n`);
+    process.stdout.write(`${c.id.padEnd(26)} truth=${c.truth.outcome.padEnd(8)} rules=${kindOf(row.rules).padEnd(28)} model=${row.model.status === 'asked' ? kindOf(row.model.key) : row.model.status}  [calls ${cap.answered} answered / ${cap.refused} refused, USD ${cap.spent.toFixed(4)}]\n`);
   }
 
   // ── the report ──
@@ -137,8 +154,8 @@ async function main(): Promise<void> {
     `# Partner-reply recording run, ${new Date().toISOString().slice(0, 10)}${onlyAffected ? ` (ONLY=affected: ${rows.length} of ${CASES.length} cases)` : ''}${reportOnly ? ' (DRY PASS: replay only, no live call)' : ''}`,
     '',
     !anyModel ? `**NO CASSETTES EXIST YET: this report is the RULES ALONE. No model was asked, nothing was called, nothing was spent.** (Record with SPOT_RECORD=1.)` : `Model readings: ${stats.asked} of ${rows.length} cases (${rows.length - stats.asked} without one).`,
-    `Synthetic replies only (fixtures/partner-cases), ${rows.length} cases, today = 2026-12-01. Live calls: ${cap.calls} (cap ${CAP_CALLS}); cost from the usage log USD ${sum((u) => u.cost).toFixed(6)} (cap ${CAP_USD})${cap.capHit ? ' **CAP REACHED: the run stopped early**' : ''}. Replayed from cassettes: ${replayed}.`,
-    `Tokens (live calls): ${sum((u) => u.in)} in, ${sum((u) => u.out)} out. Failed calls: ${live.filter((u) => u.status === 'failed').length}.`,
+    `Synthetic replies only (fixtures/partner-cases), ${rows.length} cases, today = 2026-12-01. ${liveCallsLine(cap)} (cap ${CAP_CALLS}, counting both); cost from the usage log USD ${sum((u) => u.cost).toFixed(6)} (cap ${CAP_USD})${haltNote(cap)}. Replayed from cassettes: ${replayed}.`,
+    `Tokens (live calls): ${sum((u) => u.in)} in, ${sum((u) => u.out)} out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): ${live.filter((u) => u.status === 'failed').length}.`,
     '',
     '## Per task', ...(Object.keys(byTask).length ? Object.entries(byTask).map(([k, v]) => `- ${k}: ${v.n} calls (${v.failed} failed), ${v.inp} in / ${v.out} out tokens, USD ${v.cost.toFixed(6)}`) : ['- no live call was made']),
     '',
@@ -152,14 +169,15 @@ async function main(): Promise<void> {
     '', '## What the rules alone read differently from truth (reader findings; no rule was tuned)', ...(rulesWrong.length ? rulesWrong : ['- none']),
     '', '## What the checks dropped or refused from the model\'s reading (sentence not in the mail, figure not in it, unit or currency not stated, routing without the partner\'s words ...)', ...(anyModel ? (dropped.length ? dropped : ['- none']) : ['- no model readings yet']),
     '', '## Refused or failed API calls', ...(cap.refusals.length ? cap.refusals.map((x) => `- ${x}`) : ['- none']), ...failedCalls,
+    ...(reportOnly ? pending.report(`record-partner-${'cases'}`, CAP, `MAX_CALLS / MAX_USD; ONLY=affected uses ${CAP_AFFECTED.calls} calls / USD ${CAP_AFFECTED.usd}`, [`Whole-flow requests (replayed, never recorded) with no cassette, among the cases that have one for the direct ask: ${flowPending.total}.`]) : []),
   ].join('\n');
   fs.mkdirSync(path.join(root, 'docs/records'), { recursive: true });
   const reportFile = reportOnly ? 'PARTNER-RECORDING-RUN.dry-pass.md' : 'PARTNER-RECORDING-RUN.md';
   fs.writeFileSync(path.join(root, 'docs/records', reportFile), `${md}\n`);
   fs.mkdirSync(path.join(root, 'fixtures/partner-cases'), { recursive: true });
-  if (live.length) fs.appendFileSync(path.join(root, 'fixtures/partner-cases/usage.jsonl'), `${live.map((u) => JSON.stringify({ ...u, run: new Date().toISOString() })).join('\n')}\n`);
+  if (!reportOnly && live.length) fs.appendFileSync(path.join(root, 'fixtures/partner-cases/usage.jsonl'), `${live.map((u) => JSON.stringify({ ...u, run: new Date().toISOString() })).join('\n')}\n`);
   // What the reader did, so the replay test can hold it still. Not written when there is no cassette at all (the test then skips, with a message).
-  if (anyModel) {
+  if (anyModel && !reportOnly && !cap.stopped) {   // not after a refusal: a run cut short would drop the cases it did not reach from observed.json   // a dry pass writes only its own report
     const file = path.join(root, 'fixtures/partner-cases/observed.json');
     // ONLY=affected: the cases not run keep what they had; the others are replaced.
     const before: Record<string, unknown> = onlyAffected && fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>) : {};
@@ -167,7 +185,7 @@ async function main(): Promise<void> {
     const merged = { ...before, ...fresh };
     fs.writeFileSync(file, `${JSON.stringify(Object.fromEntries(CASES.filter((c) => merged[c.id]).map((c) => [c.id, merged[c.id]])), null, 2)}\n`);
   }
-  console.log(`\n${md.split('\n').slice(0, 14).join('\n')}\n\nStop-short statements:\n${stopLines.join('\n')}\n(full report: docs/records/${reportFile}${anyModel ? '; fixtures/partner-cases/observed.json written' : '; observed.json NOT written: no cassettes'})`);
-  if (cap.capHit) process.exitCode = 3;
+  console.log(`\n${md.split('\n').slice(0, 14).join('\n')}\n\nStop-short statements:\n${stopLines.join('\n')}\n(full report: docs/records/${reportFile}${anyModel && !reportOnly && !cap.stopped ? '; fixtures/partner-cases/observed.json written' : cap.stopped ? '; observed.json NOT written: the provider refused a call' : '; observed.json NOT written: no cassettes'})`);
+  endRun(cap);
 }
 main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exitCode = 1; });

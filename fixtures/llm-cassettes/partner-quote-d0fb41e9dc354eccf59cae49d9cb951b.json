@@ -1,0 +1,41 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 150,
+  "output_tokens": 331,
+  "answer": {
+    "outcome": "quote",
+    "currency": "CNY",
+    "unit_amount": 24.5,
+    "unit": "per_kg",
+    "unit_said": "per kg",
+    "price_evidence": "PVG - DOH, CNY 24.5 per kg, transit 2 days.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 2,
+    "transit_evidence": "PVG - DOH, CNY 24.5 per kg, transit 2 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "airport",
+    "covers_to": "DOH airport",
+    "coverage_text": "Rate is up to DOH airport only.",
+    "charges": [],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "Customs clearance and delivery to your door in Doha are not included."
+    ],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T19:59:05.818Z"
+}

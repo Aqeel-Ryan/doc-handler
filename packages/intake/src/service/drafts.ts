@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, choiceValue, footerOwner, greetingName, pickDraftLanguage, stampFooter } from '@spot/kernel';
+import { addTimeline, audit, choiceValue, footerOwner, greetingName, pickDraftLanguage, stampFooter, assertNoPlaceholder } from '@spot/kernel';
 import { customerHabits } from '../inbox/habits.ts';
 import { hasArabic } from '../read/text.ts';
 
@@ -94,6 +94,7 @@ export async function upsertQuestionsDraft(tx: Tx, rfqId: string, actor = 'syste
       [existing.id, addr.to, addr.cc, addr.subject, body, language, addr.inReplyTo, addr.references, basis]);
     return existing.id as string;
   }
+  assertNoPlaceholder('a draft', [addr.subject, body]);   // name shield (decision 28)
   const id = (await tx.query(
     `INSERT INTO rfq_message (tenant_id, rfq_id, kind, recipient_basis, to_addrs, cc_addrs, subject, body, language, in_reply_to, references_ids, created_by)
      VALUES (app_current_tenant(), $1, 'customer_questions', $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,

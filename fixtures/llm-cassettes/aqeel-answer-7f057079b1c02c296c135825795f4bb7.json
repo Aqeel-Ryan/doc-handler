@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 183,
+  "output_tokens": 129,
+  "answer": {
+    "answer": "Only if the Admin has switched it on. When it is on, you are asked whether to send the protection document first. Press {{ui:yes_send_it}} to get a draft with the document attached, or press {{ui:skip_the_document}} and give a reason. A manager approves a skip where there is one.",
+    "cites": [
+      "{{ui:partner_protection_document}}",
+      "/settings/protection"
+    ]
+  },
+  "recorded_at": "2026-12-07T19:40:58.225Z"
+}

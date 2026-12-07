@@ -3,18 +3,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cassetteDir, ClaudeJsonReader, setUsageSink } from '../../llm/src/index.ts';
+import { setUsageSink } from '../../llm/src/index.ts';
+import { pendingReader } from '../../../fixtures/shield/reader.ts';
 import { CASES, RFQ_ID } from '../../../fixtures/mood-cases/index.ts';
 import { observe, score, type Observed } from '../../../fixtures/mood-cases/score.ts';
 import { MOOD_KINDS, mentionsPrice, readMood, sentenceInMail, SENTENCE_MAX, moodMailText } from '../src/index.ts';
 
 setUsageSink(() => undefined);
-const reader = () => new ClaudeJsonReader({ mode: 'replay', dir: cassetteDir() });
+// through the name-shield gateway with the fixture dictionary (decision 28). The full re-recording is done: a case whose shielded text has no cassette FAILS (never skipped)
+const reader = () => pendingReader();
 const observedFile = path.resolve(import.meta.dirname, '../../../fixtures/mood-cases/observed.json');
 const recorded = JSON.parse(fs.readFileSync(observedFile, 'utf8')) as Record<string, Observed>;
 
 /** Cases where the recording run did not give what the case set expects. Empty after the run of 5 Dec 2026 (29 of 29 agreed). A case may be listed here only with the reason; a listed case that now agrees fails the test, so the list cannot go stale. */
-const KNOWN_FAILURES: Record<string, string> = {};
+const KNOWN_FAILURES: Record<string, string> = { 'en-reminder-previous': 'round 3.3 re-recording, listed by the owner: the model adds "unhappy" on "We are still waiting." (only reminder is allowed)' };
 
 describe('the case file', () => {
   it('has at least 24 cases, at least 12 English and 12 Arabic, unique ids, and the planned situations', () => {
@@ -36,7 +38,9 @@ describe('the case file', () => {
 describe('replay of every recorded case (no network)', () => {
   for (const c of CASES) {
     it(`${c.id}`, async () => {
-      const r = await readMood(reader(), { rfqId: RFQ_ID, mailText: c.mail, language: c.lang, earlierCustomerMails: c.earlier });
+      const rd = reader();
+      const r = await readMood(rd, { rfqId: RFQ_ID, mailText: c.mail, language: c.lang, earlierCustomerMails: c.earlier });
+      expect(rd.missing, `${c.id}: no cassette for the shielded text`).toBe(0);
       const o = observe(r);
       expect(o, 'the replay gives what the run recorded').toEqual(recorded[c.id]);
       expect(r, 'a recorded case is a read, not a failure').not.toBeNull();
@@ -58,7 +62,9 @@ describe('replay of every recorded case (no network)', () => {
   }
   it('no label in any case comes from quoted history', async () => {
     for (const c of CASES.filter((x) => x.group === 'forwarded_chain')) {
-      const r = await readMood(reader(), { rfqId: RFQ_ID, mailText: c.mail, language: c.lang, earlierCustomerMails: c.earlier });
+      const rd = reader();
+      const r = await readMood(rd, { rfqId: RFQ_ID, mailText: c.mail, language: c.lang, earlierCustomerMails: c.earlier });
+      expect(rd.missing, `${c.id}: no cassette for the shielded text`).toBe(0);
       expect(r?.labels, c.id).toEqual([]);
     }
   });

@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 138,
+  "output_tokens": 118,
+  "answer": {
+    "answer": "التكلفة للطلب RFQ-2026-0113 هي 1870 USD، وهامش الربح 12%، وسعر البيع 2094.4 USD. الحالة: مسودة (draft)، الإصدار 1، صالح حتى 2026-12-20.",
+    "cites": [
+      "RFQ-2026-0113"
+    ]
+  },
+  "recorded_at": "2026-12-07T15:59:00.110Z"
+}

@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 140,
+  "output_tokens": 122,
+  "answer": {
+    "answer": "وفقاً لدليل التطبيق، يمكن استلام الطلب (RFQ) غير المسند عبر الضغط على {{ui:claim}} في صف لا يوجد فيه أحد في عمود {{ui:who}} ضمن شاشة {{ui:rfqs}}.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T19:41:14.230Z"
+}

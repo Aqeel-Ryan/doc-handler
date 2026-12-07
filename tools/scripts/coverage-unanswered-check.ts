@@ -5,7 +5,8 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { PORT_ROW_SQL, PortResolver, STARTER_ALIASES, fullKey, portModeOfLane, type PortRow } from '../../packages/kernel/src/index.ts';
-import { cassetteDir, ClaudeJsonReader, setUsageSink } from '../../packages/llm/src/index.ts';
+import { createGateway, fixedDictionary, cassetteDir, setUsageSink } from '../../packages/llm/src/index.ts';
+import { FIXTURE_DICTIONARY } from '../../fixtures/shield/dictionary.ts';
 import { preAnswerOf } from '../../packages/quoting/src/compare/choose-coverage.ts';
 import { limitingWords, otherPlaces } from '../../packages/quoting/src/compare/coverage-limits.ts';
 import { stopsShort } from '../../packages/quoting/src/compare/coverage.ts';
@@ -24,7 +25,7 @@ const rows = (await db.query(PORT_ROW_SQL)).rows as PortRow[];
 await db.end();
 const resolver = new PortResolver(rows, new Map(STARTER_ALIASES.map((a) => [fullKey(a.written), a.locode]))).withHome('QA');
 setUsageSink(() => {});
-const reader = new ClaudeJsonReader({ mode: 'replay', dir: cassetteDir() });
+const reader = createGateway({ dictionary: fixedDictionary(FIXTURE_DICTIONARY), mode: 'replay', dir: cassetteDir() });
 
 const side = (text: string, mode: PartnerCase['lane']['mode']) => {
   const r = resolver.resolve(text, null, portModeOfLane(mode));

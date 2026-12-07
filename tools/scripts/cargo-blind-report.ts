@@ -1,8 +1,8 @@
-// Runs the cargo-facts RULES once over the blind set (docs/records/blind-drafts/cargo-facts-blind-30.json, written without sight of the rules) and reports caught / missed / wrong / false. Does not tune anything.
+// Runs the cargo-facts RULES once over the blind set (fixtures/cargo-blind/cargo-facts-blind-30.json, written without sight of the rules) and reports caught / missed / wrong / false. Does not tune anything.
 import fs from 'node:fs';
 import { readCargoFacts } from '../../packages/intake/src/read/cargo-facts.ts';
 type A = Record<string, any>;
-const set = JSON.parse(fs.readFileSync('docs/records/blind-drafts/cargo-facts-blind-30.json', 'utf8')) as Array<{ id: string; subject: string; body: string; expected: A }>;
+const set = JSON.parse(fs.readFileSync('fixtures/cargo-blind/cargo-facts-blind-30.json', 'utf8')) as Array<{ id: string; subject: string; body: string; expected: A }>;
 const tot: Record<string, { stated: number; caught: number; missed: number; wrong: number; falsePos: number }> = {};
 const row = (k: string) => (tot[k] ??= { stated: 0, caught: 0, missed: 0, wrong: 0, falsePos: 0 });
 const near = (a: any, b: any) => typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) / Math.max(1, Math.abs(b)) < 0.02;

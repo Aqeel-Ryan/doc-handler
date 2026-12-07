@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 159,
+  "output_tokens": 108,
+  "answer": {
+    "answer": "After you upload a CSV file, press {{ui:check_the_file}} to check it. Then press {{ui:import_as_a_draft}} to import it as a draft, and press {{ui:activate}} to make the rates live.",
+    "cites": [
+      "{{ui:rate_sheets}}",
+      "/rate-sheets"
+    ]
+  },
+  "recorded_at": "2026-12-07T15:59:33.433Z"
+}

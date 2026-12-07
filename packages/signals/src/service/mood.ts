@@ -1,4 +1,5 @@
 import type { Tx } from '@spot/db';
+import { assertNoPlaceholder } from '@spot/kernel';
 import type { MoodKind, MoodRead } from '../read/index.ts';
 
 /**
@@ -21,6 +22,7 @@ export async function saveMood(tx: Tx, input: SaveMoodInput): Promise<number> {
   const rows: Array<{ kind: MoodKind | 'calm'; sentence: string; count: number | null }> = input.read.labels.length
     ? input.read.labels.map((l) => ({ kind: l.kind, sentence: l.sentence, count: l.kind === 'reminder' ? l.reminderCount ?? null : null }))
     : [{ kind: 'calm', sentence: '', count: null }];
+  assertNoPlaceholder('a mood sentence', rows.map((r) => r.sentence));   // name shield (decision 28): the model's sentence, restored by the gateway
   let added = 0;
   for (const r of rows) {
     added += (await tx.query(

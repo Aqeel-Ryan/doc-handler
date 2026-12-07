@@ -34,7 +34,10 @@ describe('the currency alias table', () => {
     expect(readCurrencyField(' dirham ')).toEqual({ code: 'AED', assumedFrom: 'dirham' });
     expect(readCurrencyField('Dirhams')).toEqual({ code: 'AED', assumedFrom: 'dirham' });
     expect(readCurrencyField('Dhs.')).toEqual({ code: 'AED', assumedFrom: 'dirham' });
-    expect(readCurrencyField('درهم')).toEqual({ code: 'AED', assumedFrom: 'dirham' });
+    expect(readCurrencyField('درهم')).toEqual({ code: 'AED', assumedFrom: 'درهم' });
+    // the owner's ruling (round 3.3): the bare Arabic dollar is read like '$', shown as written
+    expect(readCurrencyField('دولار')).toEqual({ code: 'USD', assumedFrom: 'دولار' });
+    expect(readCurrencyField(' دولارات ')).toEqual({ code: 'USD', assumedFrom: 'دولارات' });
     expect(readCurrencyField('US$')).toEqual({ code: 'USD', assumedFrom: null });
     expect(readCurrencyField('USD$')).toEqual({ code: 'USD', assumedFrom: null });
     expect(readCurrencyField('UAE dirham')).toEqual({ code: 'AED', assumedFrom: null });
@@ -52,6 +55,15 @@ describe('the currency alias table', () => {
     expect(currencyAssumedIn('Trucking 2,300 UAE dirhams per trip', 'AED')).toBeNull();
     expect(currencyAssumedIn('Trucking AED 2,300, i.e. 2,300 dirhams', 'AED')).toBeNull();
     expect(currencyAssumedIn('Rate EUR 900 and $ 50 fee', 'EUR')).toBeNull();
+    // the owner's ruling (round 3.3): a bare دولار / درهم is assumed and shown as written; the named ones (أمريكي, إماراتي) and other dollars are not
+    expect(currencyAssumedIn('سعر الحاوية الواحدة 1450 دولار، مدة الشحن 25 يوم.', 'USD')).toBe('دولار');
+    expect(currencyAssumedIn('السعر ١٬٤٥٠ دولارات للحاوية', 'USD')).toBe('دولارات');
+    expect(currencyAssumedIn('السعر 1450 دولار أمريكي للحاوية', 'USD')).toBeNull();
+    expect(currencyAssumedIn('الأسعار بالدولار الأمريكي للحاوية الواحدة', 'USD')).toBeNull();
+    expect(currencyAssumedIn('السعر 1450 دولار كندي للحاوية', 'USD')).toBeNull();
+    expect(currencyAssumedIn('السعر ١٤٥٠ درهم للحاوية', 'AED')).toBe('درهم');
+    expect(currencyAssumedIn('السعر ١٤٥٠ درهم إماراتي للحاوية', 'AED')).toBeNull();
+    expect(currencyAssumedIn('السعر ١٤٥٠ درهم مغربي للحاوية', 'AED')).toBeNull();
   });
   it('is the same table docs/records/REVIEW-LATER.md lists: every alias with its code and reason, and every ambiguous word with its reason, in the same order', () => {
     expect(rows(between('aliases'))).toEqual(CURRENCY_ALIASES.map((a) => [`\`${a.alias}\``, a.code, a.why]));

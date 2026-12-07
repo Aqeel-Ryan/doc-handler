@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 194,
+  "output_tokens": 184,
+  "answer": {
+    "answer": "فقط عندما يفعّل المسؤول هذا الخيار، ستُسأل عما إذا كنت تريد إرسال مستند حماية الشريك أولاً. اضغط {{ui:yes_send_it}} لإنشاء مسودة مع إرفاق المستند، أو {{ui:skip_the_document}} واذكر السبب. يوافق المدير على التخطي حيثما يُطلب ذلك.",
+    "cites": [
+      "{{ui:partner_protection_document}}",
+      "/settings/protection"
+    ]
+  },
+  "recorded_at": "2026-12-07T16:01:05.654Z"
+}

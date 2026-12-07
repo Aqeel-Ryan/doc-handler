@@ -1,0 +1,62 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 129,
+  "output_tokens": 399,
+  "answer": {
+    "is_enquiry": false,
+    "customer_name": "",
+    "mode": "none",
+    "origin": "",
+    "destination": "",
+    "goods": "",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 6,
+    "weight_kg": 4200,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "unsure",
+    "unsure_fields": [
+      "is_enquiry",
+      "mode"
+    ],
+    "piece_size": {
+      "length": 2.4,
+      "width": 1.1,
+      "height": 1.3,
+      "unit": "m",
+      "sentence": "Each piece is 700 kg and measures 2.4 x 1.1 x 1.3 m."
+    },
+    "piece_weight": {
+      "value": 700,
+      "unit": "kg",
+      "sentence": "Each piece is 700 kg and measures 2.4 x 1.1 x 1.3 m."
+    },
+    "stackable": {
+      "value": "no",
+      "sentence": "No stacking."
+    },
+    "dangerous_goods": {
+      "value": "not_stated",
+      "un_numbers": [],
+      "classes": [],
+      "sentence": ""
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-07T19:54:23.369Z"
+}

@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 147,
+  "output_tokens": 396,
+  "answer": {
+    "answer": "«التي مرّرتها» تقابل {{ui:passed_on_by_me}} في اللوحة، وهي طلبات عروض الأسعار الفائزة لك بعد تسليمها، وما زالت تابعة لك ويمكنك متابعة العمل عليها.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T19:42:11.213Z"
+}

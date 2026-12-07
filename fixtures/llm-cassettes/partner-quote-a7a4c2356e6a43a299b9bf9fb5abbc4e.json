@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 150,
+  "output_tokens": 417,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 12,
+    "unit": "per_cbm",
+    "unit_said": "للمتر المكعب",
+    "price_evidence": "السعر USD 12 للمتر المكعب، مدة الشحن 30 يوم.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 30,
+    "transit_evidence": "السعر USD 12 للمتر المكعب، مدة الشحن 30 يوم.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "السعر",
+        "currency": "USD",
+        "amount": 12,
+        "basis": "per_cbm",
+        "basis_said": "للمتر المكعب",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "السعر USD 12 للمتر المكعب، مدة الشحن 30 يوم."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T19:45:36.856Z"
+}

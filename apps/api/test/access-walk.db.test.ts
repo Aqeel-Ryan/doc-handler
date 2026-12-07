@@ -128,6 +128,8 @@ const ROUTES: Record<string, Route> = {
   'POST /rfqs/:id/colleague-questions/:qid/answer': priv({ id: 'rfq', qid: 'colleagueQ' }, () => ({ text: 'Not sent yet' }), { grant: { mina: [404] } }),
   'GET /rfqs/:id/cargo-flags': priv(RFQ),
   'POST /rfqs/:id/cargo-facts/remove': priv(RFQ, () => ({ key: 'piece_weight' })),
+  'POST /rfqs/:id/cargo-checks/confirm': priv(RFQ, () => ({ key: 'piece_weight', source: 'model' })),   // round 3.3: a cargo fact the model and the rules read differently, put to the person
+  'POST /rfqs/:id/cargo-checks/remove': priv(RFQ, () => ({ key: 'piece_weight' })),
   // the RFQ and what hangs on it
   'GET /rfqs/:id': priv(RFQ),
   // learning (decision 46): what an RFQ's screen shows as recommended (the coordinator who works it; the Manager reads the RFQ and nothing of this), and revoking a learned entry (a coordinator who may see it, and the Owner; never the Admin)

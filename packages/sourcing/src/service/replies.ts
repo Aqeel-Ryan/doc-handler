@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isCurrencyCode, withChargeType, type Tx } from '@spot/db';
-import { addTimeline, audit, canonicalCurrency, DEFAULT_VOLUMETRIC_DIVISOR, footerOwner, loadPortResolver, movePassedOn, recordReview, stampFooter, type JsonReader } from '@spot/kernel';
+import { addTimeline, audit, canonicalCurrency, DEFAULT_VOLUMETRIC_DIVISOR, footerOwner, loadPortResolver, movePassedOn, recordReview, stampFooter, type JsonReader, assertNoPlaceholder, assertNoPlaceholderIn } from '@spot/kernel';
 import { resolvePlace } from '@spot/intake';
 import { markAssumedCurrency } from '../quote/assumed.ts';
 import type { Coverage, ObjectStorePort, ReadImages, PartnerReplyRead, QuoteCharge, QuoteReaderContext, QuoteUnit, ReadPartnerReply, ScannerPort, TotalFor } from '../contracts.ts';
@@ -153,15 +153,17 @@ export function cleanQuote(q: QuoteFields, lenient: boolean): CleanQuote {
   };
 }
 
-function totalOf(totalFor: TotalFor, c: Pick<CleanQuote, 'unit' | 'unit_amount'>, ctx: RfqContext): number | null {
+function totalOf(totalFor: TotalFor, c: Pick<CleanQuote, 'unit' | 'unit_amount'> & { unit_said?: string | null }, ctx: RfqContext): number | null {
   let t: number | null = null;
-  try { t = totalFor(c.unit, c.unit_amount, { mode: ctx.lane.mode, equipment: ctx.lane.equipment }, { weightKg: ctx.weightKg, volumeCbm: ctx.volumeCbm }); } catch { t = null; }
+  try { t = totalFor(c.unit, c.unit_amount, { mode: ctx.lane.mode, equipment: ctx.lane.equipment }, { weightKg: ctx.weightKg, volumeCbm: ctx.volumeCbm }, c.unit_said ?? null); } catch { t = null; }
   return t != null && Number.isFinite(t) && t > 0 ? round2(t) : null;
 }
 
 /** Inserts the quote and supersedes the same partner's earlier received quotes for the lane. Returns the new id. */
 async function insertQuote(tx: Tx, o: { ctx: RfqContext; partnerId: string; replyId: string | null; q: CleanQuote; total: number | null; source: 'read' | 'hand'; readBy: string | null; enteredBy: string | null; receivedAt: Date; lanes: LaneAssignment; image?: { files: Array<{ id: string | null; filename: string }> } | null }): Promise<string> {
   const { q } = o;
+  // name shield (decision 28): the read quote (carrier, notes, charges, warnings, the evidence sentences) holds no placeholder
+  assertNoPlaceholderIn('a partner quote', { carrier: q.carrier, notes: q.notes, charges: q.charges, chargeNotes: q.charge_notes, warnings: q.warnings, evidence: q.evidence, via: q.via_port });
   const laneIds = o.lanes.laneIds;   // null while a person still has to say which lane(s) the price covers
   const id = (await tx.query(
     `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, reply_id, currency, unit_amount, unit, unit_said, total_amount, transit_days, etd, valid_until, carrier, notes,
@@ -622,7 +624,7 @@ export async function confirmImageQuote(tx: Tx, actor: string, quoteId: string, 
  * The total is worked out again for the first of the lanes; the partner's earlier quote for the same lane(s) is replaced. Until then the quote is not compared.
  */
 export async function assignQuoteLanes(tx: Tx, actor: string, quoteId: string, laneIds: string[], opts: { totalFor: TotalFor; rfqId?: string }): Promise<{ quoteId: string; laneIds: string[]; total: number | null }> {
-  const cur = (await tx.query(`SELECT id, rfq_id, partner_id, status, needs_lane, unit, unit_amount FROM partner_quote WHERE id = $1 FOR UPDATE`, [quoteId])).rows[0];
+  const cur = (await tx.query(`SELECT id, rfq_id, partner_id, status, needs_lane, unit, unit_amount, unit_said FROM partner_quote WHERE id = $1 FOR UPDATE`, [quoteId])).rows[0];
   if (!cur || (opts.rfqId && cur.rfq_id !== opts.rfqId)) throw new SourcingError('not_found', 'That quote could not be found.');
   if (cur.partner_id == null) throw new SourcingError('conflict', 'A price from your rate sheet already belongs to its lane.');
   if (!cur.needs_lane) throw new SourcingError('conflict', 'This quote already has its lane: correct the quote to change it.');
@@ -630,7 +632,7 @@ export async function assignQuoteLanes(tx: Tx, actor: string, quoteId: string, l
   const rfqLanes = await rfqLaneIdsOf(tx, cur.rfq_id);
   const ids = cleanLaneIds(rfqLanes, laneIds);
   const ctx = await loadRfqContext(tx, cur.rfq_id, ids[0]);
-  const total = totalOf(opts.totalFor, { unit: cur.unit, unit_amount: Number(cur.unit_amount) }, ctx);
+  const total = totalOf(opts.totalFor, { unit: cur.unit, unit_amount: Number(cur.unit_amount), unit_said: cur.unit_said ?? null }, ctx);
   await tx.query(`UPDATE partner_quote SET lane_ids = $2, lane_id = $3, needs_lane = false, total_amount = $4 WHERE id = $1`, [quoteId, ids, ids.length === 1 ? ids[0] : null, total]);
   await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE rfq_id = $1 AND partner_id = $2 AND lane_ids IS NOT DISTINCT FROM $3::uuid[] AND needs_lane = false AND status = 'received' AND id <> $4`, [cur.rfq_id, cur.partner_id, ids, quoteId]);
   await addTimeline(tx, { rfqId: cur.rfq_id, actor, kind: 'quote.lanes_assigned', data: { quote_id: quoteId, partner_id: cur.partner_id, lane_ids: ids, through: ids.length > 1 } });
@@ -726,6 +728,7 @@ export async function draftFollowup(tx: Tx, actor: string, replyId: string, text
     await addTimeline(tx, { rfqId: rep.rfq_id, actor, kind: 'draft.updated', data: { kind: 'partner_followup', partner_id: rep.partner_id } });
     return { messageId: open.id, updated: true, asks };
   }
+  assertNoPlaceholder('a draft', [composed.subject, body]);   // name shield (decision 28)
   const id = (await tx.query(
     `INSERT INTO rfq_message (tenant_id, rfq_id, kind, recipient_basis, to_addrs, subject, body, language, mailbox_id, partner_id, lane_id, lane_ids, created_by)
      VALUES (app_current_tenant(), $1, 'partner_followup', 'partner', $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,

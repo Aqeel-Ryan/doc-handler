@@ -1,8 +1,8 @@
 {
- "commit": "ca23f90",
+ "commit": "ed85bb1",
  "dirty": true,
- "accepted_at": "2026-12-07T11:57:11.735Z",
- "reason": "round 3.0, decision 64 as ordered: a bare '$' is USD and a bare 'dirham' AED (assumed, marked); a bare 'dollar'/'دولار' is an ambiguous word and goes to a person. Three cases encoded the old USD reading: unit-ar-single and unit-ar-indic (observed and truth updated to the offered figure with a blank currency) and wa-arabic (truth now options; its 9 compared fields become 2, so vision-read shows 134/160, every field still right). Cargo floor raised 55 to 57 (negation fix). New eval aqeel-guide-real-wording 0/5 (owner: real wording kept as known misses until 3.3)",
+ "accepted_at": "2026-12-07T21:00:27.158Z",
+ "reason": "round 3.3 W3 review: new eval cargo-facts-product (the product path through readEnquiry: 50/81, 0 shown wrong; 8 blind mails not read as an enquiry, listed for the owner); cargo-facts-merged (the model's reading merged with the rules) unchanged at 77/81",
  "scores": {
   "sorter-set-a": {
    "passed": 40,
@@ -40,9 +40,9 @@
    "score": 1
   },
   "mood-read": {
-   "passed": 29,
+   "passed": 28,
    "total": 29,
-   "score": 1
+   "score": 0.9655172413793104
   },
   "customer-answer": {
    "passed": 40,
@@ -56,23 +56,23 @@
   },
   "partner-quote-fresh": {
    "passed": 9,
-   "total": 29,
-   "score": 0.3103448275862069
+   "total": 30,
+   "score": 0.3
   },
   "partner-quote-heldout": {
-   "passed": 0,
-   "total": 0,
-   "score": null
+   "passed": 4,
+   "total": 25,
+   "score": 0.16
   },
   "vision-read": {
-   "passed": 134,
-   "total": 160,
-   "score": 0.8375
+   "passed": 140,
+   "total": 167,
+   "score": 0.8383233532934131
   },
   "aqeel-plan": {
-   "passed": 132,
+   "passed": 133,
    "total": 133,
-   "score": 0.9924812030075187
+   "score": 1
   },
   "aqeel-answer": {
    "passed": 120,
@@ -80,14 +80,14 @@
    "score": 0.9836065573770492
   },
   "aqeel-guide-real-wording": {
-   "passed": 0,
+   "passed": 3,
    "total": 5,
-   "score": 0
+   "score": 0.6
   },
   "aqeel-polish": {
-   "passed": 20,
+   "passed": 19,
    "total": 20,
-   "score": 1
+   "score": 0.95
   },
   "plain-request-aqeel": {
    "passed": 10,
@@ -98,6 +98,16 @@
    "passed": 57,
    "total": 81,
    "score": 0.7037037037037037
+  },
+  "cargo-facts-product": {
+   "passed": 50,
+   "total": 81,
+   "score": 0.6172839506172839
+  },
+  "cargo-facts-merged": {
+   "passed": 77,
+   "total": 81,
+   "score": 0.9506172839506173
   }
  }
 }

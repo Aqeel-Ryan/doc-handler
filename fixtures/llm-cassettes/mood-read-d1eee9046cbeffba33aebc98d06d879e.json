@@ -1,0 +1,16 @@
+{
+  "task": "mood-read",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 111,
+  "output_tokens": 51,
+  "answer": {
+    "labels": [
+      {
+        "kind": "unhappy",
+        "sentence": "I am very disappointed with how this request has been handled.",
+        "reminder_count": 0
+      }
+    ]
+  },
+  "recorded_at": "2026-12-07T19:34:39.163Z"
+}

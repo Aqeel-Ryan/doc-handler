@@ -1,0 +1,10 @@
+{
+  "task": "aqeel-polish",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 521,
+  "output_tokens": 78,
+  "answer": {
+    "text": "يُرجى التكرم بالعلم بأن السيد أحمد سيرسل قائمة التعبئة يوم الأحد، وذلك بخصوص المرجع RFQ-2026-0042."
+  },
+  "recorded_at": "2026-12-07T16:02:04.732Z"
+}

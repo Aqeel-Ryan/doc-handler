@@ -1,6 +1,7 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, canPassOn, recordFieldSources, recordReview } from '@spot/kernel';
-import { cleanCargoFacts, type CargoFacts } from '@spot/kernel/cargo';
+import { addTimeline, audit, canPassOn, recordFieldSources, recordReview, assertNoPlaceholderIn } from '@spot/kernel';
+import { cleanCargoFacts, type CargoChecks, type CargoFacts } from '@spot/kernel/cargo';
+import { cargoFactsColumn } from './cargo-check.ts';
 import { decideAssignment, type Assignment } from './assignment.ts';
 import { nextReference } from './reference.ts';
 
@@ -20,8 +21,10 @@ export interface NewRfq {
   customerPickNeeded?: 'customer' | 'contact' | null;
   goods?: string | null; weightKg?: number | null; volumeCbm?: number | null; pieces?: unknown[];
   dangerousGoods?: boolean; reefer?: boolean; outOfGauge?: boolean;
-  /** What the customer stated about the pieces (decision 49), each with its sentence; read by rules. Stored in rfq.cargo_facts, with a source row for each fact. */
+  /** What the customer stated about the pieces (decision 49), each with its sentence: the rules' facts, or (round 3.3) the facts the model and the rules agree on. Stored in rfq.cargo_facts, with a source row for each fact. */
   cargoFacts?: CargoFacts;
+  /** The facts the model and the rules did not agree on: stored under rfq.cargo_facts.to_check (never as a fact), for a person to confirm or remove. */
+  cargoChecks?: CargoChecks;
   incoterm?: string | null; customerRole?: 'buyer' | 'seller' | null;
   readyDate?: string | null; neededBy?: string | null;
   transshipmentPref?: TransshipmentPref; viaHubLocode?: string | null;
@@ -68,6 +71,8 @@ export async function createRfq(tx: Tx, n: NewRfq): Promise<{ id: string; refere
   const company = (await tx.query(`SELECT trim(country) AS country FROM company`)).rows[0];
   const ctry = async (code: string | null) => (code ? ((await tx.query(`SELECT trim(country) AS c FROM ref_unlocode WHERE code = $1`, [code])).rows[0]?.c as string | undefined) ?? null : null);
   const role = n.customerRole === undefined ? defaultCustomerRole(company.country, await ctry(n.lane.originLocode), await ctry(n.lane.destLocode)) : n.customerRole;
+  // name shield (decision 28): what was read from the mail (by the rules or by the model through the gateway) holds no placeholder; the evidence sentences of the cargo facts too
+  assertNoPlaceholderIn('an RFQ', { name: n.customerNameRead, requestedBy: n.requestedByName, goods: n.goods, facts: n.cargoFacts, flags: n.flags, assumptions: n.assumptions, questions: n.openQuestions });
   const a = n.assignment;
   const row = (await tx.query(
     `INSERT INTO rfq (tenant_id, reference, customer_id, contact_id, goods, weight_kg, volume_cbm, pieces, dangerous_goods, reefer, out_of_gauge, incoterm,
@@ -86,7 +91,7 @@ export async function createRfq(tx: Tx, n: NewRfq): Promise<{ id: string; refere
       JSON.stringify(keptNotes(n.flags)), JSON.stringify(keptNotes(n.assumptions)), JSON.stringify(keptNotes(n.openQuestions)), n.heldReason ?? null, n.customerPickNeeded ?? null,
       n.customerEmail ?? null, n.customerNameRead ?? null, n.customerRef ?? null, !!n.unverifiedSender, n.possibleDuplicateOf ?? null,
       n.customerEmail ? (n.customerEmailSource ?? 'typed') : null, n.customerEmail && n.customerEmailSource === 'verified_sender' ? now : null,
-      [...new Set((n.mentionedEmails ?? []).map((x) => x.toLowerCase()))].filter((x) => x !== n.customerEmail?.toLowerCase()).slice(0, 10), JSON.stringify(cleanCargoFacts(n.cargoFacts ?? {}))])).rows[0];
+      [...new Set((n.mentionedEmails ?? []).map((x) => x.toLowerCase()))].filter((x) => x !== n.customerEmail?.toLowerCase()).slice(0, 10), JSON.stringify(cargoFactsColumn(n.cargoFacts ?? {}, n.cargoChecks ?? {}))])).rows[0];
   await tx.query(
     `INSERT INTO rfq_lane (tenant_id, rfq_id, seq, mode, origin_locode, origin_text, dest_locode, dest_text, equipment, added_by) VALUES (app_current_tenant(), $1, 1, $2, $3, $4, $5, $6, $7, $8)`,
     [row.id, n.lane.mode, n.lane.originLocode, n.lane.originText, n.lane.destLocode, n.lane.destText, JSON.stringify(n.lane.equipment), n.actor]);
@@ -97,7 +102,11 @@ export async function createRfq(tx: Tx, n: NewRfq): Promise<{ id: string; refere
     await recordFieldSources(tx, { rfqId: row.id, fields: set, how: n.fieldSource.how, actor: n.actor, evidence: n.fieldSource.evidence, modelTask: n.fieldSource.modelTask });
   }
   // the cargo facts the customer stated: one source row each, with the customer's sentence (decision 47 and 49)
-  for (const [key, fact] of Object.entries(cleanCargoFacts(n.cargoFacts ?? {}))) await recordFieldSources(tx, { rfqId: row.id, fields: [`cargo_${key}`], how: fact.how === 'typed' ? 'typed' : fact.how === 'confirmed_by_person' ? 'confirmed_by_person' : 'read_by_rules', actor: n.actor, evidence: fact.evidence });
+  // an agreed fact (model and rules read the same) is two rows: the rules' and the model's (append-only provenance, migration 0056)
+  for (const [key, fact] of Object.entries(cleanCargoFacts(n.cargoFacts ?? {}))) {
+    await recordFieldSources(tx, { rfqId: row.id, fields: [`cargo_${key}`], how: fact.how === 'typed' ? 'typed' : fact.how === 'confirmed_by_person' ? 'confirmed_by_person' : 'read_by_rules', actor: n.actor, evidence: fact.evidence });
+    if (fact.how === 'agreed') await recordFieldSources(tx, { rfqId: row.id, fields: [`cargo_${key}`], how: 'read_by_model', actor: n.actor, evidence: fact.evidence, modelTask: 'enquiry' });
+  }
   await addTimeline(tx, { rfqId: row.id, actor: n.actor, kind: 'rfq.created', data: { reference, source: n.source, mode: n.lane.mode } });
   if (a.assigneeId) await addTimeline(tx, { rfqId: row.id, actor: n.actor, kind: 'rfq.assigned', data: { to: a.assigneeId, how: a.how ?? 'created' } });
   else await addTimeline(tx, { rfqId: row.id, actor: n.actor, kind: 'rfq.unassigned', data: { note: a.note } });

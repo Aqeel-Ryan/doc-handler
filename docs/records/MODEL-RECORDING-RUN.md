@@ -1,12 +1,12 @@
-# Model recording run, 2026-12-03
+# Model recording run, 2026-12-07
 
-Synthetic mail only (fixtures/mail-cases). 82 cases. Live calls: 5 (cap 150); cost from the usage log USD 0.001356 (cap 0.5).
-Tokens: 9240 in, 863 out. Failed calls: 0.
+Synthetic mail only (fixtures/mail-cases). 82 cases. Live calls: 78 answered, 0 refused/failed (cap 300, counting both); cost from the usage log USD 0.017312 (cap 0.15).
+Tokens: 10418 in, 25868 out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): 0.
 
 ## Per task
-- enquiry (claude-haiku-5-5): 5 calls, USD 0.001356
-- mail-classify (claude-haiku-5-5): 0 calls, USD 0.000000
-- plain-request (claude-haiku-5-5): 0 calls, USD 0.000000
+- enquiry (claude-haiku-5-5): 63 calls, USD 0.014677
+- mail-classify (claude-haiku-5-5): 7 calls, USD 0.001048
+- plain-request (claude-haiku-5-5): 8 calls, USD 0.001587
 
 ## Outcomes: rules alone matched a person's reading in 73 of 82; the whole flow with the model in 82 of 82; the outcome differed between the two in 10.
 
@@ -58,15 +58,15 @@ Tokens: 9240 in, 863 out. Failed calls: 0.
 | h-longsig | hard/signature | rfq | rfq | rfq | agree |
 | h-legal | hard/footer | rfq | rfq | rfq | agree |
 | h-quoted-old | hard/quoted-history | rfq | rfq | rfq | agree |
-| h-two-routes | hard/two-routes | rfq | rfq | rfq | agree |
-| h-two-sizes | hard/two-sizes | rfq | rfq | rfq | 1 |
+| h-two-routes | hard/two-routes | rfq | rfq | rfq | 1 |
+| h-two-sizes | hard/two-sizes | rfq | rfq | rfq | agree |
 | h-dg | hard/dangerous | rfq | rfq | rfq | agree |
 | h-reefer | hard/reefer | rfq | rfq | rfq | agree |
-| h-oog | hard/out-of-gauge | rfq | rfq | rfq | 1 |
+| h-oog | hard/out-of-gauge | rfq | rfq | rfq | agree |
 | h-doha-sea | hard/doha | rfq | rfq | rfq | agree |
 | h-doha-air | hard/doha | rfq | rfq | rfq | agree |
 | h-each-tons | hard/per-unit | rfq | rfq | rfq | 1 |
-| h-each-pallet | hard/per-unit | rfq | rfq | rfq | 1 |
+| h-each-pallet | hard/per-unit | rfq | rfq | rfq | agree |
 | h-date-dmy | hard/dates | rfq | rfq | rfq | agree |
 | h-date-written | hard/dates | rfq | rfq | rfq | agree |
 | h-mixed-ar-en | hard/mixed-language | rfq | rfq | rfq | agree |
@@ -98,7 +98,7 @@ Tokens: 9240 in, 863 out. Failed calls: 0.
 ## Every difference
 - **en-lcl-2** (en/LCL) outcome: rules card / with model rfq / truth rfq: MODEL right
 - **en-lcl-3** (en/LCL) mode: rules read nothing / model "LCL" / truth "LCL": MODEL right (it filled a gap)
-- **en-air-1** (en/AIR) model values NOT in the mail (dropped by the check): weight_kg=450, volume_cbm=2.88
+- **en-air-1** (en/AIR) model values NOT in the mail (dropped by the check): weight_kg=450
 - **en-air-4** (en/AIR) outcome: rules card / with model rfq / truth rfq: MODEL right
 - **en-ltl-2** (en/LTL) model values NOT in the mail (dropped by the check): volume_cbm=5.4
 - **ar-sea-2** (ar/sea) mode: rules read nothing / model "FCL" / truth "FCL": MODEL right (it filled a gap)
@@ -107,10 +107,8 @@ Tokens: 9240 in, 863 out. Failed calls: 0.
 - **ar-road-1** (ar/road) origin: rules "Dammam" / model "الدمام" / truth "الدمام": MODEL right
 - **fwd-no-details** (forward) outcome: rules card / with model card (probably not an RFQ) [answer_to_questions] / truth card: both wrong
 - **fwd-no-details** (forward) the model said "not an enquiry" (truth: card)
-- **h-two-sizes** (hard/two-sizes) model values NOT in the mail (dropped by the check): container_count=3
-- **h-oog** (hard/out-of-gauge) model values NOT in the mail (dropped by the check): volume_cbm=168.48
+- **h-two-routes** (hard/two-routes) the model said "not an enquiry" (truth: rfq)
 - **h-each-tons** (hard/per-unit) model values NOT in the mail (dropped by the check): weight_kg=36000
-- **h-each-pallet** (hard/per-unit) model values NOT in the mail (dropped by the check): weight_kg=2700
 - **h-mixed-lcl** (hard/mixed-language) origin: rules "Hamburg Hi" / model "Hamburg" / truth "Hamburg": MODEL right
 - **h-container-vague** (hard/vague) mode: rules read nothing / model "FCL" / truth "FCL": MODEL right (it filled a gap)
 - **h-subject-route** (hard/subject-only) outcome: rules card / with model rfq / truth rfq: MODEL right

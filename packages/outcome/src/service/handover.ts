@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, HANDOVER_OUTSIDE, loadInsideCheck, stampFooter } from '@spot/kernel';
+import { addTimeline, audit, HANDOVER_OUTSIDE, loadInsideCheck, stampFooter, assertNoPlaceholder, assertNoPlaceholderIn } from '@spot/kernel';
 import { FONT_DIR, renderHtmlPdf } from '@spot/quoting/pdf';
 import { storedTerms, termsText } from '@spot/quoting/quotation';
 import { equipmentLine, SourcingError } from '@spot/sourcing/service';
@@ -178,7 +178,11 @@ export const handoverFacts = (kind: HandoverKind, s: HandoverSheet): HandoverFac
 export const handoverTitle = (kind: HandoverKind): string => (kind === 'operations' ? 'Hand-over for operations' : 'Hand-over for accounts');
 
 /** UTF-8 with a byte order mark; one row per fact; a cell that starts with = + - @ is made safe (see csvCell). */
-export const handoverCsv = (kind: HandoverKind, s: HandoverSheet): string => csvText([['Section', 'Fact', 'Value'], ['Notice', INTERNAL_HEADING, ''], ...handoverFacts(kind, s).map((x) => [x.section, x.label, x.value])]);
+export const handoverCsv = (kind: HandoverKind, s: HandoverSheet): string => {
+  const facts = handoverFacts(kind, s);
+  assertNoPlaceholderIn('the hand-over CSV', facts);   // name shield (decision 28): no placeholder in a document
+  return csvText([['Section', 'Fact', 'Value'], ['Notice', INTERNAL_HEADING, ''], ...facts.map((x) => [x.section, x.label, x.value])]);
+};
 
 const esc = (v: string): string => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 function fontCss(): string {
@@ -210,7 +214,8 @@ export async function noteHandover(tx: Tx, actor: string, rfqId: string, kind: H
 /**
  * DECISION 66: a hand-over document can be SENT as well as downloaded. Sending is a mail MARSA PREPARES (kind 'handover'): template words only (no model, decision 37), addressed to ONE address INSIDE the company
  * (an active user of the company or an address on one of its own domains: the same check as "Ask a colleague", decision 48), with the document's PDF attached. The PDF is generated when the draft is made and kept
- * in the private file store, so the coordinator sends exactly the bytes they read (the sha256 is covered by the message hash). Nothing is sent here: the person reads the draft and presses Send through the ONE
+ * in the private file store, so the coordinator sends exactly the bytes they read (the sha256 is covered by the message hash). Once sent it stays with the RFQ; a cancelled or replaced draft's PDF is deleted
+ * (owner, round 3.3: handover-files.ts). Nothing is sent here: the person reads the draft and presses Send through the ONE
  * Send route, which checks the address again (prepareSend). An address outside the company is refused when the draft is made, when it is edited, and at Send.
  */
 export { HANDOVER_OUTSIDE };
@@ -249,9 +254,10 @@ export async function draftHandoverMail(tx: Tx, a: { actor: string; userId: stri
   await handoverMustBeInside(tx, [to]);
   if (!a.sheet.legs.some((l) => l.confirmed)) throw new HandoverMailError('not_confirmed', 'The hand-over documents are made once a booking confirmation has been sent for this RFQ.');
   const m = handoverMessage(a.kind, a.sheet);
-  // an earlier unsent draft of the same document is replaced by this one (a sent one stays on record)
+  // an earlier unsent draft of the same document is replaced by this one (a sent one stays on record); its PDF is deleted once this commits (purgeCancelledHandoverFiles, then the sweep)
   await tx.query(`UPDATE rfq_message m SET status = 'cancelled', updated_at = now() FROM message_file f WHERE f.message_id = m.id AND f.tenant_id = m.tenant_id AND m.rfq_id = $1 AND m.kind = 'handover' AND f.handover_kind = $2 AND m.status = 'draft'`, [a.rfqId, a.kind]);
   const box = a.mailboxId ?? (await tx.query(`SELECT source_mailbox_id FROM rfq WHERE id = $1`, [a.rfqId])).rows[0]?.source_mailbox_id ?? null;
+  assertNoPlaceholder('a draft', [m.subject, m.body]);   // name shield (decision 28)
   const id = (await tx.query(
     `INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, recipient_basis, to_addrs, cc_addrs, subject, body, language, mailbox_id, created_by)
      VALUES (app_current_tenant(), $1, 'handover', 'draft', 'manual', $2, '{}', $3, $4, 'en', $5, $6) RETURNING id`,

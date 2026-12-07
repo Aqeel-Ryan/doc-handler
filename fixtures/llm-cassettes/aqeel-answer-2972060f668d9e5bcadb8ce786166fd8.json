@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 141,
+  "output_tokens": 95,
+  "answer": {
+    "answer": "Only the Owner can invite a colleague. Go to {{ui:team}}, press {{ui:invite_someone}}, enter the email and the role, press {{ui:create_invite_link}}, then press {{ui:copy_link}}.",
+    "cites": [
+      "/team"
+    ]
+  },
+  "recorded_at": "2026-12-07T19:40:25.295Z"
+}

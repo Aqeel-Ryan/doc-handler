@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 180,
+  "output_tokens": 464,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 1150,
+    "unit": "per_container",
+    "unit_said": "40hc",
+    "price_evidence": "o/f usd 1 150 per 40hc nhv sheva to hamad.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 16,
+    "transit_evidence": "we move it on feeder via jebel ali (transhipment) so ETD thrusday and transit arround 16 dys.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-20",
+    "valid_evidence": "valid till 20.12.2026",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "via_hub",
+    "via_port": "jebel ali",
+    "routing_evidence": "we move it on feeder via jebel ali (transhipment) so ETD thrusday and transit arround 16 dys.",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "o/f",
+        "currency": "USD",
+        "amount": 1150,
+        "basis": "per_container",
+        "basis_said": "40hc",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "o/f usd 1 150 per 40hc nhv sheva to hamad."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T19:47:25.627Z"
+}

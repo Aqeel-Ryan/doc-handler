@@ -1,5 +1,5 @@
 import {
-  CreateBucketCommand, DeleteObjectsCommand, GetObjectCommand, HeadBucketCommand, ListObjectVersionsCommand,
+  CreateBucketCommand, DeleteObjectsCommand, GetObjectCommand, HeadBucketCommand, ListObjectsV2Command, ListObjectVersionsCommand,
   PutBucketVersioningCommand, PutObjectCommand, S3Client,
 } from '@aws-sdk/client-s3';
 
@@ -9,6 +9,8 @@ export interface ObjectStore {
   get(key: string, versionId?: string | null): Promise<Uint8Array>;
   /** Remove every version of the key; returns how many were removed. */
   purge(key: string): Promise<number>;
+  /** The keys stored under a prefix, with when each was last written. Used by the sweeps that remove objects no row holds any more (the hand-over PDFs, decision 66). */
+  list?(prefix: string): Promise<Array<{ key: string; modifiedAt: Date }>>;
 }
 
 /** The stored object (or the recorded version of it) no longer exists. Re-running will not bring it back. */
@@ -84,11 +86,23 @@ export class S3ObjectStore implements ObjectStore {
       removed += ids.length;
     }
   }
+
+  async list(prefix: string): Promise<Array<{ key: string; modifiedAt: Date }>> {
+    const out: Array<{ key: string; modifiedAt: Date }> = [];
+    let token: string | undefined;
+    do {
+      const r = await this.s3.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: token }));
+      for (const o of r.Contents ?? []) if (o.Key) out.push({ key: o.Key, modifiedAt: o.LastModified ?? new Date(0) });
+      token = r.IsTruncated ? r.NextContinuationToken : undefined;
+    } while (token);
+    return out;
+  }
 }
 
 /** In-memory store for tests. Keeps every version, like the versioned bucket. */
 export class MemoryObjectStore implements ObjectStore {
   private readonly versions = new Map<string, Array<{ id: string; bytes: Uint8Array }>>();
+  private readonly written = new Map<string, Date>();
   private seq = 0;
   async ensureReady() {}
   async put(key: string, bytes: Uint8Array, _contentType?: string) {
@@ -96,6 +110,7 @@ export class MemoryObjectStore implements ObjectStore {
     const list = this.versions.get(key) ?? [];
     list.push({ id, bytes: new Uint8Array(bytes) });
     this.versions.set(key, list);
+    this.written.set(key, new Date());
     return { versionId: id };
   }
   async get(key: string, versionId?: string | null) {
@@ -107,7 +122,11 @@ export class MemoryObjectStore implements ObjectStore {
   async purge(key: string) {
     const n = this.versions.get(key)?.length ?? 0;
     this.versions.delete(key);
+    this.written.delete(key);
     return n;
+  }
+  async list(prefix: string) {
+    return [...this.versions.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key, modifiedAt: this.written.get(key) ?? new Date(0) }));
   }
 }
 

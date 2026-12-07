@@ -1,0 +1,16 @@
+{
+  "task": "mood-read",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 113,
+  "output_tokens": 62,
+  "answer": {
+    "labels": [
+      {
+        "kind": "reminder",
+        "sentence": "Third reminder: we have still not received any reply to our request for the Ningbo shipment.",
+        "reminder_count": 3
+      }
+    ]
+  },
+  "recorded_at": "2026-12-07T19:34:38.397Z"
+}

@@ -11,8 +11,17 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       // Nothing imports the old repo at run time or build time (it is read, then copied).
-      'no-restricted-imports': ['error', { patterns: [{ group: ['**/NewGenOS/**', '@marsa/*'], message: 'Copy code into this repo; never import the old system.' }] }],
+      // Name shield (decision 28): the Anthropic SDK and the raw model reader are reached only inside packages/llm/src (the gateway); everything else uses createGateway.
+      'no-restricted-imports': ['error', { patterns: [
+        { group: ['**/NewGenOS/**', '@marsa/*'], message: 'Copy code into this repo; never import the old system.' },
+        { group: ['@anthropic-ai/*', '**/llm/src/raw', '**/llm/src/raw/**', '@spot/llm/raw*'], message: 'Every model call goes through the name-shield gateway: use createGateway or jsonReaderFromEnv from @spot/llm (recording scripts: @spot/llm/record).' },
+      ] }],
     },
+  },
+  {
+    // the gateway and its raw reader: the one place the SDK and the raw folder are imported
+    files: ['packages/llm/src/**'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [{ group: ['**/NewGenOS/**', '@marsa/*'], message: 'Copy code into this repo; never import the old system.' }] }] },
   },
   { files: ['**/*.mjs', 'tools/**', 'evals/**'], languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } } },
   {

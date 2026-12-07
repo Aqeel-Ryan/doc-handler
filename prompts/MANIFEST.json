@@ -5,6 +5,22 @@
     "version": 1,
     "sha256": "b44858fc92a1a241b0280e5dd42265bcfb466843667cb0eb7b4b1d55f512348c",
     "file": "prompts/aqeel-answer/v1.md",
+    "current": false
+  },
+  {
+    "id": "aqeel-answer",
+    "task": "aqeel-answer",
+    "version": 2,
+    "sha256": "39eda9963b0ee8de0f790e2207368c28d908dc270cd73482aeee094b497b079c",
+    "file": "prompts/aqeel-answer/v2.md",
+    "current": false
+  },
+  {
+    "id": "aqeel-answer",
+    "task": "aqeel-answer",
+    "version": 3,
+    "sha256": "5893887148128faa43da48103afabef3e2b60151117ebbb1690fb27dbbfffcdd",
+    "file": "prompts/aqeel-answer/v3.md",
     "current": true
   },
   {
@@ -13,6 +29,22 @@
     "version": 1,
     "sha256": "5ac93a3a86769f02f814918e4b3584f42ea420b8daddba2fd0564b797e23aabe",
     "file": "prompts/aqeel-answer-guide/v1.md",
+    "current": false
+  },
+  {
+    "id": "aqeel-answer-guide",
+    "task": "aqeel-answer",
+    "version": 2,
+    "sha256": "f23493ab5fd06e808887ec4caa77210cb7b3483e9ca908c1391a318897453a15",
+    "file": "prompts/aqeel-answer-guide/v2.md",
+    "current": false
+  },
+  {
+    "id": "aqeel-answer-guide",
+    "task": "aqeel-answer",
+    "version": 3,
+    "sha256": "ab0a90fe44eef5d78499f8756271cfb20b407155be2c170576552f7cb3a39b71",
+    "file": "prompts/aqeel-answer-guide/v3.md",
     "current": true
   },
   {
@@ -37,6 +69,30 @@
     "version": 3,
     "sha256": "338b010c64360e4838a62767dbbec6e31a9127fb01a928b977ddb4eac698bb77",
     "file": "prompts/aqeel-plan/v3.md",
+    "current": false
+  },
+  {
+    "id": "aqeel-plan",
+    "task": "aqeel-plan",
+    "version": 4,
+    "sha256": "26c6b6f91a7aa44e6756e6928150755662b9aad4fdde8165b4255960f8c8bf2a",
+    "file": "prompts/aqeel-plan/v4.md",
+    "current": false
+  },
+  {
+    "id": "aqeel-plan",
+    "task": "aqeel-plan",
+    "version": 5,
+    "sha256": "c2c14cf59e27efc5599be6b9d67ca04b10a08e4b56e51c33e8842d83880246d7",
+    "file": "prompts/aqeel-plan/v5.md",
+    "current": false
+  },
+  {
+    "id": "aqeel-plan",
+    "task": "aqeel-plan",
+    "version": 6,
+    "sha256": "106993a36f288c10a5fee76dfd7d5758f61e0d8455220c0b72fc170d58a7060f",
+    "file": "prompts/aqeel-plan/v6.md",
     "current": true
   },
   {
@@ -45,6 +101,22 @@
     "version": 1,
     "sha256": "8f1223234fcf4581e0d90c4076085497e2b79b04385d78b6d2097a0d4165bf68",
     "file": "prompts/aqeel-polish/v1.md",
+    "current": false
+  },
+  {
+    "id": "aqeel-polish",
+    "task": "aqeel-polish",
+    "version": 2,
+    "sha256": "38e4521610b27bbf6aa0c01104f0a510bb180a682c680a14ac30d0b1789c0308",
+    "file": "prompts/aqeel-polish/v2.md",
+    "current": false
+  },
+  {
+    "id": "aqeel-polish",
+    "task": "aqeel-polish",
+    "version": 3,
+    "sha256": "cfe955adbb9e17518eb0e8059170e177c3b0b8c8c2e52c459332f1411ee48ca9",
+    "file": "prompts/aqeel-polish/v3.md",
     "current": true
   },
   {
@@ -53,6 +125,22 @@
     "version": 1,
     "sha256": "af5cec724cacc1a5de79b5730d777b8fbf6f2550fd36f0b0a0739c4edb5db79c",
     "file": "prompts/customer-answer/v1.md",
+    "current": false
+  },
+  {
+    "id": "customer-answer",
+    "task": "customer-answer",
+    "version": 2,
+    "sha256": "a9d3b0f39a7bb3c486455fe982c75945d5009399ed2095a8477efc1056c6bfe2",
+    "file": "prompts/customer-answer/v2.md",
+    "current": false
+  },
+  {
+    "id": "customer-answer",
+    "task": "customer-answer",
+    "version": 3,
+    "sha256": "b5ac532f0404c72d1cb2d0807d1dc3a8a54c8caf047f0cbe5ff1eb3b1f367485",
+    "file": "prompts/customer-answer/v3.md",
     "current": true
   },
   {
@@ -61,6 +149,22 @@
     "version": 1,
     "sha256": "0f7c2e31458ec0b423dd21d62b998fef75d346fde02e4e755360eb4e678314b5",
     "file": "prompts/enquiry/v1.md",
+    "current": false
+  },
+  {
+    "id": "enquiry",
+    "task": "enquiry",
+    "version": 2,
+    "sha256": "ac8f13a29210529880e714074c5f1aa2d6ba05f411d72f7ad73cd7cb2918338c",
+    "file": "prompts/enquiry/v2.md",
+    "current": false
+  },
+  {
+    "id": "enquiry",
+    "task": "enquiry",
+    "version": 3,
+    "sha256": "9b4cf6c01229520b51e90298fbb0a4181ff4061851b135fa539574e7c5370bd1",
+    "file": "prompts/enquiry/v3.md",
     "current": true
   },
   {
@@ -69,6 +173,22 @@
     "version": 1,
     "sha256": "bf5015991d3648b64b81cac1569fbb2e064362d7f80d261015d8e39c835c16d4",
     "file": "prompts/mail-classify/v1.md",
+    "current": false
+  },
+  {
+    "id": "mail-classify",
+    "task": "mail-classify",
+    "version": 2,
+    "sha256": "919234788351032caa356a95c19bed5f05f767611b454e645ffba0fefae9c1da",
+    "file": "prompts/mail-classify/v2.md",
+    "current": false
+  },
+  {
+    "id": "mail-classify",
+    "task": "mail-classify",
+    "version": 3,
+    "sha256": "1436b9144f9917f8c242a2ca007af18dbe94d9b6c14001f3ddb370c89ec240ce",
+    "file": "prompts/mail-classify/v3.md",
     "current": true
   },
   {
@@ -77,6 +197,22 @@
     "version": 1,
     "sha256": "a2b5faae8570aa2d3f1bbc4c7a3e32768958b9f30134a6aab346591dcdfc9e94",
     "file": "prompts/mood-read/v1.md",
+    "current": false
+  },
+  {
+    "id": "mood-read",
+    "task": "mood-read",
+    "version": 2,
+    "sha256": "a26aaec47ffd8ab6eaee80b168ed00302b5f2210390564d3751c8adb5561e01a",
+    "file": "prompts/mood-read/v2.md",
+    "current": false
+  },
+  {
+    "id": "mood-read",
+    "task": "mood-read",
+    "version": 3,
+    "sha256": "de3b832d4087268828ee11ffba523d01e5f5a9ae42f7a7deeec752e1b232d7b5",
+    "file": "prompts/mood-read/v3.md",
     "current": true
   },
   {
@@ -85,6 +221,22 @@
     "version": 1,
     "sha256": "76219265f09891bca2e693434a0cd24fff79f89162b60cec1a791d0a5b49b2a0",
     "file": "prompts/partner-quote/v1.md",
+    "current": false
+  },
+  {
+    "id": "partner-quote",
+    "task": "partner-quote",
+    "version": 2,
+    "sha256": "23c566ef2ff80160eeda38974eb05e9d2be136ac1cc5a31ce084673c8df79015",
+    "file": "prompts/partner-quote/v2.md",
+    "current": false
+  },
+  {
+    "id": "partner-quote",
+    "task": "partner-quote",
+    "version": 3,
+    "sha256": "f3137dbe8a44e951f1ec25c9132e60c9e69cac7e7dfeebcd3e6df54150e963f1",
+    "file": "prompts/partner-quote/v3.md",
     "current": true
   },
   {
@@ -93,6 +245,30 @@
     "version": 1,
     "sha256": "cc4e1bd2dc5a17c76932473146b1cd3a2924f4ed651c51b8514f629e742fe650",
     "file": "prompts/plain-request/v1.md",
+    "current": false
+  },
+  {
+    "id": "plain-request",
+    "task": "plain-request",
+    "version": 2,
+    "sha256": "a8a2a58dc4db62dbcf47362b55707d24948784711d0eba4992ad4ab93e10fc7a",
+    "file": "prompts/plain-request/v2.md",
+    "current": false
+  },
+  {
+    "id": "plain-request",
+    "task": "plain-request",
+    "version": 3,
+    "sha256": "4726984f0e2b1f7931d176633b6aaaf92716af844557344ce77d54ed4acbc626",
+    "file": "prompts/plain-request/v3.md",
+    "current": true
+  },
+  {
+    "id": "preflight",
+    "task": "preflight",
+    "version": 1,
+    "sha256": "cf95cf2802339be4cbeab45120f55a734c6f27b9751a580a0cc93e8e24e8121c",
+    "file": "prompts/preflight/v1.md",
     "current": true
   },
   {
@@ -101,6 +277,22 @@
     "version": 1,
     "sha256": "5f0696801f94de9de14cc7b9da3f65afde3189a3c21888b2f0c3cc3c7c6198a8",
     "file": "prompts/vision-read-enquiry/v1.md",
+    "current": false
+  },
+  {
+    "id": "vision-read-enquiry",
+    "task": "vision-read",
+    "version": 2,
+    "sha256": "b9300420a0b4508803de16b9b0e468bf4345ff0698bce55dc15cae751a7b3228",
+    "file": "prompts/vision-read-enquiry/v2.md",
+    "current": false
+  },
+  {
+    "id": "vision-read-enquiry",
+    "task": "vision-read",
+    "version": 3,
+    "sha256": "8d464fd378cd62ed4fa6c45296314e6307157f035a91132f6e6a6e17e6457b1a",
+    "file": "prompts/vision-read-enquiry/v3.md",
     "current": true
   },
   {
@@ -109,6 +301,22 @@
     "version": 1,
     "sha256": "6c736734cb7c45a8bbc35c9dd7518d7b3d5d35b3cd97a57c97340083b9447101",
     "file": "prompts/vision-read-quote/v1.md",
+    "current": false
+  },
+  {
+    "id": "vision-read-quote",
+    "task": "vision-read",
+    "version": 2,
+    "sha256": "cd6e2f68c55eb037aa899e384e96493ac13523961fb4cb9b285b702f198e2cda",
+    "file": "prompts/vision-read-quote/v2.md",
+    "current": false
+  },
+  {
+    "id": "vision-read-quote",
+    "task": "vision-read",
+    "version": 3,
+    "sha256": "b3dff5ca19a0b37b1cfba7b4436bf6f5b886dbee8b1f3db65901e846523baac7",
+    "file": "prompts/vision-read-quote/v3.md",
     "current": true
   }
 ]

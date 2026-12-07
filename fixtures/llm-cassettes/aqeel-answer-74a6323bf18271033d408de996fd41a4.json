@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 261,
+  "output_tokens": 243,
+  "answer": {
+    "answer": "يمكنك أن تسأل زميلاً داخل الشركة. اختر السؤال تحت {{ui:ask_a_colleague}}، واكتب عنوان بريد الزميل داخل الشركة، ثم اضغط {{ui:make_the_draft}}. اقرأ المسودة ثم اضغط {{ui:send}} بنفسك. لن يُرسل البريد نيابة عنك، ولن يُقرأ الرد نيابة عنك. عند وصول الرد، أدخل ما قاله الزميل تحت {{ui:the_answer}} واضغط {{ui:save_the_answer}}.",
+    "cites": [
+      "{{ui:rfqs}}"
+    ]
+  },
+  "recorded_at": "2026-12-07T19:41:35.295Z"
+}

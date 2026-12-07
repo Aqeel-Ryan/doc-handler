@@ -11,6 +11,7 @@ import { MOOD_INSTRUCTIONS } from '../../packages/signals/src/read/mood.ts';
 import { QUOTE_INSTRUCTIONS } from '../../packages/sourcing/src/quote/model.ts';
 import { VISION_QUOTE_INSTRUCTIONS } from '../../packages/vision/src/model.ts';
 import { VISION_ENQUIRY_INSTRUCTIONS } from '../../packages/vision/src/enquiry.ts';
+import { PREFLIGHT_INSTRUCTIONS, PREFLIGHT_TASK } from '../scripts/lib/preflight-task.ts';
 
 export interface PromptEntry { id: string; task: string; what: string; text: string }
 export const PROMPTS: PromptEntry[] = [
@@ -26,4 +27,5 @@ export const PROMPTS: PromptEntry[] = [
   { id: 'aqeel-answer', task: 'aqeel-answer', what: 'Aqeel writes the answer from tool results', text: AQEEL_ANSWER },
   { id: 'aqeel-answer-guide', task: 'aqeel-answer', what: 'the same, with the guide-names addendum (used when guide passages are present)', text: guideAnswerInstructions() },
   { id: 'aqeel-polish', task: 'aqeel-polish', what: 'Aqeel rewrites a note into a paragraph', text: POLISH_INSTRUCTIONS },
+  { id: 'preflight', task: PREFLIGHT_TASK, what: 'the recording run\'s pre-flight: one synthetic connection check before any recording (tools/scripts/preflight.ts; never recorded)', text: PREFLIGHT_INSTRUCTIONS },
 ];

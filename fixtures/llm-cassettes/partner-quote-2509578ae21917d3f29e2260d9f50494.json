@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 208,
+  "output_tokens": 475,
+  "answer": {
+    "outcome": "quote",
+    "currency": "SAR",
+    "unit_amount": 3.7,
+    "unit": "per_truck",
+    "unit_said": "per truck",
+    "price_evidence": "Our rate for 1 x 13.6m curtain truck, Jeddah to Doha door: SAR 3.700 per truck.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 3,
+    "transit_evidence": "Direct trip, no transfer, transit 3 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-31",
+    "valid_evidence": "Valid until 31 Dec 2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "direct",
+    "via_port": "",
+    "routing_evidence": "Direct trip, no transfer, transit 3 days.",
+    "coverage_from": "",
+    "coverage_to": "door",
+    "covers_to": "Doha",
+    "coverage_text": "Jeddah to Doha door",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight",
+        "currency": "SAR",
+        "amount": 3.7,
+        "basis": "per_truck",
+        "basis_said": "per truck",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "Our rate for 1 x 13.6m curtain truck, Jeddah to Doha door: SAR 3.700 per truck."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T19:58:11.954Z"
+}

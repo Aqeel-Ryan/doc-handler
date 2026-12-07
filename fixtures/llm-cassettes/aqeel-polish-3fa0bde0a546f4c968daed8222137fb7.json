@@ -1,0 +1,10 @@
+{
+  "task": "aqeel-polish",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 519,
+  "output_tokens": 78,
+  "answer": {
+    "text": "نود أن نشير إلى أننا بحاجة إلى 21 يومًا مجانيًا في الوجهة، وليس 14 يومًا. مرجعنا: RFQ-2026-0042."
+  },
+  "recorded_at": "2026-12-07T16:02:02.937Z"
+}

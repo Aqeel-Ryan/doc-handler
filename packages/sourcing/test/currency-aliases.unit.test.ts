@@ -75,10 +75,24 @@ describe('decision 64: a bare $ is USD and a bare dirham AED in every reader, sh
     expect((markAssumedCurrency(q, 'Trucking 2,300 UAE dirhams per trip') as { evidence: Record<string, string> }).evidence.currency_assumed).toBeUndefined();
     expect([...currenciesIn('Trucking 2,300 dirhams per trip')]).toEqual(['AED']);
   });
-  it('a bare "dollar(s)" is no longer read as USD (a person reads it); nor is A$, C$ or HK$', () => {
+  it('a bare Arabic "دولار" / "دولارات" is USD and a bare "درهم" AED, marked as written; "دولار أمريكي" and "درهم إماراتي" are not marked; another country\'s dollar is not read (owner, 3.3)', () => {
+    expect([...currenciesIn('السعر 1450 دولار للحاوية')]).toEqual(['USD']);
+    expect([...currenciesIn('السعر 1450 دولارات للحاوية')]).toEqual(['USD']);
+    expect([...currenciesIn('السعر 1450 دولار كندي للحاوية')]).toEqual([]);
+    expect([...currenciesIn('السعر 1450 درهم مغربي للحاوية')]).toEqual([]);
+    const body = 'مرحباً،\n\nسعر الحاوية الواحدة 1450 دولار، مدة الشحن 25 يوم.';
+    const q = heuristicQuote({ subject: 'RE: طلب سعر', body }, TODAY, lane);
+    expect(q).toMatchObject({ kind: 'quote', currency: 'USD', unit_amount: 1450, unit: 'per_container' });
+    expect((markAssumedCurrency(q as never, body) as { evidence: Record<string, string> }).evidence.currency_assumed).toBe('دولار');
+    const named = 'السعر 1450 دولار أمريكي للحاوية';
+    expect((markAssumedCurrency(heuristicQuote({ subject: 'RE', body: named }, TODAY, lane) as never, named) as { evidence: Record<string, string> }).evidence.currency_assumed).toBeUndefined();
+    const aed = 'السعر ١٤٥٠ درهم للحاوية';
+    expect((markAssumedCurrency(heuristicQuote({ subject: 'RE', body: aed }, TODAY, lane) as never, aed) as { evidence: Record<string, string> }).evidence.currency_assumed).toBe('درهم');
+    expect(canonicalCurrency('دولار')).toBe('USD');
+  });
+  it('a bare English "dollar(s)" is no longer read as USD (a person reads it); nor is A$, C$ or HK$', () => {
     expect([...currenciesIn('Our rate is 1,450 dollars per container')]).toEqual([]);
     expect([...currenciesIn('Our rate is A$ 1,450 per container')]).toEqual([]);
-    expect([...currenciesIn('السعر 1450 دولار للحاوية')]).toEqual([]);
     expect([...currenciesIn('السعر 1450 دولار أمريكي للحاوية')]).toEqual(['USD']);
     const q = heuristicQuote({ subject: 'Re: rate request', body: 'Our rate 1,450 dollars per 40HC, direct.' }, TODAY, lane);
     expect(q?.kind === 'quote' ? q.currency : null).not.toBe('USD');

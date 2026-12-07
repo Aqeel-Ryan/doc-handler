@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 266,
+  "output_tokens": 465,
+  "answer": {
+    "answer": "يعني أنك سألت زميلاً داخل الشركة عن الطلب، وأن الطلب يبقى بالحالة {{ui:waiting_on_a_colleague}} حتى يصل ردّه. إذا وصل الرد، أدخل ما قاله الزميل في حقل {{ui:the_answer}} واضغط {{ui:save_the_answer}}. التطبيق لا يرسل البريد عنك ولا يقرأ الرد عنك.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T16:00:37.128Z"
+}

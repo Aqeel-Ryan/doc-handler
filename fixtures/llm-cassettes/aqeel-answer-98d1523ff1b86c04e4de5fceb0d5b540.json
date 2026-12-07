@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 258,
+  "output_tokens": 216,
+  "answer": {
+    "answer": "لا، النظام لا يرسل السؤال بدلاً منك. تكتب السؤال وتختار عنوان الزميل داخل الشركة ثم تضغط {{ui:make_the_draft}} لإنشاء المسودة. بعد أن تراجعها، تضغط {{ui:send}} بنفسك. ولا يقرأ النظام الرد نيابة عنك، بل تدخل ما قاله الزميل في {{ui:the_answer}} ثم تضغط {{ui:save_the_answer}}.",
+    "cites": [
+      "{{ui:rfqs}} - Ask a colleague"
+    ]
+  },
+  "recorded_at": "2026-12-07T16:00:47.879Z"
+}

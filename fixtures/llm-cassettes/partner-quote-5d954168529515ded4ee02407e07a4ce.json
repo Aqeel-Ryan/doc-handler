@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 333,
+  "output_tokens": 401,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 2.75,
+    "unit": "per_kg",
+    "unit_said": "per kg",
+    "price_evidence": "Air freight USD 2.75 per kg for 600 kg, transit 4 days.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 4,
+    "transit_evidence": "Air freight USD 2.75 per kg for 600 kg, transit 4 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Air freight",
+        "currency": "USD",
+        "amount": 2.75,
+        "basis": "per_kg",
+        "basis_said": "per kg",
+        "qty": 600,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "Air freight USD 2.75 per kg for 600 kg, transit 4 days."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T19:43:56.969Z"
+}

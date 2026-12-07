@@ -1,0 +1,36 @@
+{
+  "task": "plain-request",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 71,
+  "output_tokens": 203,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "AIR",
+    "origin": "Frankfurt",
+    "destination": "Doha",
+    "goods": "spare parts",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 6,
+    "weight_kg": 340,
+    "volume_cbm": 0,
+    "incoterm": "EXW",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "customer_name",
+      "ready_date",
+      "needed_by"
+    ],
+    "contact_name": "",
+    "contact_email": ""
+  },
+  "recorded_at": "2026-12-07T16:01:26.688Z"
+}

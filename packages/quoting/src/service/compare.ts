@@ -39,8 +39,8 @@ export interface ChooseResult {
   /** The cost the quotation starts from: the option's price in the company's currency. Never null for a chosen option. */
   price: number; currency: string; incoterm: string | null; mode: string; validUntil: string | null; transitDays: number | null;
   previousOptionId: string | null; changed: boolean;
-  /** The components the person acknowledged as not priced (empty when the option is complete). */
-  acknowledged: Array<'origin' | 'destination'>;
+  /** The components the person acknowledged as not priced (empty when the option is complete); 'charges' = the charge lines whose quantity the RFQ does not state. */
+  acknowledged: Array<'origin' | 'destination' | 'charges'>;
   /** The answer to the coverage question when it was asked by this choice (null when it was not needed or was answered before). */
   coverage: CoverageConfirmed | null;
 }
@@ -70,13 +70,13 @@ export async function chooseOption(tx: Tx, actor: string, rfqId: string, optionI
     const need = ackSatisfied(items, acknowledgedReasons);
     if (!need.ok) {
       throw new QuotingError('refused', `This option is incomplete. To choose it, acknowledge that ${need.missing.map((i) => i.text.charAt(0).toLowerCase() + i.text.slice(1)).join('; ')}. It will be stated as not included in the quotation.`,
-        { unpriced: items.map((i) => ({ component: i.component, codes: i.codes, text: i.text })), missing: need.missing.map((i) => i.component) });
+        { unpriced: items.map((i) => ({ component: i.component, codes: i.codes, text: i.text, ...(i.charges ? { charges: i.charges } : {}) })), missing: need.missing.map((i) => i.component) });
     }
   }
   const now = o2.now ?? new Date();
   // the owner's safeguard: when the quote does not say where its rate stops, ask once whether it covers delivery to the destination (a No opens the second-lane review; it does not block the choice)
   const covs = await settleCoverage(tx, actor, rfqId, { id: optionId, partnerQuoteIds: o.partner_quote_ids as string[] }, o2.coverage, now);
-  const ack = items.length ? { by: actor, at: now.toISOString(), option_id: optionId, components: items.map((i) => i.component), reasons: items.flatMap((i) => i.codes.map((c) => `${c}:${i.component}`)) } : null;
+  const ack = items.length ? { by: actor, at: now.toISOString(), option_id: optionId, components: items.map((i) => i.component), reasons: items.flatMap((i) => i.codes.map((c) => `${c}:${i.component}`)), ...(items.some((i) => i.charges) ? { charges: items.flatMap((i) => i.charges ?? []) } : {}) } : null;
   await tx.query(`UPDATE rfq SET chosen_option_id = $2, chosen_ack = $3, stage = CASE WHEN stage = 'compare' THEN 'quote' ELSE stage END, updated_at = now() WHERE id = $1`, [rfqId, optionId, ack ? JSON.stringify(ack) : null]);
   const previous: string | null = r.chosen_option_id ?? null;
   const data = { option_id: optionId, partners: o.partner_names, price: Number(o.price), currency: String(o.currency).trim(), previous, complete: !!o.complete };
@@ -117,7 +117,7 @@ export interface OptionView {
   /** Two-lane RFQs: ONE quote prices both lanes (a THROUGH rate). */
   through: boolean;
   /** What an incomplete option does not price (origin and destination charges), as the person must acknowledge it to choose it; empty for a complete option. */
-  unpriced: Array<{ component: 'origin' | 'destination'; codes: string[]; text: string }>;
+  unpriced: Array<{ component: 'origin' | 'destination' | 'charges'; codes: string[]; text: string; charges?: Array<{ label: string; section: string }> }>;
   /** Eligible, priced, and nothing that can never be acknowledged: it can be chosen (after the acknowledgement when it is incomplete). */
   choosable: boolean;
   /** Choosing this option asks once, for every quote of it, whether the rate covers delivery to the destination (needed = not answered yet for these quotes). */
@@ -132,7 +132,7 @@ export interface ComparisonView {
   needed: Pick<Needed, 'needs' | 'pay' | 'conditional' | 'stated' | 'assumption' | 'warning' | 'rule' | 'askWhatToPrice'>;
   options: OptionView[]; notes: BuildNote[]; chosenOptionId: string | null;
   /** Who acknowledged what was not priced when the chosen option is incomplete (null when it is complete or nothing is chosen). */
-  acknowledgement: { by: string; at: string; components: Array<'origin' | 'destination'> } | null;
+  acknowledgement: { by: string; at: string; components: Array<'origin' | 'destination' | 'charges'> } | null;
   /** Partner quotes that arrived (or changed) after this comparison was built: compare again to include them. */
   newerQuotes: number; quotationSent: boolean;
   /** Decision 53: a revision is open: the customer changed the request after quotation version `standingVersion` was sent; the choice made now becomes the next version. Null when no revision is open. */
@@ -185,7 +185,7 @@ export async function getComparison(tx: Tx, rfqId: string, o: { lang?: ReasonLan
     `SELECT v.id, v.kind, v.evidence_text, v.stops_at_locode, u.name AS place_name, v.partner_quote_id, v.state, v.created_at FROM lane_review v LEFT JOIN ref_unlocode u ON u.code = v.stops_at_locode WHERE v.rfq_id = $1 AND v.state = 'open' ORDER BY v.created_at, v.id`, [rfqId])).rows
     .map((x) => ({ id: x.id, kind: x.kind, evidence: x.evidence_text, place: x.stops_at_locode, placeName: x.place_name, partnerQuoteId: x.partner_quote_id, state: x.state, createdAt: x.created_at }));
   const options: OptionView[] = rows.map((o) => {
-    const u = o.complete ? { items: [] as UnpricedItem[], blocking: [] } : unpricedItems(o.incomplete_reasons);
+    const u = o.complete ? { items: [] as UnpricedItem[], blocking: [] } : unpricedItems(o.incomplete_reasons, lang);
     const store = (x: { code: string; params?: Record<string, string> }) => ({ code: x.code, params: x.params ?? {}, text: reasonText(x.code, x.params, lang) ?? '' });
     const ineligible = ((o.components?.why?.ineligible ?? []) as Array<{ code: string; params?: Record<string, string> }>).map(store);
     const ns = o.components?.why?.not_suggested as { code: string; params?: Record<string, string> } | null | undefined;

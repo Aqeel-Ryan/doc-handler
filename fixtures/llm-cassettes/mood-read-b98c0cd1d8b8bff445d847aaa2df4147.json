@@ -1,0 +1,16 @@
+{
+  "task": "mood-read",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 2107,
+  "output_tokens": 55,
+  "answer": {
+    "labels": [
+      {
+        "kind": "urgent",
+        "sentence": "We need an answer by tomorrow morning, this is very urgent.",
+        "reminder_count": 0
+      }
+    ]
+  },
+  "recorded_at": "2026-12-07T19:54:40.973Z"
+}

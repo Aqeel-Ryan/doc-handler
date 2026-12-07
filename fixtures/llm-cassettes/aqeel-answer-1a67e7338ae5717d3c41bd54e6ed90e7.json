@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 167,
+  "output_tokens": 118,
+  "answer": {
+    "answer": "لرفع ملف الأسعار: اختر ملف CSV من خلال {{ui:choose_the_file}}، ثم اضغط {{ui:check_the_file}}، ثم {{ui:import_as_a_draft}}، وأخيراً {{ui:activate}}.",
+    "cites": [
+      "/rate-sheets"
+    ]
+  },
+  "recorded_at": "2026-12-07T16:00:12.041Z"
+}

@@ -1,4 +1,5 @@
 import type { Tx } from '@spot/db';
+import { assertNoPlaceholderIn } from './placeholder.ts';
 
 /** The automation's own actor. Entries it writes say "Automatic" on screen. */
 export const AUTOMATION = 'system:automation';
@@ -12,6 +13,7 @@ export interface TimelineInput {
 
 /** One line on the RFQ timeline. Automatic entries are those written by a system: actor. */
 export async function addTimeline(tx: Tx, e: TimelineInput): Promise<void> {
+  assertNoPlaceholderIn('the timeline', e.data);   // name shield (decision 28): a placeholder is never stored
   await tx.query(
     `INSERT INTO timeline_event (tenant_id, rfq_id, actor, automatic, kind, data) VALUES (app_current_tenant(), $1, $2, $3, $4, $5)`,
     [e.rfqId, e.actor, e.actor.startsWith('system:'), e.kind, JSON.stringify(e.data ?? {})],

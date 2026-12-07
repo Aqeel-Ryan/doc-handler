@@ -1,0 +1,32 @@
+{
+  "task": "plain-request",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 62,
+  "output_tokens": 188,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "AIR",
+    "origin": "لندن",
+    "destination": "الدوحة",
+    "goods": "أدوية مبردة",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 200,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "certain",
+    "unsure_fields": [],
+    "contact_name": "",
+    "contact_email": ""
+  },
+  "recorded_at": "2026-12-07T16:01:33.205Z"
+}

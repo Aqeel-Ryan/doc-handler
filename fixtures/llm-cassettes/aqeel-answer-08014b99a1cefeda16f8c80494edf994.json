@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 211,
+  "output_tokens": 95,
+  "answer": {
+    "answer": "It means an answer you or the customer already gave earlier on this RFQ is shown with a tick and that tag, so Spot does not ask the question again. If you want to change it, press {{ui:undo}} on it and the question will be asked again.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T19:40:49.263Z"
+}

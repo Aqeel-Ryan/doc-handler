@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { localizeReason, reasonLink, reasonText, REASON_CODES, WORDS_AS_STORED_CODES } from '../src/reasons.ts';
+import { localizeReason, missingQuantityText, reasonLink, reasonText, REASON_CODES, WORDS_AS_STORED_CODES } from '../src/reasons.ts';
 
 /** One sample of params per code: enough for the sentence to be complete. */
 const SAMPLE: Record<string, { params: Record<string, string>; en: RegExp; ar: RegExp; has: string[] }> = {
@@ -52,6 +52,16 @@ describe('reasons are written at display time from code and params', () => {
     expect(reasonText('part_missing', { component: 'freight', leg: '2' }, 'ar')).toMatch(/\(المسار 2\)$/);
     expect(reasonText('capped', { max: '12', left: '3', what: 'options' }, 'en')).toBe('Only 12 options are compared; 3 more were left out.');
     expect(reasonText('waiting_lane', { n: '1' }, 'en')).toBe('1 quote waits for a lane assignment.');
+  });
+  it('owner 2026-12-08: the missing-quantity sentence names what is missing (volume, weight, both) and says a W/M line needs both; the tariff lines in Arabic', () => {
+    expect(reasonText('charge_qty_missing', { label: 'CFS', what: 'weight', basis: 'wm' }, 'en')).toBe('CFS: the RFQ has no weight, and a W/M charge needs both the volume and the weight, so this charge is not worked out: ask the customer or enter it.');
+    expect(reasonText('charge_qty_missing', { label: 'CFS', what: 'volume', basis: 'wm' }, 'ar')).toContain('تحتاج إلى الحجم والوزن معاً');
+    expect(reasonText('charge_qty_missing', { label: 'CFS', what: 'volume_and_weight' }, 'en')).toBe('CFS: the RFQ has no volume and no weight, so this charge is not worked out: ask the customer or enter it.');
+    expect(reasonText('charge_qty_missing', { label: 'CFS', what: 'volume_and_weight' }, 'ar')).toContain('لا يذكر الطلب الحجم ولا الوزن');
+    expect(reasonText('charge_qty_missing', { label: 'Fumigation', what: 'volume' }, 'en')).toBe('Fumigation: the RFQ has no volume, so this charge is not worked out: ask the customer or enter it.');
+    expect(reasonText('charge_qty_missing', { label: 'Old', what: 'volume_or_weight' }, 'en')).toContain('no volume or weight');   // a note stored before the ruling still reads
+    expect(reasonText('part_missing', { component: 'destination', incoterm: 'FOB', tariff: 'unpriced', lines: 'CFS (the RFQ has no weight)', lines_ar: 'CFS (لا يذكر الطلب الوزن)' }, 'ar')).toContain('CFS (لا يذكر الطلب الوزن)');
+    expect(missingQuantityText('pallet_count', 'ar')).toBe('لا يذكر الطلب عدد المنصات');
   });
   it('fx_stale counts days with the Arabic number agreement and several pairs', () => {
     expect(reasonText('fx_stale', { pairs: 'USD>QAR', max_age_days: '7', age_days: '1' }, 'ar')).toContain('يوم واحد');

@@ -1,0 +1,59 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 190,
+  "output_tokens": 394,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "CUSTOMER_1",
+    "mode": "AIR",
+    "origin": "Incheon Airport",
+    "destination": "Doha",
+    "goods": "spare parts",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 3,
+    "pieces": 0,
+    "weight_kg": 450,
+    "volume_cbm": 0,
+    "incoterm": "FOB",
+    "ready_date": "2026-12-20",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "certain",
+    "unsure_fields": [],
+    "piece_size": {
+      "length": 120,
+      "width": 80,
+      "height": 100,
+      "unit": "cm",
+      "sentence": "3 pallets 120x80x100 cm, 150 kg each"
+    },
+    "piece_weight": {
+      "value": 150,
+      "unit": "kg",
+      "sentence": "3 pallets 120x80x100 cm, 150 kg each"
+    },
+    "stackable": {
+      "value": "not_stated",
+      "sentence": ""
+    },
+    "dangerous_goods": {
+      "value": "not_stated",
+      "un_numbers": [],
+      "classes": [],
+      "sentence": ""
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-07T19:31:21.612Z"
+}

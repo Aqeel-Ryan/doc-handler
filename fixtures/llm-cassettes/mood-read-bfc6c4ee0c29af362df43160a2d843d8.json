@@ -1,0 +1,16 @@
+{
+  "task": "mood-read",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 93,
+  "output_tokens": 51,
+  "answer": {
+    "labels": [
+      {
+        "kind": "reminder",
+        "sentence": "This is our second reminder about the container request we sent last week.",
+        "reminder_count": 2
+      }
+    ]
+  },
+  "recorded_at": "2026-12-07T19:34:37.605Z"
+}

@@ -61,13 +61,13 @@
     "status": "read",
     "labels": [
       {
-        "kind": "urgent",
-        "sentence": "The cargo is urgent and must leave this week, please reply immediately."
-      },
-      {
         "kind": "reminder",
         "sentence": "This is the third time we are writing about this shipment and we are very disappointed.",
         "reminderCount": 3
+      },
+      {
+        "kind": "urgent",
+        "sentence": "The cargo is urgent and must leave this week, please reply immediately."
       },
       {
         "kind": "unhappy",
@@ -130,6 +130,10 @@
         "kind": "reminder",
         "sentence": "As per my previous email, could you let us know the transit time to Jeddah?",
         "reminderCount": 1
+      },
+      {
+        "kind": "unhappy",
+        "sentence": "We are still waiting."
       }
     ],
     "dropped": [],
@@ -171,10 +175,6 @@
         "kind": "reminder",
         "sentence": "للمرة الثالثة نطلب الرد على طلبنا بخصوص شحنة نينغبو.",
         "reminderCount": 3
-      },
-      {
-        "kind": "unhappy",
-        "sentence": "لم نتلق رداً حتى الآن."
       }
     ],
     "dropped": [],
@@ -201,13 +201,13 @@
     "status": "read",
     "labels": [
       {
-        "kind": "urgent",
-        "sentence": "الشحنة عاجلة ويجب أن تغادر هذا الأسبوع، نرجو الرد فوراً."
-      },
-      {
         "kind": "reminder",
         "sentence": "هذه المرة الثالثة التي نكتب فيها بخصوص هذه الشحنة ونحن غير راضين عن التأخير.",
         "reminderCount": 3
+      },
+      {
+        "kind": "urgent",
+        "sentence": "الشحنة عاجلة ويجب أن تغادر هذا الأسبوع، نرجو الرد فوراً."
       },
       {
         "kind": "unhappy",
@@ -279,7 +279,7 @@
     "labels": [
       {
         "kind": "reminder",
-        "sentence": "كما ذكرت في رسالتي السابقة، نرجو إفادتنا بمدة العبور إلى جدة.",
+        "sentence": "ما زلنا ننتظر ردكم.",
         "reminderCount": 1
       }
     ],

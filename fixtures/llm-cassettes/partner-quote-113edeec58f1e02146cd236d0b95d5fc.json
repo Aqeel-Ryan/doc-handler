@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 201,
+  "output_tokens": 563,
+  "answer": {
+    "outcome": "quote",
+    "currency": "SAR",
+    "unit_amount": 0.65,
+    "unit": "per_kg",
+    "unit_said": "للكيلو",
+    "price_evidence": "سعر الشحن الجزئي من الدمام إلى الدوحة: 0.65 ريال سعودي للكيلو، والحد الأدنى 400 ريال.",
+    "breaks": [],
+    "min_charge": 400,
+    "min_evidence": "سعر الشحن الجزئي من الدمام إلى الدوحة: 0.65 ريال سعودي للكيلو، والحد الأدنى 400 ريال.",
+    "transit_days": 2,
+    "transit_evidence": "التوصيل إلى باب المستلم خلال يومين تقريباً.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "door",
+    "covers_to": "الدوحة",
+    "coverage_text": "التوصيل إلى باب المستلم خلال يومين تقريباً.",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "الشحن الجزئي",
+        "currency": "SAR",
+        "amount": 0.65,
+        "basis": "per_kg",
+        "basis_said": "للكيلو",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "سعر الشحن الجزئي من الدمام إلى الدوحة: 0.65 ريال سعودي للكيلو، والحد الأدنى 400 ريال."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T16:08:07.382Z"
+}

@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { assemble, askModel, ENQUIRY_SCHEMA, groundModel, mergeFacts, type EnquiryContext, type EnquiryRead, type ModelEnquiry } from './enquiry.ts';
+import { assemble, askModel, ENQUIRY_BASE_SCHEMA, groundModel, mergeFacts, type EnquiryContext, type EnquiryRead, type ModelEnquiry } from './enquiry.ts';
 import { readFacts } from './enquiry-rules.ts';
 import type { Facts } from './enquiry-rules.ts';
 import type { MailText } from './types.ts';
+import { MAIL_READING_BLOCK } from './prompt-blocks.ts';
 
 /**
  * The small classifier for mail the rules cannot decide (task `mail-classify`, Haiku). It is only asked about mail that would otherwise become a card under
@@ -22,7 +23,7 @@ export const KIND_WORDS: Record<MailKind, string> = {
   auto_reply: 'an automatic reply', other_business: 'other business mail', unclear: 'unclear',
 };
 
-const { is_enquiry: _drop, ...enquiryProps } = ENQUIRY_SCHEMA.properties;
+const { is_enquiry: _drop, ...enquiryProps } = ENQUIRY_BASE_SCHEMA.properties;
 void _drop;
 export const CLASSIFY_SCHEMA = {
   type: 'object',
@@ -30,13 +31,13 @@ export const CLASSIFY_SCHEMA = {
     kind: { type: 'string', enum: [...MAIL_KINDS], description: 'new_enquiry: asks for a quote to move cargo as one shipment. answer_to_questions: a short reply to questions someone asked the sender. partner_rates: a carrier, airline or agent sending its own rates or a circular nobody asked for. invoice_or_bill: an invoice, statement or payment request. auto_reply: out of office or other automatic answer. other_business: any other business mail. unclear: cannot tell.' },
     ...enquiryProps,
   },
-  required: ['kind', ...ENQUIRY_SCHEMA.required.filter((k) => k !== 'is_enquiry')],
+  required: ['kind', ...ENQUIRY_BASE_SCHEMA.required.filter((k) => k !== 'is_enquiry')],
   additionalProperties: false,
 };
-export const CLASSIFY_INSTRUCTIONS = `You read one email, in English or Arabic, received by a freight forwarder, and say what kind of mail it is.
-kind: new_enquiry only when the sender asks for a quote for moving cargo as one shipment. A mail that only answers earlier questions, offers the sender's own rates, bills us, or is automatic is NOT a new_enquiry. Use unclear when you cannot tell.
-Only when kind is new_enquiry, fill the other fields by copying what the email says, in the words written. Never guess a value: use "" or 0 when it is not stated. Weights in kilograms (convert tonnes), volumes in cubic metres.
-For any other kind, leave the other fields empty or 0.`;
+export const CLASSIFY_INSTRUCTIONS = `You read one email received by a freight forwarder, in English or Arabic, and say what kind of mail it is.
+${MAIL_READING_BLOCK}
+kind: new_enquiry only when the sender asks for a quote to move cargo as one shipment. A mail that only answers earlier questions, offers the sender's own rates, bills us or is automatic gets its own kind (answer_to_questions, partner_rates, invoice_or_bill, auto_reply, other_business). Use unclear when you cannot tell.
+When kind is new_enquiry, fill the other fields from the email. For any other kind, leave the other fields "" or 0.`;
 
 const ClassifyZ = z.object({
   kind: z.enum(MAIL_KINDS),

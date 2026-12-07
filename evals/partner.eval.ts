@@ -5,7 +5,7 @@
 // A case with no cassette for the current prompt is "pending re-record": left out of the total and named in the note (never a live call).
 import fs from 'node:fs';
 import path from 'node:path';
-import { cassetteDir, cassetteFile, modelFor, readCassette } from '../packages/llm/src/index.ts';
+import { readCassette } from '../packages/llm/src/index.ts';
 import { PARTNER_QUOTE_TASK, QUOTE_INSTRUCTIONS, QUOTE_SCHEMA } from '../packages/sourcing/src/quote/index.ts';
 import { CASES as MAIN } from '../fixtures/partner-cases/index.ts';
 import { CASES as FRESH } from '../fixtures/partner-fresh/index.ts';
@@ -13,10 +13,13 @@ import { CASES as HELDOUT } from '../fixtures/partner-heldout/index.ts';
 import type { PartnerCase } from '../fixtures/partner-cases/types.ts';
 import { differences, keyOfTruth, mentionsOk, modelRequestText, runCase, type Key } from '../fixtures/partner-cases/run.ts';
 import { plain, replayReader, type Eval } from './lib.ts';
+import { fixtureGateway } from '../fixtures/shield/reader.ts';
 
 const fx = (n: string) => path.resolve(import.meta.dirname, `../fixtures/${n}/observed.json`);
 type Seen = { withModel: (Key & { usedModel: boolean }) | null; modelStatus: string };
-const hasCassette = (c: PartnerCase): boolean => !!readCassette(cassetteFile(cassetteDir(), modelFor(PARTNER_QUOTE_TASK), { name: PARTNER_QUOTE_TASK, instructions: QUOTE_INSTRUCTIONS, schema: QUOTE_SCHEMA, text: modelRequestText(c), maxTokens: 4000 }));
+// recorded = a cassette exists for the SHIELDED request (the name-shield gateway with the fixture dictionary: decision 28)
+const keys = fixtureGateway();
+const hasCassette = async (c: PartnerCase): Promise<boolean> => { const f = await keys.cassetteFileOf({ name: PARTNER_QUOTE_TASK, instructions: QUOTE_INSTRUCTIONS, schema: QUOTE_SCHEMA, text: modelRequestText(c), maxTokens: 4000 }); return !!f && !!readCassette(f); };
 
 function make(name: string, what: string, cases: PartnerCase[], mode: 'observed' | 'truth'): Eval {
   return {
@@ -24,7 +27,8 @@ function make(name: string, what: string, cases: PartnerCase[], mode: 'observed'
     async run() {
       const { reader } = replayReader();
       const seen = mode === 'observed' ? (JSON.parse(fs.readFileSync(fx('partner-cases'), 'utf8')) as Record<string, Seen>) : null;
-      const live = cases.filter(hasCassette);
+      const live: PartnerCase[] = [];
+      for (const c of cases) if (await hasCassette(c)) live.push(c);
       let passed = 0;
       for (const c of live) {
         try {

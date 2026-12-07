@@ -1,0 +1,21 @@
+{
+  "task": "mood-read",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 96,
+  "output_tokens": 89,
+  "answer": {
+    "labels": [
+      {
+        "kind": "reminder",
+        "sentence": "As per my previous email, could you let us know the transit time to Jeddah?",
+        "reminder_count": 1
+      },
+      {
+        "kind": "unhappy",
+        "sentence": "We are still waiting.",
+        "reminder_count": 0
+      }
+    ]
+  },
+  "recorded_at": "2026-12-07T19:34:46.030Z"
+}

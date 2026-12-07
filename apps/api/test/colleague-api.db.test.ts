@@ -245,6 +245,31 @@ describe('cargo flags (decision 49): what the customer stated, set beside the li
     expect(src).toEqual([{ how: 'typed', evidence: 'removed by a person' }]);
   });
 
+  it('round 3.3: a fact the model and the rules did not agree on is a check, never a flag; the holder keeps one reading or removes it, once', async () => {
+    const id = await newRfq();
+    await sql((tx) => tx.query(`UPDATE rfq SET cargo_facts = $2::jsonb WHERE id = $1`, [id, JSON.stringify({
+      to_check: {
+        piece_weight: { why: 'differ', model: { value: 2300, unit: 'kg', evidence: 'Each crate weighs 3,200 kg.', how: 'read_by_model' }, rules: { value: 3200, unit: 'kg', evidence: 'Each crate weighs 3,200 kg.', how: 'read_by_rules' } },
+        stackable: { why: 'rules_only', rules: { value: false, unit: null, evidence: 'Do not stack.', how: 'read_by_rules' } },
+      },
+    })]));
+    const r = (await call('GET', `/rfqs/${id}/cargo-flags`, sara)).json;
+    expect(r.flags).toEqual([]);   // not a fact: no flag
+    expect(r.checks.map((c: any) => [c.key, c.why, c.readings.map((x: any) => x.source)])).toEqual([['piece_weight', 'differ', ['model', 'rules']], ['stackable', 'rules_only', ['rules']]]);
+    expect(r.checks[0].readings[1].line.en).toEqual(['Piece weight: 3200 kg']);
+    expect(JSON.stringify(r)).not.toMatch(/should|consider|recommend/i);
+    expect((await call('POST', `/rfqs/${id}/cargo-checks/confirm`, omar, { key: 'piece_weight', source: 'rules' })).status).toBe(404);
+    expect((await call('POST', `/rfqs/${id}/cargo-checks/confirm`, sara, { key: 'piece_weight', source: 'rules' })).status).toBe(200);
+    expect((await call('POST', `/rfqs/${id}/cargo-checks/confirm`, sara, { key: 'piece_weight', source: 'model' })).status).toBe(409);   // asked once
+    expect((await call('POST', `/rfqs/${id}/cargo-checks/remove`, sara, { key: 'stackable' })).status).toBe(200);
+    const after = (await call('GET', `/rfqs/${id}/cargo-flags`, sara)).json;
+    expect(after.checks).toEqual([]);
+    expect(after.facts.piece_weight).toMatchObject({ value: 3200, how: 'confirmed_by_person' });
+    expect(after.facts.stackable).toBeUndefined();
+    const rows = await sql(async (tx) => (await tx.query(`SELECT field, person_answer FROM review_log WHERE rfq_id = $1 AND kind = 'cargo_fact' ORDER BY at, id`, [id])).rows);
+    expect(rows.map((x: any) => x.field)).toEqual(['piece_weight', 'stackable']);
+  });
+
   it('a cargo-acceptance question made from a flag carries the flag as one plain line', async () => {
     const id = await newRfq();
     await sql((tx) => tx.query(`UPDATE rfq SET cargo_facts = $2::jsonb WHERE id = $1`, [id, JSON.stringify({ piece_size: { value: { length: 13.2, width: null, height: null }, unit: 'm', evidence: 'The longest piece is 13.2 m.', how: 'read_by_rules' } })]));

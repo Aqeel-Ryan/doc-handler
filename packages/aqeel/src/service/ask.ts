@@ -2,7 +2,7 @@
 // Safety does not depend on the model: it can only name tools from the closed list, ids are checked, a turn that read mail writes no draft and no card, and nothing here can send.
 import type { Db, Tx } from '@spot/db';
 import { withTenant } from '@spot/db';
-import { audit, countText, type JsonReader, type JsonTask } from '@spot/kernel';
+import { assertNoPlaceholder, audit, countText, type JsonReader, type JsonTask } from '@spot/kernel';
 import { NotReady, RfqError } from '@spot/intake/service';
 import { runWithUsage } from '@spot/llm';
 import { QuotingError } from '@spot/quoting';
@@ -176,6 +176,8 @@ export async function ask(deps: AqeelDeps, tenantId: string, user: AqeelUser, in
   const ids = dedupe(outs.flatMap((o) => o.out.ids ?? [])).slice(0, REGISTRY_CAP);
   const cards = outs.flatMap((o) => o.out.cards ?? []);
   const tools = outs.map((o) => o.call.tool);
+  // name shield (decision 28): the stored and shown answer holds no placeholder (a token the person typed, or one in our own records, is theirs)
+  assertNoPlaceholder('Aqeel\'s answer', answer, [split.shown, JSON.stringify(outs.map((o) => o.data))]);
   const end = await run(async (tx) => {
     const cap = await capState(tx, user.id, now, lang);
     // the stored refs are our own ids and names; what the links need is rebuilt from them
@@ -206,6 +208,7 @@ async function polish(deps: AqeelDeps, tenantId: string, user: AqeelUser, req: P
       if (!m || !String(m.body).includes(req.note)) return null;
       const typed = String(m.body);
       const polished = insertNote(typed.replace(`\n\n${req.note}`, ''), text);
+      assertNoPlaceholder('Aqeel\'s polish', polished, [typed]);   // name shield (decision 28): model output, restored by the gateway
       await editRequestDraft(tx, `user:${user.id}`, req.messageId, { body: polished });   // the partner guard runs on the result
       await tx.query(`INSERT INTO aqeel_polish (message_id, tenant_id, user_id, typed_body, polished_body) VALUES ($1, app_current_tenant(), $2, $3, $4)
         ON CONFLICT (message_id) DO UPDATE SET user_id = excluded.user_id, typed_body = excluded.typed_body, polished_body = excluded.polished_body, created_at = now()`, [req.messageId, user.id, typed, polished]);

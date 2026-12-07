@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 137,
+  "output_tokens": 112,
+  "answer": {
+    "answer": "الخيار المعلّم بـ{{ui:lowest_price}} هو مجرد علامة تدل على أقل سعر بين العروض، ولا يختار التطبيق نيابةً عنك أبداً؛ أنت من يختار العرض بنفسك.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T16:01:17.882Z"
+}

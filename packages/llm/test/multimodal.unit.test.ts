@@ -4,7 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JsonTask } from '@spot/kernel';
-import { cassetteKey, ClaudeJsonReader, setUsageSink, type MessagesCreate } from '../src/index.ts';
+import { cassetteKey, createGateway, EMPTY_DICTIONARY, fixedDictionary, setUsageSink, type MessagesCreate } from '../src/index.ts';
+
+const EMPTY = fixedDictionary(EMPTY_DICTIONARY);   // through the gateway (decision 28); nothing in these texts is shielded
 
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
 const png2 = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 4]);
@@ -19,7 +21,7 @@ describe('multimodal requests', () => {
   it('sends image and document blocks BEFORE the text block, in order, base64, to the vision model', async () => {
     const calls: Array<Record<string, any>> = [];
     const client: MessagesCreate = { beta: { messages: { create: async (p) => { calls.push(p); return { content: [{ type: 'text', text: '{"a":1}' }], usage: { input_tokens: 5, output_tokens: 2 } }; } } } };
-    const r = new ClaudeJsonReader({ mode: 'live', dir, client, env: {} as never });
+    const r = createGateway({ dictionary: EMPTY, mode: 'live', dir, client, env: {} as never });
     expect(await r.readJson({ ...task, images: [{ mediaType: 'image/png', data: png }, { mediaType: 'image/jpeg', data: png2 }] })).toEqual({ a: 1 });
     expect(calls[0]!.model).toBe('claude-sonnet-5-5');
     const c = calls[0]!.messages[0].content as Array<Record<string, any>>;
@@ -33,7 +35,7 @@ describe('multimodal requests', () => {
   it('a text-only task still sends a plain string', async () => {
     const calls: Array<Record<string, any>> = [];
     const client: MessagesCreate = { beta: { messages: { create: async (p) => { calls.push(p); return { content: [{ type: 'text', text: '{}' }] }; } } } };
-    await new ClaudeJsonReader({ mode: 'live', dir, client, env: {} as never }).readJson({ name: 'enquiry', instructions: 'i', schema: {}, text: 'hello' });
+    await createGateway({ dictionary: EMPTY, mode: 'live', dir, client, env: {} as never }).readJson({ name: 'enquiry', instructions: 'i', schema: {}, text: 'hello' });
     expect(calls[0]!.messages).toEqual([{ role: 'user', content: 'hello' }]);
   });
 });

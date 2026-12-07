@@ -1,0 +1,41 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 280,
+  "output_tokens": 464,
+  "answer": {
+    "outcome": "quote",
+    "currency": "SAR",
+    "unit_amount": 5100,
+    "unit": "per_container",
+    "unit_said": "40 قدم هاي كيوب",
+    "price_evidence": "بخصوص طلبكم، سعر الحاوية 40 قدم هاي كيوب هو 5,100 ريال سعودي للحاوية الواحدة، والسعر حتى ميناء الدمام فقط، غير شامل التوصيل إلى الدوحة.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 28,
+    "transit_evidence": "مدة الرحلة حوالي 28 يوم، والعرض ساري حتى 2026-12-22.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-22",
+    "valid_evidence": "مدة الرحلة حوالي 28 يوم، والعرض ساري حتى 2026-12-22.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "port",
+    "covers_to": "ميناء الدمام",
+    "coverage_text": "والسعر حتى ميناء الدمام فقط",
+    "charges": [],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "غير شامل التوصيل إلى الدوحة"
+    ],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T16:07:12.949Z"
+}

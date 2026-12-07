@@ -1,0 +1,26 @@
+{
+  "task": "mood-read",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 155,
+  "output_tokens": 223,
+  "answer": {
+    "labels": [
+      {
+        "kind": "reminder",
+        "sentence": "هذه المرة الثالثة التي نكتب فيها بخصوص هذه الشحنة ونحن غير راضين عن التأخير.",
+        "reminder_count": 3
+      },
+      {
+        "kind": "urgent",
+        "sentence": "الشحنة عاجلة ويجب أن تغادر هذا الأسبوع، نرجو الرد فوراً.",
+        "reminder_count": 0
+      },
+      {
+        "kind": "unhappy",
+        "sentence": "هذه المرة الثالثة التي نكتب فيها بخصوص هذه الشحنة ونحن غير راضين عن التأخير.",
+        "reminder_count": 0
+      }
+    ]
+  },
+  "recorded_at": "2026-12-07T15:54:05.614Z"
+}

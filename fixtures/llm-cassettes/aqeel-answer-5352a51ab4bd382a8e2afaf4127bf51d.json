@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 256,
+  "output_tokens": 179,
+  "answer": {
+    "answer": "Under {{ui:ask_a_colleague}} choose the question, type the colleague's address inside the company and press {{ui:make_the_draft}}. Read the draft, then press {{ui:send}} yourself. The RFQ will show {{ui:waiting_on_a_colleague}} until the reply arrives; then enter what the colleague said under {{ui:the_answer}} and press {{ui:save_the_answer}}. The mail is never sent for you and the reply is never read for you.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T19:40:36.515Z"
+}

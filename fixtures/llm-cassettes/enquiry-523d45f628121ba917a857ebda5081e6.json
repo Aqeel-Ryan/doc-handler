@@ -1,0 +1,61 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 95,
+  "output_tokens": 383,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "FCL",
+    "origin": "Busan",
+    "destination": "Hamad port",
+    "goods": "frozen chicken",
+    "container_type": "40RF",
+    "container_count": 2,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "CFR",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "incoterm"
+    ],
+    "piece_size": {
+      "length": 0,
+      "width": 0,
+      "height": 0,
+      "unit": "none",
+      "sentence": ""
+    },
+    "piece_weight": {
+      "value": 0,
+      "unit": "none",
+      "sentence": ""
+    },
+    "stackable": {
+      "value": "not_stated",
+      "sentence": ""
+    },
+    "dangerous_goods": {
+      "value": "not_stated",
+      "un_numbers": [],
+      "classes": [],
+      "sentence": ""
+    },
+    "temperature": {
+      "mode": "range",
+      "min": "-18",
+      "max": "-18",
+      "unit": "C",
+      "sentence": "Rate for 2 x 40RF frozen chicken at -18C from Busan to Hamad port. CFR Hamad."
+    }
+  },
+  "recorded_at": "2026-12-07T15:51:36.965Z"
+}

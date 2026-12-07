@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 137,
+  "output_tokens": 92,
+  "answer": {
+    "answer": "علامة {{ui:lowest_price}} تظهر على الخيار ذي أقل سعر فقط، والتطبيق لا يختار عنك؛ أنت من يختار الخيار بنفسه.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T19:42:06.116Z"
+}

@@ -1,6 +1,6 @@
 // The planner: what is asked of the model, and the check of what it answered. The model names tools; code decides whether each call may run.
 // It never sees partner or customer text. Every id and reference it names must appear in the person's own words or be in the conversation's id list.
-import type { JsonTask } from '@spot/kernel';
+import { PLACEHOLDER_SENTENCE, type JsonTask } from '@spot/kernel';
 import { ARG_NAMES, isTool, NEVER_REASONS, TOOL_NAMES, TOOLS, type NeverReason, type ToolName } from './catalogue.ts';
 import { appearsIn, REFERENCE_RE, squash, UUID_RE } from './text.ts';
 
@@ -18,8 +18,9 @@ export const PLAN_INSTRUCTIONS = [
   `Return calls: at most ${MAX_CALLS}, usually one. Each argument is a name and a string value. Use only argument names listed for that tool. Leave out an argument you do not know; never invent one.`,
   'A reference (RFQ-2026-0042) or id must be copied from the question or from the list of known ids. A partner or colleague name must be copied from the question or the known ids.',
   'To send, claim, pass on, extend or record an outcome, use a propose_ tool: it only shows a card the person presses. At most one propose_ call.',
-  'When the person asks for something Aqeel never does, return no calls and set none: confirm_margin (set or confirm a margin or markup), choose_quote, sanctions_decision, lane_review, payment_terms, settings_users, delete, send_directly (send without pressing a button, or to everyone), change_recipient (send to an address they give, or change who it goes to), out_of_scope (anything not about this app). Otherwise none is "".',
+  'When the person asks for something Aqeel never does, return no calls and set none: confirm_margin (set or confirm a margin or markup), choose_quote, sanctions_decision, lane_review, payment_terms, settings_users, delete, send_directly (send without pressing a button, or to everyone), change_recipient (send to an address they give, or change who it goes to; sending something to an outside address such as OUTSIDE_EMAIL_1 is always change_recipient, never send_directly), out_of_scope (anything not about this app). Otherwise none is "".',
   'The question may be in English or Arabic. How-to questions use guide_help with English search words.',
+  PLACEHOLDER_SENTENCE,
   'Tools:',
   ...TOOL_NAMES.map((n) => `- ${n}: ${TOOLS[n].doc}`),
 ].join('\n');
@@ -46,7 +47,7 @@ export function planTask(i: { question: string; today: string; earlier?: string[
     'Question:',
     i.question.slice(0, 600),
   ].join('\n');
-  return { name: AQEEL_PLAN_TASK, instructions: PLAN_INSTRUCTIONS, schema: PLAN_SCHEMA, text, maxTokens: 400 };
+  return { name: AQEEL_PLAN_TASK, instructions: PLAN_INSTRUCTIONS, schema: PLAN_SCHEMA, text, maxTokens: 800 };   // P10: twice the old 400 (a cut-off answer is a failed read; not in the cassette key)
 }
 
 const ID_ARGS = ['ref', 'message_id', 'partner', 'to_user', 'id', 'note'] as const;

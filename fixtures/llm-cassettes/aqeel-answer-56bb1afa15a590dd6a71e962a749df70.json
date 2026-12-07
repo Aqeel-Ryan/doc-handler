@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 130,
+  "output_tokens": 104,
+  "answer": {
+    "answer": "RFQ-2026-0113 has a cost of 1870 USD and a markup of 12%, giving a sell price of 2094.4 USD. The quotation is in draft status (version 1), valid until 2026-12-20.",
+    "cites": [
+      "RFQ-2026-0113",
+      "rfq_money"
+    ]
+  },
+  "recorded_at": "2026-12-07T15:57:52.910Z"
+}

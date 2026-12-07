@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 155,
+  "output_tokens": 370,
+  "answer": {
+    "outcome": "quote",
+    "currency": "QAR",
+    "unit_amount": 180,
+    "unit": "per_pallet",
+    "unit_said": "pallet",
+    "price_evidence": "Our LTL price is QAR 180 per pallet all-in.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 3,
+    "transit_evidence": "Transit 3 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "LTL all-in",
+        "currency": "QAR",
+        "amount": 180,
+        "basis": "per_pallet",
+        "basis_said": "per pallet",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "Our LTL price is QAR 180 per pallet all-in."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T19:44:15.141Z"
+}

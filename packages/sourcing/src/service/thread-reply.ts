@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit } from '@spot/kernel';
+import { addTimeline, audit, assertNoPlaceholder } from '@spot/kernel';
 import { stampFooter, ccCommonByDefault, replyRecipients, replySubject } from '@spot/mail';
 import { assertNoCustomer } from './customer-guard.ts';
 
@@ -17,6 +17,7 @@ export async function draftPartnerThreadReply(tx: Tx, a: {
   const subject = replySubject(a.source.subject).slice(0, 300);
   await assertNoCustomer(tx, a.rfqId, [subject], [...plan.to, ...plan.cc]);
   const refs = [...a.source.references, ...(a.source.messageIdHeader && !a.source.references.includes(a.source.messageIdHeader) ? [a.source.messageIdHeader] : [])].slice(-20);
+  assertNoPlaceholder('a draft', [subject]);   // name shield (decision 28)
   const id = (await tx.query(
     `INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, recipient_basis, to_addrs, cc_addrs, subject, body, language, in_reply_to, references_ids, mailbox_id, partner_id, created_by)
      VALUES (app_current_tenant(), $1, 'partner_followup', 'draft', 'partner', $2, $3, $4, $5, 'en', $6, $7, $8, $9, $10) RETURNING id`,

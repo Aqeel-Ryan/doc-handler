@@ -4,7 +4,8 @@ import { plainDigits } from './text.ts';
 /**
  * CARGO FACTS BY RULES (decision 49). Piece size, piece weight, stackable, dangerous goods and temperature, captured ONLY when the customer states them, each grounded in the sentence that says it
  * (at most 300 characters). The rules work on the customer's own words: a figure that is not in a sentence of the mail is never produced. Nothing is guessed, nothing is converted here (the unit is kept as
- * stated; the flags convert), and no model is involved: this is the RULES part of the enquiry reader. The prompt and the schema the model sees are not touched.
+ * stated; the flags convert), and no model is involved: this is the RULES part of the enquiry reader. Since round 3.3 the enquiry model also reads the five facts (cargo-model.ts) and these rules are
+ * the cross-check (cargo-merge.ts): where both agree the fact is shown, otherwise a person looks.
  * English first (decision 52); Arabic digits and a few Arabic words are read because the rules already read them elsewhere.
  */
 
@@ -124,7 +125,7 @@ type Stack = NonNullable<CargoFacts['stackable']>;
 const NOT_STACKABLE = new RegExp(String.raw`\b(?:non[- ]?stackable|not\s+stackable|un-?stackable|cannot\s+be\s+stacked|can'?t\s+be\s+stacked|can\s*not\s+(?:be\s+)?stack(?:ed)?|do\s+not\s+stack|don'?t\s+stack|no\s+stacking|must\s+not\s+be\s+stacked|not\s+to\s+be\s+stacked|(?:is|are)\s+not\s+stackable|stacking\s+(?:is\s+)?not\s+(?:allowed|possible|permitted))\b|\b(?:stackable|stacking|stack)${ANSWER_NO}|غير\s+قابل(?:ة)?\s+للتكديس|لا\s+يمكن\s+تكديس|بدون\s+تكديس|ممنوع\s+التكديس|قابل(?:ة)?\s+للتكديس${ANSWER_NO}`, 'i');
 const STACKABLE = new RegExp(String.raw`\b(?:stackable|can\s+be\s+stacked|stacking\s+(?:is\s+)?(?:ok|allowed|possible|permitted))\b|\b(?:stackable|stacking)${ANSWER_YES}|قابل(?:ة)?\s+للتكديس`, 'i');
 /** Any stacking word, to find one with a negation the patterns above do not settle. */
-const STACK_WORD = /\bstack(?:able|ing|ed)?\b|للتكديس|تكديس/i;
+export const STACK_WORD = /\bstack(?:able|ing|ed)?\b|للتكديس|تكديس/i;
 function stackable(sentences: string[]): Stack | null {
   let no: string | null = null, yes: string | null = null, unsure = false;
   for (const s of sentences) {
@@ -141,7 +142,7 @@ function stackable(sentences: string[]): Stack | null {
 
 type DG = NonNullable<CargoFacts['dangerous_goods']>;
 const NOT_DG = new RegExp(String.raw`\b(?:non[- ]?(?:dg|haz(?:ardous)?|hazmat|dangerous)|not\s+(?:a\s+)?(?:dg|dangerous|hazardous|haz|hazmat|imo|imdg)|no\s+(?:dg|dangerous\s+goods|hazardous|hazmat|haz|imo|imdg)|nothing\s+(?:hazardous|dangerous)|(?:dg|dangerous\s+goods?|hazardous|haz|hazmat|imo|imdg)${ANSWER_NO})\b|ليست\s+خطرة|غير\s+خطرة|ليست\s+بضائع\s+خطرة`, 'i');
-const DG_WORD = /\b(?:dangerous\s+goods?|hazardous|hazmat|haz\b|imdg|imo|iata\s+dgr|msds|sds|flammable|corrosive|lithium\s+batter(?:y|ies)|DG)\b|بضائع\s+خطرة|مواد\s+خطرة|بضاعة\s+خطرة/i;
+export const DG_WORD = /\b(?:dangerous\s+goods?|hazardous|hazmat|haz\b|imdg|imo|iata\s+dgr|msds|sds|flammable|corrosive|lithium\s+batter(?:y|ies)|DG)\b|بضائع\s+خطرة|مواد\s+خطرة|بضاعة\s+خطرة/i;
 function dangerousGoods(sentences: string[]): DG | null {
   const un = new Set<string>(), classes = new Set<string>();
   let evidence: string | null = null;
@@ -165,9 +166,9 @@ function dangerousGoods(sentences: string[]): DG | null {
 
 type Temp = NonNullable<CargoFacts['temperature']>;
 const DEG = String.raw`\s*(?:°|º|degrees?|deg\.?)?\s*([CF])?\b`;
-const FROZEN = /\b(?:frozen|deep[- ]?frozen|freezer)\b|مجمد/i;
-const CHILLED = /\b(?:chilled|refrigerated|refrigeration|cold\s+chain|reefer)\b|مبرد|مبردة|تبريد/i;
-const CONTROLLED = /\b(?:temperature[- ]controlled|controlled\s+temperature|climate[- ]controlled|temp(?:erature)?\s+control(?:led)?)\b/i;
+export const FROZEN = /\b(?:frozen|deep[- ]?frozen|freezer)\b|مجمد/i;
+export const CHILLED = /\b(?:chilled|refrigerated|refrigeration|cold\s+chain|reefer)\b|مبرد|مبردة|تبريد/i;
+export const CONTROLLED = /\b(?:temperature[- ]controlled|controlled\s+temperature|climate[- ]controlled|temp(?:erature)?\s+control(?:led)?)\b/i;
 /** A temperature-mode word in the sentence that is negated ("no reefer needed", "not temperature controlled", "reefer: no", "بدون تبريد"). */
 const modeNegated = (s: string): boolean => [FROZEN, CHILLED, CONTROLLED].some((re) => hits(s, re).some((h) => h.negated));
 function temperature(sentences: string[]): Temp | null {

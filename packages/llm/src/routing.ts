@@ -1,12 +1,12 @@
 /**
  * Which model answers which task. One table; every call site asks modelFor.
  * Haiku for classifying mail and extracting RFQs and inside requests; Sonnet for partner quotes (money) and for reading images, later.
- * Overrides by environment: LLM_EXTRACT_MODEL, LLM_CLASSIFY_MODEL, LLM_QUOTE_MODEL, LLM_VISION_MODEL. Opus is refused unless LLM_ALLOW_OPUS=1.
+ * Overrides by environment: LLM_EXTRACT_MODEL, LLM_CLASSIFY_MODEL, LLM_QUOTE_MODEL, LLM_VISION_MODEL, LLM_AQEEL_MODEL, LLM_MOOD_MODEL. Opus is refused unless LLM_ALLOW_OPUS=1.
  */
 export const HAIKU = 'claude-haiku-5-5';
 export const SONNET = 'claude-sonnet-5-5';
 
-export const TASKS = ['enquiry', 'plain-request', 'mail-classify', 'customer-answer', 'partner-quote', 'vision-read', 'aqeel-plan', 'aqeel-answer', 'aqeel-polish'] as const;
+export const TASKS = ['enquiry', 'plain-request', 'mail-classify', 'customer-answer', 'partner-quote', 'vision-read', 'aqeel-plan', 'aqeel-answer', 'aqeel-polish', 'mood-read'] as const;
 export type Task = (typeof TASKS)[number];
 
 const ROUTES: Readonly<Record<Task, { model: string; envVar: string }>> = {
@@ -19,6 +19,8 @@ const ROUTES: Readonly<Record<Task, { model: string; envVar: string }>> = {
   'aqeel-plan': { model: HAIKU, envVar: 'LLM_AQEEL_MODEL' },
   'aqeel-answer': { model: HAIKU, envVar: 'LLM_AQEEL_MODEL' },
   'aqeel-polish': { model: HAIKU, envVar: 'LLM_AQEEL_MODEL' },
+  // the mood read (decision 37 item 3) was routed to Haiku by the unknown-name default; the row keeps that model, so no recording changes key
+  'mood-read': { model: HAIKU, envVar: 'LLM_MOOD_MODEL' },
 };
 
 export class RoutingConfigError extends Error {}

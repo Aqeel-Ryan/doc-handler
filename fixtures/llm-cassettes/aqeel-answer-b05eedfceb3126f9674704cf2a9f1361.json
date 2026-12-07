@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 259,
+  "output_tokens": 168,
+  "answer": {
+    "answer": "It means you have asked a colleague a question about this RFQ and are waiting for their reply. The RFQ shows {{ui:waiting_on_a_colleague}} until the reply arrives. When it does, enter what they said under {{ui:the_answer}} and press {{ui:save_the_answer}}. Note that the app does not send the mail for you or read the reply for you; you press {{ui:send}} yourself.",
+    "cites": [
+      "{{ui:rfqs}} - Ask a colleague"
+    ]
+  },
+  "recorded_at": "2026-12-07T15:59:42.751Z"
+}

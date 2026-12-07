@@ -1,0 +1,35 @@
+{
+  "task": "plain-request",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 72,
+  "output_tokens": 202,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "FCL",
+    "origin": "Valencia",
+    "destination": "Jebel Ali",
+    "goods": "ceramic tiles",
+    "container_type": "20ft",
+    "container_count": 1,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "FOB",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "destination",
+      "mode"
+    ],
+    "contact_name": "",
+    "contact_email": ""
+  },
+  "recorded_at": "2026-12-07T16:01:29.261Z"
+}

@@ -7,7 +7,8 @@
 // "WRONG UNFLAGGED" (whole flow only) = WRONG, in a stored quote, with none of the flow's doubt signals (see FLAG_DEFINITION).
 import fs from 'node:fs';
 import path from 'node:path';
-import { cassetteDir, cassetteFile, ClaudeJsonReader, modelFor, readCassette, setUsageSink } from '../../packages/llm/src/index.ts';
+import { createGateway, fixedDictionary, cassetteDir, readCassette, setUsageSink } from '../../packages/llm/src/index.ts';
+import { FIXTURE_DICTIONARY } from '../../fixtures/shield/dictionary.ts';
 import { askPartnerModel, PARTNER_QUOTE_TASK, QUOTE_INSTRUCTIONS, QUOTE_SCHEMA } from '../../packages/sourcing/src/quote/index.ts';
 import type { ModelQuote } from '../../packages/sourcing/src/quote/index.ts';
 import type { PartnerQuoteRead, PartnerReplyRead } from '../../packages/sourcing/src/contracts.ts';
@@ -128,9 +129,12 @@ async function main(): Promise<void> {
   if (!CASES.length) { console.log(`The set "${setName}" holds no cases. Nothing written.`); return; }
   setUsageSink(() => undefined);   // the reader refuses to run without a sink; a replay costs nothing and logs nothing here
   const dir = cassetteDir();
-  const model = modelFor(PARTNER_QUOTE_TASK);
-  const hasCassette = (c: PartnerCase) => !!readCassette(cassetteFile(dir, model, { name: PARTNER_QUOTE_TASK, instructions: QUOTE_INSTRUCTIONS, schema: QUOTE_SCHEMA, text: modelRequestText(c), maxTokens: 4000 }));
-  const replayer = new ClaudeJsonReader({ mode: 'replay', dir });
+  // recorded = a cassette exists for the SHIELDED request (name-shield gateway, fixture dictionary: decision 28)
+  const keyer = createGateway({ dictionary: fixedDictionary(FIXTURE_DICTIONARY), mode: 'replay', dir });
+  const recordedIds = new Set<string>();
+  for (const c of CASES) { const f = await keyer.cassetteFileOf({ name: PARTNER_QUOTE_TASK, instructions: QUOTE_INSTRUCTIONS, schema: QUOTE_SCHEMA, text: modelRequestText(c), maxTokens: 4000 }); if (f && readCassette(f)) recordedIds.add(c.id); }
+  const hasCassette = (c: PartnerCase) => recordedIds.has(c.id);
+  const replayer = createGateway({ dictionary: fixedDictionary(FIXTURE_DICTIONARY), mode: 'replay', dir });
 
   const rows: Row[] = [];
   for (const c of CASES) {

@@ -121,7 +121,7 @@ export function ReviewPrice({ rfqId, canEdit, comparison, margin, quotation, quo
 
   const data: QuotationData | null = sel && margin ? {
     ...(quotation ?? NO_DATA),
-    chosen: { optionId: sel.id, cost: sel.price, currency: sel.currency, validUntil: sel.validUntil, routing: sel.routing, transitDays: sel.transitDays, through: sel.through, usable: true, unpriced: unpriced.map((u) => ({ component: u.component, text: u.text })), acknowledgement: null,
+    chosen: { optionId: sel.id, cost: sel.price, currency: sel.currency, validUntil: sel.validUntil, routing: sel.routing, transitDays: sel.transitDays, through: sel.through, usable: true, unpriced: unpriced.map((u) => ({ component: u.component, text: u.text, ...(u.charges ? { charges: u.charges } : {}) })), acknowledgement: null,
       legs: sel.legs.map((l) => ({ quote_id: l.quote_id, partner: l.partner, lanes: l.lanes, transit_days: l.transit_days, routing: l.routing, via_port: l.via_port })) },
     margin: { suggestedPct: margin.suggestion.pct, source: margin.suggestion.source, note: margin.suggestion.note ?? null, minimumPct: margin.minimum, mode: margin.suggestion.mode, result: null },
   } : null;

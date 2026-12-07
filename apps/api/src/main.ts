@@ -11,7 +11,7 @@ assertSafeAuthConfig();
 const db = createPool();
 await assertRuntimeRole(db);   // production only: the app must not run as an owner or a role that bypasses row-level security
 installUsageSink(db);                // no model call is made without a usage record
-const reader = jsonReaderFromEnv();  // null unless a model is switched on: then the rules read everything
+const reader = jsonReaderFromEnv(db);  // null unless a model is switched on: then the rules read everything. Always the name-shield gateway, with each company's dictionary from the database (decision 28)
 let files = null;
 try { files = { store: objectStoreFromEnv(process.env), scanner: scannerFromEnv(process.env) }; await files.store.ensureReady(); } catch (e) { console.error(`file storage is not available: ${(e as Error).message}. Partner replies can be pasted, but their attachments cannot be kept.`); files = null; }
 let scanner = null;   // its own: showing a mail attachment needs the scan, never the store

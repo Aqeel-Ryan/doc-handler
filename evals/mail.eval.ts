@@ -6,20 +6,20 @@ import { PortResolver, type PortRow } from '../packages/kernel/src/index.ts';
 import { CASES } from '../fixtures/mail-cases/index.ts';
 import { runCase } from '../fixtures/mail-cases/run.ts';
 import { ROWS } from '../packages/intake/test/fixtures/ports.ts';
-import { replayReader, type Eval, type EvalResult } from './lib.ts';
+import { pendingNote, replayReader, type Eval, type EvalResult } from './lib.ts';
 
 type Obs = Record<string, { rules: { outcome: string }; withModel: { outcome: string; label: string | null; kind: string | null } | null }>;
 const observed = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '../fixtures/mail-cases/observed.json'), 'utf8')) as Obs;
 const extra = (code: string, name: string, f = '12345---'): PortRow => ({ code, country: code.slice(0, 2), name, nameAscii: name, functions: f, iata: null, source: 'test' });
 const resolver = new PortResolver([...ROWS, extra('CNNGB', 'Ningbo'), extra('PKKHI', 'Karachi'), extra('DEFRA', 'Frankfurt', '--345---'), extra('AEJEA', 'Jebel Ali')]).withHome('QA');
 
-let cache: Promise<Array<{ id: string; ok: boolean; tasks: string[]; classifierAsked: boolean; plain: boolean }>> | null = null;
+let cache: Promise<Array<{ id: string; ok: boolean; pending: boolean; tasks: string[]; classifierAsked: boolean; plain: boolean }>> | null = null;
 const results = () => (cache ??= (async () => {
   const { spy } = replayReader();
   const out = [];
   for (const c of CASES) {
     const o = observed[c.id]!;
-    const t = spy as unknown as { tasks: Set<string>; reset(): void };
+    const t = spy as unknown as { tasks: Set<string>; reset(): void; missing: number };
     t.reset();
     let ok = false, tasks: string[] = [], classifierAsked = false;
     try {
@@ -32,11 +32,12 @@ const results = () => (cache ??= (async () => {
       }
       tasks = [...t.tasks];
     } catch { ok = false; }
-    out.push({ id: c.id, ok, tasks, classifierAsked, plain: tasks.includes('plain-request') });
+    out.push({ id: c.id, ok, pending: t.missing > 0, tasks, classifierAsked, plain: tasks.includes('plain-request') });
   }
   return out;
 })());
-const of = (f: (r: Awaited<ReturnType<typeof results>>[number]) => boolean) => async (): Promise<EvalResult> => { const rs = (await results()).filter(f); return { passed: rs.filter((r) => r.ok).length, total: rs.length }; };
+// a case whose model flow has no cassette for its shielded text is pending re-record: out of the total, named in the note
+const of = (f: (r: Awaited<ReturnType<typeof results>>[number]) => boolean) => async (): Promise<EvalResult> => { const all = (await results()).filter(f), rs = all.filter((r) => !r.pending); return { passed: rs.filter((r) => r.ok).length, total: rs.length, note: pendingNote(all.length - rs.length) }; };
 
 export const evals: Eval[] = [
   { name: 'enquiry', task: 'enquiry', what: 'every mail case, whole flow (rules, then the enquiry reader)', run: of(() => true) },

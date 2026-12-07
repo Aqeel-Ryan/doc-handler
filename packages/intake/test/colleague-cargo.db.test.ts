@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant } from '@spot/db';
+import { cleanCargoChecks, cleanCargoFacts } from '@spot/kernel/cargo';
 import { appDb, closeDbs, makeCompany, ownerDb } from '../../../tools/dev/testkit.ts';
 import { draftColleagueQuestion, handleInbound, noteColleagueReply, type InboundOutcome } from '../src/service/index.ts';
 import { colleagueCounts } from '../src/service/colleague.ts';
@@ -64,21 +65,22 @@ It is dangerous goods, UN 1950, class 2.1.
 Keep at +2 to +8 °C. FOB, ready 20 December 2026.
 Regards`;
 
-describe('cargo facts: captured from the mail by rules, each with its sentence and its source', () => {
-  it('a mail that states them: stored on the RFQ with the unit and the sentence (at most 300 characters), and one source row for each fact', async () => {
+describe('cargo facts: read from the mail by rules, each with its sentence; with no model reading they go to a person, never shown as facts', () => {
+  it('a mail that states them, read by the rules alone: nothing is a fact; each is a "check this" item (rules only) with the unit and the sentence (at most 300 characters); no source row until a person answers', async () => {
     const w = await world();
     const r = await rfqOf(w, await run(w, mailOf(w, { text: STATES })));
-    const f = r.cargo_facts;
+    expect(cleanCargoFacts(r.cargo_facts)).toEqual({});   // one reading only (the round 3.3 cross-check): never shown as a fact
+    const f = cleanCargoChecks(r.cargo_facts);
     expect(Object.keys(f).sort()).toEqual(['dangerous_goods', 'piece_size', 'piece_weight', 'stackable', 'temperature']);
-    expect(f.piece_size).toMatchObject({ value: { length: 13.2, width: 1.2, height: 1.5 }, unit: 'm', how: 'read_by_rules' });
-    expect(f.piece_weight).toMatchObject({ value: 3200, unit: 'kg' });
-    expect(f.stackable.value).toBe(false);
-    expect(f.dangerous_goods.value).toEqual({ un: ['1950'], classes: ['2.1'] });
-    expect(f.temperature).toMatchObject({ value: { min: 2, max: 8 }, unit: 'C' });
-    for (const x of Object.values(f) as Array<{ evidence: string }>) { expect(x.evidence.length).toBeGreaterThan(5); expect(x.evidence.length).toBeLessThanOrEqual(300); expect(STATES.replace(/\s+/g, ' ')).toContain(x.evidence.slice(0, 25)); }
-    const src = await withTenant(appDb(), w.t, async (tx) => (await tx.query(`SELECT field, how, evidence FROM rfq_field_source WHERE rfq_id = $1 AND field LIKE 'cargo_%' ORDER BY field`, [r.id])).rows);
-    expect(src.map((s) => s.field)).toEqual(['cargo_dangerous_goods', 'cargo_piece_size', 'cargo_piece_weight', 'cargo_stackable', 'cargo_temperature']);
-    for (const s of src) { expect(s.how).toBe('read_by_rules'); expect(s.evidence).toBeTruthy(); }
+    for (const c of Object.values(f)) { expect(c!.why).toBe('rules_only'); expect(c!.model).toBeUndefined(); }
+    expect(f.piece_size!.rules).toMatchObject({ value: { length: 13.2, width: 1.2, height: 1.5 }, unit: 'm', how: 'read_by_rules' });
+    expect(f.piece_weight!.rules).toMatchObject({ value: 3200, unit: 'kg' });
+    expect(f.stackable!.rules!.value).toBe(false);
+    expect(f.dangerous_goods!.rules!.value).toEqual({ un: ['1950'], classes: ['2.1'] });
+    expect(f.temperature!.rules).toMatchObject({ value: { min: 2, max: 8 }, unit: 'C' });
+    for (const x of Object.values(f).map((c) => c!.rules!)) { expect(x.evidence.length).toBeGreaterThan(5); expect(x.evidence.length).toBeLessThanOrEqual(300); expect(STATES.replace(/\s+/g, ' ')).toContain(x.evidence.slice(0, 25)); }
+    const src = await withTenant(appDb(), w.t, async (tx) => (await tx.query(`SELECT field FROM rfq_field_source WHERE rfq_id = $1 AND field LIKE 'cargo_%'`, [r.id])).rows);
+    expect(src).toEqual([]);
   });
   it('a mail that states none of them: nothing is stored and nothing is flagged', async () => {
     const w = await world();

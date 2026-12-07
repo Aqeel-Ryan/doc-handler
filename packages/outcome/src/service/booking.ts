@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, bookingBlocked, choiceValue, footerOwner, movePassedOn, recordReview, savedChoice, stampFooter, stateOfRow, type LegRow, type LegState } from '@spot/kernel';
+import { addTimeline, audit, bookingBlocked, choiceValue, footerOwner, movePassedOn, recordReview, savedChoice, stampFooter, stateOfRow, type LegRow, type LegState, assertNoPlaceholder } from '@spot/kernel';
 import { approvalContext, requestApproval } from '@spot/quoting/approval';
 import {
   assertNoCustomer, assertNoCustomerBooking, bookingParties, companyInfo, loadRfqLanes, partnerBookingMessage, partnerProtectionMessage, SourcingError,
@@ -136,7 +136,7 @@ export async function startBooking(tx: Tx, actor: string, rfqId: string, o: { no
 /** The RFQ was reopened: the legs of this win are cancelled (what was SENT stays sent; unsent drafts are cancelled), "Booking confirmed" and "Passed on" are cleared, a pending skip request is cancelled. */
 export async function cancelLegs(tx: Tx, actor: string, rfqId: string, now: Date = new Date()): Promise<number> {
   const legs = (await tx.query(`SELECT id, protection_message_id, confirmation_message_id, skip_approval_id FROM booking_leg WHERE rfq_id = $1 AND cancelled_at IS NULL`, [rfqId])).rows;
-  // an unsent hand-over mail (decision 66) is for the win that is now undone: cancelled (a sent one stays on record)
+  // an unsent hand-over mail (decision 66) is for the win that is now undone: cancelled (a sent one stays on record); its PDF is deleted after the commit (purgeCancelledHandoverFiles, then the sweep)
   await tx.query(`UPDATE rfq_message SET status = 'cancelled', updated_at = now() WHERE rfq_id = $1 AND kind = 'handover' AND status = 'draft'`, [rfqId]);
   for (const l of legs) {
     for (const m of [l.protection_message_id, l.confirmation_message_id]) if (m) await tx.query(`UPDATE rfq_message SET status = 'cancelled', updated_at = now() WHERE id = $1 AND status = 'draft'`, [m]);
@@ -256,6 +256,7 @@ export async function answerProtection(tx: Tx, actor: string, legId: string, a: 
     await documentNameClean(tx, l.rfq_id, doc.filename);
     const m = partnerProtectionMessage({ reference: rfq.reference, partner: { name: partner.name }, company: company.name, documentName: doc.filename });
     await assertNoCustomer(tx, l.rfq_id, [m.subject, m.body], partner.emails);
+    assertNoPlaceholder('a draft', [m.subject, m.body]);   // name shield (decision 28)
     const id = (await tx.query(
       `INSERT INTO rfq_message (tenant_id, rfq_id, kind, recipient_basis, to_addrs, subject, body, language, in_reply_to, mailbox_id, partner_id, leg_id, lane_ids, created_by)
        VALUES (app_current_tenant(), $1, 'partner_protection', 'partner', $2, $3, $4, 'en', NULL, $5, $6, $7, $8, $9) RETURNING id`,
@@ -367,6 +368,7 @@ export async function draftBooking(tx: Tx, actor: string, legId: string, o: { no
     parties, detail,
   });
   await assertNoCustomerBooking(tx, l.rfq_id, { subject: m.subject, body: m.body }, partner.emails);
+  assertNoPlaceholder('a draft', [m.subject, m.body]);   // name shield (decision 28)
   const id = (await tx.query(
     `INSERT INTO rfq_message (tenant_id, rfq_id, kind, recipient_basis, to_addrs, subject, body, language, in_reply_to, mailbox_id, partner_id, leg_id, lane_ids, created_by)
      VALUES (app_current_tenant(), $1, 'partner_booking', 'partner', $2, $3, $4, 'en', NULL, $5, $6, $7, $8, $9) RETURNING id`,

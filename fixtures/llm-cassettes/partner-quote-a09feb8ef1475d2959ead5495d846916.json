@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 196,
+  "output_tokens": 424,
+  "answer": {
+    "outcome": "quote",
+    "currency": "EUR",
+    "unit_amount": 85,
+    "unit": "per_cbm",
+    "unit_said": "per cbm",
+    "price_evidence": "السعر EUR 85 per cbm شامل THC في ميناء التحميل.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 25,
+    "transit_evidence": "مدة الشحن حوالي 25 يوم.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-30",
+    "valid_evidence": "العرض ساري حتى 30/12/2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "LCL freight incl. origin THC",
+        "currency": "EUR",
+        "amount": 85,
+        "basis": "per_cbm",
+        "basis_said": "per cbm",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "السعر EUR 85 per cbm شامل THC في ميناء التحميل."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T19:47:41.580Z"
+}

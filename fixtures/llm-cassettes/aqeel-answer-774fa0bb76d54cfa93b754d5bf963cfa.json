@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 202,
+  "output_tokens": 214,
+  "answer": {
+    "answer": "بحسب دليل التطبيق، بطاقة {{ui:what_the_customer_said_about_the_pieces}} تعرض ما كتبه العميل عن كل قطعة، مثل طولها، مع الحد المعتاد بجانبه. كل علامة لها خياران هما {{ui:ask_a_colleague}} و{{ui:this_was_read_wrongly_remove_it}}، وهي معلومات وليست تعليمات. لا تتوفر في النتائج معلومات أكثر عن سبب ظهور العلامة نفسها.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T16:00:39.746Z"
+}

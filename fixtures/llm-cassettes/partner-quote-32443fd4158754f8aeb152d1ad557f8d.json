@@ -1,0 +1,55 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 233,
+  "output_tokens": 503,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 3.15,
+    "unit": "per_kg",
+    "unit_said": "per kg chargeable",
+    "price_evidence": "We quote USD 3.15 per kg chargeable, SIN to DOH, airport to airport only.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 2,
+    "transit_evidence": "Valid until 15 Jan 2027, transit approx 2 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2027-01-15",
+    "valid_evidence": "Valid until 15 Jan 2027, transit approx 2 days.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "airport",
+    "coverage_to": "airport",
+    "covers_to": "DOH",
+    "coverage_text": "airport to airport only",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Air freight SIN-DOH",
+        "currency": "USD",
+        "amount": 3.15,
+        "basis": "per_kg",
+        "basis_said": "per kg chargeable",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "We quote USD 3.15 per kg chargeable, SIN to DOH, airport to airport only."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "Excl. delivery to your warehouse in Doha and excl. DOH handling and customs clearance, these are for consignee."
+    ],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T19:58:02.708Z"
+}

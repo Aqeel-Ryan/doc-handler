@@ -9,6 +9,15 @@ describe('totalFor: the total for THIS shipment from a unit price; null when the
     expect(totalFor('per_container', 2150, { mode: 'FCL', equipment: { container_type: '40HC' } }, none)).toBeNull();
     expect(totalFor('per_container', 2150, { mode: 'LCL', equipment: { count: 2 } }, none)).toBeNull();
   });
+  it('the partner\'s RAW words for W/M make a per-cbm price W/M on any mode: "per W/M", "USD/RT", "per revenue tonne" (round 3.3 re-review: never priced on the volume alone)', () => {
+    const cargo = { weightKg: 9000, volumeCbm: 4 };   // 9 t > 4 cbm: W/M is 9 revenue tons
+    for (const said of ['per W/M', 'W/M basis', 'USD/RT', 'per revenue tonne', 'frt ton']) {
+      expect(totalFor('per_cbm', 50, { mode: 'FCL', equipment: { container_type: '20GP', count: 1 } }, cargo, said), said).toBe(450);
+      expect(totalFor('per_cbm', 50, { mode: 'AIR', equipment: {} }, { weightKg: null, volumeCbm: 4 }, said), `${said}: W/M needs the weight too`).toBeNull();
+    }
+    expect(totalFor('per_cbm', 50, { mode: 'FCL', equipment: { container_type: '20GP', count: 1 } }, cargo, 'per cbm')).toBe(200);   // no W/M words off LCL: the volume
+    expect(totalFor('per_cbm', 50, { mode: 'FCL', equipment: { container_type: '20GP', count: 1 } }, cargo, 'port to port')).toBe(200);   // "port" is not "RT"
+  });
   it('per_cbm x the greater of the volume, the weight in tonnes and 1 (LCL, with both known)', () => {
     const lcl = { mode: 'LCL' as const, equipment: {} };
     expect(totalFor('per_cbm', 55, lcl, { weightKg: 3200, volumeCbm: 7.5 })).toBe(412.5);
@@ -16,7 +25,16 @@ describe('totalFor: the total for THIS shipment from a unit price; null when the
     expect(totalFor('per_cbm', 50, lcl, { weightKg: 200, volumeCbm: 0.4 })).toBe(50);
     expect(totalFor('per_cbm', 50, { mode: 'LCL', equipment: { cbm: 3, kg: 1000 } }, none)).toBe(150); // the lane's own facts when the cargo has none
     expect(totalFor('per_cbm', 50, lcl, { weightKg: null, volumeCbm: 3 })).toBeNull();
-    expect(totalFor('per_cbm', 50, { mode: 'FCL', equipment: {} }, { weightKg: 3200, volumeCbm: 7.5 })).toBeNull();
+    // owner 2026-12-08: W/M needs both; the weight alone is not enough either (the missing volume is never 0)
+    expect(totalFor('per_cbm', 50, lcl, { weightKg: 4000, volumeCbm: null })).toBeNull();
+    expect(totalFor('per_cbm', 50, { mode: 'LCL', equipment: { kg: 4000 } }, none)).toBeNull();
+  });
+  it('per_cbm off LCL: charged on the volume (the ONE W/M rule, @spot/kernel isWm, as the charge reader, the tariff and the rate sheets); W/M in the partner\'s words: W/M on any mode', () => {
+    expect(totalFor('per_cbm', 50, { mode: 'FCL', equipment: {} }, { weightKg: 3200, volumeCbm: 7.5 })).toBe(375);
+    expect(totalFor('per_cbm', 50, { mode: 'AIR', equipment: { cbm: 2 } }, none)).toBe(100);
+    expect(totalFor('per_cbm', 50, { mode: 'FCL', equipment: {} }, { weightKg: 3200, volumeCbm: null })).toBeNull();   // the volume is needed, never guessed
+    expect(totalFor('per_cbm', 50, { mode: 'FCL', equipment: {} }, { weightKg: 9000, volumeCbm: 7.5 }, 'W/M')).toBe(450);   // the partner wrote W/M: the greater of 7.5 cbm and 9 t
+    expect(totalFor('per_cbm', 50, { mode: 'FCL', equipment: {} }, { weightKg: null, volumeCbm: 7.5 }, 'W/M')).toBeNull();   // W/M needs both
   });
   it('per_kg x the chargeable kg (AIR: equipment.chargeable_kg, else the weight)', () => {
     expect(totalFor('per_kg', 3.2, { mode: 'AIR', equipment: { chargeable_kg: 300 } }, { weightKg: 250, volumeCbm: null })).toBe(960);

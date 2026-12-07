@@ -21,22 +21,23 @@ const out = (r: ReturnType<typeof run>) => `${r.stdout}\n${r.stderr}`;
 describe('the eval gate', () => {
   it('passes on the real baseline', () => { const r = run(() => undefined); expect(r.status, out(r)).toBe(0); }, 60_000);
   it('fails when a score is lower than the baseline', () => {
-    const r = run((b) => { b.scores['aqeel-plan'] = { passed: 122, total: 122, score: 1 }; });
-    expect(r.status).toBe(1); expect(out(r)).toMatch(/aqeel-plan: score fell/);
+    const r = run((b) => { b.scores['aqeel-answer'] = { passed: 122, total: 122, score: 1 }; });   // aqeel-answer replays 120/122 (round 3.3)
+    expect(r.status).toBe(1); expect(out(r)).toMatch(/aqeel-answer: score fell/);
   }, 60_000);
   it('fails when the number of cases shrinks even if the fraction is the same', () => {
     const r = run((b) => { b.scores['customer-answer'] = { passed: 41, total: 41, score: 1 }; });
     expect(r.status).toBe(1); expect(out(r)).toMatch(/customer-answer: the number of cases fell from 41 to 40/);
   }, 60_000);
   it('fails when a score disappears (an eval that had one now has none)', () => {
-    const r = run((b) => { b.scores['partner-quote-heldout'] = { passed: 25, total: 25, score: 1 }; });
-    expect(r.status).toBe(1); expect(out(r)).toMatch(/partner-quote-heldout: had 25\/25 and now has no score/);
+    // since round 3.3 every eval has a score: remove the held-out recordings so its score disappears (every partner-quote recording; the held-out set has no rules-only pass)
+    const r = run(() => undefined, { LLM_CASSETTE_DIR: copyWithout('partner-quote-') });
+    expect(r.status).toBe(1); expect(out(r)).toMatch(/partner-quote-heldout: had \d+\/25 and now has no score/);
   }, 60_000);
   it('fails when an eval of the baseline no longer runs', () => {
     const r = run((b) => { b.scores['an-eval-that-was-removed'] = { passed: 3, total: 3, score: 1 }; });
     expect(r.status).toBe(1); expect(out(r)).toMatch(/an-eval-that-was-removed: is in the baseline and no longer runs/);
   }, 60_000);
-  it('allows "pending" only where the baseline itself has no score (partner-quote-heldout is null in the baseline)', () => { expect(base.scores['partner-quote-heldout']!.score).toBeNull(); });
+  it('every eval of the baseline has a score since the round 3.3 re-recording (no "pending" is allowed in the gate)', () => { for (const [k, v] of Object.entries(base.scores)) expect(v.score, k).not.toBeNull(); });
   const cassettes = path.join(root, 'fixtures/llm-cassettes');
   const copyWithout = (prefix: string) => {
     const d = fs.mkdtempSync(path.join(tmp, 'cass-'));
@@ -49,7 +50,8 @@ describe('the eval gate', () => {
   };
   it('fails when a recording is removed (every customer-answer recording: its cases can no longer be replayed)', () => {
     const r = run(() => undefined, { LLM_CASSETTE_DIR: copyWithout('customer-answer-') });
-    expect(r.status, out(r)).toBe(1); expect(out(r)).toMatch(/customer-answer: score fell/);
+    // since the name shield (round 3.3) a case with no recording is pending re-record (out of the total), so the gate says the cases fell, or the score is gone
+    expect(r.status, out(r)).toBe(1); expect(out(r)).toMatch(/customer-answer: (score fell|the number of cases fell|had \d+\/\d+ and now has no score)/);
   }, 60_000);
   it('fails when a recording is removed (every partner-quote recording: the cases drop out of the total)', () => {
     const r = run(() => undefined, { LLM_CASSETTE_DIR: copyWithout('partner-quote-') });

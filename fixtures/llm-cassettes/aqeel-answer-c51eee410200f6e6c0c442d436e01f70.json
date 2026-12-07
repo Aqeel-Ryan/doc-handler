@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 208,
+  "output_tokens": 111,
+  "answer": {
+    "answer": "The hand-over documents appear on the booking screen after a won RFQ's booking confirmation is sent. They are {{ui:for_operations_pdf}} and {{ui:for_accounts_pdf}}, listed under {{ui:hand_over_documents}}.",
+    "cites": [
+      "{{ui:booking}}"
+    ]
+  },
+  "recorded_at": "2026-12-07T16:00:00.929Z"
+}

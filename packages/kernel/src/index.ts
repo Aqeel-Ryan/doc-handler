@@ -25,5 +25,8 @@ export * from './learning/index.ts';
 export * from './field-source.ts';
 export * from './duplicates.ts';
 export * from './cargo.ts';
+export * from './wm.ts';
+export * from './prompt-blocks.ts';
 export * from './inside.ts';
 export * from './revision.ts';
+export * from './placeholder.ts';

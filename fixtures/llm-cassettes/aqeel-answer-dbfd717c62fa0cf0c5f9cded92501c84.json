@@ -1,0 +1,15 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 254,
+  "output_tokens": 166,
+  "answer": {
+    "answer": "Waiting on a colleague is the status an RFQ shows after you send a question to a colleague, until their reply arrives. You press {{ui:send}} yourself, since the mail is never sent for you. Once the reply comes, enter what they said under {{ui:the_answer}} and press {{ui:save_the_answer}}.",
+    "cites": [
+      "{{ui:rfqs}}",
+      "{{ui:ask_a_colleague}}",
+      "{{ui:waiting_on_a_colleague}}"
+    ]
+  },
+  "recorded_at": "2026-12-07T19:42:02.415Z"
+}

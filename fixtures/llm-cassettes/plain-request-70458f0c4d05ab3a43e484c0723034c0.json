@@ -1,0 +1,32 @@
+{
+  "task": "plain-request",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 89,
+  "output_tokens": 212,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "Sahara Foods",
+    "mode": "FCL",
+    "origin": "Mumbai",
+    "destination": "Hamad",
+    "goods": "frozen chicken",
+    "container_type": "40RF",
+    "container_count": 1,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "certain",
+    "unsure_fields": [],
+    "contact_name": "Priya",
+    "contact_email": "priya@sahara-foods.test"
+  },
+  "recorded_at": "2026-12-07T19:52:14.667Z"
+}

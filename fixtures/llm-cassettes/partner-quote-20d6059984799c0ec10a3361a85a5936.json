@@ -1,0 +1,55 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 191,
+  "output_tokens": 430,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 2150,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "price_evidence": "Ocean freight USD 2,150 per 40HC, Shanghai to Hamad.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 24,
+    "transit_evidence": "Direct service, transit 24 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-31",
+    "valid_evidence": "Rate valid until 31 December 2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "direct",
+    "via_port": "",
+    "routing_evidence": "Direct service, transit 24 days.",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Ocean freight",
+        "currency": "USD",
+        "amount": 2150,
+        "basis": "per_container",
+        "basis_said": "40HC",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "Ocean freight USD 2,150 per 40HC, Shanghai to Hamad."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "THC at both ends is not included."
+    ],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-07T16:02:25.116Z"
+}

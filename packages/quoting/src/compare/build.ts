@@ -6,10 +6,10 @@ import { round2 } from '../margin/price.ts';
 import { equipmentKeyOf, priceTariffLines } from '../tariff/price.ts';
 import { tariffFor } from '../tariff/service.ts';
 import { neededComponents, type TariffOffer, type ComparedReason, type Component, type CustomerRole, type Needed, type PartResult } from './components.ts';
-import { ackSatisfied, unpricedItems } from './ack.ts';
+import { ackSatisfied, storedAck, unpricedItems } from './ack.ts';
 import { stopShortAnswers } from './stop-short-answers.ts';
 import { stopsShort } from './coverage.ts';
-import { reasonText } from '../reasons.ts';
+import { missingQuantityText, reasonText } from '../reasons.ts';
 import { comparedAcrossLanes, planOptions, scheduleOf } from './lanes.ts';
 import { companyRateBook } from '../fx/service.ts';
 import { todayIn } from '../fx/dates.ts';
@@ -44,7 +44,7 @@ function beyondTerminal(mode: string, functions: string | null, locode: string |
 }
 
 type PQ = QuoteView & { lane_ids: string[] | null; needs_lane: boolean };
-interface LaneFacts { ctx: RfqContext; destFn: string | null; destNames: string[]; job: { volume_cbm: number | null; weight_kg: number | null; container_count: number | null; chargeable_kg: number | null; trucks: number | null; pallets: number | null } }
+interface LaneFacts { ctx: RfqContext; destFn: string | null; destNames: string[]; job: { volume_cbm: number | null; weight_kg: number | null; container_count: number | null; chargeable_kg: number | null; trucks: number | null; pallets: number | null; mode: string } }
 
 /**
  * Builds the options of an RFQ. ONE lane: one option per received partner quote (the latest of each partner; superseded and rejected quotes do not count; a quote entered by hand does).
@@ -66,7 +66,8 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
     const eq = c.lane.equipment as Record<string, unknown>;
     const destFn = c.lane.destLocode ? ((await tx.query(`SELECT functions FROM ref_unlocode WHERE code = $1`, [c.lane.destLocode])).rows[0]?.functions as string | null | undefined) ?? null : null;
     return { ctx: c, destFn, destNames: [c.facts.dest_name, c.lane.destText ?? '', c.lane.destLocode ?? ''].filter(Boolean),
-      job: { volume_cbm: c.volumeCbm == null ? null : Number(c.volumeCbm), weight_kg: c.weightKg == null ? null : Number(c.weightKg), container_count: c.lane.mode === 'FCL' ? num(eq.count) : null, chargeable_kg: num(eq.chargeable_kg), trucks: num(eq.trucks), pallets: num(eq.pallets) } };
+      job: { volume_cbm: num(c.volumeCbm == null ? null : Number(c.volumeCbm)) ?? num(eq.cbm), weight_kg: num(c.weightKg == null ? null : Number(c.weightKg)) ?? num(eq.kg),   // the cargo's figures, else the lane's (as the tariff, totalFor and the rate sheets read them)
+       container_count: c.lane.mode === 'FCL' ? num(eq.count) : null, chargeable_kg: num(eq.chargeable_kg), trucks: num(eq.trucks), pallets: num(eq.pallets), mode: c.lane.mode } };
   };
   const first = await factsOf(ctx);
   const last = two ? await factsOf(await loadRfqContext(tx, rfqId, laneIds[1]!)) : first;   // the FINAL destination: the last lane's
@@ -80,7 +81,7 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
     const lines = await tariffFor(tx, { locode: last.ctx.lane.destLocode, mode: last.ctx.lane.mode, equipmentKey: equipmentKeyOf(last.ctx.lane.mode, eq), on: today });
     if (lines.length) {
       const p = priceTariffLines(lines, { mode: last.ctx.lane.mode, equipment: eq, volumeCbm: last.job.volume_cbm, weightKg: last.job.weight_kg });
-      tariffOffer = { found: true, totals: p.totals, unpriced: p.unpriced.map((u) => `${u.label} (${u.why})`), minimum: p.priced.filter((x) => x.minimum_wm != null).map((x) => ({ label: x.label, wm: x.minimum_wm! })) };
+      tariffOffer = { found: true, totals: p.totals, unpriced: p.unpriced.map((u) => `${u.label} (${u.why})`), unpricedAr: p.unpriced.map((u) => `${u.label} (${missingQuantityText(u.what, 'ar') ?? u.why})`), minimum: p.priced.filter((x) => x.minimum_wm != null).map((x) => ({ label: x.label, wm: x.minimum_wm! })) };
     }
   }
 
@@ -119,6 +120,27 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
     });
     const cmp = comparedAcrossLanes(needed, prepared.map((p) => p.input), (a, c) => { const v = convertWithSources(a, c, currency, book); if (v) fxUsed.push(...v.usedRates); return v ? v.amount : null; }, currency, tariffOffer);
     const reasons: Reason[] = cmp.reasons.map((r: ComparedReason) => ({ code: r.code, component: r.component, text: r.text, params: r.params }));
+    // a charge line whose quantity the RFQ does not state (owner, 2026-12-08): the option is INCOMPLETE (choosing it needs the acknowledgement; the quotation states the charge as not included),
+    // raised only for a line the option's price is made of: its origin (first quote) or destination (last quote) charges when that component is ours and priced from the quote's own lines (not an origin
+    // that is not needed, not a destination our tariff filled or the person said is covered), and lines a person typed under freight or other (they are added to the freight). Lines read from a
+    // mail under freight or other are shown, not added, so they never make the option incomplete. Entering the missing figure on the RFQ prices the line on the next comparison.
+    const lastLeg = parts.length - 1;
+    const sectionPriced = (k: number, n: { section?: string; hand?: boolean }): boolean => {
+      const comp = cmp.components as Record<'origin' | 'freight' | 'destination', { state: string; from: string | null }>;
+      if (n.section === 'origin') return k === 0 && comp.origin.state === 'priced' && comp.origin.from === 'quote';
+      if (n.section === 'destination') return k === lastLeg && comp.destination.state === 'priced' && comp.destination.from === 'quote';
+      return !!n.hand && comp.freight.state === 'priced' && comp.freight.from === 'quote';
+    };
+    prepared.forEach((p, k) => {
+      for (const n of p.x.qty_notes) {
+        if (n.code !== 'charge_qty_missing' || !sectionPriced(k, n)) continue;
+        const section = n.section ?? 'other';
+        // the line's charge-type code (ref_charge_type), when the rules recognised its label: the quotation names the type, not the partner's label
+        const type = (p.x.charges as Array<{ label: string; section: string; charge_type?: string }>).find((c) => c.label === n.params.label && c.section === section)?.charge_type;
+        const params = { ...n.params, section, ...(type ? { charge_type: type } : {}), ...(pair ? { leg: String(k + 1) } : {}) } as Record<string, string>;
+        reasons.push({ code: 'charge_qty_missing', component: section === 'origin' || section === 'destination' ? section : 'freight', text: reasonText('charge_qty_missing', params, 'en') ?? 'charge_qty_missing', params });
+      }
+    });
     if (needed.askWhatToPrice) reasons.push({ code: 'ask_what_to_price', component: 'all', text: 'Under EXW the seller has nothing of transport to pay: ask the customer what they want priced.', params: {} });
 
     // stops short of the destination (what the coverage says; nothing inferred): each quote against the destination of the lane it prices
@@ -156,10 +178,10 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
       const leg = pair ? { leg: String(k + 1) } : undefined;
       for (const w of q.warnings ?? []) warnings.push({ code: 'sender_warning', text: `${who}${String(w)}`, from: 'sender' });
       for (const n of prepared[k]!.x.charge_notes) warnings.push({ code: 'charge_note', text: `${who}${n}`, from: 'note' });
-      // round 3.0: a charge line whose quantity the RFQ does not state is not worked out (a person is asked); the W/M minimum of 1 cbm, when it applies, is said
-      for (const n of prepared[k]!.x.qty_notes) { const params = { ...n.params, ...(leg ?? {}) } as Record<string, string>; warnings.push({ code: n.code, text: reasonText(n.code, params, 'en') ?? n.code, params, from: 'compare' }); }
+      // the W/M minimum of 1 cbm, when it applies, is said (a charge whose quantity the RFQ does not state is an incomplete reason above, not a warning)
+      for (const n of prepared[k]!.x.qty_notes) { if (n.code !== 'lcl_minimum') continue; const params = { ...n.params, ...(leg ?? {}) } as Record<string, string>; warnings.push({ code: n.code, text: reasonText(n.code, params, 'en') ?? n.code, params, from: 'compare' }); }
       const j = jobFacts(k);
-      const wm = j.job.volume_cbm == null && j.job.weight_kg == null ? null : Math.max(j.job.volume_cbm ?? 0, (j.job.weight_kg ?? 0) / 1000);
+      const wm = j.job.volume_cbm == null || j.job.weight_kg == null ? null : Math.max(j.job.volume_cbm, j.job.weight_kg / 1000);   // W/M needs both figures
       // a rate-sheet quote: the step on which the W/M minimum took over carries the coded note (packages/rates/src/price.ts); said here as Spot's sentence
       for (const c of (q.charges ?? []) as Array<{ label?: string; section?: string; sheet?: { note?: string; note_params?: Record<string, unknown> } }>) {
         if (c.sheet?.note !== 'lcl_minimum') continue;
@@ -198,9 +220,8 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
   // the mark "Lowest price" (decision 57; the internal name stays `suggested`): the cheapest complete eligible option without a warning from its own sender; ties go to the shorter transit. Only a tick.
   const live = rows.filter((r) => r.complete && r.eligible && r.price != null);
   const senderWarned = (r: OptionRow) => r.warnings.some((w) => w.from === 'sender');
-  // a charge whose quantity the RFQ does not state is not worked out (round 3.0: asked, never assumed): the option's price lacks it, so it is never marked Lowest price (decision 57: the cheapest COMPLETE option)
-  const qtyMissing = (r: OptionRow) => r.warnings.some((w) => w.code === 'charge_qty_missing');
-  const unmarkable = (r: OptionRow) => senderWarned(r) || qtyMissing(r);
+  // a charge whose quantity the RFQ does not state makes the option incomplete (owner, 2026-12-08), so it is not among these at all (decision 57: the cheapest COMPLETE option)
+  const unmarkable = (r: OptionRow) => senderWarned(r);
   const order = (a: OptionRow, b: OptionRow) => a.price! - b.price! || (a.transitDays ?? Infinity) - (b.transitDays ?? Infinity);
   live.sort(order);
   live.forEach((r, i) => { r.rank = i + 1; });
@@ -210,7 +231,6 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
     if (r === pick) continue;
     let code: string, text: string, params: Record<string, string>;
     if (senderWarned(r)) { const w = r.warnings.find((x) => x.from === 'sender')!; code = 'sender_warning'; params = { warning: w.text }; text = `Its sender warns about it (“${w.text}”), so it is never marked Lowest price: read their mail first.`; }
-    else if (qtyMissing(r)) { code = 'qty_not_stated'; params = {}; text = reasonText('qty_not_stated', {}, 'en')!; }
     else if (pick && r.price! > pick.price!) { code = 'dearer'; params = { currency, amount: fmt(round2(r.price! - pick.price!)) }; text = `Dearer by ${currency} ${params.amount}.`; }
     else if (pick) { code = 'longer_transit'; params = {}; text = r.transitDays != null && pick.transitDays != null && r.transitDays === pick.transitDays ? 'The same price and transit time as the Lowest price option.' : 'The same price as the Lowest price option, with a longer or unstated transit time.'; if (text.startsWith('The same price and')) code = 'same_as_suggestion'; }
     else { code = 'no_suggestion'; params = {}; text = reasonText('no_suggestion', {}, 'en')!; }
@@ -221,7 +241,7 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
   // store: the earlier current rows become superseded; the chosen option follows the same quotes into the new run when it still stands
   const prevRow = (await tx.query(`SELECT o.partner_quote_ids, r.chosen_ack FROM rfq r JOIN quote_option o ON o.tenant_id = r.tenant_id AND o.id = r.chosen_option_id WHERE r.id = $1`, [rfqId])).rows[0];
   const prevChosen = prevRow?.partner_quote_ids as string[] | undefined;
-  const prevAck = (prevRow?.chosen_ack ?? null) as { components?: string[] } | null;
+  const prevAck = storedAck(prevRow?.chosen_ack ?? null);
   await tx.query(`UPDATE quote_option SET status = 'superseded' WHERE rfq_id = $1 AND status = 'current'`, [rfqId]);
   const builtAt = now;
   for (const r of rows) {
@@ -237,7 +257,7 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
     if (!r.eligible || r.price == null) return false;
     if (r.complete) return true;
     const u = unpricedItems(r.incompleteReasons);
-    return u.blocking.length === 0 && prevAck != null && ackSatisfied(u.items, prevAck.components ?? []).ok;
+    return u.blocking.length === 0 && prevAck != null && ackSatisfied(u.items, prevAck.components, prevAck.charges).ok;   // more or other unpriced charges than acknowledged: a new acknowledgement
   };
   const keep = prevChosen ? rows.find((r) => stands(r) && r.partnerQuoteIds.length === prevChosen.length && r.partnerQuoteIds.every((id, i) => id === prevChosen[i])) : undefined;
   await tx.query(`UPDATE rfq SET chosen_option_id = $2, chosen_ack = CASE WHEN $2::uuid IS NULL OR $3::boolean THEN NULL ELSE chosen_ack END WHERE id = $1`, [rfqId, keep?.id ?? null, keep?.complete ?? false]);

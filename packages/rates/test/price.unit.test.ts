@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applicableSurcharges, priceFromSheet } from '../src/price.ts';
+import { applicableSurcharges, priceFromSheet, quantityOf } from '../src/price.ts';
 import type { SheetLine, SheetSurcharge } from '../src/types.ts';
 
 const line = (o: Partial<SheetLine> & { lineNo: number; basis: SheetLine['basis']; amount: number }): SheetLine => ({
@@ -47,6 +47,19 @@ describe('priceFromSheet: hand-worked figures', () => {
   it('LCL with a volume and no weight is not priced (nothing guessed)', () => {
     const l = line({ lineNo: 2, basis: 'per_cbm', amount: 38 });
     expect(priceFromSheet({ ...base, mode: 'LCL', line: l, group: [l], cargo: { weightKg: null, volumeCbm: 3, equipment: {} } })).toMatchObject({ ok: false, code: 'no_weight' });
+  });
+  it('owner 2026-12-08: W/M (LCL per cbm) needs BOTH figures and names what is missing; a per-cbm line off LCL needs the volume; a per-kg line needs the weight', () => {
+    const l = line({ lineNo: 2, basis: 'per_cbm', amount: 38 });
+    expect(priceFromSheet({ ...base, mode: 'LCL', line: l, group: [l], cargo: { weightKg: 900, volumeCbm: null, equipment: {} } })).toMatchObject({ ok: false, code: 'no_volume', params: { what: 'volume' } });
+    const none = priceFromSheet({ ...base, mode: 'LCL', line: l, group: [l], cargo: { weightKg: null, volumeCbm: null, equipment: {} } });
+    expect(none).toMatchObject({ ok: false, code: 'no_volume_weight', params: { what: 'volume and weight' } });
+    // an extra per-cbm line of an LCL lane with one figure: the quote is not made (the line is never worked out from one figure)
+    const x = line({ lineNo: 3, section: 'destination', basis: 'per_cbm', amount: 12, label: 'CFS' });
+    const f = line({ lineNo: 2, basis: 'per_shipment', amount: 300 });
+    expect(priceFromSheet({ ...base, mode: 'LCL', line: f, group: [f], extras: [x], cargo: { weightKg: null, volumeCbm: 3, equipment: {} } })).toMatchObject({ ok: false, code: 'no_weight' });
+    expect(quantityOf('per_cbm', 'FTL', { weightKg: null, volumeCbm: 30, equipment: {} })).toMatchObject({ ok: true, q: { qty: 30 } });
+    expect(quantityOf('per_cbm', 'FTL', { weightKg: 9000, volumeCbm: null, equipment: {} })).toMatchObject({ ok: false, code: 'no_volume' });
+    expect(quantityOf('per_kg', 'LTL', { weightKg: null, volumeCbm: 30, equipment: {} })).toMatchObject({ ok: false, code: 'no_weight' });
   });
   describe('air with weight breaks, chargeable weight and a minimum', () => {
     const rows = [[0, 6.8, 150], [45, 5.9, null], [100, 5.1, null], [300, 4.4, null], [500, 3.9, null], [1000, 3.5, null]].map(([f, r, m], i) => line({ lineNo: i + 2, basis: 'per_kg', amount: r as number, breakFrom: f as number, minCharge: m as number | null, originLocode: 'DEFRA', destLocode: 'QADOH' }));

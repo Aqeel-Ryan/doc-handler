@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 224,
+  "output_tokens": 651,
+  "answer": {
+    "answer": "يظهر هذا الوسم عندما تكونون قد أكدتم الإجابة عن هذا السؤال سابقاً في هذا الطلب، فيعرض التطبيق علامة صح مع الوسم {{ui:confirmed_by_you_earlier_on_this_rfq}} حتى لا يُطرح عليكم السؤال مرة أخرى. إذا أردتم إعادة طرح السؤال، اضغطوا على {{ui:undo}} بجانبه.",
+    "cites": [
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T16:00:54.846Z"
+}

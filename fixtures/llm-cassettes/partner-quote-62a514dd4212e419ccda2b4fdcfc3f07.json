@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 174,
+  "output_tokens": 450,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 2100,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "price_evidence": "سعر الشحن: USD 2,100 لكل حاوية 40HC، السعر حتى ميناء جبل علي فقط.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 22,
+    "transit_evidence": "مدة الشحن 22 يوم.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "port",
+    "covers_to": "ميناء جبل علي",
+    "coverage_text": "السعر حتى ميناء جبل علي فقط",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "سعر الشحن",
+        "currency": "USD",
+        "amount": 2100,
+        "basis": "per_container",
+        "basis_said": "40HC",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "سعر الشحن: USD 2,100 لكل حاوية 40HC، السعر حتى ميناء جبل علي فقط."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-07T16:03:57.528Z"
+}

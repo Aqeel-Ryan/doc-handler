@@ -16,7 +16,7 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 
 ## Size
 
-105 tables, 1238 columns. Export classes: never 568, export 631, export_opt_in 33, export_pseudonym 6.
+105 tables, 1240 columns. Export classes: never 568, export 633, export_opt_in 33, export_pseudonym 6.
 
 ## Tables
 
@@ -1007,6 +1007,8 @@ One row per call to the language model: task, model, size and cost. No prompt or
 | `currency` | character(3) | no | Currency of cost (ISO 4217; code list ref_currency). | ref_currency |  |  | export |
 | `user_id` | uuid | yes | The person whose action caused the call, if any. |  |  |  | export |
 | `rfq_id` | uuid | yes | The RFQ the call was made for, when there was one. |  |  |  | export |
+| `cache_creation_input_tokens` | integer | yes | Tokens written to the prompt cache by this call (count; the cached part is the instructions and the schema, never the mail text). |  |  |  | export |
+| `cache_read_input_tokens` | integer | yes | Tokens read from the prompt cache by this call (count). |  |  |  | export |
 
 ### mailbox
 

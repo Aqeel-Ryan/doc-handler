@@ -1,0 +1,13 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 183,
+  "output_tokens": 116,
+  "answer": {
+    "answer": "Not always. You are only asked whether to send the partner protection document when the Admin has switched that on. If you are asked, press {{ui:yes_send_it}} to get a draft with the document attached, or {{ui:skip_the_document}} and give a reason. A manager approves a skip where there is one.",
+    "cites": [
+      "/settings/protection"
+    ]
+  },
+  "recorded_at": "2026-12-07T16:00:02.773Z"
+}

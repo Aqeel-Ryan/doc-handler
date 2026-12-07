@@ -1,0 +1,22 @@
+{
+  "task": "customer-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 72,
+  "output_tokens": 94,
+  "answer": {
+    "intent": "other",
+    "containers": 0,
+    "trucks": 0,
+    "pallets": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "goods": "",
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "origin": "",
+    "destination": "",
+    "transshipment": "none"
+  },
+  "recorded_at": "2026-12-07T19:54:31.908Z"
+}

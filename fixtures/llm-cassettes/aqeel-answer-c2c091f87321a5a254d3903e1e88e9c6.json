@@ -1,0 +1,14 @@
+{
+  "task": "aqeel-answer",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 216,
+  "output_tokens": 181,
+  "answer": {
+    "answer": "على طلب عرض سعر فائز، بعد تحديد الشاحن والمرسل إليه، اضغط {{ui:looks_right}}، ثم اكتب تأكيد الحجز واقرأه، واضغط {{ui:send}} بنفسك. بعد ذلك تظهر {{ui:hand_over_documents}}: {{ui:for_operations_pdf}} و{{ui:for_accounts_pdf}}.",
+    "cites": [
+      "{{ui:booking}}",
+      "/rfqs"
+    ]
+  },
+  "recorded_at": "2026-12-07T16:01:00.994Z"
+}

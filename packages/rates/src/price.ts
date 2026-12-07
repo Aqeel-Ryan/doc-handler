@@ -1,4 +1,4 @@
-import { DEFAULT_VOLUMETRIC_DIVISOR } from '@spot/kernel';
+import { DEFAULT_VOLUMETRIC_DIVISOR, isWm } from '@spot/kernel';
 import { airFreight, chargeableWeight, revenueTons, round, round2, type Chargeable } from './arith.ts';
 import type { LineBasis, Section, SheetCargo, SheetLine, SheetMode, SheetSurcharge, SurchargeKind } from './types.ts';
 
@@ -45,9 +45,9 @@ export function quantityOf(basis: LineBasis | 'percent_of_freight', mode: SheetM
     case 'per_container': { const n = mode === 'FCL' ? pos(e.count) : null; return n == null ? miss('container count', 'no_containers') : { ok: true, q: { qty: n, unit: 'container' }, chargeable: null, tons: null }; }
     case 'per_cbm': {
       const cbm = pos(c.volumeCbm) ?? pos(e.cbm), kg = pos(c.weightKg) ?? pos(e.kg);
-      if (mode === 'LCL') {
-        // W/M: the greater of the volume in cbm and the weight in tonnes, never under 1 (needs both, as the quote reader does)
-        if (cbm == null || kg == null) return miss(cbm == null ? 'volume' : 'weight', cbm == null ? 'no_volume' : 'no_weight');
+      if (isWm(mode)) {   // the ONE W/M rule (@spot/kernel isWm), shared with the charge reader, the tariff and totalFor
+        // W/M: the greater of the volume in cbm and the weight in tonnes, never under 1. Needs BOTH (owner, 2026-12-08: the same in the charge reader, the tariff and totalFor); each missing one is named
+        if (cbm == null || kg == null) return (cbm == null && kg == null ? miss('volume and weight', 'no_volume_weight') : cbm == null ? miss('volume', 'no_volume') : miss('weight', 'no_weight'));
         const t = revenueTons(cbm, kg);
         return { ok: true, q: { qty: t, unit: 'cbm' }, chargeable: null, tons: t };
       }
