@@ -1,6 +1,109 @@
 {
  "entries": [
   {
+   "commit": "ea0dd98",
+   "dirty": false,
+   "basedOn": "ea0dd98",
+   "at": "2026-12-07T12:16:26.916Z",
+   "scores": {
+    "sorter-set-a": {
+     "passed": 40,
+     "total": 40,
+     "score": 1
+    },
+    "sorter-set-b": {
+     "passed": 40,
+     "total": 40,
+     "score": 1
+    },
+    "sorter-set-c": {
+     "passed": 39,
+     "total": 40,
+     "score": 0.975
+    },
+    "sorter-set-d": {
+     "passed": 38,
+     "total": 40,
+     "score": 0.95
+    },
+    "enquiry": {
+     "passed": 82,
+     "total": 82,
+     "score": 1
+    },
+    "mail-classify": {
+     "passed": 7,
+     "total": 7,
+     "score": 1
+    },
+    "plain-request": {
+     "passed": 1,
+     "total": 1,
+     "score": 1
+    },
+    "mood-read": {
+     "passed": 29,
+     "total": 29,
+     "score": 1
+    },
+    "customer-answer": {
+     "passed": 40,
+     "total": 40,
+     "score": 1
+    },
+    "partner-quote": {
+     "passed": 57,
+     "total": 57,
+     "score": 1
+    },
+    "partner-quote-fresh": {
+     "passed": 9,
+     "total": 29,
+     "score": 0.3103448275862069
+    },
+    "partner-quote-heldout": {
+     "passed": 0,
+     "total": 0,
+     "score": null
+    },
+    "vision-read": {
+     "passed": 134,
+     "total": 160,
+     "score": 0.8375
+    },
+    "aqeel-plan": {
+     "passed": 132,
+     "total": 133,
+     "score": 0.9924812030075187
+    },
+    "aqeel-answer": {
+     "passed": 120,
+     "total": 122,
+     "score": 0.9836065573770492
+    },
+    "aqeel-guide-real-wording": {
+     "passed": 0,
+     "total": 5,
+     "score": 0
+    },
+    "aqeel-polish": {
+     "passed": 20,
+     "total": 20,
+     "score": 1
+    },
+    "plain-request-aqeel": {
+     "passed": 10,
+     "total": 10,
+     "score": 1
+    },
+    "cargo-facts-blind": {
+     "passed": 57,
+     "total": 81,
+     "score": 0.7037037037037037
+    }
+   }
+  },
+  {
    "commit": "dirty",
    "dirty": true,
    "basedOn": "ca23f90",
