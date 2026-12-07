@@ -6,9 +6,9 @@ Sizes are one developer's days with tests, my estimate [unverified]; provider ve
 
 | Batch | Contents | Status |
 |---|---|---|
-| 1 | Working setup and evals (1.0); fixes (1.1); never ask twice (1.2); learning L2 with the suggested stage (1.3); data (1.4); colleagues, cargo fit, LCL digest, switches (1.5); price-proposals report (1.6) | Rounds 1.0 to 1.6 committed. **The grouped recording run is NOT accepted: the evals fell (see `docs/records/rounds/BATCH-1.md`). The work is on the branch `wip/batch1-recording-run`; the owner decides.** |
-| 2 | After Won (`docs/plans/AFTER-WON.md`); pricing rules, blocked countries, credit limit, lockout (the owner rules first on `docs/records/PRICE-PROPOSALS.md`) | next |
-| 3 | Name shielding with the prompt changes (`docs/plans/NAME-SHIELD.md`; everything that sends mail text to a model is re-recorded, so the audit's prompt changes in `docs/records/PROMPT-AUDIT.md` are applied here); learning L3 and L4 | |
+| 1 | Setup and evals; fixes; never ask twice; learning L2 with the suggested stage; data; colleagues, cargo fit, LCL digest, switches; price-proposals report | Committed (the grouped recording run was finished in batch 2, round 2.4) |
+| 2 | Follow-ups; pricing rulings and the pricing round (with the lockout); revised quotation; After Won; grouped recording run | Committed: `docs/records/rounds/BATCH-2.md` |
+| 3 | **Name shielding with the prompt changes** (`docs/plans/NAME-SHIELD.md`; everything that sends mail text to a model is re-recorded, so the audit's prompt changes in `docs/records/PROMPT-AUDIT.md` are applied here); **a partner-quote reader improvement loop** (the fresh set is at 9 of 29 and the held-out set is unscored: improve the reader, record, measure, at most a stated number of attempts under a stated cap, with the same accept rule as round 2.4); **learning L3 and L4** | next |
 | 4 | Outlook add-in; WhatsApp | |
 | 5 | Finishing work and proof (shortcuts, speed, the full access walk, a restore drill, the last blind sorter set, one blind end-to-end run; the polish feature stays off; native Arabic review is a manual item) | |
 
