@@ -423,6 +423,124 @@
    }
   },
   {
+   "commit": "3dcf17e",
+   "dirty": false,
+   "basedOn": "3dcf17e",
+   "at": "2026-12-07T22:33:10.663Z",
+   "scores": {
+    "sorter-set-a": {
+     "passed": 40,
+     "total": 40,
+     "score": 1
+    },
+    "sorter-set-b": {
+     "passed": 40,
+     "total": 40,
+     "score": 1
+    },
+    "sorter-set-c": {
+     "passed": 39,
+     "total": 40,
+     "score": 0.975
+    },
+    "sorter-set-d": {
+     "passed": 38,
+     "total": 40,
+     "score": 0.95
+    },
+    "enquiry": {
+     "passed": 82,
+     "total": 82,
+     "score": 1
+    },
+    "mail-classify": {
+     "passed": 7,
+     "total": 7,
+     "score": 1
+    },
+    "plain-request": {
+     "passed": 1,
+     "total": 1,
+     "score": 1
+    },
+    "mood-read": {
+     "passed": 28,
+     "total": 29,
+     "score": 0.9655172413793104
+    },
+    "customer-answer": {
+     "passed": 40,
+     "total": 40,
+     "score": 1
+    },
+    "partner-quote": {
+     "passed": 57,
+     "total": 57,
+     "score": 1
+    },
+    "partner-quote-fresh": {
+     "passed": 10,
+     "total": 30,
+     "score": 0.3333333333333333
+    },
+    "partner-quote-heldout": {
+     "passed": 5,
+     "total": 25,
+     "score": 0.2
+    },
+    "partner-quote-blind": {
+     "passed": 16,
+     "total": 30,
+     "score": 0.5333333333333333
+    },
+    "vision-read": {
+     "passed": 142,
+     "total": 167,
+     "score": 0.8502994011976048
+    },
+    "aqeel-plan": {
+     "passed": 133,
+     "total": 133,
+     "score": 1
+    },
+    "aqeel-answer": {
+     "passed": 120,
+     "total": 122,
+     "score": 0.9836065573770492
+    },
+    "aqeel-guide-real-wording": {
+     "passed": 3,
+     "total": 5,
+     "score": 0.6
+    },
+    "aqeel-polish": {
+     "passed": 19,
+     "total": 20,
+     "score": 0.95
+    },
+    "plain-request-aqeel": {
+     "passed": 10,
+     "total": 10,
+     "score": 1
+    },
+    "cargo-facts-blind": {
+     "passed": 57,
+     "total": 81,
+     "score": 0.7037037037037037
+    },
+    "cargo-facts-product": {
+     "passed": 50,
+     "total": 81,
+     "score": 0.6172839506172839
+    },
+    "cargo-facts-merged": {
+     "passed": 77,
+     "total": 81,
+     "score": 0.9506172839506173
+    }
+   }
+  },
+  {
    "commit": "dirty",
    "dirty": true,
    "basedOn": "81748fd",
