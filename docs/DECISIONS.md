@@ -52,7 +52,7 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 31. **MARSA never changes a mail's read state by reading it.** A mail becomes read only when the user opens it or marks it.
 32. **Mail is sorted by rules,** mainly from the subject, the sender and the conversation (the body is opened by the rules only when those do not settle it). The model reads only RFQ mail.
 33. **WhatsApp message text may be kept, encrypted, for 30 days** (the Admin may set 7 to 90), then deleted. Email text stays unstored.
-34. **Outlook add-in:** Outlook's own Send is blocked on RFQ drafts where Microsoft allows it; everywhere else MARSA detects and records "sent outside MARSA". Soft block for a company's first month, then block. Microsoft 365 work mailboxes only, deployed by the Admin, no AppSource listing in the first version. Build order: MARSA's own inbox, then the read-only panel, then drafts and the guard.
+34. *(Suspended by decision 58.)* **Outlook add-in:** Outlook's own Send is blocked on RFQ drafts where Microsoft allows it; everywhere else MARSA detects and records "sent outside MARSA". Soft block for a company's first month, then block. Microsoft 365 work mailboxes only, deployed by the Admin, no AppSource listing in the first version. Build order: MARSA's own inbox, then the read-only panel, then drafts and the guard.
 35. **The inbox covers mail only:** read, reply, reply all, forward, new mail, attachments, search, read and unread, flag, archive, folders, signatures, drafts. No calendar, mail rules, contact sync, offline use, categories or shared calendars. A meeting invitation shows as a mail with "Open in Outlook".
 
 *Other third-batch rulings:* a mail with a sign of being an RFQ that was not read as one stays in the ordinary list with a small "Possible RFQ" mark; selecting it shows a short panel with "Make an RFQ from it" and "Not for us" (this replaces "Mail that needs a person" and the "Not read as RFQs" list). "To do" holds only RFQ work waiting on this user. Social-intelligence signals: build only what the panel needs (the RFQ's state with who is waiting on whom, and one next-step button); the rest waits for the owner's word. WhatsApp: two numbers (a customer line and a staff line for Aqeel). Gmail stays internal-only until the owner decides on Google's verification and yearly assessment. Name shielding: the 40-call pilot is approved (cap USD 0.40), images stay as they are, no name-finder model. Sanctions: with lists loaded and no reviewer named, the Owner's policy page shows a plain warning, and a coordinator whose send is blocked by a match is told "No sanctions reviewer is named: ask the Owner."
@@ -92,6 +92,18 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 55. **Payment terms (the credit duration offered) are picked by the coordinator.** Nothing is pre-selected.
 56. **A quotation's validity defaults to the validity the freight partner gave.** MARSA supplies no validity of its own.
 57. **The cheapest complete option is marked "Lowest price", not "Suggested".**
+
+## Decisions of 8 Dec 2026, eighth batch (after batch 2)
+
+58. **The Outlook add-in is parked.** Decision 34 is suspended. MARSA's own inbox is the product.
+59. **The inbox, reading, replying, forwarding and attachments look and behave like Outlook:** the same layout, the same behaviour, the same shortcuts. Not Microsoft's icons, colours or branding. Only the right pane is MARSA's.
+60. **All RFQ work happens in the right pane, step by step.** There are no separate review screens. The pane widens for comparing prices and reading drafts, and shrinks back.
+61. **Every RFQ row carries a status tag saying whose turn it is and what is next.** It changes only when the work moves, never because a mail was read.
+62. **"To do" becomes the "Needs me" filter on the mail list.**
+63. **The RFQ board becomes smart folders in the folder pane.**
+64. **A bare "$" is read as USD and a bare "dirham" as AED,** shown as assumed beside the price, editable, with no extra click.
+65. **The accounts hand-over document shows the selling price and the partner amounts.** No markup percentage.
+66. **Hand-over documents can be sent and downloaded.** Sending is a prepared mail to an inside address with the document attached; the coordinator presses Send.
 
 ## Role definitions (from the owner, 5 Dec 2026)
 
