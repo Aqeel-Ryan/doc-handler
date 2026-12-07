@@ -41,7 +41,9 @@ export function ReviewPrice({ rfqId, canEdit, comparison, margin, quotation, quo
   const opened = useRef(false);
   const options = comparison?.options ?? [];
   const sent = comparison?.quotationSent === true;
-  const hasQuotation = !!quotation?.quotation;
+  // decision 53: while a revision is open the SENT quotation is what the customer holds, and a new version is made beside it: the form stays open until that new draft exists
+  const revisionOpen = quotation?.revision?.open === true;
+  const hasQuotation = !!quotation?.quotation && !(revisionOpen && quotation.quotation.status === 'sent');
 
   // the comparison opens by itself: once, when partner prices are in and nothing is compared yet
   useEffect(() => {
@@ -130,6 +132,9 @@ export function ReviewPrice({ rfqId, canEdit, comparison, margin, quotation, quo
       {comparison && <Compare rfqId={rfqId} canEdit={canEdit} comparison={comparison} selectedId={selectedId} onSelect={choose} pickable={pickable} opening={opening} />}
       {!comparison && opening && <p className="muted" data-testid="compare-opening" role="status"><T>Opening the comparison…</T></p>}
       {openErr && <p className="form-error" role="alert" data-testid="compare-error">{openErr}</p>}
+      {comparison?.revision && canEdit && !hasQuotation && (
+        <p className="notice" role="status" data-testid="revision-banner"><T vars={{ n: comparison.revision.standingVersion, next: comparison.revision.standingVersion + 1 }}>{'The customer changed the request after version {n} was sent. Version {n} stays valid for the customer until you send the new version. What you choose and confirm here becomes version {next}: it goes through the same checks and Send again.'}</T></p>
+      )}
       {canEdit && !sent && !hasQuotation && options.length > 0 && (
         <Card as="section" className="section-card" aria-labelledby="review-h" data-testid="review-form">
           <h2 id="review-h"><T>Review the price</T></h2>

@@ -1104,6 +1104,9 @@
   "customer.terms_kind": {
    "d": "Payment terms kind (code list in the Payment terms policy)."
   },
+  "customer_answer.answers_version": {
+   "d": "The quotation version the customer's mail replied to when that was an earlier (replaced) version than the latest one sent; empty when it answered the latest. A person decides: it is never accepted automatically."
+  },
   "customer_answer.created_at": {
    "d": "When the row was created (UTC)."
   },
@@ -1247,6 +1250,12 @@
   },
   "customer_quote.reminders_sent": {
    "d": "How many reminders were sent (count)."
+  },
+  "customer_quote.replaced_at": {
+   "d": "When the newer version that replaced this one was sent (UTC)."
+  },
+  "customer_quote.replaced_by_version": {
+   "d": "The version number of the quotation that replaced this one, set when that newer version was sent (decision 53); empty while this version stands or was never replaced. A replaced version stays on record and can still be opened."
   },
   "customer_quote.rfq_id": {
    "d": "The RFQ it answers."
@@ -3132,6 +3141,9 @@
    "f": [
     "personal"
    ]
+  },
+  "rfq.revision_opened_at": {
+   "d": "When a customer's change was applied after a quotation had been sent, opening a revised quotation (UTC); empty when no revision is open. Cleared when the new version is sent or the RFQ closes."
   },
   "rfq.rfq_deadline": {
    "d": "The customer's deadline to answer (UTC)."

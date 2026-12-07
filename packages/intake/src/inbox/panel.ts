@@ -94,7 +94,7 @@ export async function nextFactsOf(tx: Tx, userId: string, rfqId: string, p: { ne
         AND x.received_at > coalesce((SELECT viewed_at FROM rfq_user_view WHERE user_id = $2 AND rfq_id = $1), r.created_at) LIMIT 1`, [rfqId, userId])).rowCount;
   const price = (await tx.query(
     `SELECT 1 FROM partner_quote q WHERE q.rfq_id = $1 AND q.status IN ('received', 'selected')
-        AND NOT EXISTS (SELECT 1 FROM customer_quote c WHERE c.rfq_id = $1 AND c.status IN ('draft', 'sent', 'accepted')) LIMIT 1`, [rfqId])).rowCount;
+        AND NOT EXISTS (SELECT 1 FROM customer_quote c WHERE c.rfq_id = $1 AND (c.status IN ('draft', 'accepted') OR (c.status = 'sent' AND (SELECT revision_opened_at FROM rfq WHERE id = $1) IS NULL))) LIMIT 1`, [rfqId])).rowCount;
   const draft = (await tx.query(`SELECT 1 FROM rfq_message WHERE rfq_id = $1 AND status = 'draft' AND kind <> 'partner_followup' LIMIT 1`, [rfqId])).rowCount;
   return { needsCheck: p.needsCheck, replyToRead: !!reply, priceToReview: !!price, draftToSend: !!draft };
 }

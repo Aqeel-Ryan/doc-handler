@@ -32,7 +32,7 @@ Batch 1 live calls: **140, USD 0.047** (the Aqeel recording above; stopped). Cap
 
 ## Open for the owner (full list: `docs/records/REVIEW-LATER.md`, 110 rows; the OWNER DECISION rows are)
 1. The recording run (above): accept lower scores, improve and record again, or wait for name shielding; whether the model should read cargo facts at all.
-2. A sent quotation cannot be replaced after a customer revision (touches Send and price): a new decision is needed.
+2. A sent quotation cannot be replaced after a customer revision (touches Send and price): a new decision is needed. **Resolved in round 2.2 of batch 2 by decision 53** (a revision opens on the RFQ when the customer's change is applied; the new version is made through Review the price and sent; the earlier one is marked replaced): see `docs/records/REVIEW-LATER.md` rows of 2.2.
 3. The customer's answering sentence (300 characters) is stored with the RFQ (decisions 13, 33); a coverage answer carries across partners when the sentence is identical; carry rules.
 4. The Settings list of learned entries: default now a label and a hash, no customer or partner words.
 5. The Owner's export: business names exported by default (contact names opt-in); the `UK` to `GB` rewrite has no per-row audit; a non-ISO currency (RMB) in a partner mail drops the quote to "needs a person" (an alias map is a product choice); the colleague answer figure and person ids are class `export`.

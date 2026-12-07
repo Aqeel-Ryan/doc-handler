@@ -40,7 +40,7 @@ export interface Comparison {
   /** The RFQ's lanes in order (one or two). */
   lanes?: CompareLane[];
   needed: { needs: string[]; pay: string[]; conditional: string[]; stated: string[]; assumption: string | null; warning: string | null; rule: string; askWhatToPrice: boolean };
-  options: CompareOption[]; notes: Array<{ code: string; text: string; params?: Record<string, string> }>; chosenOptionId: string | null; acknowledgement: { by: string; at: string; components: Array<'origin' | 'destination'> } | null; newerQuotes: number; quotationSent: boolean; openReviews?: OpenReview[];
+  options: CompareOption[]; notes: Array<{ code: string; text: string; params?: Record<string, string> }>; chosenOptionId: string | null; acknowledgement: { by: string; at: string; components: Array<'origin' | 'destination'> } | null; newerQuotes: number; quotationSent: boolean; /** Decision 53: a revision is open: what is chosen now becomes the next version. */ revision?: { standingVersion: number } | null; openReviews?: OpenReview[];
 }
 export interface MarginPreview {
   suggestion: { pct: number | null; source: 'rule' | 'default' | 'none'; ruleId?: string; note?: string | null; defaultPct: number | null; mode: string };

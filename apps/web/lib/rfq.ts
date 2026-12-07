@@ -136,7 +136,7 @@ export const TIMELINE_WORDS: Record<string, string> = {
   'quote.image_confirmed': uiText('The figures read from an image were confirmed'), 'compare.built': uiText('The prices were compared'), 'compare.chosen': uiText('An option was chosen'),
   'approval.requested': uiText('A manager’s approval was asked for'), 'approval.approved': uiText('The manager approved'), 'approval.declined': uiText('The manager declined'),
   'approval.cancelled': uiText('An approval request was cancelled'), 'approval.withdrawn': uiText('The request for approval was withdrawn: the quotation is a draft again'), 'approval.moved': uiText('An approval request moved to another manager'), 'approval.reminded': uiText('The manager was reminded'),
-  'quotation.drafted': uiText('The quotation was drafted'), 'quotation.withdrawn': uiText('The quotation draft was withdrawn'), 'customer.answered': uiText('The customer answered'),
+  'quotation.drafted': uiText('The quotation was drafted'), 'quotation.revision_opened': uiText('The customer changed the request after the quotation was sent: a new version can be made'), 'quotation.replaced': uiText('A new version of the quotation was sent; the earlier one is marked as replaced'), 'quotation.withdrawn': uiText('The quotation draft was withdrawn'), 'customer.answered': uiText('The customer answered'),
   'confirmation.carried': uiText('An earlier answer of this RFQ was used again'), 'confirmation.undone': uiText('An answer used again was undone: it is asked again'),
   'answer.customer_confirmed': uiText('The customer answered a question: the answer was used'), 'rfq.copied_from': uiText('Details copied from an earlier RFQ'),
 };

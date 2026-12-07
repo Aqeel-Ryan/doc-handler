@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@spot/db';
 import { addressDraft } from '@spot/intake/service';
-import { addTimeline, audit, countText, footerOwner, greetingName, recordReview, stampFooter } from '@spot/kernel';
+import { addTimeline, audit, countText, footerOwner, greetingName, recordReview, revisionOpen, stampFooter } from '@spot/kernel';
 import { equipmentLine } from '@spot/sourcing/service';
 import type { ObjectStore } from '@spot/storage';
 import { QuotingError } from '../errors.ts';
@@ -12,7 +12,7 @@ import { markupResult } from '../margin/price.ts';
 import { modeLabel, quoteHtml, routingLabel, type PdfLanguage, type QuotePdfData } from '../pdf/html.ts';
 import { renderQuotePdf } from '../pdf/render.ts';
 import { loadTemplate } from './templates-service.ts';
-import { BOTH_DIVIDER, defaultTemplate, placeholdersIn, renderTemplate, type TemplateLanguage } from './templates.ts';
+import { BOTH_DIVIDER, defaultTemplate, placeholdersIn, renderTemplate, replacesLine, revisionSubjectSuffix, type TemplateLanguage } from './templates.ts';
 import { addDaysIso, daysBetweenIso, dayText, moneyText, todayIso } from './price-format.ts';
 import { companyRateBook } from '../fx/service.ts';
 import { ageDays, isStale, staleWarning, type UsedRate } from '../fx/convert.ts';
@@ -49,6 +49,10 @@ export interface QuotationView {
   exclusions: Exclusion[];
   validUntil: string; language: PdfLanguage; showRouting: boolean; optionId: string; messageId: string | null; pdfSha256: string | null; hasPdf: boolean;
   createdAt: Date; sentAt: Date | null;
+  /** Decision 53: the version that replaced this one (set when the newer version was SENT) and when; null while it stands or was never replaced. A replaced version can still be opened. */
+  replacedByVersion: number | null; replacedAt: Date | null;
+  /** The earlier SENT version this one replaces (or replaced): its number and the day it was sent; null for a first quotation. */
+  replaces: { version: number; sentAt: Date } | null;
   /** Only while the company's payment-terms switch is on (the key is absent otherwise): the terms this quotation states, null = none. */
   terms?: QuoteTerms | null;
   /** Only while the switch is on: the credit-limit warnings (a warning, never a block; never on the PDF or in the mail). */
@@ -66,7 +70,7 @@ const toView = (r: Record<string, any>, minimum: number | null, mode: string, te
   profit: Math.round((Number(r.sell_amount) - Number(r.cost_amount)) * 100) / 100, marginOfSellPct: markupResult(Number(r.cost_amount), Number(r.margin_pct)).marginOfSellPct, exclusions: (r.exclusions ?? []) as Exclusion[],
   belowMinimum: r.below_minimum, minimumWarning: r.below_minimum && minimum != null ? minimumWarningText(mode, Number(r.margin_pct), minimum) : null,
   validUntil: r.valid_until, language: r.language, showRouting: r.show_routing, optionId: r.option_id, messageId: r.message_id, pdfSha256: r.pdf_sha256 ? String(r.pdf_sha256).trim() : null, hasPdf: !!r.pdf_key,
-  createdAt: r.created_at, sentAt: r.sent_at,
+  createdAt: r.created_at, sentAt: r.sent_at, replacedByVersion: r.replaced_by_version ?? null, replacedAt: r.replaced_at ?? null, replaces: null,
   ...(termsOn ? { terms: storedTerms(r.terms) } : {}),
 });
 const SELECT_VIEW = `SELECT q.*, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until FROM customer_quote q`;
@@ -89,15 +93,37 @@ export async function fxWarnings(tx: Tx, optionId: string | null, o: { now?: Dat
   return w ? [localizeReason(w, o.lang === 'ar' ? 'ar' : 'en')] : [];
 }
 
-/** The quotations of an RFQ, newest first (the live one first). */
-export async function getQuotation(tx: Tx, rfqId: string): Promise<{ current: QuotationView | null; history: QuotationView[] }> {
+/**
+ * The quotations of an RFQ, newest first (the live one first). `revision` (decision 53): while a revision is open the earlier SENT version is what the customer holds (`standing`) and the new one is a draft beside it;
+ * `current` is then the draft (or, with no draft yet, the standing one).
+ */
+export async function getQuotation(tx: Tx, rfqId: string): Promise<{ current: QuotationView | null; history: QuotationView[]; revision: { open: boolean; standingVersion: number | null } }> {
   const mode = await modeOf(tx, rfqId);
   const minimum = await minimumMarginFor(tx, mode);
   const termsOn = (await loadTermsPolicy(tx, rfqId)).enabled;
   const rows = (await tx.query(`${SELECT_VIEW} WHERE q.rfq_id = $1 ORDER BY q.version DESC`, [rfqId])).rows.map((r) => toView(r, minimum, mode, termsOn));
+  for (const q of rows) {
+    const earlier = rows.find((e) => e.version < q.version && e.sentAt != null && (e.status === 'sent' || e.replacedByVersion === q.version));
+    if (earlier) q.replaces = { version: earlier.version, sentAt: earlier.sentAt! };
+  }
   const current = rows.find((q) => q.status === 'draft' || q.status === 'sent' || q.status === 'accepted') ?? null;
   if (current && termsOn && (current.status === 'draft' || current.status === 'sent')) current.warnings = await creditLimitWarnings(tx, { rfqId, sell: current.sell, currency: current.currency });
-  return { current, history: rows.filter((q) => q !== current) };
+  const open = await revisionOpen(tx, rfqId);
+  return { current, history: rows.filter((q) => q !== current), revision: { open, standingVersion: open ? (rows.find((q) => q.status === 'sent')?.version ?? null) : null } };
+}
+
+/** One version of the RFQ's quotation, for opening it read-only (its summary, its PDF and the mail that carried it): null when the RFQ has no such version. A replaced version stays openable. */
+export async function getQuotationVersion(tx: Tx, rfqId: string, version: number): Promise<QuotationView | null> {
+  const all = await getQuotation(tx, rfqId);
+  return [all.current, ...all.history].find((q) => q?.version === version) ?? null;
+}
+
+/** The earlier SENT version a quotation replaces (it is still the sent one while this is a draft; after this was sent it carries replaced_by_version = this version): null for a first quotation. */
+async function replacedVersionOf(tx: Tx, quoteId: string): Promise<{ version: number; day: string } | null> {
+  const r = (await tx.query(
+    `SELECT e.version, to_char(e.sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day FROM customer_quote q JOIN customer_quote e ON e.rfq_id = q.rfq_id AND e.tenant_id = q.tenant_id AND e.version < q.version AND e.sent_at IS NOT NULL
+      WHERE q.id = $1 AND (e.status = 'sent' OR e.replaced_by_version = q.version) ORDER BY e.version DESC LIMIT 1`, [quoteId])).rows[0];
+  return r ? { version: Number(r.version), day: String(r.day) } : null;
 }
 
 /** Everything the PDF shows (and nothing else), read for one quotation. */
@@ -121,10 +147,12 @@ export async function quotePdfData(tx: Tx, quoteId: string, store: ObjectStore |
   if (b?.logo_key && store) {
     try { logo = { bytes: await store.get(b.logo_key), type: /\.png$/i.test(b.logo_key) ? 'image/png' : 'image/jpeg' }; } catch { logo = null; }
   }
+  const replaces = await replacedVersionOf(tx, quoteId);
   const kg = r.weight_kg != null ? Number(r.weight_kg) : null, cbm = r.volume_cbm != null ? Number(r.volume_cbm) : null;
   return {
     language: q.language, brand: { name: r.company, nameAr: b?.name_ar ?? null, color: b?.color ?? null, contact: b?.contact_line ?? null, termsEn: b?.terms_en ?? null, termsAr: b?.terms_ar ?? null, logo },
     ...(terms ? { terms } : {}),
+    ...(replaces ? { replaces } : {}),
     reference: r.reference, version: q.version, date: q.day, validUntil: q.valid_str, currency: String(q.currency).trim(), total: Number(q.sell_amount), customer: r.customer,
     exclusions: ((q.exclusions ?? []) as Exclusion[]).map((e) => ({ en: exclusionText(e, 'en'), ar: exclusionText(e, 'ar') })),
     legs: lanes.map((l, i) => ({ mode: l.mode, origin: l.origin, destination: l.destination, equipment: equipmentLine(l.mode, l.equipment ?? {}), equipmentAr: (() => { const a = equipmentLine(l.mode, l.equipment ?? {}, 'ar'); return a !== equipmentLine(l.mode, l.equipment ?? {}) ? a : null; })(), routing: q.show_routing ? (pair ? (optLegs[i]?.routing ?? null) : throughQuote ? (i === 0 ? (opt?.routing ?? null) : null) : (opt?.routing ?? null)) : null, transitDays: pair ? (optLegs[i]?.transit_days ?? null) : null })),
@@ -181,7 +209,12 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   if (o.valid_str && o.valid_str < today) throw new QuotingError('refused', `The chosen option’s price expired on ${dayText(o.valid_str)}. Ask the partner for a new price, or compare again.`);
   const live = (await tx.query(`SELECT id, status, version, message_id FROM customer_quote WHERE rfq_id = $1 AND status IN ('draft', 'sent', 'accepted') ORDER BY version DESC`, [rfqId])).rows;
   if (live.some((q) => q.status === 'accepted')) throw new QuotingError('conflict', 'The customer accepted a quotation. It is final.');
-  if (!revise && live.some((q) => q.status === 'sent')) throw new QuotingError('conflict', 'A quotation was already sent. To replace it, revise it: the customer is then sent a new version.');
+  const sentLive = live.find((q) => q.status === 'sent') ?? null;
+  // decision 53: a NEW VERSION over a sent quotation is made only while a revision is open (the customer's change was applied after it was sent); the sent one stays what the customer holds until the new one is SENT
+  if (sentLive && !r.revision_opened_at) throw new QuotingError('conflict', revise
+    ? 'No change from the customer has been applied since this quotation was sent, so there is nothing to replace it with. When the customer changes the request, apply the change and make a new version.'
+    : 'A quotation was already sent. When the customer changes the request, apply the change and make a new version.');
+  const revising = !!sentLive;
 
   const policy = await loadTermsPolicy(tx, rfqId);
   const approver = await approvalContext(tx, rfqId);
@@ -196,8 +229,8 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   const minimum = await minimumMarginFor(tx, mode);
   const below = minimum != null && marginPct < minimum;
 
-  // older live ones are superseded (a draft's mail is cancelled with it; a sent mail stays what it was)
-  for (const q of live) {
+  // an older DRAFT is superseded (its mail is cancelled with it). A SENT quotation is NOT touched here: it stays standing for the customer and is marked replaced when the new version is SENT (decision 53)
+  for (const q of live.filter((x) => x.status === 'draft')) {
     await tx.query(`UPDATE customer_quote SET status = 'superseded' WHERE id = $1`, [q.id]);
     if (q.status === 'draft' && q.message_id) await tx.query(`UPDATE rfq_message SET status = 'cancelled', updated_at = now() WHERE id = $1 AND status = 'draft'`, [q.message_id]);
     if (q.status === 'draft') await cancelForQuotation(tx, { rfqId, quoteId: q.id, why: 'quotation replaced', actor });
@@ -238,6 +271,8 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
     customer_name: greetingName(r.contact_name, r.customer_name), reference: r.reference, route: `${route.origin ?? ''} → ${route.dest ?? ''}`.trim(), price: moneyText(sell, currency),
     valid_until: dayText(validUntil), signature: String(me?.signature ?? '').trim(), company_name: company,
   };
+  // a new version says that it REPLACES the earlier one: the sentence the {{replaces}} placeholder holds (empty for a first quotation)
+  const replaced = sentLive ? { version: Number(sentLive.version), day: String((await tx.query(`SELECT to_char(coalesce(sent_at, created_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS d FROM customer_quote WHERE id = $1`, [sentLive.id])).rows[0].d) } : null;
   const langs: TemplateLanguage[] = input.language === 'both' ? ['en', 'ar'] : [input.language];
   const parts = await Promise.all(langs.map(async (l) => {
     const text = await loadTemplate(tx, 'quotation', l);
@@ -245,18 +280,24 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
     const block = lines.length ? `${l === 'ar' ? 'يرجى الملاحظة:' : 'Please note:'}\n${lines.join('\n')}` : '';
     const legs = legsFor(l);
     const payment = terms ? termsLine(terms, l) : '';
-    const out = renderTemplate('quotation', l, { ...vars, valid_days: countText(daysBetweenIso(today, validUntil), 'day', l), exclusions: block, legs, payment_terms: payment }, text);
+    const replaces = replaced ? replacesLine(l, replaced.version, dayText(replaced.day)) : '';
+    const out = renderTemplate('quotation', l, { ...vars, replaces, valid_days: countText(daysBetweenIso(today, validUntil), 'day', l), exclusions: block, legs, payment_terms: payment }, text);
     // a wording of the company's own that has no {{exclusions}} still states them: they are appended, never left out
     const has = placeholdersIn(`${(text ?? defaultTemplate('quotation', l)).subject}\n${(text ?? defaultTemplate('quotation', l)).body}`).includes('exclusions');
     const hasLegs = placeholdersIn(`${(text ?? defaultTemplate('quotation', l)).subject}\n${(text ?? defaultTemplate('quotation', l)).body}`).includes('legs');
     // a wording of the company's own with no {{legs}} still lists the legs of a two-lane journey (after the price, before what is not included)
     let bodyText = out.body;
+    // a wording of the company's own with no {{replaces}} still says that this version replaces the earlier one (after its first paragraph): never left out
+    if (replaces && !placeholdersIn(`${(text ?? defaultTemplate('quotation', l)).subject}\n${(text ?? defaultTemplate('quotation', l)).body}`).includes('replaces')) {
+      const paras = bodyText.split('\n\n');
+      bodyText = [paras[0], replaces, ...paras.slice(1)].join('\n\n');
+    }
     if (legs && !hasLegs) bodyText = `${bodyText}\n\n${legs}`;
     // a wording of the company's own with no {{payment_terms}} still states the terms when they are stated (and says nothing when they are not)
     if (payment && !placeholdersIn(`${(text ?? defaultTemplate('quotation', l)).subject}\n${(text ?? defaultTemplate('quotation', l)).body}`).includes('payment_terms')) bodyText = `${bodyText}\n\n${payment}`;
     return block && !has ? { ...out, body: `${bodyText}\n\n${block}` } : { ...out, body: bodyText };
   }));
-  const subject = parts[0]!.subject;
+  const subject = replaced ? `${parts[0]!.subject} ${revisionSubjectSuffix(langs[0]!, version)}` : parts[0]!.subject;
   const body = parts.map((p) => p.body).join(`\n\n${BOTH_DIVIDER}\n\n`);
   const basis = r.reply_to_requester ? 'requester' : 'customer';
   const addr = addressDraft({ basis, customerEmail: r.contact_email ?? r.customer_email, requesterEmail: r.requested_by_email, commonMailbox: r.common_mailbox, originalMessageId: r.thread_message_id, originalSubject: r.thread_subject, reference: r.reference });
@@ -269,13 +310,14 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   // a manager's approval, when the rules ask for it (markup by the Owner's policy, credit beyond the allowance): the step is prepared and the Send is blocked until the manager decides
   await ensureApprovals(tx, { quoteId, actor, now });
 
-  const data = { version, option_id: o.id, margin_pct: marginPct, below_minimum: below, language: input.language, valid_until: validUntil, partner_valid_until: o.valid_str ?? null, later_than_partner: laterThanPartner, revised: revise && live.some((q) => q.status === 'sent'), ...(policy.enabled ? { terms } : {}) };
+  const data = { version, option_id: o.id, margin_pct: marginPct, below_minimum: below, language: input.language, valid_until: validUntil, partner_valid_until: o.valid_str ?? null, later_than_partner: laterThanPartner, revised: revising, replaces_version: sentLive ? Number(sentLive.version) : null, ...(policy.enabled ? { terms } : {}) };
   await addTimeline(tx, { rfqId, actor, kind: 'quotation.drafted', data });
   await audit(tx, { actor, action: 'quotation.drafted', entity: 'customer_quote', entityId: quoteId, data: { ...data, cost, sell, currency, note: input.note ?? null } });
   // review log R15 (decision 19: price-bearing, logged only): the suggested markup against the markup the person confirmed
-  await recordReview(tx, { kind: 'markup', actor, field: revise ? 'revise' : 'draft', rfqId, ctx: r.customer_id ? { type: 'customer', id: r.customer_id as string } : null, systemAnswer: (await suggestMargin(tx, { rfqId })).pct, personAnswer: marginPct });
+  await recordReview(tx, { kind: 'markup', actor, field: revising ? 'revise' : 'draft', rfqId, ctx: r.customer_id ? { type: 'customer', id: r.customer_id as string } : null, systemAnswer: (await suggestMargin(tx, { rfqId })).pct, personAnswer: marginPct });
   const q = (await tx.query(`${SELECT_VIEW} WHERE q.id = $1`, [quoteId])).rows[0];
   const view = toView(q, minimum, mode, policy.enabled);
+  if (sentLive) view.replaces = { version: Number(sentLive.version), sentAt: (await tx.query(`SELECT sent_at FROM customer_quote WHERE id = $1`, [sentLive.id])).rows[0].sent_at };
   const creditWarnings = policy.enabled ? await creditLimitWarnings(tx, { rfqId, sell, currency, now }) : [];
   if (policy.enabled) view.warnings = creditWarnings;
   return { quotation: view, messageId, warnings: below && minimum != null ? [minimumWarningText(mode, marginPct, minimum)] : [], validityNotice, creditWarnings, approval: await approvalState(tx, rfqId, uid) };

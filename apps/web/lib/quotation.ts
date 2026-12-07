@@ -5,6 +5,8 @@ export interface QuotationView {
   id: string; version: number; status: 'draft' | 'sent' | 'accepted' | 'rejected' | 'expired' | 'superseded' | 'withdrawn'; currency: string;
   cost: number; marginPct: number; sell: number; profit: number; marginOfSellPct: number; exclusions: Array<{ component: 'origin' | 'destination'; code: string }>; belowMinimum: boolean; minimumWarning: string | null; validUntil: string; language: 'en' | 'ar' | 'both'; showRouting: boolean;
   optionId: string; messageId: string | null; pdfSha256: string | null; hasPdf: boolean; createdAt: string; sentAt: string | null;
+  /** Decision 53: the version that replaced this one (when it was sent), and the earlier SENT version this one replaces. */
+  replacedByVersion: number | null; replacedAt: string | null; replaces: { version: number; sentAt: string } | null;
   /** Only while payment terms are switched on. */
   terms?: PaymentTerms | null; warnings?: CreditWarning[];
 }
@@ -26,6 +28,8 @@ export interface QuotationData {
   chosen: { optionId: string; cost: number | null; currency: string; validUntil: string | null; routing: 'direct' | 'via_hub' | null; /** Two lanes: the quotes of the option in lane order (internal: partner names are for staff only). */ legs?: Array<{ quote_id: string; partner: string; lanes: number[]; transit_days: number | null; routing: 'direct' | 'via_hub' | null; via_port: string | null }>; through?: boolean; transitDays?: number | null; usable: boolean; unpriced: Array<{ component: 'origin' | 'destination'; text: string }>; acknowledgement: { by: string; at: string; components: string[] } | null } | null;
   margin: { suggestedPct: number | null; source: 'rule' | 'default' | 'none'; note: string | null; minimumPct: number | null; mode: string; result: { cost: number; markupPct: number; sell: number; profit: number; marginOfSellPct: number } | null } | null;
   quotation: QuotationView | null; history: QuotationView[]; draft: DraftView | null; paymentTerms: boolean;
+  /** Decision 53: a revision is open (the customer changed the request after a quotation was sent): the version the customer holds until the new one is sent. */
+  revision?: { open: boolean; standingVersion: number | null };
   /** Set only while the coordinator has a manager and Managers is on. */
   approval?: { markupPolicy: 'none' | 'below_minimum' | 'always'; manager: string } | null;
   /** Only while payment terms are on: what may be chosen for this customer (allowedDays: the standard list up to their days; the Owner sets the days on the customer record). */

@@ -1,6 +1,7 @@
 import type { Tx } from '@spot/db';
 import type { JsonReader } from '@spot/kernel';
 import { addTimeline, AUTOMATION, audit } from '@spot/kernel';
+import { hashMessageId } from '@spot/mail';
 import { readCustomerAnswer, type AnswerRead } from '../read/reader.ts';
 import type { Intent } from '../read/rules.ts';
 import { buildChanges, loadCurrent } from './current.ts';
@@ -27,6 +28,20 @@ export async function isCustomerSender(tx: Tx, rfqId: string, address: string): 
        OR EXISTS (SELECT 1 FROM customer_contact c WHERE c.customer_id = r.customer_id AND lower(c.email) = $2))`, [rfqId, a])).rowCount;
 }
 
+/**
+ * Decision 53: which VERSION of the quotation the customer's mail replies to, by the Message-ID it answers (In-Reply-To first, else the newest one its References name). Null when it names none of the quotation mails.
+ * A mail that answers a version that was REPLACED by a later one is the customer answering the OLD quotation: it is attached to the latest version and put to a person, never accepted by itself.
+ */
+export async function versionAnswered(tx: Tx, rfqId: string, mail: { inReplyTo?: string[]; references?: string[] }): Promise<number | null> {
+  const hashes = (ids: string[] | undefined) => (ids ?? []).map((x) => x.trim()).filter(Boolean).flatMap((x) => [hashMessageId(x), hashMessageId(`<${x.replace(/^<|>$/g, '')}>`)]);
+  const mine = (await tx.query(`SELECT q.version, m.rfc_message_id_hash AS h FROM customer_quote q JOIN rfq_message m ON m.id = q.message_id AND m.tenant_id = q.tenant_id WHERE q.rfq_id = $1 AND m.rfc_message_id_hash IS NOT NULL AND q.sent_at IS NOT NULL`, [rfqId])).rows as Array<{ version: number; h: string }>;
+  for (const set of [hashes(mail.inReplyTo), hashes(mail.references)]) {
+    const hit = mine.filter((x) => set.includes(String(x.h).trim())).map((x) => Number(x.version));
+    if (hit.length) return Math.max(...hit);
+  }
+  return null;
+}
+
 const alert = (tx: Tx, userId: string | null, rfqId: string, text: string) => userId
   ? tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'customer_answered', $2, $3)`, [userId, rfqId, text.slice(0, 300)])
   : Promise.resolve();
@@ -40,7 +55,7 @@ export async function handleCustomerMail(tx: Tx, mail: HookMail, rfq: HookRfq, d
   if (!(await isCustomerSender(tx, rfq.id, mail.from.address))) return null;
   if (!mail.senderCheck.verified) return { reason: 'it is from the customer but the sender could not be verified, so it was only noted and not read as an answer', intent: 'customer_mail_unverified' };
   const now = deps.now ?? new Date();
-  const quote = (await tx.query(`SELECT id, sell_amount::float AS sell, sent_at FROM customer_quote WHERE rfq_id = $1 AND status = 'sent' ORDER BY version DESC LIMIT 1`, [rfq.id])).rows[0] as { id: string; sell: number; sent_at: Date } | undefined;
+  const quote = (await tx.query(`SELECT id, version, sell_amount::float AS sell, sent_at FROM customer_quote WHERE rfq_id = $1 AND status = 'sent' ORDER BY version DESC LIMIT 1`, [rfq.id])).rows[0] as { id: string; version: number; sell: number; sent_at: Date } | undefined;
   if (!quote) {
     // decision 44b: the customer's own answer to a question MARSA drafted confirms that question (only when it is clear and the answering sentence is in the mail); anything unclear stays for the person
     const said = await confirmFromCustomerAnswer(tx, rfq, mail);
@@ -52,20 +67,24 @@ export async function handleCustomerMail(tx: Tx, mail: HookMail, rfq: HookRfq, d
     if (!had) await alert(tx, rfq.assignee_id, rfq.id, `${rfq.reference}: the customer answered. Open the mail in the mailbox.`);
     return { reason: 'the customer wrote before a quotation was sent; the assignee was told', intent: 'customer_answer_early' };
   }
+  // decision 53: a reply to an EARLIER (replaced) version is attached to the latest one and flagged, never accepted by itself
+  const named = quote ? await versionAnswered(tx, rfq.id, mail) : null;
+  const oldVersion = named != null && named < quote!.version ? named : null;
   const read: AnswerRead = await readCustomerAnswer({ subject: mail.subject, body: mail.text }, { reader: deps.reader, today: now, quote: { sellAmount: quote.sell } });
   // the ledger row of THIS mail: by its mailbox and provider id (the ledger no longer holds the sender)
   const ledger = mail.mailboxId && mail.providerId ? (await tx.query(`SELECT id FROM inbound_ledger WHERE mailbox_id = $1 AND provider_ref = $2 AND outcome = 'received' ORDER BY created_at DESC LIMIT 1`, [mail.mailboxId, mail.providerId])).rows[0]?.id ?? null : null;
   const readBy = read.readBy;
   const answerId = (await tx.query(
-    `INSERT INTO customer_answer (tenant_id, rfq_id, ledger_id, quote_id, intent, plain_yes, read_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6) RETURNING id`,
-    [rfq.id, ledger, quote.id, read.intent, read.plainYes, readBy])).rows[0].id as string;
-  await addTimeline(tx, { rfqId: rfq.id, actor: AUTOMATION, kind: 'customer.answered', data: { intent: read.intent, plain_yes: read.plainYes, read_by: readBy, note: read.note, dropped: read.dropped.length || undefined } });
+    `INSERT INTO customer_answer (tenant_id, rfq_id, ledger_id, quote_id, intent, plain_yes, read_by, answers_version) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    [rfq.id, ledger, quote.id, read.intent, read.plainYes, readBy, oldVersion])).rows[0].id as string;
+  await addTimeline(tx, { rfqId: rfq.id, actor: AUTOMATION, kind: 'customer.answered', data: { intent: read.intent, plain_yes: read.plainYes, read_by: readBy, note: read.note, dropped: read.dropped.length || undefined, ...(oldVersion != null ? { answers_version: oldVersion, latest_version: quote!.version } : {}) } });
   const cur = await loadCurrent(tx, rfq.id, true);
   let handled = false;
   let extra = '';
   if (read.plainYes && read.intent === 'accept') {
     const stale = !!(await tx.query(`SELECT 1 FROM amendment_proposal WHERE rfq_id = $1 AND status = 'applied' AND kind = 'change' AND decided_at > $2`, [rfq.id, quote.sent_at])).rowCount;
-    if (cur.status !== 'open') extra = ' (the RFQ is not open, so it was not accepted by itself)';
+    if (oldVersion != null) extra = ` (this answers version ${oldVersion}; version ${quote!.version} was sent after, so it was not accepted by itself)`;
+    else if (cur.status !== 'open') extra = ' (the RFQ is not open, so it was not accepted by itself)';
     else if (stale) extra = ' (the RFQ was changed after the quotation went out, so it was not accepted by itself)';
     else {
       await tx.query(`UPDATE customer_quote SET status = 'accepted' WHERE id = $1 AND status = 'sent'`, [quote.id]);
@@ -87,6 +106,6 @@ export async function handleCustomerMail(tx: Tx, mail: HookMail, rfq: HookRfq, d
     }
     if (cur.status === 'open') await deps.ports.pauseRfq(tx, AUTOMATION, rfq.id, { reason: 'The customer asked to cancel.', source: 'customer_cancellation' });
   }
-  await alert(tx, rfq.assignee_id, rfq.id, `${rfq.reference}: the customer ${INTENT_WORDS[read.intent]}.`);
+  await alert(tx, rfq.assignee_id, rfq.id, `${rfq.reference}: the customer ${INTENT_WORDS[read.intent]}${oldVersion != null ? `, answering version ${oldVersion}; version ${quote!.version} was sent after` : ''}.`);
   return { reason: `the customer's answer was read (${read.intent}${read.plainYes ? ', plain yes' : ''}, by ${readBy})${handled ? '; the quotation was accepted' : '; it waits for a person'}${extra}`, intent: `customer_${read.intent}` };
 }

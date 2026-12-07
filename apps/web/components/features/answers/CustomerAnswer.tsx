@@ -63,11 +63,17 @@ export function CustomerAnswer({ rfqId, canEdit }: { rfqId: string; canEdit: boo
             : <T>The RFQ was changed after the customer asked. Partners must be asked again and a new comparison and quotation are needed.</T>}
         </p>
       )}
+      {data.revision && (
+        <p className="notice" role="status" data-testid="revision-open">
+          <T vars={{ n: data.revision.standingVersion }}>{'Version {n} of the quotation stays valid for the customer until you send the new version. The old one stays on record, marked as replaced.'}</T>
+        </p>
+      )}
       <ul className="plain-list" data-testid="answer-list">
         {data.answers.map((a) => (
           <li key={a.id} data-testid="answer-row" data-intent={a.intent} data-needs={a.needsPerson ? 'yes' : 'no'}>
             <span dir="auto">{a.intent === 'accept' && a.needsPerson ? <T>The customer said yes, but Spot did not accept it by itself</T> : <TD>{INTENT_LINE[a.intent] ?? INTENT_LINE.other!}</TD>}</span>{' '}
             {a.needsPerson ? <span className="chip"><T>Needs you</T></span> : <span className="chip"><T>Looked at</T></span>}
+            {a.answersVersion != null && <span className="notice" role="status" data-testid="answer-old-version" style={{ display: 'block' }}><T vars={{ old: a.answersVersion, latest: a.latestVersion ?? '' }}>{'This answers version {old}; version {latest} was sent after. Spot did not accept it by itself: decide yourself.'}</T></span>}
             {a.needsPerson && canEdit && <>{' '}<Button variant="link" disabled={!!busy} onClick={() => void act(a.id, `/answers/${a.id}/handled`)} data-testid="answer-handled"><T>I have looked at it</T></Button></>}
           </li>
         ))}

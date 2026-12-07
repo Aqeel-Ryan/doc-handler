@@ -24,3 +24,4 @@ export * from './field-source.ts';
 export * from './duplicates.ts';
 export * from './cargo.ts';
 export * from './inside.ts';
+export * from './revision.ts';

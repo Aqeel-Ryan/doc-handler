@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MemoryObjectStore } from '@spot/storage';
 import type { Tx } from '@spot/db';
 import { addPlaces, appDb, cleanup, mkRfq, NOW, withTenant, world, type World } from '../../sourcing/test/service-kit.ts';
-import { draftQuotation, getQuotation, QuotingError, reviseQuotation, saveTemplate, withdrawQuotation, quotationPdf } from '../src/service/index.ts';
+import { draftQuotation, getQuotation, quotationHtml, QuotingError, reviseQuotation, saveTemplate, withdrawQuotation, quotationPdf } from '../src/service/index.ts';
 import { extractText } from '@spot/filetext';
 import { chromePath, pdfEngineAvailable, renderQuotePdf, closePdfEngine } from '../src/pdf/index.ts';
 import { messageHash, addSignatureForSend, draftView } from '../src/send/index.ts';
@@ -135,11 +135,14 @@ describe('drafting the quotation', () => {
       await tx.query(`UPDATE customer_quote SET status = 'sent', sent_at = now() WHERE id = $1`, [two.quotation.id]);
       await expect(draftQuotation(tx, actor(w), rfq.id, input, deps)).rejects.toThrow(/already sent/);
       await expect(withdrawQuotation(tx, actor(w), rfq.id)).rejects.toThrow(/Only a draft/);
+      // decision 53: a new version over a sent quotation needs the customer's change to have been applied (revision open); the sent one is NOT touched until the new one is sent
+      await expect(reviseQuotation(tx, actor(w), rfq.id, input, deps)).rejects.toThrow(/No change from the customer/);
+      await tx.query(`UPDATE rfq SET revision_opened_at = now() WHERE id = $1`, [rfq.id]);
       const three = await reviseQuotation(tx, actor(w), rfq.id, input, deps);
       expect(three.quotation.version).toBe(3);
-      expect((await getQuotation(tx, rfq.id)).history.map((q) => q.status)).toEqual(['superseded', 'superseded']);
+      expect((await getQuotation(tx, rfq.id)).history.map((q) => q.status)).toEqual(['sent', 'superseded']);
       await withdrawQuotation(tx, actor(w), rfq.id);
-      expect((await getQuotation(tx, rfq.id)).current).toBeNull();
+      expect((await getQuotation(tx, rfq.id)).current?.version).toBe(2);   // the withdrawn draft leaves the earlier version standing
     });
   });
 
@@ -203,4 +206,92 @@ describe('the real PDF of a real quotation (needs Chromium; skipped with a reaso
     });
     await closePdfEngine();
   }, 60_000);
+});
+
+describe('the revised quotation (decision 53)', () => {
+  const sendIt = async (tx: Tx, quoteId: string, messageId: string) => {
+    await tx.query(`UPDATE customer_quote SET status = 'sent', sent_at = $2 WHERE id = $1`, [quoteId, new Date('2026-11-13T10:00:00Z')]);
+    await tx.query(`UPDATE rfq_message SET status = 'sent', sent_at = $2 WHERE id = $1`, [messageId, new Date('2026-11-13T10:00:00Z')]);
+  };
+  const mail = async (tx: Tx, id: string) => (await tx.query(`SELECT subject, body FROM rfq_message WHERE id = $1`, [id])).rows[0] as { subject: string; body: string };
+
+  it('[answered:revised_version_standing_until_sent] a new version is made beside the sent one only while a revision is open; the sent one is untouched; a withdrawn new draft leaves it standing', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL');
+      await chosen(tx, rfq.id);
+      const one = await draftQuotation(tx, actor(w), rfq.id, input, deps);
+      await sendIt(tx, one.quotation.id, one.messageId);
+      await expect(reviseQuotation(tx, actor(w), rfq.id, input, deps)).rejects.toThrow(/No change from the customer/);
+      await expect(draftQuotation(tx, actor(w), rfq.id, input, deps)).rejects.toThrow(/already sent/);
+      await tx.query(`UPDATE rfq SET revision_opened_at = now() WHERE id = $1`, [rfq.id]);
+      await chosen(tx, rfq.id, { price: 1100 });
+      const two = await draftQuotation(tx, actor(w), rfq.id, { ...input, validUntil: '2026-11-20' }, deps);   // the one Review the price route makes the new version through the same function
+      expect(two.quotation).toMatchObject({ version: 2, status: 'draft', replaces: { version: 1 } });
+      const v1 = (await tx.query(`SELECT status, replaced_by_version, replaced_at FROM customer_quote WHERE id = $1`, [one.quotation.id])).rows[0];
+      expect(v1).toMatchObject({ status: 'sent', replaced_by_version: null, replaced_at: null });   // not replaced until the new one is SENT
+      const got = await getQuotation(tx, rfq.id);
+      expect(got.current?.version).toBe(2);
+      expect(got.history.map((q) => [q.version, q.status])).toEqual([[1, 'sent']]);
+      expect(got.revision).toEqual({ open: true, standingVersion: 1 });
+      // the new draft is withdrawn: version 1 is valid and standing, the revision stays open for another try
+      await withdrawQuotation(tx, actor(w), rfq.id);
+      const after = await getQuotation(tx, rfq.id);
+      expect(after.current).toMatchObject({ version: 1, status: 'sent', replacedByVersion: null });
+      expect(after.revision.open).toBe(true);
+      const three = await draftQuotation(tx, actor(w), rfq.id, input, deps);
+      expect(three.quotation.version).toBe(3);   // versions are never reused
+    });
+  });
+
+  it('[answered:revised_version_says_it_replaces] the mail and the PDF of the new version say it replaces the earlier one (English, Arabic, both); a first quotation says nothing; the company’s wording keeps {{replaces}} or gets the line after its first paragraph', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL');
+      await chosen(tx, rfq.id);
+      const one = await draftQuotation(tx, actor(w), rfq.id, input, deps);
+      expect((await mail(tx, one.messageId)).body).not.toMatch(/replaces/i);
+      expect(await quotationHtml(tx, one.quotation.id)).not.toMatch(/This replaces our quotation/);
+      await sendIt(tx, one.quotation.id, one.messageId);
+      await tx.query(`UPDATE rfq SET revision_opened_at = now() WHERE id = $1`, [rfq.id]);
+      const en = await draftQuotation(tx, actor(w), rfq.id, { ...input, validUntil: '2026-11-25' }, deps);
+      const m = await mail(tx, en.messageId);
+      expect(m.body).toContain('This replaces our quotation of 13 Nov 2026 (version 1).');
+      expect(m.subject).toMatch(/\(version 2\)$/);
+      expect(m.body.indexOf('This replaces')).toBeLessThan(m.body.indexOf('Route:'));   // the default wording carries {{replaces}} under its first paragraph
+      expect(await quotationHtml(tx, en.quotation.id)).toContain('This replaces our quotation of 13 Nov 2026 (version 1).');
+      const ar = await draftQuotation(tx, actor(w), rfq.id, { ...input, language: 'ar', validUntil: '2026-11-25' }, deps);
+      expect((await mail(tx, ar.messageId)).body).toContain('يحل عرض السعر هذا محل عرض السعر المؤرخ 13 Nov 2026 (الإصدار 1).');
+      expect(await quotationHtml(tx, ar.quotation.id)).toContain('(الإصدار 1)');
+      const both = await draftQuotation(tx, actor(w), rfq.id, { ...input, language: 'both', validUntil: '2026-11-25' }, deps);
+      const bm = await mail(tx, both.messageId);
+      expect(bm.body).toContain('This replaces our quotation of 13 Nov 2026 (version 1).');
+      expect(bm.body).toContain('(الإصدار 1)');
+      // the company's own wording without the placeholder: the line follows the first paragraph (never left out); with the placeholder it goes where the company put it
+      await saveTemplate(tx, actor(w), 'quotation', 'en', { subject: 'Quote {{reference}}', body: 'Dear {{customer_name}}.\n\nThe price is {{price}}.' });
+      const own = await mail(tx, (await draftQuotation(tx, actor(w), rfq.id, { ...input, validUntil: '2026-11-25' }, deps)).messageId);
+      expect(own.body).toBe('Dear Quillon Pemberton.\n\nThis replaces our quotation of 13 Nov 2026 (version 1).\n\nThe price is USD 1,120.00.');
+      await saveTemplate(tx, actor(w), 'quotation', 'en', { subject: 'Quote {{reference}}', body: 'The price is {{price}}.\n{{replaces}}\nBye.' });
+      const placed = await mail(tx, (await draftQuotation(tx, actor(w), rfq.id, { ...input, validUntil: '2026-11-25' }, deps)).messageId);
+      expect(placed.body).toBe('The price is USD 1,120.00.\nThis replaces our quotation of 13 Nov 2026 (version 1).\nBye.');
+      await saveTemplate(tx, actor(w), 'quotation', 'en', { subject: 'Quote {{reference}}', body: 'The price is {{price}}.\n{{replaces}}' });
+    });
+  });
+
+  it('[answered:revised_version_validity_again] the new version takes its validity from the NEW chosen option (the person enters it when none), and is refused when the option has none and no date is given', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL');
+      await chosen(tx, rfq.id, { valid: '2026-11-14' });
+      const one = await draftQuotation(tx, actor(w), rfq.id, { ...input, validUntil: '2026-11-14' }, deps);
+      await sendIt(tx, one.quotation.id, one.messageId);
+      await tx.query(`UPDATE rfq SET revision_opened_at = now() WHERE id = $1`, [rfq.id]);
+      await chosen(tx, rfq.id, { valid: null, price: 1300 });   // the partner of the changed request gave no validity: the person's own date
+      const two = await draftQuotation(tx, actor(w), rfq.id, { ...input, validUntil: '2026-12-01' }, deps);
+      expect(two.quotation).toMatchObject({ version: 2, validUntil: '2026-12-01', cost: 1300 });
+      expect(two.validityNotice).toBeNull();
+      await expect(draftQuotation(tx, actor(w), rfq.id, { ...input, validUntil: '2024-01-01' }, deps)).rejects.toThrow(/in the past/);
+      await expect(draftQuotation(tx, actor(w), rfq.id, { ...input, validUntil: '2030-01-01' }, deps)).rejects.toThrow(/too far away/);
+    });
+  });
 });

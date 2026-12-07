@@ -4,6 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { arCount, enCount } from '@spot/kernel/arabic-count';
+import { dayText } from '../quotation/price-format.ts';
+import { replacesLine } from '../quotation/templates.ts';
 
 export type PdfLanguage = 'en' | 'ar' | 'both';
 /** One leg of the journey. One now; the layout lists legs so a second lane (Round 7) is another row, not a new design. */
@@ -12,6 +14,8 @@ export interface QuotePdfData {
   language: PdfLanguage;
   brand: { name: string; nameAr: string | null; color: string | null; contact: string | null; termsEn: string | null; termsAr: string | null; logo: { bytes: Uint8Array; type: string } | null };
   reference: string; version: number; date: string; validUntil: string; currency: string; total: number;
+  /** A revised quotation (decision 53): the earlier SENT version it replaces and the day that one was sent (YYYY-MM-DD). Absent for a first quotation. */
+  replaces?: { version: number; day: string };
   customer: string | null;
   /** What the price does NOT include, one line per unpriced component, in both languages (only the language(s) of the quotation are shown). Empty when nothing is excluded. */
   exclusions: Array<{ en: string; ar: string }>;
@@ -102,6 +106,8 @@ export function quoteHtml(d: QuotePdfData): string {
   const payAr = d.terms ? (d.terms.kind === 'credit' ? `الدفع خلال ${arCount(d.terms.days ?? 0, 'day')}` : d.terms.kind === 'advance' ? 'الدفع مقدماً' : 'الدفع عند التسليم') : null;
   const payHtml = payEn && payAr
     ? `<section class="pay" data-testid="payment-terms"><h3>${L.pay[ar ? 1 : 0]}${both ? ` · <span dir="rtl">${L.pay[1]}</span>` : ''}</h3>${both ? `<p dir="ltr">${esc(payEn)}</p><p dir="rtl">${esc(payAr)}</p>` : `<p dir="${ar ? 'rtl' : 'ltr'}">${esc(ar ? payAr : payEn)}</p>`}</section>` : '';
+  const rep = d.replaces
+    ? `<section class="replaces" data-testid="replaces">${both ? `<p dir="ltr">${esc(replacesLine('en', d.replaces.version, dayText(d.replaces.day)))}</p><p dir="rtl">${esc(replacesLine('ar', d.replaces.version, dayText(d.replaces.day)))}</p>` : `<p dir="${ar ? 'rtl' : 'ltr'}">${esc(replacesLine(ar ? 'ar' : 'en', d.replaces.version, dayText(d.replaces.day)))}</p>`}</section>` : '';
   const title = both ? `<h1><span>${L.quotation[0]}</span><span dir="rtl">${L.quotation[1]}</span></h1>` : `<h1><span>${L.quotation[ar ? 1 : 0]}</span></h1>`;
   const brandAr = d.brand.nameAr && d.language !== 'en' ? `<div dir="rtl" class="brand">${esc(d.brand.nameAr)}</div>` : '';
   return `<!doctype html><html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><style>${fonts()}
@@ -118,6 +124,7 @@ export function quoteHtml(d: QuotePdfData): string {
   .facts td { padding: 3px 0; vertical-align: top; } .facts .l { color: #6b7280; width: ${both ? '28%' : '34%'}; font-size: 9pt; } .facts .r { color: #6b7280; width: 30%; font-size: 9pt; } .facts .val { width: ${both ? '42%' : '66%'}; }
   .price { margin-top: 14px; } .price th { background: ${c}; color: #fff; padding: 6px 8px; font-size: 9pt; text-align: start; } .price td { padding: 6px 8px; border-bottom: 0.5px solid #d1d5db; }
   .price .amt { text-align: center; white-space: nowrap; } .price tr.total td { background: #f3f4f6; font-weight: 700; font-size: 11pt; border: 0; } .price tr.total .amt { color: ${c}; }
+  .replaces { margin: 0 0 8px; font-size: 10pt; font-weight: 700; } .replaces p { margin: 0 0 2px; }
   .excl { margin-top: 10px; font-size: 9pt; color: #92400e; } .excl h3 { font-size: 9pt; margin: 0 0 3px; } .excl ul { margin: 0; padding-inline-start: 18px; }
   .pay { margin-top: 10px; font-size: 9.5pt; } .pay h3 { font-size: 9pt; color: #6b7280; margin: 0 0 3px; } .pay p { margin: 0 0 3px; font-weight: 700; }
   .terms { margin-top: 16px; font-size: 8pt; color: #374151; } .terms h3 { font-size: 9pt; color: #6b7280; margin: 0 0 4px; } .terms p { margin: 0 0 6px; white-space: pre-wrap; }
@@ -125,6 +132,7 @@ export function quoteHtml(d: QuotePdfData): string {
   <div class="band"></div>
   <header><div class="en">${logo}<div><div class="brand">${v(ar && d.brand.nameAr ? d.brand.nameAr : d.brand.name)}</div>${d.brand.contact ? `<div class="contact">${v(d.brand.contact)}</div>` : ''}</div></div>${both ? brandAr : ''}</header>
   ${title}
+  ${rep}
   <table class="facts">${facts}</table>
   <table class="price">${price}</table>
   ${exHtml}

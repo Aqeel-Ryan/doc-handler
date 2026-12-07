@@ -6,7 +6,7 @@ import { can } from '@spot/access';
 import { addTimeline } from '@spot/kernel';
 import { ackSatisfied, unpricedItems } from '@spot/quoting';
 import { approvalContext } from '@spot/quoting/approval';
-import { allowedDays, customerCap, draftQuotation, fxWarnings, loadTermsPolicy, getQuotation, listTemplates, marginPreview, previewTemplate, quotationPdf, restoreTemplate, reviseQuotation, saveTemplate, withdrawQuotation } from '@spot/quoting/service';
+import { allowedDays, customerCap, draftQuotation, fxWarnings, loadTermsPolicy, getQuotation, getQuotationVersion, listTemplates, marginPreview, previewTemplate, quotationPdf, restoreTemplate, reviseQuotation, saveTemplate, withdrawQuotation } from '@spot/quoting/service';
 import { draftView } from '@spot/quoting/send';
 import { rfqReadiness } from '@spot/intake/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
@@ -63,7 +63,7 @@ export class QuotationController {
       return {
         stage: r.stage, status: r.status, chosen: opt ? { unpriced, optionId: opt.id, cost: opt.price, currency: opt.currency, validUntil: opt.valid_until, routing: opt.routing, transitDays: opt.transit_days, through: opt.components?.through === true, legs: opt.components?.legs ?? [], usable: opt.eligible && opt.status === 'current' && opt.price != null && (opt.complete || incompleteUsable), acknowledgement: r.chosen_ack ?? null } : null,
         margin: preview ? { suggestedPct: preview.suggestion.pct, source: preview.suggestion.source, note: preview.suggestion.note ?? null, minimumPct: preview.minimum, mode: preview.suggestion.mode, result: preview.result } : null,
-        quotation: q.current, history: q.history, draft, paymentTerms: policy.enabled,
+        quotation: q.current, history: q.history, revision: q.revision, draft, paymentTerms: policy.enabled,
         /** Only while the coordinator has a manager and Managers is on: the Owner's markup policy and the manager's name (null = nobody is asked: today's rules). */
         approval: ap?.manager ? { markupPolicy: ap.markupPolicy, manager: ap.manager.name } : null,
         /** Only while the company switch is on (null otherwise): what the coordinator may choose for this customer. The Owner sets the days on the customer record. */
@@ -114,6 +114,23 @@ export class QuotationController {
       await addTimeline(tx, { rfqId: id, actor: req.actor, kind: 'draft.edited', data: { kind: 'quotation' } });
       return draftView(tx, id, q.message_id, this.deps.now());
     });
+  }
+
+  /**
+   * One version of the quotation opened READ-ONLY (decision 53): the earlier versions of a revised quotation stay on record, marked as replaced. Its summary, the mail that carried it and its PDF
+   * (`GET pdf?version=`). Nothing can be changed or sent from it.
+   */
+  @Get('version')
+  async version(@Req() req: AuthedRequest, @Param('id') id: string, @Query('version') version: string | undefined) {
+    const v = Number(version);
+    if (!Number.isInteger(v) || v < 1) throw notFound();
+    const found = await runOnRfq(this.deps, req, id, false, async (tx) => {
+      const q = await getQuotationVersion(tx, id, v);
+      if (!q) return null;
+      return { quotation: q, draft: q.messageId ? await draftView(tx, id, q.messageId, this.deps.now()) : null };
+    });
+    if (!found) throw notFound('There is no such version of this quotation.');
+    return found;
   }
 
   /** The PDF of the quotation (the newest, or ?version=): a streamed file, for an RFQ the person may see. */

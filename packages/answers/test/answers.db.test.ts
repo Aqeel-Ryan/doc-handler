@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setUsageSink } from '../../llm/src/index.ts';
 import { appDb, addPlaces, cleanup, CUSTOMER, mkPartner, mkRfq, route, world, withTenant, NOW, type World } from '../../sourcing/test/service-kit.ts';
+import { hashMessageId } from '@spot/mail';
 import { startSourcing } from '../../sourcing/src/service/index.ts';
 import { applyAmendment, AnswerError, confirmCancellation, dismissAmendment, handleCustomerMail, listAnswers, markHandled, resumeAfterCancellation, type OutcomePorts, type HookMail } from '../src/service/index.ts';
 
@@ -129,6 +130,11 @@ describe('amendments', () => {
       expect((await tx.query(`SELECT status FROM partner_quote WHERE id = $1`, [pq])).rows[0].status).toBe('superseded');
       expect((await tx.query(`SELECT status FROM customer_quote WHERE id = $1`, [q])).rows[0].status).toBe('sent');   // never superseded silently
       expect((await tx.query(`SELECT status, count(*)::int AS n FROM rfq_message WHERE kind = 'partner_request' GROUP BY status ORDER BY status`)).rows).toEqual([{ status: 'draft', n: 1 }, { status: 'superseded', n: 1 }]);
+      // decision 53: the sent quotation stays what the customer holds; the RFQ goes into "revision open" (a new version may be made)
+      expect(res.revisionOpened).toBe(1);
+      expect((await tx.query(`SELECT revision_opened_at FROM rfq WHERE id = $1`, [r.id])).rows[0].revision_opened_at).toBeTruthy();
+      expect((await listAnswers(tx, r.id)).revision).toEqual({ standingVersion: 1 });
+      expect((await tx.query(`SELECT 1 FROM timeline_event WHERE kind = 'quotation.revision_opened'`)).rowCount).toBe(1);
       expect((await tx.query(`SELECT 1 FROM timeline_event WHERE kind = 'amendment.revised'`)).rowCount).toBe(1);
       await expect(applyAmendment(tx, 'user:t', r.id, v.proposals[0]!.id, NOW)).rejects.toMatchObject({ code: 'conflict' });
       await expect(dismissAmendment(tx, 'user:t', r.id, v.proposals[0]!.id, NOW)).rejects.toBeInstanceOf(AnswerError);
@@ -169,6 +175,49 @@ describe('cancellation', () => {
       await resumeAfterCancellation(tx, 'user:t', b.id, p.id, ports, NOW);
       expect((await tx.query(`SELECT status FROM rfq WHERE id = $1`, [b.id])).rows[0].status).toBe('open');
       expect((await listAnswers(tx, b.id)).proposals).toHaveLength(0);
+    });
+  });
+});
+
+describe('the revised quotation: the customer answers (decision 53)', () => {
+  /** Version 1 was sent and then REPLACED by version 2 (sent after); each went in its own mail with its own Message-ID. */
+  async function replaced(tx: Parameters<Parameters<typeof withTenant>[2]>[0], w: World, rfqId: string) {
+    const o = (await tx.query(`INSERT INTO quote_option (tenant_id, rfq_id, run_id, partner_quote_ids, currency, price, complete, eligible) VALUES (app_current_tenant(), $1, gen_random_uuid(), ARRAY[gen_random_uuid()], 'USD', 1000, true, true) RETURNING id`, [rfqId])).rows[0].id as string;
+    const one = async (version: number, id: string, status: string, replacedBy: number | null, sentAt: Date) => {
+      const m = (await tx.query(`INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, recipient_basis, to_addrs, subject, body, rfc_message_id, rfc_message_id_hash, created_by, sent_at) VALUES (app_current_tenant(), $1, 'quotation', 'sent', 'customer', ARRAY['buyer@zebrafinch.example'], 'Quotation', 'Our quotation is attached.', $2, $3, 'test', $4) RETURNING id`, [rfqId, id, hashMessageId(id), sentAt])).rows[0].id as string;
+      return (await tx.query(`INSERT INTO customer_quote (tenant_id, rfq_id, version, option_id, currency, cost_amount, margin_pct, sell_amount, margin_confirmed_by, valid_until, status, message_id, created_by, sent_at, replaced_by_version, replaced_at)
+        VALUES (app_current_tenant(), $1, $2, $3, 'USD', 1000, 10, $4, $5, '2099-01-01', $6, $7, $5, $8, $9, $10) RETURNING id`, [rfqId, version, o, 1100 + version, w.user, status, m, sentAt, replacedBy, replacedBy ? NOW : null])).rows[0].id as string;
+    };
+    const v1 = await one(1, '<v1@spot.test>', 'superseded', 2, new Date(NOW.getTime() - 7200_000));
+    const v2 = await one(2, '<v2@spot.test>', 'sent', null, new Date(NOW.getTime() - 3600_000));
+    return { v1, v2 };
+  }
+  const reply = (text: string, inReplyTo: string | null): HookMail => ({ ...mail(text), ...(inReplyTo ? { inReplyTo: [inReplyTo], references: [inReplyTo] } : {}) });
+
+  it('[answered:answer_to_replaced_version_goes_to_person] a plain yes to the OLD version is attached to the latest, flagged, and never accepted by itself; a yes to the latest, or with no thread, is accepted against the LATEST', async () => {
+    const w = await world(worlds);
+    await withTenant(appDb(), w.t, async (tx) => {
+      const r = await mkRfq(tx, w, 'FCL'); const { v1, v2 } = await replaced(tx, w, r.id); calls.length = 0;
+      await hook(tx as never, reply('Yes, accepted. Please proceed.', '<v1@spot.test>'), r, w);
+      expect(calls).toEqual([]);                                                       // never an automatic win on a replaced version
+      expect((await tx.query(`SELECT status FROM customer_quote WHERE id = $1`, [v2])).rows[0].status).toBe('sent');
+      expect((await tx.query(`SELECT status, replaced_by_version FROM customer_quote WHERE id = $1`, [v1])).rows[0]).toEqual({ status: 'superseded', replaced_by_version: 2 });
+      const a = (await tx.query(`SELECT quote_id, answers_version, handled_at, plain_yes FROM customer_answer`)).rows[0];
+      expect(a).toMatchObject({ quote_id: v2, answers_version: 1, handled_at: null, plain_yes: true });
+      const view = (await listAnswers(tx, r.id)).answers[0]!;
+      expect(view).toMatchObject({ answersVersion: 1, latestVersion: 2, needsPerson: true, quoteId: v2 });
+      expect((await tx.query(`SELECT text FROM alert WHERE kind = 'customer_answered'`)).rows[0].text).toBe(`${r.reference}: the customer said yes, answering version 1; version 2 was sent after.`);
+      expect(JSON.stringify((await tx.query(`SELECT data FROM timeline_event WHERE kind = 'customer.answered'`)).rows)).toContain('"answers_version":1');
+      // the same yes to the latest version: accepted, against version 2, and version 1 keeps its replaced mark
+      await hook(tx as never, reply('Yes, accepted.', '<v2@spot.test>'), r, w);
+      expect(calls).toEqual([['record', { outcome: 'won', how: 'mail', quoteId: v2 }]]);
+      expect((await tx.query(`SELECT status FROM customer_quote WHERE id = $1`, [v2])).rows[0].status).toBe('accepted');
+      expect((await tx.query(`SELECT status, replaced_by_version FROM customer_quote WHERE id = $1`, [v1])).rows[0]).toEqual({ status: 'superseded', replaced_by_version: 2 });
+    });
+    await withTenant(appDb(), w.t, async (tx) => {
+      const r = await mkRfq(tx, w, 'FCL'); const { v2 } = await replaced(tx, w, r.id); calls.length = 0;
+      await hook(tx as never, mail('Yes, accepted.'), r, w);                          // no thread named: it answers the latest
+      expect(calls).toEqual([['record', { outcome: 'won', how: 'mail', quoteId: v2 }]]);
     });
   });
 });

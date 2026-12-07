@@ -32,3 +32,14 @@ Also for round 2.4, optional: the Aqeel tool catalogue text of `explain_why` and
 
 - Currency aliases (RMB, euro, ...), the truck count, the coverage carry and the volumetric divisor are code: they need no recording. The model's partner-quote prompt is untouched; a model that answers `RMB` is now read as CNY by `cleanQuote`, while a model that answers `CNY` is grounded against the mail through the same table (the mail text `RMB` is normalised to `CNY` before grounding).
 - The Arabic of the new web sentences ("the RFQ has no truck count: ask the customer or enter it", "Choose what the price is per: ...") is AI-written and joins the native-review list (`LATER-ARABIC.md`).
+
+## Guide changed (round 2.2)
+
+Round 2.2 (the revised quotation, decision 53) changed NO model prompt text and NO schema sent to a model: `pnpm evals` is unchanged (no baseline change). It changed these **screen guides** (retrieved by Aqeel's answer prompt):
+
+| guide | what changed | cases that retrieve it and must be recorded again |
+|---|---|---|
+| `docs/guides/check-and-price.md` | new section "When the customer changed the request after a quotation was sent (a revised quotation)" under Review the price: the sent version stays valid until the new one is sent, only what changed is asked again, the mail and PDF say "This replaces our quotation of <date> (version n)", Send checks everything again, the earlier version is marked "Replaced by version n" and opens read-only | none of the 20 `GUIDE_CASES` retrieves it today (dry retrieval run with `searchGuides` over `fixtures/aqeel` `GUIDE_CASES`); add a case: "the customer changed the request after I sent the quotation, how do I send a new one?" |
+| `docs/guides/customer-answers.md` | after Apply the card says the sent version stays valid until the new one is sent; "It never replaces the quotation by itself" now says only the Send of the new version marks the old one replaced; new line: a yes that answers an OLD version is never accepted by itself ("This answers version 1; version 2 was sent after"); new question "The customer said yes to the old quotation after I sent the new one" | none of the 20 `GUIDE_CASES` retrieves it today; add a case for that question |
+
+The Arabic of the mail and PDF sentence ("يحل عرض السعر هذا محل عرض السعر المؤرخ ... (الإصدار n)") and of the new web sentences is AI-written and joins the native-review list (`docs/LATER-ARABIC.md`).

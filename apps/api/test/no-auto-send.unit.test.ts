@@ -126,6 +126,17 @@ describe('nothing sends without a person', () => {
   it('the draft view Aqeel reads (and what it imports) writes nothing', () => {
     for (const f of ['view.ts', 'hash.ts', 'lines.ts', 'stuck.ts']) expect(/INSERT |UPDATE |DELETE /.test(text.get(path.join(root, 'packages/quoting/src/send', f))!), f).toBe(false);
   });
+  // decision 53 (the revised quotation): nothing is sent or REPLACED by itself. A quotation becomes 'sent' only where the Send route's records are written (and an undone outcome puts the standing one back); an earlier
+  // version is marked replaced only there, in the same step; amending, comparing, choosing and making the new version only draft.
+  it('a quotation is marked sent, and an earlier version marked replaced, only by the Send records (prepare.ts); the revision-opening code sends and replaces nothing', () => {
+    expect(where(/UPDATE customer_quote SET status = 'sent'/)).toEqual(['packages/outcome/src/service/outcome.ts', 'packages/quoting/src/send/prepare.ts']);
+    expect(where(/replaced_by_version\s*=\s*\$/)).toEqual(['packages/quoting/src/send/prepare.ts']);
+    expect(text.get(path.join(root, 'packages/quoting/src/send/prepare.ts'))!.match(/markQuotationSent\(/g)!.length).toBe(3);   // its definition and the two records that end a send (recordSent, markSentByPerson)
+    for (const f of ['packages/kernel/src/revision.ts', 'packages/answers/src/service/amend.ts', 'packages/quoting/src/service/compare.ts', 'packages/quoting/src/quotation/service.ts']) {
+      const t = text.get(path.join(root, f))!.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+      expect(/UPDATE customer_quote SET\s+status\s*=\s*'sent'|replaced_by_version\s*=\s*\$|'message\.sent'|recordSent|markSentByPerson/.test(t), f).toBe(false);
+    }
+  });
   it('Aqeel SQL never marks a message sent or sending', () => {
     for (const f of assistant()) expect(/status\s*=\s*'(sent|sending)'\s*,|SET[^;`]*status\s*=\s*'(sent|sending)'/.test(text.get(path.join(root, f))!), f).toBe(false);
   });

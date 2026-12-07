@@ -234,7 +234,7 @@ export class RfqsController {
                 (SELECT l.mode FROM rfq_lane l WHERE l.rfq_id = r.id ORDER BY l.seq LIMIT 1) AS mode,
                 (r.image_read_fields <> '{}'::jsonb AND r.image_confirmed_at IS NULL) AS image_unconfirmed,
                 EXISTS (SELECT 1 FROM approval_request ap WHERE ap.rfq_id = r.id AND ap.status = 'pending' AND ap.manager_id = $1::uuid) AS waiting_for_me,
-                (EXISTS (SELECT 1 FROM lane_review v WHERE v.rfq_id = r.id AND v.state = 'open') AND NOT EXISTS (SELECT 1 FROM customer_quote cq WHERE cq.rfq_id = r.id AND cq.status IN ('sent', 'accepted'))) AS review_open,
+                (EXISTS (SELECT 1 FROM lane_review v WHERE v.rfq_id = r.id AND v.state = 'open') AND NOT EXISTS (SELECT 1 FROM customer_quote cq WHERE cq.rfq_id = r.id AND (cq.status = 'accepted' OR (cq.status = 'sent' AND r.revision_opened_at IS NULL)))) AS review_open,
                 (SELECT string_agg(coalesce(l.origin_locode, l.origin_text || '?', '?') || ' > ' || coalesce(l.dest_locode, l.dest_text || '?', '?'), ', ' ORDER BY l.seq) FROM rfq_lane l WHERE l.rfq_id = r.id) AS lane
          FROM rfq r LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id
                     LEFT JOIN app_user u ON u.id = r.assignee_id AND u.tenant_id = r.tenant_id
@@ -252,7 +252,7 @@ export class RfqsController {
       return {
         items, ...(managersOff ? { managersOff: true } : {}),
         counts: { mine: await n(`AND r.assignee_id = $1::uuid`), unassigned: await n(`AND r.assignee_id IS NULL`), seen: await n(''), todo: await n(`AND (r.assignee_id IS NULL OR r.assignee_id = $1::uuid)`) },
-        banners: { unassigned: await n(`AND r.assignee_id IS NULL`), needPerson, reviewsOpen: await n(`AND (r.assignee_id IS NULL OR r.assignee_id = $1::uuid) AND EXISTS (SELECT 1 FROM lane_review v WHERE v.rfq_id = r.id AND v.state = 'open') AND NOT EXISTS (SELECT 1 FROM customer_quote cq WHERE cq.rfq_id = r.id AND cq.status IN ('sent', 'accepted'))`) },
+        banners: { unassigned: await n(`AND r.assignee_id IS NULL`), needPerson, reviewsOpen: await n(`AND (r.assignee_id IS NULL OR r.assignee_id = $1::uuid) AND EXISTS (SELECT 1 FROM lane_review v WHERE v.rfq_id = r.id AND v.state = 'open') AND NOT EXISTS (SELECT 1 FROM customer_quote cq WHERE cq.rfq_id = r.id AND (cq.status = 'accepted' OR (cq.status = 'sent' AND r.revision_opened_at IS NULL)))`) },
       };
     });
   }

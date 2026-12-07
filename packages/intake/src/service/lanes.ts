@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@spot/db';
-import { addTimeline, aliasNorm, audit, endConfirmation, invalidateFor, laneReviewText, loadPortResolver, noteAppliedEdit, portModeOfLane, recordReview, rememberConfirmation } from '@spot/kernel';
+import { addTimeline, aliasNorm, audit, endConfirmation, invalidateFor, laneReviewText, loadPortResolver, noteAppliedEdit, portModeOfLane, quotationStands, recordReview, rememberConfirmation } from '@spot/kernel';
 import type { Mode } from './rfq.ts';
 
 /**
@@ -22,9 +22,8 @@ export interface LaneRow { id: string; seq: number; mode: Mode; originText: stri
 
 const rowOf = (l: Record<string, any>): LaneRow => ({ id: l.id, seq: Number(l.seq), mode: l.mode, originText: l.origin_text, originLocode: l.origin_locode, destText: l.dest_text, destLocode: l.dest_locode, equipment: l.equipment ?? {} });
 
-export async function quotationSent(tx: Tx, rfqId: string): Promise<boolean> {
-  return ((await tx.query(`SELECT 1 FROM customer_quote WHERE rfq_id = $1 AND status IN ('sent', 'accepted') LIMIT 1`, [rfqId])).rowCount ?? 0) > 0;
-}
+/** A quotation that went out stands and locks the lanes (kernel quotationStands): not while a revision is open (decision 53). */
+export const quotationSent = quotationStands;
 
 /** The RFQ, locked, with its lanes; refuses a missing or closed RFQ and one whose quotation was sent. */
 async function open(tx: Tx, rfqId: string): Promise<LaneRow[]> {

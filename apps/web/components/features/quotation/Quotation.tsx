@@ -9,6 +9,7 @@ import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
 import { MarkupNote } from '@/components/features/compare/MarkupNote';
 import { ReasonText } from '../compare/ReasonText';
 import { StuckSending } from './StuckSending';
+import { QuotationHistory } from './QuotationHistory';
 import { DraftFooter } from './DraftFooter';
 import { AskOnce } from '@/components/features/choices/AskOnce';
 import type { PendingAnswer, PendingChoice } from '@/lib/choices';
@@ -44,9 +45,11 @@ export function Quotation({ rfqId, canEdit, data }: { rfqId: string; canEdit: bo
           {q.status === 'draft' && draft && <DraftCard key={draft.hash} rfqId={rfqId} draft={draft} canEdit={canEdit} notice={notice} setNotice={setNotice} />}
           {sent && <SentLine q={q} />}
           {q.status === 'draft' && canEdit && <Withdraw rfqId={rfqId} />}
-          {sent && canEdit && <div><button type="button" className="button" data-testid="revise-start" onClick={() => setRevising(true)}><Icon name="edit" /><T>Make a revised quotation</T></button></div>}
+          {q.status === 'sent' && data.revision?.open && canEdit && data.chosen?.usable && <div><button type="button" className="button" data-testid="revise-start" onClick={() => setRevising(true)}><Icon name="edit" /><T>Make a revised quotation</T></button></div>}
+          {q.status === 'sent' && data.revision?.open && !data.chosen?.usable && <p className="muted" style={{ margin: 0 }} data-testid="revise-choose-first"><T>The customer changed the request after this quotation was sent. Choose an option in Review the price above to make a new version; this one stays valid for the customer until then.</T></p>}
         </>
       )}
+      {q && !revising && <QuotationHistory rfqId={rfqId} current={q} history={data.history} />}
     </Card>
   );
 }
@@ -62,6 +65,7 @@ function Summary({ q, rfqId }: { q: NonNullable<QuotationData['quotation']>; rfq
         <div><dt><T>Selling price</T></dt><dd data-testid="quotation-sell"><Latin>{money(q.sell)}</Latin></dd></div>
         <div><dt><T>Valid until</T></dt><dd data-testid="quotation-valid"><Latin>{q.validUntil}</Latin></dd></div>
         <div><dt><T>Version</T></dt><dd><Latin>{q.version}</Latin></dd></div>
+        {q.replaces && <div><dt><T>Replaces</T></dt><dd data-testid="quotation-replaces"><T vars={{ n: q.replaces.version, when: formatWhen(q.replaces.sentAt, lang, zone) }}>{'Version {n}, sent on {when}'}</T></dd></div>}
         <div><dt><T>PDF</T></dt><dd>{q.hasPdf ? <a className="task-link" href={`/api/proxy/rfqs/${encodeURIComponent(rfqId)}/quotation/pdf?version=${q.version}`} target="_blank" rel="noreferrer" data-testid="quotation-pdf"><Icon name="file" size={16} /> <T>Open the PDF</T></a> : <span className="muted"><T>none</T></span>}</dd></div>
       </dl>
       <div className="note-box" data-testid="quotation-inside"><Icon name="lock" /><span><T vars={{ cost: money(q.cost), markup: String(q.marginPct), margin: q.marginOfSellPct.toFixed(2), profit: money(q.profit) }}>{'For you only (never on the PDF or in the mail): cost {cost}, markup on cost {markup}%, margin of the sell price {margin}%, profit {profit}.'}</T></span></div>

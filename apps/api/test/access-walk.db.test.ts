@@ -201,6 +201,8 @@ const ROUTES: Record<string, Route> = {
   'DELETE /rfqs/:id/quotation': priv(RFQ, undefined, { last: true }),
   'PATCH /rfqs/:id/quotation/message': priv(RFQ, () => ({ subject: 'Your quotation' })),
   'GET /rfqs/:id/quotation/pdf': priv(RFQ),
+  // decision 53: one version of the quotation (a replaced one included) opened read-only; the version is a number within the RFQ of the path (a query value, not an id)
+  'GET /rfqs/:id/quotation/version': priv(RFQ, undefined, { query: () => '?version=1' }),
   'GET /rfqs/:id/outcome': priv(RFQ),
   'POST /rfqs/:id/outcome': priv(RFQ, () => ({ outcome: 'lost', reason_code: 'price' }), { last: true }),
   'POST /rfqs/:id/pause': priv(RFQ, empty, { last: true }),

@@ -38,3 +38,8 @@ Same pattern, found by a quick grep of `Coded(`, `invalid(` and the packages' ow
 | "The kind must be one of: ..." ; "'{c}' is not a country ..." ; "The {what} place {code} is not in {cc}." | `packages/sourcing/src/service/partners.ts` | codes and names |
 | "{path}: {message}" request-shape errors | `apps/api/src/common/zod.ts` | the field name and zod's English text (only for requests the web form should never send) |
 | "{name} is switched off: switch it on first ..." | `packages/sourcing/src/service/sourcing.ts` | a partner name |
+
+## Round 2.2 (7 Dec 2026, the revised quotation, decision 53): AI-written Arabic for native review
+
+- The sentence of a revised quotation in the mail and on the PDF: "يحل عرض السعر هذا محل عرض السعر المؤرخ {date} (الإصدار {n})." (`replacesLine` in `packages/quoting/src/quotation/templates.ts`), the subject suffix "(الإصدار {n})", and the same sentence in the built-in Arabic quotation wording (`{{replaces}}`). The date is written as in the rest of the PDF ("13 Nov 2026").
+- The new screen sentences in `apps/web/lib/ar-strings.ts`: "Versions of this quotation", "Replaced by version {n}", "Sent; this is the one the customer holds", the revision banner on Review the price, "Version {n} of the quotation stays valid for the customer until you send the new version...", "This answers version {old}; version {latest} was sent after...", "This is a read-only copy of what was made...", the two timeline lines.

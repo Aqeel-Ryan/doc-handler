@@ -123,6 +123,7 @@ describe('payment terms: switched on', () => {
       expect(await mail(placed.messageId)).toBe('Hello. Payment terms: Payment within 7 days\nBye.');
       // a revision carries its own choice
       await tx.query(`UPDATE customer_quote SET status = 'sent' WHERE id = $1`, [placed.quotation.id]);
+      await tx.query(`UPDATE rfq SET revision_opened_at = now() WHERE id = $1`, [rfq.id]);   // decision 53: a new version over a sent one needs the customer's change applied
       const rev = await reviseQuotation(tx, actor(w), rfq.id, { ...input, terms: { kind: 'advance' } }, deps);
       expect(rev.quotation.terms).toEqual({ kind: 'advance' });
     });

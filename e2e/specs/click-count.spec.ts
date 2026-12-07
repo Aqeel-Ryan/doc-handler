@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import pg from 'pg';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { SEEDED_PHOTO } from '../seed-files';
@@ -16,6 +15,7 @@ import { policy } from './roles';
 // The RFQ arrives in the common mailbox UNASSIGNED, so a person has to claim it. Since decision 44d "Looks right" claims it (and every other review action does), so the separate claim press is GONE and is not counted.
 // CLICK_COUNT_CLAIM_BUTTON=1 measures the old way on the same basis: the person first presses the Claim button of the RFQ page, and that press is counted as one click.
 // E2E_NO_CARRY=1 (set on the whole stack, e2e only) switches off carrying and matching: it measures case (d) as it was, with every question asked again.
+// Case (d) has NO test-only set-up since round 2.2 (decision 53): the first quotation is replaced by the product's own flow (the applied change opens a revision; the new version is made through Review the price and sent).
 // Every act of a person is counted by the page itself: a script in every page of the tab listens, as the browser delivers them, for each real click (button, link, tick, radio) and each change of a select, and keeps
 // the list in the tab's session storage (it survives the move from one screen to the next). What the person TYPES is not counted, nor is opening a screen (the old count did not count either).
 // The mail's arrival (the partner's reply) and the RFQ's creation are set-up, not acts of the person. The table is printed and kept in e2e/.results/click-count-<lang>.json for docs/records/REVIEW-SCREENS.md.
@@ -123,17 +123,9 @@ test.describe('the click count', () => {
       await expect(page.getByTestId('amendment-apply')).toBeVisible({ timeout: 30_000 });
       await page.getByTestId('amendment-apply').click();
       await expect(page.getByTestId('amendment-applied')).toBeVisible();
-      // SET-UP, not a click: the product has no step that replaces a SENT quotation after a revision (the comparison and the choice refuse while it stands: "Replace the quotation instead"), so the first quotation is set
-      // aside here, as a person's replacement would. Reported in docs/records/REVIEW-SCREENS.md.
-      const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-      await db.connect();
-      try {
-        await db.query('BEGIN');
-        const tenant = (await db.query(`SELECT tenant_id FROM company_directory LIMIT 1`)).rows[0].tenant_id as string;
-        await db.query(`SELECT set_config('app.tenant_id', $1, true)`, [tenant]);
-        await db.query(`UPDATE customer_quote SET status = 'superseded' WHERE rfq_id = $1`, [rfq.id]);
-        await db.query('COMMIT');
-      } finally { await db.end(); }
+      // NO test-only set-up (round 2.2, decision 53): applying the change opened a revision on the RFQ, the first quotation stays what the customer holds, and the product's own flow below (compare, choose, make the
+      // new version, Send) replaces it. Nothing here touches the database.
+      await expect(page.getByTestId('revision-open')).toBeVisible();
       await toScreen(page, rfq.id, 'check');
       const again = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`).filter({ has: page.getByTestId('sdraft-send') });
       await expect(again).toHaveCount(1);
@@ -153,8 +145,10 @@ test.describe('the click count', () => {
       expect(asks, 'coverage questions asked again').toBe(NO_CARRY ? 1 : 0);
       expect(carried, 'coverage answers carried').toBe(NO_CARRY ? 0 : 1);
       await page.getByTestId('quotation-make').click();
-      await expect(page.getByTestId('quotation-summary')).toBeVisible();
-      await sendOne(() => page.getByTestId('draft-send').click(), () => expect(page.getByTestId('quotation-sent')).toBeVisible(), rfq.customerMail);
+      await expect(page.locator('[data-testid="quotation-summary"][data-version="2"]')).toBeVisible();
+      await sendOne(() => page.getByTestId('draft-send').click(), () => expect(page.locator('[data-testid="quotation-summary"][data-version="2"][data-status="sent"]')).toBeVisible(), rfq.customerMail);
+      // the earlier version is marked replaced (version 2 was SENT), and still opens
+      await expect(page.locator('[data-testid="history-row"][data-version="1"][data-replaced-by="2"]')).toBeVisible();
       const all = await clicksOf(page);
       const clicks = all.slice(base);
       keep(lang, NO_CARRY ? 'd-before' : 'd', clicks);

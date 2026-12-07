@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, recordReview } from '@spot/kernel';
+import { addTimeline, audit, quotationStands, recordReview, revisionOpen } from '@spot/kernel';
 import { listQuotes } from '@spot/sourcing/service';
 import { buildOptions, MAX_OPTIONS, type BuildNote, type OptionLeg, type OptionRow, type Reason, type WarningItem } from '../compare/build.ts';
 import { ackSatisfied, unpricedItems, type UnpricedItem } from '../compare/ack.ts';
@@ -11,13 +11,12 @@ import { coverageQuestion, raiseStopShortReviews, settleCoverage, type CoverageA
 
 const STAGES = ['sourcing', 'compare', 'quote'];
 
-async function sentQuotation(tx: Tx, rfqId: string): Promise<boolean> {
-  return ((await tx.query(`SELECT 1 FROM customer_quote WHERE rfq_id = $1 AND status IN ('sent', 'accepted') LIMIT 1`, [rfqId])).rowCount ?? 0) > 0;
-}
+/** A quotation that went out STANDS (kernel quotationStands): the prices and the choice are closed. While a REVISION is open (decision 53: the customer's change was applied after the quotation was sent) they are not: the sent version keeps standing for the customer until the new version is sent. */
+const sentQuotation = quotationStands;
 
 /**
  * Compares the prices: builds the options (see buildOptions), sets the RFQ to the compare stage and writes the timeline. Refused unless the RFQ is open and at sourcing, compare or
- * quote, and while a quotation that was SENT stands (the options it was built on must not change). Whether the person may see or edit the RFQ is the API's job.
+ * quote, and while a quotation that was SENT stands and no revision is open (the options it was built on must not change; decision 53). Whether the person may see or edit the RFQ is the API's job.
  */
 export async function runComparison(tx: Tx, actor: string, rfqId: string, o: { now?: Date } = {}): Promise<{ runId: string; options: number; suggested: string | null; notes: BuildNote[] }> {
   const r = (await tx.query(`SELECT stage, status FROM rfq WHERE id = $1 FOR UPDATE`, [rfqId])).rows[0];
@@ -134,6 +133,8 @@ export interface ComparisonView {
   acknowledgement: { by: string; at: string; components: Array<'origin' | 'destination'> } | null;
   /** Partner quotes that arrived (or changed) after this comparison was built: compare again to include them. */
   newerQuotes: number; quotationSent: boolean;
+  /** Decision 53: a revision is open: the customer changed the request after quotation version `standingVersion` was sent; the choice made now becomes the next version. Null when no revision is open. */
+  revision: { standingVersion: number } | null;
   /** The RFQ's open second-lane reviews (kind, the evidence in the partner's or the coordinator's words, the place where the rate stops). */
   openReviews: OpenReview[];
 }
@@ -171,6 +172,7 @@ export async function getComparison(tx: Tx, rfqId: string, o: { lang?: ReasonLan
     newer = quotes.filter((q) => !inRun.has(q.id) && !waiting.has(q.id) && builtAt != null && new Date(q.received_at) >= new Date(builtAt) ).length;
   }
   const sent = await sentQuotation(tx, rfqId);
+  const revision = (await revisionOpen(tx, rfqId)) ? { standingVersion: Number((await tx.query(`SELECT max(version) AS v FROM customer_quote WHERE rfq_id = $1 AND status = 'sent'`, [rfqId])).rows[0].v) } : null;
   const sheetOf = new Map((await tx.query(`SELECT id, sheet_name, sheet_version, sheet_line_no FROM partner_quote WHERE sheet_line_id IS NOT NULL AND id = ANY($1)`, [rows.flatMap((o) => o.partner_quote_ids as string[])])).rows
     .map((x) => [x.id as string, { name: x.sheet_name as string, version: x.sheet_version as number, lineNo: x.sheet_line_no as number }] as const));
   const questions = new Map<string, OptionView['coverageQuestion']>();
@@ -197,6 +199,6 @@ export async function getComparison(tx: Tx, rfqId: string, o: { lang?: ReasonLan
     rfqId, runId: rows[0]?.run_id ?? null, builtAt, currency: r.currency, incoterm: r.incoterm, customerRole: r.customer_role, mode: r.mode,
     lanes: laneRows.map((x) => ({ seq: x.seq, mode: x.mode, origin: x.origin, destination: x.destination })),
     needed: { needs: needed.needs, pay: needed.pay, conditional: needed.conditional, stated: needed.stated, assumption: needed.assumption, warning: needed.warning, rule: needed.rule, askWhatToPrice: needed.askWhatToPrice },
-    options, notes: notes.map((n) => localizeReason(n, lang)), chosenOptionId: r.chosen_option_id, acknowledgement: r.chosen_ack ? { by: r.chosen_ack.by, at: r.chosen_ack.at, components: r.chosen_ack.components } : null, newerQuotes: newer, quotationSent: sent, openReviews,
+    options, notes: notes.map((n) => localizeReason(n, lang)), chosenOptionId: r.chosen_option_id, acknowledgement: r.chosen_ack ? { by: r.chosen_ack.by, at: r.chosen_ack.at, components: r.chosen_ack.components } : null, newerQuotes: newer, quotationSent: sent, revision, openReviews,
   };
 }

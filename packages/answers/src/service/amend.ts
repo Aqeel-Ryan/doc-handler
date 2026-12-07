@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, factsOf, invalidateFor, loadPortResolver, portModeOfLane, recordFieldSources, recordReview } from '@spot/kernel';
+import { addTimeline, audit, factsOf, invalidateFor, loadPortResolver, openRevision, portModeOfLane, recordFieldSources, recordReview } from '@spot/kernel';
 import { NotReady, upsertQuestionsDraft } from '@spot/intake/service';
 import { screenRfq } from '@spot/sanctions/service';
 import { discardRequestDraft, startSourcing } from '@spot/sourcing/service';
@@ -19,13 +19,15 @@ async function openProposal(tx: Tx, rfqId: string, proposalId: string, kind: 'ch
 }
 
 export interface ApplyResult { applied: string[]; supersededQuotes: number; draftsDiscarded: number; newDrafts: number; draftsNotMade: string[] | null; needsNewComparison: true; quotationStays: boolean;
+  /** Decision 53: the version the customer holds when a quotation had been SENT: the RFQ is now in "revision open" and a new version may be made (null: no sent quotation, nothing to revise). */
+  revisionOpened: number | null;
   /** Decision 44c: the confirmations that rested on what the customer changed (asked again) and the ones that did not (they stand, and answer again when the same words come back). From the dependency map in @spot/kernel. */
   reasked: string[]; standing: string[] }
 
 /**
  * A person's click: the changes become the RFQ's values (through the same columns the RFQ edit writes; a place must resolve through the place resolver, else nothing is applied and the
  * person is told which place and what it may be), then the RFQ is REVISED: partner quotes set aside, unsent partner drafts thrown away, new drafts written (never sent), the comparison
- * marked as run again, the choice cleared, the stage back to sourcing, the sanctions screen run again. The quotation is NOT superseded here: a new one is made after a new comparison.
+ * marked as run again, the choice cleared, the stage back to sourcing, the sanctions screen run again. The sent quotation is NOT touched here (decision 53): the RFQ goes into "revision open" (the comparison, the choice and a NEW VERSION are allowed), the customer keeps holding the earlier version until the new one is SENT, and it is then marked replaced.
  */
 export async function applyAmendment(tx: Tx, actor: string, rfqId: string, proposalId: string, now = new Date()): Promise<ApplyResult> {
   const p = await openProposal(tx, rfqId, proposalId, 'change');
@@ -87,10 +89,11 @@ export async function applyAmendment(tx: Tx, actor: string, rfqId: string, propo
   catch (e) { if (e instanceof NotReady) notMade = e.missing.map((m) => m.text); else throw e; }
   await tx.query(`UPDATE rfq SET stage = 'sourcing', updated_at = now() WHERE id = $1`, [rfqId]);
   const quotationStays = !!(await tx.query(`SELECT 1 FROM customer_quote WHERE rfq_id = $1 AND status IN ('draft', 'sent')`, [rfqId])).rowCount;
-  await addTimeline(tx, { rfqId, actor, kind: 'amendment.revised', data: { partner_quotes_set_aside: sq, drafts_discarded: drafts.length, new_drafts: newDrafts, quotation_still_current: quotationStays } });
+  const revisionOpened = await openRevision(tx, actor, rfqId, now, 'amendment');
+  await addTimeline(tx, { rfqId, actor, kind: 'amendment.revised', data: { partner_quotes_set_aside: sq, drafts_discarded: drafts.length, new_drafts: newDrafts, quotation_still_current: quotationStays, revision_opened: revisionOpened != null } });
   await upsertQuestionsDraft(tx, rfqId, actor);
   await screenRfq(tx, actor, rfqId, 'rfq_change');
-  return { applied: keys as string[], supersededQuotes: sq, draftsDiscarded: drafts.length, newDrafts, draftsNotMade: notMade, needsNewComparison: true, quotationStays, reasked: closure.confirmations, standing: closure.standing };
+  return { applied: keys as string[], supersededQuotes: sq, draftsDiscarded: drafts.length, newDrafts, draftsNotMade: notMade, needsNewComparison: true, quotationStays, revisionOpened, reasked: closure.confirmations, standing: closure.standing };
 }
 
 export async function dismissAmendment(tx: Tx, actor: string, rfqId: string, proposalId: string, now = new Date()): Promise<void> {

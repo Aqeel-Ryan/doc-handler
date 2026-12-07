@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, recordReview } from '@spot/kernel';
+import { addTimeline, audit, closeRevision, recordReview } from '@spot/kernel';
 import { closePartnerQuotes, partnersStillHolding, reopenPartnerQuotes, SourcingError, withdrawPartnerDrafts, type HoldingPartner } from '@spot/sourcing/service';
 import { isOutcome, isReasonCode, type LostReasonCode, type Outcome } from '../reasons.ts';
 
@@ -89,6 +89,7 @@ export async function recordOutcome(tx: Tx, actor: string, rfqId: string, input:
   await tx.query(
     `UPDATE rfq SET status = $2, stage = 'closed', closed_at = $3, won_at = CASE WHEN $2 = 'won' THEN $3::timestamptz END, lost_at = CASE WHEN $2 = 'lost' THEN $3::timestamptz END,
             lost_reason = CASE WHEN $2 = 'lost' THEN $4 END, paused_by = NULL, paused_at = NULL, pause_reason = NULL, updated_at = now() WHERE id = $1`, [rfqId, input.outcome, now, reason]);
+  await closeRevision(tx, rfqId);   // decision 53: a revision that was open ends with the RFQ; the outcome is against the LATEST sent version (the earlier ones keep their 'replaced' mark)
   await stopChasing(tx, rfqId, now);
   const labelled = await closePartnerQuotes(tx, rfqId, input.outcome, now);   // the partners' quotes get their own outcome (won, lost, expired)
   const outcomeId = (await tx.query(
@@ -163,7 +164,7 @@ export async function reopenRfq(tx: Tx, actor: string, rfqId: string, o: { note?
   const live = (await tx.query(`SELECT 1 FROM customer_quote WHERE rfq_id = $1 AND status IN ('draft', 'sent')`, [rfqId])).rowCount;
   if (!live) {
     await tx.query(
-      `UPDATE customer_quote SET status = 'sent', lost_reason = NULL, lost_reason_text = NULL, outcome_reason = NULL WHERE id = (SELECT id FROM customer_quote WHERE rfq_id = $1 AND sent_at IS NOT NULL AND status IN ('accepted', 'rejected', 'expired', 'withdrawn', 'superseded') AND valid_until >= (now() AT TIME ZONE 'UTC')::date ORDER BY version DESC LIMIT 1)`, [rfqId]);
+      `UPDATE customer_quote SET status = 'sent', lost_reason = NULL, lost_reason_text = NULL, outcome_reason = NULL WHERE id = (SELECT id FROM customer_quote WHERE rfq_id = $1 AND sent_at IS NOT NULL AND status IN ('accepted', 'rejected', 'expired', 'withdrawn', 'superseded') AND replaced_by_version IS NULL AND valid_until >= (now() AT TIME ZONE 'UTC')::date ORDER BY version DESC LIMIT 1)`, [rfqId]);
   }
   const hasSent = ((await tx.query(`SELECT 1 FROM customer_quote WHERE rfq_id = $1 AND status = 'sent'`, [rfqId])).rowCount ?? 0) > 0;
   const stage = stageFor(r, hasSent);

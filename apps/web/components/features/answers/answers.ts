@@ -1,9 +1,9 @@
 import { uiText } from '@/lib/tr';
 
 /** What the API sends for the Customer answer card. No mail text exists: only what the answer was read as. */
-export interface AnswerItem { id: string; intent: string; plainYes: boolean; readBy: string; at: string; needsPerson: boolean; handledBy: string | null }
+export interface AnswerItem { id: string; intent: string; plainYes: boolean; readBy: string; at: string; needsPerson: boolean; handledBy: string | null; answersVersion?: number | null; latestVersion?: number | null }
 export interface ProposalItem { id: string; kind: 'change' | 'cancel'; changes: Record<string, { from: string | number | null; to: string | number }>; answerId: string | null; at: string }
-export interface AnswersData { answers: AnswerItem[]; proposals: ProposalItem[]; paused: boolean; revised: { at: string; needsNewComparison: boolean } | null }
+export interface AnswersData { answers: AnswerItem[]; proposals: ProposalItem[]; paused: boolean; revised: { at: string; needsNewComparison: boolean } | null; revision?: { standingVersion: number } | null }
 
 /** The plain sentence for each reading (shown through <TD> / tr). */
 export const INTENT_LINE: Record<string, string> = {

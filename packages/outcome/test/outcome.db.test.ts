@@ -182,3 +182,56 @@ describe('hand-over sheet', () => {
     expect(csvCell('شركة الخليج')).toBe('شركة الخليج');
   });
 });
+
+describe('outcome of a revised quotation (decision 53)', () => {
+  /** Version 1 was sent and replaced by version 2, which was sent after (a copy of version 1 with its own number, mail and validity). Returns both ids. */
+  async function twoVersions(tx: Tx, w: World, rfqId: string, o: { v2Valid: string }) {
+    const v1 = await sentQuote(tx, w, rfqId, { sentAt: new Date(NOW.getTime() - 86_400_000), validUntil: '2099-01-01' });
+    await tx.query(`UPDATE customer_quote SET status = 'superseded', replaced_by_version = 2, replaced_at = $2 WHERE id = $1`, [v1.quoteId, NOW]);   // what Send does when version 2 goes out
+    const v2msg = (await tx.query(`INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, recipient_basis, to_addrs, subject, body, language, created_by, sent_at) SELECT tenant_id, rfq_id, kind, status, recipient_basis, to_addrs, subject, body, language, created_by, $2 FROM rfq_message WHERE id = $1 RETURNING id`, [v1.messageId, NOW])).rows[0].id as string;
+    const v2 = (await tx.query(
+      `INSERT INTO customer_quote (tenant_id, rfq_id, version, option_id, currency, cost_amount, margin_pct, sell_amount, margin_confirmed_by, valid_until, language, status, message_id, created_by, sent_at)
+       SELECT tenant_id, rfq_id, 2, option_id, currency, cost_amount, margin_pct, sell_amount, margin_confirmed_by, $3::date, language, 'sent', $2, created_by, $4 FROM customer_quote WHERE id = $1 RETURNING id`, [v1.quoteId, v2msg, o.v2Valid, NOW])).rows[0].id as string;
+    return { v1: v1.quoteId, v2 };
+  }
+  const state = async (tx: Tx, id: string) => (await tx.query(`SELECT status, replaced_by_version FROM customer_quote WHERE id = $1`, [id])).rows[0];
+
+  it('[answered:outcome_on_latest_version] won is recorded against the LATEST version (the earlier keeps its replaced mark); the outcome row points at the latest', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL');
+      const { v1, v2 } = await twoVersions(tx, w, rfq.id, { v2Valid: '2099-01-01' });
+      const r = await recordOutcome(tx, me(w), rfq.id, { outcome: 'won', how: 'hand', now: NOW });
+      expect(r.quoteId).toBe(v2);
+      expect(await state(tx, v2)).toEqual({ status: 'accepted', replaced_by_version: null });
+      expect(await state(tx, v1)).toEqual({ status: 'superseded', replaced_by_version: 2 });
+      expect((await tx.query(`SELECT quote_id FROM rfq_outcome WHERE rfq_id = $1`, [rfq.id])).rows[0].quote_id).toBe(v2);
+    });
+  });
+
+  it('lost and expired go to the latest version; the undo of the outcome brings back the latest, never a replaced one, even when the latest is past its validity', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL');
+      const { v1, v2 } = await twoVersions(tx, w, rfq.id, { v2Valid: '2026-12-01' });
+      await recordOutcome(tx, me(w), rfq.id, { outcome: 'lost', reasonCode: 'price', how: 'hand', now: NOW });
+      expect(await state(tx, v2)).toEqual({ status: 'rejected', replaced_by_version: null });
+      expect(await state(tx, v1)).toEqual({ status: 'superseded', replaced_by_version: 2 });
+      await reopenRfq(tx, me(w), rfq.id, { now: new Date('2027-03-01T00:00:00Z') });
+      // version 2 is past its validity by then; the replaced version 1 (valid until 2099) is NOT revived in its place
+      expect(await state(tx, v1)).toEqual({ status: 'superseded', replaced_by_version: 2 });
+      expect((await tx.query(`SELECT count(*)::int AS n FROM customer_quote WHERE rfq_id = $1 AND status = 'sent'`, [rfq.id])).rows[0].n).toBe(0);
+    });
+  });
+
+  it('a revision that is open ends with the RFQ (the outcome closes it)', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL');
+      await sentQuote(tx, w, rfq.id, { sentAt: NOW, validUntil: '2099-01-01' });
+      await tx.query(`UPDATE rfq SET revision_opened_at = now() WHERE id = $1`, [rfq.id]);
+      await recordOutcome(tx, me(w), rfq.id, { outcome: 'lost', reasonCode: 'price', how: 'hand', now: NOW });
+      expect((await rfqRow(tx, rfq.id)).revision_opened_at).toBeNull();
+    });
+  });
+});

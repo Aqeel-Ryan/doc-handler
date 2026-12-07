@@ -1,7 +1,7 @@
 import type { Tx } from '@spot/db';
 import { sanctionsGuard, type HitView } from '@spot/sanctions/service';
 import { assertNoCustomer, SourcingError } from '@spot/sourcing/service';
-import { addTimeline, audit, footerSnapshot, recordReview, stampFooter, type FooterDraftKind } from '@spot/kernel';
+import { addTimeline, audit, closeRevision, footerSnapshot, recordReview, stampFooter, type FooterDraftKind } from '@spot/kernel';
 import { ADDRESS_NOT_CONFIRMED, ColleagueError, isCustomerKind, mustBeInside, unconfirmedCustomerRecipient } from '@spot/intake/service';
 import { attachmentShaFor, messageHash } from './hash.ts';
 import { addSignatureForSend } from './signature.ts';
@@ -86,6 +86,11 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
     // A manager's approval, evaluated HERE, at send, whatever changed the quotation and however it got here (docs/plans/ROLES.md 7.3): every kind the terms need must have an approved row with the hash the terms
     // have now. Requests that no longer fit the manager or the terms are cancelled and the missing ones asked first (what is written stays: this function returns the reason, it never throws for a no).
     const cur = (await tx.query(`SELECT id FROM customer_quote WHERE message_id = $1 AND status = 'draft' ORDER BY version DESC LIMIT 1`, [m.id])).rows[0];
+    // a REVISED quotation (an earlier version is the sent one) rests on the comparison of the changed request: a draft whose option was set aside by a later change or comparison is not sent (decision 53)
+    const stale = (await tx.query(
+      `SELECT 1 FROM customer_quote q JOIN quote_option o ON o.id = q.option_id AND o.tenant_id = q.tenant_id
+        WHERE q.id = $1 AND o.status <> 'current' AND EXISTS (SELECT 1 FROM customer_quote e WHERE e.rfq_id = q.rfq_id AND e.tenant_id = q.tenant_id AND e.status = 'sent' AND e.version < q.version)`, [cur.id])).rowCount;
+    if (stale) return refuse(409, 'quotation_not_current', 'The request or the prices changed after this new version was made. Make the new version again.');
     await reconcileApprovals(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, now });
     await ensureApprovals(tx, { quoteId: cur.id, actor: `user:${a.userId}`, now });
     const ap = await draftApproval(tx, m.id);
@@ -149,6 +154,24 @@ export async function pickMailbox(tx: Tx, userId: string, draftMailboxId: string
   return { id: usable.id, provider: usable.provider, address: usable.address, row: usable };
 }
 
+/**
+ * The quotation draft of a mail that went out becomes SENT (the one place both "the server accepted it" and "the person confirmed it went" end up). When an EARLIER version is still the sent one (decision 53: this is the revised
+ * quotation), that version is marked replaced by this one in the same step: status 'superseded', replaced_by_version, replaced_at; it stays on record and can still be opened. The revision is over.
+ */
+async function markQuotationSent(tx: Tx, a: { rfqId: string; messageId: string; actor: string; now: Date }): Promise<void> {
+  const q = (await tx.query(`SELECT id, version FROM customer_quote WHERE message_id = $1 AND status = 'draft' ORDER BY version DESC LIMIT 1 FOR UPDATE`, [a.messageId])).rows[0] as { id: string; version: number } | undefined;
+  if (!q) return;
+  const earlier = (await tx.query(
+    `UPDATE customer_quote SET status = 'superseded', replaced_by_version = $2, replaced_at = $3 WHERE rfq_id = $1 AND status = 'sent' AND version < $2 RETURNING id, version`, [a.rfqId, q.version, a.now])).rows as Array<{ id: string; version: number }>;
+  await tx.query(`UPDATE customer_quote SET status = 'sent', sent_at = $2 WHERE id = $1`, [q.id, a.now]);
+  await tx.query(`UPDATE rfq SET stage = 'awaiting', updated_at = now() WHERE id = $1 AND stage IN ('quote', 'compare', 'sourcing', 'awaiting')`, [a.rfqId]);
+  await closeRevision(tx, a.rfqId);
+  for (const e of earlier) {
+    await addTimeline(tx, { rfqId: a.rfqId, actor: a.actor, kind: 'quotation.replaced', data: { version: e.version, replaced_by_version: q.version } });
+    await audit(tx, { actor: a.actor, action: 'quotation.replaced', entity: 'customer_quote', entityId: e.id, data: { version: e.version, replaced_by_version: q.version, by: q.id } });
+  }
+}
+
 /** The mail server accepted it. */
 export async function recordSent(tx: Tx, a: { messageId: string; rfqId: string; userId: string; kind: string; to: string[]; hash: string; providerMessageId: string | null; rfcMessageId: string; rfcMessageIdHash: string; mailboxId?: string | null; now?: Date }): Promise<void> {
   const now = a.now ?? new Date();
@@ -158,8 +181,7 @@ export async function recordSent(tx: Tx, a: { messageId: string; rfqId: string; 
   // the customer's (or partner's) reply to this mail links back to the RFQ by this key
   await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash, role) VALUES (app_current_tenant(), $1, 'message_id', $2, 'sent') ON CONFLICT (tenant_id, kind, key_hash) DO NOTHING`, [a.rfqId, a.rfcMessageIdHash]);
   if (a.kind === 'quotation') {
-    await tx.query(`UPDATE customer_quote SET status = 'sent', sent_at = $2 WHERE message_id = $1 AND status = 'draft'`, [a.messageId, now]);
-    await tx.query(`UPDATE rfq SET stage = 'awaiting', updated_at = now() WHERE id = $1 AND stage IN ('quote', 'compare', 'sourcing', 'awaiting')`, [a.rfqId]);
+    await markQuotationSent(tx, { rfqId: a.rfqId, messageId: a.messageId, actor: `user:${a.userId}`, now });
   }
   // the sent mail joins the RFQ's bunch: identifiers only (the provider's id when it gave one we can fetch with, else the Message-ID header), never a subject, a recipient or text
   const box = a.mailboxId ? (await tx.query(`SELECT provider FROM mailbox WHERE id = $1`, [a.mailboxId])).rows[0] : null;
@@ -214,8 +236,7 @@ export async function markSentByPerson(tx: Tx, a: { messageId: string; rfqId: st
   const hash = messageHash({ ...m, to_addrs: m.to_addrs, cc_addrs: m.cc_addrs, subject: m.subject, body: m.body, attachment_sha256: await attachmentShaFor(tx, m.id) });
   await tx.query(`UPDATE rfq_message SET status = 'sent', sent_at = $2, content_hash = $3, approved_by = coalesce(claimed_by, $4), error = NULL, updated_at = now() WHERE id = $1`, [m.id, now, hash, a.userId]);
   if (m.kind === 'quotation') {
-    await tx.query(`UPDATE customer_quote SET status = 'sent', sent_at = $2 WHERE message_id = $1 AND status = 'draft'`, [m.id, now]);
-    await tx.query(`UPDATE rfq SET stage = 'awaiting', updated_at = now() WHERE id = $1 AND stage IN ('quote', 'compare', 'sourcing', 'awaiting')`, [a.rfqId]);
+    await markQuotationSent(tx, { rfqId: a.rfqId, messageId: m.id, actor: `user:${a.userId}`, now });
   }
   await addTimeline(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, kind: 'message.sent', data: { kind: m.kind, recipients: (m.to_addrs as string[]).length, confirmed_by_person: true } });
   await audit(tx, { actor: `user:${a.userId}`, action: 'message.marked_sent', entity: 'rfq_message', entityId: m.id, data: { kind: m.kind, claimed_by: m.claimed_by ?? null } });

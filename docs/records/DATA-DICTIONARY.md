@@ -16,7 +16,7 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 
 ## Size
 
-100 tables, 1168 columns. Export classes: never 563, export 570, export_opt_in 29, export_pseudonym 6.
+100 tables, 1172 columns. Export classes: never 563, export 574, export_opt_in 29, export_pseudonym 6.
 
 ## Tables
 
@@ -619,6 +619,7 @@ The customer's reply to a quotation or to questions, read by rules or model: the
 | `handled_at` | timestamp with time zone | yes | When it was acted on (UTC). |  | UTC |  | export |
 | `created_at` | timestamp with time zone | no | When the row was created (UTC). |  | UTC |  | export |
 | `source_model_task` | text | yes | The model task that read it (name only), when a model took part; empty when rules read it. Set from read_by. |  |  |  | export |
+| `answers_version` | integer | yes | The quotation version the customer's mail replied to when that was an earlier (replaced) version than the latest one sent; empty when it answered the latest. A person decides: it is never accepted automatically. |  |  |  | export |
 
 ### customer_contact
 
@@ -674,6 +675,8 @@ A quotation to a customer: one version of the priced offer, with cost, markup an
 | `expiry_alerted_at` | timestamp with time zone | yes | When the expiry alert was raised (UTC). |  | UTC |  | export |
 | `lost_reason_text` | text | yes | The original free words of lost_reason when they were not a code on the list. [mail text] |  |  | mail | never |
 | `outcome_reason` | text | yes | Why a rejected or expired quotation ended (code list ref_outcome_reason). | ref_outcome_reason |  |  | export |
+| `replaced_by_version` | integer | yes | The version number of the quotation that replaced this one, set when that newer version was sent (decision 53); empty while this version stands or was never replaced. A replaced version stays on record and can still be opened. |  |  |  | export |
+| `replaced_at` | timestamp with time zone | yes | When the newer version that replaced this one was sent (UTC). A moment in time, stored in UTC. |  | UTC |  | export |
 
 ### destination_tariff
 
@@ -1539,6 +1542,7 @@ One request for quotation (RFQ): the header of a customer's enquiry and everythi
 | `mentioned_emails` | text[] | no | Other addresses named in the text, never used as the customer's. [personal data] |  |  | personal | export_pseudonym |
 | `lost_reason_text` | text | yes | The original free words of lost_reason when they were not a code on the list. [mail text] |  |  | mail | never |
 | `cargo_facts` | jsonb | no | What the customer stated about the pieces: size, weight of a piece, stackable, dangerous goods, temperature; each with its unit, the customer's sentence (at most 300 characters) and how it was read. [mail text] |  |  | mail | never |
+| `revision_opened_at` | timestamp with time zone | yes | When a customer's change was applied after a quotation had been sent, opening a revised quotation (UTC); empty when no revision is open. Cleared when the new version is sent or the RFQ closes. A moment in time, stored in UTC. |  | UTC |  | export |
 
 ### rfq_confirmation
 

@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, portModeOfLane, samePortCode, volumetricDivisor } from '@spot/kernel';
+import { addTimeline, audit, portModeOfLane, quotationStands, samePortCode, volumetricDivisor } from '@spot/kernel';
 import { coverageSaid } from '@spot/sourcing/quote';
 import { loadRfqContext, loadRfqLanes, type LaneDetail } from '@spot/sourcing/service';
 import { breakRow, applicableSurcharges, normEquipment, priceFromSheet, quantityOf, type PriceStep } from '../price.ts';
@@ -158,7 +158,7 @@ export async function sheetQuotesFor(tx: Tx, rfqId: string, o: { actor: string; 
   if (!r) throw new RatesError('not_found', 'That RFQ could not be found.');
   if (r.status !== 'open') throw new RatesError('conflict', 'This RFQ is not open, so prices are not added to it.');
   if (!['new', 'sourcing', 'compare'].includes(r.stage)) throw new RatesError('conflict', 'This RFQ is past comparing prices, so rate sheets are not used on it.');
-  if ((await tx.query(`SELECT 1 FROM customer_quote WHERE rfq_id = $1 AND status IN ('sent', 'accepted') LIMIT 1`, [rfqId])).rowCount) throw new RatesError('conflict', 'A quotation was already sent for this RFQ, so its prices cannot change.');
+  if (await quotationStands(tx, rfqId)) throw new RatesError('conflict', 'A quotation was already sent for this RFQ, so its prices cannot change.');
   const ctx = await loadRfqContext(tx, rfqId);
   const lanes = await loadRfqLanes(tx, rfqId);
   const extra = (await tx.query(`SELECT to_char(ready_date, 'YYYY-MM-DD') AS ready FROM rfq WHERE id = $1`, [rfqId])).rows[0]!;
