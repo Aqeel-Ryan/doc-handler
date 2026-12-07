@@ -45,6 +45,9 @@ import { ComposeController } from './modules/inbox/compose.controller.ts';
 import { ComposeHintsController, NoticesController } from './modules/inbox/notices.controller.ts';
 import { FooterController } from './modules/footer/footer.controller.ts';
 import { ChoicesController } from './modules/choices/choices.controller.ts';
+import { BookingController } from './modules/booking/booking.controller.ts';
+import { ProtectionDocumentController } from './modules/booking/protection-document.controller.ts';
+import { DOCUMENT_PATH, protectionDocumentBodyParser } from './modules/booking/document-body.ts';
 import { ColleagueController } from './modules/colleague/colleague.controller.ts';
 import { LclDigestController } from './modules/choices/lcl-digest.controller.ts';
 import { LOGO_PATH, footerLogoBodyParser } from './modules/footer/footer-body.ts';
@@ -52,7 +55,7 @@ import { ATTACH_PATH, composeAttachBodyParser } from './modules/inbox/compose-bo
 import { E2eInboxController, E2eMicrosoftController, fakeInboxEnabled } from './modules/inbox/fake-inbox.ts';
 import { viaMiddleware } from '@spot/kernel';
 
-export const CONTROLLERS = [ReviewController, InboxController, ComposeController, NoticesController, ComposeHintsController, FooterController, ChoicesController, LclDigestController, ColleagueController, AqeelController, HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, RfqPlacesController, LearningController, RfqSuggestionsController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, RatesController, FxController, SanctionsController, QuotationController, EmailTemplatesController, ApprovalsController, SendController, ReportsController, DatasetController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), ...(fakeInboxEnabled() ? [E2eInboxController, E2eMicrosoftController] : []), AuditController, AnswersController];
+export const CONTROLLERS = [BookingController, ProtectionDocumentController, ReviewController, InboxController, ComposeController, NoticesController, ComposeHintsController, FooterController, ChoicesController, LclDigestController, ColleagueController, AqeelController, HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, RfqPlacesController, LearningController, RfqSuggestionsController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, RatesController, FxController, SanctionsController, QuotationController, EmailTemplatesController, ApprovalsController, SendController, ReportsController, DatasetController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), ...(fakeInboxEnabled() ? [E2eInboxController, E2eMicrosoftController] : []), AuditController, AnswersController];
 
 export async function createApp(deps: Deps, extraControllers: (new (...args: never[]) => object)[] = []): Promise<NestExpressApplication> {
   @Module({
@@ -69,6 +72,7 @@ export async function createApp(deps: Deps, extraControllers: (new (...args: nev
   app.getHttpAdapter().getInstance().use(READ_IMAGE_MOUNT, readImageBodyParser); // up to 35 MB for "Read an image" on the New RFQ page (images as base64); every other route keeps the 1 MB limit
   app.getHttpAdapter().getInstance().use(ATTACH_PATH, composeAttachBodyParser); // up to 28 MB for a file added to a draft (base64 inside JSON); every other route keeps the 1 MB limit
   app.getHttpAdapter().getInstance().use(LOGO_PATH, footerLogoBodyParser); // up to 7.2 MB for the footer's logo upload (5 MB as base64; shrunk on arrival); every other route keeps the 1 MB limit
+  app.getHttpAdapter().getInstance().use(DOCUMENT_PATH, protectionDocumentBodyParser); // up to 14.5 MB for the Owner's partner protection document (a PDF of 10 MB as base64); every other route keeps the 1 MB limit
   app.useBodyParser('json', { limit: '1mb' });
   app.getHttpAdapter().getInstance().use(viaMiddleware);   // after the body parsers: the review log's `via` marker (packages/kernel/src/via.ts) covers everything the handler and the services do
   return app;

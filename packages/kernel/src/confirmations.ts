@@ -136,7 +136,7 @@ export const FIELD_OF_REVIEW_KIND: Record<ReviewKind, FieldId | null> = {
   place: 'place', customer_name: 'customer_name', customer_address: 'customer_address', customer_pick: 'customer_pick', possible_make_rfq: null, possible_not_for_us: null, partner_reply_link: null, assignment: null,
   quote_words: 'partner_image_figures', quote_figures: 'partner_image_figures', quote_by_hand: 'partner_image_figures', reply_option: 'partner_image_figures', coverage: 'coverage', second_lane: 'second_lane', markup: 'markup',
   option_choice: 'option_choice', duplicate_hold: 'duplicate_hold', image_words: 'image_fields', image_figures: 'image_fields', sanctions_decision: 'sanctions_decision', send: 'send', quote_lanes: 'partner_image_figures',
-  incomplete_ack: 'incomplete_ack', customer_answer: null, outcome: null, parties: 'sanctions_decision', repeat_order: 'place',
+  incomplete_ack: 'incomplete_ack', customer_answer: null, outcome: null, parties: 'sanctions_decision', repeat_order: 'place', protection_choice: null, booking: null,
 };
 
 // ───────────────────────── 2. independent sources (decision 44a) ─────────────────────────

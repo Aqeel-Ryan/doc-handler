@@ -22,6 +22,7 @@ margin.manage     | no  | no  | yes | no
 policy.manage     | no  | no  | yes | no
 tariff.manage     | no  | no  | yes | no
 templates.manage  | no  | no  | yes | no
+protection.document | no | no  | yes | no
 sanctions.name    | no  | no  | yes | no
 audit.business    | no  | no  | yes | no
 report.view       | no  | no  | yes | no
@@ -50,7 +51,7 @@ describe('permission matrix', () => {
     for (const p of ['rfq.work', 'rfq.send', 'partner.manage', 'rates.manage', 'customer.work', 'mailbox.own', 'mail.read', 'mail.manage', 'aqeel.use'] as Permission[]) expect(can({ role: 'manager' }, p), p).toBe(false);
   });
   it('the Admin sets up the system and sees no price, markup or policy; the Owner does no technical set-up', () => {
-    for (const p of ['policy.company', 'margin.manage', 'policy.manage', 'tariff.manage', 'templates.manage', 'report.view', 'audit.business'] as Permission[]) expect(can({ role: 'admin' }, p), p).toBe(false);
+    for (const p of ['policy.company', 'margin.manage', 'policy.manage', 'tariff.manage', 'templates.manage', 'protection.document', 'report.view', 'audit.business'] as Permission[]) expect(can({ role: 'admin' }, p), p).toBe(false);
     for (const p of ['team.manage', 'team.managers', 'settings.system', 'mailbox.admin', 'sanctions.manage', 'audit.security', 'aqeel.usage'] as Permission[]) expect(can({ role: 'owner' }, p), p).toBe(false);
   });
   it('an Owner marked also a coordinator holds the coordinator\'s permissions as well, and nothing of the Admin\'s or the Manager\'s', () => {

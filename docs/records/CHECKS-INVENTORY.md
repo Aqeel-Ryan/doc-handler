@@ -2,7 +2,7 @@
 
 Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner request, the quotation, the booking confirmation and the questions to the customer. Mail the user writes himself is NOT checked by MARSA (decision 42): a reply, reply all or forward he writes on RFQ mail is plain mail from his own mailbox, to anyone, with a notice (never a block) when it would show the customer's mail to a known partner or go to a party with an uncleared sanctions match, and one audit row, `rfq.mail_written_by_user` (who, when, which RFQ, written by the user, whether the original was included, whether a recipient was a known partner or a party with an open match; no address, subject or text; the application role cannot change or delete audit rows). The check "no customer in a partner mail" below therefore covers PREPARED mail only.
 
-**Server or screen.** "server" means the API refuses the act whatever screen calls it; "screen" means only a page held it back. Result of this walk: **fifteen checks, all enforced by the server, each with its own named API test (strict: S1).** One was not when this inventory was started: *the customer name must be confirmed before a quotation is drafted* was held back only by the RFQ page (`readiness.quotation` was read by the page and by no route). It is now refused by `POST /rfqs/:id/quotation` and `/revise` (409 `not_ready`, the same words), with a test. No check remains that only a screen enforces, so nothing is left to move.
+**Server or screen.** "server" means the API refuses the act whatever screen calls it; "screen" means only a page held it back. Result of this walk: **nineteen checks (fifteen, and four added in round 2.3 for After Won), all enforced by the server, each with its own named API test (strict: S1).** One was not when this inventory was started: *the customer name must be confirmed before a quotation is drafted* was held back only by the RFQ page (`readiness.quotation` was read by the page and by no route). It is now refused by `POST /rfqs/:id/quotation` and `/revise` (409 `not_ready`, the same words), with a test. No check remains that only a screen enforces, so nothing is left to move.
 
 **The test.** `apps/api/test/checks-inventory.unit.test.ts` reads the table below and fails when a check lists no proof, when its proof file does not exist, when its exact test id (`[check:<id>]`) is not in the title of exactly one `it(...)` of that file, when that test makes no assertion, or when a check is marked "screen". Each of those tests tries the action WITHOUT satisfying the check and expects that check's own refusal. The review screens (A1) call these same routes, so a check that blocks at the route blocks on the new screens; the browser journeys then walk the screens.
 
@@ -157,13 +157,53 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
    "file": "apps/api/test/send.db.test.ts",
    "testId": "[check:no_send_without_person]"
   }
+ },
+ {
+  "id": "protection_document_current",
+  "what": "The partner protection document that goes out is the CURRENT company document: when the Owner replaced it after the draft was made, Send is refused (409 document_replaced) until the person has brought the draft up to date and read it again (round 2.3)",
+  "enforcedBy": "server",
+  "where": "packages/quoting/src/send/prepare.ts (partner_protection); the hash covers the attached file's sha256 (hash.ts)",
+  "proof": {
+   "file": "apps/api/test/booking-api.db.test.ts",
+   "testId": "[check:protection_document_current]"
+  }
+ },
+ {
+  "id": "protection_resolved_before_booking",
+  "what": "A booking confirmation is sent only when its leg's protection step is over: no case applies, the document was skipped (with the manager's approval where there is one), or the partner replied and the reply was read; never while the partner declined the document (round 2.3)",
+  "enforcedBy": "server",
+  "where": "packages/kernel/src/booking-state.ts (bookingBlocked), asked by prepare.ts (partner_booking) and by the draft route",
+  "proof": {
+   "file": "apps/api/test/booking-api.db.test.ts",
+   "testId": "[check:protection_resolved_before_booking]"
+  }
+ },
+ {
+  "id": "booking_reply_read",
+  "what": "The partner's reply to the protection document is read by a person (a tick, recorded) before the booking confirmation can be written or sent; nothing reads it for prices (round 2.3)",
+  "enforcedBy": "server",
+  "where": "packages/kernel/src/booking-state.ts (reply_in), packages/outcome (markReplyRead), prepare.ts",
+  "proof": {
+   "file": "apps/api/test/booking-api.db.test.ts",
+   "testId": "[check:booking_reply_read]"
+  }
+ },
+ {
+  "id": "booking_parties_complete",
+  "what": "The shipper and the consignee are named and checked by a person (\"Looks right\") before the booking confirmation is written or sent; a party read from the customer's mail is not used until then (round 2.3)",
+  "enforcedBy": "server",
+  "where": "packages/kernel/src/booking-state.ts (bookingBlocked), packages/outcome (draftBooking, confirmParties), prepare.ts",
+  "proof": {
+   "file": "apps/api/test/booking-api.db.test.ts",
+   "testId": "[check:booking_parties_complete]"
+  }
  }
 ]
 ```
 
 ## Not a check (no block, on purpose)
 
-Warnings that never block: stale exchange rates, the credit-limit warning (decision 20; `packages/quoting/test/payment-terms.db.test.ts`), a markup below the company's minimum ("you can still go on"), the unsent-footer notice. Each shows; none refuses.
+Warnings that never block: the partner's rate was valid until a date that has passed when the booking is made (a plain line on the Booking card, round 2.3; never advice, never a block), stale exchange rates, the credit-limit warning (decision 20; `packages/quoting/test/payment-terms.db.test.ts`), a markup below the company's minimum ("you can still go on"), the unsent-footer notice. Each shows; none refuses.
 
 **Round 2.1 (7 Dec 2026, decisions 55 and 56): two inputs the server now REQUIRES of the person before a quotation draft is made** (no new check id: both are refusals of the draft route, enforced in `packages/quoting/src/quotation/service.ts` and `terms.ts`, with the screen mirroring them). (1) `validUntil`, with `marginPct`, must be in the draft body, be a real date and not be in the past (400 in plain words); a date later than the partner's earliest validity is only a notice. Tests: `apps/api/test/pricing-round-api.db.test.ts`, `packages/quoting/test/quotation.db.test.ts`. (2) While the company's payment-terms switch is on, the `terms` key must be present (`null` is "No payment terms"); nothing is pre-selected. Tests: `packages/quoting/test/payment-terms.db.test.ts`, `apps/api/test/payment-terms-api.db.test.ts`. The credit-limit warning (decision 20) is unchanged.
 
@@ -210,3 +250,5 @@ The fifteen checks above are unchanged: each still blocks when nothing is known 
 ```
 
 **Round 2.2 (7 Dec 2026, decision 53, the revised quotation): no check changed.** The fifteen `[check:id]` tests are untouched and green. After a customer's change is applied to an RFQ with a SENT quotation, the new version goes through every check at Send again (name and address confirmed, sanctions, a manager's approval, validity, the content hash, limits and mailbox); the paths are listed in the second block with `[answered:...]` ids (`coverage_carried_into_revision`, `sent_quotation_locks_until_change`, `revised_version_standing_until_sent`, `revised_version_replaces_on_send`, `revised_version_send_checks_again`, `withdrawn_revision_leaves_earlier_standing`, `revised_version_says_it_replaces`, `revised_version_validity_again`, `answer_to_replaced_version_goes_to_person`, `outcome_on_latest_version`). One server refusal is new and narrow: a draft that revises a sent quotation is refused at Send (409 `quotation_not_current`) when its option was set aside by a later change.
+
+**Round 2.3 (7 Dec 2026, After Won): four checks added** (`protection_document_current`, `protection_resolved_before_booking`, `booking_reply_read`, `booking_parties_complete`), each enforced by the Send route (`prepare.ts`) and by the draft route, each with its own `[check:id]` test in `apps/api/test/booking-api.db.test.ts`. The fifteen earlier checks are unchanged and green; `no_customer_in_partner_text` now covers the two new partner kinds (the booking confirmation through `assertNoCustomerBooking`, which takes out only the party lines Spot itself rendered from person-checked parties), `sanctions_match_blocks` applies to them unchanged (the party is screened with the RFQ), and `no_send_without_person` holds: Won, an answer and a draft send nothing.

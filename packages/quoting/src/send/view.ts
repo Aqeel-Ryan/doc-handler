@@ -32,10 +32,11 @@ export async function draftView(tx: Tx, rfqId: string, messageId: string, now: D
   if (!m) return null;
   const sha = await attachmentShaFor(tx, m.id);
   const q = sha ? (await tx.query(`SELECT version FROM customer_quote WHERE message_id = $1 ORDER BY version DESC LIMIT 1`, [m.id])).rows[0] : null;
+  const file = sha && !q ? (await tx.query(`SELECT filename FROM message_file WHERE message_id = $1`, [m.id])).rows[0] : null;   // a company document attached to a partner message (the protection document)
   return {
     id: m.id, rfqId, kind: m.kind, status: m.status, to: m.to_addrs, cc: m.cc_addrs, subject: m.subject, body: m.body, language: m.language, recipientBasis: m.recipient_basis,
     hash: messageHash({ ...m, to_addrs: m.to_addrs, cc_addrs: m.cc_addrs, subject: m.subject, body: m.body, attachment_sha256: sha }),
-    attachment: sha ? { filename: `Quotation-${m.reference}-v${q?.version ?? 1}.pdf`, sha256: sha } : null,
+    attachment: sha ? { filename: file?.filename ?? `Quotation-${m.reference}-v${q?.version ?? 1}.pdf`, sha256: sha } : null,
     sanctions: await sanctionsLines(tx, rfqId, now), error: m.error, sentAt: m.sent_at, signatureAdded: m.signature_added,
     stuck: isStuckSending(m.status, m.claimed_at, now), claimedAt: m.claimed_at ?? null, stuckAfterSeconds: Math.round(stuckAfterMs() / 1000),
     approval: m.kind === 'quotation' ? await draftApproval(tx, m.id) : null,

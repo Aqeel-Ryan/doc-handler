@@ -4,7 +4,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
 import { LOST_REASONS, LOST_REASON_CODES } from '@spot/outcome';
-import { cancelRfq, handoverCsv, handoverPdf, handoverSheet, noteHandover, outcomeState, pauseRfq, recordOutcome, reopenRfq, resumeRfq } from '@spot/outcome/service';
+import { cancelRfq, handoverCsv, handoverPdf, handoverSheet, noteHandover, outcomeState, type HandoverKind, pauseRfq, recordOutcome, reopenRfq, resumeRfq } from '@spot/outcome/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded } from '../../common/errors.ts';
@@ -68,31 +68,39 @@ export class OutcomeController {
     return this.run(req, id, true, (tx) => reopenRfq(tx, req.actor, id, { note: b.note ?? null, now: this.deps.now() }));
   }
 
-  /** The sheet for the next team, with cost and partner rates: INTERNAL. 404 when not visible, 409 when the RFQ was not won. */
-  @Get('handover.pdf')
-  async pdf(@Req() req: AuthedRequest, @Param('id') id: string, @Res() res: Response) {
+  /**
+   * The two hand-over documents (round 2.3), each a PDF and a CSV: OPERATIONS (no money at all) and ACCOUNTS (the sell price, the partner payables and the cost; never the markup, profit or margin). INTERNAL.
+   * 404 when the RFQ is not visible (so never to the Owner or the Admin); a Manager who sees the RFQ may download them (read only); 409 when the RFQ was not won or no booking confirmation was sent yet.
+   * Generated from stored rows at the moment of the download (no model, nothing kept); each download is on the timeline and in the audit log (handover.operations, handover.accounts).
+   */
+  private async document(req: AuthedRequest, id: string, kind: HandoverKind, format: 'pdf' | 'csv', res: Response) {
     if (!UUID.test(id)) throw notFound();
-    const sheet = await this.run(req, id, false, async (tx) => { const s = await handoverSheet(tx, id); await noteHandover(tx, req.actor, id, 'pdf'); return s; });
+    const sheet = await this.run(req, id, false, async (tx) => {
+      const s = await handoverSheet(tx, id);
+      if (!s.legs.some((l) => l.confirmed)) throw new Coded(409, 'booking_not_confirmed', 'The hand-over documents are made once a booking confirmation has been sent for this RFQ.');
+      await noteHandover(tx, req.actor, id, kind, format);
+      return s;
+    });
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (format === 'csv') {
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="Handover-${kind}-${sheet.reference}.csv"`);
+      res.send(handoverCsv(kind, sheet));
+      return;
+    }
     let bytes: Uint8Array;
-    try { bytes = await handoverPdf(sheet); } catch (e) {
+    try { bytes = await handoverPdf(kind, sheet); } catch (e) {
       if (e instanceof Error && e.name === 'PdfEngineMissing') throw new Coded(503, 'no_pdf_engine', e.message);
       throw e;
     }
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="Handover-${sheet.reference}.pdf"`);
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Disposition', `attachment; filename="Handover-${kind}-${sheet.reference}.pdf"`);
     res.send(Buffer.from(bytes));
   }
 
-  @Get('handover.csv')
-  async csv(@Req() req: AuthedRequest, @Param('id') id: string, @Res() res: Response) {
-    if (!UUID.test(id)) throw notFound();
-    const sheet = await this.run(req, id, false, async (tx) => { const s = await handoverSheet(tx, id); await noteHandover(tx, req.actor, id, 'csv'); return s; });
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="Handover-${sheet.reference}.csv"`);
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'private, no-store');
-    res.send(handoverCsv(sheet));
-  }
+  @Get('handover/operations.pdf') opsPdf(@Req() req: AuthedRequest, @Param('id') id: string, @Res() res: Response) { return this.document(req, id, 'operations', 'pdf', res); }
+  @Get('handover/operations.csv') opsCsv(@Req() req: AuthedRequest, @Param('id') id: string, @Res() res: Response) { return this.document(req, id, 'operations', 'csv', res); }
+  @Get('handover/accounts.pdf') accPdf(@Req() req: AuthedRequest, @Param('id') id: string, @Res() res: Response) { return this.document(req, id, 'accounts', 'pdf', res); }
+  @Get('handover/accounts.csv') accCsv(@Req() req: AuthedRequest, @Param('id') id: string, @Res() res: Response) { return this.document(req, id, 'accounts', 'csv', res); }
 }

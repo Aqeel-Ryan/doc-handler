@@ -43,3 +43,15 @@ Round 2.2 (the revised quotation, decision 53) changed NO model prompt text and 
 | `docs/guides/customer-answers.md` | after Apply the card says the sent version stays valid until the new one is sent; "It never replaces the quotation by itself" now says only the Send of the new version marks the old one replaced; new line: a yes that answers an OLD version is never accepted by itself ("This answers version 1; version 2 was sent after"); new question "The customer said yes to the old quotation after I sent the new one" | none of the 20 `GUIDE_CASES` retrieves it today; add a case for that question |
 
 The Arabic of the mail and PDF sentence ("يحل عرض السعر هذا محل عرض السعر المؤرخ ... (الإصدار n)") and of the new web sentences is AI-written and joins the native-review list (`docs/LATER-ARABIC.md`).
+
+## Guide changed (round 2.3)
+
+Round 2.3 (After Won) changed NO model prompt text, NO schema sent to a model and NO guide: `pnpm evals` is unchanged (no baseline change) and no recording is invalidated. Specifically: the Aqeel planner's tool line is built from the choice KEYS and option VALUES only (`packages/aqeel/src/catalogue.ts`), so switching ask-once choices 1, 2 and 3 to `consumer: 'built'` changes no prompt text, and Aqeel got no new tool (the protection answer, the reply tick and the party check are person acts on the screen).
+
+| guide | what changed | cases that retrieve it and must be recorded again |
+|---|---|---|
+| none | `docs/guides/*` was not touched | none |
+
+Two non-prompt changes to say so nobody looks for them: the Aqeel ui-names table (`packages/aqeel/src/ui-names.ts`) lost `hand_over_sheet_pdf` and `hand_over_sheet_csv` (the web no longer has those two buttons) and gained the four new document links (`for_operations_pdf`, `for_operations_csv`, `for_accounts_pdf`, `for_accounts_csv`); no guide refers to any of them, so no retrieved text and no recorded prompt changed. The guide test (`packages/aqeel/test/aqeel.unit.test.ts`) lists `/settings/protection` as a screen without a guide, as it already did for two other Settings sub-screens.
+
+What the round 2.4 recording run should DECIDE (not a re-recording of anything today): the new screens have no guide yet. A guide for the Booking card (`docs/guides/booking.md`), the Owner's `/settings/protection` and the Admin's `/system/protection` is written when the grouped recording run takes it (writing one changes an Aqeel answer prompt). Until then Aqeel answers questions about them from the guides it has (outcome, rfq-page) and says it does not know the rest. The Arabic of the new screen sentences is AI-written and joins the native-review list (`docs/LATER-ARABIC.md`).

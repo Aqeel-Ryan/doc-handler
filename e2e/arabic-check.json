@@ -7,6 +7,7 @@
     { "file": "rfq-page.spec.ts", "covers": "RFQ page" },
     { "file": "review-screens.spec.ts", "covers": "Check the request and Review the price" },
     { "file": "owner.spec.ts", "covers": "owner policy and reports" },
+    { "file": "after-won.spec.ts", "covers": "After Won: the Booking card, the protection document step, the hand-over documents, Passed on by me" },
     { "file": "accessibility.spec.ts", "covers": "accessibility" },
     { "file": "responsive.spec.ts", "covers": "responsive" }
   ]

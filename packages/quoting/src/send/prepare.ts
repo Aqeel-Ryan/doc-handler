@@ -1,7 +1,7 @@
 import type { Tx } from '@spot/db';
 import { sanctionsGuard, type HitView } from '@spot/sanctions/service';
-import { assertNoCustomer, SourcingError } from '@spot/sourcing/service';
-import { addTimeline, audit, closeRevision, footerSnapshot, recordReview, stampFooter, type FooterDraftKind } from '@spot/kernel';
+import { assertNoCustomer, assertNoCustomerBooking, SourcingError } from '@spot/sourcing/service';
+import { addTimeline, audit, bookingBlocked, closeRevision, footerSnapshot, recordReview, stampFooter, type FooterDraftKind } from '@spot/kernel';
 import { ADDRESS_NOT_CONFIRMED, ColleagueError, isCustomerKind, mustBeInside, unconfirmedCustomerRecipient } from '@spot/intake/service';
 import { attachmentShaFor, messageHash } from './hash.ts';
 import { addSignatureForSend } from './signature.ts';
@@ -61,9 +61,31 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
   }
   if (partner) {
     // The partner-facing rule runs again at send: text edited anywhere (the database too) that names the customer is refused.
-    try { await assertNoCustomer(tx, a.rfqId, [m.subject, m.body, m.footer_text ?? '', m.footer_html ? htmlToPlain(m.footer_html) : ''], [...to, ...cc]); } catch (e) {
+    // the booking confirmation is the one partner message that shows the shipper and consignee (decision 16): the lines Spot rendered from the parties are taken out first, nothing else is
+    const footerText = [m.footer_text ?? '', m.footer_html ? htmlToPlain(m.footer_html) : ''];
+    try {
+      if (m.kind === 'partner_booking') await assertNoCustomerBooking(tx, a.rfqId, { subject: m.subject, body: m.body, footer: footerText }, [...to, ...cc]);
+      else await assertNoCustomer(tx, a.rfqId, [m.subject, m.body, ...footerText], [...to, ...cc]);
+    } catch (e) {
       if (e instanceof SourcingError) return refuse(422, 'customer_in_partner_message', e.message);
       throw e;
+    }
+    if (m.kind === 'partner_protection') {
+      // the protection document that goes is the CURRENT one: when the Owner replaced it after the draft was made, nothing is sent until the person has refreshed the draft and read it again
+      const f = (await tx.query(`SELECT f.company_document_id, d.replaced_at FROM message_file f JOIN company_document d ON d.tenant_id = f.tenant_id AND d.id = f.company_document_id WHERE f.message_id = $1`, [m.id])).rows[0];
+      if (!f) return refuse(409, 'no_document', 'This message has no protection document attached. Make the draft again.');
+      const fn = (await tx.query(`SELECT filename FROM message_file WHERE message_id = $1`, [m.id])).rows[0]?.filename as string | undefined;
+      try { if (fn) await assertNoCustomer(tx, a.rfqId, [fn]); } catch (e) {
+        if (e instanceof SourcingError) return refuse(422, 'customer_in_partner_message', 'The file name of the protection document names the customer. Ask the Owner to rename the document.');
+        throw e;
+      }
+      if (f.replaced_at) return refuse(409, 'document_replaced', 'The Owner replaced the protection document after this draft was made. Bring the draft to the current document, read it, then send.');
+    }
+    if (m.kind === 'partner_booking') {
+      // the booking confirmation is sent only when its leg's protection step is over, the partner's reply (if any) was read and the shipper and consignee are named and checked by a person
+      const leg = (await tx.query(`SELECT * FROM booking_leg WHERE confirmation_message_id = $1`, [m.id])).rows[0];
+      const why = leg ? await bookingBlocked(tx, leg) : 'This booking confirmation does not belong to a booking step of a won RFQ.';
+      if (why) return refuse(409, 'booking_blocked', why);
     }
   } else if (m.recipient_basis === 'customer') {
     const inside = [rfq.requested_by_email, rfq.forwarded_by_email].filter(Boolean).map((x: string) => x.toLowerCase());
@@ -122,6 +144,11 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
     const q = (await tx.query(`SELECT pdf_key, pdf_sha256, version FROM customer_quote WHERE message_id = $1 AND status = 'draft' ORDER BY version DESC LIMIT 1`, [m.id])).rows[0];
     if (!q?.pdf_key || !q.pdf_sha256) return refuse(409, 'no_pdf', 'The quotation has no PDF. Make the draft again.');
     attachment = { key: q.pdf_key, sha256: String(q.pdf_sha256).trim(), filename: `Quotation-${rfq.reference}-v${q.version}.pdf` };
+  }
+  if (m.kind === 'partner_protection') {
+    const f = (await tx.query(`SELECT d.object_key, d.filename, d.sha256 FROM message_file f JOIN company_document d ON d.tenant_id = f.tenant_id AND d.id = f.company_document_id WHERE f.message_id = $1`, [m.id])).rows[0];
+    if (!f) return refuse(409, 'no_document', 'This message has no protection document attached. Make the draft again.');
+    attachment = { key: f.object_key, sha256: String(f.sha256).trim(), filename: String(f.filename).replace(/[^A-Za-z0-9._ -]+/g, '_').slice(0, 120) || 'Partner-protection-document.pdf' };
   }
   const claimed = await tx.query(
     `UPDATE rfq_message SET status = 'sending', claimed_at = $3, claimed_by = $2, mailbox_id = $4, error = NULL, updated_at = now() WHERE id = $1 AND status = 'draft' RETURNING id`, [m.id, a.userId, now, mailbox.id]);
@@ -289,7 +316,11 @@ export async function refreshFooter(tx: Tx, a: { rfqId: string; messageId: strin
   if (m.status !== 'draft') return { kind: 'not_draft', status: m.status };
   const snap = await footerSnapshot(footerKindOf(m.kind), a.userId, { tx });
   if (snap && isPartnerKind(m.kind)) {
-    try { await assertNoCustomer(tx, a.rfqId, [m.subject, m.body, snap.text, htmlToPlain(snap.html)], [...m.to_addrs, ...m.cc_addrs]); } catch (e) {
+    try {
+      // the booking confirmation keeps its one narrow exception (the party names of its own block); the footer itself is checked plainly
+      if (m.kind === 'partner_booking') await assertNoCustomerBooking(tx, a.rfqId, { subject: m.subject, body: m.body, footer: [snap.text, htmlToPlain(snap.html)] }, [...m.to_addrs, ...m.cc_addrs]);
+      else await assertNoCustomer(tx, a.rfqId, [m.subject, m.body, snap.text, htmlToPlain(snap.html)], [...m.to_addrs, ...m.cc_addrs]);
+    } catch (e) {
       if (e instanceof SourcingError) return { kind: 'customer_in_footer', message: e.message };
       throw e;
     }

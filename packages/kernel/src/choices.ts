@@ -19,23 +19,23 @@ export interface ChoiceDef {
   /** What happens until the person has answered (and the answer the product used before the choice existed). */
   fallback: string;
   consumer: 'built' | `later: ${string}`;
-  /** Where the screen asks it: 'reply' = the first reply or forward; 'common_reply' = the first reply to mail in the common mailbox; 'quotation' = the first quotation; 'customer_draft' = the first draft to a customer whose language is not known; 'handover' = when step 4 or 5 first needs it. */
-  asked: 'reply' | 'common_reply' | 'quotation' | 'customer_draft' | 'later' | 'lcl_quotation';
+  /** Where the screen asks it: 'reply' = the first reply or forward; 'common_reply' = the first reply to mail in the common mailbox; 'quotation' = the first quotation; 'customer_draft' = the first draft to a customer whose language is not known; 'won' = on the Booking card of the first RFQ the person has won; 'booking_draft' = on the first booking confirmation draft; 'plain_yes' = on the first customer answer that is a plain yes; 'later' = the step is not built. */
+  asked: 'reply' | 'common_reply' | 'quotation' | 'customer_draft' | 'later' | 'lcl_quotation' | 'won' | 'booking_draft' | 'plain_yes';
   /** `false`: Aqeel's planner does not name this choice yet (its tool line is a recorded prompt and is changed only in a recording run: docs/records/RECORDING-PLAN-BATCH1.md). It is asked inline and changed on its own page, and "My choices" lists it. Absent: Aqeel names it. */
   planner?: false;
 }
 const o = (value: string, en: string, ar: string, lineEn: string, lineAr: string): ChoiceOption => ({ value, label: { en, ar }, line: { en: lineEn, ar: lineAr } });
 
 export const CHOICES: readonly ChoiceDef[] = [
-  { n: 1, key: 'passed_on_moment', asked: 'later', consumer: 'later: step 4 (decision 38)', fallback: 'partner_reply',
+  { n: 1, key: 'passed_on_moment', asked: 'won', consumer: 'built', fallback: 'partner_reply',
     question: { en: 'When should an RFQ move to "Passed on by me"?', ar: 'متى ينتقل طلب عرض السعر إلى «ما سلّمته»؟' },
     options: [o('partner_reply', 'After the partner replies', 'بعد رد الشريك', 'The RFQ moves as soon as the partner has answered.', 'ينتقل الطلب فور أن يردّ الشريك.'),
       o('confirmation_sent', 'After I send the booking confirmation', 'بعد إرسالي تأكيد الحجز', 'The RFQ stays with you until the booking confirmation is sent.', 'يبقى الطلب لديكم إلى أن يُرسل تأكيد الحجز.')] },
-  { n: 2, key: 'shipper_details_in_booking', asked: 'later', consumer: 'later: step 5 (the booking confirmation; decision 16 holds either way)', fallback: 'with_contact',
+  { n: 2, key: 'shipper_details_in_booking', asked: 'booking_draft', consumer: 'built', fallback: 'with_contact',
     question: { en: 'In the booking confirmation, how much of the shipper should the partner see?', ar: 'في تأكيد الحجز، ما مقدار بيانات الشاحن التي يراها الشريك؟' },
     options: [o('with_contact', 'Name and contact details', 'الاسم وبيانات الاتصال', 'The partner gets the shipper’s name and how to reach them, only in the booking confirmation.', 'يحصل الشريك على اسم الشاحن وطريقة التواصل معه، في تأكيد الحجز فقط.'),
       o('name_only', 'Name only', 'الاسم فقط', 'The partner gets the shipper’s name and nothing else.', 'يحصل الشريك على اسم الشاحن فقط.')] },
-  { n: 3, key: 'plain_yes_from_customer', asked: 'later', consumer: 'later: the customer-answer reader (the answers package records the answer; recording Won follows this choice when it is built)', fallback: 'ask_me',
+  { n: 3, key: 'plain_yes_from_customer', asked: 'plain_yes', consumer: 'built', fallback: 'ask_me',
     question: { en: 'When a customer answers a quotation with a plain yes, what should happen?', ar: 'عندما يردّ العميل على عرض السعر بنعم صريحة، ماذا يحدث؟' },
     options: [o('ask_me', 'Ask me first', 'اسألوني أولاً', 'You are shown the yes and decide whether to record the RFQ as won.', 'تُعرض عليكم النعم وتقرّرون هل يُسجَّل الطلب مكسوباً.'),
       o('record_won', 'Record it as won at once', 'سجّلوه مكسوباً فوراً', 'A plain yes with no condition is recorded as won, and you can undo it.', 'تُسجَّل النعم الصريحة دون شرط مكسوبة، ويمكنكم التراجع.')] },

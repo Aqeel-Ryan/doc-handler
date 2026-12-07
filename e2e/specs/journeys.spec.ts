@@ -196,20 +196,28 @@ test.describe('journeys', () => {
     expect(await pdfTextOf(Buffer.from(quotation.attachments[0]!.base64, 'base64'))).toContain('1,344.00');
     expect(quotation.text).not.toMatch(/Seaway|1,200\.00/);
 
-    // the customer answers "accepted": Won, with the hand-over sheet
+    // the customer answers "accepted": a plain yes WAITS for the person (ask-once choice 3: "ask me first" until they say otherwise); they answer the question, record Won with one click, and the Booking card follows
     const answer = await deliver(KHALID.email, replyTo(quotation, customerMail, ar(lang) ? 'موافقون، يرجى الحجز.' : 'Accepted, please book.', { fromName: 'Ahmed Saleh' }));
     expect(answer.outcome, answer.reason).toBe('handled');
     await toRfq(k);
+    await expect(k.getByTestId('answer-needs-you')).toBeVisible();
+    await expect(k.getByTestId('ask-once-question')).toBeVisible();      // choice 3, asked where it applies
+    await k.getByTestId('ask-once-option-ask_me').click();
+    await k.getByTestId('ask-once-save').click();
+    await k.getByTestId('outcome-won').click();
+    await k.getByTestId('outcome-confirm').click();
     await expect(k.getByTestId('outcome-card')).toHaveAttribute('data-status', 'won');
-    await expect(k.getByTestId('handover-pdf')).toBeVisible();
-    const csv = await k.request.get((await k.getByTestId('handover-csv').getAttribute('href'))!);
+    await expect(k.getByTestId('booking-card')).toBeVisible();   // won by the customer's mail: the legs are made, nothing is drafted or sent
+    await k.getByTestId('booking-by-hand').click();              // the booking confirmation the coordinator sent from their own mail, recorded
+    await expect(k.getByTestId('handover-ops-pdf')).toBeVisible();
+    const csv = await k.request.get((await k.getByTestId('handover-ops-csv').getAttribute('href'))!);
     expect(csv.status()).toBe(200);
     expect(await csv.text()).toContain(reference);
     await k.reload();
     const tl = k.getByTestId('timeline');
     for (const [en, a] of [['Claimed', 'تم الاستلام'], ['The customer name was confirmed', 'تم تأكيد اسم العميل'], ['Requests to partners were drafted', 'كُتبت مسودات الطلبات إلى الشركاء'],
       ['A message was sent', 'أُرسلت رسالة'], ['A partner replied', 'ردّ أحد الشركاء'], ['An option was chosen', 'اختير أحد الخيارات'], ['The quotation was drafted', 'كُتبت مسودة عرض السعر'],
-      ['The customer answered', 'ردّ العميل'], ['Won: the customer accepted', 'فزنا: قبل العميل'], ['Hand-over sheet made', 'أُعدّت ورقة التسليم']] as const) await expect(tl).toContainText(say(lang, en, a));
+      ['The customer answered', 'ردّ العميل'], ['Won: the customer accepted', 'فزنا: قبل العميل'], ['Booking steps made for the partners', 'أُعدّت خطوات الحجز للشركاء']] as const) await expect(tl).toContainText(say(lang, en, a));
     await finish(k, lang, errors);
     await ctx.close();
   });

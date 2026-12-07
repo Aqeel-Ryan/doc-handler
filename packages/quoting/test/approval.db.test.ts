@@ -496,8 +496,12 @@ describe('the engine call for skipping the partner protection document (screens 
       const r = await requestApproval(tx, { rfqId: rfq.id, kind: 'protection_skip', subjectId: leg, hash, snapshot: { partner: 'Seaway Lines', reason: 'urgent' }, actor: actor(w), now: NOW });
       expect(r.kind).toBe('requested');
       expect((await requestApproval(tx, { rfqId: rfq.id, kind: 'protection_skip', subjectId: leg, hash, snapshot: {}, actor: actor(w), now: NOW })).kind).toBe('kept');
+      // a request stands while it is the booking leg's own current one (round 2.3, migration 0065): until the leg points at it, nobody can decide it
+      expect((await approvalState(tx, rfq.id, mina)).requests).toMatchObject([{ kind: 'protection_skip', status: 'pending', canDecide: false }]);
+      const partner = (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, created_by) VALUES (app_current_tenant(), 'Seaway Lines', 'seaway lines', 'shipping_line', 'CN', ARRAY['r@seaway.test'], 'en', 'test') RETURNING id`)).rows[0].id as string;
+      await tx.query(`INSERT INTO booking_leg (id, tenant_id, rfq_id, partner_id, skip_approval_id) VALUES ($1, app_current_tenant(), $2, $3, (SELECT id FROM approval_request WHERE rfq_id = $2))`, [leg, rfq.id, partner]);
       const st = await approvalState(tx, rfq.id, mina);
-      expect(st.requests).toMatchObject([{ kind: 'protection_skip', status: 'pending', canDecide: false }]);   // not current to a quotation: the leg's own hash is wired in the protection round
+      expect(st.requests).toMatchObject([{ kind: 'protection_skip', status: 'pending', canDecide: true }]);
       const rid = (await tx.query(`SELECT id FROM approval_request WHERE rfq_id = $1`, [rfq.id])).rows[0].id;
       expect(await decideApproval(tx, { rfqId: rfq.id, requestId: rid, userId: mina, decision: 'decline', reason: 'Send it to the partner first.', now: NOW })).toMatchObject({ kind: 'declined' });
       expect((await tx.query(`SELECT text FROM alert WHERE kind = 'approval_needed'`)).rows[0].text).toMatch(/needs your approval: skipping the protection document\.$/);

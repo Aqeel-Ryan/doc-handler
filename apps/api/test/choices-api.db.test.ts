@@ -84,11 +84,17 @@ describe('ask-once choices', () => {
     expect((await call('PUT', '/me/choices/footer_on_replies', sara, { value: 'all' })).status).toBe(409);   // with Aqeel on a given answer is changed by asking Aqeel
     await sql(async (tx) => { await saveChoice(tx, { userId: sara.id, key: 'footer_on_replies', value: 'all', actor: 'test' }); expect(await footerOnReplies(sara.id, { tx })).toBe(true); });
   });
-  it('a choice whose consumer is not built is never listed as pending and cannot be saved (404)', async () => {
+  it('a choice whose consumer is not built is never listed as pending and cannot be saved (404); one that is built is asked only when what it controls has come up for the person (409 not_asked_yet)', async () => {
     const all = 'passed_on_moment,shipper_details_in_booking,plain_yes_from_customer,partner_deadline_passed,quotation_layout,draft_language_unknown,quotation_routing,cc_common,footer_on_replies';
     const r = await call('GET', `/me/choices/pending?keys=${all}`, omar);
-    for (const k of ['passed_on_moment', 'shipper_details_in_booking', 'plain_yes_from_customer', 'partner_deadline_passed', 'quotation_layout']) expect(r.json.choices.map((c: { key: string }) => c.key), k).not.toContain(k);
-    expect((await call('PUT', '/me/choices/passed_on_moment', omar, { value: 'partner_reply' })).status).toBe(404);
+    for (const k of ['partner_deadline_passed', 'quotation_layout']) expect(r.json.choices.map((c: { key: string }) => c.key), k).not.toContain(k);
+    expect((await call('PUT', '/me/choices/partner_deadline_passed', omar, { value: 'wait_for_me' })).status).toBe(404);
+    // round 2.3: choices 1, 2 and 3 are built, and asked only where they apply: omar holds no won RFQ and has had no plain yes, so none is asked and none can be saved yet
+    for (const k of ['passed_on_moment', 'shipper_details_in_booking', 'plain_yes_from_customer']) expect(r.json.choices.map((c: { key: string }) => c.key), k).not.toContain(k);
+    for (const [k, v] of [['passed_on_moment', 'partner_reply'], ['shipper_details_in_booking', 'name_only'], ['plain_yes_from_customer', 'record_won']] as const) {
+      const put = await call('PUT', `/me/choices/${k}`, omar, { value: v });
+      expect(put.status, k).toBe(409); expect(put.json.error.code).toBe('not_asked_yet');
+    }
   });
   it('"My choices" (decision 39) exists only while Aqeel is off for the company, lists only the caller\'s own answers, and a change is refused while Aqeel is on', async () => {
     await call('PUT', '/me/choices/quotation_routing', omar, { value: 'show' });

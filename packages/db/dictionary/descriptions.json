@@ -19,11 +19,13 @@
   "auth_mfa_challenge": "A pending second-factor challenge during sign-in (security only).",
   "auth_session": "A signed-in session (security only).",
   "auth_token": "A single-use token for an invitation, password reset or recovery (security only).",
+  "booking_leg": "One chosen partner on the accepted option of a won RFQ: the protection document step, the booking confirmation and what a person typed after the partner replied. Its state is worked out from these facts, not stored.",
   "colleague_question": "A question a coordinator asked a colleague inside the company about an RFQ, and the answer the coordinator entered (the colleague's mail text is not stored).",
   "common_dismissal": "A \"Not for us\" mark on a mail in the common mailbox (applies to everyone, with a 12-hour undo).",
   "company": "A forwarder company that uses MARSA: the tenant. All other company data points here.",
   "company_branding": "The company's look on quotations and documents.",
   "company_directory": "The list of company IDs, read before a company is known (for example at sign-in). IDs only.",
+  "company_document": "A document the Owner uploaded for the whole company (today the partner protection document); a replacement is a new version and the old one stays on record.",
   "company_domain": "An email domain that belongs to the company, used to tell inside mail from outside mail.",
   "company_holiday": "A non-working day of the company (used for working-hours figures).",
   "company_port_alias": "A spelling of a place the company uses, and the UN/LOCODE it means (learned from confirmations).",
@@ -49,6 +51,7 @@
   "mailbox": "A mailbox connected to MARSA (a person's own, or the common RFQ mailbox).",
   "mailbox_registry": "Lookup of a mailbox ID to its company, read before the company is known. IDs only.",
   "margin_rule": "A markup rule by mode, countries or customer (owned by the Owner).",
+  "message_file": "The company document attached to a draft mail to a partner, with the checksum the message hash covers.",
   "oauth_state_use": "A single-use sign-in nonce, kept to stop replays (security only).",
   "partner_quote": "A price a freight partner gave for an RFQ lane: read from mail, typed, or taken from a rate sheet.",
   "partner_reply": "A mail (or pasted text) from a partner about an RFQ.",
@@ -72,6 +75,8 @@
   "ref_mode": "Code list: transport modes.",
   "ref_outcome_reason": "Code list: why an RFQ or quotation ended.",
   "ref_partner_quote_reason": "Code list: why a partner quote won, lost, was withdrawn or expired.",
+  "ref_protection_decline_reason": "The reasons a partner may be recorded as declining the partner protection document (a code list).",
+  "ref_protection_skip_reason": "The reasons a coordinator may give for skipping the partner protection document (a code list).",
   "ref_unit": "Code list: what a price is per (one vocabulary).",
   "ref_unlocode": "Code list: UN/LOCODE places (ports, airports, inland places).",
   "review_log": "Append-only log of every review: what the system proposed and what the person answered. The best source for training.",
@@ -764,6 +769,120 @@
   "auth_token.used_at": {
    "d": "When it was used (UTC)."
   },
+  "booking_leg.answered_at": {
+   "d": "When they answered."
+  },
+  "booking_leg.answered_by": {
+   "d": "The person who answered."
+  },
+  "booking_leg.booking_decline_code": {
+   "d": "Why the partner declined the booking (a code)."
+  },
+  "booking_leg.booking_declined_at": {
+   "d": "When a person recorded that the partner declined the booking."
+  },
+  "booking_leg.booking_number": {
+   "d": "The booking number a person typed after the partner replied (60 characters at most).",
+   "f": [
+    "personal"
+   ]
+  },
+  "booking_leg.cancelled_at": {
+   "d": "When the leg was cancelled because the RFQ was reopened."
+  },
+  "booking_leg.cases": {
+   "d": "Which protection cases applied when the RFQ was won (new_customer, new_partner); frozen then."
+  },
+  "booking_leg.confirmation_message_id": {
+   "d": "The booking confirmation mail to the partner."
+  },
+  "booking_leg.confirmed_at": {
+   "d": "When the booking confirmation was sent, or recorded as sent by hand."
+  },
+  "booking_leg.confirmed_by": {
+   "d": "The person who sent it or recorded it."
+  },
+  "booking_leg.confirmed_how": {
+   "d": "How the leg was confirmed: sent (through MARSA) or by_hand (the person sent it from their own mail and recorded it)."
+  },
+  "booking_leg.created_at": {
+   "d": "When the leg was created (when the RFQ was won)."
+  },
+  "booking_leg.customer_quote_id": {
+   "d": "The quotation the customer accepted."
+  },
+  "booking_leg.cutoff_note": {
+   "d": "The cut-off times a person typed (300 characters at most).",
+   "f": [
+    "personal"
+   ]
+  },
+  "booking_leg.generation": {
+   "d": "Which win of the RFQ this leg belongs to: 1 for the first, one more after a reopen and a new win."
+  },
+  "booking_leg.id": {
+   "d": "The identifier of the leg."
+  },
+  "booking_leg.lane_ids": {
+   "d": "The lanes of the RFQ this partner prices."
+  },
+  "booking_leg.partner_id": {
+   "d": "The freight partner the leg books with."
+  },
+  "booking_leg.partner_quote_id": {
+   "d": "The partner quote the accepted option rests on for this partner."
+  },
+  "booking_leg.protection_answer": {
+   "d": "The coordinator's answer to \"send the protection document first?\": yes or no."
+  },
+  "booking_leg.protection_decline_code": {
+   "d": "Why the partner declined the document (a code)."
+  },
+  "booking_leg.protection_declined_at": {
+   "d": "When a person recorded that the partner declined the document."
+  },
+  "booking_leg.protection_document_id": {
+   "d": "The company document version attached to that mail."
+  },
+  "booking_leg.protection_message_id": {
+   "d": "The mail to the partner that carries the protection document."
+  },
+  "booking_leg.quote_version": {
+   "d": "The version number of the accepted quotation."
+  },
+  "booking_leg.reply_read_at": {
+   "d": "When they ticked it."
+  },
+  "booking_leg.reply_read_by": {
+   "d": "The person who ticked that they read the partner's reply."
+  },
+  "booking_leg.rfq_id": {
+   "d": "The won RFQ the leg belongs to."
+  },
+  "booking_leg.sailing_date": {
+   "d": "The sailing date a person typed."
+  },
+  "booking_leg.skip_approval_id": {
+   "d": "The manager approval request for the skip, when a manager was asked."
+  },
+  "booking_leg.skip_note": {
+   "d": "A short note a person typed with the skip (300 characters at most).",
+   "f": [
+    "personal"
+   ]
+  },
+  "booking_leg.skip_reason_code": {
+   "d": "Why the document was skipped (a code)."
+  },
+  "booking_leg.tenant_id": {
+   "d": "The company this leg belongs to."
+  },
+  "booking_leg.vessel_voyage": {
+   "d": "The vessel and voyage a person typed (120 characters at most).",
+   "f": [
+    "personal"
+   ]
+  },
   "colleague_question.answer_figure": {
    "d": "A structured figure entered with the answer (for example a duty estimate), where the template has one."
   },
@@ -880,6 +999,48 @@
   },
   "company_directory.tenant_id": {
    "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "company_document.bytes": {
+   "d": "The size of the file in bytes (10 MB at most)."
+  },
+  "company_document.filename": {
+   "d": "The file name the Owner uploaded (up to 200 characters).",
+   "f": [
+    "personal"
+   ]
+  },
+  "company_document.id": {
+   "d": "The identifier of the document version."
+  },
+  "company_document.kind": {
+   "d": "What the document is (partner_protection)."
+  },
+  "company_document.mime": {
+   "d": "The file type (application/pdf only)."
+  },
+  "company_document.object_key": {
+   "d": "Where the file is kept in the private file store."
+  },
+  "company_document.replaced_at": {
+   "d": "When a newer version replaced this one, or empty while it is the current one."
+  },
+  "company_document.replaced_by": {
+   "d": "The Owner who replaced it, or empty while it is the current one."
+  },
+  "company_document.sha256": {
+   "d": "The SHA-256 checksum of the file."
+  },
+  "company_document.tenant_id": {
+   "d": "The company this document belongs to."
+  },
+  "company_document.uploaded_at": {
+   "d": "When this version was uploaded."
+  },
+  "company_document.uploaded_by": {
+   "d": "The Owner who uploaded this version."
+  },
+  "company_document.version": {
+   "d": "The version number: 1 for the first upload, one more for each replacement."
   },
   "company_domain.created_at": {
    "d": "When the row was created (UTC)."
@@ -2025,6 +2186,27 @@
   "margin_rule.updated_by": {
    "d": "Who changed it last."
   },
+  "message_file.company_document_id": {
+   "d": "The company document version that is attached."
+  },
+  "message_file.created_at": {
+   "d": "When the file was attached."
+  },
+  "message_file.filename": {
+   "d": "The file name shown on the mail (up to 200 characters).",
+   "f": [
+    "personal"
+   ]
+  },
+  "message_file.message_id": {
+   "d": "The draft mail the file is attached to."
+  },
+  "message_file.sha256": {
+   "d": "The checksum of the attached file, covered by the message hash."
+  },
+  "message_file.tenant_id": {
+   "d": "The company this belongs to."
+  },
   "oauth_state_use.nonce_hash": {
    "d": "Hash of the nonce.",
    "f": [
@@ -2245,6 +2427,9 @@
   },
   "partner_reply.partner_id": {
    "d": "The partner."
+  },
+  "partner_reply.purpose": {
+   "d": "What the reply answers: quote (a rate request), protection (the protection document) or booking (the booking confirmation). Only a quote reply is read for prices."
   },
   "partner_reply.read_by": {
    "d": "rules, model or rules+model."
@@ -2783,6 +2968,24 @@
   "ref_partner_quote_reason.sort": {
    "d": "Display order."
   },
+  "ref_protection_decline_reason.code": {
+   "d": "The code of the reason (lower case words joined by underscores)."
+  },
+  "ref_protection_decline_reason.label": {
+   "d": "The words the screen shows for the reason."
+  },
+  "ref_protection_decline_reason.sort": {
+   "d": "The order the reasons are listed in."
+  },
+  "ref_protection_skip_reason.code": {
+   "d": "The code of the reason (lower case words joined by underscores)."
+  },
+  "ref_protection_skip_reason.label": {
+   "d": "The words the screen shows for the reason."
+  },
+  "ref_protection_skip_reason.sort": {
+   "d": "The order the reasons are listed in."
+  },
   "ref_unit.aliases": {
    "d": "Other spellings the readers use."
   },
@@ -2913,6 +3116,9 @@
     "model"
    ]
   },
+  "rfq.booking_confirmed_at": {
+   "d": "When every leg of the won RFQ had its booking confirmation sent."
+  },
   "rfq.cargo_facts": {
    "d": "What the customer stated about the pieces: size, weight of a piece, stackable, dangerous goods, temperature; each with its unit, the customer's sentence (at most 300 characters) and how it was read.",
    "f": [
@@ -3011,6 +3217,9 @@
     "mail"
    ]
   },
+  "rfq.handover_moment": {
+   "d": "The coordinator's choice, copied when the RFQ was won, for when it moves to \"Passed on by me\": partner_reply or confirmation_sent."
+  },
   "rfq.held_reason": {
    "d": "Why partner requests are held (for example a possible duplicate).",
    "f": [
@@ -3096,6 +3305,9 @@
   },
   "rfq.passed_from_id": {
    "d": "The coordinator who passed it on."
+  },
+  "rfq.passed_on_at": {
+   "d": "When the RFQ moved to \"Passed on by me\" for its assignee."
   },
   "rfq.pause_reason": {
    "d": "Why it was paused (free text up to 300 characters).",
@@ -3500,6 +3712,9 @@
   },
   "rfq_message.last_reminder_at": {
    "d": "When the last reminder went (UTC)."
+  },
+  "rfq_message.leg_id": {
+   "d": "The booking leg a protection or booking mail belongs to."
   },
   "rfq_message.mailbox_id": {
    "d": "The mailbox it is sent from."

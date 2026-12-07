@@ -20,6 +20,9 @@ export const PARTNER_TEXT_WRITERS: Writer[] = [
   { file: 'packages/sourcing/src/service/replies.ts', fn: 'draftFollowup', kinds: ['partner_followup'], guard: 'guarded', footer: 'stamps', note: 'Asking a partner again for what the reply left out, or the person\'s own text.' },
   { file: 'packages/sourcing/src/service/thread-reply.ts', fn: 'draftPartnerThreadReply', kinds: ['partner_followup'], guard: 'guarded', footer: 'stamps', note: 'A reply from the inbox to a partner\'s own mail (step 3c): empty body, the subject and addresses checked first.' },
   { file: 'packages/aqeel/src/service/tools.ts', fn: 'prepare_reminder', kinds: ['partner_reminder', 'customer_reminder'], guard: 'generated', footer: 'stamps', note: 'Aqeel drafts a reminder: to a partner (partnerReminderMessage) or to the customer (template).' },
+  { file: 'packages/outcome/src/service/booking.ts', fn: 'answerProtection', kinds: ['partner_protection'], guard: 'generated', footer: 'stamps', note: 'After Won: the protection document message (partnerProtectionMessage): the company, the partner and our reference only. A person\'s Yes makes the draft; a person sends it.' },
+  { file: 'packages/outcome/src/service/booking.ts', fn: 'refreshProtectionDraft', kinds: ['partner_protection'], guard: 'guarded', footer: 'keeps', note: 'The Owner replaced the document after the draft was made: the same generated words, the guard run first, the draft keeps its footer.' },
+  { file: 'packages/outcome/src/service/booking.ts', fn: 'draftBooking', kinds: ['partner_booking'], guard: 'guarded', footer: 'stamps', note: 'After Won: the booking confirmation (partnerBookingMessage). The ONE partner text that names the shipper and consignee (decision 16): assertNoCustomerBooking takes out the lines Spot rendered from the RFQ\'s person-confirmed parties and checks everything else.' },
 ];
 
 /** Partner writers that write only through the writers above (no SQL of their own on rfq_message text). */

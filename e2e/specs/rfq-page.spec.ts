@@ -33,7 +33,7 @@ test('edit details saves the facts and the page shows them', async ({ page }) =>
   await expect(page.getByTestId('flags').locator('.chip').first()).toBeVisible();
 });
 
-test('a coordinator passes an RFQ on to another coordinator; there is no reassign button; the one who passed it reads it, read only, under "Passed on by me"', async ({ page, browser }, info) => {
+test('a coordinator passes an RFQ on to another coordinator; there is no reassign button; the one who passed it can still read it, read only; "Passed on by me" is the list of her own RFQs after hand-over (decision 38), not this', async ({ page, browser }, info) => {
   const made = await makeRfq(page);
   await page.goto(`/rfqs/${made.id}`);
   await expect(page.getByTestId('reassign')).toHaveCount(0);
@@ -45,8 +45,9 @@ test('a coordinator passes an RFQ on to another coordinator; there is no reassig
   await expect(page.getByTestId('claim')).toHaveCount(0);
   await expect(page.getByTestId('pass-on')).toHaveCount(0);   // it is Omar's now: Sara cannot pass it on again or take it back
   await expect(page.getByTestId('timeline')).toContainText('Omar');
+  // decision 38 (round 2.3): "Passed on by me" no longer lists an RFQ handed to another coordinator: it lists the person's OWN RFQs after hand-over (a won RFQ at the moment they chose)
   await page.goto('/rfqs?scope=passed&tab=all');
-  await expect(page.getByTestId('board-row').filter({ hasText: made.reference })).toHaveCount(1);
+  await expect(page.getByTestId('board-row').filter({ hasText: made.reference })).toHaveCount(0);
   // Omar has it; it is no longer in Sara's "Mine"
   await page.goto('/rfqs?scope=mine&tab=all');
   await expect(page.getByTestId('board-row').filter({ hasText: made.reference })).toHaveCount(0);

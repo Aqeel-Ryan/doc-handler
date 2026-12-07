@@ -81,7 +81,7 @@ export interface RfqItem {
 }
 export interface RfqList {
   items: RfqItem[];
-  counts: { mine: number; unassigned: number; seen: number; todo: number };
+  counts: { mine: number; unassigned: number; seen: number; todo: number; passed?: number };
   banners: { unassigned: number; needPerson: number; reviewsOpen?: number };
   /** A manager signing in while the Managers switch is off. */
   managersOff?: boolean;

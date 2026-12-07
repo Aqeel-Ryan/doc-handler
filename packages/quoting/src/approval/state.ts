@@ -44,8 +44,10 @@ export async function approvalState(tx: Tx, rfqId: string, viewerId: string): Pr
        LEFT JOIN app_user m ON m.tenant_id = a.tenant_id AND m.id = a.manager_id LEFT JOIN app_user d ON d.tenant_id = a.tenant_id AND d.id = a.decided_by
       WHERE a.rfq_id = $1 ORDER BY a.requested_at DESC, a.id LIMIT 50`, [rfqId])).rows;
   const hash = base.quote?.hash ?? null;
+  // a request to skip the partner protection document (subject: a booking leg of the won RFQ) stands while it is the leg's own current request (migration 0065): a leg that was cancelled by a reopen has none
+  const legRequests = new Set((await tx.query(`SELECT skip_approval_id FROM booking_leg WHERE rfq_id = $1 AND cancelled_at IS NULL AND skip_approval_id IS NOT NULL`, [rfqId])).rows.map((x) => x.skip_approval_id as string));
   const requests: RequestView[] = rows.map((r) => {
-    const current = !!hash && r.subject_id === base.quote?.quoteId && String(r.terms_hash).trim() === hash;
+    const current = r.kind === 'protection_skip' ? legRequests.has(r.id) : !!hash && r.subject_id === base.quote?.quoteId && String(r.terms_hash).trim() === hash;
     return {
       id: r.id, kind: r.kind, subjectId: r.subject_id, status: r.status, requestedAt: r.requested_at, requestedBy: r.requested_by, managerId: r.manager_id, managerName: r.manager_name ?? null,
       decidedAt: r.decided_at, decidedByName: r.decided_by_name ?? null, reason: r.decision_reason, cancelledWhy: r.cancelled_why, reminded: !!r.reminder_at, snapshot: r.snapshot ?? {},

@@ -5,6 +5,8 @@ import { apiFetch, errorText, json } from '@/lib/client';
 import { Button, Card, Latin, StatusPill } from '@/components/ui';
 import { T, TD, useTr } from '@/components/T';
 import { FIELD_LABEL, INTENT_LINE, type AnswersData, type ProposalItem } from './answers';
+import type { PendingAnswer, PendingChoice } from '@/lib/choices';
+import { AskOnce } from '@/components/features/choices/AskOnce';
 
 /**
  * The "Customer answer" card of an RFQ page: what the customer's mail was read as (never the mail itself: it is not stored), what needs a person, the changes the customer asks for
@@ -23,6 +25,18 @@ export function CustomerAnswer({ rfqId, canEdit }: { rfqId: string; canEdit: boo
     if (r?.ok) setData((await r.json()) as AnswersData);
   }, [base]);
   useEffect(() => { void load(); }, [load]);
+  // ask-once choice 3 (decision 18): the first time a customer's plain yes comes in on an RFQ of this person, they say whether such a yes is recorded as won at once or shown to them first
+  const [ask, setAsk] = useState<PendingChoice[] | null>(null);
+  const plainYes = !!data?.answers.some((a) => a.plainYes);
+  useEffect(() => {
+    if (!canEdit || !plainYes) return;
+    let live = true;
+    void (async () => {
+      const r = await apiFetch('/me/choices/pending?keys=plain_yes_from_customer').catch(() => null);
+      if (live && r?.ok) { const p = (await r.json()) as PendingAnswer; if (p.choices.length) setAsk(p.choices); }
+    })();
+    return () => { live = false; };
+  }, [canEdit, plainYes]);
 
   async function act(key: string, path: string, then?: (j: Record<string, unknown>) => void) {
     setBusy(key); setErr(null);
@@ -45,6 +59,7 @@ export function CustomerAnswer({ rfqId, canEdit }: { rfqId: string; canEdit: boo
         {data.answers.some((a) => a.needsPerson) && <StatusPill tone="need" icon="alert"><span data-testid="answer-needs-you"><T>Needs you</T></span></StatusPill>}
       </div>
       <p className="muted small" style={{ margin: 0 }}><T>Spot keeps what the mail was read as, not the mail. Open the mail in the mailbox to read it.</T></p>
+      {ask && <AskOnce inline choices={ask} onDone={() => setAsk(null)} />}
       {cancel && (
         <div className="notice" role="status" data-testid="cancellation-banner">
           <p style={{ margin: 0 }}><T>The customer asked to cancel. The RFQ is paused until you decide.</T></p>

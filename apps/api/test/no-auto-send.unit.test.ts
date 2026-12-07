@@ -288,9 +288,10 @@ describe('approvals send nothing and Aqeel never approves', () => {
   });
   it('the approval module is reached only from the places that need it, and no assistant or worker file is among them', () => {
     const users = where(/from\s+['"]@spot\/quoting\/approval['"]/).sort();
+    // the booking service (round 2.3) asks the manager to skip the protection document through the engine's requestApproval; it decides nothing
     expect(users).toEqual([
       'apps/api/src/modules/approvals/approvals.controller.ts', 'apps/api/src/modules/quotation/quotation.controller.ts', 'apps/api/src/modules/rfqs/rfqs.controller.ts', 'apps/api/src/modules/settings/settings.controller.ts', 'apps/api/src/modules/team/team.controller.ts',
-    ]);
+    ].concat(['packages/outcome/src/service/booking.ts']).sort());
     // inside the package: the quotation service and the send guard use it; nothing else
     const inner = where(/from\s+['"]\.\.\/approval\/[\w-]+(\.ts)?['"]/).sort();
     expect(inner).toEqual(['packages/quoting/src/quotation/service.ts', 'packages/quoting/src/send/prepare.ts', 'packages/quoting/src/send/view.ts']);
@@ -369,5 +370,28 @@ describe('nothing composes or sends ordinary mail without a person (step 3c)', (
     const t = text.get(path.join(root, 'packages/intake/src/inbox/compose.ts'))!;
     expect(/'(sent|sending)'|\.sendRaw\(|@spot\/mail\/(send|compose)/.test(t.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''))).toBe(false);
     expect(t).toMatch(/VALUES \(app_current_tenant\(\), \$1, \$2, 'draft'/);
+  });
+});
+
+// AFTER WON (round 2.3): the protection document message and the booking confirmation are DRAFTS made by a person's click and sent by a person through the Send route. Same shape of proof as above.
+describe('After Won sends nothing by itself', () => {
+  const BOOKING = ['packages/outcome/src/service/booking.ts', 'packages/outcome/src/service/handover.ts', 'packages/kernel/src/booking-state.ts', 'packages/kernel/src/passed-on.ts', 'apps/api/src/modules/booking/booking.controller.ts', 'apps/api/src/modules/booking/protection-document.controller.ts'];
+  it('the booking code has no import path to the send door, the mail package or the Send route, and calls no send', () => {
+    for (const f of BOOKING) {
+      const t = (text.get(path.join(root, f)) ?? '').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+      expect(t.length, f).toBeGreaterThan(0);
+      expect(/@spot\/mail|modules\/send|prepareSend|recordSent\(|sendRaw|openDoor|buildRfc822|nodemailer/.test(t), f).toBe(false);
+    }
+  });
+  it('every message the booking code writes is a DRAFT: no INSERT names a status, so the database default (draft) is the only one', () => {
+    const t = text.get(path.join(root, 'packages/outcome/src/service/booking.ts'))!;
+    const inserts = [...t.matchAll(/INSERT INTO rfq_message[^`]*`/g)].map((m) => m[0]);
+    expect(inserts).toHaveLength(2);   // the protection message and the booking confirmation
+    for (const i of inserts) expect(/status|'sent'|'sending'/.test(i.split('VALUES')[0]!), i.slice(0, 120)).toBe(false);
+    expect(/status = 'sent'|status = 'sending'/.test(t.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/WHERE[^`]*status IN \('draft', 'failed'\)/g, ''))).toBe(false);
+  });
+  it('the only callers of the booking confirmation hook are the Send route (after recordSent, in its transaction) and its "it went" route; the worker and Aqeel never call it', () => {
+    expect(where(/\bonMessageSent\(/).filter((f) => !f.startsWith('packages/outcome/'))).toEqual([SEND_ROUTE]);
+    expect(where(/\b(answerProtection|draftBooking|markBookingSentByHand|markReplyRead)\(/).filter((f) => !f.startsWith('packages/outcome/') && !f.startsWith('apps/api/src/modules/booking/'))).toEqual([]);
   });
 });

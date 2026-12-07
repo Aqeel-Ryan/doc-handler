@@ -16,7 +16,7 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 
 ## Size
 
-100 tables, 1172 columns. Export classes: never 563, export 574, export_opt_in 29, export_pseudonym 6.
+105 tables, 1236 columns. Export classes: never 567, export 630, export_opt_in 33, export_pseudonym 6.
 
 ## Tables
 
@@ -38,11 +38,13 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 - [auth_mfa_challenge](#auth_mfa_challenge): A pending second-factor challenge during sign-in (security only).
 - [auth_session](#auth_session): A signed-in session (security only).
 - [auth_token](#auth_token): A single-use token for an invitation, password reset or recovery (security only).
+- [booking_leg](#booking_leg): One chosen partner on the accepted option of a won RFQ: the protection document step, the booking confirmation and what a person typed after the partner replied. Its state is worked out from these facts, not stored.
 - [colleague_question](#colleague_question): A question a coordinator asked a colleague inside the company about an RFQ, and the answer the coordinator entered (the colleague's mail text is not stored).
 - [common_dismissal](#common_dismissal): A "Not for us" mark on a mail in the common mailbox (applies to everyone, with a 12-hour undo).
 - [company](#company): A forwarder company that uses MARSA: the tenant. All other company data points here.
 - [company_branding](#company_branding): The company's look on quotations and documents.
 - [company_directory](#company_directory): The list of company IDs, read before a company is known (for example at sign-in). IDs only.
+- [company_document](#company_document): A document the Owner uploaded for the whole company (today the partner protection document); a replacement is a new version and the old one stays on record.
 - [company_domain](#company_domain): An email domain that belongs to the company, used to tell inside mail from outside mail.
 - [company_holiday](#company_holiday): A non-working day of the company (used for working-hours figures).
 - [company_port_alias](#company_port_alias): A spelling of a place the company uses, and the UN/LOCODE it means (learned from confirmations).
@@ -68,6 +70,7 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 - [mailbox](#mailbox): A mailbox connected to MARSA (a person's own, or the common RFQ mailbox).
 - [mailbox_registry](#mailbox_registry): Lookup of a mailbox ID to its company, read before the company is known. IDs only.
 - [margin_rule](#margin_rule): A markup rule by mode, countries or customer (owned by the Owner).
+- [message_file](#message_file): The company document attached to a draft mail to a partner, with the checksum the message hash covers.
 - [oauth_state_use](#oauth_state_use) (not company-scoped): A single-use sign-in nonce, kept to stop replays (security only).
 - [partner_quote](#partner_quote): A price a freight partner gave for an RFQ lane: read from mail, typed, or taken from a rate sheet.
 - [partner_reply](#partner_reply): A mail (or pasted text) from a partner about an RFQ.
@@ -91,6 +94,8 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 - [ref_mode](#ref_mode) (not company-scoped): Code list: transport modes.
 - [ref_outcome_reason](#ref_outcome_reason) (not company-scoped): Code list: why an RFQ or quotation ended.
 - [ref_partner_quote_reason](#ref_partner_quote_reason) (not company-scoped): Code list: why a partner quote won, lost, was withdrawn or expired.
+- [ref_protection_decline_reason](#ref_protection_decline_reason) (not company-scoped): The reasons a partner may be recorded as declining the partner protection document (a code list).
+- [ref_protection_skip_reason](#ref_protection_skip_reason) (not company-scoped): The reasons a coordinator may give for skipping the partner protection document (a code list).
 - [ref_unit](#ref_unit) (not company-scoped): Code list: what a price is per (one vocabulary).
 - [ref_unlocode](#ref_unlocode) (not company-scoped): Code list: UN/LOCODE places (ports, airports, inland places).
 - [review_log](#review_log): Append-only log of every review: what the system proposed and what the person answered. The best source for training.
@@ -423,6 +428,47 @@ A single-use token for an invitation, password reset or recovery (security only)
 | `revoked_at` | timestamp with time zone | yes | When it was cancelled (UTC). |  | UTC |  | never |
 | `also_coordinator` | boolean | no | For an invited Owner: also works RFQs as a coordinator. |  |  |  | never |
 
+### booking_leg
+
+One chosen partner on the accepted option of a won RFQ: the protection document step, the booking confirmation and what a person typed after the partner replied. Its state is worked out from these facts, not stored.
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | The identifier of the leg. |  |  |  | export |
+| `tenant_id` | uuid | no | The company this leg belongs to. |  |  |  | export |
+| `rfq_id` | uuid | no | The won RFQ the leg belongs to. |  |  |  | export |
+| `generation` | integer | no | Which win of the RFQ this leg belongs to: 1 for the first, one more after a reopen and a new win. |  |  |  | export |
+| `partner_id` | uuid | no | The freight partner the leg books with. |  |  |  | export |
+| `lane_ids` | uuid[] | no | The lanes of the RFQ this partner prices. |  |  |  | export |
+| `customer_quote_id` | uuid | yes | The quotation the customer accepted. |  |  |  | export |
+| `quote_version` | integer | yes | The version number of the accepted quotation. |  |  |  | export |
+| `partner_quote_id` | uuid | yes | The partner quote the accepted option rests on for this partner. |  |  |  | export |
+| `cases` | text[] | no | Which protection cases applied when the RFQ was won (new_customer, new_partner); frozen then. |  |  |  | export |
+| `protection_answer` | text | yes | The coordinator's answer to "send the protection document first?": yes or no. |  |  |  | export |
+| `answered_by` | uuid | yes | The person who answered. |  |  |  | export |
+| `answered_at` | timestamp with time zone | yes | When they answered. A moment in time, stored in UTC. |  | UTC |  | export |
+| `skip_reason_code` | text | yes | Why the document was skipped (a code). Code list: ref_protection_skip_reason. | ref_protection_skip_reason |  |  | export |
+| `skip_note` | character varying(300) | yes | A short note a person typed with the skip (300 characters at most). [personal data] |  |  | personal | never |
+| `skip_approval_id` | uuid | yes | The manager approval request for the skip, when a manager was asked. |  |  |  | export |
+| `protection_message_id` | uuid | yes | The mail to the partner that carries the protection document. |  |  |  | export |
+| `protection_document_id` | uuid | yes | The company document version attached to that mail. |  |  |  | export |
+| `protection_declined_at` | timestamp with time zone | yes | When a person recorded that the partner declined the document. A moment in time, stored in UTC. |  | UTC |  | export |
+| `protection_decline_code` | text | yes | Why the partner declined the document (a code). Code list: ref_protection_decline_reason. | ref_protection_decline_reason |  |  | export |
+| `reply_read_by` | uuid | yes | The person who ticked that they read the partner's reply. |  |  |  | export |
+| `reply_read_at` | timestamp with time zone | yes | When they ticked it. A moment in time, stored in UTC. |  | UTC |  | export |
+| `booking_declined_at` | timestamp with time zone | yes | When a person recorded that the partner declined the booking. A moment in time, stored in UTC. |  | UTC |  | export |
+| `booking_decline_code` | text | yes | Why the partner declined the booking (a code). Code list: ref_decline_reason. | ref_decline_reason |  |  | export |
+| `confirmation_message_id` | uuid | yes | The booking confirmation mail to the partner. |  |  |  | export |
+| `confirmed_at` | timestamp with time zone | yes | When the booking confirmation was sent, or recorded as sent by hand. A moment in time, stored in UTC. |  | UTC |  | export |
+| `confirmed_by` | uuid | yes | The person who sent it or recorded it. |  |  |  | export |
+| `confirmed_how` | text | yes | How the leg was confirmed: sent (through MARSA) or by_hand (the person sent it from their own mail and recorded it). |  |  |  | export |
+| `booking_number` | character varying(60) | yes | The booking number a person typed after the partner replied (60 characters at most). [personal data] |  |  | personal | export_opt_in |
+| `vessel_voyage` | character varying(120) | yes | The vessel and voyage a person typed (120 characters at most). [personal data] |  |  | personal | export_opt_in |
+| `sailing_date` | date | yes | The sailing date a person typed. A calendar date in the company's time zone (company_setting.timezone). |  | company day |  | export |
+| `cutoff_note` | character varying(300) | yes | The cut-off times a person typed (300 characters at most). [personal data] |  |  | personal | never |
+| `cancelled_at` | timestamp with time zone | yes | When the leg was cancelled because the RFQ was reopened. A moment in time, stored in UTC. |  | UTC |  | export |
+| `created_at` | timestamp with time zone | no | When the leg was created (when the RFQ was won). A moment in time, stored in UTC. |  | UTC |  | export |
+
 ### colleague_question
 
 A question a coordinator asked a colleague inside the company about an RFQ, and the answer the coordinator entered (the colleague's mail text is not stored).
@@ -493,6 +539,26 @@ The list of company IDs, read before a company is known (for example at sign-in)
 | Column | Type | Null | What it holds | Code list | Time | Flags | Export |
 |---|---|---|---|---|---|---|---|
 | `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | never |
+
+### company_document
+
+A document the Owner uploaded for the whole company (today the partner protection document); a replacement is a new version and the old one stays on record.
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | The identifier of the document version. |  |  |  | export |
+| `tenant_id` | uuid | no | The company this document belongs to. |  |  |  | export |
+| `kind` | text | no | What the document is (partner_protection). |  |  |  | export |
+| `version` | integer | no | The version number: 1 for the first upload, one more for each replacement. |  |  |  | export |
+| `filename` | character varying(200) | no | The file name the Owner uploaded (up to 200 characters). [personal data] |  |  | personal | export_opt_in |
+| `mime` | text | no | The file type (application/pdf only). |  |  |  | export |
+| `bytes` | integer | no | The size of the file in bytes (10 MB at most). |  |  |  | export |
+| `sha256` | character(64) | no | The SHA-256 checksum of the file. |  |  |  | export |
+| `object_key` | text | no | Where the file is kept in the private file store. |  |  |  | never |
+| `uploaded_by` | uuid | no | The Owner who uploaded this version. |  |  |  | export |
+| `uploaded_at` | timestamp with time zone | no | When this version was uploaded. A moment in time, stored in UTC. |  | UTC |  | export |
+| `replaced_at` | timestamp with time zone | yes | When a newer version replaced this one, or empty while it is the current one. A moment in time, stored in UTC. |  | UTC |  | export |
+| `replaced_by` | uuid | yes | The Owner who replaced it, or empty while it is the current one. |  |  |  | export |
 
 ### company_domain
 
@@ -1020,6 +1086,19 @@ A markup rule by mode, countries or customer (owned by the Owner).
 | `updated_by` | text | yes | Who changed it last. |  |  |  | export |
 | `updated_at` | timestamp with time zone | yes | When the row was last changed (UTC). |  | UTC |  | export |
 
+### message_file
+
+The company document attached to a draft mail to a partner, with the checksum the message hash covers.
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `message_id` | uuid | no | The draft mail the file is attached to. |  |  |  | export |
+| `tenant_id` | uuid | no | The company this belongs to. |  |  |  | export |
+| `company_document_id` | uuid | no | The company document version that is attached. |  |  |  | export |
+| `filename` | character varying(200) | no | The file name shown on the mail (up to 200 characters). [personal data] |  |  | personal | export_opt_in |
+| `sha256` | character(64) | no | The checksum of the attached file, covered by the message hash. |  |  |  | export |
+| `created_at` | timestamp with time zone | no | When the file was attached. A moment in time, stored in UTC. |  | UTC |  | export |
+
 ### oauth_state_use
 
 A single-use sign-in nonce, kept to stop replays (security only). (Shared data: not owned by one company.)
@@ -1106,6 +1185,7 @@ A mail (or pasted text) from a partner about an RFQ.
 | `created_at` | timestamp with time zone | no | When the row was created (UTC). |  | UTC |  | export |
 | `decline_reason` | text | yes | Why the partner declined (code list ref_decline_reason), set by rules. | ref_decline_reason |  |  | export |
 | `source_model_task` | text | yes | The model task that read it (name only), when a model took part. Set from read_by. |  |  |  | export |
+| `purpose` | text | no | What the reply answers: quote (a rate request), protection (the protection document) or booking (the booking confirmation). Only a quote reply is read for prices. |  |  |  | export |
 
 ### partner_reply_file
 
@@ -1400,6 +1480,26 @@ Code list: why a partner quote won, lost, was withdrawn or expired. (Shared data
 | `label` | text | no | Plain-English name. |  |  |  | export |
 | `sort` | smallint | no | Display order. |  |  |  | export |
 
+### ref_protection_decline_reason
+
+The reasons a partner may be recorded as declining the partner protection document (a code list). (Shared data: not owned by one company.)
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `code` | text | no | The code of the reason (lower case words joined by underscores). |  |  |  | export |
+| `label` | text | no | The words the screen shows for the reason. |  |  |  | export |
+| `sort` | smallint | no | The order the reasons are listed in. |  |  |  | export |
+
+### ref_protection_skip_reason
+
+The reasons a coordinator may give for skipping the partner protection document (a code list). (Shared data: not owned by one company.)
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `code` | text | no | The code of the reason (lower case words joined by underscores). |  |  |  | export |
+| `label` | text | no | The words the screen shows for the reason. |  |  |  | export |
+| `sort` | smallint | no | The order the reasons are listed in. |  |  |  | export |
+
 ### ref_unit
 
 Code list: what a price is per (one vocabulary). (Shared data: not owned by one company.)
@@ -1543,6 +1643,9 @@ One request for quotation (RFQ): the header of a customer's enquiry and everythi
 | `lost_reason_text` | text | yes | The original free words of lost_reason when they were not a code on the list. [mail text] |  |  | mail | never |
 | `cargo_facts` | jsonb | no | What the customer stated about the pieces: size, weight of a piece, stackable, dangerous goods, temperature; each with its unit, the customer's sentence (at most 300 characters) and how it was read. [mail text] |  |  | mail | never |
 | `revision_opened_at` | timestamp with time zone | yes | When a customer's change was applied after a quotation had been sent, opening a revised quotation (UTC); empty when no revision is open. Cleared when the new version is sent or the RFQ closes. A moment in time, stored in UTC. |  | UTC |  | export |
+| `booking_confirmed_at` | timestamp with time zone | yes | When every leg of the won RFQ had its booking confirmation sent. A moment in time, stored in UTC. |  | UTC |  | export |
+| `handover_moment` | text | yes | The coordinator's choice, copied when the RFQ was won, for when it moves to "Passed on by me": partner_reply or confirmation_sent. |  |  |  | export |
+| `passed_on_at` | timestamp with time zone | yes | When the RFQ moved to "Passed on by me" for its assignee. A moment in time, stored in UTC. |  | UTC |  | export |
 
 ### rfq_confirmation
 
@@ -1695,6 +1798,7 @@ A mail MARSA prepared for an RFQ (a draft, or a sent mail): to a customer, a par
 | `footer_logo_type` | text | yes | File type of the logo. |  |  |  | never |
 | `footer_logo_sha256` | character(64) | yes | SHA-256 of the logo. |  |  |  | never |
 | `footer_read_at` | timestamp with time zone | yes | When the footer was read for this mail (UTC). |  | UTC |  | never |
+| `leg_id` | uuid | yes | The booking leg a protection or booking mail belongs to. |  |  |  | never |
 
 ### rfq_outcome
 

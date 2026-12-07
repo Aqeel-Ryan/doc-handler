@@ -54,8 +54,8 @@ describe('every writer of a mail\'s text is known, and only the guarded ones wri
       const body = t.slice(start, start + 6000);
       const firstWrite = body.search(w.guard === 'generated' ? /INSERT INTO rfq_message[^`]*'partner_/ : /INSERT INTO rfq_message|UPDATE rfq_message SET\s+(?:(?!\bWHERE\b)[^;`])*?\b(subject|body|to_addrs)\s*=/);
       expect(firstWrite, key(w)).toBeGreaterThan(0);
-      if (w.guard === 'guarded') expect(body.slice(0, firstWrite).includes('assertNoCustomer('), key(w)).toBe(true);
-      if (w.guard === 'generated') expect(/partner(Request|Reminder|Followup)Message\(/.test(body.slice(0, firstWrite)), key(w)).toBe(true);
+      if (w.guard === 'guarded') expect((w.fn === 'draftBooking' ? /assertNoCustomerBooking\(/ : /assertNoCustomer\(/).test(body.slice(0, firstWrite)), key(w)).toBe(true);   // only draftBooking may use the booking guard
+      if (w.guard === 'generated') expect(/partner(Request|Reminder|Followup|Protection)Message\(/.test(body.slice(0, firstWrite)), key(w)).toBe(true);
     }
     expect(/from\s+['"]@spot\/db['"]|tx\.query|SELECT /.test(src('packages/sourcing/src/service/request-text.ts').replace(/^\s*\/\/.*$/gm, ''))).toBe(false);
   });
@@ -86,7 +86,9 @@ describe('every writer of a mail\'s text is known, and only the guarded ones wri
   it('the Send route checks every partner kind once more (422 customer_in_partner_message)', () => {
     const t = src('packages/quoting/src/send/prepare.ts');
     // the FOOTER is part of the partner text: the check covers the subject, the body AND the footer's text and HTML (decision 36: the footer block is the user's own words and the no-customer rule still applies to the whole text)
-    expect(t).toMatch(/if \(partner\) \{[\s\S]{0,300}assertNoCustomer\(tx, a\.rfqId, \[m\.subject, m\.body, m\.footer_text \?\? '', m\.footer_html \? htmlToPlain\(m\.footer_html\) : ''\], \[\.\.\.to, \.\.\.cc\]\)/);
+    expect(t).toMatch(/if \(partner\) \{[\s\S]{0,900}assertNoCustomer\(tx, a\.rfqId, \[m\.subject, m\.body, \.\.\.footerText\], \[\.\.\.to, \.\.\.cc\]\)/);
     expect(t).toContain("'customer_in_partner_message'");
+    // the booking confirmation is the one kind checked by assertNoCustomerBooking (the Spot-rendered parties block taken out first); every other partner kind by assertNoCustomer itself
+    expect(t).toMatch(/assertNoCustomerBooking\(tx, a\.rfqId, \{ subject: m\.subject, body: m\.body, footer: footerText \}/);   // subject and footer plain, only the party names of its own block excepted
   });
 });

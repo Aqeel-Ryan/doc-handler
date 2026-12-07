@@ -175,6 +175,40 @@ auth_token,expires_at,timestamp with time zone,false,When the token stops workin
 auth_token,used_at,timestamp with time zone,true,When it was used (UTC).,,utc_instant,false,false,false,false,never
 auth_token,revoked_at,timestamp with time zone,true,When it was cancelled (UTC).,,utc_instant,false,false,false,false,never
 auth_token,also_coordinator,boolean,false,For an invited Owner: also works RFQs as a coordinator.,,none,false,false,false,false,never
+booking_leg,id,uuid,false,The identifier of the leg.,,none,false,false,false,false,export
+booking_leg,tenant_id,uuid,false,The company this leg belongs to.,,none,false,false,false,false,export
+booking_leg,rfq_id,uuid,false,The won RFQ the leg belongs to.,,none,false,false,false,false,export
+booking_leg,generation,integer,false,"Which win of the RFQ this leg belongs to: 1 for the first, one more after a reopen and a new win.",,none,false,false,false,false,export
+booking_leg,partner_id,uuid,false,The freight partner the leg books with.,,none,false,false,false,false,export
+booking_leg,lane_ids,uuid[],false,The lanes of the RFQ this partner prices.,,none,false,false,false,false,export
+booking_leg,customer_quote_id,uuid,true,The quotation the customer accepted.,,none,false,false,false,false,export
+booking_leg,quote_version,integer,true,The version number of the accepted quotation.,,none,false,false,false,false,export
+booking_leg,partner_quote_id,uuid,true,The partner quote the accepted option rests on for this partner.,,none,false,false,false,false,export
+booking_leg,cases,text[],false,"Which protection cases applied when the RFQ was won (new_customer, new_partner); frozen then.",,none,false,false,false,false,export
+booking_leg,protection_answer,text,true,"The coordinator's answer to ""send the protection document first?"": yes or no.",,none,false,false,false,false,export
+booking_leg,answered_by,uuid,true,The person who answered.,,none,false,false,false,false,export
+booking_leg,answered_at,timestamp with time zone,true,"When they answered. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
+booking_leg,skip_reason_code,text,true,Why the document was skipped (a code). Code list: ref_protection_skip_reason.,ref_protection_skip_reason,none,false,false,false,false,export
+booking_leg,skip_note,character varying(300),true,A short note a person typed with the skip (300 characters at most). [personal data],,none,true,false,false,false,never
+booking_leg,skip_approval_id,uuid,true,"The manager approval request for the skip, when a manager was asked.",,none,false,false,false,false,export
+booking_leg,protection_message_id,uuid,true,The mail to the partner that carries the protection document.,,none,false,false,false,false,export
+booking_leg,protection_document_id,uuid,true,The company document version attached to that mail.,,none,false,false,false,false,export
+booking_leg,protection_declined_at,timestamp with time zone,true,"When a person recorded that the partner declined the document. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
+booking_leg,protection_decline_code,text,true,Why the partner declined the document (a code). Code list: ref_protection_decline_reason.,ref_protection_decline_reason,none,false,false,false,false,export
+booking_leg,reply_read_by,uuid,true,The person who ticked that they read the partner's reply.,,none,false,false,false,false,export
+booking_leg,reply_read_at,timestamp with time zone,true,"When they ticked it. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
+booking_leg,booking_declined_at,timestamp with time zone,true,"When a person recorded that the partner declined the booking. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
+booking_leg,booking_decline_code,text,true,Why the partner declined the booking (a code). Code list: ref_decline_reason.,ref_decline_reason,none,false,false,false,false,export
+booking_leg,confirmation_message_id,uuid,true,The booking confirmation mail to the partner.,,none,false,false,false,false,export
+booking_leg,confirmed_at,timestamp with time zone,true,"When the booking confirmation was sent, or recorded as sent by hand. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
+booking_leg,confirmed_by,uuid,true,The person who sent it or recorded it.,,none,false,false,false,false,export
+booking_leg,confirmed_how,text,true,How the leg was confirmed: sent (through MARSA) or by_hand (the person sent it from their own mail and recorded it).,,none,false,false,false,false,export
+booking_leg,booking_number,character varying(60),true,The booking number a person typed after the partner replied (60 characters at most). [personal data],,none,true,false,false,false,export_opt_in
+booking_leg,vessel_voyage,character varying(120),true,The vessel and voyage a person typed (120 characters at most). [personal data],,none,true,false,false,false,export_opt_in
+booking_leg,sailing_date,date,true,The sailing date a person typed. A calendar date in the company's time zone (company_setting.timezone).,,company_local_date,false,false,false,false,export
+booking_leg,cutoff_note,character varying(300),true,The cut-off times a person typed (300 characters at most). [personal data],,none,true,false,false,false,never
+booking_leg,cancelled_at,timestamp with time zone,true,"When the leg was cancelled because the RFQ was reopened. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
+booking_leg,created_at,timestamp with time zone,false,"When the leg was created (when the RFQ was won). A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
 colleague_question,id,uuid,false,The identifier of the question.,,none,false,false,false,false,export
 colleague_question,tenant_id,uuid,false,The company this question belongs to.,,none,false,false,false,false,export
 colleague_question,rfq_id,uuid,false,The RFQ the question is about.,,none,false,false,false,false,export
@@ -211,6 +245,19 @@ company_branding,terms_ar,text,true,"Standard terms printed on quotations, Arabi
 company_branding,logo_key,text,true,Storage key of the logo file.,,none,false,false,false,false,never
 company_branding,updated_at,timestamp with time zone,false,When the row was last changed (UTC).,,utc_instant,false,false,false,false,never
 company_directory,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
+company_document,id,uuid,false,The identifier of the document version.,,none,false,false,false,false,export
+company_document,tenant_id,uuid,false,The company this document belongs to.,,none,false,false,false,false,export
+company_document,kind,text,false,What the document is (partner_protection).,,none,false,false,false,false,export
+company_document,version,integer,false,"The version number: 1 for the first upload, one more for each replacement.",,none,false,false,false,false,export
+company_document,filename,character varying(200),false,The file name the Owner uploaded (up to 200 characters). [personal data],,none,true,false,false,false,export_opt_in
+company_document,mime,text,false,The file type (application/pdf only).,,none,false,false,false,false,export
+company_document,bytes,integer,false,The size of the file in bytes (10 MB at most).,,none,false,false,false,false,export
+company_document,sha256,character(64),false,The SHA-256 checksum of the file.,,none,false,false,false,false,export
+company_document,object_key,text,false,Where the file is kept in the private file store.,,none,false,false,false,false,never
+company_document,uploaded_by,uuid,false,The Owner who uploaded this version.,,none,false,false,false,false,export
+company_document,uploaded_at,timestamp with time zone,false,"When this version was uploaded. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
+company_document,replaced_at,timestamp with time zone,true,"When a newer version replaced this one, or empty while it is the current one. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
+company_document,replaced_by,uuid,true,"The Owner who replaced it, or empty while it is the current one.",,none,false,false,false,false,export
 company_domain,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,never
 company_domain,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
 company_domain,domain,text,false,"The domain, lower case.",,none,false,false,false,false,never
@@ -562,6 +609,12 @@ margin_rule,created_at,timestamp with time zone,false,When the row was created (
 margin_rule,created_by,text,true,Who created the rule.,,none,false,false,false,false,export
 margin_rule,updated_by,text,true,Who changed it last.,,none,false,false,false,false,export
 margin_rule,updated_at,timestamp with time zone,true,When the row was last changed (UTC).,,utc_instant,false,false,false,false,export
+message_file,message_id,uuid,false,The draft mail the file is attached to.,,none,false,false,false,false,export
+message_file,tenant_id,uuid,false,The company this belongs to.,,none,false,false,false,false,export
+message_file,company_document_id,uuid,false,The company document version that is attached.,,none,false,false,false,false,export
+message_file,filename,character varying(200),false,The file name shown on the mail (up to 200 characters). [personal data],,none,true,false,false,false,export_opt_in
+message_file,sha256,character(64),false,"The checksum of the attached file, covered by the message hash.",,none,false,false,false,false,export
+message_file,created_at,timestamp with time zone,false,"When the file was attached. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
 oauth_state_use,nonce_hash,text,false,"Hash of the nonce. [secret, security]",,none,false,false,false,true,never
 oauth_state_use,used_at,timestamp with time zone,false,When used (UTC). [security],,utc_instant,false,false,false,true,never
 partner_quote,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,export
@@ -628,6 +681,7 @@ partner_reply,note,text,true,"A short note, such as the decline words. [mail tex
 partner_reply,created_at,timestamp with time zone,false,When the row was created (UTC).,,utc_instant,false,false,false,false,export
 partner_reply,decline_reason,text,true,"Why the partner declined (code list ref_decline_reason), set by rules.",ref_decline_reason,none,false,false,false,false,export
 partner_reply,source_model_task,text,true,"The model task that read it (name only), when a model took part. Set from read_by.",,none,false,false,false,false,export
+partner_reply,purpose,text,false,"What the reply answers: quote (a rate request), protection (the protection document) or booking (the booking confirmation). Only a quote reply is read for prices.",,none,false,false,false,false,export
 partner_reply_file,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,never
 partner_reply_file,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
 partner_reply_file,reply_id,uuid,false,The reply it came with.,,none,false,false,false,false,never
@@ -781,6 +835,12 @@ ref_partner_quote_reason,code,text,false,The code.,,none,false,false,false,false
 ref_partner_quote_reason,outcome,text,false,The outcome it goes with.,,none,false,false,false,false,export
 ref_partner_quote_reason,label,text,false,Plain-English name.,,none,false,false,false,false,export
 ref_partner_quote_reason,sort,smallint,false,Display order.,,none,false,false,false,false,export
+ref_protection_decline_reason,code,text,false,The code of the reason (lower case words joined by underscores).,,none,false,false,false,false,export
+ref_protection_decline_reason,label,text,false,The words the screen shows for the reason.,,none,false,false,false,false,export
+ref_protection_decline_reason,sort,smallint,false,The order the reasons are listed in.,,none,false,false,false,false,export
+ref_protection_skip_reason,code,text,false,The code of the reason (lower case words joined by underscores).,,none,false,false,false,false,export
+ref_protection_skip_reason,label,text,false,The words the screen shows for the reason.,,none,false,false,false,false,export
+ref_protection_skip_reason,sort,smallint,false,The order the reasons are listed in.,,none,false,false,false,false,export
 ref_unit,code,text,false,The code.,,none,false,false,false,false,export
 ref_unit,label,text,false,Plain-English name.,,none,false,false,false,false,export
 ref_unit,maps_to,text,true,Another code that means the same. Code list: ref_unit.,ref_unit,none,false,false,false,false,export
@@ -897,6 +957,9 @@ rfq,mentioned_emails,text[],false,"Other addresses named in the text, never used
 rfq,lost_reason_text,text,true,The original free words of lost_reason when they were not a code on the list. [mail text],,none,false,true,false,false,never
 rfq,cargo_facts,jsonb,false,"What the customer stated about the pieces: size, weight of a piece, stackable, dangerous goods, temperature; each with its unit, the customer's sentence (at most 300 characters) and how it was read. [mail text]",,none,false,true,false,false,never
 rfq,revision_opened_at,timestamp with time zone,true,"When a customer's change was applied after a quotation had been sent, opening a revised quotation (UTC); empty when no revision is open. Cleared when the new version is sent or the RFQ closes. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
+rfq,booking_confirmed_at,timestamp with time zone,true,"When every leg of the won RFQ had its booking confirmation sent. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
+rfq,handover_moment,text,true,"The coordinator's choice, copied when the RFQ was won, for when it moves to ""Passed on by me"": partner_reply or confirmation_sent.",,none,false,false,false,false,export
+rfq,passed_on_at,timestamp with time zone,true,"When the RFQ moved to ""Passed on by me"" for its assignee. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
 rfq_confirmation,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,export
 rfq_confirmation,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,export
 rfq_confirmation,rfq_id,uuid,false,The RFQ.,,none,false,false,false,false,export
@@ -1000,6 +1063,7 @@ rfq_message,footer_logo_key,text,true,Storage key of the footer logo.,,none,fals
 rfq_message,footer_logo_type,text,true,File type of the logo.,,none,false,false,false,false,never
 rfq_message,footer_logo_sha256,character(64),true,SHA-256 of the logo.,,none,false,false,false,false,never
 rfq_message,footer_read_at,timestamp with time zone,true,When the footer was read for this mail (UTC).,,utc_instant,false,false,false,false,never
+rfq_message,leg_id,uuid,true,The booking leg a protection or booking mail belongs to.,,none,false,false,false,false,never
 rfq_outcome,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,export
 rfq_outcome,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,export
 rfq_outcome,rfq_id,uuid,false,The RFQ.,,none,false,false,false,false,export

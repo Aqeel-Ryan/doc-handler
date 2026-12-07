@@ -107,6 +107,10 @@ test.describe('the revised quotation', () => {
     expect((await apiGet<{ quotation: { version: number; status: string } }>(page, `/rfqs/${rfq.id}/quotation`)).quotation).toMatchObject({ version: 2, status: 'sent' });
     const yesNew = await deliver(COMMON_MAILBOX, { from: rfq.customerMail, fromName: 'Ahmed Saleh', to: [COMMON_MAILBOX], subject: `Re: ${v2Mail.subject}`, text: 'Yes, accepted. Please go ahead.', inReplyTo: v2Mail.messageId, references: v2Mail.messageId ? [v2Mail.messageId] : [] });
     expect(yesNew.outcome, yesNew.reason).not.toBe('error');
+    // a plain yes to the LATEST version waits for the person unless they chose "record it as won at once" (ask-once choice 3: the default is "ask me first"); one click records it against the latest version
+    await page.goto(`/rfqs/${rfq.id}`);
+    await page.getByTestId('outcome-won').click();
+    await page.getByTestId('outcome-confirm').click();
     await expect.poll(async () => (await apiGet<{ quotation: { version: number; status: string } }>(page, `/rfqs/${rfq.id}/quotation`)).quotation.status).toBe('accepted');
     const final = await apiGet<{ quotation: { version: number; status: string }; history: Array<{ version: number; status: string; replacedByVersion: number | null }> }>(page, `/rfqs/${rfq.id}/quotation`);
     expect(final.quotation).toMatchObject({ version: 2, status: 'accepted' });

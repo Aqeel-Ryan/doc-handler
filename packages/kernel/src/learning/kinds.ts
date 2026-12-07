@@ -45,6 +45,8 @@ export const KIND_RULES: Record<ReviewKind, KindRule> = {
   outcome: never('log only', 'judgement'),
   parties: never('log only (a wrong name is a wrong screening)', 'recognition'),
   repeat_order: never('log only', 'judgement'),
+  protection_choice: never('the protection-document policy is never a choice and never pre-filled (decision 2, second batch; decision 16)', 'judgement'),
+  booking: never('log only: what a person did after the partner replied (a read tick, a decline, a booking sent by hand)', 'judgement'),
 };
 
 export const ALL_KINDS = Object.keys(KIND_RULES) as ReviewKind[];

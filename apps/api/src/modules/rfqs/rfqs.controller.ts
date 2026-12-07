@@ -221,10 +221,13 @@ export class RfqsController {
       const vis = rfqVisibleSql(this.viewer(req), 1);
       const me = req.session.id;
       // Open and paused RFQs, and the ones that CLOSED AS EXPIRED in the last 14 days: the expiry has no alert (docs/records/ALERTS-QUIET.md), so it is shown here as the state "Expired".
-      const where = [vis, `(r.status IN ('open', 'paused') OR (r.status = 'expired' AND r.closed_at > now() - interval '14 days'))`];
-      if (scope === 'mine') where.push(`r.assignee_id = $1::uuid`);
+      // "Passed on by me" (decision 38, round 2.3): the person's OWN RFQs after hand-over, at the moment they chose (rfq.passed_on_at). A list scope and a flag, not a reassignment: the person still holds them and
+      // can edit them. They include the WON ones (closed), the last 90 days, newest first, and they are not in "Mine" any more. (The earlier meaning, an RFQ handed to another coordinator, is gone.)
+      const where = scope === 'passed'
+        ? [vis, `r.assignee_id = $1::uuid AND r.passed_on_at IS NOT NULL AND r.passed_on_at > now() - interval '90 days'`]
+        : [vis, `(r.status IN ('open', 'paused') OR (r.status = 'expired' AND r.closed_at > now() - interval '14 days') OR (r.status = 'won' AND r.passed_on_at IS NULL AND r.won_at > now() - interval '90 days'))`];   // a WON RFQ that is not yet passed on stays reachable (its Booking card): it shows as Won in Mine, Unassigned and the default list until it moves to Passed on by me
+      if (scope === 'mine') where.push(`r.assignee_id = $1::uuid AND r.passed_on_at IS NULL`);
       else if (scope === 'unassigned') where.push(`r.assignee_id IS NULL`);
-      else if (scope === 'passed') where.push(`r.passed_from_id = $1::uuid AND r.assignee_id IS NOT NULL`);   // the ones this person passed on: read only
       if (tab !== 'all' && !managed) where.push(`(r.assignee_id IS NULL OR r.assignee_id = $1::uuid)`);
       // a manager signing in while the Managers switch is off sees nothing but that it is off
       const managersOff = managed && !(await tx.query(`SELECT managers_enabled FROM company_setting`)).rows[0]?.managers_enabled;
@@ -251,7 +254,7 @@ export class RfqsController {
       const needPerson = managed ? 0 : Number((await tx.query(`SELECT count(*)::int AS n FROM triage_item t WHERE state = 'open' AND t.kind = 'processing_failed' AND ${cardVisibleSql('t', 1)}`, [me])).rows[0].n);
       return {
         items, ...(managersOff ? { managersOff: true } : {}),
-        counts: { mine: await n(`AND r.assignee_id = $1::uuid`), unassigned: await n(`AND r.assignee_id IS NULL`), seen: await n(''), todo: await n(`AND (r.assignee_id IS NULL OR r.assignee_id = $1::uuid)`) },
+        counts: { mine: await n(`AND r.assignee_id = $1::uuid AND r.passed_on_at IS NULL`), passed: Number((await tx.query(`SELECT count(*)::int AS n FROM rfq r WHERE ${vis} AND r.assignee_id = $1::uuid AND r.passed_on_at IS NOT NULL AND r.passed_on_at > now() - interval '90 days'`, [me])).rows[0].n), unassigned: await n(`AND r.assignee_id IS NULL`), seen: await n(''), todo: await n(`AND (r.assignee_id IS NULL OR r.assignee_id = $1::uuid)`) },
         banners: { unassigned: await n(`AND r.assignee_id IS NULL`), needPerson, reviewsOpen: await n(`AND (r.assignee_id IS NULL OR r.assignee_id = $1::uuid) AND EXISTS (SELECT 1 FROM lane_review v WHERE v.rfq_id = r.id AND v.state = 'open') AND NOT EXISTS (SELECT 1 FROM customer_quote cq WHERE cq.rfq_id = r.id AND (cq.status = 'accepted' OR (cq.status = 'sent' AND r.revision_opened_at IS NULL)))`) },
       };
     });

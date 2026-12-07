@@ -102,7 +102,7 @@ test.describe('who sees which RFQ', () => {
     await apiSend(sara.page, 'POST', `/rfqs/${made.id}/pass-on`, { toUserId: me.user.id });
     const now = await apiGet<{ rfq: { assignee: { id: string } | null } }>(omar.page, `/rfqs/${made.id}`);
     expect(now.rfq.assignee?.id).toBe(me.user.id);
-    // Sara reads it (read only) under "Passed on by me" and cannot pass it again
+    // Sara still READS it (read only: the person who passed an RFQ on keeps read access, decision 12; the list "Passed on by me" now means decision 38, see after-won.spec.ts) and cannot pass it again
     await sara.page.goto(`/rfqs/${made.id}`);
     await expect(sara.page.getByTestId('pass-on')).toHaveCount(0);
     await expect(sara.page.getByTestId('edit-toggle')).toHaveCount(0);

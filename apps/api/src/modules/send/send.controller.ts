@@ -5,6 +5,7 @@ import { withTenant } from '@spot/db';
 import { can } from '@spot/access';
 import { buildRfc822, fetchLogo, FooterUnavailable, hashMessageId, LOGO_CID, MailProblem, ReconnectNeeded, renderEmailHtml } from '@spot/mail';
 import { draftView, markSentByPerson, prepareSend, refreshFooter, recordFailed, recordSent, releaseToDraft, reopenFailed, type Released, type ClaimedMessage, type MailboxToUse } from '@spot/quoting/send';
+import { onMessageSent } from '@spot/outcome/service';
 import { sha256Hex } from './bytes.ts';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
@@ -85,7 +86,11 @@ export class SendController {
    */
   @Post('mark-sent') @HttpCode(200)
   async markSent(@Req() req: AuthedRequest, @Param('id') id: string, @Param('mid') mid: string) {
-    return this.decide(req, id, mid, (tx) => markSentByPerson(tx, { messageId: mid, rfqId: id, userId: req.session.id, now: this.deps.now() }), 'sent');
+    return this.decide(req, id, mid, async (tx) => {
+      const r = await markSentByPerson(tx, { messageId: mid, rfqId: id, userId: req.session.id, now: this.deps.now() });
+      if (r.kind === 'ok') await onMessageSent(tx, { messageId: mid, rfqId: id, userId: req.session.id, kind: r.kind_of_message, now: this.deps.now() });   // a booking confirmation the person says went confirms its leg
+      return r;
+    }, 'sent');
   }
 
   /** The same, but it did not go: a draft again with its text and the claim cleared. The person presses Send (every send check applies again). Nothing is retried. */
@@ -172,9 +177,12 @@ export class SendController {
     // 4: record. The mail server took the mail. If this write fails, the message stays claimed ('sending'): it can never be sent a second time from Spot,
     // and the person is told plainly that it went (FAILURE-BEHAVIOUR.md).
     try {
-      await withTenant(this.deps.db, req.tenantId, (tx) => recordSent(tx, {
-        messageId: mid, rfqId: id, userId, kind: message.kind, to: message.to, hash: prepared.hash, providerMessageId: sent.providerMessageId, rfcMessageId: sent.rfcId, rfcMessageIdHash: hashMessageId(sent.rfcId), mailboxId: mailbox.id, now: this.deps.now(),
-      }));
+      await withTenant(this.deps.db, req.tenantId, async (tx) => {
+        await recordSent(tx, {
+          messageId: mid, rfqId: id, userId, kind: message.kind, to: message.to, hash: prepared.hash, providerMessageId: sent.providerMessageId, rfcMessageId: sent.rfcId, rfcMessageIdHash: hashMessageId(sent.rfcId), mailboxId: mailbox.id, now: this.deps.now(),
+        });
+        await onMessageSent(tx, { messageId: mid, rfqId: id, userId, kind: message.kind, now: this.deps.now() });   // the same transaction: a booking confirmation that went out confirms its leg
+      });
     } catch (e) {
       console.error(`[send] message ${mid} was sent (provider id ${sent.providerMessageId ?? 'none'}) but could not be recorded: ${e instanceof Error ? e.message : 'failed'}`);
       throw new Coded(500, 'sent_not_recorded', SENT_NOT_RECORDED);

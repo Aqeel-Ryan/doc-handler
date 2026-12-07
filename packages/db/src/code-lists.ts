@@ -25,6 +25,22 @@ export const DECLINE_REASONS: ReadonlyArray<{ code: string; label: string; patte
   { code: 'other', label: 'Another reason', pattern: '' },
 ];
 
+/** Why a coordinator skipped the partner protection document (booking_leg.skip_reason_code; migration 0065). */
+export const PROTECTION_SKIP_REASONS: ReadonlyArray<{ code: string; label: string }> = [
+  { code: 'partner_known_in_practice', label: 'We know this partner well' },
+  { code: 'customer_requested', label: 'The customer asked for this partner' },
+  { code: 'urgent', label: 'The shipment is urgent' },
+  { code: 'other', label: 'Another reason' },
+];
+
+/** Why a partner was recorded as declining the partner protection document (booking_leg.protection_decline_code; migration 0065). A partner declining the BOOKING reuses DECLINE_REASONS. */
+export const PROTECTION_DECLINE_REASONS: ReadonlyArray<{ code: string; label: string }> = [
+  { code: 'terms_not_accepted', label: 'The partner does not accept the terms' },
+  { code: 'not_authorised', label: 'The person who answered cannot sign' },
+  { code: 'no_reply_given', label: 'No reply was given' },
+  { code: 'other', label: 'Another reason' },
+];
+
 /** What a partner's quote became. `outcome` is the label; the code says why. Written by the services that close an RFQ or see a partner pull a quote back. */
 export const PARTNER_QUOTE_REASONS: ReadonlyArray<{ code: string; outcome: string; label: string }> = [
   { code: 'selected', outcome: 'won', label: 'Its price went into the quotation the customer accepted' },

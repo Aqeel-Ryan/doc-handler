@@ -270,12 +270,17 @@ await withTenant(db, c.tenantId, async (tx) => {
     await tx.query(`UPDATE rfq SET chosen_option_id = $2, stage = 'awaiting' WHERE id = $1`, [rfqId, o]);
   };
   for (const lang of ['en', 'ar']) {
-    for (const [kind, closed] of [['Outcome Lost', null], ['Outcome Won', null], ['Outcome Pause', null], ['Archive Won', 'won'], ['Archive Lost', 'lost'], ['Archive Reopen', 'cancelled']] as const) {
+    for (const [kind, closed] of [['Outcome Lost', null], ['Outcome Won', null], ['Outcome Pause', null], ['After Won', null], ['After Won Skip', null], ['Archive Won', 'won'], ['Archive Lost', 'lost'], ['Archive Reopen', 'cancelled']] as const) {
       const name = `${kind} ${lang}`;
       const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
       const contact = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2) RETURNING id`, [cust, `buyer@${kind.toLowerCase().replace(' ', '-')}-${lang}.test`])).rows[0].id as string;
       const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, goods: 'ceramic tiles', incoterm: 'FOB', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
       if (kind === 'Outcome Won') await quoteFor(rfq.id, 'sent');
+      if (kind.startsWith('After Won')) {
+        // round 2.3 (After Won): a SENT quotation with one partner, and the shipper and consignee as the customer's mail named them (source 'mail': a person checks them once on the Booking card)
+        await quoteFor(rfq.id, 'sent');
+        await tx.query(`INSERT INTO rfq_party (tenant_id, rfq_id, role, name, country, address_text, source, created_by) VALUES (app_current_tenant(), $1, 'shipper', 'Hanbo Manufacturing Ltd', 'CN', '12 Harbour Road, Ningbo', 'mail', 'system:e2e-seed'), (app_current_tenant(), $1, 'consignee', 'Doha Imports LLC', 'QA', 'Salwa Road, Doha', 'mail', 'system:e2e-seed')`, [rfq.id]);
+      }
       if (closed === 'won') await quoteFor(rfq.id, 'accepted');
       if (closed) {
         await tx.query(`UPDATE rfq SET status = $2, stage = 'closed', closed_at = now(), won_at = CASE WHEN $2 = 'won' THEN now() END, lost_at = CASE WHEN $2 = 'lost' THEN now() END, lost_reason = CASE WHEN $2 = 'lost' THEN 'price' END WHERE id = $1`, [rfq.id, closed]);

@@ -1,4 +1,5 @@
 // The customer's answer: the hook reads a mail on an RFQ, records only a plain yes, and everything else waits for a person. Amendments revise the RFQ; a cancellation pauses it until a person decides.
+import { saveChoice } from '@spot/kernel';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setUsageSink } from '../../llm/src/index.ts';
 import { appDb, addPlaces, cleanup, CUSTOMER, mkPartner, mkRfq, route, world, withTenant, NOW, type World } from '../../sourcing/test/service-kit.ts';
@@ -24,13 +25,16 @@ async function sentQuote(tx: Parameters<Parameters<typeof withTenant>[2]>[0], w:
   return (await tx.query(`INSERT INTO customer_quote (tenant_id, rfq_id, version, option_id, currency, cost_amount, margin_pct, sell_amount, margin_confirmed_by, valid_until, status, created_by, sent_at)
     VALUES (app_current_tenant(), $1, 1, $2, 'USD', 1000, 10, 1100, $3, '2099-01-01', 'sent', $3, $4) RETURNING id`, [rfqId, o, w.user, new Date(NOW.getTime() - 3600_000)])).rows[0].id as string;
 }
-const hook = (tx: never, m: HookMail, rfq: { id: string; reference: string }, w: World) => handleCustomerMail(tx, m, { ...rfq, assignee_id: w.user }, { reader: null, ports, now: NOW });
+const hook = (tx: never, m: HookMail, rfq: { id: string; reference: string; assignee_id?: string | null }, w: World) => handleCustomerMail(tx, m, { ...rfq, assignee_id: rfq.assignee_id === undefined ? w.user : rfq.assignee_id }, { reader: null, ports, now: NOW });
 
 describe('the hook', () => {
   it('a plain yes records the acceptance through the outcome port; the alert never holds the customer\'s words', async () => {
     const w = await world(worlds);
     await withTenant(appDb(), w.t, async (tx) => {
-      const r = await mkRfq(tx, w, 'FCL'); const q = await sentQuote(tx, w, r.id);
+      const r0 = await mkRfq(tx, w, 'FCL'); const q = await sentQuote(tx, w, r0.id);
+      const r = { ...r0, assignee_id: w.user };
+      // ask-once choice 3 (decision 18): only a person who chose "record it as won at once" has a plain yes recorded by itself
+      await saveChoice(tx, { userId: w.user, key: 'plain_yes_from_customer', value: 'record_won', actor: `user:${w.user}` });
       calls.length = 0;
       const out = await hook(tx as never, mail('Yes, accepted. Please proceed.'), r, w);
       expect(out?.intent).toBe('customer_accept');
@@ -41,6 +45,24 @@ describe('the hook', () => {
       const al = (await tx.query(`SELECT kind, text FROM alert WHERE kind = 'customer_answered'`)).rows;
       expect(al).toHaveLength(1); expect(al[0].text).toBe(`${r.reference}: the customer said yes.`);
       expect(JSON.stringify((await tx.query(`SELECT * FROM customer_answer`)).rows)).not.toMatch(/proceed/);
+    });
+  });
+  it('choice 3: with no answer (or "ask me first") a plain yes WAITS for a person: nothing is recorded, nothing is sent, the alert and the answer say so; an unassigned RFQ asks too', async () => {
+    const w = await world(worlds);
+    await withTenant(appDb(), w.t, async (tx) => {
+      const r0 = await mkRfq(tx, w, 'FCL'); const q = await sentQuote(tx, w, r0.id);
+      calls.length = 0;
+      const out = await hook(tx as never, mail('Yes, accepted. Please proceed.'), { ...r0, assignee_id: w.user }, w);
+      expect(out?.intent).toBe('customer_accept');
+      expect(out?.reason).toContain('waits for a person to record it');
+      expect(calls).toEqual([]);
+      expect((await tx.query(`SELECT status FROM customer_quote WHERE id = $1`, [q])).rows[0].status).toBe('sent');
+      expect((await tx.query(`SELECT plain_yes, handled_at FROM customer_answer`)).rows[0]).toMatchObject({ plain_yes: true, handled_at: null });
+      await saveChoice(tx, { userId: w.user, key: 'plain_yes_from_customer', value: 'ask_me', actor: `user:${w.user}` });
+      calls.length = 0;
+      await hook(tx as never, mail('Yes, accepted. Please proceed.'), { ...r0, assignee_id: w.user }, w);
+      await hook(tx as never, mail('Yes, accepted. Please proceed.'), { ...r0, assignee_id: null }, w);
+      expect(calls).toEqual([]);
     });
   });
   it('a yes with a condition, a counter-offer, a question: nothing changes, the answer waits as needs a person', async () => {
@@ -197,7 +219,8 @@ describe('the revised quotation: the customer answers (decision 53)', () => {
   it('[answered:answer_to_replaced_version_goes_to_person] a plain yes to the OLD version is attached to the latest, flagged, and never accepted by itself; a yes to the latest, or with no thread, is accepted against the LATEST', async () => {
     const w = await world(worlds);
     await withTenant(appDb(), w.t, async (tx) => {
-      const r = await mkRfq(tx, w, 'FCL'); const { v1, v2 } = await replaced(tx, w, r.id); calls.length = 0;
+      await saveChoice(tx, { userId: w.user, key: 'plain_yes_from_customer', value: 'record_won', actor: `user:${w.user}` });   // choice 3: this person has the yes recorded by itself (the version rules below are what is tested)
+      const r = { ...(await mkRfq(tx, w, 'FCL')), assignee_id: w.user }; const { v1, v2 } = await replaced(tx, w, r.id); calls.length = 0;
       await hook(tx as never, reply('Yes, accepted. Please proceed.', '<v1@spot.test>'), r, w);
       expect(calls).toEqual([]);                                                       // never an automatic win on a replaced version
       expect((await tx.query(`SELECT status FROM customer_quote WHERE id = $1`, [v2])).rows[0].status).toBe('sent');
@@ -215,7 +238,7 @@ describe('the revised quotation: the customer answers (decision 53)', () => {
       expect((await tx.query(`SELECT status, replaced_by_version FROM customer_quote WHERE id = $1`, [v1])).rows[0]).toEqual({ status: 'superseded', replaced_by_version: 2 });
     });
     await withTenant(appDb(), w.t, async (tx) => {
-      const r = await mkRfq(tx, w, 'FCL'); const { v2 } = await replaced(tx, w, r.id); calls.length = 0;
+      const r = { ...(await mkRfq(tx, w, 'FCL')), assignee_id: w.user }; const { v2 } = await replaced(tx, w, r.id); calls.length = 0;
       await hook(tx as never, mail('Yes, accepted.'), r, w);                          // no thread named: it answers the latest
       expect(calls).toEqual([['record', { outcome: 'won', how: 'mail', quoteId: v2 }]]);
     });

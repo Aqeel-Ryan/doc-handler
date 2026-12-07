@@ -114,8 +114,22 @@ Fixtures are real rows of company A, made through the API or SQL.
 | `POST /rfqs/:id/pause` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
 | `POST /rfqs/:id/resume` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
 | `POST /rfqs/:id/reopen` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
-| `GET /rfqs/:id/handover.pdf` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
-| `GET /rfqs/:id/handover.csv` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
+| `GET /rfqs/:id/handover/operations.pdf` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404, Owner and Admin 404; the manager reads it (round 2.3; the old `handover.pdf|csv` routes are gone) |
+| `GET /rfqs/:id/handover/operations.csv` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404, Owner and Admin 404; the manager reads it (round 2.3; the old `handover.pdf|csv` routes are gone) |
+| `GET /rfqs/:id/handover/accounts.pdf` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404, Owner and Admin 404; the manager reads it (round 2.3; the old `handover.pdf|csv` routes are gone) |
+| `GET /rfqs/:id/handover/accounts.csv` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404, Owner and Admin 404; the manager reads it (round 2.3; the old `handover.pdf|csv` routes are gone) |
+| `GET /rfqs/:id/booking` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404, Owner and Admin 404; the manager reads |
+| `POST /rfqs/:id/booking/parties/confirm` | `id`: RFQ | As the RFQ: the holder works it, the manager 403, colleague, Owner, Admin and another company 404 |
+| `POST /rfqs/:id/booking/legs/:leg/protection` | `id`: RFQ; `leg`: its booking leg (SQL) | As the RFQ: the holder works it, the manager 403, colleague, Owner, Admin and another company 404; a leg of another RFQ is 404 |
+| `POST /rfqs/:id/booking/legs/:leg/refresh-protection` | `id`: RFQ; `leg`: its booking leg (SQL) | As the RFQ: the holder works it, the manager 403, colleague, Owner, Admin and another company 404; a leg of another RFQ is 404 |
+| `POST /rfqs/:id/booking/legs/:leg/reply-read` | `id`: RFQ; `leg`: its booking leg (SQL) | As the RFQ: the holder works it, the manager 403, colleague, Owner, Admin and another company 404; a leg of another RFQ is 404 |
+| `POST /rfqs/:id/booking/legs/:leg/protection-declined` | `id`: RFQ; `leg`: its booking leg (SQL) | As the RFQ: the holder works it, the manager 403, colleague, Owner, Admin and another company 404; a leg of another RFQ is 404 |
+| `POST /rfqs/:id/booking/legs/:leg/draft` | `id`: RFQ; `leg`: its booking leg (SQL) | As the RFQ: the holder works it, the manager 403, colleague, Owner, Admin and another company 404; a leg of another RFQ is 404 |
+| `POST /rfqs/:id/booking/legs/:leg/booking-declined` | `id`: RFQ; `leg`: its booking leg (SQL) | As the RFQ: the holder works it, the manager 403, colleague, Owner, Admin and another company 404; a leg of another RFQ is 404 |
+| `POST /rfqs/:id/booking/legs/:leg/details` | `id`: RFQ; `leg`: its booking leg (SQL) | As the RFQ: the holder works it, the manager 403, colleague, Owner, Admin and another company 404; a leg of another RFQ is 404 |
+| `POST /rfqs/:id/booking/legs/:leg/sent-by-hand` | `id`: RFQ; `leg`: its booking leg (SQL) | As the RFQ: the holder works it, the manager 403, colleague, Owner, Admin and another company 404; a leg of another RFQ is 404 |
+| `GET /settings/protection-document` | none | Owner only; everyone else 403 |
+| `POST /settings/protection-document` | none | Owner only; everyone else 403 |
 | `GET /rfqs/:id/answers` | `id`: RFQ with two lanes (SQL) | The parent is a person's: colleague 404, other company 404 |
 | `POST /rfqs/:id/answers/:aid/handled` | `id`: RFQ with two lanes (SQL); `aid`: customer answer | The parent is a person's: colleague 404, other company 404 |
 | `POST /rfqs/:id/amendments/:pid/apply` | `id`: RFQ with two lanes (SQL); `pid`: change proposal | The parent is a person's: colleague 404, other company 404 |

@@ -42,6 +42,8 @@ export const REVIEW_KIND_WORDS: Record<string, string> = {
   partner_reply_link: uiText("Partner reply linked"),
   assignment: uiText("Claim or pass on"),
   repeat_order: uiText("Same as an earlier RFQ"),
+  protection_choice: uiText("Protection document: send or skip"),
+  booking: uiText("Booking step after the partner replied"),
   quote_words: uiText("Partner quote, words"),
   quote_figures: uiText("Partner quote, figures"),
   quote_by_hand: uiText("Partner quote typed by hand"),

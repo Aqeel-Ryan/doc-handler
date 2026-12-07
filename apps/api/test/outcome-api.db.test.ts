@@ -53,7 +53,7 @@ afterAll(async () => {
 describe('outcome, hand-over and archive over HTTP', () => {
   it('an RFQ the person may not see is 404 on every route; one they may see but not edit is 403', async () => {
     const hidden = await rfq(sara.id);
-    for (const [m, p, b] of [['GET', 'outcome'], ['POST', 'outcome', { outcome: 'won' }], ['POST', 'pause', {}], ['POST', 'resume'], ['POST', 'reopen', {}], ['GET', 'handover.csv'], ['GET', 'handover.pdf']] as const) {
+    for (const [m, p, b] of [['GET', 'outcome'], ['POST', 'outcome', { outcome: 'won' }], ['POST', 'pause', {}], ['POST', 'resume'], ['POST', 'reopen', {}], ['GET', 'handover/operations.csv'], ['GET', 'handover/accounts.pdf'], ['GET', 'booking']] as const) {
       expect((await call(m, `/rfqs/${hidden}/${p}`, omar, b)).status, `${m} ${p}`).toBe(404);
     }
     expect((await call('GET', '/rfqs/not-an-id/outcome', omar)).status).toBe(404);
@@ -61,13 +61,14 @@ describe('outcome, hand-over and archive over HTTP', () => {
     expect((await call('GET', `/rfqs/${readable}/outcome`, omar)).json.canEdit).toBe(false);
     expect((await call('POST', `/rfqs/${readable}/outcome`, omar, { outcome: 'lost', reason_code: 'price' })).status).toBe(403);
     expect((await call('POST', `/rfqs/${readable}/pause`, omar, {})).status).toBe(403);
-    expect((await call('GET', `/rfqs/${readable}/handover.csv`, omar)).status).toBe(409);   // may see it, but it was not won
+    expect((await call('GET', `/rfqs/${readable}/handover/operations.csv`, omar)).status).toBe(409);   // may see it, but it was not won
   });
 
   it('lost needs a reason; reopen; won; the hand-over sheet is 409 until won; PDF and CSV for a won RFQ', async () => {
     const id = await rfq(sara.id);
-    expect((await call('GET', `/rfqs/${id}/handover.csv`, sara)).status).toBe(409);
-    expect((await call('GET', `/rfqs/${id}/handover.pdf`, sara)).status).toBe(409);
+    expect((await call('GET', `/rfqs/${id}/handover/operations.csv`, sara)).status).toBe(409);
+    expect((await call('GET', `/rfqs/${id}/handover/accounts.pdf`, sara)).status).toBe(409);
+    expect((await call('GET', `/rfqs/${id}/handover.csv`, sara)).status).toBe(404);   // the single sheet of the earlier rounds is gone: two documents replace it
     expect((await call('POST', `/rfqs/${id}/outcome`, sara, { outcome: 'lost' })).status).toBe(400);
     expect((await call('POST', `/rfqs/${id}/outcome`, sara, { outcome: 'lost', reason_code: 'nonsense' })).status).toBe(400);
     const lost = await call('POST', `/rfqs/${id}/outcome`, sara, { outcome: 'lost', reason_code: 'price', reason_note: 'Too dear' });
@@ -80,14 +81,26 @@ describe('outcome, hand-over and archive over HTTP', () => {
     expect((await call('POST', `/rfqs/${id}/outcome`, sara, { outcome: 'won' })).status).toBe(409);
     expect((await call('POST', `/rfqs/${id}/reopen`, sara, { note: 'They came back' })).json).toMatchObject({ status: 'open' });
     expect((await call('POST', `/rfqs/${id}/outcome`, sara, { outcome: 'won' })).status).toBe(200);
-    const csv = await raw('GET', `/rfqs/${id}/handover.csv`, sara);
-    expect(csv.status).toBe(200);
-    expect(csv.headers.get('content-type')).toContain('text/csv');
-    const bytes = Buffer.from(await csv.arrayBuffer());
-    expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);   // the byte order mark Excel needs for Arabic
-    expect(bytes.toString('utf8')).toContain('Internal: do not send to the customer');
-    const pdf = await raw('GET', `/rfqs/${id}/handover.pdf`, sara);
-    if (await pdfEngineAvailable()) { expect(pdf.status).toBe(200); expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString()).toBe('%PDF'); } else expect(pdf.status).toBe(503);
+    // won, but no booking confirmation was sent yet: nothing to hand over
+    const early = await call('GET', `/rfqs/${id}/handover/operations.csv`, sara);
+    expect(early.status).toBe(409); expect(early.json.error.code).toBe('booking_not_confirmed');
+    // a booking confirmation was sent (here by SQL: the Send route is proved in booking-api.db.test.ts)
+    await withTenant(appDb(), tenant, async (tx) => {
+      const p = (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, created_by) VALUES (app_current_tenant(), 'Handover Lines', 'handover lines', 'shipping_line', 'CN', ARRAY['rates@handover.example'], 'en', 'test') RETURNING id`)).rows[0].id as string;
+      await tx.query(`INSERT INTO booking_leg (tenant_id, rfq_id, partner_id, confirmed_at, confirmed_by, confirmed_how) VALUES (app_current_tenant(), $1, $2, now(), $3, 'by_hand')`, [id, p, sara.id]);
+    });
+    for (const kind of ['operations', 'accounts']) {
+      const csv = await raw('GET', `/rfqs/${id}/handover/${kind}.csv`, sara);
+      expect(csv.status).toBe(200);
+      expect(csv.headers.get('content-type')).toContain('text/csv');
+      const bytes = Buffer.from(await csv.arrayBuffer());
+      expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);   // the byte order mark Excel needs for Arabic
+      expect(bytes.toString('utf8')).toContain('Internal: do not send to the customer');
+      const pdf = await raw('GET', `/rfqs/${id}/handover/${kind}.pdf`, sara);
+      if (await pdfEngineAvailable()) { expect(pdf.status).toBe(200); expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString()).toBe('%PDF'); } else expect(pdf.status).toBe(503);
+    }
+    const tlDoc = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`SELECT kind FROM timeline_event WHERE rfq_id = $1 AND kind LIKE 'handover.%' ORDER BY id`, [id])).rows.map((r) => r.kind));
+    expect(tlDoc).toContain('handover.operations'); expect(tlDoc).toContain('handover.accounts');
     // the hand-over was made: reopening a won RFQ is allowed and the timeline says so
     await call('POST', `/rfqs/${id}/reopen`, sara, {});
     const tl = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`SELECT data FROM timeline_event WHERE rfq_id = $1 AND kind = 'rfq.reopened' ORDER BY id DESC LIMIT 1`, [id])).rows[0]);

@@ -95,6 +95,8 @@ const HEADERS: Record<string, string> = {
   'modules/rates/upload-body.ts[\'content-length\']': 'not an id',
   'modules/footer/footer-body.ts[\'content-type\']': 'not an id',
   'modules/footer/footer-body.ts[\'content-length\']': 'not an id',
+  'modules/booking/document-body.ts[\'content-type\']': 'not an id',
+  'modules/booking/document-body.ts[\'content-length\']': 'not an id',
   'modules/inbox/compose-body.ts[\'content-type\']': 'not an id',
   'modules/inbox/compose-body.ts[\'content-length\']': 'not an id',
   'modules/rfqs/read-image-body.ts[\'content-type\']': 'not an id',

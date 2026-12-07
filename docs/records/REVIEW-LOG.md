@@ -41,13 +41,16 @@ What is remembered is in `rfq_confirmation` (same migration): a row per confirma
 | R33 coverage carried or matched (basis `carried`, `matched`) | `settleCoverage` (`quoting/compare/choose-coverage.ts`) | `coverage` / `covers_destination` |
 | R34 second-lane review carried (basis `carried`) | `carryLaneReview` (`kernel/confirmations.ts`) | `second_lane` |
 | R35 customer's own answer (basis `customer_answer`) | `confirmFromCustomerAnswer` (`answers/service/question-answers.ts`) | `place` / `origin`, `destination` |
+| R22 protection document: send or skip (round 2.3) | `answerProtection` (`outcome/service/booking.ts`) | `protection_choice` / `send_document`, `skip` (system answer: the cases that applied; person answer: yes, or no with the reason code). Log only, never learned or pre-filled (`KIND_RULES`: the protection policy is never a choice) |
+| R22b after the partner replied (round 2.3) | `markReplyRead`, `recordProtectionDeclined`, `recordBookingDeclined`, `markBookingSentByHand` (`outcome/service/booking.ts`) | `booking` / `reply_read`, `document_declined`, `booking_declined`, `sent_by_hand` (codes only, never text) |
+| R30b parties checked on the Booking card (round 2.3) | `confirmParties` | `parties` / `confirm` |
 | R36 Undo of a carried answer (a person's correction) | `undoAutoAnswer` (`apps/api/src/modules/rfqs/undo-auto.ts`) | `coverage`, `second_lane` / `carried_undo` |
 
 ## Review points of LEARNING.md section 2 with no hook, and why
 
 - **R12a, R12b** (sheet layout, row): `packages/rates` has no person-confirmed step; upload and activate only list problems. Nothing to compare with a system answer.
 - **R21** (a repeat sanctions match): "stays as it is, not a learning entry".
-- **R22, R23** (protection document, manager approval): not built.
+- **R22** (protection document) is built in round 2.3 (hooks above). **R23** (the manager's approval of a skip) is NOT a review row (the approval table holds it; decision 15: approvals are always a person; owner question Q16, default taken). The 'passed on' move (decision 38) is a system event, not a review, and an ask-once answer is never logged (decision 18).
 - **R11** (dotted figure): no step of its own; it is settled through R10 or R29, which log it.
 - **Ask-once choices** (decision 18) and **mail the user writes himself** (decision 42): not review points.
 - **"Not for us" on a Possible RFQ that has no stored mark** (live signs only) writes no row: the service cannot tell a plain mail from a Possible RFQ without fetching the mail, and a plain mail must write nothing (decision 13). Logging live signs would need the controller to fetch headers and run the sorter. Not done.

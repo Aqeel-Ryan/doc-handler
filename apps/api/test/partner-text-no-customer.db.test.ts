@@ -39,7 +39,8 @@ const setFooterTx = (tx: Tx, w: World, lines: string[]) => tx.query(
 
 describe('no writer of partner text lets the customer through', () => {
   it('the registry covers the writers this test drives', () => {
-    expect(PARTNER_TEXT_WRITERS.map((w) => w.fn).sort()).toEqual(['chaseTick', 'draftFollowup', 'draftForPartners', 'draftPartnerThreadReply', 'editRequestDraft', 'prepare_reminder']);
+    // the three After Won writers (round 2.3) need a WON RFQ, its leg and the company document: they are driven with the same distinctive customer facts in packages/outcome/test/booking.db.test.ts (the protection and booking texts) and apps/api/test/booking-api.db.test.ts (at Send)
+    expect(PARTNER_TEXT_WRITERS.map((w) => w.fn).sort()).toEqual(['answerProtection', 'chaseTick', 'draftBooking', 'draftFollowup', 'draftForPartners', 'draftPartnerThreadReply', 'editRequestDraft', 'prepare_reminder', 'refreshProtectionDraft']);
     expect(PARTNER_TEXT_DELEGATES.map((w) => w.fn).sort()).toEqual(['applyAmendment', 'polish', 'prepare_partner_followup', 'useTypedWords']);
   });
 

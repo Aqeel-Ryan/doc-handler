@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { CHARGE_TYPES, COUNTRIES, DECLINE_REASONS, EQUIPMENT, INCOTERMS, isCountryCode, CURRENCY_CODES, MAIL_INTENTS, MODES, normaliseCountry, OUTCOME_REASONS, PARTNER_QUOTE_REASONS, UNITS, withTenant } from '../src/index.ts';
+import { CHARGE_TYPES, COUNTRIES, DECLINE_REASONS, EQUIPMENT, INCOTERMS, isCountryCode, CURRENCY_CODES, MAIL_INTENTS, MODES, normaliseCountry, OUTCOME_REASONS, PARTNER_QUOTE_REASONS, PROTECTION_DECLINE_REASONS, PROTECTION_SKIP_REASONS, UNITS, withTenant } from '../src/index.ts';
 import { appDb, closeDbs, makeCompany, makeRfq, ownerDb } from '../../../tools/dev/testkit.ts';
 
 // Decision 47: the code lists are tables with keys, and each table is generated from ONE list in code (packages/db/src/code-lists.ts).
@@ -31,6 +31,13 @@ describe('each code-list table equals its list in code', () => {
     const listed = new Set(MAIL_INTENTS.map((m) => m.code));
     for (const code of ['linked', 'partner_reply', 'partner_reply_unverified', 'customer_mail_unverified', 'customer_answer_confirmed', 'customer_answer_early']) expect(listed.has(code)).toBe(true);
     for (const k of ['accept', 'reject', 'question', 'conditional', 'counter', 'change', 'cancel', 'other']) expect(listed.has(`customer_${k}`)).toBe(true);
+  });
+});
+
+describe('the After Won code lists', () => {
+  it('ref_protection_skip_reason and ref_protection_decline_reason equal their lists', async () => {
+    expect(await rows(`SELECT code, label FROM ref_protection_skip_reason ORDER BY sort`)).toEqual(PROTECTION_SKIP_REASONS.map((m) => ({ code: m.code, label: m.label })));
+    expect(await rows(`SELECT code, label FROM ref_protection_decline_reason ORDER BY sort`)).toEqual(PROTECTION_DECLINE_REASONS.map((m) => ({ code: m.code, label: m.label })));
   });
 });
 

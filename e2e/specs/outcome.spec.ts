@@ -28,16 +28,20 @@ test.describe.serial('outcome card', () => {
     await expect(page.getByTestId('outcome-history')).toBeVisible();   // the earlier outcome stays as history
   });
 
-  test('"Customer accepted" asks first; a won RFQ shows the hand-over links, and they download a CSV with the internal heading', async ({ page }, info) => {
+  test('"Customer accepted" asks first; a won RFQ shows the Booking card, and the hand-over documents follow a booking confirmation (recorded here as sent by hand), with the internal heading', async ({ page }, info) => {
     await openRfq(page, `Outcome Won ${langOf(info)}`);
-    await expect(page.getByTestId('handover-links')).toHaveCount(0);
+    await expect(page.getByTestId('booking-card')).toHaveCount(0);
     await page.getByTestId('outcome-won').click();
     await expect(page.getByTestId('confirm-won')).toBeVisible();
     await page.getByTestId('outcome-confirm').click();
     await expect(page.getByTestId('outcome-card')).toHaveAttribute('data-status', 'won');
-    await expect(page.getByTestId('handover-pdf')).toBeVisible();
-    await expect(page.getByTestId('handover-csv')).toBeVisible();
-    const res = await page.request.get((await page.getByTestId('handover-csv').getAttribute('href'))!);
+    await expect(page.getByTestId('booking-card')).toBeVisible();
+    await expect(page.getByTestId('handover-links')).toHaveCount(0);   // nothing to hand over before a booking confirmation was sent
+    await page.getByTestId('booking-by-hand').click();
+    await expect(page.getByTestId('handover-links')).toBeVisible();
+    await expect(page.getByTestId('handover-ops-pdf')).toBeVisible();
+    await expect(page.getByTestId('handover-acc-pdf')).toBeVisible();
+    const res = await page.request.get((await page.getByTestId('handover-ops-csv').getAttribute('href'))!);
     expect(res.status()).toBe(200);
     expect(await res.text()).toContain('Internal: do not send to the customer');
   });

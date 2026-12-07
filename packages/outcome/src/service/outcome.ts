@@ -1,6 +1,7 @@
 import type { Tx } from '@spot/db';
 import { addTimeline, audit, closeRevision, recordReview } from '@spot/kernel';
 import { closePartnerQuotes, partnersStillHolding, reopenPartnerQuotes, SourcingError, withdrawPartnerDrafts, type HoldingPartner } from '@spot/sourcing/service';
+import { cancelLegs, startBooking } from './booking.ts';
 import { isOutcome, isReasonCode, type LostReasonCode, type Outcome } from '../reasons.ts';
 
 /**
@@ -95,6 +96,7 @@ export async function recordOutcome(tx: Tx, actor: string, rfqId: string, input:
   const outcomeId = (await tx.query(
     `INSERT INTO rfq_outcome (tenant_id, rfq_id, outcome, reason_code, reason_note, quote_id, how, recorded_by, recorded_at) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
     [rfqId, input.outcome, reason, note, quoteId, input.how, actor, now])).rows[0].id as string;
+  if (input.outcome === 'won') await startBooking(tx, actor, rfqId, { now });   // one leg per chosen partner; it drafts and sends nothing (round 2.3)
   const holding = await partnersStillHolding(tx, rfqId);
   const data = { how: input.how, reason, quote_id: quoteId, withdrawn_drafts: withdrawn.partner + withdrawn.customer, still_holding: holding.map((h) => h.name), partner_quotes_labelled: labelled };
   await addTimeline(tx, { rfqId, actor, kind: `rfq.${input.outcome}`, data });
@@ -150,7 +152,7 @@ const stageFor = (r: RfqLock, hasSent: boolean): string => (hasSent ? 'awaiting'
 
 /**
  * A person reopens a closed RFQ (a mistake, or the customer came back). The outcome row stays as history with who reopened it and when. A quotation that was marked accepted, rejected or
- * expired stands as SENT again when its validity has not passed. A won RFQ whose hand-over sheet was already made can still be reopened, and the timeline says so.
+ * expired stands as SENT again when its validity has not passed. A won RFQ whose hand-over documents were already made can still be reopened, and the timeline says so.
  */
 export async function reopenRfq(tx: Tx, actor: string, rfqId: string, o: { note?: string | null; now?: Date } = {}): Promise<{ rfqId: string; status: 'open'; stage: string; handoverMade: boolean; wasOutcome: Outcome }> {
   const now = o.now ?? new Date();
@@ -159,7 +161,7 @@ export async function reopenRfq(tx: Tx, actor: string, rfqId: string, o: { note?
   const r = await lockRfq(tx, rfqId);
   if (!CLOSED.includes(r.status)) throw new SourcingError('conflict', 'This RFQ is not closed, so there is nothing to reopen.');
   const was = r.status as Outcome;
-  const handoverMade = was === 'won' && ((await tx.query(`SELECT 1 FROM timeline_event WHERE rfq_id = $1 AND kind = 'handover.sheet' LIMIT 1`, [rfqId])).rowCount ?? 0) > 0;
+  const handoverMade = was === 'won' && ((await tx.query(`SELECT 1 FROM timeline_event WHERE rfq_id = $1 AND kind LIKE 'handover.%' LIMIT 1`, [rfqId])).rowCount ?? 0) > 0;
   await tx.query(`UPDATE rfq_outcome SET reopened_at = $2, reopened_by = $3 WHERE id = (SELECT id FROM rfq_outcome WHERE rfq_id = $1 AND reopened_at IS NULL ORDER BY recorded_at DESC, id DESC LIMIT 1)`, [rfqId, now, actor]);
   const live = (await tx.query(`SELECT 1 FROM customer_quote WHERE rfq_id = $1 AND status IN ('draft', 'sent')`, [rfqId])).rowCount;
   if (!live) {
@@ -171,6 +173,7 @@ export async function reopenRfq(tx: Tx, actor: string, rfqId: string, o: { note?
   await tx.query(`UPDATE rfq SET status = 'open', stage = $2, won_at = NULL, lost_at = NULL, closed_at = NULL, lost_reason = NULL, lost_reason_text = NULL, updated_at = now() WHERE id = $1`, [rfqId, stage]);
   await resumeChasing(tx, rfqId, r.closed_at);
   await reopenPartnerQuotes(tx, rfqId);
+  if (was === 'won') await cancelLegs(tx, actor, rfqId, now);   // what was sent stays sent; unsent drafts are cancelled; "Booking confirmed" and "Passed on" are cleared
   const data = { was, note: clipNote(o.note, 500), handover_made: handoverMade };
   await addTimeline(tx, { rfqId, actor, kind: 'rfq.reopened', data });
   await audit(tx, { actor, action: 'rfq.reopened', entity: 'rfq', entityId: rfqId, data });
@@ -204,6 +207,6 @@ export async function outcomeState(tx: Tx, rfqId: string): Promise<OutcomeState>
     current: closed ? (history.find((h) => !h.reopenedAt) ?? null) : null, history,
     partnersStillHolding: r.status === 'open' ? [] : await partnersStillHolding(tx, rfqId),
     quote: q ? { id: q.id, version: q.version, status: q.status, currency: String(q.currency).trim(), sell: Number(q.sell_amount), validUntil: q.valid_until, sentAt: q.sent_at, remindersSent: q.reminders_sent } : null,
-    handoverAvailable: r.status === 'won',
+    handoverAvailable: r.status === 'won' && (await tx.query(`SELECT 1 FROM booking_leg WHERE rfq_id = $1 AND cancelled_at IS NULL AND confirmed_at IS NOT NULL AND booking_declined_at IS NULL LIMIT 1`, [rfqId])).rowCount! > 0,
   };
 }

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isCurrencyCode, withChargeType, type Tx } from '@spot/db';
-import { addTimeline, audit, canonicalCurrency, DEFAULT_VOLUMETRIC_DIVISOR, footerOwner, loadPortResolver, recordReview, stampFooter, type JsonReader } from '@spot/kernel';
+import { addTimeline, audit, canonicalCurrency, DEFAULT_VOLUMETRIC_DIVISOR, footerOwner, loadPortResolver, movePassedOn, recordReview, stampFooter, type JsonReader } from '@spot/kernel';
 import { resolvePlace } from '@spot/intake';
 import type { Coverage, ObjectStorePort, ReadImages, PartnerReplyRead, QuoteCharge, QuoteReaderContext, QuoteUnit, ReadPartnerReply, ScannerPort, TotalFor } from '../contracts.ts';
 import { alertAssignee, companyInfo, loadRfqContext, loadRfqLanes, type RfqContext } from './context.ts';
@@ -263,11 +263,24 @@ async function markReplied(tx: Tx, rfqId: string, partnerId: string, requestId: 
   await tx.query(`UPDATE rfq_message SET status = 'cancelled', updated_at = now() WHERE rfq_id = $1 AND partner_id = $2 AND kind = 'partner_reminder' AND status = 'draft'`, [rfqId, partnerId]);
 }
 
+/**
+ * AFTER WON (round 2.3). A reply from a partner on a WON RFQ answers the protection document or the booking confirmation we sent it, never a rate request: it is stored (text and files, scanned and kept as every reply) and
+ * read by a PERSON. NO MODEL READS IT for prices (decision 32: the model reads only what the product needs; the booking text names the shipper and consignee). Which message it answers is the latest protection or
+ * booking message SENT to that partner; null when the RFQ is not won or none was sent (then the reply is an ordinary one).
+ */
+async function bookingPathOf(tx: Tx, rfqId: string, partnerId: string): Promise<{ purpose: 'protection' | 'booking'; requestId: string } | null> {
+  const won = (await tx.query(`SELECT 1 FROM rfq WHERE id = $1 AND status = 'won'`, [rfqId])).rowCount;
+  if (!won) return null;
+  const m = (await tx.query(`SELECT id, kind FROM rfq_message WHERE rfq_id = $1 AND partner_id = $2 AND kind IN ('partner_protection', 'partner_booking') AND status = 'sent' ORDER BY sent_at DESC NULLS LAST, created_at DESC LIMIT 1`, [rfqId, partnerId])).rows[0];
+  return m ? { purpose: m.kind === 'partner_booking' ? 'booking' : 'protection', requestId: m.id } : null;
+}
+
 async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', input: ReplyInput, deps: ReplyDeps): Promise<ReplyResult> {
   const now = deps.now ?? new Date();
   const partner = (await tx.query(`SELECT id, name FROM freight_partner WHERE id = $1`, [input.partnerId])).rows[0];
   if (!partner) throw new SourcingError('not_found', 'That partner could not be found.');
-  const req = await requestFor(tx, input.rfqId, input.partnerId);
+  const booking = await bookingPathOf(tx, input.rfqId, input.partnerId);
+  const req = booking ? { id: booking.requestId, lane_id: null, lane_ids: null } : await requestFor(tx, input.rfqId, input.partnerId);
   const ctx = await loadRfqContext(tx, input.rfqId, req?.lane_id ?? null);
   const rfqLanes = await rfqLaneIdsOf(tx, input.rfqId);
   if (input.laneIds?.length) cleanLaneIds(rfqLanes, input.laneIds);   // a lane named must be of this RFQ, one lane or two (never ignored)
@@ -280,9 +293,9 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
   const body = clip(input.body, REPLY_BODY_CAP);
   const truncated = Array.from(input.body.split('\u0000').join('')).length > REPLY_BODY_CAP;
   const replyId = (await tx.query(
-    `INSERT INTO partner_reply (tenant_id, rfq_id, partner_id, request_id, source, mail_hash, from_addr, subject, body, truncated, received_at)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-    [input.rfqId, input.partnerId, req?.id ?? null, source, hash, input.from ? clip(input.from.trim().toLowerCase(), 320) : null, clip(input.subject, 300), body, truncated, input.receivedAt])).rows[0].id as string;
+    `INSERT INTO partner_reply (tenant_id, rfq_id, partner_id, request_id, source, mail_hash, from_addr, subject, body, truncated, received_at, purpose)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+    [input.rfqId, input.partnerId, req?.id ?? null, source, hash, input.from ? clip(input.from.trim().toLowerCase(), 320) : null, clip(input.subject, 300), body, truncated, input.receivedAt, booking?.purpose ?? 'quote'])).rows[0].id as string;
 
   // files: type, then limits, then the malware scan; every file leaves a row, stored or refused with its reason
   const tenantId = (await tx.query(`SELECT app_current_tenant() AS t`)).rows[0].t as string;
@@ -314,7 +327,7 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
   }
 
   const divisor = await volumetricDivisorOf(tx);
-  const first = await readSafely(deps, { subject: input.subject, body, attachments: await textOfStored(kept) }, ctx, now, divisor);
+  const first = booking ? { read: null as PartnerReplyRead, notes: [] as string[] } : await readSafely(deps, { subject: input.subject, body, attachments: await textOfStored(kept) }, ctx, now, divisor);
   let read = first.read;
   const readNotes = [...first.notes];
   // IMAGES, only when the text gave no reading at all (an image read costs money and is never as sure): a mail whose text already held a quote, options or a decline does not spend one
@@ -324,7 +337,7 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
   let imageNote: string | null = null;
   let imageFiles: Array<{ id: string | null; filename: string }> = [];
   const candidates = kept.filter((k) => IMAGE_EXT.has(ext(k.filename)));
-  if (candidates.length && deps.readImages) {
+  if (candidates.length && deps.readImages && !booking) {
     if (read) { imageRead = 'skipped'; readNotes.push('The page images were not read: the text of the mail already gave a reading.'); }
     else {
       let r: Awaited<ReturnType<ReadImages>> | null = null;
@@ -349,7 +362,8 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
     const sf = files.find((f) => f.id === p.fileId);
     if (sf && fr) { sf.readStatus = fr.status; sf.readNote = fr.note; }
   }
-  const applied = await applyRead(tx, { ctx, partnerId: input.partnerId, replyId, read, totalFor: deps.totalFor, receivedAt: input.receivedAt, readNotes, lanes, imageFiles });
+  const applied: Applied = booking ? { outcome: 'nothing', quoteId: null, note: null, readBy: null, notes: [], needsLane: false }
+    : await applyRead(tx, { ctx, partnerId: input.partnerId, replyId, read, totalFor: deps.totalFor, receivedAt: input.receivedAt, readNotes, lanes, imageFiles });
   if (imageNote && applied.outcome === 'nothing' && !applied.note) applied.note = clip(imageNote, 500);
   await tx.query(`UPDATE partner_reply SET outcome = $2, read_by = $3, note = $4, decline_reason = $5 WHERE id = $1`, [replyId, applied.outcome, applied.readBy, applied.note, applied.outcome === 'declined' ? declineReasonOf(applied.note) : null]);
   if (applied.outcome === 'declined') await withdrawPartnerQuotes(tx, input.rfqId, input.partnerId, replyId);
@@ -359,6 +373,12 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
   const refused = files.filter((f) => f.status !== 'stored').length;
   await addTimeline(tx, { rfqId: input.rfqId, actor, kind: 'partner.replied', data: { partner: partner.name, partner_id: input.partnerId, reply_id: replyId, outcome: applied.outcome, source, needs_lane: applied.needsLane, files: storedCount, files_refused: refused, truncated, ...(q ? { currency: q.currency, unit_amount: q.unit_amount, unit: q.unit, total_amount: q.total_amount } : {}) } });
   await audit(tx, { actor, action: 'partner.reply_recorded', entity: 'rfq', entityId: input.rfqId, data: { reply_id: replyId, partner_id: input.partnerId, outcome: applied.outcome } });
+  if (booking) {
+    // the reply to the protection document or the booking confirmation: one quiet alert to the assignee (kind partner_replied: someone is waiting on it), and the RFQ may move to "Passed on by me" (decision 38)
+    await alertAssignee(tx, input.rfqId, ctx.assigneeId, 'partner_replied', `${ctx.reference}: ${partner.name} replied to the ${booking.purpose === 'booking' ? 'booking confirmation' : 'protection document'}. Read it on the Booking card.`);
+    if (booking.purpose === 'protection') await movePassedOn(tx, input.rfqId, 'partner_reply', now);
+    return { replyId, duplicate: false, outcome: applied.outcome, quoteId: null, needsLane: false, truncated, files, notes: [...readNotes], imageRead: 'none' };
+  }
   const needsPerson = applied.outcome === 'nothing' || applied.outcome === 'options' || applied.needsLane || imageRead === 'read' || imageRead === 'unreadable' || imageRead === 'capped';   // a figure read from an image always needs a person to check it
   await alertAssignee(tx, input.rfqId, ctx.assigneeId, needsPerson ? 'review_open' : 'partner_replied',
     applied.needsLane ? `${ctx.reference}: ${partner.name} sent a price for a two-lane request: say which lane it covers.` : needsPerson ? `${ctx.reference}: ${imageRead === 'read' ? `${partner.name} sent a price as an image: check the figures against the attachment.` : `the reply from ${partner.name} needs a person to read it.`}` : `${ctx.reference}: ${partner.name} ${applied.outcome === 'declined' ? 'declined' : 'sent a quote'}.`);

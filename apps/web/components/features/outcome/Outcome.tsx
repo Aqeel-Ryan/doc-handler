@@ -59,13 +59,6 @@ export function Outcome({ rfqId, data }: { rfqId: string; data: OutcomeData }) {
         </dl>
       )}
       {closed && data.status === 'expired' && <p className="muted" style={{ margin: 0 }}><T>The quotation ran out with no answer.</T></p>}
-      {data.handoverAvailable && (
-        <div className="row-wrap" data-testid="handover-links">
-          <a className="button" href={`/api/proxy${base}/handover.pdf`} target="_blank" rel="noreferrer" data-testid="handover-pdf"><Icon name="file" /><T>Hand-over sheet (PDF)</T></a>
-          <a className="button" href={`/api/proxy${base}/handover.csv`} data-testid="handover-csv"><Icon name="file" /><T>Hand-over sheet (CSV)</T></a>
-          <span className="muted small"><T>For your team only: it shows the cost and the partners’ rates.</T></span>
-        </div>
-      )}
       {!open && data.partnersStillHolding.length > 0 && (
         <p className="notice" role="status" data-testid="tell-partners"><T vars={{ names: data.partnersStillHolding.map((p) => p.name).join(', ') }}>{'Tell these partners: {names}. They were asked for a rate and cannot be called back automatically.'}</T></p>
       )}

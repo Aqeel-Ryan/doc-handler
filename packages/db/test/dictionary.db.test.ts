@@ -120,6 +120,9 @@ describe('the gate for free text', () => {
     'timeline_event.kind': 'a code the product writes (rfq.won, partner.replied ...)',
     'rate_sheet.name': 'the name the company gave its own sheet',
     'partner_quote.sheet_name': 'the name the company gave its own sheet',
+    'booking_leg.cases': 'the product\'s own two case words (new_customer, new_partner), held by a constraint',
+    'company_document.kind': 'one product word (partner_protection), held by a constraint',
+    'company_document.mime': 'one file type (application/pdf), held by a constraint',
   };
   const ACTOR = /(^|_)by$|^actor$/;   // who did it: user:<uuid> or system:<name>
   it('every free-text column classed export is a code or an enum, an actor, a pointer, or listed here with a reason', async () => {

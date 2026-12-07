@@ -15,7 +15,7 @@ export const AUDIT_AREAS: ReadonlyArray<readonly [prefix: string, area: AuditAre
   ['user.sanctions_reviewer_', 'business'],
   ['rfq.', 'business'], ['approval.', 'business'], ['approval.withdrawn', 'business'], ['quote.', 'business'], ['quotation.', 'business'], ['compare.', 'business'], ['customer.', 'business'], ['partner.', 'business'], ['partners.', 'business'],
   ['rates.', 'business'], ['fx.', 'business'], ['margin_rule.', 'business'], ['tariff.', 'business'], ['email_template.', 'business'], ['lane.', 'business'], ['review.', 'business'],
-  ['sourcing.', 'business'], ['answer.', 'business'], ['amendment.', 'business'], ['handover.', 'business'], ['message.', 'business'], ['place.', 'business'], ['chase.', 'business'],
+  ['sourcing.', 'business'], ['answer.', 'business'], ['amendment.', 'business'], ['handover.', 'business'], ['booking.', 'business'], ['protection.', 'business'], ['company_document.', 'business'], ['message.', 'business'], ['place.', 'business'], ['chase.', 'business'],
   ['sanctions.', 'business'], ['learning.', 'business'],
   // 'colleague.asked' / 'colleague.replied' / 'colleague.answered' (decision 48): a question to a colleague about an RFQ, and the coordinator's entered answer (codes only, never the answer's words): the Owner's business area like every RFQ act
   ['colleague.', 'business'],

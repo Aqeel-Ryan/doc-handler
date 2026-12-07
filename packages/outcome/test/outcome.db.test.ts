@@ -100,7 +100,7 @@ describe('outcome', () => {
       await markSent(tx, drafted[0]!.messageId, NOW);
       const s = await sentQuote(tx, w, rfq.id, { sentAt: NOW, validUntil: '2099-12-31' });
       await recordOutcome(tx, me(w), rfq.id, { outcome: 'won', how: 'hand', now: NOW });
-      await noteHandover(tx, me(w), rfq.id, 'pdf');
+      await noteHandover(tx, me(w), rfq.id, 'operations', 'pdf');
       await expect(reopenRfq(tx, 'system:x', rfq.id)).rejects.toMatchObject({ code: 'invalid' });
       const r = await reopenRfq(tx, me(w), rfq.id, { note: 'Customer changed the dates' });
       expect(r).toMatchObject({ status: 'open', stage: 'awaiting', handoverMade: true, wasOutcome: 'won' });
@@ -144,8 +144,8 @@ describe('outcome', () => {
   });
 });
 
-describe('hand-over sheet', () => {
-  it('holds the facts, the partner rates and the cost; only for a won RFQ; the CSV is safe in a spreadsheet', async () => {
+describe('hand-over documents', () => {
+  it('operations has no money; accounts has the sell price, the partner rate and the cost and NEVER the markup, profit or margin; only for a won RFQ; the CSV is safe in a spreadsheet', async () => {
     const w = await world(worlds);
     await as(w, async (tx) => {
       const rfq = await mkRfq(tx, w, 'FCL', { extra: { goods: '=HYPERLINK("http://evil.example","tiles")' } });
@@ -153,23 +153,31 @@ describe('hand-over sheet', () => {
       await expect(handoverSheet(tx, rfq.id)).rejects.toMatchObject({ code: 'conflict' });
       await recordOutcome(tx, me(w), rfq.id, { outcome: 'won', how: 'hand', now: NOW });
       const s = await handoverSheet(tx, rfq.id);
-      expect(s.money).toEqual({ currency: 'USD', cost: 1000, markupPct: 12, sell: 1120, profit: 120, marginOfSellPct: 10.71 });
+      expect(s.money).toEqual({ currency: 'USD', cost: 1000, sell: 1120 });
       expect(s.partners).toHaveLength(1);
       expect(s.partners[0]).toMatchObject({ partner: 'Han River Lines', currency: 'USD', unitAmount: 500, total: 1000, carrier: 'MSC' });
       expect(s.customer.name).toBe('Zebrafinch Trading Company');
       expect(s.cargo).toMatchObject({ incoterm: 'FOB', weightKg: 24000 });
       expect(s.lanes[0]).toMatchObject({ mode: 'FCL', origin: 'Shanghai' });
-      const csv = handoverCsv(s);
-      expect(csv.startsWith('﻿')).toBe(true);
-      expect(csv).toContain('Internal: do not send to the customer');
-      expect(csv).toContain('Han River Lines');
-      expect(csv).toContain("'=HYPERLINK");
-      for (const line of csv.slice(1).split('\r\n')) expect(/^[=+\-@]/.test(line)).toBe(false);
-      for (const c of csv.slice(1).split('\r\n').flatMap((l) => l.split(','))) expect(/^[=+\-@]/.test(c.replace(/^"/, ''))).toBe(false);
-      const html = handoverHtml(s);
+      const ops = handoverCsv('operations', s), acc = handoverCsv('accounts', s);
+      for (const csv of [ops, acc]) {
+        expect(csv.startsWith('﻿')).toBe(true);
+        expect(csv).toContain('Internal: do not send to the customer');
+        expect(csv).toContain('Han River Lines');
+        for (const line of csv.slice(1).split('\r\n')) expect(/^[=+\-@]/.test(line)).toBe(false);
+        for (const c of csv.slice(1).split('\r\n').flatMap((l) => l.split(','))) expect(/^[=+\-@]/.test(c.replace(/^"/, ''))).toBe(false);
+        expect(csv).not.toMatch(/Markup|Profit|Margin/i);
+      }
+      expect(ops).toContain("'=HYPERLINK");   // the goods are on the operations document; a formula is made safe
+      // operations: no money of any kind (not the sell price, not a partner's rate or total, not the cost)
+      for (const money of ['1,120.00', '1000.00', '1,000.00', '500.00', 'USD', 'Rate', 'Money']) expect(ops, money).not.toContain(money);
+      // accounts: the receivable, the payable and the cost, and the terms in words ("Not stated" when none was picked: decision 55)
+      expect(acc).toContain('USD 1,120.00'); expect(acc).toContain('USD 500.00'); expect(acc).toContain('USD 1,000.00'); expect(acc).toContain('Not stated');
+      const html = handoverHtml('operations', s);
       expect(html).toContain('Internal: do not send to the customer');
       expect(html).toContain('Han River Lines');
       expect(html).not.toContain('<script');
+      expect(handoverHtml('accounts', s)).toContain('Hand-over for accounts');
     });
   });
   it('csvCell guards formulas, quotes commas and keeps Arabic', () => {

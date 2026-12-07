@@ -1,6 +1,6 @@
 import type { Tx } from '@spot/db';
 import type { JsonReader } from '@spot/kernel';
-import { addTimeline, AUTOMATION, audit } from '@spot/kernel';
+import { addTimeline, AUTOMATION, audit, choiceValue } from '@spot/kernel';
 import { hashMessageId } from '@spot/mail';
 import { readCustomerAnswer, type AnswerRead } from '../read/reader.ts';
 import type { Intent } from '../read/rules.ts';
@@ -86,6 +86,9 @@ export async function handleCustomerMail(tx: Tx, mail: HookMail, rfq: HookRfq, d
     if (oldVersion != null) extra = ` (this answers version ${oldVersion}; version ${quote!.version} was sent after, so it was not accepted by itself)`;
     else if (cur.status !== 'open') extra = ' (the RFQ is not open, so it was not accepted by itself)';
     else if (stale) extra = ' (the RFQ was changed after the quotation went out, so it was not accepted by itself)';
+    // ask-once choice 3 (decision 18; round 2.3): "ask me first" (the default, and what an unassigned RFQ uses) leaves the plain yes WAITING for a person, who records Won with one click; only a person who chose
+    // "record it as won at once" has it recorded by itself. Nothing is sent either way.
+    else if ((rfq.assignee_id ? await choiceValue({ tx }, rfq.assignee_id, 'plain_yes_from_customer') : 'ask_me') !== 'record_won') extra = ' (it waits for a person to record it: nobody has chosen to have a plain yes recorded at once)';
     else {
       await tx.query(`UPDATE customer_quote SET status = 'accepted' WHERE id = $1 AND status = 'sent'`, [quote.id]);
       await deps.ports.recordOutcome(tx, AUTOMATION, rfq.id, { outcome: 'won', how: 'mail', quoteId: quote.id });

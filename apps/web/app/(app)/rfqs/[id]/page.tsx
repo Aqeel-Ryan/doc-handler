@@ -14,6 +14,7 @@ import { CustomerAnswer } from '@/components/features/answers/CustomerAnswer';
 import { SanctionsReview } from '@/components/features/sanctions/SanctionsReview';
 import { ApprovalPanel } from '@/components/features/approvals/ApprovalPanel';
 import { OutcomePanel } from '@/components/features/outcome/OutcomePanel';
+import { BookingPanel } from '@/components/features/booking/BookingPanel';
 import { ColleaguePanel } from '@/components/features/colleague/ColleaguePanel';
 
 /** One RFQ. The API answers 404 for one that does not exist or that this person may not see; api() turns that into the plain not-found page. */
@@ -133,6 +134,7 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
 
       <ApprovalPanel rfqId={rfq.id} canEdit={rfq.canEdit} />
       <OutcomePanel rfqId={rfq.id} />
+      <BookingPanel rfqId={rfq.id} />
       <ColleaguePanel rfqId={rfq.id} canEdit={rfq.canEdit} />
 
       <RfqEdit detail={detail} />

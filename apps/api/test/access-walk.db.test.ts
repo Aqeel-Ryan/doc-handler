@@ -69,6 +69,7 @@ const walkCompose = {
 const mk = (kind: Kind) => (ids: Record<string, string>, body?: () => unknown, more: Partial<Route> = {}): Route => ({ kind, ids, body, ...more });
 const priv = mk('rfq'), person = mk('person'), box = mk('mailbox'), inb = mk('inbox'), wide = mk('company'), own = mk('owner'), adm = mk('admin'), reviewer = mk('reviewer'), approver = mk('approver');
 const RFQ = { id: 'rfq' };
+const LEG = { id: 'rfq', leg: 'leg' };
 const empty = () => ({});
 const quote = () => ({ currency: 'USD', unit_amount: 100, unit: 'per_container', laneIds: [f.lane1] });
 
@@ -208,8 +209,22 @@ const ROUTES: Record<string, Route> = {
   'POST /rfqs/:id/pause': priv(RFQ, empty, { last: true }),
   'POST /rfqs/:id/resume': priv(RFQ, empty, { last: true }),
   'POST /rfqs/:id/reopen': priv(RFQ, empty, { last: true }),
-  'GET /rfqs/:id/handover.pdf': priv(RFQ),
-  'GET /rfqs/:id/handover.csv': priv(RFQ),
+  // the two hand-over documents (round 2.3): downloads for whoever may read the RFQ (a manager reads them too); never the Owner or the Admin (404)
+  'GET /rfqs/:id/handover/operations.pdf': priv(RFQ),
+  'GET /rfqs/:id/handover/operations.csv': priv(RFQ),
+  'GET /rfqs/:id/handover/accounts.pdf': priv(RFQ),
+  'GET /rfqs/:id/handover/accounts.csv': priv(RFQ),
+  // AFTER WON, the Booking card (round 2.3): the coordinator who holds the RFQ works it; Mina reads it; nobody else reaches it; none of it sends mail
+  'GET /rfqs/:id/booking': priv(RFQ),
+  'POST /rfqs/:id/booking/parties/confirm': priv(RFQ, empty),
+  'POST /rfqs/:id/booking/legs/:leg/protection': priv(LEG, () => ({ answer: 'no', reason_code: 'urgent' })),
+  'POST /rfqs/:id/booking/legs/:leg/refresh-protection': priv(LEG, empty),
+  'POST /rfqs/:id/booking/legs/:leg/reply-read': priv(LEG, empty),
+  'POST /rfqs/:id/booking/legs/:leg/protection-declined': priv(LEG, () => ({ code: 'other' })),
+  'POST /rfqs/:id/booking/legs/:leg/draft': priv(LEG, empty),
+  'POST /rfqs/:id/booking/legs/:leg/booking-declined': priv(LEG, () => ({ code: 'other' })),
+  'POST /rfqs/:id/booking/legs/:leg/details': priv(LEG, () => ({ booking_number: 'BK-1' })),
+  'POST /rfqs/:id/booking/legs/:leg/sent-by-hand': priv(LEG, empty),
   'GET /rfqs/:id/answers': priv(RFQ),
   'POST /rfqs/:id/answers/:aid/handled': priv({ id: 'rfq', aid: 'answer' }, empty),
   'POST /rfqs/:id/amendments/:pid/apply': priv({ id: 'rfq', pid: 'change' }, empty),
@@ -315,6 +330,8 @@ const NO_PARAM: Record<string, Open> = {
   'GET /alerts': open(EVERYONE, { refs: true }), 'GET /alerts/count': open(EVERYONE), 'POST /alerts/read': open(EVERYONE, { refs: true }),
   // decision 47: the Owner's dataset export (one ZIP of the company's own data); the Owner only, rate-limited, audited
   'POST /dataset/export': open(['owner'], { body: () => ({}) }),
+  // the company's partner protection document (decision 16): the Owner only; no id in any path
+  'GET /settings/protection-document': open(['owner']), 'POST /settings/protection-document': open(['owner'], { body: () => ({ name: 'walk.pdf', data: 'AAAA' }) }),
   'GET /reports': open(['owner']), 'GET /reports/accuracy': open(['owner', 'coord']), 'GET /archive': open(['coord', 'mgr']), 'GET /archive/stats': open(['coord', 'mgr']), 'GET /audit': open(['owner', 'admin']),
   'GET /aqeel/status': open(['coord']), 'POST /aqeel/ask': open(['coord'], { body: () => ({ question: 'what needs me?' }) }), 'GET /aqeel/conversation': open(['coord']), 'DELETE /aqeel/conversation': open(['coord']), 'GET /aqeel/usage': open(['admin']),
 };
@@ -370,6 +387,7 @@ async function fixtures() {
   blobs.set('walk/rates.pdf', new Uint8Array([37, 80, 68, 70]));
   f.replyFile = await ins(A, 'partner_reply_file', { reply_id: f.reply, filename: 'rates.pdf', mime_type: 'application/pdf', bytes: 4, sha256: 'a'.repeat(64), object_key: 'walk/rates.pdf', status: 'stored' });
   f.quote = await ins(A, 'partner_quote', { rfq_id: f.rfq, partner_id: f.partner, reply_id: f.reply, lane_id: f.lane1, lane_ids: [f.lane1], currency: 'USD', unit_amount: 900, unit: 'per_container' });
+  f.leg = await ins(A, 'booking_leg', { rfq_id: f.rfq, partner_id: f.partner, lane_ids: [f.lane1], cases: [] });
   f.option = await ins(A, 'quote_option', { rfq_id: f.rfq, run_id: randomUUID(), partner_quote_ids: [f.quote], partner_names: ['Seaway Lines'], currency: 'USD', price: 900, complete: true });
   const quotationMessage = await message('quotation');
   blobs.set('walk/quotation.pdf', new Uint8Array([37, 80, 68, 70]));

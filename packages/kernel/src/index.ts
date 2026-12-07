@@ -1,4 +1,6 @@
 export * from './audit.ts';
+export * from './passed-on.ts';
+export * from './booking-state.ts';
 export * from './audit-area.ts';
 export * from './keyring.ts';
 export * from './timeline.ts';

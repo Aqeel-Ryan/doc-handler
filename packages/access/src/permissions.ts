@@ -40,6 +40,7 @@ export const PERMISSIONS = [
   'policy.manage',      // customers' standing terms and credit terms
   'tariff.manage',      // destination tariff
   'templates.manage',   // wording of the emails Spot writes
+  'protection.document', // the company's partner protection document: upload once, replace when needed (DECISIONS 16); the Owner only
   'sanctions.name',     // name who reviews sanctions matches
   'audit.business',     // the audit log: business events
   'report.view',        // aggregate reports (built in a later round)
@@ -80,6 +81,7 @@ export const MATRIX: Record<Permission, Record<Role, Grant>> = {
   'policy.manage':     g('no', 'no', 'yes', 'no'),
   'tariff.manage':     g('no', 'no', 'yes', 'no'),
   'templates.manage':  g('no', 'no', 'yes', 'no'),
+  'protection.document': g('no', 'no', 'yes', 'no'),
   'sanctions.name':    g('no', 'no', 'yes', 'no'),
   'audit.business':    g('no', 'no', 'yes', 'no'),
   'report.view':       g('no', 'no', 'yes', 'no'),

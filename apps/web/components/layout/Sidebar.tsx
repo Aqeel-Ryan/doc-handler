@@ -31,6 +31,7 @@ const OWNER_ITEMS: NavItem[] = [
   { href: '/margin-rules', label: uiText('Markup rules'), icon: 'coins' },
   { href: '/destination-tariff', label: uiText('Destination tariff'), icon: 'percent' },
   { href: '/settings/email-templates', label: uiText('Email templates'), icon: 'mail' },
+  { href: '/settings/protection', label: uiText('Partner protection document'), icon: 'file' },
   { href: '/settings/sanctions', label: uiText('Sanctions reviewers'), icon: 'shield' },
   { href: '/audit', label: uiText('Audit log'), icon: 'history' },
 ];
@@ -42,6 +43,7 @@ const ADMIN_ITEMS: NavItem[] = [
   { href: '/system/integrations', label: uiText('Integrations'), icon: 'table' },
   { href: '/system/security', label: uiText('Security'), icon: 'shield' },
   { href: '/system/caps', label: uiText('Caps'), icon: 'percent' },
+  { href: '/system/protection', label: uiText('Partner protection document'), icon: 'file' },
   { href: '/settings/sanctions', label: uiText('Sanctions lists'), icon: 'shield' },
   { href: '/audit', label: uiText('Audit log'), icon: 'history' },
 ];

@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, AUTOMATION, isOwnWork } from '@spot/kernel';
+import { addTimeline, audit, AUTOMATION, isOwnWork, movePassedOn } from '@spot/kernel';
 import { QuotingError } from '../errors.ts';
 import { approvalContext, needsOf, needText, type ApprovalKind, type Need } from './context.ts';
 import { commercialTermsOf } from './hash.ts';
@@ -222,12 +222,21 @@ export async function decideApproval(tx: Tx, a: { rfqId: string; requestId: stri
       return refuse(409, 'terms_changed', 'The terms changed after this was asked. Read the page again.');
     }
   }
+  if (r.kind === 'protection_skip') {
+    // the request stands only while it is the booking leg's own current one (the leg was not cancelled by a reopen and no newer request replaced it)
+    const leg = (await tx.query(`SELECT 1 FROM booking_leg WHERE id = $1 AND skip_approval_id = $2 AND cancelled_at IS NULL`, [r.subject_id, r.id])).rowCount;
+    if (!leg) {
+      await cancelWhere(tx, { rfqId: a.rfqId, ids: [r.id], why: 'terms changed', actor, statuses: ['pending'] });
+      return refuse(409, 'terms_changed', 'This request no longer stands. Read the page again.');
+    }
+  }
   const status = a.decision === 'approve' ? 'approved' : 'declined';
   await tx.query(`UPDATE approval_request SET status = $2, decided_by = $3, decided_at = $4, decision_reason = $5 WHERE id = $1`, [r.id, status, a.userId, now, reason || null]);
   await addTimeline(tx, { rfqId: a.rfqId, actor, kind: `approval.${status}`, data: { kind: r.kind, hash: String(r.terms_hash).trim(), ...(a.decision === 'decline' ? { reason } : {}) } });
   await audit(tx, { actor, action: status === 'approved' ? 'approval.approved' : 'approval.declined', entity: 'approval_request', entityId: r.id, data: { rfq: a.rfqId, kind: r.kind, subject: r.subject_id, hash: String(r.terms_hash).trim(), ...(reason ? { reason } : {}) } });
   const ref = ctx?.reference ?? '';
   await noteAlert(tx, { userId: r.requested_by, kind: 'approval_decided', rfqId: a.rfqId, text: `${ref}: your manager ${status === 'approved' ? 'approved' : 'declined'} the request.` });
+  if (r.kind === 'protection_skip' && status === 'approved') await movePassedOn(tx, a.rfqId, 'partner_reply', now);   // the skip stands: the protection step is over for this leg (decision 38)
   return { kind: status === 'approved' ? 'approved' : 'declined', id: r.id };
 }
 

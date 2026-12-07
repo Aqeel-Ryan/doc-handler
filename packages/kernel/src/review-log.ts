@@ -13,7 +13,7 @@ import { prepareLearning } from './learning/entries.ts';
 export const REVIEW_KINDS = [
   'place', 'customer_name', 'customer_address', 'customer_pick', 'possible_make_rfq', 'possible_not_for_us', 'partner_reply_link', 'assignment',
   'quote_words', 'quote_figures', 'quote_by_hand', 'reply_option', 'coverage', 'second_lane', 'markup', 'option_choice', 'duplicate_hold',
-  'image_words', 'image_figures', 'sanctions_decision', 'send', 'quote_lanes', 'incomplete_ack', 'customer_answer', 'outcome', 'parties', 'repeat_order',
+  'image_words', 'image_figures', 'sanctions_decision', 'send', 'quote_lanes', 'incomplete_ack', 'customer_answer', 'outcome', 'parties', 'repeat_order', 'protection_choice', 'booking',
 ] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
 

@@ -4,6 +4,7 @@ import { ViaAqeel } from '../aqeel/via-aqeel.interceptor.ts';
 import { z } from 'zod';
 import { can } from '@spot/access';
 import { withTenant } from '@spot/db';
+import { applyFirstPassedOnAnswer } from '@spot/outcome/service';
 import { askable, choiceOf, CHOICES, saveChoice, savedChoice, type ChoiceDef } from '@spot/kernel';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
@@ -23,6 +24,21 @@ const keysQuery = z.object({ keys: z.string().max(400).optional() }).strict();
 
 /** Has THIS person made a quotation on an LCL lane? Only then is the weekly list asked about (decisions 50 and 51). */
 const hasLclQuotation = async (tx: import('@spot/db').Tx, userId: string): Promise<boolean> => (await tx.query(`SELECT 1 FROM customer_quote q JOIN rfq_lane l ON l.rfq_id = q.rfq_id AND l.tenant_id = q.tenant_id AND l.mode = 'LCL' WHERE q.created_by = $1 LIMIT 1`, [userId])).rowCount! > 0;
+
+/**
+ * Has what this choice controls come up for THIS person? (decisions 18 and 51: a choice is asked only when it applies, and the server enforces it, not the page.) Round 2.3:
+ *   passed_on_moment            the person holds an RFQ that was won;
+ *   shipper_details_in_booking  the person holds a won RFQ with a booking step (the booking confirmation is about to be written);
+ *   plain_yes_from_customer     a customer's plain yes has come in on an RFQ the person holds.
+ */
+async function appliesTo(tx: import('@spot/db').Tx, userId: string, key: string): Promise<boolean> {
+  switch (key) {
+    case 'passed_on_moment': return (await tx.query(`SELECT 1 FROM rfq WHERE assignee_id = $1 AND status = 'won' LIMIT 1`, [userId])).rowCount! > 0;
+    case 'shipper_details_in_booking': return (await tx.query(`SELECT 1 FROM booking_leg l JOIN rfq r ON r.id = l.rfq_id AND r.tenant_id = l.tenant_id WHERE r.assignee_id = $1 AND l.cancelled_at IS NULL LIMIT 1`, [userId])).rowCount! > 0;
+    case 'plain_yes_from_customer': return (await tx.query(`SELECT 1 FROM customer_answer a JOIN rfq r ON r.id = a.rfq_id AND r.tenant_id = a.tenant_id WHERE r.assignee_id = $1 AND a.plain_yes LIMIT 1`, [userId])).rowCount! > 0;
+    default: return true;
+  }
+}
 
 @Controller('me/choices')
 export class ChoicesController {
@@ -66,6 +82,7 @@ export class ChoicesController {
         if (c.key === 'footer_on_replies' && !hasFooter) continue;   // nothing to decide until there is a footer
         // the LCL digest (decision 50) is asked only once THIS person has made a quotation on an LCL lane: until then what it controls does not exist for them
         if (c.key === 'lcl_digest' && !(await hasLclQuotation(tx, req.session.id))) continue;
+        if (!(await appliesTo(tx, req.session.id, c.key))) continue;   // asked only when what it controls exists for this person (decision 51)
         list.push(c);
       }
       return list;
@@ -84,8 +101,10 @@ export class ChoicesController {
     const done = await withTenant(this.deps.db, req.tenantId, async (tx) => {
       // asked only when what it controls exists (decision 51): the server refuses an answer to a question this person has not been asked yet
       if (key === 'lcl_digest' && !(await hasLclQuotation(tx, req.session.id))) throw new Coded(409, 'not_asked_yet', 'This question is asked after your first quotation on an LCL lane.');
+      if (!(await appliesTo(tx, req.session.id, key))) throw new Coded(409, 'not_asked_yet', 'This question is asked when what it controls first comes up for you.');
       if (await savedChoice(tx, req.session.id, key)) return false;
       await saveChoice(tx, { userId: req.session.id, key, value: b.value, actor: `user:${req.session.id}` });
+      if (key === 'passed_on_moment') await applyFirstPassedOnAnswer(tx, req.session.id, b.value, this.deps.now());   // the won RFQ that made the question come up takes the answer (decision 38)
       return true;
     });
     if (!done) throw new Coded(409, 'answered', 'You have answered this already. To change it, ask Aqeel (or use My choices when Aqeel is off).');

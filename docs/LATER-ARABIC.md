@@ -43,3 +43,8 @@ Same pattern, found by a quick grep of `Coded(`, `invalid(` and the packages' ow
 
 - The sentence of a revised quotation in the mail and on the PDF: "يحل عرض السعر هذا محل عرض السعر المؤرخ {date} (الإصدار {n})." (`replacesLine` in `packages/quoting/src/quotation/templates.ts`), the subject suffix "(الإصدار {n})", and the same sentence in the built-in Arabic quotation wording (`{{replaces}}`). The date is written as in the rest of the PDF ("13 Nov 2026").
 - The new screen sentences in `apps/web/lib/ar-strings.ts`: "Versions of this quotation", "Replaced by version {n}", "Sent; this is the one the customer holds", the revision banner on Review the price, "Version {n} of the quotation stays valid for the customer until you send the new version...", "This answers version {old}; version {latest} was sent after...", "This is a read-only copy of what was made...", the two timeline lines.
+
+## Round 2.3 (7 Dec 2026, After Won): AI-written Arabic for native review
+
+- The new screen sentences in `apps/web/lib/ar-strings.ts` for the Booking card ("Send the partner protection document to {name} first?", "I have read the partner’s reply", "Looks right", "Write the booking confirmation to {name}", "I sent it myself", "Booking confirmed" and the line that it is not the partner's guarantee, the hand-over document links and their one-line explanation, the decline reasons), the Owner's "Partner protection document" page, the Admin's switch and two cases, and the timeline words `booking.*` and `handover.operations` / `handover.accounts`.
+- The two partner mails (the protection document message and the booking confirmation) are ENGLISH ONLY (decision 52; owner question Q13): there is no Arabic text of them to review yet.

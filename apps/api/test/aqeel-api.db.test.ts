@@ -211,7 +211,7 @@ describe('cards', () => {
     expect((await call('POST', card.route.path, sara, card.route.body, card.route.headers)).json.error.code).toBe('card_used');
     expect((await rows(`SELECT actor FROM audit_entry WHERE action = 'aqeel.card_confirmed' AND entity_id = $1`, [card.id]))[0]!.actor).toBe(`user:${sara.id}`);
     // a choice whose consumer is not built cannot be offered, and nobody else's answer can be named
-    const none = (await ask(sara, 'change passed on moment', calls(call_('propose_choice_change', { choice: 'passed_on_moment', value: 'partner_reply' })))).json;
+    const none = (await ask(sara, 'change the deadline choice', calls(call_('propose_choice_change', { choice: 'partner_deadline_passed', value: 'compare_now' })))).json;
     expect(none.cards ?? []).toEqual([]);
   });
   it('send: the card shows the whole draft and its hash; an edit supersedes it; the old click is refused and nothing is sent', async () => {

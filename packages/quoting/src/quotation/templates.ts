@@ -8,7 +8,9 @@ export type TemplateKind = (typeof TEMPLATE_KINDS)[number];
 export type TemplateLanguage = 'en' | 'ar';
 export const TEMPLATE_LANGUAGES: TemplateLanguage[] = ['en', 'ar'];
 export const PARTNER_KINDS: readonly TemplateKind[] = ['partner_request', 'partner_reminder', 'partner_followup'];
-export const isPartnerKind = (k: string): boolean => (PARTNER_KINDS as readonly string[]).includes(k);
+/** Every kind of message that goes to a PARTNER: the three with Owner-editable templates, and the two that follow a won RFQ (the protection document and the booking confirmation, whose words are fixed in code: round 2.3). */
+export const PARTNER_MESSAGE_KINDS: readonly string[] = [...PARTNER_KINDS, 'partner_protection', 'partner_booking'];
+export const isPartnerKind = (k: string): boolean => PARTNER_MESSAGE_KINDS.includes(k);
 
 /** What could identify the customer or the person who asked: never allowed in a partner-facing template. */
 export const CUSTOMER_PLACEHOLDERS = ['customer_name', 'contact', 'contact_name', 'email', 'customer_email', 'customer_ref', 'customer', 'requester'] as const;
