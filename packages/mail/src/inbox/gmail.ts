@@ -3,7 +3,7 @@ import { MailNotFound, type Gmail } from '../google.ts';
 import { parseRawHeaders } from '../sync/item.ts';
 import { composeMessage, parseForInbox, pickAttachment, previewOf } from './mime.ts';
 import {
-  BULK_HEADER_NAMES, bulkHeadersOf, CHANGES_NEWEST, InboxNotFound, InboxTooLarge, LIMITS, openToken, sealToken, type InboxChanges,
+  BULK_HEADER_NAMES, bulkHeadersOf, CHANGES_NEWEST, InboxNotFound, sortPage, InboxTooLarge, LIMITS, openToken, sealToken, type InboxChanges,
   type FolderKind, type GetOptions, type InboxAddress, type InboxAttachmentBytes, type InboxConversation, type InboxFolder, type InboxMessage, type InboxMessageSummary, type InboxPage, type ListOptions, type MailReadPort,
 } from './types.ts';
 
@@ -35,8 +35,30 @@ function summaryOf(m: any, folderId: string | null): InboxMessageSummary {
     receivedAt: m.internalDate ? new Date(Number(m.internalDate)).toISOString() : null,
     hasAttachments: String(m.payload?.mimeType ?? '').toLowerCase().startsWith('multipart/mixed'),
     read: !labels.includes('UNREAD'), flagged: labels.includes('STARRED'),
+    ...(Number.isFinite(Number(m.sizeEstimate)) && m.sizeEstimate !== undefined ? { size: Number(m.sizeEstimate) } : {}),
     ...(bulk ? { bulk } : {}),
   };
+}
+
+/** A search value for Gmail's q: words only (quotes, parentheses and the operators' own signs are taken out), in parentheses so several words stay one value. */
+const gv = (v: string) => `(${v.replace(/[()"{}:\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, LIMITS.searchChars)})`;
+const gday = (s: string, plus = 0) => { const d = new Date(Date.parse(`${s}T00:00:00Z`) + plus * 86_400_000); return `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}`; };
+
+/** Gmail's own search words for the list's filter and search fields (https://support.google.com/mail/answer/7190). `before:` is exclusive, so the day after the one named. */
+export function gmailQuery(o: ListOptions): string {
+  const q: string[] = [];
+  const term = (o.q ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, LIMITS.searchChars);
+  if (term) q.push(term);
+  if (o.filter === 'unread') q.push('is:unread');
+  if (o.filter === 'flagged') q.push('is:starred');
+  if (o.filter === 'to_me') q.push('to:me');
+  if (o.filter === 'has_files' || o.search?.hasFiles) q.push('has:attachment');
+  if (o.search?.from?.trim()) q.push(`from:${gv(o.search.from)}`);
+  if (o.search?.to?.trim()) q.push(`to:${gv(o.search.to)}`);
+  if (o.search?.subject?.trim()) q.push(`subject:${gv(o.search.subject)}`);
+  if (o.search?.after) q.push(`after:${gday(o.search.after)}`);
+  if (o.search?.before) q.push(`before:${gday(o.search.before, 1)}`);
+  return q.join(' ');
 }
 
 export class GmailPort implements MailReadPort {
@@ -60,21 +82,31 @@ export class GmailPort implements MailReadPort {
     const have = new Map<string, any>((all.labels ?? []).map((l: any) => [String(l.id), l]));
     const wanted: Array<{ id: string; name: string; kind: FolderKind }> = [];
     for (const [id, name, kind] of SYSTEM) if (have.has(id)) wanted.push({ id, name, kind });
-    for (const l of (all.labels ?? []).filter((x: any) => x.type === 'user').slice(0, 30)) wanted.push({ id: String(l.id), name: String(l.name), kind: 'other' });
+    const users = (all.labels ?? []).filter((x: any) => x.type === 'user').slice(0, 30);
+    // nested labels are named "Parent/Child": the parent is the label whose whole name is the part before the last "/"
+    const byName = new Map<string, string>(users.map((l: any) => [String(l.name), String(l.id)]));
+    const parentOf = new Map<string, string | null>();
+    for (const l of users) { const n = String(l.name); const at = n.lastIndexOf('/'); parentOf.set(String(l.id), at > 0 ? byName.get(n.slice(0, at)) ?? null : null); }
+    for (const l of users) wanted.push({ id: String(l.id), name: String(l.name).split('/').join(' / '), kind: 'other' });
     const out: InboxFolder[] = [];
     for (const w of wanted) {
       const c: any = await this.g.readJson(`/gmail/v1/users/me/labels/${this.id(w.id)}`).catch(() => ({}));
-      out.push({ ...w, unread: Number(c.messagesUnread ?? 0), total: Number(c.messagesTotal ?? 0) });
+      out.push({ ...w, unread: Number(c.messagesUnread ?? 0), total: Number(c.messagesTotal ?? 0), parentId: parentOf.get(w.id) ?? null, custom: w.kind === 'other' });
     }
     return out;
   }
 
+  /**
+   * The list, newest first (Gmail's own order). Filters and search fields go to Gmail as its own search words; `scope: 'all'` leaves the label out (all mail but Spam and Trash).
+   * Gmail cannot order a list any other way: another order is applied to the loaded page only (`sortedBy: 'page'`).
+   */
   async list(folderId: string, o: ListOptions = {}): Promise<InboxPage> {
     const limit = Math.min(Math.max(1, o.limit ?? LIMITS.pageDefault), LIMITS.pageMax);
-    const q = new URLSearchParams({ labelIds: folderId, maxResults: String(limit) });
+    const all = o.scope === 'all';
+    const q = new URLSearchParams({ ...(all ? {} : { labelIds: folderId }), maxResults: String(limit) });
     if (!SAFE_ID.test(folderId)) throw new InboxNotFound('bad folder');
-    if (folderId === 'SPAM' || folderId === 'TRASH') q.set('includeSpamTrash', 'true');
-    const term = (o.q ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, LIMITS.searchChars);
+    if (!all && (folderId === 'SPAM' || folderId === 'TRASH')) q.set('includeSpamTrash', 'true');
+    const term = gmailQuery(o);
     if (term) q.set('q', term);
     if (o.cursor) { if (!/^[A-Za-z0-9_\-=+/]{1,500}$/.test(o.cursor)) throw new InboxNotFound('bad cursor'); q.set('pageToken', o.cursor); }
     const page: any = await this.guarded(() => this.g.readJson(`/gmail/v1/users/me/messages?${q}`));
@@ -82,9 +114,11 @@ export class GmailPort implements MailReadPort {
     const items: InboxMessageSummary[] = [];
     for (let i = 0; i < refs.length; i += 5) {
       const got = await Promise.all(refs.slice(i, i + 5).map((r) => this.g.readJson(`/gmail/v1/users/me/messages/${this.id(r.id)}?format=metadata&${META}`).catch((e) => { if (e instanceof MailNotFound) return null; throw e; })));
-      for (const m of got) if (m) items.push(summaryOf(m, folderId));
+      for (const m of got) if (m) items.push(summaryOf(m, all ? null : folderId));
     }
-    return { items, nextCursor: page.nextPageToken ? String(page.nextPageToken) : null };
+    const sort = o.sort ?? 'date', dir = o.dir ?? 'desc';
+    const server = sort === 'date' && dir === 'desc';
+    return { items: server ? items : sortPage(items, sort, dir), nextCursor: page.nextPageToken ? String(page.nextPageToken) : null, sortedBy: server ? 'server' : 'page', scope: all ? 'all' : 'folder' };
   }
 
   private async raw(id: string): Promise<{ meta: any; bytes: Uint8Array }> {

@@ -9,7 +9,7 @@ export type InboxFolderKind = 'inbox' | 'sent' | 'drafts' | 'trash' | 'junk' | '
 export interface InboxMailbox { id: string; kind: 'personal' | 'common'; provider: 'google' | 'microsoft' | 'imap'; address: string; status: string; tier: 'read' | 'manage'; canManage: boolean; /** Step 3c: the person's OWN connected mailbox that is still read-only (offer "Allow MARSA to manage this mailbox"). */ needsConsent?: boolean; /** Step 3c: managed and allowed to send. */ canSend?: boolean }
 
 /** GET /inbox/:mailboxId/folders. `unread` is the mailbox's own count. */
-export interface InboxFolder { id: string; name: string; kind: InboxFolderKind; unread: number; total: number }
+export interface InboxFolder { id: string; name: string; kind: InboxFolderKind; unread: number; total: number; /** Round 3.1: the folder it sits in (null or absent at the top). */ parentId?: string | null; /** Round 3.1: the person's own folder (kind 'other'): it may be renamed and deleted; default folders may not. */ custom?: boolean }
 
 export interface InboxAddress { name: string | null; address: string }
 
@@ -30,7 +30,7 @@ export interface InboxMessageSummary {
   /** On the list only. Whether "Make an RFQ from this mail" can work for this mail (the server's own check, the same one the route makes); `makeRfqWhy` is the reason when it cannot. */
   canMakeRfq?: boolean; makeRfqWhy?: 'not_in_inbox' | 'bad_id';
 }
-export interface InboxPage { items: InboxMessageSummary[]; nextCursor: string | null }
+export interface InboxPage { items: InboxMessageSummary[]; nextCursor: string | null; /** Round 3.1: 'page' when the provider could not sort and the loaded page was sorted instead (the screen says so). */ sortedBy?: 'server' | 'page'; /** Round 3.1: where the search looked. */ scope?: 'folder' | 'all' }
 
 export interface InboxAttachmentInfo { id: string; name: string; type: string; size: number; inline: boolean }
 
@@ -44,7 +44,7 @@ export interface InboxMessage extends InboxMessageSummary {
 export interface InboxConversation { id: string; messages: InboxMessage[]; truncated: boolean }
 
 /** The explicit changes: POST /inbox/:mailboxId/messages/:id/{read|unread|flag|unflag|archive} (CSRF token as for every change). 409 `read_only` when the mailbox is connected read-only. */
-export type InboxChange = 'read' | 'unread' | 'flag' | 'unflag' | 'archive';
+export type InboxChange = 'read' | 'unread' | 'flag' | 'unflag' | 'archive' | 'delete';
 
 /** The attachment: GET .../messages/:id/attachments/:aid (a download; add ?view=1 to show a picture or PDF inline). */
 export const inboxAttachmentUrl = (mailboxId: string, messageId: string, attachmentId: string, view = false): string =>
@@ -315,3 +315,270 @@ export const TODO_WORDS: Record<TodoReason, string> = {
 
 /** The RFQ page address of a next step: the section's heading when it has one. */
 export const nextHref = (n: NextStep): string => `/rfqs/${n.rfqId}${n.target.path ?? ''}${n.target.anchor ? `#${n.target.anchor}` : ''}`;
+
+// ───────────────────────── round 3.1: Outlook parity (decision 59): the list's filter, sort and search, multi-select, the keyboard, the layout, folders (pure, unit tested in test/inbox.unit.test.ts) ─────────────────────────
+// Decision 31 holds for everything below: selecting, moving the keyboard focus, filtering, sorting, searching and moving mail never mark anything read. Only the body being shown (shouldMarkRead) or
+// the person's own Mark read / Q / Ctrl+Q does.
+
+export type ListFilter = 'all' | 'unread' | 'flagged' | 'to_me' | 'has_files';
+export type SortKey = 'date' | 'from' | 'subject' | 'size';
+export type SortDir = 'desc' | 'asc';
+export const LIST_FILTERS: readonly ListFilter[] = ['all', 'unread', 'flagged', 'to_me', 'has_files'];
+export const SORT_KEYS: readonly SortKey[] = ['date', 'from', 'subject', 'size'];
+export const FILTER_WORDS: Record<ListFilter, string> = { all: uiText('All'), unread: uiText('Unread'), flagged: uiText('Flagged'), to_me: uiText('To me'), has_files: uiText('Has files') };
+export const SORT_WORDS: Record<SortKey, string> = { date: uiText('Date'), from: uiText('From'), subject: uiText('Subject'), size: uiText('Size') };
+
+/** The search filters panel (Outlook's search options): every field optional; `scope` is this folder or all folders. Dates are YYYY-MM-DD. */
+export interface SearchFilters { from: string; to: string; subject: string; hasFiles: boolean; after: string; before: string; scope: 'folder' | 'all' }
+export const NO_SEARCH_FILTERS: SearchFilters = { from: '', to: '', subject: '', hasFiles: false, after: '', before: '', scope: 'folder' };
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A search is on when there are words or any filter of the panel is set (all folders alone is not a search). */
+export const isSearching = (q: string, f: SearchFilters): boolean => !!q.trim() || !!f.from.trim() || !!f.to.trim() || !!f.subject.trim() || f.hasFiles || DAY.test(f.after) || DAY.test(f.before);
+
+/** The query of GET /inbox/:mb/messages: only what differs from the defaults is sent (date, newest first, all mail, this folder). */
+export function listQuery(o: { folder: string; q?: string; filter?: ListFilter; sort?: SortKey; dir?: SortDir; search?: SearchFilters; cursor?: string | null }): URLSearchParams {
+  const qs = new URLSearchParams({ folder: o.folder });
+  const q = (o.q ?? '').trim();
+  if (q) qs.set('q', q);
+  if (o.filter && o.filter !== 'all') qs.set('filter', o.filter);
+  if (o.sort && o.sort !== 'date') qs.set('sort', o.sort);
+  if (o.dir && o.dir !== 'desc') qs.set('dir', o.dir);
+  const f = o.search;
+  if (f) {
+    if (f.from.trim()) qs.set('from', f.from.trim());
+    if (f.to.trim()) qs.set('to', f.to.trim());
+    if (f.subject.trim()) qs.set('subject', f.subject.trim());
+    if (f.hasFiles) qs.set('has_files', '1');
+    if (DAY.test(f.after)) qs.set('after', f.after);
+    if (DAY.test(f.before)) qs.set('before', f.before);
+    if (f.scope === 'all' && isSearching(q, f)) qs.set('scope', 'all');
+  }
+  if (o.cursor) qs.set('cursor', o.cursor);
+  return qs;
+}
+/** New mail may be put on top only when the list is in the mailbox's own order (date, newest first). */
+export const newestFirst = (sort: SortKey, dir: SortDir): boolean => sort === 'date' && dir === 'desc';
+
+/** The person's own mail actions (POST /inbox/:mb/bulk). `move` needs a folder. Each id is done separately on the server: one failure does not stop the rest. */
+export type MailAction = 'read' | 'unread' | 'flag' | 'unflag' | 'archive' | 'delete' | 'move';
+/** `newId`: the mail's id after the move when the provider gives it a new one (IMAP, Microsoft 365); Undo must move THAT id back. */
+export interface BulkResult { id: string; ok: boolean; from?: string; to?: string; newId?: string | null; error?: string }
+export const BULK_MAX = 100;
+export const chunk = <X>(xs: readonly X[], n = BULK_MAX): X[][] => { const out: X[][] = []; for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n)); return out; };
+/** Archive, delete and move take the mail out of the list (and offer Undo); the others change a mark in place. */
+export const removesFromList = (a: MailAction): boolean => a === 'archive' || a === 'delete' || a === 'move';
+/** What a successful mark changes on the row. */
+export const patchFor = (a: MailAction): Partial<InboxMessageSummary> | null =>
+  a === 'read' ? { read: true } : a === 'unread' ? { read: false } : a === 'flag' ? { flagged: true } : a === 'unflag' ? { flagged: false } : null;
+/** Undo puts each mail back where it came from: the moved ids (the NEW id when the move gave the mail one) grouped by the folder the answer said they left. */
+/** `from` is where the mail is NOW (the move's `to`): sent with the undo move so a label provider (Gmail) takes that label off instead of leaving the mail under both. */
+export function undoGroups(results: readonly BulkResult[]): Array<{ folderId: string; from: string | null; ids: string[] }> {
+  const by = new Map<string, { folderId: string; from: string | null; ids: string[] }>();
+  for (const r of results) {
+    if (!r.ok || !r.from) continue;
+    const key = JSON.stringify([r.from, r.to ?? null]);
+    (by.get(key) ?? by.set(key, { folderId: r.from, from: r.to ?? null, ids: [] }).get(key)!).ids.push(r.newId ?? r.id);
+  }
+  return [...by.values()];
+}
+
+// ── selection: `checked` is the multi-selection (row keys); the "current" row is the one the keyboard is on. Nothing here opens a mail. ──
+/** The keys from a to b, both included, in list order (Shift+click, Shift+arrows). */
+export function rangeKeys(keys: readonly string[], a: string, b: string): string[] {
+  const i = keys.indexOf(a), j = keys.indexOf(b);
+  if (i < 0 || j < 0) return j >= 0 ? [b] : [];
+  return keys.slice(Math.min(i, j), Math.max(i, j) + 1);
+}
+/** Ctrl/Cmd+click: the row goes in or out; the first Ctrl+click keeps the current row in the selection (as Outlook does). */
+export function toggleKey(checked: ReadonlySet<string>, key: string, current: string | null): Set<string> {
+  const next = new Set(checked);
+  if (next.size === 0 && current && current !== key) next.add(current);
+  if (next.has(key)) next.delete(key); else next.add(key);
+  return next;
+}
+/** Shift+Up / Shift+Down: from the anchor to the new current row. */
+export function extendTo(keys: readonly string[], anchor: string | null, to: string): Set<string> { return new Set(rangeKeys(keys, anchor ?? to, to)); }
+/** After mail leaves the list: the row that takes the place of the first one removed (the next, else the one before), or null when the list is empty. It is focused, never opened (decision 31). */
+export function nextAfterRemoval(keys: readonly string[], removed: ReadonlySet<string>, current: string | null): string | null {
+  const left = keys.filter((k) => !removed.has(k));
+  if (!left.length) return null;
+  if (current && !removed.has(current)) return current;
+  const first = keys.findIndex((k) => removed.has(k) || k === current);
+  for (let i = Math.max(0, first); i < keys.length; i++) if (!removed.has(keys[i]!)) return keys[i]!;
+  return left[left.length - 1]!;
+}
+/** The mail ids behind rows: one id for a mail row, every loaded mail of the RFQ for a bunch row. */
+export function idsOfRows(rows: readonly InboxRow[], keys: ReadonlySet<string>, items: readonly InboxMessageSummary[]): string[] {
+  const out: string[] = [];
+  for (const r of rows) {
+    if (!keys.has(r.key)) continue;
+    if (r.kind === 'mail') out.push(r.m.id);
+    else for (const m of items) if (m.rfq?.id === r.rfq.id) out.push(m.id);
+  }
+  return [...new Set(out)];
+}
+
+// ── the keyboard: the Outlook set (decision 59). Active only when the focus is not in a text field or the editor, and off when the person turns shortcuts off. ──
+export type ShortcutId =
+  | 'new' | 'reply' | 'replyAll' | 'forward' | 'archive' | 'delete' | 'read' | 'unread' | 'flag' | 'search' | 'escape' | 'help'
+  | 'next' | 'prev' | 'extendNext' | 'extendPrev' | 'first' | 'last' | 'open' | 'popout' | 'menu';
+export interface KeyLike { key: string; code?: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }
+/** Keys that only move along the list (never open, never mark): they work with shortcuts off too, except j and k. */
+export const MOVES: ReadonlySet<ShortcutId> = new Set(['next', 'prev', 'extendNext', 'extendPrev', 'first', 'last', 'open', 'popout', 'menu']);
+/**
+ * The action of a key press, or null. `on`: the shortcuts are on (the View menu). Ctrl combinations use Ctrl only (Cmd stays with the browser on a Mac). Letters are read from `code` when there is one,
+ * so Alt+Q works on a Mac (where Alt changes the letter) and in Arabic.
+ */
+export function shortcutOf(e: KeyLike, on: boolean): ShortcutId | null {
+  const letter = e.code && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.length === 1 ? e.key.toLowerCase() : '';
+  const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+  // moving along the list
+  if (e.key === 'ArrowDown' && !e.ctrlKey && !e.metaKey && !e.altKey) return e.shiftKey ? 'extendNext' : 'next';
+  if (e.key === 'ArrowUp' && !e.ctrlKey && !e.metaKey && !e.altKey) return e.shiftKey ? 'extendPrev' : 'prev';
+  if (e.key === 'Home' && !e.shiftKey && !e.altKey && !e.metaKey) return 'first';
+  if (e.key === 'End' && !e.shiftKey && !e.altKey && !e.metaKey) return 'last';
+  if (e.key === 'Enter' && plain) return e.shiftKey ? 'popout' : 'open';
+  if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey)) return 'menu';
+  if (e.key === 'Escape') return 'escape';
+  if (!on) return null;
+  if (plain && !e.shiftKey && (letter === 'j')) return 'next';
+  if (plain && !e.shiftKey && (letter === 'k')) return 'prev';
+  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && letter === 'q') return 'search';
+  if (plain && e.shiftKey && (e.key === '?' || (e.code === 'Slash'))) return 'help';
+  if (e.key === 'Delete' && plain && !e.shiftKey) return 'delete';
+  if (e.key === 'Insert' && plain && !e.shiftKey) return 'flag';
+  const ctrlOnly = e.ctrlKey && !e.metaKey && !e.altKey;
+  if (!(plain || ctrlOnly)) return null;
+  if (letter === 'r') return e.shiftKey ? 'replyAll' : 'reply';
+  if (letter === 'f' && e.shiftKey) return 'forward';
+  if (e.shiftKey) return null;
+  if (letter === 'q') return 'read';
+  if (letter === 'u') return 'unread';
+  if (plain && letter === 'n') return 'new';
+  if (plain && letter === 'e') return 'archive';
+  return null;
+}
+/** A key goes to the field when the focus is in one: an input, a text area, a select, the editor (contenteditable) or anything inside the compose pane. */
+export function typingIn(el: { tagName?: string; isContentEditable?: boolean; type?: string; closest?: (sel: string) => unknown } | null | undefined): boolean {
+  if (!el) return false;
+  const tag = (el.tagName ?? '').toUpperCase();
+  if (tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable) return true;
+  if (tag === 'INPUT') return !['checkbox', 'radio', 'button', 'submit', 'reset'].includes((el.type ?? 'text').toLowerCase());
+  return !!el.closest?.('[contenteditable="true"], .compose, [role="dialog"], [role="alertdialog"]');
+}
+/** The shortcuts dialog (Shift+?): what each key does. */
+export const SHORTCUT_LIST: ReadonlyArray<{ keys: string; what: string }> = [
+  { keys: 'N', what: uiText('New mail') },
+  { keys: 'R / Ctrl+R', what: uiText('Reply') },
+  { keys: 'Shift+R / Ctrl+Shift+R', what: uiText('Reply all') },
+  { keys: 'Shift+F / Ctrl+Shift+F', what: uiText('Forward') },
+  { keys: 'E', what: uiText('Archive') },
+  { keys: 'Delete', what: uiText('Delete') },
+  { keys: 'Q / Ctrl+Q', what: uiText('Mark as read') },
+  { keys: 'U / Ctrl+U', what: uiText('Mark unread') },
+  { keys: 'Insert', what: uiText('Flag or unflag') },
+  { keys: 'Alt+Q', what: uiText('Search') },
+  { keys: 'Esc', what: uiText('Leave the search or close a menu') },
+  { keys: '↑ / ↓, J / K', what: uiText('Move along the list (opens nothing)') },
+  { keys: 'Shift+↑ / Shift+↓', what: uiText('Extend the selection') },
+  { keys: 'Home / End', what: uiText('First or last mail') },
+  { keys: 'Enter', what: uiText('Open the mail') },
+  { keys: 'Shift+Enter', what: uiText('Open the mail in a new window') },
+  { keys: 'Shift+F10', what: uiText('The menu of the mail') },
+  { keys: 'Shift+?', what: uiText('This list') },
+];
+/** Combinations the browser keeps for itself (a page cannot take them): listed in the dialog so nobody wonders why they do nothing. */
+export const BROWSER_KEEPS: readonly string[] = ['Ctrl+N', 'Ctrl+W', 'Ctrl+T', 'Ctrl+Shift+N', 'Ctrl+Tab', 'Cmd+Q', 'Cmd+W', 'Cmd+N', 'Cmd+R'];
+
+/** Shift+Enter opens the mail in its own window: lib/mail-window.ts (openReadWindow), ids only in the address. */
+
+// ── the layout: pane widths, the folder pane shown or hidden, the reading pane on the right or at the bottom, the density, shortcuts on or off. Kept in the browser (layout only: never mail). ──
+export type Density = 'roomy' | 'cozy' | 'compact';
+export type ReadingPane = 'right' | 'bottom';
+export interface InboxLayout { folderW: number; listW: number; listH: number; folders: boolean; reading: ReadingPane; density: Density; shortcuts: boolean }
+export const DEFAULT_LAYOUT: InboxLayout = { folderW: 210, listW: 360, listH: 320, folders: true, reading: 'right', density: 'cozy', shortcuts: true };
+export const PANE_LIMITS = { folderW: [160, 400], listW: [260, 720], listH: [140, 900] } as const;
+export const DENSITY_WORDS: Record<Density, string> = { roomy: uiText('Roomy'), cozy: uiText('Cozy'), compact: uiText('Compact') };
+export const READING_WORDS: Record<ReadingPane, string> = { right: uiText('Right'), bottom: uiText('Bottom') };
+export const clampPane = (k: keyof typeof PANE_LIMITS, px: number): number => Math.round(Math.min(PANE_LIMITS[k][1], Math.max(PANE_LIMITS[k][0], Number.isFinite(px) ? px : DEFAULT_LAYOUT[k])));
+/** The stored text read back: only the known layout fields, each checked; anything else is dropped (so nothing but layout can ever be read from it). */
+export function parseLayout(raw: string | null | undefined): InboxLayout {
+  let o: Record<string, unknown> = {};
+  try { const v = raw ? (JSON.parse(raw) as unknown) : null; if (v && typeof v === 'object' && !Array.isArray(v)) o = v as Record<string, unknown>; } catch { /* a broken value: the defaults */ }
+  const num = (k: keyof typeof PANE_LIMITS) => (typeof o[k] === 'number' ? clampPane(k, o[k] as number) : DEFAULT_LAYOUT[k]);
+  return {
+    folderW: num('folderW'), listW: num('listW'), listH: num('listH'),
+    folders: typeof o.folders === 'boolean' ? o.folders : DEFAULT_LAYOUT.folders,
+    reading: o.reading === 'bottom' || o.reading === 'right' ? o.reading : DEFAULT_LAYOUT.reading,
+    density: o.density === 'roomy' || o.density === 'cozy' || o.density === 'compact' ? o.density : DEFAULT_LAYOUT.density,
+    shortcuts: typeof o.shortcuts === 'boolean' ? o.shortcuts : DEFAULT_LAYOUT.shortcuts,
+  };
+}
+export const serializeLayout = (l: InboxLayout): string => JSON.stringify(parseLayout(JSON.stringify(l)));
+/** A separator moved by the keyboard: 16 px a press (Home / End to the limits). In a right-to-left screen the arrows follow what the eye sees. */
+export function paneStep(k: keyof typeof PANE_LIMITS, now: number, key: string, rtl: boolean): number | null {
+  const sign = k === 'listH' ? (key === 'ArrowDown' ? 1 : key === 'ArrowUp' ? -1 : 0) : (key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0) * (rtl ? -1 : 1);
+  if (key === 'Home') return PANE_LIMITS[k][0];
+  if (key === 'End') return PANE_LIMITS[k][1];
+  return sign ? clampPane(k, now + sign * 16) : null;
+}
+
+// ── folders: favorites, the tree, which folders the person may change ──
+/** A default folder (Inbox, Sent, …) can be neither renamed nor deleted; only the person's own folders can. */
+export const ownFolder = (f: InboxFolder): boolean => f.custom === true || (f.custom === undefined && f.kind === 'other');
+/**
+ * Favorites are kept in the browser as tokens that hold no folder name: "kind:inbox" for a default folder, "h:<hash>" for one of the person's own (a short hash of its id, so not even a folder name is kept).
+ * Default: Inbox, Sent, Deleted.
+ */
+export const DEFAULT_FAVORITES: readonly string[] = ['kind:inbox', 'kind:sent', 'kind:trash'];
+export function shortHash(s: string): string { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
+export const favToken = (f: InboxFolder): string => (f.kind !== 'other' && !ownFolder(f) ? `kind:${f.kind}` : `h:${shortHash(f.id)}`);
+export function parseFavorites(raw: string | null | undefined): Record<string, string[]> {
+  try {
+    const v = raw ? (JSON.parse(raw) as unknown) : null;
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+    const out: Record<string, string[]> = {};
+    for (const [mb, list] of Object.entries(v as Record<string, unknown>)) if (/^[\w-]{1,64}$/.test(mb) && Array.isArray(list)) out[mb] = list.filter((t): t is string => typeof t === 'string' && /^(kind:[a-z]+|h:[0-9a-z]{1,8})$/.test(t)).slice(0, 50);
+    return out;
+  } catch { return {}; }
+}
+/** The favorite folders of a mailbox, in the order they were added. */
+export const favoriteFolders = (folders: readonly InboxFolder[], tokens: readonly string[]): InboxFolder[] =>
+  tokens.map((t) => folders.find((f) => favToken(f) === t)).filter((f): f is InboxFolder => !!f);
+export const toggleFavorite = (tokens: readonly string[], f: InboxFolder): string[] => { const t = favToken(f); return tokens.includes(t) ? tokens.filter((x) => x !== t) : [...tokens, t]; };
+
+/** The folders as a tree, flattened in display order: each with its depth and whether it has children; the children of a collapsed folder are left out. A folder whose parent is unknown stands at the top. */
+export function folderTree(folders: readonly InboxFolder[], collapsed: ReadonlySet<string>): Array<{ f: InboxFolder; depth: number; hasKids: boolean }> {
+  const ids = new Set(folders.map((f) => f.id));
+  const kids = new Map<string | null, InboxFolder[]>();
+  for (const f of folders) { const p = f.parentId && ids.has(f.parentId) && f.parentId !== f.id ? f.parentId : null; (kids.get(p) ?? kids.set(p, []).get(p)!).push(f); }
+  const out: Array<{ f: InboxFolder; depth: number; hasKids: boolean }> = [];
+  const seen = new Set<string>();
+  const walk = (p: string | null, depth: number) => {
+    for (const f of kids.get(p) ?? []) {
+      if (seen.has(f.id)) continue;
+      seen.add(f.id);
+      const hasKids = (kids.get(f.id) ?? []).length > 0;
+      out.push({ f, depth, hasKids });
+      if (hasKids && !collapsed.has(f.id)) walk(f.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+}
+/** A folder name the person typed: trimmed, 1 to 120 characters, no path separators. */
+export const folderNameOk = (s: string): boolean => { const t = s.trim(); return t.length >= 1 && t.length <= 120 && !/[/\\]/.test(t); };
+
+/** The right-click menu of a row (and of the selection): which items, from what is selected. Reply, Reply all and Forward are for one mail only. */
+export type RowMenuItem = 'reply' | 'replyAll' | 'forward' | 'read' | 'unread' | 'flag' | 'unflag' | 'archive' | 'delete' | 'move' | 'makeRfq';
+export function rowMenuItems(o: { count: number; anyUnread: boolean; anyRead: boolean; allFlagged: boolean; canManage: boolean; canMakeRfq: boolean; draft: boolean }): RowMenuItem[] {
+  const out: RowMenuItem[] = [];
+  if (o.count === 1 && !o.draft) out.push('reply', 'replyAll', 'forward');
+  if (o.canManage) {
+    if (o.anyUnread) out.push('read');
+    if (o.anyRead) out.push('unread');
+    out.push(o.allFlagged ? 'unflag' : 'flag', 'archive', 'delete', 'move');
+  }
+  if (o.count === 1 && o.canMakeRfq) out.push('makeRfq');
+  return out;
+}

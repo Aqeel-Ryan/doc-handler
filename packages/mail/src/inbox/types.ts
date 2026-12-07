@@ -13,6 +13,10 @@ export interface InboxFolder {
   /** The mailbox's OWN unread count for the folder (Graph unreadItemCount, Gmail messagesUnread, IMAP STATUS UNSEEN), never a count of ours. */
   unread: number;
   total: number;
+  /** The folder this one sits in (Graph's parent folder, Gmail's "Parent/Child" label name, the IMAP hierarchy), or null at the top. */
+  parentId?: string | null;
+  /** True for a folder the person made (kind 'other'): only these can be renamed or deleted. The provider's own folders never can. */
+  custom?: boolean;
 }
 
 export interface InboxAddress { name: string | null; address: string }
@@ -50,6 +54,8 @@ export interface InboxMessageSummary {
   hasAttachments: boolean;
   read: boolean;
   flagged: boolean;
+  /** The mail's size in bytes, when the provider gives it cheaply in the list call (Gmail sizeEstimate, IMAP RFC822.SIZE; Graph only when the list is sorted by size). */
+  size?: number;
   /**
    * Microsoft 365 only: Graph's `webLink` ("the URL to open the message in Outlook on the web", docs/records/INBOX-READ-STATE.md), kept only when it is an https URL on an Outlook or Office host.
    * Gmail documents no stable per-message link and IMAP has none, so for them this is absent. Never stored.
@@ -59,7 +65,11 @@ export interface InboxMessageSummary {
   bulk?: BulkHeaders;
 }
 
-export interface InboxPage { items: InboxMessageSummary[]; nextCursor: string | null }
+/**
+ * `sortedBy`: 'server' when the provider ordered the whole folder as asked; 'page' when it could not, so the loaded page was ordered here (the screen says so).
+ * `scope`: what was searched: the one folder, or the whole mailbox ('all'). A provider that cannot search the whole mailbox answers 'folder'.
+ */
+export interface InboxPage { items: InboxMessageSummary[]; nextCursor: string | null; sortedBy?: 'server' | 'page'; scope?: 'folder' | 'all' }
 
 export interface InboxAttachmentInfo { id: string; name: string; type: string; size: number; inline: boolean }
 
@@ -95,7 +105,40 @@ export interface InboxChanges {
   unread: number;
 }
 
-export interface ListOptions { cursor?: string | null; limit?: number; q?: string | null }
+export type ListFilter = 'all' | 'unread' | 'flagged' | 'to_me' | 'has_files';
+export type ListSort = 'date' | 'from' | 'subject' | 'size';
+/** The search box's own fields (Outlook's search filters). Dates are YYYY-MM-DD; `after` and `before` are inclusive of the day named. */
+export interface SearchFields { from?: string; to?: string; subject?: string; hasFiles?: boolean; after?: string; before?: string }
+/**
+ * `filter`, `sort`/`dir`, `search` and `scope` are the list's Outlook-like options. `me`: the mailbox's own address (for the "to me" filter). None of them changes anything in the mailbox.
+ */
+export interface ListOptions {
+  cursor?: string | null; limit?: number; q?: string | null;
+  filter?: ListFilter; sort?: ListSort; dir?: 'asc' | 'desc'; search?: SearchFields; scope?: 'folder' | 'all'; me?: string | null;
+}
+
+/** Whether a list call asked for more than the plain folder in its own order. */
+export const plainList = (o: ListOptions): boolean => (!o.filter || o.filter === 'all') && (!o.sort || o.sort === 'date') && (!o.dir || o.dir === 'desc') && !hasSearch(o.search) && o.scope !== 'all';
+export const hasSearch = (s: SearchFields | undefined): boolean => !!s && !!(s.from || s.to || s.subject || s.hasFiles || s.after || s.before);
+
+/** Orders one page here, when the provider could not (stable; ties keep the newest first). */
+export function sortPage(items: InboxMessageSummary[], sort: ListSort = 'date', dir: 'asc' | 'desc' = 'desc'): InboxMessageSummary[] {
+  const key = (m: InboxMessageSummary): string | number => sort === 'from' ? (m.from?.name ?? m.from?.address ?? '').toLowerCase() : sort === 'subject' ? m.subject.replace(/^\s*((re|fw|fwd|aw|wg)\s*:\s*)+/i, '').toLowerCase() : sort === 'size' ? m.size ?? 0 : m.receivedAt ?? '';
+  const sign = dir === 'asc' ? 1 : -1;
+  return items.map((m, i) => ({ m, i })).sort((a, b) => {
+    const x = key(a.m), y = key(b.m);
+    const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+    return c !== 0 ? c * sign : a.i - b.i;
+  }).map((r) => r.m);
+}
+
+/** Keeps the rows of one page that match a filter the provider could not apply itself (the "to me" filter needs the recipients, which a list row does not carry: it is left to the provider). */
+export function filterPage(items: InboxMessageSummary[], filter: ListFilter | undefined): InboxMessageSummary[] {
+  if (filter === 'unread') return items.filter((m) => !m.read);
+  if (filter === 'flagged') return items.filter((m) => m.flagged);
+  if (filter === 'has_files') return items.filter((m) => m.hasAttachments);
+  return items;
+}
 export interface GetOptions { showImages?: boolean }
 
 /** Limits the port itself enforces, so no provider can hand the server something unbounded. */
@@ -128,6 +171,9 @@ export interface MailReadPort {
   changes(folderId: string, token: string | null): Promise<InboxChanges>;
 }
 
+/** What a move answers: the folder the mail was in, the folder it is in now, and its id there (Graph and IMAP give a moved mail a new id; null when the server does not say it). */
+export interface MoveResult { from: string | null; to: string | null; id: string | null }
+
 /** The explicit, user-triggered writes. Only the 'manage' tier has them; only the inbox write routes call them (apps/api/test/no-auto-send.unit.test.ts keeps it so). */
 export interface MailManagePort {
   setRead(id: string, read: boolean): Promise<void>;
@@ -139,8 +185,20 @@ export interface MailManagePort {
 export class InboxNotFound extends Error {}
 /** The mail is too large to open here. */
 export class InboxTooLarge extends Error {}
-/** The mailbox cannot do this (for example no Archive folder). The text is plain words for the person. */
-export class InboxUnsupported extends Error {}
+/**
+ * The mailbox cannot do this (for example no Archive folder). The text is plain words for the person; `code` says which (the route's 409 code):
+ *   no_archive      no Archive folder (IMAP)           no_trash        no Deleted Items / Trash folder (IMAP)
+ *   in_trash        the mail is already in Deleted Items or Trash (deleting from there would be for good: MARSA never does it)
+ *   default_folder  a folder of the provider's own (Inbox, Sent, Drafts...): it cannot be renamed or deleted
+ *   folder_not_empty an IMAP folder that still holds mail or folders (deleting it there would remove the mail for good)
+ *   folder_exists   a folder of that name is already there        cannot_move  the provider cannot move this mail there
+ *   in_trash_unknown the mailbox did not say whether a folder is inside Deleted Items: the delete is refused (fail closed)
+ *   bad_name        a folder name the mailbox cannot hold (for example the IMAP hierarchy sign in it)
+ */
+export type UnsupportedCode = 'no_archive' | 'no_trash' | 'in_trash' | 'default_folder' | 'folder_not_empty' | 'folder_exists' | 'cannot_move' | 'bad_name' | 'in_trash_unknown';
+export class InboxUnsupported extends Error {
+  constructor(message: string, readonly code: UnsupportedCode = 'no_archive') { super(message); }
+}
 
 /** The provider could not be reached, or did not answer in time. The inbox says so plainly; nothing was lost (the mail is still in the mailbox). */
 export class MailUnavailable extends Error {}

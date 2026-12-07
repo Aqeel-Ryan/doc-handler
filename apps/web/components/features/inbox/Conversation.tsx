@@ -8,6 +8,7 @@ import { Icon } from '@/components/ui';
 import { uiText } from '@/lib/tr';
 import { T, TD, useLang, useTr, useZone } from '@/components/T';
 import { formatWhen } from '@/lib/rfq';
+import { attachmentsZipUrl, inOrder, keepConvoOrder, loadConvoOrder, offerDownloadAll, openReadWindow, type ConvoOrder } from '@/lib/mail-window';
 import { MailFrame } from './MailFrame';
 
 const people = (l: InboxAddress[]) => l.map((a) => (a.name ? `${a.name} <${a.address}>` : a.address)).join(', ');
@@ -22,6 +23,7 @@ type Entry =
  * The conversation: every message of the thread, oldest first, or (a bunch) every mail of ONE RFQ across its threads and mailboxes, merged, oldest first. The mail the person opened and the
  * newest one are open, older ones are folded (a click opens one). A body is drawn in a sandboxed frame. NOTHING here changes the mailbox except the buttons the person presses; the frame
  * telling us a body was drawn is what lets the parent mark the opened mail read, once. A mail of the RFQ in a mailbox this person may not read is only said to exist (no sender, subject or text).
+ * The person may show the newest on top instead (decision 59; a layout choice kept in this browser by lib/mail-window.ts, never mail data); which mails are open or folded stays the same.
  */
 export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChange, busy, note, own, onCompose, onAllow, composeNote, composeBusy }: {
   mailbox: InboxMailbox;
@@ -44,7 +46,7 @@ export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChan
   const [err, setErr] = useState<string | null>(null);
   const [opened, setOpened] = useState<Set<string>>(new Set());   // folded messages the person opened by clicking
   const [shown, setShown] = useState<Record<string, InboxMessage>>({});   // a message fetched again with its pictures
-  const [picture, setPicture] = useState<string | null>(null);
+  const [order, setOrder] = useState<ConvoOrder>('oldest_first');
   const seq = useRef(0);
   const router = useRouter();
   const [making, setMaking] = useState(false);
@@ -72,7 +74,10 @@ export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChan
       setEntries(msgs.map((m): Entry => ({ kind: 'mail', key: m.id, mailboxId: mailbox.id, role: null, message: m })));
     }
   }, [mailbox.id, item?.id, item?.threadId, bunch?.rfqId, down]);
-  useEffect(() => { setOpened(new Set()); setShown({}); setPicture(null); void load(); }, [load]);
+  useEffect(() => { setOpened(new Set()); setShown({}); void load(); }, [load]);
+  // the order chosen before (read after the first paint: the server render does not know it)
+  useEffect(() => { setOrder(loadConvoOrder()); }, []);
+  const flipOrder = () => { const o: ConvoOrder = order === 'oldest_first' ? 'newest_first' : 'oldest_first'; setOrder(o); keepConvoOrder(o); };
 
   async function showImages(mailboxId: string, id: string) {
     const r = await apiFetch(`/inbox/${mailboxId}/messages/${encodeURIComponent(id)}?images=1`).catch(() => null);
@@ -145,8 +150,15 @@ export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChan
       {err && <div className="note-box error" role="alert" data-testid="convo-error"><Icon name="alert" /><span>{err}</span><button type="button" className="button small" onClick={() => void load()}><T>Try again</T></button></div>}
       {!err && !entries && <p className="muted" role="status" aria-busy="true"><T>Opening the mail…</T></p>}
       {truncated && <p className="small muted"><T>Only the newest messages of this conversation are shown.</T></p>}
-      <ol className="msgs" aria-label={bunch ? tr('Mails of this RFQ, oldest first') : tr('Messages in this conversation')} data-testid="msgs">
-        {entries?.map((e) => {
+      {entries && entries.length > 1 && (
+        <div className="row-wrap">
+          <button type="button" className="button small" aria-pressed={order === 'newest_first'} onClick={flipOrder} data-testid="convo-order" data-order={order}>
+            <Icon name="sort" size={16} /><T>Newest on top</T>
+          </button>
+        </div>
+      )}
+      <ol className="msgs" aria-label={bunch ? (order === 'newest_first' ? tr('Mails of this RFQ, newest first') : tr('Mails of this RFQ, oldest first')) : order === 'newest_first' ? tr('Messages in this conversation, newest first') : tr('Messages in this conversation')} data-testid="msgs" data-order={order}>
+        {entries && inOrder(entries, order).map((e) => {
           if (e.kind === 'other_mailbox') {
             return (
               <li key={e.key} className="msg msg-other" data-testid="msg-other">
@@ -166,7 +178,6 @@ export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChan
           const own = !!item && orig.id === item.id && e.mailboxId === mailbox.id;
           const open = own || e.key === last || opened.has(orig.id);
           const byPerson = own || opened.has(orig.id);
-          const url = (a: { id: string }) => `/api/proxy${inboxAttachmentUrl(e.mailboxId, m.id, a.id)}`;
           return (
             <li key={e.key} className="msg" data-open={open ? '' : undefined} data-testid="msg" data-own={own ? '' : undefined} data-role={e.role ?? undefined}>
               {open ? (
@@ -178,6 +189,7 @@ export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChan
                     </span>
                     <span className="msg-meta">
                       <time dateTime={m.receivedAt ?? undefined} className="small muted">{formatWhen(m.receivedAt, lang, zone)}</time>
+                      <button type="button" className="button small" onClick={() => openReadWindow(e.mailboxId, m.id)} data-testid="msg-popout" title={tr('Open in a new window')}><Icon name="expand" size={16} /><T>Open in a new window</T></button>
                       {m.webLink && <a className="button small" href={m.webLink} target="_blank" rel="noopener noreferrer" data-testid="open-outlook"><Icon name="link" /><T>Open in Outlook</T></a>}
                     </span>
                     <p className="small muted msg-to" dir="auto"><T>To:</T> <bdi>{people(m.to)}</bdi>{m.cc.length > 0 && <> · <T>Cc:</T> <bdi>{people(m.cc)}</bdi></>}</p>
@@ -188,24 +200,7 @@ export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChan
                       <button type="button" className="button small" onClick={() => void showImages(e.mailboxId, m.id)} data-testid="show-images"><T>Show images</T></button></p>
                   )}
                   <MailFrame key={m.id} html={m.html} text={m.text} imagesShown={m.imagesShown} title={tr('Message from {name}', { name: senderName(m.from) })} onShown={() => onBodyShown(m, byPerson, e.mailboxId)} />
-                  {m.attachments.filter((a) => !a.inline).length > 0 && (
-                    <ul className="attachments" aria-label={tr('Attachments')} data-testid="attachments">
-                      {m.attachments.filter((a) => !a.inline).map((a) => {
-                        const kind = viewableKind(a);
-                        return (
-                          <li key={a.id} data-testid="attachment">
-                            <Icon name="paperclip" />
-                            <span className="att-name" dir="auto">{a.name}</span>
-                            <span className="small muted"><bdi>{fileSize(a.size, lang)}</bdi></span>
-                            {kind === 'image' && <button type="button" className="button small" aria-expanded={picture === `${m.id}/${a.id}`} onClick={() => setPicture(picture === `${m.id}/${a.id}` ? null : `${m.id}/${a.id}`)}><T>View</T></button>}
-                            {kind === 'pdf' && <a className="button small" href={`${url(a)}?view=1`} target="_blank" rel="noopener noreferrer" data-testid="att-view"><T>View</T></a>}
-                            <a className="button small" href={url(a)} download={a.name} data-testid="att-download"><T>Download</T></a>
-                            {picture === `${m.id}/${a.id}` && kind === 'image' && <img className="att-picture" src={`${url(a)}?view=1`} alt={a.name} />}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
+                  <MailAttachments mailboxId={e.mailboxId} message={m} />
                 </>
               ) : (
                 <button type="button" className="msg-fold" aria-expanded="false" onClick={() => setOpened((s) => new Set(s).add(orig.id))} data-testid="msg-fold">
@@ -219,5 +214,43 @@ export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChan
         })}
       </ol>
     </section>
+  );
+}
+
+/**
+ * The files of one received mail: View (a picture or a PDF), Download, and "Download all" in one zip from two files up (decision 59). Every file comes through the API, which scans it first; nothing
+ * is kept in the browser. Used by the conversation and by the mail's own window.
+ */
+export function MailAttachments({ mailboxId, message: m }: { mailboxId: string; message: InboxMessage }) {
+  const tr = useTr();
+  const lang = useLang();
+  const [picture, setPicture] = useState<string | null>(null);
+  const files = m.attachments.filter((a) => !a.inline);
+  if (!files.length) return null;
+  const url = (a: { id: string }) => `/api/proxy${inboxAttachmentUrl(mailboxId, m.id, a.id)}`;
+  return (
+    <div className="attachments-box" style={{ display: 'grid', gap: 8 }}>
+      {offerDownloadAll(files) && (
+        <div className="row-wrap">
+          <a className="button small" href={`/api/proxy${attachmentsZipUrl(mailboxId, m.id)}`} download data-testid="att-download-all"><Icon name="paperclip" size={16} /><T vars={{ n: files.length }}>{'Download all ({n})'}</T></a>
+        </div>
+      )}
+      <ul className="attachments" aria-label={tr('Attachments')} data-testid="attachments">
+        {files.map((a) => {
+          const kind = viewableKind(a);
+          return (
+            <li key={a.id} data-testid="attachment">
+              <Icon name="paperclip" />
+              <span className="att-name" dir="auto">{a.name}</span>
+              <span className="small muted"><bdi>{fileSize(a.size, lang)}</bdi></span>
+              {kind === 'image' && <button type="button" className="button small" aria-expanded={picture === a.id} onClick={() => setPicture(picture === a.id ? null : a.id)}><T>View</T></button>}
+              {kind === 'pdf' && <a className="button small" href={`${url(a)}?view=1`} target="_blank" rel="noopener noreferrer" data-testid="att-view"><T>View</T></a>}
+              <a className="button small" href={url(a)} download={a.name} data-testid="att-download"><T>Download</T></a>
+              {picture === a.id && kind === 'image' && <img className="att-picture" src={`${url(a)}?view=1`} alt={a.name} />}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

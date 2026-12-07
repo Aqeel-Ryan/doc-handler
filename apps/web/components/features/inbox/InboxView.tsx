@@ -6,7 +6,10 @@ import type { FooterData } from '@/lib/footer';
 import { NOTICE_FOOTER, NOTICE_MANAGE, type ComposeDraft, type ComposeHints, type ComposeKind, type NoticesAnswer, type StartAnswer } from '@/lib/compose';
 import {
   buildRows, FOLDER_WORDS, listWhen, mayPoll, mergePage, newOnes, nextHref, NEXT_WORDS, POLL_MS, prependNew, RFQ_STATE_WORDS, ROLE_WORDS, senderName, shouldMarkRead, TODO_WORDS,
-  type InboxChange, type InboxChanges, type InboxFolder, type InboxMailbox, type InboxMessage, type InboxMessageSummary, type InboxPage, type InboxRow, type InboxTodo,
+  chunk, DEFAULT_FAVORITES, DENSITY_WORDS, extendTo, favoriteFolders, favToken, FILTER_WORDS, idsOfRows, isSearching, LIST_FILTERS, listQuery, MOVES, newestFirst, nextAfterRemoval, NO_SEARCH_FILTERS,
+  patchFor, rangeKeys, READING_WORDS, removesFromList, rowMenuItems, shortcutOf, SORT_KEYS, SORT_WORDS, toggleFavorite, toggleKey, typingIn, undoGroups,
+  type BulkResult, type Density, type InboxChange, type InboxChanges, type InboxFolder, type InboxLayout, type InboxMailbox, type InboxMessage, type InboxMessageSummary, type InboxPage, type InboxRow,
+  type InboxTodo, type ListFilter, type MailAction, type ReadingPane, type RowMenuItem, type SearchFilters, type SortDir, type SortKey,
 } from '@/lib/inbox';
 import { EmptyState, Icon } from '@/components/ui';
 import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
@@ -18,6 +21,14 @@ import { Conversation } from './Conversation';
 import { ComposeEditor, type ComposeResult, type ComposeTitle } from './ComposeEditor';
 import { RfqMailEditor } from './RfqMailEditor';
 import { RfqPanel } from './RfqPanel';
+import { FolderPane, MAIL_DRAG_TYPE } from './FolderPane';
+import { FolderDeleteDialog, FolderNameDialog, MoveToDialog, ShortcutsDialog } from './InboxDialogs';
+import { Menu, MenuButton, type MenuEntry } from './Menu';
+import { PaneSplitter } from './PaneSplitter';
+import { SearchBox } from './SearchBox';
+import { useFavorites, useInboxLayout } from './inboxPrefs';
+import { useMakeRfq } from './useMakeRfq';
+import { isPopOutNotice, openReadWindow } from '@/lib/mail-window';
 
 /** What is open in the conversation: one mail (its thread), or an RFQ bunch (the merged conversation of that RFQ; `latest` is the list row it was opened from, none from "To do"). */
 type Selected = { kind: 'mail'; m: InboxMessageSummary } | { kind: 'bunch'; rfqId: string; reference: string; latest: InboxMessageSummary | null };
@@ -46,6 +57,12 @@ const selKey = (s: Selected | null) => (s ? (s.kind === 'mail' ? s.m.id : `rfq:$
  * THE READ-STATE RULE (decision 31): this screen never marks a mail read by showing it. The one call that does is `change(id, 'read')`, made from onBodyShown, once per mail per visit, after the
  * person chose the mail (a click or Enter) and its body was drawn (see shouldMarkRead in lib/inbox.ts). Loading the page, a refresh, a poll, a search, a folder or mailbox switch, scrolling, hovering and
  * keyboard focus (arrow keys, j and k only MOVE focus) mark nothing.
+ *
+ * ROUND 3.1 (decision 59: behave like Outlook on the web, in MARSA's own look): panes resized by dragging their borders (or the arrow keys on them), the folder pane hidden or shown, the reading pane on
+ * the right or at the bottom, three densities, a Filter and a Sort menu, multi-select (a checkbox, Ctrl/Cmd+click, Shift+click, Shift+arrows) with a bulk bar, a right-click menu on a row, hover
+ * actions, dragging rows onto a folder, Undo after archive / delete / move, folder create / rename / delete, Favorites, search filters, and the Outlook keyboard set. The layout choices are the only
+ * thing kept in the browser (inboxPrefs.ts). Decision 31 holds: selecting, moving, filtering, sorting, searching and moving mail mark nothing read; after mail leaves the list the NEXT ROW IS FOCUSED,
+ * NOT OPENED (a known difference from Outlook's "open the next item", which would mark that mail read).
  */
 /** `initialPossible`: opened from the board's banner or an alert, so the "Possible RFQs" filter is on. */
 export function InboxView({ initialPossible = false }: { initialPossible?: boolean }) {
@@ -57,8 +74,26 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
   const [mailboxId, setMailboxId] = useState<string | null>(null);
   const [folders, setFolders] = useState<InboxFolder[]>([]);
   const [folderId, setFolderId] = useState<string | null>(null);
-  const [input, setInput] = useState('');
   const [q, setQ] = useState('');
+  const [search, setSearch] = useState<SearchFilters>(NO_SEARCH_FILTERS);
+  const [filter, setFilter] = useState<ListFilter>('all');
+  const [sort, setSort] = useState<SortKey>('date');
+  const [dir, setDir] = useState<SortDir>('desc');
+  const [sortedBy, setSortedBy] = useState<'server' | 'page'>('server');
+  const [scope, setScope] = useState<'folder' | 'all' | null>(null);
+  const [checked, setChecked] = useState<Set<string>>(new Set());   // the multi-selection: row keys (never opens, never marks)
+  const anchor = useRef<string | null>(null);   // where a Shift+click or Shift+arrow range starts
+  const [rowMenu, setRowMenu] = useState<{ x: number; y: number; keys: string[]; back: HTMLElement | null } | null>(null);
+  const [moving, setMoving] = useState<string[] | null>(null);   // the mail ids "Move to…" is choosing a folder for
+  const [folderDlg, setFolderDlg] = useState<{ mode: 'new'; parent: InboxFolder | null } | { mode: 'rename'; f: InboxFolder } | null>(null);
+  const [folderDel, setFolderDel] = useState<InboxFolder | null>(null);
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [folderErr, setFolderErr] = useState<string | null>(null);
+  const [keysOpen, setKeysOpen] = useState(false);
+  const [layout, setLayout] = useInboxLayout();
+  const [live, setLive] = useState<Partial<InboxLayout>>({});   // a border being dragged: shown at once, kept when the drag ends
+  const L: InboxLayout = { ...layout, ...live };
+  const [favs, setFavs] = useFavorites();
   const [items, setItems] = useState<InboxMessageSummary[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [err, setErr] = useState<{ text: string; reconnect: boolean } | null>(null);
@@ -73,7 +108,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
   const [todoErr, setTodoErr] = useState<string | null>(null);
   const [pending, setPending] = useState<InboxMessageSummary[]>([]);
   const [panelGone, setPanelGone] = useState(false);
-  const [undo, setUndo] = useState<{ text: string; undo: (() => Promise<void>) | null } | null>(null);
+  const [undo, setUndo] = useState<{ text: string; undo: (() => Promise<void>) | null; testId?: string } | null>(null);
   const [compose, setCompose] = useState<Compose | null>(null);
   const [composeNote, setComposeNote] = useState<{ text: string; code: string | null } | null>(null);
   const [listNote, setListNote] = useState<{ text: string; code: string | null } | null>(null);
@@ -145,7 +180,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     return list;
   }, [down]);
   useEffect(() => {
-    setFolders([]); setFolderId(null); setItems(null); setSelected(null); setErr(null); setNote(null); setInput(''); setQ(''); setPending([]); token.current = null; lastPoll.current = null;
+    setFolders([]); setFolderId(null); setItems(null); setSelected(null); setErr(null); setNote(null); setQ(''); setSearch(NO_SEARCH_FILTERS); setChecked(new Set()); setPending([]); token.current = null; lastPoll.current = null;
     if (mailboxId) void loadFolders(mailboxId, true);
   }, [mailboxId, loadFolders]);
 
@@ -155,9 +190,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     const mine = ++listSeq.current;
     if (!more_) { setItems(null); setErr(null); }
     setMore(more_);
-    const qs = new URLSearchParams({ folder: folderId });
-    if (q) qs.set('q', q);
-    if (more_ && cursor) qs.set('cursor', cursor);
+    const qs = listQuery({ folder: folderId, q, filter, sort, dir, search, cursor: more_ ? cursor : null });
     const r = await apiFetch(`/inbox/${mailboxId}/messages?${qs}`).catch(() => null);
     if (mine !== listSeq.current) return;
     setMore(false);
@@ -166,9 +199,11 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     if (mine !== listSeq.current) return;
     setItems((cur) => (more_ && cur ? mergePage(cur, page.items) : page.items));
     setCursor(page.nextCursor);
-    if (!more_) { setRove(0); setPending([]); }
-  }, [mailboxId, folderId, q, cursor, down]);
-  useEffect(() => { setCursor(null); setSelected(null); token.current = null; lastPoll.current = null; void loadList(false); }, [mailboxId, folderId, q]);
+    setSortedBy(page.sortedBy ?? 'server'); setScope(page.scope ?? null);
+    if (!more_) { setRove(0); setPending([]); setChecked(new Set()); anchor.current = null; }
+  }, [mailboxId, folderId, q, filter, sort, dir, search, cursor, down]);
+  useEffect(() => { setCursor(null); setSelected(null); token.current = null; lastPoll.current = null; void loadList(false); }, [mailboxId, folderId, q, filter, sort, dir, search]);
+  const searching = isSearching(q, search);
 
   // "To do": only RFQ work waiting on this person (counts for the tab and the "possible RFQs" line)
   const loadTodo = useCallback(async () => {
@@ -230,8 +265,9 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     setFolders((fs) => fs.map((f) => (f.id === folderId ? { ...f, unread: c.unread } : f)));
     // every third check (about three minutes) the whole folder list is read again, so mail that a rule of the person's filed into ANOTHER folder shows in that folder's unread count (the provider's own count; nothing is stored)
     if (++pollCount.current % 3 === 0) void loadFolders(mailboxId, false);
-    if (c.newCount > 0 && itemsRef.current && !q) {
-      const first = await apiFetch(`/inbox/${mailboxId}/messages?${new URLSearchParams({ folder: folderId })}`).catch(() => null);
+    // new mail goes on top only in the mailbox's own order and outside a search (the same filter as the list in view)
+    if (c.newCount > 0 && itemsRef.current && !isSearching(q, search) && newestFirst(sort, dir)) {
+      const first = await apiFetch(`/inbox/${mailboxId}/messages?${listQuery({ folder: folderId, filter })}`).catch(() => null);
       if (!first || !first.ok || seq !== listSeq.current) return;
       const page = (await first.json()) as InboxPage;
       const fresh = newOnes(itemsRef.current ?? [], page.items, pendingRef.current);
@@ -241,7 +277,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
       }
       void loadTodo();
     }
-  }, [mailboxId, folderId, q, loadTodo, loadFolders]);
+  }, [mailboxId, folderId, q, search, filter, sort, dir, loadTodo, loadFolders]);
   useEffect(() => {
     if (!mailboxId || !folderId || items === null) return;
     void pollNow();   // the first answer is only the baseline (0 new)
@@ -267,9 +303,10 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     setSelected((s) => (s?.kind === 'mail' && s.m.id === id ? { ...s, m: { ...s.m, ...p } } : s?.kind === 'bunch' && s.latest?.id === id ? { ...s, latest: { ...s.latest, ...p } } : s));
   };
 
-  /** The person's own change: one POST, then the list and the folder counts follow without a reload. */
+  /** The person's own change: one POST, then the list and the folder counts follow without a reload. Archive and delete go through `act` (Undo, and the next row is focused). */
   async function change(id: string, op: InboxChange, byButton = false) {
     if (!mailboxId) return;
+    if (op === 'archive' || op === 'delete') { void act(op, [id]); return; }
     setBusy(true); if (byButton) setNote(null);
     const r = await apiFetch(`/inbox/${mailboxId}/messages/${encodeURIComponent(id)}/${op}`, json('POST')).catch(() => null);
     setBusy(false);
@@ -282,7 +319,6 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     else if (op === 'unread') patch(id, { read: false });
     else if (op === 'flag') patch(id, { flagged: true });
     else if (op === 'unflag') patch(id, { flagged: false });
-    else { setItems((cur) => cur && cur.filter((m) => m.id !== id)); setSelected(null); setSaid(tr('Archived.')); }
     void loadFolders(mailboxId, false);
   }
 
@@ -346,12 +382,14 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     if (!p || !p.choices.length) return go();
     setAsking({ choices: p.choices, go });
   }
-  function startReply(kind: Exclude<ComposeKind, 'new'>) {
+  /** `messageId`: a row's mail (a shortcut or the row's menu) when it is not the one open. Starting a reply does not open the mail, so it marks nothing read. */
+  function startReply(kind: Exclude<ComposeKind, 'new'>, messageId?: string) {
     if (starting) return;
-    void askFirst(mailbox?.kind === 'common' ? ASK_ON_COMMON_REPLY : ASK_ON_REPLY, () => void startReplyNow(kind));
+    if (compose) { flash(tr('Finish or close the mail you are writing first.')); return; }
+    void askFirst(mailbox?.kind === 'common' ? ASK_ON_COMMON_REPLY : ASK_ON_REPLY, () => void startReplyNow(kind, messageId));
   }
-  async function startReplyNow(kind: Exclude<ComposeKind, 'new'>) {
-    const id = selected?.kind === 'mail' ? selected.m.id : selected?.latest?.id;
+  async function startReplyNow(kind: Exclude<ComposeKind, 'new'>, messageId?: string) {
+    const id = messageId ?? (selected?.kind === 'mail' ? selected.m.id : selected?.latest?.id);
     if (!mailboxId || !id || starting) return;
     setStarting(true); setComposeNote(null);
     const path = kind === 'reply' ? 'reply' : kind === 'replyAll' ? 'reply-all' : 'forward';
@@ -362,6 +400,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
   }
   async function startNew() {
     if (starting) return;
+    if (compose) { flash(tr('Finish or close the mail you are writing first.')); return; }
     setListNote(null);
     if (!own) return setListNote({ text: tr('Connect your own mailbox to write mail.'), code: 'need_own_mailbox' });
     if (!own.canManage) return setConsentOpen(true);
@@ -390,6 +429,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     if (how === 'sent' || how === 'rfq_sent') flash(tr('Sent'));
     else if (how === 'kept' || how === 'rfq_kept') flash(tr('The draft is kept.'));
     else if (how === 'discarded') flash(tr('The draft was discarded.'));
+    else if (how === 'popped') flash(tr('The draft opened in a new window.'));
     if (how === 'drafts' && own) { wantFolder.current = 'drafts'; if (mailboxId === own.id) { const d = folders.find((f) => f.kind === 'drafts'); if (d) setFolderId(d.id); } else setMailboxId(own.id); }
     else if (mailboxId) { void loadFolders(mailboxId, false); if (c?.kind === 'plain' && (folder?.kind === 'sent' || folder?.kind === 'drafts')) void loadList(false); }
     setTimeout(() => (document.getElementById('convo-pane') ?? rows.current[rove])?.focus(), 0);
@@ -397,12 +437,253 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
   const footerOfferSeen = () => { void apiFetch(`/inbox/notices/${NOTICE_FOOTER}/seen`, json('POST')).catch(() => null); };
 
   const shownRows: InboxRow[] = buildRows(items ?? [], { possibleOnly });
-  // arrow keys and j / k move the focus along the rows; they never open or mark anything (Enter or a click opens)
-  function onKey(e: React.KeyboardEvent, i: number, count: number) {
-    const next = e.key === 'ArrowDown' || e.key === 'j' ? i + 1 : e.key === 'ArrowUp' || e.key === 'k' ? i - 1 : null;
-    if (next === null || next < 0 || next >= count || e.ctrlKey || e.metaKey || e.altKey) return;
-    e.preventDefault(); setRove(next); rows.current[next]?.focus();
+  const rowKeys = shownRows.map((r) => r.key);
+  // the row to FOCUS (never open: decision 31) once the list without the mail that left is on screen. An effect, not a timer: React 19 may run a timer before it has drawn the new list.
+  const focusAfter = useRef<string | null>(null);
+  useEffect(() => {
+    const k = focusAfter.current;
+    if (!k) return;
+    focusAfter.current = null;
+    const i = rowKeys.indexOf(k);
+    if (i >= 0) rows.current[i]?.focus();
+  }, [items]);
+
+  // ── MOVING ALONG THE LIST AND SELECTING (decision 31: none of this opens a mail or marks anything) ──
+  /** Arrows, j / k, Home / End: the focus moves to that row. With `extend` (Shift) the selection grows from the anchor; without it a multi-selection is let go (as in Outlook). */
+  function moveTo(i: number, extend: boolean) {
+    if (!rowKeys.length) return;
+    const n = Math.max(0, Math.min(rowKeys.length - 1, i));
+    if (extend) { if (!checked.size || !anchor.current) anchor.current = rowKeys[rove] ?? rowKeys[n]!; setChecked(extendTo(rowKeys, anchor.current, rowKeys[n]!)); }
+    else { if (checked.size) setChecked(new Set()); anchor.current = rowKeys[n]!; }
+    setRove(n); rows.current[n]?.focus();
   }
+  /** The rows an action is for: the selection; else the row the keyboard is on (when the focus is in the list); else the mail that is open (when its row is in the list). Never a row by default. */
+  function targetKeys(inList: boolean): string[] {
+    if (checked.size) return rowKeys.filter((k) => checked.has(k));
+    if (inList && rowKeys[rove]) return [rowKeys[rove]!];
+    const open = selKey(selected);
+    return open && rowKeys.includes(open) ? [open] : [];
+  }
+  const rowsOf = (keys: string[]) => shownRows.filter((r) => keys.includes(r.key));
+  const mailOf = (r: InboxRow) => (r.kind === 'mail' ? r.m : r.latest);
+
+  // ── THE PERSON'S OWN MAIL ACTIONS: POST /inbox/:mb/bulk (each mail done separately). Only an explicit click, menu item or key gets here. ──
+  async function act(action: MailAction, ids: string[], o: { folder?: InboxFolder } = {}) {
+    if (!mailboxId || !ids.length || (action === 'move' && !o.folder)) return;
+    if (!mailbox?.canManage) { flash(tr('This mailbox is connected read-only.')); return; }
+    setBusy(true); setListNote(null);
+    const results: BulkResult[] = [];
+    let failed: string | null = null;
+    // the folder being viewed, as a hint for Gmail (a mail only under a user label: Undo needs it); never when the results come from all folders
+    const viewed = folderId && (search as { scope?: string } | null)?.scope !== 'all' ? { from: folderId } : {};
+    const body = action === 'move' ? { folderId: o.folder!.id, ...viewed } : action === 'delete' ? viewed : {};
+    if (ids.length === 1) {
+      // one mail: its own route (the same as the conversation's buttons), answering { ok, from, to }
+      const r = await apiFetch(`/inbox/${mailboxId}/messages/${encodeURIComponent(ids[0]!)}/${action}`, json('POST', body)).catch(() => null);
+      if (!r || !r.ok) failed = r ? await errorText(r) : down;
+      else { const a = (await r.json().catch(() => ({}))) as { from?: string; to?: string; newId?: string | null }; results.push({ id: ids[0]!, ok: true, from: a.from, to: a.to, newId: a.newId ?? null }); }
+    } else for (const part of chunk(ids)) {
+      const r = await apiFetch(`/inbox/${mailboxId}/bulk`, json('POST', { ids: part, action, ...body })).catch(() => null);
+      if (!r || !r.ok) { failed = r ? await errorText(r) : down; break; }
+      results.push(...((await r.json()) as { results: BulkResult[] }).results);
+    }
+    setBusy(false);
+    const done = new Set(results.filter((x) => x.ok).map((x) => x.id));
+    const bad = ids.length - done.size;
+    if (failed) setListNote({ text: failed, code: null });
+    else if (bad > 0) setListNote({ text: tr('{n|mail} could not be changed.', { n: bad }), code: null });
+    const p = patchFor(action);
+    if (p) for (const id of done) patch(id, p);
+    if (removesFromList(action) && done.size) {
+      // the rows that leave, and the row that takes the place of the first one: FOCUSED, never opened (decision 31)
+      const gone = new Set(shownRows.filter((r) => (r.kind === 'mail' ? done.has(r.m.id) : (items ?? []).filter((m) => m.rfq?.id === r.rfq.id).every((m) => done.has(m.id)))).map((r) => r.key));
+      const nextKey = nextAfterRemoval(rowKeys, gone, rowKeys[rove] ?? null);
+      const after = (items ?? []).filter((m) => !done.has(m.id));
+      setItems(after);
+      setChecked(new Set()); anchor.current = nextKey;
+      const openKey = selKey(selected);
+      if (openKey && (gone.has(openKey) || (selected?.kind === 'mail' && done.has(selected.m.id)))) setSelected(null);
+      const idx = nextKey ? buildRows(after, { possibleOnly }).findIndex((r) => r.key === nextKey) : -1;
+      setRove(Math.max(0, idx));
+      if (!compose && idx >= 0) focusAfter.current = nextKey;
+      const n = done.size;
+      const text = action === 'archive' ? (n === 1 ? tr('Archived.') : tr('{n|mail} archived.', { n }))
+        : action === 'delete' ? (n === 1 ? tr('Deleted.') : tr('{n|mail} deleted.', { n }))
+        : (n === 1 ? tr('Moved to {folder}.', { folder: o.folder ? folderName(o.folder) : '' }) : tr('{n|mail} moved to {folder}.', { n, folder: o.folder ? folderName(o.folder) : '' }));
+      offerMoveUndo(text, results);
+    }
+    void loadFolders(mailboxId, false);
+  }
+  /** Undo (about 10 seconds): every mail goes back to the folder the answer said it left. */
+  function offerMoveUndo(text: string, results: BulkResult[]) {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    const groups = undoGroups(results);
+    const mb = mailboxId;
+    setSaid(text);
+    setUndo({ text, testId: 'undo-move', undo: groups.length && mb ? async () => {
+      let ok = true;
+      for (const g of groups) for (const part of chunk(g.ids)) {
+        const r = await apiFetch(`/inbox/${mb}/bulk`, json('POST', { ids: part, action: 'move', folderId: g.folderId, ...(g.from ? { from: g.from } : {}) })).catch(() => null);
+        if (!r || !r.ok) ok = false;
+      }
+      setUndo({ text: ok ? tr('The mail is back in the list.') : tr('Some mail could not be put back.'), undo: null });
+      toastTimer.current = setTimeout(() => setUndo(null), 4_000);
+      if (mb === mailboxId) { void loadList(false); void loadFolders(mb, false); }
+    } : null });
+    toastTimer.current = setTimeout(() => setUndo(null), 10_000);
+  }
+  /** An action on rows (a menu, the bulk bar, a key, a hover button): their mail ids. Flag on a mix of flagged and unflagged flags them all. */
+  function actOnRows(action: MailAction | 'flagToggle', keys: string[], folder?: InboxFolder) {
+    const rs = rowsOf(keys);
+    const ids = idsOfRows(rs, new Set(keys), items ?? []);
+    const a: MailAction = action === 'flagToggle' ? (rs.every((r) => mailOf(r).flagged) ? 'unflag' : 'flag') : action;
+    if (a === 'move' && !folder) { setMoving(ids); return; }
+    void act(a, ids, { folder });
+  }
+
+  // ── THE RIGHT-CLICK MENU OF A ROW (also Shift+F10 and the menu key) ──
+  const makeRfq = useMakeRfq(down);
+  function openRowMenu(i: number, el: HTMLElement, x?: number, y?: number) {
+    const key = rowKeys[i]!;
+    let keys = [key];
+    if (checked.has(key)) keys = rowKeys.filter((k) => checked.has(k));
+    else { if (checked.size) setChecked(new Set()); setRove(i); anchor.current = key; }
+    const r = el.getBoundingClientRect();
+    setRowMenu({ x: x && y ? x : r.left + 24, y: x && y ? y : r.top + r.height / 2, keys, back: el });
+  }
+  const ROW_MENU_WORDS: Record<RowMenuItem, string> = {
+    reply: tr('Reply'), replyAll: tr('Reply all'), forward: tr('Forward'), read: tr('Mark as read'), unread: tr('Mark unread'), flag: tr('Flag'), unflag: tr('Unflag'),
+    archive: tr('Archive'), delete: tr('Delete'), move: tr('Move to…'), makeRfq: tr('Make an RFQ from it'),
+  };
+  const ROW_MENU_ICONS = { reply: 'arrowLeft', replyAll: 'arrowLeft', forward: 'arrow', read: 'mail', unread: 'mail', flag: 'flag', unflag: 'flag', archive: 'archive', delete: 'trash', move: 'folder', makeRfq: 'plus' } as const;
+  function rowMenuEntries(keys: string[]): MenuEntry[] {
+    const rs = rowsOf(keys);
+    const single = rs.length === 1 ? rs[0]! : null;
+    const m1 = single ? mailOf(single) : null;
+    const list = rowMenuItems({
+      count: rs.length, anyUnread: rs.some((r) => (r.kind === 'mail' ? !r.m.read : r.unread)), anyRead: rs.some((r) => (r.kind === 'mail' ? r.m.read : !r.unread)),
+      allFlagged: rs.length > 0 && rs.every((r) => mailOf(r).flagged), canManage: !!mailbox?.canManage,
+      canMakeRfq: !!single && single.kind === 'mail' && single.m.canMakeRfq === true && !single.m.rfq, draft: folder?.kind === 'drafts',
+    });
+    return list.map((it, n) => ({
+      id: it, label: ROW_MENU_WORDS[it], testId: `rm-${it}`, icon: ROW_MENU_ICONS[it], sep: n > 0 && (it === 'read' || it === 'unread') && ['reply', 'replyAll', 'forward'].includes(list[n - 1]!) || (it === 'makeRfq' && n > 0),
+      onSelect: () => {
+        if (it === 'reply' || it === 'replyAll' || it === 'forward') { if (m1) startReply(it, m1.id); return; }
+        if (it === 'makeRfq') { if (m1 && mailboxId) void makeRfq(mailboxId, m1.id).then((e) => { if (e) setListNote({ text: e, code: null }); }); return; }
+        actOnRows(it, keys);
+      },
+    }));
+  }
+
+  // ── DRAGGING ROWS ONTO A FOLDER: only the mail ids travel (never a subject or an address) ──
+  function onDragRow(e: React.DragEvent, i: number) {
+    if (!mailbox?.canManage) { e.preventDefault(); return; }
+    const key = rowKeys[i]!;
+    const keys = checked.has(key) ? rowKeys.filter((k) => checked.has(k)) : [key];
+    const ids = idsOfRows(rowsOf(keys), new Set(keys), items ?? []);
+    e.dataTransfer.setData(MAIL_DRAG_TYPE, JSON.stringify(ids));
+    e.dataTransfer.effectAllowed = 'move';
+  }
+
+  // ── FOLDERS: create, rename, delete (the person's own only), favorites ──
+  async function saveFolder(name: string) {
+    if (!mailboxId || !folderDlg) return;
+    setFolderBusy(true); setFolderErr(null);
+    const r = folderDlg.mode === 'new'
+      ? await apiFetch(`/inbox/${mailboxId}/folders`, json('POST', { name, ...(folderDlg.parent ? { parentId: folderDlg.parent.id } : {}) })).catch(() => null)
+      : await apiFetch(`/inbox/${mailboxId}/folders/${encodeURIComponent(folderDlg.f.id)}`, json('PATCH', { name })).catch(() => null);
+    setFolderBusy(false);
+    if (!r || !r.ok) { setFolderErr(r ? await errorText(r) : down); return; }
+    setFolderDlg(null);
+    flash(folderDlg.mode === 'new' ? tr('Folder made.') : tr('Folder renamed.'));
+    void loadFolders(mailboxId, false);
+  }
+  async function deleteFolder() {
+    if (!mailboxId || !folderDel) return;
+    setFolderBusy(true); setFolderErr(null);
+    const r = await apiFetch(`/inbox/${mailboxId}/folders/${encodeURIComponent(folderDel.id)}`, json('DELETE')).catch(() => null);
+    setFolderBusy(false);
+    if (!r || !r.ok) { setFolderErr(r ? await errorText(r) : down); return; }
+    const was = folderDel.id;
+    setFolderDel(null);
+    flash(tr('Folder deleted.'));
+    const list = await loadFolders(mailboxId, false);
+    if (was === folderId) setFolderId((list ?? folders).find((f) => f.kind === 'inbox')?.id ?? null);
+  }
+  const favTokens = mailboxId ? (favs[mailboxId] ?? [...DEFAULT_FAVORITES]) : [];
+  const favoriteList = favoriteFolders(folders, favTokens);
+  const pickFolder = (id: string) => { if (id !== folderId) { setFolderId(id); setTab('all'); setChecked(new Set()); } };
+
+  // ── LAYOUT ──
+  const setPane = (k: 'folderW' | 'listW' | 'listH') => ({ onMove: (px: number) => setLive((l) => ({ ...l, [k]: px })), onDone: (px: number) => { setLive({}); setLayout({ [k]: px }); } });
+
+  // ── THE KEYBOARD (the Outlook set): only when the focus is not in a text field, the editor or a dialog; off from the View menu (arrows, Enter and Esc always work) ──
+  function onShortcut(e: KeyboardEvent) {
+    if (e.defaultPrevented) return;
+    const el = document.activeElement as HTMLElement | null;
+    const id = shortcutOf(e, L.shortcuts);
+    if (!id) return;
+    const typing = typingIn(el);
+    if (typing && !(id === 'search' && !el?.closest('.compose, [role="dialog"], [role="alertdialog"]'))) return;
+    if (asking || consentOpen || keysOpen || moving || folderDlg || folderDel || rowMenu) return;
+    const inList = tab === 'all' && !!el?.closest('[data-testid="mail-list"]');
+    if (MOVES.has(id)) {
+      if (!inList) return;
+      const li = el?.closest<HTMLElement>('li[data-row-key]');
+      const at = li ? rowKeys.indexOf(li.dataset.rowKey!) : rove;
+      const i = at >= 0 ? at : rove;
+      if (id === 'next' || id === 'prev') { e.preventDefault(); moveTo(i + (id === 'next' ? 1 : -1), false); }
+      else if (id === 'extendNext' || id === 'extendPrev') { e.preventDefault(); if (i !== rove) setRove(i); moveTo(i + (id === 'extendNext' ? 1 : -1), true); }
+      else if (id === 'first' || id === 'last') { e.preventDefault(); moveTo(id === 'first' ? 0 : rowKeys.length - 1, false); }
+      else if (id === 'popout') { e.preventDefault(); const r = shownRows[i]; if (r && mailboxId) openReadWindow(mailboxId, mailOf(r).id); }   // the window itself follows the read-state rule; nothing is selected or marked here
+      else if (id === 'menu' && rows.current[i]) { e.preventDefault(); openRowMenu(i, rows.current[i]!); }
+      return;   // 'open' is the row button's own Enter (a click)
+    }
+    if (id === 'escape') {
+      if (checked.size) { setChecked(new Set()); return; }
+      if (searching) { e.preventDefault(); leaveSearch(); }
+      return;
+    }
+    if (id === 'search') { e.preventDefault(); document.getElementById('mail-search-input')?.focus(); return; }
+    if (id === 'help') { e.preventDefault(); setKeysOpen(true); return; }
+    if (id === 'new') { e.preventDefault(); void startNew(); return; }
+    const keys = tab === 'all' ? targetKeys(inList) : [];
+    if (id === 'reply' || id === 'replyAll' || id === 'forward') {
+      const open = selKey(selected);
+      if (open && (!inList || keys[0] === open) && !checked.size) { e.preventDefault(); startReply(id); return; }
+      const rs = rowsOf(keys);
+      if (rs.length === 1 && folder?.kind !== 'drafts') { e.preventDefault(); startReply(id, mailOf(rs[0]!).id); }
+      return;
+    }
+    if (!keys.length) return;
+    e.preventDefault();
+    if (id === 'archive') actOnRows('archive', keys);
+    else if (id === 'delete') actOnRows('delete', keys);
+    else if (id === 'flag') actOnRows('flagToggle', keys);
+    else if (id === 'read' || id === 'unread') actOnRows(id, keys);   // the person's explicit Q / U (decision 31 allows exactly this)
+  }
+  // a pop-out window (lib/mail-window.ts) tells this page what happened there: a mail it showed was marked read there (only the row's mark follows here: no call), or a draft it held was closed
+  const popRef = useRef<(e: MessageEvent) => void>(() => {});
+  popRef.current = (e: MessageEvent) => {
+    if (e.origin !== window.location.origin || !isPopOutNotice(e.data)) return;
+    const n = e.data;
+    if (n.mailboxId !== mailboxId) return;
+    if (n.kind === 'read') patch(n.messageId, { read: true });
+    else { void loadFolders(n.mailboxId, false); if (folder?.kind === 'sent' || folder?.kind === 'drafts') void loadList(false); }
+  };
+  useEffect(() => {
+    const h = (e: MessageEvent) => popRef.current(e);
+    window.addEventListener('message', h);
+    return () => window.removeEventListener('message', h);
+  }, []);
+  const shortcutRef = useRef(onShortcut);
+  shortcutRef.current = onShortcut;
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => shortcutRef.current(e);
+    document.addEventListener('keydown', h);
+    return () => document.removeEventListener('keydown', h);
+  }, []);
+  const leaveSearch = () => { setQ(''); setSearch(NO_SEARCH_FILTERS); setTimeout(() => rows.current[rove]?.focus(), 0); };
 
   if (mailboxes === null) return <p className="muted" role="status"><T>Loading your mail…</T></p>;
   if (mailboxes.length === 0) {
@@ -427,18 +708,48 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     if (r && r.ok) void loadList(false); else if (r) setListNote({ text: await errorText(r), code: null });
   }
 
+  // the View, Filter and Sort menus (layout and list choices only: none of them opens or marks a mail)
+  const allChecked = shownRows.length > 0 && rowKeys.every((k) => checked.has(k));
+  const someChecked = checked.size > 0;
+  const viewEntries: MenuEntry[] = [
+    ...(['roomy', 'cozy', 'compact'] as Density[]).map((d, n): MenuEntry => ({ id: `d-${d}`, label: trd(DENSITY_WORDS[d]), testId: `density-${d}`, role: 'menuitemradio', checked: L.density === d, group: n === 0 ? tr('Density') : undefined, onSelect: () => setLayout({ density: d }) })),
+    ...(['right', 'bottom'] as ReadingPane[]).map((p, n): MenuEntry => ({ id: `r-${p}`, label: trd(READING_WORDS[p]), testId: `reading-${p}`, role: 'menuitemradio', checked: L.reading === p, group: n === 0 ? tr('Reading pane') : undefined, sep: n === 0, onSelect: () => setLayout({ reading: p }) })),
+    { id: 'folders', label: tr('Folder pane'), testId: 'view-folders', role: 'menuitemcheckbox', checked: L.folders, sep: true, onSelect: () => setLayout({ folders: !L.folders }) },
+    { id: 'keys', label: tr('Keyboard shortcuts on'), testId: 'view-shortcuts', role: 'menuitemcheckbox', checked: L.shortcuts, onSelect: () => setLayout({ shortcuts: !L.shortcuts }) },
+    { id: 'keylist', label: tr('Show the keyboard shortcuts'), testId: 'view-shortcut-list', icon: 'help', onSelect: () => setKeysOpen(true) },
+  ];
+  const filterEntries: MenuEntry[] = LIST_FILTERS.map((f) => ({ id: f, label: trd(FILTER_WORDS[f]), testId: `list-filter-${f}`, role: 'menuitemradio', checked: filter === f, onSelect: () => setFilter(f) }));
+  const DIR_WORDS: Record<SortKey, [string, string]> = { date: [tr('Newest on top'), tr('Oldest on top')], from: [tr('Z to A'), tr('A to Z')], subject: [tr('Z to A'), tr('A to Z')], size: [tr('Largest on top'), tr('Smallest on top')] };
+  const sortEntries: MenuEntry[] = [
+    ...SORT_KEYS.map((k, n): MenuEntry => ({ id: k, label: trd(SORT_WORDS[k]), testId: `list-sort-${k}`, role: 'menuitemradio', checked: sort === k, group: n === 0 ? tr('Sort by') : undefined, onSelect: () => { setSort(k); setDir(k === 'date' || k === 'size' ? 'desc' : 'asc'); } })),
+    ...(['desc', 'asc'] as SortDir[]).map((d, n): MenuEntry => ({ id: d, label: DIR_WORDS[sort][d === 'desc' ? 0 : 1], testId: `list-sort-dir-${d}`, role: 'menuitemradio', checked: dir === d, group: n === 0 ? tr('Order') : undefined, sep: n === 0, onSelect: () => setDir(d) })),
+  ];
+
   const rowButton = (r: InboxRow, i: number) => {
     const m = r.kind === 'mail' ? r.m : r.latest;
     const unread = r.kind === 'mail' ? !r.m.read : r.unread;
     const isSel = selKey(selected) === (r.kind === 'mail' ? r.m.id : `rfq:${r.rfq.id}`);
+    const isChecked = checked.has(r.key);
+    const manage = !!mailbox?.canManage;
     return (
-      <li key={r.key}>
+      <li key={r.key} data-row-key={r.key} className="mail-li">
+        <input type="checkbox" className="row-check" tabIndex={-1} checked={isChecked} aria-label={tr('Select {subject}', { subject: m.subject || tr('(no subject)') })} data-testid="row-check"
+          onChange={() => { setChecked((c) => { const n = new Set(c); if (n.has(r.key)) n.delete(r.key); else n.add(r.key); return n; }); anchor.current = r.key; setRove(i); }} />
         <button
           type="button" ref={(el) => { rows.current[i] = el; }} tabIndex={i === rove ? 0 : -1}
-          className="mail-row" data-unread={unread ? '' : undefined} data-testid="mail-row" data-id={m.id} data-kind={r.kind}
-          aria-current={isSel ? 'true' : undefined}
-          onFocus={() => setRove(i)} onKeyDown={(e) => onKey(e, i, shownRows.length)}
-          onClick={() => { if (r.kind === 'mail' && folder?.kind === 'drafts' && mailbox?.kind === 'personal' && mailbox.canManage) void openDraft(r.m.id); else open(r.kind === 'mail' ? { kind: 'mail', m: r.m } : { kind: 'bunch', rfqId: r.rfq.id, reference: r.rfq.reference, latest: r.latest }); }}
+          className="mail-row" data-unread={unread ? '' : undefined} data-testid="mail-row" data-id={m.id} data-kind={r.kind} data-checked={isChecked ? '' : undefined}
+          aria-current={isSel ? 'true' : undefined} aria-keyshortcuts="Shift+F10"
+          draggable={manage} onDragStart={(e) => onDragRow(e, i)}
+          onFocus={() => setRove(i)}
+          onContextMenu={(e) => { e.preventDefault(); openRowMenu(i, e.currentTarget, e.clientX, e.clientY); }}
+          onClick={(e) => {
+            // Shift+click: a range; Ctrl/Cmd+click: one row in or out. Neither opens anything.
+            if (e.shiftKey) { e.preventDefault(); setChecked(new Set(rangeKeys(rowKeys, anchor.current ?? rowKeys[rove] ?? r.key, r.key))); setRove(i); return; }
+            if (e.ctrlKey || e.metaKey) { e.preventDefault(); { const o = selKey(selected); setChecked(toggleKey(checked, r.key, o && rowKeys.includes(o) ? o : null)); } anchor.current = r.key; setRove(i); return; }
+            if (checked.size) setChecked(new Set());
+            anchor.current = r.key;
+            if (r.kind === 'mail' && folder?.kind === 'drafts' && mailbox?.kind === 'personal' && mailbox.canManage) void openDraft(r.m.id); else open(r.kind === 'mail' ? { kind: 'mail', m: r.m } : { kind: 'bunch', rfqId: r.rfq.id, reference: r.rfq.reference, latest: r.latest });
+          }}
         >
           <span className="dot" aria-hidden="true" />
           <span className="row-top">
@@ -473,6 +784,12 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
             </span>
           )}
         </button>
+        {manage && (
+          <span className="row-hover">
+            <button type="button" className="row-act" tabIndex={-1} aria-label={m.flagged ? tr('Unflag') : tr('Flag')} title={m.flagged ? tr('Unflag') : tr('Flag')} data-testid="row-flag" onClick={() => actOnRows('flagToggle', [r.key])}><Icon name="flag" size={16} /></button>
+            <button type="button" className="row-act" tabIndex={-1} aria-label={tr('Delete')} title={tr('Delete')} data-testid="row-delete" onClick={() => actOnRows('delete', [r.key])}><Icon name="trash" size={16} /></button>
+          </span>
+        )}
         {r.kind === 'mail' && r.m.dismissed?.canUndo && mailbox?.kind === 'common' && (
           <button type="button" className="link-btn small" data-testid="undo-dismissed" onClick={() => void undoDismissed(r.m.id)}><T>Undo "Not for us"</T></button>
         )}
@@ -481,7 +798,9 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
   };
 
   return (
-    <div className="inbox" data-pane={selected || compose ? 'convo' : 'list'} data-composing={compose?.kind === 'plain' ? '' : undefined} data-panel={hasPanel ? '' : undefined} data-testid="inbox">
+    <div className="inbox" data-pane={selected || compose ? 'convo' : 'list'} data-composing={compose?.kind === 'plain' ? '' : undefined} data-panel={hasPanel ? '' : undefined} data-testid="inbox"
+      data-density={L.density} data-reading={L.reading} data-folders={L.folders || narrow ? 'shown' : 'hidden'}
+      style={{ '--fold-w': `${L.folderW}px`, '--list-w': `${L.listW}px`, '--list-h': `${L.listH}px` } as React.CSSProperties}>
       <p className="visually-hidden" role="status" aria-live="polite" data-testid="unread-said">{said}</p>
 
       <section className="inbox-folders" aria-label={tr('Mailboxes and folders')}>
@@ -491,18 +810,11 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
             {mailboxes.map((m) => <option key={m.id} value={m.id}>{m.kind === 'common' ? tr('{address} (common mailbox)', { address: m.address }) : m.address}</option>)}
           </select>
         </label>
-        <nav aria-label={tr('Folders')}>
-          <ul className="folder-list" data-testid="folders">
-            {folders.map((f) => (
-              <li key={f.id}>
-                <button type="button" className="folder-btn" aria-current={f.id === folderId ? 'true' : undefined} onClick={() => { if (f.id !== folderId) { setFolderId(f.id); setTab('all'); } }} data-testid={`folder-${f.kind}`}>
-                  <span>{folderName(f)}</span>
-                  {f.unread > 0 && <span className="badge quiet" data-testid={`unread-${f.kind}`} aria-label={tr('{n} unread', { n: f.unread })}>{f.unread}</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        <FolderPane folders={folders} folderId={folderId} folderName={folderName} favorites={favoriteList} isFavorite={(f) => favTokens.includes(favToken(f))} canManage={!!mailbox?.canManage}
+          onPick={pickFolder} onToggleFavorite={(f) => { if (mailboxId) setFavs(mailboxId, toggleFavorite(favTokens, f)); }}
+          onNewFolder={(parent) => { setFolderErr(null); setFolderDlg({ mode: 'new', parent }); }} onRename={(f) => { setFolderErr(null); setFolderDlg({ mode: 'rename', f }); }}
+          onDelete={(f) => { setFolderErr(null); setFolderDel(f); }} onDropMail={(f, ids) => void act('move', ids, { folder: f })} />
+        {!narrow && <PaneSplitter which="folderW" value={L.folderW} label={tr('Resize the folder pane')} testId="split-folders" {...setPane('folderW')} />}
       </section>
 
       <section className="inbox-list" aria-label={tr('Mail list')}>
@@ -511,8 +823,11 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
             <button type="button" className="link-btn" onClick={() => { manageSeen(); setConsentOpen(true); }} data-testid="manage-notice-allow"><T>Allow it</T></button></span>
             <button type="button" className="button small" onClick={() => { manageSeen(); setBanner(false); }} data-testid="manage-notice-dismiss"><T>Dismiss</T></button></div>
         )}
-        <div className="row-wrap">
-          <button type="button" className="button primary small" disabled={starting} onClick={() => void startNew()} data-testid="new-mail" aria-describedby={own && !own.canManage ? 'new-mail-why' : undefined}><Icon name="edit" size={16} /><T>New mail</T></button>
+        <div className="row-wrap list-head">
+          <button type="button" className="button small folders-toggle" aria-pressed={L.folders} aria-label={L.folders ? tr('Hide the folder pane') : tr('Show the folder pane')} title={L.folders ? tr('Hide the folder pane') : tr('Show the folder pane')}
+            onClick={() => setLayout({ folders: !L.folders })} data-testid="folders-toggle"><Icon name="menu" size={16} /></button>
+          <button type="button" className="button primary small" disabled={starting} onClick={() => void startNew()} data-testid="new-mail" aria-keyshortcuts="N" aria-describedby={own && !own.canManage ? 'new-mail-why' : undefined}><Icon name="edit" size={16} /><T>New mail</T></button>
+          <MenuButton label={tr('View')} testId="view-menu" menuTestId="view-menu-list" className="button small view-btn" entries={viewEntries}><Icon name="eye" size={16} /><T>View</T></MenuButton>
           {own && !own.canManage && <span id="new-mail-why" className="small muted" data-testid="new-mail-why"><T>Allow MARSA to manage this mailbox to write mail from here.</T></span>}
         </div>
         {listNote && <p className="small danger-text" role="alert" data-testid="compose-list-error" data-code={listNote.code ?? ''}>{listNote.text}{listNote.code === 'need_own_mailbox' && <> <Link href="/mailboxes"><T>Open Mailboxes</T></Link></>}</p>}
@@ -520,13 +835,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
           <p className="note-box" data-testid="read-only-note"><Icon name="lock" /><span><T>This mailbox is connected read-only.</T> <T>You can read your mail here; marking, flagging and archiving are switched off.</T>
             {mailbox.needsConsent && <> <button type="button" className="link-btn" onClick={() => setConsentOpen(true)} data-testid="allow-manage-open"><T>Allow MARSA to manage this mailbox</T></button></>}</span></p>
         )}
-        <form className="mail-search" role="search" onSubmit={(e) => { e.preventDefault(); setQ(input.trim()); setTab('all'); }}>
-          <div className="search">
-            <Icon name="search" />
-            <input type="search" value={input} onChange={(e) => setInput(e.target.value)} placeholder={tr('Search this mailbox')} aria-label={tr('Search this mailbox')} maxLength={100} data-testid="mail-search" />
-          </div>
-          {q && <button type="button" className="button small" onClick={() => { setInput(''); setQ(''); }}><T>Clear search</T></button>}
-        </form>
+        <SearchBox key={mailboxId ?? ''} applied={q} appliedFilters={search} onSearch={(nq, nf) => { setQ(nq); setSearch(nf); setTab('all'); }} onLeave={leaveSearch} />
         <div className="mail-tabs">
           <div role="tablist" aria-label={tr('Which mail')} className="mail-tablist">
             <button type="button" role="tab" aria-selected={tab === 'todo'} tabIndex={tab === 'todo' ? 0 : -1} className="seg-btn" id="tab-todo" aria-controls="mail-panel" data-testid="tab-todo" onClick={() => { setTab('todo'); void loadTodo(); }}
@@ -543,7 +852,31 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
 
         {tab === 'all' && (
           <div className="mail-filters">
+            {shownRows.length > 0 && (
+              <label className="select-all" title={tr('Select all the mail shown')}>
+                <input type="checkbox" checked={allChecked} ref={(el) => { if (el) el.indeterminate = someChecked && !allChecked; }} aria-label={tr('Select all the mail shown')} data-testid="select-all"
+                  onChange={() => { setChecked(allChecked ? new Set() : new Set(rowKeys)); }} />
+              </label>
+            )}
+            <MenuButton label={tr('Filter')} testId="list-filter" menuTestId="list-filter-menu" className={`filter-chip${filter !== 'all' ? ' on' : ''}`} entries={filterEntries}>
+              <Icon name="filter" size={14} /><span className="visually-hidden"><T>Filter</T>: </span><TD>{FILTER_WORDS[filter]}</TD>
+            </MenuButton>
+            <MenuButton label={tr('Sort')} testId="list-sort" menuTestId="list-sort-menu" className="filter-chip" entries={sortEntries}>
+              <Icon name="sort" size={14} /><span className="visually-hidden"><T>Sort</T>: </span><TD>{SORT_WORDS[sort]}</TD>
+            </MenuButton>
             <button type="button" className="filter-chip" aria-pressed={possibleOnly} onClick={() => setPossibleOnly((v) => !v)} data-testid="filter-possible"><Icon name="filter" size={14} /><T>Possible RFQs</T></button>
+          </div>
+        )}
+        {tab === 'all' && checked.size > 0 && (
+          <div className="bulk-bar" role="toolbar" aria-label={tr('Actions for the selected mail')} data-testid="bulk-bar">
+            <span className="bulk-count" data-testid="bulk-count">{tr('{n} selected', { n: checked.size })}</span>
+            {mailbox?.canManage && ([
+              ['read', tr('Mark as read'), 'mail'], ['unread', tr('Mark unread'), 'mail'], ['flag', tr('Flag'), 'flag'], ['unflag', tr('Unflag'), 'flag'],
+              ['archive', tr('Archive'), 'archive'], ['delete', tr('Delete'), 'trash'], ['move', tr('Move to…'), 'folder'],
+            ] as const).map(([a, label, icon]) => (
+              <button key={a} type="button" className="button small" disabled={busy} onClick={() => actOnRows(a, rowKeys.filter((k) => checked.has(k)))} data-testid={`bulk-${a}`}><Icon name={icon} size={16} />{label}</button>
+            ))}
+            <button type="button" className="button small" onClick={() => setChecked(new Set())} data-testid="bulk-clear"><Icon name="x" size={16} /><T>Clear the selection</T></button>
           </div>
         )}
 
@@ -587,6 +920,8 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
                   <button type="button" className="new-pill" onClick={showNew} data-testid="new-pill"><Icon name="mail" size={14} />{pending.length === 1 ? tr('1 new mail') : tr('{n} new mails', { n: pending.length })}</button>
                 </div>
               )}
+              {searching && items && <p className="list-note" role="status" data-testid="search-scope" data-scope={scope ?? search.scope}>{(scope ?? search.scope) === 'all' ? tr('Search results from all folders') : tr('Search results from {folder}', { folder: folder ? folderName(folder) : '' })}</p>}
+              {sortedBy === 'page' && items && items.length > 0 && <p className="list-note" data-testid="sorted-page-note"><T>Sorted within the mail loaded so far</T></p>}
               {items === null && !err && <p className="muted pad" role="status" aria-busy="true"><T>Loading your mail…</T></p>}
               {err && (
                 <div className="note-box error" role="alert" data-testid="list-error"><Icon name="alert" /><span>{err.text}</span>
@@ -594,10 +929,10 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
                 </div>
               )}
               {items && shownRows.length === 0 && !err && (
-                <EmptyState title={q ? <T>No mail matches your search.</T> : possibleOnly ? <T>No possible RFQs in the mail shown.</T> : <T>Nothing here.</T>} icon={q ? 'search' : 'inbox'} />
+                <EmptyState title={searching ? <T>No mail matches your search.</T> : possibleOnly ? <T>No possible RFQs in the mail shown.</T> : filter !== 'all' ? <T>No mail matches this filter.</T> : <T>Nothing here.</T>} icon={searching ? 'search' : 'inbox'} />
               )}
               {items && shownRows.length > 0 && (
-                <ul className="mail-list" aria-label={tr('Messages, newest first')} data-testid="mail-list">
+                <ul className="mail-list" aria-label={newestFirst(sort, dir) ? tr('Messages, newest first') : tr('Messages')} data-testid="mail-list" data-selecting={checked.size ? '' : undefined} aria-multiselectable={undefined}>
                   {shownRows.map((r, i) => rowButton(r, i))}
                 </ul>
               )}
@@ -607,6 +942,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
             </>
           )}
         </div>
+        {!narrow && <PaneSplitter which={L.reading === 'bottom' ? 'listH' : 'listW'} value={L.reading === 'bottom' ? L.listH : L.listW} label={tr('Resize the mail list')} testId="split-list" {...setPane(L.reading === 'bottom' ? 'listH' : 'listW')} />}
       </section>
 
       <div className="inbox-convo">
@@ -636,10 +972,19 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
         </Dialog>
       )}
 
+      {rowMenu && <Menu label={tr('Mail menu')} entries={rowMenuEntries(rowMenu.keys)} at={{ x: rowMenu.x, y: rowMenu.y }} testId="row-menu" onClose={(refocus) => { const b = rowMenu.back; setRowMenu(null); if (refocus && b && document.contains(b)) b.focus(); }} />}
+      {moving && <MoveToDialog folders={folders} currentId={folderId} folderName={folderName} count={moving.length} onClose={() => setMoving(null)} onMove={(f) => { const ids = moving; setMoving(null); void act('move', ids, { folder: f }); }} />}
+      {folderDlg && (
+        <FolderNameDialog title={folderDlg.mode === 'rename' ? tr('Rename the folder') : folderDlg.parent ? tr('New folder in {folder}', { folder: folderName(folderDlg.parent) }) : tr('New folder')}
+          initial={folderDlg.mode === 'rename' ? folderDlg.f.name : ''} busy={folderBusy} error={folderErr} onSave={(n) => void saveFolder(n)} onClose={() => setFolderDlg(null)} />
+      )}
+      {folderDel && <FolderDeleteDialog name={folderName(folderDel)} busy={folderBusy} error={folderErr} onDelete={() => void deleteFolder()} onClose={() => setFolderDel(null)} />}
+      {keysOpen && <ShortcutsDialog on={L.shortcuts} onClose={() => setKeysOpen(false)} />}
+
       {undo && (
         <div className="undo-toast" role="status" data-testid="undo-toast">
           <span>{undo.text}</span>
-          {undo.undo && <button type="button" className="button" onClick={() => { const u = undo.undo!; if (toastTimer.current) clearTimeout(toastTimer.current); void u(); }} data-testid="undo-not-for-us"><T>Undo</T></button>}
+          {undo.undo && <button type="button" className="button" onClick={() => { const u = undo.undo!; if (toastTimer.current) clearTimeout(toastTimer.current); void u(); }} data-testid={undo.testId ?? 'undo-not-for-us'}><T>Undo</T></button>}
         </div>
       )}
     </div>

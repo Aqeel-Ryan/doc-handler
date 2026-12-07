@@ -54,6 +54,34 @@ function inboxJson(m: FakeGraphMessage, expand: boolean) {
   };
 }
 
+/** Graph's $filter on messages, the clauses the inbox port sends (anything else is a 400, as Graph answers a filter it cannot run). */
+function filterOf(f: string): ((m: FakeGraphMessage) => boolean) | null {
+  if (!f) return () => true;
+  const tests: Array<(m: FakeGraphMessage) => boolean> = [];
+  for (const c of f.split(/\s+and\s+/)) {
+    let r: RegExpMatchArray | null;
+    if ((r = c.match(/^receivedDateTime (ge|lt) (\S+)$/))) { const at = Date.parse(r[2]!); const ge = r[1] === 'ge'; tests.push((m) => (ge ? m.received >= at : m.received < at)); }
+    else if (c === 'isRead eq false') tests.push((m) => !m.isRead);
+    else if (c === "flag/flagStatus eq 'flagged'") tests.push((m) => !!m.flagged);
+    else if (c === 'hasAttachments eq true') tests.push((m) => (m.attachments ?? []).some((a) => !a.isInline) || /multipart\/mixed/i.test(hdr(m.raw, 'Content-Type')));
+    else return null;
+  }
+  return (m) => tests.every((t) => t(m));
+}
+/** Graph's $search (KQL), the words the inbox port sends: from:, to:, subject:, hasAttachments:true, received>= and received<=, and plain words. */
+function searchOf(q: string): (m: FakeGraphMessage) => boolean {
+  const tests: Array<(m: FakeGraphMessage) => boolean> = [];
+  const has = (a: string, b: string) => a.toLowerCase().includes(b.toLowerCase());
+  for (const w of q.split(/\s+/).filter(Boolean)) {
+    let r: RegExpMatchArray | null;
+    if ((r = w.match(/^(from|to|subject):(.+)$/i))) { const k = r[1]!.toLowerCase(), v = r[2]!; tests.push((m) => has(hdr(m.raw, k === 'from' ? 'From' : k === 'to' ? 'To' : 'Subject'), v)); }
+    else if (/^hasAttachments:true$/i.test(w)) tests.push((m) => (m.attachments ?? []).some((a) => !a.isInline) || /multipart\/mixed/i.test(hdr(m.raw, 'Content-Type')));
+    else if ((r = w.match(/^received(>=|<=)(\d{4}-\d{2}-\d{2})$/))) { const at = Date.parse(`${r[2]}T00:00:00Z`); const ge = r[1] === '>='; tests.push((m) => (ge ? m.received >= at : m.received < at + 86_400_000)); }
+    else tests.push((m) => has(`${hdr(m.raw, 'Subject')} ${hdr(m.raw, 'From')} ${m.bodyHtml ? plain(m.bodyHtml) : bodyOf(m)}`, w));
+  }
+  return (m) => tests.every((t) => t(m));
+}
+
 export class FakeGraph {
   server!: Server;
   base = '';
@@ -84,6 +112,16 @@ export class FakeGraph {
   failSend = false;
   /** Pieces of a large file being uploaded: by draft id and file name. */
   private uploads = new Map<string, { total: number; chunks: Buffer[]; contentType: string }>();
+  /** Folders the person made (round 3.1): id, name and the folder they sit in (null: at the top). */
+  customFolders: Array<{ id: string; displayName: string; parentId: string | null }> = [];
+  /** Folders removed for good (a DELETE of a folder already inside Deleted Items): MARSA must never cause one. */
+  purged = 0;
+  /** GETs of folders whose path matches are answered 503 (Graph failing on exactly those reads). */
+  failFolderReads: RegExp | null = null;
+  /** Messages Graph refuses to change (403), one by one. */
+  refuseIds = new Set<string>();
+  /** Graph gives a moved message a new id (the default here too); false keeps the id (older tests). */
+  newIdOnMove = true;
   /** Small pages so paging is exercised. */
   pageSize = 2;
   /** A paging link to another host (the client must refuse it). */
@@ -227,6 +265,12 @@ export class FakeGraph {
   }
 
   folderId(f: Folder) { return `folder-${f}`; }
+  /** A folder id the inbox may name: a well-known one (by id or by its well-known name) or one the person made. */
+  inboxFolderId(id: string): string | null {
+    if (this.customFolders.some((f) => f.id === id)) return id;
+    const w = id.replace(/^folder-/, '');
+    return (FOLDERS as readonly string[]).includes(w) ? this.folderId(w as Folder) : null;
+  }
 
   /** Adds a mail to the mailbox (newest last). Arrival time is kept to the second, as Graph reports it. */
   add(raw: string, o: { webLink?: string; at?: number; folder?: Folder; conversationId?: string; isDraft?: boolean; headers?: FakeGraphMessage['headers']; transport?: string; isRead?: boolean; flagged?: boolean; bodyHtml?: string; bodyText?: string; attachments?: FakeGraphAttachment[] } = {}): FakeGraphMessage {
@@ -321,40 +365,104 @@ export class FakeGraph {
       this.sent.push(m);
       return [202, ''];
     }
+    // ── the person's own folders (round 3.1): make, rename, delete (Graph moves a deleted folder to Deleted Items; here its mail goes there) ──
+    const rw = this.grantedScope.includes('Mail.ReadWrite');
+    const mkFolder = url.pathname.match(/^\/v1\.0\/me\/mailFolders(?:\/([^/]+)\/childFolders)?$/);
+    if (req.method === 'POST' && mkFolder) {
+      if (!rw) return [403, { error: { code: 'ErrorAccessDenied' } }];
+      const b = JSON.parse(raw || '{}');
+      const parentId = mkFolder[1] ? decodeURIComponent(mkFolder[1]) : null;
+      if (parentId && !this.customFolders.some((f) => f.id === parentId) && !this.inboxFolderId(parentId)) return [404, { error: { code: 'ErrorItemNotFound' } }];
+      if (Object.keys(b).join() !== 'displayName') return [400, { error: { code: 'ErrorInvalidRequest' } }];
+      if (this.customFolders.some((f) => f.parentId === parentId && f.displayName.toLowerCase() === String(b.displayName).toLowerCase())) return [409, { error: { code: 'ErrorFolderExists' } }];
+      const f = { id: `cf-${randomUUID().slice(0, 8)}`, displayName: String(b.displayName), parentId };
+      this.customFolders.push(f);
+      return [201, { id: f.id, displayName: f.displayName, parentFolderId: parentId, unreadItemCount: 0, totalItemCount: 0, childFolderCount: 0 }];
+    }
+    const oneFolder = url.pathname.match(/^\/v1\.0\/me\/mailFolders\/(cf-[^/]+)$/);
+    if ((req.method === 'PATCH' || req.method === 'DELETE') && (oneFolder || /^\/v1\.0\/me\/mailFolders\/[^/]+$/.test(url.pathname))) {
+      if (!rw) return [403, { error: { code: 'ErrorAccessDenied' } }];
+      const f = oneFolder ? this.customFolders.find((x) => x.id === decodeURIComponent(oneFolder[1]!)) : undefined;
+      if (!f && oneFolder) return [404, { error: { code: 'ErrorItemNotFound' } }];
+      if (!f) return [403, { error: { code: 'ErrorAccessDenied', message: 'a default folder cannot be changed' } }];   // Graph refuses a change of a well-known folder
+      if (req.method === 'PATCH') {
+        const b = JSON.parse(raw || '{}');
+        if (Object.keys(b).join() !== 'displayName') return [400, { error: { code: 'ErrorInvalidRequest' } }];
+        f.displayName = String(b.displayName);
+        return [200, { id: f.id, displayName: f.displayName, parentFolderId: f.parentId }];
+      }
+      // like Graph: a folder is moved under Deleted Items with what is in it; deleting it THERE removes it and its mail for good
+      const trash = this.folderId('deleteditems');
+      const inTrash = (x: { parentId: string | null }): boolean => { let p = x.parentId; for (let i = 0; p && i < 20; i++) { if (p === trash) return true; p = this.customFolders.find((y) => y.id === p)?.parentId ?? null; } return false; };
+      if (!inTrash(f)) { f.parentId = trash; return [204, '']; }
+      const gone = new Set([f.id]);
+      for (let grew = true; grew;) { grew = false; for (const x of this.customFolders) if (x.parentId && gone.has(x.parentId) && !gone.has(x.id)) { gone.add(x.id); grew = true; } }
+      this.messages = this.messages.filter((m) => !gone.has(m.parentFolderId));
+      this.customFolders = this.customFolders.filter((x) => !gone.has(x.id));
+      this.purged += gone.size;
+      return [204, ''];
+    }
     if (req.method !== 'GET' && req.method !== 'PATCH' && !(req.method === 'POST' && /\/move$/.test(url.pathname))) return [405, { error: { code: 'MethodNotAllowed' } }];
 
     if (url.pathname === '/v1.0/me') return [200, { mail: this.address, userPrincipalName: this.address }];
     if (this.mailForbidden && url.pathname.startsWith('/v1.0/me/m')) return [403, { error: { code: 'ErrorAccessDenied' } }];
+    if (req.method === 'GET' && this.failFolderReads?.test(url.pathname)) return [503, { error: { code: 'ServiceUnavailable' } }];
     const folder = url.pathname.match(/^\/v1\.0\/me\/mailFolders\/([a-z]+)$/);
+    if (folder?.[1] === 'msgfolderroot') return [200, { id: 'folder-root' }];
     if (folder) return FOLDERS.includes(folder[1] as Folder) ? [200, { id: this.folderId(folder[1] as Folder) }] : [404, {}];
 
 
     // ── the live inbox (docs/plans/INBOX.md): folder list, a folder's messages, a conversation, one message, an attachment, and the person's own changes ──
-    const inboxFolder = (id: string): string | null => { const w = id.replace(/^folder-/, ''); return (FOLDERS as readonly string[]).includes(w) ? this.folderId(w as Folder) : null; };
+    const inboxFolder = (id: string): string | null => this.inboxFolderId(id);
     if (req.method === 'GET' && url.pathname === '/v1.0/me/mailFolders') {
-      return [200, { value: FOLDERS.map((f) => {
-        const inF = this.messages.filter((m) => m.parentFolderId === this.folderId(f));
-        return { id: this.folderId(f), displayName: DISPLAY[f], childFolderCount: 0, totalItemCount: inF.length, unreadItemCount: inF.filter((m) => !m.isRead).length };
-      }) }];
+      const kids = (id: string | null) => this.customFolders.filter((c) => c.parentId === id).length;
+      const counts = (id: string) => { const inF = this.messages.filter((m) => m.parentFolderId === id); return { totalItemCount: inF.length, unreadItemCount: inF.filter((m) => !m.isRead).length }; };
+      return [200, { value: [
+        ...FOLDERS.map((f) => ({ id: this.folderId(f), displayName: DISPLAY[f], childFolderCount: kids(this.folderId(f)), ...counts(this.folderId(f)) })),
+        ...this.customFolders.filter((c) => c.parentId === null).map((c) => ({ id: c.id, displayName: c.displayName, childFolderCount: kids(c.id), ...counts(c.id) })),
+      ] }];
     }
-    if (req.method === 'GET' && /^\/v1\.0\/me\/mailFolders\/[^/]+\/childFolders$/.test(url.pathname)) return [200, { value: [] }];
+    const childList = url.pathname.match(/^\/v1\.0\/me\/mailFolders\/([^/]+)\/childFolders$/);
+    if (req.method === 'GET' && childList) {
+      const pid = decodeURIComponent(childList[1]!);
+      return [200, { value: this.customFolders.filter((c) => c.parentId === pid).map((c) => { const inF = this.messages.filter((m) => m.parentFolderId === c.id); return { id: c.id, displayName: c.displayName, childFolderCount: 0, totalItemCount: inF.length, unreadItemCount: inF.filter((m) => !m.isRead).length }; }) }];
+    }
     // one folder by its id (the "what changed" call reads its unread count)
-    const folderOne = url.pathname.match(/^\/v1\.0\/me\/mailFolders\/(folder-[a-z]+)$/);
+    const folderOne = url.pathname.match(/^\/v1\.0\/me\/mailFolders\/((?:folder|cf)-[A-Za-z0-9-]+)$/);
     if (req.method === 'GET' && folderOne) {
       const fid = inboxFolder(folderOne[1]!);
       if (!fid) return [404, {}];
       const inF = this.messages.filter((m) => m.parentFolderId === fid);
-      return [200, { id: fid, unreadItemCount: inF.filter((m) => !m.isRead).length, totalItemCount: inF.length }];
+      const own = this.customFolders.find((c) => c.id === fid);
+      return [200, { id: fid, parentFolderId: own ? own.parentId ?? 'folder-root' : 'folder-root', unreadItemCount: inF.filter((m) => !m.isRead).length, totalItemCount: inF.length }];
     }
     const lister = url.pathname.match(/^\/v1\.0\/me\/mailFolders\/([^/]+)\/messages$/);
-    const sinceFilter = (url.searchParams.get('$filter') ?? '').match(/^receivedDateTime ge (\S+)$/)?.[1];
-    if (req.method === 'GET' && lister && (!url.searchParams.get('$filter') || sinceFilter)) {
-      const fid = inboxFolder(decodeURIComponent(lister[1]!));
+    const everywhere = req.method === 'GET' && url.pathname === '/v1.0/me/messages' && (url.searchParams.get('$select') ?? '').includes('bodyPreview') && !/^(conversationId|internetMessageId) eq /.test(url.searchParams.get('$filter') ?? '');   // the inbox's "search all folders"
+    if (req.method === 'GET' && (lister || everywhere)) {
+      const fid = lister ? inboxFolder(decodeURIComponent(lister[1]!)) : 'all';
       if (!fid) return [404, { error: { code: 'ErrorItemNotFound' } }];
-      let list = this.messages.filter((m) => m.parentFolderId === fid && (!sinceFilter || m.received >= Date.parse(sinceFilter)));
-      const search = url.searchParams.get('$search')?.replace(/^"|"$/g, '').toLowerCase();
-      if (search) list = list.filter((m) => `${hdr(m.raw, 'Subject')} ${hdr(m.raw, 'From')} ${m.bodyHtml ? plain(m.bodyHtml) : bodyOf(m)}`.toLowerCase().includes(search));
-      else list = list.sort((a, b) => b.received - a.received);
+      const fq = url.searchParams.get('$filter') ?? '', ob = url.searchParams.get('$orderby') ?? '';
+      const search = url.searchParams.get('$search');
+      if (search && (fq || ob)) return [400, { error: { code: 'ErrorInvalidRequest', message: '$search cannot be combined with $filter or $orderby' } }];
+      const keep = filterOf(fq);
+      if (!keep) return [400, { error: { code: 'ErrorInvalidUrlQueryFilter' } }];
+      const obm = ob.match(/^(receivedDateTime|subject|from\/emailAddress\/name) (asc|desc)$/);
+      if (ob && !obm) return [400, { error: { code: 'ErrorInvalidUrlQuery' } }];
+      // Graph: a property in $orderby must also be in $filter, and come first there
+      if (fq && obm && !fq.startsWith(obm[1]!)) return [400, { error: { code: 'InefficientFilter', message: 'The restriction or sort order is too complex for this operation.' } }];
+      let list = this.messages.filter((m) => (fid === 'all' ? !m.isDraft : m.parentFolderId === fid) && keep(m));
+      if (search) list = list.filter(searchOf(search.replace(/^"|"$/g, '')));
+      else {
+        const key = (m: FakeGraphMessage): string | number => obm?.[1] === 'subject' ? hdr(m.raw, 'Subject').toLowerCase() : obm?.[1] === 'from/emailAddress/name' ? (people(hdr(m.raw, 'From'))[0]?.emailAddress.name ?? '').toLowerCase() : m.received;
+        const sign = obm?.[2] === 'asc' ? 1 : -1;
+        list = list.sort((a, b) => { const x = key(a), y = key(b); return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * sign; });
+      }
+      if ((url.searchParams.get('$expand') ?? '').includes('0x0E08')) {
+        const top = Math.min(Number(url.searchParams.get('$top') ?? 10), 100);
+        const skip = Number(url.searchParams.get('$skiptoken') ?? 0);
+        const next = new URL(url); next.searchParams.set('$skiptoken', String(skip + top));
+        return [200, { value: list.slice(skip, skip + top).map((m) => ({ ...inboxJson(m, false), singleValueExtendedProperties: [{ id: 'Integer 0x0e08', value: String(m.raw.length) }] })), ...(skip + top < list.length ? { '@odata.nextLink': next.toString() } : {}) }];
+      }
       const top = Math.min(Number(url.searchParams.get('$top') ?? 10), 100);
       const skip = Number(url.searchParams.get('$skiptoken') ?? 0);
       const page = list.slice(skip, skip + top);
@@ -376,11 +484,18 @@ export class FakeGraph {
     }
     const change = url.pathname.match(/^\/v1\.0\/me\/messages\/([^/]+)(\/move)?$/);
     if ((req.method === 'PATCH' || (req.method === 'POST' && change?.[2])) && change) {
-      if (!this.grantedScope.includes('Mail.ReadWrite')) return [403, { error: { code: 'ErrorAccessDenied' } }];
+      if (!this.grantedScope.includes('Mail.ReadWrite') || this.refuseIds.has(decodeURIComponent(change[1]!))) return [403, { error: { code: 'ErrorAccessDenied' } }];
       const m = this.messages.find((x) => x.id === decodeURIComponent(change[1]!));
       if (!m) return [404, { error: { code: 'ErrorItemNotFound' } }];
       const b = JSON.parse(raw || '{}');
-      if (change[2]) { const dest = inboxFolder(String(b.destinationId ?? '')); if (!dest) return [400, { error: { code: 'ErrorInvalidIdMalformed' } }]; m.parentFolderId = dest; return [201, { id: m.id }]; }
+      if (change[2]) {
+        const dest = inboxFolder(String(b.destinationId ?? ''));
+        if (!dest) return [400, { error: { code: 'ErrorInvalidIdMalformed' } }];
+        if (Object.keys(b).join() !== 'destinationId') return [400, { error: { code: 'ErrorInvalidRequest' } }];
+        m.parentFolderId = dest;
+        if (this.newIdOnMove) m.id = `AAMk${randomUUID().replace(/-/g, '').slice(0, 16)}`;   // like Graph: a moved message has a new id
+        return [201, { id: m.id, parentFolderId: m.parentFolderId, isRead: !!m.isRead }];
+      }
       if (typeof b.isRead === 'boolean') m.isRead = b.isRead;
       if (b.flag?.flagStatus) m.flagged = b.flag.flagStatus === 'flagged';
       return [200, { id: m.id }];
@@ -425,7 +540,7 @@ export class FakeGraph {
       if (sel.includes('subject')) return [200, inboxJson(m, (url.searchParams.get('$expand') ?? '').startsWith('attachments'))];
       const own = m.raw.split(/\r?\n\r?\n/)[0]!.replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/).filter((l) => l.includes(':')).map((l) => ({ name: l.slice(0, l.indexOf(':')), value: l.slice(l.indexOf(':') + 1).trim() }));
       return [200, {
-        id: m.id, conversationId: m.conversationId, receivedDateTime: new Date(m.received).toISOString().replace('.000Z', 'Z'),
+        id: m.id, conversationId: m.conversationId, receivedDateTime: new Date(m.received).toISOString().replace('.000Z', 'Z'), parentFolderId: m.parentFolderId,
         ...(sel.includes('internetMessageHeaders') && m.headers !== null ? { internetMessageHeaders: m.headers ?? own } : {}),
         ...(url.searchParams.get('$expand')?.includes('0x007D') && m.transport ? { singleValueExtendedProperties: [{ id: 'String 0x007D', value: m.transport }] } : {}),
       }];

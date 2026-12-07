@@ -1,10 +1,10 @@
 import { addressParser, decodeWords } from 'postal-mime';
 import { imapEndpoint, imapLogin, type ImapMailboxRow } from '../imap-mailbox.ts';
-import { findSentFolder, openImap, type Folder, type ImapClient, type ImapOptions } from '../imap.ts';
+import { decodeMailboxName, findSentFolder, openImap, quoteImap, type Folder, type ImapClient, type ImapOptions } from '../imap.ts';
 import { parseRawHeaders } from '../sync/item.ts';
 import { composeMessage, parseForInbox, pickAttachment, previewFromPartial } from './mime.ts';
 import {
-  bulkHeadersOf, CHANGES_NEWEST, InboxNotFound, InboxTooLarge, LIMITS, openToken, sealToken, type InboxChanges,
+  bulkHeadersOf, CHANGES_NEWEST, InboxNotFound, InboxTooLarge, LIMITS, openToken, sealToken, sortPage, type InboxChanges,
   type FolderKind, type GetOptions, type InboxAddress, type InboxAttachmentBytes, type InboxConversation, type InboxFolder, type InboxMessage, type InboxMessageSummary, type InboxPage, type ListOptions, type MailReadPort,
 } from './types.ts';
 
@@ -28,7 +28,7 @@ function parseMessageId(id: string): { folder: string; validity: string; uid: nu
   return { folder: unb64(m[1]!), validity: m[2]!, uid: Number(m[3]) };
 }
 
-const kindOf = (f: Folder): FolderKind => {
+export const kindOfFolder = (f: Folder): FolderKind => {
   const flags = f.flags.map((x) => x.toLowerCase());
   if (f.name.toUpperCase() === 'INBOX') return 'inbox';
   if (flags.includes('\\sent')) return 'sent';
@@ -52,6 +52,46 @@ export function findArchiveFolder(folders: Folder[]): string | null {
   return (folders.find((f) => ok(f) && f.flags.some((x) => x.toLowerCase() === '\\archive')) ?? folders.find((f) => ok(f) && /^archives?$/i.test(f.name)))?.name ?? null;
 }
 
+/** The folder that holds deleted mail: SPECIAL-USE \Trash, else one named Trash, Deleted Items or Deleted Messages. */
+export function findTrashFolder(folders: Folder[]): string | null {
+  const ok = (f: Folder) => !f.flags.some((x) => /^\\(noselect|nonexistent)$/i.test(x));
+  return (folders.find((f) => ok(f) && f.flags.some((x) => x.toLowerCase() === '\\trash')) ?? folders.find((f) => ok(f) && /^(trash|deleted items|deleted messages)$/i.test(f.name)))?.name ?? null;
+}
+
+/** The folder a folder sits in (by the server's hierarchy delimiter), or null at the top. */
+export function parentFolderName(f: Folder): string | null {
+  if (!f.delimiter) return null;
+  const at = f.name.lastIndexOf(f.delimiter);
+  return at > 0 ? f.name.slice(0, at) : null;
+}
+
+const ymd = (s: string): Date => new Date(`${s}T00:00:00Z`);
+const imapDay = (d: Date) => `${d.getUTCDate()}-${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]}-${d.getUTCFullYear()}`;
+/** One search word as an IMAP string: quoted when it is printable ASCII, else a UTF-8 literal. */
+const word = (v: string): string | Buffer => quoteImap(v) ?? Buffer.from(v, 'utf8');
+
+/**
+ * The SEARCH keys for a list's filter and search fields, built here only (the person's words are always quoted or sent as literals, never as keys).
+ * "Has files" is a header test (Content-Type multipart/mixed), the same sign the list row uses; IMAP has no search key for it.
+ */
+export function imapCriteria(o: ListOptions): Array<string | Buffer> {
+  const out: Array<string | Buffer> = [];
+  const add = (key: string, v: string) => { const w = word(v.replace(/[\r\n]+/g, ' ').trim().slice(0, LIMITS.searchChars)); out.push(...(Buffer.isBuffer(w) ? [key, w] : [`${key} ${w}`])); };
+  if (o.filter === 'unread') out.push('UNSEEN');
+  if (o.filter === 'flagged') out.push('FLAGGED');
+  if (o.filter === 'to_me' && o.me) add('TO', o.me);
+  if (o.filter === 'has_files' || o.search?.hasFiles) out.push('HEADER Content-Type "multipart/mixed"');
+  if (o.search?.from) add('FROM', o.search.from);
+  if (o.search?.to) add('TO', o.search.to);
+  if (o.search?.subject) add('SUBJECT', o.search.subject);
+  if (o.search?.after) out.push(`SINCE ${imapDay(ymd(o.search.after))}`);
+  if (o.search?.before) out.push(`BEFORE ${imapDay(new Date(ymd(o.search.before).getTime() + 86_400_000))}`);
+  const term = (o.q ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, LIMITS.searchChars);
+  if (term) { const w = word(term); out.push(...(Buffer.isBuffer(w) ? ['OR OR SUBJECT', w, 'FROM', w, 'BODY', w] : [`OR OR SUBJECT ${w} FROM ${w} BODY ${w}`])); }
+  return out;
+}
+const SORT_KEY: Record<string, string> = { date: 'ARRIVAL', from: 'FROM', subject: 'SUBJECT', size: 'SIZE' };
+
 function from(v: string | undefined): InboxAddress | null {
   if (!v) return null;
   const a = addressParser(decodeWords(v), { flatten: true })[0];
@@ -73,9 +113,14 @@ export class ImapPort implements MailReadPort {
   async folders(): Promise<InboxFolder[]> {
     return this.with(async (c) => {
       const out: InboxFolder[] = [];
-      for (const f of (await c.list()).filter((x) => !x.flags.some((y) => /^\\(noselect|nonexistent)$/i.test(y))).slice(0, 60)) {
+      const all = await c.list();
+      const names = new Set(all.map((x) => x.name));
+      for (const f of all.filter((x) => !x.flags.some((y) => /^\\(noselect|nonexistent)$/i.test(y))).slice(0, 60)) {
         const n = await c.counts(f.name).catch(() => null);
-        if (n) out.push({ id: imapFolderId(f.name), name: f.name, kind: kindOf(f), unread: n.unread, total: n.total });
+        const parent = parentFolderName(f);
+        const shown = decodeMailboxName(f.delimiter ? f.name.split(f.delimiter).join(' / ') : f.name);
+        const kind = kindOfFolder(f);
+        if (n) out.push({ id: imapFolderId(f.name), name: shown, kind, unread: n.unread, total: n.total, parentId: parent && names.has(parent) ? imapFolderId(parent) : null, custom: kind === 'other' });
       }
       return out;
     });
@@ -99,40 +144,59 @@ export class ImapPort implements MailReadPort {
         preview: r.header && r.text ? await previewFromPartial(r.header, r.text) : '',
         receivedAt: r.internalDate ? r.internalDate.toISOString() : null,
         hasAttachments: /multipart\/(mixed|signed)/i.test(h['content-type']?.[0] ?? ''),
+        ...(r.size !== null && r.size !== undefined ? { size: r.size } : {}),
         read: r.flags.some((x) => x.toLowerCase() === '\\seen'), flagged: r.flags.some((x) => x.toLowerCase() === '\\flagged'),
       });
     }
     return out;
   }
 
+  /**
+   * The list. Plain (the folder, newest first): a window of UIDs. With a filter, search fields or another order: UID SORT when the server offers it (the whole folder ordered by the server, the
+   * cursor an offset), else UID SEARCH and the page ordered here (`sortedBy: 'page'`). IMAP has no search across folders: `scope` is always 'folder'.
+   */
   async list(folderId: string, o: ListOptions = {}): Promise<InboxPage> {
     const folder = unb64(folderId);
     if (!folder || folder.length > 300) throw new InboxNotFound('bad folder');
     const limit = Math.min(Math.max(1, o.limit ?? LIMITS.pageDefault), LIMITS.pageMax);
+    const offset = o.cursor && /^s\d{1,7}$/.test(o.cursor) ? Number(o.cursor.slice(1)) : null;
     const before = o.cursor && /^\d{1,12}$/.test(o.cursor) ? Number(o.cursor) : null;
-    if (o.cursor && before === null) throw new InboxNotFound('bad cursor');
+    if (o.cursor && before === null && offset === null) throw new InboxNotFound('bad cursor');
+    const sort = o.sort ?? 'date', dir = o.dir ?? 'desc';
+    const crit = imapCriteria(o);
+    const plainOrder = sort === 'date' && dir === 'desc';
     return this.with(async (c) => {
       const box = await c.examine(folder).catch(() => { throw new InboxNotFound('no such folder'); });
-      const term = (o.q ?? '').trim().slice(0, LIMITS.searchChars);
-      let newestFirst: number[];
-      if (term) {
-        newestFirst = (await c.searchText(term)).reverse().filter((u) => before === null || u < before);
-      } else {
-        // A window of UIDs just below the cursor (or the folder's end), widened until a full page and one more is in hand: never "all UIDs of a big folder".
-        let hi = before !== null ? before - 1 : box.uidNext !== null ? box.uidNext - 1 : 0x7fffffff;
-        let window = limit * 3, lo = 1;
-        const got: number[] = [];
-        for (;;) {
-          lo = Math.max(1, hi - window + 1);
-          if (hi >= lo) got.push(...(await c.searchRange(lo, hi)).filter((u) => u >= lo && u <= hi));
-          if (got.length > limit || lo <= 1) break;
-          hi = lo - 1; window *= 2;
+      const page = async (uids: number[]) => (await this.summaries(c, folder, box.uidValidity, uids));
+      if (crit.length || !plainOrder) {
+        const sorted = await c.sort(`${dir === 'desc' ? 'REVERSE ' : ''}${SORT_KEY[sort]}`, crit);
+        if (sorted) {
+          const at = offset ?? 0;
+          const uids = sorted.slice(at, at + limit);
+          const got = new Map((await page(uids)).map((m) => [m.id, m]));
+          return { items: uids.map((u) => got.get(imapMessageId(folder, box.uidValidity, u))).filter((m): m is InboxMessageSummary => !!m), nextCursor: at + limit < sorted.length ? `s${at + limit}` : null, sortedBy: 'server', scope: 'folder' };
         }
-        newestFirst = [...new Set(got)].sort((a, b) => b - a);
       }
-      const page = newestFirst.slice(0, limit);
-      const items = (await this.summaries(c, folder, box.uidValidity, page)).sort((a, b) => Number(b.id.split('.')[2]) - Number(a.id.split('.')[2]));
-      return { items, nextCursor: newestFirst.length > limit && page.length ? String(page[page.length - 1]) : null };
+      if (crit.length) {
+        const newestFirst = (await c.search(crit)).reverse().filter((u) => before === null || u < before);
+        const uids = newestFirst.slice(0, limit);
+        const items = (await page(uids)).sort((a, b) => Number(b.id.split('.')[2]) - Number(a.id.split('.')[2]));
+        return { items: plainOrder ? items : sortPage(items, sort, dir), nextCursor: newestFirst.length > limit && uids.length ? String(uids[uids.length - 1]) : null, sortedBy: plainOrder ? 'server' : 'page', scope: 'folder' };
+      }
+      // A window of UIDs just below the cursor (or the folder's end), widened until a full page and one more is in hand: never "all UIDs of a big folder".
+      let hi = before !== null ? before - 1 : box.uidNext !== null ? box.uidNext - 1 : 0x7fffffff;
+      let window = limit * 3, lo = 1;
+      const got: number[] = [];
+      for (;;) {
+        lo = Math.max(1, hi - window + 1);
+        if (hi >= lo) got.push(...(await c.searchRange(lo, hi)).filter((u) => u >= lo && u <= hi));
+        if (got.length > limit || lo <= 1) break;
+        hi = lo - 1; window *= 2;
+      }
+      const newestFirst = [...new Set(got)].sort((a, b) => b - a);
+      const uids = newestFirst.slice(0, limit);
+      const items = (await page(uids)).sort((a, b) => Number(b.id.split('.')[2]) - Number(a.id.split('.')[2]));
+      return { items: plainOrder ? items : sortPage(items, sort, dir), nextCursor: newestFirst.length > limit && uids.length ? String(uids[uids.length - 1]) : null, sortedBy: plainOrder ? 'server' : 'page', scope: 'folder' };
     });
   }
 

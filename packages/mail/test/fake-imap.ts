@@ -78,6 +78,12 @@ function parseSearch(text: string): ((m: FakeMail) => boolean) | null {
       case 'OR': { const x = key(), y = key(); return (m) => x(m) || y(m); }
       case 'NOT': { const x = key(); return (m) => !x(m); }
       case 'UID': { const r = (str() ?? '').match(/^(\d+):(\d+|\*)$/); if (!r) { bad = true; return () => false; } return (m) => m.uid >= Number(r[1]) && (r[2] === '*' || m.uid <= Number(r[2])); }
+      case 'SINCE': case 'BEFORE': {
+        const d = (str() ?? '').match(/^(\d{1,2})-(\w{3})-(\d{4})$/);
+        if (!d) { bad = true; return () => false; }
+        const at = Date.UTC(Number(d[3]), MONTHS.findIndex((x) => x.toLowerCase() === d[2]!.toLowerCase()), Number(d[1]));
+        return t.toUpperCase() === 'SINCE' ? (m) => m.internalDate.getTime() >= at : (m) => m.internalDate.getTime() < at;
+      }
       default: bad = true; return () => false;
     }
   };
@@ -109,7 +115,9 @@ export class FakeImap {
 
   /** Offer MOVE (RFC 6851). Without it a client must COPY, mark \\Deleted and UID EXPUNGE. */
   move = false;
-  private capText(tlsOn: boolean) { return `IMAP4rev1 SPECIAL-USE UIDPLUS${this.move ? ' MOVE' : ''}${!tlsOn && this.offerStarttls ? ' STARTTLS LOGINDISABLED' : ''}`; }
+  /** Offer SORT (RFC 5256). Without it a client orders a page itself. */
+  sort = false;
+  private capText(tlsOn: boolean) { return `IMAP4rev1 SPECIAL-USE UIDPLUS${this.move ? ' MOVE' : ''}${this.sort ? ' SORT' : ''}${!tlsOn && this.offerStarttls ? ' STARTTLS LOGINDISABLED' : ''}`; }
 
   folder(name = 'INBOX') { return this.folders.find((f) => f.name.toUpperCase() === name.toUpperCase())!; }
 
@@ -266,7 +274,26 @@ export class FakeImap {
         const m = this.add(msg, { folder: f.name, flags });
         return ok(`[APPENDUID ${f.uidValidity} ${m.uid}] appended`);
       }
-      case 'STORE': case 'EXPUNGE': case 'COPY': case 'MOVE': case 'DELETE': case 'CREATE': case 'RENAME':
+      case 'CREATE': case 'RENAME': case 'DELETE': {
+        const names = [...args.matchAll(/"((?:[^"\\]|\\.)*)"|(\S+)/g)].map((m) => (m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : m[2]!));
+        const find = (n: string) => this.folders.find((x) => x.name.toUpperCase() === n.toUpperCase());
+        if (verb === 'CREATE') {
+          if (find(names[0]!)) return no('[ALREADYEXISTS] folder exists');
+          this.folders.push({ name: names[0]!, attrs: ['\\HasNoChildren'], uidValidity: 9000 + this.folders.length, uidNext: 1, mails: [] });
+          return ok('created');
+        }
+        const f = find(names[0]!);
+        if (!f) return no('[NONEXISTENT] no such folder');
+        if (verb === 'RENAME') {
+          if (find(names[1]!)) return no('[ALREADYEXISTS] folder exists');
+          const old = f.name;
+          for (const x of this.folders) if (x === f || x.name.startsWith(`${old}/`)) x.name = names[1]! + x.name.slice(old.length);
+          return ok('renamed');
+        }
+        this.folders.splice(this.folders.indexOf(f), 1);   // a real server removes the folder's mail with it
+        return ok('deleted');
+      }
+      case 'STORE': case 'EXPUNGE': case 'COPY': case 'MOVE':
         if (verb === 'STORE') for (const m of st.selected?.mails ?? []) m.flags.add('\\Flagged');
         return ok();
       case 'UID': {
@@ -293,6 +320,23 @@ export class FakeImap {
             uids = f.mails.filter((m) => test(m)).map((m) => m.uid);
           }
           write(`* SEARCH${uids.map((u) => ` ${u}`).join('')}\r\n`);
+          return ok();
+        }
+        if (SUB === 'SORT') {
+          if (!this.sort) return write(`${tag} BAD unknown command\r\n`);
+          let rest = a.join(' ');
+          if (literalParts.length) rest = [rest, ...literalParts.map((p) => (Buffer.isBuffer(p) ? ` "${p.toString('utf8').replace(/["\\]/g, '\\$&')}"` : p))].join('');
+          const sm = rest.match(/^\(([^)]*)\)\s+(\S+)\s*(.*)$/);
+          if (!sm) return write(`${tag} BAD bad sort\r\n`);
+          const keys = sm[1]!.toUpperCase().split(/\s+/);
+          const test = parseSearch(sm[3]!.trim() || 'ALL');
+          if (!test) return write(`${tag} BAD unsupported search\r\n`);
+          const reverse = keys[0] === 'REVERSE';
+          const key = reverse ? keys[1] : keys[0];
+          const head = (m: FakeMail, n: string) => (m.raw.subarray(0, Math.max(0, m.raw.indexOf('\r\n\r\n'))).toString('utf8').replace(/\r\n[ \t]+/g, ' ').split('\r\n').find((l) => l.toLowerCase().startsWith(`${n}:`))?.slice(n.length + 1).trim() ?? '').toLowerCase();
+          const val = (m: FakeMail): string | number => key === 'SIZE' ? m.raw.length : key === 'SUBJECT' ? head(m, 'subject').replace(/^(re|fwd?):\s*/i, '') : key === 'FROM' ? head(m, 'from') : m.internalDate.getTime();
+          const list = f.mails.filter((m) => test(m)).sort((x, y) => { const p = val(x), q = val(y); const c = typeof p === 'number' && typeof q === 'number' ? p - q : String(p).localeCompare(String(q)); return (c || x.uid - y.uid) * (reverse ? -1 : 1); });
+          write(`* SORT${list.map((m) => ` ${m.uid}`).join('')}\r\n`);
           return ok();
         }
         if (SUB === 'FETCH') {
@@ -338,9 +382,10 @@ export class FakeImap {
           if (SUB === 'MOVE' && !this.move) return write(`${tag} BAD unknown command\r\n`);
           const target = this.folders.find((x) => x.name.toUpperCase() === unq(a.slice(1).join(' ')).toUpperCase());
           if (!m || !target) return no('[TRYCREATE] no such message or folder');
-          target.mails.push({ uid: target.uidNext++, flags: new Set(m.flags), internalDate: m.internalDate, raw: m.raw });
-          if (SUB === 'MOVE') f.mails.splice(f.mails.indexOf(m), 1);
-          return ok('done');
+          const nu = target.uidNext++;
+          target.mails.push({ uid: nu, flags: new Set(m.flags), internalDate: m.internalDate, raw: m.raw });
+          if (SUB === 'MOVE') { f.mails.splice(f.mails.indexOf(m), 1); write(`* OK [COPYUID ${target.uidValidity} ${uid} ${nu}] moved\r\n`); return ok('done'); }
+          return ok(`[COPYUID ${target.uidValidity} ${uid} ${nu}] done`);
         }
         return ok();
       }

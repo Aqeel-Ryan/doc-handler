@@ -25,6 +25,7 @@ export class FakeGoogle {
   failNext = 0;
   /** User labels of the mailbox (the inbox tests). */
   userLabels: Array<{ id: string; name: string }> = [];
+  labelSeq = 0;
   /** Drafts: Google's draft id to the id of the draft's message (the message carries the DRAFT label). */
   drafts = new Map<string, string>();
   /** The next draft send fails with 503 (Gmail down). */
@@ -107,14 +108,52 @@ export class FakeGoogle {
     const lab = url.pathname.match(/^\/gmail\/v1\/users\/me\/labels\/([^/]+)$/);
     if (req.method === 'GET' && lab) {
       const inL = this.messages.filter((m) => m.labelIds.includes(lab[1]!));
-      return [200, { id: lab[1], name: lab[1], messagesTotal: inL.length, messagesUnread: inL.filter((m) => m.labelIds.includes('UNREAD')).length }];
+      return [200, { id: lab[1], name: this.userLabels.find((l) => l.id === lab[1])?.name ?? lab[1], messagesTotal: inL.length, messagesUnread: inL.filter((m) => m.labelIds.includes('UNREAD')).length }];
     }
-    if (req.method === 'GET' && url.pathname === `${me}/messages` && url.searchParams.get('labelIds')) {
-      let list = this.messages.filter((m) => m.labelIds.includes(url.searchParams.get('labelIds')!)).sort((a, b) => b.internalDate - a.internalDate);
-      for (const term of (url.searchParams.get('q') ?? '').split(/\s+/).filter(Boolean)) {
+    // ── the person's own labels (round 3.1): create, rename, remove (the mail keeps its other labels) ──
+    if ((req.method === 'POST' && url.pathname === `${me}/labels`) || ((req.method === 'PATCH' || req.method === 'DELETE') && lab)) {
+      if (!this.grantedScope.includes('gmail.modify')) return [403, { error: { code: 403, status: 'PERMISSION_DENIED' } }];
+      const b = raw ? JSON.parse(raw) as { name?: string } : {};
+      if (req.method === 'POST') {
+        if (this.userLabels.some((l) => l.name.toLowerCase() === String(b.name).toLowerCase())) return [409, { error: { code: 409, message: 'Label name exists or conflicts' } }];
+        const l = { id: `Label_${++this.labelSeq}`, name: String(b.name) };
+        this.userLabels.push(l);
+        return [200, { ...l, type: 'user' }];
+      }
+      const l = this.userLabels.find((x) => x.id === lab![1]);
+      if (!l) return [404, {}];
+      if (req.method === 'PATCH') {
+        if (this.userLabels.some((x) => x !== l && x.name.toLowerCase() === String(b.name).toLowerCase())) return [409, { error: { code: 409 } }];
+        l.name = String(b.name);
+        return [200, { ...l, type: 'user' }];
+      }
+      this.userLabels = this.userLabels.filter((x) => x !== l);
+      for (const m of this.messages) m.labelIds = m.labelIds.filter((x) => x !== l.id);
+      return [204, {}];
+    }
+    const trash = url.pathname.match(/^\/gmail\/v1\/users\/me\/messages\/([^/]+)\/(trash|untrash)$/);
+    if (req.method === 'POST' && trash) {
+      if (!this.grantedScope.includes('gmail.modify')) return [403, { error: { code: 403, status: 'PERMISSION_DENIED' } }];
+      const m = this.messages.find((x) => x.id === trash[1]);
+      if (!m) return [404, {}];
+      m.labelIds = trash[2] === 'trash' ? [...new Set([...m.labelIds.filter((l) => l !== 'INBOX'), 'TRASH'])] : m.labelIds.filter((l) => l !== 'TRASH');
+      return [200, { id: m.id, threadId: m.threadId, labelIds: m.labelIds }];
+    }
+    const inboxQ = req.method === 'GET' && url.pathname === `${me}/messages` && !url.searchParams.get('labelIds') && !!url.searchParams.get('q') && !/rfc822msgid:|-in:chats/.test(url.searchParams.get('q')!);
+    if (req.method === 'GET' && url.pathname === `${me}/messages` && (url.searchParams.get('labelIds') || inboxQ)) {
+      const label = url.searchParams.get('labelIds');
+      const spamTrash = url.searchParams.get('includeSpamTrash') === 'true';
+      let list = this.messages.filter((m) => (label ? m.labelIds.includes(label) : !m.labelIds.includes('DRAFT')) && (spamTrash || !m.labelIds.some((l) => l === 'SPAM' || l === 'TRASH'))).sort((a, b) => b.internalDate - a.internalDate);
+      const terms = [...(url.searchParams.get('q') ?? '').matchAll(/(\w+:)?\(([^)]*)\)|\S+/g)].map((x) => (x[2] !== undefined ? `${x[1] ?? ''}${x[2]}` : x[0]));
+      const day = (v: string) => Date.parse(`${v.replace(/\//g, '-')}T00:00:00Z`);
+      for (const term of terms) {
         const t = term.toLowerCase();
-        list = list.filter((m) => t === 'is:unread' ? m.labelIds.includes('UNREAD') : t === 'has:attachment' ? /multipart\/mixed/i.test(headerOf(m, 'Content-Type') ?? '') : t.startsWith('from:') ? (headerOf(m, 'From') ?? '').toLowerCase().includes(t.slice(5))
-          : t.startsWith('subject:') ? (headerOf(m, 'Subject') ?? '').toLowerCase().includes(t.slice(8)) : `${headerOf(m, 'Subject')} ${headerOf(m, 'From')} ${bodyText(m)}`.toLowerCase().includes(t));
+        list = list.filter((m) => t === 'is:unread' ? m.labelIds.includes('UNREAD') : t === 'is:starred' ? m.labelIds.includes('STARRED') : t === 'has:attachment' ? /multipart\/mixed/i.test(headerOf(m, 'Content-Type') ?? '')
+          : t === 'to:me' ? (headerOf(m, 'To') ?? '').toLowerCase().includes(this.address.toLowerCase())
+          : t.startsWith('from:') ? (headerOf(m, 'From') ?? '').toLowerCase().includes(t.slice(5)) : t.startsWith('to:') ? (headerOf(m, 'To') ?? '').toLowerCase().includes(t.slice(3))
+          : t.startsWith('subject:') ? (headerOf(m, 'Subject') ?? '').toLowerCase().includes(t.slice(8))
+          : t.startsWith('after:') ? m.internalDate >= day(t.slice(6)) : t.startsWith('before:') ? m.internalDate < day(t.slice(7))
+          : `${headerOf(m, 'Subject')} ${headerOf(m, 'From')} ${bodyText(m)}`.toLowerCase().includes(t));
       }
       const max = Math.min(Number(url.searchParams.get('maxResults') ?? 10), 100);
       const at = Number(url.searchParams.get('pageToken') ?? 0);
@@ -207,7 +246,7 @@ export class FakeGoogle {
         const wanted = url.searchParams.getAll('metadataHeaders');
         const names = wanted.length ? wanted : ['Message-ID'];
         const headers = names.map((n) => ({ name: n, value: headerOf(m, n) })).filter((h) => h.value !== undefined);
-        return [200, { id: m.id, threadId: m.threadId, labelIds: m.labelIds, internalDate: String(m.internalDate), snippet: bodyText(m).replace(/\s+/g, ' ').slice(0, 100), payload: { mimeType: (headerOf(m, 'Content-Type') ?? 'text/plain').split(';')[0], headers } }];
+        return [200, { id: m.id, threadId: m.threadId, labelIds: m.labelIds, internalDate: String(m.internalDate), sizeEstimate: m.raw.length, snippet: bodyText(m).replace(/\s+/g, ' ').slice(0, 100), payload: { mimeType: (headerOf(m, 'Content-Type') ?? 'text/plain').split(';')[0], headers } }];
       }
       return [200, { id: m.id, threadId: m.threadId, raw: m.raw, internalDate: String(m.internalDate), historyId: String(m.historyId), labelIds: m.labelIds, snippet: bodyText(m).replace(/\s+/g, ' ').slice(0, 100), sizeEstimate: m.raw.length }];
     }

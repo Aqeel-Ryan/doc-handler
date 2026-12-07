@@ -2,8 +2,8 @@ import { Controller, Get, Headers, HttpCode, Post, Body, Query, Res } from '@nes
 import type { Response } from 'express';
 import { withTenant, type Db } from '@spot/db';
 import {
-  InboxNotFound, MailUnavailable, sanitizeInboxHtml,
-  type InboxAttachmentBytes, type InboxChanges, type InboxConversation, type InboxFolder, type InboxMessage, type InboxPage, type MailReadPort, type ManageOp,
+  InboxNotFound, InboxUnsupported, MailUnavailable, sanitizeInboxHtml, sortPage,
+  type FolderOp, type InboxAttachmentBytes, type InboxChanges, type InboxConversation, type InboxFolder, type InboxMessage, type InboxPage, type ListOptions, type MailReadPort, type ManageOp, type ManageResult,
 } from '@spot/mail/inbox';
 import {
   applyFooter, buildMailItem, checkPatch, COMPOSE_LIMIT, ComposeGone, ComposeInvalid, firstDraft, type ComposeDraft, type ComposePort, type DraftPatch, type FooterContext, type FooterDraftKind, type MailItem, type StartArgs,
@@ -17,7 +17,8 @@ import { scannedPdf, textPdf } from './fake-pdf.ts';
 /**
  * THE FAKE MAIL PROVIDER FOR THE BROWSER TESTS (test only). With E2E_FAKE_MAIL=1 (and NODE_ENV not production) the inbox routes read a seeded mailbox held in this process's memory
  * instead of Microsoft, Gmail or an IMAP server: nothing is contacted, nothing is stored in the database. It behaves like a provider: reading never changes a mail's state; only the
- * explicit changes (read, unread, flag, unflag, archive) do, and each is recorded so a spec can prove WHAT was called and HOW OFTEN (GET /__e2e/inbox/state).
+ * explicit changes (read, unread, flag, unflag, archive, delete to Deleted Items, move, and the person's own folders) do, and each is recorded so a spec can prove WHAT was called and HOW OFTEN
+ * (GET /__e2e/inbox/state). It does everything a provider can: every filter, every order (`sortedBy: 'server'`) and a search of the whole mailbox.
  * Nothing sets the switch but e2e/run.ts; the controller below is registered only by it (app.module.ts) and answers 404 otherwise as well.
  */
 export const fakeInboxEnabled = (env: NodeJS.ProcessEnv = process.env): boolean => env.E2E_FAKE_MAIL === '1' && env.NODE_ENV !== 'production';
@@ -37,8 +38,10 @@ interface DraftFile { name: string; type: string; bytes: Uint8Array; inline: boo
 interface DraftExtra { bcc: string[]; inReplyTo: string | null; references: string[]; messageId: string; threadId: string | null; files: DraftFile[] }
 const FOLDERS: Array<{ id: string; name: string; kind: InboxFolder['kind'] }> = [
   { id: 'inbox', name: 'Inbox', kind: 'inbox' }, { id: 'sent', name: 'Sent Items', kind: 'sent' }, { id: 'drafts', name: 'Drafts', kind: 'drafts' },
-  { id: 'archive', name: 'Archive', kind: 'archive' }, { id: 'junk', name: 'Junk Email', kind: 'junk' },
+  { id: 'archive', name: 'Archive', kind: 'archive' }, { id: 'junk', name: 'Junk Email', kind: 'junk' }, { id: 'deleted', name: 'Deleted Items', kind: 'trash' },
 ];
+/** The person's own folders of one mailbox (made, renamed and deleted through the folder routes). */
+interface OwnFolder { id: string; name: string; parentId: string | null }
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
@@ -122,16 +125,17 @@ export interface SentRecord {
   attachments: Array<{ name: string; type: string; size: number; inline: boolean; contentId: string | null }>;
 }
 interface FakeState {
-  boxes: Map<string, FakeMsg[]>; writes: Write[]; reads: { lists: number; opens: number; folders: number; attachments: number; changes: number }; down: boolean; slowMs: number;
+  boxes: Map<string, FakeMsg[]>; own: Map<string, OwnFolder[]>; writes: Write[]; reads: { lists: number; opens: number; folders: number; attachments: number; changes: number }; down: boolean; slowMs: number;
   /** Compose: the calls asked of the fake (the browser test proves HOW OFTEN), the mail it sent, and the failure switches. */
   compose: { calls: Array<{ address: string; op: string }>; outbox: SentRecord[]; sendDown: boolean; saveDown: boolean; sendDelayMs: number };
 }
 const fresh = (): FakeState => ({
-  boxes: new Map([['sara@e2e.test', saraMessages()], ['omar@e2e.test', omarMessages()], ['rfq@e2e.test', commonMessages()]]), writes: [], reads: { lists: 0, opens: 0, folders: 0, attachments: 0, changes: 0 }, down: false, slowMs: 0,
+  boxes: new Map([['sara@e2e.test', saraMessages()], ['omar@e2e.test', omarMessages()], ['rfq@e2e.test', commonMessages()]]), own: new Map(), writes: [], reads: { lists: 0, opens: 0, folders: 0, attachments: 0, changes: 0 }, down: false, slowMs: 0,
   compose: { calls: [], outbox: [], sendDown: false, saveDown: false, sendDelayMs: 0 },
 });
 let state = fresh();
 let arrivals = 0;
+let folderSeq = 0;
 export const resetFakeInbox = (): void => { state = fresh(); };
 
 const addrOfCache = new Map<string, string>();
@@ -147,7 +151,7 @@ async function addressOf(db: Db, mailboxId: string): Promise<string> {
   return address;
 }
 
-const summary = (m: FakeMsg) => ({ id: m.id, threadId: m.threadId, folderId: m.folder, subject: m.subject, from: m.from, preview: m.text.replace(/\s+/g, ' ').slice(0, 160), receivedAt: m.at, hasAttachments: m.attachments.some((x) => !x.inline), read: m.read, flagged: m.flagged, ...(m.webLink ? { webLink: m.webLink } : {}) });
+const summary = (m: FakeMsg) => ({ id: m.id, threadId: m.threadId, folderId: m.folder, subject: m.subject, from: m.from, preview: m.text.replace(/\s+/g, ' ').slice(0, 160), receivedAt: m.at, hasAttachments: m.attachments.some((x) => !x.inline), read: m.read, flagged: m.flagged, size: m.text.length + m.attachments.reduce((n, x) => n + x.bytes.length, 0), ...(m.webLink ? { webLink: m.webLink } : {}) });
 function full(m: FakeMsg, showImages: boolean): InboxMessage {
   const san = m.html !== undefined ? sanitizeInboxHtml(m.html, { showImages }) : null;
   return {
@@ -164,14 +168,31 @@ class FakePort implements MailReadPort {
   private async gate() { if (state.down) throw new MailUnavailable('the fake provider is switched off'); if (state.slowMs) await new Promise((r) => setTimeout(r, state.slowMs)); }
   async folders(): Promise<InboxFolder[]> {
     await this.gate(); state.reads.folders++;
-    return FOLDERS.map((f) => { const inF = this.msgs().filter((m) => m.folder === f.id); return { ...f, unread: inF.filter((m) => !m.read).length, total: inF.length }; });
+    const count = (id: string) => { const inF = this.msgs().filter((m) => m.folder === id); return { unread: inF.filter((m) => !m.read).length, total: inF.length }; };
+    const own = state.own.get(this.address) ?? [];
+    const path = (f: OwnFolder): string => { const p = f.parentId ? own.find((x) => x.id === f.parentId) : null; return p ? `${path(p)} / ${f.name}` : f.name; };
+    return [
+      ...FOLDERS.map((f) => ({ ...f, ...count(f.id), parentId: null, custom: false })),
+      ...own.map((f) => ({ id: f.id, name: path(f), kind: 'other' as const, ...count(f.id), parentId: f.parentId, custom: true })),
+    ];
   }
-  async list(folderId: string, o: { cursor?: string | null; limit?: number; q?: string | null } = {}): Promise<InboxPage> {
+  /** Every filter, order and search field, done here in full (a real provider may only order the page: see the ports). */
+  async list(folderId: string, o: ListOptions = {}): Promise<InboxPage> {
     await this.gate(); state.reads.lists++;
     const q = o.q?.toLowerCase().trim();
-    const all = this.msgs().filter((m) => m.folder === folderId && (!q || `${m.subject} ${m.from.name ?? ''} ${m.from.address} ${m.text}`.toLowerCase().includes(q))).sort((x, y) => y.at.localeCompare(x.at));
+    const s = o.search ?? {};
+    const has = (hay: string, v?: string) => !v?.trim() || hay.toLowerCase().includes(v.trim().toLowerCase());
+    const day = (at: string) => at.slice(0, 10);
+    const me = (o.me ?? this.address).toLowerCase();
+    const all = this.msgs().filter((m) => (o.scope === 'all' || m.folder === folderId)
+      && (!q || `${m.subject} ${m.from.name ?? ''} ${m.from.address} ${m.text}`.toLowerCase().includes(q))
+      && (o.filter !== 'unread' || !m.read) && (o.filter !== 'flagged' || m.flagged) && (o.filter !== 'to_me' || m.to.some((t) => t.address.toLowerCase() === me))
+      && ((o.filter !== 'has_files' && !s.hasFiles) || m.attachments.some((x) => !x.inline))
+      && has(`${m.from.name ?? ''} ${m.from.address}`, s.from) && has(m.to.map((t) => `${t.name ?? ''} ${t.address}`).join(' '), s.to) && has(m.subject, s.subject)
+      && (!s.after || day(m.at) >= s.after) && (!s.before || day(m.at) <= s.before));
+    const sorted = sortPage(all.sort((x, y) => y.at.localeCompare(x.at)).map(summary), o.sort ?? 'date', o.dir ?? 'desc');
     const start = Number(o.cursor ?? 0) || 0, size = o.limit ?? 25;
-    return { items: all.slice(start, start + size).map(summary), nextCursor: start + size < all.length ? String(start + size) : null };
+    return { items: sorted.slice(start, start + size), nextCursor: start + size < sorted.length ? String(start + size) : null, sortedBy: 'server', scope: o.scope === 'all' ? 'all' : 'folder' };
   }
   async message(id: string, o: { showImages?: boolean } = {}): Promise<InboxMessage> {
     await this.gate(); state.reads.opens++;
@@ -210,13 +231,56 @@ class FakePort implements MailReadPort {
 export function fakeInboxDeps(): InboxDeps {
   return {
     withPort: (async (db: Db, mailboxId: string, _o: unknown, f: (p: MailReadPort, mb: never) => Promise<unknown>) => f(new FakePort(await addressOf(db, mailboxId)), {} as never)) as unknown as InboxDeps['withPort'],
-    manage: async (db: Db, mailboxId: string, messageId: string, op: ManageOp) => {
+    manage: async (db: Db, mailboxId: string, messageId: string, op: ManageOp): Promise<ManageResult> => {
       if (state.down) throw new MailUnavailable('the fake provider is switched off');
       const address = await addressOf(db, mailboxId);
       const m = state.boxes.get(address)?.find((x) => x.id === messageId);
       if (!m) throw new InboxNotFound('gone');
-      if (op.kind === 'read') m.read = op.read; else if (op.kind === 'flag') m.flagged = op.flagged; else m.folder = 'archive';
-      state.writes.push({ address, id: messageId, op: op.kind === 'read' ? (op.read ? 'read' : 'unread') : op.kind === 'flag' ? (op.flagged ? 'flag' : 'unflag') : 'archive' });
+      const name = op.kind === 'read' ? (op.read ? 'read' : 'unread') : op.kind === 'flag' ? (op.flagged ? 'flag' : 'unflag') : op.kind === 'move' ? `move:${op.folderId}` : op.kind;
+      let out: ManageResult = {};
+      if (op.kind === 'read') m.read = op.read;
+      else if (op.kind === 'flag') m.flagged = op.flagged;
+      else {
+        const to = op.kind === 'archive' ? 'archive' : op.kind === 'delete' ? 'deleted' : op.folderId;
+        if (op.kind === 'delete' && m.folder === 'deleted') throw new InboxUnsupported('This mail is already in Deleted Items.', 'in_trash');
+        if (op.kind === 'move' && !FOLDERS.some((f) => f.id === to) && !(state.own.get(address) ?? []).some((f) => f.id === to)) throw new InboxNotFound('no such folder');
+        out = { from: m.folder, to, id: m.id };
+        m.folder = to;   // moving never changes the read state
+      }
+      state.writes.push({ address, id: messageId, op: name });
+      return out;
+    },
+    manageFolder: async (db: Db, mailboxId: string, op: FolderOp): Promise<InboxFolder | null> => {
+      if (state.down) throw new MailUnavailable('the fake provider is switched off');
+      const address = await addressOf(db, mailboxId);
+      const own = state.own.get(address) ?? [];
+      state.own.set(address, own);
+      const clash = (name: string, parentId: string | null, not?: string) => own.some((f) => f.id !== not && f.parentId === parentId && f.name.toLowerCase() === name.toLowerCase());
+      if (op.kind === 'create') {
+        const parentId = op.parentId ?? null;
+        if (parentId && !own.some((f) => f.id === parentId)) throw new InboxNotFound('no such folder');
+        if (clash(op.name, parentId)) throw new InboxUnsupported('A folder of that name is already there.', 'folder_exists');
+        const f = { id: `f-${++folderSeq}`, name: op.name, parentId };
+        own.push(f);
+        state.writes.push({ address, id: f.id, op: 'folder_create' });
+        return { id: f.id, name: f.name, kind: 'other', unread: 0, total: 0, parentId, custom: true };
+      }
+      if (FOLDERS.some((f) => f.id === op.folderId)) throw new InboxUnsupported('This is one of your mailbox\'s own folders.', 'default_folder');
+      const f = own.find((x) => x.id === op.folderId);
+      if (!f) throw new InboxNotFound('no such folder');
+      if (op.kind === 'rename') {
+        if (clash(op.name, f.parentId, f.id)) throw new InboxUnsupported('A folder of that name is already there.', 'folder_exists');
+        f.name = op.name;
+        state.writes.push({ address, id: f.id, op: 'folder_rename' });
+        return { id: f.id, name: f.name, kind: 'other', unread: 0, total: 0, parentId: f.parentId, custom: true };
+      }
+      // like Outlook: the folder (and what is inside it) goes to Deleted Items; its mail is not lost
+      const gone = new Set<string>([f.id]);
+      for (let grew = true; grew;) { grew = false; for (const x of own) if (x.parentId && gone.has(x.parentId) && !gone.has(x.id)) { gone.add(x.id); grew = true; } }
+      for (const m of state.boxes.get(address) ?? []) if (gone.has(m.folder)) m.folder = 'deleted';
+      state.own.set(address, own.filter((x) => !gone.has(x.id)));
+      state.writes.push({ address, id: f.id, op: 'folder_delete' });
+      return null;
     },
   };
 }
@@ -372,7 +436,7 @@ export class E2eInboxController {
     if (!fakeInboxEnabled()) throw notFound();
     const boxes: Record<string, { unread: number; messages: Array<{ id: string; subject: string; folder: string; read: boolean; flagged: boolean }> }> = {};
     for (const [address, ms] of state.boxes) boxes[address] = { unread: ms.filter((m) => m.folder === 'inbox' && !m.read).length, messages: ms.map((m) => ({ id: m.id, subject: m.subject, folder: m.folder, read: m.read, flagged: m.flagged })) };
-    return { boxes, writes: state.writes, reads: state.reads, down: state.down };
+    return { boxes, folders: Object.fromEntries(state.own), writes: state.writes, reads: state.reads, down: state.down };
   }
   @Public() @Post('reset') @HttpCode(200) reset() { if (!fakeInboxEnabled()) throw notFound(); resetFakeInbox(); return { ok: true }; }
   /**

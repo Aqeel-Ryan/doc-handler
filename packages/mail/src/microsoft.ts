@@ -28,6 +28,13 @@ export const MICROSOFT_SEND_SCOPES = [...MICROSOFT_READ_SCOPES, MICROSOFT_SEND_S
  * (docs/END-CHECKLIST.md 3.7). The common mailbox is never asked for them.
  */
 export const MICROSOFT_MANAGE_SCOPE = 'https://graph.microsoft.com/Mail.ReadWrite';
+
+const noControl = (s: string) => [...s].filter((c) => { const n = c.charCodeAt(0); return n >= 32 && n !== 127; }).join('');
+/** The person's own changes to their Outlook mailbox (see Outlook.manage). */
+export type GraphManageOp =
+  | { kind: 'read'; id: string; read: boolean } | { kind: 'flag'; id: string; flagged: boolean } | { kind: 'archive'; id: string }
+  | { kind: 'move'; id: string; destinationId: string }
+  | { kind: 'folder_create'; parentId: string | null; name: string } | { kind: 'folder_rename'; id: string; name: string } | { kind: 'folder_delete'; id: string };
 export const MICROSOFT_MANAGE_SCOPES = [...MICROSOFT_READ_SCOPES, MICROSOFT_MANAGE_SCOPE, MICROSOFT_SEND_SCOPE];
 export type ConsentPurpose = 'read' | 'send' | 'manage';
 export const microsoftScopesFor = (purpose: ConsentPurpose): string[] => (purpose === 'manage' ? MICROSOFT_MANAGE_SCOPES : purpose === 'send' ? MICROSOFT_SEND_SCOPES : MICROSOFT_READ_SCOPES);
@@ -211,27 +218,45 @@ export class Outlook {
   readBytes(path: string): Promise<Uint8Array> { return this.get(path, 'bytes'); }
 
   /**
-   * The only writes this client can make besides the send door: a person's explicit "mark read / unread", "flag / unflag" and "archive" in the inbox (decision 31).
-   * PATCH /me/messages/{id} with ONLY isRead or flag, and POST /me/messages/{id}/move to the well-known Archive folder. Anything else is refused before a request is made.
+   * The only writes this client can make besides the send door: a person's explicit change in the inbox (decisions 31 and 59). Each is one call, and nothing else is let through:
+   *   read / flag      PATCH /me/messages/{id} with ONLY isRead or flag
+   *   archive / move   POST /me/messages/{id}/move to a folder (the well-known "archive", "deleteditems" for Delete, or a folder id): Delete MOVES to Deleted Items, never deletes for good
+   *   folders          POST /me/mailFolders (or .../{parent}/childFolders) with ONLY displayName; PATCH /me/mailFolders/{id} with ONLY displayName; DELETE /me/mailFolders/{id} (Graph moves the
+   *                    folder to Deleted Items). The manage door refuses the provider's own folders before it gets here.
    * Needs Mail.ReadWrite: without it Graph answers 403, which comes back as `ManageDenied` (the mailbox is connected read-only), not as a lost sign-in. Never retried (a move is not safe to repeat).
+   * Returns Graph's JSON answer (the moved message, the new folder), or null when there is none.
    */
-  async manage(grant: ManageGrant, op: { kind: 'read'; id: string; read: boolean } | { kind: 'flag'; id: string; flagged: boolean } | { kind: 'archive'; id: string }): Promise<void> {
+  async manage(grant: ManageGrant, op: GraphManageOp): Promise<any> {
     requireManageGrant(grant);
-    const id = encodeURIComponent(op.id);
-    const [method, path, body]: ['PATCH' | 'POST', string, unknown] =
-      op.kind === 'read' ? ['PATCH', `/v1.0/me/messages/${id}`, { isRead: op.read }]
-      : op.kind === 'flag' ? ['PATCH', `/v1.0/me/messages/${id}`, { flag: { flagStatus: op.flagged ? 'flagged' : 'notFlagged' } }]
-      : ['POST', `/v1.0/me/messages/${id}/move`, { destinationId: 'archive' }];
-    const keys = Object.keys(body as object);
-    if (method === 'PATCH' && !(keys.length === 1 && (keys[0] === 'isRead' || keys[0] === 'flag'))) throw new ForbiddenMailboxWrite('Graph PATCH may only set isRead or flag');
+    const ID = /^[A-Za-z0-9_=+\-.]{1,400}$/;
+    const NAME = (n: string) => typeof n === 'string' && n.trim().length >= 1 && n.length <= 255 && noControl(n) === n;
+    const idOf = (x: string) => { if (!ID.test(x)) throw new ForbiddenMailboxWrite('Graph change refused: not an id'); return encodeURIComponent(x); };
+    let method: 'PATCH' | 'POST' | 'DELETE', path: string, body: Record<string, unknown> | undefined;
+    switch (op.kind) {
+      case 'read': [method, path, body] = ['PATCH', `/v1.0/me/messages/${idOf(op.id)}`, { isRead: op.read }]; break;
+      case 'flag': [method, path, body] = ['PATCH', `/v1.0/me/messages/${idOf(op.id)}`, { flag: { flagStatus: op.flagged ? 'flagged' : 'notFlagged' } }]; break;
+      case 'archive': [method, path, body] = ['POST', `/v1.0/me/messages/${idOf(op.id)}/move`, { destinationId: 'archive' }]; break;
+      case 'move': [method, path, body] = ['POST', `/v1.0/me/messages/${idOf(op.id)}/move`, { destinationId: op.destinationId === 'deleteditems' || op.destinationId === 'archive' || op.destinationId === 'inbox' ? op.destinationId : decodeURIComponent(idOf(op.destinationId)) }]; break;
+      case 'folder_create':
+        if (!NAME(op.name)) throw new ForbiddenMailboxWrite('Graph folder name refused');
+        [method, path, body] = ['POST', op.parentId ? `/v1.0/me/mailFolders/${idOf(op.parentId)}/childFolders` : '/v1.0/me/mailFolders', { displayName: op.name }]; break;
+      case 'folder_rename':
+        if (!NAME(op.name)) throw new ForbiddenMailboxWrite('Graph folder name refused');
+        [method, path, body] = ['PATCH', `/v1.0/me/mailFolders/${idOf(op.id)}`, { displayName: op.name }]; break;
+      case 'folder_delete': [method, path, body] = ['DELETE', `/v1.0/me/mailFolders/${idOf(op.id)}`, undefined]; break;
+      default: throw new ForbiddenMailboxWrite('Graph change refused: not one of the inbox changes');
+    }
+    const keys = Object.keys(body ?? {});
+    if (method === 'PATCH' && path.startsWith('/v1.0/me/messages/') && !(keys.length === 1 && (keys[0] === 'isRead' || keys[0] === 'flag'))) throw new ForbiddenMailboxWrite('Graph PATCH may only set isRead or flag');
+    if (path.startsWith('/v1.0/me/mailFolders') && method !== 'DELETE' && !(keys.length === 1 && keys[0] === 'displayName')) throw new ForbiddenMailboxWrite('Graph may only name a folder');
     const r = await fetch(`${this.cfg.apiBase}${path}`, {
-      method, headers: { authorization: `Bearer ${await this.access()}`, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(graphTimeoutMs(false)),
+      method, headers: { authorization: `Bearer ${await this.access()}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(graphTimeoutMs(false)),
     });
     if (r.status === 401) throw new ReconnectNeeded('access token refused');
     if (r.status === 403) throw new ManageDenied('Graph refused the change: the mailbox was connected read-only');
-    if (r.status === 404) throw new GraphHttpError(404, new URL(`${this.cfg.apiBase}${path}`).pathname);
-    if (!r.ok) throw new GraphHttpError(r.status, new URL(`${this.cfg.apiBase}${path}`).pathname);
-    await r.arrayBuffer().catch(() => undefined);
+    if (!r.ok) { await r.arrayBuffer().catch(() => undefined); throw new GraphHttpError(r.status, new URL(`${this.cfg.apiBase}${path}`).pathname); }
+    const text = await r.text().catch(() => '');
+    try { return text ? JSON.parse(text) : null; } catch { return null; }
   }
 
 

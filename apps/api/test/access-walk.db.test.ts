@@ -90,6 +90,14 @@ const ROUTES: Record<string, Route> = {
   'POST /inbox/:mailboxId/messages/:id/flag': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
   'POST /inbox/:mailboxId/messages/:id/unflag': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
   'POST /inbox/:mailboxId/messages/:id/archive': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
+  // round 3.1 (decision 59): delete to Deleted Items, move, several at once, the person's own folders, download all
+  'POST /inbox/:mailboxId/messages/:id/delete': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
+  'POST /inbox/:mailboxId/messages/:id/move': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }, () => ({ folderId: 'inbox' })),
+  'POST /inbox/:mailboxId/bulk': inb({ mailboxId: 'inboxBox' }, () => ({ ids: ['m'], action: 'read' })),
+  'POST /inbox/:mailboxId/folders': inb({ mailboxId: 'inboxBox' }, () => ({ name: 'Walk' })),
+  'PATCH /inbox/:mailboxId/folders/:fid': inb({ mailboxId: 'inboxBox', fid: 'inboxFolder' }, () => ({ name: 'Walk' })),
+  'DELETE /inbox/:mailboxId/folders/:fid': inb({ mailboxId: 'inboxBox', fid: 'inboxFolder' }),
+  'GET /inbox/:mailboxId/messages/:id/attachments.zip': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
   // 3c: composing, from the person's OWN manage-tier mailbox: its person only; everyone else (the Admin, a Manager, a plain Owner, the other company) 404
   'POST /inbox/:mailboxId/messages/:id/reply': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }, empty),
   'POST /inbox/:mailboxId/messages/:id/reply-all': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }, empty),
@@ -319,6 +327,8 @@ const NO_PARAM: Record<string, Open> = {
   'DELETE /me/footer/logo': open(['coord'], { denied: 404 }), 'DELETE /me/footer': open(['coord'], { denied: 404 }), 'POST /me/footer/preview': open(['coord'], { denied: 404, body: () => ({ lines: ['Walk'] }) }),
   'GET /inbox/compose-hints': open(['coord'], { denied: 404 }),
   'GET /inbox/todo': open(['coord']), 'GET /inbox/panel': open(['coord']),
+  // address suggestions for To, Cc and Bcc (round 3.1): only a person with an inbox; what comes back is what that person may already see (inbox-31-api.db.test.ts)
+  'GET /inbox/suggest': open(['coord']),
   'GET /rfqs': open(['coord', 'mgr']), 'POST /rfqs': open(['coord'], { body: () => ({ lane: { mode: 'FCL' } }), refs: true }),
   'POST /rfqs/read-text': open(['coord'], { body: () => ({ text: 'Please quote Shanghai to Doha' }) }), 'POST /rfqs/read-image': open(['coord'], { body: () => ({ files: [] }) }),
   'GET /partners': open(['coord']), 'GET /partners/template': open(['coord']), 'POST /partners': open(['coord'], { body: () => ({ name: 'No Lines', emails: ['x@nolines.test'] }) }),
@@ -359,7 +369,7 @@ async function fixtures() {
   // the inbox: Sara's own mailbox connected with the manage tier, and opaque ids for what the fake port serves
   f.inboxBox = await mailbox(A, sara.id, 'personal');
   await q(A, `UPDATE mailbox SET mail_tier = 'manage' WHERE id = $1`, [f.inboxBox]);
-  f.inboxMsg = randomUUID(); f.inboxThread = randomUUID(); f.inboxAtt = randomUUID();
+  f.inboxMsg = randomUUID(); f.inboxThread = randomUUID(); f.inboxAtt = randomUUID(); f.inboxFolder = randomUUID();
   f.card = await card(A, f.mailbox);
   f.card2 = await card(A, f.mailbox);
   f.closedCard = await card(A, f.mailbox);
@@ -447,7 +457,7 @@ beforeAll(async () => {
   app = await createApp({
     db: appDb(), now: () => new Date(), fetchOriginal: async (_db, _mb, ref) => fakeMail[ref] ?? fakeMail[ref.replace(/^att-/, '')] ?? null,
     scanner: { scan: async () => ({ clean: true }) },
-    inbox: { withPort: async (_db, _mb, _o, run) => run(walkPort, {} as never), manage: async () => undefined },
+    inbox: { withPort: async (_db, _mb, _o, run) => run(walkPort, {} as never), manage: async () => undefined, manageFolder: async () => null },
     compose: { withPort: (async (_db: unknown, mb: string, _u: string, _o: unknown, run: (p: unknown, m: unknown, r: unknown) => Promise<unknown>) => run(walkCompose, { id: mb, address: 'a@b.test', sendAllowed: true, sendPaused: false }, walkPort)) as never },
     files: { store: { ensureReady: async () => {}, put: async (k, v) => { blobs.set(k, v); return { versionId: null }; }, get: async (k) => blobs.get(k)!, purge: async () => 0 }, scanner: { scan: async () => ({ clean: true }) } as never },
   });

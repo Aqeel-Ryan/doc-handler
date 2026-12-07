@@ -38,6 +38,9 @@ describe('nothing changes a mail without a person', () => {
   it('the calls that change a mailbox live in the manage door only', () => {
     expect(where(/\.manage\(/)).toEqual([MANAGE_DOOR]);
     expect(where(/\.(setFlag|moveOne|selectForWrite)\(/)).toEqual([COMPOSE_IMAP, MANAGE_DOOR].sort());   // the compose door removes a discarded IMAP draft (selectForWrite + deleteOne)
+    // round 3.1 (decision 59): delete to the Trash, move, and the person's own folders: the manage door only
+    expect(where(/\.(createFolder|renameFolder|deleteFolder|manageTrash|manageLabel)\(/)).toEqual([MANAGE_DOOR]);
+    expect(where(/\bmanage(Many|Folder)\(/).filter((f) => f !== INBOX_ROUTE && f !== MANAGE_DOOR)).toEqual([]);
     expect(where(/mayManage:\s*true/)).toEqual([COMPOSE_IMAP, MANAGE_DOOR].sort());
     expect(where(/\buserClick\(/)).toEqual([MANAGE_DOOR]);
     expect(where(/\bmanageMessage\(/).filter((f) => f !== INBOX_ROUTE && f !== MANAGE_DOOR)).toEqual([]);

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { can, type Person } from '@spot/access';
@@ -11,8 +11,9 @@ import { dismiss, dismissCommon, undismissCommon, loadBunchRefs, makeRfqCapabili
 import { linkPartnerReply, makeRfqFromMail, toInbound } from '@spot/intake/service';
 import { runWithUsage } from '@spot/llm';
 import { moodForRfq } from '@spot/signals/service';
-import { InboxNotFound, InboxTooLarge, InboxUnsupported, MailNeedsReconnect, MailReadOnly, MailUnavailable, withMailPort, type MailReadPort, type ManageOp } from '@spot/mail/inbox';
-import { manageMessage } from '@spot/mail/manage';
+import { InboxNotFound, InboxTooLarge, InboxUnsupported, MailNeedsReconnect, MailReadOnly, MailUnavailable, withMailPort, type FolderOp, type InboxFolder, type ManageResult, type ManyResult, type MailReadPort, type ManageOp } from '@spot/mail/inbox';
+import { manageFolder, manageMany, manageMessage } from '@spot/mail/manage';
+import { zipOf } from '@spot/outcome';
 import { makeReadEnquiryImages, readAttachmentText, sniff } from '@spot/vision';
 import { fakeVisionEnabled, fakeVisionReader } from '../rfqs/fake-vision.ts';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
@@ -21,6 +22,7 @@ import { Coded, notFound } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
 import { requestLang } from '../../common/lang.ts';
 import { INBOX_TEXT } from './inbox.strings.ts';
+import { suggestAddresses } from './suggest.ts';
 
 const UUID = /^[0-9a-f-]{36}$/i;
 /** Provider ids are opaque (letters, digits and a few signs); anything longer or odder is not one of ours. */
@@ -33,12 +35,44 @@ const panelQuery = z.object({ mailbox: z.string().regex(UUID).optional(), messag
 const todoQuery = z.object({ limit: z.coerce.number().int().min(1).max(200).optional(), cursor: z.string().max(120).optional() }).strict();
 const bunchQuery = z.object({ look: z.enum(['0', '1']).optional() }).strict();
 
+const noControl = (s: string) => [...s].filter((c) => { const n = c.charCodeAt(0); return n >= 32 && n !== 127; }).join('');
+const DAY = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
 const listQuery = z.object({
   folder: z.string().regex(OPAQUE).optional(),
   cursor: z.string().max(2000).optional(),
   q: z.string().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),
+  // the Outlook-like list (decision 59): a filter, an order, the search box's own fields and where to search. None of them changes anything in the mailbox.
+  filter: z.enum(['all', 'unread', 'flagged', 'to_me', 'has_files']).optional(),
+  sort: z.enum(['date', 'from', 'subject', 'size']).optional(),
+  dir: z.enum(['desc', 'asc']).optional(),
+  from: z.string().max(200).optional(),
+  to: z.string().max(200).optional(),
+  subject: z.string().max(200).optional(),
+  has_files: z.enum(['0', '1']).optional(),
+  after: DAY.optional(),
+  before: DAY.optional(),
+  scope: z.enum(['folder', 'all']).optional(),
 }).strict();
+/** The changes the list can make to several mails at once (each done separately). */
+const BULK_ACTIONS = ['read', 'unread', 'flag', 'unflag', 'archive', 'delete', 'move'] as const;
+const bulkBody = z.object({
+  ids: z.array(z.string().regex(OPAQUE)).min(1).max(100),
+  action: z.enum(BULK_ACTIONS),
+  folderId: z.string().regex(OPAQUE).optional(),
+  /** the folder the person is looking at (Gmail takes that label off on a move; the others know where each mail is) */
+  from: z.string().regex(OPAQUE).optional(),
+}).strict();
+/** Delete takes no body; `from` (optional) is the folder the person is looking at (Gmail: the label a mail is under, for Undo). */
+const deleteBody = z.object({ from: z.string().regex(OPAQUE).optional() }).strict();
+const moveBody = z.object({ folderId: z.string().regex(OPAQUE), from: z.string().regex(OPAQUE).optional() }).strict();
+/** A folder name: 1 to 100 characters, no control characters (each provider has its own further limits). */
+const folderName = z.string().transform((v) => v.trim()).pipe(z.string().min(1).max(100).refine((v) => noControl(v) === v, 'not a folder name'));
+const folderCreateBody = z.object({ name: folderName, parentId: z.string().regex(OPAQUE).nullable().optional() }).strict();
+const folderRenameBody = z.object({ name: folderName }).strict();
+const suggestQuery = z.object({ q: z.string().max(100).optional() }).strict();
+/** All the attachments of one mail as one zip: at most this many bytes together. */
+const ZIP_MAX_BYTES = 50 * 1024 * 1024;
 
 /** The sender-side bulk headers are for the sorter only: they never go to the browser. */
 const noBulk = <T extends { bulk?: unknown }>(m: T): Omit<T, 'bulk'> => { const { bulk: _b, ...rest } = m; return rest; };
@@ -46,13 +80,31 @@ const noBulk = <T extends { bulk?: unknown }>(m: T): Omit<T, 'bulk'> => { const 
 /** The marks of one message as response fields (nothing for ordinary mail). */
 const pick = (m: Marks | undefined): Partial<Marks> => ({ ...(m?.rfq ? { rfq: m.rfq } : {}), ...(m?.possible ? { possible: m.possible } : {}), ...(m?.dismissed ? { dismissed: m.dismissed } : {}), ...(m?.partnerReply ? { partnerReply: m.partnerReply } : {}) });
 
+const unsupportedText = (code: InboxUnsupported['code']): string => ({
+  no_archive: INBOX_TEXT.noArchive, no_trash: INBOX_TEXT.noTrash, in_trash: INBOX_TEXT.inTrash, default_folder: INBOX_TEXT.defaultFolder, folder_not_empty: INBOX_TEXT.folderNotEmpty,
+  folder_exists: INBOX_TEXT.folderExists, cannot_move: INBOX_TEXT.cannotMove, bad_name: INBOX_TEXT.badName, in_trash_unknown: INBOX_TEXT.folderWhereUnknown,
+}[code] ?? INBOX_TEXT.cannotMove);
+
+/** One mail's failure in a batch, as a code (the same codes the single routes answer with). */
+function failureCode(e: unknown): string {
+  if (e instanceof InboxNotFound) return 'mail_gone';
+  if (e instanceof InboxTooLarge) return 'too_large';
+  if (e instanceof MailNeedsReconnect) return 'reconnect_needed';
+  if (e instanceof MailReadOnly) return 'read_only';
+  if (e instanceof InboxUnsupported) return e.code;
+  if (e instanceof MailUnavailable) return 'mail_unavailable';
+  return 'failed';
+}
+/** A move's answer: where the mail was and is, and its id there (null when the provider does not say). Only ids: never a subject or an address. */
+const moved = (r: ManageResult | void) => (r && 'from' in r ? { from: r.from ?? null, to: r.to ?? null, newId: r.id ?? null } : {});
+
 /** What the provider's failures are called to the person (docs/records/INBOX-READ-STATE.md). Anything else is rethrown (a 500, logged without mail). */
 function mailHttp(e: unknown): never {
   if (e instanceof InboxNotFound) throw new Coded(404, 'mail_gone', INBOX_TEXT.notFound);
   if (e instanceof InboxTooLarge) throw new Coded(413, 'too_large', INBOX_TEXT.tooLarge);
   if (e instanceof MailNeedsReconnect) throw new Coded(409, 'reconnect_needed', INBOX_TEXT.reconnect);
   if (e instanceof MailReadOnly) throw new Coded(409, 'read_only', INBOX_TEXT.readOnly);
-  if (e instanceof InboxUnsupported) throw new Coded(409, 'no_archive', INBOX_TEXT.noArchive);
+  if (e instanceof InboxUnsupported) throw new Coded(409, e.code, unsupportedText(e.code));
   if (e instanceof MailUnavailable) throw new Coded(503, 'mail_unavailable', INBOX_TEXT.unavailable);
   throw e;
 }
@@ -233,6 +285,22 @@ export class InboxController {
     return { rfq: { id: rfq.id, reference: rfq.reference, state: rfq.status }, items };
   }
 
+  /**
+   * Address suggestions while typing To, Cc or Bcc: up to 5 { name, email } whose name (or a word of it) or address starts with `q`, case ignored, from what this person may already see:
+   * the company's people, customer contacts and freight partners' addresses. Nothing from ordinary mail, nothing stored, no provider contact sync (decision 35). Only a person with an inbox asks.
+   */
+  @Get('suggest')
+  async suggest(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response, @Query() query: unknown) {
+    this.noStore(res);
+    this.mayWork(req);
+    const q = parse(suggestQuery, query);
+    const person = { role: req.session.role, alsoCoordinator: req.session.alsoCoordinator };
+    const items = await withTenant(this.deps.db, req.tenantId, (tx) => suggestAddresses(tx, q.q ?? '', {
+      customers: can(person, 'customer.work') || can(person, 'policy.manage'), partners: can(person, 'partner.manage'),
+    }));
+    return { items };
+  }
+
   @Get(':mailboxId/folders')
   async folders(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response, @Param('mailboxId') mailboxId: string) {
     this.noStore(res);
@@ -256,7 +324,11 @@ export class InboxController {
       const folder = q.folder ?? folders.find((f) => f.kind === 'inbox')?.id;
       if (!folder) throw new InboxNotFound('no inbox');
       inSent = folders.find((f) => f.id === folder)?.kind === 'sent';   // Sent mail is never a Possible RFQ: its rows get no live sign
-      return p.list(folder, { cursor: q.cursor ?? null, q: q.q?.trim() || null, limit: q.limit });
+      const search = { ...(q.from?.trim() ? { from: q.from.trim() } : {}), ...(q.to?.trim() ? { to: q.to.trim() } : {}), ...(q.subject?.trim() ? { subject: q.subject.trim() } : {}), ...(q.has_files === '1' ? { hasFiles: true } : {}), ...(q.after ? { after: q.after } : {}), ...(q.before ? { before: q.before } : {}) };
+      return p.list(folder, {
+        cursor: q.cursor ?? null, q: q.q?.trim() || null, limit: q.limit,
+        ...(q.filter ? { filter: q.filter } : {}), ...(q.sort ? { sort: q.sort } : {}), ...(q.dir ? { dir: q.dir } : {}), ...(Object.keys(search).length ? { search } : {}), ...(q.scope ? { scope: q.scope } : {}), me: mb.address,
+      });
     });
     const marks = await withTenant(this.deps.db, req.tenantId, (tx) => marksForPage(tx, {
       now: this.deps.now(), userId: req.session.id, viewer: this.viewer(req), mailboxId, provider: mb.provider as 'google' | 'microsoft' | 'imap', mailboxKind: mb.kind, mailboxAddress: mb.address, inSent,
@@ -264,7 +336,7 @@ export class InboxController {
     }));
     // every row says whether "Make an RFQ from this mail" can work for it (the SAME check the route makes), so the toolbar of any mail can offer it or give the one-line reason
     const can = (id: string) => { const c = makeRfqCapability(mb.provider as 'google' | 'microsoft' | 'imap', id); return { canMakeRfq: c.ok, ...(c.ok ? {} : { makeRfqWhy: c.reasonKey }) }; };
-    return { ...page, items: page.items.map((m) => ({ ...noBulk(m), ...pick(marks.get(m.id)), ...can(m.id) })) };
+    return { ...page, sortedBy: page.sortedBy ?? 'server', scope: page.scope ?? 'folder', items: page.items.map((m) => ({ ...noBulk(m), ...pick(marks.get(m.id)), ...can(m.id) })) };
   }
 
   /** What changed in a folder, with the provider's cheapest call. The client calls it every 60 seconds while the inbox is open and when the window gets focus. Never marks anything read; the token is the client's alone. */
@@ -321,6 +393,54 @@ export class InboxController {
     res.end(Buffer.from(a.bytes));
   }
 
+  /**
+   * "Download all": every attachment of one mail that is not an inline picture, as ONE zip, built in memory and streamed (nothing kept). Each file passes the same malware scan as the single
+   * download, fail closed: no scanner answer is a 503 and nothing is sent; one refused file refuses the zip (422). Names are cleaned (no folders, no control characters) and kept apart ("a (2).pdf").
+   * A GET: it changes nothing in the mailbox (decision 31).
+   */
+  @Get(':mailboxId/messages/:id/attachments.zip')
+  async attachmentsZip(@Req() req: AuthedRequest, @Res() res: Response, @Param('mailboxId') mailboxId: string, @Param('id') id: string) {
+    await this.mailbox(req, mailboxId);
+    if (!OPAQUE.test(id)) throw notFound(INBOX_TEXT.notFound);
+    const files = await this.viaPort(mailboxId, async (p) => {
+      const msg = await p.message(id, { showImages: false });
+      const list = msg.attachments.filter((a) => !a.inline);
+      if (!list.length) throw new Coded(409, 'no_attachments', INBOX_TEXT.noAttachments);
+      if (list.reduce((n, a) => n + (a.size || 0), 0) > ZIP_MAX_BYTES) throw new Coded(413, 'too_large', INBOX_TEXT.zipTooLarge);
+      const out: Array<{ name: string; bytes: Uint8Array }> = [];
+      let total = 0;
+      if (list.length > 50) throw new Coded(409, 'too_many_attachments', INBOX_TEXT.tooManyAttachments);
+      for (const a of list) {
+        const got = await p.attachment(id, a.id);
+        total += got.bytes.length;
+        if (total > ZIP_MAX_BYTES) throw new Coded(413, 'too_large', INBOX_TEXT.zipTooLarge);
+        out.push({ name: got.name || a.name, bytes: got.bytes });
+      }
+      return out;
+    });
+    for (const f of files) {
+      const scan = await this.deps.scanner?.scan(f.bytes).catch(() => null);
+      if (!scan) throw new Coded(503, 'scan_unavailable', INBOX_TEXT.scanUnavailable);
+      if (!scan.clean) throw new Coded(422, 'refused_malware', INBOX_TEXT.scanRefusedSome);
+    }
+    const used = new Set<string>();
+    const entries = files.map((f) => {
+      const clean = noControl(f.name).replace(/[\\/:*?"<>|]+/g, '_').replace(/^\.+/, '').trim().slice(0, 150) || 'attachment';
+      const dot = clean.lastIndexOf('.');
+      const [stem, ext] = dot > 0 ? [clean.slice(0, dot), clean.slice(dot)] : [clean, ''];
+      let name = clean;
+      for (let n = 2; used.has(name.toLowerCase()); n++) name = `${stem} (${n})${ext}`;
+      used.add(name.toLowerCase());
+      return { name, data: Buffer.from(f.bytes) };
+    });
+    const zip = zipOf(entries);
+    res.set({
+      'Content-Type': 'application/zip', 'Content-Length': String(zip.length), 'Content-Disposition': 'attachment; filename="attachments.zip"',
+      'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; sandbox",
+    });
+    res.end(zip);
+  }
+
   // ── a Possible RFQ: the two buttons. Nothing of the mail is stored by either (the mail is fetched again for the first; the second stores only a per-person key) ──
 
   private intakeId(mb: { provider: string }, id: string): string {
@@ -375,13 +495,19 @@ export class InboxController {
 
   // ── the person's own changes: separate POST routes, each a click (the web calls "read" when the person OPENS a message) ──
 
-  private async change(req: AuthedRequest, mailboxId: string, id: string, op: ManageOp) {
+  /** The mailbox, if this person may CHANGE it: their own personal one with the manage tier. The common mailbox and a read-tier one: a plain 409 before any provider call. */
+  private async changeable(req: AuthedRequest, mailboxId: string) {
     const mb = await this.mailbox(req, mailboxId, 'mail.manage');
-    if (!OPAQUE.test(id)) throw notFound(INBOX_TEXT.notFound);
-    // The common mailbox is shared, and a mailbox granted for reading only cannot be changed: a plain 409 before any provider call.
     if (mb.kind !== 'personal' || mb.mail_tier !== 'manage') throw new Coded(409, 'read_only', INBOX_TEXT.readOnly);
-    try { await (this.deps.inbox?.manage ?? manageMessage)(this.deps.db, mailboxId, id, op, req.session.id, this.opts()); } catch (e) { return mailHttp(e); }
-    return { ok: true };
+    return mb;
+  }
+
+  private async change(req: AuthedRequest, mailboxId: string, id: string, op: ManageOp) {
+    await this.changeable(req, mailboxId);
+    if (!OPAQUE.test(id)) throw notFound(INBOX_TEXT.notFound);
+    let r: ManageResult | void;
+    try { r = await (this.deps.inbox?.manage ?? manageMessage)(this.deps.db, mailboxId, id, op, req.session.id, this.opts()); } catch (e) { return mailHttp(e); }
+    return { ok: true, ...moved(r) };
   }
 
   /** The person opened the message: mark it read. (Reading it through GET never does.) */
@@ -397,6 +523,89 @@ export class InboxController {
   @Post(':mailboxId/messages/:id/unflag') @HttpCode(200)
   unflag(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('id') id: string) { return this.change(req, mailboxId, id, { kind: 'flag', flagged: false }); }
 
+  /** Archive. The answer says where the mail was and where it went ({ ok, from, to, newId }), so Undo is a move back to `from`. */
   @Post(':mailboxId/messages/:id/archive') @HttpCode(200)
   archive(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('id') id: string) { return this.change(req, mailboxId, id, { kind: 'archive' }); }
+
+  /** Delete: the mail goes to Deleted Items (Trash), never away for good. { ok, from, to, newId }; Undo is a move back to `from`. A mail already in Deleted Items: 409 in_trash. */
+  @Post(':mailboxId/messages/:id/delete') @HttpCode(200)
+  remove(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('id') id: string, @Body() body: unknown) {
+    const b = parse(deleteBody, body ?? {});
+    return this.change(req, mailboxId, id, { kind: 'delete', ...(b.from ? { from: b.from } : {}) });
+  }
+
+  /** Move to a folder. { ok, from, to, newId }. Moving never marks anything read. */
+  @Post(':mailboxId/messages/:id/move') @HttpCode(200)
+  move(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('id') id: string, @Body() body: unknown) {
+    const b = parse(moveBody, body, INBOX_TEXT.folderToMove);
+    return this.change(req, mailboxId, id, { kind: 'move', folderId: b.folderId, ...(b.from ? { from: b.from } : {}) });
+  }
+
+  /**
+   * The same change to several selected mails (1 to 100): each is done separately and one that fails does not stop the rest. { results: [{ id, ok, from?, to?, newId?, error? }] } in the order asked,
+   * `error` a code (mail_gone, in_trash, no_trash, no_archive, cannot_move, mail_unavailable, failed...). A refused grant or a lost sign-in answers the whole request as the single routes do.
+   */
+  @Post(':mailboxId/bulk') @HttpCode(200)
+  async bulk(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Body() body: unknown) {
+    const b = parse(bulkBody, body);
+    await this.changeable(req, mailboxId);
+    if (b.action === 'move' && !b.folderId) throw new Coded(400, 'invalid', INBOX_TEXT.folderToMove);
+    const ids = [...new Set(b.ids)];
+    const op: ManageOp = b.action === 'read' || b.action === 'unread' ? { kind: 'read', read: b.action === 'read' } : b.action === 'flag' || b.action === 'unflag' ? { kind: 'flag', flagged: b.action === 'flag' }
+      : b.action === 'archive' ? { kind: 'archive' } : b.action === 'delete' ? { kind: 'delete', ...(b.from ? { from: b.from } : {}) } : { kind: 'move', folderId: b.folderId!, ...(b.from ? { from: b.from } : {}) };
+    let rows: ManyResult[];
+    try {
+      const many = this.deps.inbox?.manageMany, single = this.deps.inbox?.manage;   // test seams (the e2e fake provider has only the single one)
+      if (many) rows = await many(this.deps.db, mailboxId, ids, op, req.session.id, this.opts());
+      else if (single) {
+        rows = [];
+        for (const id of ids) {
+          try { rows.push({ id, ok: true, result: (await single(this.deps.db, mailboxId, id, op, req.session.id, this.opts())) ?? {} }); } catch (e) {
+            if (e instanceof MailNeedsReconnect || e instanceof MailReadOnly) throw e;
+            rows.push({ id, ok: false, error: e });
+          }
+        }
+      } else rows = await manageMany(this.deps.db, mailboxId, ids, op, req.session.id, this.opts());
+    } catch (e) { return mailHttp(e); }
+    return { results: rows.map((r) => (r.ok ? { id: r.id, ok: true, ...moved(r.result) } : { id: r.id, ok: false, error: failureCode(r.error) })) };
+  }
+
+  // ── the person's own folders (decision 35: folders; decision 59: like Outlook). The provider's own folders are never renamed or deleted (409 default_folder). ──
+
+  private async folderChange(req: AuthedRequest, mailboxId: string, op: FolderOp): Promise<InboxFolder | null> {
+    await this.changeable(req, mailboxId);
+    if (op.kind !== 'create') {
+      if (!OPAQUE.test(op.folderId)) throw notFound(INBOX_TEXT.folderGone);
+      const known = await this.viaPort(mailboxId, (p) => p.folders());
+      const f = known.find((x) => x.id === op.folderId);
+      if (f && f.kind !== 'other') throw new Coded(409, 'default_folder', INBOX_TEXT.defaultFolder);
+    }
+    try { return await (this.deps.inbox?.manageFolder ?? manageFolder)(this.deps.db, mailboxId, op, req.session.id, this.opts()); } catch (e) {
+      if (e instanceof InboxNotFound) throw new Coded(404, 'folder_gone', INBOX_TEXT.folderGone);
+      if (e instanceof InboxUnsupported && e.code === 'in_trash') throw new Coded(409, 'in_trash', INBOX_TEXT.folderInTrash);
+      if (e instanceof InboxUnsupported && e.code === 'in_trash_unknown') throw new Coded(503, 'folder_check_failed', INBOX_TEXT.folderWhereUnknown);
+      return mailHttp(e);
+    }
+  }
+
+  /** A new folder, at the top or inside another (`parentId`). { folder } as the folder list shows it. */
+  @Post(':mailboxId/folders') @HttpCode(200)
+  async createFolder(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Body() body: unknown) {
+    const b = parse(folderCreateBody, body);
+    return { folder: await this.folderChange(req, mailboxId, { kind: 'create', name: b.name, ...(b.parentId ? { parentId: b.parentId } : {}) }) };
+  }
+
+  /** Rename one of the person's own folders. { folder }. */
+  @Patch(':mailboxId/folders/:fid')
+  async renameFolder(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('fid') fid: string, @Body() body: unknown) {
+    const b = parse(folderRenameBody, body);
+    return { folder: await this.folderChange(req, mailboxId, { kind: 'rename', folderId: fid, name: b.name }) };
+  }
+
+  /** Delete one of the person's own folders (Microsoft 365: to Deleted Items; Gmail: the label goes, its mail stays; IMAP: only an empty folder). { ok: true }. */
+  @Delete(':mailboxId/folders/:fid')
+  async deleteFolder(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('fid') fid: string) {
+    await this.folderChange(req, mailboxId, { kind: 'delete', folderId: fid });
+    return { ok: true };
+  }
 }

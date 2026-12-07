@@ -4,7 +4,7 @@ import { previewOf } from './mime.ts';
 import { sanitizeInboxHtml } from './sanitize.ts';
 import { htmlToText } from '../html.ts';
 import {
-  CHANGES_NEWEST, InboxNotFound, InboxTooLarge, LIMITS, openToken, sealToken, type InboxChanges,
+  CHANGES_NEWEST, filterPage, InboxNotFound, InboxTooLarge, LIMITS, openToken, sealToken, sortPage, type InboxChanges,
   type FolderKind, type GetOptions, type InboxAddress, type InboxAttachmentBytes, type InboxConversation, type InboxFolder, type InboxMessage, type InboxMessageSummary, type InboxPage, type ListOptions, type MailReadPort,
 } from './types.ts';
 
@@ -33,12 +33,70 @@ const addr = (r: any): InboxAddress | null => {
 const addrs = (l: unknown): InboxAddress[] => (Array.isArray(l) ? l.map(addr).filter((x): x is InboxAddress => !!x) : []);
 
 function summary(m: any): InboxMessageSummary {
+  const size = sizeOf(m);
   return {
+    ...(size !== undefined ? { size } : {}),
     id: String(m.id), threadId: m.conversationId ? String(m.conversationId) : null, folderId: m.parentFolderId ? String(m.parentFolderId) : null,
     subject: String(m.subject ?? ''), from: addr(m.from), preview: previewOf(String(m.bodyPreview ?? '')),
     receivedAt: m.receivedDateTime ? new Date(String(m.receivedDateTime)).toISOString() : null,
     hasAttachments: !!m.hasAttachments, read: !!m.isRead, flagged: m.flag?.flagStatus === 'flagged', webLink: safeWebLink(m.webLink),
   };
+}
+
+/** Graph's message size (PidTagMessageSize, 0x0E08), asked for only when the list is ordered by size: Graph has no size property to order by. */
+const SIZE_PROP = "singleValueExtendedProperties($filter=id eq 'Integer 0x0E08')";
+const sizeOf = (m: any): number | undefined => { const v = (m.singleValueExtendedProperties ?? []).find((p: any) => /0x0E08/i.test(String(p.id)))?.value; return v !== undefined && Number.isFinite(Number(v)) ? Number(v) : undefined; };
+/** A word for Graph's search language (KQL): quotes and backslashes taken out (the whole $search value is one quoted string). */
+const kql = (v: string) => v.replace(/["\\\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, LIMITS.searchChars);
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const nextDay = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().replace('.000Z', 'Z');
+
+/**
+ * How one list call is asked of Graph (https://learn.microsoft.com/en-us/graph/query-parameters):
+ *   - plain, or with filters and dates only: $filter (isRead, flag/flagStatus, hasAttachments, receivedDateTime) and $orderby. Graph wants a property it orders by to come first in $filter, so
+ *     ordering by date puts a receivedDateTime clause first; ordering by subject or sender WITH a filter is not asked of Graph (the page is ordered here).
+ *   - with words (the search box, from, to, subject, "to me"): $search in Graph's search language, which cannot be ordered or filtered on isRead or flag: those are applied to the page here.
+ */
+export function graphListQuery(o: ListOptions, limit: number): { params: URLSearchParams; sortedBy: 'server' | 'page'; pageFilter: ListOptions['filter'] } {
+  const p = new URLSearchParams({ $select: LIST_SELECT, $top: String(limit) });
+  const sort = o.sort ?? 'date', dir = o.dir ?? 'desc';
+  if (sort === 'size') p.set('$expand', SIZE_PROP);
+  const s = o.search ?? {};
+  const words: string[] = [];
+  const term = kql(o.q ?? '');
+  if (term) words.push(term);
+  if (s.from?.trim()) words.push(`from:${kql(s.from)}`);
+  if (s.to?.trim()) words.push(`to:${kql(s.to)}`);
+  if (s.subject?.trim()) words.push(`subject:${kql(s.subject)}`);
+  if (o.filter === 'to_me' && o.me) words.push(`to:${kql(o.me)}`);
+  const files = o.filter === 'has_files' || !!s.hasFiles;
+  if (words.length) {
+    if (files) words.push('hasAttachments:true');
+    if (s.after && DAY.test(s.after)) words.push(`received>=${s.after}`);
+    if (s.before && DAY.test(s.before)) words.push(`received<=${s.before}`);
+    p.set('$search', `"${words.join(' ')}"`);
+    return { params: p, sortedBy: 'page', pageFilter: o.filter === 'unread' || o.filter === 'flagged' ? o.filter : undefined };
+  }
+  const dates: string[] = [], rest: string[] = [];
+  if (s.after && DAY.test(s.after)) dates.push(`receivedDateTime ge ${s.after}T00:00:00Z`);
+  if (s.before && DAY.test(s.before)) dates.push(`receivedDateTime lt ${nextDay(s.before)}`);
+  if (o.filter === 'unread') rest.push('isRead eq false');
+  if (o.filter === 'flagged') rest.push("flag/flagStatus eq 'flagged'");
+  if (files) rest.push('hasAttachments eq true');
+  const filtered = dates.length + rest.length > 0;
+  let sortedBy: 'server' | 'page' = 'server';
+  if (sort === 'date') {
+    if (filtered && !dates.length) dates.push('receivedDateTime ge 1900-01-01T00:00:00Z');
+    p.set('$orderby', `receivedDateTime ${dir}`);
+  } else if (sort === 'size' || filtered) {
+    sortedBy = 'page';
+    if (filtered && !dates.length) dates.push('receivedDateTime ge 1900-01-01T00:00:00Z');
+    p.set('$orderby', 'receivedDateTime desc');
+  } else {
+    p.set('$orderby', `${sort === 'subject' ? 'subject' : 'from/emailAddress/name'} ${dir}`);
+  }
+  if (filtered) p.set('$filter', [...dates, ...rest].join(' and '));
+  return { params: p, sortedBy, pageFilter: undefined };
 }
 
 const seal = (s: string) => Buffer.from(s, 'utf8').toString('base64url');
@@ -69,38 +127,41 @@ export class GraphPort implements MailReadPort {
     const sel = '$select=id,displayName,unreadItemCount,totalItemCount,childFolderCount&$top=100';
     const top: any = await this.o.readJson(`/v1.0/me/mailFolders?${sel}`);
     const out: InboxFolder[] = [];
-    const one = (f: any, name: string) => out.push({ id: String(f.id), name, kind: kinds.get(String(f.id)) ?? 'other', unread: Number(f.unreadItemCount ?? 0), total: Number(f.totalItemCount ?? 0) });
+    const one = (f: any, name: string, parentId: string | null) => { const kind = kinds.get(String(f.id)) ?? 'other'; out.push({ id: String(f.id), name, kind, unread: Number(f.unreadItemCount ?? 0), total: Number(f.totalItemCount ?? 0), parentId, custom: kind === 'other' }); };
     let children = 0;
     for (const f of top.value ?? []) {
-      one(f, String(f.displayName ?? ''));
+      one(f, String(f.displayName ?? ''), null);
       if (Number(f.childFolderCount ?? 0) > 0 && children < 20) {
         children++;
         const c: any = await this.o.readJson(`/v1.0/me/mailFolders/${this.id(String(f.id))}/childFolders?${sel}`).catch(() => ({ value: [] }));
-        for (const k of c.value ?? []) one(k, `${f.displayName} / ${k.displayName}`);
+        for (const k of c.value ?? []) one(k, `${f.displayName} / ${k.displayName}`, String(f.id));
       }
     }
     return out;
   }
 
+  /**
+   * The list of a folder (or, with `scope: 'all'`, of the whole mailbox), with the person's filters, search fields and order (see graphListQuery). A paging cursor is Graph's own
+   * @odata.nextLink, sealed, and accepted back only if it points at this mailbox's messages on the same host; the client sends the same options with it.
+   */
   async list(folderId: string, o: ListOptions = {}): Promise<InboxPage> {
     const limit = Math.min(Math.max(1, o.limit ?? LIMITS.pageDefault), LIMITS.pageMax);
+    const all = o.scope === 'all';
+    const plan = graphListQuery(o, limit);
     let url: string;
     if (o.cursor) {
       url = unseal(o.cursor);
-      if (!url.startsWith(`${this.apiBase}/v1.0/me/mailFolders/`)) throw new InboxNotFound('bad cursor');
+      if (!url.startsWith(`${this.apiBase}/v1.0/me/mailFolders/`) && !url.startsWith(`${this.apiBase}/v1.0/me/messages?`)) throw new InboxNotFound('bad cursor');
     } else {
-      const q = new URLSearchParams({ $select: LIST_SELECT, $top: String(limit) });
-      const term = (o.q ?? '').replace(/["\\]/g, ' ').trim().slice(0, LIMITS.searchChars);
-      // Graph cannot order or skip a $search; its own order is by relevance, then each page is shown newest first.
-      if (term) q.set('$search', `"${term}"`); else q.set('$orderby', 'receivedDateTime desc');
-      url = `/v1.0/me/mailFolders/${this.id(folderId)}/messages?${q}`;
+      url = all ? `/v1.0/me/messages?${plan.params}` : `/v1.0/me/mailFolders/${this.id(folderId)}/messages?${plan.params}`;
     }
     const page: any = await this.guarded(() => this.o.readJson(url));
-    const items = (page.value ?? []).map(summary);
-    const hasSearch = /[?&](%24|\$)search=/i.test(url);
-    if (hasSearch) items.sort((a: InboxMessageSummary, b: InboxMessageSummary) => String(b.receivedAt).localeCompare(String(a.receivedAt)));
+    let items: InboxMessageSummary[] = filterPage((page.value ?? []).map(summary), plan.pageFilter);
+    const sort = o.sort ?? 'date', dir = o.dir ?? 'desc';
+    // a $search answer is by relevance: each page is shown in the order asked (newest first unless another order was chosen)
+    if (plan.sortedBy === 'page') items = sortPage(items, sort, dir);
     const next = page['@odata.nextLink'];
-    return { items, nextCursor: next ? seal(String(next)) : null };
+    return { items, nextCursor: next ? seal(String(next)) : null, sortedBy: plan.sortedBy, scope: all ? 'all' : 'folder' };
   }
 
   private async attachmentsOf(m: any, shown: { cid: Map<string, string> }, messageId: string) {

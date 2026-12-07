@@ -7,9 +7,9 @@ import { decryptJson, encryptJson, mailKey } from './secret.ts';
  * Gmail over plain HTTPS (no SDK). Sign-in happens on Google's own page (OAuth); MARSA never sees the
  * Google password. Endpoints are configurable so tests run against a local fake server.
  *
- * WRITE WHITELIST: the shared request door below only lets a GET, or POST .../messages/send (a human pressed Send), through. The one other write, `manage()`, is a person's
- * explicit mark read / unread, flag / unflag or archive in the inbox: POST .../messages/{id}/modify touching only UNREAD, STARRED and INBOX, with a ManageGrant that only the
- * inbox write routes can build. Everything else (trash, delete, other labels, drafts, filters, settings) is refused before a request is made. OAuth token calls are not mailbox writes.
+ * WRITE WHITELIST: the shared request door below only lets a GET, or POST .../messages/send (a human pressed Send), through. The other writes (manage(), manageTrash(), manageLabel()) are a
+ * person's explicit change in the inbox (read, flag, archive, move, delete to the Trash, the person's own labels), with a ManageGrant that only the inbox write routes can build. Everything else
+ * (a delete for good, system labels, filters, settings) is refused before a request is made. OAuth token calls are not mailbox writes.
  */
 
 export const READ_SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.readonly'];
@@ -119,6 +119,12 @@ export class ManageDenied extends Error {}
 export class HistoryExpired extends Error {}
 /** The mail is not (or no longer) in the mailbox. */
 export class MailNotFound extends Error {}
+const noControl = (s: string) => [...s].filter((c) => { const n = c.charCodeAt(0); return n >= 32 && n !== 127; }).join('');
+/** Gmail refused a change because of a clash (a label of that name already exists). */
+export class GmailConflict extends Error {}
+/** The id of a label the person made (Gmail's system labels are words in capitals). */
+export const GMAIL_USER_LABEL = /^Label_[A-Za-z0-9_-]{1,100}$/;
+const gmailId = (id: string) => { if (!/^[A-Za-z0-9_-]{1,200}$/.test(id)) throw new ForbiddenMailboxWrite('Gmail change refused: not an id'); return id; };
 
 export function authorizeUrl(cfg: GoogleConfig, state: string, scopes: string[], loginHint?: string): string {
   const u = new URL(cfg.authUrl);
@@ -320,23 +326,51 @@ export class Gmail {
   readJson(path: string): Promise<any> { return this.request('GET', path); }
 
   /**
-   * The one write besides send: a person's explicit "mark read / unread", "flag / unflag" and "archive" in the inbox (decision 31). POST .../messages/{id}/modify with ONLY the labels
-   * UNREAD, STARRED and INBOX (add or remove); never trash, delete, or any other label. Needs gmail.modify: without it Google answers 403, which comes back as `ManageDenied`.
+   * The writes besides send: a person's explicit change in the inbox (decisions 31 and 59). Each goes through `change()` below and nothing else is let through:
+   *   labels of a mail   POST .../messages/{id}/modify touching ONLY UNREAD, STARRED, INBOX, SPAM and the person's own labels (Label_...): read, flag, archive and move (a move is a label change)
+   *   Delete             POST .../messages/{id}/trash (to the Trash, never for good) and .../untrash (Undo, or a move out of the Trash)
+   *   folders            POST .../labels, PATCH .../labels/{id} (name only), DELETE .../labels/{id}: only the person's own labels (Label_...); a label's removal leaves its mail in All Mail
+   * Never messages.delete, batchDelete, a system label's name, drafts, filters or settings. Needs gmail.modify: without it Google answers 403, which comes back as `ManageDenied`.
    */
-  async manage(grant: ManageGrant, id: string, change: { add?: Array<'UNREAD' | 'STARRED'>; remove?: Array<'UNREAD' | 'STARRED' | 'INBOX'> }): Promise<void> {
+  async manage(grant: ManageGrant, id: string, change: { add?: string[]; remove?: string[] }): Promise<any> {
     requireManageGrant(grant);
-    const path = `/gmail/v1/users/me/messages/${encodeURIComponent(id)}/modify`;
     const body = { addLabelIds: change.add ?? [], removeLabelIds: change.remove ?? [] };
-    const ok = new Set(['UNREAD', 'STARRED', 'INBOX']);
-    if (![...body.addLabelIds, ...body.removeLabelIds].every((l) => ok.has(l)) || body.addLabelIds.includes('INBOX' as never)) throw new ForbiddenMailboxWrite('Gmail modify may only touch UNREAD, STARRED and (to archive) INBOX');
+    const ok = (l: string) => ['UNREAD', 'STARRED', 'INBOX', 'SPAM'].includes(l) || GMAIL_USER_LABEL.test(l);
+    if (![...body.addLabelIds, ...body.removeLabelIds].every(ok)) throw new ForbiddenMailboxWrite('Gmail modify may only touch UNREAD, STARRED, INBOX, SPAM and the person\'s own labels');
+    return this.change(grant, 'POST', `/gmail/v1/users/me/messages/${gmailId(id)}/modify`, body);
+  }
+
+  /** Delete (to the Trash) or its Undo (out of the Trash). Never a delete for good. */
+  async manageTrash(grant: ManageGrant, id: string, toTrash: boolean): Promise<any> {
+    requireManageGrant(grant);
+    return this.change(grant, 'POST', `/gmail/v1/users/me/messages/${gmailId(id)}/${toTrash ? 'trash' : 'untrash'}`, undefined);
+  }
+
+  /** The person's own labels (Gmail's folders): make one, rename one, remove one. System labels are refused. */
+  async manageLabel(grant: ManageGrant, op: { kind: 'create'; name: string } | { kind: 'rename'; id: string; name: string } | { kind: 'delete'; id: string }): Promise<any> {
+    requireManageGrant(grant);
+    const name = (n: string) => { if (typeof n !== 'string' || !n.trim() || n.length > 225 || noControl(n) !== n) throw new ForbiddenMailboxWrite('Gmail label name refused'); return n; };
+    const own = (x: string) => { if (!GMAIL_USER_LABEL.test(x)) throw new ForbiddenMailboxWrite('Gmail may only change the person\'s own labels'); return x; };
+    if (op.kind === 'create') return this.change(grant, 'POST', '/gmail/v1/users/me/labels', { name: name(op.name), labelListVisibility: 'labelShow', messageListVisibility: 'show' });
+    if (op.kind === 'rename') return this.change(grant, 'PATCH', `/gmail/v1/users/me/labels/${own(op.id)}`, { name: name(op.name) });
+    return this.change(grant, 'DELETE', `/gmail/v1/users/me/labels/${own(op.id)}`, undefined);
+  }
+
+  private async change(grant: ManageGrant, method: 'POST' | 'PATCH' | 'DELETE', path: string, body: unknown): Promise<any> {
+    requireManageGrant(grant);
+    const allowed = (method === 'POST' && /^\/gmail\/v1\/users\/me\/(messages\/[A-Za-z0-9_-]{1,200}\/(modify|trash|untrash)|labels)$/.test(path))
+      || ((method === 'PATCH' || method === 'DELETE') && /^\/gmail\/v1\/users\/me\/labels\/Label_[A-Za-z0-9_-]{1,100}$/.test(path));
+    if (!allowed) throw new ForbiddenMailboxWrite(`${method} ${path} is not allowed: MARSA changes only what a person asked for in the inbox`);
     const r = await fetch(`${this.cfg.apiBase}${path}`, {
-      method: 'POST', headers: { authorization: `Bearer ${await this.access()}`, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(GMAIL_TIMEOUT_MS),
+      method, headers: { authorization: `Bearer ${await this.access()}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(GMAIL_TIMEOUT_MS),
     });
     if (r.status === 401) throw new ReconnectNeeded('access token refused');
     if (r.status === 403) throw new ManageDenied('Google refused the change: the mailbox was connected read-only');
-    if (r.status === 404) throw new MailNotFound('Gmail modify 404');
-    if (!r.ok) throw new Error(`Gmail modify ${r.status}`);
-    await r.arrayBuffer().catch(() => undefined);
+    if (r.status === 404) throw new MailNotFound(`Gmail ${method} ${path.includes('/labels') ? 'labels' : 'modify'} 404`);
+    if (r.status === 409) throw new GmailConflict('Gmail: a label of that name already exists');
+    if (!r.ok) throw new Error(`Gmail ${method} ${path.includes('/labels') ? 'labels' : 'modify'} ${r.status}`);
+    const text = await r.text().catch(() => '');
+    try { return text ? JSON.parse(text) : null; } catch { return null; }
   }
 
 

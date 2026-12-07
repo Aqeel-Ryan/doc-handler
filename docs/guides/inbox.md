@@ -1,8 +1,8 @@
 ---
 screen: Inbox
-path: /inbox
+path: /inbox /inbox/compose /inbox/read
 who: Coordinators, and an Owner the Admin marked as also a coordinator. Each sees their own mailbox and the company's common mailbox, nothing else. A manager, a plain Owner and the Admin have no inbox.
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 # Inbox
@@ -75,3 +75,15 @@ In the list header press **New mail**; on a mail press **Reply**, **Reply all** 
 - **Before you allow managing mail**, Reply and the others explain "Allow MARSA to manage this mailbox to write mail from here." and offer the consent; nothing fails. Opening a mail leaves it unread, and the inbox says why once.
 - **First time, no footer.** The editor offers **Set up your footer** once.
 - If your mailbox does not answer when you press Send, nothing is lost: the draft stays in Drafts and a second press sends it once. Only the mail text, subject and addresses on your screen and in your own Drafts folder exist: Spot keeps none of it in the browser.
+
+## Working like your usual mail (round 3.1)
+
+- Panes: drag the border between the folders, the mail list and the reading area, or move it with the arrow keys. The View menu hides the folder pane, puts the reading pane on the right or at the bottom, sets the density (Roomy, Cozy, Compact) and turns the keyboard keys on or off. This browser keeps your layout.
+- The mail list: Filter shows All, Unread, Flagged, To me or Has files; Sort orders by date, sender, subject or size. Tick several mails (or Ctrl+click, Shift+click, Shift+arrows) and use the bar above the list: Mark read, Mark unread, Flag, Archive, Delete or Move to. Right-click a mail (or press Shift+F10) for the same actions and Reply. Drag mail onto a folder to move it. After Archive, Delete or Move, Undo puts it back for a few seconds. Selecting, moving or deleting a mail never marks it read.
+- Delete moves mail to Deleted Items; nothing is deleted for good from MARSA.
+- Folders: right-click a folder for New subfolder, Rename, Delete (your own folders only) and Favorites.
+- Search: Alt+Q goes to the search box; the filters button adds From, To, Subject, dates, Has files and All folders. Esc leaves the search.
+- New windows: Open in a new window on a draft moves the draft to its own window (/inbox/compose); Shift+Enter, or the button on a message, opens a mail in its own window (/inbox/read). Opening it there counts as opening the mail.
+- Writing: the To, Cc and Bcc boxes suggest up to five addresses of your colleagues, customers and partners. Ctrl+B, Ctrl+I, Ctrl+U and Ctrl+K format; Ctrl+Enter sends (you still read the summary first). Download all saves every file of a mail at once.
+- Keys: N new mail; R reply; Shift+R reply all; Shift+F forward; E archive; Delete; Q mark read; U mark unread; Insert flag. Shift+? lists every key.
+

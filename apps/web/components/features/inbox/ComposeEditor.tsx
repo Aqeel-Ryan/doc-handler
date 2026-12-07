@@ -11,8 +11,12 @@ import {
 import { Icon } from '@/components/ui';
 import { Dialog, trapKeys } from '@/components/ui/Dialog';
 import { T, TD, useLang, useTr, useTrD } from '@/components/T';
+import { editorKey } from '@/lib/compose-keys';
+import { composeWindowUrl, POPOUT_FEATURES } from '@/lib/mail-window';
+import { AddressInput } from './AddressInput';
 
-export type ComposeResult = 'sent' | 'kept' | 'discarded' | 'drafts';
+/** How the editor closed. `popped`: the same draft (saved first) went on in a window of its own; this copy closed, so there is one draft, never two. */
+export type ComposeResult = 'sent' | 'kept' | 'discarded' | 'drafts' | 'popped';
 type SaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'failed';
 type Failure = { text: string; code: string | null; params: Record<string, unknown> };
 export type ComposeTitle = ComposeKind | 'draft';
@@ -22,16 +26,21 @@ const TITLES: Record<ComposeTitle, string> = { new: uiText('New mail'), reply: u
  * THE PLAIN COMPOSE EDITOR (ordinary mail: the draft lives in the person's OWN provider's Drafts folder, MARSA stores nothing of it, decision 13). It replaces the conversation pane (the right panel is absent
  * while composing); on a narrow screen the same pane is a full-screen dialog (same tree, so nothing typed is lost when the window is resized).
  *
- *  - Nothing sends by itself (decision 5): Send is a button the person presses, with the To, Cc and Subject in view just above it. There is no send shortcut.
+ *  - Nothing sends by itself (decision 5): Send is a button the person presses, with the To, Cc and Subject in view just above it. Ctrl or Cmd with Enter presses the same Send (decision 59: the usual web
+ *    mail keys; it is still the person pressing a key), with the same checks and the same guard against a second send. It was left out on purpose before decision 59.
+ *  - The usual writing keys inside the body: Ctrl or Cmd with B, I, U, K (link), Z, Y (lib/compose-keys.ts). To, Cc and Bcc suggest up to five addresses (AddressInput); the boxes stay plain text.
+ *  - "Open in a new window" (decision 59): the draft is saved, the same draft opens at /inbox/compose in a window of its own, and this copy closes (`popped`). `popped` set: this IS that window.
  *  - The words, subject and addresses live in this component's memory. The only copy is the provider's draft, saved through PUT .../drafts/:id about 2 seconds after the person stops typing. Every save of a
  *    Gmail or IMAP draft replaces the message, so the id the last answer carried is the one used next. Calls are made one at a time, so an id is never used after it was replaced.
  *  - The body is a small contentEditable (bold, italic, lists, a link). A paste brings in the PLAIN TEXT only; the server sanitises the HTML again. The body has dir="auto": it keeps its own direction, the chrome flips.
  *  - The footer is already in the draft (the data-marsa-footer block, its logo as cid:marsa-footer-logo): it is shown with the logo from the person's own footer, and saved back as it was.
  *  - Escape asks: keep the draft in Drafts, discard it, or keep writing.
  */
-export function ComposeEditor({ initial, title, commonAddress, fromCommon, footerOffer, logoDataUrl, narrow, onClose, onFooterOfferSeen }: {
+export function ComposeEditor({ initial, title, commonAddress, fromCommon, footerOffer, logoDataUrl, narrow, onClose, onFooterOfferSeen, popped = false }: {
   initial: ComposeDraft; title: ComposeTitle; commonAddress: string | null; fromCommon: boolean; footerOffer: boolean; logoDataUrl: string | null; narrow: boolean;
   onClose: (how: ComposeResult) => void; onFooterOfferSeen: () => void;
+  /** This editor is already the draft's own window (/inbox/compose): no "Open in a new window" button. Default: the inline editor of the inbox. */
+  popped?: boolean;
 }) {
   const tr = useTr();
   const trd = useTrD();
@@ -142,6 +151,22 @@ export function ComposeEditor({ initial, title, commonAddress, fromCommon, foote
     onClose(how);
   }
 
+  /**
+   * "Open in a new window": the window is opened at once (inside the click, so the browser allows it), the draft is saved (a save may replace its id), then the window is sent to that draft and this
+   * copy closes. A refused window or a failed save leaves everything here as it was.
+   */
+  async function popOut() {
+    if (sendingRef.current) return;
+    setFail(null);
+    const w = window.open('', '_blank', POPOUT_FEATURES);
+    if (!w) return setFail({ text: tr('The browser did not open a new window. Allow pop-up windows for MARSA, or go on writing here.'), code: null, params: {} });
+    if (timer.current) clearTimeout(timer.current);
+    const ok = await serial(saveNow);
+    if (!ok) { w.close(); return setFail({ text: saveErrRef.current ?? down, code: null, params: {} }); }
+    w.location.href = composeWindowUrl({ mailboxId: mb, draftId: idRef.current, title, fromCommon });
+    onClose('popped');
+  }
+
   // ── files ──
   async function addFiles(list: FileList | File[]) {
     setFileNote(null);
@@ -173,7 +198,15 @@ export function ComposeEditor({ initial, title, commonAddress, fromCommon, foote
   }
 
   // ── the toolbar (document.execCommand is deprecated but is what every browser still offers for a small editor; the server sanitises what comes out) ──
-  const cmd = (name: 'bold' | 'italic' | 'insertUnorderedList' | 'insertOrderedList') => { body.current?.focus(); document.execCommand(name); touch(); };
+  const cmd = (name: 'bold' | 'italic' | 'underline' | 'undo' | 'redo' | 'insertUnorderedList' | 'insertOrderedList') => { body.current?.focus(); document.execCommand(name); touch(); };
+  /** The writing keys inside the body (Ctrl or Cmd with B, I, U, K, Z, Y): the same commands as the toolbar, so every change is saved like a click's. */
+  const onBodyKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    const k = editorKey(e, true);
+    if (!k || k === 'send') return;
+    e.preventDefault();
+    if (k === 'link') openLink(); else cmd(k);
+  };
   const openLink = () => {
     const sel = window.getSelection();
     range.current = sel && sel.rangeCount && body.current?.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
@@ -205,6 +238,8 @@ export function ComposeEditor({ initial, title, commonAddress, fromCommon, foote
   const onKey = (e: React.KeyboardEvent) => {
     if (asking || linkOpen) return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setAsking('esc'); return; }
+    // Ctrl or Cmd with Enter: the Send button, pressed by a key (decision 59); nothing happens when the button could not be pressed
+    if (!e.nativeEvent.isComposing && editorKey(e, false) === 'send') { e.preventDefault(); if (mayPress) void send(); return; }
     if (narrow) trapKeys(pane.current, e);
   };
   // on a narrow screen the pane is a dialog: focus is already inside it; the page behind it does not take Tab
@@ -221,6 +256,7 @@ export function ComposeEditor({ initial, title, commonAddress, fromCommon, foote
       <div className="compose-bar">
         <h2 id="compose-h" style={{ margin: 0 }} data-testid="compose-title"><TD>{TITLES[title]}</TD></h2>
         <span className="compose-save small" role="status" aria-live="polite" data-testid="compose-saved" data-state={save}>{savedWords}</span>
+        {!popped && !narrow && <button type="button" className="button small" onClick={() => void popOut()} disabled={sending} data-testid="compose-popout" title={tr('Open in a new window')}><Icon name="expand" size={16} /><T>Open in a new window</T></button>}
         <button type="button" className="button small compose-close" onClick={() => setAsking('esc')} data-testid="compose-close"><Icon name="x" size={16} /><T>Close</T></button>
       </div>
 
@@ -234,12 +270,12 @@ export function ComposeEditor({ initial, title, commonAddress, fromCommon, foote
       {common && <p className="small muted" style={{ margin: 0 }} data-testid="compose-cc-why"><Icon name="info" size={14} /> <T>Replies to the common mailbox go from your own mailbox, with the common mailbox in Cc.</T></p>}
 
       <div className="compose-fields">
-        <label className="field"><span><T>To</T></span>
-          <input className="input" name="composeTo" dir="ltr" autoComplete="off" value={to} onChange={(e) => { setTo(e.target.value); touch(); }} data-testid="compose-to" aria-invalid={parseRecipients(to).invalid.length > 0 || undefined} /></label>
-        <label className="field"><span><T>Cc</T></span>
-          <input className="input" name="composeCc" dir="ltr" autoComplete="off" value={cc} onChange={(e) => { setCc(e.target.value); touch(); }} data-testid="compose-cc" aria-invalid={parseRecipients(cc).invalid.length > 0 || undefined} /></label>
+        <div className="field"><label className="field-label" htmlFor="compose-to-box"><T>To</T></label>
+          <AddressInput id="compose-to-box" name="composeTo" value={to} onChange={(v) => { setTo(v); touch(); }} testId="compose-to" invalid={parseRecipients(to).invalid.length > 0} /></div>
+        <div className="field"><label className="field-label" htmlFor="compose-cc-box"><T>Cc</T></label>
+          <AddressInput id="compose-cc-box" name="composeCc" value={cc} onChange={(v) => { setCc(v); touch(); }} testId="compose-cc" invalid={parseRecipients(cc).invalid.length > 0} /></div>
         {showBcc
-          ? <label className="field"><span><T>Bcc</T></span><input className="input" name="composeBcc" dir="ltr" autoComplete="off" value={bcc} onChange={(e) => { setBcc(e.target.value); touch(); }} data-testid="compose-bcc" /></label>
+          ? <div className="field"><label className="field-label" htmlFor="compose-bcc-box"><T>Bcc</T></label><AddressInput id="compose-bcc-box" name="composeBcc" value={bcc} onChange={(v) => { setBcc(v); touch(); }} testId="compose-bcc" /></div>
           : <div><button type="button" className="button small" onClick={() => setShowBcc(true)} data-testid="compose-show-bcc" aria-expanded="false"><T>Add Bcc</T></button></div>}
         {sum.invalid.length > 0 && <p className="form-error" role="alert" style={{ margin: 0 }} data-testid="compose-bad-address"><T>These are not email addresses:</T> <bdi dir="ltr">{sum.invalid.join(', ')}</bdi></p>}
         <label className="field"><span><T>Subject</T></span>
@@ -265,7 +301,7 @@ export function ComposeEditor({ initial, title, commonAddress, fromCommon, foote
           </div>
         )}
         <div id="compose-body" ref={body} className="compose-body" contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label={tr('Message')} dir="auto" spellCheck data-testid="compose-body"
-          onInput={touch} onPaste={onPaste} onDrop={(e) => { if (!e.dataTransfer.files.length) e.preventDefault(); }} />
+          onInput={touch} onKeyDown={onBodyKey} onPaste={onPaste} onDrop={(e) => { if (!e.dataTransfer.files.length) e.preventDefault(); }} />
       </div>
 
       <div className="compose-files" data-testid="compose-files">

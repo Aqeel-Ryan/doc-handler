@@ -7,7 +7,7 @@ import { fileSize } from '../lib/inbox';
 const web = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const src = (f: string) => fs.readFileSync(path.join(web, f), 'utf8');
 const code = (f: string) => src(f).replace(/\/\*[\s\S]*?\*\/|(^|[^:])\/\/.*$/gm, '$1');
-const COMPOSE_FILES = ['lib/compose.ts', 'components/features/inbox/ComposeEditor.tsx', 'components/features/inbox/RfqMailEditor.tsx', 'components/features/inbox/InboxView.tsx', 'components/features/mailboxes/ConsentPanel.tsx'];
+const COMPOSE_FILES = ['lib/compose.ts', 'lib/compose-keys.ts', 'components/features/inbox/ComposeEditor.tsx', 'components/features/inbox/AddressInput.tsx', 'components/features/inbox/ComposeWindow.tsx', 'components/features/inbox/RfqMailEditor.tsx', 'components/features/inbox/InboxView.tsx', 'components/features/mailboxes/ConsentPanel.tsx'];
 
 describe('addresses', () => {
   it('knows a plain address from a piece of text', () => {
@@ -100,11 +100,12 @@ describe('nothing about a mail lands in the browser, and nothing sends by itself
       expect(/localStorage|sessionStorage|indexedDB|document\.cookie|caches\.|navigator\.storage|history\.(push|replace)State|console\./.test(t), f).toBe(false);
     }
   });
-  it('the editors have no send shortcut: Send is a button, and the one call to the send route is made from it', () => {
+  it('nothing sends by itself: the plain editor sends from the Send button or Ctrl/Cmd+Enter (decision 59, a person pressing a key), both through the ONE send() with its checks; the RFQ editor has no shortcut', () => {
     const plain = code('components/features/inbox/ComposeEditor.tsx');
-    expect(/ctrlKey|metaKey/.test(plain)).toBe(false);
+    expect(/ctrlKey|metaKey/.test(plain)).toBe(false);   // the keys are read in lib/compose-keys.ts (editorKey), never here
     expect([...plain.matchAll(/\/send`/g)]).toHaveLength(1);
-    expect([...plain.matchAll(/void send\(\)/g)]).toHaveLength(1);
+    expect([...plain.matchAll(/void send\(\)/g)]).toHaveLength(2);
+    expect(plain).toMatch(/editorKey\(e, false\) === 'send'\) \{ e\.preventDefault\(\); if \(mayPress\) void send\(\);/);
     expect(plain).toContain('data-testid="compose-send"');
     const rfq = code('components/features/inbox/RfqMailEditor.tsx');
     expect(/ctrlKey|metaKey/.test(rfq)).toBe(false);

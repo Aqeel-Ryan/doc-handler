@@ -13,8 +13,10 @@ import { BlockedHost, isProduction, resolveGuarded } from './net-guard.ts';
  * Folders are opened with EXAMINE (read-only), never SELECT, and bodies are fetched with BODY.PEEK, so
  * nothing is ever marked read, moved, flagged or deleted.
  *
- * ONE EXCEPTION, a person's explicit click in the inbox (decision 31): a client opened with `mayManage` may also SELECT a folder, UID STORE the flag \Seen or \Flagged (or \Deleted, only
- * together with a UID EXPUNGE of that one UID), UID MOVE or UID COPY one message to a folder, and UID EXPUNGE one UID. Never a plain EXPUNGE, never DELETE, never a range of messages.
+ * UID SORT (RFC 5256) is a read like UID SEARCH: it only orders UIDs.
+ * ONE EXCEPTION, a person's explicit click in the inbox (decisions 31 and 59): a client opened with `mayManage` may also SELECT a folder, UID STORE the flag \Seen or \Flagged (or \Deleted, only
+ * together with a UID EXPUNGE of that one UID), UID MOVE or UID COPY one message to a folder, UID EXPUNGE one UID, and CREATE, RENAME or DELETE one folder the person names (never INBOX; the
+ * manage door deletes only an EMPTY folder, so no mail is removed for good). Never a plain EXPUNGE, never a range of messages.
  * Only the inbox write routes open such a client (through '@spot/mail/manage'); reading code never passes `mayManage`.
  *
  * TLS is required: implicit TLS (993) or STARTTLS (143, refused if the server does not offer it).
@@ -63,6 +65,13 @@ export function assertImapCommandAllowed(line: string, ctx: CommandContext = {})
     case 'SELECT':
       if (!ctx.mayManage) refuse('SELECT');
       return;
+    case 'CREATE': case 'RENAME': case 'DELETE': {
+      // a folder the person made, by name: one argument (two for RENAME), each one quoted mailbox name; never INBOX
+      if (!ctx.mayManage) refuse(verb);
+      const args = [...line.slice(verb.length).matchAll(/"((?:[^"\\]|\\.)*)"|(\S+)/g)].map((m) => (m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : m[2]!));
+      if (args.length !== (verb === 'RENAME' ? 2 : 1) || args.some((a) => !a || /^inbox$/i.test(a) || /[*%\r\n]/.test(a))) refuse(`${verb} in this form`);
+      return;
+    }
     case 'LOGIN':
       if (ctx.loggedIn) refuse('LOGIN twice');
       return;
@@ -76,7 +85,7 @@ export function assertImapCommandAllowed(line: string, ctx: CommandContext = {})
     }
     case 'UID': {
       const sub = (words[1] ?? '').toUpperCase();
-      if (sub === 'SEARCH') return;
+      if (sub === 'SEARCH' || sub === 'SORT') return;
       if (sub === 'STORE' || sub === 'MOVE' || sub === 'COPY' || sub === 'EXPUNGE') {
         if (!ctx.mayManage) refuse(`UID ${sub}`);
         const ok = sub === 'STORE' ? /^\s*UID\s+STORE\s+\d+\s+[+-]FLAGS(?:\.SILENT)?\s+\(\\(?:Seen|Flagged|Deleted)\)\s*$/i.test(line)
@@ -498,6 +507,23 @@ export class ImapClient {
   /** UIDs from `lo` to `hi` (a number or '*'). "n:*" always includes the highest UID, so the caller filters. */
   searchRange(lo: number, hi: number | '*'): Promise<number[]> { return this.searchLines(`UID ${Math.max(1, Math.floor(lo))}:${hi}`); }
 
+  /** UID SEARCH with criteria the inbox port built (its own keys only; non-ASCII words as UTF-8 literals). */
+  search(parts: Array<string | Buffer>): Promise<number[]> {
+    return parts.some((p) => Buffer.isBuffer(p)) ? this.searchLines('CHARSET UTF-8', ...parts) : this.searchLines(...parts);
+  }
+
+  /**
+   * UID SORT (RFC 5256): the UIDs matching `parts`, in the server's order for `keys` (for example "REVERSE ARRIVAL"). Only when the server offers SORT; null otherwise (the caller orders a page itself).
+   * A read: it opens nothing for writing and touches no flag.
+   */
+  async sort(keys: string, parts: Array<string | Buffer>): Promise<number[] | null> {
+    if (!this.capabilities.has('SORT')) return null;
+    const r = await this.ok('UID SORT', `(${keys})`, 'UTF-8', ...(parts.length ? parts : ['ALL']));
+    const uids = r.untagged.filter((u) => /^SORT\b/i.test(u.text)).flatMap((u) => u.text.slice(4).trim().split(/\s+/).filter(Boolean).map(Number));
+    const seen = new Set<number>();
+    return uids.filter((n) => Number.isInteger(n) && n > 0 && !seen.has(n) && seen.add(n));
+  }
+
   /** The person's words, searched in the subject, the sender and the body text (one OR of three), by the server. Non-ASCII words go as UTF-8 literals. */
   searchText(q: string): Promise<number[]> {
     const word = q.replace(/[\r\n]+/g, ' ').trim();
@@ -569,14 +595,29 @@ export class ImapClient {
     await this.ok('UID EXPUNGE', String(uid));
   }
 
-  /** Moves ONE message to another folder: UID MOVE when the server has it (RFC 6851), else UID COPY, then \\Deleted and a UID EXPUNGE of that one UID (needs UIDPLUS, else refused). */
-  async moveOne(uid: number, folder: string): Promise<void> {
-    if (this.capabilities.has('MOVE')) { await this.ok('UID MOVE', String(uid), this.mailboxArg(folder)); return; }
+  /**
+   * Moves ONE message to another folder: UID MOVE when the server has it (RFC 6851), else UID COPY, then \\Deleted and a UID EXPUNGE of that one UID (needs UIDPLUS, else refused).
+   * Answers the message's UIDVALIDITY and UID in the target folder when the server says them (UIDPLUS COPYUID, RFC 4315), else null.
+   */
+  async moveOne(uid: number, folder: string): Promise<{ uidValidity: string; uid: number } | null> {
+    const copyUid = (r: { text: string; untagged: Response[] }) => {
+      const m = `${r.text} ${r.untagged.map((u) => u.text).join(' ')}`.match(/\[COPYUID (\d+) (\d+) (\d+)\]/i);
+      return m && Number(m[2]) === uid ? { uidValidity: m[1]!, uid: Number(m[3]) } : null;
+    };
+    if (this.capabilities.has('MOVE')) return copyUid(await this.ok('UID MOVE', String(uid), this.mailboxArg(folder)));
     if (!this.capabilities.has('UIDPLUS')) throw new MailProblem('protocol', 'This mail server cannot move one message safely, so MARSA did not.');
-    await this.ok('UID COPY', String(uid), this.mailboxArg(folder));
+    const r = await this.ok('UID COPY', String(uid), this.mailboxArg(folder));
     await this.ok('UID STORE', String(uid), '+FLAGS.SILENT (\\Deleted)');
     await this.ok('UID EXPUNGE', String(uid));
+    return copyUid(r);
   }
+
+  /** Makes one folder (the name already in the server's form: modified UTF-7, the hierarchy delimiter inside). A person's click only. */
+  async createFolder(name: string): Promise<void> { await this.ok('CREATE', this.mailboxArg(name)); }
+  /** Renames one folder. A person's click only. */
+  async renameFolder(from: string, to: string): Promise<void> { await this.ok('RENAME', this.mailboxArg(from), this.mailboxArg(to)); }
+  /** Deletes one folder. A person's click only, and the manage door calls it only for a folder with no mail and no folders in it. */
+  async deleteFolder(name: string): Promise<void> { await this.ok('DELETE', this.mailboxArg(name)); }
 
   async noop() { await this.ok('NOOP'); }
 
@@ -631,4 +672,34 @@ export function findSentFolder(folders: Folder[]): string | null {
     if (f) return f.name;
   }
   return null;
+}
+
+/**
+ * Folder names on the wire are "modified UTF-7" (RFC 3501 section 5.1.3): printable ASCII as itself ("&" as "&-"), everything else as "&" + modified base64 of UTF-16 + "-".
+ * The inbox shows the decoded name and sends the encoded one.
+ */
+export function encodeMailboxName(name: string): string {
+  let out = '', run = '';
+  const flush = () => {
+    if (!run) return;
+    const u16 = Buffer.alloc(run.length * 2);
+    for (let i = 0; i < run.length; i++) u16.writeUInt16BE(run.charCodeAt(i), i * 2);
+    out += `&${u16.toString('base64').replace(/=+$/, '').replace(/\//g, ',')}-`;
+    run = '';
+  };
+  for (const ch of name) {
+    const c = ch.codePointAt(0)!;
+    if (c >= 0x20 && c <= 0x7e) { flush(); out += ch === '&' ? '&-' : ch; } else run += ch;
+  }
+  flush();
+  return out;
+}
+export function decodeMailboxName(wire: string): string {
+  return wire.replace(/&([A-Za-z0-9+,]*)-/g, (_m, b: string) => {
+    if (!b) return '&';
+    const bytes = Buffer.from(b.replace(/,/g, '/'), 'base64');
+    let s = '';
+    for (let i = 0; i + 1 < bytes.length; i += 2) s += String.fromCharCode(bytes.readUInt16BE(i));
+    return s;
+  });
 }
