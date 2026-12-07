@@ -17,7 +17,7 @@ const quotingError = (e: unknown): never => {
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const body = z.object({
   locode: z.string().trim().length(5), mode: z.enum(TARIFF_MODES), equipmentKey: z.enum(TARIFF_EQUIPMENT).nullable().optional(), label: z.string().trim().min(1).max(120),
-  amount: z.number().positive().max(1e9), currency: z.string().trim().length(3), basis: z.enum(TARIFF_BASES), validFrom: date, validTo: date.nullable().optional(),
+  amount: z.number().positive().max(1e9), currency: z.string().trim().min(1).max(30), basis: z.enum(TARIFF_BASES), validFrom: date, validTo: date.nullable().optional(),
   note: z.string().trim().max(300).nullable().optional(), active: z.boolean().optional(),
 }).strict();
 

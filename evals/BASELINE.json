@@ -1,8 +1,8 @@
 {
- "commit": "ee8cbaf",
+ "commit": "25cac2a",
  "dirty": true,
- "accepted_at": "2026-12-06T10:26:57.786Z",
- "reason": "round 1.0: first baseline, re-stamped after the review fixes (gate now fails on lost scores and shrunk totals)",
+ "accepted_at": "2026-12-07T00:00:39.927Z",
+ "reason": "new eval: cargo facts blind set 55/81 pinned (no other score changed)",
  "scores": {
   "sorter-set-a": {
    "passed": 40,
@@ -88,6 +88,11 @@
    "passed": 10,
    "total": 10,
    "score": 1
+  },
+  "cargo-facts-blind": {
+   "passed": 55,
+   "total": 81,
+   "score": 0.6790123456790124
   }
  }
 }

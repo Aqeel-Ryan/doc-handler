@@ -20,7 +20,7 @@ export function SheetBreakdown({ charges }: { charges: SourcingQuote['charges'] 
             : s.basis === 'percent_of_freight' ? tr('Line {line}: {label}: {pct} % of the freight, {total}', { line: s.line_no, label, pct: money(c.amount), total })
               : s.break_from_kg != null ? tr('Line {line}: {label}: {qty} kg x {price} (the break from {from} kg) = {total}', { line: s.line_no, label, qty: money(s.quantity), price: `${c.currency} ${money(c.amount)}`, from: s.break_from_kg, total })
                 : tr('Line {line}: {label}: {qty} x {price} = {total}', { line: s.line_no, label, qty: money(s.quantity), price: `${c.currency} ${money(c.amount)}`, total });
-          return <li key={i} data-testid="sheet-step" data-line={s.line_no} data-section={c.section}><span dir="auto">{text}</span>{s.note === 'no_trucks' && <div className="muted"><T>The RFQ has no truck count: priced for 1 truck.</T></div>}</li>;
+          return <li key={i} data-testid="sheet-step" data-line={s.line_no} data-section={c.section}><span dir="auto">{text}</span></li>;
         })}
       </ul>
     </details>

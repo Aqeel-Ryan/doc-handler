@@ -3,8 +3,8 @@
   {
    "commit": "dirty",
    "dirty": true,
-   "basedOn": "608c370",
-   "at": "2026-12-06T22:25:16.280Z",
+   "basedOn": "25cac2a",
+   "at": "2026-12-07T00:01:26.764Z",
    "scores": {
     "sorter-set-a": {
      "passed": 40,
@@ -90,6 +90,11 @@
      "passed": 10,
      "total": 10,
      "score": 1
+    },
+    "cargo-facts-blind": {
+     "passed": 55,
+     "total": 81,
+     "score": 0.6790123456790124
     }
    }
   }

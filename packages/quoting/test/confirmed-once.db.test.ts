@@ -36,16 +36,19 @@ const SAYS = { from: 'port', to: 'port', covers_to: null, text: 'Port to port ra
 const WORDS = 'Port to port, discharge at Hamad';
 
 describe('carried: the same question, the same RFQ, the same words (decision 43)', () => {
-  it('[answered:coverage_carried] a coverage answered once answers a quote that says exactly the same, shown as carried, and the log row is not an agreement', async () => {
+  it('[answered:coverage_carried] a coverage answered once answers a later quote of the SAME partner that says exactly the same, shown as carried, and the log row is not an agreement', async () => {
     const w = await world(worlds);
     await as(w, async (tx) => {
       const rfq = await rfqAt(tx, w);
-      await quote(tx, rfq.id, 'Alpha', 900, SAYS, WORDS);
-      await quote(tx, rfq.id, 'Beta', 1000, SAYS, WORDS);
+      const p = await mkPartner(tx, { name: 'Alpha' });
+      const q1 = await quoteBy(tx, rfq.id, p, 900, SAYS, WORDS);
       await runComparison(tx, actor(w), rfq.id, { now: NOW });
       const a = await optionOf(tx, rfq.id, 'Alpha');
       await chooseOption(tx, actor(w), rfq.id, a.id, [], { now: NOW, coverage: { answer: 'yes' } });
-      const b = await optionOf(tx, rfq.id, 'Beta');
+      await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE id = $1`, [q1]);   // the partner revises its price and says the same words
+      await quoteBy(tx, rfq.id, p, 950, SAYS, WORDS);
+      await runComparison(tx, actor(w), rfq.id, { now: NOW });
+      const b = await optionOf(tx, rfq.id, 'Alpha');
       expect(b.coverageQuestion.needed).toBe(false);
       expect(b.coverageQuestion.auto).toMatchObject([{ basis: 'carried', answer: 'yes', by: 'Sara Coordinator' }]);
       await chooseOption(tx, actor(w), rfq.id, b.id, [], { now: NOW });   // no coverage given: nothing is asked
@@ -58,6 +61,25 @@ describe('carried: the same question, the same RFQ, the same words (decision 43)
       const acc = (await reviewAccuracy(tx)).find((r) => r.kind === 'coverage')!;
       expect(acc).toMatchObject({ reviews: 1, carried: 1, matched: 0 });
       expect(acc.agreedSeen + acc.agreedUnseen).toBe(0);
+    });
+  });
+
+  it('[answered:coverage_not_across_partners] the SAME sentence from two partners does not carry (ruled 7 Dec: the partner is in the key); the person is asked for the second partner too', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await rfqAt(tx, w);
+      await quote(tx, rfq.id, 'Alpha', 900, SAYS, WORDS);
+      await quote(tx, rfq.id, 'Beta', 1000, SAYS, WORDS);
+      await runComparison(tx, actor(w), rfq.id, { now: NOW });
+      await chooseOption(tx, actor(w), rfq.id, (await optionOf(tx, rfq.id, 'Alpha')).id, [], { now: NOW, coverage: { answer: 'yes' } });
+      const b = await optionOf(tx, rfq.id, 'Beta');
+      expect(b.coverageQuestion.needed).toBe(true);
+      expect(b.coverageQuestion.auto).toEqual([]);
+      await expect(chooseOption(tx, actor(w), rfq.id, b.id, [], { now: NOW })).rejects.toMatchObject({ code: 'coverage_question' });
+      // and the two partners' keys are different texts
+      const keys = (await tx.query(`SELECT text_shown FROM rfq_confirmation WHERE rfq_id = $1 AND field = 'coverage' AND state = 'live'`, [rfq.id])).rows.map((r) => r.text_shown as string);
+      expect(keys).toHaveLength(1);
+      expect(keys[0]).toMatch(/\| partner [0-9a-f-]{36} \|/);
     });
   });
 
@@ -111,23 +133,22 @@ describe('carried: the same question, the same RFQ, the same words (decision 43)
     const w = await world(worlds);
     await as(w, async (tx) => {
       const rfq = await rfqAt(tx, w);
-      await quote(tx, rfq.id, 'Alpha', 900, SAYS, WORDS);
-      await quote(tx, rfq.id, 'Beta', 1000, SAYS, WORDS);
-      await quote(tx, rfq.id, 'Gamma', 1100, SAYS, WORDS);
+      const p = await mkPartner(tx, { name: 'Alpha' });
+      let last = await quoteBy(tx, rfq.id, p, 900, SAYS, WORDS);
       await runComparison(tx, actor(w), rfq.id, { now: NOW });
       await chooseOption(tx, actor(w), rfq.id, (await optionOf(tx, rfq.id, 'Alpha')).id, [], { now: NOW, coverage: { answer: 'yes' } });
-      const beta = await optionOf(tx, rfq.id, 'Beta'), gamma = await optionOf(tx, rfq.id, 'Gamma');
+      const revise = async (total: number) => { await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE id = $1`, [last]); last = await quoteBy(tx, rfq.id, p, total, SAYS, WORDS); await runComparison(tx, actor(w), rfq.id, { now: NOW }); return optionOf(tx, rfq.id, 'Alpha'); };
+      const beta = await revise(950);   // the same partner, the same words: carried
       expect(beta.coverageQuestion.auto).toHaveLength(1);
-      // Undo for Beta: asked again, and never carried to Beta again
+      // Undo for it: asked again, and never carried to that quote again
       await undoConfirmation(tx, { rfqId: rfq.id, field: 'coverage', targetKey: beta.partnerQuoteIds[0]!, text: beta.coverageQuestion.auto[0]!.text, actor: actor(w), basis: 'carried' });
-      expect((await optionOf(tx, rfq.id, 'Beta')).coverageQuestion).toMatchObject({ needed: true, auto: [] });
+      expect((await optionOf(tx, rfq.id, 'Alpha')).coverageQuestion).toMatchObject({ needed: true, auto: [] });
       expect(await isBlocked(tx, rfq.id, 'coverage', beta.partnerQuoteIds[0]!, beta.coverageQuestion.auto[0]!.text)).toBe(true);
-      // the destination is edited: nothing carries any more
-      expect((await optionOf(tx, rfq.id, 'Gamma')).coverageQuestion.auto).toHaveLength(1);
+      // a later revision carries again; then the destination is edited: nothing carries any more
+      expect((await revise(980)).coverageQuestion.auto).toHaveLength(1);
       const closure = await invalidateFor(tx, rfq.id, ['destination'], actor(w), 'edit');
       expect(closure.confirmations).toEqual(expect.arrayContaining(['coverage', 'second_lane', 'place']));
-      expect((await optionOf(tx, rfq.id, 'Gamma')).coverageQuestion).toMatchObject({ needed: true, auto: [] });
-      void gamma;
+      expect((await optionOf(tx, rfq.id, 'Alpha')).coverageQuestion).toMatchObject({ needed: true, auto: [] });
     });
   });
 

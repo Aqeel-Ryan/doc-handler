@@ -49,3 +49,12 @@ describe('the templates', () => {
     expect(parseSheetCsv(csv.replace('SA,QA', 'TR,QA'), { mode: 'FTL', currency: 'SAR', resolver }).problems.map((x) => x.code)).toEqual(['country_bad']);
   });
 });
+
+describe('currency written as an unambiguous name (the one table in the kernel)', () => {
+  const rowsOf = (cur: string) => ['type,origin,destination,equipment,basis,rate,currency', `rate,CNSGH,QAHMD,40HC,per container,5200,${cur}`].join('\n');
+  it('RMB in a row is CNY, so it is the sheet\'s own currency; "$" and "dollar" are another currency than CNY and are a problem, as before', () => {
+    expect(parseSheetCsv(rowsOf('RMB'), { mode: 'FCL', currency: 'CNY', resolver }).problems).toEqual([]);
+    expect(parseSheetCsv(rowsOf('rmb'), { mode: 'FCL', currency: 'RMB', resolver }).problems).toEqual([]);   // the sheet's currency is read the same way
+    for (const bad of ['$', 'dollar']) expect(parseSheetCsv(rowsOf(bad), { mode: 'FCL', currency: 'CNY', resolver }).problems.map((x) => x.code), bad).toEqual(['currency_other']);
+  });
+});

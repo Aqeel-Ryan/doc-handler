@@ -70,10 +70,14 @@ describe('priceFromSheet: hand-worked figures', () => {
     expect(applicableSurcharges([{ ...border, fromCountry: null, toCountry: null }], { ...cross, destCountry: 'AE' })).toHaveLength(1);
     expect(applicableSurcharges([border], { ...cross, mode: 'FCL' })).toEqual([]);
   });
-  it('FTL with no truck count: priced for 1 truck, and the step says so', () => {
+  it('FTL with no truck count is NOT priced for one truck: the line is not priced and the note says to ask the customer or enter it', () => {
     const l = line({ lineNo: 2, basis: 'per_truck', amount: 3400 });
-    const r = priceFromSheet({ ...base, mode: 'FTL', line: l, group: [l], cargo: { weightKg: null, volumeCbm: null, equipment: {} } });
-    expect(r).toMatchObject({ ok: true, freight: 3400, notes: ['The RFQ has no truck count: priced for 1 truck.'] });
+    for (const equipment of [{}, { trucks: 0 }, { trucks: null }]) {
+      const r = priceFromSheet({ ...base, mode: 'FTL', line: l, group: [l], cargo: { weightKg: null, volumeCbm: null, equipment } });
+      expect(r).toMatchObject({ ok: false, code: 'no_trucks' });
+      expect(r.ok === false && r.why).toMatch(/The RFQ has no truck count: ask the customer or enter it\.$/);
+    }
+    expect(priceFromSheet({ ...base, mode: 'FTL', line: l, group: [l], cargo: { weightKg: null, volumeCbm: null, equipment: { trucks: 1 } } })).toMatchObject({ ok: true, freight: 3400 });
   });
   it('LTL per kg with a minimum: 1,800 kg x 0.42 = 756; 600 kg x 0.42 = 252 -> minimum 500', () => {
     const l = line({ lineNo: 2, basis: 'per_kg', amount: 0.42, minCharge: 500 });

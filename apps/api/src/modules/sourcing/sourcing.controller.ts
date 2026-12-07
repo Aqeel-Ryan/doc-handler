@@ -26,7 +26,7 @@ const laneIdsBody = z.array(z.string().uuid()).min(1).max(2);
 const quoteBody = z.object({
   /** Which lane(s) the price covers: required on a two-lane RFQ (both = a through rate); optional on a one-lane RFQ; any lane named must be a lane of this RFQ (else 400). */
   laneIds: laneIdsBody.optional(),
-  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/), unit_amount: z.number().positive().max(1e9), unit: z.enum(UNITS), unit_said: z.string().trim().max(60).nullable().optional(),
+  currency: z.string().trim().min(1).max(30), unit_amount: z.number().positive().max(1e9), unit: z.enum(UNITS), unit_said: z.string().trim().max(60).nullable().optional(),
   transit_days: z.number().int().positive().max(365).nullable().optional(), etd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), valid_until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   carrier: z.string().trim().max(120).nullable().optional(), notes: z.string().trim().max(1000).nullable().optional(),
   routing: z.enum(['direct', 'via_hub']).nullable().optional(), via_port: z.string().trim().max(120).nullable().optional(),
@@ -36,7 +36,7 @@ const quoteBody = z.object({
   /** Charge lines the person typed, by section. */
   hand_charges: z.array(z.object({
     section: z.enum(['origin', 'freight', 'destination', 'other']), label: z.string().trim().min(1).max(120), amount: z.number().positive().max(1e9),
-    currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/), basis: z.enum(['flat', 'per_container', 'per_cbm', 'per_kg', 'per_truck', 'per_pallet', 'per_bl', 'per_shipment', 'per_awb']).default('flat'),
+    currency: z.string().trim().min(1).max(30), basis: z.enum(['flat', 'per_container', 'per_cbm', 'per_kg', 'per_truck', 'per_pallet', 'per_bl', 'per_shipment', 'per_awb']).default('flat'),
   })).max(40).optional(),
 });
 
@@ -87,6 +87,8 @@ export class SourcingController {
       const canClose = r.status === 'open' && r.stage === 'sourcing' && (received > 0 || passed);
       return {
         stage: r.stage, startedAt: r.sourcing_started_at, deadline: r.rfq_deadline, canClose,
+        // the company's quotation currency: the hand-entered price form starts on it (empty when none is set)
+        quoteCurrency: ((await tx.query(`SELECT trim(quote_currency) AS c FROM company_setting LIMIT 1`)).rows[0]?.c as string | null | undefined) || null,
         lanes: await sourcingLanes(tx, id),
         suggestions: await suggestPartners(tx, id).catch(() => []),
         requests: messages.map((m) => ({ id: m.id, laneIds: (m.lane_ids as string[] | null) ?? (m.lane_id ? [m.lane_id as string] : []), status: m.status, kind: m.kind, partnerId: m.partner_id, partnerName: m.partner_name, to: m.to_addrs, subject: m.subject, body: m.body, language: m.language, remindersSent: m.reminders_sent, chaseStopped: !!m.chase_stopped_at, sentAt: m.sent_at, stuck: isStuckSending(m.status, m.claimed_at, this.deps.now()) })),

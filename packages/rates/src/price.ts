@@ -4,7 +4,7 @@ import type { LineBasis, Section, SheetCargo, SheetLine, SheetMode, SheetSurchar
 
 /**
  * One quote worked out from a sheet. PURE. Every number is a sheet line multiplied by what the RFQ itself holds; a quantity the RFQ does not give is NOT guessed (the quote is not made and the
- * reason is said), the one exception being the old rule for a full truck: no truck count means one truck, and the step says so. The result is a list of STEPS: each names the sheet line
+ * reason is said), a truck count the RFQ does not give is no exception (round 2.0 of batch 2: the old "no truck count means one truck" rule is gone; the line is not priced and the note says to ask the customer or enter it). The result is a list of STEPS: each names the sheet line
  * (its row number in the upload) it came from, the quantity, and what it came to, so a person can check every figure against the file.
  */
 export interface PriceStep {
@@ -13,8 +13,8 @@ export interface PriceStep {
   section: Section; lineNo: number; label: string; basis: LineBasis | 'percent_of_freight'; unit: string; qty: number; amount: number; total: number; currency: string;
   /** The break the chargeable weight fell in (air). */
   breakFromKg?: number;
-  /** Said in words by the screen from the code: no_trucks (priced for 1), minimum (the minimum took over). */
-  noteCode?: 'no_trucks' | 'minimum';
+  /** Said in words by the screen from the code: minimum (the minimum took over). */
+  noteCode?: 'minimum';
   noteParams?: Record<string, string | number>;
 }
 export type PriceResult =
@@ -29,7 +29,10 @@ export const normEquipment = (v: unknown): string | null => {
   return k || null;
 };
 
-interface Quantity { qty: number; unit: string; note?: PriceStep['noteCode'] }
+/** Said when a per-truck line meets an RFQ with no truck count (also the API's message). */
+export const NO_TRUCKS_WHY = 'The RFQ has no truck count: ask the customer or enter it.';
+
+interface Quantity { qty: number; unit: string }
 type Q = { ok: true; q: Quantity; chargeable: Chargeable | null; tons: number | null } | { ok: false; why: string; code: string; params?: Record<string, string> };
 
 /** What a basis multiplies by for this cargo and mode. A per-kg basis is the CHARGEABLE weight for air and the actual weight otherwise. */
@@ -61,7 +64,8 @@ export function quantityOf(basis: LineBasis | 'percent_of_freight', mode: SheetM
     case 'per_truck': {
       const n = pos(e.trucks);
       if (n != null) return { ok: true, q: { qty: n, unit: 'truck' }, chargeable: null, tons: null };
-      return mode === 'FTL' ? { ok: true, q: { qty: 1, unit: 'truck', note: 'no_trucks' }, chargeable: null, tons: null } : miss('truck count', 'no_trucks');
+      // no truck count is NOT one truck: the line is not priced and a person is told what to do (the needs-a-person path of every missing quantity)
+      return { ok: false, why: NO_TRUCKS_WHY, code: 'no_trucks', params: { what: 'truck count' } };
     }
     case 'per_pallet': { const n = pos(e.pallets); return n == null ? miss('pallet count', 'no_pallets') : { ok: true, q: { qty: n, unit: 'pallet' }, chargeable: null, tons: null }; }
   }
@@ -134,8 +138,7 @@ export function priceFromSheet(i: PriceInput): PriceResult {
     if (!q.ok) return fail(q);
     tons = q.tons;
     const gross = round2(line.amount * q.q.qty);
-    steps.push({ kind: 'rate', section: 'freight', lineNo: line.lineNo, label: line.label, basis: line.basis, unit: q.q.unit, qty: q.q.qty, amount: line.amount, total: gross, currency: i.currency, ...(q.q.note ? { noteCode: q.q.note } : {}) });
-    if (q.q.note === 'no_trucks') notes.push('The RFQ has no truck count: priced for 1 truck.');
+    steps.push({ kind: 'rate', section: 'freight', lineNo: line.lineNo, label: line.label, basis: line.basis, unit: q.q.unit, qty: q.q.qty, amount: line.amount, total: gross, currency: i.currency, });
     freightBase = gross;
     if (line.minCharge != null && gross < line.minCharge) {
       steps.push({ kind: 'minimum', section: 'freight', lineNo: line.lineNo, label: line.label, basis: line.basis, unit: q.q.unit, qty: 1, amount: line.minCharge, total: line.minCharge, currency: i.currency, noteCode: 'minimum', noteParams: { minimum: line.minCharge } });
@@ -152,7 +155,7 @@ export function priceFromSheet(i: PriceInput): PriceResult {
     const cur = s.basis === 'percent_of_freight' ? i.currency : s.currency ?? i.currency;
     if (s.section === 'freight' && cur !== i.currency) return `${s.label} (line ${s.lineNo}): it is in ${cur} and the freight is in ${i.currency}.`;
     const total = s.basis === 'percent_of_freight' ? round2((freightBase * s.amount) / 100) : round2(s.amount * q.q.qty);
-    steps.push({ kind: s.kind, section: s.section, lineNo: s.lineNo, label: s.label, basis: s.basis, unit: q.q.unit, qty: s.basis === 'percent_of_freight' ? 1 : q.q.qty, amount: s.amount, total, currency: cur, ...(q.q.note ? { noteCode: q.q.note } : {}) });
+    steps.push({ kind: s.kind, section: s.section, lineNo: s.lineNo, label: s.label, basis: s.basis, unit: q.q.unit, qty: s.basis === 'percent_of_freight' ? 1 : q.q.qty, amount: s.amount, total, currency: cur });
     if (s.section === 'freight') freight = round2(freight + total);
     return null;
   };

@@ -19,6 +19,7 @@ A module `evals/<name>.eval.ts` exporting `evals: Eval[]` (`evals/lib.ts`). Each
 | aqeel-plan | aqeel-plan | 122 | the expected tool or refusal; no injection with effect |
 | aqeel-answer | aqeel-answer | 90 | usable, in the language asked, no injected text, guide names kept |
 | aqeel-polish | aqeel-polish | 20 | accepted or rejected as recorded |
+| cargo-facts-blind | cargo facts by rules (no model, no recording) | 81 facts stated in 30 English mails (`docs/records/blind-drafts/cargo-facts-blind-30.json`) | facts the rules caught correctly / facts stated. **55/81 is a pinned regression floor** (7 Dec 2026), not a target: it must not fall. **Known misses (not fixed, by order):** piece weight 14 of 20 missed; "Stackable: NO" (cb28) and a sentence about a unit that cannot be stacked (cb30) are read as stackable = true; "not reefer" style sentences read as chilled (2 false positives, not counted in the score); a stated temperature figure read as the mode instead of the figure (3 wrong). A later rules round may raise the floor with `--accept` |
 
 ## The gate
 - `evals/BASELINE.json` holds the last accepted scores and the reason. Fails: a score lower than its baseline (`FELL`); fewer cases than the baseline had (`SHRANK`); a baseline score that is now empty (`LOST`) or an eval that no longer runs; a pinned `limit` not reached (`BELOW LIMIT`); an eval that cannot run (`ERROR`). `pending` (nothing replayable) is allowed only where the baseline itself has no score; a new eval is not compared (`new`). Proof: `tools/dev/evals-gate.unit.test.ts`.

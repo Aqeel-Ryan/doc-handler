@@ -19,7 +19,7 @@ const ratesError = (e: unknown): never => {
 };
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const sheetBody = z.object({
-  name: z.string().trim().min(2).max(120), mode: z.enum(SHEET_MODES), currency: z.string().trim().length(3), csv: z.string().min(1).max(900_000).optional(), xlsx: z.string().min(1).max(RATES_XLSX_BASE64_MAX).optional(), sheet: z.string().trim().min(1).max(120).optional(),
+  name: z.string().trim().min(2).max(120), mode: z.enum(SHEET_MODES), currency: z.string().trim().min(1).max(30), csv: z.string().min(1).max(900_000).optional(), xlsx: z.string().min(1).max(RATES_XLSX_BASE64_MAX).optional(), sheet: z.string().trim().min(1).max(120).optional(),
   validFrom: date.nullable().optional(), validTo: date.nullable().optional(), note: z.string().trim().max(300).nullable().optional(), skipProblems: z.boolean().optional(),
 }).strict().refine((x) => (x.csv === undefined) !== (x.xlsx === undefined), { message: 'Send either the CSV text or an Excel file.' });
 

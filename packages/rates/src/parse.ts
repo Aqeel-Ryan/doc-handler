@@ -1,4 +1,4 @@
-import { portModeOfLane, type PortMode, type PortResolver } from '@spot/kernel';
+import { canonicalCurrency, portModeOfLane, type PortMode, type PortResolver } from '@spot/kernel';
 import { parseCsvLines, type CsvRow } from '@spot/sourcing/service';
 import { round } from './arith.ts';
 import { BASES_BY_MODE, CONTAINER_SIZES, DEFAULT_BASIS, GCC_COUNTRIES, type LineBasis, type Section, type SheetMode, type SurchargeBasisName, type SurchargeKind } from './types.ts';
@@ -177,7 +177,7 @@ export function parseSheetGrid(grid: CsvRow[], o: { mode: SheetMode; currency: s
   for (const [col, names] of [['origin', 'origin'], ['destination', 'destination'], ['rate', 'rate']] as const) if (idx[col] === undefined) problem(grid[0]!.line, 'missing_column', { column: names });
   if (out.problems.length) return out;
   const read = placeReader(o.mode, o.resolver);
-  const sheetCur = o.currency.toUpperCase();
+  const sheetCur = canonicalCurrency(o.currency);
   const seen = new Map<string, number>();
   const rateLines = new Set<number>();          // rows of rate lines that were accepted (a surcharge may only apply to one of those)
   const rateRows = new Set<number>();           // every row that is a rate line, accepted or not
@@ -207,7 +207,7 @@ export function parseSheetGrid(grid: CsvRow[], o: { mode: SheetMode; currency: s
       if (!s) { problem(line, 'section_bad', { value: raw }); return null; }
       return s;
     })();
-    const currencyRaw = get('currency').toUpperCase();
+    const currencyRaw = canonicalCurrency(get('currency'));   // RMB in a cell is CNY; '$' stays as written and does not match the sheet
     const equipRaw = get('equipment');
     const equipment = ((): string | null => {
       if (!equipRaw) return null;

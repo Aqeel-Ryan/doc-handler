@@ -1,16 +1,20 @@
-// The full pipeline in one run: lint, typecheck, unit, evals, database, browser (English and Arabic). Stops at the first failure.
+// The full pipeline in one run: lint, typecheck, unit, the Arabic gate, evals, database, browser (W7: the whole suite in English, a short check of the main screens in Arabic). Stops at the first failure.
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import { keepAwake } from './keep-awake.ts';
 
 keepAwake();
+const arabicSpecs = (JSON.parse(fs.readFileSync(new URL('../../e2e/arabic-check.json', import.meta.url), 'utf8')) as { specs: unknown[] }).specs.length;
 const steps: [string, string[]][] = [
   ['lint', ['pnpm', 'lint']],
   ['typecheck', ['pnpm', 'typecheck']],
   ['unit', ['pnpm', 'test:unit']],
+  // The Arabic gate (W7): the missing-string test; it also runs inside `unit`, and is named here so the summary shows it ran on its own.
+  ['arabic gate (missing-string test)', ['pnpm', 'exec', 'vitest', 'run', '--project', 'unit', 'apps/web/test/i18n-parity.unit.test.ts']],
   // Replays every eval at no live cost; fails when a score is lower than evals/BASELINE.json or a pinned blind-set limit is missed (evals/README.md).
   ['evals', ['pnpm', 'evals']],
   ['database', ['pnpm', 'test:db']],
-  ['browser (en + ar)', ['pnpm', 'test:browser']],
+  [`browser (projects: en = full suite; ar = short check of ${arabicSpecs} main-screen specs)`, ['pnpm', 'test:browser']],
 ];
 const results: string[] = [];
 // A signal to the pipeline reaches the step that is running (it was a blocking call before, which held the signal until the step ended): the step stops its own servers (e2e/run.ts), then the pipeline ends.

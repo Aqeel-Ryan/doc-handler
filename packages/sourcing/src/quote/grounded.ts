@@ -1,5 +1,5 @@
 import { appearsIn, arabicDaysStated, parseLooseDate, round2 } from '@spot/intake';
-import { chargeableWeight } from '@spot/kernel';
+import { chargeableWeight, DEFAULT_VOLUMETRIC_DIVISOR } from '@spot/kernel';
 // The pure air arithmetic of packages/rates (a relative import: @spot/rates depends on @spot/sourcing, so the package cannot be imported from here without a cycle).
 import { airFreight, type WeightBreak } from '../../../rates/src/arith.ts';
 import type { Coverage, PartnerOptions, PartnerQuoteRead, PartnerReplyRead, QuoteReaderContext, QuoteUnit } from '../contracts.ts';
@@ -316,7 +316,7 @@ function breakRead(m: ModelQuote, T: string, text: string, ctx: QuoteReaderConte
   // the chargeable weight of the RFQ
   const eq = ctx.lane.equipment;
   const pos = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
-  const divisor = pos(ctx.volumetricDivisor) ?? 6000;
+  const divisor = pos(ctx.volumetricDivisor) ?? DEFAULT_VOLUMETRIC_DIVISOR;   // one source: kernel chargeable.ts
   const cw = chargeableWeight({ actualKg: pos(ctx.cargo?.weightKg) ?? pos(eq.kg), volumeCbm: pos(ctx.cargo?.volumeCbm) ?? pos(eq.cbm), divisor });
   const stated = pos(eq.chargeable_kg);
   const useStated = stated != null && (!cw || stated > cw.chargeableKg);

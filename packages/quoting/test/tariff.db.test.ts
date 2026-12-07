@@ -34,6 +34,13 @@ async function rfqAt(tx: Tx, w: World, mode: Mode, extra: Record<string, unknown
 const dest = (rfqId: string, tx: Tx) => tx.query(`SELECT * FROM quote_option WHERE rfq_id = $1 AND status = 'current'`, [rfqId]).then((r) => r.rows[0]!);
 
 describe('the destination tariff service', () => {
+  it('a tariff line in RMB is stored as CNY; "$", "dollar" and a code that is not a currency are refused as before', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      expect(await createTariffLine(tx, actor(w), { ...thc, currency: 'RMB' })).toMatchObject({ currency: 'CNY' });
+      for (const bad of ['$', 'dollar', 'XYZ']) await expect(createTariffLine(tx, actor(w), { ...thc, currency: bad }), bad).rejects.toMatchObject({ code: 'invalid' });
+    });
+  });
   it('creates, lists, updates and deletes a line, with an audit entry for each', async () => {
     const w = await world(worlds);
     await as(w, async (tx) => {

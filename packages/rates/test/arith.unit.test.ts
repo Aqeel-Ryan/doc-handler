@@ -66,9 +66,10 @@ describe('air weight breaks', () => {
 });
 
 describe('road', () => {
-  it('FTL: 2 trucks x 3,400 = 6,800; no truck count prices 1 and says so', () => {
+  it('FTL: 2 trucks x 3,400 = 6,800; no truck count is NOT one truck: it throws, like a missing pallet count', () => {
     expect(roadFreight({ basis: 'per_truck', rate: 3400, trucks: 2 })).toMatchObject({ charge: 6800, qty: 2, unit: 'truck' });
-    expect(roadFreight({ basis: 'per_truck', rate: 3400 }).notes[0]).toMatch(/no truck count/);
+    expect(() => roadFreight({ basis: 'per_truck', rate: 3400 })).toThrow(/no truck count/);
+    expect(() => roadFreight({ basis: 'per_truck', rate: 3400, trucks: 0 })).toThrow(/no truck count/);
   });
   it('LTL per kg, per pallet, per cbm, each with a minimum', () => {
     expect(roadFreight({ basis: 'per_kg', rate: 0.42, weightKg: 1800, minimum: 500 })).toMatchObject({ charge: 756, minimumApplied: false });
@@ -87,5 +88,7 @@ describe('road', () => {
     expect(surchargeTotal({ basis: 'per_shipment', amount: 120, freight: 0 })!.total).toBe(120);
     expect(surchargeTotal({ basis: 'percent_of_freight', amount: 5, freight: 810 })!.total).toBe(40.5);
     expect(surchargeTotal({ basis: 'per_pallet', amount: 15, freight: 0 })).toBeNull();
+    expect(surchargeTotal({ basis: 'per_truck', amount: 250, freight: 0 })).toBeNull();   // no truck count is not one truck
+    expect(surchargeTotal({ basis: 'per_truck', amount: 250, trucks: null, freight: 0 })).toBeNull();
   });
 });

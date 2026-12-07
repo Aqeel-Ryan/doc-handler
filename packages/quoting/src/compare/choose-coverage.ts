@@ -92,10 +92,11 @@ async function unitsOf(tx: Tx, rfqId: string, quoteIds: string[]): Promise<Unit[
     const pre = preAnswerOf(cov, laneId && laneId === lanes[0] ? { ...f.dest, interLane: true } : f.dest, { sentence, origin, resolver });   // lane 1 of two ends at the join: a rate that stops there is complete for it
     // an unanswered question must show what to read: the coverage phrase when no sentence was stored with it
     const shown = sentence ?? (pre.preAnswer === null ? cov?.text?.trim() || null : null);
-    // the words the question is about. A partner's own sentence is the same words whoever wrote it; "not stated" says nothing, so it is the same question only for the same partner
-    const words = (sentence ?? cov?.text?.trim() ?? '') || `not stated by partner ${r.partner_id}`;
+    // the words the question is about, WITH THE PARTNER (ruled 7 Dec): an answer never carries from one partner to another, whatever the sentence; a partner that says nothing carries only for the same partner
+    const words = (sentence ?? cov?.text?.trim() ?? '') || 'not stated';
+    const whose = `partner ${r.partner_id ?? 'unknown'}`;
     const explicit = pre.preAnswer === 'yes' && !coverageNotStated(cov) && !!cov?.covers_to?.trim() && cov.limited !== true && samePlace(cov.covers_to, [...f.dest.names, ...(f.dest.locode ? [f.dest.locode] : [])]);
-    out.push({ quoteId: id, destination: f.destination, mode: f.mode, read: cov, sentence: shown, ...pre, textKey: `${f.destination} | ${words}`, partnerId: r.partner_id ?? null, replyId: r.reply_id ?? null, explicit, fromImage: r.read_from_image === true });
+    out.push({ quoteId: id, destination: f.destination, mode: f.mode, read: cov, sentence: shown, ...pre, textKey: `${f.destination} | ${whose} | ${words}`, partnerId: r.partner_id ?? null, replyId: r.reply_id ?? null, explicit, fromImage: r.read_from_image === true });
   }
   return out;
 }

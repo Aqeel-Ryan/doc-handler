@@ -55,6 +55,14 @@ describe('reading a sheet: places go through the resolver of RFQs', () => {
       expect((await getSheet(tx, made.id)).rateLines.map((l) => [l.lineNo, l.origin.code, l.destination.code])).toEqual([[2, 'CNSGH', 'QAHMD'], [4, 'CNSGH', 'QAHMD']]);
     });
   });
+  it('a sheet in RMB is a sheet in CNY (an unambiguous name); "$", "dollar" and a code that is not a currency are refused as before', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const made = await createSheet(tx, actor(w), sheet('Renminbi', 'FCL', ['rate,CNSGH,QAHMD,40HC,per container,5200,,,,,,,,,,'], { currency: 'rmb' }));
+      expect(made.currency).toBe('CNY');
+      for (const bad of ['$', 'dollar', 'XYZ']) await expect(createSheet(tx, actor(w), sheet(`Bad ${bad}`, 'FCL', ['rate,CNSGH,QAHMD,40HC,per container,5200,,,,,,,,,,'], { currency: bad })), bad).rejects.toMatchObject({ code: 'invalid' });
+    });
+  });
   it('air: an airport code reads, a seaport-only place says it has no airport; road: a truck sheet reads city places', async () => {
     const w = await world(worlds);
     await as(w, async (tx) => {
@@ -201,6 +209,16 @@ describe('a quote from a sheet, for each of the five modes', () => {
       expect(q).toMatchObject({ unit: 'per_truck', routing: null });
       expect(Number(q!.total_amount)).toBe(7300);
       expect((q!.charges as any[]).map((c) => [c.sheet.kind, c.sheet.line_no, c.total])).toEqual([['rate', 2, 6800], ['border', 3, 500]]);
+    });
+  });
+  it('FTL with no truck count: no quote is made, and the line is listed as not priced with the note to ask the customer or enter the count', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      await activeSheet(tx, w, sheet('Road no count', 'FTL', ['rate,AEJEA,QADOH,Tautliner,per truck,3400,,,5,Road freight,,,port to door,,,']));
+      const rfq = await rfqOf(tx, w, 'FTL', {}, { originText: 'Jebel Ali', originLocode: 'AEJEA', equipment: { truckType: 'Tautliner' } });
+      const res = await sheetQuotesFor(tx, rfq.id, { actor: actor(w), now: NOW });
+      expect(await sheetQuotes(tx, rfq.id)).toEqual([]);
+      expect(res.notPriced).toMatchObject([{ code: 'no_trucks', why: expect.stringMatching(/The RFQ has no truck count: ask the customer or enter it\.$/) }]);
     });
   });
   it('LTL per pallet: 4 pallets x 135 = 540 with a 120 border-crossing line (AE to QA), minimum 500 not needed', async () => {

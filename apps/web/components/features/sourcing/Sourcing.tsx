@@ -96,7 +96,7 @@ export function Sourcing({ rfqId, canEdit, data, missing, partners }: { rfqId: s
       <Suggestions rfqId={rfqId} canEdit={canEdit} suggestions={data.suggestions} lanes={data.lanes ?? []} missing={missing} />
       <Requests rfqId={rfqId} canEdit={canEdit} requests={data.requests} holding={data.holding} lanes={data.lanes ?? []} />
       <Replies rfqId={rfqId} canEdit={canEdit} replies={data.replies} partners={partners} lanes={data.lanes ?? []} requests={data.requests} />
-      <Quotes rfqId={rfqId} canEdit={canEdit} quotes={quotes} partners={partners} lanes={data.lanes ?? []} />
+      <Quotes rfqId={rfqId} canEdit={canEdit} quotes={quotes} partners={partners} lanes={data.lanes ?? []} quoteCurrency={data.quoteCurrency ?? ""} />
     </Card>
   );
 }
@@ -594,7 +594,7 @@ function ImageRead({ rfqId, q }: { rfqId: string; q: SourcingQuote }) {
   );
 }
 
-function Quotes({ rfqId, canEdit, quotes, partners, lanes }: { rfqId: string; canEdit: boolean; quotes: SourcingQuote[]; partners: Partner[]; lanes: SourcingLane[] }) {
+function Quotes({ rfqId, canEdit, quotes, partners, lanes, quoteCurrency }: { rfqId: string; canEdit: boolean; quotes: SourcingQuote[]; partners: Partner[]; lanes: SourcingLane[]; quoteCurrency: string }) {
   const tr = useTr();
   const trd = useTrD();
   const lang = useLang();
@@ -634,7 +634,7 @@ function Quotes({ rfqId, canEdit, quotes, partners, lanes }: { rfqId: string; ca
       )}
       {canEdit && !form && <div><button type="button" className="button" data-testid="quote-enter" onClick={() => setForm({ quote: null })}><Icon name="plus" /><T>Enter a quote by hand</T></button></div>}
       {canEdit && !form && <UseSheets rfqId={rfqId} />}
-      {canEdit && form && <QuoteForm key={form.quote?.id ?? 'new'} rfqId={rfqId} partners={partners} quote={form.quote} lanes={lanes} onClose={() => setForm(null)} />}
+      {canEdit && form && <QuoteForm key={form.quote?.id ?? 'new'} rfqId={rfqId} partners={partners} quote={form.quote} lanes={lanes} quoteCurrency={quoteCurrency} onClose={() => setForm(null)} />}
     </div>
   );
 }
@@ -671,14 +671,14 @@ function LaneCell({ rfqId, q, lanes, canEdit }: { rfqId: string; q: SourcingQuot
 }
 
 /** A quote typed in, or the same form to correct one that was read. */
-function QuoteForm({ rfqId, partners, quote, lanes, onClose }: { rfqId: string; partners: Partner[]; quote: SourcingQuote | null; lanes: SourcingLane[]; onClose: () => void }) {
+function QuoteForm({ rfqId, partners, quote, lanes, quoteCurrency, onClose }: { rfqId: string; partners: Partner[]; quote: SourcingQuote | null; lanes: SourcingLane[]; /** The company's quotation currency: a new price starts on it (empty when none is set). */ quoteCurrency: string; onClose: () => void }) {
   const tr = useTr();
   const trd = useTrD();
   const router = useRouter();
   const [partnerId, setPartnerId] = useState(quote?.partner_id ?? '');
-  const [currency, setCurrency] = useState(quote?.currency ?? 'USD');
+  const [currency, setCurrency] = useState(quote?.currency ?? quoteCurrency);   // a new price starts on the company's quotation currency; nothing is guessed when none is set
   const [amount, setAmount] = useState(quote ? String(quote.unit_amount) : '');
-  const [unit, setUnit] = useState(quote?.unit ?? 'per_container');
+  const [unit, setUnit] = useState<string>(quote?.unit ?? '');   // a new price: the person chooses what it is per (nothing is assumed)
   const [transit, setTransit] = useState(quote?.transit_days != null ? String(quote.transit_days) : '');
   const [etd, setEtd] = useState(quote?.etd ?? '');
   const [valid, setValid] = useState(quote?.valid_until ?? '');
@@ -689,8 +689,8 @@ function QuoteForm({ rfqId, partners, quote, lanes, onClose }: { rfqId: string; 
   const [to, setTo] = useState<string>(quote?.coverage?.to ?? '');
   const [stops, setStops] = useState(quote?.coverage?.covers_to ?? '');
   const [notes, setNotes] = useState(quote?.notes ?? '');
-  // what the typed price covers (freight to start with), and the charge lines a person typed (the ones read from a mail are not shown here and are left as they are)
-  const [covers, setCovers] = useState<{ origin: boolean; freight: boolean; destination: boolean }>(quote?.covers ?? { origin: false, freight: true, destination: false });
+  // what the typed price covers (nothing is ticked to start with: the person chooses), and the charge lines a person typed (the ones read from a mail are not shown here and are left as they are)
+  const [covers, setCovers] = useState<{ origin: boolean; freight: boolean; destination: boolean }>(quote?.covers ?? { origin: false, freight: false, destination: false });
   const [coversTouched, setCoversTouched] = useState(false);
   const [lines, setLines] = useState<LineForm[]>((quote?.charges ?? []).filter((c) => c.hand).map((c) => ({ section: c.section, label: c.label, amount: String(c.amount), currency: c.currency, basis: c.basis })));
   const [linesTouched, setLinesTouched] = useState(false);
@@ -704,6 +704,7 @@ function QuoteForm({ rfqId, partners, quote, lanes, onClose }: { rfqId: string; 
     if (!quote && !partnerId) return setErr(tr('Choose a partner.'));
     if (!/^[A-Za-z]{3}$/.test(currency.trim())) return setErr(tr('The currency is three letters, for example USD.'));
     if (n === null || n <= 0) return setErr(tr('The price must be a number above zero.'));
+    if (!unit) return setErr(tr('Choose what the price is per: container, cbm, kg, truck, pallet or the whole shipment.'));
     const days = transit.trim() ? Number(transit) : null;
     if (days !== null && (!Number.isInteger(days) || days <= 0)) return setErr(tr('The transit time is a whole number of days.'));
     if (!covers.origin && !covers.freight && !covers.destination) return setErr(tr('Tick at least one thing the price covers.'));
@@ -740,7 +741,7 @@ function QuoteForm({ rfqId, partners, quote, lanes, onClose }: { rfqId: string; 
         <label className="field"><span><T>Currency</T></span><input className="input" name="quoteCurrency" dir="ltr" maxLength={3} value={currency} onChange={(e) => setCurrency(e.target.value)} /></label>
         <label className="field"><span><T>Price</T></span><input className="input" name="quoteAmount" dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
         <label className="field"><span><T>The price is</T></span>
-          <select className="input" name="quoteUnit" value={unit} onChange={(e) => setUnit(e.target.value)}>{UNITS.map((u) => <option key={u} value={u}>{trd(UNIT_WORDS[u]!)}</option>)}</select></label>
+          <select className="input" name="quoteUnit" value={unit} onChange={(e) => setUnit(e.target.value)}><option value="" disabled>{tr('Choose')}</option>{UNITS.map((u) => <option key={u} value={u}>{trd(UNIT_WORDS[u]!)}</option>)}</select></label>
       </div>
       <div className="inline-form">
         <label className="field"><span><T>Transit time (days)</T></span><input className="input" name="quoteTransit" dir="ltr" inputMode="numeric" value={transit} onChange={(e) => setTransit(e.target.value)} /></label>
@@ -791,7 +792,7 @@ function QuoteForm({ rfqId, partners, quote, lanes, onClose }: { rfqId: string; 
             <div className="field"><span aria-hidden="true">&nbsp;</span><button type="button" className="button small danger" data-testid="line-remove" onClick={() => { setLines(lines.filter((_, j) => j !== i)); setLinesTouched(true); }}><Icon name="trash" size={16} /><T>Remove</T></button></div>
           </div>
         ))}
-        <div><button type="button" className="button small" data-testid="line-add" onClick={() => { setLines([...lines, { section: 'destination', label: '', amount: '', currency: currency.trim().toUpperCase() || 'USD', basis: 'flat' }]); setLinesTouched(true); }}><Icon name="plus" size={16} /><T>Add a charge line</T></button></div>
+        <div><button type="button" className="button small" data-testid="line-add" onClick={() => { setLines([...lines, { section: 'destination', label: '', amount: '', currency: currency.trim().toUpperCase(), basis: 'flat' }]); setLinesTouched(true); }}><Icon name="plus" size={16} /><T>Add a charge line</T></button></div>
       </div>
       <label className="field"><span><T>Notes</T></span><textarea name="quoteNotes" dir="auto" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}

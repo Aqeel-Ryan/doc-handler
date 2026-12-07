@@ -188,6 +188,9 @@ export function expiredWarning(validUntil: string | null, today: Date): string |
   return validUntil < now ? `Quote expired: its validity (${validUntil}) is already past (read on ${now}). Ask the partner to reconfirm the rate.` : null;
 }
 
+/** Said when a per-truck charge meets a job with no truck count (the same words as the rate sheets and `totalFor`). */
+export const NO_TRUCK_COUNT_NOTE = 'The RFQ has no truck count: ask the customer or enter it.';
+
 /** What the job holds, as far as a charge's basis needs it. Anything missing is simply not multiplied by (counted as 1). */
 export interface ChargeJob { volume_cbm: number | null; weight_kg?: number | null; container_count: number | null; chargeable_kg?: number | null; trucks?: number | null; pallets?: number | null }
 
@@ -199,10 +202,13 @@ export function priceCharges(x: QuoteExtras, job: ChargeJob): QuoteExtras {
   const notes = [...x.charge_notes];
   const rt = revenueTons(job);
   const countable = (b: ChargeBasis) => b === 'per_cbm' || b === 'per_container' || b === 'per_kg' || b === 'per_truck' || b === 'per_pallet';
-  const oursFor = (b: ChargeBasis): number => (b === 'per_cbm' ? rt : b === 'per_container' ? (job.container_count ?? 1) : b === 'per_kg' ? (job.chargeable_kg ?? job.weight_kg ?? 1) : b === 'per_truck' ? (job.trucks ?? 1) : b === 'per_pallet' ? (job.pallets ?? 1) : 1);
+  const oursFor = (b: ChargeBasis): number => (b === 'per_cbm' ? rt : b === 'per_container' ? (job.container_count ?? 1) : b === 'per_kg' ? (job.chargeable_kg ?? job.weight_kg ?? 1) : b === 'per_truck' ? (job.trucks ?? 1)  /* only a quantity for the notes below: a per-truck TOTAL is never worked out from it, see `noTrucks` */ : b === 'per_pallet' ? (job.pallets ?? 1) : 1);
   const unitName = (b: ChargeBasis) => (b === 'per_cbm' ? 'cbm (W/M)' : b === 'per_container' ? 'container(s)' : b === 'per_kg' ? 'kg' : b === 'per_truck' ? 'truck(s)' : 'pallet(s)');
   const charges = x.charges.map((c) => {
     const ours = oursFor(c.basis);
+    // no truck count: a per-truck charge is NOT priced for one truck (the partner's own total, if they wrote one, still stands); a person is told to ask or enter it
+    const noTrucks = c.basis === 'per_truck' && c.qty == null && c.stated_total == null && !(typeof job.trucks === 'number' && job.trucks > 0);
+    if (noTrucks) { notes.push(`${c.label}: ${NO_TRUCK_COUNT_NOTE}`); return { ...c, total: null }; }
     const worked = round2(c.amount * (c.qty ?? ours));
     if (c.stated_total != null && c.qty != null && Math.abs(c.amount * c.qty - c.stated_total) > 0.5) notes.push(`${c.label}: the partner’s arithmetic does not add up (${c.amount} x ${c.qty} is ${round2(c.amount * c.qty)}, they wrote ${c.stated_total}).`);
     if (c.qty != null && countable(c.basis) && Math.abs(c.qty - ours) > 0.01 && !c.part) notes.push(`${c.label}: the partner priced ${c.qty} ${unitName(c.basis)}, the job has ${round2(ours)}: the total will change.`);

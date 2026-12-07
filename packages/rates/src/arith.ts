@@ -77,7 +77,7 @@ export function roadFreight(i: { basis: RoadBasis; rate: number; trucks?: number
   const notes: string[] = [];
   let qty: number, unit: string;
   switch (i.basis) {
-    case 'per_truck': qty = i.trucks ?? 1; unit = 'truck'; if (i.trucks == null) notes.push('The job has no truck count: priced for 1 truck.'); break;
+    case 'per_truck': qty = need(i.trucks, 'truck count'); unit = 'truck'; break;   // no truck count is not one truck: the caller says so and asks a person
     case 'per_kg': qty = need(i.weightKg, 'weight'); unit = 'kg'; break;
     case 'per_pallet': qty = need(i.pallets, 'pallet count'); unit = 'pallet'; break;
     case 'per_cbm': qty = need(i.volumeCbm, 'volume'); unit = 'CBM'; break;
@@ -97,7 +97,8 @@ export function surchargeTotal(i: { basis: SurchargeBasis; amount: number; qtyKg
   switch (i.basis) {
     case 'per_kg': { const q = pos(i.qtyKg); return q ? { total: round2(i.amount * q), qty: q } : null; }
     case 'per_pallet': { const q = pos(i.pallets); return q ? { total: round2(i.amount * q), qty: q } : null; }
-    case 'per_truck': { const q = i.trucks == null ? 1 : pos(i.trucks); return q ? { total: round2(i.amount * q), qty: q } : null; }
+    case 'per_truck': { const q = pos(i.trucks);   // no truck count is not one truck
+      return q ? { total: round2(i.amount * q), qty: q } : null; }
     case 'per_cbm': { const q = pos(i.volumeCbm); return q ? { total: round2(i.amount * q), qty: q } : null; }
     case 'per_container': { const q = pos(i.containers); return q ? { total: round2(i.amount * q), qty: q } : null; }
     case 'percent_of_freight': return { total: round2((i.freight * i.amount) / 100), qty: 1 };

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isCurrencyCode, withChargeType, type Tx } from '@spot/db';
-import { addTimeline, audit, footerOwner, loadPortResolver, recordReview, stampFooter, type JsonReader } from '@spot/kernel';
+import { addTimeline, audit, canonicalCurrency, DEFAULT_VOLUMETRIC_DIVISOR, footerOwner, loadPortResolver, recordReview, stampFooter, type JsonReader } from '@spot/kernel';
 import { resolvePlace } from '@spot/intake';
 import type { Coverage, ObjectStorePort, ReadImages, PartnerReplyRead, QuoteCharge, QuoteReaderContext, QuoteUnit, ReadPartnerReply, ScannerPort, TotalFor } from '../contracts.ts';
 import { alertAssignee, companyInfo, loadRfqContext, loadRfqLanes, type RfqContext } from './context.ts';
@@ -100,7 +100,7 @@ export function cleanHandCharges(lines: unknown): QuoteCharge[] {
     const label = str(o.label, 120);
     if (!label) throw new SourcingError('invalid', `Charge line ${n}: give it a name.`);
     if (!SECTIONS.includes(o.section as never)) throw new SourcingError('invalid', `Charge line ${n}: choose origin, freight, destination or other.`);
-    const currency = typeof o.currency === 'string' ? o.currency.trim().toUpperCase() : '';
+    const currency = canonicalCurrency(typeof o.currency === 'string' ? o.currency : '');   // an unambiguous name (RMB, euro) is its code
     if (!/^[A-Z]{3}$/.test(currency)) throw new SourcingError('invalid', `Charge line ${n}: the currency must be a three-letter code, for example USD.`);
     if (typeof o.amount !== 'number' || !Number.isFinite(o.amount) || o.amount <= 0 || o.amount > 1e9) throw new SourcingError('invalid', `Charge line ${n}: the amount must be a number above zero.`);
     const basis = typeof o.basis === 'string' && BASES.includes(o.basis as never) ? o.basis : 'flat';
@@ -112,7 +112,7 @@ export function cleanHandCharges(lines: unknown): QuoteCharge[] {
 export function cleanQuote(q: QuoteFields, lenient: boolean): CleanQuote {
   const warnings = [...(q.warnings ?? [])];
   const bad = (m: string): never => { throw new SourcingError('invalid', m); };
-  const currency = typeof q.currency === 'string' ? q.currency.trim().toUpperCase() : '';
+  const currency = canonicalCurrency(typeof q.currency === 'string' ? q.currency : '');   // RMB, CNH, euro, £ ... are read as their one code; '$', 'dollar' and the rest are not (they stay as written and fail below)
   if (!/^[A-Z]{3}$/.test(currency)) bad('The currency must be a three-letter code, for example USD.');
   if (!isCurrencyCode(currency)) bad(`${currency} is not a currency code Spot knows, so the currency is not stated: a person sets it.`);
   if (typeof q.unit_amount !== 'number' || !Number.isFinite(q.unit_amount) || q.unit_amount <= 0) bad('The amount must be a number above zero.');
@@ -230,14 +230,14 @@ async function textOfStored(files: Array<{ filename: string; bytes: Uint8Array }
   return parts.length ? clip(parts.join('\n\n'), REPLY_BODY_CAP) : undefined;
 }
 
-/** The company's volumetric divisor (cm3 per kg) for air freight: its setting, or 6000 while the column is not there yet. Never throws, never aborts the transaction. */
+/** The company's volumetric divisor (cm3 per kg) for air freight: its setting, or the kernel default (DEFAULT_VOLUMETRIC_DIVISOR) while the column is not there yet. Never throws, never aborts the transaction. */
 export async function volumetricDivisorOf(tx: Tx): Promise<number> {
   try {
     const has = (await tx.query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'company_setting' AND column_name = 'volumetric_divisor'`)).rowCount;
-    if (!has) return 6000;
+    if (!has) return DEFAULT_VOLUMETRIC_DIVISOR;
     const n = Number((await tx.query(`SELECT volumetric_divisor FROM company_setting LIMIT 1`)).rows[0]?.volumetric_divisor);
-    return Number.isFinite(n) && n > 0 ? n : 6000;
-  } catch { return 6000; }
+    return Number.isFinite(n) && n > 0 ? n : DEFAULT_VOLUMETRIC_DIVISOR;
+  } catch { return DEFAULT_VOLUMETRIC_DIVISOR; }
 }
 
 async function readSafely(deps: ReplyDeps, mail: { subject: string; body: string; attachments?: string }, ctx: RfqContext, today: Date, volumetricDivisor: number): Promise<{ read: PartnerReplyRead; notes: string[] }> {

@@ -74,6 +74,8 @@ test.describe.serial('a ready RFQ', () => {
     const form = page.getByTestId('quote-form');
     await form.locator('select[name="quotePartner"]').selectOption({ label: 'E2E Seaway Lines' });
     await form.locator('input[name="quoteAmount"]').fill('1800');
+    await form.locator('select[name="quoteUnit"]').selectOption('per_container');   // nothing is chosen for the person
+    await form.getByTestId('covers-freight').check();
     await form.locator('input[name="quoteTransit"]').fill('21');
     await form.locator('select[name="quoteRouting"]').selectOption('direct');
     await form.getByTestId('quote-save').click();
@@ -83,7 +85,7 @@ test.describe.serial('a ready RFQ', () => {
   });
 });
 
-// A price typed in says what it covers: the boxes (freight ticked to start with) and the charge lines decide whether the comparison treats it as complete (FOB, our customer the buyer: freight and destination).
+// A price typed in says what it covers: the boxes (none ticked to start with) and the charge lines decide whether the comparison treats it as complete (FOB, our customer the buyer: freight and destination).
 test.describe.serial('a hand-entered price says what it covers', () => {
   const partnerOption = 'E2E Seaway Lines';
   test('the comparison opens by itself once a price is in; a price with freight only is incomplete in the comparison', async ({ page }, info) => {
@@ -92,11 +94,18 @@ test.describe.serial('a hand-entered price says what it covers', () => {
     await page.getByTestId('quote-enter').click();
     const form = page.getByTestId('quote-form');
     await expect(form.getByTestId('quote-covers')).toBeVisible();
-    await expect(form.getByTestId('covers-freight')).toBeChecked();
-    await expect(form.getByTestId('covers-origin')).not.toBeChecked();
-    await expect(form.getByTestId('covers-destination')).not.toBeChecked();
+    // the form starts on the company's quotation currency; the unit and what the price covers start unselected (nothing is assumed), and it will not save until they are chosen
+    await expect(form.locator('input[name="quoteCurrency"]')).toHaveValue('USD');
+    await expect(form.locator('select[name="quoteUnit"]')).toHaveValue('');
+    for (const k of ['origin', 'freight', 'destination']) await expect(form.getByTestId(`covers-${k}`)).not.toBeChecked();
     await form.locator('select[name="quotePartner"]').selectOption({ label: partnerOption });
     await form.locator('input[name="quoteAmount"]').fill('1000');
+    await form.getByTestId('quote-save').click();
+    await expect(form.getByRole('alert')).toContainText(langOf(info) === 'ar' ? 'اختاروا وحدة السعر' : 'Choose what the price is per');
+    await form.locator('select[name="quoteUnit"]').selectOption('per_container');
+    await form.getByTestId('quote-save').click();
+    await expect(form.getByRole('alert')).toContainText(langOf(info) === 'ar' ? 'حددوا شيئاً واحداً' : 'Tick at least one thing the price covers');
+    await form.getByTestId('covers-freight').check();
     await form.getByTestId('quote-save').click();
     const row = page.locator('[data-testid="quote-row"]', { hasText: '1,000' });
     await expect(row).toBeVisible();
@@ -185,6 +194,8 @@ test.describe.serial('a two-lane RFQ', () => {
     await expect(form.getByTestId('lane-choice')).toBeVisible();
     await form.locator('select[name="quotePartner"]').selectOption({ label: 'E2E Both Lanes' });
     await form.locator('input[name="quoteAmount"]').fill('900');
+    await form.locator('select[name="quoteUnit"]').selectOption('per_container');
+    await form.getByTestId('covers-freight').check();
     await form.getByTestId('quote-save').click();
     await expect(form.getByRole('alert')).toBeVisible();
     await form.getByRole('button').last().click();

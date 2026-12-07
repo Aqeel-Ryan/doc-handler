@@ -38,20 +38,22 @@ const COVERS = { origin: true, freight: true, destination: true };
 const WORDS = 'Port to port, discharge at Hamad';
 
 test.describe('asked once', () => {
-  test('[asked:carried] an answer given once on this RFQ answers a quote that says the same: shown tagged "confirmed by you earlier", with an Undo that asks again', async ({ page }, info) => {
+  test('[asked:carried] an answer given once on this RFQ answers a later quote of the SAME partner that says the same: shown tagged "confirmed by you earlier", with an Undo that asks again', async ({ page }, info) => {
     const lang = langOf(info), t = tag(lang);
     const rfq = await mailRfq(page, lang, t);
     await toScreen(page, rfq.id, 'check');
     await looksRight(page, lang);
-    const a = `E2E Carry Alpha ${t}`, b = `E2E Carry Beta ${t}`;
-    await newPartner(page, a); await newPartner(page, b);
+    const a = `E2E Carry Alpha ${t}`;
+    await newPartner(page, a);
     await handQuote(page, rfq.id, a, { amount: 900, covers: COVERS, coverageText: WORDS });
-    await handQuote(page, rfq.id, b, { amount: 1000, covers: COVERS, coverageText: WORDS });
     // the person's own answer for the first quote (set-up: through the same route the screen uses)
     const first = await optionOf(page, rfq.id, a);
     await apiSend(page, 'POST', `/rfqs/${rfq.id}/compare/choose`, { optionId: first.id, acknowledgedReasons: [], coverage: { answer: 'yes' } });
+    // the same partner revises its price and says the same words
+    await handQuote(page, rfq.id, a, { amount: 950, covers: COVERS, coverageText: WORDS });
+    await apiSend(page, 'POST', `/rfqs/${rfq.id}/compare/run`);   // the new price is compared
     await toScreen(page, rfq.id, 'price');
-    await page.locator(`[data-testid="option-row"][data-partner="${b}"]`).first().getByTestId('choose').check();
+    await page.locator(`[data-testid="option-row"][data-partner="${a}"]`).first().getByTestId('choose').check();
     const auto = page.locator('[data-testid="auto-answer"][data-basis="carried"][data-field="coverage"]');
     await expect(auto).toBeVisible();
     await expect(auto.getByTestId('auto-tag')).toContainText(say(lang, ...TAGS.carried));
@@ -60,6 +62,24 @@ test.describe('asked once', () => {
     await auto.getByTestId('auto-undo').click();
     await expect(auto).toHaveCount(0);
     await expect(page.getByTestId('coverage-ask')).toHaveCount(1);
+    await finish(page, lang);
+  });
+
+  test('[asked:not_across_partners] the same sentence from ANOTHER partner is asked again (ruled 7 Dec: the partner is in the key)', async ({ page }, info) => {
+    const lang = langOf(info), t = tag(lang);
+    const rfq = await mailRfq(page, lang, t);
+    await toScreen(page, rfq.id, 'check');
+    await looksRight(page, lang);
+    const a = `E2E Carry Alpha ${t}`, b = `E2E Carry Beta ${t}`;
+    await newPartner(page, a); await newPartner(page, b);
+    await handQuote(page, rfq.id, a, { amount: 900, covers: COVERS, coverageText: WORDS });
+    await handQuote(page, rfq.id, b, { amount: 1000, covers: COVERS, coverageText: WORDS });
+    const first = await optionOf(page, rfq.id, a);
+    await apiSend(page, 'POST', `/rfqs/${rfq.id}/compare/choose`, { optionId: first.id, acknowledgedReasons: [], coverage: { answer: 'yes' } });
+    await toScreen(page, rfq.id, 'price');
+    await page.locator(`[data-testid="option-row"][data-partner="${b}"]`).first().getByTestId('choose').check();
+    await expect(page.getByTestId('coverage-ask')).toHaveCount(1);
+    await expect(page.locator('[data-testid="auto-answer"][data-basis="carried"][data-field="coverage"]')).toHaveCount(0);
     await finish(page, lang);
   });
 

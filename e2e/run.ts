@@ -3,6 +3,7 @@
 //   pnpm test:browser                  builds the web app, creates and migrates the database, seeds it, starts everything, runs the specs
 //   E2E_SKIP_BUILD=1 pnpm test:browser reuse the last web build
 //   pnpm test:browser -- --headed      extra arguments go to Playwright
+//   pnpm test:browser -- shell.spec.ts a spec named by hand runs in BOTH languages; with no spec, English runs everything and Arabic only the short check in e2e/arabic-check.json (W7); E2E_AR=all forces the whole suite in Arabic too
 // Needs: the Spot containers (pnpm infra:up), and Chrome (or CI's Chromium).
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
@@ -209,7 +210,11 @@ async function main() {
   if (process.env.E2E_HOLD_FOR_TEST) { console.log('E2E_STACK_UP'); await new Promise(() => undefined); }
   // 4. The specs.
   const extra = process.argv.slice(2).filter((a) => a !== '--');
-  const pw = spawnTracked('playwright', 'pnpm', ['exec', 'playwright', 'test', '-c', 'e2e/playwright.config.ts', ...extra], { stdio: 'inherit' });
+  const named = extra.some((a, i) => !a.startsWith('-') && !['--project', '-j', '--workers', '--grep', '-g', '--reporter', '--retries', '--timeout'].includes(extra[i - 1] ?? '')) || extra.some((a) => a === '-g' || a.startsWith('--grep'));
+  const arAll = process.env.E2E_AR === 'all' || named;
+  const arSpecs = (JSON.parse(fs.readFileSync(path.join(root, 'e2e/arabic-check.json'), 'utf8')) as { specs: unknown[] }).specs.length;
+  console.log(`BROWSER PROJECTS: en (${named ? 'the named specs' : 'every spec'}), ar (${arAll ? (named ? 'the named specs' : 'every spec') : `the short check: ${arSpecs} specs from e2e/arabic-check.json`})`);
+  const pw = spawnTracked('playwright', 'pnpm', ['exec', 'playwright', 'test', '-c', 'e2e/playwright.config.ts', ...extra], { stdio: 'inherit', env: { E2E_AR: arAll ? 'all' : 'check' } });
   return await new Promise<number>((resolve) => pw.on('exit', (x) => resolve(x ?? 1)));
 }
 main().then((code) => { stopAll(); process.exit(code); }, (e) => { console.error(e instanceof Error ? e.message : e); stopAll(); process.exit(1); });

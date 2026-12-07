@@ -185,6 +185,7 @@ export interface SourcingQuote {
 export interface SourcingReplyFile { id: string; filename: string; mime_type: string; bytes: number; status: string; scan: string | null; /** Per file: 'read' (sent to the model as an image), 'not_read' (read_note says why), 'text'. */ read_status?: 'read' | 'not_read' | 'text' | null; read_note?: string | null }
 export interface SourcingReply { id: string; request_id: string | null; partner_id: string; partner_name: string; source: 'mail' | 'pasted'; subject: string | null; body: string; truncated: boolean; received_at: string; outcome: 'quote' | 'options' | 'declined' | 'question' | 'nothing'; read_by: string | null; note: string | null; files: SourcingReplyFile[]; quotes: SourcingQuote[] }
 export interface Sourcing {
+  /** The company's quotation currency (null when unset): the hand-entered price form starts on it. */ quoteCurrency?: string | null;
   stage: string; startedAt: string | null; deadline: string | null; /** The server would allow "Close and compare" now. */ canClose: boolean; /** The RFQ's lanes in order. */ lanes: SourcingLane[]; suggestions: SourcingSuggestion[]; requests: SourcingRequest[]; replies: SourcingReply[]; quotes: SourcingQuote[]; holding: Array<{ partner_id: string; name: string; sent_at: string | null }>;
 }
 

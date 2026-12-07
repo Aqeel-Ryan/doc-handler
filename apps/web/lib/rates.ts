@@ -45,7 +45,7 @@ export const BASIS_WORDS: Record<string, string> = {
 export const MODE_WORDS: Record<SheetMode, string> = { FCL: uiText('FCL: full containers'), LCL: uiText('LCL: part containers'), AIR: uiText('Air freight'), FTL: uiText('FTL: full trucks'), LTL: uiText('LTL: part loads') };
 /** Why a line could not be priced for this RFQ (the code the API sends). */
 export const NOT_PRICED_WORDS: Record<string, string> = {
-  no_containers: uiText('the RFQ does not say how many containers'), no_volume: uiText('the RFQ has no volume'), no_weight: uiText('the RFQ has no weight'), no_trucks: uiText('the RFQ does not say how many trucks'),
+  no_containers: uiText('the RFQ does not say how many containers'), no_volume: uiText('the RFQ has no volume'), no_weight: uiText('the RFQ has no weight'), no_trucks: uiText('the RFQ has no truck count: ask the customer or enter it'),
   no_pallets: uiText('the RFQ does not say how many pallets'), no_break: uiText('no weight break of the sheet fits this weight'), surcharge_unpriced: uiText('a charge of the sheet cannot be worked out for this cargo'),
 };
 /** The text of each problem a file can have. The API sends the code and the values; the same words are in the API's English message. */

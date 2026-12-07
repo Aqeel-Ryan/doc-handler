@@ -2,7 +2,7 @@
 screen: Rate sheets
 path: /rate-sheets (and the "Use my rate sheets" button in the Partner prices section of /rfqs/<id>)
 who: Coordinators (permission rates.manage) read, upload, activate and throw away drafts. Nobody else opens it.
-updated: 2026-12-04
+updated: 2026-12-07
 ---
 
 # Rate sheets
@@ -29,7 +29,7 @@ One row is one line. The column **type** says what the row is: `rate` (the defau
 - **FCL**: a size (20GP, 40GP, 40HC; empty = every size), rate per container.
 - **LCL**: rate per cbm. The quantity is the greater of the cbm and the tonnes, never under 1 (it needs both the volume and the weight of the RFQ).
 - **AIR**: one row per weight break: **break_from_kg** (empty = 0), optionally **break_to_kg**, the rate per kg and, on any row of the lane, a **minimum**. The chargeable weight is the greater of the actual weight and the volume divided by your volumetric divisor (6000 cm³ per kg unless you changed it in Settings, so 1 cbm counts as 166.667 kg); the break that applies is the highest one at or below it.
-- **FTL**: rate per truck for a truck type (empty = any), times the number of trucks the RFQ states (no truck count: one truck, and the price says so).
+- **FTL**: rate per truck for a truck type (empty = any), times the number of trucks the RFQ states. When the RFQ has no truck count the line is NOT priced (Spot never assumes one truck): "Use my rate sheets" lists it as not priced with "the RFQ has no truck count: ask the customer or enter it". Enter the count on the RFQ and use the rate sheets again.
 - **LTL**: rate per kg, per pallet or per cbm (the row must say which), with a **minimum**.
 - **Charges** (surcharge, fee, border): a label, an amount, a basis (per container, cbm, kg, truck, pallet, shipment or a % of the freight), the **section** it belongs to (origin, freight or destination; freight by default) and **applies_to** (empty or "all", or the file line number of a rate line). A freight-section charge is added to the freight; an origin or destination charge is a charge of its own, so the comparison sees that part of the lane priced. A border row applies only to road sheets and only when the lane goes from one country to another; **from_country** and **to_country** (GCC states: SA, AE, QA, KW, BH, OM) limit it to that crossing.
 - Optional on a rate row: **transit_days**, **carrier**, **routing** (direct, or via with **via**), **scope** (the sheet's own words, for example "port to port"), **label**, **note**, and **section** (a rate line may price the origin or destination part of the lane).

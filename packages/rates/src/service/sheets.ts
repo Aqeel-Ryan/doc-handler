@@ -1,5 +1,5 @@
 import { isCurrencyCode, type Tx } from '@spot/db';
-import { audit, loadPortResolver } from '@spot/kernel';
+import { audit, canonicalCurrency, loadPortResolver } from '@spot/kernel';
 import { placeName } from '@spot/sourcing/service';
 import { parseSheetCsv, parseSheetGrid, type ParsedSheet, type SheetProblem } from '../parse.ts';
 import { decodeBase64, MAX_XLSX_BYTES, readWorkbook, type SheetChoice, type WorkbookNote } from '../workbook.ts';
@@ -41,7 +41,7 @@ function cleanInput(i: SheetInput): { name: string; mode: SheetMode; currency: s
   const name = String(i.name ?? '').trim().replace(/\s+/g, ' ');
   if (name.length < 2 || name.length > 120) bad('Give the sheet a name (2 to 120 letters), for example “Shanghai FCL Q4”.');
   if (!(SHEET_MODES as readonly string[]).includes(String(i.mode))) bad('Choose the mode of the sheet: FCL, LCL, AIR, FTL or LTL.');
-  const currency = String(i.currency ?? '').trim().toUpperCase();
+  const currency = canonicalCurrency(String(i.currency ?? ''));   // an unambiguous name (RMB, euro) is its code; a typed '$' or 'dollar' is still refused
   if (!/^[A-Z]{3}$/.test(currency) || !isCurrencyCode(currency)) bad('The currency is a 3-letter code such as USD or QAR, one of the standard currency codes.');
   const xlsx = i.xlsx ? String(i.xlsx) : null;
   const csv = xlsx ? '' : String(i.csv ?? '');

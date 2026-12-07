@@ -1,6 +1,6 @@
 # MARSA Spot: working rules for every session
 
-Source of truth: `docs/DECISIONS.md` (decisions 1 to 52). Never drift from it. Plan: `docs/plans/ROADMAP.md`. Manual steps for the owner: `docs/END-CHECKLIST.md`. Defaults chosen without stopping: `docs/records/REVIEW-LATER.md`. Which test holds which decision: `docs/records/DECISIONS-TESTS.md`.
+Source of truth: `docs/DECISIONS.md` (decisions 1 to 57). Never drift from it. Plan: `docs/plans/ROADMAP.md`. Manual steps for the owner: `docs/END-CHECKLIST.md`. Defaults chosen without stopping: `docs/records/REVIEW-LATER.md`. Which test holds which decision: `docs/records/DECISIONS-TESTS.md`.
 
 ## Project facts a new session needs
 - The repo is the monorepo `~/Documents/MarsaSpot`. A session's cwd may be the old `~/Documents/Marsa-Spot` (to be deleted): ALWAYS `cd ~/Documents/MarsaSpot` first.
@@ -17,7 +17,7 @@ Source of truth: `docs/DECISIONS.md` (decisions 1 to 52). Never drift from it. P
 - **W4** STOP and report ONLY when: something conflicts with DECISIONS.md, or is not covered by a decision and changes Send, sanctions, visibility, what is stored, what the model reads, or price; the review agent has a blocking finding that cannot be fixed inside the order; an eval score falls or a blind set misses its limit; live model spend would pass the cap; an act is destructive or irreversible (deleting data, rewriting git history, changing a locked migration); the owner is needed (accounts, keys, anything sent to an outside service).
 - **W5** Do NOT stop for wording, Arabic text, layout, naming, sizes, or test gaps outside W4: take a sensible default and log it in `docs/records/REVIEW-LATER.md` (what, why, how to undo).
 - **W6** Live model recordings: one grouped run at the end of a batch. State the call count and the expected cost first. Cap for batch 1: 800 calls or USD 3.00. (Skill: recording-run.)
-- **W7** English first (decision 52): the full browser suite runs in English; Arabic gets a short check of the main screens plus a test that fails on any missing Arabic string. Blind sets are English only. Arabic image-reading cases stay in the evals. Built Arabic keeps its tests.
+- **W7** English first (decision 52): the full browser suite runs in the English Playwright project only; the `ar` project runs just the short list of main-screen specs in `e2e/arabic-check.json` (the pipeline's summary names the projects that ran), and the pipeline's "arabic gate" step is the test that fails on any missing Arabic string (`apps/web/test/i18n-parity.unit.test.ts`). `pnpm test:browser -- <spec>` with a spec named runs it in both languages; `E2E_AR=all` runs the whole suite in Arabic too. Blind sets are English only. Arabic image-reading cases stay in the evals. Built Arabic keeps its tests.
 - **W8** Click counts are always on the same basis: count the claim until it is truly gone.
 - **W9** Standing rules: never drift from DECISIONS.md; proposals are listed, not built; manual steps go to END-CHECKLIST.md; never print a secret; no push; no `git reflog expire`, no `git gc --prune`, no `git reset --hard`.
 

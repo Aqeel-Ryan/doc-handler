@@ -148,6 +148,12 @@ describe('every charge a quote gives is itemised, and the partner’s own warnin
     expect(x.charges.map((c) => [c.label, c.basis, c.said, c.total])).toEqual([['Air freight', 'per_kg', 'kg', 960], ['Handling fee', 'per_awb', 'AWB', 45]]);
     const t = priceCharges(readCharges('Freight rate QAR 900 per truck\nO/F QAR 40 per pallet'), { ...JOB, trucks: 2, pallets: 6 });
     expect(t.charges.map((c) => [c.basis, c.total])).toEqual([['per_truck', 1800], ['per_pallet', 240]]);
+    // no truck count is NOT one truck: the charge has no total and the note says to ask or enter it (a total the partner wrote still stands)
+    const none = priceCharges(readCharges('Freight rate QAR 900 per truck\nO/F QAR 40 per pallet'), { ...JOB, trucks: null, pallets: 6 });
+    expect(none.charges.map((c) => [c.basis, c.total])).toEqual([['per_truck', null], ['per_pallet', 240]]);
+    expect(none.charge_notes.join(' ')).toMatch(/The RFQ has no truck count: ask the customer or enter it\./);
+    expect(sectionTotals(none.charges).find((x) => x.total === 900)).toBeUndefined();
+    expect(priceCharges(readCharges('Freight rate QAR 900 per truck = QAR 1800'), { ...JOB, trucks: null }).charges[0]!.total).toBe(1800);
   });
   it('prose with amounts that is not a charge line is left alone; the word "try" is not the lira', () => {
     expect(readCharges('We shipped 3,200 kg last time.\nThe cargo value is USD 40,000.').charges).toEqual([]);

@@ -11,6 +11,7 @@ export * from './json-reader.ts';
 export * from './working-time.ts';
 export * from './arabic-count.ts';
 export * from './chargeable.ts';
+export * from './currency-aliases.ts';
 export * from './draft-words.ts';
 export * from './footer.ts';
 export * from './choices.ts';

@@ -1,0 +1,13 @@
+{
+  "why": "W7 / decision 52: the full browser suite runs in English; Arabic runs ONLY these specs (the main screens) plus the missing-string test (apps/web/test/i18n-parity.unit.test.ts, the Arabic gate in the pipeline). A spec named by hand (pnpm test:browser -- <spec>) runs in both languages; E2E_AR=all runs the whole suite in Arabic too.",
+  "specs": [
+    { "file": "shell.spec.ts", "covers": "shell, rail, language toggle, sign-in landing" },
+    { "file": "inbox.spec.ts", "covers": "inbox" },
+    { "file": "board.spec.ts", "covers": "RFQ board" },
+    { "file": "rfq-page.spec.ts", "covers": "RFQ page" },
+    { "file": "review-screens.spec.ts", "covers": "Check the request and Review the price" },
+    { "file": "owner.spec.ts", "covers": "owner policy and reports" },
+    { "file": "accessibility.spec.ts", "covers": "accessibility" },
+    { "file": "responsive.spec.ts", "covers": "responsive" }
+  ]
+}
