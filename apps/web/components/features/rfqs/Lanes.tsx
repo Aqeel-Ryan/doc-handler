@@ -1,5 +1,5 @@
 'use client';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/components/features/inbox/pane/refresh';
 import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { equipmentBody, equipmentText, flagEmoji, MODE_META, placeText } from '@/lib/rfq';

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { apiGet, langOf } from './intake-support';
 import { asPerson, policy } from './roles';
-import { answerOption } from './review-support';
+import { answerOption, paneUrl } from './review-support';
 
 // Payment terms are OPTIONAL and OFF by default. This spec runs the whole story per language on seeded customers ("Terms Off/None/Ready <lang>"): switched off there is no field anywhere and the
 // mail carries nothing; switched on, NOTHING is pre-selected (decision 55: the coordinator picks, "No payment terms" included; the customer's standing terms are shown as a fact); credit comes from the standard list up to the customer's days; the limit warns; the markup never moves because of credit (decision 54).
@@ -14,7 +14,7 @@ async function openRfq(page: Page, customer: string) {
   const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}/price`);
+  await page.goto(paneUrl(row!.id, 'price_quotation'));
   await expect(page.getByTestId('review-price-page')).toBeVisible();
   return row!.id;
 }

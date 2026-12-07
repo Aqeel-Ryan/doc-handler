@@ -6,7 +6,7 @@ import { deliver } from './journey-support';
 import { expectDirection, expectNoSidewaysScroll, type Lang } from './support';
 import { arrive, findRow, flagsOf, goInbox, mailboxIdOf, resetFake, resetLooked, rfqOfCustomer, rowOf, rows, state } from './inbox-support';
 
-// Step 3b, the web: RFQ chips and bunches, the "What Aqeel found" panel, Possible RFQs, To do, new mail, Open in Outlook, mood labels and the PDF "View" check. English and Arabic, against the fake
+// Step 3b, the web: RFQ chips and bunches, the RFQ pane (round 3.2: the step pane with "What Aqeel found" folded in it), Possible RFQs, Needs me (in place of To do), new mail, Open in Outlook, mood labels and the PDF "View" check. English and Arabic, against the fake
 // mail provider (apps/api/src/modules/inbox/fake-inbox.ts) and the RFQs e2e/seed.ts made for it. Words are taken from the Arabic table the app uses, so a wrong key fails here too.
 const API_INBOX = '/inbox';
 const lang = (info: { project: { name: string } }): Lang => (info.project.name === 'ar' ? 'ar' : 'en');
@@ -124,19 +124,26 @@ test.describe('the panel "What Aqeel found"', () => {
     expect(asked.length).toBe(1);
   });
 
-  test('the panel: reference, route with flags, state, the 8 fields with their status, what is missing, who waits, who is who, what changed, and ONE next-step button', async ({ page }, info) => {
+  test('the pane: reference, state and the server\'s tag; the step rail opens on the next step; route with flags; "What Aqeel found" (folded) has the 8 fields with their status, who waits, who is who, what changed', async ({ page }, info) => {
     const l = lang(info);
     await page.goto('/inbox');
     const rfq = await rfqOfCustomer(page, `Bunch Trading ${l}`);
     await expect(rows(page).first()).toBeVisible();
     await bunchRow(page, l).click();
-    const p = panel(page).getByTestId('panel-rfq');
-    await expect(p).toBeVisible();
-    await expect(page.locator('#panel-h')).toHaveText(word(l, 'What Aqeel found'));
-    await expect(p.getByTestId('panel-ref')).toHaveText(rfq.reference);
-    await expect(p.getByTestId('panel-state')).toBeVisible();
+    const pane = panel(page).getByTestId('rfq-pane');
+    await expect(pane).toBeVisible();
+    await expect(page.locator('#panel-h')).toHaveText(rfq.reference);
+    await expect(pane.getByTestId('panel-ref')).toHaveText(rfq.reference);
+    await expect(pane.getByTestId('panel-state')).toBeVisible();
+    // the tag and the step are the server's (rfqWork, decision 61): the pane opens on the next step, marked current on the rail
+    const work = (await apiGet<{ items: Array<{ work: { step: string; tag: { code: string } } }> }>(page, `/inbox/work?ids=${rfq.id}`)).items[0]!.work;
+    await expect(pane).toHaveAttribute('data-current', work.step);
+    await expect(pane).toHaveAttribute('data-step', work.step);
+    await expect(pane.getByTestId(`pane-step-${work.step}`)).toHaveAttribute('aria-current', 'step');
+    await expect(pane.getByTestId('pane-tag')).toHaveAttribute('data-code', work.tag.code);
+    await expect(bunchRow(page, l).getByTestId('row-tag')).toHaveAttribute('data-code', work.tag.code);   // the same words as the row
     // the route, with flags: aria-hidden flags and accessible country names
-    const route = p.getByTestId('panel-route');
+    const route = pane.getByTestId('panel-route');
     await expect(route).toContainText('Shanghai');
     await expect(route).toContainText(/hamad/i);
     expect(await route.locator('.flag').count()).toBe(2);
@@ -146,6 +153,12 @@ test.describe('the panel "What Aqeel found"', () => {
     const spoken = await route.locator('.visually-hidden').allInnerTexts();
     expect(spoken.join(' ')).toContain(l === 'ar' ? 'الصين' : 'China');
     expect(spoken.join(' ')).toContain(l === 'ar' ? 'قطر' : 'Qatar');
+    // "What Aqeel found" is folded under the head: the step comes first; opening it is the person's own act
+    const p = pane.getByTestId('panel-rfq');
+    await expect(p).not.toHaveAttribute('open', '');
+    await p.getByTestId('pane-about-toggle').click();
+    await expect(p).toHaveAttribute('open', '');
+    await expect(p.getByTestId('pane-about-toggle')).toContainText(word(l, 'What Aqeel found'));
     // the eight fields, each with its status badge
     const fields = p.getByTestId('panel-fields').locator('.pf');
     await expect(fields).toHaveCount(8);
@@ -159,7 +172,6 @@ test.describe('the panel "What Aqeel found"', () => {
     await expect(p.locator('.pf[data-field="ready_date"]').getByTestId('status-ready_date')).toHaveText(word(l, 'Missing'));
     for (const f of ['customer', 'shipper', 'consignee', 'mode', 'route', 'incoterm', 'cargo', 'ready_date']) await expect(p.getByTestId(`status-${f}`)).not.toBeEmpty();
     // waiting line: the seeded bunch holds a mail WE sent from our own client (Sent folder, 1 day 2 hours ago) after the customer's (2 days 1 hour ago), so since G4 we wait on the customer, for a day
-    // (the partner lines are covered by the API tests and the words by the unit tests)
     const waiting = p.getByTestId('panel-waiting');
     await expect(waiting).toContainText(word(l, 'Waiting on the customer {n|day}').replace('{n|day}', l === 'ar' ? 'يوم واحد' : '1 day'));
     // who is who: the selected mail is the partner's reply to Sara
@@ -171,44 +183,43 @@ test.describe('the panel "What Aqeel found"', () => {
     // habits and mood are absent when there is nothing to say (this customer has no history and no labels)
     await expect(p.getByTestId('panel-habits')).toHaveCount(0);
     await expect(p.getByTestId('panel-mood')).toHaveCount(0);
-    // ONE next step: a reply waits, so "Read the reply", leading to the RFQ page at its section
-    const next = p.getByTestId('next-step');
-    await expect(next).toHaveCount(1);
-    await expect(next).toHaveText(word(l, 'Read the reply'));
-    await expect(next).toHaveAttribute('data-key', 'read_reply');
-    await expect(next).toHaveAttribute('href', `/rfqs/${rfq.id}#src-h`);
-    expect(await p.getByRole('link').filter({ hasText: new RegExp(`${word(l, 'Read the reply')}|${word(l, 'Check the request')}|${word(l, 'Review the price')}|${word(l, 'Send the draft')}`) }).count()).toBe(1);
-    // keyboard: the button is a link in the tab order; Enter takes it to the RFQ page
-    await next.focus();
-    await expect(next).toBeFocused();
-    await page.keyboard.press('Enter');
-    await page.waitForURL(new RegExp(`/rfqs/${rfq.id}`));
-    await expect(page.getByTestId('rfq-page')).toBeVisible();
-    // opening the RFQ again in the inbox: the panel now says nothing has changed (last looked was set)
+    // the old "next step" link to another page is gone (decision 60): the work is the step below; the details page is a plain link for reading
+    await expect(pane.getByTestId('next-step')).toHaveCount(0);
+    await expect(pane.getByTestId(`pane-content-${work.step}`)).toBeVisible();
+    await expect(pane.getByTestId('pane-details-link')).toHaveAttribute('href', `/rfqs/${rfq.id}`);
+    // opening the RFQ again in the inbox: the panel now says nothing has changed (last looked was set); the tag is the same (looking changes no tag)
     await page.goto('/inbox');
     await bunchRow(page, l).click();
+    await panel(page).getByTestId('pane-about-toggle').click();
     await expect(panel(page).getByTestId('panel-changed')).toContainText(word(l, 'Nothing has changed.'));
+    await expect(panel(page).getByTestId('pane-tag')).toHaveAttribute('data-code', work.tag.code);
   });
 
-  test('the panel is reachable by keyboard from the conversation: Tab reaches the next-step button, and the filter chip toggles with Space', async ({ page }, info) => {
+  test('the pane is reachable by keyboard from the conversation: Tab reaches the current step on the rail, and the filter chips toggle with Space', async ({ page }, info) => {
     const l = lang(info);
     await goInbox(page);
     await bunchRow(page, l).focus();
     await page.keyboard.press('Enter');
-    await expect(panel(page).getByTestId('next-step')).toBeVisible();
+    const pane = panel(page).getByTestId('rfq-pane');
+    await expect(pane).toBeVisible();
+    const current = (await pane.getAttribute('data-current'))!;
     let reached = false;
-    for (let i = 0; i < 80 && !reached; i++) { await page.keyboard.press('Tab'); reached = await page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'next-step'); }
-    expect(reached, 'Tab reaches the next-step button').toBe(true);
+    for (let i = 0; i < 80 && !reached; i++) { await page.keyboard.press('Tab'); reached = await page.evaluate((k) => document.activeElement?.getAttribute('data-testid') === `pane-step-${k}`, current); }
+    expect(reached, 'Tab reaches the current step on the rail').toBe(true);
     const chip = page.getByTestId('filter-possible');
     await chip.focus();
     await page.keyboard.press('Space');
     await expect(chip).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('Space');
     await expect(chip).toHaveAttribute('aria-pressed', 'false');
-    // the tabs are a tablist the arrow keys move along
-    await page.getByTestId('tab-all').focus();
-    await page.keyboard.press(l === 'ar' ? 'ArrowLeft' : 'ArrowRight');
-    await expect(page.getByTestId('tab-todo')).toBeFocused();
+    // "Needs me" sits beside them (decision 62) and toggles the same way
+    const needs = page.getByTestId('needs-me-chip');
+    await needs.focus();
+    await page.keyboard.press('Space');
+    await expect(needs).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('smart-view')).toHaveAttribute('data-smart', 'needs_me');
+    await page.keyboard.press('Space');
+    await expect(needs).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('the layout follows the language: in Arabic the panel is the leftmost column; below 760px it sits under the conversation', async ({ page }, info) => {
@@ -220,11 +231,12 @@ test.describe('the panel "What Aqeel found"', () => {
     const f = (await page.locator('.inbox-folders').boundingBox())!, li = (await page.locator('.inbox-list').boundingBox())!, c = (await page.locator('.inbox-convo').boundingBox())!, p = (await panel(page).boundingBox())!;
     if (l === 'ar') { expect(f.x).toBeGreaterThan(li.x); expect(li.x).toBeGreaterThan(c.x); expect(c.x).toBeGreaterThan(p.x); }
     else { expect(f.x).toBeLessThan(li.x); expect(li.x).toBeLessThan(c.x); expect(c.x).toBeLessThan(p.x); }
-    // the next-step arrow points the way the page reads
-    const flip = await panel(page).getByTestId('next-step').locator('svg').evaluate((e) => getComputedStyle(e).transform);
-    expect(l === 'ar' ? flip !== 'none' : flip === 'none').toBe(true);
+    // the step rail reads the way the page reads: its first step on the reading side
+    const steps = panel(page).getByTestId('pane-rail').locator('button');
+    const s1 = (await steps.first().boundingBox())!, s2 = (await steps.nth(1).boundingBox())!;
+    if (Math.abs(s1.y - s2.y) < 4) expect(l === 'ar' ? s1.x > s2.x : s1.x < s2.x).toBe(true); else expect(s1.y).toBeLessThan(s2.y);
     // the reference stays left to right inside Arabic text
-    expect(await panel(page).getByTestId('panel-ref').locator('bdi').getAttribute('dir')).toBe('ltr');
+    expect(await panel(page).getByTestId('panel-ref').getAttribute('dir')).toBe('ltr');   // the reference is its own left-to-right <bdi>
     await expectNoSidewaysScroll(page);
   });
 
@@ -269,25 +281,18 @@ test.describe('Possible RFQs', () => {
     await expect(p.getByTestId('possible-reason')).toHaveText(word(l, 'It could not be read as an enquiry, but it may be one.'));
     await expect(p.getByTestId('make-rfq')).toHaveText(word(l, 'Make an RFQ from it'));
     await expect(p.getByTestId('not-for-us')).toHaveText(word(l, 'Not for us'));
-    await expect(p.getByTestId('next-step')).toHaveCount(0);
+    await expect(p.getByTestId('rfq-pane')).toHaveCount(0);   // no steps for a mail that is not an RFQ yet
     await quiet.click();
     await expect(p.getByTestId('panel-possible')).toContainText(word(l, 'It reads more like a bill, an offer or a note from someone we know than a request.'));
     await (await findRow(page, `(make ${l})`)).click();
     await expect(p.getByTestId('possible-reason')).toHaveText(word(l, 'The subject or the sender looks like a request for a shipment, but nothing has been read from it yet.'));
   });
 
-  test('"N possible RFQs" in To do opens the list with the "Possible RFQs" filter on: a filter chip, not a group', async ({ page }, info) => {
-    const l = lang(info);
+  test('the "Possible RFQs" filter is a chip, not a group: the server counts them (never lists them) and the chip shows only marked mail', async ({ page }) => {
     await goInbox(page);
-    const todo = await apiGet<{ counts: { possibleStrong: number; possibleOther: number } }>(page, `${API_INBOX}/todo`);
-    const n = todo.counts.possibleStrong + todo.counts.possibleOther;
-    expect(n).toBeGreaterThanOrEqual(4);   // the two stored ones of each language
-    await page.getByTestId('tab-todo').click();
-    const link = page.getByTestId('possible-link');
-    await expect(link).toBeVisible();
-    await expect(link).toHaveText(l === 'ar' ? word(l, '{n} possible RFQs').replace('{n}', String(n)) : `${n} possible RFQs`);
-    await link.click();
-    await expect(page.getByTestId('tab-all')).toHaveAttribute('aria-selected', 'true');
+    const counted = await apiGet<{ possible: { strong: number; other: number } }>(page, `${API_INBOX}/rfqs?folder=needs_me`);
+    expect(counted.possible.strong + counted.possible.other).toBeGreaterThanOrEqual(4);   // the two stored ones of each language
+    await page.getByTestId('filter-possible').click();
     await expect(page.getByTestId('filter-possible')).toHaveAttribute('aria-pressed', 'true');
     const marks = await rows(page).evaluateAll((els) => els.map((e) => ({ kind: e.getAttribute('data-kind'), mark: !!e.querySelector('[data-testid="possible-mark"]') })));
     expect(marks.length).toBeGreaterThan(0);
@@ -295,7 +300,7 @@ test.describe('Possible RFQs', () => {
     await page.getByTestId('filter-possible').click();
     await expect(page.getByTestId('filter-possible')).toHaveAttribute('aria-pressed', 'false');
     expect(await rows(page).count()).toBeGreaterThan(marks.length);
-    // the board banner and alerts link here too: /inbox?filter=possible opens with the filter on
+    // alerts link here too: /inbox?filter=possible opens with the filter on
     await page.goto('/inbox?filter=possible');
     await expect(page.getByTestId('filter-possible')).toHaveAttribute('aria-pressed', 'true');
   });
@@ -304,10 +309,13 @@ test.describe('Possible RFQs', () => {
     const l = lang(info);
     await goInbox(page);
     await (await findRow(page, `(make ${l})`)).click();
+    const before = new URL(page.url()).pathname;
     await panel(page).getByTestId('make-rfq').click();
-    await page.waitForURL(/\/rfqs\/[0-9a-f-]{36}$/);
-    await expect(page.getByTestId('rfq-page')).toBeVisible();
-    const id = page.url().split('/').pop()!;
+    // its pane opens here, on "Check the request": the same screen (decision 60)
+    const pane = panel(page).getByTestId('rfq-pane');
+    await expect(pane).toHaveAttribute('data-step', 'check_request');
+    expect(new URL(page.url()).pathname).toBe(before);
+    const id = (await pane.getByTestId('pane-details-link').getAttribute('href'))!.split('/').pop()!;
     const made = await apiGet<{ items: Array<{ id: string; reference: string; customer: string | null }> }>(page, '/rfqs?scope=mine&tab=all');
     expect(made.items.some((i) => i.id === id)).toBe(true);
     // back in the inbox the mail is on the RFQ now: a bunch row with a chip
@@ -378,10 +386,10 @@ test.describe('Make an RFQ from any mail (a sorter miss costs one click)', () =>
     let makes = 0;
     page.on('request', (q) => { if (q.method() === 'POST' && /\/make-rfq$/.test(q.url())) makes++; });
     await button.click();                                           // ONE click
-    await page.waitForURL(/\/rfqs\/[0-9a-f-]{36}$/);
-    await expect(page.getByTestId('rfq-page')).toBeVisible();
+    await page.waitForURL(/\/inbox\?rfq=[0-9a-f-]{36}&step=check_request$/);   // its pane, on the same screen (decision 60)
+    await expect(page.getByTestId('rfq-pane')).toHaveAttribute('data-step', 'check_request');
     expect(makes).toBe(1);
-    const rfqId = page.url().split('/').pop()!;
+    const rfqId = new URL(page.url()).searchParams.get('rfq')!;
     const made = await apiGet<{ items: Array<{ id: string }> }>(page, '/rfqs?scope=mine&tab=all');
     expect(made.items.some((i) => i.id === rfqId)).toBe(true);
     const after = await state();
@@ -390,66 +398,61 @@ test.describe('Make an RFQ from any mail (a sorter miss costs one click)', () =>
   });
 });
 
-test.describe('To do', () => {
-  test('130 RFQs waiting: the count says 130 (the true number), the list shows 100 and "Show more" adds the other 30, none twice', async ({ page }) => {
-    const one = (i: number) => ({ rfqId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, reference: `RFQ-2099-${String(i).padStart(4, '0')}`, customer: `Mock Customer ${i}`, reasons: ['check_request'], next: { key: 'check_request', rfqId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, target: { section: 'request', anchor: 'req-h' } }, since: new Date(Date.UTC(2099, 0, 1) - i * 60_000).toISOString(), mails: 1 });
-    const counts = { total: 130, check_request: 130, review_price: 0, send_draft: 0, read_reply: 0, approval_declined: 0, possibleStrong: 0, possibleOther: 0 };
+test.describe('Needs me (decision 62) in place of To do', () => {
+  const row = (i: number) => ({
+    rfqId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, reference: `RFQ-2099-${String(i).padStart(4, '0')}`, customer: `Mock Customer ${i}`, subject: null, since: new Date(Date.UTC(2099, 0, 1) - i * 60_000).toISOString(), mails: 1, latestMail: null,
+    work: { step: 'check_request', tag: { whose: 'you', code: 'needs_check', params: {} }, needsMe: true, folder: 'needs_me' },
+  });
+  test('130 RFQs need me: the count says 130 (the true number), the list shows 100 and "Show more" adds the other 30, none twice', async ({ page }) => {
+    const counts = { needs_me: 130, waiting_partners: 0, waiting_customer: 0, won: 0, passed_on: 0 };
     const cursors: string[] = [];
-    await page.route('**/inbox/todo*', async (route) => {
-      const c = new URL(route.request().url()).searchParams.get('cursor');
+    await page.route(/\/inbox\/rfqs\?/, async (route) => {
+      const u = new URL(route.request().url());
+      if (u.searchParams.get('folder') !== 'needs_me') return route.continue();
+      const c = u.searchParams.get('cursor');
       if (c) cursors.push(c);
-      const body = c ? { counts, items: Array.from({ length: 30 }, (_, i) => one(101 + i)), nextCursor: null } : { counts, items: Array.from({ length: 100 }, (_, i) => one(1 + i)), nextCursor: 'after-100' };
+      const body = { folder: 'needs_me', counts, possible: { strong: 0, other: 0 }, items: c ? Array.from({ length: 30 }, (_, i) => row(101 + i)) : Array.from({ length: 100 }, (_, i) => row(1 + i)), nextCursor: c ? null : 'after-100' };
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
     });
     await goInbox(page);
-    await expect(page.getByTestId('todo-count')).toHaveText('130');
-    await page.getByTestId('tab-todo').click();
-    await expect(page.getByTestId('todo-item')).toHaveCount(100);
-    await expect(page.getByTestId('todo-more')).toBeVisible();
-    await page.getByTestId('todo-more').click();
-    await expect(page.getByTestId('todo-item')).toHaveCount(130);
-    await expect(page.getByTestId('todo-more')).toHaveCount(0);
-    await expect(page.getByTestId('todo-count')).toHaveText('130');
+    await expect(page.getByTestId('smart-count-needs_me')).toHaveText('130');
+    await page.getByTestId('smart-needs_me').click();
+    await expect(page.getByTestId('smart-row')).toHaveCount(100);
+    await expect(page.getByTestId('smart-more')).toBeVisible();
+    await page.getByTestId('smart-more').click();
+    await expect(page.getByTestId('smart-row')).toHaveCount(130);
+    await expect(page.getByTestId('smart-more')).toHaveCount(0);
+    await expect(page.getByTestId('smart-count-needs_me')).toHaveText('130');
     expect(cursors).toEqual(['after-100']);
-    expect(new Set(await page.getByTestId('todo-item').evaluateAll((els) => els.map((e) => e.getAttribute('data-rfq')))).size).toBe(130);
+    expect(new Set(await page.getByTestId('smart-row').evaluateAll((els) => els.map((e) => e.getAttribute('data-rfq')))).size).toBe(130);
   });
 
-  test('lists only RFQ work waiting on this person, as bunches with their next step; the counts match the server', async ({ page }, info) => {
+  test('lists only RFQ work waiting on this person, each with its "Needs you" tag; the count matches the server; a row opens its pane and nothing in the mailbox changes', async ({ page }, info) => {
     const l = lang(info);
     await goInbox(page);
-    const todo = await apiGet<{ counts: { total: number }; items: Array<{ rfqId: string; reference: string; reasons: string[]; next: { key: string; rfqId: string; target: { anchor: string } } }> }>(page, `${API_INBOX}/todo`);
-    expect(todo.items.length).toBe(Math.min(todo.counts.total, 100));   // a page of 100; the count is the true number waiting
-    await expect(page.getByTestId('todo-count')).toHaveText(String(todo.counts.total));
-    await page.getByTestId('tab-todo').click();
-    await expect(page.getByTestId('tab-todo')).toHaveAttribute('aria-selected', 'true');
-    const list = page.getByTestId('todo-list');
+    const server = await apiGet<{ counts: { needs_me: number }; items: Array<{ rfqId: string; reference: string; work: { tag: { code: string }; needsMe: boolean } }> }>(page, `${API_INBOX}/rfqs?folder=needs_me`);
+    expect(server.items.length).toBe(Math.min(server.counts.needs_me, 100));   // a page of 100; the count is the true number
+    expect(server.items.every((i) => i.work.needsMe)).toBe(true);
+    await expect(page.getByTestId('smart-count-needs_me')).toHaveText(String(server.counts.needs_me));
+    await page.getByTestId('smart-needs_me').click();
+    await expect(page.getByTestId('smart-needs_me')).toHaveAttribute('aria-current', 'true');
+    const list = page.getByTestId('smart-list');
     await expect(list).toBeVisible();
-    await expect(page.getByTestId('todo-item')).toHaveCount(todo.items.length);
-    // no ordinary mail in it
+    await expect(page.getByTestId('smart-row')).toHaveCount(server.items.length);
+    // no ordinary mail in it, and every row is tagged "Needs you"
     expect(await list.innerText()).not.toContain('Port schedule already read');
     await expect(list.getByTestId('mail-row')).toHaveCount(0);
-    // the seeded RFQ with a customer reply waiting: its reasons and its next step
+    expect(await list.getByTestId('row-tag').evaluateAll((els) => els.every((e) => e.hasAttribute('data-needs-me')))).toBe(true);
+    // the seeded RFQ with mail: when it needs Sara it is listed with the server's tag
     const rfq = await rfqOfCustomer(page, `Bunch Trading ${l}`);
-    const item = page.getByTestId('todo-item').filter({ hasText: rfq.reference });
-    // the list is paged (100 at a time, newest change first) and earlier specs leave many RFQs waiting: show more until the seeded one is listed (no position or total is assumed)
-    for (let i = 0; i < 20 && !(await item.count()); i++) {
-      const more = page.getByTestId('todo-more');
-      if (!(await more.count())) break;
-      await more.click({ timeout: 3000 }).catch(() => undefined);   // disabled while the next page loads
-      await page.waitForTimeout(700);
-    }
-    await expect(item).toHaveCount(1);
-    await expect(item.locator('[data-reason="read_reply"]')).toHaveText(word(l, 'Read the reply'));
-    await expect(item).toContainText(`Bunch Trading ${l}`);
-    const next = item.getByTestId('todo-next');
-    await expect(next).toHaveAttribute('href', `/rfqs/${rfq.id}#src-h`);
-    await expect(next).toHaveText(word(l, 'Read the reply'));
-    // opening an item opens the bunch (the merged conversation) and the panel
-    await item.locator('button.mail-row').click();
-    await expect(page.getByTestId('conversation')).toHaveAttribute('data-bunch', '');
-    await expect(page.getByTestId('msg-other')).toHaveCount(1);
-    await expect(panel(page).getByTestId('panel-rfq')).toBeVisible();
-    // nothing in the mailbox was changed by looking at To do (a bunch opened from To do has no mail row to mark)
+    const mine = server.items.find((i) => i.rfqId === rfq.id);
+    if (mine) await expect(page.locator(`[data-testid="smart-row"][data-rfq-id="${rfq.id}"]`).getByTestId('row-tag')).toHaveAttribute('data-code', mine.work.tag.code);
+    // opening a row opens its pane on this screen, and marks nothing
+    const first = page.getByTestId('smart-row').first();
+    const firstId = (await first.getAttribute('data-rfq-id'))!;
+    await first.click();
+    await expect(panel(page).getByTestId('rfq-pane')).toBeVisible();
+    await expect(panel(page).getByTestId('pane-details-link')).toHaveAttribute('href', `/rfqs/${firstId}`);
     expect((await state()).writes).toEqual([]);
   });
 });
@@ -656,6 +659,7 @@ test.describe('urgency and mood', () => {
     await page.reload();
     await (await findRow(page, `(mood urgent ${l})`)).click();
     const p = panel(page);
+    await p.getByTestId('pane-about-toggle').click();   // "What Aqeel found" is folded in the pane (round 3.2): the person opens it
     await expect(p.getByTestId('panel-mood')).toBeVisible();
     await expect(p.getByTestId('mood-urgent')).toHaveText(word(l, 'Urgent'));
     const sentence = p.getByTestId('mood-sentence-urgent');

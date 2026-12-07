@@ -1,5 +1,5 @@
 'use client';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/components/features/inbox/pane/refresh';
 import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { NOT_PRICED_WORDS, type SheetQuotesResult } from '@/lib/rates';

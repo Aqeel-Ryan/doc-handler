@@ -2,7 +2,8 @@ import type { Tx } from '@spot/db';
 import { rfqVisibleSql, type Viewer } from '@spot/kernel';
 import { rfqReadiness, type MissingItem } from '../service/readiness.ts';
 import { TRIAGE_KINDS, type TriageKind } from '../read/triage.ts';
-import { nextStep, type NextFacts, type NextStep } from './nextstep.ts';
+import { nextStep, type NextKey, type NextStep } from './nextstep.ts';
+import { rfqWork, type Work } from './work.ts';
 import { changedSince, customerHabits, knownParties, markLooked, waitingOn, whoIsWho, type ChangedSince, type CustomerHabits, type Participant, type Waiting, type WhoIsWho } from './social.ts';
 
 /**
@@ -21,6 +22,9 @@ export interface PanelRfq {
   fields: PanelField[];
   missing: MissingItem[];
   waiting: Waiting;
+  /** THE ONE SOURCE (work.ts): the step the pane opens on, the row's tag, "Needs me" and the smart folder. Never changed by looking (decision 61). */
+  work: Work;
+  /** The old one-button link, now worked out from `work.step` (kept for the screens that still read it; nothing of "last looked" goes into it). */
   next: NextStep;
   /** Decision 37 items 1, 2, 4, 5. Shown to the person, never acted on. */
   social: { whoIsWho: WhoIsWho[]; changedSince: ChangedSince; habits: CustomerHabits };
@@ -42,7 +46,7 @@ const placeOf = async (tx: Tx, locode: string | null, text: string | null): Prom
 };
 
 /** The RFQ's panel for this person, or null when they may not see the RFQ (the caller answers 404). `look`: the person opened it, so "last looked" is set AFTER the summary is worked out. */
-export async function loadPanel(tx: Tx, viewer: Viewer, rfqId: string, o: { participants?: Participant[]; look?: boolean } = {}): Promise<PanelRfq | null> {
+export async function loadPanel(tx: Tx, viewer: Viewer, rfqId: string, o: { participants?: Participant[]; look?: boolean; now?: Date } = {}): Promise<PanelRfq | null> {
   const r = (await tx.query(
     `SELECT r.id, r.reference, r.status, r.stage, r.source, r.customer_id, r.goods, r.weight_kg, r.volume_cbm, r.incoterm, to_char(r.ready_date, 'YYYY-MM-DD') AS ready_date, r.via_hub_locode,
             r.customer_email, r.customer_email_confirmed_at, r.image_read_fields, r.image_confirmed_at, c.name AS customer_name, c.name_confirmed, c.name_confirmed_by,
@@ -72,7 +76,8 @@ export async function loadPanel(tx: Tx, viewer: Viewer, rfqId: string, o: { part
   if (r.image_confirmed_at) for (const f of fields) if (f.status === 'from_mail') f.status = 'confirmed';
   const readiness = await rfqReadiness(tx, rfqId);
   const waiting = await waitingOn(tx, rfqId);
-  const facts = await nextFactsOf(tx, viewer.userId, rfqId, { needsCheck: !readiness.quotation.ok || r.reviews_open > 0 || (!!r.customer_email && !r.customer_email_confirmed_at) });
+  // the work is worked out BEFORE "last looked" is set below, and never from it (decision 61)
+  const work = (await rfqWork(tx, viewer, [rfqId], o.now ? { now: o.now } : {})).get(rfqId)!;
   const known = await knownParties(tx, rfqId);
   const changed = await changedSince(tx, viewer.userId, rfqId);
   const habits = await customerHabits(tx, r.customer_id, rfqId);
@@ -80,21 +85,17 @@ export async function loadPanel(tx: Tx, viewer: Viewer, rfqId: string, o: { part
   return {
     kind: 'rfq', rfqId, reference: r.reference, state: { status: r.status, stage: r.stage },
     route: { origin: first ? await placeOf(tx, first.origin_locode, first.origin_text) : null, destination: last ? await placeOf(tx, last.dest_locode, last.dest_text) : null, via: await placeOf(tx, r.via_hub_locode, null), mode: first?.mode ?? null, lanes: lanes.length },
-    fields, missing: readiness.quotation.missing, waiting, next: nextStep({ rfqId, ...facts }),
+    fields, missing: readiness.quotation.missing, waiting, work, next: nextOfWork(rfqId, work),
     social: { whoIsWho: whoIsWho(o.participants ?? [], known), changedSince: changed, habits },
     mood: null,
   };
 }
 
-/** The facts `nextStep` needs. `needsCheck` is passed in (it comes from the readiness check the caller already ran). */
-export async function nextFactsOf(tx: Tx, userId: string, rfqId: string, p: { needsCheck: boolean }): Promise<Omit<NextFacts, 'rfqId'>> {
-  const reply = (await tx.query(
-    `SELECT 1 FROM rfq_mail_ref x JOIN rfq r ON r.id = x.rfq_id AND r.tenant_id = x.tenant_id
-      WHERE x.rfq_id = $1 AND x.direction = 'in' AND x.role IN ('customer', 'partner')
-        AND x.received_at > coalesce((SELECT viewed_at FROM rfq_user_view WHERE user_id = $2 AND rfq_id = $1), r.created_at) LIMIT 1`, [rfqId, userId])).rowCount;
-  const price = (await tx.query(
-    `SELECT 1 FROM partner_quote q WHERE q.rfq_id = $1 AND q.status IN ('received', 'selected')
-        AND NOT EXISTS (SELECT 1 FROM customer_quote c WHERE c.rfq_id = $1 AND (c.status IN ('draft', 'accepted') OR (c.status = 'sent' AND (SELECT revision_opened_at FROM rfq WHERE id = $1) IS NULL))) LIMIT 1`, [rfqId])).rowCount;
-  const draft = (await tx.query(`SELECT 1 FROM rfq_message WHERE rfq_id = $1 AND status = 'draft' AND kind <> 'partner_followup' LIMIT 1`, [rfqId])).rowCount;
-  return { needsCheck: p.needsCheck, replyToRead: !!reply, priceToReview: !!price, draftToSend: !!draft };
+/** The old one-button key from the pane's step (NEXT_TARGETS): a pure function of `work`, so it can never disagree with the tag. */
+export function nextOfWork(rfqId: string, w: Work): NextStep {
+  const key: NextKey = w.step === 'check_request' ? 'check_request'
+    : w.step === 'ask_partners' ? (w.tag.code === 'needs_send_requests' || w.tag.code === 'needs_send_reminder' ? 'send_draft' : 'read_reply')
+      : w.step === 'compare' || w.step === 'price_quotation' ? 'review_price'
+        : w.step === 'send_quotation' || w.tag.code === 'needs_send_reminder' ? 'send_draft' : 'open';
+  return nextStep({ rfqId, needsCheck: key === 'check_request', replyToRead: key === 'read_reply', priceToReview: key === 'review_price', draftToSend: key === 'send_draft' });
 }

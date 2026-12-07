@@ -97,7 +97,9 @@ test('creating an RFQ shows the RFQ page', async ({ page }) => {
   await page.locator('input[name="weightKg"]').fill('18000');
   await page.locator('select[name="incoterm"]').selectOption('FOB');
   await page.getByTestId('create-rfq').click();
-  await page.waitForURL(/\/rfqs\/[0-9a-f-]{36}$/);
+  await page.waitForURL(/\/inbox\?rfq=[0-9a-f-]{36}&step=check_request$/);   // its pane in the inbox, on "Check the request" (round 3.2)
+  await expect(page.getByTestId('check-request-page')).toBeVisible();
+  await page.goto(`/rfqs/${new URL(page.url()).searchParams.get('rfq')}`);   // the read-only details
   await expect(page.getByTestId('rfq-page')).toBeVisible();
   await expect(page.getByTestId('rfq-page')).toContainText(customer);
   await expect(page.getByTestId('lane')).toBeVisible();

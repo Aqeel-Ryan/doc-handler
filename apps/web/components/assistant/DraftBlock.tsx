@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import type { AqeelDraft } from '@/lib/aqeel';
 import { safeFrom } from '@/lib/words';
+import { paneLink } from '@/lib/pane';
 import { T } from '@/components/T';
 import { useAqeel } from './Assistant';
 
@@ -20,7 +21,7 @@ export function DraftBlock({ draft, onFollow }: { draft: AqeelDraft; onFollow: (
       </dl>
       <pre className="assist-body" dir="auto" tabIndex={0}>{draft.body}</pre>
       <div className="assist-actions">
-        <Link href={safeFrom(draft.href)} className="button small" onClick={onFollow}><T>Open the draft to edit</T></Link>
+        <Link href={safeFrom(paneLink(draft.href))} className="button small" onClick={onFollow}><T>Open the draft to edit</T></Link>
         {draft.canUseTypedWords && (
           <button type="button" className="button small" disabled={busy} data-testid="assistant-use-typed" onClick={async () => { setBusy(true); setNote(await a.useTyped(draft.messageId)); setBusy(false); }}><T>Use my words as typed</T></button>
         )}

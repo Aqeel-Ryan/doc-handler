@@ -7,7 +7,7 @@ import { fetchOriginal as realFetch } from '@spot/mail';
 import type { Viewer } from '@spot/kernel';
 import { partnerForSender } from '@spot/sourcing/service';
 import { linkedPartnerReader } from './link-partner.ts';
-import { dismiss, dismissCommon, undismissCommon, loadBunchRefs, makeRfqCapability, loadPanel, loadTodo, marksForPage, portIdOf, undismiss, markLooked, type Marks } from '@spot/intake/inbox';
+import { dismiss, dismissCommon, undismissCommon, loadBunchRefs, makeRfqCapability, loadPanel, loadWorkList, marksForPage, rfqWork, SMART_FOLDERS, portIdOf, undismiss, markLooked, type Marks } from '@spot/intake/inbox';
 import { linkPartnerReply, makeRfqFromMail, toInbound } from '@spot/intake/service';
 import { runWithUsage } from '@spot/llm';
 import { moodForRfq } from '@spot/signals/service';
@@ -31,8 +31,10 @@ const VIEWABLE: Record<string, string> = { jpeg: 'image/jpeg', png: 'image/png',
 
 const changesQuery = z.object({ folder: z.string().regex(OPAQUE).optional(), since: z.string().max(2000).optional() }).strict();
 const panelQuery = z.object({ mailbox: z.string().regex(UUID).optional(), message: z.string().regex(OPAQUE).optional(), rfqId: z.string().regex(UUID).optional(), look: z.enum(['0', '1']).optional() }).strict();
-/** "To do" takes no options at all: a Possible RFQ is only ever COUNTED there (decision 37 item 8, the owner's ruling), so there is no flag that could list one. */
-const todoQuery = z.object({ limit: z.coerce.number().int().min(1).max(200).optional(), cursor: z.string().max(120).optional() }).strict();
+/** The tags of the RFQ rows of a loaded list (decision 61): RFQ ids, comma separated, at most 100. */
+const workQuery = z.object({ ids: z.string().max(4000).transform((v) => v.split(',').map((x) => x.trim()).filter(Boolean)).pipe(z.array(z.string().regex(UUID)).min(1).max(100)) }).strict();
+/** A smart folder, or the "Needs me" filter (decisions 62, 63). A Possible RFQ is only ever COUNTED (the owner's ruling), so there is no option that could list one. */
+const rfqsQuery = z.object({ folder: z.enum(SMART_FOLDERS), limit: z.coerce.number().int().min(1).max(200).optional(), cursor: z.string().max(120).optional() }).strict();
 const bunchQuery = z.object({ look: z.enum(['0', '1']).optional() }).strict();
 
 const noControl = (s: string) => [...s].filter((c) => { const n = c.charCodeAt(0); return n >= 32 && n !== 127; }).join('');
@@ -158,17 +160,33 @@ export class InboxController {
   private viewer = (req: AuthedRequest): Viewer => ({ userId: req.session.id, role: req.session.role, alsoCoordinator: req.session.alsoCoordinator });
   private mayWork(req: AuthedRequest): void { if (!can(this.person(req), 'mail.read')) throw new Coded(403, 'forbidden', 'You cannot do that.'); }
 
-  /** "To do": only RFQ work waiting on this person (counts and items, each item a bunch with ONE next step). Possible RFQs are counted, not listed. */
-  @Get('todo')
-  async todo(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response, @Query() query: unknown) {
+  /**
+   * THE ONE SOURCE for the rows of a loaded list (decisions 60, 61): the work of each RFQ named (its step, its tag, Needs me, its smart folder). An RFQ this person may not see is simply absent.
+   * Reads only: asking never changes a tag, and nothing here marks a mail read.
+   */
+  @Get('work')
+  async work(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response, @Query() query: unknown) {
     this.noStore(res);
     this.mayWork(req);
-    const q = parse(todoQuery, query);
-    return withTenant(this.deps.db, req.tenantId, (tx) => loadTodo(tx, req.session.id, { ...(q.limit ? { limit: q.limit } : {}), ...(q.cursor ? { cursor: q.cursor } : {}) }));
+    const q = parse(workQuery, query);
+    const got = await withTenant(this.deps.db, req.tenantId, (tx) => rfqWork(tx, this.viewer(req), q.ids, { now: this.deps.now() }));
+    return { items: q.ids.filter((id, i) => q.ids.indexOf(id) === i && got.has(id.toLowerCase())).map((id) => ({ rfqId: id.toLowerCase(), work: got.get(id.toLowerCase())! })) };
   }
 
   /**
-   * "What Aqeel found" for the RFQ of the selected mail (?mailbox&message) or of an RFQ (?rfqId): the fields, what is missing, who waits on whom, one next step, the social signals.
+   * The smart folders and the "Needs me" filter (decisions 62, 63): RFQ rows (reference, customer, the bunch's newest mail this person may open, the work), newest change first, a page at a time,
+   * with the true count of every folder. Visibility as the board's own list (own and unassigned, decision 12). Possible RFQs are counted, never listed. Only a person with an inbox.
+   */
+  @Get('rfqs')
+  async rfqs(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response, @Query() query: unknown) {
+    this.noStore(res);
+    this.mayWork(req);
+    const q = parse(rfqsQuery, query);
+    return withTenant(this.deps.db, req.tenantId, (tx) => loadWorkList(tx, this.viewer(req), { folder: q.folder, now: this.deps.now(), ...(q.limit ? { limit: q.limit } : {}), ...(q.cursor ? { cursor: q.cursor } : {}) }));
+  }
+
+  /**
+   * "What Aqeel found" for the RFQ of the selected mail (?mailbox&message) or of an RFQ (?rfqId): the fields, what is missing, who waits on whom, the work (step and tag), the social signals.
    * A Possible RFQ answers {kind:'possible', reason, actions:['make_rfq','not_for_us']}. Ordinary mail: 204 and nothing is computed. Opening it sets "last looked" (look=0 does not).
    */
   @Get('panel')
@@ -180,7 +198,7 @@ export class InboxController {
     const look = q.look !== '0';
     /** The panel, then the mood labels of that RFQ. loadPanel answers null unless this person may see the RFQ (own and unassigned): the labels are read only AFTER that check, never before. */
     const panelOf = (rfqId: string, participants?: Array<{ name: string | null; address: string }>) => withTenant(this.deps.db, req.tenantId, async (tx) => {
-      const got = await loadPanel(tx, v, rfqId, { ...(participants ? { participants } : {}), look });
+      const got = await loadPanel(tx, v, rfqId, { ...(participants ? { participants } : {}), look, now: this.deps.now() });
       if (!got) return null;
       const mood = (await moodForRfq(tx, rfqId)).map((m) => ({ kind: m.kind, label: m.label, sentence: m.sentence, reminderCount: m.reminderCount }));
       return { ...got, mood };

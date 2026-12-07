@@ -2,7 +2,7 @@
 
 These guides are written for a freight coordinator who is not technical. They are the only source Aqeel (the in-app assistant, Round 9) uses to answer "how do I..." questions, so each one says what the screen really does today, in the words the screen uses. They are plain Markdown files, one per screen, indexed by their front matter.
 
-Last full check: 2026-12-03, by reading the code (web screens, API controllers, the intake, sourcing, mail and access packages) and `docs/plans/SPOT-PLAN.md`. The app was not run for this check.
+Last full check: 2026-12-03 (the RFQ screens again on 2026-12-08, round 3.2: all RFQ work moved into the RFQ pane in the Inbox), by reading the code (web screens, API controllers, the intake, sourcing, mail and access packages) and `docs/plans/SPOT-PLAN.md`. The app was not run for this check.
 
 ## How a guide is written
 
@@ -39,12 +39,14 @@ Every build round adds or updates the guide of each screen it changes, in the sa
 
 | Screen | Path | File |
 | --- | --- | --- |
-| Inbox (the coordinator's home: folders, list, conversation) | /inbox | [inbox.md](inbox.md) |
-| RFQs (the board) | /rfqs | [board.md](board.md) |
+| Inbox (the coordinator's home: folders, smart folders, list with status tags, Needs me, conversation) | /inbox | [inbox.md](inbox.md) |
+| The RFQ pane (all the work on an RFQ, step by step, in the Inbox; widening; replaces the Check the request and Review the price pages) | /inbox?rfq=&lt;id&gt;&amp;step=&lt;step&gt; | [check-and-price.md](check-and-price.md) |
+| Where the RFQ board went (the old /rfqs address opens your home) | /rfqs | [board.md](board.md) |
 | New RFQ | /rfqs/new | [new-rfq.md](new-rfq.md) |
-| The RFQ page | /rfqs/&lt;id&gt; | [rfq-page.md](rfq-page.md) |
-| Partner prices (a section of the RFQ page) | /rfqs/&lt;id&gt; | [partner-prices.md](partner-prices.md) |
-| Customer answer (a section of the RFQ page) | /rfqs/&lt;id&gt; | [customer-answers.md](customer-answers.md) |
+| The RFQ page (read-only details and timeline) | /rfqs/&lt;id&gt; | [rfq-page.md](rfq-page.md) |
+| Manager's approval (the coordinator's card in the pane; the manager's Approvals page) | /approvals, /rfqs/&lt;id&gt; | [approvals.md](approvals.md) |
+| Partner prices (the step Ask the partners of the RFQ pane) | /inbox | [partner-prices.md](partner-prices.md) |
+| Customer answer (the step Customer’s answer of the RFQ pane) | /inbox | [customer-answers.md](customer-answers.md) |
 | Possible RFQ (the mark in the Inbox list, with Make an RFQ from it and Not for us) | /inbox | [possible-rfq.md](possible-rfq.md) |
 | Customers (and a customer's page) | /customers, /customers/&lt;id&gt; | [customers.md](customers.md) |
 | Partners | /partners | [partners.md](partners.md) |
@@ -64,17 +66,16 @@ Every build round adds or updates the guide of each screen it changes, in the sa
 | Rate sheets (upload and check a CSV, versions, activate; the "Use my rate sheets" button) | /rate-sheets | [rate-sheets.md](rate-sheets.md) |
 | Destination tariff (placeholder page) | /destination-tariff | [coming-soon-screens.md](coming-soon-screens.md) |
 | Markup rules and the markup on cost | /margin-rules, Policy | [markup-rules.md](markup-rules.md) |
-| Outcome (step 4 of the RFQ page: won, lost, pause, cancel, reopen) | /rfqs/&lt;id&gt; | [outcome.md](outcome.md) |
-| Booking (the card of a won RFQ: protection document, booking confirmation, hand-over documents, Passed on by me) | /rfqs/&lt;id&gt; | [booking.md](booking.md) |
+| Outcome (in the RFQ pane: won, lost, pause, cancel, reopen) | /inbox | [outcome.md](outcome.md) |
+| Booking (the won steps of the RFQ pane: protection document, booking confirmation, hand-over documents, Passed on by me) | /inbox | [booking.md](booking.md) |
 | Partner protection document (the Owner's upload, the Admin's switch) | /settings/protection, /system/protection | [protection-document.md](protection-document.md) |
 | Archive (closed RFQs and the numbers) | /archive | [archive.md](archive.md) |
-| Compare, choose and quotation (incomplete options, what a hand-entered price covers) | /rfqs/<id> | [compare-and-quotation.md](compare-and-quotation.md) |
-| The second lane and the second-lane review (add or remove a second lane, "does this RFQ need a second lane?") | /rfqs/<id> | [second-lane.md](second-lane.md) |
+| Compare, choose and quotation (incomplete options, what a hand-entered price covers) | /inbox | [compare-and-quotation.md](compare-and-quotation.md) |
+| The second lane and the second-lane review (add or remove a second lane, "does this RFQ need a second lane?") | /inbox | [second-lane.md](second-lane.md) |
 | Exchange rates (the company's own rates, the age warning) | /exchange-rates | [exchange-rates.md](exchange-rates.md) |
-| Payment terms (optional: the company switch, a customer's terms, terms on a quotation, the limit warning) | /settings, /customers/<id>, /rfqs/<id> | [payment-terms.md](payment-terms.md) |
+| Payment terms (optional: the company switch, a customer's terms, terms on a quotation, the limit warning) | /settings, /customers/<id>, /inbox | [payment-terms.md](payment-terms.md) |
 | Aqeel (the assistant) | /aqeel | [aqeel.md](aqeel.md) |
 | My footer (your email footer: lines, logo, your own HTML footer; the preview) | /account/footer | [footer.md](footer.md) |
-| Check the request, Review the price (the two screens that gather the work on an RFQ) | /rfqs/<id>/check, /rfqs/<id>/price | [check-and-price.md](check-and-price.md) |
 | My choices (your answers to the questions Spot asks once; only while Aqeel is off) | /account/choices | [choices.md](choices.md) |
 | My weekly LCL list (the switch, the colleague's address, the lists Spot prepared) | /account/lcl-digest | [lcl-digest.md](lcl-digest.md) |
 
@@ -86,7 +87,7 @@ Left out of the guides because the code could not confirm them, or because the a
 
 - **Two-step sign-in being required (fixed in Round 5).** Settings used to say people without it "are held on their Account page". No code holds anyone, so the text now says people are asked on their Account page to set it up and nobody is stopped from signing in.
 - **Where alerts appear (fixed in Round 5).** The bell in the top of the left menu opens the Alerts page; see alerts.md. How the alert lines read in Arabic beyond the fixed sentences was not checked.
-- **Anything about sending.** There is no Send button or route in the app today (the RFQ page and Partner prices say so). Guides describe drafts only. What a sent message will look like, and reminders to partners (which only start after a request was sent), have not been checked.
+- **Anything about sending.** There is no Send button or route in the app today (the guides said so then). Guides describe drafts only. What a sent message will look like, and reminders to partners (which only start after a request was sent), have not been checked.
 - **How well Spot reads text.** What the paste box, the mail reader and the partner-reply reader fill in or find depends on the reading models and recordings, and on whether a model is switched on in a given install. The guides say only that unreadable fields are left blank.
 - **Receiving mail end to end.** That a reply or a request really arrives from Google, Microsoft or an IMAP server was not run. The guides rely on the code and the plan notes.
 - **Arabic screen text.** Whether every Arabic string reads well was not checked (see `docs/LATER-ARABIC.md`).

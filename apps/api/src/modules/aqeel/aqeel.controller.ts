@@ -51,7 +51,7 @@ export class AqeelController {
   @Get('conversation')
   async list(@Req() req: AuthedRequest) {
     this.use(req);
-    return withTenant(this.deps.db, req.tenantId, async (tx) => { await this.on(tx); return { messages: await conversation(tx, req.session.id) }; });
+    return withTenant(this.deps.db, req.tenantId, async (tx) => { await this.on(tx); return { messages: await conversation(tx, req.session.id, 100, { role: req.session.role, alsoCoordinator: req.session.alsoCoordinator }) }; });
   }
 
   @Delete('conversation') @HttpCode(200)

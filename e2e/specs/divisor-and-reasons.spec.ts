@@ -2,13 +2,14 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './roles';
 import { apiGet, langOf } from './intake-support';
 import { expectDirection } from './support';
+import { paneUrl } from './review-support';
 
 async function openRfqOf(page: Page, customer: string) {
   await page.goto('/rfqs');
   const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}/price`);   // "Review the price": the replies, the prices and the comparison
+  await page.goto(paneUrl(row!.id, 'price_quotation'));   // "Review the price": the replies, the prices and the comparison
   await expect(page.getByTestId('compare')).toBeVisible();
 }
 

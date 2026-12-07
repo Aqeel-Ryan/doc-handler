@@ -5,6 +5,19 @@ import { ORIGIN } from './support';
 
 // Visibility (decision 12): a coordinator sees their own RFQs and the unassigned ones; there is no "all RFQs" option for anybody; an RFQ is passed on only by the coordinator who has it; when the Admin
 // deactivates a person their open RFQs go to unassigned, and nothing else releases an RFQ.
+/** Is the RFQ in any of this person's smart folders (decision 63: the board's lists are the inbox's smart folders now)? Every page of each is read. */
+async function inSmartFolders(page: import('@playwright/test').Page, id: string): Promise<boolean> {
+  for (const f of ['needs_me', 'waiting_partners', 'waiting_customer', 'won', 'passed_on']) {
+    let cursor: string | null = null;
+    for (let i = 0; i < 20; i++) {
+      const got: { items: Array<{ rfqId: string }>; nextCursor: string | null } = await apiGet(page, `/inbox/rfqs?folder=${f}&limit=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+      if (got.items.some((x) => x.rfqId === id)) return true;
+      if (!(cursor = got.nextCursor)) break;
+    }
+  }
+  return false;
+}
+
 const tag = () => Date.now().toString(36).slice(-6);
 
 test.describe('who sees which RFQ', () => {
@@ -19,12 +32,15 @@ test.describe('who sees which RFQ', () => {
     const back = await omar.page.goto(`/rfqs/${hers.id}`);
     expect(back?.status()).toBe(404);
     await expect(omar.page.locator('.not-found')).toBeVisible();
-    // the two review screens are the same: not found for anyone who may not see the RFQ
-    for (const screen of ['check', 'price']) {
-      const x = await sara.page.goto(`/rfqs/${his.id}/${screen}`);
-      expect(x?.status(), `/${screen}`).toBe(404);
-      await expect(sara.page.locator('.not-found')).toBeVisible();
+    // the pane (round 3.2: the review steps are in the inbox) shows nothing of an RFQ one may not see: a deep link opens no pane and names nothing
+    for (const step of ['check_request', 'compare']) {
+      await sara.page.goto(`/inbox?rfq=${his.id}&step=${step}`);
+      await expect(sara.page.getByTestId('inbox')).toBeVisible();
+      await sara.page.waitForTimeout(1500);
+      await expect(sara.page.getByTestId('rfq-pane')).toHaveCount(0);
       await expect(sara.page.locator('body')).not.toContainText(his.reference);
+      expect([204, 404], 'the panel of his RFQ').toContain((await sara.page.request.get(`/api/proxy/inbox/panel?rfqId=${his.id}`)).status());
+      expect((await (await sara.page.request.get(`/api/proxy/inbox/work?ids=${his.id}`)).json()).items, 'no tag of his RFQ').toEqual([]);
     }
     // and the new routes of the screens say "not found" too (POST check-request, review-price, compare/open)
     const csrf = ((await (await sara.page.request.get('/api/proxy/me')).json()) as { csrf: string }).csrf;
@@ -37,9 +53,8 @@ test.describe('who sees which RFQ', () => {
       const x = await sara.page.request.get(`/api/proxy/rfqs/${his.id}${path}`);
       expect([404], `GET /rfqs/<Omar's>${path} answered ${x.status()}`).toContain(x.status());
     }
-    // her board and search never list it
-    await sara.page.goto('/rfqs?scope=mine&tab=all');
-    await expect(sara.page.getByTestId('board-row').filter({ hasText: his.reference })).toHaveCount(0);
+    // her smart folders and search never list it
+    expect(await inSmartFolders(sara.page, his.id)).toBe(false);
     const list = await apiGet<{ items: Array<{ id: string }> }>(sara.page, '/rfqs?tab=all');
     expect(list.items.some((i) => i.id === his.id)).toBe(false);
     expect(list.items.some((i) => i.id === hers.id)).toBe(true);
@@ -54,28 +69,27 @@ test.describe('who sees which RFQ', () => {
     const detail = await apiGet<{ rfq: { assignee: { id: string } | null } }>(sara.page, `/rfqs/${arrived.rfqId}`);
     expect(detail.rfq.assignee).toBeNull();
     for (const p of [sara.page, omar.page]) {
-      await p.goto('/rfqs?scope=unassigned&tab=all');
-      await expect(p.getByTestId('board-row').filter({ hasText: arrived.reference! })).toHaveCount(1);
+      expect(await inSmartFolders(p, arrived.rfqId!), 'under "Needs me": anyone may claim it').toBe(true);
       const r = await p.goto(`/rfqs/${arrived.rfqId}`);
       expect(r?.status()).toBe(200);
     }
-    // Omar claims it: it is his, and Sara no longer finds it
-    await omar.page.goto(`/rfqs/${arrived.rfqId}`);
+    // Omar claims it (in its pane, round 3.2): it is his, and Sara no longer finds it
+    await omar.page.goto(`/inbox?rfq=${arrived.rfqId}`);
     await omar.page.getByTestId('claim').click();
     await expect(omar.page.getByTestId('assignee-name')).toHaveText('Omar Coordinator');
     const gone = await sara.page.goto(`/rfqs/${arrived.rfqId}`);
     expect(gone?.status()).toBe(404);
-    await sara.page.goto('/rfqs?scope=unassigned&tab=all');
-    await expect(sara.page.getByTestId('board-row').filter({ hasText: arrived.reference! })).toHaveCount(0);
+    expect(await inSmartFolders(sara.page, arrived.rfqId!)).toBe(false);
     await sara.ctx.close(); await omar.ctx.close();
   });
 
-  test('nobody has an "All" scope: the board offers Mine, Unassigned and Passed on by me; "all" is refused by the API for a coordinator and a manager', async ({ browser }, info) => {
+  test('nobody has an "All" list: the smart folders are Needs me, Waiting on partners, Waiting on customer, Won and Passed on by me; "all" is refused by the API for a coordinator and a manager', async ({ browser }, info) => {
     const sara = await asPerson(browser, 'sara', info);
-    await sara.page.goto('/rfqs');
-    const labels = await sara.page.getByTestId('scope').locator('button').allInnerTexts();
-    expect(labels).toHaveLength(3);
+    await sara.page.goto('/inbox');
+    const labels = await sara.page.getByTestId('smart-folders').locator('button').allInnerTexts();
+    expect(labels).toHaveLength(5);
     for (const l of labels) expect(l.replace(/\d+/g, '').trim()).not.toMatch(/^(all|الكل|الجميع)$/i);
+    expect((await sara.page.request.get('/api/proxy/inbox/rfqs?folder=all')).status(), 'no "all" smart folder').toBe(400);
     await sara.ctx.close();
     for (const who of ['sara', 'omar', 'mina'] as const) {
       const p = await asPerson(browser, who, info);
@@ -143,8 +157,7 @@ test.describe('deactivation', () => {
     const after = await apiGet<{ rfq: { assignee: { id: string } | null }; timeline: Array<{ kind: string }> }>(sara.page, `/rfqs/${made.id}`);
     expect(after.rfq.assignee).toBeNull();
     expect(after.timeline.some((e) => /unassign|released|deactiv/i.test(e.kind))).toBe(true);
-    await sara.page.goto('/rfqs?scope=unassigned&tab=all');
-    await expect(sara.page.getByTestId('board-row').filter({ hasText: made.reference })).toHaveCount(1);
+    expect(await inSmartFolders(sara.page, made.id), 'unassigned: under Sara\'s "Needs me"').toBe(true);
     // and she can no longer use the app
     expect((await leaver.request.get('/api/proxy/me')).status()).toBe(401);
     await ctx.close(); await sara.ctx.close(); await admin.ctx.close();

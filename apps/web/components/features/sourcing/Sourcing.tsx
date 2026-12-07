@@ -1,5 +1,5 @@
 'use client';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/components/features/inbox/pane/refresh';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sendAll } from '@/lib/send-all';
 import { apiFetch, errorText, json } from '@/lib/client';

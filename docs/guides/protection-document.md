@@ -2,16 +2,16 @@
 screen: Partner protection document
 path: /settings/protection, /system/protection
 who: The Owner uploads and replaces the document (/settings/protection). The Admin switches the step on and chooses when coordinators are asked (/system/protection). Everyone else gets the plain not-found page.
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 # Partner protection document
 
-Verified against the code on 2026-12-07.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
-An optional step before a booking. The company has one document that a partner signs before the first booking (a protection document). The Owner uploads it once. The Admin decides whether coordinators are asked about it and for which cases. On a won RFQ a coordinator can then send it to the partner before the booking confirmation (see the guide "Booking").
+An optional step before a booking. The company has one document that a partner signs before the first booking (a protection document). The Owner uploads it once. The Admin decides whether coordinators are asked about it and for which cases. On a won RFQ a coordinator can then send it to the partner before the booking confirmation, in the RFQ pane in the Inbox on the step **Protection document** (see the guide "Booking").
 
 ## What you can do here
 

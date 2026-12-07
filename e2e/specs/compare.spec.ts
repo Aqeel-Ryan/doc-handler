@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './roles';
 import { langOf } from './intake-support';
-import { openRfqOf as openPrice } from './review-support';
+import { openRfqOf as openPrice, lookBack } from './review-support';
 
 /** "Review the price" of a seeded RFQ: the comparison opens by itself, so the table is there once the screen is. */
 async function openRfqOf(page: Page, customer: string) {
@@ -137,6 +137,7 @@ test.describe.serial('an incomplete option can be chosen after the acknowledgeme
     await expect(body).toHaveValue(/رسوم الوجهة غير مشمولة/);
     await expect(body).not.toHaveValue(/Origin charges not included|10\.71|markup/i);
     await expect(page.getByTestId('quotation-pdf')).toBeVisible();
+    await lookBack(page);   // the pane moved on to "Send the quotation": the options are on "Set the price"
     await expect(rowOf(page, `E2E Incomplete Cheap ${lang}`)).toHaveAttribute('data-chosen', 'yes');
     await expect(rowOf(page, `E2E Incomplete Cheap ${lang}`).getByTestId('chosen-ack')).toBeVisible();
     await page.goto(`/rfqs/${id}`);
@@ -208,6 +209,7 @@ test.describe.serial('the coverage question when choosing', () => {
     if (await page.getByTestId('ack-panel').count()) await page.getByTestId('ack-panel').getByRole('checkbox').check();   // when the option leaves something unpriced
     await page.getByTestId('quotation-make').click();
     await expect(page.getByTestId('quotation-summary')).toBeVisible();
+    await lookBack(page);   // the pane moved on to "Send the quotation": the options are on "Set the price"
   }
 
   test('not stated: the question names the destination and says the coverage was not stated; Spot\'s reading is text; one tick and the one button choose it, and it is not asked again', async ({ page }, info) => {
@@ -228,11 +230,12 @@ test.describe.serial('the coverage question when choosing', () => {
     await expect(page.getByTestId('coverage-ask')).toHaveCount(0);
     await expect(page.getByTestId('open-review')).toHaveCount(0);
     // the answer is stored: comparing the same price again keeps the choice and asks nothing
-    await page.getByTestId('compare-again').click();
+    // the pane reads the new comparison (new option ids) before a choice is made on it
+    await Promise.all([page.waitForResponse((r) => r.request().method() === 'GET' && /\/rfqs\/[0-9a-f-]+\/compare$/.test(new URL(r.url()).pathname)), page.getByTestId('compare-again').click()]);
     await expect(page.getByTestId('option-row')).toHaveCount(1);
     await expect(page.getByTestId('coverage-ask')).toHaveCount(0);
     await expect(page.getByTestId('option-row').first()).toHaveAttribute('data-chosen', 'yes');
-    await page.goto(page.url().replace(/\/price$/, ''));
+    await page.goto(`/rfqs/${new URL(page.url()).searchParams.get('rfq')}`);   // the timeline: the read-only details page
     await expect(page.getByTestId('timeline')).toContainText(ar(info) ? 'أُفيد بما إذا كان السعر المختار يشمل التسليم' : 'Said whether the chosen rate covers delivery');
   });
 

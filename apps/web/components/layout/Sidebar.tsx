@@ -93,7 +93,8 @@ export function Sidebar({ me, badge, alerts = 0, lang }: { me: Me; badge: number
       </div>
       <div className="side-body" id="side-body">
         {works && <Link href="/rfqs/new" className="button primary block"><Icon name="plus" /><T>New RFQ</T></Link>}
-        {sees && <div className="side-nav" data-testid="side-main">{readsMail(u) && link({ href: '/inbox', label: uiText('Inbox'), icon: 'mail' })}{link({ href: '/rfqs', label: uiText('RFQs'), icon: 'inbox' }, badge)}</div>}
+        {/* the RFQ board is gone (decisions 60 and 63): RFQ work is in the inbox's pane and its smart folders; a manager (no inbox) has the approvals page */}
+        {sees && <div className="side-nav" data-testid="side-main">{readsMail(u) ? link({ href: '/inbox', label: uiText('Inbox'), icon: 'mail' }, badge) : link({ href: '/approvals', label: uiText('Approvals'), icon: 'clipboardCheck' }, badge)}</div>}
         {groups.map((g) => <NavGroup key={g.id} id={g.id} name={g.name} startOpen={g.items.some((r) => here(r.href)) || !sees}>{g.items.map((r) => link(r))}</NavGroup>)}
         <UserMenu me={me} lang={lang} />
       </div>

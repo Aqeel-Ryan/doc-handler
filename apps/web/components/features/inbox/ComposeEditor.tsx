@@ -14,6 +14,7 @@ import { T, TD, useLang, useTr, useTrD } from '@/components/T';
 import { editorKey } from '@/lib/compose-keys';
 import { composeWindowUrl, POPOUT_FEATURES } from '@/lib/mail-window';
 import { AddressInput } from './AddressInput';
+import { paneHref } from '@/lib/pane';
 
 /** How the editor closed. `popped`: the same draft (saved first) went on in a window of its own; this copy closed, so there is one draft, never two. */
 export type ComposeResult = 'sent' | 'kept' | 'discarded' | 'drafts' | 'popped';
@@ -326,7 +327,7 @@ export function ComposeEditor({ initial, title, commonAddress, fromCommon, foote
       {fail && (
         <div className="note-box error" role="alert" data-testid="compose-fail" data-code={fail.code ?? ''}>
           <Icon name="alert" /><span>{fail.text.replace('{reference}', String(fail.params.reference ?? ''))}</span>
-          {failure === 'rfq_mail' && typeof fail.params.rfqId === 'string' && <Link className="button small" href={`/rfqs/${fail.params.rfqId}`}><T>Open the RFQ</T></Link>}
+          {failure === 'rfq_mail' && typeof fail.params.rfqId === 'string' && <Link className="button small" href={paneHref(fail.params.rfqId)}><T>Open the RFQ</T></Link>}
           {(failure === 'send_not_allowed' || failure === 'manage_needed' || failure === 'reconnect_needed') && <Link className="button small" href="/mailboxes"><T>Open Mailboxes</T></Link>}
           {gone && <button type="button" className="button small" onClick={() => onClose('kept')}><T>Close</T></button>}
         </div>

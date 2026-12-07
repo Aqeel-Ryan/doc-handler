@@ -31,20 +31,26 @@ export async function mailRfq(page: Page, lang: Lang, t: string, o: { more?: str
   return { id, reference: arrived.reference!, customerMail, customer: d.rfq.customer?.name ?? '' };
 }
 
-/** The two review screens (decision 23): the RFQ's own address plus /check or /price. */
+/** The two review steps (decision 23), now in the inbox's right pane (decisions 60 to 63): `/inbox?rfq=<id>&step=check_request|compare`, the same mail screen. "check" is the first step; "price" is the compare step
+ * (or the current step when the work has not reached it yet; the pane never opens a later step). */
+export const paneUrl = (id: string, step?: string) => `/inbox?rfq=${id}${step ? `&step=${step}` : ''}`;
 export async function toScreen(page: Page, id: string, which: 'check' | 'price') {
-  await page.goto(`/rfqs/${id}/${which}`);
-  await expect(page.getByTestId(which === 'check' ? 'check-request-page' : 'review-price-page')).toBeVisible();
+  // "price" asks for "Set the price": the options, the answers and the quotation draft together, as the old "Review the price" showed them. The pane opens the RFQ's current step when the work is not that
+  // far yet: "Compare prices" (the same options and answers), or still "Ask the partners" while a request is unsent.
+  await page.goto(paneUrl(id, which === 'check' ? 'check_request' : 'price_quotation'));
+  await expect(page.getByTestId('rfq-pane')).toBeVisible();
+  await expect(which === 'check' ? page.getByTestId('check-request-page') : page.getByTestId('review-price-page').or(page.getByTestId('pane-ask-partners'))).toBeVisible();
 }
 
-/** Opens a seeded RFQ by its customer's name, on one of the screens: "Check the request", "Review the price" or the RFQ page itself (the overview). Returns its id. */
+/** Opens a seeded RFQ by its customer's name, in the pane: on "Check the request", on "Review the price" (compare), or the read-only details page ("rfq"). Returns its id. */
 export async function openRfqOf(page: Page, customer: string, which: 'check' | 'price' | 'rfq' = 'price'): Promise<string> {
-  await page.goto('/rfqs');
   const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(which === 'rfq' ? `/rfqs/${row!.id}` : `/rfqs/${row!.id}/${which}`);
-  await expect(page.getByTestId(which === 'check' ? 'check-request-page' : which === 'price' ? 'review-price-page' : 'rfq-page')).toBeVisible();
+  if (which === 'rfq') {
+    await page.goto(`/rfqs/${row!.id}`);
+    await expect(page.getByTestId('rfq-page')).toBeVisible();
+  } else await toScreen(page, row!.id, which);
   return row!.id;
 }
 
@@ -153,4 +159,11 @@ export async function makeWithImage(page: Page) {
     await page.getByTestId('quotation-make').click();
   }
   await expect(page.getByTestId('quotation-summary')).toBeVisible();
+}
+
+/** The pane moved on after an act (decision 60: the next step, "Send the quotation" after the one button): the person looks back at an earlier step on the rail, here "Set the price" (the options and the draft). */
+export async function lookBack(page: Page, step = 'price_quotation') {
+  await expect(page.getByTestId('rfq-pane')).not.toHaveAttribute('data-current', step);   // the work has moved past it (the pane follows the work; a look back stays put)
+  await page.getByTestId(`pane-step-${step}`).click();
+  await expect(page.getByTestId('rfq-pane')).toHaveAttribute('data-step', step);
 }

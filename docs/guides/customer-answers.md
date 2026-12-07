@@ -1,17 +1,19 @@
 ---
-screen: Customer answer (a section of the RFQ page)
-path: /rfqs/<id> (the "Customer answer" card of the RFQ page)
-who: Everyone who can open the RFQ can read it. Owner, the assignee, or anyone while the RFQ is unassigned can act on it.
-updated: 2026-12-07
+screen: Customer answer (in the RFQ pane)
+path: /inbox (the RFQ pane, step Customer’s answer: /inbox?rfq=<id>&step=after_send)
+who: Coordinators (and an Owner marked as also a coordinator) in their own RFQ pane. The assignee, or anyone while the RFQ is unassigned, can act on it.
+updated: 2026-12-08
 ---
 
 # Customer answer
 
-Verified against the code on 2026-12-07.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
 When the customer replies by mail to a quotation that was sent, Spot reads the mail and keeps only what it was read as: yes, no, a question, a condition, a lower-price request, a change, a cancellation, or something else. This card shows those readings, marks the ones that need you, and holds the changes the customer asks for beside the values the RFQ has now. The card appears only after the customer has answered.
+
+The card is on the step **Customer’s answer** of the RFQ pane in the Inbox. While a customer's answer waits for you, the RFQ's tag says **Needs you: the customer answered** and the RFQ is under **Needs me**; the pane opens on this step.
 
 ## What you can do here
 
@@ -41,7 +43,7 @@ When the customer replies by mail to a quotation that was sent, Spot reads the m
 
 **What if the customer wrote before we sent a quotation?** Nothing is stored; the person who has the RFQ gets one alert.
 
-**The customer said yes to the old quotation after I sent the new one. What now?** The line is marked "Needs you" and says which version the mail answered. Spot does not accept it: ask the customer, or record the outcome yourself on the Outcome card (it is recorded against the latest version).
+**The customer said yes to the old quotation after I sent the new one. What now?** The line is marked "Needs you" and says which version the mail answered. Spot does not accept it: ask the customer, or record the outcome yourself on the **Outcome** card (it is recorded against the latest version).
 
 **Can I undo Apply?** Not with one click. Edit the RFQ by hand.
 
@@ -49,6 +51,6 @@ When the customer replies by mail to a quotation that was sent, Spot reads the m
 
 ## Related screens
 
-The RFQ page, Partner prices, Alerts (the bell), Archive
+The RFQ pane, Inbox (Needs me), Partner prices, Alerts (the bell), Archive
 
 <!-- Checked against: packages/answers/src, apps/api/src/modules/answers/answers.controller.ts, apps/worker/src/customer-reply.ts, apps/web/components/features/answers/CustomerAnswer.tsx -->

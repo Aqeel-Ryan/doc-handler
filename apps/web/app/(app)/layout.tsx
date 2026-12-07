@@ -1,19 +1,19 @@
 import { Sidebar } from '@/components/layout/Sidebar';
-import { api, apiMaybe, lang, me as getMe } from '@/lib/api';
-import type { RfqList } from '@/lib/types';
+import { apiMaybe, lang, me as getMe } from '@/lib/api';
+import type { SmartPage } from '@/lib/inbox';
 import { T, ZoneProvider } from '@/components/T';
 import { AssistantDock, AssistantProvider } from '@/components/assistant/Assistant';
 import type { AqeelStatus } from '@/lib/aqeel';
 import { LockoutNotice } from '@/components/layout/LockoutNotice';
-import { seesRfqs, worksRfqs } from '@/lib/roles';
+import { worksRfqs } from '@/lib/roles';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const l = await lang();
   const me = await getMe();
-  // The RFQs badge shows only what needs a person: the to-do count (it already holds the unassigned RFQs) plus the mail that needs a person. API down: the shell still renders.
-  // Only the people who see RFQs have a board and a badge, and only those who work them have Aqeel (the Owner, a manager and the Admin have neither).
-  const list = seesRfqs(me.user) && me.user.role !== 'manager' ? await api<RfqList>('/rfqs?scope=mine&tab=todo').catch(() => null) : null;
-  const badge = list ? list.counts.todo + list.banners.needPerson : 0;
+  // The Inbox badge is the "Needs me" number (decision 62: the RFQs tagged "Needs you", with the unassigned ones a coordinator may claim and the work that came with no mail), from the same
+  // source as the tags (GET /inbox/rfqs, its true counts). Only those who work RFQs have an inbox, a badge and Aqeel (the Owner, a manager and the Admin have none). API down: the shell still renders.
+  const needsMe = worksRfqs(me.user) ? await apiMaybe<SmartPage>('/inbox/rfqs?folder=needs_me&limit=1') : null;
+  const badge = needsMe?.counts?.needs_me ?? needsMe?.total ?? 0;
   const alerts = (await apiMaybe<{ unread: number }>('/alerts/count'))?.unread ?? 0;
   const aqeel = worksRfqs(me.user) ? await apiMaybe<AqeelStatus>('/aqeel/status') : null;
   return (

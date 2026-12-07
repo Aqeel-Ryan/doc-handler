@@ -1,4 +1,5 @@
 import { translate, uiText } from './tr';
+import { isStep, paneHref, STEPS, TAG_WORDS, type StepKey, type Whose, type Work } from './pane';
 
 // The shapes the inbox routes answer with (apps/api/src/modules/inbox). Types only: the inbox screen is built on top of these in the next step.
 // Everything here is fetched live from the person's mail provider for one request and never stored; do not keep it anywhere but in the page's memory.
@@ -189,15 +190,6 @@ export type InboxBunchItem =
   | { kind: 'gone'; ref: string; role: InboxRfqRole; direction: 'in' | 'out'; receivedAt: string | null; mailboxId: string };
 export interface InboxBunch { rfq: { id: string; reference: string; state: string }; items: InboxBunchItem[] }
 
-export type TodoReason = 'check_request' | 'review_price' | 'send_draft' | 'read_reply' | 'approval_declined' | 'colleague_waiting' | 'colleague_replied';
-/** GET /inbox/todo: only RFQ work waiting on this person (403 for a Manager, Owner or Admin: their list is on the board). Possible RFQs are only counted. */
-export interface InboxTodo {
-  counts: { total: number; check_request: number; review_price: number; send_draft: number; read_reply: number; approval_declined: number; colleague_waiting?: number; colleague_replied?: number; possibleStrong: number; possibleOther: number };
-  items: Array<{ rfqId: string; reference: string; customer: string | null; reasons: TodoReason[]; next: NextStep; since: string; mails: number }>;
-  /** `counts.total` is the true number waiting; `items` is a page (100). Pass `nextCursor` back as `?cursor=` for the next page; null on the last. */
-  nextCursor: string | null;
-}
-
 
 // ───────────────────────── step 3b, the screen: rows, bunches, new mail, panel words (pure, unit tested in test/inbox.unit.test.ts) ─────────────────────────
 
@@ -266,9 +258,6 @@ export const ROLE_WORDS: Record<InboxRfqRole, string> = {
 export const PARTY_WORDS: Record<PartyRole, string> = {
   customer: uiText('Customer'), new: uiText('New person copied in'), partner: uiText('Partner'), colleague: uiText('Colleague'),
 };
-export const NEXT_WORDS: Record<NextKey, string> = {
-  check_request: uiText('Check the request'), review_price: uiText('Review the price'), send_draft: uiText('Send the draft'), read_reply: uiText('Read the reply'), open: uiText('Open'),
-};
 export const FIELD_WORDS: Record<PanelField['key'], string> = {
   customer: uiText('Customer'), shipper: uiText('Shipper'), consignee: uiText('Consignee'), mode: uiText('Mode'), route: uiText('Route'), incoterm: uiText('Incoterm'), cargo: uiText('Cargo'), ready_date: uiText('Ready date'),
 };
@@ -307,14 +296,6 @@ export function moodWords(kind: MoodKind, n: number | null): string {
   if (kind === 'unhappy') return uiText('Unhappy');
   return n === 1 ? uiText('Reminder') : n === 2 ? uiText('Second reminder') : n === 3 ? uiText('Third reminder') : uiText('Reminder');
 }
-/** What waits on the person in a "To do" item. */
-export const TODO_WORDS: Record<TodoReason, string> = {
-  check_request: uiText('Check the request'), review_price: uiText('Review the price'), send_draft: uiText('Send the draft'), read_reply: uiText('Read the reply'), approval_declined: uiText('Approval declined'),
-  colleague_waiting: uiText('Waiting on a colleague'), colleague_replied: uiText('A colleague replied: enter the answer'),
-};
-
-/** The RFQ page address of a next step: the section's heading when it has one. */
-export const nextHref = (n: NextStep): string => `/rfqs/${n.rfqId}${n.target.path ?? ''}${n.target.anchor ? `#${n.target.anchor}` : ''}`;
 
 // ───────────────────────── round 3.1: Outlook parity (decision 59): the list's filter, sort and search, multi-select, the keyboard, the layout, folders (pure, unit tested in test/inbox.unit.test.ts) ─────────────────────────
 // Decision 31 holds for everything below: selecting, moving the keyboard focus, filtering, sorting, searching and moving mail never mark anything read. Only the body being shown (shouldMarkRead) or
@@ -581,4 +562,112 @@ export function rowMenuItems(o: { count: number; anyUnread: boolean; anyRead: bo
   }
   if (o.count === 1 && o.canMakeRfq) out.push('makeRfq');
   return out;
+}
+
+// ───────────────────────── round 3.2: the status tag, "Needs me", smart folders, deep links (decisions 60 to 63; pure, unit tested in test/inbox.unit.test.ts) ─────────────────────────
+// THE ONE SOURCE is the server's work state (GET /inbox/work, GET /inbox/rfqs): never the read state, "last looked" or the mail being opened (decision 61). The screen asks for tags when the list
+// of loaded rows changes, on Refresh, on the 60 s check and when the pane read a changed work (its onWork): never because a mail was opened, read or looked at. Nothing here marks a mail read (decision 31).
+
+// The step names, the work's shape and the tag's words are the pane's own (lib/pane.ts): one source for the pane and the list.
+export { paneHref, TAG_WORDS };
+export type WorkStep = StepKey;
+export const WORK_STEPS: readonly WorkStep[] = STEPS;
+export type WorkWhose = Whose;
+/** The work of ONE RFQ for this person (GET /inbox/work, GET /inbox/rfqs): the step the pane opens on, the row's tag (whose turn and what next), and the smart folder it sits in. */
+export type RfqWork = Work;
+export type SmartFolder = 'needs_me' | 'waiting_partners' | 'waiting_customer' | 'won' | 'passed_on';
+/** The smart folders, in the order of the folder pane. */
+export const SMART_FOLDERS: readonly SmartFolder[] = ['needs_me', 'waiting_partners', 'waiting_customer', 'won', 'passed_on'];
+/** One row of GET /inbox/rfqs?folder=… (packages/intake/src/inbox/work.ts WorkRow): an RFQ, the stored subject of its thread, when it last changed, how many mails it has, the ids of its newest mail
+ * this person may open (null when there is none) and its work. No mail text is in it. */
+export interface SmartRfqRow {
+  rfqId: string; reference: string; customer: string | null; work: RfqWork;
+  subject?: string | null; since?: string | null; mails?: number;
+  latestMail?: { mailboxId: string; messageId: string; threadId?: string | null; receivedAt?: string | null } | null;
+}
+/** GET /inbox/rfqs?folder&cursor: a page of RFQ rows, newest change first; `counts` the TRUE number of every smart folder (on every page). */
+export interface SmartPage { items: SmartRfqRow[]; nextCursor: string | null; folder?: SmartFolder; counts?: Partial<Record<SmartFolder, number>>; total?: number; possible?: { strong: number; other: number } }
+/** An RFQ with no mail at all (a no-mail case): its pane takes the reading area alone. */
+export const noMail = (x: Pick<SmartRfqRow, 'latestMail' | 'mails'>): boolean => !x.latestMail && !x.mails;
+/** `?folder=<smart folder>` of the inbox's address (a link to "Passed on by me", for one): that smart folder opens. Anything else is no smart folder. */
+export const parseSmartFolder = (v: string | string[] | null | undefined): SmartFolder | null => {
+  const s = (Array.isArray(v) ? v[0] : v) ?? '';
+  return (SMART_FOLDERS as readonly string[]).includes(s) ? (s as SmartFolder) : null;
+};
+
+export const SMART_WORDS: Record<SmartFolder, string> = {
+  needs_me: uiText('Needs me'), waiting_partners: uiText('Waiting on partners'), waiting_customer: uiText('Waiting on customer'), won: uiText('Won'), passed_on: uiText('Passed on by me'),
+};
+
+/** A code the screen does not know yet still says whose turn it is. */
+export const WHOSE_WORDS: Record<WorkWhose, string> = {
+  you: uiText('Needs you'), partners: uiText('Waiting on partners'), customer: uiText('Waiting on customer'), colleague: uiText('Waiting on a colleague'), manager: uiText('Waiting on your manager'),
+  nobody: uiText('Closed'), done: uiText('Won'),
+};
+export type TagTone = 'need' | 'wait' | 'done' | 'quiet';
+/** How a tag looks: "Needs you" is the strong one (its own colour, an icon AND the words); waiting is calm; won is green; closed is quiet. */
+export const tagTone = (whose: WorkWhose): TagTone => (whose === 'you' ? 'need' : whose === 'done' ? 'done' : whose === 'nobody' ? 'quiet' : 'wait');
+
+/** The tag as the person reads it, in the screen's language. A {date} param is shown as a date in the company's zone. */
+export function tagText(work: Pick<RfqWork, 'tag'>, lang: 'en' | 'ar', zone: string): string {
+  const { code, whose } = work.tag;
+  const params = work.tag.params ?? {};
+  let words = TAG_WORDS[code];
+  if (code === 'waiting_partners' && (params.replied === undefined || params.asked === undefined)) words = uiText('Waiting on partners');
+  if (code === 'quotation_lapsing' && !params.date) words = uiText('Needs you: the quotation lapses soon');
+  if (!words) return translate(WHOSE_WORDS[whose] ?? WHOSE_WORDS.nobody, lang);
+  const vars: Record<string, string | number> = { ...params };
+  if (typeof params.date === 'string') {
+    const d = new Date(params.date);
+    if (!Number.isNaN(d.getTime())) vars.date = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', timeZone: zone }).format(d);
+  }
+  return translate(words, lang, vars);
+}
+
+/** The smart folder an RFQ's work belongs in (the server's own folder; "Needs you" is always Needs me). */
+export const smartFolderOf = (w: RfqWork): SmartFolder | null => (w.needsMe || w.tag.whose === 'you' ? 'needs_me' : w.folder === 'other' ? null : w.folder);
+
+/** GET /inbox/rfqs?folder=…&cursor=… */
+export function rfqsQuery(folder: SmartFolder, cursor?: string | null): URLSearchParams {
+  const qs = new URLSearchParams({ folder });
+  if (cursor) qs.set('cursor', cursor);
+  return qs;
+}
+/** The next page goes below, no RFQ twice. */
+export const mergeSmart = (have: SmartRfqRow[], next: SmartRfqRow[]): SmartRfqRow[] => {
+  const seen = new Set(have.map((r) => r.rfqId));
+  return [...have, ...next.filter((r) => !seen.has(r.rfqId))];
+};
+
+/** The RFQs of the loaded list whose tag is not known yet (a list refresh asks only for these; a mail being opened or marked read changes no id, so it asks nothing). */
+export function missingWorkIds(items: Array<Pick<InboxMessageSummary, 'rfq'>>, have: ReadonlyMap<string, RfqWork> | ReadonlySet<string>): string[] {
+  const out: string[] = [];
+  for (const m of items) if (m.rfq && !have.has(m.rfq.id) && !out.includes(m.rfq.id)) out.push(m.rfq.id);
+  return out;
+}
+/** Every RFQ of the loaded list (a refresh after the work moved asks for all of them). */
+export const workIdsOf = (items: Array<Pick<InboxMessageSummary, 'rfq'>>): string[] => missingWorkIds(items, new Set());
+
+/** GET /inbox/work?ids=a,b,c answers the work by RFQ id; accepted as `{ work: { id: Work } }`, `{ items: [{ rfqId, work }] }` or the plain map. Anything else is ignored. */
+export function parseWork(body: unknown): Map<string, RfqWork> {
+  const out = new Map<string, RfqWork>();
+  const ok = (w: unknown): w is RfqWork => !!w && typeof w === 'object' && typeof (w as RfqWork).step === 'string' && !!(w as RfqWork).tag && typeof (w as RfqWork).tag.code === 'string';
+  if (!body || typeof body !== 'object') return out;
+  const b = body as { work?: unknown; items?: unknown };
+  if (Array.isArray(b.items)) {
+    for (const it of b.items as Array<{ rfqId?: unknown; work?: unknown }>) if (typeof it?.rfqId === 'string' && ok(it.work)) out.set(it.rfqId, it.work);
+    return out;
+  }
+  const map = (b.work && typeof b.work === 'object' ? b.work : body) as Record<string, unknown>;
+  for (const [k, w] of Object.entries(map)) if (ok(w)) out.set(k, w);
+  return out;
+}
+
+/** The deep link of the pane: /inbox?rfq=<id>&step=<step> (from an alert, a notice or Aqeel). It names an RFQ and a step only: never a mail, a subject or an address. A bad id is ignored; a bad step means "the next step". */
+export function parseDeepLink(p: { rfq?: string | string[] | null; step?: string | string[] | null }): { rfqId: string; step: WorkStep | null } | null {
+  const one = (v: string | string[] | null | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
+  const rfqId = one(p.rfq).trim().toLowerCase();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(rfqId)) return null;
+  const s = one(p.step).trim();
+  return { rfqId, step: isStep(s) ? s : null };
 }

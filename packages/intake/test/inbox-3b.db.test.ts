@@ -187,7 +187,7 @@ describe('mail with a list header (or auto-replied) is ordinary whatever the sub
     let imageReads = 0;
     const withHeader: Array<NonNullable<InboundMail['headers']>> = [{ listUnsubscribe: true }, { listId: true }, { precedenceBulk: true }, { autoSubmitted: true }];
     const before = await counts(w);
-    const todoBefore = await withTenant(appDb(), w.t, (tx) => import('../src/inbox/index.ts').then((m) => m.loadTodo(tx, w.sara)));
+    const todoBefore = await withTenant(appDb(), w.t, (tx) => import('../src/inbox/index.ts').then((m) => m.loadWorkList(tx, { userId: w.sara, role: 'coordinator' }, { folder: 'needs_me' })));
     const spy = spyDb(appDb());
     for (const headers of withHeader) {
       const out = await handleInbound(spy.db, w.t, mailOf(w, { mailboxId: w.saraBox, subject: 'Please quote 2 x 40HC Shanghai to Hamad', text: secret, from: { address: 'promo@carrier.test', name: 'Promo' }, headers, attachments: [{ filename: 'rfq-list.pdf', mime: 'application/pdf', bytes: new Uint8Array([1]) }] }), { reader, now: NOW, readAttachment, readImages: async () => { imageReads++; throw new Error('no image read'); } });
@@ -200,8 +200,9 @@ describe('mail with a list header (or auto-replied) is ordinary whatever the sub
     expect(spy.sql.filter((s) => /^\s*(INSERT|UPDATE|DELETE|TRUNCATE|SAVEPOINT)/i.test(s)), 'no write statement at all').toEqual([]);
     for (const p of spy.params.flat()) if (typeof p === 'string') expect(p).not.toMatch(/BULK-SECRET|Shanghai|Promo/);
     expect(await counts(w)).toEqual(before);
-    const todoAfter = await withTenant(appDb(), w.t, (tx) => import('../src/inbox/index.ts').then((m) => m.loadTodo(tx, w.sara)));
-    expect(todoAfter.counts).toEqual(todoBefore.counts);   // not counted in To do
+    const todoAfter = await withTenant(appDb(), w.t, (tx) => import('../src/inbox/index.ts').then((m) => m.loadWorkList(tx, { userId: w.sara, role: 'coordinator' }, { folder: 'needs_me' })));
+    expect(todoAfter.counts).toEqual(todoBefore.counts);   // not counted in Needs me or any smart folder
+    expect(todoAfter.possible).toEqual(todoBefore.possible);   // nor as a Possible RFQ
     // the list, live: quiet, never strong, "probably not"
     const marks = await withTenant(appDb(), w.t, (tx) => import('../src/inbox/index.ts').then((m) => m.marksForPage(tx, { userId: w.sara, viewer: { userId: w.sara, role: 'coordinator', alsoCoordinator: false }, mailboxId: w.saraBox, provider: 'google', mailboxKind: 'personal', mailboxAddress: `sara@${w.dom}`, items: [
       { id: 'b1', threadId: null, subject: 'Please quote 2 x 40HC Shanghai to Hamad', from: 'promo@carrier.test', bulk: { listUnsubscribe: true, listId: false, precedenceBulk: false, autoSubmitted: false } },

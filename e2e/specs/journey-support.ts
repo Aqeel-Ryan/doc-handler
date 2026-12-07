@@ -91,7 +91,8 @@ export function watchConsole(page: Page): () => string[] {
   const errors: string[] = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} (at ${page.url()})`); });
   page.on('pageerror', (e) => errors.push(`${e.message} (at ${page.url()})`));
-  return () => errors.filter((e) => !/Failed to load resource: the server responded with a status of (409|422|403)/.test(e));   // a refusal the page shows in words
+  // a refusal the page shows in words; and, on the inbox (round 3.2: the RFQ's pane is there), a mailbox this test stack cannot read (Khalid's) answers 404, shown in words ("That mail could not be found")
+  return () => errors.filter((e) => !/Failed to load resource: the server responded with a status of (409|422|403)/.test(e) && !/status of 404 .*\(at https?:\/\/[^/]+\/inbox(\?|\)|$)/.test(e));
 }
 
 /**
@@ -100,11 +101,11 @@ export function watchConsole(page: Page): () => string[] {
 export async function startIn(page: Page, lang: Lang) {
   if (lang === 'ar') {
     await page.context().addCookies([{ name: 'lang', value: 'en', url: ORIGIN }]);
-    await page.goto('/rfqs');
+    await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
     await page.getByTestId('user-chip').click();
     await page.getByTestId('lang-toggle').click();
-  } else await page.goto('/rfqs');
+  } else await page.goto('/');   // the person's own home (a coordinator's inbox, a manager's approvals)
   await expect(page.locator('html')).toHaveAttribute('lang', lang);
   await expect(page.locator('html')).toHaveAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
 }

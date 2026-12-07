@@ -1,28 +1,31 @@
 import Link from 'next/link';
 import { api, apiMaybe, getTr, lang as getLang, me as getMe } from '@/lib/api';
-import { worksRfqs } from '@/lib/roles';
+import { readsMail } from '@/lib/roles';
+import { paneHref } from '@/lib/pane';
+import type { ApprovalState } from '@/lib/approval';
 import { formatWhen, howArrivedText, piecesLines, statusTone, timelineWord, transPref } from '@/lib/rfq';
 import type { RfqDetail, Team } from '@/lib/types';
 import { Card, Icon, Latin, PageHead, StatusPill } from '@/components/ui';
 import { T, TD } from '@/components/T';
-import { AssigneeControls } from '@/components/features/rfqs/RfqActions';
-import { RfqEdit } from '@/components/features/rfqs/RfqEdit';
 import { RfqParties } from '@/components/features/rfqs/RfqParties';
 import { Lanes } from '@/components/features/rfqs/Lanes';
-import { Drafts } from '@/components/features/rfqs/Drafts';
-import { CustomerAnswer } from '@/components/features/answers/CustomerAnswer';
-import { SanctionsReview } from '@/components/features/sanctions/SanctionsReview';
-import { ApprovalPanel } from '@/components/features/approvals/ApprovalPanel';
-import { OutcomePanel } from '@/components/features/outcome/OutcomePanel';
-import { BookingPanel } from '@/components/features/booking/BookingPanel';
-import { ColleaguePanel } from '@/components/features/colleague/ColleaguePanel';
+import { ApprovalCard } from '@/components/features/approvals/ApprovalCard';
+import { Quotation } from '@/components/features/quotation/Quotation';
+import type { QuotationData } from '@/lib/quotation';
 
-/** One RFQ. The API answers 404 for one that does not exist or that this person may not see; api() turns that into the plain not-found page. */
+/**
+ * One RFQ, READ ONLY: its details and its timeline (decision 60: all RFQ work happens in the inbox's right-hand pane, step by step; the check and price pages are gone). The person who works it has
+ * "Open in the inbox", which opens the same RFQ's pane on its next step. A manager (no inbox) reads it here and decides what is addressed to them: approve or decline (the approval card's own buttons).
+ * The API answers 404 for one that does not exist or that this person may not see; api() turns that into the plain not-found page.
+ */
 export default async function RfqPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const detail = await api<RfqDetail>(`/rfqs/${encodeURIComponent(id)}`);
-  const [me, team, tr, lang] = await Promise.all([getMe(), apiMaybe<Team>('/team'), getTr(), getLang()]);
-  const { rfq, lanes, messages, timeline, readiness } = detail;
+  const [me, team, tr, lang, approvals] = await Promise.all([getMe(), apiMaybe<Team>('/team'), getTr(), getLang(), apiMaybe<ApprovalState>(`/rfqs/${encodeURIComponent(id)}/approvals`)]);
+  const inbox = readsMail(me.user);
+  // a manager (no inbox) decides an approval with the quotation in front of them: its cost, markup and selling price, read only (as the old "Review the price" showed it to them)
+  const quotation = !inbox && approvals?.requests?.length ? await apiMaybe<QuotationData>(`/rfqs/${encodeURIComponent(id)}/quotation`) : null;
+  const { rfq, lanes, timeline } = detail;
   const people = (team?.users ?? []).filter((u) => u.status === 'active').map((u) => ({ id: u.id, name: u.displayName }));   // coordinators only: the people an RFQ can be passed to
   // Timeline entries carry people as ids (data.to, data.from); the names come from the team list and the current assignee.
   const names = new Map<string, string>([...people.map((u) => [u.id, u.name] as [string, string]), ...(rfq.assignee?.name ? [[rfq.assignee.id, rfq.assignee.name] as [string, string]] : [])]);
@@ -59,19 +62,20 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
         </div>
       )}
       {rfq.heldReason && <div className="notice" data-testid="held-reason" role="status">{rfq.heldReason}</div>}
-      <Card as="section" className="section-card" aria-labelledby="next-h" data-testid="next-steps">
-        <h2 id="next-h"><T>The work on this RFQ</T></h2>
-        <p className="lead" style={{ margin: 0 }}><T>The request is checked on one screen and the price is reviewed on another. The facts, the people and the history stay here.</T></p>
-        <div className="row-wrap">
-          <Link href={`/rfqs/${rfq.id}/check`} className="button primary" data-testid="to-check"><T>Check the request</T></Link>
-          <Link href={`/rfqs/${rfq.id}/price`} className="button" data-testid="to-price"><T>Review the price</T></Link>
-        </div>
-        {readiness && !readiness.partnerRequests.ok && <p className="muted small" style={{ margin: 0 }} data-testid="not-ready-note"><T>The partners cannot be asked yet: open “Check the request” to see what is missing.</T></p>}
-      </Card>
+      {inbox && rfq.canEdit && (
+        <Card as="section" className="section-card" aria-labelledby="next-h" data-testid="next-steps">
+          <h2 id="next-h"><T>The work on this RFQ</T></h2>
+          <p className="lead" style={{ margin: 0 }}><T>All the work on this RFQ happens in the inbox, step by step, beside its mail. This page shows its details and its history.</T></p>
+          <div className="row-wrap"><Link href={paneHref(rfq.id)} className="button primary" data-testid="open-in-inbox"><T>Open in the inbox</T></Link></div>
+        </Card>
+      )}
+      {inbox && !rfq.canEdit && rfq.canClaim && (
+        <p className="row-wrap"><Link href={paneHref(rfq.id)} className="button" data-testid="open-in-inbox"><T>Open in the inbox</T></Link></p>
+      )}
 
       <div className="grid-2">
         <div className="stack">
-          <Lanes rfqId={rfq.id} canEdit={rfq.canEdit} lanes={lanes} reviews={detail.reviews ?? []} quotationSent={detail.quotationSent === true} transshipment={prefText} />
+          <Lanes rfqId={rfq.id} canEdit={false} lanes={lanes} reviews={detail.reviews ?? []} quotationSent={detail.quotationSent === true} transshipment={prefText} />
 
           <Card as="section" className="section-card" aria-labelledby="facts-h">
             <h2 id="facts-h"><T>The facts</T></h2>
@@ -113,7 +117,7 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
         <div className="stack">
           <Card as="section" className="section-card" aria-labelledby="who-h">
             <h2 id="who-h"><T>Who has it</T></h2>
-            <AssigneeControls rfqId={rfq.id} assignee={rfq.assignee} canClaim={rfq.canClaim} canPassOn={rfq.canPassOn} people={people} />
+            <p style={{ margin: 0 }} data-testid="assignee"><span className="field-label"><T>Assigned to</T></span> {rfq.assignee ? <b dir="auto" data-testid="assignee-name">{rfq.assignee.name}</b> : <span className="muted" data-testid="assignee-name"><T>Nobody yet</T></span>}</p>
             {!rfq.assignee && rfq.assignedNote && <p className="notice" data-testid="assigned-note" style={{ margin: 0 }}>{rfq.assignedNote}</p>}
             <dl className="facts">
               {arrived && <div><dt><T>How it arrived</T></dt><dd data-testid="arrived">{arrived.plain ? arrived.text : <TD vars={arrived.vars}>{arrived.text}</TD>}</dd></div>}
@@ -125,20 +129,11 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
         </div>
       </div>
 
-      <CustomerAnswer rfqId={rfq.id} canEdit={rfq.canEdit} />
+      <RfqParties rfqId={rfq.id} parties={detail.parties ?? []} canEdit={false} />
 
-      <RfqParties rfqId={rfq.id} parties={detail.parties ?? []} canEdit={rfq.canEdit} />
-
-      {/* read again when the parties change, and when anything new is on the timeline (a send the check stopped screens the RFQ: the card shows the match it found, not the earlier "no match") */}
-      <SanctionsReview key={`${(detail.parties ?? []).map((p) => `${p.role}:${p.name}:${p.country ?? ''}`).join('|')}#${timeline.length}`} rfqId={rfq.id} canDecide={worksRfqs(me.user) && me.user.sanctionsReviewer} />
-
-      <ApprovalPanel rfqId={rfq.id} canEdit={rfq.canEdit} />
-      <OutcomePanel rfqId={rfq.id} />
-      <BookingPanel rfqId={rfq.id} />
-      <ColleaguePanel rfqId={rfq.id} canEdit={rfq.canEdit} />
-
-      <RfqEdit detail={detail} />
-      <Drafts rfqId={rfq.id} messages={messages.filter((m) => m.kind !== 'quotation' && m.kind !== 'colleague_question')} customer={rfq.customer?.name ?? null} requestedBy={rfq.requestedBy?.name ?? rfq.requestedBy?.email ?? null} canEdit={rfq.canEdit} />
+      {/* the approval card: its decide buttons show only to the manager the request is addressed to (the server says so per request); asking and withdrawing are the coordinator's, in the pane */}
+      {approvals && <ApprovalCard rfqId={rfq.id} state={approvals} canEdit={false} />}
+      {quotation?.quotation && <Quotation rfqId={rfq.id} canEdit={false} data={quotation} />}
 
       <Card as="section" className="section-card" aria-labelledby="tl-h">
         <h2 id="tl-h"><T>Timeline</T></h2>
@@ -158,7 +153,9 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
           </ol>
         )}
       </Card>
-      <p><Link href="/rfqs" className="task-link"><T>Back to RFQs</T></Link></p>
+      <p>{inbox
+        ? <Link href={paneHref(rfq.id)} className="task-link" data-testid="back-to-inbox"><T>Open in the inbox</T></Link>
+        : <Link href="/approvals" className="task-link" data-testid="back-to-approvals"><T>Back to approvals</T></Link>}</p>
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { scan } from './i18n-scan';
 
 /** Every piece of interface text has both languages. The text written in the components (<T>…</T>, tr('…'), uiText('…')) is keyed by its English source and must have an Arabic entry, with the same placeholders, and no entry may be left over. */
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SAME_ON_PURPOSE = new Set(['English', 'العربية', 'IMAP', 'Google', 'Microsoft', 'SSL/TLS', 'STARTTLS', 'MARSA', 'SPOT', 'MARSA Spot', 'name@yourcompany.com', 'rfq@yourcompany.com', 'yourcompany.com', 'imap.example.com', 'smtp.example.com', '{n|day}', '{n|hour}', '{n|mail}']);
+const SAME_ON_PURPOSE = new Set(['English', 'العربية', 'IMAP', 'Google', 'Microsoft', 'SSL/TLS', 'STARTTLS', 'MARSA', 'SPOT', 'MARSA Spot', 'name@yourcompany.com', 'rfq@yourcompany.com', 'yourcompany.com', 'imap.example.com', 'smtp.example.com', '{n|day}', '{n|hour}', '{n|mail}', '{n|rfq}']);
 const placeholders = (s: string) => (s.match(/\{[A-Za-z0-9_]+(?:\|[a-z]+)?\}/g) ?? []).sort().join(',');
 const { keys, problems } = scan(web);
 
@@ -44,7 +44,7 @@ describe('translate()', () => {
     expect(translate('{ref}: {partner} has not answered after {n|reminder}. Please call.', 'en', { ref: 'R1', partner: 'P', n: 1 })).toBe('R1: P has not answered after 1 reminder. Please call.');
   });
   it('fills placeholders in both languages', () => {
-    expect(translate('{n} unassigned', 'en', { n: 3 })).toBe('3 unassigned');
-    expect(translate('{n} unassigned', 'ar', { n: 3 })).toBe('3 غير مُسندة');
+    expect(translate('Needs me ({n})', 'en', { n: 3 })).toBe('Needs me (3)');
+    expect(translate('Needs me ({n})', 'ar', { n: 3 })).toBe('يحتاجني (3)');
   });
 });

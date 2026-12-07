@@ -39,7 +39,7 @@ export async function makeRfq(page: Page, over: { customer?: string; mode?: stri
 }
 
 /** Sign in as another seeded person in a fresh browser context (sign-in is rate limited: use sparingly). */
-export async function signInAs(browser: import('@playwright/test').Browser, lang: Lang, email: string, password: string, home = '/rfqs') {
+export async function signInAs(browser: import('@playwright/test').Browser, lang: Lang, email: string, password: string, home = '/inbox') {
   const ctx = await browser.newContext({ baseURL: ORIGIN, locale: lang === 'ar' ? 'ar-QA' : 'en-GB', viewport: { width: 1360, height: 900 } });
   await ctx.addCookies([{ name: 'lang', value: lang, url: ORIGIN }]);
   const page = await ctx.newPage();

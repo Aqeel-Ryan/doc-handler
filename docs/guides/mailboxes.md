@@ -2,12 +2,12 @@
 screen: Mailboxes
 path: /mailboxes
 who: The Admin and coordinators. A coordinator connects and runs their own personal mailbox. Only the Admin connects the common mailbox and sees the list of all mailboxes (address and status, never their mail). The Owner and a manager do not open it.
-updated: 2026-12-04
+updated: 2026-12-08
 ---
 
 # Mailboxes
 
-Verified against the code on 2026-12-04.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
@@ -61,7 +61,7 @@ The screen states this above the connect buttons.
 
 ## Related screens
 
-System set-up, Inbox, Possible RFQ, RFQs, Team.
+System set-up, Inbox, Possible RFQ, Team.
 
 <!-- verified against: apps/web/app/(app)/mailboxes/page.tsx, components/features/mailboxes/MailboxesView.tsx; apps/api/src/modules/mailbox/mailbox.controller.ts; packages/mail/src/mailboxes.ts (assertMayConnect, findExisting, startReading, pauseMailbox, setAllowSend, disconnectMailbox); docs/plans/SPOT-PLAN.md (decisions, third batch) -->
 

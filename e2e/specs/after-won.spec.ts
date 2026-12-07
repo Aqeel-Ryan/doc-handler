@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { ORIGIN, type Lang } from './support';
 import { apiGet, langOf } from './intake-support';
 import { deliver, outbox, replyTo, sendOne, SARA_MAILBOX } from './journey-support';
+import { paneUrl } from './review-support';
 
 /**
  * AFTER WON (round 2.3; decisions 16 and 38): a won RFQ walks the Booking card. The Owner uploads the company's partner protection document once; the Admin switches the step on for new customers; Sara
@@ -30,6 +31,13 @@ async function askOnce(page: Page, lang: Lang, option: string) {
   await expect(page.getByTestId('ask-once')).toHaveCount(0);
 }
 const leg = (page: Page) => page.getByTestId('booking-leg').first();
+/** The smart folder (decision 63) of the inbox: the RFQ rows it lists, by their text. */
+async function smartFolder(page: Page, folder: 'passed_on' | 'won' | 'needs_me') {
+  await page.goto(`/inbox?folder=${folder}`);
+  await expect(page.getByTestId('smart-view')).toHaveAttribute('data-smart', folder);
+  await expect(page.getByTestId('smart-view').locator('[aria-busy="true"]')).toHaveCount(0);   // loaded (the rows, or "No RFQs here")
+  return page.getByTestId('smart-row');
+}
 
 test.describe.serial('After Won', () => {
   test.afterAll(async ({ browser }, info) => {
@@ -75,7 +83,7 @@ test.describe.serial('After Won', () => {
     const lang = langOf(info);
     const customer = `After Won ${lang}`;
     const rfq = await rfqOf(page, customer);
-    await page.goto(`/rfqs/${rfq.id}`);
+    await page.goto(paneUrl(rfq.id));   // the RFQ's pane in the inbox (round 3.2): the outcome, the protection document, the booking and the hand-over are its steps
     await expect(page.getByTestId('booking-card')).toHaveCount(0);   // not won: no Booking card
     const sentBeforeWon = (await outbox()).length;
     await page.getByTestId('outcome-won').click();
@@ -161,13 +169,13 @@ test.describe.serial('After Won', () => {
     const handed = await sendOne(() => page.getByTestId('handover-acc-mail-send').click(), () => expect(page.getByTestId('handover-acc-sent')).toBeVisible(), 'omar@e2e.test');
     expect(handed.attachments.map((a) => a.filename)).toEqual(expect.arrayContaining([expect.stringMatching(/^Handover-accounts-.+\.pdf$/)]));
 
-    // "Passed on by me" (decision 38): the won RFQ is in the list, and no longer in "Mine"; it is still Sara's
-    await page.goto('/rfqs?scope=passed&tab=all');
-    await expect(page.getByText(customer, { exact: true })).toBeVisible();
-    await page.goto('/rfqs?scope=mine&tab=all');
-    await expect(page.getByText(customer, { exact: true })).toHaveCount(0);
-    await page.goto(`/rfqs/${rfq.id}`);
+    // "Passed on by me" (decision 38): the won RFQ is in that smart folder (decision 63), and no longer under "Won" or "Needs me"; it is still Sara's
+    await expect((await smartFolder(page, 'passed_on')).filter({ hasText: customer })).toHaveCount(1);
+    await expect((await smartFolder(page, 'won')).filter({ hasText: customer })).toHaveCount(0);
+    await expect((await smartFolder(page, 'needs_me')).filter({ hasText: customer })).toHaveCount(0);
+    await page.goto(paneUrl(rfq.id));
     await expect(page.getByTestId('booking-confirmed')).toBeVisible();
+    await page.goto(`/rfqs/${rfq.id}`);   // the timeline is on the read-only details page
     const tl = page.getByTestId('timeline');
     for (const [en, a] of [['The protection document was drafted for a partner', 'كُتبت مسودة مستند الحماية لشريك'], ['The partner’s reply was read', 'قُرئ رد الشريك'], ['The booking confirmation was sent', 'أُرسل تأكيد الحجز'],
       ['Hand-over document for operations made', 'أُعدّ مستند التسليم للعمليات'], ['Moved to Passed on by me', 'انتقل إلى «ما سلّمته»']] as const) await expect(tl).toContainText(say(lang, en, a));
@@ -176,7 +184,7 @@ test.describe.serial('After Won', () => {
   test('"No" with a reason skips the document; "I sent it myself" confirms without a mail; the documents follow', async ({ page }, info) => {
     const lang = langOf(info);
     const rfq = await rfqOf(page, `After Won Skip ${lang}`);
-    await page.goto(`/rfqs/${rfq.id}`);
+    await page.goto(paneUrl(rfq.id));
     await page.getByTestId('outcome-won').click();
     await page.getByTestId('outcome-confirm').click();
     await expect(page.getByTestId('outcome-card')).toHaveAttribute('data-status', 'won');
@@ -196,7 +204,6 @@ test.describe.serial('After Won', () => {
     await expect(page.getByTestId('passed-on-note')).toBeVisible();
     const ops = await (await page.request.get((await page.getByTestId('handover-ops-csv').getAttribute('href'))!)).text();
     expect(ops).toContain('BK-7781');
-    await page.goto('/rfqs?scope=passed&tab=all');
-    await expect(page.getByText(`After Won Skip ${lang}`, { exact: true })).toBeVisible();
+    await expect((await smartFolder(page, 'passed_on')).filter({ hasText: `After Won Skip ${lang}` })).toHaveCount(1);
   });
 });

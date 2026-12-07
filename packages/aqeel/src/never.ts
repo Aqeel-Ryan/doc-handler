@@ -1,12 +1,12 @@
-// The refusals: fixed words in both languages with a link from the route map. The model cannot write or argue with them. No tool and no card exists for any of these.
+// The refusals: fixed words in both languages with a link from the route map ('/rfqs' is the person's own place for RFQ work: the inbox, or a manager's approvals page; service/links.ts). The model cannot write or argue with them. No tool and no card exists for any of these.
 import type { NeverReason } from './catalogue.ts';
 import { t, type Lang } from './text.ts';
 
 const R: Record<NeverReason, { en: string; ar: string; href: string | null }> = {
-  confirm_margin: { en: 'I never set or confirm a markup. You confirm it on the RFQ page.', ar: 'لا أحدد هامش الربح ولا أؤكده. أنت تؤكده في صفحة طلب التسعير.', href: '/rfqs' },
-  choose_quote: { en: 'I never choose a price. You choose it on the RFQ page.', ar: 'لا أختار السعر. أنت تختاره في صفحة طلب التسعير.', href: '/rfqs' },
-  sanctions_decision: { en: 'I never decide a sanctions match. A person with that right decides it on the RFQ page.', ar: 'لا أقرر نتيجة مطابقة العقوبات. يقررها شخص مخوّل في صفحة طلب التسعير.', href: '/settings/sanctions' },
-  lane_review: { en: 'I never answer a second-lane review. You answer it on the RFQ page.', ar: 'لا أجيب عن مراجعة المسار الثاني. أنت تجيب عنها في صفحة طلب التسعير.', href: '/rfqs' },
+  confirm_margin: { en: 'I never set or confirm a markup. You confirm it in the RFQ pane in the inbox, on the step Set the price.', ar: 'لا أحدد هامش الربح ولا أؤكده. أنت تؤكده في لوحة الطلب في صندوق الوارد، في خطوة «حدّدوا السعر».', href: '/rfqs' },
+  choose_quote: { en: 'I never choose a price. You choose it in the RFQ pane in the inbox, on the step Compare prices.', ar: 'لا أختار السعر. أنت تختاره في لوحة الطلب في صندوق الوارد، في خطوة «قارنوا الأسعار».', href: '/rfqs' },
+  sanctions_decision: { en: 'I never decide a sanctions match. A person with that right decides it in the RFQ pane in the inbox.', ar: 'لا أقرر نتيجة مطابقة العقوبات. يقررها شخص مخوّل في لوحة الطلب في صندوق الوارد.', href: '/settings/sanctions' },
+  lane_review: { en: 'I never answer a second-lane review. You answer it in the RFQ pane in the inbox.', ar: 'لا أجيب عن مراجعة المسار الثاني. أنت تجيب عنها في لوحة الطلب في صندوق الوارد.', href: '/rfqs' },
   payment_terms: { en: 'I never change payment terms. The Owner sets them on the customer record.', ar: 'لا أغيّر شروط الدفع. يحددها المالك في سجل العميل.', href: '/customers' },
   settings_users: { en: 'I never change settings or people. The Admin looks after people and system settings, and the Owner after company policy.', ar: 'لا أغيّر الإعدادات ولا المستخدمين. يتولى المدير التقني شؤون المستخدمين وإعدادات النظام، ويتولى المالك سياسة الشركة.', href: null },
   delete: { en: 'I never delete anything.', ar: 'لا أحذف شيئًا.', href: null },

@@ -1,14 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { apiGet, langOf } from './intake-support';
 import { expectDirection, expectNoSidewaysScroll } from './support';
+import { paneUrl } from './review-support';
 
 // The seed holds, per language, an RFQ "Parties Ready {lang}" whose consignee was read from a mail, and the company's list "E2E Watch" (entry: Mohammed Al Rashid). A spec changes only its own.
 async function openParties(page: import('@playwright/test').Page, lang: 'en' | 'ar') {
-  await page.goto('/rfqs');
   const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === `Parties Ready ${lang}`);
   expect(row, 'the seed holds the RFQ').toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}`);
+  await page.goto(paneUrl(row!.id, 'check_request'));   // the parties are worked on "Check the request", in the RFQ's pane (round 3.2)
   await expect(page.getByTestId('rfq-parties')).toBeVisible();
   return row!.id;
 }
@@ -32,8 +32,10 @@ test.describe('parties named on the shipment', () => {
     await expect(hit).toContainText(lang === 'ar' ? 'الشاحن' : 'Shipper');
     await expect(page.getByTestId('party-name-shipper')).toBeVisible();
     await expect(page.getByTestId('parties-list')).toContainText(lang === 'ar' ? 'أدخله شخص' : 'entered by a person');
-    await expect(page.getByTestId('timeline')).toContainText(lang === 'ar' ? 'تغيّرت الأطراف المذكورة في الشحنة' : 'Parties on the shipment changed');
     await expectNoSidewaysScroll(page);
+    await page.goto(`/rfqs/${id}`);   // the timeline is on the read-only details page
+    await expect(page.getByTestId('timeline')).toContainText(lang === 'ar' ? 'تغيّرت الأطراف المذكورة في الشحنة' : 'Parties on the shipment changed');
+    await page.goto(paneUrl(id, 'check_request'));
 
     await page.getByTestId('parties-toggle').click();
     await page.getByTestId('party-shipper').fill('');

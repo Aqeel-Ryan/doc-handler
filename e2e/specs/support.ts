@@ -7,7 +7,7 @@ export type Who = 'sara' | 'omar' | 'owner' | 'admin' | 'mina';
 export const PEOPLE: Record<Who, { email: string; password: string; name: string; home: string }> = {
   sara: { email: 'sara@e2e.test', password: 'e2e-coordinator-password-1', name: 'Sara Coordinator', home: '/inbox' },
   omar: { email: 'omar@e2e.test', password: 'e2e-coordinator-password-1', name: 'Omar Coordinator', home: '/inbox' },
-  mina: { email: 'mina@e2e.test', password: 'e2e-manager-password-1', name: 'Mina Manager', home: '/rfqs' },
+  mina: { email: 'mina@e2e.test', password: 'e2e-manager-password-1', name: 'Mina Manager', home: '/approvals' },
   owner: { email: 'owner@e2e.test', password: 'e2e-owner-password-1', name: 'Olivia Owner', home: '/reports' },
   admin: { email: 'admin@e2e.test', password: 'e2e-admin-password-1', name: 'Ada Admin', home: '/team' },
 };

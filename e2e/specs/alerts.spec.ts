@@ -75,7 +75,7 @@ test('an alert about an RFQ links to it and reading it counts down; Mark all as 
   await page.goto('/alerts');
   await expect(page.getByTestId('alert-link')).toHaveCount(1);
   await page.getByTestId('alert-link').click();
-  await page.waitForURL(new RegExp(`/rfqs/${rfq}$`));
+  await page.waitForURL(new RegExp(`/inbox\\?rfq=${rfq}`));   // the RFQ's pane in the inbox (round 3.2)
   await expect(bell(page)).toHaveAttribute('data-unread', '2');
   await page.goto('/alerts');
   await expect(page.getByTestId('alerts-unread')).toBeVisible();

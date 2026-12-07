@@ -2,16 +2,16 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './roles';
 import { apiGet, langOf } from './intake-support';
 import { expectDirection, expectNoSidewaysScroll } from './support';
+import { paneUrl } from './review-support';
 
 // The seed loads a tiny synthetic list ("E2E Watch", one entry) and, per language, two RFQs whose customer matches it: one to clear, one to confirm. A spec changes only its own.
 const CUSTOMER = { en: { clear: 'Mohammed Al Rashid', stop: 'Mohammad Alrashid' }, ar: { clear: 'Muhammed Al Rashid', stop: 'Mohamed Al-Rashid' } } as const;
 
 async function openRfqOf(page: Page, customer: string) {
-  await page.goto('/rfqs');
   const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}`);
+  await page.goto(paneUrl(row!.id, 'check_request'));   // the sanctions review is on the RFQ's steps in the pane (round 3.2)
   await expect(page.getByTestId('sanctions-review')).toBeVisible();
   return row!.id;
 }

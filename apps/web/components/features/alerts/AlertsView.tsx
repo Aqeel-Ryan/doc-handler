@@ -4,13 +4,17 @@ import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { alertKind, alertLine } from '@/lib/alerts';
 import { formatWhen } from '@/lib/rfq';
+import { paneHref } from '@/lib/pane';
 import type { AlertItem, AlertList } from '@/lib/types';
 import { Icon } from '@/components/ui';
 import { T, TD, useLang, useTr, useZone } from '@/components/T';
 import { ALERTS_CHANGED } from '@/components/layout/AlertBell';
 
-/** Your alerts, newest first: the kind in plain words with its icon, the line, the time and a link to the RFQ. Mark all as read. Older ones load on request. */
-export function AlertsView({ initial }: { initial: AlertList }) {
+/**
+ * Your alerts, newest first: the kind in plain words with its icon, the line, the time and a link to the RFQ. Mark all as read. Older ones load on request. The link opens the RFQ's pane in the inbox, on its
+ * next step (decision 60) for a person with an inbox (`inbox`); a manager (no inbox) gets the RFQ's read-only page, where they decide what is addressed to them.
+ */
+export function AlertsView({ initial, inbox = false }: { initial: AlertList; inbox?: boolean }) {
   const tr = useTr();
   const lang = useLang();
   const zone = useZone();
@@ -69,7 +73,7 @@ export function AlertsView({ initial }: { initial: AlertList }) {
                 </div>
                 {a.kind === 'mail_unhandled' && <Link className="button" href="/inbox?filter=possible" onClick={() => void open(a)} data-testid="alert-mail-link"><T>Open them in the inbox</T></Link>}
                 {a.kind === 'lcl_digest_ready' && <Link className="button" href="/account/lcl-digest" onClick={() => void open(a)} data-testid="alert-digest-link"><T>Open my weekly list</T></Link>}
-                {a.rfqId && <Link className="button" href={`/rfqs/${a.rfqId}`} onClick={() => void open(a)} data-testid="alert-link"><T>Open the RFQ</T></Link>}
+                {a.rfqId && <Link className="button" href={inbox ? paneHref(a.rfqId) : `/rfqs/${a.rfqId}`} onClick={() => void open(a)} data-testid="alert-link"><T>Open the RFQ</T></Link>}
               </li>
             );
           })}

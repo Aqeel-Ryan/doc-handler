@@ -8,6 +8,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { DraftFooter } from '@/components/features/quotation/DraftFooter';
 import { StuckSending } from '@/components/features/quotation/StuckSending';
 import { T, useTr } from '@/components/T';
+import { paneHref } from '@/lib/pane';
 
 /** GET /rfqs/:id/messages/:mid (the one view every RFQ draft has: the same one the RFQ page's Send reads). */
 interface View {
@@ -104,7 +105,7 @@ export function RfqMailEditor({ rfqId, messageId, reference, from, onClose }: { 
         <button type="button" className="button small compose-close" onClick={close} data-testid="compose-close"><Icon name="x" size={16} /><T>Close</T></button>
       </div>
       <p className="note-box" data-testid="rfq-banner"><Icon name="info" /><span><T vars={{ reference }}>{'This mail belongs to RFQ {reference}: it is sent from the RFQ with all its checks.'}</T>{' '}
-        <Link href={`/rfqs/${rfqId}`} data-testid="rfq-banner-link"><T>Open the RFQ</T></Link></span></p>
+        <Link href={paneHref(rfqId)} data-testid="rfq-banner-link"><T>Open the RFQ</T></Link></span></p>
       {loadErr && <p className="form-error" role="alert" data-testid="compose-fail">{loadErr}</p>}
       {!v && !loadErr && <p className="muted" role="status" aria-busy="true"><T>Opening the draft…</T></p>}
       {v && (
@@ -122,7 +123,7 @@ export function RfqMailEditor({ rfqId, messageId, reference, from, onClose }: { 
           {v.sanctions.blocked && (
             <div className="notice" role="alert" data-testid="draft-blocked">
               <p style={{ margin: 0 }}><b><T>A possible sanctions match must be reviewed before this can be sent.</T></b></p>
-              <Link className="task-link" href={`/rfqs/${rfqId}#sanc-h`} data-testid="draft-review-link"><T>Go to the sanctions check</T></Link>
+              <Link className="task-link" href={paneHref(rfqId)} data-testid="draft-review-link"><T>Go to the sanctions check</T></Link>
             </div>
           )}
           <div className="compose-review" data-testid="compose-summary" role="group" aria-label={tr('What will be sent')}>
@@ -139,9 +140,9 @@ export function RfqMailEditor({ rfqId, messageId, reference, from, onClose }: { 
           {v.status === 'sent' && <p className="status-line ok" style={{ margin: 0 }} data-testid="rfq-already-sent"><Icon name="check" size={18} /><T>Sent</T></p>}
           {v.status === 'sending' && v.stuck && <StuckSending rfqId={rfqId} id={messageId} canEdit />}
           {v.status === 'sending' && !v.stuck && <p className="notice info" role="status" data-testid="rfq-sending"><T>This mail is being sent.</T></p>}
-          {v.status === 'failed' && <p className="form-error" role="alert" data-testid="draft-failed"><T>The mail was not sent. It may or may not have reached the recipient: decide whether to try again.</T> <Link href={`/rfqs/${rfqId}`}><T>Open the RFQ</T></Link></p>}
+          {v.status === 'failed' && <p className="form-error" role="alert" data-testid="draft-failed"><T>The mail was not sent. It may or may not have reached the recipient: decide whether to try again.</T> <Link href={paneHref(rfqId)}><T>Open the RFQ</T></Link></p>}
           {msg && <p className={`status-line ${msg.ok ? 'ok' : 'bad'}`} style={{ margin: 0 }} role={msg.ok ? 'status' : 'alert'} data-testid="compose-fail" data-ok={msg.ok ? '1' : '0'}><Icon name={msg.ok ? 'check' : 'alert'} size={18} />{msg.text}
-            {msg.sanctions && <> <Link className="task-link" href={`/rfqs/${rfqId}#sanc-h`}><T>Go to the sanctions check</T></Link></>}</p>}
+            {msg.sanctions && <> <Link className="task-link" href={paneHref(rfqId)}><T>Go to the sanctions check</T></Link></>}</p>}
         </div>
       )}
       {asking && (

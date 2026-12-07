@@ -4,7 +4,7 @@ import { appDb, closeDbs, makeCompany, ownerDb } from '../../../tools/dev/testki
 import { draftColleagueQuestion, handleInbound, noteColleagueReply, type InboundOutcome } from '../src/service/index.ts';
 import { colleagueCounts } from '../src/service/colleague.ts';
 import { hashMessageIdKey } from '../src/read/link.ts';
-import { loadTodo, marksForPage } from '../src/inbox/index.ts';
+import { marksForPage, rfqWork } from '../src/inbox/index.ts';
 import type { InboundMail } from '../src/index.ts';
 
 // Places the tests use (shared reference data: added here, removed at the end)
@@ -100,19 +100,19 @@ describe('a question to a colleague on the inbox: waiting, replied, and the pers
       const mailId = '<q1@marsa.test>';
       await tx.query(`UPDATE rfq_message SET status = 'sent', sent_at = now(), rfc_message_id_hash = $2 WHERE id = $1`, [q.messageId, hashMessageIdKey(mailId)]);
       expect((await colleagueCounts(tx, [r.id])).get(r.id)).toMatchObject({ waiting: 1, replied: 0 });
-      const todo = await loadTodo(tx, w.sara);
-      expect(todo.items.find((i) => i.rfqId === r.id)!.reasons).toContain('colleague_waiting');
-      expect(todo.counts.colleague_waiting).toBe(1);
-      expect((await loadTodo(tx, w.omar)).items.find((i) => i.rfqId === r.id)).toBeUndefined();   // another coordinator's list never carries it
+      // the tags (round 3.2, the one source) read the same counts: their order against the rest of the work is tested in inbox-work.db.test.ts and inbox-work.unit.test.ts
+      await tx.query(`UPDATE rfq SET assignee_id = $2 WHERE id = $1`, [r.id, w.sara]);
+      const work = async () => (await rfqWork(tx, { userId: w.sara, role: 'coordinator' }, [r.id])).get(r.id)!;
+      expect((await work()).needsMe || (await work()).tag.code === 'waiting_colleague').toBe(true);
+      expect((await rfqWork(tx, { userId: w.omar, role: 'coordinator' }, [r.id])).get(r.id)).toBeUndefined();   // another coordinator never sees it
       // the reply (a mail from inside, its text never read): replied, and the alert
       const ref = (await tx.query(`INSERT INTO rfq_mail_ref (tenant_id, rfq_id, mailbox_id, provider_id, role, direction, received_at) VALUES (app_current_tenant(), $1, $2, 'r1', 'inside', 'in', now()) RETURNING id`, [r.id, w.saraBox])).rows[0].id as string;
       expect(await noteColleagueReply(tx, { rfqId: r.id, fromAddress: `OPS@${w.dom}`, headerHashes: [hashMessageIdKey(mailId)], refId: ref })).toMatchObject({ questionId: q.questionId });
       expect(await noteColleagueReply(tx, { rfqId: r.id, fromAddress: `ops@${w.dom}`, headerHashes: [], refId: null })).toBeNull();   // once: a second mail does not raise it again
       expect((await tx.query(`SELECT count(*)::int AS n FROM alert WHERE kind = 'colleague_answered' AND user_id = $1`, [w.sara])).rows[0].n).toBe(1);
       expect((await tx.query(`SELECT count(*)::int AS n FROM alert WHERE kind = 'colleague_answered' AND user_id <> $1`, [w.sara])).rows[0].n).toBe(0);
-      const after = await loadTodo(tx, w.sara);
-      expect(after.items.find((i) => i.rfqId === r.id)!.reasons).toEqual(expect.arrayContaining(['colleague_replied']));
-      expect(after.items.find((i) => i.rfqId === r.id)!.reasons).not.toContain('colleague_waiting');
+      expect((await work()).needsMe, 'a reply is work for her: "Needs you"').toBe(true);
+      expect((await work()).tag.code).not.toBe('waiting_colleague');
       const marks = await marksForPage(tx, { userId: w.sara, viewer: { userId: w.sara, role: 'coordinator' }, mailboxId: w.saraBox, provider: 'google', mailboxKind: 'personal', mailboxAddress: `sara@${w.dom}`, items: [{ id: 'r1', threadId: null, subject: 'Re', from: `ops@${w.dom}` }] });
       expect(marks.get('r1')?.rfq?.colleague).toEqual({ waiting: 0, replied: 1 });
     });

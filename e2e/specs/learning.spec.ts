@@ -69,7 +69,7 @@ test.describe('learning: the suggested stage', () => {
     await expect(page.getByTestId('recommended-item')).toHaveCount(1);
     await expect(page.getByTestId('recommended')).toHaveAttribute('data-shown-recorded', 'true');
     await page.getByTestId('recommended-edit').click();   // takes the person to the RFQ's edit form
-    await page.waitForURL(`**/rfqs/${edited.id}#edit`);
+    await page.waitForURL(new RegExp(`rfq=${edited.id}.*#edit-h$`));   // the edit form under the same step of the pane (round 3.2)
     await confirm(page, edited, 'QADOH');   // the place the person picks there is another one
     const after = (await apiGet<{ entries: Array<{ shown: string | null; state: string; corrections: number; value: unknown }> }>(page, '/learning/entries')).entries.find((e) => e.shown === phrase)!;
     expect(after).toMatchObject({ state: 'learning', corrections: 1, value: 'QADOH' });

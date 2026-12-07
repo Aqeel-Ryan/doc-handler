@@ -7,22 +7,24 @@ updated: 2026-12-08
 
 # Inbox
 
-Verified against the code on 2026-12-07.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
-This is where a coordinator lands after signing in. It shows your mail exactly as it is in your mailbox, newest first, so you can read and handle it without leaving Spot. Spot asks your mail provider each time you look and keeps nothing: no subject, sender or text is stored, and closing the page forgets it all. The RFQs board is one click away in the left menu under **RFQs**.
+This is where a coordinator lands after signing in. It shows your mail exactly as it is in your mailbox, newest first, so you can read and handle it without leaving Spot. Spot asks your mail provider each time you look and keeps nothing: no subject, sender or text is stored, and closing the page forgets it all. All the work on an RFQ is done here too, in the RFQ pane on the right: there is no separate RFQ board (see the guide "Where the RFQ board went"). The number beside **Inbox** in the left menu is your **Needs me** count.
 
-Mail that belongs to an RFQ is bunched: one row per RFQ. Ordinary mail is never grouped. A panel on the right, **What Aqeel found**, shows only for RFQ mail and for a Possible RFQ.
+Mail that belongs to an RFQ is bunched: one row per RFQ, with a tag that says whose turn it is. Ordinary mail is never grouped and has no tag. The pane on the right shows only for RFQ mail (the RFQ pane) and for a Possible RFQ (**What Aqeel found**).
 
 ## What you can do here
 
 1. **Choose a mailbox.** Under **Mailbox** pick your own mailbox or the common mailbox. You never see anyone else's.
 2. **Choose a folder.** The folder list shows Inbox, Sent, Drafts, Archive and any others your provider has. The number beside a folder is your mailbox's own unread count. Drafts are listed to read only.
 3. **Read the list.** Each row shows the sender (hover for the address), the subject, one line of the text, the time, a dot and bold type when it is unread, a flag when flagged and a paperclip when it has attachments. Use the arrow keys (or j and k) to move along the rows, and Enter to open one.
-3b. **Bunches.** All the mail of one RFQ is one row: the newest mail's sender, subject and one line of text, how many of its mails are in the list, and a chip with the RFQ's reference, who wrote the newest mail (Customer, Partner, Colleague or Sent by us) and the RFQ's state. When you have asked a colleague a question about the RFQ (see the guide "The RFQ page"), one more chip says **Waiting on a colleague** until the colleague's reply arrives, then "A colleague replied: enter the answer" until you have entered it. The row stands where its newest mail stands, so RFQ rows and ordinary rows are mixed by time. Press the row to read the whole conversation of the RFQ, oldest first, across its threads and mailboxes. A mail of the RFQ that is in a colleague's mailbox is only said to exist ("a mail in Omar's mailbox is part of this RFQ"): you see no sender, subject or text of it. A mail the mailbox no longer has says so.
-3c. **To do and All.** **To do** lists only RFQ work waiting on you, one row per RFQ with what waits (read a reply, check the request, review a price, send a draft, an approval that was declined, **Waiting on a colleague** for a question you sent and "A colleague replied: enter the answer" for a reply you have not entered yet) and one button for the next step, which opens the RFQ page at that section. Its number is how many RFQs wait. A line there says how many Possible RFQs there are and opens the list with the filter **Possible RFQs** on (a filter, not a group). **All** is the folder's mail.
-3d. **What Aqeel found.** Choosing an RFQ row, or a mail with the Possible RFQ mark, opens a panel: the reference, the route with country flags, the RFQ's state, the eight fields (customer, shipper, consignee, mode, route, Incoterm, cargo, ready date) each marked as from the mail, typed, confirmed or missing, what is still missing, who is waiting on whom (for example the customer for two days, or two partners), who is in the mail (customer, a new person copied in, partner, colleague), what changed since you last looked, the customer's habits when they are clear, and one next-step button. When the customer's own words show urgency, a reminder or unhappiness, a small label shows with their sentence. Only you see it. Ordinary mail has no panel. Choosing a row asks for the panel once; pointing at a row never does.
+3b. **Bunches.** All the mail of one RFQ is one row: the newest mail's sender, subject and one line of text, how many of its mails are in the list, and a chip with the RFQ's reference, who wrote the newest mail (Customer, Partner, Colleague or Sent by us) and the RFQ's state, and the RFQ's tag (see 3c). The row stands where its newest mail stands, so RFQ rows and ordinary rows are mixed by time. Press the row to read the whole conversation of the RFQ, oldest first, across its threads and mailboxes. A mail of the RFQ that is in a colleague's mailbox is only said to exist ("a mail in Omar's mailbox is part of this RFQ"): you see no sender, subject or text of it. A mail the mailbox no longer has says so.
+3c. **The status tag.** Every RFQ row carries one tag: whose turn it is and what is next. The same words show at the top of the RFQ pane. Tags that need you have their own colour and an alert icon, and start with "Needs you", for example **Needs you: check the request**, **Needs you: send the partner requests**, **Needs you: a partner reply needs you**, **Needs you: no partner replied in time** (every partner request passed its wait time with no reply), **Needs you: compare prices**, **Needs you: set the price**, **Needs you: send the quotation**, **Needs you: your manager answered**, **Needs you: the customer answered**, "Needs you: the quotation lapses on" a date (a sent quotation nobody answered, ending within two days), **Needs you: a colleague replied**, **Needs you: nobody has this RFQ yet** (unassigned: any coordinator may claim it), and on a won RFQ **Needs you: the protection document**, **Needs you: the booking confirmation** and **Needs you: the hand-over**. Other tags say who the RFQ waits on: **Waiting on partners** with how many of the partners asked have replied (for example "2 of 3 replied"), **Waiting on customer**, **Waiting on your manager**, **Waiting on a colleague**. Then **Won**, **Passed on**, **Lost**, **Expired**, **Cancelled** and **Paused**. The tag comes from the work on the RFQ, never from your reading: opening a mail, marking it read or unread, or looking at the pane never changes it. It changes when the work changes (a press in the pane, a partner's reply, the customer's answer) and when the list is read again (**Refresh**, the check every minute, new mail).
+3d. **Needs me.** The RFQs tagged "Needs you", and nothing else. Three ways to them: **Needs me** in the **Filter** menu (beside **Unread** and **Flagged**), the **Needs me** chip near the top of the list (with the number), and the first smart folder. It also lists work that came with no mail: no partner replied in the wait time, your manager answered, a quotation is about to lapse, or an unassigned RFQ in the common mailbox. Opening a row opens the RFQ pane on its next step; nothing is marked read. When nothing waits it says "Nothing needs you now."
+3e. **Smart folders.** At the top of the folder pane, above your mail folders, the group **Smart folders** holds RFQs, not mail: **Needs me** (with its count), **Waiting on partners**, **Waiting on customer**, **Won** and **Passed on by me** (your own won RFQs after hand-over). Each lists the RFQs you may see (your own and the unassigned ones), the latest change first, with **Show more** for more. Choosing a mailbox again takes you back to the mail.
+3f. **The RFQ pane.** Choosing an RFQ row opens the RFQ pane on the right, on the RFQ's next step: all the work on the RFQ, one step at a time (see the guide "The RFQ pane"). **What Aqeel found** folds open at the top of it: the eight fields (customer, shipper, consignee, mode, route, Incoterm, cargo, ready date) each marked as from the mail, typed, confirmed or missing, what is still missing, who is waiting on whom, who is in the mail, what changed since you last looked, the customer's habits when they are clear, and, when the customer's own words show urgency, a reminder or unhappiness, a small label with their sentence (only you see it). A mail with the Possible RFQ mark opens **What Aqeel found** alone. Ordinary mail has no pane. Choosing a row asks for the pane once; pointing at a row never does.
 4. **Find mail.** Type in **Search this mailbox** and press Enter. Your mail provider does the search. **Clear search** brings the list back. **Show older mail** loads the next page. **Refresh** reads the list again.
 5. **Read a conversation.** Press a row. The conversation shows every message of the thread, oldest first; older ones are folded, and pressing one opens it. Links open in a new tab and show their real address when you point at them.
 6. **Pictures from the internet.** They are not loaded, so the sender cannot tell you opened the mail. Press **Show images** to load them for that message.
@@ -48,7 +50,11 @@ Only when you open it. Spot marks a mail read once, after you pressed it and its
 
 **Why does the screen say my mailbox did not answer?** Your mail provider (Outlook, Gmail or the mail server) was not reachable. Nothing was lost; press **Try again** in a minute.
 
-**What is the number on the To do tab?** How many RFQs wait on you. It does not count mail.
+**What is the number beside Needs me (and beside Inbox in the left menu)?** How many RFQs need you now. It counts RFQs, not mail.
+
+**Why did the tag not change when I read the mail?** The tag follows the work, never the reading. It changes when you do the step, or when a partner or the customer answers.
+
+**Where is the To do list?** It became **Needs me**.
 
 **Why did a new mail not appear by itself?** So the list does not move while you read. Press the **N new mails** button.
 
@@ -60,9 +66,9 @@ Only when you open it. Spot marks a mail read once, after you pressed it and its
 
 ## Related screens
 
-RFQs, Mailboxes, Possible RFQ, Aqeel.
+The RFQ pane, Where the RFQ board went, Mailboxes, Possible RFQ, Aqeel.
 
-<!-- verified against: apps/web/app/(app)/inbox/page.tsx, components/features/inbox/{InboxView,Conversation,MailFrame,RfqPanel,TriageBanner,ComposeEditor,RfqMailEditor}.tsx, lib/compose.ts, lib/inbox.ts, lib/roles.ts, components/layout/Sidebar.tsx; apps/api/src/modules/inbox/inbox.controller.ts; docs/records/INBOX-READ-STATE.md -->
+<!-- verified against: apps/web/app/(app)/inbox/page.tsx, components/features/inbox/{InboxView,FolderPane,Conversation,MailFrame,RfqPanel,ComposeEditor,RfqMailEditor}.tsx, pane/StepPane.tsx, lib/compose.ts, lib/inbox.ts, lib/pane.ts, app/(app)/layout.tsx, lib/roles.ts, components/layout/Sidebar.tsx; apps/api/src/modules/inbox/inbox.controller.ts; docs/records/INBOX-READ-STATE.md -->
 
 
 ## Writing mail
@@ -79,7 +85,7 @@ In the list header press **New mail**; on a mail press **Reply**, **Reply all** 
 ## Working like your usual mail (round 3.1)
 
 - Panes: drag the border between the folders, the mail list and the reading area, or move it with the arrow keys. The View menu hides the folder pane, puts the reading pane on the right or at the bottom, sets the density (Roomy, Cozy, Compact) and turns the keyboard keys on or off. This browser keeps your layout.
-- The mail list: Filter shows All, Unread, Flagged, To me or Has files; Sort orders by date, sender, subject or size. Tick several mails (or Ctrl+click, Shift+click, Shift+arrows) and use the bar above the list: Mark read, Mark unread, Flag, Archive, Delete or Move to. Right-click a mail (or press Shift+F10) for the same actions and Reply. Drag mail onto a folder to move it. After Archive, Delete or Move, Undo puts it back for a few seconds. Selecting, moving or deleting a mail never marks it read.
+- The mail list: Filter shows All, Unread, Flagged, Needs me, To me or Has files; Sort orders by date, sender, subject or size. Tick several mails (or Ctrl+click, Shift+click, Shift+arrows) and use the bar above the list: Mark read, Mark unread, Flag, Archive, Delete or Move to. Right-click a mail (or press Shift+F10) for the same actions and Reply. Drag mail onto a folder to move it. After Archive, Delete or Move, Undo puts it back for a few seconds. Selecting, moving or deleting a mail never marks it read.
 - Delete moves mail to Deleted Items; nothing is deleted for good from MARSA.
 - Folders: right-click a folder for New subfolder, Rename, Delete (your own folders only) and Favorites.
 - Search: Alt+Q goes to the search box; the filters button adds From, To, Subject, dates, Has files and All folders. Esc leaves the search.

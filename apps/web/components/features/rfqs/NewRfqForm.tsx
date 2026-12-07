@@ -11,6 +11,7 @@ import { PlaceField, emptyPlace, placeFromResolution, type PlaceValue } from '@/
 import { ModePicker } from '@/components/features/rfqs/ModePicker';
 import { CargoFields, EquipmentFields, cargoBody, emptyCargo, type CargoState } from '@/components/features/rfqs/CargoFields';
 import { emptyParties, PARTY_ROLES, PartyFields, type PartyDraft } from '@/components/features/rfqs/RfqParties';
+import { paneHref } from '@/lib/pane';
 
 /** What the paste reader returns (POST /rfqs/read-text). Every field may be missing: a missing one is left blank, never guessed. */
 interface ReadResult {
@@ -189,7 +190,7 @@ export function NewRfqForm({ home }: { home: string }) {
     setBusy(false);
     if (!r || !r.ok) return setErr(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.'));
     const made = (await r.json()) as { id: string };
-    router.push(`/rfqs/${made.id}`);
+    router.push(paneHref(made.id, 'check_request'));   // its pane in the inbox, on "Check the request" (decision 60)
   }
 
   return (

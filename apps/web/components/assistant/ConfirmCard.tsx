@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import type { CardEntry } from '@/lib/aqeel';
 import { safeFrom } from '@/lib/words';
+import { paneHref, paneLink } from '@/lib/pane';
 import { uiText } from '@/lib/tr';
 import { T, TD, useTrD } from '@/components/T';
 import { useAqeel } from './Assistant';
@@ -48,7 +49,7 @@ export function ConfirmCard({ entry, onFollow }: { entry: CardEntry; onFollow: (
     <div ref={box} tabIndex={-1} className="assist-card" data-testid="assistant-card" data-action={view.action} data-state={state} role="group" aria-label={view.title}>
       <b>{view.title}</b>
       <dl>
-        {view.rfq && <div><dt><T>RFQ</T></dt><dd><Link href={`/rfqs/${view.rfq.id}`} dir="ltr" onClick={onFollow}>{view.rfq.reference}</Link></dd></div>}
+        {view.rfq && <div><dt><T>RFQ</T></dt><dd><Link href={paneHref(view.rfq.id)} dir="ltr" onClick={onFollow}>{view.rfq.reference}</Link></dd></div>}
         {view.rfq?.customer && <div><dt><T>Customer</T></dt><dd dir="auto">{view.rfq.customer}</dd></div>}
         {view.facts.map((f) => <div key={f.label}><dt>{f.label}</dt><dd dir="auto">{f.value}</dd></div>)}
         {created.map(([k, v], i) => <div key={`${k}${i}`}><dt>{FIELD[k] ? <TD>{FIELD[k]!}</TD> : k}</dt><dd dir="auto">{v === 'true' ? trd(uiText('Yes')) : v === 'false' ? trd(uiText('No')) : v}</dd></div>)}
@@ -70,7 +71,7 @@ export function ConfirmCard({ entry, onFollow }: { entry: CardEntry; onFollow: (
       <div className="assist-actions">
         {route && <button type="button" className="button primary small" disabled={entry.busy} data-testid="card-confirm" onKeyDown={(e) => { if (e.repeat) e.preventDefault(); }} onClick={() => void a.confirm(entry)}><TD>{BUTTON[view.action]}</TD></button>}
         {again && <button type="button" className="button small" disabled={entry.busy} data-testid="card-again" onClick={() => void a.showAgain(entry)}><T>Show again</T></button>}
-        {send && state === 'pending' && <Link href={safeFrom(send.editHref)} className="button small" onClick={onFollow}><T>Open the draft to edit</T></Link>}
+        {send && state === 'pending' && <Link href={safeFrom(paneLink(send.editHref))} className="button small" onClick={onFollow}><T>Open the draft to edit</T></Link>}
         {entry.createdHref && <Link href={entry.createdHref} className="button small" data-testid="card-created" onClick={onFollow}><T>Open the RFQ</T></Link>}
         {state === 'pending' && <button type="button" className="button small" disabled={entry.busy} data-testid="card-dismiss" onClick={() => void a.dismiss(entry)}><T>Dismiss</T></button>}
       </div>

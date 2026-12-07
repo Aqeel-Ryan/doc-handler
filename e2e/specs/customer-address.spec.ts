@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { apiGet, langOf } from './intake-support';
-import { reviewPriceUi, saveAnswers } from './review-support';
+import { reviewPriceUi, saveAnswers, paneUrl } from './review-support';
 
 // Owner item 2: an address that did not come from a verified sender is "address not confirmed"; Send refuses a quotation to it until a person confirms it (one click, recorded).
 // An address inside an instruction is "address mentioned in the text, not used". One RFQ per language project (e2e/seed.ts, "Address Check").
@@ -8,11 +8,10 @@ const API = process.env.API_URL ?? 'http://127.0.0.1:4110';
 const outbox = async (): Promise<{ mails: Array<{ to: string[] }> }> => (await fetch(`${API}/__e2e/outbox`)).json() as Promise<{ mails: Array<{ to: string[] }> }>;
 
 async function openRfq(page: Page, customer: string, which: 'check' | 'price' = 'check') {
-  await page.goto('/rfqs');
   const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}/${which}`);
+  await page.goto(paneUrl(row!.id, which === 'check' ? 'check_request' : 'price_quotation'));
   return row!.id;
 }
 
@@ -30,7 +29,7 @@ test.describe.serial('the customer address', () => {
 
     await expect(page.getByTestId('address-ok')).not.toBeChecked();   // nothing is answered for the person
     // make the quotation draft (on "Review the price") and press Send: refused, nothing leaves
-    await page.goto(`/rfqs/${id}/price`);
+    await page.goto(paneUrl(id, 'price_quotation'));
     await reviewPriceUi(page, lang);
     await expect(page.getByTestId('quotation-draft')).toBeVisible();
     const before = (await outbox()).mails.length;
@@ -39,7 +38,7 @@ test.describe.serial('the customer address', () => {
     expect((await outbox()).mails.length).toBe(before);
 
     // one tick (and Save) confirms it, on "Check the request"; the timeline records it
-    await page.goto(`/rfqs/${id}/check`);
+    await page.goto(paneUrl(id, 'check_request'));
     await page.getByTestId('address-ok').check();
     await saveAnswers(page);
     await expect(page.getByTestId('address-confirm')).toHaveCount(1);   // the mentioned list stays
@@ -50,7 +49,7 @@ test.describe.serial('the customer address', () => {
     await page.goto(`/rfqs/${id}`);
     await expect(page.getByTestId('timeline')).toContainText(ar ? 'تم تأكيد عنوان العميل' : 'The customer address was confirmed');
 
-    await page.goto(`/rfqs/${id}/price`);
+    await page.goto(paneUrl(id, 'price_quotation'));
     await page.getByTestId('draft-send').click();
     await expect(page.getByTestId('quotation-sent')).toBeVisible();
     const mails = (await outbox()).mails;

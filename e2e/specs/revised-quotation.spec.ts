@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { SEAWAY, mailRfq, tag, toScreen } from './review-support';
+import { SEAWAY, mailRfq, tag, toScreen, paneUrl } from './review-support';
 import { apiGet, apiSend, langOf } from './intake-support';
 import { COMMON_MAILBOX, SARA_MAILBOX, deliver, replyTo, sendOne } from './journey-support';
 import { policy } from './roles';
@@ -12,7 +12,8 @@ test.describe.configure({ timeout: 300_000 });
 const PARTNER_REPLY = 'Dear colleague,\nOur rate is USD 1,200 per 40HC, direct service, port to port.\nTransit time 26 days.\nValid until 31 December 2099.\nRegards, Wei';
 
 async function sendPartnerRequest(page: Page, rfqId: string): Promise<Awaited<ReturnType<typeof sendOne>>> {
-  await toScreen(page, rfqId, 'check');
+  await page.goto(paneUrl(rfqId));   // the partner requests are the RFQ's next step, "Ask the partners" (round 3.2)
+  await expect(page.getByTestId('pane-ask-partners')).toBeVisible();
   const draft = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`).filter({ has: page.getByTestId('sdraft-send') });
   await expect(draft).toHaveCount(1);
   return sendOne(() => draft.getByTestId('sdraft-send').click(), () => expect(draft).toHaveCount(0), SEAWAY.email);
@@ -50,7 +51,7 @@ test.describe('the revised quotation', () => {
     // ---- the customer changes the request; a person applies it. The first quotation stays what the customer holds.
     const change = await deliver(COMMON_MAILBOX, { from: rfq.customerMail, fromName: 'Ahmed Saleh', to: [COMMON_MAILBOX], subject: `Re: ${v1Mail.subject}`, text: 'Please change to 3 containers.', inReplyTo: v1Mail.messageId, references: v1Mail.messageId ? [v1Mail.messageId] : [] });
     expect(change.outcome, change.reason).not.toBe('error');
-    await page.goto(`/rfqs/${rfq.id}`);
+    await page.goto(paneUrl(rfq.id));   // the RFQ's pane: the customer's answer (round 3.2)
     await expect(page.getByTestId('amendment-apply')).toBeVisible({ timeout: 30_000 });
     await page.getByTestId('amendment-apply').click();
     await expect(page.getByTestId('amendment-applied')).toBeVisible();
@@ -102,13 +103,13 @@ test.describe('the revised quotation', () => {
     // ---- the customer's yes to the OLD quotation waits for a person; a yes to the latest is recorded against the latest
     const yesOld = await deliver(COMMON_MAILBOX, { from: rfq.customerMail, fromName: 'Ahmed Saleh', to: [COMMON_MAILBOX], subject: `Re: ${v1Mail.subject}`, text: 'Yes, accepted. Please go ahead.', inReplyTo: v1Mail.messageId, references: v1Mail.messageId ? [v1Mail.messageId] : [] });
     expect(yesOld.outcome, yesOld.reason).not.toBe('error');
-    await page.goto(`/rfqs/${rfq.id}`);
+    await page.goto(paneUrl(rfq.id));
     await expect(page.getByTestId('answer-old-version')).toContainText('This answers version 1; version 2 was sent after');
     expect((await apiGet<{ quotation: { version: number; status: string } }>(page, `/rfqs/${rfq.id}/quotation`)).quotation).toMatchObject({ version: 2, status: 'sent' });
     const yesNew = await deliver(COMMON_MAILBOX, { from: rfq.customerMail, fromName: 'Ahmed Saleh', to: [COMMON_MAILBOX], subject: `Re: ${v2Mail.subject}`, text: 'Yes, accepted. Please go ahead.', inReplyTo: v2Mail.messageId, references: v2Mail.messageId ? [v2Mail.messageId] : [] });
     expect(yesNew.outcome, yesNew.reason).not.toBe('error');
     // a plain yes to the LATEST version waits for the person unless they chose "record it as won at once" (ask-once choice 3: the default is "ask me first"); one click records it against the latest version
-    await page.goto(`/rfqs/${rfq.id}`);
+    await page.goto(paneUrl(rfq.id));
     await page.getByTestId('outcome-won').click();
     await page.getByTestId('outcome-confirm').click();
     await expect.poll(async () => (await apiGet<{ quotation: { version: number; status: string } }>(page, `/rfqs/${rfq.id}/quotation`)).quotation.status).toBe('accepted');

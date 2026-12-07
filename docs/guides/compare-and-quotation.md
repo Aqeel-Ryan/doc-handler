@@ -1,19 +1,21 @@
 ---
 screen: Compare and choose, Quotation
-path: /rfqs/<id> (the "Compare and choose" and "Quotation" sections of the RFQ page)
-who: Everyone who can open the RFQ can read it. Owner, the assignee, or anyone while the RFQ is unassigned can change it.
-updated: 2026-12-07
+path: /inbox (the RFQ pane, steps Compare prices, Set the price and Send the quotation)
+who: Coordinators (and an Owner marked as also a coordinator) in their own RFQ pane. The assignee, or anyone while the RFQ is unassigned, can change it.
+updated: 2026-12-08
 ---
 
 # Compare and choose, and the quotation
 
+Verified against the code on 2026-12-08.
+
 ## What this screen is for
 
-"Compare and choose" puts every partner price side by side in the company currency and says what each one prices and what it leaves out, for the RFQ's Incoterm and for whether our customer is the buyer or the seller. You choose one option. "Quotation" then adds the markup on cost, makes the PDF and writes the draft mail to the customer. Nothing is sent until you press Send.
+In the RFQ pane in the Inbox, the step **Compare prices** puts every partner price side by side (the pane widens over the reading area for it) in the company currency and says what each one prices and what it leaves out, for the RFQ's Incoterm and for whether our customer is the buyer or the seller. You choose one option. The step **Set the price** then adds the markup on cost, makes the PDF and writes the draft mail to the customer, and **Send the quotation** holds the draft and its Send. Nothing is sent until you press Send.
 
 ## What you can do here
 
-1. **Compare the prices.** Press **Compare the prices**. The mark **Lowest price** is on the cheapest option that is complete, eligible and carries no warning from its own sender. The other options are ranked below it, each with how much dearer it is. It is only a mark: nothing is chosen for you.
+1. **Compare the prices.** The comparison opens by itself once a partner price is in; press **Compare again** when new prices arrive. The mark **Lowest price** is on the cheapest option that is complete, eligible and carries no warning from its own sender. The other options are ranked below it, each with how much dearer it is. It is only a mark: nothing is chosen for you.
 2. **Choose a complete option.** Press **Choose this option**.
 3. **Choose an incomplete option.** An option is incomplete when something the Incoterm makes ours (origin or destination charges) was not priced. It is never marked Lowest price and never ranked above a complete option. You may still choose it: press **Choose this option**; a panel lists what is not priced, for example "Destination charges are not priced", each with a box "I understand this is not priced and will be stated as not included". **Choose with this acknowledgement** stays off until every box is ticked. The timeline records who acknowledged what.
 4. **Make the quotation.** The selling price is the priced cost plus the markup, as usual. For an incomplete option the quotation says what is not included, one line per part: "Destination charges not included" (Arabic: رسوم الوجهة غير مشمولة) and "Origin charges not included" (رسوم المنشأ غير مشمولة), in the mail and on the PDF, in the language(s) of the quotation. Spot never says that something is included when it was not priced.
@@ -49,7 +51,7 @@ updated: 2026-12-07
 
 ## Prices read from an image
 
-A partner price that was read from a photo or a scan is **Not confirmed** in the comparison until a person confirms its figures on the RFQ page (Partner prices). Until then the option is not eligible: it shows the reason *Read from an image: confirm the figures before this can be chosen*, it is never marked Lowest price, and Choose is refused. After the confirmation (and a new comparison) it is an ordinary option.
+A partner price that was read from a photo or a scan is **Not confirmed** in the comparison until a person confirms its figures in the RFQ pane (the step **Ask the partners**). Until then the option is not eligible: it shows the reason *Read from an image: confirm the figures before this can be chosen*, it is never marked Lowest price, and Choose is refused. After the confirmation (and a new comparison) it is an ordinary option.
 
 ## Related screens
 

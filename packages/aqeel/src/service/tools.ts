@@ -5,6 +5,7 @@ import { can, canReviewSanctions } from '@spot/access';
 import { ASKABLE, savedChoice, addTimeline, stampFooter, countText, loadPortResolver, portModeOfLane, rfqVisibleSql, workingMinutesBetween, type CountedNoun, type JsonReader, greetingName } from '@spot/kernel';
 import { cardVisibleSql, readerContext, rfqReadiness, upsertQuestionsDraft, pasteView } from '@spot/intake/service';
 import { readPlainRequest } from '@spot/intake';
+import { loadWorkList, WORK_PAGE_MAX, type TagCode } from '@spot/intake/inbox';
 import { runWithUsage } from '@spot/llm';
 import { companyCalendar, companyInfo, draftFollowup, editRequestDraft, listReplies, loadRfqContext, loadRfqLanes, matchPartners, partnerFollowupMessage, partnerReminderMessage, partnersStillHolding, toRequestInput, MAX_UNANSWERED_REMINDERS, type RequestLane } from '@spot/sourcing/service';
 import { getComparison, getQuotation } from '@spot/quoting/service';
@@ -20,6 +21,7 @@ import type { Untrusted } from '../present.ts';
 import { clipText, squash, t, typedSpan, UUID_RE, type Lang } from '../text.ts';
 import { buildCard, CARD_HEADER, CARD_ROUTES, type CardSpec, type CardView } from './cards.ts';
 import { loadVisibleRfq, mustWork, ToolRefusal, viewerOf, type AqeelUser, type Run } from './context.ts';
+import { draftHref, rfqHref, screenHref } from './links.ts';
 
 export interface Rec { type: 'rfq' | 'partner' | 'screen' | 'draft'; id: string; reference?: string; label: string; href: string }
 export interface DraftOut { messageId: string; rfqId: string; reference: string; kind: string; href: string; to: string[]; subject: string; body: string; polished: boolean; canUseTypedWords: boolean }
@@ -42,10 +44,10 @@ const actor = (u: AqeelUser) => `user:${u.id}`;
 const n = (count: number, noun: CountedNoun, l: Lang) => countText(count, noun, l);
 const list = (items: string[]) => items.map((x) => `- ${x}`).join('\n');
 const iso = (d: unknown): string | null => (d ? new Date(d as string).toISOString().slice(0, 16).replace('T', ' ') : null);
-const rfqHref = (id: string) => `/rfqs/${id}`;
-const rfqRec = (r: { id: string; reference: string }): Rec => ({ type: 'rfq', id: r.id, reference: r.reference, label: r.reference, href: rfqHref(r.id) });
+// a link to an RFQ: its pane in the inbox for a person who works RFQs, its read-only page for a manager (links.ts)
+const rfqRec = (u: AqeelUser, r: { id: string; reference: string }): Rec => ({ type: 'rfq', id: r.id, reference: r.reference, label: r.reference, href: rfqHref(u, r.id) });
 const rfqId = (r: { id: string; reference: string }): KnownId => ({ type: 'rfq', id: r.id, ref: r.reference });
-const about = (r: { id: string; reference: string }) => ({ records: [rfqRec(r)], ids: [rfqId(r)] });
+const about = (u: AqeelUser, r: { id: string; reference: string }) => ({ records: [rfqRec(u, r)], ids: [rfqId(r)] });
 const one = <T>(v: T[]): T[] => [...new Map(v.map((x: any) => [x.id, x])).values()] as T[];
 
 const STAGE: Record<string, [string, string]> = {
@@ -64,21 +66,21 @@ async function partnerBy(tx: Tx, said: string): Promise<{ id: string; name: stri
 }
 
 /** The draft as the person will read it on screen. */
-async function draftOut(tx: Tx, messageId: string, polished = false): Promise<DraftOut> {
+async function draftOut(tx: Tx, user: AqeelUser, messageId: string, polished = false): Promise<DraftOut> {
   const m = (await tx.query(`SELECT m.id, m.rfq_id, m.kind, m.to_addrs, m.subject, m.body, r.reference FROM rfq_message m JOIN rfq r ON r.id = m.rfq_id AND r.tenant_id = m.tenant_id WHERE m.id = $1`, [messageId])).rows[0];
-  return { messageId: m.id, rfqId: m.rfq_id, reference: m.reference, kind: m.kind, href: rfqHref(m.rfq_id), to: m.to_addrs, subject: m.subject, body: m.body, polished, canUseTypedWords: polished };
+  return { messageId: m.id, rfqId: m.rfq_id, reference: m.reference, kind: m.kind, href: draftHref(user, m.rfq_id, m.kind), to: m.to_addrs, subject: m.subject, body: m.body, polished, canUseTypedWords: polished };
 }
-async function drafted(tx: Tx, r: { id: string; reference: string }, messageId: string, polish?: PolishRequest): Promise<ToolOut> {
-  const d = await draftOut(tx, messageId);
+async function drafted(tx: Tx, user: AqeelUser, r: { id: string; reference: string }, messageId: string, polish?: PolishRequest): Promise<ToolOut> {
+  const d = await draftOut(tx, user, messageId);
   return {
-    data: { reference: r.reference, draft_kind: d.kind }, drafts: [d], polish, records: [rfqRec(r)], ids: [rfqId(r), { type: 'draft', id: messageId, ref: r.reference, note: d.kind }],
+    data: { reference: r.reference, draft_kind: d.kind }, drafts: [d], polish, records: [rfqRec(user, r)], ids: [rfqId(r), { type: 'draft', id: messageId, ref: r.reference, note: d.kind }],
     lines: (_x, l) => t(l, `A draft is ready on ${r.reference}. Nothing was sent: read it and press Send yourself.`, `المسودة جاهزة على ${r.reference}. لم يُرسل شيء: اقرأها ثم اضغط إرسال بنفسك.`),
   };
 }
 async function card(c: ToolContext, tx: Tx, r: { id: string; reference: string } | null, spec: CardSpec): Promise<ToolOut> {
   const view = await buildCard(tx, c.user, spec, { conversationId: c.conversationId, now: c.now, lang: c.lang });
   return {
-    data: { card: view.action, reference: r?.reference ?? null }, cards: [view], ...(r ? about(r) : {}),
+    data: { card: view.action, reference: r?.reference ?? null }, cards: [view], ...(r ? about(c.user, r) : {}),
     lines: (_x, l) => t(l, 'Read the card below. Nothing happens until you press the button.', 'اقرأ البطاقة أدناه. لا يحدث شيء حتى تضغط الزر.'),
   };
 }
@@ -109,7 +111,7 @@ const find_rfqs: Tool = (c, a) => c.run(async (tx) => {
   });
   const total = Number(rows[0]?.total ?? 0);
   return {
-    data: { total, rfqs }, untrusted, present: rows.length > 0, records: rows.map((r) => rfqRec(r as never)), ids: rows.map((r) => rfqId(r as never)),
+    data: { total, rfqs }, untrusted, present: rows.length > 0, records: rows.map((r) => rfqRec(c.user, r as never)), ids: rows.map((r) => rfqId(r as never)),
     lines: (d, l) => d.rfqs.length ? `${n(d.total, 'rfq', l)}\n${list(d.rfqs.map((r: any) => [r.reference, r.customer, r.lanes, r.status].filter(Boolean).join(' · ')))}` : t(l, 'No RFQ matches that.', 'لا يوجد طلب مطابق.'),
   };
 });
@@ -136,7 +138,7 @@ const rfq_status: Tool = (c, a) => c.run(async (tx) => {
   }
   const data = { reference: r.reference, status: statusLabel(r as never, c.lang), assignee, deadline: iso(r.rfq_deadline), drafts: Number(x.drafts), requests_sent: Number(x.requests), replies: Number(x.replies), quotes: Number(x.quotes), waits_on: waits };
   return {
-    data, present: true, ...about(r as never),
+    data, present: true, ...about(c.user, r as never),
     lines: (d, l) => {
       const say = (w: any): string => w.kind === 'claim' ? t(l, 'someone to claim it', 'من يستلمه') : w.kind === 'missing' ? `${t(l, 'missing', 'بيانات ناقصة')}: ${w.items.join(' ')}` : w.kind === 'customer_questions' ? t(l, 'questions for the customer', 'أسئلة للعميل')
         : w.kind === 'drafts' ? `${t(l, 'drafts to send', 'مسودات للإرسال')}: ${n(w.count, 'draft', l)}` : w.kind === 'partner' ? `${t(l, 'a price from', 'سعر من')} ${w.who}` : w.kind === 'lane_review' ? t(l, 'a second-lane review', 'مراجعة المسار الثاني') : t(l, 'the customer\'s answer', 'رد العميل');
@@ -145,24 +147,30 @@ const rfq_status: Tool = (c, a) => c.run(async (tx) => {
   };
 });
 
+/**
+ * "What needs me": EXACTLY the inbox's "Needs me" list (THE ONE SOURCE, @spot/intake/inbox rfqWork; decisions 61, 62), sorted into the same buckets as before by the tag's code, so Aqeel and the
+ * mail list can never disagree. Plus the two counts that are not RFQ rows: mail needing a person and (for a sanctions reviewer) open matches.
+ */
+const BUCKET_OF: Partial<Record<TagCode, string>> = {
+  needs_send_requests: 'drafts_to_send', needs_send_reminder: 'drafts_to_send', needs_send_quotation: 'drafts_to_send', needs_booking: 'drafts_to_send',
+  unassigned: 'unclaimed',
+  needs_partner_reply_read: 'replies_unread', customer_answered: 'replies_unread', colleague_replied: 'replies_unread', approval_back: 'replies_unread',
+  quotation_lapsing: 'quotations_expiring',
+};
 const what_needs_me: Tool = (c) => c.run(async (tx) => {
-  const vis = rfqVisibleSql(await viewerOf(tx, c.user), 1);
-  const q = async (sql: string) => (await tx.query(sql, [c.user.id])).rows as Array<{ id: string; reference: string }>;
-  const base = `SELECT DISTINCT r.id, r.reference FROM rfq r`, mine = `${vis} AND r.assignee_id = $1::uuid AND r.status = 'open'`;
-  const buckets: Record<string, Array<{ id: string; reference: string }>> = {
-    drafts_to_send: await q(`${base} JOIN rfq_message m ON m.rfq_id = r.id AND m.tenant_id = r.tenant_id WHERE ${mine} AND m.status = 'draft' ORDER BY r.reference LIMIT 20`),
-    unclaimed: await q(`${base} WHERE ${vis} AND r.assignee_id IS NULL AND r.status = 'open' ORDER BY r.reference LIMIT 20`),
-    replies_unread: await q(`${base} JOIN alert x ON x.rfq_id = r.id AND x.tenant_id = r.tenant_id WHERE ${vis} AND x.user_id = $1::uuid AND x.read_at IS NULL AND x.kind IN ('partner_replied', 'review_open') ORDER BY r.reference LIMIT 20`),
-    quotations_expiring: await q(`${base} JOIN customer_quote k ON k.rfq_id = r.id AND k.tenant_id = r.tenant_id WHERE ${mine} AND k.status = 'sent' AND k.valid_until <= current_date + 3 ORDER BY r.reference LIMIT 20`),
-    lane_reviews: await q(`${base} JOIN lane_review v ON v.rfq_id = r.id AND v.tenant_id = r.tenant_id WHERE ${mine} AND v.state = 'open' ORDER BY r.reference LIMIT 20`),
-  };
+  const needs = await loadWorkList(tx, await viewerOf(tx, c.user), { folder: 'needs_me', limit: WORK_PAGE_MAX, now: c.now });
+  const buckets: Record<string, Array<{ id: string; reference: string }>> = { drafts_to_send: [], unclaimed: [], replies_unread: [], quotations_expiring: [], other_steps: [] };
+  for (const i of [...needs.items].sort((a, b) => a.reference.localeCompare(b.reference))) {
+    const b = buckets[BUCKET_OF[i.work.tag.code] ?? 'other_steps']!;
+    if (b.length < 20) b.push({ id: i.rfqId, reference: i.reference });
+  }
   const mail = Number((await tx.query(`SELECT count(*) AS n FROM triage_item t WHERE state = 'open' AND t.kind = 'processing_failed' AND ${cardVisibleSql('t', 1)}`, [c.user.id])).rows[0].n);
   const sanctions = canReviewSanctions(c.user) ? Number((await tx.query(`SELECT count(*) AS n FROM sanction_hit WHERE status = 'open'`)).rows[0].n) : null;
   const all = one(Object.values(buckets).flat());
   const data = { ...Object.fromEntries(Object.entries(buckets).map(([k, v]) => [k, v.map((r) => r.reference)])), mail_needing_a_person: mail, ...(sanctions === null ? {} : { sanctions_hits: sanctions }) };
-  const NAMES: Record<string, [string, string]> = { drafts_to_send: ['Drafts to send', 'مسودات للإرسال'], unclaimed: ['Nobody has claimed', 'لم يستلمها أحد'], replies_unread: ['Partner replies to read', 'ردود شركاء للقراءة'], quotations_expiring: ['Quotations expiring soon', 'عروض تنتهي قريبًا'], lane_reviews: ['Second-lane reviews', 'مراجعات المسار الثاني'] };
+  const NAMES: Record<string, [string, string]> = { drafts_to_send: ['Drafts to send', 'مسودات للإرسال'], unclaimed: ['Nobody has claimed', 'لم يستلمها أحد'], replies_unread: ['Replies and answers waiting for you', 'ردود وإجابات بانتظارك'], quotations_expiring: ['Quotations expiring soon', 'عروض تنتهي قريبًا'], other_steps: ['Other steps waiting for you', 'خطوات أخرى بانتظارك'] };
   return {
-    data, present: false, records: all.map(rfqRec), ids: all.map(rfqId),
+    data, present: false, records: all.map((x) => rfqRec(c.user, x)), ids: all.map(rfqId),
     lines: (d, l) => {
       const out = Object.entries(NAMES).filter(([k]) => d[k].length).map(([k, v]) => `${t(l, ...v)}: ${d[k].join(', ')}`);
       if (d.mail_needing_a_person) out.push(`${t(l, 'Mail needing a person', 'بريد يحتاج إلى شخص')}: ${n(d.mail_needing_a_person, 'mail', l)}`);
@@ -182,7 +190,7 @@ const partners_not_replied: Tool = (c, a) => c.run(async (tx) => {
        AND NOT EXISTS (SELECT 1 FROM partner_reply pr WHERE pr.rfq_id = m.rfq_id AND pr.partner_id = m.partner_id) ORDER BY r.reference, p.name LIMIT 50`, only ? [c.user.id, only.id] : [c.user.id])).rows;
   const data = { waiting: rows.map((r) => ({ reference: r.reference, partner: r.partner, asked: iso(r.sent_at), deadline: iso(r.rfq_deadline), reminders_sent: r.reminders_sent, chasing_stopped: !!r.chase_stopped_at && Number(r.reminders_sent) >= MAX_UNANSWERED_REMINDERS })) };
   return {
-    data, records: one(rows.map((r) => rfqRec(r as never))), ids: [...rows.map((r) => rfqId(r as never)), ...rows.map((r): KnownId => ({ type: 'partner', id: r.partner_id, name: r.partner }))],
+    data, records: one(rows.map((r) => rfqRec(c.user, r as never))), ids: [...rows.map((r) => rfqId(r as never)), ...rows.map((r): KnownId => ({ type: 'partner', id: r.partner_id, name: r.partner }))],
     lines: (d, l) => d.waiting.length ? list(d.waiting.map((w: any) => `${w.reference} · ${w.partner} · ${t(l, 'asked', 'أُرسل الطلب')} ${w.asked} · ${n(Number(w.reminders_sent), 'reminder', l)}`)) : t(l, 'No partner is holding a request without an answer.', 'لا يوجد شريك لم يرد على طلب مرسل.'),
   };
 });
@@ -194,7 +202,7 @@ const explain_why: Tool = (c, a) => c.run(async (tx) => {
     const options = cmp.options.filter((o) => !a.id || o.id === a.id || o.partners.some((p) => squash(p).includes(squash(a.id))))
       .map((o) => ({ partners: o.partners, complete: o.complete, eligible: o.eligible, lowest_price: o.suggested, why_incomplete: o.incompleteReasons.map((x) => x.text), why_not_eligible: o.eligible ? null : o.ineligibleReason, why_not_lowest_price: o.suggested ? null : o.notSuggestedReason }));
     return {
-      data: { reference: r.reference, options }, present: options.length > 0, ...about(r as never),
+      data: { reference: r.reference, options }, present: options.length > 0, ...about(c.user, r as never),
       lines: (d, l) => d.options.length ? list(d.options.map((o: any) => `${o.partners.join(' + ')}: ${[...o.why_incomplete, o.why_not_eligible, o.why_not_lowest_price].filter(Boolean).join(' ') || t(l, 'no reason is stored against it', 'لا يوجد سبب مسجل')}`)) : t(l, 'No comparison is stored for this RFQ.', 'لا توجد مقارنة محفوظة لهذا الطلب.'),
     };
   }
@@ -207,7 +215,7 @@ const explain_why: Tool = (c, a) => c.run(async (tx) => {
   }
   const partners = wanted ? out.filter((x) => x.partner === wanted.name || !x.partner) : out.slice(0, 20);
   if (wanted && !partners.length) partners.push({ lane: 1, partner: wanted.name, matched: false, why: 'It has no route between these two countries.' });
-  return { data: { reference: r.reference, partners }, present: partners.length > 0, ...about(r as never), lines: (d, l) => d.partners.length ? list(d.partners.map((x: any) => `${x.partner} ${x.matched ? t(l, '(matched)', '(مطابق)') : t(l, '(not matched)', '(غير مطابق)')}: ${x.why}`)) : t(l, 'No partner has a route for this lane.', 'لا يوجد شريك لديه مسار لهذا الخط.') };
+  return { data: { reference: r.reference, partners }, present: partners.length > 0, ...about(c.user, r as never), lines: (d, l) => d.partners.length ? list(d.partners.map((x: any) => `${x.partner} ${x.matched ? t(l, '(matched)', '(مطابق)') : t(l, '(not matched)', '(غير مطابق)')}: ${x.why}`)) : t(l, 'No partner has a route for this lane.', 'لا يوجد شريك لديه مسار لهذا الخط.') };
 });
 
 const hours = (v: unknown) => (v === null || v === undefined ? null : Math.round(Number(v) * 10) / 10);
@@ -247,7 +255,7 @@ const past_partner_quotes: Tool = (c, a) => c.run(async (tx) => {
      WHERE ${vis} AND l.origin_locode = $2 AND l.dest_locode = $3 AND l.mode = $4 AND q.received_at > $5::timestamptz - make_interval(months => $6) AND q.status <> 'superseded'
      ORDER BY q.received_at DESC LIMIT 15`, [c.user.id, origin, destination, a.mode, c.now, Number(a.months ?? 12)])).rows;
   const data = { origin, destination, mode: a.mode, found: rows.length, quotes: rows.map((r) => ({ reference: r.reference, partner: r.partner, received: r.received, unit: r.unit, unit_amount: r.unit_amount, currency: r.currency, valid_until: r.valid_until, routing: r.routing, status: r.status })) };
-  return { data, present: rows.length > 0, records: one(rows.map((r) => rfqRec(r as never))), ids: rows.map((r) => rfqId(r as never)),
+  return { data, present: rows.length > 0, records: one(rows.map((r) => rfqRec(c.user, r as never))), ids: rows.map((r) => rfqId(r as never)),
     lines: (d, l) => !d.found ? t(l, 'No earlier price for that route.', 'لا توجد أسعار سابقة لهذا المسار.') : !d.quotes ? t(l, 'Prices are shown in the app.', 'تظهر الأسعار داخل التطبيق.') : list(d.quotes.map((q: any) => `${q.received} · ${q.partner} · ${q.unit_amount} ${q.currency} ${q.unit.replace('_', ' ')} · ${q.reference}`)) };
 });
 
@@ -289,7 +297,7 @@ const rfq_money: Tool = (c, a) => c.run(async (tx) => {
     const chosen = cmp.options.find((o) => o.id === cmp.chosenOptionId);
     data = { ...data, quotation_status: null, chosen_partners: chosen?.partners ?? null, option_price: chosen?.price ?? null, currency: chosen?.currency ?? null, valid_until: chosen?.validUntil ?? null };
   }
-  return { data, ...about(r as never), lines: (d, l) => d.sell !== undefined ? `${d.reference}: ${t(l, 'cost', 'التكلفة')} ${d.cost} ${d.currency} · ${t(l, 'markup', 'هامش الربح')} ${d.margin_pct}% · ${t(l, 'selling price', 'سعر البيع')} ${d.sell} ${d.currency} · ${t(l, 'valid until', 'صالح حتى')} ${d.valid_until}`
+  return { data, ...about(c.user, r as never), lines: (d, l) => d.sell !== undefined ? `${d.reference}: ${t(l, 'cost', 'التكلفة')} ${d.cost} ${d.currency} · ${t(l, 'markup', 'هامش الربح')} ${d.margin_pct}% · ${t(l, 'selling price', 'سعر البيع')} ${d.sell} ${d.currency} · ${t(l, 'valid until', 'صالح حتى')} ${d.valid_until}`
     : d.option_price != null ? `${d.reference}: ${t(l, 'chosen price', 'السعر المختار')} ${d.option_price} ${d.currency} (${d.chosen_partners.join(' + ')}). ${t(l, 'No quotation yet.', 'لا يوجد عرض سعر بعد.')}` : 'currency' in d ? `${d.reference}: ${t(l, 'no price is chosen yet.', 'لم يُختر سعر بعد.')}` : t(l, 'Prices are shown in the app.', 'تظهر الأسعار داخل التطبيق.') };
 });
 
@@ -300,7 +308,7 @@ const read_partner_reply: Tool = (c, a) => c.run(async (tx) => {
   const data = { reference: r.reference, replies: replies.map((x) => ({ partner: x.partner_name, received: iso(x.received_at), outcome: x.outcome, read_by: x.read_by, files: x.files.length, quotes: x.quotes.map((q) => ({ currency: q.currency, unit_amount: q.unit_amount, unit: q.unit })) })) };
   const untrusted: Untrusted[] = replies.flatMap((x) => [{ source: 'partner_reply', id: x.id, text: clipText(`Subject: ${x.subject ?? ''}\n${x.body}`, 2000) }, ...(x.files.length ? [{ source: 'partner_file_names', id: x.id, text: x.files.map((f) => f.filename).join(', ') }] : [])]);
   return {
-    data, untrusted, tainted: replies.length > 0, present: replies.length > 0, records: [rfqRec(r as never)], ids: [rfqId(r as never), ...replies.map((x): KnownId => ({ type: 'partner', id: x.partner_id, name: x.partner_name }))],
+    data, untrusted, tainted: replies.length > 0, present: replies.length > 0, records: [rfqRec(c.user, r as never)], ids: [rfqId(r as never), ...replies.map((x): KnownId => ({ type: 'partner', id: x.partner_id, name: x.partner_name }))],
     lines: (d, l) => d.replies.length ? `${list(d.replies.map((x: any) => `${x.partner} · ${x.received} · ${x.outcome}`))}\n${t(l, 'Open the RFQ to read the reply.', 'افتح الطلب لقراءة الرد.')}` : t(l, 'No partner reply is stored on this RFQ.', 'لا يوجد رد من شريك على هذا الطلب.'),
   };
 });
@@ -319,7 +327,7 @@ const read_customer_mail: Tool = async (c, a) => {
   const item = found.row && c.fetchOriginal ? await c.fetchOriginal(found.row.mailbox_id, found.row.provider_ref).catch(() => null) : null;
   const r = found.r as { id: string; reference: string };
   return {
-    data: { reference: r.reference, found: !!item, received: item ? iso(item.receivedAt) : null }, tainted: !!item, present: !!item, ...about(r),
+    data: { reference: r.reference, found: !!item, received: item ? iso(item.receivedAt) : null }, tainted: !!item, present: !!item, ...about(c.user, r),
     untrusted: item ? [{ source: 'customer_mail', id: r.reference, text: clipText(`Subject: ${item.subject}\n${item.text}`, 4000) }] : [],
     lines: (d, l) => d.found ? t(l, `The latest customer mail on ${d.reference} arrived ${d.received}. Open the RFQ or your mailbox to read it.`, `وصلت آخر رسالة من العميل على ${d.reference} في ${d.received}. افتح الطلب أو بريدك لقراءتها.`) : t(l, 'I cannot fetch a customer mail for this RFQ from your mailbox or the common one.', 'لا أستطيع جلب رسالة من العميل لهذا الطلب من بريدك أو البريد المشترك.'),
   };
@@ -338,23 +346,24 @@ const guide_help: Tool = async (c, a) => {
 
 const open_screen: Tool = (c, a) => c.run(async (tx) => {
   const screen = a.screen as keyof typeof SCREEN_PATH;
-  let href = SCREEN_PATH[screen], label: string = screen.replace(/_/g, ' ');
+  // the catalogue's addresses are frozen; the place each one is today is the person's own (the board and the Possible RFQ list are in the inbox now: links.ts)
+  let href = screenHref(c.user, SCREEN_PATH[screen]), label: string = screen.replace(/_/g, ' ');
   let r: { id: string; reference: string } | null = null;
   if (screen === 'rfq') {
     if (!a.ref) throw new ToolRefusal('Say which RFQ: give its reference.', 'حدد الطلب: اكتب مرجعه.');
     const found = await loadVisibleRfq(tx, c.user, a.ref);
     r = { id: found.id, reference: found.reference };
-    href = href.replace(':id', r.id); label = r.reference;
+    href = rfqHref(c.user, r.id); label = r.reference;
   }
-  return { data: { screen, label, href }, records: [r ? rfqRec(r) : { type: 'screen', id: screen, label, href }], ids: r ? [rfqId(r)] : [], lines: (d, l) => t(l, `Here is the link: ${d.label}.`, `إليك الرابط: ${d.label}.`) };
+  return { data: { screen, label, href }, records: [r ? rfqRec(c.user, r) : { type: 'screen', id: screen, label, href }], ids: r ? [rfqId(r)] : [], lines: (d, l) => t(l, `Here is the link: ${d.label}.`, `إليك الرابط: ${d.label}.`) };
 });
 
 const prepare_customer_questions: Tool = (c, a) => c.run(async (tx) => {
   const r = await loadVisibleRfq(tx, c.user, a.ref);
   mustWork(c.user, r);
   const id = await upsertQuestionsDraft(tx, r.id, actor(c.user));
-  if (!id) return { data: { reference: r.reference, nothing: true }, ...about(r as never), lines: (d, l) => t(l, `There is nothing to ask the customer on ${d.reference}.`, `لا يوجد ما يُسأل العميل عنه في ${d.reference}.`) };
-  return drafted(tx, r as never, id);
+  if (!id) return { data: { reference: r.reference, nothing: true }, ...about(c.user, r as never), lines: (d, l) => t(l, `There is nothing to ask the customer on ${d.reference}.`, `لا يوجد ما يُسأل العميل عنه في ${d.reference}.`) };
+  return drafted(tx, c.user, r as never, id);
 });
 
 const prepare_reminder: Tool = (c, a) => c.run(async (tx) => {
@@ -364,7 +373,7 @@ const prepare_reminder: Tool = (c, a) => c.run(async (tx) => {
   const company = await companyInfo(tx);
   if (a.to === 'customer') {
     const open = (await tx.query(`SELECT id FROM rfq_message WHERE rfq_id = $1 AND kind = 'customer_reminder' AND status = 'draft' LIMIT 1`, [r.id])).rows[0];
-    if (open) return drafted(tx, r as never, open.id);
+    if (open) return drafted(tx, c.user, r as never, open.id);
     const q = (await tx.query(
       `SELECT q.language, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, m.to_addrs, m.cc_addrs, m.recipient_basis, m.rfc_message_id, m.references_ids, m.mailbox_id,
               (SELECT name FROM customer x WHERE x.id = $2) AS customer_name, (SELECT name FROM customer_contact k WHERE k.id = $3) AS contact_name, (SELECT signature FROM app_user WHERE id = $4) AS signature,
@@ -381,14 +390,14 @@ const prepare_reminder: Tool = (c, a) => c.run(async (tx) => {
       [r.id, q.recipient_basis, q.to_addrs, q.cc_addrs, parts[0]!.subject, parts.map((p) => p.body).join(`\n\n${BOTH_DIVIDER}\n\n`), q.language, q.rfc_message_id, [...(q.references_ids ?? []), ...(q.rfc_message_id ? [q.rfc_message_id] : [])], q.mailbox_id, actor(c.user)])).rows[0].id as string;
     await stampFooter(tx, id, 'rfq.customer_reminder', c.user.id);   // the person's own footer, beside the words
     await addTimeline(tx, { rfqId: r.id, actor: actor(c.user), kind: 'draft.created', data: { kind: 'customer_reminder' } });
-    return drafted(tx, r as never, id);
+    return drafted(tx, c.user, r as never, id);
   }
   const partner = a.partner ? await partnerBy(tx, a.partner) : null;
   const holding = (await partnersStillHolding(tx, r.id)).filter((h) => !partner || h.partner_id === partner.id);
   if (holding.length !== 1) throw new ToolRefusal(holding.length ? `Say which partner: ${holding.map((h) => h.name).join(', ')}.` : 'No partner is holding an unanswered request there.', holding.length ? `حدد الشريك: ${holding.map((h) => h.name).join('، ')}.` : 'لا يوجد شريك لديه طلب لم يرد عليه.');
   const who = holding[0]!.partner_id;
   const open = (await tx.query(`SELECT id FROM rfq_message WHERE rfq_id = $1 AND partner_id = $2 AND kind = 'partner_reminder' AND status = 'draft' LIMIT 1`, [r.id, who])).rows[0];
-  if (open) return drafted(tx, r as never, open.id);
+  if (open) return drafted(tx, c.user, r as never, open.id);
   const m = (await tx.query(`SELECT m.lane_id, m.lane_ids, m.subject, m.language, coalesce(m.sent_at, m.updated_at) AS sent_at, m.reminders_sent, m.mailbox_id, p.name, p.emails FROM rfq_message m JOIN freight_partner p ON p.id = m.partner_id AND p.tenant_id = m.tenant_id WHERE m.rfq_id = $1 AND m.partner_id = $2 AND m.kind = 'partner_request' AND m.status = 'sent' ORDER BY m.sent_at DESC LIMIT 1`, [r.id, who])).rows[0];
   const ctx = await loadRfqContext(tx, r.id, m.lane_id);
   const laneIds = (m.lane_ids as string[] | null) ?? [];
@@ -400,7 +409,7 @@ const prepare_reminder: Tool = (c, a) => c.run(async (tx) => {
      VALUES (app_current_tenant(), $1, 'partner_reminder', 'partner', $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`, [r.id, m.emails, msg.subject, msg.body, language, m.mailbox_id, who, m.lane_id, actor(c.user)])).rows[0].id as string;
   await stampFooter(tx, id, 'rfq.partner_reminder', c.user.id);   // the person's own footer, beside the words
   await addTimeline(tx, { rfqId: r.id, actor: actor(c.user), kind: 'draft.created', data: { kind: 'partner_reminder', partner_id: who } });
-  return drafted(tx, r as never, id);
+  return drafted(tx, c.user, r as never, id);
 });
 
 const lanesFor = async (tx: Tx, rfq: string, ids: string[]): Promise<RequestLane[]> =>
@@ -427,16 +436,16 @@ const prepare_partner_followup: Tool = (c, a) => c.run(async (tx) => {
   const base = asks.length ? msg.body : msg.body.replace(/\n[^\n]*(confirm:|بما يلي:)\n\n/, '\n');
   // the person's own words go in; editRequestDraft runs the check that keeps the customer away from the partner, and refuses the whole turn if it fails
   await editRequestDraft(tx, actor(c.user), made.messageId, { body: note ? insertNote(base, note) : base });
-  return drafted(tx, r as never, made.messageId, note ? { messageId: made.messageId, rfqId: r.id, reference: r.reference, note, lang: language } : undefined);
+  return drafted(tx, c.user, r as never, made.messageId, note ? { messageId: made.messageId, rfqId: r.id, reference: r.reference, note, lang: language } : undefined);
 });
 
 const prepare_cover_note: Tool = (c, a) => c.run(async (tx) => {
   const r = await loadVisibleRfq(tx, c.user, a.ref);
   mustWork(c.user, r);
   const m = (await tx.query(`SELECT message_id FROM customer_quote WHERE rfq_id = $1 AND status = 'draft' ORDER BY version DESC LIMIT 1`, [r.id])).rows[0];
-  // a quotation needs a markup a person confirmed on the RFQ page: Aqeel never makes one
-  if (!m?.message_id) return { data: { reference: r.reference, no_quotation: true }, ...about(r as never), lines: (d, l) => t(l, `There is no quotation draft on ${d.reference} yet. Choose a price and confirm the markup on the RFQ page; the cover message is written with it.`, `لا توجد مسودة عرض سعر على ${d.reference} بعد. اختر السعر وأكّد هامش الربح في صفحة الطلب، وتُكتب رسالة التغطية معها.`) };
-  return drafted(tx, r as never, m.message_id);
+  // a quotation needs a markup a person confirmed in the RFQ's pane: Aqeel never makes one
+  if (!m?.message_id) return { data: { reference: r.reference, no_quotation: true }, ...about(c.user, r as never), lines: (d, l) => t(l, `There is no quotation draft on ${d.reference} yet. Choose a price and confirm the markup in the RFQ pane in the inbox (Compare prices, then Set the price); the cover message is written with it.`, `لا توجد مسودة عرض سعر على ${d.reference} بعد. اختر السعر وأكّد هامش الربح في لوحة الطلب في صندوق الوارد («قارنوا الأسعار» ثم «حدّدوا السعر»)، وتُكتب رسالة التغطية معها.`) };
+  return drafted(tx, c.user, r as never, m.message_id);
 });
 
 const prepare_rfq_from_text: Tool = async (c) => {
@@ -480,7 +489,7 @@ const propose_send: Tool = (c, a) => c.run(async (tx) => {
     const drafts = (await tx.query(`SELECT m.id, m.kind, p.name FROM rfq_message m LEFT JOIN freight_partner p ON p.id = m.partner_id AND p.tenant_id = m.tenant_id WHERE m.rfq_id = $1 AND m.status = 'draft' ORDER BY m.created_at DESC`, [r.id])).rows;
     if (!drafts.length) throw new ToolRefusal(`There is no draft on ${r.reference}.`, `لا توجد مسودة على ${r.reference}.`);
     if (drafts.length > 1) return {
-      data: { reference: r.reference, drafts: drafts.map((d) => ({ kind: d.kind, partner: d.name })) }, records: [rfqRec(r as never)], ids: [rfqId(r as never), ...drafts.map((d): KnownId => ({ type: 'draft', id: d.id, ref: r.reference, note: `${d.kind}${d.name ? ` ${d.name}` : ''}` }))],
+      data: { reference: r.reference, drafts: drafts.map((d) => ({ kind: d.kind, partner: d.name })) }, records: [rfqRec(c.user, r as never)], ids: [rfqId(r as never), ...drafts.map((d): KnownId => ({ type: 'draft', id: d.id, ref: r.reference, note: `${d.kind}${d.name ? ` ${d.name}` : ''}` }))],
       lines: (d, l) => `${t(l, 'There is more than one draft. Say which one', 'يوجد أكثر من مسودة. حدد أيّها')}:\n${list(d.drafts.map((x: any) => `${x.kind.replace(/_/g, ' ')}${x.partner ? ` · ${x.partner}` : ''}`))}`,
     };
     messageId = drafts[0]!.id;

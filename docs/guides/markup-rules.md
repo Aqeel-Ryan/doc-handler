@@ -2,7 +2,7 @@
 screen: Markup rules
 path: /margin-rules (and "Default markup on cost (%)" in Policy)
 who: The Owner reads and changes them; coordinators read the rules they price with. Nobody else opens it.
-updated: 2026-12-03
+updated: 2026-12-08
 ---
 
 # Markup rules
@@ -25,7 +25,7 @@ The company default is **Default markup on cost (%)** in Policy; it shows what i
 ## What Spot never does here
 
 - It never applies a markup by itself: the person presses **Use this markup** or types one on the quotation.
-- The quotation and the mail to the customer never show the cost, the markup, the margin or the profit. Only you see them, on the RFQ page.
+- The quotation and the mail to the customer never show the cost, the markup, the margin or the profit. Only you see them, in the RFQ pane.
 - The names in the database (`margin_pct`) and the permission (`margin.manage`) are unchanged.
 
 ## Things people ask
@@ -36,6 +36,6 @@ The company default is **Default markup on cost (%)** in Policy; it shows what i
 
 ## Related screens
 
-The RFQ page (Compare and choose, Quotation), Policy.
+The RFQ pane (Compare prices, Set the price), Policy.
 
 <!-- verified against: apps/web/components/features/compare/MarginRules.tsx, MarkupNote.tsx; packages/quoting/src/margin/price.ts (markupResult), rules.ts, suggest.ts; apps/api/src/modules/compare/compare.controller.ts -->

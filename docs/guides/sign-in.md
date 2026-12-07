@@ -2,12 +2,12 @@
 screen: Sign in
 path: /sign-in (a new person first uses /invite/<token>)
 who: Everyone with an account. No role is needed to sign in; the page shows before you are signed in.
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 # Sign in and two-step sign-in
 
-Verified against the code on 2026-12-07.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
@@ -15,7 +15,7 @@ Signing in with your email and password and, if you turned on two-step sign-in, 
 
 ## What you can do here
 
-1. **Sign in.** Type **Your email** and **Password** (the **Show** button reveals the password) and press **Sign in**. You land on RFQs, or on the page you were trying to reach.
+1. **Sign in.** Type **Your email** and **Password** (the **Show** button reveals the password) and press **Sign in**. You land on your home (the Inbox for a coordinator, **Approvals** for a manager), or on the page you were trying to reach.
 2. **Give your second step.** If two-step sign-in is on for you, a second box appears: "Open your authenticator app and enter the 6-digit code for MARSA Spot. Lost your phone? Use one of your recovery codes instead." Type the code in **Code** and press **Sign in**. A recovery code works once.
 3. **Accept an invite (new people).** Open the link the Owner sent. You see "You are invited", the company, your email and your role. Type **Your name**, choose a password (at least 10 characters, the field says "A long password you will remember") and press **Create my account**. You are signed in at once. If the page says "This link does not work", the link was used, cancelled or has run out; ask the Owner for a new one.
 4. **Sign out.** Open the menu on your name at the bottom of the left menu and press **Sign out**.

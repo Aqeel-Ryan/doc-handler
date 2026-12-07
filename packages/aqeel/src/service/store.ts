@@ -3,14 +3,16 @@ import type { Db, Tx } from '@spot/db';
 import { withoutTenant, withTenant } from '@spot/db';
 import { audit } from '@spot/kernel';
 import type { KnownId } from '../plan.ts';
+import { rfqHref } from './links.ts';
 
 export interface StoredMessage { id: string; role: 'user' | 'aqeel'; text: string; language: 'en' | 'ar'; createdAt: string; tools: string[]; cardIds: string[]; links: Array<{ type: 'rfq'; id: string; reference: string; href: string }>; tainted: boolean }
 
-export async function conversation(tx: Tx, userId: string, limit = 100): Promise<StoredMessage[]> {
+/** `viewer` places the RFQ links: the RFQ's pane in the inbox for a person who works RFQs, its read-only page otherwise (links.ts). */
+export async function conversation(tx: Tx, userId: string, limit = 100, viewer: { role: string; alsoCoordinator?: boolean } | null = null): Promise<StoredMessage[]> {
   const rows = (await tx.query(`SELECT id, role, text, language, created_at, tools, card_ids, refs, tainted FROM aqeel_message WHERE user_id = $1 ORDER BY seq DESC LIMIT $2`, [userId, limit])).rows.reverse();
   return rows.map((r) => ({
     id: r.id, role: r.role, text: r.text, language: r.language, createdAt: new Date(r.created_at).toISOString(), tools: r.tools, cardIds: r.card_ids, tainted: r.tainted,
-    links: (r.refs as KnownId[]).filter((k) => k.type === 'rfq' && k.ref).map((k) => ({ type: 'rfq' as const, id: k.id, reference: k.ref!, href: `/rfqs/${k.id}` })),
+    links: (r.refs as KnownId[]).filter((k) => k.type === 'rfq' && k.ref).map((k) => ({ type: 'rfq' as const, id: k.id, reference: k.ref!, href: viewer ? rfqHref(viewer, k.id) : `/rfqs/${k.id}` })),
   }));
 }
 

@@ -27,7 +27,7 @@ Other limits that already existed and stay: the mailbox hourly send cap (`compan
 | Route | Limit |
 |---|---|
 | `GET /inbox/:mailboxId/changes` | 10 / minute per person (the screen polls once a minute while the inbox is open and on window focus; a person with two tabs makes 4 a minute, focus events on top) |
-| `GET /inbox/panel`, `GET /inbox/bunch/:rfqId`, `GET /inbox/todo` | 240, 60 and 120 / minute per person (`inbox-open`, `inbox-bunch`, `inbox-list`) |
+| `GET /inbox/panel`, `GET /inbox/bunch/:rfqId`, `GET /inbox/work`, `GET /inbox/rfqs` | 240, 60, 120 and 120 / minute per person (`inbox-open`, `inbox-bunch`, `inbox-list`, `inbox-list`); `GET /inbox/todo` was removed in round 3.2 |
 | `POST .../make-rfq` | 30 / 10 minutes per person |
 | `POST .../not-for-us` and `.../undo` | 300 / 10 minutes per person (with the other inbox changes) |
 

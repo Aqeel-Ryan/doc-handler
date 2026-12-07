@@ -2,12 +2,12 @@
 screen: Audit log
 path: /audit
 who: The Admin and the Owner, each reading their own half. A coordinator or a manager gets the plain "not found" page at the address.
-updated: 2026-12-03
+updated: 2026-12-08
 ---
 
 # Audit log
 
-Verified against the code on 2026-12-03.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
@@ -37,7 +37,7 @@ If nothing has been recorded you see "Nothing recorded yet."
 
 **What is recorded?** Actions Spot writes to the audit trail, such as settings changes, domains and holidays, invites and role changes, mailbox connection and reading, customer renames, RFQ edits, name confirmations and released holds, partner changes and imports.
 
-**Is a timeline on an RFQ the same?** No. The timeline on the RFQ page is that one RFQ's story; the audit log covers the whole company.
+**Is a timeline on an RFQ the same?** No. The timeline on the RFQ page (**Details and timeline** in the RFQ pane) is that one RFQ's story; the audit log covers the whole company.
 
 ## Related screens
 

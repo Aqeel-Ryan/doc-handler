@@ -201,6 +201,30 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
 ]
 ```
 
+## Where each check is shown (round 3.2: the inbox's right pane, decisions 60 to 63)
+
+The review screens `/rfqs/<id>/check` and `/rfqs/<id>/price` are gone: every check is now SHOWN in the RFQ's step pane in the inbox (`/inbox?rfq=<id>&step=<step>`, the same mail screen), on the step below, by the same components and the same server routes; each still BLOCKS at the route (the `[check:id]` tests above, unchanged). The browser proof is `e2e/specs/review-screens.spec.ts`, one test per check named `[screen:<id>]` (unchanged names), walking the pane.
+
+| Check | Where shown (pane step) | What the person sees |
+|---|---|---|
+| customer_address_confirmed | Check the request; Compare prices / Set the price; Send the quotation | "Address not confirmed" with its tick (Check the request); the "not confirmed yet" notice on Compare prices and Set the price; Send refused in words on the draft (Send the quotation) |
+| customer_name_confirmed | Check the request; Compare prices / Set the price | "Customer name not confirmed" with its answer (Check the request); the notice, and the draft refused with the reason, on Set the price |
+| lane_places_equipment | Check the request | what is missing, listed; "Looks right" refused beside the button |
+| duplicate_hold | Check the request | the duplicate note; "Looks right" refused until a release note is written |
+| image_read_confirmed | Check the request | the fields marked "Read from an image"; "Looks right" refused until ticked as checked |
+| partner_image_figures_confirmed | Compare prices | the price labelled "Read from an image", its option "Not confirmed", the one button held until the figures are ticked |
+| coverage_confirmed | Compare prices / Set the price | the coverage question beside the chosen option; the one button held until answered |
+| incomplete_acknowledged | Compare prices / Set the price | "This option does not price everything" with a tick per component; the one button held until ticked |
+| sanctions_match_blocks | Ask the partners (the refusal on the draft's Send); the sanctions review on Check the request, Set the price and Send the quotation | the plain refusal on the draft; the possible match read and cleared with a note |
+| approval_before_send | Send the quotation | "Waiting for approval by <manager>", no Send button, the approval card (the manager decides on the read-only RFQ page, `/rfqs/<id>`) |
+| no_customer_in_partner_text | Ask the partners | a draft that names the customer refused on Save, with the reason, and not kept |
+| quotation_current_and_valid | Send the quotation | the validity date on the draft; Send refused in words for a replaced or withdrawn draft |
+| content_hash | Send the quotation | "The message changed after you opened it. Read it again below, then press Send." and the new text |
+| send_limits_and_mailbox | Send the quotation | Send refused in words when the mailbox may not send |
+| no_send_without_person | Check the request, then Ask the partners | "Looks right" makes drafts only ("one goes only when you press Send on it"); one mail per press |
+
+The four After Won checks (`protection_document_current`, `protection_resolved_before_booking`, `booking_reply_read`, `booking_parties_complete`) are shown on the pane's won steps (Protection document, Booking confirmation, Hand-over) by the Booking card, unchanged (`e2e/specs/after-won.spec.ts`).
+
 ## Not a check (no block, on purpose)
 
 Warnings that never block: the partner's rate was valid until a date that has passed when the booking is made (a plain line on the Booking card, round 2.3; never advice, never a block), stale exchange rates, the credit-limit warning (decision 20; `packages/quoting/test/payment-terms.db.test.ts`), a markup below the company's minimum ("you can still go on"), the unsent-footer notice. Each shows; none refuses.

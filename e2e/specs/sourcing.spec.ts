@@ -1,15 +1,20 @@
 import { expect, test, type Page } from '@playwright/test';
-import { apiSend, langOf, unique } from './intake-support';
-import { openRfqOf as openScreen } from './review-support';
+import { apiGet, apiSend, langOf, unique } from './intake-support';
+import { openRfqOf as openScreen, paneUrl } from './review-support';
 
 /** A seeded RFQ on one of the two screens: "Check the request" (who to ask, the drafts) or "Review the price" (the replies, the prices, the comparison). */
-async function openRfqOf(page: Page, customer: string, which: 'check' | 'price' = 'price') {
-  await openScreen(page, customer, which);
+async function openRfqOf(page: Page, customer: string, which: 'check' | 'price' | 'drafts' | 'quotes' = 'price') {
+  if (which === 'check' || which === 'price') { await openScreen(page, customer, which); return; }
+  // the partner requests are on "Ask the partners" (the RFQ's next step once they are drafted); the partners' prices on "Compare prices" (round 3.2: the steps of the pane)
+  const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
+  const row = list.items.find((r) => r.customer === customer)!;
+  await page.goto(which === 'drafts' ? paneUrl(row.id) : paneUrl(row.id, 'compare'));
+  await expect(page.getByTestId('rfq-pane')).toBeVisible();
 }
 
 test('an RFQ that is not ready lists what is missing and the one button is refused with it', async ({ page }) => {
   const made = await apiSend<{ id: string }>(page, 'POST', '/rfqs', { customer: { name: unique('E2E Blank'), email: `b${Date.now().toString(36)}@blank-e2e.test` }, lane: { mode: 'FCL', equipment: {} }, source: 'form' });
-  await page.goto(`/rfqs/${made.id}/check`);
+  await page.goto(paneUrl(made.id, 'check_request'));
   const missing = page.getByTestId('readiness');
   await expect(missing).toBeVisible();
   for (const f of ['origin', 'destination', 'container_type']) await expect(missing.locator(`li[data-field="${f}"]`)).toBeVisible();
@@ -42,7 +47,7 @@ test.describe.serial('a ready RFQ', () => {
 
   test('a draft edited to name the customer is refused, with the reason shown', async ({ page }, info) => {
     const customer = `Sourcing Ready ${langOf(info)}`;
-    await openRfqOf(page, customer, 'check');
+    await openRfqOf(page, customer, 'drafts');
     const draft = page.locator('[data-testid="sourcing-draft"][data-partner="E2E Seaway Lines"]');
     const body = draft.locator('textarea[name="sdraftBody"]');
     await body.fill(`${await body.inputValue()}\nThis is for ${customer}.`);
@@ -124,7 +129,8 @@ test.describe.serial('a hand-entered price says what it covers', () => {
     await form.getByTestId('covers-destination').check();
     await form.getByTestId('quote-save').click();
     await expect(form).toHaveCount(0);
-    await page.getByTestId('compare-again').click();
+    // the pane reads the new comparison (new option ids) before a choice is made on it
+    await Promise.all([page.waitForResponse((r) => r.request().method() === 'GET' && /\/rfqs\/[0-9a-f-]+\/compare$/.test(new URL(r.url()).pathname)), page.getByTestId('compare-again').click()]);
     await expect(opt()).toHaveAttribute('data-complete', 'yes');
     await expect(opt().getByTestId('part-destination')).toHaveAttribute('data-state', 'priced');
     await expect(opt().getByTestId('part-destination')).toContainText(langOf(test.info()) === 'ar' ? 'مشمول في السعر المكتوب' : 'covered by the typed price');
@@ -138,7 +144,8 @@ test.describe.serial('a hand-entered price says what it covers', () => {
     await again.locator('input[name="lineAmount0"]').fill('250');
     await again.getByTestId('quote-save').click();
     await expect(again).toHaveCount(0);
-    await page.getByTestId('compare-again').click();
+    // the pane reads the new comparison (new option ids) before a choice is made on it
+    await Promise.all([page.waitForResponse((r) => r.request().method() === 'GET' && /\/rfqs\/[0-9a-f-]+\/compare$/.test(new URL(r.url()).pathname)), page.getByTestId('compare-again').click()]);
     await expect(opt()).toHaveAttribute('data-complete', 'yes');
     await expect(opt().getByTestId('option-price')).toContainText('1,250');
     await expect(opt().getByTestId('part-destination')).toContainText('250');
@@ -147,7 +154,7 @@ test.describe.serial('a hand-entered price says what it covers', () => {
 
 // Round 7: each value shows the sentence of the partner's mail it came from (the seed stores them for the "Incomplete Choice" quotes), in English and Arabic, as plain text that runs the right way.
 test('a quote read from a mail shows the sentence each value came from, beside the value', async ({ page }, info) => {
-  await openRfqOf(page, `Incomplete Choice ${langOf(info)}`);
+  await openRfqOf(page, `Incomplete Choice ${langOf(info)}`, 'quotes');
   const row = page.locator('[data-testid="quote-row"]').first();
   await expect(row).toBeVisible();
   await expect(row.getByTestId('evidence-price')).toContainText('Our all-in rate is USD 1,000 for the whole shipment, port to port.');

@@ -92,6 +92,7 @@ describe('the panel "What Aqeel found"', () => {
     expect(field('shipper')).toMatchObject({ value: null, status: 'missing' });
     expect(p.missing.length).toBeGreaterThan(0);                 // the readiness check's own list
     expect(p.next).toMatchObject({ key: 'check_request', rfqId: r, target: { section: 'check', anchor: '', path: '/check' } });
+    expect(p.work).toEqual({ step: 'check_request', tag: { whose: 'you', code: 'needs_check', params: {} }, needsMe: true, folder: 'needs_me' });   // the one source (round 3.2)
     expect(p.waiting.customerWaitingOnUs.since).toBeTruthy();    // the customer wrote and nobody answered
     const roles = Object.fromEntries(p.social.whoIsWho.map((w: { address: string; role: string }) => [w.address, w.role]));
     expect(roles).toMatchObject({ 'mona@gulfbridge.test': 'customer', 'rates@seaway.test': 'partner', 'omar@inbox3b.test': 'colleague', 'stranger@elsewhere.test': 'new' });
@@ -201,31 +202,61 @@ describe('the bunch of an RFQ', () => {
   });
 });
 
-describe('To do: only RFQ work that waits on this person', () => {
-  it('an RFQ with a draft to send, an unread reply, and a request to check; not ordinary mail, not Possible RFQs (counted only), not RFQs of others or nobody\'s', async () => {
+describe('the one source on the wire (round 3.2): tags for the rows, the smart folders and "Needs me"; the To do list is gone', () => {
+  it('GET /inbox/work: the work of the RFQs named that the person may see (others are absent); GET /inbox/rfqs: one folder a page at a time with every folder\'s count; Possible RFQs only counted', async () => {
     const mine = await rfqOf(sara.id, { ago: 300 });
-    await q(`INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, recipient_basis, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'customer_questions', 'draft', 'customer', '{a@b.test}', 's', 'b', 'x')`, [mine]);
-    await ref(mine, saras, 'td-1', { role: 'partner', at: new Date(Date.now() - 60_000).toISOString() });
-    const others = await rfqOf(omar.id), nobody = await rfqOf(null);
-    await q(`INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, recipient_basis, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'customer_questions', 'draft', 'customer', '{a@b.test}', 's', 'b', 'x')`, [others]);
-    await q(`INSERT INTO triage_item (tenant_id, mailbox_id, provider_ref, kind, reason, signs) VALUES (app_current_tenant(), $1, 'td-p1', 'other', 'x', '{route,price_ask}'), (app_current_tenant(), $1, 'td-p2', 'other', 'x', '{known_customer}')`, [saras]);
-    const t = (await call('GET', '/inbox/todo', sara)).json;
-    const item = t.items.find((i: { rfqId: string }) => i.rfqId === mine);
-    expect(item.reasons).toEqual(expect.arrayContaining(['read_reply', 'check_request', 'send_draft']));
-    expect(item.next).toMatchObject({ key: 'read_reply', rfqId: mine });   // somebody's reply first
-    expect(t.items.map((i: { rfqId: string }) => i.rfqId)).not.toContain(others);
-    expect(t.items.map((i: { rfqId: string }) => i.rfqId)).not.toContain(nobody);
-    expect(t.counts.possibleStrong).toBe(1); expect(t.counts.possibleOther).toBe(1);
-    expect(t.items.every((i: Record<string, unknown>) => !('subject' in i) && !('from' in i))).toBe(true);
-    expect('includesPossible' in t).toBe(false);
-    // no option can list Possible RFQs in To do: the old flag, and any other, is a 400; items hold only RFQs
-    for (const qs of ['?includeStrongPossible=1', '?includePossible=1', '?possible=1', '?limit=0', '?limit=201', '?limit=abc']) expect((await call('GET', `/inbox/todo${qs}`, sara)).status).toBe(400);
-    // paging (never a silent cut): a page size and a cursor are allowed; the count stays the true total, the next cursor is null on the last page
-    const page = (await call('GET', '/inbox/todo?limit=1', sara)).json;
-    expect(page.items).toHaveLength(1); expect(page.counts.total).toBe(t.counts.total);
-    expect(page.nextCursor === null).toBe(t.items.length <= 1);
-    expect(JSON.stringify(t.items)).not.toContain('td-p');
-    expect((await call('GET', '/inbox/todo', omar)).json.items.map((i: { rfqId: string }) => i.rfqId)).not.toContain(mine);
+    await ref(mine, saras, 'wk-1', { role: 'partner', at: new Date(Date.now() - 60_000).toISOString() });
+    const others = await rfqOf(omar.id), nobody = await rfqOf(null, { source: 'common_mailbox' });
+    await q(`INSERT INTO triage_item (tenant_id, mailbox_id, provider_ref, kind, reason, signs) VALUES (app_current_tenant(), $1, 'wk-p1', 'other', 'x', '{route,price_ask}'), (app_current_tenant(), $1, 'wk-p2', 'other', 'x', '{known_customer}')`, [saras]);
+    const w = (await call('GET', `/inbox/work?ids=${mine},${others},${nobody},${mine}`, sara));
+    expect(w.status).toBe(200);
+    expect(w.headers.get('cache-control')).toBe('no-store');
+    expect(w.json.items.map((i: { rfqId: string }) => i.rfqId)).toEqual([mine, nobody]);   // Omar's is not hers to see; each once
+    expect(w.json.items[0].work).toMatchObject({ step: 'check_request', needsMe: true, tag: { whose: 'you', code: 'needs_check' } });
+    expect(w.json.items[1].work).toMatchObject({ needsMe: true, tag: { code: 'unassigned' } });
+    for (const qs of ['', '?ids=', '?ids=nope', `?ids=${mine}&x=1`, `?ids=${Array.from({ length: 101 }, () => mine).join(',')}`]) expect((await call('GET', `/inbox/work${qs}`, sara)).status, qs).toBe(400);
+    const n = (await call('GET', '/inbox/rfqs?folder=needs_me', sara)).json;
+    expect(n.folder).toBe('needs_me');
+    expect(n.items.map((i: { rfqId: string }) => i.rfqId)).toEqual(expect.arrayContaining([mine, nobody]));
+    expect(n.items.map((i: { rfqId: string }) => i.rfqId)).not.toContain(others);
+    expect(n.items.every((i: { work: { needsMe: boolean } }) => i.work.needsMe)).toBe(true);
+    expect(n.counts.needs_me).toBe(n.items.length);
+    expect(Object.keys(n.counts).sort()).toEqual(['needs_me', 'passed_on', 'waiting_customer', 'waiting_partners', 'won']);
+    expect(n.possible).toEqual({ strong: 1, other: 1 });
+    const row = n.items.find((i: { rfqId: string }) => i.rfqId === mine);
+    expect(row).toMatchObject({ reference: expect.stringMatching(/^RFQ-2026-/), mails: 1, latestMail: { mailboxId: saras, messageId: 'wk-1', role: 'partner', direction: 'in' } });
+    expect(JSON.stringify(n)).not.toContain('wk-p');   // a Possible RFQ is never listed
+    for (const folder of ['waiting_partners', 'waiting_customer', 'won', 'passed_on']) expect((await call('GET', `/inbox/rfqs?folder=${folder}`, sara)).json.items.map((i: { rfqId: string }) => i.rfqId), folder).not.toContain(mine);
+    // paging: a page size and a cursor; the counts stay the true totals
+    const page = (await call('GET', '/inbox/rfqs?folder=needs_me&limit=1', sara)).json;
+    expect(page.items).toHaveLength(1); expect(page.counts).toEqual(n.counts);
+    if (n.items.length > 1) expect((await call('GET', `/inbox/rfqs?folder=needs_me&limit=1&cursor=${encodeURIComponent(page.nextCursor)}`, sara)).json.items[0].rfqId).toBe(n.items[1].rfqId);
+    for (const qs of ['', '?folder=all', '?folder=todo', '?folder=needs_me&limit=0', '?folder=needs_me&limit=201', '?folder=needs_me&possible=1']) expect((await call('GET', `/inbox/rfqs${qs}`, sara)).status, qs).toBe(400);
+    expect((await call('GET', '/inbox/rfqs?folder=needs_me', omar)).json.items.map((i: { rfqId: string }) => i.rfqId)).not.toContain(mine);
+    // the To do list is gone
+    expect((await call('GET', '/inbox/todo', sara)).status).toBe(404);
+  });
+
+  it('decision 61: opening the mail and its pane (look=1), the bunch, and marking the mail read and unread change no tag', async () => {
+    const r = await rfqOf(sara.id, { ago: 30 });
+    const box = await mailbox(sara.id, 'personal');
+    await q(`UPDATE mailbox SET mail_tier = 'manage' WHERE id = $1`, [box]);
+    hold(box, { id: 'd61-1', subject: 'Re: price', from: 'rates@seaway.test' });
+    await ref(r, box, 'd61-1', { role: 'partner' });
+    const work = async () => (await call('GET', `/inbox/work?ids=${r}`, sara)).json.items[0].work;
+    const folders = async () => (await call('GET', '/inbox/rfqs?folder=needs_me', sara)).json.counts;
+    const before = await work(), beforeCounts = await folders();
+    expect((await call('GET', `/inbox/${box}/messages/d61-1`, sara)).status).toBe(200);
+    const pane = (await call('GET', `/inbox/panel?mailbox=${box}&message=d61-1`, sara)).json;
+    expect(pane.work).toEqual(before);
+    expect((await call('GET', `/inbox/bunch/${r}`, sara)).status).toBe(200);
+    expect((await call('POST', `/inbox/${box}/messages/d61-1/read`, sara)).status).toBe(200);
+    expect(await work()).toEqual(before);
+    expect((await call('POST', `/inbox/${box}/messages/d61-1/unread`, sara)).status).toBe(200);
+    expect((await call('GET', `/inbox/panel?rfqId=${r}`, sara)).json.work).toEqual(before);
+    expect(await work()).toEqual(before);
+    expect(await folders()).toEqual(beforeCounts);
+    expect((await q(`SELECT 1 FROM rfq_user_view WHERE user_id = $1 AND rfq_id = $2`, [sara.id, r])).length).toBe(1);   // "last looked" WAS written: and changed nothing
   });
 });
 

@@ -1,13 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { apiGet, langOf } from './intake-support';
+import { lookBack, paneUrl } from './review-support';
 
 async function openRfqOf(page: Page, customer: string) {
-  await page.goto('/rfqs');
   const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}`);
-  await expect(page.getByTestId('rfq-page')).toBeVisible();
+  await page.goto(paneUrl(row!.id, 'compare'));   // the lanes and their reviews are on "Compare prices", in the RFQ's pane (round 3.2)
+  await expect(page.getByTestId('review-price-page').or(page.getByTestId('check-request-page'))).toBeVisible();   // no price yet: still "Check the request", where the lanes and their reviews are too
   return row!.id;
 }
 
@@ -46,14 +46,17 @@ test.describe.serial('the second-lane review and the second lane', () => {
     await expect(page.getByTestId('review-answered')).toHaveCount(0);
   });
 
-  test('the board marks an RFQ with an open review, and it is in To do', async ({ page }, info) => {
+  test('an RFQ with an open review needs its person: it is under "Needs me" (decision 62, in place of the board\'s mark and To do)', async ({ page }, info) => {
     const lang = langOf(info);
-    await page.goto('/rfqs');
-    const row = page.getByTestId('board-row').filter({ hasText: `Review Stops One ${lang}`.replace(' ' + lang, '') }).first();
-    await expect(page.getByTestId('board-table')).toBeVisible();
-    const mine = page.getByTestId('board-row').filter({ has: page.getByTestId('review-open-marker') });
-    expect(await mine.count()).toBeGreaterThanOrEqual(1);
-    await expect(row).toBeVisible();
+    const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
+    const row = list.items.find((r) => r.customer === `Review Stops One ${lang}`)!;
+    const work = (await apiGet<{ items: Array<{ work: { needsMe: boolean } }> }>(page, `/inbox/work?ids=${row.id}`)).items[0]!.work;
+    expect(work.needsMe).toBe(true);
+    await page.goto('/inbox?folder=needs_me');
+    let r = page.locator(`[data-testid="smart-row"][data-rfq-id="${row.id}"]`);
+    for (let i = 0; i < 10 && !(await r.count()) && (await page.getByTestId('smart-more').count()); i++) { await page.getByTestId('smart-more').click(); await page.waitForTimeout(500); r = page.locator(`[data-testid="smart-row"][data-rfq-id="${row.id}"]`); }
+    await expect(r).toHaveCount(1);
+    await expect(r.getByTestId('row-tag')).toHaveAttribute('data-needs-me', '');
   });
 
   test('"Yes, add a lane" opens the add-lane form with "from" pre-filled with the place the rate stops at; the lane is added by hand and joins; then it can be removed', async ({ page }, info) => {
@@ -95,6 +98,9 @@ test.describe.serial('the second-lane review and the second lane', () => {
     await expect(form.getByTestId('place-lane2From')).toBeVisible();
     await form.getByRole('button', { name: /Cancel|إلغاء/ }).click();
     await card.getByTestId('review-one-lane').click();
+    // answered, the request needs nothing more: the pane moves on to the partners' step; the answer stays on "Check the request"
+    await expect(page.getByTestId('review-answered').or(page.getByTestId('pane-ask-partners'))).toBeVisible();
+    if (await page.getByTestId('pane-ask-partners').count()) await lookBack(page, 'check_request');
     await expect(page.getByTestId('review-answered')).toBeVisible();
     await expect(page.getByTestId('lane-2')).toHaveCount(0);
   });

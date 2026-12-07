@@ -326,7 +326,8 @@ const NO_PARAM: Record<string, Open> = {
   'GET /me/footer': open(['coord'], { denied: 404 }), 'PUT /me/footer': open(['coord'], { denied: 404, body: () => ({ lines: ['Walk'] }) }), 'POST /me/footer/logo': open(['coord'], { denied: 404, body: () => ({ data: 'AAAA' }) }),
   'DELETE /me/footer/logo': open(['coord'], { denied: 404 }), 'DELETE /me/footer': open(['coord'], { denied: 404 }), 'POST /me/footer/preview': open(['coord'], { denied: 404, body: () => ({ lines: ['Walk'] }) }),
   'GET /inbox/compose-hints': open(['coord'], { denied: 404 }),
-  'GET /inbox/todo': open(['coord']), 'GET /inbox/panel': open(['coord']),
+  // the one source (round 3.2): the tags of the rows and the smart folders / "Needs me" (the To do list is gone); only a person with an inbox, and only what they may see (decision 12)
+  'GET /inbox/work': open(['coord']), 'GET /inbox/rfqs': open(['coord']), 'GET /inbox/panel': open(['coord']),
   // address suggestions for To, Cc and Bcc (round 3.1): only a person with an inbox; what comes back is what that person may already see (inbox-31-api.db.test.ts)
   'GET /inbox/suggest': open(['coord']),
   'GET /rfqs': open(['coord', 'mgr']), 'POST /rfqs': open(['coord'], { body: () => ({ lane: { mode: 'FCL' } }), refs: true }),
@@ -594,9 +595,15 @@ describe('the access walk', () => {
     expect(mRefs).toContain(f.rfq); expect(mRefs).not.toContain(f.omarRfq); expect(mRefs).not.toContain(f.uRfq);
     expect((await call('GET', '/rfqs?scope=all', sara)).status).toBe(400);   // there is no "all RFQs"
     for (const who of [owner, admin]) expect((await call('GET', '/rfqs', who)).status).toBe(403);
-    // mail: the To do list is RFQ work and nothing else; only a coordinator has one (the others are refused, a Manager included: their list is on the board)
-    expect((await call('GET', '/inbox/todo', sara)).json.counts.total).toBeGreaterThanOrEqual(0);
-    for (const who of [mina, owner, admin]) expect((await call('GET', '/inbox/todo', who)).status).toBe(403);
+    // mail: "Needs me" and the smart folders are RFQ work and nothing else; only a coordinator has them (the others are refused, a Manager included: their list is on the board)
+    const needs = (await call('GET', '/inbox/rfqs?folder=needs_me', sara)).json;
+    expect(needs.counts.needs_me).toBeGreaterThanOrEqual(0);
+    expect(needs.items.map((i: { rfqId: string }) => i.rfqId)).not.toContain(f.omarRfq);
+    const tagged = (await call('GET', `/inbox/work?ids=${f.rfq},${f.omarRfq}`, sara)).json.items.map((i: { rfqId: string }) => i.rfqId);
+    expect(tagged).toContain(f.rfq); expect(tagged).not.toContain(f.omarRfq);
+    expect((await call('GET', `/inbox/work?ids=${f.rfq}`, omar)).json.items).toEqual([]);   // another coordinator's RFQ: absent, never a tag
+    for (const who of [mina, owner, admin]) for (const path of ['/inbox/rfqs?folder=needs_me', `/inbox/work?ids=${f.rfq}`]) expect((await call('GET', path, who)).status, path).toBe(403);
+    for (const who of [sara, omar, mina, owner, admin]) expect((await call('GET', '/inbox/todo', who)).status, 'the To do list is gone').toBe(404);
     // the old "Mail that needs a person" and "Not read as RFQs" routes answer 404 for everybody
     for (const who of [sara, omar, mina, owner, admin]) for (const path of ['/triage', '/triage/ignored']) expect((await call('GET', path, who)).status, path).toBe(404);
     // an RFQ the person may not see has no panel and no bunch (404), a Manager's included

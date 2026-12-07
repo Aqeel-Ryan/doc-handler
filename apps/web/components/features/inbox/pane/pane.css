@@ -1,0 +1,54 @@
+/* The step pane (decision 60). Logical properties only: it mirrors in Arabic.
+   Widening: the pane takes the reading area's place as well as its own (grid lines convo-start to panel-end, in whichever layout the inbox is in), over the conversation; the mail list and the folders stay where they are. */
+.inbox-panel[data-wide] {
+  grid-row: convo-start / panel-end; grid-column: convo-start / panel-end; z-index: 5;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .16);
+}
+@media (max-width: 760px) {
+  .inbox-panel[data-wide] { grid-row: auto; grid-column: auto; box-shadow: none; }
+}
+
+.rfq-pane { display: grid; gap: 12px; align-content: start; min-inline-size: 0; }
+.pane-head { display: grid; gap: 8px; }
+.pane-head .panel-head { flex-wrap: wrap; }
+.pane-ref { margin: 0; font-size: 18px; font-weight: 700; color: var(--accent); }
+.pane-size { margin-inline-start: auto; gap: 4px; }
+.pane-details { margin: 0; }
+
+/* the status tag (decision 61): "Needs you" tags in the amber of the things a person must do; waiting ones quiet */
+.pane-tag { margin: 0; justify-self: start; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: var(--r-chip); background: var(--wait-bg); color: var(--wait-text); }
+.pane-tag.needs-me { background: var(--need-bg); color: var(--need-text); box-shadow: inset 3px 0 0 var(--need-icon); }
+[dir="rtl"] .pane-tag.needs-me { box-shadow: inset -3px 0 0 var(--need-icon); }
+.pane-tag[data-whose="done"] { background: var(--ok-bg); color: var(--ok-text); }
+
+/* the step rail: done, current, later */
+.pane-rail ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.pane-step-btn { display: inline-flex; align-items: center; gap: 6px; min-block-size: 32px; padding: 4px 10px; border: 1px solid var(--hairline); border-radius: var(--r-chip); background: var(--surface); cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink); text-align: start; }
+.pane-step-btn:hover:not(:disabled) { background: var(--ground); }
+.pane-step-btn[data-mark="done"] { color: var(--ok-text); }
+.pane-step-btn[data-mark="current"] { border-color: var(--accent); }
+.pane-step-btn[data-mark="later"] { color: var(--ink-secondary); cursor: default; border-style: dashed; }
+.pane-step-btn[aria-current="step"] { background: var(--accent-12); color: var(--accent); border-color: var(--accent); }
+.pane-step-n { display: inline-grid; place-items: center; inline-size: 18px; block-size: 18px; border-radius: 50%; font-size: 11px; background: var(--chip-bg); }
+.pane-step-btn[data-mark="done"] .pane-step-n { background: var(--ok-bg); }
+.pane-back { margin: 0; }
+
+.pane-link { border: 0; background: none; padding: 0; cursor: pointer; color: var(--accent); text-decoration: underline; font: inherit; }
+
+.pane-about { border: 1px solid var(--hairline); border-radius: var(--r-button); padding: 6px 10px; }
+.pane-about > summary { cursor: pointer; display: flex; align-items: center; gap: 6px; font-weight: 600; min-block-size: 32px; }
+.pane-about[open] > summary { margin-block-end: 8px; }
+
+/* a step's content: the same cards as the old pages, a little tighter in the narrow pane */
+.pane-content { display: grid; gap: 12px; min-inline-size: 0; }
+.pane-step { display: grid; gap: 12px; min-inline-size: 0; }
+.rfq-pane .section-card { padding: 12px 14px; }
+.rfq-pane .section-card h2 { font-size: 16px; }
+.rfq-pane .grid-2 { grid-template-columns: minmax(0, 1fr); }
+.inbox-panel[data-wide] .rfq-pane .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rfq-pane .table-wrap { overflow-x: auto; }
+.pane-tag[data-tone="quiet"] { background: var(--chip-bg); color: var(--ink-secondary); }
+/* two fields side by side (the second lane's From and To) are one under the other in the narrow pane, so a long button never runs into the next field */
+.rfq-pane .row-2 { grid-template-columns: minmax(0, 1fr); }
+.inbox-panel[data-wide] .rfq-pane .row-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rfq-pane .row-2 .button { white-space: normal; max-inline-size: 100%; }

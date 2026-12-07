@@ -122,8 +122,11 @@ test.describe('the Admin: sees no RFQ, price, markup or report', () => {
       const r = await page.request.get(`/api/proxy${path}`);
       expect([403, 404], `GET ${path} answered ${r.status()}`).toContain(r.status());
     }
-    // the inbox (mail, bunches, the panel, To do) is for those who work RFQs: the Admin gets no mail, no panel and no To do, only a plain refusal
-    for (const path of ['/inbox/mailboxes', '/inbox/todo', `/inbox/panel?rfqId=${made.id}`, `/inbox/bunch/${made.id}`]) {
+    // the inbox (mail, bunches, the pane, Needs me) is for those who work RFQs: the Admin gets no mail, no pane and no Needs me, only a plain refusal
+    // the smart folders, "Needs me" and the tags (round 3.2, decisions 62 and 63) are the inbox's too: a plain refusal
+    for (const path of ['/inbox/rfqs?folder=needs_me', '/inbox/rfqs?folder=won', `/inbox/work?ids=${made.id}`]) expect((await page.request.get(`/api/proxy${path}`)).status(), path).toBe(403);
+    expect((await page.request.get('/api/proxy/inbox/todo')).status(), 'the To do list is gone').toBe(404);
+    for (const path of ['/inbox/mailboxes', `/inbox/panel?rfqId=${made.id}`, `/inbox/bunch/${made.id}`]) {
       const r = await page.request.get(`/api/proxy${path}`);
       expect([403, 404], `GET ${path} answered ${r.status()}`).toContain(r.status());
     }

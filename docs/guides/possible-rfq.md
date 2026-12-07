@@ -2,12 +2,12 @@
 screen: Possible RFQ
 path: /inbox
 who: Coordinators, and an Owner the Admin marked as also a coordinator. A mark in your own mailbox is yours alone. A mark in the common mailbox is every coordinator's, but "Not for us" is each person's own.
-updated: 2026-12-05
+updated: 2026-12-08
 ---
 
 # Possible RFQ
 
-Verified against the code on 2026-12-05.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
@@ -24,7 +24,7 @@ A mail that has a sign (shipping words, a route, cargo figures, a request for a 
 ## What Spot never does here
 
 - It stores no sender, subject, preview or text of the mail, and no alert is raised for a mark. The one exception is a mail that could not be read at all: one plain alert goes to the mailbox's person (the common mailbox: the coordinators).
-- It does not put Possible RFQs in **To do**. They are only counted: the line there opens the list with the filter **Possible RFQs** on. The board's amber line (and an alert) opens the same filter for mail that could not be read.
+- It does not put Possible RFQs under **Needs me** or in a smart folder, and gives them no tag: they are a filter of the mail list, **Possible RFQs**. An alert opens the same filter for mail that could not be read.
 - It sends nothing, and changes nothing in your mailbox.
 
 ## Things people ask
@@ -37,4 +37,4 @@ A mail that has a sign (shipping words, a route, cargo figures, a request for a 
 
 ## Related screens
 
-Inbox, The RFQ page, New RFQ.
+Inbox, The RFQ pane, New RFQ.

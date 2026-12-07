@@ -5,11 +5,12 @@ import { apiFetch, errorInfo, errorText, json } from '@/lib/client';
 import type { FooterData } from '@/lib/footer';
 import { NOTICE_FOOTER, NOTICE_MANAGE, type ComposeDraft, type ComposeHints, type ComposeKind, type NoticesAnswer, type StartAnswer } from '@/lib/compose';
 import {
-  buildRows, FOLDER_WORDS, listWhen, mayPoll, mergePage, newOnes, nextHref, NEXT_WORDS, POLL_MS, prependNew, RFQ_STATE_WORDS, ROLE_WORDS, senderName, shouldMarkRead, TODO_WORDS,
+  buildRows, FOLDER_WORDS, listWhen, mayPoll, mergePage, newOnes, POLL_MS, prependNew, RFQ_STATE_WORDS, ROLE_WORDS, senderName, shouldMarkRead,
+  mergeSmart, missingWorkIds, noMail, parseWork, rfqsQuery, SMART_WORDS, tagText, tagTone, workIdsOf, type RfqWork, type SmartFolder, type SmartPage, type SmartRfqRow, type WorkStep,
   chunk, DEFAULT_FAVORITES, DENSITY_WORDS, extendTo, favoriteFolders, favToken, FILTER_WORDS, idsOfRows, isSearching, LIST_FILTERS, listQuery, MOVES, newestFirst, nextAfterRemoval, NO_SEARCH_FILTERS,
   patchFor, rangeKeys, READING_WORDS, removesFromList, rowMenuItems, shortcutOf, SORT_KEYS, SORT_WORDS, toggleFavorite, toggleKey, typingIn, undoGroups,
   type BulkResult, type Density, type InboxChange, type InboxChanges, type InboxFolder, type InboxLayout, type InboxMailbox, type InboxMessage, type InboxMessageSummary, type InboxPage, type InboxRow,
-  type InboxTodo, type ListFilter, type MailAction, type ReadingPane, type RowMenuItem, type SearchFilters, type SortDir, type SortKey,
+  type ListFilter, type MailAction, type ReadingPane, type RowMenuItem, type SearchFilters, type SortDir, type SortKey,
 } from '@/lib/inbox';
 import { EmptyState, Icon } from '@/components/ui';
 import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
@@ -30,8 +31,11 @@ import { useFavorites, useInboxLayout } from './inboxPrefs';
 import { useMakeRfq } from './useMakeRfq';
 import { isPopOutNotice, openReadWindow } from '@/lib/mail-window';
 
-/** What is open in the conversation: one mail (its thread), or an RFQ bunch (the merged conversation of that RFQ; `latest` is the list row it was opened from, none from "To do"). */
-type Selected = { kind: 'mail'; m: InboxMessageSummary } | { kind: 'bunch'; rfqId: string; reference: string; latest: InboxMessageSummary | null };
+/**
+ * What is open in the conversation: one mail (its thread), or an RFQ bunch (the merged conversation of that RFQ; `latest` is the list row it was opened from; none from a smart folder or a deep link,
+ * so nothing is marked read there). `paneOnly`: the RFQ has no mail (a smart-folder row without one): the reading area shows the RFQ pane alone.
+ */
+type Selected = { kind: 'mail'; m: InboxMessageSummary } | { kind: 'bunch'; rfqId: string; reference: string; latest: InboxMessageSummary | null; paneOnly?: boolean };
 /** What is being written: an ordinary mail in the provider's draft (the plain editor), or a mail of an RFQ (the RFQ's own draft editor). */
 type Compose =
   | { kind: 'plain'; title: ComposeTitle; draft: ComposeDraft; fromCommon: boolean; hints: ComposeHints }
@@ -43,14 +47,20 @@ const selKey = (s: Selected | null) => (s ? (s.kind === 'mail' ? s.m.id : `rfq:$
  * right-hand panel ("What Aqeel found"): for any other mail there is no panel and no empty column.
  *
  * RFQ mail is BUNCHED: one row per RFQ (the newest mail's sender, subject and preview, a count, the RFQ chip); ordinary mail is never grouped and keeps the mailbox's own order. A bunch row stands where
- * its newest mail stands, so bunch rows and ordinary rows interleave by time. "To do" lists only RFQ work waiting on this person; Possible RFQs are a filter of the list, not a group.
+ * its newest mail stands, so bunch rows and ordinary rows interleave by time. Possible RFQs are a filter of the list, not a group.
+ *
+ * ROUND 3.2 (decisions 61 to 63): every RFQ bunch row carries ONE status tag (whose turn and what next) from the server's work state (GET /inbox/work), never from the read state: the tags are asked
+ * for when the set of loaded RFQs changes, on Refresh, on the 60 s check and when the pane says the work moved (WORK_MOVED_EVENT); never because a mail was opened, read or looked at. "Needs you"
+ * tags have their own look, an icon and the words. Ordinary mail has no tag. "Needs me" (the Filter menu, the chip near the list head, the first smart folder) and the other smart folders list
+ * RFQ rows from GET /inbox/rfqs, so work with no mail (no partner replied in time, the manager answered, a quotation about to lapse, an unassigned RFQ) is there too. A deep link
+ * /inbox?rfq=<id>&step=<step> selects that RFQ and opens the pane on that step, marking nothing read. The "To do" tab is gone (the pane and "Needs me" replace it).
  *
  * The mail lives ONLY in this component's memory: no localStorage, IndexedDB, service worker, cookie or URL holds a subject, a sender or a body, and nothing is logged. A reload starts empty.
  *
  * NEW MAIL (the owner's ruling, 5 Dec 2026): every 60 s while the page is visible, and once when the window gets focus, the screen asks the provider's cheapest "what changed" call.
  *  - the list is scrolled to the TOP: the new mail is inserted at the top, unread (as the provider holds it), with NO pill. The selected mail stays selected and open: the conversation component is
  *    keyed by the mail's id, so it is not reloaded and not scrolled;
- *  - the person has scrolled DOWN (or is on the "To do" tab): nothing moves; their place stays exactly where it is (no row is inserted above the view) and a "N new mails" pill appears. Pressing it, or
+ *  - the person has scrolled DOWN (or a smart folder is in view): nothing moves; their place stays exactly where it is (no row is inserted above the view) and a "N new mails" pill appears. Pressing it, or
  *    scrolling back to the top, puts the mails on top.
  * The folder's unread count updates at once. The check only reads: it never marks anything read.
  *
@@ -64,8 +74,8 @@ const selKey = (s: Selected | null) => (s ? (s.kind === 'mail' ? s.m.id : `rfq:$
  * thing kept in the browser (inboxPrefs.ts). Decision 31 holds: selecting, moving, filtering, sorting, searching and moving mail mark nothing read; after mail leaves the list the NEXT ROW IS FOCUSED,
  * NOT OPENED (a known difference from Outlook's "open the next item", which would mark that mail read).
  */
-/** `initialPossible`: opened from the board's banner or an alert, so the "Possible RFQs" filter is on. */
-export function InboxView({ initialPossible = false }: { initialPossible?: boolean }) {
+/** `initialPossible`: opened from the board's banner or an alert, so the "Possible RFQs" filter is on. `deepLink`: /inbox?rfq=<id>&step=<step> (lib/inbox.ts parseDeepLink). */
+export function InboxView({ initialPossible = false, deepLink = null, smartFolder = null }: { initialPossible?: boolean; deepLink?: { rfqId: string; step: WorkStep | null } | null; smartFolder?: SmartFolder | null }) {
   const tr = useTr();
   const trd = useTrD();
   const lang = useLang();
@@ -102,10 +112,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [said, setSaid] = useState('');
-  const [tab, setTab] = useState<'todo' | 'all'>('all');
   const [possibleOnly, setPossibleOnly] = useState(initialPossible);
-  const [todo, setTodo] = useState<InboxTodo | null>(null);
-  const [todoErr, setTodoErr] = useState<string | null>(null);
   const [pending, setPending] = useState<InboxMessageSummary[]>([]);
   const [panelGone, setPanelGone] = useState(false);
   const [undo, setUndo] = useState<{ text: string; undo: (() => Promise<void>) | null; testId?: string } | null>(null);
@@ -128,8 +135,26 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
   const lastPoll = useRef<number | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [rove, setRove] = useState(0);
-  const tabRef = useRef<'todo' | 'all'>('all');
-  itemsRef.current = items; pendingRef.current = pending; tabRef.current = tab;
+  // round 3.2: the smart folder in view (null: the mail of a folder), its RFQ rows, and the work (tag and step) of every RFQ shown, by id
+  const [smart, setSmart] = useState<SmartFolder | null>(smartFolder);
+  const [smartRows, setSmartRows] = useState<SmartRfqRow[] | null>(null);
+  const [smartCursor, setSmartCursor] = useState<string | null>(null);
+  const [smartErr, setSmartErr] = useState<string | null>(null);
+  const [smartMore, setSmartMore] = useState(false);
+  const [smartCounts, setSmartCounts] = useState<Partial<Record<SmartFolder, number>>>({});
+  /** The Possible RFQs waiting for this person (accepted detail: counted, never listed): shown on the Possible RFQs chip. */
+  const [possibleN, setPossibleN] = useState<number | null>(null);
+  const [work, setWork] = useState<Map<string, RfqWork>>(new Map());
+  const [deep, setDeep] = useState<{ rfqId: string; step: WorkStep | null } | null>(null);
+  const deepDone = useRef('');   // the deep link already applied: a soft router.push to a NEW ?rfq=…&step=… while the inbox is open is applied; a page refresh does not re-select
+  const smartSeq = useRef(0);
+  const mailboxSeen = useRef(false);   // the first mailbox shown is not a "switch": an address's ?folder= stays open
+  const smartRef = useRef<SmartFolder | null>(null);
+  const smartRowsRef = useRef<SmartRfqRow[] | null>(null);
+  const workRef = useRef(work);
+  workRef.current = work;
+  const paneRfqRef = useRef<string | null>(null);   // the RFQ whose pane is open (set below, each render)
+  itemsRef.current = items; pendingRef.current = pending; smartRef.current = smart; smartRowsRef.current = smartRows;
 
   const mailbox = mailboxes?.find((m) => m.id === mailboxId) ?? null;
   const folder = folders.find((f) => f.id === folderId) ?? null;
@@ -180,7 +205,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     return list;
   }, [down]);
   useEffect(() => {
-    setFolders([]); setFolderId(null); setItems(null); setSelected(null); setErr(null); setNote(null); setQ(''); setSearch(NO_SEARCH_FILTERS); setChecked(new Set()); setPending([]); token.current = null; lastPoll.current = null;
+    setFolders([]); setFolderId(null); setItems(null); setSelected(null); setErr(null); setNote(null); setQ(''); setSearch(NO_SEARCH_FILTERS); setChecked(new Set()); setPending([]); if (mailboxSeen.current) setSmart(null); if (mailboxId) mailboxSeen.current = true; token.current = null; lastPoll.current = null;
     if (mailboxId) void loadFolders(mailboxId, true);
   }, [mailboxId, loadFolders]);
 
@@ -205,24 +230,70 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
   useEffect(() => { setCursor(null); setSelected(null); token.current = null; lastPoll.current = null; void loadList(false); }, [mailboxId, folderId, q, filter, sort, dir, search]);
   const searching = isSearching(q, search);
 
-  // "To do": only RFQ work waiting on this person (counts for the tab and the "possible RFQs" line)
-  const loadTodo = useCallback(async () => {
-    const r = await apiFetch('/inbox/todo').catch(() => null);
-    if (!r || !r.ok) { setTodoErr(r ? await errorText(r) : down); return; }
-    setTodo((await r.json()) as InboxTodo); setTodoErr(null);
-  }, [down]);
-  // "Show more": the next page of what waits (the count is the true total from the first answer; the new page is added below, no RFQ twice)
-  const [moreBusy, setMoreBusy] = useState(false);
-  const todoMore = useCallback(async (cursor: string) => {
-    setMoreBusy(true);
-    const r = await apiFetch(`/inbox/todo?cursor=${encodeURIComponent(cursor)}`).catch(() => null);
-    setMoreBusy(false);
-    if (!r || !r.ok) { setTodoErr(r ? await errorText(r) : down); return; }
-    const next = (await r.json()) as InboxTodo;
-    setTodo((cur) => cur ? { ...cur, counts: next.counts, nextCursor: next.nextCursor, items: [...cur.items, ...next.items.filter((n) => !cur.items.some((x) => x.rfqId === n.rfqId))] } : next);
-    setTodoErr(null);
-  }, [down]);
-  useEffect(() => { void loadTodo(); }, [loadTodo]);
+  // ── ROUND 3.2: THE STATUS TAGS, "NEEDS ME" AND THE SMART FOLDERS (reads only: GET /inbox/work and GET /inbox/rfqs; decision 61: never asked because a mail was opened, read or looked at) ──
+  /** The work of these RFQs (a batch per 50): the tags of the rows and the step the pane opens on. */
+  const askWork = useCallback(async (ids: string[]) => {
+    for (const part of chunk(ids, 50)) {
+      const r = await apiFetch(`/inbox/work?ids=${part.map(encodeURIComponent).join(',')}`).catch(() => null);
+      if (!r || !r.ok) return;   // quiet: the rows keep the tags they had
+      const got = parseWork(await r.json().catch(() => null));
+      if (got.size) setWork((cur) => { const n = new Map(cur); for (const [k, w] of got) n.set(k, w); return n; });
+    }
+  }, []);
+  /** A page of a smart folder: its rows' work (the same source as the tags) and the folder's number. */
+  const notePage = useCallback((f: SmartFolder, page: SmartPage) => {
+    setWork((cur) => { const n = new Map(cur); for (const it of page.items) if (it.work) n.set(it.rfqId, it.work); return n; });
+    // the server's true counts when it gives them (every page carries them); only without them is a count worked out here (a total, or the rows of a folder shown in full)
+    setSmartCounts((c) => ({ ...c, ...(page.counts ? page.counts : typeof page.total === 'number' ? { [f]: page.total } : !page.nextCursor ? { [f]: page.items.length } : {}) }));
+    if (page.possible) setPossibleN(page.possible.strong + page.possible.other);
+  }, []);
+  const loadSmart = useCallback(async (f: SmartFolder, more_: boolean) => {
+    const mine = ++smartSeq.current;
+    if (!more_) { setSmartRows(null); setSmartErr(null); setSmartCursor(null); }
+    setSmartMore(more_);
+    const r = await apiFetch(`/inbox/rfqs?${rfqsQuery(f, more_ ? smartCursor : null)}`).catch(() => null);
+    if (mine !== smartSeq.current) return;
+    setSmartMore(false);
+    if (!r || !r.ok) { setSmartErr(r ? await errorText(r) : down); if (!more_) setSmartRows([]); return; }
+    const page = (await r.json()) as SmartPage;
+    if (mine !== smartSeq.current) return;
+    setSmartRows((have) => (more_ && have ? mergeSmart(have, page.items) : page.items));
+    setSmartCursor(page.nextCursor);
+    notePage(f, page);
+  }, [smartCursor, down, notePage]);
+  /** The "Needs me" number (the chip and the first smart folder): the first page of that folder; its rows are shown only when the folder is in view. */
+  const countNeedsMe = useCallback(async () => {
+    const r = await apiFetch(`/inbox/rfqs?${rfqsQuery('needs_me')}`).catch(() => null);
+    if (!r || !r.ok) return;
+    notePage('needs_me', (await r.json()) as SmartPage);
+  }, [notePage]);
+  useEffect(() => { void countNeedsMe(); }, [countNeedsMe]);
+  useEffect(() => { if (smart) void loadSmart(smart, false); }, [smart]);
+  // an address with ?folder=<smart folder> (a link from a step of the pane, "Passed on by me"), also when it changes while the inbox is open
+  useEffect(() => { if (smartFolder) setSmart(smartFolder); }, [smartFolder]);
+  // the RFQs of the loaded list whose tag is not known yet. A mail opened or marked read changes no RFQ id, so it asks nothing.
+  const missingKey = missingWorkIds(items ?? [], work).join(',');
+  useEffect(() => { if (missingKey) void askWork(missingKey.split(',')); }, [missingKey, askWork]);
+  /** The work moved, or time passed (the 60 s check): every RFQ on screen is asked again, and the "Needs me" number. The rows stay where they are (a tag changes in place). */
+  const refreshTags = useCallback(() => {
+    // the RFQ open in the pane is asked too (a deep link's RFQ may have no row on screen): its pane follows when its work moved (a partner's reply, the customer's answer)
+    const ids = [...new Set([...workIdsOf(itemsRef.current ?? []), ...(smartRowsRef.current ?? []).map((x) => x.rfqId), ...(paneRfqRef.current ? [paneRfqRef.current] : [])])];
+    if (ids.length) void askWork(ids);
+    void countNeedsMe();
+  }, [askWork, countNeedsMe]);
+  useEffect(() => {
+    const timer = setInterval(() => { if (!document.hidden) refreshTags(); }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [refreshTags]);
+  /** The pane read the RFQ's work (the same source): its row's tag follows at once. Only when the work CHANGED (a step was done) is the "Needs me" number asked again: opening the pane changes nothing. */
+  const onPaneWork = (rfqId: string, w: RfqWork) => {
+    const was = workRef.current.get(rfqId);
+    if (was && was.tag.code === w.tag.code && was.tag.whose === w.tag.whose && was.step === w.step && JSON.stringify(was.tag.params ?? {}) === JSON.stringify(w.tag.params ?? {})) return;
+    setWork((cur) => new Map(cur).set(rfqId, w));
+    if (was) void countNeedsMe();
+  };
+  /** Choose a smart folder (the "Needs me" filter and chip choose the first): its RFQ rows take the place of the mail list. Nothing is opened or marked. */
+  const pickSmart = (f: SmartFolder | null) => { setSmart(f); setChecked(new Set()); };
 
   // the unread count of the folder in view, spoken when it changes
   const unreadHere = folder?.unread ?? null;
@@ -233,10 +304,10 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     prevUnread.current = unreadHere;
   }, [unreadHere, folderId, lang]);
 
-  /** The list is in view from its first row: the list pane's own scroll is at the top (or, when the page itself scrolls on a narrow screen, its head is on screen), and the "All" tab is the one showing. */
+  /** The list is in view from its first row: the list pane's own scroll is at the top (or, when the page itself scrolls on a narrow screen, its head is on screen), and the mail (not a smart folder) is showing. */
   const atTop = (): boolean => {
     const el = listBox.current;
-    if (!el || tabRef.current !== 'all') return false;
+    if (!el || smartRef.current) return false;
     return el.scrollTop <= 2 && el.getBoundingClientRect().top >= -2;
   };
   /** Puts mails on top without any pill. Nothing else changes: not the selection, not the conversation, not a read flag. */
@@ -247,7 +318,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
   };
   /** Back at the top with mails waiting behind the pill: they go in and the pill goes. */
   const flushIfTop = () => { if (pendingRef.current.length && atTop()) { const p = pendingRef.current; setPending([]); insertAtTop(p); } };
-  useEffect(() => { flushIfTop(); }, [tab, pending.length]);
+  useEffect(() => { flushIfTop(); }, [smart, pending.length]);
 
   // ── NEW MAIL: the change check (reads only) every 60 s while visible, and once when the window gets focus ──
   const pollCount = useRef(0);
@@ -275,14 +346,14 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
         if (atTop()) insertAtTop(fresh);   // at the top: straight in, no pill
         else setPending((p) => [...fresh, ...p]);   // scrolled down: keep the place, show the pill
       }
-      void loadTodo();
+      refreshTags();   // new mail may move the work (a partner's reply, the customer's answer): the tags are asked again (reads only)
     }
-  }, [mailboxId, folderId, q, search, filter, sort, dir, loadTodo, loadFolders]);
+  }, [mailboxId, folderId, q, search, filter, sort, dir, refreshTags, loadFolders]);
   useEffect(() => {
     if (!mailboxId || !folderId || items === null) return;
     void pollNow();   // the first answer is only the baseline (0 new)
     const timer = setInterval(() => { void pollNow(); }, POLL_MS);
-    const onFocus = () => { void pollNow(); };
+    const onFocus = () => { void pollNow(); refreshTags(); };   // back at the window: new mail, and the work of the RFQs on screen (reads only; nothing is marked)
     const onVisible = () => { if (!document.hidden) void pollNow(); };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisible);
@@ -333,10 +404,29 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
 
   const open = (s: Selected) => {
     if (compose) { flash(tr('Finish or close the mail you are writing first.')); return; }
-    setNote(null); setPanelGone(false); setSelected(s);
+    setNote(null); setPanelGone(false); setSelected(s); setDeep(null);
     if (typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches) setTimeout(() => document.getElementById('convo-pane')?.focus(), 0);
   };
   const back = () => { setSelected(null); setTimeout(() => rows.current[rove]?.focus(), 0); };
+  /** An RFQ's reference, when a row on screen has it. */
+  const refOf = (rfqId: string): string => (itemsRef.current ?? []).find((m) => m.rfq?.id === rfqId)?.rfq?.reference ?? smartRowsRef.current?.find((x) => x.rfqId === rfqId)?.reference ?? '';
+
+  // THE DEEP LINK (/inbox?rfq=<id>&step=<step>, from an alert, a notice or Aqeel): once the list is there, that RFQ is selected (its bunch row, or its smart-folder row) and the pane opens on that step.
+  // It is opened as a bunch with no "opened" mail, so the conversation marks nothing read (decision 31); the address is not changed.
+  const deepKey = deepLink ? `${deepLink.rfqId}:${deepLink.step ?? ''}` : '';
+  // It waits for the mail list (choosing a mailbox or a folder clears the selection), or for the list's failure: a mailbox whose folders or mail cannot be read still opens the RFQ's pane.
+  useEffect(() => {
+    if (!deepLink || (items === null && !err) || deepDone.current === deepKey || compose) return;
+    deepDone.current = deepKey;
+    setNote(null); setPanelGone(false);
+    setSelected({ kind: 'bunch', rfqId: deepLink.rfqId, reference: refOf(deepLink.rfqId), latest: null });
+    setDeep(deepLink);
+  }, [deepKey, items === null, !!err]);
+  useEffect(() => {
+    if (selected?.kind !== 'bunch' || selected.reference) return;
+    const ref = refOf(selected.rfqId);
+    if (ref) setSelected({ ...selected, reference: ref });
+  }, [items, smartRows]);
 
   // "Not for us" took the mark off; Undo brings it back (for 10 seconds)
   const offerUndo = (id: string, was: InboxMessageSummary['possible'], undoCall: () => Promise<void>) => {
@@ -344,7 +434,6 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     patch(id, { possible: undefined }); setPanelGone(true);
     setUndo({ text: tr('Marked as not for us.'), undo: async () => { await undoCall(); patch(id, { possible: was }); setPanelGone(false); setUndo({ text: tr('The mail is back in the list.'), undo: null }); toastTimer.current = setTimeout(() => setUndo(null), 4_000); } });
     toastTimer.current = setTimeout(() => setUndo(null), 10_000);
-    void loadTodo();
   };
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
@@ -612,7 +701,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
   }
   const favTokens = mailboxId ? (favs[mailboxId] ?? [...DEFAULT_FAVORITES]) : [];
   const favoriteList = favoriteFolders(folders, favTokens);
-  const pickFolder = (id: string) => { if (id !== folderId) { setFolderId(id); setTab('all'); setChecked(new Set()); } };
+  const pickFolder = (id: string) => { if (id !== folderId || smart) { setFolderId(id); setSmart(null); setChecked(new Set()); } };
 
   // ── LAYOUT ──
   const setPane = (k: 'folderW' | 'listW' | 'listH') => ({ onMove: (px: number) => setLive((l) => ({ ...l, [k]: px })), onDone: (px: number) => { setLive({}); setLayout({ [k]: px }); } });
@@ -626,7 +715,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     const typing = typingIn(el);
     if (typing && !(id === 'search' && !el?.closest('.compose, [role="dialog"], [role="alertdialog"]'))) return;
     if (asking || consentOpen || keysOpen || moving || folderDlg || folderDel || rowMenu) return;
-    const inList = tab === 'all' && !!el?.closest('[data-testid="mail-list"]');
+    const inList = !smart && !!el?.closest('[data-testid="mail-list"]');
     if (MOVES.has(id)) {
       if (!inList) return;
       const li = el?.closest<HTMLElement>('li[data-row-key]');
@@ -647,7 +736,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     if (id === 'search') { e.preventDefault(); document.getElementById('mail-search-input')?.focus(); return; }
     if (id === 'help') { e.preventDefault(); setKeysOpen(true); return; }
     if (id === 'new') { e.preventDefault(); void startNew(); return; }
-    const keys = tab === 'all' ? targetKeys(inList) : [];
+    const keys = !smart ? targetKeys(inList) : [];
     if (id === 'reply' || id === 'replyAll' || id === 'forward') {
       const open = selKey(selected);
       if (open && (!inList || keys[0] === open) && !checked.size) { e.preventDefault(); startReply(id); return; }
@@ -695,11 +784,21 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     );
   }
 
-  const possibleN = (todo?.counts.possibleStrong ?? 0) + (todo?.counts.possibleOther ?? 0);
   // the panel exists only for RFQ mail and a Possible RFQ: the list's marks say so before anything is asked
   const m0 = selected?.kind === 'mail' ? selected.m : selected?.kind === 'bunch' ? selected.latest : null;
   const hasPanel = !compose && !!selected && !panelGone && (selected.kind === 'bunch' || !!selected.m.rfq || !!selected.m.possible || !!selected.m.partnerReply);
   const panelTarget = selected?.kind === 'bunch' ? (selected.latest && mailboxId ? { mailboxId, messageId: selected.latest.id } : { rfqId: selected.rfqId }) : m0 && mailboxId ? { mailboxId, messageId: m0.id } : null;
+  // an RFQ with no mail (a smart-folder row without one): the pane takes the reading area, alone
+  const paneOnly = hasPanel && selected?.kind === 'bunch' && !!selected.paneOnly;
+  // the step the pane opens on: the deep link's, for that RFQ only; otherwise the pane opens on the RFQ's next step itself
+  const paneStep: WorkStep | null = selected?.kind === 'bunch' && deep?.rfqId === selected.rfqId ? deep.step : null;
+  const paneRfq = selected?.kind === 'bunch' ? selected.rfqId : m0?.rfq?.id ?? null;
+  paneRfqRef.current = hasPanel ? paneRfq : null;
+  const pane = hasPanel && panelTarget ? (
+    <RfqPanel key={'rfqId' in panelTarget ? panelTarget.rfqId : `${panelTarget.mailboxId}:${panelTarget.messageId}`} target={panelTarget} step={paneStep} listWork={paneRfq ? work.get(paneRfq) : undefined} onGone={() => setPanelGone(true)}
+      onWork={onPaneWork} onOpenRfq={(id, st) => { open({ kind: 'bunch', rfqId: id, reference: refOf(id), latest: null }); if (st) setDeep({ rfqId: id, step: st }); }}
+      onNotForUs={(_mb, messageId, undoCall) => offerUndo(messageId, m0?.id === messageId ? m0.possible : undefined, undoCall)} />
+  ) : null;
 
   /** Undo a "Not for us" in the common mailbox (any coordinator, within 12 hours): the row's possible mark comes back with the next list. */
   async function undoDismissed(id: string) {
@@ -718,12 +817,52 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
     { id: 'keys', label: tr('Keyboard shortcuts on'), testId: 'view-shortcuts', role: 'menuitemcheckbox', checked: L.shortcuts, onSelect: () => setLayout({ shortcuts: !L.shortcuts }) },
     { id: 'keylist', label: tr('Show the keyboard shortcuts'), testId: 'view-shortcut-list', icon: 'help', onSelect: () => setKeysOpen(true) },
   ];
-  const filterEntries: MenuEntry[] = LIST_FILTERS.map((f) => ({ id: f, label: trd(FILTER_WORDS[f]), testId: `list-filter-${f}`, role: 'menuitemradio', checked: filter === f, onSelect: () => setFilter(f) }));
+  // "Needs me" sits beside Unread and Flagged (decision 62): it shows the RFQ rows tagged "Needs you" (the first smart folder). Any other choice goes back to the mail.
+  const filterEntries: MenuEntry[] = LIST_FILTERS.flatMap((f): MenuEntry[] => {
+    const e: MenuEntry = { id: f, label: trd(FILTER_WORDS[f]), testId: `list-filter-${f}`, role: 'menuitemradio', checked: !smart && filter === f, onSelect: () => { setFilter(f); pickSmart(null); } };
+    return f === 'flagged' ? [e, { id: 'needs_me', label: trd(SMART_WORDS.needs_me), testId: 'filter-needs-me', role: 'menuitemradio', checked: smart === 'needs_me', onSelect: () => pickSmart('needs_me') }] : [e];
+  });
+  const needsMeN = smartCounts.needs_me;
   const DIR_WORDS: Record<SortKey, [string, string]> = { date: [tr('Newest on top'), tr('Oldest on top')], from: [tr('Z to A'), tr('A to Z')], subject: [tr('Z to A'), tr('A to Z')], size: [tr('Largest on top'), tr('Smallest on top')] };
   const sortEntries: MenuEntry[] = [
     ...SORT_KEYS.map((k, n): MenuEntry => ({ id: k, label: trd(SORT_WORDS[k]), testId: `list-sort-${k}`, role: 'menuitemradio', checked: sort === k, group: n === 0 ? tr('Sort by') : undefined, onSelect: () => { setSort(k); setDir(k === 'date' || k === 'size' ? 'desc' : 'asc'); } })),
     ...(['desc', 'asc'] as SortDir[]).map((d, n): MenuEntry => ({ id: d, label: DIR_WORDS[sort][d === 'desc' ? 0 : 1], testId: `list-sort-dir-${d}`, role: 'menuitemradio', checked: dir === d, group: n === 0 ? tr('Order') : undefined, sep: n === 0, onSelect: () => setDir(d) })),
   ];
+
+  /** The status tag of an RFQ row (decision 61): whose turn and what next. "Needs you" has its own look, an icon and the words (never colour alone). Ordinary mail never gets here. */
+  const rowTag = (w: RfqWork | undefined) => {
+    if (!w) return null;
+    const tone = tagTone(w.tag.whose);
+    return (
+      <span className={`row-tag ${tone}`} data-testid="row-tag" data-whose={w.tag.whose} data-code={w.tag.code} data-needs-me={w.needsMe ? '' : undefined}>
+        {tone === 'need' && <Icon name="alert" size={14} />}{tone === 'done' && <Icon name="check" size={14} />}{tone === 'wait' && <Icon name="clock" size={14} />}
+        <span>{tagText(w, lang, zone)}</span>
+      </span>
+    );
+  };
+  /** A row of a smart folder: an RFQ (its newest mail's sender and subject when it has mail), its tag. Choosing it opens the pane on the RFQ: its mail is never marked read from here. */
+  const smartRow = (x: SmartRfqRow) => {
+    const isSel = selKey(selected) === `rfq:${x.rfqId}`;
+    const alone = noMail(x);
+    const when = x.latestMail?.receivedAt ?? x.since ?? null;
+    return (
+      <li key={x.rfqId} className="mail-li" data-row-key={`rfq:${x.rfqId}`}>
+        <button type="button" className="mail-row" data-testid="smart-row" data-rfq={x.reference} data-rfq-id={x.rfqId} data-kind="rfq" aria-current={isSel ? 'true' : undefined}
+          onClick={() => open({ kind: 'bunch', rfqId: x.rfqId, reference: x.reference, latest: null, paneOnly: alone })}>
+          <span className="dot" aria-hidden="true" />
+          <span className="row-top">
+            <b className="row-from" dir="auto"><bdi dir="ltr">{x.reference}</bdi>{x.customer ? <> · <bdi>{x.customer}</bdi></> : null}</b>
+            {when && <time className="row-time small" dateTime={when}>{listWhen(when, lang, zone)}</time>}
+          </span>
+          <span className="row-subject" dir="auto"><span className="subj">{alone ? <span className="muted"><T>No mail yet</T></span> : x.subject || tr('(no subject)')}</span></span>
+          <span className="row-tags">
+            {!!x.mails && <span className="bunch-count small muted">{tr('{n|mail}', { n: x.mails })}</span>}
+            {rowTag(work.get(x.rfqId) ?? x.work)}
+          </span>
+        </button>
+      </li>
+    );
+  };
 
   const rowButton = (r: InboxRow, i: number) => {
     const m = r.kind === 'mail' ? r.m : r.latest;
@@ -766,7 +905,8 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
           {r.kind === 'bunch' && (
             <span className="row-tags">
               <span className="rfq-chip" data-testid="rfq-chip"><bdi dir="ltr" className="rfq-ref">{r.rfq.reference}</bdi><span aria-hidden="true"> · </span><span className="visually-hidden">, </span><TD>{ROLE_WORDS[r.rfq.role]}</TD><span aria-hidden="true"> · </span><span className="visually-hidden">, </span><TD>{RFQ_STATE_WORDS[r.rfq.state] ?? RFQ_STATE_WORDS.open!}</TD></span>
-              {r.rfq.colleague && (r.rfq.colleague.waiting > 0 || r.rfq.colleague.replied > 0) && <span className="chip" data-testid="colleague-chip">{r.rfq.colleague.replied > 0 ? <T>A colleague replied: enter the answer</T> : <T>Waiting on a colleague</T>}</span>}
+              {rowTag(work.get(r.rfq.id))}
+              {!work.has(r.rfq.id) && r.rfq.colleague && (r.rfq.colleague.waiting > 0 || r.rfq.colleague.replied > 0) && <span className="chip" data-testid="colleague-chip">{r.rfq.colleague.replied > 0 ? <T>A colleague replied: enter the answer</T> : <T>Waiting on a colleague</T>}</span>}
               {r.rfq.mails && r.rfq.mails.here > 0 && (
                 <span className="bunch-count small muted" data-testid="bunch-count">{tr('{n|mail}', { n: r.rfq.mails.here })}{r.rfq.mails.other > 0 ? <> · {tr('{n} more in other mailboxes', { n: r.rfq.mails.other })}</> : null}</span>
               )}
@@ -798,7 +938,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
   };
 
   return (
-    <div className="inbox" data-pane={selected || compose ? 'convo' : 'list'} data-composing={compose?.kind === 'plain' ? '' : undefined} data-panel={hasPanel ? '' : undefined} data-testid="inbox"
+    <div className="inbox" data-pane={selected || compose ? 'convo' : 'list'} data-composing={compose?.kind === 'plain' ? '' : undefined} data-panel={hasPanel && !paneOnly ? '' : undefined} data-pane-only={paneOnly ? '' : undefined} data-smart={smart ?? undefined} data-testid="inbox"
       data-density={L.density} data-reading={L.reading} data-folders={L.folders || narrow ? 'shown' : 'hidden'}
       style={{ '--fold-w': `${L.folderW}px`, '--list-w': `${L.listW}px`, '--list-h': `${L.listH}px` } as React.CSSProperties}>
       <p className="visually-hidden" role="status" aria-live="polite" data-testid="unread-said">{said}</p>
@@ -810,10 +950,11 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
             {mailboxes.map((m) => <option key={m.id} value={m.id}>{m.kind === 'common' ? tr('{address} (common mailbox)', { address: m.address }) : m.address}</option>)}
           </select>
         </label>
-        <FolderPane folders={folders} folderId={folderId} folderName={folderName} favorites={favoriteList} isFavorite={(f) => favTokens.includes(favToken(f))} canManage={!!mailbox?.canManage}
+        <FolderPane folders={folders} folderId={smart ? null : folderId} folderName={folderName} favorites={favoriteList} isFavorite={(f) => favTokens.includes(favToken(f))} canManage={!!mailbox?.canManage}
           onPick={pickFolder} onToggleFavorite={(f) => { if (mailboxId) setFavs(mailboxId, toggleFavorite(favTokens, f)); }}
           onNewFolder={(parent) => { setFolderErr(null); setFolderDlg({ mode: 'new', parent }); }} onRename={(f) => { setFolderErr(null); setFolderDlg({ mode: 'rename', f }); }}
-          onDelete={(f) => { setFolderErr(null); setFolderDel(f); }} onDropMail={(f, ids) => void act('move', ids, { folder: f })} />
+          onDelete={(f) => { setFolderErr(null); setFolderDel(f); }} onDropMail={(f, ids) => void act('move', ids, { folder: f })}
+          smart={smart} smartCounts={smartCounts} onPickSmart={pickSmart} />
         {!narrow && <PaneSplitter which="folderW" value={L.folderW} label={tr('Resize the folder pane')} testId="split-folders" {...setPane('folderW')} />}
       </section>
 
@@ -835,39 +976,32 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
           <p className="note-box" data-testid="read-only-note"><Icon name="lock" /><span><T>This mailbox is connected read-only.</T> <T>You can read your mail here; marking, flagging and archiving are switched off.</T>
             {mailbox.needsConsent && <> <button type="button" className="link-btn" onClick={() => setConsentOpen(true)} data-testid="allow-manage-open"><T>Allow MARSA to manage this mailbox</T></button></>}</span></p>
         )}
-        <SearchBox key={mailboxId ?? ''} applied={q} appliedFilters={search} onSearch={(nq, nf) => { setQ(nq); setSearch(nf); setTab('all'); }} onLeave={leaveSearch} />
+        <SearchBox key={mailboxId ?? ''} applied={q} appliedFilters={search} onSearch={(nq, nf) => { setQ(nq); setSearch(nf); pickSmart(null); }} onLeave={leaveSearch} />
         <div className="mail-tabs">
-          <div role="tablist" aria-label={tr('Which mail')} className="mail-tablist">
-            <button type="button" role="tab" aria-selected={tab === 'todo'} tabIndex={tab === 'todo' ? 0 : -1} className="seg-btn" id="tab-todo" aria-controls="mail-panel" data-testid="tab-todo" onClick={() => { setTab('todo'); void loadTodo(); }}
-              onKeyDown={(e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); setTab('all'); document.getElementById('tab-all')?.focus(); } }}>
-              <T>To do</T>{todo && <span className="badge quiet tab-count" data-testid="todo-count" aria-label={tr('{n} to do', { n: todo.counts.total })}>{todo.counts.total}</span>}
+          {needsMeN !== undefined && (
+            <button type="button" className={`filter-chip needs-me-chip${needsMeN > 0 ? ' has' : ''}`} aria-pressed={smart === 'needs_me'} onClick={() => pickSmart(smart === 'needs_me' ? null : 'needs_me')} data-testid="needs-me-chip">
+              <Icon name="alert" size={14} />{tr('Needs me ({n})', { n: needsMeN })}
             </button>
-            <button type="button" role="tab" aria-selected={tab === 'all'} tabIndex={tab === 'all' ? 0 : -1} className="seg-btn" id="tab-all" aria-controls="mail-panel" data-testid="tab-all" onClick={() => setTab('all')}
-              onKeyDown={(e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); setTab('todo'); document.getElementById('tab-todo')?.focus(); } }}>
-              <T>All</T>{folder && folder.unread > 0 && <span className="badge quiet tab-count" data-testid="all-count" aria-label={tr('{n} unread', { n: folder.unread })}>{folder.unread}</span>}
-            </button>
-          </div>
-          <button type="button" className="button small refresh" onClick={() => { void loadList(false); void loadTodo(); if (mailboxId) void loadFolders(mailboxId, false); }} data-testid="refresh"><T>Refresh</T></button>
+          )}
+          <button type="button" className="button small refresh" onClick={() => { if (smart) void loadSmart(smart, false); else void loadList(false); refreshTags(); if (mailboxId) void loadFolders(mailboxId, false); }} data-testid="refresh"><T>Refresh</T></button>
         </div>
 
-        {tab === 'all' && (
-          <div className="mail-filters">
-            {shownRows.length > 0 && (
+        <div className="mail-filters">
+            {!smart && shownRows.length > 0 && (
               <label className="select-all" title={tr('Select all the mail shown')}>
                 <input type="checkbox" checked={allChecked} ref={(el) => { if (el) el.indeterminate = someChecked && !allChecked; }} aria-label={tr('Select all the mail shown')} data-testid="select-all"
                   onChange={() => { setChecked(allChecked ? new Set() : new Set(rowKeys)); }} />
               </label>
             )}
-            <MenuButton label={tr('Filter')} testId="list-filter" menuTestId="list-filter-menu" className={`filter-chip${filter !== 'all' ? ' on' : ''}`} entries={filterEntries}>
-              <Icon name="filter" size={14} /><span className="visually-hidden"><T>Filter</T>: </span><TD>{FILTER_WORDS[filter]}</TD>
+            <MenuButton label={tr('Filter')} testId="list-filter" menuTestId="list-filter-menu" className={`filter-chip${(!smart && filter !== 'all') || smart === 'needs_me' ? ' on' : ''}`} entries={filterEntries}>
+              <Icon name="filter" size={14} /><span className="visually-hidden"><T>Filter</T>: </span><TD>{smart ? SMART_WORDS[smart] : FILTER_WORDS[filter]}</TD>
             </MenuButton>
-            <MenuButton label={tr('Sort')} testId="list-sort" menuTestId="list-sort-menu" className="filter-chip" entries={sortEntries}>
+            {!smart && <><MenuButton label={tr('Sort')} testId="list-sort" menuTestId="list-sort-menu" className="filter-chip" entries={sortEntries}>
               <Icon name="sort" size={14} /><span className="visually-hidden"><T>Sort</T>: </span><TD>{SORT_WORDS[sort]}</TD>
             </MenuButton>
-            <button type="button" className="filter-chip" aria-pressed={possibleOnly} onClick={() => setPossibleOnly((v) => !v)} data-testid="filter-possible"><Icon name="filter" size={14} /><T>Possible RFQs</T></button>
-          </div>
-        )}
-        {tab === 'all' && checked.size > 0 && (
+            <button type="button" className="filter-chip" aria-pressed={possibleOnly} onClick={() => setPossibleOnly((v) => !v)} data-testid="filter-possible"><Icon name="filter" size={14} /><T>Possible RFQs</T>{possibleN ? <span className="badge quiet" data-testid="possible-count" aria-label={tr('{n} possible RFQs waiting', { n: possibleN })}>{possibleN}</span> : null}</button></>}
+        </div>
+        {!smart && checked.size > 0 && (
           <div className="bulk-bar" role="toolbar" aria-label={tr('Actions for the selected mail')} data-testid="bulk-bar">
             <span className="bulk-count" data-testid="bulk-count">{tr('{n} selected', { n: checked.size })}</span>
             {mailbox?.canManage && ([
@@ -880,40 +1014,25 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
           </div>
         )}
 
-        <div id="mail-panel" role="tabpanel" aria-labelledby={tab === 'todo' ? 'tab-todo' : 'tab-all'} className="mail-panel" ref={listBox} data-testid="mail-panel" onScroll={flushIfTop}>
-          {tab === 'todo' && (
-            <div data-testid="todo">
-              {todoErr && <div className="note-box error" role="alert"><Icon name="alert" /><span>{todoErr}</span><button type="button" className="button small" onClick={() => void loadTodo()}><T>Try again</T></button></div>}
-              {!todo && !todoErr && <p className="muted pad" role="status" aria-busy="true"><T>Loading…</T></p>}
-              {todo && possibleN > 0 && (
-                <p className="possible-line" data-testid="possible-line">
-                  <button type="button" className="link-btn" data-testid="possible-link" onClick={() => { setTab('all'); setPossibleOnly(true); }}>{possibleN === 1 ? tr('1 possible RFQ') : tr('{n} possible RFQs', { n: possibleN })}</button>
-                </p>
-              )}
-              {todo && todo.items.length === 0 && <EmptyState title={<T>Nothing is waiting for you.</T>} icon="check" />}
-              {todo && todo.items.length > 0 && (
-                <ul className="mail-list todo-list" aria-label={tr('RFQ work waiting for you')} data-testid="todo-list">
-                  {todo.items.map((it) => (
-                    <li key={it.rfqId} className="todo-item" data-testid="todo-item" data-rfq={it.reference}>
-                      <button type="button" className="mail-row" aria-current={selected?.kind === 'bunch' && selected.rfqId === it.rfqId ? 'true' : undefined} onClick={() => open({ kind: 'bunch', rfqId: it.rfqId, reference: it.reference, latest: null })}>
-                        <span className="row-top"><b className="row-from" dir="auto"><bdi dir="ltr">{it.reference}</bdi>{it.customer ? <> · <bdi>{it.customer}</bdi></> : null}</b><time className="row-time small" dateTime={it.since}>{listWhen(it.since, lang, zone)}</time></span>
-                        <span className="row-tags">{it.reasons.map((x) => <span key={x} className="chip" data-reason={x}><TD>{TODO_WORDS[x]}</TD></span>)}</span>
-                        <span className="small muted">{it.mails === 1 ? tr('1 mail') : tr('{n|mail}', { n: it.mails })}</span>
-                      </button>
-                      <Link className="button small todo-next" href={nextHref(it.next)} data-testid="todo-next" data-key={it.next.key}><TD>{NEXT_WORDS[it.next.key]}</TD></Link>
-                    </li>
-                  ))}
+        <div id="mail-panel" className="mail-panel" ref={listBox} data-testid="mail-panel" onScroll={flushIfTop}>
+          {smart && (
+            <div data-testid="smart-view" data-smart={smart}>
+              <h2 className="visually-hidden">{trd(SMART_WORDS[smart])}</h2>
+              {smartErr && <div className="note-box error" role="alert" data-testid="smart-error"><Icon name="alert" /><span>{smartErr}</span><button type="button" className="button small" onClick={() => void loadSmart(smart, false)}><T>Try again</T></button></div>}
+              {smartRows === null && !smartErr && <p className="muted pad" role="status" aria-busy="true"><T>Loading…</T></p>}
+              {smartRows && smartRows.length === 0 && !smartErr && <EmptyState title={smart === 'needs_me' ? <T>Nothing needs you now.</T> : <T>No RFQs here.</T>} icon={smart === 'needs_me' ? 'check' : 'inbox'} />}
+              {smartRows && smartRows.length > 0 && (
+                <ul className="mail-list smart-list" aria-label={trd(SMART_WORDS[smart])} data-testid="smart-list">
+                  {smartRows.map((x) => smartRow(x))}
                 </ul>
               )}
-              {todo && todo.nextCursor && (
-                <p className="pad" data-testid="todo-more-row">
-                  <button type="button" className="button" data-testid="todo-more" disabled={moreBusy} onClick={() => void todoMore(todo.nextCursor!)}>{tr('Show more ({n} more)', { n: Math.max(0, todo.counts.total - todo.items.length) })}</button>
-                </p>
+              {smartCursor && smartRows && smartRows.length > 0 && (
+                <div className="more"><button type="button" className="button" disabled={smartMore} onClick={() => void loadSmart(smart, true)} data-testid="smart-more"><T>Show more</T></button></div>
               )}
             </div>
           )}
 
-          {tab === 'all' && (
+          {!smart && (
             <>
               {pending.length > 0 && (
                 <div className="new-pill-row">
@@ -949,6 +1068,8 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
         {compose?.kind === 'plain' && own
           ? <ComposeEditor key={compose.draft.id} initial={compose.draft} title={compose.title} commonAddress={mailboxes?.find((m) => m.kind === 'common')?.address ?? null} fromCommon={compose.fromCommon}
               footerOffer={compose.hints.footerOffer} logoDataUrl={logo.current ?? null} narrow={narrow} onClose={composed} onFooterOfferSeen={footerOfferSeen} />
+          : paneOnly
+          ? pane
           : mailbox && selected
           ? <Conversation key={`${mailbox.id}:${selKey(selected)}`} mailbox={mailbox} item={selected.kind === 'mail' ? selected.m : selected.latest} bunch={selected.kind === 'bunch' ? { rfqId: selected.rfqId, reference: selected.reference } : undefined}
               own={own} onCompose={(k) => startReply(k)} onAllow={() => setConsentOpen(true)} composeNote={composeNote} composeBusy={starting}
@@ -957,10 +1078,7 @@ export function InboxView({ initialPossible = false }: { initialPossible?: boole
       </div>
 
       {/* the right-hand panel: only for RFQ mail and a Possible RFQ. Ordinary mail has none, so there is no empty column. */}
-      {hasPanel && panelTarget && (
-        <RfqPanel key={'rfqId' in panelTarget ? panelTarget.rfqId : `${panelTarget.mailboxId}:${panelTarget.messageId}`} target={panelTarget} onGone={() => setPanelGone(true)}
-          onNotForUs={(_mb, messageId, undoCall) => offerUndo(messageId, m0?.id === messageId ? m0.possible : undefined, undoCall)} />
-      )}
+      {!paneOnly && pane}
 
       {compose?.kind === 'rfq' && <RfqMailEditor key={compose.messageId} rfqId={compose.rfqId} messageId={compose.messageId} reference={compose.reference} from={own?.address ?? null} onClose={(how) => composed(how === 'sent' ? 'rfq_sent' : 'rfq_kept')} />}
       {asking && <AskOnce choices={asking.choices} onDone={() => { const go = asking.go; setAsking(null); go(); }} />}

@@ -1,13 +1,13 @@
 ---
 screen: Rate sheets
-path: /rate-sheets (and the "Use my rate sheets" button in the Partner prices section of /rfqs/<id>)
+path: /rate-sheets (and the "Use my rate sheets" button on the step Ask the partners of the RFQ pane in /inbox)
 who: Coordinators (permission rates.manage) read, upload, activate and throw away drafts. Nobody else opens it.
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 # Rate sheets
 
-Verified against the code on 2026-12-04.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
@@ -62,6 +62,6 @@ In the Partner prices section of an RFQ, **Use my rate sheets** prices the RFQ's
 
 ## Related screens
 
-Partner prices and Compare (on the RFQ page), Settings (place names), Exchange rates.
+Partner prices and Compare (in the RFQ pane), Settings (place names), Exchange rates.
 
 <!-- verified against: packages/rates/src/*.ts, packages/rates/src/service/*.ts, packages/db/migrations/0016_rate_sheets.sql, apps/api/src/modules/rates/rates.controller.ts, apps/web/components/features/rates/*.tsx, apps/web/lib/rates.ts -->

@@ -2,12 +2,12 @@
 screen: Alerts
 path: /alerts
 who: Owner and coordinators. Everyone sees only their own alerts.
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 # Alerts
 
-Verified against the code on 2026-12-07.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
@@ -23,7 +23,7 @@ Spot writes an alert when something needs you: a new RFQ for you, mail on one of
 
 **Sanctions (the named reviewers only).** A possible match waiting for review, and a confirmed match, are told to the people the Owner named as sanctions reviewers. The Owner gets no sanctions alert.
 
-**A colleague replied.** When the reply to a question you asked a colleague (see the guide "The RFQ page") arrives on its mail thread, you get one alert, "A colleague replied" with the line "{reference}: a colleague replied. Enter the answer on the RFQ." Open the RFQ and enter the answer under Ask a colleague. Spot does not read the colleague's mail.
+**A colleague replied.** When the reply to a question you asked a colleague (see the guide "The RFQ pane") arrives on its mail thread, you get one alert, "A colleague replied" with the line "{reference}: a colleague replied. Enter the answer on the RFQ." Open the RFQ and enter the answer under **Ask a colleague** in the RFQ pane. Spot does not read the colleague's mail.
 
 **Your weekly LCL list is ready.** When Spot has prepared your weekly list (see the guide "My weekly LCL list"), you get one alert, "Your weekly LCL list for {date} is ready. Open it as a draft in your mailbox." Its button **Open my weekly list** opens the page My weekly LCL list. It is not about an RFQ, so it has no **Open the RFQ** button.
 
@@ -37,7 +37,7 @@ An alert holds a reference and a short line. It never holds a document, a custom
 
 **Do I see my colleagues' alerts?** No. You see only your own, and the Owner sees only the Owner's.
 
-**An alert's link says the RFQ cannot be found.** The alert is yours but the RFQ is no longer one you can see (for example it was passed on and you may now only read it, or its person left and it is unassigned). The text of the alert stays; the RFQ page answers "not found" as usual.
+**An alert's link says the RFQ cannot be found.** The alert is yours but the RFQ is no longer one you can see (for example it was passed on and you may now only read it, or its person left and it is unassigned). The text of the alert stays; the link answers "not found" as usual.
 
 **There is nothing here.** "No alerts yet. When something needs you, it shows up here." Alerts appear as mail arrives and as RFQs are assigned.
 
@@ -45,6 +45,6 @@ An alert holds a reference and a short line. It never holds a document, a custom
 
 ## Related screens
 
-RFQs, The RFQ page, Inbox, Possible RFQ.
+Inbox, The RFQ pane, The RFQ page, Possible RFQ.
 
 <!-- verified against: packages/intake/src/service/colleague.ts, packages/outcome/src/service/lcl-digest.ts, apps/api/src/modules/alerts/alerts.controller.ts, apps/web/app/(app)/alerts/page.tsx, components/features/alerts/AlertsView.tsx, components/layout/AlertBell.tsx, lib/alerts.ts -->

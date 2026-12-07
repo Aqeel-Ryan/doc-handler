@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { SEEDED_PHOTO } from '../seed-files';
 import { langOf } from './intake-support';
-import { makeWithImage, openRfqOf as openPrice } from './review-support';
+import { makeWithImage, openRfqOf as openPrice, lookBack } from './review-support';
 
 async function openRfqOf(page: Page, customer: string) {
   await openPrice(page, customer);
@@ -53,6 +53,7 @@ test.describe.serial('prices read from an image', () => {
     await rowOf(page, `E2E Image Read Partner ${lang}`).getByTestId('choose').check();
     await expect(page.getByTestId('quotation-make')).toBeDisabled();   // until the figures are ticked as checked
     await makeWithImage(page);
+    await lookBack(page, 'compare');   // the pane moved on to "Send the quotation": the partners' prices are on "Compare prices"
     const row = page.locator(`[data-testid="quote-row"][data-partner="E2E Image Read Partner ${lang}"]`);
     await expect(row.getByTestId('image-confirmed')).toBeVisible();
     await expect(row.getByTestId('image-label')).toHaveCount(0);

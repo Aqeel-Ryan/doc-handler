@@ -1,5 +1,5 @@
 'use client';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/components/features/inbox/pane/refresh';
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch, errorInfo, json } from '@/lib/client';
 import { coverageBody, UNPRICED_WORDS, type CompareOption, type Comparison, type CoverageAnswer, type CoverageAsk as Ask, type MarginPreview } from '@/lib/compare';

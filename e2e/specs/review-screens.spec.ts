@@ -4,7 +4,7 @@ import { SEEDED_PHOTO } from '../seed-files';
 import { apiGet, apiSend, langOf, unique } from './intake-support';
 import { outbox, replyTo, deliver, sendOne, sendsNothing, SARA_MAILBOX } from './journey-support';
 import { PEOPLE } from './support';
-import { SEAWAY, answerOption, askPartners, confirmName, finish, handQuote, isAr, looksRight, mailRfq, reviewPriceUi, saveAnswers, say, tag, tickName, toScreen } from './review-support';
+import { SEAWAY, answerOption, askPartners, confirmName, finish, handQuote, isAr, looksRight, mailRfq, reviewPriceUi, saveAnswers, say, tag, tickName, toScreen, lookBack, paneUrl } from './review-support';
 
 // The two review screens (decision 23): "Check the request" (/rfqs/<id>/check) and "Review the price" (/rfqs/<id>/price). docs/records/CHECKS-INVENTORY.md lists fifteen checks the SERVER enforces; each test below
 // is named with a check id ("[screen:<id>]") and proves that the person SEES that check on the screen where it applies: the notice, the button held back, or the refusal in words. Where the check only shows after a
@@ -125,8 +125,8 @@ test.describe('the review screens show the server\'s checks', () => {
     await page.locator('input[name="customerName"]').fill(unique(`Image Screen ${lang}`));
     await page.locator('input[name="contactEmail"]').fill(`ahmed-${Date.now().toString(36)}@image-screen.test`);
     await page.getByTestId('create-rfq').click();
-    await expect(page).toHaveURL(/\/rfqs\/[0-9a-f-]{36}$/);
-    const id = new URL(page.url()).pathname.split('/')[2]!;
+    await expect(page).toHaveURL(/\/inbox\?rfq=[0-9a-f-]{36}&step=check_request$/);   // its pane in the inbox, on "Check the request" (round 3.2)
+    const id = new URL(page.url()).searchParams.get('rfq')!;
 
     await toScreen(page, id, 'check');
     await expect(page.getByTestId('image-read-label')).toHaveText(say(lang, 'Read from an image: check it against the attachment', 'قُرئ من صورة: قارنوه بالمرفق'));
@@ -137,6 +137,9 @@ test.describe('the review screens show the server\'s checks', () => {
     await expect(page.getByTestId('refusal-start')).toBeVisible();
     await page.getByTestId('rfq-image-confirm').check();
     await page.getByTestId('looks-right').click();
+    // the pane moves on to "Ask the partners" when partner requests were drafted: the request stays on "Check the request"
+    await expect(page.getByTestId('rfq-image-confirmed').or(page.getByTestId('pane-ask-partners'))).toBeVisible();
+    if (await page.getByTestId('pane-ask-partners').count()) await lookBack(page, 'check_request');
     await expect(page.getByTestId('rfq-image-confirmed')).toBeVisible();
     await expect(page.getByTestId('readiness').locator('li[data-field="image_unconfirmed"]')).toHaveCount(0);
     await finish(page, lang);
@@ -171,6 +174,7 @@ test.describe('the review screens show the server\'s checks', () => {
     await page.getByTestId('coverage-ask').getByTestId('coverage-yes').check();
     await page.getByTestId('quotation-make').click();
     await expect(page.getByTestId('quotation-summary')).toBeVisible();
+    await lookBack(page, 'compare');   // the pane moved on to "Send the quotation": the partners' prices are on "Compare prices"
     await expect(page.locator(`[data-testid="quote-row"][data-partner="${SEAWAY.name}"]`).first().getByTestId('image-confirmed')).toBeVisible();
     await finish(page, lang);
   });
@@ -199,6 +203,7 @@ test.describe('the review screens show the server\'s checks', () => {
     await ask.getByTestId('coverage-yes').check();
     await page.getByTestId('quotation-make').click();
     await expect(page.getByTestId('quotation-summary')).toBeVisible();
+    await lookBack(page);   // the pane moved on to "Send the quotation": the chosen option is on "Set the price"
     await expect(page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`).first()).toHaveAttribute('data-chosen', 'yes');
     await finish(page, lang);
   });
@@ -225,6 +230,7 @@ test.describe('the review screens show the server\'s checks', () => {
     await expect(page.getByTestId('quotation-make')).toBeEnabled();
     await page.getByTestId('quotation-make').click();
     await expect(page.getByTestId('quotation-summary')).toBeVisible();
+    await lookBack(page);
     await expect(page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`).first()).toHaveAttribute('data-chosen', 'yes');
     await finish(page, lang);
   });
@@ -306,7 +312,7 @@ test.describe('the review screens show the server\'s checks', () => {
     await body.fill(`${await body.inputValue()}\nThis is for ${rfq.customer}.`);
     await draft.getByTestId('sdraft-save').click();
     await expect(draft.getByTestId('sdraft-msg')).toContainText(rfq.customer);
-    await page.reload();
+    await page.goto(paneUrl(rfq.id));   // read again: the RFQ's next step, "Ask the partners"
     await expect(page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`).locator('textarea[name="sdraftBody"]')).not.toHaveValue(new RegExp(rfq.customer, 'i'));
     await finish(page, lang);
   });
@@ -396,8 +402,9 @@ test.describe('the review screens show the server\'s checks', () => {
     await toScreen(page, rfq.id, 'price');
     await expect(page.getByTestId('sourcing-no-send')).toContainText(say(lang, 'one goes only when you press Send on it', 'لا يُرسل أيّ منها إلا حين تضغطون'));
     expect((await outbox()).length).toBe(before);
-    // one press, one mail
-    await toScreen(page, rfq.id, 'check');
+    // one press, one mail (the requests are the RFQ's next step: "Ask the partners")
+    await page.goto(paneUrl(rfq.id));
+    await expect(page.getByTestId('pane-ask-partners')).toBeVisible();
     const again = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`).filter({ has: page.getByTestId('sdraft-send') });
     const sent = await sendOne(() => again.getByTestId('sdraft-send').click(), () => expect(again).toHaveCount(0), SEAWAY.email);
     expect(sent.text + sent.subject).not.toContain(rfq.customer);

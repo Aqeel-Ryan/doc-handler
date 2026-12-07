@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { langOf } from './intake-support';
-import { openRfqOf as openPrice } from './review-support';
+import { openRfqOf as openPrice, lookBack } from './review-support';
 
 async function openRfqOf(page: Page, customer: string) {
   await openPrice(page, customer);
@@ -45,6 +45,7 @@ test.describe.serial('compare across lanes: legs', () => {
     await page.getByTestId('show-routing').check();
     await page.getByTestId('quotation-make').click();
     await expect(page.getByTestId('quotation-summary')).toBeVisible();
+    await lookBack(page);   // the pane moved on to "Send the quotation": the options are on "Set the price"
     await expect(page.getByTestId('badge-chosen')).toBeVisible();
     const body = page.getByTestId('draft-body');
     await expect(body).toHaveValue(lang === 'ar' ? /المسار 1[\s\S]*المسار 2/ : /Lane 1:[\s\S]*Lane 2:/);

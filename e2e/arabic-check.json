@@ -3,9 +3,9 @@
   "specs": [
     { "file": "shell.spec.ts", "covers": "shell, rail, language toggle, sign-in landing" },
     { "file": "inbox.spec.ts", "covers": "inbox" },
-    { "file": "board.spec.ts", "covers": "RFQ board" },
-    { "file": "rfq-page.spec.ts", "covers": "RFQ page" },
-    { "file": "review-screens.spec.ts", "covers": "Check the request and Review the price" },
+    { "file": "board.spec.ts", "covers": "the board is gone: an old link lands home; the smart folders in its place (round 3.2)" },
+    { "file": "rfq-page.spec.ts", "covers": "the read-only RFQ details page" },
+    { "file": "review-screens.spec.ts", "covers": "Check the request and Review the price, in the inbox's right pane (round 3.2)" },
     { "file": "owner.spec.ts", "covers": "owner policy and reports" },
     { "file": "after-won.spec.ts", "covers": "After Won: the Booking card, the protection document step, the hand-over documents, Passed on by me" },
     { "file": "accessibility.spec.ts", "covers": "accessibility" },

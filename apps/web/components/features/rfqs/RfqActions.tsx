@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/components/features/inbox/pane/refresh';
 import { useEffect, useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import type { Customer, CustomerAddress } from '@/lib/types';
@@ -162,7 +162,7 @@ export function Readiness({ missing, canEdit, note, onNote, refusal, fixHref }: 
       <ul style={{ margin: '0 0 8px', paddingInlineStart: 22 }}>
         {missing.map((m) => <li key={m.field} data-field={m.field}>{READINESS_WORDS[m.field] ? <TD>{READINESS_WORDS[m.field]!}</TD> : readinessLine(m, lang)}</li>)}
       </ul>
-      {fixHref && missing.some((m) => !['duplicate', 'customer', 'image_unconfirmed', 'customer_name'].includes(m.field)) && <p style={{ margin: '0 0 8px' }}><Link href={fixHref} className="task-link" data-testid="fix-on-rfq"><T>Fix it on the RFQ page</T></Link></p>}
+      {fixHref && missing.some((m) => !['duplicate', 'customer', 'image_unconfirmed', 'customer_name'].includes(m.field)) && <p style={{ margin: '0 0 8px' }}><Link href={fixHref} className="task-link" data-testid="fix-on-rfq"><T>Fix it under Edit details</T></Link></p>}
       {canEdit && missing.some((m) => m.field === 'duplicate') && (
         <div className="stack" style={{ gap: 6 }}>
           <label className="field" style={{ margin: 0 }}><span><T>Why it is not a duplicate (this releases the hold)</T></span><input className="input" name="releaseNote" dir="auto" placeholder={tr('Why it is not a duplicate')} value={note} onChange={(e) => onNote(e.target.value)} /></label>

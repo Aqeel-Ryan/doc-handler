@@ -2,12 +2,12 @@
 screen: Aqeel (the assistant)
 path: every screen, the round button in the bottom corner
 who: Owner and coordinators, while the Owner keeps it switched on. Aqeel sees only what you may see.
-updated: 2026-12-05
+updated: 2026-12-08
 ---
 
 # Aqeel (عقيل)
 
-Verified against the code on 2026-12-05.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
@@ -43,6 +43,6 @@ Press the round button with the ship in the bottom corner (bottom left in Arabic
 
 ## Related screens
 
-RFQs, The RFQ page, Partner prices, System set-up
+Inbox, The RFQ pane, Partner prices, System set-up
 
 <!-- Checked against packages/aqeel and apps/api/src/modules/aqeel. -->

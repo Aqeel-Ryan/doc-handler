@@ -3,6 +3,7 @@ import { asPerson, policy } from './roles';
 import { SEEDED_PHOTO } from '../seed-files';
 import { apiGet, langOf } from './intake-support';
 import { expectNoSidewaysScroll, type Lang } from './support';
+import { paneUrl, lookBack } from './review-support';
 import {
   COMMON_MAILBOX, KHALID, SARA_MAILBOX, deliver, pdfTextOf, previewPdf, replyTo, sendOne, sendsNothing, signInPerson, startIn, watchConsole, type OutMail,
 } from './journey-support';
@@ -33,28 +34,34 @@ async function finish(page: Page, lang: Lang, errors: () => string[]) {
   expect(errors()).toEqual([]);
 }
 
-/** Finds the RFQ on the board: under Mine, else under Unassigned (there is no list of everything). */
+/** The RFQ in view: its details page (/rfqs/<id>) or its pane in the inbox (/inbox?rfq=<id>). */
+const idOf = (page: Page): string => { const u = new URL(page.url()); return u.pathname.startsWith('/rfqs/') ? u.pathname.split('/')[2]! : u.searchParams.get('rfq')!; };
+
+/** Finds the RFQ by its reference among the person's own RFQs, else the unassigned ones (the board is gone: round 3.2), and opens its read-only details page. */
 async function openFromBoard(page: Page, reference: string, scope: 'unassigned' | 'mine' = 'mine') {
-  await page.goto(`/rfqs?scope=${scope}&tab=all`);
-  if (scope === 'mine' && (await page.getByTestId('board-row').filter({ hasText: reference }).count()) === 0) await page.goto('/rfqs?scope=unassigned&tab=all');
-  const row = page.getByTestId('board-row').filter({ hasText: reference });
-  await expect(row).toHaveCount(1);
-  await row.locator('a.row-link').click();
-  await page.waitForURL('**/rfqs/*');
+  const find = async (sc: string) => (await apiGet<{ items: Array<{ id: string; reference: string }> }>(page, `/rfqs?scope=${sc}&tab=all`)).items.find((r) => r.reference === reference);
+  const row = (scope === 'mine' ? await find('mine') : undefined) ?? await find('unassigned');
+  expect(row, `the RFQ ${reference} is mine or unassigned`).toBeTruthy();
+  await page.goto(`/rfqs/${row!.id}`);
   await expect(page.getByTestId('rfq-page')).toBeVisible();
   await expect(page.locator('main h1')).toContainText(reference);
 }
 
-/** The two review screens (decision 23): the RFQ's own address plus /check or /price. */
+/** The two review steps (decision 23), in the inbox's right pane (round 3.2): "check" is Check the request, "price" the compare step. */
 async function toScreen(page: Page, which: 'check' | 'price') {
-  const id = new URL(page.url()).pathname.split('/')[2]!;
-  await page.goto(`/rfqs/${id}/${which}`);
-  await expect(page.getByTestId(which === 'check' ? 'check-request-page' : 'review-price-page')).toBeVisible();
+  await page.goto(paneUrl(idOf(page), which === 'check' ? 'check_request' : 'price_quotation'));   // "Set the price", or the current step when the work is not that far (Compare prices)
+  await expect(which === 'check' ? page.getByTestId('check-request-page') : page.getByTestId('review-price-page').or(page.getByTestId('pane-ask-partners'))).toBeVisible();   // still asking the partners: their step (a reply is pasted there)
 }
 
-/** Back to the RFQ page itself (the timeline, the outcome and the hand-over sheet live there). */
+/** The RFQ's pane on its next step (the customer's answer, the outcome, the Booking card and the hand-over are worked there). */
+async function toPane(page: Page) {
+  await page.goto(paneUrl(idOf(page)));
+  await expect(page.getByTestId('rfq-pane')).toBeVisible();
+}
+
+/** The read-only details page (the timeline lives there). */
 async function toRfq(page: Page) {
-  await page.goto(`/rfqs/${new URL(page.url()).pathname.split('/')[2]!}`);
+  await page.goto(`/rfqs/${idOf(page)}`);
   await expect(page.getByTestId('rfq-page')).toBeVisible();
 }
 
@@ -136,6 +143,7 @@ async function makeQuotation(page: Page, lang: Lang, sell: string, language?: 'b
 async function reviewAndMake(page: Page, lang: Lang, partner: string, sell: string, o: { questions?: number; unpriced?: string[]; language?: 'both' } = {}) {
   await pickOption(page, partner, o);
   await makeQuotation(page, lang, sell, o.language);
+  await lookBack(page);   // the pane moved on to "Send the quotation": the chosen option is on "Set the price", with the draft
   await expect(page.locator(`[data-testid="option-row"][data-partner="${partner}"]`).first()).toHaveAttribute('data-chosen', 'yes');
 }
 
@@ -162,6 +170,8 @@ test.describe('journeys', () => {
     const { ctx, page: k } = await signInPerson(browser, lang, KHALID);
     const errors = watchConsole(k);
     await openFromBoard(k, reference, 'unassigned');
+    await expect(k.getByTestId('assignee-name')).toHaveText(say(lang, 'Nobody yet', 'لا أحد بعد'));
+    await toPane(k);   // the claim is in the RFQ's pane, beside its mail (round 3.2)
     await expect(k.getByTestId('assignee-name')).toHaveText(say(lang, 'Nobody yet', 'لا أحد بعد'));
     await k.getByTestId('claim').click();
     await expect(k.getByTestId('assignee-name')).toHaveText(KHALID.name);
@@ -199,7 +209,7 @@ test.describe('journeys', () => {
     // the customer answers "accepted": a plain yes WAITS for the person (ask-once choice 3: "ask me first" until they say otherwise); they answer the question, record Won with one click, and the Booking card follows
     const answer = await deliver(KHALID.email, replyTo(quotation, customerMail, ar(lang) ? 'موافقون، يرجى الحجز.' : 'Accepted, please book.', { fromName: 'Ahmed Saleh' }));
     expect(answer.outcome, answer.reason).toBe('handled');
-    await toRfq(k);
+    await toPane(k);   // the customer's answer is worked in the RFQ's pane, on its next step
     await expect(k.getByTestId('answer-needs-you')).toBeVisible();
     await expect(k.getByTestId('ask-once-question')).toBeVisible();      // choice 3, asked where it applies
     await k.getByTestId('ask-once-option-ask_me').click();
@@ -213,7 +223,7 @@ test.describe('journeys', () => {
     const csv = await k.request.get((await k.getByTestId('handover-ops-csv').getAttribute('href'))!);
     expect(csv.status()).toBe(200);
     expect(await csv.text()).toContain(reference);
-    await k.reload();
+    await toRfq(k);
     const tl = k.getByTestId('timeline');
     for (const [en, a] of [['Claimed', 'تم الاستلام'], ['The customer name was confirmed', 'تم تأكيد اسم العميل'], ['Requests to partners were drafted', 'كُتبت مسودات الطلبات إلى الشركاء'],
       ['A message was sent', 'أُرسلت رسالة'], ['A partner replied', 'ردّ أحد الشركاء'], ['An option was chosen', 'اختير أحد الخيارات'], ['The quotation was drafted', 'كُتبت مسودة عرض السعر'],
@@ -336,7 +346,8 @@ test.describe('journeys', () => {
     expect((await deliver(SARA_MAILBOX, replyTo(road, ROAD.email, 'Hello,\nOur rate is USD 450 per truck from Jebel Ali to Hamad, door delivery.\nDestination charges at Hamad: USD 60 per truck.\nTransit time 3 days.\nValid until 31 December 2099.\nRegards, Rashed'))).outcome).toBe('handled');
     await page.reload();
     await expect(page.locator(`[data-testid="quote-row"][data-partner="${ROAD.name}"]`).first()).toContainText('450');
-    await page.getByTestId('compare-again').click();   // the new price is in: compare again
+    // the pane reads the new comparison (new option ids) before a choice is made on it
+    await Promise.all([page.waitForResponse((r) => r.request().method() === 'GET' && /\/rfqs\/[0-9a-f-]+\/compare$/.test(new URL(r.url()).pathname)), page.getByTestId('compare-again').click()]);   // the new price is in: compare again
     await expect(page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}, ${ROAD.name}"]`).first()).toBeVisible();   // rebuilt: the two-lane option is there
     await expect(page.getByTestId('compare-again')).toBeEnabled();
 
@@ -405,7 +416,8 @@ test.describe('journeys', () => {
     await toRfq(page);
     await expect(page.getByTestId('timeline')).toContainText(say(lang, 'A message was not sent: a check stopped it', 'لم تُرسل رسالة: أوقفها فحص'));
 
-    // the reviewer (the Owner) reads the possible match and clears it with a note
+    // the reviewer (the Owner) reads the possible match and clears it with a note, in the pane
+    await toScreen(page, 'check');
     const hit = page.getByTestId('sanctions-open-hit');
     await expect(hit).toHaveCount(1);
     await expect(hit.getByTestId('hit-entry')).toContainText(consignee);
@@ -413,9 +425,10 @@ test.describe('journeys', () => {
     await hit.getByTestId('hit-note').fill(say(lang, 'A different company: checked its registration.', 'شركة أخرى: تحققنا من سجلها التجاري.'));
     await hit.getByTestId('hit-submit').click();
     await expect(page.getByTestId('sanctions-open-hit')).toHaveCount(0);
+    await toRfq(page);
     await expect(page.getByTestId('timeline')).toContainText(say(lang, 'Sanctions match cleared: not the same party', 'أُنهي تطابق العقوبات: ليس الطرف نفسه'));
 
-    await toScreen(page, 'check');
+    await toPane(page);   // the partner requests: "Ask the partners", the RFQ's next step
     const again = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`);
     await sendOne(() => again.getByTestId('sdraft-send').click(), () => expect(again.getByTestId('sdraft-send')).toHaveCount(0), SEAWAY.email);
     await finish(page, lang, errors);
@@ -461,7 +474,7 @@ test.describe('journeys', () => {
       await owner.ctx.close();
 
       // the quotation offers the standard days up to the customer's 30 (45 and 60 are not offered), and "Payment within 30 days" is in the mail and on the PDF
-      await page.goto(`/rfqs/${rfq.id}/price`);
+      await page.goto(paneUrl(rfq.id, 'price_quotation'));
       await pickOption(page, SEAWAY.name, { unpriced: ['destination'], questions: 0 });
       await expect(page.getByTestId('terms-kind')).toHaveValue('');   // nothing is pre-selected (decision 55); the customer's own 30 days are shown as a fact
       await expect(page.getByTestId('terms-standing')).toContainText(/30/);
@@ -485,7 +498,7 @@ test.describe('journeys', () => {
       // the Owner switches them off again: no terms on the quotation
       await policy(browser, info, { paymentTermsEnabled: false });
       await expect.poll(async () => (await apiGet<{ paymentTermsEnabled: boolean }>(page, '/settings')).paymentTermsEnabled).toBe(false);
-      await page.goto(`/rfqs/${rfq.id}/price`);
+      await page.goto(paneUrl(rfq.id, 'price_quotation'));
       await pickOption(page, SEAWAY.name, { unpriced: ['destination'], questions: 0 });
       await expect(page.getByTestId('margin-form')).toBeVisible();
       await expect(page.getByTestId('terms-choice')).toHaveCount(0);

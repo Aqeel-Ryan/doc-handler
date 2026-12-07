@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { addWorkingHours, askable, audit, choiceOf, savedChoice, validChoice } from '@spot/kernel';
 import { companyCalendar, companyInfo } from '@spot/sourcing/service';
 import { draftView } from '@spot/quoting/draft-view';
+import { draftHref } from './links.ts';
 import { LOST_REASONS } from '@spot/outcome';
 import { t, type Lang } from '../text.ts';
 import { loadVisibleRfq, mayEdit, ToolRefusal, type AqeelUser } from './context.ts';
@@ -104,7 +105,7 @@ async function read(tx: Tx, user: AqeelUser, c: CardSpec, now: Date, lang: Lang)
     base.hash = v.hash;
     base.body = { content_hash: v.hash };
     const mailbox = (await tx.query(`SELECT address FROM mailbox WHERE user_id = $1 AND kind = 'personal' AND status = 'connected' AND send_allowed ORDER BY connected_at LIMIT 1`, [user.id])).rows[0]?.address ?? null;
-    base.send = { to: v.to, cc: v.cc, subject: v.subject, body: v.body, attachments: v.attachment ? [v.attachment.filename] : [], mailbox, contentHash: v.hash, editHref: `/rfqs/${r.id}`, messageId: v.id };
+    base.send = { to: v.to, cc: v.cc, subject: v.subject, body: v.body, attachments: v.attachment ? [v.attachment.filename] : [], mailbox, contentHash: v.hash, editHref: draftHref(user, r.id, v.kind), messageId: v.id };
     if (!can(user, 'rfq.send')) no('You cannot send mail.', 'لا يمكنك إرسال البريد.');
     if (v.status !== 'draft') no('This message is no longer a draft.', 'لم تعد هذه الرسالة مسودة.');
     if (!v.to.length) no('The draft has no recipient yet. Open it and add one.', 'لا يوجد مستلم للمسودة بعد. افتحها وأضف مستلمًا.');

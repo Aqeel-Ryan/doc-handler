@@ -2,12 +2,12 @@
 screen: Exchange rates
 path: /exchange-rates (and "Warn when an exchange rate is older than (days)" in Policy)
 who: Coordinators read the rates and enter them. Only the Owner changes the age limit, in Policy.
-updated: 2026-12-04
+updated: 2026-12-08
 ---
 
 # Exchange rates
 
-Verified against the code on 2026-12-04.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
@@ -49,6 +49,6 @@ If a price needs two rates (for example EUR to USD, then USD to QAR), the warnin
 
 ## Related screens
 
-Compare and choose, Quotation (both on the RFQ page), Policy.
+Compare and choose, Quotation (both in the RFQ pane in the Inbox), Policy.
 
 <!-- verified against: apps/web/components/features/fx/ExchangeRates.tsx, apps/web/lib/fx.ts; apps/api/src/modules/fx/fx.controller.ts; packages/quoting/src/fx/*.ts, compare/build.ts, quotation/service.ts (fxWarnings); packages/db/migrations/0017_fx_rates.sql -->

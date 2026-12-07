@@ -2,12 +2,12 @@
 screen: Partners
 path: /partners
 who: Coordinators read, add, change, switch on or off, and import partners and routes. Nobody else opens it.
-updated: 2026-12-03
+updated: 2026-12-08
 ---
 
 # Partners
 
-Verified against the code on 2026-12-03.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
@@ -52,6 +52,6 @@ The template columns are: partner, email, kind, country, language, contact, orig
 
 ## Related screens
 
-Partner prices, The RFQ page, Settings.
+Partner prices, The RFQ pane, Settings.
 
 <!-- verified against: apps/web/app/(app)/partners/page.tsx, freight-partners/page.tsx, components/features/partners/PartnersView.tsx, lib/sourcing.ts; apps/api/src/modules/partners/partners.controller.ts; packages/sourcing/src/service/partners.ts (parsePartnerCsv, importPartners, matchPartners, addRoute), csv.ts; packages/access/src/permissions.ts -->

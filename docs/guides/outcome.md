@@ -1,17 +1,17 @@
 ---
-screen: Outcome (step 4 of the RFQ page)
-path: /rfqs/<id>
-who: Owner and coordinators; changing the outcome needs the RFQ to be yours (or unassigned). Others can read it.
-updated: 2026-12-07
+screen: Outcome (in the RFQ pane)
+path: /inbox (the RFQ pane, step Customer’s answer, and the won and closed steps)
+who: Coordinators (and an Owner marked as also a coordinator), in the RFQ pane; changing the outcome needs the RFQ to be yours (or unassigned).
+updated: 2026-12-08
 ---
 
-# Outcome (step 4 of the RFQ page)
+# Outcome (in the RFQ pane)
 
-Verified against the code on 2026-12-07.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
-The last step card on the RFQ page, "4 Outcome". It records how the RFQ ended: the customer accepted (won), the customer said no or went quiet (lost), the quotation ran out (expired), or it was cancelled. You can also pause an RFQ, and reopen one that was closed by mistake. For a won RFQ the Booking card below it takes over (see the guide "Booking").
+The **Outcome** card in the RFQ pane in the Inbox, on the step **Customer’s answer** (and on the won steps and **Closed**, to read and reopen). It records how the RFQ ended: the customer accepted (won), the customer said no or went quiet (lost), the quotation ran out (expired), or it was cancelled. You can also pause an RFQ, and reopen one that was closed by mistake. For a won RFQ the pane moves on to the steps **Protection document**, **Booking confirmation** and **Hand-over**, where the **Booking** card takes over (see the guide "Booking").
 
 ## What you can do here
 
@@ -21,7 +21,7 @@ The last step card on the RFQ page, "4 Outcome". It records how the RFQ ended: t
 4. **Cancel.** Press **Cancel**, optionally choose a reason, then **Yes, cancel it**. Unsent drafts are withdrawn.
 5. **Tell partners.** After a stop, the card says "Tell these partners: ..." with the names of partners who were asked for a rate and have not answered. Spot cannot call a sent request back; you write to them.
 6. **Reopen.** On a closed RFQ press **Reopen**, add a note if you like, then **Yes, reopen it**. The old outcome stays under "Earlier outcomes". A won RFQ can be reopened even after a hand-over document was used; the card then says "If a hand-over sheet was already used, tell the team." and the timeline says so.
-7. **After won: the Booking card.** On a won RFQ the **Booking** card sits below this one. It holds the optional partner protection document, the booking confirmation to each partner, and, once a booking confirmation was sent, the four hand-over documents **For operations (PDF)**, **For operations (CSV)**, **For accounts (PDF)** and **For accounts (CSV)**. There is no hand-over sheet button on this card any more. See the guide "Booking".
+7. **After won: the Booking card.** On a won RFQ the **Booking** card sits below this one, on the won steps of the pane. It holds the optional partner protection document, the booking confirmation to each partner, and, once a booking confirmation was sent, the four hand-over documents **For operations (PDF)**, **For operations (CSV)**, **For accounts (PDF)** and **For accounts (CSV)**. There is no hand-over sheet button on this card any more. See the guide "Booking".
 
 ## What Spot never does here
 
@@ -45,6 +45,6 @@ The last step card on the RFQ page, "4 Outcome". It records how the RFQ ended: t
 
 ## Related screens
 
-The RFQ page, Booking, Compare, choose and quotation, Archive, Alerts
+The RFQ pane, Booking, Compare, choose and quotation, Archive, Alerts
 
 <!-- verified against: packages/outcome/src/service/{outcome,handover,aftersales}.ts, apps/api/src/modules/outcome/outcome.controller.ts, apps/web/components/features/outcome/Outcome.tsx, apps/worker/src/main.ts -->

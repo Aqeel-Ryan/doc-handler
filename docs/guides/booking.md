@@ -1,17 +1,17 @@
 ---
 screen: Booking
-path: /rfqs/<id> (the "Booking" card of a won RFQ)
-who: The coordinator the RFQ belongs to writes and sends; the Owner, a manager and others who can open the RFQ read it. Every send is a person's own press of Send.
-updated: 2026-12-07
+path: /inbox (the RFQ pane of a won RFQ: steps Protection document, Booking confirmation, Hand-over)
+who: The coordinator the RFQ belongs to writes and sends, in the RFQ pane. Every send is a person's own press of Send.
+updated: 2026-12-08
 ---
 
 # Booking
 
-Verified against the code on 2026-12-07.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
-The "Booking" card on the RFQ page, under the Outcome card, once an RFQ is won. It follows the partner or partners whose option the customer accepted, one partner (one "leg") at a time, through the steps after the customer said yes: the company's partner protection document (an optional step), the booking confirmation to the partner, the partner's reply, and the hand-over documents for your team. Spot only prepares drafts. You read each one and press **Send** yourself.
+The **Booking** card in the RFQ pane in the Inbox, under the **Outcome** card, once an RFQ is won. The pane then shows three more steps, **Protection document**, **Booking confirmation** and **Hand-over**, and opens on the one that needs you (the tags say **Needs you: the protection document**, **Needs you: the booking confirmation** or **Needs you: the hand-over**; while the partner has the protection document, the RFQ waits on the partner). It follows the partner or partners whose option the customer accepted, one partner (one "leg") at a time, through the steps after the customer said yes: the company's partner protection document (an optional step), the booking confirmation to the partner, the partner's reply, and the hand-over documents for your team. Spot only prepares drafts. You read each one and press **Send** yourself.
 
 ## What you can do here
 
@@ -19,7 +19,7 @@ The "Booking" card on the RFQ page, under the Outcome card, once an RFQ is won. 
 2. **Answer the protection question.** Only when the Admin has switched it on for this case (see the guide "Partner protection document") you are asked "Send the partner protection document to <partner> first?". Press **Yes, send it** to get a draft mail with the company's document attached ("Attached: <file> (version n)"); read it and press **Send**. The button is off when the company has no document yet (the card says so and you can answer No) or when the partner has no email address on file (add one on the Partners page). If a newer version of the document exists, the draft says so and **Bring it up to date** rewrites it; Spot refuses to send an out-of-date draft. After Send the card says "Sent. Waiting for <partner> to send the signed document back."
 3. **Skip the document.** Press **No**, choose **Why?** (We know this partner well, The customer asked for this partner, The shipment is urgent, or Another reason), add a short note if you like and press **Skip the document**. Where you have a manager, "Your manager, <name>, has to approve skipping the document" and the card waits ("Waiting for approval by <name>."). If the manager declines, you are asked again and the reason is shown.
 4. **Read the partner's reply.** When the partner's mail arrives it is shown under "Partner replied", with its files. Nobody and nothing reads it for you: read it, and press **I have read the partner’s reply** if it is signed, or **The partner declined the document** and choose the reason (The partner does not accept the terms, The person who answered cannot sign, No reply was given, Another reason). After a decline you can press **Book anyway**, which goes through the same skip question and approval, or reopen the RFQ to choose another partner.
-5. **Name the shipper and the consignee.** Before the booking confirmation can be written, the Parties section of the RFQ page must name the shipper and the consignee. The card then lists them (and a notify party if there is one) under **Shipper and consignee**; press **Looks right** once to say you checked them. Parties you already confirmed are not asked again. The first time, you are also asked "In the booking confirmation, how much of the shipper should the partner see?" (**Name and contact details** or **Name only**).
+5. **Name the shipper and the consignee.** Before the booking confirmation can be written, the card **Parties named on the shipment** (in the pane) must name the shipper and the consignee. The card then lists them (and a notify party if there is one) under **Shipper and consignee**; press **Looks right** once to say you checked them. Parties you already confirmed are not asked again. The first time, you are also asked "In the booking confirmation, how much of the shipper should the partner see?" (**Name and contact details** or **Name only**).
 6. **Write the booking confirmation.** Press **Write the booking confirmation to <partner>**. Spot drafts a mail with the partner's own rate and the shipper, consignee and notify party. It holds no cost, no markup, no selling price and no customer's own reference. The partner sees the shipper's details only in this message. Read it, change it if you need to, and press **Send**. If you booked by phone or from your own mail instead, press **I sent it myself**; the card then says "sent from your own mail".
 7. **Booking confirmed.** After you send, the card says "Booking confirmed" and "You sent the booking confirmation to the partner. This is not the partner's guarantee: their reply, with the booking number, comes next." When the partner replies, type what they said under **Booking number**, **Vessel and voyage**, **Sailing date** and **Cut-off times** and press **Save these details**; the partner's reply text is shown on the card. If the partner declines the booking, press **The partner declined the booking** and choose why (No space or capacity, Does not serve this route, Does not take this cargo, No reason given, Another reason); reopen the RFQ to choose another option.
 8. **Hand-over documents.** Once a booking confirmation was sent, **For operations (PDF)**, **For operations (CSV)**, **For accounts (PDF)** and **For accounts (CSV)** appear. Operations has the shipment facts, the partner, the booking details you typed and no prices. Accounts has the selling price, the partners' rates and the cost, and no markup. Each lists only the partners whose booking confirmation was sent. They are for your team only and are downloaded; Spot mails them to nobody.
@@ -38,12 +38,12 @@ The "Booking" card on the RFQ page, under the Outcome card, once an RFQ is won. 
 
 **Can I send the protection document and the booking confirmation together?** No. The document goes first, the partner's signed reply is read by you, and then the booking confirmation can be written.
 
-**Who sees the Booking card?** Everyone who can open the RFQ reads it; only the coordinator it belongs to can answer or send. Others see "Waiting for the coordinator ...".
+**Who sees the Booking card?** The coordinator whose RFQ it is, in the RFQ pane in the Inbox; only they answer or send. Anyone else who opens it sees "Waiting for the coordinator ...". A manager has no pane and does not see the card.
 
 **Does Send all send these drafts?** No. Each is sent with its own **Send**.
 
 ## Related screens
 
-The RFQ page, Outcome (step 4 of the RFQ page), Partner protection document, My choices, RFQs (the board)
+The RFQ pane, Outcome, Partner protection document, My choices, Inbox (the smart folders Won and Passed on by me)
 
-<!-- verified against: apps/web/components/features/booking/BookingCard.tsx, lib/booking.ts, app/(app)/rfqs/page.tsx; packages/outcome/src/service/booking.ts and handover.ts; apps/api/src/modules/booking; docs/records/rounds/ROUND-2.3.md -->
+<!-- verified against: apps/web/components/features/booking/BookingCard.tsx, lib/booking.ts, components/features/inbox/pane/StepContent.tsx, lib/pane.ts; packages/outcome/src/service/booking.ts and handover.ts; apps/api/src/modules/booking; docs/records/rounds/ROUND-2.3.md -->

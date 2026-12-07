@@ -1,14 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import { apiGet, langOf } from './intake-support';
 import { expectDirection, expectNoSidewaysScroll } from './support';
+import { paneUrl } from './review-support';
 
 // The seed holds, per language, three RFQs with the customer's answers already read: one to apply, one to dismiss, one paused after a cancellation request. A spec changes only its own.
 async function openRfq(page: Page, customer: string) {
-  await page.goto('/rfqs');
   const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}`);
+  await page.goto(paneUrl(row!.id));   // the RFQ's pane in the inbox, on its next step: the customer's answer is there (round 3.2)
   await expect(page.getByTestId('customer-answer')).toBeVisible();
   return row!.id;
 }

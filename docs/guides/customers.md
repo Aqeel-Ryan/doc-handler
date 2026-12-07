@@ -2,12 +2,12 @@
 screen: Customers
 path: /customers (a customer's page is /customers/<id>)
 who: Coordinators read customers and contacts and add customers; the Owner reads them to set standing payment terms and changes nothing else. Only the customer's account owner changes it; a customer with no account owner (or whose account owner has left) can be changed by any coordinator until one is set. The account owner may hand it to another coordinator; a coordinator can take a customer that has none. A manager and the Admin do not open it.
-updated: 2026-12-04
+updated: 2026-12-08
 ---
 
 # Customers
 
-Verified against the code on 2026-12-03.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
@@ -35,7 +35,7 @@ The companies you quote, and the people to write to at each. An RFQ points at a 
 
 **Why can't I find the customer I just typed on New RFQ?** A new customer typed there is created only when you also give a contact email. Without an email the RFQ is held and you pick or add the customer afterward. Add it here first.
 
-**What happens when mail comes from a company we don't know?** Spot may make a customer from the mail. Its name is then "not confirmed" until a person confirms it on the RFQ page (a quotation waits for that).
+**What happens when mail comes from a company we don't know?** Spot may make a customer from the mail. Its name is then "not confirmed" until a person confirms it in the RFQ pane, on the step **Check the request** (a quotation waits for that).
 
 **Who gets a new RFQ when the customer has an account owner?** The account owner, unless the mail names a coordinator or arrived in a coordinator's own mailbox. Order: named in the mail, the mailbox it arrived in, the account owner, then the Owner's assignment rules.
 
@@ -49,6 +49,6 @@ The companies you quote, and the people to write to at each. An RFQ points at a 
 
 ## Related screens
 
-New RFQ, The RFQ page, Policy, Team.
+New RFQ, The RFQ pane, Policy, Team.
 
 <!-- verified against: apps/web/app/(app)/customers/page.tsx, customers/[id]/page.tsx, components/features/customers/CustomersView.tsx, CustomerView.tsx; apps/api/src/modules/customers/customers.controller.ts; packages/intake/src/service/assignment.ts -->

@@ -2,13 +2,14 @@ import { expect, test, type Page } from '@playwright/test';
 import { apiGet, langOf } from './intake-support';
 import { expectDirection } from './support';
 import { buildXlsx } from '../../packages/filetext/test/xlsx-build';
+import { paneUrl } from './review-support';
 
 async function openRfqOf(page: Page, customer: string) {
   await page.goto('/rfqs');
   const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}/price`);   // "Review the price": the replies, the prices and the comparison
+  await page.goto(paneUrl(row!.id, 'price_quotation'));   // "Review the price": the replies, the prices and the comparison
   await expect(page.getByTestId('sourcing')).toBeVisible();
   return row!.id;
 }
@@ -123,7 +124,7 @@ test.describe.serial('"Use my rate sheets" on an RFQ', () => {
     await expect(page.getByTestId('use-sheets-result')).toBeVisible();
     expect((await apiGet<{ quotes: Array<{ source: string; status: string }> }>(page, `/rfqs/${id}/sourcing`)).quotes.filter((x) => x.source === 'sheet' && x.status === 'received')).toHaveLength(1);
     // the comparison: complete (freight and the sheet's destination charge), labelled with the sheet, never a partner name
-    await page.goto(`/rfqs/${id}/price`);   // the comparison opens by itself
+    await page.goto(paneUrl(id, 'price_quotation'));   // the comparison opens by itself
     const option = page.locator('[data-testid="option-row"]', { has: page.getByTestId('sheet-source') });
     await expect(option).toHaveCount(1);
     await expect(option).toHaveAttribute('data-complete', 'yes');

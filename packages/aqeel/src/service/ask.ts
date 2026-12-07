@@ -20,6 +20,7 @@ import { appearsIn, languageOf, splitBulk, t, type Lang } from '../text.ts';
 import type { CardView } from './cards.ts';
 import { loadVisibleRfq, mayEdit, runIn, ToolRefusal, type AqeelUser } from './context.ts';
 import { draftOut, EXECUTORS, type DraftOut, type PolishRequest, type ReadCard, type Rec, type ToolContext, type ToolOut } from './tools.ts';
+import { screenHref } from './links.ts';
 
 export const TAINTED_NOT_KEPT = '(a summary of mail, not kept)';
 export const FRESH_MINUTES = 30;
@@ -119,7 +120,7 @@ export async function ask(deps: AqeelDeps, tenantId: string, user: AqeelUser, in
   if (none) {
     const r = neverAnswer(none, lang);
     parts.push(r.text);
-    if (r.href) href = { type: 'screen', id: none, label: t(lang, 'Open', 'فتح'), href: r.href };
+    if (r.href) href = { type: 'screen', id: none, label: t(lang, 'Open', 'فتح'), href: screenHref(user, r.href) };
     answeredBy = 'fixed';
   }
 
@@ -208,7 +209,7 @@ async function polish(deps: AqeelDeps, tenantId: string, user: AqeelUser, req: P
       await editRequestDraft(tx, `user:${user.id}`, req.messageId, { body: polished });   // the partner guard runs on the result
       await tx.query(`INSERT INTO aqeel_polish (message_id, tenant_id, user_id, typed_body, polished_body) VALUES ($1, app_current_tenant(), $2, $3, $4)
         ON CONFLICT (message_id) DO UPDATE SET user_id = excluded.user_id, typed_body = excluded.typed_body, polished_body = excluded.polished_body, created_at = now()`, [req.messageId, user.id, typed, polished]);
-      return draftOut(tx, req.messageId, true);
+      return draftOut(tx, user, req.messageId, true);
     });
   } catch (e) {
     if (e instanceof SourcingError) return null;
@@ -230,6 +231,6 @@ export async function useTypedWords(deps: AqeelDeps, tenantId: string, user: Aqe
     if (p.status !== 'draft' || p.body !== p.polished_body) return null;
     await editRequestDraft(tx, `user:${user.id}`, messageId, { body: p.typed_body });
     await tx.query(`DELETE FROM aqeel_polish WHERE message_id = $1`, [messageId]);
-    return draftOut(tx, messageId);
+    return draftOut(tx, user, messageId);
   });
 }

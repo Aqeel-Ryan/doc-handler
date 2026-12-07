@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { apiGet, langOf } from './intake-support';
 import { asPerson } from './roles';
-import { answerOption } from './review-support';
+import { answerOption, paneUrl } from './review-support';
 
 // ROUND 2.1 in the browser. (1) The quotation's validity (decision 56): "Valid until" starts at the partner's earliest validity and is the coordinator's to change; later than the partner's is a one-line
 // notice, a past date is refused, and an empty date keeps the one button off with a plain message. (2) The company's own blocked-country list (decision 21): the Owner keeps it from the policy page; a
@@ -14,7 +14,7 @@ async function openRfq(page: Page, customer: string) {
   const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}/price`);
+  await page.goto(paneUrl(row!.id, 'price_quotation'));
   await expect(page.getByTestId('review-price-page')).toBeVisible();
 }
 

@@ -2,12 +2,12 @@
 screen: What Spot has learned
 path: /settings/learning
 who: The Owner (the list, Revoke, Pause all learning and the switches) and coordinators (the list and Revoke). The Admin and a Manager have no such page.
-updated: 2026-12-06
+updated: 2026-12-08
 ---
 
 # What Spot has learned
 
-Verified against the code on 2026-12-06.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
@@ -36,6 +36,6 @@ Spot learns only from what people confirm. Each entry is one exact phrase (a pla
 
 ## Related screens
 
-Check the request, Review the price, Policy, Settings.
+The RFQ pane (Check the request, Compare prices), Policy, Settings.
 
 <!-- verified against: apps/web/app/(app)/settings/learning/page.tsx, components/features/learning/*; apps/api/src/modules/learning/*; packages/kernel/src/learning/* -->

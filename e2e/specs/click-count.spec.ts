@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { SEEDED_PHOTO } from '../seed-files';
 import { apiSend, langOf } from './intake-support';
 import { COMMON_MAILBOX, deliver, replyTo, sendOne, SARA_MAILBOX } from './journey-support';
-import { SEAWAY, mailRfq, say, tag, toScreen } from './review-support';
+import { SEAWAY, mailRfq, paneUrl, say, tag } from './review-support';
 import { policy } from './roles';
 
 // THE CLICK COUNT (decision 23, A9; W8: ONE basis, the claim counts until it is truly gone): how many presses, ticks and choices a coordinator makes between opening the RFQ and the quotation's Send, for the cases of docs/records/DRIFT-AUDIT.md section 2:
@@ -18,6 +18,10 @@ import { policy } from './roles';
 // Case (d) has NO test-only set-up since round 2.2 (decision 53): the first quotation is replaced by the product's own flow (the applied change opens a revision; the new version is made through Review the price and sent).
 // Every act of a person is counted by the page itself: a script in every page of the tab listens, as the browser delivers them, for each real click (button, link, tick, radio) and each change of a select, and keeps
 // the list in the tab's session storage (it survives the move from one screen to the next). What the person TYPES is not counted, nor is opening a screen (the old count did not count either).
+// ROUND 3.2 (decisions 60 to 63): every step is in the inbox's right pane. The RFQ is opened ONCE (its pane on the inbox: /inbox?rfq=<id>, as an alert or a smart-folder row opens it) and the pane walks the
+// steps by itself: after "Looks right" it shows the partner requests; when the partner's reply is in, the person coming back to the window (the focus check; the 60-second check does the same) finds it on
+// "Compare prices"; after the one button it shows the draft and its Send. SCREENS counts the changes of screen after the opening: every main-frame navigation (a load or the app's own router) to another
+// address path than the one before. It must be 0: no step leaves the mail screen.
 // The mail's arrival (the partner's reply) and the RFQ's creation are set-up, not acts of the person. The table is printed and kept in e2e/.results/click-count-<lang>.json for docs/records/REVIEW-SCREENS.md.
 const COUNTER = `(() => {
   if (window.__counting) return;
@@ -47,7 +51,24 @@ const WHY: Record<string, string> = {
 };
 const why = (c: string) => WHY[c] ?? (c.startsWith('tick ack-') ? 'the destination charges are not priced (FOB): the person ticks that the quotation will say so' : 'see the list');
 
+/** The screen changes after the opening: the main frame moving to another address path (a page load or a client-side route). */
+function watchScreens(page: Page): { count: () => number; paths: string[] } {
+  const paths: string[] = [new URL(page.url()).pathname];
+  page.on('framenavigated', (f) => { if (f === page.mainFrame()) { const p = new URL(f.url()).pathname; if (p !== paths.at(-1)) paths.push(p); } });
+  return { count: () => paths.length - 1, paths };
+}
+/** The person comes back to the window: the inbox asks for new mail and the work of the RFQs on screen again (reads only); the pane follows its RFQ's work. Not a click. */
+const backToWindow = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('focus')));
+
 const RESULTS = path.resolve('e2e/.results');
+const keepScreens = (lang: string, key: string, n: number, paths: string[]) => {
+  fs.mkdirSync(RESULTS, { recursive: true });
+  const file = path.join(RESULTS, `screen-count-${lang}.json`);
+  const all = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, { screens: number; paths: string[] }>) : {};
+  all[key] = { screens: n, paths };
+  fs.writeFileSync(file, JSON.stringify(all, null, 1));
+  console.log(`SCREENS ${lang} ${key}: ${n}${n ? ` (${paths.join(' -> ')})` : ''}`);
+};
 const keep = (lang: string, key: string, clicks: string[]) => {
   fs.mkdirSync(RESULTS, { recursive: true });
   const file = path.join(RESULTS, `click-count-${lang}.json`);
@@ -74,30 +95,38 @@ test.describe('the click count', () => {
       // (a) and (c): the customer is known (its name was confirmed before: set-up through the API, not a click); (b): a new customer, the name waits for the person
       await page.addInitScript(COUNTER);
 
-      // ---- the claim: gone since 44d ("Looks right" claims); counted as one click when measuring the old way
-      if (CLAIM_BUTTON) { await page.goto(`/rfqs/${rfq.id}`); await page.getByTestId('claim').click(); await expect(page.getByTestId('claim')).toHaveCount(0); }
+      // ---- the claim: gone since 44d ("Looks right" claims); counted as one click when measuring the old way (the Claim button is in the pane's head)
+      const pane = page.getByTestId('rfq-pane');
+      if (CLAIM_BUTTON) { await page.goto(paneUrl(rfq.id)); await pane.getByTestId('claim').click(); await expect(pane.getByTestId('claim')).toHaveCount(0); }
       // (a) and (c): the customer is known (its name was confirmed before: set-up through the API, not a click). This route is a review action too, so it claims an unassigned RFQ (44d): after the claim press when measuring the old way.
       if (c !== 'b') await apiSend(page, 'POST', `/rfqs/${rfq.id}/customer-name`, {});
 
+      // ---- opening the RFQ: its pane in the inbox, on its next step. From here on nothing leaves this screen.
+      await page.goto(paneUrl(rfq.id));
+      await expect(pane).toHaveAttribute('data-current', 'check_request');
+      const screens = watchScreens(page);
+      const at = (step: string) => expect(pane).toHaveAttribute('data-step', step, { timeout: 30_000 });
+
       // ---- Check the request
-      await toScreen(page, rfq.id, 'check');
+      await expect(page.getByTestId('check-request-page')).toBeVisible();
       if (c === 'b') await page.getByTestId('name-ok').check();
       else await expect(page.getByTestId('name-confirm')).toHaveCount(0);
       await page.getByTestId('looks-right').click();
-      await expect(page.getByTestId('asked-partners')).toBeVisible();
+      // ---- Ask the partners: the pane moved on by itself to the drafts (nothing was sent)
+      await at('ask_partners');
       const draft = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`).filter({ has: page.getByTestId('sdraft-send') });
       await expect(draft).toHaveCount(1);
       const request = await sendOne(() => draft.getByTestId('sdraft-send').click(), () => expect(draft).toHaveCount(0), SEAWAY.email);
 
-      // ---- the partner's reply arrives (set-up)
+      // ---- the partner's reply arrives (set-up); the person comes back to the window and the pane is on "Compare prices"
       const text = 'Dear colleague,\nOur rate is USD 1,200 per 40HC, direct service, port to port.\nTransit time 26 days.\nValid until 31 December 2099.\nRegards, Wei';
       const reply = await deliver(SARA_MAILBOX, c === 'c'
         ? replyTo(request, SEAWAY.email, 'Dear colleague,\nPlease see our rate in the attached scan.\nRegards, Wei', { attachments: [{ filename: 'rate-scan.jpg', mime: 'image/jpeg', bytes: SEEDED_PHOTO }] })
         : replyTo(request, SEAWAY.email, text));
       expect(reply.outcome, reply.reason).toBe('handled');
+      await expect(async () => { await backToWindow(page); await expect(pane).toHaveAttribute('data-step', 'compare', { timeout: 3000 }); }).toPass({ timeout: 30_000 });
 
-      // ---- Review the price
-      await toScreen(page, rfq.id, 'price');
+      // ---- Compare prices, set the price: the one button; the pane shows the draft and its Send
       const row = page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`).first();
       await expect(row).toBeVisible();
       await row.getByTestId('choose').check();
@@ -111,28 +140,30 @@ test.describe('the click count', () => {
       if (c !== 'd') {
         const clicks = await clicksOf(page);
         keep(lang, c, clicks);
+        keepScreens(lang, c, screens.count(), screens.paths);
+        expect(screens.count(), 'no step leaves the mail screen').toBe(0);
         expect(clicks.length, say(lang, 'the screens ask for few acts', 'الشاشتان تطلبان أفعالاً قليلة')).toBeLessThanOrEqual((c === 'a' ? 7 : 8) + (CLAIM_BUTTON ? 1 : 0));
         return;
       }
 
-      // ---- (d) the customer revises: only the container count changes. Counted from here.
+      // ---- (d) the customer revises: only the container count changes. Counted from here (clicks and screens).
       const base = (await clicksOf(page)).length;
+      const screensBefore = screens.count();
       const revision = await deliver(COMMON_MAILBOX, { from: rfq.customerMail, fromName: 'Ahmed Saleh', to: [COMMON_MAILBOX], subject: `Re: ${quoteMail.subject}`, text: 'Please change to 3 containers.', inReplyTo: quoteMail.messageId, references: quoteMail.messageId ? [quoteMail.messageId] : [] });
       expect(revision.outcome, revision.reason).not.toBe('error');
-      await page.goto(`/rfqs/${rfq.id}`);
-      await expect(page.getByTestId('amendment-apply')).toBeVisible({ timeout: 30_000 });
+      // the person comes back to the window: the pane (on "Customer's answer") shows the change to apply
+      await expect(async () => { await backToWindow(page); await expect(page.getByTestId('amendment-apply')).toBeVisible({ timeout: 3000 }); }).toPass({ timeout: 30_000 });
       await page.getByTestId('amendment-apply').click();
-      await expect(page.getByTestId('amendment-applied')).toBeVisible();
+      await expect(page.getByTestId('amendment-applied').or(pane.getByTestId('pane-content-ask_partners'))).toBeVisible();
       // NO test-only set-up (round 2.2, decision 53): applying the change opened a revision on the RFQ, the first quotation stays what the customer holds, and the product's own flow below (compare, choose, make the
-      // new version, Send) replaces it. Nothing here touches the database.
-      await expect(page.getByTestId('revision-open')).toBeVisible();
-      await toScreen(page, rfq.id, 'check');
+      // new version, Send) replaces it. Nothing here touches the database. The pane moves on to the new partner request by itself.
+      await at('ask_partners');
       const again = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`).filter({ has: page.getByTestId('sdraft-send') });
       await expect(again).toHaveCount(1);
       const second = await sendOne(() => again.getByTestId('sdraft-send').click(), () => expect(again).toHaveCount(0), SEAWAY.email);
       const reply2 = await deliver(SARA_MAILBOX, replyTo(second, SEAWAY.email, 'Dear colleague,\nOur rate is USD 1,200 per 40HC, direct service, port to port.\nTransit time 26 days.\nValid until 31 December 2099.\nRegards, Wei'));
       expect(reply2.outcome, reply2.reason).toBe('handled');
-      await toScreen(page, rfq.id, 'price');
+      await expect(async () => { await backToWindow(page); await expect(pane).toHaveAttribute('data-step', 'compare', { timeout: 3000 }); }).toPass({ timeout: 30_000 });
       const row2 = page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`).first();
       await expect(row2).toBeVisible();
       await row2.getByTestId('choose').check();
@@ -152,7 +183,11 @@ test.describe('the click count', () => {
       const all = await clicksOf(page);
       const clicks = all.slice(base);
       keep(lang, NO_CARRY ? 'd-before' : 'd', clicks);
+      const dScreens = screens.count() - screensBefore;
+      keepScreens(lang, NO_CARRY ? 'd-before' : 'd', dScreens, screens.paths);
+      expect(screens.count(), 'no step leaves the mail screen').toBe(0);
       expect(clicks.length).toBeGreaterThan(0);
+      expect(clicks.length, 'case (d) as before (round 2.2: 6; 7 with carrying off)').toBeLessThanOrEqual(NO_CARRY ? 7 : 6);
     });
   }
 });

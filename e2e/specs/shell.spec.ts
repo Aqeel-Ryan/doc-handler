@@ -3,13 +3,14 @@ import { expectDirection, openGroup, type Lang } from './support';
 
 test('the rail is there, links reach their pages, and the home loads', async ({ page }, info) => {
   const lang = info.project.name as Lang;
-  await page.goto('/rfqs');
+  await page.goto('/');
+  await page.waitForURL('**/inbox');   // a coordinator's home (the board is gone: round 3.2)
   await expectDirection(page, lang);
   const rail = page.locator('nav.sidebar');
   await expect(rail).toBeVisible();
   await expect(rail.locator('a.button.primary')).toHaveAttribute('href', '/rfqs/new');
-  await expect(page.locator('h1')).toBeVisible();
-  for (const href of ['/rfqs/new', '/rfqs']) {
+  await expect(page.locator('h1')).toBeAttached();
+  for (const href of ['/rfqs/new', '/inbox']) {
     await rail.locator(`a[href="${href}"]`).first().click();
     await page.waitForURL(`**${href}`);
     await expect(page.locator('main h1')).toBeVisible();
@@ -59,11 +60,11 @@ test('an RFQ that is not there is the plain not-found page', async ({ page }) =>
   await expect(page.locator('main h1')).toBeVisible();
 });
 
-test('the RFQs home shows its two segmented controls, with the chosen one pressed', async ({ page }) => {
-  await page.goto('/rfqs');
-  await expect(page.getByTestId('scope').locator('[aria-pressed="true"]')).toHaveCount(1);
-  await expect(page.getByTestId('tab').locator('[aria-pressed="true"]')).toHaveCount(1);
-  await page.getByTestId('scope').locator('button').nth(2).click();
-  await page.waitForURL('**scope=passed**');
-  await expect(page.getByTestId('scope').locator('button').nth(2)).toHaveAttribute('aria-pressed', 'true');
+test('the inbox home shows its smart folders, the chosen one marked (the board\'s segmented controls went with the board, round 3.2)', async ({ page }) => {
+  await page.goto('/inbox');
+  await expect(page.getByTestId('smart-folders')).toBeVisible();
+  await expect(page.getByTestId('smart-folders').locator('[aria-current="true"]')).toHaveCount(0);
+  await page.getByTestId('smart-passed_on').click();
+  await expect(page.getByTestId('smart-passed_on')).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByTestId('smart-folders').locator('[aria-current="true"]')).toHaveCount(1);
 });

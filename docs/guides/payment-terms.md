@@ -1,13 +1,13 @@
 ---
 screen: Payment terms (optional, on Policy, a customer's page and the quotation)
-path: /settings, /customers/<id>, /rfqs/<id>
+path: /settings, /customers/<id>, /inbox (the RFQ pane, step Set the price)
 who: Only the Owner switches it on, sets the company policy and writes a customer's terms. Coordinators read a customer's terms and choose terms on a quotation.
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 # Payment terms
 
-Verified against the code on 2026-12-07.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 

@@ -10,6 +10,7 @@ import { T, TD, useLang, useTr, useZone } from '@/components/T';
 import { formatWhen } from '@/lib/rfq';
 import { attachmentsZipUrl, inOrder, keepConvoOrder, loadConvoOrder, offerDownloadAll, openReadWindow, type ConvoOrder } from '@/lib/mail-window';
 import { MailFrame } from './MailFrame';
+import { paneHref } from '@/lib/pane';
 
 const people = (l: InboxAddress[]) => l.map((a) => (a.name ? `${a.name} <${a.address}>` : a.address)).join(', ');
 
@@ -91,7 +92,7 @@ export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChan
     const r = await apiFetch(`/inbox/${mailbox.id}/messages/${encodeURIComponent(item.id)}/make-rfq`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
     if (!r || !r.ok) { setMaking(false); return setMakeErr(r ? await errorText(r) : down); }
     const made = (await r.json()) as MadeRfq;
-    router.push(`/rfqs/${made.id}`);
+    router.push(paneHref(made.id, 'check_request'));   // its pane, on the same screen (decision 60)
   }
   const offerMake = !!item && !bunch && !item.rfq && !item.possible && item.canMakeRfq !== undefined;
 

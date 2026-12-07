@@ -2,6 +2,7 @@ import { expect, test } from './roles';
 import { expectNoSidewaysScroll } from './support';
 import { apiGet } from './intake-support';
 import type { Who } from './support';
+import { paneUrl } from './review-support';
 
 test.use({ viewport: { width: 390, height: 800 } });
 
@@ -38,7 +39,7 @@ test.describe('the review screens', () => {
     const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
     const ready = list.items.find((r) => r.customer?.startsWith('Compare Ready')) ?? list.items[0]!;
     for (const screen of ['check', 'price']) {
-      await page.goto(`/rfqs/${ready.id}/${screen}`);
+      await page.goto(paneUrl(ready.id, screen === 'check' ? 'check_request' : 'price_quotation'));
       await expect(page.getByTestId(screen === 'check' ? 'check-request-page' : 'review-price-page')).toBeVisible();
       await expectNoSidewaysScroll(page);
     }

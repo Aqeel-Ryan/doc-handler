@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { apiGet, langOf } from './intake-support';
+import { paneUrl } from './review-support';
 
 async function openRfq(page: Page, customer: string) {
-  await page.goto('/rfqs');
   const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}`);
+  await page.goto(paneUrl(row!.id));   // the RFQ's pane in the inbox (round 3.2): the outcome is on the customer's-answer step
   await expect(page.getByTestId('outcome-card')).toBeVisible();
 }
 

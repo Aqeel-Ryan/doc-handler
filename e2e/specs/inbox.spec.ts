@@ -48,17 +48,18 @@ const toCommon = async (page: Page) => { const sw = page.getByTestId('mailbox-sw
 test.beforeEach(async () => { await reset(); UNREAD0 = await unreadOf(); });
 test.afterAll(async () => { await reset(); });
 
-test('the coordinator lands in the inbox; the RFQ board stays in the rail', async ({ page }, info) => {
+test('the coordinator lands in the inbox; the board is gone from the rail (round 3.2: its lists are the smart folders) and its old address leads back here', async ({ page }, info) => {
   const lang = info.project.name as Lang;
   await page.goto('/');
   await page.waitForURL('**/inbox');
   await expectDirection(page, lang);
-  await expect(page.locator('main h1')).toBeVisible();
+  await expect(page.locator('main h1')).toBeAttached();
   const rail = page.locator('nav.sidebar');
   await expect(rail.locator('a.side-link[href="/inbox"]')).toHaveAttribute('aria-current', 'page');
-  await rail.locator('a.side-link[href="/rfqs"]').click();
-  await page.waitForURL('**/rfqs');
-  await expect(page.locator('main h1')).toBeVisible();
+  await expect(rail.locator('a.side-link[href="/rfqs"]')).toHaveCount(0);
+  await expect(page.getByTestId('smart-folders')).toBeVisible();
+  await page.goto('/rfqs');
+  await page.waitForURL('**/inbox');
 });
 
 test('the list is the mailbox\'s own order, its unread count equals the provider\'s, and older mail pages in', async ({ page }, info) => {
@@ -96,11 +97,11 @@ test('the list is the mailbox\'s own order, its unread count equals the provider
   expect((await state()).writes).toEqual([]);
 });
 
-test('"To do" and "All" are the two tabs ("All" is open), with folders and a search box', async ({ page }) => {
+test('no tabs any more: the smart folders (Needs me first) above the mail folders, and a search box', async ({ page }) => {
   await go(page);
-  await expect(page.getByRole('tab')).toHaveCount(2);
-  await expect(page.getByTestId('tab-all')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByTestId('tab-todo')).toHaveAttribute('aria-selected', 'false');
+  await expect(page.getByRole('tab')).toHaveCount(0);   // "To do" and "All" are gone (decision 62: "Needs me" is a filter and a smart folder)
+  await expect(page.getByTestId('tab-todo')).toHaveCount(0);
+  for (const f of ['needs_me', 'waiting_partners', 'waiting_customer', 'won', 'passed_on']) await expect(page.getByTestId(`smart-${f}`)).toBeVisible();
   for (const k of ['inbox', 'sent', 'drafts', 'archive', 'junk']) await expect(page.getByTestId(`folder-${k}`)).toBeVisible();
   await expect(page.getByTestId('mail-search')).toBeVisible();
   // step 3c: the compose buttons are there (Reply, Reply all, Forward on a mail, New mail in the list header) but pressing none of them sends or changes anything: the only buttons that send are Send in an open editor

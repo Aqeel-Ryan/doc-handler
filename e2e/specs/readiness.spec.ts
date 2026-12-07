@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { apiGet, apiSend, langOf, unique } from './intake-support';
+import { paneUrl } from './review-support';
 
 test('a blank lane says which fields are missing before partner requests can start', async ({ page }) => {
   const made = await apiSend<{ id: string }>(page, 'POST', '/rfqs', { customer: { name: unique('E2E Blank'), email: `b${Date.now().toString(36)}@blank-e2e.test` }, lane: { mode: 'FCL', equipment: {} }, source: 'form' });
-  await page.goto(`/rfqs/${made.id}/check`);
+  await page.goto(paneUrl(made.id, 'check_request'));
   const notice = page.getByTestId('readiness');
   await expect(notice).toBeVisible();
   for (const f of ['origin', 'destination', 'container_type', 'count']) await expect(notice.locator(`li[data-field="${f}"]`)).toBeVisible();
@@ -16,7 +17,7 @@ async function openRfqOf(page: import('@playwright/test').Page, customer: string
   const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
-  await page.goto(`/rfqs/${row!.id}/check`);
+  await page.goto(paneUrl(row!.id, 'check_request'));
   await expect(page.getByTestId('check-request-page')).toBeVisible();
   return row!.id;
 }
@@ -41,5 +42,7 @@ test('the name can be corrected instead: the new name is kept and confirmed', as
   await page.locator('input[name="customerName"]').fill(`Edit Company ${langOf(info)} W.L.L.`);
   await page.getByTestId('looks-right').click();
   await expect(page.getByTestId('name-confirm')).toHaveCount(0);
-  await expect(page.getByTestId('check-request-page')).toContainText(`Edit Company ${langOf(info)} W.L.L.`);
+  const id = new URL(page.url()).searchParams.get('rfq')!;
+  await page.goto(`/rfqs/${id}`);   // the RFQ's details: the corrected name is the customer's now
+  await expect(page.getByTestId('rfq-page')).toContainText(`Edit Company ${langOf(info)} W.L.L.`);
 });

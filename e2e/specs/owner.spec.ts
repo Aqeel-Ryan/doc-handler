@@ -1,6 +1,7 @@
 import { expect, test, asPerson } from './roles';
 import { apiGet, apiSend, langOf, makeRfq } from './intake-support';
 import { PEOPLE, type Lang } from './support';
+import { paneUrl } from './review-support';
 
 // The Owner (role definitions): reports per person and company policy; names the sanctions reviewers; does not work on RFQs and sees none. Owner pages: /reports, /policy, /settings/sanctions, /audit.
 test.use({ who: 'owner' });
@@ -102,8 +103,11 @@ test.describe('the Owner: no RFQ', () => {
       const r = await page.request.get(`/api/proxy${path}`);
       expect([403, 404], `GET ${path} answered ${r.status()}`).toContain(r.status());
     }
-    // the inbox is for those who work RFQs: a plain Owner gets no mail, no panel and no To do (the Owner sees reports)
-    for (const path of ['/inbox/mailboxes', '/inbox/todo', `/inbox/panel?rfqId=${made.id}`, `/inbox/bunch/${made.id}`]) {
+    // the inbox is for those who work RFQs: a plain Owner gets no mail, no pane and no Needs me (the Owner sees reports)
+    // the smart folders, "Needs me" and the tags (round 3.2, decisions 62 and 63) are the inbox's too: a plain refusal
+    for (const path of ['/inbox/rfqs?folder=needs_me', '/inbox/rfqs?folder=won', `/inbox/work?ids=${made.id}`]) expect((await page.request.get(`/api/proxy${path}`)).status(), path).toBe(403);
+    expect((await page.request.get('/api/proxy/inbox/todo')).status(), 'the To do list is gone').toBe(404);
+    for (const path of ['/inbox/mailboxes', `/inbox/panel?rfqId=${made.id}`, `/inbox/bunch/${made.id}`]) {
       const r = await page.request.get(`/api/proxy${path}`);
       expect([403, 404], `GET ${path} answered ${r.status()}`).toContain(r.status());
     }
@@ -134,7 +138,7 @@ test.describe.serial('the Owner: sanctions reviewers', () => {
     expect(reviewers.items.map((p) => p.displayName)).not.toContain(PEOPLE.owner.name);   // the Owner is not offered as a reviewer
     expect(reviewers.items.map((p) => p.displayName)).not.toContain('Mina Manager');
     expect((await mine()).canDecide).toBe(false);
-    await omar.page.goto(`/rfqs/${made.id}`);
+    await omar.page.goto(paneUrl(made.id, 'check_request'));   // the sanctions review is on the RFQ's steps in the pane (round 3.2)
     await expect(omar.page.getByTestId('sanctions-review')).toBeVisible();
     await expect(omar.page.getByTestId('hit-not-same')).toHaveCount(0);   // no way to clear for a person who is not named
     await expect(omar.page.getByTestId('hit-confirmed')).toHaveCount(0);

@@ -1,17 +1,17 @@
 ---
 screen: Partner prices
-path: /rfqs/<id> (the "Partner prices" section of the RFQ page)
-who: Everyone who can open the RFQ can read it. Owner, the assignee, or anyone while the RFQ is unassigned can change it.
-updated: 2026-12-07
+path: /inbox (the RFQ pane, step Ask the partners: /inbox?rfq=<id>&step=ask_partners)
+who: Coordinators (and an Owner marked as also a coordinator) in their own RFQ pane. The assignee, or anyone while the RFQ is unassigned, can change it.
+updated: 2026-12-08
 ---
 
 # Partner prices
 
-Verified against the code on 2026-12-07.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
-This section of the RFQ page is where you ask freight partners (agents, shipping lines, airlines, hauliers) for their price on the shipment, keep their replies, and keep the prices read from them. Spot suggests the partners whose routes fit, writes one request per partner as a draft, and later reads the replies. When you have enough prices you close the asking. Comparing prices and quoting the customer are not built yet.
+The step **Ask the partners** of the RFQ pane in the Inbox is where you ask freight partners (agents, shipping lines, airlines, hauliers) for their price on the shipment, keep their replies, and keep the prices read from them. Spot suggests the partners whose routes fit, writes one request per partner as a draft, and later reads the replies. When you have enough prices you close the asking. Comparing prices and quoting the customer are not built yet.
 
 ## What you can do here
 
@@ -79,6 +79,6 @@ When a partner's reply has no usable price in its text but carries a photo, a sc
 
 ## Related screens
 
-The RFQ page, Partners, Settings, RFQs.
+The RFQ pane, Partners, Settings, Inbox.
 
 <!-- verified against: packages/sourcing/src/quote/grounded.ts, ground.ts, model.ts; packages/db/migrations/0019_quote_evidence.sql; apps/web/components/features/sourcing/Sourcing.tsx, lib/sourcing.ts; apps/api/src/modules/sourcing/sourcing.controller.ts; packages/sourcing/src/service/sourcing.ts, customer-guard.ts, partners.ts (matchPartners), chase.ts, replies.ts; packages/db/migrations/0001_spot.sql (rfq_wait_hours default 48); docs/plans/SPOT-PLAN.md (Round 3 findings) -->

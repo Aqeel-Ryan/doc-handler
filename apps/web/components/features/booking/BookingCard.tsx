@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/components/features/inbox/pane/refresh';
 import { useEffect, useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { formatWhen } from '@/lib/rfq';
@@ -59,7 +59,7 @@ export function BookingCard({ rfqId, data }: { rfqId: string; data: BookingData 
       {data.passedOnAt && (
         <p className="notice" role="status" data-testid="passed-on-note">
           <T>This RFQ is now in “Passed on by me”. It is still yours and you can still work on it.</T>{' '}
-          <Link href="/rfqs?scope=passed&tab=all" data-testid="passed-on-link"><T>Open the list</T></Link>
+          <Link href="/inbox?folder=passed_on" data-testid="passed-on-link"><T>Open the list</T></Link>
         </p>
       )}
       {asking && <AskOnce inline choices={asking} onDone={() => { setAsking(null); router.refresh(); }} />}

@@ -1,5 +1,5 @@
 'use client';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/components/features/inbox/pane/refresh';
 import { useState } from 'react';
 import { apiFetch, errorInfo, json } from '@/lib/client';
 import { checkBody, initialAnswers, type CheckAnswers, type Refusal } from '@/lib/check';
@@ -64,12 +64,12 @@ export function CheckRequest({ rfq, imageRead, missing, lanes, reviews, quotatio
       <ConfirmationTags rfqId={rfq.id} canEdit={rfq.canEdit} items={confirmations} />
       {!started && rfq.canEdit && !quotationSent && <SameAs rfqId={rfq.id} sources={sameAs} />}
       {notApplied > 0 && <p className="notice" role="status" data-testid="recommended-not-applied">{notApplied === 1 ? <T>1 recommended value was not applied. Check it below.</T> : <T vars={{ n: notApplied }}>{'{n} recommended values were not applied. Check them below.'}</T>}</p>}
-      <RecommendedList rfqId={rfq.id} items={suggestions} canEdit={rfq.canEdit} edited={new Set(edited)} onEdit={edit} editHref={(i) => (i.kind === 'place' ? `/rfqs/${rfq.id}#edit` : null)} />
+      <RecommendedList rfqId={rfq.id} items={suggestions} canEdit={rfq.canEdit} edited={new Set(edited)} onEdit={edit} editHref={(i) => (i.kind === 'place' ? '#edit-h' : null)} />
       {need && <CustomerPick need={need} customer={rfq.customer} value={a.customer} onChange={(customer) => setA((x) => ({ ...x, customer }))} refusal={refusal} />}
       {nameOpen && <NameConfirm name={rfq.customer!.name} source={rfq.customer!.nameSource} canEdit={rfq.canEdit} value={a.name} onChange={(name) => setA((x) => ({ ...x, name }))} refusal={refusal} />}
       {rfq.customerAddress && <AddressConfirm view={rfq.customerAddress} canEdit={rfq.canEdit} value={a.address} onChange={(address) => setA((x) => ({ ...x, address }))} refusal={refusal} />}
       {imageRead && <ImageRead rfqId={rfq.id} view={imageRead} canEdit={rfq.canEdit} value={a.image} onChange={(img) => setA((x) => ({ ...x, image: img }))} refusal={refusal} />}
-      {missing.length > 0 && <Readiness missing={missing} canEdit={rfq.canEdit} note={a.note} onNote={(note) => setA((x) => ({ ...x, note }))} refusal={refusal} fixHref={`/rfqs/${rfq.id}#edit`} />}
+      {missing.length > 0 && <Readiness missing={missing} canEdit={rfq.canEdit} note={a.note} onNote={(note) => setA((x) => ({ ...x, note }))} refusal={refusal} fixHref="#edit-h" />}
       <Lanes rfqId={rfq.id} canEdit={rfq.canEdit} lanes={lanes} reviews={reviews} quotationSent={quotationSent} transshipment="" />
       {!started && sourcing && (
         <Card as="section" className="section-card" aria-labelledby="who-ask-h" data-testid="who-to-ask">

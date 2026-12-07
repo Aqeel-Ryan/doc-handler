@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant } from '@spot/db';
 import { appDb, closeDbs, makeCompany, ownerDb } from '../../../tools/dev/testkit.ts';
 import { handleInbound, linkPartnerReply } from '../src/service/index.ts';
-import { loadTodo } from '../src/inbox/index.ts';
+import { loadWorkList } from '../src/inbox/index.ts';
 import type { InboundMail } from '../src/index.ts';
 import { FakeReader, modelAnswer } from './fixtures/ports.ts';
 
@@ -29,7 +29,7 @@ async function world() {
 const mail = (w: Awaited<ReturnType<typeof world>>, o: Partial<InboundMail>): InboundMail => { seq++; return { mailboxId: w.box, providerId: `pl${seq}`, messageId: `<pl-${seq}@seaway.test>`, inReplyTo: [], references: [], threadKey: `th-${seq}`, from: { address: 'rates@seaway.test', name: 'Seaway' }, replyTo: null, to: [`sara@${w.dom}`], cc: [], subject: 'Rates', receivedAt: NOW, text: '', attachments: [], senderCheck: { verified: true }, ...o }; };
 
 describe('a known partner\'s mail that no RFQ holds', () => {
-  it('answering a mail from our domain it is stored as codes and NOT read; the To do counts ignore it; only a link by a person lets the partner reader run, on the person\'s own RFQ, once', async () => {
+  it('answering a mail from our domain it is stored as codes and NOT read; the Needs me counts ignore it; only a link by a person lets the partner reader run, on the person\'s own RFQ, once', async () => {
     const w = await world();
     const model = new FakeReader(modelAnswer({ origin: 'Shanghai', destination: 'Doha', container_type: '40HC', container_count: 1, goods: 'tiles' }));
     const made = await handleInbound(appDb(), w.t, mail(w, { from: { address: 'buyer@abc-trading.test', name: 'ABC' }, to: [`sara@${w.dom}`], subject: 'Please quote 1 x 40HC Shanghai to Doha, tiles', text: 'Please quote 1 x 40HC from Shanghai to Doha, FOB, tiles.', messageId: '<cust@abc-trading.test>' }), { reader: model, now: NOW });
@@ -47,8 +47,8 @@ describe('a known partner\'s mail that no RFQ holds', () => {
       expect(JSON.stringify((await tx.query(`SELECT * FROM triage_item`)).rows) + JSON.stringify((await tx.query(`SELECT * FROM inbound_ledger`)).rows)).not.toContain('SECRET-RATE-77');
       expect((await tx.query(`SELECT count(*)::int AS n FROM partner_reply`)).rows[0].n).toBe(0);
     });
-    const todo = await withTenant(appDb(), w.t, (tx) => loadTodo(tx, w.sara));
-    expect(todo.counts.possibleStrong + todo.counts.possibleOther, 'not counted as a Possible RFQ').toBe(0);
+    const todo = await withTenant(appDb(), w.t, (tx) => loadWorkList(tx, { userId: w.sara, role: 'coordinator' }, { folder: 'needs_me' }));
+    expect(todo.possible.strong + todo.possible.other, 'not counted as a Possible RFQ').toBe(0);
     // linking: not someone else's RFQ; not a mail that is no partner reply; then the click lets the reader run
     const seen: string[] = [];
     const hook = async (_tx: unknown, m: InboundMail) => { seen.push(m.subject); return { reason: 'a reply from partner Seaway Lines: read', intent: 'partner_reply' }; };

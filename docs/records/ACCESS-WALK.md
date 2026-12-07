@@ -223,3 +223,12 @@ Every new route is in `apps/api/test/access-walk.db.test.ts` (the first test fai
 | `PUT /me/lcl-digest/address` | person's own | the caller's own address, inside the company only (422); no id in the path or the body |
 
 The switch itself is the existing `PUT /me/choices/:key` and `POST /me/choices/change` (key `lcl_digest`); `apps/api/test/lcl-digest-api.db.test.ts` proves one person's answer never reaches another's. The reply of a colleague reaches the RFQ by the intake (`handleInbound`), not by a route.
+
+## Round 3.2 additions (8 Dec 2026): the one source, the smart folders, "Needs me"
+
+| Route | Kind | Rule |
+|---|---|---|
+| `GET /inbox/work?ids=` | coordinator only (403 for the Manager, the Owner, the Admin) | the work (step, tag, Needs me, folder) of each RFQ named that the caller may see; one they may not see is absent, never a tag (decision 12) |
+| `GET /inbox/rfqs?folder=` | coordinator only (403 for the others) | the smart folders and "Needs me": the caller's own and unassigned RFQs only, as the board's list; Possible RFQs only counted |
+
+`GET /inbox/todo` is removed (404 for everybody). `GET /inbox/panel` gains `work`. All walked in `access-walk.db.test.ts`; decision 61 (looking never changes a tag) in `apps/api/test/inbox-3b-api.db.test.ts` and `packages/intake/test/inbox-work.db.test.ts`.

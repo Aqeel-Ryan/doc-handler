@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { apiGet, langOf, makeRfq } from './intake-support';
 import { ORIGIN } from './support';
 import { asPersonApi } from './roles';
+import { paneUrl } from './review-support';
 
 // THE WEEKLY LCL LIST (decisions 50 and 51), in the browser, English first (decision 52): asked once, inline, the first time this person has a quotation on an LCL lane; off until answered; the address is inside the
 // company only; another person's answer is never shown to or changed for this person; the list is opened as a draft in the person's OWN mailbox (nothing is sent by MARSA). The worker's weekly pass has its own tests
@@ -28,7 +29,6 @@ test.describe('weekly LCL list', () => {
   test.beforeEach(({ page: _page }, info) => { test.skip(langOf(info) === 'ar', 'English first (decision 52)'); });
 
   test('before any LCL quotation: the page says she is asked later and offers no switch; the Account page does not link it', async ({ page }) => {
-    await page.goto('/rfqs');
     const made = await makeRfq(page, { mode: 'LCL', goods: 'Spare parts' });
     rfqId = made.id;
     await page.goto('/account/lcl-digest');
@@ -37,8 +37,9 @@ test.describe('weekly LCL list', () => {
     await page.goto('/account');
     await expect(page.getByRole('link', { name: 'My weekly LCL list' })).toHaveCount(0);
     // the question is not offered on the price page while she has no quotation on an LCL lane
-    await page.goto(`/rfqs/${rfqId}/price`);
-    await expect(page.getByTestId('review-price-page')).toBeVisible();
+    await page.goto(paneUrl(rfqId, 'price_quotation'));   // its pane (round 3.2), on its next step
+    await expect(page.getByTestId('rfq-pane')).toBeVisible();
+    await expect(page.locator('[data-testid^="pane-content-"] .pane-step')).toBeVisible();
     await expect(page.getByTestId('lcl-digest-ask')).toHaveCount(0);
   });
 
@@ -47,7 +48,7 @@ test.describe('weekly LCL list', () => {
       const opt = (await c.query(`INSERT INTO quote_option (tenant_id, rfq_id, run_id, partner_quote_ids, partner_names, currency, price, complete, routing, transit_days, components) VALUES (app_current_tenant(), $1, gen_random_uuid(), ARRAY[gen_random_uuid()], ARRAY['Seaway'], 'USD', 100, true, 'direct', 20, $2::jsonb) RETURNING id`, [rfqId, JSON.stringify({ origin: { state: 'missing' }, freight: { state: 'priced', amount: 100, currency: 'USD' }, destination: { state: 'missing' } })])).rows[0].id as string;
       await c.query(`INSERT INTO customer_quote (tenant_id, rfq_id, version, option_id, currency, cost_amount, margin_pct, sell_amount, margin_confirmed_by, valid_until, status, created_by) VALUES (app_current_tenant(), $1, 1, $2, 'USD', 100, 10, 110, $3, '2099-01-01', 'withdrawn', $3)`, [rfqId, opt, sara]);   // a quotation she made and withdrew: it counts as made, and it keeps the page plain
     });
-    await page.goto(`/rfqs/${rfqId}/price`);
+    await page.goto(paneUrl(rfqId, 'price_quotation'));
     const ask = page.getByTestId('lcl-digest-ask');
     await expect(ask).toBeVisible();
     await expect(page.getByTestId('ask-once-question')).toContainText('weekly list of your own LCL RFQs');

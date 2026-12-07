@@ -1,6 +1,6 @@
 import { expect, test } from './roles';
 import { apiGet, apiSend, langOf } from './intake-support';
-import { answerOption } from './review-support';
+import { answerOption, paneUrl } from './review-support';
 import { expectDirection, expectNoSidewaysScroll, type Lang } from './support';
 import { deflateSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
@@ -133,7 +133,7 @@ test.describe.serial('my footer', () => {
     const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?tab=all');
     const row = list.items.find((r) => r.customer === `Footer Ready ${lang}`);
     expect(row, 'the seed holds the footer RFQ').toBeTruthy();
-    await page.goto(`/rfqs/${row!.id}/price`);
+    await page.goto(paneUrl(row!.id, 'price_quotation'));
     await answerOption(page);
     if (lang === 'ar') await page.getByTestId('quotation-language').selectOption('ar');
     await page.getByTestId('quotation-make').click();

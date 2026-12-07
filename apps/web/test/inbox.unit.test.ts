@@ -7,8 +7,9 @@ import {
   chunk, clampPane, DEFAULT_FAVORITES, DEFAULT_LAYOUT, extendTo, favoriteFolders, favToken, folderNameOk, folderTree, idsOfRows, isSearching, listQuery, MOVES, newestFirst, nextAfterRemoval, NO_SEARCH_FILTERS, ownFolder, paneStep,
   parseFavorites, parseLayout, patchFor, rangeKeys, removesFromList, rowMenuItems, serializeLayout, shortcutOf, SHORTCUT_LIST, toggleFavorite, toggleKey, typingIn, undoGroups,
   type InboxFolder, type InboxLayout, type InboxRow, type KeyLike,
+  mergeSmart, missingWorkIds, noMail, paneHref, parseDeepLink, parseSmartFolder, parseWork, rfqsQuery, SMART_FOLDERS, SMART_WORDS, smartFolderOf, TAG_WORDS, tagText, tagTone, WORK_STEPS, workIdsOf, type RfqWork,
 } from '../lib/inbox';
-import { buildRows, changeLine, RFQ_STATE_WORDS, countryName, daysSince, fileSize, frameDoc, isInvitation, listWhen, mayPoll, mergePage, newOnes, nextHref, MIN_GAP_MS, POLL_MS, POSSIBLE_WORDS, prependNew, senderName, shouldMarkRead, viewableKind, type InboxMessageSummary, type PossibleReason } from '../lib/inbox';
+import { buildRows, changeLine, RFQ_STATE_WORDS, countryName, daysSince, fileSize, frameDoc, isInvitation, listWhen, mayPoll, mergePage, newOnes, MIN_GAP_MS, POLL_MS, POSSIBLE_WORDS, prependNew, senderName, shouldMarkRead, viewableKind, type InboxMessageSummary, type PossibleReason } from '../lib/inbox';
 import { translate } from '../lib/tr';
 import { homeFor, readsMail } from '../lib/roles';
 import { middleware } from '../middleware';
@@ -124,19 +125,20 @@ describe('small rules', () => {
 });
 
 describe('who has an inbox and where people land', () => {
-  it('a coordinator and an Owner who is also a coordinator land in the inbox; a manager on the board; a plain Owner and the Admin on their own pages', () => {
+  it('a coordinator and an Owner who is also a coordinator land in the inbox; a manager on the approvals page (no inbox, no board); a plain Owner and the Admin on their own pages', () => {
     expect(homeFor({ role: 'coordinator', alsoCoordinator: false })).toBe('/inbox');
     expect(homeFor({ role: 'owner', alsoCoordinator: true })).toBe('/inbox');
-    expect(homeFor({ role: 'manager', alsoCoordinator: false })).toBe('/rfqs');
+    expect(homeFor({ role: 'manager', alsoCoordinator: false })).toBe('/approvals');
     expect(homeFor({ role: 'owner', alsoCoordinator: false })).toBe('/reports');
     expect(homeFor({ role: 'admin', alsoCoordinator: false })).toBe('/team');
     expect(readsMail({ role: 'manager', alsoCoordinator: false })).toBe(false);
     expect(readsMail({ role: 'admin', alsoCoordinator: true })).toBe(false);
   });
-  it('the rail offers the inbox only to those who read mail, and the board stays in the rail', () => {
+  it('the rail offers the inbox only to those who read mail, the approvals page to a manager, and no board (decisions 60 and 63)', () => {
     const s = src('components/layout/Sidebar.tsx');
-    expect(s).toContain("readsMail(u) && link({ href: '/inbox'");
-    expect(s).toContain("href: '/rfqs', label: uiText('RFQs')");
+    expect(s).toContain("readsMail(u) ? link({ href: '/inbox'");
+    expect(s).toContain("link({ href: '/approvals', label: uiText('Approvals')");
+    expect(s).not.toContain("href: '/rfqs', label: uiText('RFQs')");
   });
 });
 
@@ -212,10 +214,6 @@ describe('words for the panel', () => {
     expect(countryName('QA', 'en')).toBe('Qatar');
     expect(countryName('cn', 'ar')).toBe('الصين');
     expect(countryName(null, 'en')).toBe('');
-  });
-  it('the next-step button leads to the RFQ page at the section', () => {
-    expect(nextHref({ key: 'review_price', rfqId: 'r1', target: { section: 'compare', anchor: 'cmp-h' } })).toBe('/rfqs/r1#cmp-h');
-    expect(nextHref({ key: 'open', rfqId: 'r1', target: { section: 'top', anchor: '' } })).toBe('/rfqs/r1');
   });
   it('the panel is asked for only for RFQ mail and a Possible RFQ: never on hover, always with look=1', () => {
     const view = code('components/features/inbox/InboxView.tsx');
@@ -445,5 +443,140 @@ describe('folders: favorites, the tree, own folders', () => {
     expect(folderNameOk('  ')).toBe(false);
     expect(folderNameOk('a/b')).toBe(false);
     expect(folderNameOk('x'.repeat(121))).toBe(false);
+  });
+});
+
+// ───────────────────────── round 3.2: the status tag, "Needs me", smart folders, deep links (decisions 61 to 63) ─────────────────────────
+describe('round 3.2: the status tag of an RFQ row (decision 61)', () => {
+  const w = (code: string, whose: RfqWork['tag']['whose'], params: Record<string, string | number> = {}, folder: RfqWork['folder'] = 'other'): RfqWork => ({ step: 'check_request', tag: { whose, code, params }, needsMe: whose === 'you', folder });
+  it('every code reads as whose turn and what next; a "Needs you" tag always says "Needs you" in words and has the strong look', () => {
+    const table: Array<[RfqWork, string, string]> = [
+      [w('needs_check', 'you'), 'Needs you: check the request', 'need'],
+      [w('needs_send_requests', 'you'), 'Needs you: send the partner requests', 'need'],
+      [w('waiting_partners', 'partners', { replied: 2, asked: 3 }), 'Waiting on partners, 2 of 3 replied', 'wait'],
+      [w('waiting_partners', 'partners'), 'Waiting on partners', 'wait'],
+      [w('no_partner_reply', 'you'), 'Needs you: no partner replied in time', 'need'],
+      [w('needs_compare', 'you'), 'Needs you: compare prices', 'need'],
+      [w('needs_quotation', 'you'), 'Needs you: set the price', 'need'],
+      [w('waiting_manager', 'manager'), 'Waiting on your manager', 'wait'],
+      [w('approval_back', 'you'), 'Needs you: your manager answered', 'need'],
+      [w('waiting_customer', 'customer'), 'Waiting on customer', 'wait'],
+      [w('quotation_lapsing', 'you', { date: '2026-12-09T08:00:00Z' }), 'Needs you: the quotation lapses on 9 Dec', 'need'],
+      [w('quotation_lapsing', 'you'), 'Needs you: the quotation lapses soon', 'need'],
+      [w('waiting_colleague', 'colleague'), 'Waiting on a colleague', 'wait'],
+      [w('unassigned', 'you'), 'Needs you: nobody has this RFQ yet', 'need'],
+      [w('needs_handover', 'you'), 'Needs you: the hand-over', 'need'],
+      [w('won', 'done'), 'Won', 'done'],
+      [w('lost', 'nobody'), 'Lost', 'quiet'],
+      [w('a_new_code', 'you'), 'Needs you', 'need'],
+      [w('a_new_code', 'customer'), 'Waiting on customer', 'wait'],
+    ];
+    for (const [work, text, tone] of table) {
+      expect(tagText(work, 'en', 'Asia/Qatar'), work.tag.code).toBe(text);
+      expect(tagTone(work.tag.whose), work.tag.code).toBe(tone);
+      if (work.tag.whose === 'you') expect(tagText(work, 'en', 'Asia/Qatar').startsWith('Needs you')).toBe(true);
+    }
+    for (const [code, words] of Object.entries(TAG_WORDS)) expect(words.startsWith('Needs you'), code).toBe(code.startsWith('needs_') || ['no_partner_reply', 'no_prices', 'approval_back', 'quotation_lapsing', 'customer_answered', 'colleague_replied', 'unassigned'].includes(code));
+  });
+  it('the tag comes from the work only: a row\'s mail being opened or marked read asks nothing (the RFQ ids are the same)', () => {
+    const m = (id: string, rfq: string | null, read: boolean) => ({ id, read, rfq: rfq ? { id: rfq, reference: 'R', state: 'open', role: 'customer' as const } : undefined });
+    const before = [m('a', 'r1', false), m('b', null, false), m('c', 'r1', false), m('d', 'r2', true)];
+    const have = new Map<string, RfqWork>([['r1', w('needs_check', 'you')]]);
+    expect(missingWorkIds(before, have)).toEqual(['r2']);
+    expect(workIdsOf(before)).toEqual(['r1', 'r2']);   // ordinary mail (b) has no tag and is never asked for
+    const after = before.map((x) => ({ ...x, read: true }));
+    expect(missingWorkIds(after, have)).toEqual(missingWorkIds(before, have));
+    have.set('r2', w('won', 'done'));
+    expect(missingWorkIds(after, have)).toEqual([]);
+  });
+  it('the work answer is read in the shapes the server may give, and anything else is ignored', () => {
+    const one = w('needs_check', 'you');
+    expect([...parseWork({ work: { r1: one } }).keys()]).toEqual(['r1']);
+    expect([...parseWork({ items: [{ rfqId: 'r1', work: one }, { rfqId: 'r2', work: { nope: 1 } }] }).keys()]).toEqual(['r1']);
+    expect([...parseWork({ r1: one }).keys()]).toEqual(['r1']);
+    expect(parseWork(null).size).toBe(0);
+    expect(parseWork('x').size).toBe(0);
+  });
+  it('the screen asks for tags in the list effect, on Refresh, on the 60 s timer and after the pane moved the work: never from opening, the body shown or a mark', () => {
+    const view = code('components/features/inbox/InboxView.tsx');
+    const body = (from: string, to: string) => view.slice(view.indexOf(from), view.indexOf(to, view.indexOf(from) + from.length));
+    for (const [from, to] of [['const onBodyShown', 'const open ='], ['const open = (s: Selected)', 'const back ='], ['async function change(', 'const onBodyShown'], ['const patch = (', 'async function change(']] as const) {
+      const part = body(from, to);
+      expect(part.length, from).toBeGreaterThan(20);
+      expect(/askWork|refreshTags|countNeedsMe|\/inbox\/work|\/inbox\/rfqs/.test(part), from).toBe(false);
+    }
+    expect(view.split('/inbox/work?').length - 1).toBe(1);
+    // the tag is drawn on RFQ rows only (a bunch row and a smart-folder row), never on an ordinary mail row
+    expect(view.split('{rowTag(').length - 1).toBe(2);
+    const bunchPart = body("{r.kind === 'bunch' && (", "{r.kind === 'mail' && r.m.dismissed");
+    expect(bunchPart).toContain('rowTag(work.get(r.rfq.id))');
+  });
+});
+
+describe('round 3.2: "Needs me" and the smart folders (decisions 62 and 63)', () => {
+  const w = (whose: RfqWork['tag']['whose'], folder: RfqWork['folder']): RfqWork => ({ step: 'compare', tag: { whose, code: 'x', params: {} }, needsMe: whose === 'you', folder });
+  it('the smart folders are, in order: Needs me, Waiting on partners, Waiting on customer, Won, Passed on by me', () => {
+    expect([...SMART_FOLDERS]).toEqual(['needs_me', 'waiting_partners', 'waiting_customer', 'won', 'passed_on']);
+    expect(SMART_FOLDERS.map((f) => SMART_WORDS[f])).toEqual(['Needs me', 'Waiting on partners', 'Waiting on customer', 'Won', 'Passed on by me']);
+  });
+  it('an RFQ sits in the folder of its work; "Needs you" is always Needs me; other work is in none', () => {
+    expect(smartFolderOf(w('you', 'needs_me'))).toBe('needs_me');
+    expect(smartFolderOf(w('you', 'other'))).toBe('needs_me');
+    expect(smartFolderOf(w('partners', 'waiting_partners'))).toBe('waiting_partners');
+    expect(smartFolderOf(w('customer', 'waiting_customer'))).toBe('waiting_customer');
+    expect(smartFolderOf(w('done', 'won'))).toBe('won');
+    expect(smartFolderOf(w('nobody', 'passed_on'))).toBe('passed_on');
+    expect(smartFolderOf(w('colleague', 'other'))).toBeNull();
+  });
+  it('a folder is asked by name and paged; the next page goes below and no RFQ is listed twice', () => {
+    expect(rfqsQuery('needs_me').toString()).toBe('folder=needs_me');
+    expect(rfqsQuery('won', 'c1').toString()).toBe('folder=won&cursor=c1');
+    const row = (id: string) => ({ rfqId: id, reference: id, customer: null, work: w('you', 'needs_me'), latestMail: null });
+    expect(mergeSmart([row('a'), row('b')], [row('b'), row('c')]).map((x) => x.rfqId)).toEqual(['a', 'b', 'c']);
+  });
+  it('an RFQ with no mail opens its pane alone; one with mail (even in another mailbox) shows its conversation', () => {
+    expect(noMail({ latestMail: null, mails: 0 })).toBe(true);
+    expect(noMail({})).toBe(true);
+    expect(noMail({ latestMail: null, mails: 2 })).toBe(false);
+    expect(noMail({ latestMail: { mailboxId: 'm', messageId: 'x' }, mails: 1 })).toBe(false);
+  });
+  it('/inbox?folder=<smart folder> opens that smart folder; anything else opens none', () => {
+    for (const f of SMART_FOLDERS) expect(parseSmartFolder(f)).toBe(f);
+    expect(parseSmartFolder(['passed_on'])).toBe('passed_on');
+    expect(parseSmartFolder('possible')).toBeNull();
+    expect(parseSmartFolder(undefined)).toBeNull();
+  });
+  it('"Needs me" is in the Filter menu beside Unread and Flagged, a chip near the list head, and the first smart folder; the "To do" tab is gone', () => {
+    const view = code('components/features/inbox/InboxView.tsx');
+    expect(view).toContain("testId: 'filter-needs-me'");
+    expect(view).toContain("f === 'flagged' ? [e, { id: 'needs_me'");
+    expect(view).toContain('data-testid="needs-me-chip"');
+    expect(view).not.toMatch(/tab-todo|todo-list|\/inbox\/todo|loadTodo/);
+    const pane = code('components/features/inbox/FolderPane.tsx');
+    expect(pane.indexOf('smart-folders')).toBeGreaterThan(-1);
+    expect(pane.indexOf('smart-folders')).toBeLessThan(pane.indexOf('data-testid="favorites"'));
+    expect(pane).toContain('data-testid={`smart-${sf}`}');
+    expect(pane).toContain('data-testid={`smart-count-${sf}`}');
+  });
+});
+
+describe('round 3.2: the deep link of the pane (/inbox?rfq=<id>&step=<step>)', () => {
+  const id = '3f2b8c1e-9a4d-4c2b-8e1f-0a1b2c3d4e5f';
+  it('an RFQ id and a known step are read; a bad id is ignored; an unknown step means "the next step"', () => {
+    expect(parseDeepLink({ rfq: id, step: 'compare' })).toEqual({ rfqId: id, step: 'compare' });
+    expect(parseDeepLink({ rfq: id.toUpperCase() })).toEqual({ rfqId: id, step: null });
+    expect(parseDeepLink({ rfq: id, step: 'delete_everything' })).toEqual({ rfqId: id, step: null });
+    expect(parseDeepLink({ rfq: [id, 'x'], step: ['won_booking'] })).toEqual({ rfqId: id, step: 'won_booking' });
+    expect(parseDeepLink({ rfq: 'R-2026-0001' })).toBeNull();
+    expect(parseDeepLink({})).toBeNull();
+    for (const s of WORK_STEPS) expect(parseDeepLink({ rfq: id, step: s })?.step).toBe(s);
+    expect(paneHref(id, 'compare')).toBe(`/inbox?rfq=${id}&step=compare`);
+    expect(paneHref(id)).toBe(`/inbox?rfq=${id}`);
+  });
+  it('the deep link opens the RFQ as a bunch with no opened mail (nothing is marked read) and never changes the address', () => {
+    const view = code('components/features/inbox/InboxView.tsx');
+    const part = view.slice(view.indexOf('const deepKey'), view.indexOf('}, [deepKey'));
+    expect(part).toContain("latest: null");
+    expect(/change\(|act\(|json\('POST'|router|history/.test(part)).toBe(false);
   });
 });

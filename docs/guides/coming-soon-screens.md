@@ -2,12 +2,12 @@
 screen: Destination tariff
 path: /destination-tariff
 who: Everyone signed in can open them. They are placeholder pages: there is nothing to do on them yet.
-updated: 2026-12-03
+updated: 2026-12-08
 ---
 
 # Coming screens: Destination tariff
 
-Verified against the code on 2026-12-03.
+Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
@@ -41,6 +41,6 @@ These entries sit under "Records" in the left menu (with Customers and Partners)
 
 ## Related screens
 
-RFQs, Partners, Customers, Settings, Partner prices, Rate sheets.
+Inbox, Partners, Customers, Settings, Partner prices, Rate sheets.
 
 <!-- verified against: apps/web/app/(app)/destination-tariff/page.tsx, archive/page.tsx, design/page.tsx, components/ui/index.tsx (ComingPage), components/layout/Sidebar.tsx; packages/access/src/permissions.ts (rates.manage, tariff.manage, margin.manage); docs/plans/SPOT-PLAN.md (decisions, second batch) -->

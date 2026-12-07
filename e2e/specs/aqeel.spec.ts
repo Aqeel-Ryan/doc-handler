@@ -46,10 +46,10 @@ test('the dock opens, minimises with Escape, keeps the conversation across pages
   await page.locator('[data-starter="my_rfqs"]').click();
   await expect(page.getByTestId('assistant-answer')).toContainText('RFQ-');
   const records = page.getByTestId('assistant-records').locator('a');
-  await expect(records.first()).toHaveAttribute('href', /^\/rfqs\/[0-9a-f-]{36}$/);
+  await expect(records.first()).toHaveAttribute('href', /^\/inbox\?rfq=[0-9a-f-]{36}(&step=\w+)?$/);   // the RFQ's pane in the inbox (round 3.2)
   const href = (await records.first().getAttribute('href'))!;
   await records.first().click();
-  await page.waitForURL(`**${href}`);
+  await page.waitForURL((u) => `${u.pathname}${u.search}` === href);
   await expect(page.getByTestId('assistant-answer')).toBeVisible();   // still there on the next page
   await page.getByTestId('assistant-minimise').click();
   await openDock(page);
@@ -174,7 +174,7 @@ test('pasted text gives a New-RFQ card that shows what it will create, and creat
   await expect(card).toHaveAttribute('data-state', 'confirmed');
   expect(calls).toEqual(['POST /api/proxy/rfqs']);
   await card.getByTestId('card-created').click();
-  await page.waitForURL(/\/rfqs\/[0-9a-f-]{36}$/);
+  await page.waitForURL(/\/inbox\?rfq=[0-9a-f-]{36}&step=check_request$/);   // its pane in the inbox, on "Check the request" (round 3.2)
 });
 
 test('at the daily limit (the Admin sets it) free typing stops and the buttons still work', async ({ page, browser }, info) => {

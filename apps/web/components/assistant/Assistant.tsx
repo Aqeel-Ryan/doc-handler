@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { apiFetch, errorText, json } from '@/lib/client';
 import { NOT_KEPT, type AqeelAnswer, type AqeelDraft, type AqeelStatus, type CardEntry, type CardView, type StoredMessage, type Turn } from '@/lib/aqeel';
 import { safeFrom } from '@/lib/words';
+import { paneHref, paneLink } from '@/lib/pane';
 import { Icon } from '@/components/ui';
 import { T, useTr } from '@/components/T';
 import { Ship } from './Ship';
@@ -121,7 +122,7 @@ export function AssistantProvider({ children, initial }: { children: React.React
       if (!r.ok) note = await errorText(r);
       else if (action === 'create_rfq') {
         const made = (await r.json().catch(() => null)) as { id?: string } | null;
-        if (made?.id) createdHref = `/rfqs/${made.id}`;
+        if (made?.id) createdHref = paneHref(made.id, 'check_request');
       }
       const now = await fetchCard(id);
       // 409 because it changed: the server answers with a NEW card, which takes this one's place, with the reason above it
@@ -231,7 +232,7 @@ export function AssistantDock() {
             {t.question !== null && <p className="assist-q" dir="auto">{t.question}</p>}
             {t.answer !== null && <div className="assist-a" data-testid="assistant-answer">{t.notKept ? <p><T>(a summary of mail, not kept)</T></p> : <Markdown text={t.answer} />}</div>}
             {t.records.length > 0 && (
-              <p className="small assist-records" data-testid="assistant-records"><T>Records used</T>: {t.records.map((r, i) => <span key={`${r.type}:${r.id}`}>{i ? ' · ' : ''}<Link href={safeFrom(r.href)} dir="auto" onClick={followed}>{r.label}</Link></span>)}</p>
+              <p className="small assist-records" data-testid="assistant-records"><T>Records used</T>: {t.records.map((r, i) => <span key={`${r.type}:${r.id}`}>{i ? ' · ' : ''}<Link href={safeFrom(paneLink(r.href))} dir="auto" onClick={followed}>{r.label}</Link></span>)}</p>
             )}
             {t.drafts.map((d) => <DraftBlock key={d.messageId} draft={d} onFollow={followed} />)}
             {t.cards.map((c) => <ConfirmCard key={c.view.id} entry={c} onFollow={followed} />)}
