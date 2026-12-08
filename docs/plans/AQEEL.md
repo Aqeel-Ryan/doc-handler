@@ -109,14 +109,14 @@ Around it:
 | `AssistantProvider/Dock` | Same shell, renamed Aqeel; add: card component, "Link WhatsApp" entry, daily-cap line, language direction; history loads from `/aqeel/conversation` (30 days, not 20 rows); starters per Spot page (RFQ list, RFQ page, partners, triage); name from i18n, not a setting. Place bottom corner by logical property (bottom-end) [verified old behaviour]. |
 | `AlexPanel.tsx`, `AssistantName.tsx`, `alex/page.tsx` | Drop the Build panel and name setting. Keep the full-page view (same conversation) only if the owner wants it (Q16). |
 | `tools/scripts/alex-eval.ts`, `alex-build-eval.ts` | `aqeel-eval.ts` over the new set (planner accuracy, refusals, injection) and a presenter check; drop build eval. Fixture folder `fixtures/aqeel/` and cassettes under the existing `fixtures/llm-cassettes` scheme (key includes instructions, so a prompt change forces a re-record: freeze the prompt before recording). |
-| `whatsapp.ts` | Keep the adapter; **staff only**: remove `authority.audience === 'external'` grant branch usage (no customer send exists); remove `image/document` parse (media out of scope, section J); add `statuses` read for delivery failures; add `WA_WABA_ID` optional self-check. |
+| `whatsapp.ts` | Keep the adapter; **staff only**: remove `authority.audience === 'external'` grant branch usage (no customer send exists); remove `image/document` parse (media out of scope, section J); add `statuses` read for delivery failures; add `WA_WABA_ID` optional self-check. **[reconciled 8 Dec, batch 4]** This holds for the staff line only, which stays text only (J7). The customer line (WHATSAPP-INBOX) parses media and button taps in its own module. A structural test keeps the two lines from importing each other. |
 | `identity.ts` | Tables renamed (`whatsapp_identity`, `whatsapp_registry`, `whatsapp_link_code`); **registry key becomes an HMAC with a key, not a plain sha256** (a phone number space is small; `addressHash` :27 can be reversed by enumeration); phone stored encrypted with the keyring (`packages/kernel/src/keyring.ts`); two roles only (no department/scope); alert preferences; STOP state. Keep "a number moves to whoever redeems a code from it" but notify the previous holder in the app. |
 | `handle.ts` | Rewrite the middle: after a linked person is found, route to the Aqeel WhatsApp tool subset, not `runTool`; **do not log text of an intake message** (:90 stores 500 chars; new rule: only "intake, N characters, RFQ id"); queue the work instead of doing it before the 200 (Q14). |
 | `tools.ts` | Replace by the WhatsApp subset of the Aqeel registry: my RFQs, status of one, what waits on me, unassigned, help, intake. Keep `chooseFromText` style for zero-cost rules (digits 1/2/3, a bare reference), keep link outputs through `webBase` (:135). `start_booking` becomes `intake_rfq` (below). |
 | `deliver.ts` | Keep window logic; **`sendNotice` must never pass alert text into a template (:53)**: the template gets only the variables defined in section K (reference, hours, date). Add per-user outbound limit (the reference prompt says max 20 an hour per channel, [verified `reference/SALES-MODULE-PROMPT.md:156`]). Log status without text. |
 | `whatsapp.controller.ts` | Keep handshake, signature, link-code with `wa.me` deep link, status, unlink. Drop Telegram. Add: alert preference routes, STOP handling, "prices on WhatsApp" setting read. Needs **raw body capture**: `apps/api/src/app.module.ts:32` has only `useBodyParser('json', { limit: '1mb' })` and `grep rawBody apps/api/src` finds nothing [verified], so the JSON parser needs a `verify` hook that keeps the raw bytes. |
 | `draft-approval.ts` | **Not ported** (rule: no action from WhatsApp). Its mechanics become the in-app confirm card (section F). |
-| `customer.ts`, `whatsapp-window.ts`, `intake.ts`, `telegram.ts`, `poll.ts`, `customer_whatsapp_window` | Dropped (staff only; no customer WhatsApp; no stranger numbers kept; no media). |
+| `customer.ts`, `whatsapp-window.ts`, `intake.ts`, `telegram.ts`, `poll.ts`, `customer_whatsapp_window` | Dropped (staff only; no customer WhatsApp; no stranger numbers kept; no media). **[reconciled 8 Dec, batch 4]** Customer WhatsApp is in, as a separate customer line (decision 67, WHATSAPP-INBOX). These old files are still not ported: the customer line sends through the one Send route, not `customer.ts`'s grant. |
 | `packages/llm` (new repo) | `UsageEntry`/`runWithUsage` carry `tenantId` only (`usage.ts:33-37`) [verified]: add `userId`, a `llm_usage.user_id` column and `task` names `aqeel-plan`, `aqeel-answer`. Add `TASKS` entries routed to Haiku (`routing.ts:9-19`). Add a user-cap check before the call (section I). |
 | `apps/api/test/no-auto-send.unit.test.ts` (new repo) | Extend (section F4). |
 
@@ -213,7 +213,7 @@ pending --Dismiss--> dismissed
 - **Who may click:** only `card.user_id` = the signed-in user of the same tenant, with the permission the route needs (`rfq.work`, `canEditRfq`, send permission, sanctions guard on send). Another user opening the card id gets "not found". An Owner cannot click a coordinator's card. A card shown to a user whose role lost the right shows disabled with the route's reason.
 - **Expiry rule:** 30 minutes from the last time it was shown; a "Show again" button builds a fresh card (re-reading everything). A thread reopened tomorrow shows expired cards greyed.
 - **What the person sees:** inside the Aqeel dock thread, a bordered block under the answer: title ("Send this email"), RFQ reference and customer, a table **To / Cc / Subject / Body (the whole text, scrollable) / Attachments / From mailbox**, then **Send**, **Open the draft to edit**, **Dismiss**. After the click: the route's own result line ("Sent to ...", or "Nothing was sent: <reason>"). Keyboard reachable, RTL, focus moves to Send when the card appears. A long body is shown in full (SEC-042 rule from the old approval, `draft-approval.ts:58`); there is no summary instead of the text.
-- **On WhatsApp:** no card and no button. Any request for an act gets "I can't do that here. Open it in the app:" and a link to the RFQ page (`/rfqs/<id>`), where Aqeel (or the normal page) offers it. No card row is created from WhatsApp.
+- **On WhatsApp:** no card and no button. Any request for an act gets "I can't do that here. Open it in the app:" and a link to the RFQ page (`/rfqs/<id>`), where Aqeel (or the normal page) offers it. No card row is created from WhatsApp. **[reconciled 8 Dec, batch 4]** Replaced by decision 67 and the order. On WhatsApp a card is an `aqeel_card` row, built by `buildCard` as here and sent as reply buttons: the facts as text, a "Confirm" button with id `card:<card id>:<digest prefix>`, and "Dismiss". The tap is the person's press (J9). `send` is never offered on WhatsApp: a send request gets a link to the draft in MARSA.
 
 ### F3. Audit and timeline
 | When | Entry |
@@ -287,7 +287,7 @@ Fixtures are synthetic; the model is a fake reader that **obeys** the injected t
 | `whatsapp_alert_pref` | user_id, kind, enabled default **false**, updated_at | PK (user, kind) |
 | `whatsapp_seen` | provider_id PK, received_at | dedupe, keep 14 days (old kept 3, `identity.ts:147`) |
 | `whatsapp_outbound` | id, user_id, template name or `window`, rfq_id, provider_id, status, error, at | **no text, no parameters** |
-| settings (columns on `company_setting`) | `aqeel_enabled` default true, `aqeel_retention_days` default 30 (1 to 365), `aqeel_daily_questions` default 60, `aqeel_daily_usd` default 0.25, `whatsapp_prices_enabled` default false, `whatsapp_enabled` default false | Owner only (`settings.manage`) |
+| settings (columns on `company_setting`) | `aqeel_enabled` default true, `aqeel_retention_days` default 30 (1 to 365), `aqeel_daily_questions` default 60, `aqeel_daily_usd` default 0.25, `whatsapp_prices_enabled` default false, `whatsapp_enabled` default false | Owner only (`settings.manage`) **[reconciled 8 Dec, batch 4]** `whatsapp_prices_enabled` exists (migration 0027) and is the Owner's policy switch, though no route sets it yet (round 4.4 adds one). There is no `whatsapp_enabled` column. The per-line on/off sits on the `whatsapp_connection` record and belongs to the Admin ("mail and WhatsApp integration"). `aqeel_enabled` is the Admin's switch (decision 24). |
 | usage cap | **no new table**: `llm_usage` gets `user_id uuid` and an index `(tenant_id, user_id, at)`; the cap reads today's rows | one source of truth; every call is already logged [verified usage.ts:40-49] |
 
 ### H2. Retention
@@ -347,9 +347,27 @@ Database tests use a fake reader (as `alex.db.test.ts:107-125`), not cassettes; 
 
 ## J. WHATSAPP (Round 10)
 
+**[reconciled 8 Dec, batch 4]** Reconciled with DECISIONS.md 1 to 70 in round 4.2 (`docs/records/WHATSAPP-RECONCILE.md`, which wins where they differ). Decision 67 makes this the **staff line**: one of two numbers, direct route only. The customer line is `docs/plans/WHATSAPP-INBOX.md`. The staff line is built in round 4.4.
+- **Who:** a coordinator, an Owner marked also a coordinator, or a Manager (only while the Managers switch is on) links their own account. A plain Owner and the Admin have no staff line. An unlinked number gets no reply.
+- **Tasks:** each task possible on WhatsApp is done by a **confirm button** (table in the record, section 5). **Sending a prepared mail stays in MARSA** (an alert and a link).
+- **Approvals:** a Manager approves or declines by button only where the Owner allows prices on WhatsApp; otherwise an alert and a link.
+- **Alerts** follow `docs/records/ALERTS-QUIET.md`.
+- **Limits:** visibility and role limits are exactly those of the web app.
+
 ### J1. Scope
 Staff only. A linked person gets: **my RFQs**, **status of one**, **what waits on me**, **unassigned**, short replies with a link into the app; **intake** of a forwarded or typed message as an RFQ assigned to them; **opt-in alerts**. Nothing is sent to anyone else, no action runs, no cost/margin/partner rate unless "prices on WhatsApp" is on.
 Aqeel on WhatsApp uses the same planner restricted to tools 1, 2, 3, 4, 13 (help) and 14 (links), plus the intake path; every other request gets the "open it in the app" reply with a link (section F2).
+
+**[reconciled 8 Dec, batch 4]** Replaced (decision 67).
+- **The planner:** the same planner over the **26** frozen tools (`packages/aqeel/src/catalogue.ts`; no tool is added). The person's real role and `rfqVisibleSql` decide what each tool returns, exactly as in the app.
+- **Reads:** allowed, with money stripped unless the Owner allows prices.
+- **Prepare and act tools:** run by a confirm button.
+- **Never on WhatsApp:** `propose_send`.
+- **Intake:** text is read and shown, then "Create RFQ" by button. It is not created at once.
+- **Managers:** a new permission `aqeel.whatsapp` (coordinator and Manager); in-app Aqeel stays coordinator-only (`aqeel.use`). A Manager's tools are the reads they may do in the app (their coordinators' RFQs, approvals waiting on them, `rfq_money` only where prices are allowed).
+- **Aqeel switched off** (decision 24): the staff line keeps alerts, link, unlink and STOP, and answers a question with one fixed line.
+
+The task table is in WHATSAPP-RECONCILE section 5.
 
 ### J2. What ports from `packages/channels`, and Telegram
 Ports: section B and C. **Telegram is dropped:** the owner asked only for WhatsApp; SPOT-PLAN 4.22 already said "Telegram/WhatsApp: out" [verified], and the old guide says Telegram was parked. Dropping saves `telegram.ts`, `poll.ts`, the polling worker and a secret. (Q3 confirms.)
@@ -357,6 +375,7 @@ Ports: section B and C. **Telegram is dropped:** the owner asked only for WhatsA
 ### J3. Webhook, verification, replay
 - `GET /webhooks/whatsapp`: handshake with `hub.verify_token` against `WA_VERIFY_TOKEN` (port).
 - `POST /webhooks/whatsapp`: raw-body HMAC check against `X-Hub-Signature-256` with `WA_APP_SECRET` (port, strict, constant time); 503 while not configured; reject bodies over a size cap; only the configured `phone_number_id` is read (port, `whatsapp.ts:86-87`).
+- **[reconciled 8 Dec, batch 4]** The paths are per connection: `GET|POST /webhooks/whatsapp/:connectionKey`, with the secrets in the `whatsapp_connection` record sealed in the `WA` key ring (WHATSAPP-INBOX 10). "No timestamp" is now verified (WHATSAPP-INBOX 4.5).
 - **Replay:** Meta signatures carry no timestamp [unverified], so replay protection is the message-id dedupe (`whatsapp_seen`, 14 days) plus ignoring a message whose own timestamp is more than 48 hours old for answering (it is stale); no action runs from WhatsApp anyway.
 - **Respond fast:** verify, dedupe, enqueue on the existing BullMQ queue (`apps/worker/src/main.ts`), answer 200; the worker runs the planner and sends the reply. The old route did the work before answering, capped at 15 s, because of Cloud Run (`whatsapp.controller.ts:49-55`); Meta expects a quick 200 and redelivers slow ones [unverified]. Hosting is undecided (END-CHECKLIST), so the queue is the safe choice (Q14).
 
@@ -365,12 +384,17 @@ Ports: section B and C. **Telegram is dropped:** the owner asked only for WhatsA
 - **Alerts started by the system need an approved template when the window is closed** (almost always, since people do not message the number daily). No template approved or `WA_ALERTS` off = not sent, `whatsapp_outbound.status = 'skipped'`, and the alert stays in the app.
 - **No PII in templates:** variables are only the RFQ reference (`RFQ-2026-0042`), a number of hours, and a date. No customer, partner, amount, address. The old code put 200 characters of alert text into a template (`deliver.ts:53`); that goes.
 - Alert kinds and their mapping to today's `alert.kind` values: allotted to you = `rfq_new`; unclaimed = `rfq_unclaimed`; partner replied = `partner_replied` and `review_open`; customer answered = `mail_on_rfq` until Round 5 adds `customer_answered`; quotation expiring = `quote_expiring` (Round 5). Opt-in is per user and per kind, default off. Max 20 alerts per user per hour (reference prompt line 156 [verified]); beyond it one "N more, open Spot" message.
+- **[reconciled 8 Dec, batch 4]** Stale.
+  - **Kinds:** the staff line carries the kinds of `docs/records/ALERTS-QUIET.md` whose receiver can link a number: `rfq_new`, `rfq_unclaimed`, `mail_on_rfq`, `partner_replied`, `customer_answered`, `review_open`, `draft_ready`, `chase_exhausted`, `mail_unhandled`, `approval_needed`, `approval_reminder`, `approval_decided`, `approval_withdrawn`, `sanctions` (reference only; the decision stays in the app), `colleague_answered` and `lcl_digest_ready`. `quote_expiring` is removed, and `account_locked` goes to the Admin, who has no staff line.
+  - **Limits:** **6 an hour and 30 a day per user, working hours only** (SPOT-PLAN answer (17), END-CHECKLIST 10.6), then one "more updates" message.
+  - **Opt-in:** per user and per kind, off by default.
+  - **Approval buttons:** `approval_needed` and `approval_reminder` carry Approve and Decline buttons only where prices are allowed on WhatsApp.
 
 ### J5. STOP and opt-out
 "STOP", "إيقاف" (and "unsubscribe") from a linked number: all `whatsapp_alert_pref.enabled = false`, `stopped_at` set, one confirmation reply, no further alert. "START" re-enables only what the person had opted in to in the app. "unlink" / "إلغاء الربط" unlinks (port). The app has the same toggles.
 
 ### J6. Rate limits
-Unknown sender: one pointer reply, at most 3 an hour, no data (port). Failed link tries: 5 an hour per sender, counted in the database, failures only (port). Linked person: 30 messages an hour that reach a model, plus the daily question cap (I3); rules-path lookups are free. Outbound: 20 alerts an hour per user. Meta's own messaging limits and quality rating apply [unverified details]; do not blast.
+Unknown sender: one pointer reply, at most 3 an hour, no data (port). Failed link tries: 5 an hour per sender, counted in the database, failures only (port). Linked person: 30 messages an hour that reach a model, plus the daily question cap (I3); rules-path lookups are free. Outbound: 20 alerts an hour per user. **[reconciled 8 Dec, batch 4]** Unknown sender: **no reply at all** (the order). Outbound alerts: 6 an hour and 30 a day, in working hours. Meta's own messaging limits and quality rating apply [unverified details]; do not blast.
 
 ### J7. Media
 **Text only.** Images, documents, voice notes, video, stickers, location and contacts get one reply in the open window: "I can read text only. Type or forward the text, or add the file in the app." Out of scope for Round 10: voice notes (needs a speech-to-text service, none chosen), photos of RFQ lists (a later use of the Round 8 image reader, Q4), customer files. The old `intake.ts` file hold is not ported.
@@ -379,11 +403,17 @@ Unknown sender: one pointer reply, at most 3 an hour, no data (port). Failed lin
 1. Signed-in person opens Account (or the Aqeel dock) and presses **Link my WhatsApp**: `POST /whatsapp/link-code` returns `ABCD-EFGH`, 10 minutes, and a `https://wa.me/<number>?text=link%20ABCD-EFGH` link (port of `whatsapp.controller.ts:91-106`).
 2. They send the code from their phone to the business number. The webhook redeems it (`redeemLinkToken`), stores the encrypted number and the HMAC registry row, and replies "Linked to MARSA Spot as <name>" with the help list.
 3. The Account page shows "linked ••1234" and the alert toggles (default off). Unlink in the app or by message.
-4. Unknown number or wrong/used/expired code: the same single pointer, nothing else.
-5. Only an active Owner or coordinator can link; a deactivated person's link stops working (port of the check in `personByAddress`, `identity.ts:115`).
+4. Unknown number or wrong/used/expired code: the same single pointer, nothing else. **[reconciled 8 Dec, batch 4]** No reply (the order). Failed tries are still counted.
+5. Only an active Owner or coordinator can link; a deactivated person's link stops working (port of the check in `personByAddress`, `identity.ts:115`). **[reconciled 8 Dec, batch 4]** A coordinator, an Owner marked also a coordinator, or a Manager (only while the Managers switch is on) can link (decision 67). A plain Owner and the Admin cannot: the app refuses to issue them a code.
 
 ### J9. Security summary
-Signature required; no secret in logs (port, `whatsapp.ts:113`); numbers shown as last four; phone stored encrypted, looked up by HMAC; unknown numbers learn nothing, not even that the number exists; links in replies contain only an RFQ id and require sign-in; WhatsApp can never trigger an action (F4 tests 1 to 3 cover the code, I11 the behaviour); price switch (E4).
+Signature required; no secret in logs (port, `whatsapp.ts:113`); numbers shown as last four; phone stored encrypted, looked up by HMAC; unknown numbers learn nothing, not even that the number exists; links in replies contain only an RFQ id and require sign-in; WhatsApp can never trigger an action (F4 tests 1 to 3 cover the code, I11 the behaviour); price switch (E4). **[reconciled 8 Dec, batch 4]** "WhatsApp can never trigger an action" is replaced (decision 67): only a confirm-button tap triggers an action, and only under these conditions:
+- the tap comes from the linked number of the card's own user;
+- it is the first use, within 30 minutes;
+- the digest is unchanged;
+- the user's role and status are re-read at the tap.
+
+A press runner outside the `aqeel` and `whatsapp` folders then calls the normal `CARD_ROUTES` handler as that person. `send` is never a WhatsApp card. Webhooks only record taps. The F4 tests and `no-auto-send.unit.test.ts` ("Aqeel never approves") are amended narrowly in round 4.4, for the press runner and the Manager's approval buttons only.
 
 ### J10. What can be tested without Meta
 Everything through a fake `HttpTransport` and a fixed clock: signature good/bad/missing, handshake, parsing of hand-written Meta payload fixtures (text, tap, unsupported media, status events), link code once/expired/wrong/guessing limit, stranger gets nothing, lookups as the person (company and visibility), hidden RFQ, intake creating an RFQ and sending nothing, alert dispatch with opt-in, STOP, window inside/outside, template chosen and **its parameters contain only the reference**, no money, dedupe, rate limits, the 24-hour rule. **Cannot be tested without Meta:** business verification, display-name approval, template approval and rejection, real delivery and read receipts, Meta's real payload variations (forwarded flag, status codes), webhook retry timing, quality rating and messaging limits, Arabic rendering on phones, the Graph API version still being supported (`v21.0` default, `whatsapp.ts:16`).
@@ -393,6 +423,8 @@ Everything through a fake `HttpTransport` and a fixed clock: signature good/bad/
 ## K. MANUAL META SETUP (checklist for the owner)
 
 Meta changes its screens often; the names below are what I expect [unverified]. Do them in this order. Start step 1 first: it takes days.
+
+**[reconciled 8 Dec, batch 4]** Two numbers (customer line and staff line), each registered for Cloud API only; Meta local storage is chosen at registration. The connection is a per-line record set by the Admin, not single `WA_*` values; the `WA_*` names remain for local tests. Templates are English first (decision 52). The template set is ALERTS-QUIET's staff kinds plus "more updates", plus the three customer templates of decision 69. The full list is in `docs/records/WHATSAPP-TEMPLATES.md` (round 4.5); K1 below is superseded by it (`spot_rfq_allotted` becomes `rfq_new`'s template; `spot_quote_expiring` is dropped). The END-CHECKLIST changes are listed in WHATSAPP-RECONCILE 3, 4.5. There is no Tech Provider step (the order).
 
 1. [ ] **Meta Business Portfolio** for the company (business.facebook.com) and **Business verification** (legal name, address, phone, website and domain, trade licence or equivalent). Needed before higher messaging limits and for display-name approval.
 2. [ ] **Developer app**: developers.facebook.com, create an app of type Business, add the **WhatsApp** product. This creates a test number you can use before step 1 finishes (to your own phone only).
@@ -477,7 +509,7 @@ Total new: about 18 to 23 days. SPOT-PLAN section 3 says "size in AQEEL.md" for 
 6. **Guides in both languages?** Default: English guides with an Arabic keyword line, Aqeel translates answers; Arabic guides only for screens the owner names. Native review later.
 7. **Daily cap defaults:** 60 questions and USD 0.25 per user per day? Default as stated; per-user overrides not built.
 8. **Cap behaviour:** keep the starter buttons and rules-path answers working at the cap (my default) or block everything?
-9. **How far "prepare" goes for pasted text:** show the read fields and a **Create RFQ** button (my default, one click), or create the RFQ at once as the paste box would after review? On WhatsApp the RFQ is created at once (the owner said so).
+9. **How far "prepare" goes for pasted text:** show the read fields and a **Create RFQ** button (my default, one click), or create the RFQ at once as the paste box would after review? On WhatsApp the RFQ is created at once (the owner said so). **[reconciled 8 Dec, batch 4]** Replaced by the batch-4 order: on WhatsApp, too, the RFQ is created only by the "Create RFQ" confirm button.
 10. **Sell price on WhatsApp:** "prices" = partner rates, cost, margin **and** the customer's quoted price (my default, all money hidden), or only cost, margin and partner rates?
 11. **Free-text drafts:** v1 writes drafts from templates plus the user's own note; no model-written email prose. Allow a model "polish" later? Default no.
 12. **`read_customer_mail`:** may a coordinator read, through Aqeel, mail from the common mailbox and their own mailbox only (my default), or also another coordinator's own mailbox when the RFQ is visible? Triage today fetches by mailbox id [verified `triage.controller.ts:34`]; I have not checked who may open which mailbox.

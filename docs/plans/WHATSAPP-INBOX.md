@@ -4,19 +4,28 @@ Written 5 Dec 2026 against the owner's spec. Tags: **[verified]** = read in the 
 
 **This document REPLACES the Round 10 plan where they differ** (section 2 lists exactly where). Where this document is silent, `docs/plans/AQEEL.md` section J and K (staff side, Meta setup) and `docs/plans/SPOT-PLAN.md` ("Scope change, 3 Dec 2026") stand.
 
-**Checked against DECISIONS.md:** decisions 5, 11, 13, 25 to 29 read. No conflict, with three notes. (a) Decision 11 says "WhatsApp for lookups, intake and alerts" (staff); decision 27 widens it to customers' conversations: this plan does that and nothing more. (b) Decision 5 ("nothing leaves by itself") is read as: nothing goes to a customer or any non-staff number without a person pressing Send. The two things that do leave by themselves are the ones already decided for staff: an answer to a staff member's own question, and opt-in alerts to a staff member's own number (AQEEL.md J4). Section 9 says how code keeps that line. (c) The storage rule ("the full text of customer mail is not stored; short supporting sentences are", SPOT-PLAN item 6, `docs/guides/mailboxes.md`) is not in DECISIONS.md but is a product rule; WhatsApp cannot follow it as it stands (section 7). That is an owner decision.
+**[reconciled 8 Dec, batch 4]** Reconciled with DECISIONS.md 1 to 70 in round 4.2. The conflicts, the stale references, the defaults, the items that need the owner and the build order are in `docs/records/WHATSAPP-RECONCILE.md`. Where this file and that record differ, the record and DECISIONS.md win. In short:
+- **Direct route only, two numbers** (customer line, staff line; decision 67 and the third-batch ruling). **No coexistence and no Tech Provider work**: section 5 is background only, and step W7 is out of batch 4.
+- **Decision 33 settles the storage question.** WhatsApp message text is kept sealed for 30 days (the Admin sets 7 to 90).
+- **Decision 30 holds:** one list, no "unmatched list", no "Other", no cards. An enquiry from an unknown number that the rules are unsure of gets the Possible RFQ mark; a clear one settles as an RFQ (decision 40).
+- **The quotation goes through the one Send route** with `rfq.send`, and there is no `whatsapp.send`. A tapped Accept follows ask-once choice 3 (decision 68). The follow-up template is ask-once choice 11, off by default (decision 69). Templates are **English first** (decision 52).
+- **Photos and documents are read only on a person's press, through the decision-70 local reader.** Voice notes are played, not transcribed.
+- **Staff line:** coordinators and Managers link their own account, the Admin does not, and an unlinked number gets no reply. Aqeel does the tasks that are possible by a confirm button, and sending stays in MARSA (decision 67; the table is in the record, section 5).
+- Builds: 4.3 customer line, 4.4 staff line, 4.5 templates record, the Meta stand-in and END-CHECKLIST.
+
+**Checked against DECISIONS.md (original, 5 Dec; superseded by the line above):** decisions 5, 11, 13, 25 to 29 read. No conflict, with three notes. (a) Decision 11 says "WhatsApp for lookups, intake and alerts" (staff); decision 27 widens it to customers' conversations: this plan does that and nothing more. (b) Decision 5 ("nothing leaves by itself") is read as: nothing goes to a customer or any non-staff number without a person pressing Send. The two things that do leave by themselves are the ones already decided for staff: an answer to a staff member's own question, and opt-in alerts to a staff member's own number (AQEEL.md J4). Section 9 says how code keeps that line. (c) The storage rule ("the full text of customer mail is not stored; short supporting sentences are", SPOT-PLAN item 6, `docs/guides/mailboxes.md`) is not in DECISIONS.md but is a product rule; WhatsApp cannot follow it as it stands (section 7). That is an owner decision.
 
 ---
 
 ## 1. The short version
 
-1. Customers' WhatsApp messages to the company number arrive in the product and sit in the bunch of their RFQ beside the email. A coordinator replies from the product and presses Send. Nothing is answered by itself.
+1. Customers' WhatsApp messages to the company number arrive in the product and sit in the bunch of their RFQ beside the email. A coordinator replies from the product and presses Send. Nothing is answered by itself. **[reconciled 8 Dec, batch 4]** A chat that is not an RFQ is an ordinary row in the same list, shown as it is (decisions 13 and 30). An RFQ chat carries the status tag and opens the right pane (decisions 60 and 61). MARSA sends no read receipt and no typing indicator (decisions 5 and 31).
 2. Meta's facts that shape everything [all verified, section 19]: free-text replies only inside 24 hours of the customer's last message; after that only an approved template; Meta charges per delivered message since 1 July 2025; **since 1 Oct 2026 free-text replies ("service") and utility templates inside the window are charged again**, with 1,000 free service messages a month per business phone number; messages from customers are free.
-3. **Meta has no way to read a message later.** No history endpoint, no history of webhooks. So the bunch can only show what the product itself kept. The storage rule must change for WhatsApp, or the inbox cannot show a conversation (section 7). Recommendation: keep message text encrypted for N days (default 30) and delete it; owner decision.
-4. **Coexistence** (keep using the WhatsApp Business phone app on the same number) exists and is documented, but Meta's documentation requires the connecting party to be a **Solution Partner or Tech Provider**. A forwarder cannot switch it on from its own app by the documented route. MARSA would have to become a Tech Provider (business verification, app review, access verification) [verified; whether a company can self-onboard coexistence with its own app is unresolved in Meta's own forum: [unverified]] (section 5).
+3. **Meta has no way to read a message later.** No history endpoint, no history of webhooks. So the bunch can only show what the product itself kept. The storage rule must change for WhatsApp, or the inbox cannot show a conversation (section 7). Recommendation: keep message text encrypted for N days (default 30) and delete it; owner decision. **[reconciled 8 Dec, batch 4] Settled by decision 33** (30 days; the Admin sets 7 to 90).
+4. **[reconciled 8 Dec, batch 4] Parked by decision 67 and the order (no coexistence, no Tech Provider work); kept as background.** **Coexistence** (keep using the WhatsApp Business phone app on the same number) exists and is documented, but Meta's documentation requires the connecting party to be a **Solution Partner or Tech Provider**. A forwarder cannot switch it on from its own app by the documented route. MARSA would have to become a Tech Provider (business verification, app review, access verification) [verified; whether a company can self-onboard coexistence with its own app is unresolved in Meta's own forum: [unverified]] (section 5).
 5. **AI-use policy:** Meta Terms for WhatsApp Business Platform section 4.7 bans "AI Providers" whose AI is the primary functionality. An RFQ tool where the model is incidental, with no bot talking to customers, is outside that ban in my reading, but Meta decides "in its sole discretion". Section 4.1(b) (no sharing WhatsApp data with third parties except a Solution Provider) needs a lawyer's reading because message text goes to a model (section 12).
 6. A personal WhatsApp number cannot be read by any product, and there is no side panel inside the WhatsApp app. See section 3.
-7. Recommendation on numbers: **two numbers**, a customer line (the company's number, coexistence if available) and a staff line for Aqeel (Cloud API only). Reason: section 9.
+7. Recommendation on numbers: **two numbers**, a customer line (the company's number, coexistence if available) and a staff line for Aqeel (Cloud API only). Reason: section 9. **[reconciled 8 Dec, batch 4]** Two numbers, both on the direct route (Cloud API only, a new number not on any phone app). There is no coexistence (decision 67).
 
 ---
 
@@ -27,8 +36,8 @@ Written 5 Dec 2026 against the owner's spec. Tags: **[verified]** = read in the 
 | "Staff only. ... Nothing is sent to anyone else" | AQEEL.md J1 | Replaced for the customer line: customers' messages come in, and a person sends replies. Staff side unchanged. |
 | "`customer.ts`, `whatsapp-window.ts`, `intake.ts`, `telegram.ts`, `poll.ts`, `customer_whatsapp_window` dropped (staff only; no customer WhatsApp; no stranger numbers kept; no media)" | AQEEL.md section C table (line 119) | Customer WhatsApp is in. Customer numbers are kept (encrypted, looked up by HMAC). The 24-hour window is tracked per customer number again (the old `windowOpen` idea, `deliver.ts:14`, is the starting point). Telegram stays dropped. |
 | "Text only. Images, documents, voice notes ... one reply in the open window: 'I can read text only'" | AQEEL.md J7, and "remove image/document parse" in the `whatsapp.ts` row (line 112) | Replaced for the customer line: media is received, scanned, shown (section 8). Also, **no auto-reply of any kind to a customer** (decision 5). On the staff line, unsupported media still gets the one "text only" reply, because that is an answer to a staff member's own message. |
-| "Unknown sender: one pointer reply, at most 3 an hour" | AQEEL.md J6 | Replaced: on the customer line an unknown number is a possible customer, never answered by itself. On the staff line, a message that is not a valid link code is silent by default (owner may restore the pointer, Question 13). |
-| "Alerts ... default off; 6 an hour, 30 a day, working hours only" and the 12 template versions | AQEEL.md J4, K1; SPOT-PLAN decision (17) | Kept for staff. One fact changed: **an alert inside the window is no longer free** (section 6). |
+| "Unknown sender: one pointer reply, at most 3 an hour" | AQEEL.md J6 | Replaced: on the customer line an unknown number is a possible customer, never answered by itself. On the staff line, a message that is not a valid link code is silent by default (owner may restore the pointer, Question 13). **[reconciled 8 Dec, batch 4]** Silent, by the order ("an unlinked number gets no reply"). |
+| "Alerts ... default off; 6 an hour, 30 a day, working hours only" and the 12 template versions | AQEEL.md J4, K1; SPOT-PLAN decision (17) | Kept for staff. One fact changed: **an alert inside the window is no longer free** (section 6). **[reconciled 8 Dec, batch 4]** The kinds are those of `docs/records/ALERTS-QUIET.md` whose receiver can link a number (`quote_expiring` is removed). There is one English template per kind plus "more updates"; Arabic comes later (decision 52). The list is in WHATSAPP-RECONCILE section 3, 4.4. |
 | "Meta signatures carry no timestamp [unverified]" | AQEEL.md J3 | Now verified: the documented signature is an HMAC of the body only, no timestamp. Replay protection stays the message-id dedupe. |
 | `WA_*` single-company environment variables | AQEEL.md section K and the env table | Replaced for the token, app secret and phone-number ids: they move to a per-company connection record (section 10). The names `WA_TOKEN`, `WA_APP_SECRET`, `WA_PHONE_NUMBER_ID` remain valid for a single-company deployment and local tests only. |
 | "Round 10 size M-L" | SPOT-PLAN line 165 | Sizes in section 17. |
@@ -113,6 +122,8 @@ Kept as they were: the link-code flow (J8), STOP for staff (J5), the staff looku
 
 ## 5. Coexistence, and the route to it
 
+**[reconciled 8 Dec, batch 4] PARKED.** Decision 67 says "direct connection only; coexistence with the phone app comes later", and the order says "no coexistence, no Tech Provider work". This section is kept as background for later. Only 5.5 (the direct route) and the "Direct" row of 5.6 apply now. The recommendation in 5.6 to start the Tech Provider steps is withdrawn, and END-CHECKLIST 10.10 is parked (round 4.5).
+
 ### 5.1 What it is (Meta's page: "Onboard WhatsApp Business app users", updated 14 Nov 2026)
 A company that already uses the **WhatsApp Business app** (not the ordinary WhatsApp app) on its number can connect that number to the Cloud API and keep using the app one-to-one. Meta calls it coexistence in support channels. History and messages are kept in sync between the two [verified].
 
@@ -155,18 +166,31 @@ The number is deleted from the WhatsApp Business app and registered for the Clou
 
 The design in AQEEL.md J stands: link by one-time code; lookups (my RFQs, status of one, what waits on me, unassigned); intake of a forwarded or typed message as an RFQ; opt-in alerts; nothing is acted on from WhatsApp; no prices unless "prices on WhatsApp" is on; any act is "open it in the app" with a link (the confirm card is in the app); names shown as last four digits.
 
+**[reconciled 8 Dec, batch 4]** Decision 67 replaces "nothing is acted on from WhatsApp".
+- **Who links:** a coordinator, an Owner marked also a coordinator, or a Manager (only while the Managers switch is on) links their own account with a code. A plain Owner and the Admin have no staff line. An unlinked number gets no reply.
+- **What Aqeel does:** the tasks that are possible, each by a **confirm button** on WhatsApp (the `aqeel_card` row sent as reply buttons; the tap is the person's press, runs the normal route as that person, and is good once, for 30 minutes).
+- **Send stays in MARSA.** `propose_send` is not built on WhatsApp; a prepared mail gets an alert and a link.
+- **Manager approvals:** a Manager approves or declines by button only where the Owner allows prices on WhatsApp (`whatsapp_prices_enabled`); otherwise the alert carries a link.
+- **Limits:** visibility and role limits are exactly those of the web app (`rfqVisibleSql`; a Manager sees no unassigned RFQ).
+- **Alerts** follow `docs/records/ALERTS-QUIET.md`.
+- Intake is read, shown and created only on the "Create RFQ" button.
+
+The task table and the 4.4 build are in `docs/records/WHATSAPP-RECONCILE.md` sections 3 and 5.
+
 **What the Cloud API changes:**
 1. **Who is staff.** The product tells staff from customers by the **company's staff list of linked numbers** (`whatsapp_identity`, with the HMAC registry from AQEEL.md section H). Nothing else makes a sender staff: not a name, not a message that says "I am Ahmed". A number joins the list only by redeeming a code created in the app by that signed-in person.
 2. **By the line, not by the sender.** A message to the **customer line** is always a customer conversation, even if the number is on the staff list (it shows an "internal number" mark and is never answered by Aqeel). A message to the **staff line** gets lookups only from linked numbers; from anyone else, silence (except a valid code).
 3. **One number or two: two.** A single number would put staff lookups and alerts in the same chat list as customers; with coexistence they would also show in the shared Business app, and their echoes would reach every holder of the phone (visibility of one person's RFQ list to the others). Two numbers (both within the new-portfolio cap of two, section 4.3) keep Aqeel's conversations private and keep coexistence for customers only. Cost: a second SIM, a second display name, a second verification, a second 1,000-message free tier (a benefit). The staff line is Cloud API only, direct route works.
-4. **The window for alerts.** A staff member's window opens when they message the staff line and lasts 24 hours from their latest message. Outside it, an alert **must** be an approved **utility template**. The six templates of AQEEL.md K1 (rfq_allotted, rfq_unclaimed, partner_replied, customer_answered, quote_expiring, and "N more updates"), each in English (`en`) and Arabic (`ar`), so twelve template versions, variables only the RFQ reference, an hour count or a date (no names, no amounts). Review up to 24 hours; Meta may re-classify to marketing (UAE rate 0.0576 instead of 0.0157), so the wording must be strictly transactional: it is triggered by the person's own opt-in, names a specific RFQ, has no promotion [verified categorisation rule].
+4. **The window for alerts.** A staff member's window opens when they message the staff line and lasts 24 hours from their latest message. Outside it, an alert **must** be an approved **utility template**. The six templates of AQEEL.md K1 (rfq_allotted, rfq_unclaimed, partner_replied, customer_answered, quote_expiring, and "N more updates"), each in English (`en`) and Arabic (`ar`), so twelve template versions, variables only the RFQ reference, an hour count or a date (no names, no amounts). **[reconciled 8 Dec, batch 4]** Stale. The kinds are those of ALERTS-QUIET whose receiver can link a number (`rfq_new`, not `rfq_allotted`; `quote_expiring` is removed). English only in version 1 (decision 52). The list is in WHATSAPP-RECONCILE 3, 4.4. Review up to 24 hours; Meta may re-classify to marketing (UAE rate 0.0576 instead of 0.0157), so the wording must be strictly transactional: it is triggered by the person's own opt-in, names a specific RFQ, has no promotion [verified categorisation rule].
 5. **Cost of an alert** is a utility message at the staff member's market rate, in or out of the window (section 4.2); alerts sent as free text inside the window count toward the free tier. Alert limits already set stay: at most 6 an hour and 30 a day per user, working hours only, per-kind opt-in off by default, "more updates" past the limit.
-6. **What does not change:** a person must be a linked, active Owner-as-coordinator or coordinator; a deactivated person's link stops at once and their stored number is erased (section 13).
+6. **What does not change:** a person must be a linked, active Owner-as-coordinator or coordinator; a deactivated person's link stops at once and their stored number is erased (section 13). **[reconciled 8 Dec, batch 4]** Managers may link too (decision 67). The Admin and a plain Owner may not.
 7. **Alerts about customer WhatsApp** (a customer wrote on an RFQ I hold) use the existing alert kinds: `customer_answered` and the reply notice. They carry no customer text and no name, as the existing alerts do.
 
 ---
 
 ## 7. The storage-rule problem and the recommendation
+
+**[reconciled 8 Dec, batch 4]** Option B is now **decision 33**: WhatsApp message text is kept encrypted for 30 days (the Admin sets 7 to 90) and then deleted, and email text stays unstored. Retention is an **Admin** setting, not an Owner one. Messages that join no RFQ are "ordinary chat" rows (decision 30), not "Other". Two storage items are not covered by decision 33 and wait for the owner (WHATSAPP-RECONCILE N1, N2): media bytes (section 8), and how long the customer number record (`wa_party`) is kept.
 
 **The rule today:** the full text of customer mail is not stored; short supporting sentences (at most 300 characters each) are kept on the RFQ; attachments of customers are not stored; the mail itself is fetched again from the mailbox when someone opens it ("Where is the customer's text? Not stored. Open the mail in the mailbox", `docs/guides/customer-answers.md`).
 
@@ -197,6 +221,11 @@ The design in AQEEL.md J stands: link by one-time code; lookups (my RFQs, status
 
 ## 8. Media, voice notes and photos
 
+**[reconciled 8 Dec, batch 4]**
+- **Reading (decision 70):** a photo or document is read only when a person presses "Read". Its text is taken out **locally** first, a text PDF is never sent as an image, and a scanned image has its names and contact details blacked out before anything goes to the model. The local reader does not exist yet (`packages/vision/src`, `packages/filetext/src`), so the "Read" button stays hidden with a one-line reason until it does. The "Read this image as a request" path below through `packages/vision` "as it is" is replaced.
+- **Voice notes:** played, not transcribed (the order).
+- **Keeping the files:** step 3's "store in the object store with the same expiry as the message" is the plan's default and is **pending the owner** (WHATSAPP-RECONCILE N1). Until the owner rules, media shows as "received, open it on the phone" and no bytes are kept.
+
 **Pipeline for each inbound media message** (worker, not the webhook request):
 1. Webhook stores the message row with the media id, mime, size and sha256 and answers 200.
 2. Worker asks Meta for the URL (valid 5 minutes), downloads within that time, **checks the size** (our cap 16 MB for images and voice, 25 MB for documents, below Meta's 100 MB; larger is shown as "file too large, ask the customer to send it by email"), **checks the sha256** against Meta's value, checks the mime by content, not by the declared type.
@@ -218,16 +247,16 @@ The design in AQEEL.md J stands: link by one-time code; lookups (my RFQs, status
 
 - **The number, the Meta business portfolio and the Messaging account belong to the company, never to a person.** The Admin holds them, with at least **two** administrators of the Meta business portfolio and two-step sign-in on the Meta accounts, so that one person leaving cannot lock the company out. The Cloud API token is a **system user** token (long-lived, not tied to a person) [verified]; for a Tech Provider onboarding it is a business token scoped to the client [verified]; what happens to it when the Facebook user who ran Embedded Signup leaves is [unverified]: record who ran it and ask Meta.
 - **When an employee leaves:** deactivation (Admin) already sends their open RFQs to unassigned; the WhatsApp conversations follow the RFQs, so nothing is stranded. Their staff-line link is removed, their stored staff number erased, alerts stop. If the leaver carried the **phone** with the WhatsApp Business app, the phone is a company asset; its 14-day inactivity rule (section 5.4) means it must be handed on the same day. Customer-line messages the leaver wrote in the app remain in the thread as "sent from the WhatsApp Business app".
-- **Who may send:** a new permission `whatsapp.send`, given to the same people as `rfq.send` (Owner-as-coordinator and coordinators), checked on the RFQ the thread belongs to (a thread with no RFQ yet: any coordinator, like a common-mailbox card). Managers, Owner (as Owner) and Admin never send.
+- **Who may send:** a new permission `whatsapp.send`, given to the same people as `rfq.send` (Owner-as-coordinator and coordinators), checked on the RFQ the thread belongs to (a thread with no RFQ yet: any coordinator, like a common-mailbox card). Managers, Owner (as Owner) and Admin never send. **[reconciled 8 Dec, batch 4]** There is no `whatsapp.send`. The quotation and the customer templates (need details, follow-up) are RFQ drafts and go through **the one Send route** (`POST /rfqs/:id/messages/:mid/send`, `rfq.send`, channel `whatsapp`). A free-text reply a person types goes through the chat reply route, the WhatsApp equivalent of the inbox reply (decision 42): pressed by a person, with the same window, opt-in, STOP and number checks, and never reachable by a worker, timer, model, Aqeel or webhook. A reply on an unassigned RFQ chat claims the RFQ (decision 44d).
 - **The Send route** is the same shape as email Send: the screen shows the exact text, buttons and file; the person presses Send; the route checks the hash of what was shown, the window, opt-in/stop, that the number is the thread's own number, and writes the row. **No worker, timer, model or Aqeel path can call it.** The existing "never reaches the send door" tests are extended to the new files; a new test asserts that nothing under the customer-line code imports the staff alert sender and vice versa; the staff alert sender reads recipients only from the staff registry and refuses a number that is also a customer party in the same company.
 - **Text a model produced is a draft** (decision 5, polish rules of SPOT-PLAN (11)): a draft reply may be suggested; the person edits and presses Send. Nothing is pre-sent, no "I got your message" acknowledgement, no template.
-- **What the customer sees:** the company's display name; the coordinator's name is not shown by the platform. The product may append nothing but what the person wrote.
+- **What the customer sees:** the company's display name; the coordinator's name is not shown by the platform. The product may append nothing but what the person wrote. **[reconciled 8 Dec, batch 4]** No email footer goes on WhatsApp (decision 36 is about mail). MARSA never marks a customer's message read on Meta and never sends a typing indicator (decisions 5 and 31).
 
 ---
 
 ## 10. Tenancy, connection, tokens, webhook security
 
-**Tenancy:** one customer line and at most one staff line per company. Per-user numbers are not possible (section 3). The Admin's "mail and WhatsApp integration" screen (decision "Role definitions", ROLES.md row at line 63, `settings.system`) holds the connection; the Owner sees only the retention and prices switches (Owner policy), the Admin sees no messages.
+**Tenancy:** one customer line and at most one staff line per company. Per-user numbers are not possible (section 3). The Admin's "mail and WhatsApp integration" screen (decision "Role definitions", ROLES.md row at line 63, `settings.system`) holds the connection; the Owner sees only the retention and prices switches (Owner policy), the Admin sees no messages. **[reconciled 8 Dec, batch 4]** Retention is the **Admin's** (decision 33). The Owner holds only "prices on WhatsApp" (`whatsapp_prices_enabled`, END-CHECKLIST 10.6; no route sets it yet). The route column holds `direct` only for now.
 
 **Connection record** (new table `whatsapp_connection`): company, purpose (`customer` or `staff`), route (`direct` or `tech_provider`), phone number id, Messaging account id, last four digits shown, token (encrypted), app secret (encrypted), webhook verify value (hash), status, coexistence on/off, data-storage region, last webhook time, last `account_update`. One endpoint `POST /webhooks/whatsapp/:connectionKey` where `connectionKey` is an unguessable id (so the right secret is chosen before the body is parsed), or one shared endpoint for a Tech Provider app using the phone number id from the payload after the signature passes. Both are supported.
 
@@ -251,6 +280,19 @@ The design in AQEEL.md J stands: link by one-time code; lookups (my RFQs, status
 ## 11. The inbox, joining the bunch, one person on two channels
 
 **Conversation = (company line, customer number).** The thread shows messages in time order; with the RFQ page the bunch shows email and WhatsApp interleaved with a channel mark. Decision 26 (bunching by context) is built in another plan; this plan only adds a second source to it, called `whatsapp`.
+
+**[reconciled 8 Dec, batch 4]** The inbox was built in batch 3: decisions 30 and 59 to 63, `packages/intake/src/inbox/work.ts` (tag, step, Needs me, folder), `apps/web/components/features/inbox/` (`InboxView`, `RfqPanel`, `pane/`), and `apps/api/src/modules/inbox/inbox.controller.ts`. WhatsApp is added there as a second source.
+- **One list.** Chats sit among mail with a WhatsApp mark. An RFQ chat's messages are grouped with that RFQ's bunch and get the tag and the right pane. The messages of a number that joined no RFQ form one ordinary chat row, shown as it is.
+- **Not in the plan any more:** no "unmatched list", no "Other", no card (decision 30).
+- **Sorting by rules (decision 32):** number, known contact, reply context, reference, then text. The model reads only chats the rules settle as RFQ chats.
+- **Possible RFQ:** an enquiry from an unknown number that the rules are unsure of gets the Possible RFQ mark with "Make an RFQ from it" and "Not for us". On the customer line "Not for us" applies to everyone, with a 12-hour undo (decision 40).
+- **Visibility (plan Q10 default):**
+
+  | Who | Sees |
+  |---|---|
+  | Coordinator | RFQ chats under decision 12, and every ordinary chat |
+  | Manager | Only the RFQ chats of their own coordinators |
+  | Owner (plain) and Admin | None |
 
 **Joining an RFQ** (a person confirms any weak guess):
 1. A customer **replying to a message we sent** (the `context.id` of an inbound message is our message id) joins that message's RFQ. Strong.
@@ -280,6 +322,8 @@ The design in AQEEL.md J stands: link by one-time code; lookups (my RFQs, status
 - **4.1(b):** the business must not "share, transfer ... WhatsApp Business Platform Data ... to any third parties, except to a Solution Provider". Sending a customer's message text (in memory) to the model provider is a transfer to a third party unless that provider counts as the business's processor/Solution Provider [unverified legal reading]. Mitigations already designed: name shielding (decision 28), in-memory only, short texts, no phone numbers or WhatsApp ids to the model, no training by the provider (END-CHECKLIST 4.1 Anthropic terms). If the lawyer says no, WhatsApp text would be read by rules only and the model would be left to email: a reduced but safe product.
 - **4.7 second half:** no WhatsApp data may be used to train AI models: our "learning from reviews" (decision 15, LEARNING.md) must never take WhatsApp message text as training data; only the person's corrected values. Add a test.
 
+**[reconciled 8 Dec, batch 4]** Stale. `docs/plans/NAME-SHIELD.md` exists, and every model call goes through the gateway (`packages/llm/src/gateway.ts`, `packages/llm/src/shield/`). The WhatsApp profile name is added to the names shielded for the call. The lawyer item END-CHECKLIST 5.5 stays a launch gate for customer chat text reaching the model (WHATSAPP-RECONCILE N3).
+
 **Name shielding.** `docs/plans/NAME-SHIELD.md` does not exist yet [verified: not in `docs/plans`]. The rule is decision 28: before any model call on WhatsApp text, customer names (company names, contact names, the WhatsApp profile name, names in a quoted message) are replaced by tokens and put back on return; phone numbers, BSUIDs and message ids are never sent; audio cannot be shielded (section 8), so only a transcript could be.
 
 ---
@@ -297,15 +341,22 @@ The design in AQEEL.md J stands: link by one-time code; lookups (my RFQs, status
 
 **Quality and spam bounds on features.**
 - No marketing templates are built, ever (they cost 3.7 times the utility rate in the UAE and invite blocks).
-- **Reminders to customers on WhatsApp** (chase of a quotation) are drafts only, like email reminders. A reminder outside the window is a template and is the likeliest message to be reported: v1 builds **no** customer reminder template; the coordinator may write in the window or send `quotation_follow_up` (utility) by hand, at most **one template per customer per RFQ per day**, only with opt-in, only to a number that wrote to us.
+- **Reminders to customers on WhatsApp** (chase of a quotation) are drafts only, like email reminders. A reminder outside the window is a template and is the likeliest message to be reported: v1 builds **no** customer reminder template; the coordinator may write in the window or send `quotation_follow_up` (utility) by hand, at most **one template per customer per RFQ per day**, only with opt-in, only to a number that wrote to us. **[reconciled 8 Dec, batch 4]** Decision 69 overrides "no customer reminder template". The follow-up template is built as **ask-once choice 11** (`whatsapp_follow_up`): a per-user switch, off by default, changed through Aqeel or on My choices (decisions 39 and 51). When it is on, MARSA prepares the follow-up as a draft after the customer-reminder wait time (alert `draft_ready`) and the person presses Send. The limits above still hold.
 - Meta watches blocks, reports and mutes. The product shows the Admin the number's quality and limit (`phone_number_quality_update`, `account_alerts`) and the template status; a RED or paused template, a restriction, or `STOP` spike **switches template sending off** until the Admin looks. The 250-contact daily limit outside the window is far above a forwarder's need.
-- Customer templates proposed (utility, English and Arabic, for owner and reviewer; none sent automatically): `spot_quotation_attached` (document header = the PDF, body "Quotation {{1}} from {{2}} is attached.", quick-reply buttons "Accept" / "Ask a question"), `spot_need_details` ("About your request {{1}}: we need a few details to quote. Please reply here."), `spot_quotation_follow_up` ("Your quotation {{1}} is valid until {{2}}. Reply here if you have questions."). Bodies neither start nor end with a variable. [Category and approval of each is Meta's call.]
+- Customer templates proposed (utility, English and Arabic, for owner and reviewer; none sent automatically): `spot_quotation_attached` (document header = the PDF, body "Quotation {{1}} from {{2}} is attached.", quick-reply buttons "Accept" / "Ask a question"), `spot_need_details` ("About your request {{1}}: we need a few details to quote. Please reply here."), `spot_quotation_follow_up` ("Your quotation {{1}} is valid until {{2}}. Reply here if you have questions."). Bodies neither start nor end with a variable. [Category and approval of each is Meta's call.] **[reconciled 8 Dec, batch 4]** Decision 69 fixes the first two texts, which match. The follow-up wording is the default (REVIEW-LATER). Version 1 is **English only** (decision 52), and the Arabic versions are later. The full record is `docs/records/WHATSAPP-TEMPLATES.md` (round 4.5).
 
 ---
 
 ## 14. Small features (each a proposal)
 
 ### 14.1 A quotation sent on WhatsApp as a PDF with "Accept" and "Ask a question"
+
+**[reconciled 8 Dec, batch 4] Decision 68 adopts this section.**
+- **Route:** the send goes through **the one Send route** (`apps/api/src/modules/send/send.controller.ts`, `@spot/quoting/send` `prepareSend`, `recordSent`), not `markSent` or `send-state` (old code). The route checks the window or template, the opt-in, STOP, the confirmed customer number, sanctions, approvals and the claim.
+- **Button ids** carry the quotation version (`quote:<id>:<version>:<hash prefix>:accept|ask`), so a tap "names" the version as `packages/answers/src/service/record.ts` requires.
+- **Choice 3:** a tap on the latest version follows `plain_yes_from_customer` (`packages/kernel/src/choices.ts`, fallback `ask_me`) like a plain yes in mail. `recordOutcome`'s `how` gains `whatsapp`.
+- **Message body:** inside the window it defaults to the decision-69 sentence and the person may edit it. Outside the window it is the approved template unchanged, with the opt-in required.
+- **Labels:** the Arabic button labels come later (decision 52).
 - **How it is sent:** in the window, one **interactive reply-buttons message**: header = the quotation PDF (document), body = a short line written or edited by the coordinator, two buttons "Accept" and "Ask a question" (20 characters maximum each; Arabic labels "قبول" and "لدي سؤال"); the coordinator sees the PDF, the body and the buttons exactly, and presses Send (decision 5). Outside the window: the `spot_quotation_attached` template with the same shape. Both are priced as in section 4.2.
 - **The PDF** is the existing quotation PDF (the same file and content hash as the email attachment); the message hash covers text, buttons and the PDF hash; `markSent` records the quotation as sent on WhatsApp with the same state change as email (`send-state`), once.
 - **Button ids** carry `quote:<quotation id>:<hash prefix>:accept|ask`. We create them, so a tap is **an answer no reader has to interpret.**
@@ -326,15 +377,20 @@ Section 11: matched by normalised phone, a person confirms, BSUID fallback done 
 
 ### 14.4 Smaller touches
 - Window clock on the thread and a "reply by email instead" shortcut when the window has closed and no template fits.
-- "Sent from the WhatsApp Business app" echoes shown in the bunch (coexistence only).
-- Read receipts ("read") shown as a small mark (status webhook); no alert on it.
+- "Sent from the WhatsApp Business app" echoes shown in the bunch (coexistence only). **[reconciled 8 Dec, batch 4] Parked (no coexistence).**
+- Read receipts ("read") shown as a small mark (status webhook); no alert on it. **[reconciled 8 Dec, batch 4]** This shows the customer's read status of OUR messages only. MARSA never sends a read receipt for the customer's messages (decisions 5 and 31).
 - A coordinator can copy a thread's key facts into the RFQ notes as a supporting sentence (at most 300 characters), the same way as email.
 
 ---
 
 ## 15. Data model, tests, what cannot be tested without Meta
 
-**New tables** (all with tenant row security, one migration each, applied migrations never edited): `whatsapp_connection`; `wa_party` (company, line, number encrypted + HMAC, BSUID, profile name, linked contact, link confirmed by/at, opt-in source/at/text version, stopped_at, last inbound time = window start); `wa_message` (section 7 columns, `expires_at`); `wa_media` (id, message id, scan result, object key, expires_at); `wa_status_seen` and message-id dedupe (14 days); `wa_template` (name, language, category, status, quality, synced from Meta). Existing staff tables from AQEEL.md H stay (`whatsapp_identity`, `whatsapp_registry`, `whatsapp_link_code`, `whatsapp_alert_pref`, `whatsapp_outbound`, `whatsapp_seen`). New company settings (Admin): `whatsapp_retention_days` (30), customer-line on/off, grouping quiet time (2 min). `rfq.source` gets `whatsapp`.
+**New tables** (all with tenant row security, one migration each, applied migrations never edited): `whatsapp_connection`; `wa_party` (company, line, number encrypted + HMAC, BSUID, profile name, linked contact, link confirmed by/at, opt-in source/at/text version, stopped_at, last inbound time = window start); `wa_message` (section 7 columns, `expires_at`); `wa_media` (id, message id, scan result, object key, expires_at); `wa_status_seen` and message-id dedupe (14 days); `wa_template` (name, language, category, status, quality, synced from Meta). Existing staff tables from AQEEL.md H stay (`whatsapp_identity`, `whatsapp_registry`, `whatsapp_link_code`, `whatsapp_alert_pref`, `whatsapp_outbound`, `whatsapp_seen`). New company settings (Admin): `whatsapp_retention_days` (30), customer-line on/off, grouping quiet time (2 min). `rfq.source` gets `whatsapp`. **[reconciled 8 Dec, batch 4]**
+- `whatsapp_retention_days` is limited to 7 to 90 (decision 33).
+- `customer_answer` gains a source (`mail|whatsapp_text|whatsapp_button`) and a WhatsApp message id beside `ledger_id`, and the outcome `how` gains `whatsapp`.
+- `wa_media` waits for the owner (N1). The retention of `wa_party` is pending (N2).
+- Tests are added: no read receipt is ever sent, the Manager, Owner and Admin visibility, and the decision-70 "Read" button is hidden while there is no local reader.
+- The Meta stand-in (a fake Graph API and signed webhook sender, behind a test flag, never in production) is built in round 4.5. Rounds 4.3 and 4.4 use in-test fakes through the `HttpTransport` seam.
 
 **Testable without Meta** (hand-written payload fixtures, fake HTTP, fixed clock): signature good/bad/missing; handshake; text, image, voice, document, button reply, edit, revoke, status, system (number and BSUID change), username with no phone; dedupe and duplicates in a 1,000-item batch; out-of-order status/edit/reply; window open/closed arithmetic including the reset; send refused when closed, when stopped, when the number differs, when the hash differs; no auto-reply (no outbound row is ever created by a webhook on the customer line); template sending needs opt-in; button tap cases (14.1); matching and linking; unmatched list visibility; media: size cap, sha256 mismatch, infected, scanner down, content-type lie; purge removes text and media at expiry and honours revoke; keys: sealed text opens only in its row; the staff/customer separation tests; the "no WhatsApp text to training" test; the shield test (names replaced before the model, restored after).
 
@@ -379,7 +435,17 @@ Notes: all four cases are Meta's charges only. In AED or SAR the same rates are 
 
 Totals: about **20 to 25 build days** for the customer inbox with reply (W1 to W5), plus **6 to 8** for coexistence and **4 to 6** for the staff side. The numbers are estimates [unverified].
 
-**Build order:** W0, W1, W2 (receive only, then join), W3, W4, W5, W6, W7, W8. W1 to W6 are identical for the direct route and for coexistence: only how the connection record is made differs, so coexistence (W7) can come last without rework. This comes **after the email-first inbox** (decisions 25, 26) because the bunch is built there; this plan only adds a second source.
+**[reconciled 8 Dec, batch 4] Build order replaced** (`docs/records/WHATSAPP-RECONCILE.md` section 3):
+
+| Round | Covers |
+|---|---|
+| 4.3 | Customer line: W1 to W5 on the direct route, with the corrections above |
+| 4.4 | Staff line: W6, with decision 67's confirm buttons and Manager approvals |
+| 4.5 | Templates record, `wa_template` sync, the Meta stand-in, the Admin connection screen, END-CHECKLIST items, and the batch-4 grouped recording run |
+
+W7 (coexistence and Tech Provider) is out of batch 4. Risks 1, 3, 10 and 11 below apply only to coexistence and are parked.
+
+**Build order (original):** W0, W1, W2 (receive only, then join), W3, W4, W5, W6, W7, W8. W1 to W6 are identical for the direct route and for coexistence: only how the connection record is made differs, so coexistence (W7) can come last without rework. This comes **after the email-first inbox** (decisions 25, 26) because the bunch is built there; this plan only adds a second source.
 
 **Risks**
 1. **Coexistence needs Tech Provider status** (section 5.3): schedule risk and a Meta review outside our control. Mitigation: direct route works without it.
@@ -398,6 +464,29 @@ Totals: about **20 to 25 build days** for the customer inbox with reply (W1 to W
 ---
 
 ## 18. Questions for the owner (each with my default)
+
+**[reconciled 8 Dec, batch 4]** The order says: "take its defaults, except where a decision says otherwise".
+
+| Q | Outcome |
+|---|---|
+| 1 | Direct route only (decision 67; no Tech Provider work) |
+| 2 | Decision 33 |
+| 3 | Not applicable (no coexistence) |
+| 4 | Keep, on its own number (decision 67) |
+| 5 | Two numbers (decision 67, third-batch ruling) |
+| 6 | Photos and documents on request through the decision-70 local reader; voice notes played, not transcribed (the order) |
+| 7 | Yes (decision 68) |
+| 8 | **Overridden by decision 69**: the follow-up template is built as a per-user switch, off by default |
+| 9 | Default taken |
+| 10 | Default taken |
+| 11 | Default taken (2 minutes) |
+| 12 | Default taken (UAE, chosen at registration) |
+| 13 | Silent (the order) |
+| 14 | Kept as the launch gate END-CHECKLIST 5.5 (N3) |
+| 15 | Default taken |
+| 16 | The company's verification yes; MARSA's own verification for Tech Provider dropped |
+
+The defaults are logged in `docs/records/REVIEW-LATER.md` (round 4.2).
 
 1. **Route.** The documented coexistence route needs MARSA to be a Tech Provider. **Default:** start the Tech Provider process now and offer coexistence to a forwarder once approved; until then, and as the fallback, the direct route on a new number (customers move to the new number, the old one stays on the phone app).
 2. **Storage rule for WhatsApp** (section 7). **Default:** keep message text encrypted for 30 days (Admin setting, 7 to 90), then delete; short sentences stay on the RFQ as for email.
