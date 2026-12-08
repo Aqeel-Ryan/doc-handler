@@ -4,6 +4,7 @@
 // safety switch-off. Customer line: a chat in, the RFQ made, the quotation out (PDF header, two buttons), Accept back; a file downloaded through the hardened source; a template outside the window; a
 // re-classification and an account restriction stop templates until the Admin looks. Staff line: the link code, a question with a confirm press, an alert copy (in the window and as a template).
 process.env.E2E_FAKE_SEND = '1';   // the quotation PDF is kept in memory (no S3)
+process.env.E2E_FAKE_SIGNOFF_PASSED = '1';   // round 5.0: the sign-off gate stands passed here (apps/api/src/modules/whatsapp/signoff-gate.ts; whatsapp-api.db.test.ts [wa:signoff-gate] tests it closed)
 process.env.WA_TOKEN_KEY = Buffer.alloc(32, 51).toString('base64');
 process.env.WA_PHONE_KEY = Buffer.alloc(32, 52).toString('base64');
 process.env.WEB_ORIGIN = 'https://spot.example';
@@ -90,7 +91,7 @@ beforeAll(async () => {
   await sql((tx) => tx.query(`UPDATE company_setting SET whatsapp_quiet_minutes = 0, aqeel_enabled = true, timezone = 'Asia/Qatar', working_days = '{0,1,2,3,4,5,6}', working_start = '00:00', working_end = '23:59'`));
 });
 afterAll(async () => {
-  delete process.env.WA_GRAPH_BASE; delete process.env.WA_MEDIA_HOSTS; delete process.env.WA_WEBHOOK_BASE; delete process.env.E2E_FAKE_SEND;
+  delete process.env.WA_GRAPH_BASE; delete process.env.WA_MEDIA_HOSTS; delete process.env.WA_WEBHOOK_BASE; delete process.env.E2E_FAKE_SEND; delete process.env.E2E_FAKE_SIGNOFF_PASSED;
   server?.close();
   await meta?.close();
   setPdfRendererForTests(null);
@@ -265,7 +266,12 @@ describe('the staff line against the stand-in', () => {
     await st.inbound({ phoneNumberId: STAFF.phoneNumberId, from: '97455579999', text: 'hello?' });
     expect(await st.outbox({ to: '97455579999' })).toEqual([]);
     expect((await st.inbound({ phoneNumberId: STAFF.phoneNumberId, from: SARA_PHONE, text: `link ${code}` })).webhook.status).toBe(200);
-    expect((await st.outbox({ to: SARA_PHONE })).at(-1)).toMatchObject({ type: 'text', text: expect.stringMatching(/^Linked to MARSA Spot as Sara Coordinator/) });
+    const linked = await st.outbox({ to: SARA_PHONE });
+    expect(linked.at(-2)).toMatchObject({ type: 'text', text: expect.stringMatching(/^Linked to MARSA Spot as Sara Coordinator/) });
+    // round 5.0 (decision 51): then the first update question, asked once, with its quick replies
+    const ask = linked.at(-1)!;
+    expect(ask.type).toBe('interactive');
+    expect(ask.buttons.map((b) => b.id)).toEqual(['ask:rfq_new:on', 'ask:rfq_new:off', 'ask:rfq_new:rest']);
     // a question: the planner proposes a claim, which comes as a confirm button; nothing happens before the press
     const free = await sql(async (tx) => {
       const r = (await tx.query(`INSERT INTO rfq (tenant_id, reference, assignee_id, created_by_id) VALUES (app_current_tenant(), 'RFQ-2026-7701', NULL, NULL) RETURNING id`)).rows[0].id as string;
@@ -281,8 +287,9 @@ describe('the staff line against the stand-in', () => {
     await st.inbound({ phoneNumberId: STAFF.phoneNumberId, from: SARA_PHONE, type: 'interactive', buttonId: card.buttons[0]!.id, title: card.buttons[0]!.title, context: card.wamid });
     expect((await one(`SELECT assignee_id FROM rfq WHERE id = $1`, [free])).assignee_id).toBe(sara.id);
     expect((await st.outbox({ to: SARA_PHONE })).at(-1)!.text).toBe('Done.');
-    // an alert copy: switched on, raised, sent by the worker's dispatcher through the staff door to the stand-in
-    expect((await call('PUT', '/me/whatsapp/alerts', sara, { kind: 'rfq_new', on: true })).status).toBe(200);
+    // an alert copy: answered "on" from the phone (the question asked after the link), raised, sent by the worker's dispatcher through the staff door to the stand-in
+    await st.inbound({ phoneNumberId: STAFF.phoneNumberId, from: SARA_PHONE, type: 'interactive', buttonId: ask.buttons[0]!.id, title: ask.buttons[0]!.title, context: ask.wamid });   // "Yes, send it"
+    expect(await one(`SELECT value FROM user_choice WHERE user_id = $1 AND key = 'wa_alert_rfq_new'`, [sara.id])).toMatchObject({ value: 'on' });
     await wait(5);
     const alert = (ref: string, id: string) => sql((tx) => tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'rfq_new', $2, $3)`, [sara.id, id, `${ref}: an alert row with a Name and USD 5,000`]));
     await alert('RFQ-2026-7701', free);

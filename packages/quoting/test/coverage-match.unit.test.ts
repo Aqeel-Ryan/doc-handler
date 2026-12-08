@@ -48,15 +48,17 @@ describe('our tariff never fills a destination the partner\'s price already cove
     expect(reachesDestination({ from: null, to: null, covers_to: 'Jebel Ali', text: 'delivered Jebel Ali' }, HAMAD)).toBe(false);
     expect(reachesDestination(null, HAMAD)).toBe(false);
   });
-  it('comparedPrice: with `reaches` the tariff is not added (priced by the partner, no amount); with `reachDenied` it is a gap; otherwise the tariff fills as before', () => {
+  // Round 5.0 (DESTINATION-CHARGES.md R1, S1), updated on the main session's order: a door reading alone does not say the destination charges are covered, so our tariff fills them (asked through
+  // the coverage question); a rate that stops short keeps our tariff for the destination's own charges (the cost does not drop after a No).
+  it('comparedPrice: with `reaches` (R1) or nothing (Q1) the charges are asked, then our tariff fills on "not included"; with `reachDenied` (a No: stops short) it keeps them (S1)', () => {
     const need = neededComponents('FOB', 'buyer');
     const tariff: TariffOffer = { found: true, totals: [{ currency: 'USD', total: 240 }], unpriced: [] };
     const input = { freight: { amount: 800, currency: 'USD' }, sections: [], chargeNotes: [] };
     const conv = (a: number) => a;
-    expect(comparedPrice(need, { ...input, reaches: true }, conv, 'USD', tariff)).toMatchObject({ price: 800, reasons: [], components: { destination: { state: 'priced', from: 'reaches', amount: null } } });
-    const denied = comparedPrice(need, { ...input, reachDenied: true }, conv, 'USD', tariff);
-    expect(denied).toMatchObject({ price: 800, components: { destination: { state: 'missing' } } });
-    expect(denied.reasons.map((r) => r.code)).toEqual(['part_missing']);
-    expect(comparedPrice(need, input, conv, 'USD', tariff)).toMatchObject({ price: 1040, components: { destination: { state: 'filled', from: 'tariff', amount: 240 } } });
+    expect(comparedPrice(need, { ...input, reaches: true }, conv, 'USD', tariff)).toMatchObject({ price: 800, reasons: [{ code: 'dest_charges_ask' }] });   // R1: asked (W3 review of round 5.0)
+    expect(comparedPrice(need, { ...input, reaches: true, destAnswer: 'not_included' }, conv, 'USD', tariff)).toMatchObject({ price: 1040, reasons: [], components: { destination: { state: 'filled', from: 'tariff', amount: 240 } } });
+    expect(comparedPrice(need, { ...input, reachDenied: true }, conv, 'USD', tariff)).toMatchObject({ price: 1040, reasons: [], components: { destination: { state: 'filled', from: 'tariff' } } });
+    expect(comparedPrice(need, input, conv, 'USD', tariff)).toMatchObject({ price: 800, reasons: [{ code: 'dest_charges_ask' }] });   // Q1: asked
+    expect(comparedPrice(need, { ...input, destAnswer: 'not_included' }, conv, 'USD', tariff)).toMatchObject({ price: 1040, components: { destination: { state: 'filled', from: 'tariff', amount: 240 } } });
   });
 });

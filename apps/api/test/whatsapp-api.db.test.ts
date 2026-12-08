@@ -1,7 +1,8 @@
 // The WhatsApp CUSTOMER LINE end to end through the API (round 4.3; decisions 5, 12, 13, 28, 32, 33, 40, 67 to 69): the signed webhook, the sealed text, the sorter (the model reads only RFQ chats), who
 // sees which chat, the reply box's 24-hour window, the opt-in and STOP, the quotation through THE ONE Send route, a tapped Accept as ask-once choice 3, and the purge. Meta is an in-test fake; no network.
-const had = { send: process.env.E2E_FAKE_SEND };
+const had = { send: process.env.E2E_FAKE_SEND, signoff: process.env.E2E_FAKE_SIGNOFF_PASSED };
 process.env.E2E_FAKE_SEND = '1';   // the quotation PDF is kept in memory (no S3)
+process.env.E2E_FAKE_SIGNOFF_PASSED = '1';   // round 5.0: the sign-off gate stands passed for these tests ([wa:signoff-gate] closes it on purpose)
 process.env.WA_TOKEN_KEY = Buffer.alloc(32, 21).toString('base64');
 process.env.WA_PHONE_KEY = Buffer.alloc(32, 22).toString('base64');
 import 'reflect-metadata';
@@ -103,6 +104,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   if (had.send === undefined) delete process.env.E2E_FAKE_SEND; else process.env.E2E_FAKE_SEND = had.send;
+  if (had.signoff === undefined) delete process.env.E2E_FAKE_SIGNOFF_PASSED; else process.env.E2E_FAKE_SIGNOFF_PASSED = had.signoff;
   server?.close();
   setPdfRendererForTests(null);
   // the test places go again (the other files of the run share the database): the lanes that name them first
@@ -567,7 +569,7 @@ describe('the hourly limit and a reply after STOP', () => {
 });
 
 describe('the purge (decision 33: text kept sealed for the Admin\'s days, 30 by default, then deleted)', () => {
-  it('[wa:purge] a message past its days is deleted with its text; a number with nothing to keep goes with it; a number with an opt-in or a STOP stays', async () => {
+  it('[wa:purge] a message past its days is deleted with its text; a number with nothing to keep goes with it (round 5.0: its STOP stays as the keyed hash only); a number with an opt-in stays for its 90 days', async () => {
     expect((await call('PATCH', '/settings/whatsapp', admin, { retentionDays: 7 })).json.retentionDays).toBe(7);
     // the files' expiry follows the days too (W3 review 4.3)
     expect(await sql(async (tx) => (await tx.query(`SELECT count(*)::int AS n FROM wa_media f JOIN wa_message m ON m.id = f.message_id WHERE f.expires_at <> m.at + interval '7 days'`)).rows[0].n)).toBe(0);
@@ -583,9 +585,131 @@ describe('the purge (decision 33: text kept sealed for the Admin\'s days, 30 by 
     expect(await sql(async (tx) => (await tx.query(`SELECT count(*)::int AS n FROM wa_media`)).rows[0].n)).toBe(0);
     expect(await sql(async (tx) => (await tx.query(`SELECT count(*)::int AS n FROM wa_message`)).rows[0].n)).toBe(0);
     expect(await party(NUM.unsure)).toBeUndefined();   // nothing to keep
-    expect(await party(NUM.stranger)).toBeTruthy();    // the STOP is kept (N2 interim)
+    expect(await party(NUM.stranger)).toBeUndefined();   // round 5.0: the number goes; its STOP is kept as the keyed hash only
+    expect(await sql(async (tx) => (await tx.query(`SELECT count(*)::int AS n FROM wa_stop_hash WHERE key_hash = $1`, [numberHmac(NUM.stranger)])).rows[0].n)).toBe(1);
     expect(await party(NUM.known)).toBeTruthy();       // its opt-in and contact are kept
     expect((await party(NUM.known)).profile_name_sealed).toBeNull();   // but no profile name once no message is left
     expect(await sql(async (tx) => (await tx.query(`SELECT count(*)::int AS n FROM customer_answer WHERE wa_message_id IS NULL AND source = 'whatsapp_button'`)).rows[0].n)).toBeGreaterThan(0);   // what the answer was read as stays
+  });
+});
+
+// ───────────────────────── round 5.0: the owner's items (9 Dec 2026) ─────────────────────────
+describe('round 5.0: the number record, the STOP kept as a keyed hash, the sanctions notice on a chat reply, the switch-on gate', () => {
+  const stopHash = (n: string) => sql(async (tx) => (await tx.query(`SELECT * FROM wa_stop_hash WHERE key_hash = $1`, [numberHmac(n)])).rows[0]);
+  const lineOn = async (on: boolean) => expect((await call('PATCH', '/settings/whatsapp', admin, { line: 'customer', enabled: on })).status).toBe(200);
+
+  it('[wa:stop-unknown-off] a STOP while the line is off from a number not yet held is kept as its keyed hash only (no number, no name, no text); when that number writes later it starts stopped and no template goes', async () => {
+    const FROM = '97455500301', UNSURE = '97455500302';
+    await lineOn(false);
+    expect((await post(text(FROM, 'wamid.su1', 'STOP', 'Stop Person'))).status).toBe(200);
+    await post(text(UNSURE, 'wamid.su2', 'please stop', 'Unsure Person'));
+    expect(await party(FROM)).toBeUndefined();   // no number is made while the line is off
+    expect(await sql(async (tx) => (await tx.query(`SELECT count(*)::int AS n FROM wa_message WHERE wamid IN ('wamid.su1', 'wamid.su2')`)).rows[0].n)).toBe(0);
+    const kept = await stopHash(FROM);
+    expect(Object.keys(kept).sort()).toEqual(['key_hash', 'recorded_at', 'stopped_at', 'tenant_id', 'unsure']);
+    expect(kept).toMatchObject({ key_hash: numberHmac(FROM), unsure: false });
+    expect(JSON.stringify(kept)).not.toMatch(/97455500301|Stop Person|STOP/);
+    expect(await stopHash(UNSURE)).toMatchObject({ unsure: true });   // the safe direction, flagged
+    await lineOn(true);
+    await post(text(FROM, 'wamid.su3', 'Hello, I need a price after all'));
+    const p = await party(FROM);
+    expect(p.stopped_at).not.toBeNull();   // starts stopped
+    await sql((tx) => tx.query(`UPDATE wa_party SET opt_in_source = 'in_writing', opt_in_at = now(), opt_in_by = $2, last_inbound_at = now() - interval '30 hours' WHERE id = $1`, [p.id, sara.id]));
+    const { sendTarget, draftCheck } = await import('@spot/intake/whatsapp');
+    const check = await sql(async (tx) => draftCheck(tx, (await sendTarget(tx, p.id))!, 'spot_quotation_follow_up', new Date()));
+    expect(check).toEqual({ ok: false, code: 'stopped' });
+  });
+
+  it('[wa:stop-hash-wins] the template check reads the kept hash too: a held number whose row lost its STOP is still refused', async () => {
+    const FROM = '97455500303';
+    await post(text(FROM, 'wamid.sh1', 'Thanks, noted'));
+    await post(text(FROM, 'wamid.sh2', 'STOP'));
+    const p = await party(FROM);
+    expect(await stopHash(FROM)).toBeTruthy();   // written with the row's stop
+    await sql((tx) => tx.query(`UPDATE wa_party SET stopped_at = NULL, stop_unsure = false, opt_in_source = 'in_writing', opt_in_at = now(), opt_in_by = $2, last_inbound_at = now() - interval '30 hours' WHERE id = $1`, [p.id, sara.id]));
+    const { sendTarget, draftCheck } = await import('@spot/intake/whatsapp');
+    expect(await sql(async (tx) => draftCheck(tx, (await sendTarget(tx, p.id))!, 'spot_quotation_follow_up', new Date()))).toEqual({ ok: false, code: 'stopped' });
+  });
+
+  it('[wa:open-match-notice] decision 42: a free-text reply on an RFQ chat whose party has an open sanctions match shows the same notice as a mail reply, and is NOT blocked; the audit records it', async () => {
+    const FROM = '97455500304';
+    await post(text(FROM, 'wamid.om1', 'About my shipment, any news?'));
+    const p = await party(FROM);
+    const r = await sql(async (tx) => {
+      const id = (await tx.query(`INSERT INTO rfq (tenant_id, reference, assignee_id, created_by_id, wa_party_id) VALUES (app_current_tenant(), 'RFQ-2026-7301', $1, $1, $2) RETURNING id`, [sara.id, p.id])).rows[0].id as string;
+      await tx.query(`INSERT INTO rfq_lane (tenant_id, rfq_id, seq, mode, origin_text, dest_text) VALUES (app_current_tenant(), $1, 1, 'FCL', 'Shanghai', 'Doha')`, [id]);
+      await tx.query(`UPDATE wa_message SET rfq_id = $2, sorted = 'rfq', sorted_at = now() WHERE party_id = $1`, [p.id, id]);
+      return id;
+    });
+    const view0 = await call('GET', `/inbox/whatsapp/chats/${p.id}?rfq=${r}`, sara);
+    expect(view0.json.notices).toEqual({ openMatch: [] });   // no match: no line
+    await sql(async (tx) => {
+      const list = (await tx.query(`INSERT INTO sanction_list (tenant_id, name, format, file_sha256, entry_count, imported_by) VALUES (app_current_tenant(), 'Chat list', 'csv', $1, 1, 'system:test') RETURNING id`, ['e'.repeat(64)])).rows[0].id;
+      const scr = (await tx.query(`INSERT INTO sanction_screening (tenant_id, subject_kind, subject_id, trigger, parties_hash, threshold, result) VALUES (app_current_tenant(), 'rfq', $1, 'manual', $2, 0.9, 'hits') RETURNING id`, [r, 'f'.repeat(64)])).rows[0].id;
+      await tx.query(`INSERT INTO sanction_hit (tenant_id, screening_id, subject_kind, subject_id, party_role, party_name, list_id, entry_name, entry_hash, score, fingerprint) VALUES (app_current_tenant(), $1, 'rfq', $2, 'customer', 'Blocked Trading', $3, 'Blocked Trading', $4, 0.95, $5)`, [scr, r, list, '1'.repeat(64), '2'.repeat(64)]);
+    });
+    const view = await call('GET', `/inbox/whatsapp/chats/${p.id}?rfq=${r}`, sara);
+    expect(view.json.notices).toEqual({ openMatch: ['Blocked Trading'] });
+    expect(view.json.reply.allowed).toBe(true);   // a line of words, never a block
+    const sent = await call('POST', `/inbox/whatsapp/chats/${p.id}/reply`, sara, { text: 'It leaves on Sunday.', rfq: r });
+    expect(sent.status, sent.text).toBe(200);
+    const a = await sql(async (tx) => (await tx.query(`SELECT data FROM audit_entry WHERE action = 'whatsapp.reply_sent' ORDER BY id DESC LIMIT 1`)).rows[0].data);
+    expect(a).toMatchObject({ rfq: true, writtenBy: 'user', toPartyWithOpenMatch: true });
+    // the same chat as an ordinary one (no RFQ): no notice
+    expect((await call('GET', `/inbox/whatsapp/chats/${p.id}?rfq=none`, sara)).status).toBe(404);   // every message of this number is on the RFQ
+  });
+
+  it('[wa:number-90-days] the number record: deleted 90 days after its last message unless linked to a customer contact; its RFQ keeps everything but the number; its STOP stays as the hash; a number that writes again starts stopped', async () => {
+    const OLD = '97455500311', RECENT = '97455500312', CONTACT = '97455500313';
+    for (const [n, w] of [[OLD, 'wamid.nd1'], [RECENT, 'wamid.nd2'], [CONTACT, 'wamid.nd3']] as const) await post(text(n, w, 'Thank you'));
+    await post(text(OLD, 'wamid.nd4', 'STOP'));
+    const [o, rc, c] = [await party(OLD), await party(RECENT), await party(CONTACT)];
+    const contact = await sql(async (tx) => {
+      const cu = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm) VALUES (app_current_tenant(), 'Ninety Days Trading', 'ninety days trading') RETURNING id`)).rows[0].id;
+      return (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name) VALUES (app_current_tenant(), $1, 'Nadia') RETURNING id`, [cu])).rows[0].id as string;
+    });
+    const rfqId = await sql(async (tx) => (await tx.query(`INSERT INTO rfq (tenant_id, reference, assignee_id, created_by_id, wa_party_id) VALUES (app_current_tenant(), 'RFQ-2026-7311', $1, $1, $2) RETURNING id`, [sara.id, o.id])).rows[0].id as string);
+    await sql(async (tx) => {
+      const ago = (d: number) => `now() - interval '${d} days'`;
+      await tx.query(`UPDATE wa_party SET opt_in_source = 'in_writing', opt_in_at = ${ago(120)}, opt_in_by = $2, created_at = ${ago(120)}, last_inbound_at = ${ago(91)}, last_message_at = ${ago(91)} WHERE id = $1`, [o.id, sara.id]);
+      await tx.query(`UPDATE wa_party SET opt_in_source = 'in_writing', opt_in_at = ${ago(120)}, opt_in_by = $2, created_at = ${ago(120)}, last_inbound_at = ${ago(95)}, last_message_at = ${ago(89)} WHERE id = $1`, [rc.id, sara.id]);   // an answer of ours 89 days ago
+      await tx.query(`UPDATE wa_party SET contact_id = $2, contact_confirmed_by = $3, contact_confirmed_at = now(), created_at = ${ago(300)}, last_inbound_at = ${ago(200)}, last_message_at = ${ago(200)} WHERE id = $1`, [c.id, contact, sara.id]);
+      await tx.query(`UPDATE wa_message SET at = ${ago(100)} WHERE party_id = ANY($1::uuid[])`, [[o.id, rc.id, c.id]]);   // their texts are past the retention days
+    });
+    const r = await sql((tx) => purgeWhatsApp(tx, new Date(), files));
+    expect(r.parties).toBeGreaterThanOrEqual(1);
+    expect(await party(OLD)).toBeUndefined();
+    expect(await party(RECENT)).toBeTruthy();    // 89 days: stays
+    expect(await party(CONTACT)).toBeTruthy();   // linked to a customer contact: stays
+    expect(await sql(async (tx) => (await tx.query(`SELECT wa_party_id, reference FROM rfq WHERE id = $1`, [rfqId])).rows[0])).toEqual({ wa_party_id: null, reference: 'RFQ-2026-7311' });
+    expect(await stopHash(OLD)).toBeTruthy();
+    await post(text(OLD, 'wamid.nd5', 'Hello again'));
+    expect((await party(OLD)).stopped_at).not.toBeNull();
+    // the 90 days run from the LAST message in or out: our reply moves them
+    const before = (await party(RECENT)).last_message_at as Date;
+    await post(text(RECENT, 'wamid.nd6', 'One more question'));
+    expect(new Date((await party(RECENT)).last_message_at).getTime()).toBeGreaterThan(new Date(before).getTime());
+  });
+
+  it('[wa:signoff-gate] neither line can be switched on until the sign-off fix has passed: refused with the reason (409), for the customer line and the staff line; switching off is never refused', async () => {
+    const staffId = randomUUID();
+    await sql((tx) => tx.query(`INSERT INTO whatsapp_connection (id, tenant_id, purpose, phone_number_id, last_four, status, enabled, created_by, token_sealed, app_secret_sealed, verify_hash) VALUES ($1, app_current_tenant(), 'staff', '7777001', '7001', 'connected', false, 'system:test', $2, $3, $4)`,
+      [staffId, sealWa(TOKEN, waBind('whatsapp_connection', 'token', staffId)), sealWa(SECRET, waBind('whatsapp_connection', 'app_secret', staffId)), verifyHash('verify-for-tests')]));
+    process.env.E2E_FAKE_SIGNOFF_PASSED = '0';
+    try {
+      const view = await call('GET', '/settings/whatsapp', admin);
+      expect(view.json.gate.open).toBe(false);
+      expect(['signoff_rule_missing', 'signoff_not_passed']).toContain(view.json.gate.code);
+      await lineOn(false);   // off is never refused
+      for (const line of ['customer', 'staff'] as const) {
+        const on = await call('PATCH', '/settings/whatsapp', admin, { line, enabled: true });
+        expect(on.status, line).toBe(409);
+        expect(on.json.error.code).toBe(view.json.gate.code);
+        expect(on.json.error.message).toMatch(/^A WhatsApp line cannot be switched on yet: /);
+      }
+      expect(await sql(async (tx) => (await tx.query(`SELECT count(*)::int AS n FROM whatsapp_connection WHERE enabled`)).rows[0].n)).toBe(0);
+    } finally { process.env.E2E_FAKE_SIGNOFF_PASSED = '1'; }
+    expect((await call('GET', '/settings/whatsapp', admin)).json.gate).toEqual({ open: true, code: null, message: null });
+    await lineOn(true);
   });
 });

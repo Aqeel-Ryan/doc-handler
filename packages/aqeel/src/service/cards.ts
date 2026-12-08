@@ -3,7 +3,7 @@
 import type { Tx } from '@spot/db';
 import { can } from '@spot/access';
 import { createHash } from 'node:crypto';
-import { addWorkingHours, askable, audit, choiceOf, savedChoice, validChoice } from '@spot/kernel';
+import { addWorkingHours, askable, audit, choiceIsFor, choiceOf, savedChoice, validChoice } from '@spot/kernel';
 import { companyCalendar, companyInfo } from '@spot/sourcing/service';
 import { draftView } from '@spot/quoting/draft-view';
 import { draftHref } from './links.ts';
@@ -50,6 +50,8 @@ async function read(tx: Tx, user: AqeelUser, c: CardSpec, now: Date, lang: Lang)
     const f: Facts = { rfq: null, digest: null, hash: null, blocked: null, facts: [], body: { key: p.key, value: p.value }, path: route.path };
     if (def && !askable(def)) { f.blocked = t(lang, 'That question is not asked yet, so there is nothing to change.', 'هذا السؤال لا يُطرح بعد، فلا شيء لتغييره.'); return f; }
     if (!def || !to || !validChoice(def.key, String(p.value))) { f.blocked = t(lang, 'That is not one of the choices.', 'هذا ليس من الخيارات.'); return f; }
+    // round 5.0: a choice that is not this person's kind (a coordinator's question for a Manager, or the other way round) is never changed for them
+    if (!choiceIsFor(def, user)) { f.blocked = t(lang, 'That question is not one of yours.', 'هذا السؤال ليس من أسئلتكم.'); return f; }
     const now_ = await savedChoice(tx, user.id, def.key);
     const cur = def.options.find((o) => o.value === now_);
     f.digest = sha([now_]);

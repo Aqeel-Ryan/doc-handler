@@ -4,7 +4,7 @@ import { loadRfqContext, mailHashOf } from '@spot/sourcing/service';
 import type { Coverage } from '@spot/sourcing';
 import { isDestination, stopsShort, type DestinationFacts } from './coverage.ts';
 import { limitingWords, otherPlaces, type PlaceSide } from './coverage-limits.ts';
-import { confirmedPlaceAliases } from './stop-short-answers.ts';
+import { confirmedPlaceAliases, isDestChargesEntry } from './stop-short-answers.ts';
 import { QuotingError } from '../errors.ts';
 import type { OptionRow } from './build.ts';
 
@@ -135,7 +135,8 @@ type Auto = CoverageAuto & { unit: Unit; carry: Carry | null };
  * Neither happens for a quote whose answer a person undid (it is asked again, and never carried or matched to it again). Nothing here writes: `settleCoverage` records them when the option is chosen.
  */
 export async function coverageQuestion(tx: Tx, rfqId: string, optionId: string, quoteIds: string[]): Promise<CoverageQuestion & { quoteIds: string[]; answered: CoverageConfirmed | null; auto: CoverageAuto[]; autoUnits: Auto[] }> {
-  const given = ((await tx.query(`SELECT coverage_confirmed FROM rfq WHERE id = $1`, [rfqId])).rows[0]?.coverage_confirmed ?? []) as CoverageConfirmed[];
+  // the destination-charges answers (round 5.0) are stored beside the coverage answers: they are not coverage answers
+  const given = (((await tx.query(`SELECT coverage_confirmed FROM rfq WHERE id = $1`, [rfqId])).rows[0]?.coverage_confirmed ?? []) as Array<CoverageConfirmed | { field?: string }>).filter((g) => !isDestChargesEntry(g)) as CoverageConfirmed[];
   const units = await unitsOf(tx, rfqId, quoteIds);
   const answeredFor = (id: string) => given.find((g) => (g.quote_ids ?? []).includes(id)) ?? null;
   const open = units.filter((u) => !answeredFor(u.quoteId));

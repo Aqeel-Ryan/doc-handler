@@ -2,7 +2,7 @@
 // LEARNING.md section 8 test 8 (a holding identity moves the rate to "Confirmed by arithmetic"; a broken one forces review), the second reading kept as a mark only, and the far flag (fewer than 3 earlier
 // confirmed quotes: no flag). Nothing changes the quote's figures or its total.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { JsonReader, JsonTask } from '@spot/kernel';
+import type { JsonReader, JsonTask, Viewer } from '@spot/kernel';
 import type { PartnerReplyRead } from '@spot/sourcing';
 import { enterQuoteByHand, listQuotes, recordPartnerReply, startSourcing, type ReplyDeps, type ReplyInput } from '@spot/sourcing/service';
 import { imageReadView, markImageRead } from '@spot/intake/service';
@@ -35,6 +35,8 @@ async function imageQuote(tx: Tx, w: World, first: unknown, second: unknown, o: 
   return { rfq, partner, reader, q };
 }
 const charge = (o: Record<string, unknown>) => ({ section: 'freight', label: 'Ocean freight', currency: 'USD', amount: 1850, basis: 'per_container', basis_said: '40HC', qty: 0, stated_total: 0, all_in: false, part: false, evidence: '', ...o });
+/** The person the checks are shown to (round 5.0: the far flag counts only RFQs this viewer may see). */
+const me = (w: World): Viewer => ({ userId: w.user, role: 'coordinator' });
 const snapshot = async (tx: Tx, id: string) => (await tx.query(`SELECT * FROM partner_quote WHERE id = $1`, [id])).rows[0];
 
 describe('rule 7 (b) on a partner\'s image price (section 8 test 8)', () => {
@@ -45,7 +47,7 @@ describe('rule 7 (b) on a partner\'s image price (section 8 test 8)', () => {
       const { q, reader } = await imageQuote(tx, w, read, sheet({ unit_amount: 999 }));
       expect(reader.tasks.map((t) => t.name)).toEqual([VISION_READ_TASK]);
       const before = await snapshot(tx, q.id);
-      const [shown] = await withImageChecks(tx, [q]);
+      const [shown] = await withImageChecks(tx, [q], me(w));
       expect(shown!.image_checks).toEqual({ arithmetic: { rate: { sum: '1,850 x 2 = 3,700' }, lines: [], broken: [] }, readingsDiffer: null, far: false });
       expect(await snapshot(tx, q.id)).toEqual(before);
       expect(before).toMatchObject({ image_confirmed_by: null, read_from_image: true, confidence: 'unsure' });   // grouping only: the tick is still needed
@@ -57,7 +59,7 @@ describe('rule 7 (b) on a partner\'s image price (section 8 test 8)', () => {
       const read = sheet({ charges: [charge({ qty: 2, stated_total: 3800, all_in: true, evidence: 'Ocean freight USD 1850 x 2 = USD 3800' })] });
       const { q, reader } = await imageQuote(tx, w, read, read);
       expect(reader.tasks.map((t) => t.name)).toEqual([VISION_READ_TASK, VISION_SECOND_TASK]);
-      const [shown] = await withImageChecks(tx, [q]);
+      const [shown] = await withImageChecks(tx, [q], me(w));
       expect(shown!.image_checks!.arithmetic).toEqual({ rate: null, lines: [], broken: [{ label: 'Ocean freight', sum: '1,850 x 2 = 3,700', stated: '3,800' }] });
       expect(shown!.image_checks!.readingsDiffer).toEqual([]);   // the two readings agree
     });
@@ -72,7 +74,7 @@ describe('the second reading on the stored quote', () => {
       expect(reader.tasks.map((t) => t.name)).toEqual([VISION_READ_TASK, VISION_SECOND_TASK]);
       expect(Number(q.unit_amount)).toBe(1850);
       expect(q.evidence).toMatchObject({ two_readings: 'unit_amount' });
-      const [shown] = await withImageChecks(tx, [q]);
+      const [shown] = await withImageChecks(tx, [q], me(w));
       expect(shown!.image_checks!.readingsDiffer).toEqual(['unit_amount']);
       expect(JSON.stringify(shown)).not.toMatch(/1580/);
       const first = await imageReadState(tx, new Date(NOW.getTime() + 3 * H));
@@ -107,7 +109,7 @@ describe('far from earlier confirmed quotes on this lane', () => {
     await as(w, async (tx) => {
       await earlier(tx, w, [900, 950]);
       const { q } = await imageQuote(tx, w, sheet(), sheet());
-      expect((await withImageChecks(tx, [q]))[0]!.image_checks!.far).toBe(false);
+      expect((await withImageChecks(tx, [q], me(w)))[0]!.image_checks!.far).toBe(false);
     });
   });
   it('3 earlier confirmed quotes of the same lane and the figure more than 40% from their median: flagged; the quote and its total are untouched', async () => {
@@ -116,7 +118,7 @@ describe('far from earlier confirmed quotes on this lane', () => {
       await earlier(tx, w, [1000, 1100, 1200]);
       const { q } = await imageQuote(tx, w, sheet(), sheet());
       const before = await snapshot(tx, q.id);
-      const [shown] = await withImageChecks(tx, [q]);
+      const [shown] = await withImageChecks(tx, [q], me(w));
       expect(shown!.image_checks!.far).toBe(true);
       expect(Object.keys(shown!.image_checks!)).toEqual(['arithmetic', 'readingsDiffer', 'far']);   // no median, no figure, no advice
       expect(await snapshot(tx, q.id)).toEqual(before);
@@ -124,12 +126,27 @@ describe('far from earlier confirmed quotes on this lane', () => {
       expect(shown!.total_amount).toEqual(before.total_amount);
     });
   });
+  it('[far-visible] only RFQs the VIEWER may see count (round 5.0, decision 12): 3 confirmed quotes on another coordinator\'s RFQs are not counted; the flag is worked out per viewer', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const other = (await tx.query(`INSERT INTO app_user (tenant_id, email, display_name, role, handle) VALUES (app_current_tenant(), $1, 'Omar Coordinator', 'coordinator', 'omar') RETURNING id`, [`omar-${Math.random()}@far.test`])).rows[0]!.id as string;
+      await earlier(tx, w, [1000, 1100, 1200]);
+      const theirs = (await tx.query(`SELECT DISTINCT rfq_id FROM partner_quote WHERE status = 'received'`)).rows.map((r) => r.rfq_id as string);
+      await tx.query(`UPDATE rfq SET assignee_id = $2, created_by_id = NULL, forwarded_by_id = NULL, requested_by_id = NULL, passed_from_id = NULL WHERE id = ANY($1::uuid[])`, [theirs, other]);   // the three earlier RFQs are Omar's
+      const { q } = await imageQuote(tx, w, sheet(), sheet());
+      expect((await withImageChecks(tx, [q], me(w)))[0]!.image_checks!.far).toBe(false);   // Sara may not see Omar's RFQs: nothing to compare with
+      expect((await withImageChecks(tx, [q], { userId: other, role: 'coordinator' }))[0]!.image_checks!.far).toBe(true);   // Omar sees his own three
+      await tx.query(`UPDATE rfq SET assignee_id = NULL WHERE id = ANY($1::uuid[])`, [theirs]);   // unassigned RFQs are visible to every coordinator (decision 12)
+      expect((await withImageChecks(tx, [q], me(w)))[0]!.image_checks!.far).toBe(true);
+      expect((await withImageChecks(tx, [q], { userId: w.user, role: 'admin' }))[0]!.image_checks!.far).toBe(false);   // the Admin sees no RFQ
+    });
+  });
   it('within 40%: no flag', async () => {
     const w = await world(worlds);
     await as(w, async (tx) => {
       await earlier(tx, w, [1500, 1600, 1700]);
       const { q } = await imageQuote(tx, w, sheet(), sheet());
-      expect((await withImageChecks(tx, [q]))[0]!.image_checks!.far).toBe(false);
+      expect((await withImageChecks(tx, [q], me(w)))[0]!.image_checks!.far).toBe(false);
     });
   });
   it('only the same lane, unit and currency, the last 180 days, and person-confirmed quotes count', async () => {
@@ -142,7 +159,7 @@ describe('far from earlier confirmed quotes on this lane', () => {
       // three unconfirmed image quotes of the same lane are not history
       for (let i = 0; i < 3; i++) await imageQuote(tx, w, sheet({ unit_amount: 1000, price_evidence: 'Shanghai to Hamad 40HC USD 1000 per container' }), null, { receivedAt: new Date(NOW.getTime() - 24 * H) });
       const { q } = await imageQuote(tx, w, sheet(), sheet());
-      expect((await withImageChecks(tx, [q]))[0]!.image_checks!.far).toBe(false);
+      expect((await withImageChecks(tx, [q], me(w)))[0]!.image_checks!.far).toBe(false);
     });
   });
   it('a quote not read from an image, or already confirmed, carries no checks', async () => {
@@ -151,7 +168,7 @@ describe('far from earlier confirmed quotes on this lane', () => {
       const rfq = await mkRfq(tx, w, 'FCL');
       const p = await mkPartner(tx, { routes: [route('CN', 'QA')] });
       await enterQuoteByHand(tx, `user:${w.user}`, rfq.id, p, { currency: 'USD', unit_amount: 1850, unit: 'per_container' }, { totalFor, now: NOW });
-      const [shown] = await withImageChecks(tx, await listQuotes(tx, rfq.id));
+      const [shown] = await withImageChecks(tx, await listQuotes(tx, rfq.id), me(w));
       expect(shown!.image_checks).toBeUndefined();
     });
   });

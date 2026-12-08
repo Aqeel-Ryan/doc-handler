@@ -15,6 +15,7 @@ import { editorKey } from '@/lib/compose-keys';
 import { composeWindowUrl, POPOUT_FEATURES } from '@/lib/mail-window';
 import { AddressInput } from './AddressInput';
 import { paneHref } from '@/lib/pane';
+import { OpenMatchNotice } from './OpenMatchNotice';
 
 /** How the editor closed. `popped`: the same draft (saved first) went on in a window of its own; this copy closed, so there is one draft, never two. */
 export type ComposeResult = 'sent' | 'kept' | 'discarded' | 'drafts' | 'popped';
@@ -339,7 +340,7 @@ export function ComposeEditor({ initial, title, commonAddress, fromCommon, foote
           <Icon name="info" />
           <span>
             {notices.partnerSeesCustomerMail && <span data-testid="notice-partner-sees"><T>This mail shows the customer's mail to a freight partner.</T> </span>}
-            {notices.openMatch.length > 0 && <span data-testid="notice-open-match"><T vars={{ names: notices.openMatch.join(', ') }}>{'A recipient is a party with a sanctions match that nobody has cleared: {names}.'}</T></span>}
+            <OpenMatchNotice names={notices.openMatch} />
           </span>
         </div>
       )}

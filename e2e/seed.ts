@@ -309,9 +309,12 @@ await withTenant(db, c.tenantId, async (tx) => {
       const pname = `E2E ${kind} Partner ${lang}`;
       const pid = (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, created_by) VALUES (app_current_tenant(), $1, $2, 'shipping_line', 'CN', ARRAY[$3], 'en', 'system:e2e-seed') RETURNING id`, [pname, pname.toLowerCase(), `rates@e2e-${slug}-${lang}.test`])).rows[0].id as string;
       if (tariff) {
-        await tx.query(
+        const qid = (await tx.query(
           `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, currency, unit_amount, unit, total_amount, transit_days, valid_until, routing, coverage, charges, source)
-           VALUES (app_current_tenant(), $1, $2, $3, 'USD', 900, 'lump_sum', 900, 28, '2099-01-01', 'direct', '{"from":"port","to":"port","covers_to":null,"text":null}', '[]', 'read')`, [rfq.id, lane, pid]);
+           VALUES (app_current_tenant(), $1, $2, $3, 'USD', 900, 'lump_sum', 900, 28, '2099-01-01', 'direct', '{"from":"port","to":"port","covers_to":null,"text":null}', '[]', 'read') RETURNING id`, [rfq.id, lane, pid])).rows[0].id as string;
+        // round 5.0 (DESTINATION-CHARGES.md row E1): a port-to-port rate does not say whether the port's charges are included, so a person is asked; this RFQ is about the tariff fill, so the
+        // answer a person gives ("Not included: add our tariff") is recorded here, as packages/quoting/test/dest-answer-kit.ts does
+        await tx.query(`UPDATE rfq SET coverage_confirmed = coverage_confirmed || $2::jsonb WHERE id = $1`, [rfq.id, JSON.stringify([{ field: 'dest_charges', option_id: '00000000-0000-0000-0000-000000000000', quote_ids: [qid], answer: 'not_included', by: 'system:e2e-seed', at: '2026-01-01T00:00:00.000Z', destination: 'Doha', basis: 'person' }])]);
       } else if (kind === 'Blank Currency') {
         // a rate table with no currency stated: the rows are offered blank and the person sets the currency
         const note = JSON.stringify({ why: 'no currency', reason: 'needs_currency', options: [

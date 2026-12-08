@@ -252,7 +252,7 @@ describe('POST /rfqs/:id/review-price (Review the price in one request)', () => 
     const a = await rfqForReview({ withImage: true });
     await sql(async (q) => { await q(`UPDATE rfq SET incoterm = 'FOB', customer_role = 'buyer' WHERE id = $1`, [a.id]); });
     await call('POST', `/rfqs/${a.id}/compare/run`, sara);   // FOB: a quote that does not price the destination is incomplete, so an acknowledgement is needed
-    const r = await reviewReq(a.id, { images: [{ quoteId: a.quoteIds.Img! }], option: { quoteIds: [a.quoteIds.Img!] }, acknowledgedReasons: ['destination'], coverage: { answer: 'yes' }, quotation });
+    const r = await reviewReq(a.id, { images: [{ quoteId: a.quoteIds.Img! }], option: { quoteIds: [a.quoteIds.Img!] }, acknowledgedReasons: ['destination', 'destination:not_included'], coverage: { answer: 'yes' }, quotation });   // round 5.0: the image quote says nothing of the destination charges: the person answers (DESTINATION-CHARGES.md row Q2)
     expect(r.status, r.text).toBe(200);
     expect(r.json.answered).toEqual(['images', 'option', 'quotation']);
     expect(r.json.chosen).toMatchObject({ acknowledged: ['destination'] });
@@ -269,7 +269,7 @@ describe('POST /rfqs/:id/review-price (Review the price in one request)', () => 
     expect((await call('POST', `/rfqs/${b.id}/sourcing/quotes/${b.quoteIds.Img}/confirm-image`, sara, {})).status).toBe(200);
     const run = await call('POST', `/rfqs/${b.id}/compare/run`, sara);
     const opt = optionFor(run.json.options, b.quoteIds.Img!);
-    expect((await call('POST', `/rfqs/${b.id}/compare/choose`, sara, { optionId: opt.id, acknowledgedReasons: ['destination'], coverage: { answer: 'yes' } })).status).toBe(200);
+    expect((await call('POST', `/rfqs/${b.id}/compare/choose`, sara, { optionId: opt.id, acknowledgedReasons: ['destination', 'destination:not_included'], coverage: { answer: 'yes' } })).status).toBe(200);
     expect((await call('POST', `/rfqs/${b.id}/quotation`, sara, quotation)).status).toBe(200);
     const kindsOf = (s: string[]) => s.filter((k) => !/^(sourcing|comparison)\.(?!.*)/.test(k)).sort();
     const one = (await reviewState(a.id)).timeline, two = (await reviewState(b.id)).timeline;

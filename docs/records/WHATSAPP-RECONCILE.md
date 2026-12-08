@@ -233,8 +233,8 @@ Each round follows W2 and W3. The rounds are tested with fake transports through
 | 22 | `propose_pass_on` | yes, by button | As 21. |
 | 23 | `propose_extend_deadline` | yes, by button | As 21. |
 | 24 | `propose_outcome` | yes, by button | As 21. Won and lost go through the normal outcome route. |
-| 25 | `list_my_choices` | yes | The person's own answers. |
-| 26 | `propose_choice_change` | yes, by button | Decisions 18 and 51 ("changed by asking Aqeel"). This includes choice 11, the WhatsApp follow-up. |
+| 25 | `list_my_choices` | yes | The person's own answers. Manager: yes (round 5.0: a Manager's own answers are the two WhatsApp updates of decision 51). |
+| 26 | `propose_choice_change` | yes, by button | Decisions 18 and 51 ("changed by asking Aqeel"). This includes choice 11, the WhatsApp follow-up, and (round 5.0) the WhatsApp updates. Manager: yes, for a Manager's own two updates only (the card refuses any other choice). |
 | - | Manager: approve or decline a request (not a tool; a button on the alert) | only where prices are allowed; otherwise an alert and a link | The order. The terms shown are money. |
 | - | The Never list (confirm a markup, choose a price, sanctions decision, lane review, payment terms, settings, delete, send directly, change a recipient) | no | `never.ts`, unchanged. |
 

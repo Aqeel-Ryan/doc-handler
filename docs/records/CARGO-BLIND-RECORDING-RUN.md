@@ -1,7 +1,7 @@
 # Cargo blind-set recording run, 2026-12-08
 
 The 30 synthetic blind mails (fixtures/cargo-blind/cargo-facts-blind-30.json), task enquiry, date line 2026-12-08, no sender: the request evals/cargo.eval.ts (cargo-facts-merged) replays.
-Live calls: 1 answered, 0 refused/failed (cap 40, counting both); cost from the usage log USD 0.000964 (cap 0.2). Tokens: 141 in, 905 out.
+Live calls: 7 answered, 0 refused/failed (cap 40, counting both); cost from the usage log USD 0.002385 (cap 0.3). Tokens: 858 in, 3126 out.
 Mails with a model reading: 30; without: 0. Facts stated (in the mails with a reading): 81; right (shown right, or put to a person with a right reading): 77; shown: 55 (0 wrong, must stay 0); to a person: 22.
 
 | mail | model | facts shown | to a person | right |

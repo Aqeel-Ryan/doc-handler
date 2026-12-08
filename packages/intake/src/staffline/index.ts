@@ -9,3 +9,4 @@ export * from './press.ts';
 export * from './door.ts';
 export * from './graph.ts';
 export * from './dispatch.ts';
+export * from './ask.ts';

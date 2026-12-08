@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { can } from '@spot/access';
 import { withTenant } from '@spot/db';
 import { applyFirstPassedOnAnswer } from '@spot/outcome/service';
-import { askable, choiceOf, CHOICES, saveChoice, savedChoice, type ChoiceDef } from '@spot/kernel';
+import { askable, choiceIsFor, choiceOf, CHOICES, isWaAlertKey, saveChoice, savedChoice, type ChoiceDef } from '@spot/kernel';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, notFound } from '../../common/errors.ts';
@@ -39,7 +39,8 @@ async function appliesTo(tx: import('@spot/db').Tx, userId: string, key: string)
     case 'plain_yes_from_customer': return (await tx.query(`SELECT 1 FROM customer_answer a JOIN rfq r ON r.id = a.rfq_id AND r.tenant_id = a.tenant_id WHERE r.assignee_id = $1 AND a.plain_yes LIMIT 1`, [userId])).rowCount! > 0;
     // round 4.3 (decision 69): the WhatsApp follow-up is asked once the person holds an RFQ that came on WhatsApp (its quotation can go there)
     case 'whatsapp_follow_up': return (await tx.query(`SELECT 1 FROM rfq WHERE assignee_id = $1 AND wa_party_id IS NOT NULL LIMIT 1`, [userId])).rowCount! > 0;
-    default: return true;
+    // round 5.0 (decision 51): the WhatsApp updates are asked once the person has linked their number on the staff line (and they are asked there, on WhatsApp)
+    default: return isWaAlertKey(key) ? (await tx.query(`SELECT 1 FROM whatsapp_identity WHERE user_id = $1`, [userId])).rowCount! > 0 : true;
   }
 }
 
@@ -48,6 +49,15 @@ export class ChoicesController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
 
   private may(req: AuthedRequest): void { if (!can({ role: req.session.role, alsoCoordinator: req.session.alsoCoordinator }, 'footer.own')) throw notFound(); }
+  /**
+   * Round 5.0: a CHANGE is also open to a Manager who may have a staff line (aqeel.whatsapp), for a Manager's own choices only (the two approval updates, decision 51): the card Aqeel shows on the staff line
+   * runs this route as them. Every other route stays the coordinator's, and a choice that is not the person's kind is 404 for anyone.
+   */
+  private mayChange(req: AuthedRequest, def: ChoiceDef | undefined): void {
+    const who = { role: req.session.role, alsoCoordinator: req.session.alsoCoordinator };
+    if (!can(who, 'footer.own') && !(req.session.role === 'manager' && can(who, 'aqeel.whatsapp'))) throw notFound();
+    if (def && !choiceIsFor(def, who)) throw notFound();
+  }
 
   private async aqeelOn(req: AuthedRequest): Promise<boolean> {
     return withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT aqeel_enabled FROM company_setting`)).rows[0]?.aqeel_enabled !== false);
@@ -63,7 +73,8 @@ export class ChoicesController {
     if (await this.aqeelOn(req)) throw new Coded(409, 'aqeel_on', 'Aqeel is on: ask Aqeel to change an answer.');
     const list = await withTenant(this.deps.db, req.tenantId, async (tx) => {
       const out: Array<{ key: string; n: number; question: ChoiceDef['question']; options: ChoiceDef['options']; value: string }> = [];
-      for (const c of CHOICES.filter(askable)) { const v = await savedChoice(tx, req.session.id, c.key); if (v) out.push({ key: c.key, n: c.n, question: c.question, options: c.options, value: v }); }
+      // the WhatsApp updates (round 5.0) are switched on the account page's WhatsApp card while Aqeel is off, not listed here twice
+      for (const c of CHOICES.filter((x) => askable(x) && choiceIsFor(x, req.session) && x.asked !== 'whatsapp_link')) { const v = await savedChoice(tx, req.session.id, c.key); if (v) out.push({ key: c.key, n: c.n, question: c.question, options: c.options, value: v }); }
       return out;
     });
     return { choices: list };
@@ -73,7 +84,7 @@ export class ChoicesController {
   async pending(@Req() req: AuthedRequest, @Query() query: unknown) {
     this.may(req);
     const q = parse(keysQuery, query);
-    const asked = [...new Set((q.keys ?? '').split(',').map((k) => k.trim()).filter(Boolean))].map((k) => choiceOf(k)).filter((c): c is NonNullable<typeof c> => !!c && askable(c));   // a choice whose consumer is not built is never offered
+    const asked = [...new Set((q.keys ?? '').split(',').map((k) => k.trim()).filter(Boolean))].map((k) => choiceOf(k)).filter((c): c is NonNullable<typeof c> => !!c && askable(c) && choiceIsFor(c, req.session));   // a choice whose consumer is not built is never offered
     const values: Record<string, string> = {};
     const out = await withTenant(this.deps.db, req.tenantId, async (tx) => {
       const list: typeof asked = [];
@@ -98,7 +109,7 @@ export class ChoicesController {
   async set(@Req() req: AuthedRequest, @Param('key') key: string, @Body() body: unknown) {
     this.may(req);
     const def = choiceOf(key);
-    if (!def || !askable(def)) throw notFound();   // not on the list, or not asked yet (its consumer is not built)
+    if (!def || !askable(def) || !choiceIsFor(def, req.session)) throw notFound();   // not on the list, not asked yet (its consumer is not built), or not this person's kind
     const b = parse(answer, body);
     if (!def.options.some((o) => o.value === b.value)) throw new Coded(422, 'bad_choice', 'That is not one of the choices.');
     const done = await withTenant(this.deps.db, req.tenantId, async (tx) => {
@@ -106,7 +117,7 @@ export class ChoicesController {
       if (key === 'lcl_digest' && !(await hasLclQuotation(tx, req.session.id))) throw new Coded(409, 'not_asked_yet', 'This question is asked after your first quotation on an LCL lane.');
       if (!(await appliesTo(tx, req.session.id, key))) throw new Coded(409, 'not_asked_yet', 'This question is asked when what it controls first comes up for you.');
       if (await savedChoice(tx, req.session.id, key)) return false;
-      await saveChoice(tx, { userId: req.session.id, key, value: b.value, actor: `user:${req.session.id}` });
+      await saveChoice(tx, { userId: req.session.id, key, value: b.value, actor: `user:${req.session.id}`, at: this.deps.now() });
       if (key === 'passed_on_moment') await applyFirstPassedOnAnswer(tx, req.session.id, b.value, this.deps.now());   // the won RFQ that made the question come up takes the answer (decision 38)
       return true;
     });
@@ -120,12 +131,13 @@ export class ChoicesController {
    */
   @Post('change') @HttpCode(200) @ViaAqeel('change_choice')
   async change(@Req() req: AuthedRequest, @Body() body: unknown) {
-    this.may(req);
+    this.mayChange(req, undefined);
     const b = parse(changeBody, body);
     const def = choiceOf(b.key);
+    this.mayChange(req, def);
     if (!def || !askable(def) || !def.options.some((o) => o.value === b.value)) throw new Coded(422, 'bad_choice', 'That is not one of the choices.');
     if (req.headers[CARD_HEADER] === undefined && await this.aqeelOn(req)) throw new Coded(409, 'ask_aqeel', 'To change an answer, ask Aqeel.');
-    await withTenant(this.deps.db, req.tenantId, (tx) => saveChoice(tx, { userId: req.session.id, key: b.key, value: b.value, actor: `user:${req.session.id}` }));
+    await withTenant(this.deps.db, req.tenantId, (tx) => saveChoice(tx, { userId: req.session.id, key: b.key, value: b.value, actor: `user:${req.session.id}`, at: this.deps.now() }));
     return { ok: true, key: b.key, value: b.value };
   }
 }

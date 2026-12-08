@@ -52,7 +52,7 @@ test.describe.serial('compare and choose', () => {
     const beta = rowOf(page, `E2E Compare Beta ${lang}`);
     await expect(beta).toHaveAttribute('data-complete', 'no');
     await expect(beta.getByTestId('badge-incomplete')).toBeVisible();
-    await expect(beta.getByTestId('incomplete-reason').first()).toHaveAttribute('data-code', 'part_missing');
+    await expect(beta.getByTestId('incomplete-reason').first()).toHaveAttribute('data-code', 'dest_charges_ask');   // round 5.0 (DESTINATION-CHARGES.md E2): port to port, no tariff line: the charges are asked
     await expect(beta.getByTestId('part-destination')).toHaveAttribute('data-state', 'missing');
     await expect(beta.getByTestId('choose')).toBeEnabled();                 // an incomplete option can be picked, with an acknowledgement (see below)
     await expect(beta.getByTestId('incomplete-choosable')).toBeVisible();
@@ -104,16 +104,17 @@ test.describe.serial('an incomplete option can be chosen after the acknowledgeme
     await confirmCoverage(page);   // the coverage first, then what is not priced
     const panel = page.getByTestId('ack-panel');
     await expect(panel).toBeVisible();
-    await expect(panel.getByTestId('ack-item')).toHaveCount(1);
-    await expect(panel.getByTestId('ack-item')).toHaveAttribute('data-component', 'destination');
-    await expect(panel.getByTestId('ack-item')).toContainText(lang === 'ar' ? 'رسوم الوجهة غير مسعّرة' : 'Destination charges are not priced');
-    await expect(panel.getByTestId('ack-item')).toContainText(lang === 'ar' ? 'أُقرّ بأنه غير مسعّر وسيُذكر أنه غير مشمول' : 'I understand this is not priced and will be stated as not included');
-    await expect(panel.getByRole('checkbox')).not.toBeChecked();   // nothing is ticked for the person
+    // round 5.0 (DESTINATION-CHARGES.md row E2): port to port to Hamad, no tariff line: the partner's words do not say whether the port charges are included, so the person is asked (no tick)
+    const ask = panel.getByTestId('dest-charges-ask');
+    await expect(ask).toHaveCount(1);
+    await expect(ask).toHaveAttribute('data-component', 'destination');
+    await expect(ask).toContainText(lang === 'ar' ? 'لا يذكر سعر الشريك إن كانت رسوم الوجهة في' : 'The partner’s price does not say whether destination charges at');
+    await expect(ask.getByTestId('dest-charges-included').locator('..')).toContainText(lang === 'ar' ? 'مشمولة في سعر الشريك' : 'Included in the partner’s price');
+    await expect(ask.getByTestId('dest-charges-not-included').locator('..')).toContainText(lang === 'ar' ? 'غير مشمولة: سيذكر عرض السعر ذلك' : 'Not included: the quotation will say so');
+    await expect(ask.getByRole('radio', { checked: true })).toHaveCount(0);   // nothing is picked for the person
     await expect(page.getByTestId('quotation-make')).toBeDisabled();
-    await panel.getByRole('checkbox').check();
+    await ask.getByTestId('dest-charges-not-included').check();
     await expect(page.getByTestId('quotation-make')).toBeEnabled();
-    await panel.getByRole('checkbox').uncheck();
-    await expect(page.getByTestId('quotation-make')).toBeDisabled();
   });
 
   test('the markup shows its margin of the sell price and its profit; the quotation states the exclusion in English and Arabic, in the preview, the mail and the PDF page', async ({ page }, info) => {
@@ -121,7 +122,7 @@ test.describe.serial('an incomplete option can be chosen after the acknowledgeme
     const id = await openRfqOf(page, `Incomplete Choice ${lang}`);
     await rowOf(page, `E2E Incomplete Cheap ${lang}`).getByTestId('choose').check();
     await confirmCoverage(page);
-    await page.getByTestId('ack-panel').getByRole('checkbox').check();
+    await page.getByTestId('dest-charges-ask').getByTestId('dest-charges-not-included').check();   // round 5.0 (E2): the charges question replaces the tick
     await expect(page.getByTestId('margin-form').getByText(markupLabel(lang)).first()).toBeVisible();
     await expect(page.getByTestId('form-exclusions')).toContainText(lang === 'ar' ? 'رسوم الوجهة غير مشمولة' : 'Destination charges not included');
     await expect(page.getByTestId('margin-input')).toHaveValue('12');   // the suggested markup, in the field from the start
@@ -208,7 +209,8 @@ test.describe.serial('the coverage question when choosing', () => {
     return ask;
   }
   async function make(page: Page) {
-    if (await page.getByTestId('ack-panel').count()) await page.getByTestId('ack-panel').getByRole('checkbox').check();   // when the option leaves something unpriced
+    for (const a of await page.getByTestId('dest-charges-ask').all()) await a.getByTestId('dest-charges-not-included').check();   // round 5.0: the destination-charges question
+    for (const box of await page.getByTestId('ack-panel').getByRole('checkbox').all()) await box.check();   // when the option leaves something unpriced
     await page.getByTestId('quotation-make').click();
     await expect(page.getByTestId('quotation-summary')).toBeVisible();
     await lookBack(page);   // the pane moved on to "Send the quotation": the options are on "Set the price"

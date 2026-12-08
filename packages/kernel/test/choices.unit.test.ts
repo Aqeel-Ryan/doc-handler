@@ -1,14 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { CHOICES, choiceOf, CHOICE_KEYS, validChoice } from '../src/choices.ts';
+import { CHOICES, choiceIsFor, choiceOf, CHOICE_KEYS, isWaAlertKey, validChoice, WA_ALERT_KINDS } from '../src/choices.ts';
 
 /** The ask-once list (decision 18; the second batch's decision 2): a code-level list, each choice with its question, options and one line on each, in English and Arabic; allowed only where every option is safe. */
 const NEVER = /send|approv|role|permission|visib|sanction|block|countr|customer_to_partner|protection|policy|admin|price|markup|margin|rate|cost|check|confirm_read/i;
 
 describe('the ask-once list', () => {
-  it('has the eleven choices of the owner\'s list, numbered 1 to 11, with unique keys (11: the WhatsApp follow-up, decision 69, round 4.3)', () => {
-    expect(CHOICES.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-    expect(new Set(CHOICE_KEYS).size).toBe(11);
-    expect(CHOICE_KEYS).toEqual(['passed_on_moment', 'shipper_details_in_booking', 'plain_yes_from_customer', 'partner_deadline_passed', 'cc_common', 'quotation_routing', 'quotation_layout', 'draft_language_unknown', 'footer_on_replies', 'lcl_digest', 'whatsapp_follow_up']);
+  it('has the eleven choices of the owner\'s list, numbered 1 to 11, then the fifteen WhatsApp updates (round 5.0, 12 to 26), with unique keys (11: the WhatsApp follow-up, decision 69, round 4.3)', () => {
+    expect(CHOICES.map((c) => c.n)).toEqual(Array.from({ length: 26 }, (_x, i) => i + 1));
+    expect(new Set(CHOICE_KEYS).size).toBe(26);
+    expect(CHOICE_KEYS.slice(0, 11)).toEqual(['passed_on_moment', 'shipper_details_in_booking', 'plain_yes_from_customer', 'partner_deadline_passed', 'cc_common', 'quotation_routing', 'quotation_layout', 'draft_language_unknown', 'footer_on_replies', 'lcl_digest', 'whatsapp_follow_up']);
+    expect(CHOICE_KEYS.slice(11)).toEqual(WA_ALERT_KINDS.map((k) => k.key));
+    // wa_alert_<kind>, except the four approval kinds, keyed by what happens: no key names approving (the list below; "Aqeel never approves")
+    expect(WA_ALERT_KINDS.filter((k) => k.key !== `wa_alert_${k.kind}`).map((k) => [k.kind, k.key])).toEqual([['approval_decided', 'wa_alert_manager_decided'], ['approval_withdrawn', 'wa_alert_request_withdrawn'], ['approval_needed', 'wa_alert_request_to_decide'], ['approval_reminder', 'wa_alert_request_still_waiting']]);
+  });
+  it('round 5.0 (decision 51; the owner, 9 Dec 2026): each WhatsApp update is its own on/off switch, off until answered, asked when the person links WhatsApp; the sanctions alert is never one', () => {
+    const alerts = CHOICES.filter((c) => isWaAlertKey(c.key));
+    expect(alerts).toHaveLength(15);
+    for (const c of alerts) {
+      expect(c.options.map((x) => x.value), c.key).toEqual(['on', 'off']);
+      expect(c.fallback, c.key).toBe('off');
+      expect(c.asked, c.key).toBe('whatsapp_link');
+      expect(c.consumer, c.key).toBe('built');
+      expect(c.question.en, c.key).toMatch(/^Do you want a WhatsApp update /);
+    }
+    expect(alerts.filter((c) => c.for === 'manager').map((c) => c.key)).toEqual(['wa_alert_request_to_decide', 'wa_alert_request_still_waiting']);
+    expect(CHOICE_KEYS.some((k) => /sanction|account_locked/.test(k))).toBe(false);
+    // whose choice: a Manager has only the two approval updates; a coordinator (or an Owner marked also a coordinator) every other one; a plain Owner and the Admin none
+    expect(CHOICES.filter((c) => choiceIsFor(c, { role: 'manager' })).map((c) => c.key)).toEqual(['wa_alert_request_to_decide', 'wa_alert_request_still_waiting']);
+    expect(CHOICES.filter((c) => choiceIsFor(c, { role: 'coordinator' }))).toHaveLength(24);
+    expect(CHOICES.filter((c) => choiceIsFor(c, { role: 'owner', alsoCoordinator: true }))).toHaveLength(24);
+    for (const role of ['owner', 'admin']) expect(CHOICES.filter((c) => choiceIsFor(c, { role }))).toEqual([]);
   });
   it('every choice has a question, 2 or 3 options, and a line for each option, in English and Arabic', () => {
     for (const c of CHOICES) {
@@ -47,8 +68,8 @@ describe('the ask-once list', () => {
 
 import { ASKABLE, askable } from '../src/choices.ts';
 describe('a choice is asked only when what it controls exists', () => {
-  it('only the choices whose consumer is built can be asked: 1, 2, 3 (round 2.3), 5, 6, 8, 9, 10 and 11 (round 4.3); 4 and 7 wait for their step', () => {
-    expect(ASKABLE.map((c) => c.n)).toEqual([1, 2, 3, 5, 6, 8, 9, 10, 11]);
+  it('only the choices whose consumer is built can be asked: 1, 2, 3 (round 2.3), 5, 6, 8, 9, 10 and 11 (round 4.3), 12 to 26 (round 5.0); 4 and 7 wait for their step', () => {
+    expect(ASKABLE.map((c) => c.n)).toEqual([1, 2, 3, 5, 6, 8, 9, 10, 11, ...Array.from({ length: 15 }, (_x, i) => 12 + i)]);   // 12 to 26: the WhatsApp updates (round 5.0)
     for (const c of CHOICES.filter((x) => !askable(x))) expect(c.consumer, c.key).toMatch(/^later: /);
     for (const c of ASKABLE) expect(c.consumer, c.key).toBe('built');
   });

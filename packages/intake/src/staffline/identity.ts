@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { audit } from '@spot/kernel';
+import { audit, saveChoice, waAlertKey } from '@spot/kernel';
 import { maskedNumber, numberHmac, openWa, sealWa, waBind } from '../whatsapp/keys.ts';
 import { FAILED_TRIES_PER_HOUR, IDLE_DAYS, LINK_CODE_MINUTES, linkCodeHash, MAY_LINK_SQL, newLinkCode } from './rules.ts';
 import { kindsFor, STAFF_KINDS } from './templates.ts';
@@ -74,7 +74,7 @@ function identityOf(r: Record<string, any>): Identity | null {
   return { id: r.id, userId: r.user_id, connectionId: r.connection_id, number, lastInboundAt: r.last_inbound_at ?? null, stoppedAt: r.stopped_at ?? null, linkedAt: r.linked_at, role: r.role, alsoCoordinator: r.also_coordinator === true && r.role === 'owner', language: r.language === 'ar' ? 'ar' : 'en', displayName: r.display_name };
 }
 
-/** Unlink: the link and the stored number go; the alert switches stay (they apply again after a new link). */
+/** Unlink: the link and the stored number go; the person's answers about the updates stay (they apply again after a new link). */
 export async function removeIdentity(tx: Tx, userId: string, actor: string, why: 'unlinked' | 'deactivated' | 'idle' | 'may_not_link' | 'by_message'): Promise<boolean> {
   const r = await tx.query(`DELETE FROM whatsapp_identity WHERE user_id = $1`, [userId]);
   await tx.query(`UPDATE wa_staff_out SET status = 'dropped', reason = 'unlinked' WHERE user_id = $1 AND status = 'queued'`, [userId]);
@@ -86,31 +86,46 @@ export async function removeIdentity(tx: Tx, userId: string, actor: string, why:
 export async function setStopped(tx: Tx, identityId: string, stopped: boolean, now: Date): Promise<void> {
   await tx.query(`UPDATE whatsapp_identity SET stopped_at = $2 WHERE id = $1`, [identityId, stopped ? now : null]);
 }
+/**
+ * Round 5.0 (decision 51): the update questions are asked once per link: right after a new link, or (W3 5.0) for a link made before round 5.0, after the answer to the person's next message. True only the
+ * first time (the caller then asks); a later call is false. Only kinds still unanswered are asked.
+ */
+export async function markUpdatesAsked(tx: Tx, userId: string, now: Date): Promise<boolean> {
+  return !!(await tx.query(`UPDATE whatsapp_identity SET updates_asked_at = $2 WHERE user_id = $1 AND updates_asked_at IS NULL RETURNING id`, [userId, now])).rowCount;
+}
 /** The person wrote: the 24-hour window runs from now, and the link is not idle. */
 export async function touchIdentity(tx: Tx, identityId: string, at: Date): Promise<void> {
   await tx.query(`UPDATE whatsapp_identity SET last_inbound_at = greatest(coalesce(last_inbound_at, '-infinity'::timestamptz), $2) WHERE id = $1`, [identityId, at]);
 }
 
-/** The person's alert switches, for their role's kinds only (off by default). */
-export async function alertPrefs(tx: Tx, userId: string, who: { role: string; alsoCoordinator?: boolean }): Promise<Array<{ kind: string; on: boolean }>> {
-  const on = new Set((await tx.query(`SELECT kind FROM whatsapp_alert_pref WHERE user_id = $1 AND enabled`, [userId])).rows.map((r) => r.kind as string));
-  return kindsFor(who).map((kind) => ({ kind, on: on.has(kind) }));
+/**
+ * The person's WhatsApp updates, for their role's kinds only (round 5.0, decision 51): each is an ask-once choice (wa_alert_<kind>, packages/kernel/src/choices.ts), on or off, OFF until answered. Asked on
+ * WhatsApp right after the link (./ask.ts); changed through Aqeel, or on the account page while Aqeel is off. (Until round 5.0 these were rows of whatsapp_alert_pref: migration 0073 copied them over.)
+ */
+export async function alertPrefs(tx: Tx, userId: string, who: { role: string; alsoCoordinator?: boolean }): Promise<Array<{ kind: string; on: boolean; answered: boolean }>> {
+  const kinds = kindsFor(who);
+  const saved = new Map((await tx.query(`SELECT key, value FROM user_choice WHERE user_id = $1 AND key = ANY($2::text[])`, [userId, kinds.map(waAlertKey)])).rows.map((r) => [r.key as string, r.value as string]));
+  return kinds.map((kind) => { const v = saved.get(waAlertKey(kind)); return { kind, on: v === 'on', answered: v === 'on' || v === 'off' }; });
 }
+/** One update on or off: the same saveChoice as every ask-once answer (the audit holds the key and the value only). The caller checks the kind is the person's and that the change may be made here. */
 export async function setAlertPref(tx: Tx, userId: string, kind: string, on: boolean, now: Date): Promise<void> {
   if (!STAFF_KINDS.includes(kind)) throw new Error('not a staff-line kind');
-  await tx.query(
-    `INSERT INTO whatsapp_alert_pref (tenant_id, user_id, kind, enabled, updated_at) VALUES (app_current_tenant(), $1, $2, $3, $4)
-     ON CONFLICT (tenant_id, user_id, kind) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = EXCLUDED.updated_at`, [userId, kind, on, now]);
-  await audit(tx, { actor: `user:${userId}`, action: 'whatsapp.alert_switched', entity: 'user', entityId: userId, data: { kind, on } });
+  // the time is the answer's: only an alert raised after it is copied (dispatch.ts)
+  await saveChoice(tx, { userId, key: waAlertKey(kind), value: on ? 'on' : 'off', actor: `user:${userId}`, at: now });
 }
 
-/** What the account page shows: the line (last four digits only), the person's link (the last four of their number), and their switches. */
+/**
+ * What the account page shows: the line (last four digits only), the person's link (the last four of their number), and their updates. `changeHere`: the updates are switched on the account page ONLY while
+ * Aqeel is off for the company (decision 51; the owner, 9 Dec 2026); while Aqeel is on they are changed by asking Aqeel, and the page shows no switches (decision 18: not shown in settings).
+ */
 export async function staffState(tx: Tx, userId: string, who: { role: string; alsoCoordinator?: boolean }, now: Date) {
   const line = await staffLine(tx);
   const me = await identityOfUser(tx, userId, now);
+  const aqeelOn = (await tx.query(`SELECT aqeel_enabled FROM company_setting`)).rows[0]?.aqeel_enabled !== false;
   return {
     line: line ? { ready: line.enabled, lastFour: line.lastFour } : null,
     linked: me ? { number: maskedNumber(me.number), linkedAt: new Date(me.linkedAt).toISOString(), stopped: !!me.stoppedAt } : null,
-    alerts: await alertPrefs(tx, userId, who),
+    changeHere: !aqeelOn,
+    alerts: aqeelOn ? [] : (await alertPrefs(tx, userId, who)).map(({ kind, on }) => ({ kind, on })),
   };
 }

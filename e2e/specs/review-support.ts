@@ -21,9 +21,9 @@ export const enquiry = (lang: Lang, more = '') => (isAr(lang)
 export interface MadeRfq { id: string; reference: string; customerMail: string; customer: string }
 
 /** A mail from a new customer to the common mailbox becomes an RFQ through the real intake; the signed-in person claims it (as a coordinator does) so that it is theirs to work. */
-export async function mailRfq(page: Page, lang: Lang, t: string, o: { more?: string; subject?: string; customerMail?: string; claim?: boolean } = {}): Promise<MadeRfq> {
+export async function mailRfq(page: Page, lang: Lang, t: string, o: { more?: string; subject?: string; customerMail?: string; claim?: boolean; /** the whole enquiry text (another destination) */ text?: string } = {}): Promise<MadeRfq> {
   const customerMail = o.customerMail ?? `ahmed@brightline-${t}.test`;
-  const arrived = await deliver(COMMON_MAILBOX, { from: customerMail, fromName: 'Ahmed Saleh', to: [COMMON_MAILBOX], subject: o.subject ?? `RFQ Shanghai to Hamad ${t}`, text: enquiry(lang, o.more ?? '') } as MailIn);
+  const arrived = await deliver(COMMON_MAILBOX, { from: customerMail, fromName: 'Ahmed Saleh', to: [COMMON_MAILBOX], subject: o.subject ?? `RFQ Shanghai to Hamad ${t}`, text: o.text ?? enquiry(lang, o.more ?? '') } as MailIn);
   expect(arrived.outcome, arrived.reason).toBe('rfq');
   const id = arrived.rfqId!;
   if (o.claim !== false) await apiSend(page, 'POST', `/rfqs/${id}/claim`);
@@ -129,6 +129,7 @@ export async function answerOption(page: Page, partner?: string) {
   await row.getByTestId('choose').check();
   await expect(page.getByTestId('review-form')).toBeVisible();
   for (const ask of await page.getByTestId('coverage-ask').all()) await ask.getByTestId('coverage-yes').check();
+  for (const a of await page.getByTestId('dest-charges-ask').all()) await a.getByTestId('dest-charges-not-included').check();   // round 5.0: the destination-charges question (DESTINATION-CHARGES.md rows R, Q, E)
   for (const box of await page.getByTestId('ack-panel').getByRole('checkbox').all()) await box.check();
 }
 
@@ -149,6 +150,7 @@ export async function reviewPriceUi(page: Page, lang: Lang, o: { partner?: strin
 /** The figures of a partner's image ticked as checked, the coverage question answered, what is not priced ticked, and the one button pressed (the server may still ask a question the screen did not show: it is answered and the button pressed again). */
 export async function makeWithImage(page: Page) {
   await page.getByTestId('image-confirm').first().check();
+  for (const a of await page.getByTestId('dest-charges-ask').all()) await a.getByTestId('dest-charges-not-included').check();   // round 5.0: the destination-charges question (DESTINATION-CHARGES.md rows R, Q, E)
   for (const box of await page.getByTestId('ack-panel').getByRole('checkbox').all()) await box.check();
   for (const ask of await page.getByTestId('coverage-ask').all()) await ask.getByTestId('coverage-yes').check();
   await page.getByTestId('quotation-make').click();

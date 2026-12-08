@@ -50,7 +50,7 @@ export function CargoFlags({ rfqId, canEdit }: { rfqId: string; canEdit: boolean
         {data.flags.map((f, i) => (
           <li key={`${f.kind}-${f.what}-${i}`} className="stack" style={{ gap: 6 }} data-testid="cargo-flag" data-kind={f.kind} data-crosses={f.crosses ? '1' : '0'}>
             <p style={{ margin: 0 }}><Icon name="alert" size={16} /> <b><TD>{KIND_WORDS[f.kind]}</TD></b>: <span data-testid="cargo-flag-text" dir="auto">{flagWords(f, tr)}</span></p>
-            <p className="muted small" style={{ margin: 0 }} dir="auto"><T vars={{ said: f.evidence }}>{'The customer wrote: “{said}”'}</T>{f.source && <> · {f.source === 'standard dimension' ? <T>Limit: a standard dimension</T> : <T>Limit: an assumption</T>}</>}</p>
+            <p className="muted small" style={{ margin: 0 }} dir="auto">{f.evidence ? <T vars={{ said: f.evidence }}>{'The customer wrote: “{said}”'}</T> : <T>Given by a person on Check the request</T>}{f.source && <> · {f.source === 'standard dimension' ? <T>Limit: a standard dimension</T> : <T>Limit: an assumption</T>}</>}</p>
             {canEdit && (
               <div className="row-wrap">
                 <AskForm rfqId={rfqId} template="cargo_acceptance" flagKind={f.kind} compact />

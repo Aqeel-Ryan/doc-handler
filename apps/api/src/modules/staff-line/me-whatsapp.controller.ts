@@ -46,12 +46,16 @@ export class MeWhatsAppController {
     return this.run(req, async (tx) => ({ ok: true, unlinked: await removeIdentity(tx, req.session.id, req.actor, 'unlinked') }));
   }
 
-  /** One alert kind on or off for the linked number (off by default). Only the kinds of the person's own role. */
+  /**
+   * One update on or off for the linked number (an ask-once choice, round 5.0; decision 51: "changed through Aqeel, on the account page only when Aqeel is off"). Only while Aqeel is switched off for the
+   * company (409 while it is on: ask Aqeel); only the kinds of the person's own role.
+   */
   @Put('alerts') @HttpCode(200)
   alerts(@Req() req: AuthedRequest, @Body() body: unknown) {
     const b = parse(z.object({ kind: z.string().regex(/^[a-z_]{3,40}$/), on: z.boolean() }).strict(), body, 'Choose an update and whether it is on.');
     return this.run(req, async (tx) => {
       if (!kindsFor(req.session).includes(b.kind)) throw new Coded(422, 'not_your_kind', 'That update does not come to you.');
+      if ((await tx.query(`SELECT aqeel_enabled FROM company_setting`)).rows[0]?.aqeel_enabled !== false) throw new Coded(409, 'ask_aqeel', 'To change which updates come on WhatsApp, ask Aqeel.');
       await setAlertPref(tx, req.session.id, b.kind, b.on, this.deps.now());
       return staffState(tx, req.session.id, req.session, this.deps.now());
     });

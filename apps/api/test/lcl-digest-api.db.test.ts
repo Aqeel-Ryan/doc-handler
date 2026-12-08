@@ -116,7 +116,7 @@ describe('the LCL digest question', () => {
   it('Aqeel\'s planner names the key: it is on the ask-once list and on the planner\'s list (batch 2 recording run)', () => {
     expect(CHOICES.map((c) => c.key)).toContain('lcl_digest');
     expect(PLANNER_CHOICES.map((c) => c.key)).toContain('lcl_digest');
-    expect(PLANNER_CHOICES).toHaveLength(11);   // round 4.3 added choice 11 (the WhatsApp follow-up, decision 69): the planner prompt is recorded again in the batch-4 run
+    expect(PLANNER_CHOICES).toHaveLength(26);   // round 4.3 added choice 11 (the WhatsApp follow-up, decision 69); round 5.0 the fifteen WhatsApp updates (12 to 26): the planner prompt is recorded again in round 5.3
   });
 
   it('nobody but a person who writes mail has it (404): the Admin, the Owner who is not a coordinator, a manager', async () => {

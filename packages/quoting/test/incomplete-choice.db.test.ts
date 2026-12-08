@@ -1,3 +1,4 @@
+import { personSaysNotIncluded } from './dest-answer-kit.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { enterQuoteByHand, correctQuote } from '@spot/sourcing/service';
 import { MemoryObjectStore } from '@spot/storage';
@@ -30,10 +31,11 @@ async function rfqAt(tx: Tx, w: World, mode: Mode, extra: Record<string, unknown
 /** A read quote (source 'read') priced as a lump sum. */
 async function readQuote(tx: Tx, rfqId: string, partnerId: string, total: number, o: { valid?: string; charges?: unknown[]; routing?: string | null } = {}) {
   const lane = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1`, [rfqId])).rows[0]!.id;
-  await tx.query(
+  const id = (await tx.query(
     `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, currency, unit_amount, unit, total_amount, transit_days, valid_until, routing, charges, status, source, confidence, received_at)
-     VALUES (app_current_tenant(), $1, $2, $3, 'USD', $4, 'lump_sum', $4, 30, $5, $6, $7, 'received', 'read', 'likely', $8)`,
-    [rfqId, lane, partnerId, total, o.valid ?? '2027-01-31', o.routing ?? null, JSON.stringify(o.charges ?? []), new Date(NOW.getTime() - 3_600_000).toISOString()]);
+     VALUES (app_current_tenant(), $1, $2, $3, 'USD', $4, 'lump_sum', $4, 30, $5, $6, $7, 'received', 'read', 'likely', $8) RETURNING id`,
+    [rfqId, lane, partnerId, total, o.valid ?? '2027-01-31', o.routing ?? null, JSON.stringify(o.charges ?? []), new Date(NOW.getTime() - 3_600_000).toISOString()])).rows[0]!.id as string;
+  await personSaysNotIncluded(tx, rfqId, id);   // round 5.0: not about the destination-charges question (dest-answer-kit.ts)
 }
 const options = (tx: Tx, rfqId: string) => tx.query(`SELECT * FROM quote_option WHERE rfq_id = $1 AND status = 'current' ORDER BY price NULLS LAST, id`, [rfqId]).then((r) => r.rows);
 const hand = { currency: 'USD', unit_amount: 1000, unit: 'lump_sum' as const, valid_until: '2027-01-31', transit_days: 30 };

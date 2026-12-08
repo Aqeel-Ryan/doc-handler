@@ -2,13 +2,14 @@
 import { useRouter } from '@/components/features/inbox/pane/refresh';
 import { useState } from 'react';
 import { apiFetch, errorInfo, json } from '@/lib/client';
-import { checkBody, initialAnswers, type CheckAnswers, type Refusal } from '@/lib/check';
+import { checkBody, initialAnswers, openCargoChecks, type CheckAnswers, type Refusal } from '@/lib/check';
 import type { AutoConfirmation, ImageReadView, LaneReviewView, RfqDetail, RfqLane, Sourcing as SourcingData } from '@/lib/types';
 import { Card } from '@/components/ui';
 import { Suggestions } from '@/components/features/sourcing/Sourcing';
 import { T, useTr } from '@/components/T';
 import { AddressConfirm, CustomerPick, NameConfirm, Readiness } from './RfqActions';
 import { ImageRead } from './ImageRead';
+import { CargoQuestions } from './CargoQuestions';
 import { Lanes } from './Lanes';
 import { LooksRight } from './LooksRight';
 import { ConfirmationTags, SameAs } from './AutoAnswers';
@@ -39,8 +40,11 @@ export function CheckRequest({ rfq, imageRead, missing, lanes, reviews, quotatio
   const nameOpen = !!rfq.customer && rfq.customer.nameConfirmed === false;
   const addressOpen = !!rfq.customerAddress && !!rfq.customerAddress.address && !rfq.customerAddress.confirmed;
   const dupe = missing.some((m) => m.field === 'duplicate');
+  // round 5.0: an open dangerous-goods or temperature check (the two readings did not agree) is answered here before the partners are asked
+  const cargoOpen = openCargoChecks(started ? [] : rfq.flags);
+  const cargoAsk = cargoOpen.dg || cargoOpen.reefer;
   const open = suggestions.filter((i) => !edited.includes(i.target));
-  const body = (start: boolean, accept = false) => checkBody(a, { image, start, needContact: need === 'contact', partnerIds, accept: accept && open.length > 0, edited });
+  const body = (start: boolean, accept = false) => checkBody(a, { image, start, needContact: need === 'contact', partnerIds, cargoOpen, accept: accept && open.length > 0, edited });
   const pending = Object.keys(body(false)).length > 0;
   function edit(i: SuggestionItem) {
     setEdited((e) => [...e, i.target]);
@@ -70,6 +74,7 @@ export function CheckRequest({ rfq, imageRead, missing, lanes, reviews, quotatio
       {nameOpen && <NameConfirm name={rfq.customer!.name} source={rfq.customer!.nameSource} canEdit={rfq.canEdit} value={a.name} onChange={(name) => setA((x) => ({ ...x, name }))} refusal={refusal} />}
       {rfq.customerAddress && <AddressConfirm view={rfq.customerAddress} canEdit={rfq.canEdit} value={a.address} onChange={(address) => setA((x) => ({ ...x, address }))} refusal={refusal} />}
       {imageRead && <ImageRead rfqId={rfq.id} view={imageRead} canEdit={rfq.canEdit} value={a.image} onChange={(img) => setA((x) => ({ ...x, image: img }))} refusal={refusal} memory={open.filter((i) => i.kind === 'image_words')} onEdit={edit} />}
+      {cargoAsk && <CargoQuestions flags={rfq.flags} canEdit={rfq.canEdit} value={a.cargo} onChange={(cargo) => setA((x) => ({ ...x, cargo }))} refusal={refusal} />}
       {missing.length > 0 && <Readiness missing={missing} canEdit={rfq.canEdit} note={a.note} onNote={(note) => setA((x) => ({ ...x, note }))} refusal={refusal} fixHref="#edit-h" />}
       <Lanes rfqId={rfq.id} canEdit={rfq.canEdit} lanes={lanes} reviews={reviews} quotationSent={quotationSent} transshipment="" />
       {!started && sourcing && (
@@ -78,8 +83,8 @@ export function CheckRequest({ rfq, imageRead, missing, lanes, reviews, quotatio
           <Suggestions rfqId={rfq.id} canEdit={rfq.canEdit} suggestions={sourcing.suggestions} lanes={sourcing.lanes ?? []} missing={[]} onChosen={setPartnerIds} />
         </Card>
       )}
-      <LooksRight canEdit={rfq.canEdit} started={started} busy={busy} pending={(pending && (nameOpen || addressOpen || !!image || !!need || dupe)) || open.length > 0} onGo={() => void post(true)} onSave={() => void post(false)} refusal={refusal} />
-      <p className="muted small" style={{ margin: 0 }}>{dupe || nameOpen || addressOpen || image || need ? <T>Each answer above is yours to give: nothing is answered for you.</T> : null}</p>
+      <LooksRight canEdit={rfq.canEdit} started={started} busy={busy} pending={(pending && (nameOpen || addressOpen || !!image || !!need || dupe || cargoAsk)) || open.length > 0} onGo={() => void post(true)} onSave={() => void post(false)} refusal={refusal} />
+      <p className="muted small" style={{ margin: 0 }}>{dupe || nameOpen || addressOpen || image || need || cargoAsk ? <T>Each answer above is yours to give: nothing is answered for you.</T> : null}</p>
     </>
   );
 }

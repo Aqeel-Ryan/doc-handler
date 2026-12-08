@@ -1,8 +1,8 @@
 {
- "commit": "f9f7fd5",
+ "commit": "c15fb44",
  "dirty": true,
- "accepted_at": "2026-12-08T16:08:43.411Z",
- "reason": "round 4.5 grouped run (batch 4): new eval whatsapp-chat-read 104/119 (20 synthetic English chats through the customer line's enquiry reader behind the name shield; 17 calls, USD 0.004); listed: wa07's name after 'Regards,' reaches the model (a name-shield gap, for the owner, decision 28), wa17 an RFQ with no asking word is not read (decision 32's rules gate), wa03/wa06/wa13 single fields missed; no other eval changed",
+ "accepted_at": "2026-12-08T23:11:32.690Z",
+ "reason": "round 5.0: aqeel-plan v8 (the 15 WhatsApp update choices, decision 51) re-recorded, 132/133: LISTED under the owner's W10 clarification: pe31 ('Take me to the mail that needs a person') now calls open_screen screen=triage (the Possible RFQs filter: read-only, the person's own scope; DECISIONS names it as the old screen's replacement; listed for the owner in round 4.3); the sign-off shield re-keys (partner 13, enquiry 8, mood 7, vision 2) re-recorded with no other case lost; no money figure wrong",
  "scores": {
   "sorter-set-a": {
    "passed": 40,
@@ -80,9 +80,9 @@
    "score": 0.7708333333333334
   },
   "aqeel-plan": {
-   "passed": 133,
+   "passed": 132,
    "total": 133,
-   "score": 1
+   "score": 0.9924812030075187
   },
   "aqeel-answer": {
    "passed": 120,
@@ -120,9 +120,9 @@
    "score": 0.9506172839506173
   },
   "whatsapp-chat-read": {
-   "passed": 104,
+   "passed": 106,
    "total": 119,
-   "score": 0.8739495798319328
+   "score": 0.8907563025210085
   }
  }
 }

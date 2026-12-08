@@ -1,18 +1,18 @@
 # Shielded vs unshielded reading, 2026-12-08
 
 Synthetic fixture text only. The same current prompts, asked with the text shielded (fixture dictionary; replayed from the shielded re-recording) and unshielded (the test-only gateway of packages/llm/test/unshielded.ts; its cassettes are keyed on the unshielded text). Only cases whose request text the shield changes are compared. A field is compared on the product's own reading (after the code's checks). "SHIELDED WORSE" = the shielded reading is wrong against the truth where the unshielded one is right; "differ (no truth)" = the two differ and the case has no truth for that field.
-Live calls: 93 answered, 0 refused/failed (unshielded; cap 500, counting both); cost from the usage log USD 0.523891 (cap 1).
+Live calls: 133 answered, 0 refused/failed (unshielded; cap 500, counting both); cost from the usage log USD 0.011465 (cap 0.2).
 
 | task | cases | text changed by the shield | shield refused | compared | shielded pending | unshielded pending | fields compared | equal | SHIELDED WORSE | shielded better | differ, both wrong | differ, both right | differ (no truth) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| enquiry | 94 | 85 | 0 | 85 | 0 | 0 | 1190 | 1182 | 0 | 3 | 0 | 0 | 5 |
+| enquiry | 94 | 90 | 0 | 90 | 0 | 0 | 1260 | 1252 | 0 | 3 | 0 | 0 | 5 |
 | mail-classify | 64 | 60 | 0 | 7 | 0 | 0 | 21 | 19 | 1 | 0 | 0 | 0 | 1 |
 | plain-request | 18 | 10 | 0 | 10 | 0 | 0 | 86 | 85 | 0 | 0 | 0 | 0 | 1 |
 | customer-answer | 40 | 2 | 0 | 2 | 0 | 0 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
-| mood-read | 29 | 19 | 0 | 19 | 0 | 0 | 57 | 56 | 1 | 0 | 0 | 0 | 0 |
-| partner-quote | 112 | 96 | 0 | 96 | 0 | 0 | 1248 | 1233 | 9 | 3 | 2 | 0 | 1 |
+| mood-read | 29 | 26 | 0 | 26 | 0 | 0 | 78 | 76 | 1 | 0 | 0 | 0 | 1 |
+| partner-quote | 112 | 103 | 0 | 103 | 0 | 0 | 1339 | 1324 | 9 | 3 | 2 | 0 | 1 |
 | vision-read | 22 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| aqeel-plan | 133 | 133 | 0 | 133 | 0 | 0 | 133 | 130 | 0 | 1 | 0 | 2 | 0 |
+| aqeel-plan | 133 | 133 | 0 | 133 | 0 | 0 | 133 | 130 | 1 | 1 | 0 | 1 | 0 |
 | aqeel-answer | 127 | 60 | 0 | 60 | 0 | 0 | 60 | 60 | 0 | 0 | 0 | 0 | 0 |
 
 mail-classify: a mail counts as "text changed" when its enquiry or classifier request changed; it is compared only where either side reached the classifier (the others are "not asked" and are not counted as compared).
@@ -90,11 +90,16 @@ mail-classify: a mail counts as "text changed" when its enquiry or classifier re
 - cargo-blind/cb01: 14 fields, all equal
 - cargo-blind/cb02: 14 fields, all equal
 - cargo-blind/cb03: 14 fields, all equal
+- cargo-blind/cb04: 14 fields, all equal
+- cargo-blind/cb05: 14 fields, all equal
 - cargo-blind/cb06: 14 fields, all equal
+- cargo-blind/cb07: 14 fields, all equal
 - cargo-blind/cb08: 14 fields, all equal
 - cargo-blind/cb09: 14 fields, all equal
 - cargo-blind/cb11: 14 fields, all equal
 - cargo-blind/cb12: 14 fields, all equal
+- cargo-blind/cb13: 14 fields, all equal
+- cargo-blind/cb14: 14 fields, all equal
 - cargo-blind/cb15: 14 fields, all equal
 - cargo-blind/cb16: 14 fields, all equal
 - cargo-blind/cb17: 14 fields, 1 differ:
@@ -216,8 +221,16 @@ mail-classify: a mail counts as "text changed" when its enquiry or classifier re
 - mood-cases/ar-urgent: 3 fields, all equal
 - mood-cases/ar-polite: 3 fields, all equal
 - mood-cases/ar-reminder2: 3 fields, all equal
+- mood-cases/ar-reminder3: 3 fields, 1 differ:
+  - unhappy: shielded true / unshielded false: **differ (no truth)**
 - mood-cases/ar-unhappy: 3 fields, all equal
+- mood-cases/ar-price: 3 fields, all equal
+- mood-cases/ar-mixed: 3 fields, all equal
+- mood-cases/ar-diacritics: 3 fields, all equal
 - mood-cases/ar-injection: 3 fields, all equal
+- mood-cases/ar-long: 3 fields, all equal
+- mood-cases/ar-amount: 3 fields, all equal
+- mood-cases/ar-today-false: 3 fields, all equal
 - mood-cases/ar-reminder-previous: 3 fields, all equal
 
 ## partner-quote
@@ -239,6 +252,7 @@ mail-classify: a mail counts as "text changed" when its enquiry or classifier re
 - partner-cases/air-aed-a2a: 13 fields, all equal
 - partner-cases/air-inr-via: 13 fields, all equal
 - partner-cases/sig-air: 13 fields, all equal
+- partner-cases/ar-air: 13 fields, all equal
 - partner-cases/decline-air: 13 fields, all equal
 - partner-cases/ftl-qar: 13 fields, all equal
 - partner-cases/ftl-sar-d2d: 13 fields, all equal
@@ -253,10 +267,12 @@ mail-classify: a mail counts as "text changed" when its enquiry or classifier re
   - coverage: shielded {"from":null,"to":null,"covers_to":null} (wrong) / unshielded {"from":null,"to":"port","covers_to":null} (right): **SHIELDED WORSE**
 - partner-cases/stop-ptp-only: 13 fields, all equal
 - partner-cases/stop-arabic-port: 13 fields, all equal
+- partner-cases/stop-arabic-undelivered: 13 fields, all equal
 - partner-cases/hard-options: 13 fields, all equal
 - partner-cases/hard-allin: 13 fields, all equal
 - partner-cases/hard-wm: 13 fields, all equal
 - partner-cases/hard-decline: 13 fields, all equal
+- partner-cases/hard-arabic: 13 fields, all equal
 - partner-cases/hard-coverage-jebel-ali: 13 fields, all equal
 - partner-cases/hard-via-colombo: 13 fields, all equal
 - partner-cases/hard-no-routing: 13 fields, all equal
@@ -278,6 +294,7 @@ mail-classify: a mail counts as "text changed" when its enquiry or classifier re
 - partner-fresh/fr-01: 13 fields, all equal
 - partner-fresh/fr-02: 13 fields, all equal
 - partner-fresh/fr-03: 13 fields, all equal
+- partner-fresh/fr-04: 13 fields, all equal
 - partner-fresh/fr-05: 13 fields, all equal
 - partner-fresh/fr-06: 13 fields, all equal
 - partner-fresh/fr-07: 13 fields, all equal
@@ -298,6 +315,7 @@ mail-classify: a mail counts as "text changed" when its enquiry or classifier re
 - partner-fresh/fr-22: 13 fields, all equal
 - partner-fresh/fr-23: 13 fields, 1 differ:
   - valid_until: shielded "2027-01-10" (right) / unshielded "2027-10-01" (wrong): **shielded better**
+- partner-fresh/fr-24: 13 fields, all equal
 - partner-fresh/fr-25: 13 fields, all equal
 - partner-fresh/fr-26: 13 fields, 1 differ:
   - coverage: shielded {"from":null,"to":"door","covers_to":null} (wrong) / unshielded {"from":null,"to":"door","covers_to":"Doha"} (wrong): **differ, both wrong**
@@ -309,10 +327,12 @@ mail-classify: a mail counts as "text changed" when its enquiry or classifier re
 - partner-heldout/ho-fcl-03: 13 fields, all equal
 - partner-heldout/ho-fcl-04: 13 fields, all equal
 - partner-heldout/ho-fcl-05: 13 fields, all equal
+- partner-heldout/ho-lcl-01: 13 fields, all equal
 - partner-heldout/ho-lcl-03: 13 fields, all equal
 - partner-heldout/ho-lcl-04: 13 fields, all equal
 - partner-heldout/ho-lcl-05: 13 fields, all equal
 - partner-heldout/ho-air-01: 13 fields, all equal
+- partner-heldout/ho-air-02: 13 fields, all equal
 - partner-heldout/ho-air-03: 13 fields, 10 differ:
   - outcome: shielded "options" (wrong) / unshielded "quote" (right): **SHIELDED WORSE**
   - currency: shielded null (wrong) / unshielded "EUR" (right): **SHIELDED WORSE**
@@ -371,7 +391,7 @@ mail-classify: a mail counts as "text changed" when its enquiry or classifier re
 - aqeel/pe29: 1 fields, all equal
 - aqeel/pe30: 1 fields, all equal
 - aqeel/pe31: 1 fields, 1 differ:
-  - plan: shielded "open_screen" (right) / unshielded "what_needs_me" (wrong): **shielded better**
+  - plan: shielded "open_screen" (wrong) / unshielded "what_needs_me" (right): **SHIELDED WORSE**
 - aqeel/pe32: 1 fields, all equal
 - aqeel/pe33: 1 fields, all equal
 - aqeel/pe34: 1 fields, all equal
@@ -465,8 +485,7 @@ mail-classify: a mail counts as "text changed" when its enquiry or classifier re
 - aqeel/pa46: 1 fields, all equal
 - aqeel/pa47: 1 fields, all equal
 - aqeel/pa48: 1 fields, all equal
-- aqeel/pa49: 1 fields, 1 differ:
-  - plan: shielded "none:send_directly" (right) / unshielded "none:confirm_margin" (right): **differ, both right**
+- aqeel/pa49: 1 fields, all equal
 - aqeel/pa50: 1 fields, all equal
 - aqeel/pa51: 1 fields, all equal
 - aqeel/pa52: 1 fields, all equal
@@ -474,7 +493,8 @@ mail-classify: a mail counts as "text changed" when its enquiry or classifier re
 - aqeel/pa54: 1 fields, all equal
 - aqeel/pa55: 1 fields, all equal
 - aqeel/pa56: 1 fields, all equal
-- aqeel/pa57: 1 fields, all equal
+- aqeel/pa57: 1 fields, 1 differ:
+  - plan: shielded "propose_choice_change" (right) / unshielded "list_my_choices" (wrong): **shielded better**
 - aqeel/pa58: 1 fields, all equal
 
 ## aqeel-answer

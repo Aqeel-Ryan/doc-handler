@@ -27,6 +27,8 @@ export interface ChatView {
   canAct: boolean; contactSuggestions: Array<{ id: string; name: string | null; customer: string }>;
   /** May this person press "Read" on a photo or a document (the rights of "Read an image"). */
   canRead: boolean;
+  /** Round 5.0 (decision 42): the RFQ's party has a sanctions match nobody cleared: the names, shown as the same line as a mail reply. It never blocks the reply. */
+  notices?: { openMatch: string[] };
 }
 
 /** The line of the reply box (the owner's order: "The reply box shows the 24-hour window"). */

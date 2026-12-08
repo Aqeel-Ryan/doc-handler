@@ -3,6 +3,7 @@
 // more; every placeholder in it is a kind and a number only (nothing of the identity); and restore gives every name back.
 // Round 4.0 (NAME-SHIELD.md "[4.0, 8 Dec]"): also the cargo and partner blind sets; no company with a legal-form word, no domain or URL, no digits after a phone word
 // remain; and the ids and amounts of every text are the same before and after shielding (no money figure and no id is ever changed).
+// Round 5.0 (NAME-SHIELD.md "[5.0, 9 Dec]"): also the WhatsApp chats; no person's name is left after a sign-off word on the same line; every mustHide string of a chat is gone.
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -18,6 +19,7 @@ import { foldKey, restoreDeep, shieldText } from '../../packages/llm/src/index.t
 import { hasPlaceholderShape, PLACEHOLDER_CLASSES, placeholderExact } from '../../packages/kernel/src/index.ts';
 
 const json = <T>(file: string): T => JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '../../fixtures', file), 'utf8')) as T;
+const CHATS = json<{ chats: Array<{ id: string; messages: string[]; mustHide?: string[] }> }>('whatsapp-chats/chats.json').chats;
 const r = FIXTURE_RECORDS;
 const full = [...(r.customers ?? []), ...(r.partners ?? []), ...(r.parties ?? []), ...(r.ownCompany ?? []), ...(r.persons ?? [])].map((x) => foldKey(x.name)).filter((k) => k.length >= 2).map((k) => ` ${k.join(' ')} `);
 const addresses = (r.emails ?? []).map((e) => e.address.toLowerCase());
@@ -31,12 +33,17 @@ const texts: Array<[string, string]> = [
   ...[...PARTNER, ...FRESH, ...HELDOUT].map((c) => [`partner ${c.id}`, modelRequestText(c)] as [string, string]),
   ...json<Array<{ id: string; subject: string; body: string }>>('cargo-blind/cargo-facts-blind-30.json').map((c) => [`cargo-blind ${c.id}`, `Subject: ${c.subject}\n\n${c.body}`] as [string, string]),
   ...json<Array<{ id: string; reply: { subject: string; body: string } }>>('partner-blind/partner-blind-30.json').map((c) => [`partner-blind ${c.id}`, `Subject: ${c.reply.subject}\n\n${c.reply.body}`] as [string, string]),
+  // round 5.0: the WhatsApp chats, as the customer line reads them (the messages joined with a newline: evals/whatsapp.eval.ts chatMail)
+  ...CHATS.map((c) => [`whatsapp ${c.id}`, c.messages.join('\n')] as [string, string]),
 ];
 
 // what must not remain (written here on their own, not taken from the shield): a capitalised name before a legal-form word, a domain or URL, digits after a phone word
 const LEGAL_LEFT = /(?:\p{Lu}[\p{L}'’&-]*[ \t]+){1,5}(?:LLC|L\.L\.C\.?|WLL|W\.L\.L\.?|FZE|FZCO|FZ-LLC|Co\.?|Company|Est\.?|Establishment|Trading|Trdg)(?![\p{L}])/gu;
 const AR_LEGAL_LEFT = /(?:شركة|مؤسسة)\s+[ء-ي]{2,}|[ء-ي]{2,}\s+(?:للتجارة|ذ\.م\.م|ش\.م\.م)/gu;
 const DOMAIN_LEFT = /(?:https?:\/\/|www\.)\S+|(?<![\w@.-])[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|test|example|ae|qa|sa|om|kw|bh|in|cn|uk|de|io|co)(?![\w-])/gi;
+// round 5.0: a capitalised word right after a sign-off word on the same line (written here on its own, not taken from the shield) must be a placeholder or a word that is not a name
+const SIGNOFF_LEFT = /(?<![\p{L}])(?:Regards|Thanks|Thank you|Best|Cheers|Sincerely|Rgds|Brgds|BR|Thx)[ \t]*[,:]?[ \t]+(\p{Lu}[\p{L}'’-]+(?:[ \t]+\p{Lu}[\p{L}'’-]+){0,3})[ \t]*$/gmu;
+const NOT_NAMES = new Set(['Regards', 'Team', 'Thanks', 'Again', 'All']);
 const PHONE_LEFT = /(?:tel|phone|mob|mobile|whatsapp|fax|call me on|هاتف|جوال|واتساب)[^\d\n]{0,12}\d[\d ]{6,}/giu;
 // ids and amounts, as a multiset of written forms: UUIDs, references, container numbers, HS codes, a figure with a currency or a unit, a figure with thousands separators
 const IDS_AMOUNTS = [
@@ -72,6 +79,13 @@ describe('the synthetic texts, shielded with the fixture dictionary', () => {
     expect([...s.text.matchAll(DOMAIN_LEFT)].map((m) => m[0])).toEqual([]);
     expect([...s.text.matchAll(PHONE_LEFT)].map((m) => m[0])).toEqual([]);
     expect(idsAndAmounts(s.text)).toEqual(idsAndAmounts(t));
+    // round 5.0: no person's name after a sign-off word on the same line
+    expect([...s.text.matchAll(SIGNOFF_LEFT)].map((m) => m[1]!).filter((n) => !n.split(/[ \t]+/).every((w) => placeholderExact().test(w) || NOT_NAMES.has(w)))).toEqual([]);
+  });
+  it('round 5.0: every name and phone a WhatsApp chat must hide (mustHide) is gone from the shielded chat (wa07: "Regards, Khalid Mansour")', () => {
+    const left = CHATS.flatMap((c) => { const t = shieldText(c.messages.join('\n'), FIXTURE_DICTIONARY).text; return (c.mustHide ?? []).filter((h) => t.includes(h)).map((h) => `${c.id}:${h}`); });
+    expect(left).toEqual([]);
+    expect(CHATS.find((c) => c.id === 'wa07')?.mustHide).toEqual(expect.arrayContaining(['Khalid', 'Mansour']));
   });
   it('the texts do hold ids and amounts (the check above is not empty)', () => {
     expect(texts.filter(([, t]) => idsAndAmounts(t).length).length).toBeGreaterThan(texts.length / 2);

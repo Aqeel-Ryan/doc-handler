@@ -10,6 +10,8 @@ import { uiText } from '@/lib/tr';
 export interface StaffLineState {
   line: { ready: boolean; lastFour: string | null } | null;
   linked: { number: string; linkedAt: string; stopped: boolean } | null;
+  /** Round 5.0 (decision 51): the updates are switched here ONLY while Aqeel is off for the company; while it is on they are changed by asking Aqeel and no switch is shown (alerts is then empty). */
+  changeHere: boolean;
   alerts: Array<{ kind: string; on: boolean }>;
 }
 
@@ -24,7 +26,8 @@ const KIND_LABEL: Record<string, string> = {
 type Msg = { ok: boolean; text: string } | null;
 
 /**
- * Link my WhatsApp (decision 67): a one-time code, sent from the person's phone to the company's staff number. Then the updates they want there, kind by kind (off by default), and Unlink.
+ * Link my WhatsApp (decision 67): a one-time code, sent from the person's phone to the company's staff number. The updates they want there are asked once on WhatsApp right after the link (round 5.0,
+ * decision 51), kind by kind (off until answered); they are switched here only while Aqeel is off, otherwise changed by asking Aqeel. And Unlink.
  * Shown only to a person who may have a staff line (the API answers 404 to anyone else: a plain Owner and the Admin never see it).
  */
 export function StaffLineView({ s }: { s: StaffLineState }) {
@@ -67,15 +70,19 @@ export function StaffLineView({ s }: { s: StaffLineState }) {
         <div className="stack">
           <p style={{ margin: 0 }} data-testid="staff-line-linked"><Icon name="check" size={18} /> <T>Linked to your number</T> <Latin>{state.linked.number}</Latin></p>
           {state.linked.stopped && <p className="muted" style={{ margin: 0 }}><T>Updates are paused: send START from your phone to have them again.</T></p>}
-          <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }} data-testid="staff-line-alerts">
-            <legend className="lead"><T>Updates on WhatsApp (only when someone is waiting on you, in working hours)</T></legend>
-            {state.alerts.map((a) => (
-              <label key={a.kind} className="switch-row">
-                <span className="switch"><input type="checkbox" role="switch" name={`wa-${a.kind}`} checked={a.on} onChange={(e) => void toggle(a.kind, e.target.checked)} /><i /></span>
-                <span className="switch-text"><b><TD>{KIND_LABEL[a.kind] ?? a.kind}</TD></b></span>
-              </label>
-            ))}
-          </fieldset>
+          {state.changeHere ? (
+            <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }} data-testid="staff-line-alerts">
+              <legend className="lead"><T>Updates on WhatsApp (only when someone is waiting on you, in working hours)</T></legend>
+              {state.alerts.map((a) => (
+                <label key={a.kind} className="switch-row">
+                  <span className="switch"><input type="checkbox" role="switch" name={`wa-${a.kind}`} checked={a.on} onChange={(e) => void toggle(a.kind, e.target.checked)} /><i /></span>
+                  <span className="switch-text"><b><TD>{KIND_LABEL[a.kind] ?? a.kind}</TD></b></span>
+                </label>
+              ))}
+            </fieldset>
+          ) : (
+            <p className="muted" style={{ margin: 0 }} data-testid="staff-line-alerts-ask"><T>You chose your updates on WhatsApp when you linked your number. To change them, ask Aqeel.</T></p>
+          )}
           <p style={{ margin: 0 }}><button type="button" className="button" disabled={busy} onClick={() => void unlink()} data-testid="staff-line-unlink"><T>Unlink my number</T></button></p>
         </div>
       ) : (

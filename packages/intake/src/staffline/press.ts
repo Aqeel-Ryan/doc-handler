@@ -72,10 +72,30 @@ export async function approvalFor(tx: Tx, requestId: string, managerId: string):
 export async function pendingApprovalOn(tx: Tx, rfqId: string, managerId: string): Promise<string | null> {
   return ((await tx.query(`SELECT a.id FROM approval_request a JOIN rfq r ON r.id = a.rfq_id AND r.tenant_id = a.tenant_id WHERE a.rfq_id = $1 AND a.manager_id = $2 AND a.status = 'pending' AND ${MANAGER_SEES} ORDER BY a.requested_at DESC LIMIT 1`, [rfqId, managerId])).rows[0]?.id as string | undefined) ?? null;
 }
+/**
+ * WHAT A MANAGER SEES OF A REQUEST ON WHATSAPP, prices allowed (the owner, 9 Dec 2026: "A Manager on WhatsApp with prices allowed sees the RFQ reference, markup, selling price and credit days. Nothing
+ * else."). Exactly these four fields, read from the request's own quotation: no customer, partner, cost, route, cargo or name. A field the quotation does not have is left out (null), never guessed.
+ * packages/intake/test/staffline-approval-view.unit.test.ts holds the fields and the words.
+ */
+export interface ApprovalView { reference: string; markupPct: number | null; sellingPrice: { amount: number; currency: string } | null; creditDays: number | null }
+export const APPROVAL_VIEW_FIELDS = ['reference', 'markupPct', 'sellingPrice', 'creditDays'] as const;
+export function approvalView(a: ApprovalAsk): ApprovalView {
+  return {
+    reference: a.reference,
+    markupPct: a.markupPct,
+    sellingPrice: a.sell != null && a.currency ? { amount: a.sell, currency: a.currency } : null,
+    creditDays: a.creditDays,
+  };
+}
+const WHAT: Record<ApprovalAsk['kind'], string> = { markup: 'the markup', credit: 'the payment terms', protection_skip: 'skipping the partner protection document' };
 /** The request in words, for the in-window message when the Owner allows prices on WhatsApp (the figures are money: never in a template, never when prices are not allowed). English first (decision 52). */
 export function approvalWords(a: ApprovalAsk): string {
-  const money = (n: number | null) => (n == null ? '' : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-  if (a.kind === 'markup') return `RFQ ${a.reference} asks your approval of the markup: ${a.markupPct ?? '?'}% on cost${a.sell != null ? ` (selling price ${a.currency ?? ''} ${money(a.sell)})`.replace('  ', ' ') : ''}.`;
-  if (a.kind === 'credit') return `RFQ ${a.reference} asks your approval of the payment terms: ${a.creditDays != null ? `${a.creditDays} days credit` : 'credit terms'}.`;
-  return `RFQ ${a.reference} asks your approval to skip the partner protection document.`;
+  const v = approvalView(a);
+  const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return [
+    `RFQ ${v.reference} asks your approval of ${WHAT[a.kind]}.`,
+    v.markupPct != null ? `Markup: ${v.markupPct}%` : null,
+    v.sellingPrice ? `Selling price: ${v.sellingPrice.currency} ${money(v.sellingPrice.amount)}` : null,
+    v.creditDays != null ? `Credit days: ${v.creditDays}` : null,
+  ].filter((x): x is string => x !== null).join('\n');
 }

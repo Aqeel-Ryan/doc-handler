@@ -1,18 +1,18 @@
 # BLIND partner-reply check (rules frozen; the cases were written without seeing the reader), 2026-12-08 (DRY PASS: replay only, no live call)
 
-Model readings: 30 of 30 cases (0 without one).
-Synthetic replies only (fixtures/partner-blind/partner-blind-30.json), 30 cases, today = 2026-12-01. Live calls: 0 answered, 0 refused/failed (cap 32, counting both); cost from the usage log USD 0.000000 (cap 0.4). Replayed from cassettes: 60.
+Model readings: 28 of 30 cases (2 without one).
+Synthetic replies only (fixtures/partner-blind/partner-blind-30.json), 30 cases, today = 2026-12-01. Live calls: 0 answered, 0 refused/failed (cap 32, counting both); cost from the usage log USD 0.000000 (cap 0.4). Replayed from cassettes: 56.
 Tokens (live calls): 0 in, 0 out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): 0.
 
 ## Per task
 - no live call was made
 
-## Outcome and fields: rules alone match a person's reading in 9 of 30 cases; the model asked directly in 15 of 30; the whole flow (rules check the model) in 16 of 30. The rules' and the model's outcome differ in 3.
+## Outcome and fields: rules alone match a person's reading in 9 of 30 cases; the model asked directly in 13 of 28; the whole flow (rules check the model) in 14 of 28. The rules' and the model's outcome differ in 3.
 (A case counts as right when every field the truth sets matches: outcome, currency, unit, price, routing, via port, coverage, transit, validity, warnings, total.)
 
 | case | group | truth | rules alone | model (direct) | whole flow | differences |
 |---|---|---|---|---|---|---|
-| pb01 | en/FCL | quote USD 1850/per_container | quote USD 1850/per_container | quote USD 1850/per_container | quote USD 1850/per_container | 1 |
+| pb01 | en/FCL | quote USD 1850/per_container | quote USD 1850/per_container | (no cassette) | - | 1 |
 | pb02 | en/FCL | quote USD 975/per_container | quote USD 975/per_container | quote USD 975/per_container | quote USD 975/per_container | 1 |
 | pb03 | en/FCL | quote USD 1725/per_container | quote USD 1725/lump_sum | quote USD 1725/per_container | options (0) | 3 |
 | pb04 | en/FCL | quote USD 2150/per_container | quote USD 2150/per_container | quote USD 2150/per_container | quote USD 2150/per_container | 1 |
@@ -28,7 +28,7 @@ Tokens (live calls): 0 in, 0 out. Failed reads in the usage log (refused calls, 
 | pb14 | en/LCL | quote USD 29/per_cbm | quote USD 29/per_cbm | quote USD 29/per_cbm | quote USD 29/per_cbm | 3 |
 | pb15 | en/air | quote EUR 2.85/per_kg | quote EUR 2.85/per_kg | quote EUR 2.85/per_kg | quote EUR 2.85/per_kg | 4 |
 | pb16 | en/air | quote USD 4.2/per_kg | quote USD 4.2/per_kg | quote USD 4.2/per_kg | quote USD 4.2/per_kg | 1 |
-| pb17 | en/air | quote USD 1.95/per_kg | quote USD 1.95/per_kg | quote USD 1.95/per_kg | quote USD 1.95/per_kg | agree |
+| pb17 | en/air | quote USD 1.95/per_kg | quote USD 1.95/per_kg | (no cassette) | - | agree |
 | pb18 | en/air | quote USD 3.4/per_kg | nothing | quote USD null/per_kg | quote USD 3.4/per_kg | 9 |
 | pb19 | en/air | quote EUR 4.4/per_kg | quote EUR 4.4/per_kg | quote EUR 4.4/per_kg | quote EUR 4.4/per_kg | 4 |
 | pb20 | en/air | quote USD 395/lump_sum | nothing | quote USD 395/lump_sum | quote USD 395/lump_sum | 7 |
@@ -53,7 +53,7 @@ Cases with a stop-short statement (truth.stopShort): 2 of 30 (pb07, pb24).
 False alarms (a reading that says stop-short where the truth does not): rules 0, whole flow 1.
 
 ## Every difference between rules, model and truth (field by field)
-- **pb01** (en/FCL) routing: rules null / model "direct" / truth "direct": MODEL right
+- **pb01** (en/FCL) routing: rules null / truth "direct": RULES wrong (no model reading to compare)
 - **pb02** (en/FCL) coverage: rules {"from":"port","to":"port","covers_to":null} / model {"from":"port","to":"port","covers_to":"Dammam"} / truth {"from":"port","to":"port","covers_to":null}: RULES right
 - **pb03** (en/FCL) unit: rules "lump_sum" / model "per_container" / truth "per_container": MODEL right
 - **pb03** (en/FCL) valid_until: rules null / model "2026-12-31" / truth "2026-12-31": MODEL right
@@ -174,10 +174,10 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - none
 
 ## Live calls a recording run would make now (dry pass: counted, not made)
-Requests whose cassette is missing for the current prompt and the SHIELDED text (one per cassette key): **0**, expected about **USD 0.0000** at the earlier runs' average cost per call.
+Requests whose cassette is missing for the current prompt and the SHIELDED text (one per cassette key): **2**, expected about **USD 0.0141** at the earlier runs' average cost per call.
 This script's cap: 32 calls or USD 0.4 (MAX_CALLS / MAX_USD; ONLY=affected uses 0 calls / USD 0). The cap covers the calls needed.
 
 | task | model | live calls | cases | most calls in one case | USD per call (earlier runs) | expected USD | per-call figure from |
 |---|---|---|---|---|---|---|---|
-| (none) | | 0 | 0 | 0 | | 0 | |
+| partner-quote | claude-sonnet-5-5 | 2 | 2 | 1 | 0.007037 | 0.0141 | 735 earlier calls (usage logs) |
 Whole-flow requests (replayed, never recorded) with no cassette, among the cases that have one for the direct ask: 0.

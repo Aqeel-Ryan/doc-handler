@@ -635,7 +635,7 @@ describe('merged screens: one row per underlying review, in order', () => {
     const a = await rfqForReview({ withImage: true });
     await sql(async (q) => { await q(`UPDATE rfq SET incoterm = 'FOB', customer_role = 'buyer' WHERE id = $1`, [a.id]); });
     await call('POST', `/rfqs/${a.id}/compare/run`, sara);
-    const r = await call('POST', `/rfqs/${a.id}/review-price`, sara, { images: [{ quoteId: a.quoteIds.Img!, figures: { unit_amount: 900 } }], option: { quoteIds: [a.quoteIds.Img!] }, acknowledgedReasons: ['destination'], coverage: { answer: 'yes' }, quotation });
+    const r = await call('POST', `/rfqs/${a.id}/review-price`, sara, { images: [{ quoteId: a.quoteIds.Img!, figures: { unit_amount: 900 } }], option: { quoteIds: [a.quoteIds.Img!] }, acknowledgedReasons: ['destination', 'destination:not_included'], coverage: { answer: 'yes' }, quotation });   // round 5.0: the image quote says nothing of the destination charges: the person answers (DESTINATION-CHARGES.md row Q2)
     expect(r.status, r.text).toBe(200);
     expect(r.json.answered).toEqual(['images', 'option', 'quotation']);
     const rows = (await rowsOf(a.id)).filter((x) => x.kind !== 'quote_by_hand');   // the typed quotes of the fixture are their own rows

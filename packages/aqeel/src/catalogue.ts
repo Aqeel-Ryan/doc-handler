@@ -1,7 +1,7 @@
 // THE fixed tool list (docs/plans/AQEEL.md E2): 24 tools, a closed enum. No SQL tool, no HTTP tool, no web tool, and no input that is an address or a free recipient.
 // FROZEN for the recording: the planner's instructions and schema are built from this file, and a cassette key includes them.
 import { z } from 'zod';
-import { PLANNER_CHOICES as CHOICES } from '@spot/kernel';
+import { isWaAlertKey, PLANNER_CHOICES as CHOICES } from '@spot/kernel';
 
 export type ToolKind = 'read' | 'prepare' | 'act';
 const ref = z.string().trim().min(8).max(40);
@@ -27,7 +27,15 @@ const CHOICE_GLOSS: Record<string, string> = {
   cc_common: 'the common mailbox in Cc', quotation_routing: 'show or hide the routing on the quotation', quotation_layout: 'quotation lines or one total',
   draft_language_unknown: 'the language of drafts when the customer\'s language is not known', footer_on_replies: 'your footer on replies and forwards', lcl_digest: 'the weekly LCL list of your own RFQs (on = prepare it each week)',
   whatsapp_follow_up: 'a follow-up prepared on WhatsApp after a quotation the customer has not answered (on = prepare it)',
+  // round 5.0 (decision 51): the WhatsApp updates, one on/off answer per alert kind. Named together in one clause of the tool line (below) so the line stays short.
+  wa_alert_rfq_new: 'an RFQ is given to you', wa_alert_rfq_unclaimed: 'an RFQ nobody claimed', wa_alert_mail_on_rfq: 'new mail on your RFQ', wa_alert_partner_replied: 'a partner replied',
+  wa_alert_customer_answered: 'the customer answered', wa_alert_review_open: 'a reading needs your check', wa_alert_draft_ready: 'a draft is ready', wa_alert_chase_exhausted: 'a partner silent after the last reminder',
+  wa_alert_mail_unhandled: 'a mail could not be read', wa_alert_manager_decided: 'your manager decided your request', wa_alert_request_withdrawn: 'a request you sent no longer stands',
+  wa_alert_colleague_answered: 'a colleague answered your question', wa_alert_lcl_digest_ready: 'the weekly LCL list is ready', wa_alert_request_to_decide: 'a request waits for your decision (Managers)',
+  wa_alert_request_still_waiting: 'a request still waits for your decision (Managers)',
 };
+const ALERT_CHOICES = CHOICES.filter((c) => isWaAlertKey(c.key));
+const OTHER_CHOICES = CHOICES.filter((c) => !isWaAlertKey(c.key));
 
 export const TOOLS = {
   // There is no "all RFQs" scope (docs/DECISIONS.md 12): the scopes are mine and unassigned, and no scope means what the person may see (rfqVisibleSql: own and unassigned).
@@ -58,10 +66,10 @@ export const TOOLS = {
   propose_pass_on: def('act', { ref, to_user: word(80) }, 'Show a card to pass an RFQ to a colleague. args: ref, to_user = the name the person typed'),
   propose_extend_deadline: def('act', { ref, hours: int(1, 720) }, 'Show a card to give partners more working hours. args: ref, hours 1-720'),
   propose_outcome: def('act', { ref, outcome: z.enum(['won', 'lost']), reason: z.enum(['price', 'timing', 'competitor', 'no_response', 'customer_cancelled', 'cannot_serve', 'duplicate', 'other']).optional() }, 'Show a card to record won or lost. args: ref, outcome won|lost, reason? (needed for lost) price|timing|competitor|no_response|customer_cancelled|cannot_serve|duplicate|other'),
-  // ask-once answers (decision 18, step 3d). The doc line names ALL the choices (eleven since round 4.3) on purpose: a choice becomes askable when its step is built (it is refused until then, by the card), and the planner prompt, which the recordings are keyed on, must not change each time.
+  // ask-once answers (decision 18, step 3d). The doc line names ALL the choices (eleven since round 4.3; plus the fifteen WhatsApp updates since round 5.0, named in one clause) on purpose: a choice becomes askable when its step is built (it is refused until then, by the card), and the planner prompt, which the recordings are keyed on, must not change each time.
   // ask-once answers (decision 18, step 3d): the person's own saved answers to the questions MARSA asked once, and a card to change one
-  list_my_choices: def('read', {}, 'The person\'s saved answers to the questions MARSA asked them once (for example: the footer on replies, the common mailbox in Cc, the language of drafts, the weekly LCL list). no args'),
-  propose_choice_change: def('act', { choice: z.enum(CHOICES.map((c) => c.key) as [string, ...string[]]), value: word(32) }, `Show a card to change one saved answer: use it to turn one on or off or to pick another option (list_my_choices only reads them). args: choice ${CHOICES.map((c) => `${c.key} (${c.options.map((o) => o.value).join('|')}) = ${CHOICE_GLOSS[c.key] ?? c.key}`).join('; ')}; value = one of that choice's options`),
+  list_my_choices: def('read', {}, 'The person\'s saved answers to the questions MARSA asked them once (for example: the footer on replies, the common mailbox in Cc, the language of drafts, the weekly LCL list, the WhatsApp updates). no args'),
+  propose_choice_change: def('act', { choice: z.enum(CHOICES.map((c) => c.key) as [string, ...string[]]), value: word(32) }, `Show a card to change one saved answer: use it to turn one on or off or to pick another option (list_my_choices only reads them). args: choice ${OTHER_CHOICES.map((c) => `${c.key} (${c.options.map((o) => o.value).join('|')}) = ${CHOICE_GLOSS[c.key] ?? c.key}`).join('; ')}; the WhatsApp updates, each (on|off) = whether that update also comes to the person's linked WhatsApp: ${ALERT_CHOICES.map((c) => `${c.key} = ${CHOICE_GLOSS[c.key] ?? c.key}`).join(', ')}; value = one of that choice's options`),
 } as const satisfies Record<string, ToolDef>;
 
 export type ToolName = keyof typeof TOOLS;

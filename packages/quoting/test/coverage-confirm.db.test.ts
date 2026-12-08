@@ -146,12 +146,17 @@ describe('the coverage question when choosing', () => {
       // the quote's figures and the partner's name change after the comparison the person looks at (the rebuild reads them as they are now)
       await tx.query(`UPDATE partner_quote SET unit_amount = 950, total_amount = 950 WHERE id = $1`, [qid]);
       await tx.query(`UPDATE freight_partner SET name = 'Silent Renamed' WHERE id = (SELECT partner_id FROM partner_quote WHERE id = $1)`, [qid]);
+      // round 5.0 (main session): the quotation is never made on a price other than the one the person saw (the markup preview): a rebuilt price that differs is refused, nothing saved
+      await tx.query('SAVEPOINT n3');
+      await expect(chooseOption(tx, actor(w), rfq.id, o.id, [], { now: NOW, coverage: { answer: 'no', place: 'Jebel Ali' } })).rejects.toMatchObject({ code: 'conflict', params: { price_before: '900', price_after: '950' } });
+      await tx.query('ROLLBACK TO SAVEPOINT n3');
+      await tx.query(`UPDATE partner_quote SET unit_amount = 900, total_amount = 900 WHERE id = $1`, [qid]);
       const res = await chooseOption(tx, actor(w), rfq.id, o.id, [], { now: NOW, coverage: { answer: 'no', place: 'Jebel Ali' } });
       expect(res.optionId).not.toBe(o.id);
       const rebuilt = (await tx.query(`SELECT price, currency, partner_names FROM quote_option WHERE id = $1`, [res.optionId])).rows[0]!;
       expect(res).toMatchObject({ price: Number(rebuilt.price), currency: String(rebuilt.currency).trim(), partnerNames: rebuilt.partner_names, partnerQuoteIds: [qid] });
       expect(res.partnerNames).toEqual(['Silent Renamed']);
-      expect(res.price).toBe(950);
+      expect(res.price).toBe(900);
       const chosen = (await tx.query(`SELECT data FROM timeline_event WHERE rfq_id = $1 AND kind = 'compare.chosen'`, [rfq.id])).rows[0]!.data;
       expect(chosen).toMatchObject({ option_id: res.optionId, partners: ['Silent Renamed'], price: res.price, currency: res.currency });
     });

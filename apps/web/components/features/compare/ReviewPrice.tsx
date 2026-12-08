@@ -2,13 +2,13 @@
 import { useRouter } from '@/components/features/inbox/pane/refresh';
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch, errorInfo, json } from '@/lib/client';
-import { coverageBody, UNPRICED_WORDS, type CompareOption, type Comparison, type CoverageAnswer, type CoverageAsk as Ask, type MarginPreview } from '@/lib/compare';
+import { coverageBody, noPreview, UNPRICED_WORDS, type CompareOption, type Comparison, type CoverageAnswer, type CoverageAsk as Ask, type MarginPreview } from '@/lib/compare';
 import { placeKindOf } from '@/lib/rfq';
 import type { Refusal } from '@/lib/check';
 import type { QuotationData } from '@/lib/quotation';
 import type { Mode, SourcingQuote } from '@/lib/types';
 import { Card } from '@/components/ui';
-import { T, useTr, useTrD } from '@/components/T';
+import { T, TD, useTr, useTrD } from '@/components/T';
 import { MarginForm, type QuoteInput } from '@/components/features/quotation/Quotation';
 import { Compare } from './Compare';
 import { CoverageAsk, type CoverageValue } from './CoverageAsk';
@@ -34,6 +34,8 @@ export function ReviewPrice({ rfqId, canEdit, comparison, margin, quotation, quo
   const [figs, setFigs] = useState<Record<string, Figures>>({});
   const [cov, setCov] = useState<Record<string, CoverageValue>>({});
   const [ticked, setTicked] = useState<Set<string>>(new Set());
+  // round 5.0 (DESTINATION-CHARGES.md rows R, Q): the person's answer about destination charges the partner says nothing of; nothing is picked for them
+  const [destAns, setDestAns] = useState<'included' | 'not_included' | null>(null);
   const [extra, setExtra] = useState<Ask[]>([]);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
@@ -65,7 +67,7 @@ export function ReviewPrice({ rfqId, canEdit, comparison, margin, quotation, quo
   const sel = options.find((o) => o.id === selectedId) ?? null;
 
   function choose(o: CompareOption) {
-    setSelectedId(o.id); setRefusal(null); setExtra([]); setCov({}); setTicked(new Set()); setFigError({});
+    setSelectedId(o.id); setRefusal(null); setExtra([]); setCov({}); setTicked(new Set()); setDestAns(null); setFigError({});
     setFigs(Object.fromEntries(imageQuotesOf(o).map((q) => [q.id, figuresFrom(q)])));
   }
 
@@ -84,12 +86,26 @@ export function ReviewPrice({ rfqId, canEdit, comparison, margin, quotation, quo
   };
   const answerOf = (v: CoverageValue | undefined): CoverageAnswer | null => (!v ? null : v.answer === 'yes' ? { answer: 'yes' } : v.place.locode && v.place.text.trim() ? { answer: 'no', place: v.place.text.trim() } : null);
   const unpriced = sel && !sel.complete ? sel.unpriced : [];
+  const destAsk = unpriced.find((u) => u.ask)?.ask ?? null;
+  // what the cost becomes when the person says "Not included" and our tariff has a line: the markup preview is worked out on it (the server checks the same figure)
+  // round 5.0 (DESTINATION-CHARGES.md P2, I2, C2): a No on a rate whose charges the partner priced or said makes them the charges at the stop; our tariff then prices the destination's own charges, shown here
+  const lastQuote = sel ? sel.partnerQuoteIds[sel.partnerQuoteIds.length - 1] : undefined;
+  const destTariff = sel?.components.dest_tariff ?? null;
+  const shortAlready = !!sel?.incompleteReasons.some((r) => r.code === 'stops_short' && (sel.partnerQuoteIds.length === 1 || sel.partnerQuoteIds[Number(r.params?.leg ?? 1) - 1] === lastQuote));
+  const noOnLast = !!lastQuote && cov[lastQuote]?.answer === 'no' && !shortAlready;
+  const stopTyped = ((lastQuote ? cov[lastQuote] : undefined) as { place?: { text?: string } } | undefined)?.place?.text?.trim() ?? '';
+  const noDest = sel ? (sel.coverageQuestion.questions.find((q) => q.quoteId === lastQuote)?.destination ?? sel.coverageQuestion.destination) : '';
+  // round 5.0 (fourth W3 review): the full set of lines the quotation will state after the No, and what our tariff adds, as the server's table works them out (lib/compare.ts noPreview, tested)
+  const preview = noOnLast && sel ? noPreview({ ours: sel.components.destination.state !== 'not_needed', from: sel.components.destination.from ?? null, words: sel.components.dest_words ?? null, destTariff, destAns, place: stopTyped, dest: noDest }) : null;
+  const tariffByNo = preview?.tariffAdd ?? 0;
+  const cost = sel?.price == null ? null : Math.round((sel.price + (destAns === 'not_included' && destAsk?.tariff ? Number(destAsk.tariff) : 0) + tariffByNo) * 100) / 100;
 
   // why the one button waits (shown as words beside it); nothing here decides anything: the server checks every answer
   const blocked = !sel ? tr('Choose an option first.')
     : imgs.some((q) => !figs[q.id]?.ticked) ? tr('Tick that you checked the figures read from the image against the attachment.')
       : asks.some((a) => !answerOf(cov[a.quoteId])) ? tr('Answer the coverage question.')
-        : unpriced.length > 0 && !unpriced.every((u) => ticked.has(u.component)) ? tr('Tick each thing the option does not price.')
+        : destAsk && !destAns ? tr('Say whether the destination charges are included in the partner’s price.')
+        : unpriced.length > 0 && !unpriced.every((u) => u.ask || ticked.has(u.component)) ? tr('Tick each thing the option does not price.')
           : null;
 
   async function make(q: QuoteInput) {
@@ -103,7 +119,7 @@ export function ReviewPrice({ rfqId, canEdit, comparison, margin, quotation, quo
     }
     const answers = asks.map((a) => answerOf(cov[a.quoteId])!).filter(Boolean);
     const coverage = coverageBody(answers);
-    const body = { images, option: { id: sel.id, quoteIds: sel.partnerQuoteIds }, acknowledgedReasons: unpriced.map((u) => u.component), ...(coverage ? { coverage } : {}), quotation: q };
+    const body = { images, option: { id: sel.id, quoteIds: sel.partnerQuoteIds }, acknowledgedReasons: [...unpriced.filter((u) => !u.ask).map((u) => u.component), ...(destAsk && destAns ? [`destination:${destAns}`] : [])], ...(coverage ? { coverage } : {}), quotation: q };
     setBusy(true);
     const r = await apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/review-price`, json('POST', body)).catch(() => null);
     setBusy(false);
@@ -113,15 +129,17 @@ export function ReviewPrice({ rfqId, canEdit, comparison, margin, quotation, quo
       // the server asks a coverage question the screen did not show (an image option on a two-lane RFQ, say): the refusal carries it, and nothing was saved
       const qs = (e.params as { questions?: Ask[] }).questions;
       if (e.code === 'coverage_question' && Array.isArray(qs) && qs.length) { setExtra(qs); setCov({}); }
+      // round 5.0: the price changed when the answer was applied: nothing was saved; the comparison is read again so the markup preview is worked out on the new price before anything is made
+      if (typeof (e.params as { price_after?: unknown }).price_after === 'string') router.refresh();
       return setRefusal({ answer: typeof e.params.answer === 'string' ? e.params.answer : null, text: e.text });
     }
-    setSelectedId(null); setExtra([]); setCov({}); setTicked(new Set());
+    setSelectedId(null); setExtra([]); setCov({}); setTicked(new Set()); setDestAns(null);
     router.refresh();
   }
 
   const data: QuotationData | null = sel && margin ? {
     ...(quotation ?? NO_DATA),
-    chosen: { optionId: sel.id, cost: sel.price, currency: sel.currency, validUntil: sel.validUntil, routing: sel.routing, transitDays: sel.transitDays, through: sel.through, usable: true, unpriced: unpriced.map((u) => ({ component: u.component, text: u.text, ...(u.charges ? { charges: u.charges } : {}) })), acknowledgement: null,
+    chosen: { optionId: sel.id, cost, currency: sel.currency, validUntil: sel.validUntil, routing: sel.routing, transitDays: sel.transitDays, through: sel.through, usable: true, unpriced: unpriced.filter((u) => !(u.ask && destAns === 'included') && !(u.ask && destAns === 'not_included' && u.ask.tariff)).map((u) => ({ component: u.component, text: u.text, ...(u.charges ? { charges: u.charges } : {}), ...(u.parts ? { parts: u.parts } : {}) })), acknowledgement: null,
       legs: sel.legs.map((l) => ({ quote_id: l.quote_id, partner: l.partner, lanes: l.lanes, transit_days: l.transit_days, routing: l.routing, via_port: l.via_port })) },
     margin: { suggestedPct: margin.suggestion.pct, source: margin.suggestion.source, note: margin.suggestion.note ?? null, minimumPct: margin.minimum, mode: margin.suggestion.mode, result: null },
   } : null;
@@ -145,15 +163,24 @@ export function ReviewPrice({ rfqId, canEdit, comparison, margin, quotation, quo
               {mine('images') && <p className="form-error" role="alert" data-testid="refusal-images">{mine('images')}</p>}
               {(sel.coverageQuestion.auto?.length ?? 0) > 0 && <CoverageAutoList rfqId={rfqId} items={sel.coverageQuestion.auto ?? []} canEdit={canEdit} />}
               {asks.length > 0 && <div className="stack" data-testid="coverage-asks">{asks.map((a) => <CoverageAsk key={a.quoteId} rfqId={rfqId} ask={a} kind={kindOf(a)} value={cov[a.quoteId] ?? null} onChange={(v) => setCov((x) => ({ ...x, [a.quoteId]: v }))} />)}</div>}
+              {preview && <div className="small" role="status" data-testid="no-adds-exclusions"><T>This quotation will state that this is not included:</T><ul className="plain-list">{preview.lines.map((l, i) => <li key={i} dir="auto"><TD vars={l.vars}>{l.text}</TD></li>)}</ul></div>}
+              {tariffByNo > 0 && sel && <p className="small" role="status" data-testid="no-adds-tariff">{tr('The rate stops short, so the partner’s destination charges are those where it stops: our tariff for the destination’s own charges is added ({amount}).', { amount: `${sel.currency} ${tariffByNo.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` })}</p>}
               {unpriced.length > 0 && (
                 <fieldset className="stack" style={{ gap: 6, border: '1px solid var(--line, #d1d5db)', borderRadius: 8, padding: 10 }} data-testid="ack-panel">
                   <legend className="small"><b><T>This option does not price everything</T></b></legend>
-                  {unpriced.map((u) => (
-                    <label key={u.component} className="small" data-testid="ack-item" data-component={u.component} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                  {unpriced.map((u, i) => (u.ask ? (
+                    <div key={`ask-${i}`} className="small stack" style={{ gap: 4 }} data-testid="dest-charges-ask" data-component={u.component} role="radiogroup">
+                      <b>{u.text}</b>
+                      <label className="check-row"><input type="radio" name="dest-charges" data-testid="dest-charges-included" checked={destAns === 'included'} onChange={() => setDestAns('included')} /><span><T>Included in the partner’s price</T></span></label>
+                      <label className="check-row"><input type="radio" name="dest-charges" data-testid="dest-charges-not-included" checked={destAns === 'not_included'} onChange={() => setDestAns('not_included')} />
+                        <span>{u.ask.tariff ? tr('Not included: add our tariff ({amount})', { amount: `${u.ask.currency ?? ''} ${Number(u.ask.tariff).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`.trim() }) : <T>Not included: the quotation will say so</T>}</span></label>
+                    </div>
+                  ) : (
+                    <label key={`${u.component}-${i}`} className="small" data-testid="ack-item" data-component={u.component} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
                       <input type="checkbox" name={`ack-${u.component}`} checked={ticked.has(u.component)} onChange={(e) => setTicked((prev) => { const n = new Set(prev); if (e.target.checked) n.add(u.component); else n.delete(u.component); return n; })} />
-                      <span><b>{trd(UNPRICED_WORDS[u.component] ?? u.text)}</b>. <T>I understand this is not priced and will be stated as not included</T>.</span>
+                      <span><b>{u.parts?.length ? u.text : trd(UNPRICED_WORDS[u.component] ?? u.text)}</b>. <T>I understand this is not priced and will be stated as not included</T>.</span>
                     </label>
-                  ))}
+                  )))}
                 </fieldset>
               )}
               {mine('option') && <p className="form-error" role="alert" data-testid="refusal-option">{mine('option')}</p>}

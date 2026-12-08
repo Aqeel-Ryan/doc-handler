@@ -30,7 +30,7 @@ function wordsOf(lines: readonly string[]): OcrWord[] {
   return out;
 }
 const WORDS = wordsOf(LINES);
-const RULES = ['names', 'emails', 'phones', 'domains', 'sender', 'parties', 'cues', 'companies'] as const;
+const RULES = ['names', 'emails', 'phones', 'domains', 'sender', 'parties', 'cues', 'companies', 'signoff'] as const;
 const IMG: JsonTaskImage = { mediaType: 'image/png', data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1]) };
 const BLACKED = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 2]);
 function stub(o: { words?: OcrWord[]; ocrThrows?: boolean; drawThrows?: boolean } = {}) {
@@ -96,6 +96,20 @@ describe('what the local step blacks out', () => {
     expect(passedLocalStep(r.images[0]!)).toBe(true);
     expect(passedLocalStep(IMG)).toBe(false);
     expect(r.blackedOut).toEqual({});
+  });
+});
+
+describe('round 5.0: a sign-off name in a scanned letter (the image path uses the same shieldText)', () => {
+  it('the name after "Regards," and the name-like line below are blacked out with OUTSIDE_PERSON; the title, the amount and the reference are not', async () => {
+    const lines = ['Rate USD 1,450 per 40HC Shanghai to Jebel Ali', 'Ref RFQ-2026-0042', 'Regards, Khalid Mansour', 'Rashid Kareem', 'Sales Manager'];
+    const words = wordsOf(lines);
+    const { step, drawn } = stub({ words });
+    const r = await shieldWithImages('Files: 1. letter.png (image)', [IMG], DICT, RULES, step) as Exclude<Awaited<ReturnType<typeof shieldWithImages>>, string>;
+    const hidden = words.filter((w) => drawn[0]!.some((b) => b.x0 <= (w.x0 + w.x1) / 2 && (w.x0 + w.x1) / 2 <= b.x1 && b.y0 <= w.y0 + 7 && w.y0 + 7 <= b.y1)).map((w) => w.text);
+    for (const w of ['Khalid', 'Mansour', 'Rashid', 'Kareem']) expect(hidden, w).toContain(w);
+    for (const w of ['Regards,', 'Sales', 'Manager', 'USD', '1,450', 'RFQ-2026-0042', 'Shanghai']) expect(hidden, w).not.toContain(w);
+    expect(new Set(drawn[0]!.map((b) => b.label))).toEqual(new Set(['OUTSIDE_PERSON_1', 'OUTSIDE_PERSON_2']));
+    expect(r.blackedOut).toEqual({ OUTSIDE_PERSON: 2 });
   });
 });
 

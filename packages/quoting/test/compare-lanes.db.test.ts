@@ -1,3 +1,4 @@
+import { personSaysNotIncluded } from './dest-answer-kit.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MemoryObjectStore } from '@spot/storage';
 import type { Tx } from '@spot/db';
@@ -26,11 +27,13 @@ async function rfq2(tx: Tx, w: World, extra: Record<string, unknown> = {}) {
 }
 async function quote(tx: Tx, rfqId: string, partnerId: string, lanes: string[] | null, q: Q = {}): Promise<string> {
   const total = q.total === undefined ? 1000 : q.total;
-  return (await tx.query(
+  const id = (await tx.query(
     `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, lane_ids, needs_lane, partner_id, currency, unit_amount, unit, total_amount, transit_days, etd, valid_until, routing, via_port, coverage, charges, warnings, status, source, confidence, received_at)
      VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, 'lump_sum', $7, $8, $9, $10, $11, $12, $13, $14, $15, 'received', 'read', 'likely', $16) RETURNING id`,
     [rfqId, lanes?.[0] ?? null, lanes, !!q.needsLane, partnerId, q.currency ?? 'USD', total ?? 1, q.transit === undefined ? 20 : q.transit, q.etd ?? null, q.valid ?? '2027-01-31', q.routing ?? null, q.via ?? null,
       q.coverage ? JSON.stringify(q.coverage) : null, JSON.stringify(q.charges ?? []), JSON.stringify(q.warnings ?? []), q.received ?? new Date(NOW.getTime() - 3_600_000).toISOString()])).rows[0].id as string;
+  await personSaysNotIncluded(tx, rfqId, id);   // round 5.0: not about the destination-charges question (dest-answer-kit.ts)
+  return id;
 }
 const partner = (tx: Tx, name: string) => mkPartner(tx, { name });
 const current = (tx: Tx, rfqId: string) => tx.query(`SELECT * FROM quote_option WHERE rfq_id = $1 AND status = 'current' ORDER BY price NULLS LAST, id`, [rfqId]).then((r) => r.rows);
@@ -323,7 +326,7 @@ describe('choosing and quoting a two-lane option', () => {
       try { await chooseRaw(tx, actor(w), r.id, o.id, [], { coverage: { answer: 'yes' } }); } catch (e) { q2 = e as QuotingError; }
       expect(q2?.code).toBe('coverage_question');   // one answer is not enough for two questions
       const chosen = await chooseRaw(tx, actor(w), r.id, o.id, [], { coverage: [{ answer: 'yes' }, { answer: 'yes' }] });
-      expect((await tx.query(`SELECT coverage_confirmed FROM rfq WHERE id = $1`, [r.id])).rows[0].coverage_confirmed.map((c: { destination: string; quote_ids: string[] }) => [c.destination, c.quote_ids])).toEqual([['Jebel Ali', [o.partner_quote_ids[0]]], ['Doha', [o.partner_quote_ids[1]]]]);
+      expect((await tx.query(`SELECT coverage_confirmed FROM rfq WHERE id = $1`, [r.id])).rows[0].coverage_confirmed.filter((c: { field?: string }) => c.field !== 'dest_charges').map((c: { destination: string; quote_ids: string[] }) => [c.destination, c.quote_ids])).toEqual([['Jebel Ali', [o.partner_quote_ids[0]]], ['Doha', [o.partner_quote_ids[1]]]]);
       expect(chosen).toMatchObject({ price: 1600, transitDays: 27 });
       expect(chosen.partnerNames).toEqual(['Han River Secret Lines', 'Gulf Haulage Secret']);
 

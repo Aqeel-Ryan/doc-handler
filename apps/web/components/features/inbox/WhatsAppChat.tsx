@@ -4,12 +4,14 @@ import { apiFetch, errorText, json } from '@/lib/client';
 import { Icon } from '@/components/ui';
 import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
 import { formatWhen } from '@/lib/rfq';
+import { OpenMatchNotice } from './OpenMatchNotice';
 import { MEDIA_STATUS_WORDS, mediaUrl, mediaWords, OPT_IN_WORDS, REFUSAL_WORDS, windowLine, type ChatMessage, type ChatRow, type ChatView } from '@/lib/whatsapp';
 
 /**
  * ONE WhatsApp chat in the reading area (round 4.3; decisions 27, 30, 33, 67 to 69). The messages as they are, oldest first; nothing is marked read on WhatsApp by opening it (decisions 5 and 31).
  * The reply box shows the 24-hour window. Inside it the person writes and presses Send (every reply is written by a person: there is no automatic reply). Outside it no free text can go: on an RFQ chat the
  * person can prepare the approved "need details" template (decision 69) and send it through the one Send route, which needs a recorded opt-in and is never allowed after the customer said stop.
+ * Round 5.0 (the owner; decision 42): on an RFQ chat whose party has an open sanctions match, the reply box shows the same line as a mail reply (OpenMatchNotice). It does not block the reply.
  * A photo, a document or a voice note is kept sealed for the retention days once it passed the malware scan (the owner's ruling, 8 Dec 2026) and is shown here: a picture inline (only when its bytes are a real
  * image), a document as a download, a voice note as a player (never transcribed). "Read" on a photo or a document runs only when the person presses it (round 4.1's readers). A file the scan refused is never shown.
  */
@@ -126,6 +128,9 @@ export function WhatsAppChat({ row, onBack, onChanged, onOpenRfq }: { row: Pick<
         <p className={`small ${view.window.open ? '' : 'muted'}`} style={{ margin: 0 }} data-testid="wa-window"><Icon name="clock" size={14} /> <TD vars={w.vars}>{w.text}</TD></p>
         {view.reply.allowed ? (
           <>
+            {(view.notices?.openMatch.length ?? 0) > 0 && (
+              <div className="note-box" role="status" data-testid="wa-reply-notices"><Icon name="info" /><span><OpenMatchNotice names={view.notices!.openMatch} /></span></div>
+            )}
             <label className="field"><span className="visually-hidden"><T>Your reply</T></span>
               <textarea className="input" rows={3} dir="auto" value={text} onChange={(e) => setText(e.target.value)} placeholder={tr('Write your reply')} data-testid="wa-reply-text" /></label>
             <div className="row-wrap"><button type="button" className="button primary" disabled={busy || !text.trim()} onClick={() => void send()} data-testid="wa-reply-send"><Icon name="send" /><T>Send</T></button></div>

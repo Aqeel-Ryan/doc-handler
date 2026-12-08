@@ -197,6 +197,16 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
    "file": "apps/api/test/booking-api.db.test.ts",
    "testId": "[check:booking_parties_complete]"
   }
+ },
+ {
+  "id": "cargo_flag_answered",
+  "what": "When the model and the rules disagree on dangerous goods or temperature (only one of the two readings found it: an open check_dangerous_goods / check_reefer flag), partners are not asked until a person answers it on Check the request (dangerous goods yes / no; a reefer with its temperature / not a reefer); the answer sets the RFQ's mark and what the partner request says (round 5.0)",
+  "enforcedBy": "server",
+  "where": "packages/intake/src/service/readiness.ts (fields cargo_dangerous_goods, cargo_reefer: 409 not_ready at assertCanStartPartnerRequests); answered by packages/intake/src/service/cargo-check.ts (answerCargoFlag) through POST /rfqs/:id/check-request (cargo)",
+  "proof": {
+   "file": "apps/api/test/cargo-flag-check-api.db.test.ts",
+   "testId": "[check:cargo_flag_answered]"
+  }
  }
 ]
 ```
@@ -221,6 +231,7 @@ The review screens `/rfqs/<id>/check` and `/rfqs/<id>/price` are gone: every che
 | quotation_current_and_valid | Send the quotation | the validity date on the draft; Send refused in words for a replaced or withdrawn draft |
 | content_hash | Send the quotation | "The message changed after you opened it. Read it again below, then press Send." and the new text |
 | send_limits_and_mailbox | Send the quotation | Send refused in words when the mailbox may not send |
+| cargo_flag_answered | Check the request | "Answer these before the partners are asked": dangerous goods yes / no, a reefer with its temperature / not a reefer, with which reading found it; the readiness list names it; "Looks right" refused until answered |
 | no_send_without_person | Check the request, then Ask the partners | "Looks right" makes drafts only ("one goes only when you press Send on it"); one mail per press |
 
 The four After Won checks (`protection_document_current`, `protection_resolved_before_booking`, `booking_reply_read`, `booking_parties_complete`) are shown on the pane's won steps (Protection document, Booking confirmation, Hand-over) by the Booking card, unchanged (`e2e/specs/after-won.spec.ts`).
@@ -276,3 +287,5 @@ The fifteen checks above are unchanged: each still blocks when nothing is known 
 **Round 2.2 (7 Dec 2026, decision 53, the revised quotation): no check changed.** The fifteen `[check:id]` tests are untouched and green. After a customer's change is applied to an RFQ with a SENT quotation, the new version goes through every check at Send again (name and address confirmed, sanctions, a manager's approval, validity, the content hash, limits and mailbox); the paths are listed in the second block with `[answered:...]` ids (`coverage_carried_into_revision`, `sent_quotation_locks_until_change`, `revised_version_standing_until_sent`, `revised_version_replaces_on_send`, `revised_version_send_checks_again`, `withdrawn_revision_leaves_earlier_standing`, `revised_version_says_it_replaces`, `revised_version_validity_again`, `answer_to_replaced_version_goes_to_person`, `outcome_on_latest_version`). One server refusal is new and narrow: a draft that revises a sent quotation is refused at Send (409 `quotation_not_current`) when its option was set aside by a later change.
 
 **Round 2.3 (7 Dec 2026, After Won): four checks added** (`protection_document_current`, `protection_resolved_before_booking`, `booking_reply_read`, `booking_parties_complete`), each enforced by the Send route (`prepare.ts`) and by the draft route, each with its own `[check:id]` test in `apps/api/test/booking-api.db.test.ts`. The fifteen earlier checks are unchanged and green; `no_customer_in_partner_text` now covers the two new partner kinds (the booking confirmation through `assertNoCustomerBooking`, which takes out only the party lines Spot itself rendered from person-checked parties), `sanctions_match_blocks` applies to them unchanged (the party is screened with the RFQ), and `no_send_without_person` holds: Won, an answer and a draft send nothing.
+
+**Round 5.0 (9 Dec 2026, batch 5, the cargo part): one check added, `cargo_flag_answered`** (the owner's order: "When the model and the rules disagree on dangerous goods or temperature, the person must answer on 'Check the request' before partners are asked"). The read's `check_dangerous_goods` / `check_reefer` flag (round 4.0, `mergeCargoFlags`: only one of the two readings found it) now blocks partner requests at the same gate as the other Check-the-request checks (`rfqReadiness`, 409 `not_ready`, fields `cargo_dangerous_goods` and `cargo_reefer`); the quotation gate is unchanged. The person answers it once on Check the request (`POST /rfqs/:id/check-request`, `cargo`; `answerCargoFlag`): the answer sets `rfq.dangerous_goods` / `rfq.reefer` (a reefer "yes" needs the temperature, written as the RFQ's temperature fact), the check flag leaves `rfq.flags`, and it is recorded like the other check answers (timeline `cargo.flag_answered`, audit `rfq.cargo_flag_answered`, one review row kind `cargo_fact`, no customer sentence). Tests: `[check:cargo_flag_answered]` in `apps/api/test/cargo-flag-check-api.db.test.ts`, the service in `packages/intake/test/cargo-flag-check.db.test.ts`, the screen `[screen:cargo_flag_answered]` in `e2e/specs/review-screens.spec.ts`. The nineteen earlier checks are unchanged.

@@ -13,7 +13,7 @@ import {
   chatThread, customerLine, mediaContentType, openMedia, digitsOf, draftCheck, lineAccess, listChats, mayOpenChat, needDetailsSentence, NOT_FOR_US_UNDO_HOURS, OPT_IN_SOURCES, CONSENT_TEXT_VERSION, claimOutgoing, replyCheck,
   rfqFromChat, sendTarget, seesChats, TEMPLATE_NEED_DETAILS, waHourlyCheck, type SendRefusal,
 } from '@spot/intake/whatsapp';
-import { draftView } from '@spot/quoting/send';
+import { draftView, sanctionsLines } from '@spot/quoting/send';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, notFound } from '../../common/errors.ts';
@@ -96,6 +96,8 @@ export class ChatsController {
       const suggest = !t.party.contact && t.party.number ? (await tx.query(`SELECT k.id, k.name, k.phone, c.name AS customer FROM customer_contact k JOIN customer c ON c.id = k.customer_id AND c.tenant_id = k.tenant_id WHERE k.phone IS NOT NULL`)).rows
         .filter((k) => digitsOf(String(k.phone ?? '')).length >= 6 && digitsOf(t.party.number!).endsWith(digitsOf(String(k.phone ?? '')).slice(-9))).slice(0, 3).map((k) => ({ id: k.id as string, name: k.name as string | null, customer: k.customer as string })) : [];
       const canAct = viewerWorks(v) && (!t.rfq || t.rfq.assigneeId === null || t.rfq.assigneeId === v.userId);
+      // round 5.0 (the owner; decision 42): a free-text reply on an RFQ chat shows the same notice as a mail reply when the party has an open sanctions match. A line of words; the reply is not blocked
+      const openMatch = t.rfq ? await openMatchOf(tx, t.rfq.id, partyId, this.deps.now()) : [];
       return {
         ...t,
         reply: { allowed: canAct && reply.ok, refusal: reply.ok ? null : reply.code, refusalText: reply.ok ? null : REPLY_REFUSAL[reply.code] },
@@ -103,6 +105,7 @@ export class ChatsController {
         canAct, contactSuggestions: suggest,
         // a photo or a document is read only on a person's press (POST media/:id/read); a voice note never is
         canRead: viewerWorks(v) && can(req.session, 'rfq.work'),
+        notices: { openMatch },
       };
     });
   }
@@ -117,7 +120,7 @@ export class ChatsController {
     const now = this.deps.now();
     const hash = createHash('sha256').update(JSON.stringify(['whatsapp-reply', b.text])).digest('hex');
     // the checks and the CLAIM in one transaction (as mail's Send route): the outgoing row is written as 'sending' while the hourly limit is held, so two presses at the limit cannot both go
-    const { target, rowId } = await withTenant(this.deps.db, req.tenantId, async (tx) => {
+    const { target, rowId, toPartyWithOpenMatch } = await withTenant(this.deps.db, req.tenantId, async (tx) => {
       if (!(await mayOpenChat(tx, viewerOf(req), partyId, rfqId))) throw notFound();
       if (rfqId) { const r = await visibleRfq(req, tx, rfqId); mustEdit(req, r, 'This RFQ is not yours to answer for.'); await claimIfUnassigned(tx, req, rfqId); }
       const t = await sendTarget(tx, partyId);
@@ -127,7 +130,9 @@ export class ChatsController {
       const hour = await waHourlyCheck(tx, req.session.id, now);   // the same hourly limit as mail (the owner's ruling, 8 Dec 2026)
       if (!hour.ok) throw new Coded(429, 'hourly_cap', 'You already sent {cap} WhatsApp messages in the last hour. Try again later.', { cap: hour.cap });
       if (!lineAccess(t)) throw new Coded(503, 'not_configured', 'The WhatsApp line cannot send right now (it is not connected on this server). Nothing was sent.');
-      return { target: t, rowId: await claimOutgoing(tx, { partyId, text: b.text, userId: req.session.id, contentHash: hash, rfqId, now }) };
+      // decision 42: the person's own words go even when the party has an open sanctions match (it is their own reply); the record shows that it did
+      const toPartyWithOpenMatch = rfqId ? (await openMatchOf(tx, rfqId, partyId, now)).length > 0 : false;
+      return { target: t, toPartyWithOpenMatch, rowId: await claimOutgoing(tx, { partyId, text: b.text, userId: req.session.id, contentHash: hash, rfqId, now }) };
     });
     let wamid: string;
     try { wamid = (await waDoor(this.deps).send(lineAccess(target)!, { kind: 'text', to: target.number, text: b.text })).wamid; }
@@ -138,7 +143,7 @@ export class ChatsController {
     await withTenant(this.deps.db, req.tenantId, async (tx) => {
       await settleOutgoing(tx, rowId, { wamid });
       if (rfqId) await addTimeline(tx, { rfqId, actor: req.actor, kind: 'whatsapp.replied', data: { hash } });
-      await audit(tx, { actor: req.actor, action: 'whatsapp.reply_sent', entity: 'wa_message', entityId: rowId, data: { hash, rfq: !!rfqId } });
+      await audit(tx, { actor: req.actor, action: 'whatsapp.reply_sent', entity: 'wa_message', entityId: rowId, data: { hash, rfq: !!rfqId, writtenBy: 'user', toPartyWithOpenMatch } });
     });
     return { ok: true, sentAt: now };
   }
@@ -292,6 +297,17 @@ export class ChatsController {
       return { rfqId, messageId: mid, draft: await draftView(tx, rfqId, mid, this.deps.now(), req.session.id) };
     });
   }
+}
+
+/**
+ * The names of the RFQ's parties with a sanctions match nobody has cleared, when this chat's number IS that party (the RFQ's own WhatsApp number, or the number a person confirmed as the RFQ's contact),
+ * as the mail compose route works them out (compose.controller.ts rfqFacts: sanctionsLines, blocked). Empty otherwise. The caller has already checked the person may see the RFQ (the chat's visibility).
+ */
+async function openMatchOf(tx: Tx, rfqId: string, partyId: string, now: Date): Promise<string[]> {
+  const r = (await tx.query(`SELECT r.wa_party_id, r.contact_id, p.contact_id AS party_contact FROM rfq r LEFT JOIN wa_party p ON p.id = $2 AND p.tenant_id = r.tenant_id WHERE r.id = $1`, [rfqId, partyId])).rows[0];
+  if (!r || !(r.wa_party_id === partyId || (r.party_contact && r.party_contact === r.contact_id))) return [];
+  const lines = await sanctionsLines(tx, rfqId, now);
+  return lines.blocked ? lines.hits.map((h) => h.partyName) : [];
 }
 
 /** The one "need details" draft of an RFQ (made once, kept while it is a draft). */

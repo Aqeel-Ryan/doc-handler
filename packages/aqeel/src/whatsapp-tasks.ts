@@ -35,8 +35,10 @@ export const WHATSAPP_TASKS: Readonly<Record<ToolName, Row>> = {
   propose_pass_on: { on: 'yes', manager: false },
   propose_extend_deadline: { on: 'yes', manager: false },
   propose_outcome: { on: 'yes', manager: false },
-  list_my_choices: { on: 'yes', manager: false },
-  propose_choice_change: { on: 'yes', manager: false },
+  // round 5.0 (decision 51): a Manager's own WhatsApp updates (the two approval alerts) are ask-once answers changed through Aqeel; on the staff line that is the Manager's only Aqeel. Only THEIR choices
+  // (choiceIsFor: the card refuses any other), and the change is a confirm button that runs the app's own choices route as them
+  list_my_choices: { on: 'yes', manager: true },
+  propose_choice_change: { on: 'yes', manager: true },
 };
 
 export type WhatsAppVerdict = 'run' | 'defer' | 'no_send' | 'prices' | 'role';

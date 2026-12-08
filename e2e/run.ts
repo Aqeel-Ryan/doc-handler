@@ -38,6 +38,7 @@ export const E2E_ENV: Record<string, string> = {
   E2E_FAKE_MAIL: '1',   // a seeded mail's attachment is answered from memory (no mailbox is contacted): only this stack sets it
   E2E_FAKE_MOOD: '1',   // a customer's mood is read by a fixed rule (an "urgent" sentence is the urgent label), no model is called: only this stack sets it
   E2E_FAKE_AQEEL: '1',   // Aqeel plans a few fixed sentences from memory (no model is called): only this stack sets it
+  E2E_FAKE_SIGNOFF_PASSED: '1',   // round 5.0: the WhatsApp lines' switch-on gate stands passed, so the specs can switch a line on (apps/api/src/modules/whatsapp/signoff-gate.ts): only this stack sets it
   SPOT_TEST_SKIP_STAFF_MFA: '1',   // the Admin and the Owner must set up two-step sign-in; the seed's logins skip it (refused in production). A spec about it unsets it for itself.
   STRICT_WEB_ORIGIN: `http://127.0.0.1:${strict.web}`,   // the strict stack's address, for the spec that needs it
   // the consent round trip ("Allow MARSA to manage this mailbox") runs the real start and callback against a fake Microsoft sign-in page and token endpoint inside the e2e API (apps/api/src/modules/inbox/fake-inbox.ts)

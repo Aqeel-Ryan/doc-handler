@@ -1,11 +1,11 @@
 # FRESH held-out partner-reply check (30 cases written without seeing the reader or any earlier case; scored ONCE), 2026-12-08
 
 Model readings: 30 of 30 cases (0 without one).
-Synthetic replies only (fixtures/partner-fresh), 30 cases, today = 2026-12-01. Live calls: 6 answered, 0 refused/failed (cap 8, counting both); cost from the usage log USD 0.047867 (cap 0.2). Replayed from cassettes: 54.
-Tokens (live calls): 1752 in, 2734 out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): 0.
+Synthetic replies only (fixtures/partner-fresh), 30 cases, today = 2026-12-01. Live calls: 5 answered, 0 refused/failed (cap 8, counting both); cost from the usage log USD 0.029189 (cap 0.3). Replayed from cassettes: 55.
+Tokens (live calls): 1247 in, 2183 out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): 0.
 
 ## Per task
-- partner-quote (claude-sonnet-5-5): 6 calls (0 failed), 1752 in / 2734 out tokens, USD 0.047867
+- partner-quote (claude-sonnet-5-5): 5 calls (0 failed), 1247 in / 2183 out tokens, USD 0.029189
 
 ## Outcome and fields: rules alone match a person's reading in 6 of 30 cases; the model asked directly in 15 of 30; the whole flow (rules check the model) in 11 of 30. The rules' and the model's outcome differ in 9.
 (A case counts as right when every field the truth sets matches: outcome, currency, unit, price, routing, via port, coverage, transit, validity, warnings, total.)

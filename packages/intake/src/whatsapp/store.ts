@@ -4,6 +4,7 @@ import { audit } from '@spot/kernel';
 import { numberHmac, openWa, sealWa, waBind } from './keys.ts';
 import { keyHash } from './signature.ts';
 import { stopOf } from './rules.ts';
+import { recordStopHash, stopRecordOf } from './stops.ts';
 import type { WaEvent, WaInbound, WaTemplateUpdate } from './payload.ts';
 
 /**
@@ -53,25 +54,32 @@ async function partyFor(tx: Tx, line: Line, m: WaInbound): Promise<string> {
     return found.id as string;
   }
   const id = randomUUID();
+  // round 5.0: a number that said STOP before (kept as its keyed hash only, ./stops.ts) starts stopped, even when its earlier row was deleted or it was never held
+  const stopped = await stopRecordOf(tx, { numberHmac: hmac, bsuid: m.bsuid });
   const ins = await tx.query(
-    `INSERT INTO wa_party (id, tenant_id, connection_id, number_sealed, number_hmac, bsuid, profile_name_sealed) VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING id`,
-    [id, line.id, m.from ? sealWa(m.from, waBind('wa_party', 'number', id)) : null, hmac, m.bsuid, m.profileName ? sealWa(m.profileName, waBind('wa_party', 'profile_name', id)) : null]);
+    `INSERT INTO wa_party (id, tenant_id, connection_id, number_sealed, number_hmac, bsuid, profile_name_sealed, stopped_at, stop_unsure) VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING RETURNING id`,
+    [id, line.id, m.from ? sealWa(m.from, waBind('wa_party', 'number', id)) : null, hmac, m.bsuid, m.profileName ? sealWa(m.profileName, waBind('wa_party', 'profile_name', id)) : null, stopped?.at ?? null, stopped?.unsure ?? false]);
   if (ins.rowCount) return id;
   return partyFor(tx, line, m);   // made at the same moment by another delivery: read it
 }
 
-/** A STOP on a number: recorded at once, no template from then on, NOTHING sent back (decision 5). An unsure reading is applied too (the safe direction) and flagged for a person. */
+/**
+ * A STOP on a number: recorded at once, no template from then on, NOTHING sent back (decision 5). An unsure reading is applied too (the safe direction) and flagged for a person. Round 5.0: kept ALSO as the
+ * number's keyed hash (./stops.ts), which outlives the number's row.
+ */
 async function applyStop(tx: Tx, partyId: string, at: Date, stop: 'stop' | 'unsure'): Promise<void> {
   // never backwards: a late, older STOP does not move the stop before a newer one; and a definite stop is never lowered to unsure (only a definite one clears the flag)
-  await tx.query(
-    `UPDATE wa_party SET stopped_at = greatest(coalesce(stopped_at, '-infinity'::timestamptz), $2), stop_unsure = CASE WHEN stopped_at IS NULL THEN $3 ELSE stop_unsure AND $3 END WHERE id = $1`,
-    [partyId, at, stop === 'unsure']);
+  const p = (await tx.query(
+    `UPDATE wa_party SET stopped_at = greatest(coalesce(stopped_at, '-infinity'::timestamptz), $2), stop_unsure = CASE WHEN stopped_at IS NULL THEN $3 ELSE stop_unsure AND $3 END WHERE id = $1 RETURNING number_hmac, bsuid`,
+    [partyId, at, stop === 'unsure'])).rows[0];
+  if (p) await recordStopHash(tx, { numberHmac: p.number_hmac ?? null, bsuid: p.bsuid ?? null }, at, stop);
   await audit(tx, { actor: 'system:whatsapp', action: 'whatsapp.stop', entity: 'wa_party', entityId: partyId, data: { unsure: stop === 'unsure' } });
 }
 
 /**
  * While the line is SWITCHED OFF no customer message is kept and no number is made, but a STOP from a number we already hold is still applied (W3 review 4.3, blocking): otherwise an opt-in recorded
  * before, then a STOP sent while the line was off, would let a template go once the line is on again. The number is found by its keyed hash (or the username id) only; no text is stored.
+ * Round 5.0 (the owner, 9 Dec 2026): a STOP from a number NOT yet held is recorded too, as its keyed hash only (./stops.ts): when that number writes later, it starts stopped.
  */
 export async function applyStopsWhileOff(tx: Tx, line: Line, events: WaEvent[]): Promise<number> {
   let n = 0;
@@ -92,8 +100,9 @@ export async function applyStopsWhileOff(tx: Tx, line: Line, events: WaEvent[]):
     const hmac = e.from ? numberHmac(e.from) : null;
     const p = (await tx.query(
       hmac ? `SELECT id FROM wa_party WHERE connection_id = $1 AND number_hmac = $2` : `SELECT id FROM wa_party WHERE connection_id = $1 AND number_hmac IS NULL AND bsuid = $2`, [line.id, hmac ?? e.bsuid])).rows[0];
-    if (!p) continue;
-    await applyStop(tx, p.id as string, e.at, stop);
+    if (p) await applyStop(tx, p.id as string, e.at, stop);
+    else if (await recordStopHash(tx, { numberHmac: hmac, bsuid: e.bsuid }, e.at, stop)) await audit(tx, { actor: 'system:whatsapp', action: 'whatsapp.stop_kept', entity: 'company', entityId: null, data: { unsure: stop === 'unsure', held: false } });
+    else continue;
     n++;
   }
   return n;
@@ -124,7 +133,7 @@ export async function saveEvents(tx: Tx, line: Line, events: WaEvent[], now: Dat
         `INSERT INTO wa_media (tenant_id, message_id, meta_media_id, declared_mime, size, expires_at) VALUES (app_current_tenant(), $1, $2, $3, $4, $5::timestamptz + make_interval(days => $6))`,
         [id, e.media.id, e.media.mime && /^[a-z]+\/[A-Za-z0-9.+_-]{1,80}$/.test(e.media.mime) ? e.media.mime : null, e.media.size, e.at, days]);
       // the 24-hour window runs from the customer's latest message
-      await tx.query(`UPDATE wa_party SET last_inbound_at = greatest(coalesce(last_inbound_at, '-infinity'::timestamptz), $2) WHERE id = $1`, [partyId, e.at]);
+      await tx.query(`UPDATE wa_party SET last_inbound_at = greatest(coalesce(last_inbound_at, '-infinity'::timestamptz), $2), last_message_at = greatest(coalesce(last_message_at, '-infinity'::timestamptz), $2) WHERE id = $1`, [partyId, e.at]);
       if (stop) { await applyStop(tx, partyId, e.at, stop); out.stops++; }
     } else if (e.type === 'status') {
       // our own outgoing message only; a status never moves backwards (a late "sent" after "read" changes nothing)

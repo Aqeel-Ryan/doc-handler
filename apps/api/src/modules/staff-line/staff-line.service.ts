@@ -8,7 +8,7 @@ import { audit } from '@spot/kernel';
 import { fetchOriginal as realFetch } from '@spot/mail';
 import {
   approvalFor, approvalWords, awaitingReason, claimPress, claimStaffEvents, commandOf, dismissPress, identityByNumber, makePress, parseLinkCode, parseStaffButton, pressButtonId, redeemLinkCode,
-  removeIdentity, sendStaff, setReason, setStopped, staffLine, touchIdentity, type Identity, type StaffEvent, type StaffMessage,
+  removeIdentity, sendStaff, setReason, setStopped, staffLine, touchIdentity, markUpdatesAsked, nextAlertQuestion, answerAlertQuestion, type AskAnswer, type Identity, type StaffEvent, type StaffMessage,
 } from '@spot/intake/staffline';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { fakeAqeelEnabled, fakeAqeelReader } from '../aqeel/fake-aqeel.ts';
@@ -70,14 +70,22 @@ export class StaffLineService {
     if (!who) return;
     if ('linked' in who && who.linked) {
       await this.text(tenantId, who.linked.userId, `Linked to MARSA Spot as ${who.linked.displayName}. ${who.linked.aqeelOn ? LINKED_HELP : LINKED_HELP.replace('Ask me about your RFQs here. ', '')}`);
+      await withTenant(this.deps.db, tenantId, (tx) => markUpdatesAsked(tx, who.linked!.userId, now));
+      await this.askNext(tenantId, who.linked.userId, null);   // round 5.0 (decision 51): the updates are asked once, now, one question at a time
       return;
     }
     const me = (who as { me: Identity }).me;
+    // W3 5.0: a person linked before round 5.0 was never asked: the unanswered update kinds are asked ONCE, after the answer to their next message (not after UNLINK)
+    const askNow = e.kind === 'text' && commandOf(e.text) === 'unlink' ? false : await withTenant(this.deps.db, tenantId, (tx) => markUpdatesAsked(tx, me.userId, now));
+    try { await this.handle(tenantId, me, e, now); } finally { if (askNow) await this.askNext(tenantId, me.userId, null); }
+  }
+
+  private async handle(tenantId: string, me: Identity, e: StaffEvent, now: Date): Promise<void> {
     if (e.kind === 'tap') return this.tap(tenantId, me, e.buttonId);
     if (e.kind !== 'text' || !e.text) { await this.text(tenantId, me.userId, 'I read text only here. Type your question.'); return; }
     const cmd = commandOf(e.text);
     if (cmd === 'stop') { await withTenant(this.deps.db, tenantId, (tx) => setStopped(tx, me.id, true, now)); await this.text(tenantId, me.userId, 'Updates are paused. Send START to have them again.'); return; }
-    if (cmd === 'start') { await withTenant(this.deps.db, tenantId, (tx) => setStopped(tx, me.id, false, now)); await this.text(tenantId, me.userId, 'Updates are on again for the kinds you switched on in MARSA Spot.'); return; }
+    if (cmd === 'start') { await withTenant(this.deps.db, tenantId, (tx) => setStopped(tx, me.id, false, now)); await this.text(tenantId, me.userId, 'Updates are on again for the kinds you said yes to.'); return; }
     if (cmd === 'unlink') {
       await this.text(tenantId, me.userId, 'This number is unlinked from MARSA Spot. Link it again from your account page.');
       await withTenant(this.deps.db, tenantId, (tx) => removeIdentity(tx, me.userId, `user:${me.userId}`, 'by_message'));
@@ -146,6 +154,7 @@ export class StaffLineService {
     const b = parseStaffButton(buttonId);
     if (!b) return;
     if (b.kind === 'show') return this.showRequest(tenantId, me, b.requestId);
+    if (b.kind === 'ask') return this.answerAsk(tenantId, me, b.alert, b.answer);
     const c = await withTenant(this.deps.db, tenantId, (tx) => claimPress(tx, b.pressId, me.userId, now));
     if (!c.ok) {
       if (c.why === 'expired') await this.text(tenantId, me.userId, 'This button expired. Ask again.');
@@ -193,6 +202,31 @@ export class StaffLineService {
     } else if (p.kind === 'decline' && b.verb === 'decline' && p.body) r = await this.runner.approval(tenantId, me.userId, p.approvalId!, 'decline', p.body);
     if (!r) return;
     await this.text(tenantId, me.userId, r.ok ? r.message : `Not done: ${r.message}`);
+  }
+
+  /**
+   * The next unanswered question about the person's WhatsApp updates (round 5.0; decision 51: asked once, when the person links WhatsApp), or, when every one is answered and `done` is given, that line.
+   * Asked whether or not Aqeel is on: answering a question MARSA asks once is not an Aqeel task.
+   */
+  private async askNext(tenantId: string, userId: string, done: string | null): Promise<void> {
+    const q = await withTenant(this.deps.db, tenantId, async (tx) => {
+      const u = (await tx.query(`SELECT role, also_coordinator FROM app_user WHERE id = $1`, [userId])).rows[0];
+      return u ? nextAlertQuestion(tx, userId, { role: u.role, alsoCoordinator: u.also_coordinator === true }) : null;
+    });
+    if (q) { await this.say(tenantId, userId, q.message); return; }
+    if (done) await this.text(tenantId, userId, done);
+  }
+
+  /** A tapped quick reply of an update question: the person's own first answer (a given answer is changed through Aqeel, or on the account page while Aqeel is off), then the next question. */
+  private async answerAsk(tenantId: string, me: Identity, kind: string, answer: AskAnswer): Promise<void> {
+    const r = await withTenant(this.deps.db, tenantId, async (tx) => ({
+      saved: await answerAlertQuestion(tx, me.userId, { role: me.role, alsoCoordinator: me.alsoCoordinator }, kind, answer, this.deps.now()),
+      aqeelOn: (await tx.query(`SELECT aqeel_enabled FROM company_setting`)).rows[0]?.aqeel_enabled !== false,
+    }));
+    if (r.saved === 'not_yours') return;
+    const change = r.aqeelOn ? 'To change an answer, ask me here or ask Aqeel in MARSA Spot.' : 'To change an answer, use your account page in MARSA Spot.';
+    if (r.saved === 'answered_before') await this.text(tenantId, me.userId, `You answered this already. ${change}`);
+    await this.askNext(tenantId, me.userId, r.saved === 'saved' ? `Thank you: your updates are set. ${change}` : null);
   }
 
   /** "Show the request" (the approval templates' quick reply): the request in the window, with Approve and Decline only where the Owner allows prices on WhatsApp; otherwise a link. */

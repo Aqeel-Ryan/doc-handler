@@ -1,7 +1,7 @@
 import { FREE_MAIL_DOMAINS, placeholderClass, type PlaceholderClass } from '@spot/kernel';
 import { CLASS_PRIORITY, insertKey, kindOfAddress, kindOfDomain, newNode, type Dictionary, type Entry, type NameClass, type TrieNode } from './dictionary.ts';
-import { foldKey, isArabicToken, plainDigitsSameLength, tokenize, type Tok } from './fold.ts';
-import { AR_LEGAL_ABBR, AR_LEGAL_PREFIX, AR_LEGAL_SUFFIX, BUSINESS_CUE, CARRIERS, CLOSING_LINE, COMMON, CURRENCIES, EQUIPMENT, INCOTERMS, LEGAL_FORM_LATIN, LINE_GREETINGS, LINE_LABELS, MONTHS, NAME_CONNECTORS, NAME_STOP, PHONE_WORDS_EXTRA, PRODUCT, SALUTATION, STRONG_LEGAL, UNITS } from './words.ts';
+import { foldKey, foldToken, isArabicToken, plainDigitsSameLength, tokenize, type Tok } from './fold.ts';
+import { AR_LEGAL_ABBR, AR_LEGAL_PREFIX, AR_LEGAL_SUFFIX, AR_NOT_A_NAME, BUSINESS_CUE, CARRIERS, CLOSING_LINE, COMMON, COMPANY_TAIL, CURRENCIES, EQUIPMENT, INCOTERMS, LEGAL_FORM_LATIN, LINE_GREETINGS, LINE_LABELS, MONTHS, NAME_CONNECTORS, NAME_STOP, PHONE_WORDS_EXTRA, PRODUCT, ROLE_WORDS, SALUTATION, SIGN_OFF_AR, SIGN_OFF_EN, SIGN_OFF_FILLER, STRONG_LEGAL, UNITS } from './words.ts';
 
 /**
  * Shield one text (NAME-SHIELD.md sections 3 and 5): every email address, the known counterparties' bare domains, phone numbers, and the names of the company's records
@@ -18,8 +18,9 @@ import { AR_LEGAL_ABBR, AR_LEGAL_PREFIX, AR_LEGAL_SUFFIX, BUSINESS_CUE, CARRIERS
 /** The shield cannot hide a text cleanly: the caller refuses the call (the gateway: 'shield_error'; the local image step: the call is refused). Never caught inside the shield. */
 export class ShieldError extends Error { constructor(message: string) { super(`name shield: ${message}`); this.name = 'ShieldError'; } }
 
-export type ShieldRule = 'names' | 'emails' | 'phones' | 'domains' | 'sender' | 'parties' | 'cues' | 'companies' | 'none';
-export const ALL_RULES: readonly ShieldRule[] = ['names', 'emails', 'phones', 'domains', 'sender', 'parties', 'cues', 'companies'];
+/** 'signoff' (round 5.0): a person's name after a sign-off word, on the same line and in the signature block below (NAME-SHIELD.md "[5.0, 9 Dec]"). */
+export type ShieldRule = 'names' | 'emails' | 'phones' | 'domains' | 'sender' | 'parties' | 'cues' | 'companies' | 'signoff' | 'none';
+export const ALL_RULES: readonly ShieldRule[] = ['names', 'emails', 'phones', 'domains', 'sender', 'parties', 'cues', 'companies', 'signoff'];
 export type ShieldClass = PlaceholderClass;
 
 export interface Shielded {
@@ -49,9 +50,10 @@ const HEADER_NAME = /^[ \t>]*(?:From|To|Cc|Sender|Reply-To)[ \t]*:[ \t]*"?([^"<>
 const PARTY_LINE = /^[ \t>]*(?:[*•·▪●-][ \t]*)?(?:consignee(?:\s+name)?|shipper(?:\s*\/\s*exporter)?|exporter(?:\s*\/\s*shipper)?|notify(?:ing)?(?:\s+party)?(?:\s+name)?|المرسل\s+(?:إليه|اليه)|المستلم|الشاحن|المصدر|الطرف\s+المخطر|الجهة\s+المخطرة|المخطر)[ \t]*(?:[:：=]|[-–—](?=[ \t]))[ \t]*(.+)$/gimu;
 const NOT_A_NAME = /^(?:to\s+order.*|to\s+the\s+order.*|same\s+as.*|as\s+(?:per\s+)?(?:above|b\/?l|bl|l\/?c|lc|instructed).*|tb[acd]|to\s+be\s+.*|n\s*\/\s*a|na|nil|none|not\s+.*|unknown|will\s+.*|عند\s+الطلب|لأمر.*|نفس\s+.*|كما\s+.*|لا\s+يوجد|غير\s+.*|سيتم\s+.*)$/iu;
 const SALUTE_NAME = /(?<![\p{L}])(?:[Dd]ear|[Hh]i|[Hh]ello|[Aa]ttn|ATTN|[Aa]ttention)[ \t]*:?[ \t]+((?:(?:Mr|Mrs|Ms|Dr|Eng)\.?[ \t]+)?\p{Lu}[\p{L}'’-]+(?:[ \t]+\p{Lu}[\p{L}'’-]+)?)/gu;
+const TITLES = new Set(['mr', 'mrs', 'ms', 'dr', 'eng']);
+/** The pre-5.0 signature name (kept for a caller that leaves the 'signoff' rule out). */
 const SIGN_NAME = /^[ \t]*(\p{Lu}[\p{L}'’.-]*(?:[ \t]+\p{Lu}[\p{L}'’.-]*){0,3})[ \t]*$/u;
 const SIGN_NAME_AR = /^[ \t]*([ء-ي\p{M}ـ]+(?:[ \t]+[ء-ي\p{M}ـ]+){0,3})[ \t]*$/u;
-const TITLES = new Set(['mr', 'mrs', 'ms', 'dr', 'eng']);
 
 /**
  * Ids and amounts (round 4.0, the owner's order: "Digits inside ids and amounts are never touched"): no placeholder ever covers a character of one. UUIDs, references
@@ -178,8 +180,12 @@ export function shieldText(text: string, dict: Dictionary, rules: readonly Shiel
     }
     const all = [...new Set([...dict.domains.keys(), ...domainsHere])].filter((x) => !FREE_MAIL_DOMAINS.has(x)).sort((a, b) => b.length - a.length || a.localeCompare(b));
     for (const dom of all) {
-      const re = new RegExp(String.raw`(?<![A-Za-z0-9.@_-])(?:https?:\/\/)?(?:www\.)?${esc(dom)}(?![A-Za-z0-9_-]|\.[A-Za-z0-9])`, 'gi');
-      for (const m of d.matchAll(re)) take({ start: m.index!, end: m.index! + m[0].length, cls: placeholderClass(kindOfDomain(dict, dom), 'domain'), entity: `#${dom}` });
+      // round 5.0: a space after a dot, as an OCR reading writes it ("meera.pillai@harbourline. test"), is the same known domain, and with a local part before it the same address
+      const re = new RegExp(String.raw`(?<![A-Za-z0-9.@_%+-])([A-Za-z0-9._%+-]+@)?(?:https?:\/\/)?(?:www\.)?${dom.split('.').map(esc).join(String.raw`\.[ \t]?`)}(?![A-Za-z0-9_-]|\.[A-Za-z0-9])`, 'gi');
+      for (const m of d.matchAll(re)) {
+        const addr = m[1] ? m[0].replace(/[ \t]/g, '').toLowerCase() : null;
+        take({ start: m.index!, end: m.index! + m[0].length, cls: addr ? placeholderClass(kindOfAddress(dict, addr), 'email') : placeholderClass(kindOfDomain(dict, dom), 'domain'), entity: addr ? `@${addr}` : `#${dom}` });
+      }
     }
   }
   // 3. phone numbers: international form, after a phone word, or a known number (last 8 digits); never a figure with a unit
@@ -211,10 +217,10 @@ export function shieldText(text: string, dict: Dictionary, rules: readonly Shiel
   // 4. names: the company's records, and this text's own sender names, labelled parties and names after a cue
   const toks = tokenize(text);
   const extras = newNode();
-  const addExtra = (name: string, cls: NameClass, kind: string, splitTokens: boolean) => {
+  const addExtra = (name: string, cls: NameClass, kind: string, splitTokens: boolean, recordEntity?: string) => {
     const k = foldKey(name);
     if (!k.length || k.every((t) => COMMON_SET.has(t) || TITLES.has(t) || dict.protected.has(t))) return;
-    const entity = `${cls}:~${kind}:${k.join(' ')}`;
+    const entity = recordEntity ?? `${cls}:~${kind}:${k.join(' ')}`;
     insertKey(extras, k, { cls, entity, first: false }, dict.protected);
     if (splitTokens && k.length > 1) for (const t of k) if (t.length >= 3 && !COMMON_SET.has(t) && !TITLES.has(t) && !dict.protected.has(t) && /\p{L}/u.test(t)) insertKey(extras, [t], { cls, entity, first: false }, dict.protected);
   };
@@ -228,9 +234,12 @@ export function shieldText(text: string, dict: Dictionary, rules: readonly Shiel
   const lineStart: number[] = [];
   { let p = 0; for (const l of lines) { lineStart.push(p); p += l.length + 1; } }
   const signLines = new Set<number>();
+  /** Round 5.0: where a name right after a sign-off word starts (on the sign-off's own line): a cue for that name only ("Rgds, Tom"), never for the rest of the line. */
+  const signAt = new Set<number>();
   lines.forEach((l, i) => { if (CLOSING_LINE.test(l)) for (let k = i + 1; k <= i + 6 && k < lines.length; k++) signLines.add(k); });
-  if (on('cues')) {
-    for (const m of text.matchAll(SALUTE_NAME)) addExtra(m[1]!.replace(/^(?:Mr|Mrs|Ms|Dr|Eng)\.?[ \t]+/, ''), 'OUTSIDE_PERSON', 'c', true);
+  if (on('cues')) for (const m of text.matchAll(SALUTE_NAME)) addExtra(m[1]!.replace(/^(?:Mr|Mrs|Ms|Dr|Eng)\.?[ \t]+/, ''), 'OUTSIDE_PERSON', 'c', true);
+  if (on('cues') && !on('signoff')) {
+    // before round 5.0 (a caller that leaves 'signoff' out): the first name-like line right after a closing line
     lines.forEach((l, i) => {
       if (!CLOSING_LINE.test(l)) return;
       for (let k = i + 1; k <= i + 2 && k < lines.length; k++) {
@@ -241,6 +250,14 @@ export function shieldText(text: string, dict: Dictionary, rules: readonly Shiel
       }
     });
   }
+  if (on('signoff')) {
+    // round 5.0: the person's name in a sign-off (the same line) and the name-like lines of the signature block below it; the block's lines are also a cue for the records' short names
+    // the kind: a person of the records inside the name ("Lin Wei Chen" of the partner contact "Wei Chen") gives the record's kind and placeholder; otherwise OUTSIDE_PERSON
+    for (const name of signOffNames(lines, lineStart, dict, signLines, signAt)) {
+      const rec = recordPerson(foldKey(name), dict);
+      if (rec) addExtra(name, rec.cls, '', true, rec.entity); else addExtra(name, 'OUTSIDE_PERSON', 'c', true);
+    }
+  }
   const lineOf = (pos: number): number => { let lo = 0, hi = lineStart.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (lineStart[mid]! <= pos) lo = mid; else hi = mid - 1; } return lo; };
   const cue = (i: number, j: number, start: number): boolean => {
     const next = toks[j + 1], prev = toks[i - 1];
@@ -248,7 +265,7 @@ export function shieldText(text: string, dict: Dictionary, rules: readonly Shiel
     if (prev && /^[ \t.:,]{0,3}$/.test(text.slice(prev.end, toks[i]!.start)) && SALUTATION.has(prev.f)) return true;
     const ln = lineOf(start);
     if (LABEL_PREFIX.test(text.slice(lineStart[ln]!, start))) return true;
-    return signLines.has(ln);
+    return signLines.has(ln) || signAt.has(start);
   };
   const choose = (entries: Entry[]): { cls: NameClass; entity: string; needsContext: boolean; first: boolean } => {
     const best = Math.min(...entries.map((e) => CLASS_PRIORITY[e.cls]));
@@ -322,6 +339,147 @@ export function shieldText(text: string, dict: Dictionary, rules: readonly Shiel
   }
   out += text.slice(at);
   return { text: out, mapping, counts: counters, spans: spans.map((s, i) => ({ start: s.start, end: s.end, cls: s.cls, ph: phs[i]!, entity: s.entity })) };   // spans: round 4.1
+}
+
+/**
+ * Round 5.0 (the owner's order, 9 Dec; NAME-SHIELD.md "[5.0, 9 Dec]"): "A person's name in a sign-off is shielded: after sign-off words (Regards, Thanks, Best, Sincerely, BR and the like,
+ * and the Arabic forms), the name on the same line and name-like lines of the signature block that follows become PERSON_n."
+ * A sign-off phrase (SIGN_OFF_EN, SIGN_OFF_AR, or the "-- " delimiter) at the start of a line or right after a sentence's end ("… 5598 7712. Regards, Khalid Mansour"). Then:
+ *  - the same line: the words after it (past a comma or a colon), up to a separator (| , ; ( " - " a tab), when they are a person's name (personIn);
+ *  - the block below (only when the rest of the line is empty or a name; a closing sentence, "Thanks for your help,", opens none): up to 6 lines, one blank line allowed right after the
+ *    sign-off; it STOPS at the next empty line, a quoted-reply marker or a mail header (">", "On … wrote:", "-----Original Message", "From:", "Sent from …"), a line with a figure
+ *    (an amount, an id, a phone, an address line), or a sentence (a line that starts in lower case or ends with a full stop after a word); every name-like line in it is a name.
+ * A name-like line (personIn): 1 to 4 capitalised Latin words or 1 to 4 Arabic words (a lower-case connector inside: "bin", "al", "van"), after an optional title (Mr, Dr, Eng.), followed
+ * by nothing or by job-title and department words only ("Khalid Mansour Sales Manager"); never a place, a carrier, a company (a legal form, a business word last, a record's company name),
+ * a common word, a stop word, a job-title word, a sign-off filler ("Thanks guys"), or an Arabic phrase that opens a sentence (its first word تم، نحن …, or the article ال on the first
+ * word). A title alone ("Sales Manager", "مدير المبيعات") is not a person: it stays readable.
+ * The kind: OUTSIDE_PERSON (a name found only by a cue, NAME-SHIELD.md 16), unless the records know the same words (their placeholder wins in the scan, as for every cue name).
+ */
+const reSrc = (p: string): string => p.split(' ').map(esc).join('[ \\t]+');
+const AR_VARIANT: Readonly<Record<string, string>> = { 'ة': '[ةه]', 'ه': '[هة]', 'ا': '[اأإآ]', 'أ': '[اأإآ]', 'إ': '[اأإآ]', 'ي': '[يى]', 'ى': '[يى]' };
+const arSrc = (p: string): string => p.split(' ').map((w) => [...w].map((c) => `${AR_VARIANT[c] ?? esc(c)}[\\p{M}ـ]*`).join('')).join('[ \\t]+');
+const longFirst = (a: string, b: string): number => b.length - a.length || a.localeCompare(b);
+const SIGN_OFF_RE = new RegExp(String.raw`(?:^|(?<=[.!?؟][ \t]{1,3}))[ \t]*(?:${[...SIGN_OFF_EN].sort(longFirst).map(reSrc).join('|')}|${[...SIGN_OFF_AR].sort(longFirst).map(arSrc).join('|')})(?![\p{L}\p{N}\p{M}])`, 'giu');
+const SIG_DELIMITER = /^--[ \t]*$/;
+const QUOTE_OR_HEADER = /^[ \t]*(?:>|On[ \t].{0,200}wrote:?[ \t]*$|-{2,}[ \t]*(?:Original|Forwarded)|_{4,}|-{5,}|\*?(?:From|Sent|To|Cc|Bcc|Subject|Date|Reply-To)\*?[ \t]*:|(?:من|إلى|الى|الموضوع|التاريخ|نسخة)[ \t]*:|Sent[ \t]+from|Get[ \t]+Outlook|في[ \t].{0,120}كتب)/iu;
+const HEAD_CUT = /[|,،;(\t]|[ \t][-–—][ \t]|[ \t]\/[ \t]|[ \t]{3,}/;
+const LATIN_NAME_WORD = /^\p{Lu}[\p{L}\p{M}'’-]*\.?$/u;
+const AR_NAME_WORD = /^[ء-ي\p{M}ـ]+$/u;
+const LEAD_TITLE = /^(?:mr|mrs|ms|miss|dr|eng|capt|prof)\.?$/i;
+const COMPANY_CLASSES: ReadonlySet<NameClass> = new Set(['CUSTOMER', 'PARTNER', 'OWN_COMPANY', 'OUTSIDE']);
+const notName = (f: string): boolean => COMMON_SET.has(f) || NAME_STOP.has(f) || ROLE_WORDS.has(f) || HARD_WORDS.has(f) || SIGN_OFF_FILLER.has(f) || BUSINESS_CUE.has(f) || TITLES.has(f)
+  || AR_NOT_A_NAME.has(f) || AR_LEGAL_PREFIX.has(f) || AR_LEGAL_SUFFIX.has(f);
+/** After the name on its line, only job-title and department words (and "and", "of", "&"): "Khalid Mansour Sales Manager"; a general word ("Desert Line Trucking") makes the line a company. */
+const titleWord = (f: string): boolean => ROLE_WORDS.has(f) || NAME_CONNECTORS.has(f) || f === 'the' || f === 'for' || f === 'in';
+/** A word with a capital inside ("AeroLink", "FreightHub") is a brand, not a person; "McLean", "MacLeod", "DeSouza", "O'Brien" are names. */
+const BRAND_CAPS = /\p{Ll}\p{Lu}/u, NAME_CAPS = /^(?:Mc|Mac|De|Di|Da|Du|Le|La|Van|Von|Al|El|Abu|Bin)\p{Lu}/u;
+
+/** The person's name at the start of one line or one rest of a line (as written), or null. */
+export function personIn(line: string, dict: Dictionary): string | null {
+  const head = (line.split(HEAD_CUT)[0] ?? '').trim().replace(/[.!:]+$/, '').trim();
+  if (!head || /\d|@/.test(plainDigitsSameLength(head))) return null;
+  if (head.search(LEGAL_FORM_LATIN) >= 0) return null;
+  const raw = head.split(/[ \t]+/).filter((w) => w && w !== '&');
+  let i = 0;
+  while (i < raw.length && LEAD_TITLE.test(raw[i]!)) i++;
+  const name: string[] = [];
+  const nameWord = (w: string): boolean => {
+    if (/^\p{Lu}\.$/u.test(w)) return true;   // an initial: "M. Hughes"
+    const parts = foldKey(w);
+    // one word: none of the lists; a hyphenated one ("Min-jun"): not every part of the lists
+    if (!parts.length || (parts.length === 1 ? notName(parts[0]!) : parts.every(notName))) return false;
+    if (BRAND_CAPS.test(w) && !NAME_CAPS.test(w)) return false;
+    return LATIN_NAME_WORD.test(w) || (AR_NAME_WORD.test(w) && isArabicToken(parts[0]!));
+  };
+  const words = (): number => name.filter((w) => !NAME_CONNECTORS.has(foldToken(w)) || w !== w.toLowerCase()).length;   // a lower-case connector is not one of the 4 words
+  while (i < raw.length && words() < 4) {
+    const w = raw[i]!;
+    if (nameWord(w)) { name.push(w); i++; continue; }
+    // a lower-case connector between two name words: "Ahmed bin Khalid", "Maria van Dijk"
+    if (name.length && w === w.toLowerCase() && NAME_CONNECTORS.has(foldToken(w)) && i + 1 < raw.length && nameWord(raw[i + 1]!)) { name.push(w, raw[i + 1]!); i += 2; continue; }
+    break;
+  }
+  while (name.length && NAME_CONNECTORS.has(foldToken(name.at(-1)!))) name.pop();
+  if (!name.length) return null;
+  // OCR noise and stray letters are not names: an Arabic word of one letter, a one-word name of fewer than 3 letters ("Te", "مو")
+  const letters = (w: string): number => (w.match(/\p{L}/gu) ?? []).length;
+  if (name.some((w) => AR_NAME_WORD.test(w) && letters(w) < 2) || (name.length === 1 && letters(name[0]!) < 3)) return null;
+  // after the name: job-title and department words, common words or a place only ("Khalid Mansour Sales Manager", "Khalid Doha Office"); anything else and the line is not a name
+  const rest = foldKey(raw.slice(i).join(' '));
+  for (let j = 0; j < rest.length;) {
+    let n = 3;
+    for (; n >= 1; n--) if (j + n <= rest.length && dict.isPlace(rest.slice(j, j + n).join(' '))) break;
+    if (n >= 1) { j += n; continue; }
+    if (!titleWord(rest[j]!)) return null;
+    j++;
+  }
+  const k = foldKey(name.join(' '));
+  // Arabic: a name's first word never carries the article (that is a sentence or a department: "الشحنة جاهزة", "المبيعات")
+  if (isArabicToken(k[0]!) && k[0]!.startsWith('ال')) return null;
+  // never a place or a carrier (any 1 to 3 words of it), never a company (a business word or legal form last on the line, an Arabic legal form, a record's company name)
+  for (let a = 0; a < k.length; a++) for (let n = 1; n <= 3 && a + n <= k.length; n++) { const g = k.slice(a, a + n).join(' '); if (dict.isPlace(g) || CARRIERS.has(g)) return null; }
+  const headKey = foldKey(head);
+  if (BUSINESS_CUE.has(headKey.at(-1)!) || COMPANY_TAIL.has(headKey.at(-1)!) || headKey.some((f) => AR_LEGAL_PREFIX.has(f) || AR_LEGAL_SUFFIX.has(f))) return null;
+  for (let a = 0; a < k.length; a++) {
+    let node: TrieNode | undefined = dict.trie;
+    for (let b = a; b < k.length && node; b++) { node = node.next.get(k[b]!); if (node?.entries.some((e) => COMPANY_CLASSES.has(e.cls) && !e.first)) return null; }
+  }
+  return name.join(' ');
+}
+
+const PERSON_CLASSES: ReadonlySet<NameClass> = new Set(['CUSTOMER_PERSON', 'PARTNER_PERSON', 'COLLEAGUE']);
+/**
+ * Round 5.0: the longest full name of a person of the records inside the folded name (a first name or handle of the records only when the sign-off name is that one word, as a cue
+ * always gave it: "Thanks, Sara"; never inside a longer name: "Khalid" of "Khalid Saeed" is not "Khalid Mansour").
+ */
+function recordPerson(k: readonly string[], dict: Dictionary): Entry | undefined {
+  let best: { n: number; e: Entry } | undefined;
+  for (let a = 0; a < k.length; a++) {
+    let node: TrieNode | undefined = dict.trie;
+    for (let b = a; b < k.length && node; b++) {
+      node = node.next.get(k[b]!);
+      const es = (node?.entries ?? []).filter((e) => PERSON_CLASSES.has(e.cls) && (!e.first || k.length === 1)).sort((x, y) => CLASS_PRIORITY[x.cls] - CLASS_PRIORITY[y.cls] || x.entity.localeCompare(y.entity));
+      if (es.length && (!best || b - a + 1 > best.n)) best = { n: b - a + 1, e: es[0]! };
+    }
+  }
+  return best?.e;
+}
+
+/** Round 5.0: the names of every sign-off in the text (the same line and the block below); the lines of each block are added to `signLines` (a cue for the records' short names). */
+function signOffNames(lines: readonly string[], lineStart: readonly number[], dict: Dictionary, signLines: Set<number>, signAt: Set<number>): string[] {
+  const out: string[] = [];
+  lines.forEach((l, i) => {
+    const opens: number[] = [];   // where the rest of the line after each sign-off starts
+    if (SIG_DELIMITER.test(l)) opens.push(l.length);
+    for (const m of l.matchAll(SIGN_OFF_RE)) opens.push(m.index! + m[0].length);
+    if (!opens.length) return;
+    let block = false;
+    for (const o of opens) {
+      const after = l.slice(o);
+      const rest = after.replace(/^[ \t]*[,.!:;،-]*[ \t]*/u, '');
+      const n = rest ? personIn(rest, dict) : null;
+      if (n) { out.push(n); const at = l.indexOf(n, o); if (at >= 0) signAt.add(lineStart[i]! + at); }
+      // the block below opens only after a line that is the sign-off alone (with its punctuation), or the sign-off and a name; a closing sentence ("Thanks for your help,
+      // please confirm the booking.") opens none (round 5.0 W3 review: a goods or heading line below it is not a name)
+      if (!rest.trim() || n) block = true;
+    }
+    if (!block) return;
+    let seen = false;
+    for (let k = i + 1; k <= i + 6 && k < lines.length; k++) {
+      const t = lines[k]!.trim();
+      if (!t) { if (!seen && k === i + 1) continue; break; }
+      seen = true;
+      if (QUOTE_OR_HEADER.test(lines[k]!) || /\d/.test(plainDigitsSameLength(t))) break;
+      signLines.add(k);
+      if (t.includes('@') || /(?:https?:\/\/|www\.)/i.test(t)) continue;   // an address line: the address rule hides it
+      const n = personIn(t, dict);
+      if (n) { out.push(n); continue; }
+      const fk = foldKey(t);
+      if (fk.some((f) => ROLE_WORDS.has(f))) continue;   // a job title or a department: kept readable, the block goes on
+      if (/^\p{Ll}/u.test(t) || /\p{L}{2,}[ \t]*[.?!؟][ \t]*$/u.test(t) || fk.length >= 7) break;   // a sentence
+    }
+  });
+  return out;
 }
 
 /** A folded n-gram of tokens [a, b] joined by a space. */

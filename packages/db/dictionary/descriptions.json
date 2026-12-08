@@ -115,10 +115,11 @@
   "whatsapp_identity": "The WhatsApp number a coordinator or a Manager linked to their own MARSA account, on the staff line (sealed; found by a keyed hash).",
   "whatsapp_link_code": "A one-time code a person made on their account page to link their WhatsApp number (only its hash; 10 minutes, one use).",
   "whatsapp_link_try": "A wrong or expired link code sent to the staff line: the number's keyed hash and the time only, to count failed tries (5 an hour).",
-  "whatsapp_alert_pref": "Which alert kinds a person switched on for their linked WhatsApp number (off by default).",
+  "whatsapp_alert_pref": "Retired in round 5.0 (migration 0073): the WhatsApp updates are ask-once choices in user_choice (keys wa_alert_...). Its rows were copied there; nothing reads or writes it.",
   "wa_staff_event": "A message or a button tap the staff line received, kept only to answer it once; its text is sealed and wiped once answered.",
   "wa_staff_out": "What MARSA put on the staff line (an alert copy, the more-updates message, an answer): the kind, the template, the status, never the text.",
-  "wa_staff_press": "A confirm button shown on the staff line (an Aqeel card, a draft to prepare, an approval): one use within 30 minutes."
+  "wa_staff_press": "A confirm button shown on the staff line (an Aqeel card, a draft to prepare, an approval): one use within 30 minutes.",
+  "wa_stop_hash": "A customer's STOP on the WhatsApp customer line, kept as a keyed hash of the number (or of Meta's username id) only: no number, no name. Kept for good; every template check reads it."
  },
  "columns": {
   "account_lockout.failures": {
@@ -4992,6 +4993,27 @@
    "f": [
     "personal"
    ]
+  },
+  "wa_stop_hash.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "wa_stop_hash.key_hash": {
+   "d": "A keyed hash of the number (or of Meta's username id) that sent STOP; the number itself is not kept here. [personal data]"
+  },
+  "wa_stop_hash.stopped_at": {
+   "d": "When the customer asked to stop (the latest STOP): no template is sent to that number after it (UTC)."
+  },
+  "wa_stop_hash.unsure": {
+   "d": "The stop was applied although the words were not certain."
+  },
+  "wa_stop_hash.recorded_at": {
+   "d": "When MARSA first recorded a STOP from this number (UTC)."
+  },
+  "wa_party.last_message_at": {
+   "d": "When the last message to or from this number was written: the number is deleted 90 days after it unless a person linked it to a customer contact (UTC)."
+  },
+  "whatsapp_identity.updates_asked_at": {
+   "d": "When the questions about the WhatsApp updates were asked for this link (once; empty for a link made before they existed, which is asked on its next message) (UTC)."
   }
  }
 }

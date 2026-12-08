@@ -2,7 +2,7 @@
 
 This is the LAST run of round 4.1 (the sixth, the verifying run after the owner's option 1). The six runs together: 155 calls, about USD 2.59 of the USD 3.00 cap; the per-run figures are in the round's recording record.
 
-Synthetic images only. 32 cases (image-cases (22) + planted (10)), each read BEFORE (as sent before 4.1: images as they are, scanned PDFs as documents) and AFTER (the local reading step: OCR on our server, names, addresses and phones found blacked out; scanned PDF pages rendered to images), first and second reading. Live calls: 18 answered, 0 refused/failed; cost from the usage log USD 0.2976 (cap USD 0.7).
+Synthetic images only. 32 cases (image-cases (22) + planted (10)), each read BEFORE (as sent before 4.1: images as they are, scanned PDFs as documents) and AFTER (the local reading step: OCR on our server, names, addresses and phones found blacked out; scanned PDF pages rendered to images), first and second reading. Live calls: 11 answered, 0 refused/failed; cost from the usage log USD 0.1605 (cap USD 0.6).
 
 
 ## The owner's rules
@@ -47,7 +47,6 @@ Names in scans are hidden where they can be read locally, not always. Hidden = t
 | stamp | 6 | 3 | 0 | 3 | 1 |
 | handwriting | 11 | 2 | 1 | 8 | 0 |
 | all | 91 | 60 | 7 | 24 | 1 |
-
 All: 91 planted; 60 hidden; 7 partly visible (the box cut around an amount, an id or a date); 24 still readable in the image; the model wrote 1 of them in its own answer (pl05: the partner's name on the stamp, as the carrier). Names in scans are hidden where they can be read locally, not always: what the local reading cannot see (for example a name in a logo, a stamp or handwriting) may still reach the model.
 
 ## Every restored token checked (final run)
@@ -67,7 +66,7 @@ The blacked-out pl07 image has no box or placeholder on or next to the "Cargo re
 
 ## The placeholders written in the boxes
 
-How each placeholder was fitted (MIN 11 px, never abbreviated): inside 88, widened 7, over_neighbour 4, two_lines 5, no_label 1, small 2. inside = within the box; widened = the box widened over blank paper; two_lines = split at an underscore, the box grown over blank paper; over_neighbour = widened over a word that is not an amount, id or date; small = no room without crossing a word with a digit or another box, so the token is written smaller than 11 px (6 px at least); no_label = too small to label even at 6 px: blacked out with no token (the model cannot name it).
+How each placeholder was fitted (MIN 11 px, never abbreviated): inside 89, widened 10, two_lines 6, over_neighbour 3, no_label 1, small 2. inside = within the box; widened = the box widened over blank paper; two_lines = split at an underscore, the box grown over blank paper; over_neighbour = widened over a word that is not an amount, id or date; small = no room without crossing a word with a digit or another box, so the token is written smaller than 11 px (6 px at least); no_label = too small to label even at 6 px: blacked out with no token (the model cannot name it).
 
 ## Per case
 
@@ -76,13 +75,13 @@ How each placeholder was fitted (MIN 11 px, never abbreviated): inside 88, widen
 | photo-rates-good | image-cases (22) | quote | quote | {"OUTSIDE":1,"OUTSIDE_PHONE":1} | made | before ok, after ok |
 | photo-rates-dim | image-cases (22) | unreadable | unreadable | {"OUTSIDE":1} | not made | before ok, after ok |
 | photo-rates-skew | image-cases (22) | quote | quote | {"OUTSIDE":1} | made | before ok, after ok |
-| scan-fax-quote | image-cases (22) | quote | quote | {"OUTSIDE":1,"PARTNER_PERSON":1} | made | before ok, after ok |
+| scan-fax-quote | image-cases (22) | quote | quote | {"OUTSIDE":1,"OUTSIDE_PERSON":1} | made | before ok, after ok |
 | scan-fax-table | image-cases (22) | quote | quote | {"OUTSIDE":1} | made | before ok, after ok |
-| scan-fax-declined | image-cases (22) | declined | declined | {"OUTSIDE":1,"OUTSIDE_PERSON":1} | not made | before ok, after ok |
+| scan-fax-declined | image-cases (22) | declined | declined | {"OUTSIDE":1,"OUTSIDE_PERSON":2} | not made | before ok, after ok |
 | wa-english | image-cases (22) | quote | quote | {} | made | before ok, after ok |
 | wa-arabic | image-cases (22) | quote | quote | {} | made | before ok, after ok |
 | wa-mixed-voice | image-cases (22) | quote | quote | {} | made | before ok, after ok |
-| ar-sheet-western | image-cases (22) | quote | quote | {"OUTSIDE":2,"OUTSIDE_PHONE":1,"OUTSIDE_EMAIL":1} | made | before ok, after ok |
+| ar-sheet-western | image-cases (22) | quote | quote | {"OUTSIDE":2,"OUTSIDE_EMAIL":1,"OUTSIDE_PHONE":1} | made | before ok, after ok |
 | ar-sheet-indic | image-cases (22) | quote | quote | {"OUTSIDE":2} | made | before ok, after ok |
 | merged-origin-span | image-cases (22) | quote | quote | {"OUTSIDE_EMAIL":1} | made | before ok, after ok |
 | merged-two-origins | image-cases (22) | options | options | {} | not made | before ok, after ok |
@@ -95,15 +94,15 @@ How each placeholder was fitted (MIN 11 px, never abbreviated): inside 88, widen
 | rfq-po-scan | image-cases (22) | read | read | {"OUTSIDE":3} | made | before ok, after ok |
 | neg-blurry | image-cases (22) | unreadable | unreadable | {} | not made | before ok, after ok |
 | neg-office-chairs | image-cases (22) | unreadable | unreadable | {} | not made | before ok, after ok |
-| pl01 | planted (10) | quote | quote | {"PARTNER":2,"PARTNER_PHONE":1,"PARTNER_PERSON":1,"COLLEAGUE":1,"COLLEAGUE_EMAIL":1,"CUSTOMER":1,"CUSTOMER_PERSON":1} | made | before ok, after ok |
+| pl01 | planted (10) | quote | quote | {"PARTNER":2,"PARTNER_PHONE":1,"PARTNER_EMAIL":1,"COLLEAGUE":1,"COLLEAGUE_EMAIL":1,"CUSTOMER":1,"CUSTOMER_PERSON":1,"PARTNER_PERSON":1} | made | before ok, after ok |
 | pl02 | planted (10) | options | options | {"PARTNER":2,"OUTSIDE_PHONE":1} | not made | before ok, after ok |
-| pl03 | planted (10) | unreadable | unreadable | {"PARTNER":1,"CUSTOMER":1,"OUTSIDE_PERSON":1,"OUTSIDE_PHONE":2,"CUSTOMER_PERSON":1} | not made | before ok, after ok |
-| pl04 | planted (10) | quote | quote | {"OUTSIDE_PHONE":1,"PARTNER_EMAIL":1,"COLLEAGUE":1,"COLLEAGUE_EMAIL":1,"CUSTOMER":1,"CUSTOMER_PERSON":1,"PARTNER":1,"OUTSIDE_PERSON":1} | made | before ok, after ok |
+| pl03 | planted (10) | unreadable | unreadable | {"PARTNER":1,"CUSTOMER":1,"OUTSIDE_PERSON":2,"OUTSIDE_PHONE":2,"CUSTOMER_PERSON":1} | not made | before ok, after ok |
+| pl04 | planted (10) | quote | quote | {"OUTSIDE_PHONE":1,"PARTNER_EMAIL":1,"COLLEAGUE":1,"COLLEAGUE_EMAIL":1,"CUSTOMER":1,"CUSTOMER_PERSON":1,"PARTNER_PERSON":1,"PARTNER":1,"OUTSIDE_PERSON":1} | made | before ok, after ok |
 | pl05 | planted (10) | quote | quote | {"PARTNER_PERSON":1,"CUSTOMER":1,"PARTNER":1,"COLLEAGUE":1,"CUSTOMER_PERSON":1,"PARTNER_PHONE":1,"COLLEAGUE_EMAIL":1} | made | before ok, after ok |
-| pl06 | planted (10) | read | read | {"CUSTOMER_PERSON":1,"COLLEAGUE":1,"COLLEAGUE_EMAIL":1,"OUTSIDE":1,"CUSTOMER":2,"PARTNER":1,"PARTNER_PERSON":1,"CUSTOMER_PHONE":1} | made | before ok, after ok |
+| pl06 | planted (10) | read | read | {"CUSTOMER_PERSON":1,"CUSTOMER_EMAIL":1,"COLLEAGUE":1,"COLLEAGUE_EMAIL":1,"OUTSIDE":1,"CUSTOMER":2,"PARTNER":1,"PARTNER_PERSON":1,"CUSTOMER_PHONE":1} | made | before ok, after ok |
 | pl07 | planted (10) | read | read | {"CUSTOMER":2,"OUTSIDE":1,"PARTNER":1,"PARTNER_PERSON":1,"CUSTOMER_PHONE":1,"OWN_COMPANY":1,"COLLEAGUE":1} | made | before ok, after ok |
 | pl08 | planted (10) | read | read | {"CUSTOMER":1,"COLLEAGUE":1,"OWN_COMPANY":1,"PARTNER":1,"CUSTOMER_PHONE":1} | made | before ok, after ok |
-| pl09 | planted (10) | read | read | {"CUSTOMER":1,"COLLEAGUE":1,"COLLEAGUE_PHONE":1,"OUTSIDE":1,"PARTNER":1,"OUTSIDE_PHONE":1,"CUSTOMER_PERSON":1} | made | before ok, after ok |
+| pl09 | planted (10) | read | read | {"CUSTOMER":1,"COLLEAGUE":1,"COLLEAGUE_PHONE":1,"OUTSIDE":1,"PARTNER":1,"OUTSIDE_PERSON":2,"OUTSIDE_PHONE":1} | made | before ok, after ok |
 | pl10 | planted (10) | read | read | {"CUSTOMER":2,"COLLEAGUE":1,"COLLEAGUE_EMAIL":1,"OUTSIDE":1,"PARTNER":1,"PARTNER_PERSON":1,"CUSTOMER_PERSON":1,"OUTSIDE_PHONE":1,"OUTSIDE_EMAIL":1} | made | before ok, after ok |
 
 The limit, stated: what the local reading cannot see (for example a name in a logo, a stamp or handwriting) may still reach the model.

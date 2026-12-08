@@ -1,6 +1,6 @@
-# Mood-label recording run, 2026-12-07
+# Mood-label recording run, 2026-12-08
 
-Synthetic customer mails only (fixtures/mood-cases), 29 cases (14 English, 15 Arabic). Model: claude-haiku-5-5. Live calls: 29 answered, 0 refused/failed (cap 80, counting both); cost from the usage log USD 0.002813 (cap 0.05). Tokens: 8754 in, 2551 out.
+Synthetic customer mails only (fixtures/mood-cases), 29 cases (14 English, 15 Arabic). Model: claude-haiku-5-5. Live calls: 7 answered, 0 refused/failed (cap 60, counting both); cost from the usage log USD 0.001035 (cap 0.3). Tokens: 4328 in, 602 out.
 The expected labels were written before the run and were not changed after it. No prompt, rule or word list was tuned after the run.
 
 ## How often a label was wrong
@@ -34,10 +34,10 @@ Expected labels in the case set: 21 (English 10, Arabic 11).
 | ar-urgent | ar | 0 | urgent | urgent | agrees | - |
 | ar-polite | ar | 0 | none | none | agrees | - |
 | ar-reminder2 | ar | 2 | reminder | reminder (2) | agrees | - |
-| ar-reminder3 | ar | 3 | reminder (may: unhappy) | reminder (3) | agrees | - |
+| ar-reminder3 | ar | 3 | reminder (may: unhappy) | reminder (3), unhappy | agrees | - |
 | ar-unhappy | ar | 1 | unhappy (may: reminder) | unhappy | agrees | - |
 | ar-price | ar | 1 | none | none | agrees | - |
-| ar-mixed | ar | 3 | reminder, unhappy, urgent | reminder (3), urgent, unhappy | agrees | - |
+| ar-mixed | ar | 3 | reminder, unhappy, urgent | urgent, reminder (3), unhappy | agrees | - |
 | ar-calm | ar | 1 | none | none | agrees | - |
 | ar-forwarded | ar | 2 | none | none | agrees | - |
 | ar-diacritics | ar | 0 | urgent | urgent | agrees | - |

@@ -103,7 +103,8 @@ describe('priceFor: the margin is a markup on cost, as in the old system', () =>
 
 describe('comparedPrice', () => {
   const same = (a: number, from: string) => (from === 'USD' ? a : null);
-  const base = { freight: { amount: 1000, currency: 'USD' }, sections: [], chargeNotes: [] as string[] };
+  // round 5.0: a stated port end (row E of DESTINATION-CHARGES.md) with a person's "Not included" answer (E1 is asked): the destination charges are a gap nobody priced, settled by the words (silence would be asked, rows R and Q)
+  const base = { freight: { amount: 1000, currency: 'USD' }, sections: [], chargeNotes: [] as string[], reach: 'stated' as const, destAnswer: 'not_included' as const };
   it('a part the Incoterm makes ours that nobody priced is missing, never cheaper; the destination reason names the tariff', () => {
     const c = comparedPrice(neededComponents('FOB', 'buyer'), base, same, 'USD');
     expect(c.components.freight).toMatchObject({ state: 'priced', amount: 1000 });

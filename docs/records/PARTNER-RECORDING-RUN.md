@@ -1,13 +1,13 @@
-# Partner-reply recording run, 2026-12-07
+# Partner-reply recording run, 2026-12-08
 
 Model readings: 57 of 57 cases (0 without one).
-Synthetic replies only (fixtures/partner-cases), 57 cases, today = 2026-12-01. Live calls: 57 answered, 0 refused/failed (cap 100, counting both); cost from the usage log USD 0.306644 (cap 0.7). Replayed from cassettes: 57.
-Tokens (live calls): 10064 in, 21987 out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): 0.
+Synthetic replies only (fixtures/partner-cases), 57 cases, today = 2026-12-01. Live calls: 3 answered, 0 refused/failed (cap 62, counting both); cost from the usage log USD 0.029134 (cap 0.3). Replayed from cassettes: 111.
+Tokens (live calls): 550 in, 1393 out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): 0.
 
 ## Per task
-- partner-quote (claude-sonnet-5-5): 57 calls (0 failed), 10064 in / 21987 out tokens, USD 0.306644
+- partner-quote (claude-sonnet-5-5): 3 calls (0 failed), 550 in / 1393 out tokens, USD 0.029134
 
-## Outcome and fields: rules alone match a person's reading in 56 of 57 cases; the model asked directly in 47 of 57; the whole flow (rules check the model) in 55 of 57. The rules' and the model's outcome differ in 2.
+## Outcome and fields: rules alone match a person's reading in 56 of 57 cases; the model asked directly in 46 of 57; the whole flow (rules check the model) in 55 of 57. The rules' and the model's outcome differ in 2.
 (A case counts as right when every field the truth sets matches: outcome, currency, unit, price, routing, via port, coverage, transit, validity, warnings, total.)
 
 | case | group | truth | rules alone | model (direct) | whole flow | differences |
@@ -45,7 +45,7 @@ Tokens (live calls): 10064 in, 21987 out. Failed reads in the usage log (refused
 | stop-excl-inland | stop/en | quote USD 2050/per_container | quote USD 2050/per_container | quote USD 2050/per_container | quote USD 2050/per_container | 1 |
 | stop-ptp-only | stop/en | quote USD 58/per_cbm | quote USD 58/per_cbm | quote USD 58/per_cbm | quote USD 58/per_cbm | 1 |
 | stop-arabic-port | stop/ar | quote USD 2100/per_container | quote USD 2100/per_container | quote USD 2100/per_container | quote USD 2100/per_container | 1 |
-| stop-arabic-undelivered | stop/ar | quote USD 1950/per_container | quote USD 1950/per_container | quote USD 1950/per_container | quote USD 1950/per_container | agree |
+| stop-arabic-undelivered | stop/ar | quote USD 1950/per_container | quote USD 1950/per_container | quote USD 1950/per_container | quote USD 1950/per_container | 1 |
 | hard-options | hard/options | options (2) | options (2) | options (2) | options (2) | agree |
 | hard-allin | hard/all-in | quote USD 2150/per_container | quote USD 2150/per_container | quote USD 2150/per_container | quote USD 2150/per_container | agree |
 | hard-wm | hard/W-M | quote USD 48/per_cbm | quote USD 48/per_cbm | quote USD 48/per_cbm | quote USD 48/per_cbm | agree |
@@ -89,6 +89,7 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **stop-excl-inland** (stop/en) coverage: rules {"from":null,"to":"port","covers_to":null} / model null / truth {"from":null,"to":"port","covers_to":null}: RULES right
 - **stop-ptp-only** (stop/en) coverage: rules {"from":"port","to":"port","covers_to":null} / model {"from":"port","to":"port","covers_to":"Hamad"} / truth {"from":"port","to":"port","covers_to":null}: RULES right
 - **stop-arabic-port** (stop/ar) coverage: rules {"from":null,"to":"port","covers_to":null} / model {"from":null,"to":"port","covers_to":"ميناء جبل علي"} / truth {"from":null,"to":"port","covers_to":null}: RULES right
+- **stop-arabic-undelivered** (stop/ar) coverage: rules {"from":null,"to":"port","covers_to":null} / model {"from":null,"to":"port","covers_to":"حمد"} / truth {"from":null,"to":"port","covers_to":null}: RULES right
 - **hard-dotted-figure** (hard/figure) outcome: rules "options" / model "quote" / truth "options": RULES right
 - **hard-dotted-figure** (hard/figure) options: rules 2 / model 0 / truth 2: RULES right
 - **hard-pss** (hard/surcharge) warnings: rules true / model false / truth true: RULES right
@@ -113,6 +114,7 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **fcl-inr-d2d**: The place the model gave for where the rate stops (“Doha warehouse”) is not stated in the sentence as where it is delivered or stops: it was left out.
 - **stop-ptp-only**: The place the model gave for where the rate stops (“Hamad”) is not stated in the sentence as where it is delivered or stops: it was left out.
 - **stop-arabic-port**: The place the model gave for where the rate stops (“ميناء جبل علي”) is not stated in the sentence as where it is delivered or stops: it was left out.
+- **stop-arabic-undelivered**: The place the model gave for where the rate stops (“حمد”) is not stated in the sentence as where it is delivered or stops: it was left out.
 - **hard-dotted-figure**: “3.700” is written with a dot and exactly three digits: it could be 3.7 or 3,700. Nothing was taken; pick the one the partner means.
 - **unit-ar-indic**: The basis the model gave (“الحاوية ٤٠ قدم”) is not in the mail: it was left out.
 

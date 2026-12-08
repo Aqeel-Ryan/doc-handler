@@ -2,6 +2,16 @@ import { uiText } from './tr';
 
 /** English messages the API (and this app's proxy) send in `error.message`, listed so each has an Arabic entry; errorText() in lib/client.ts translates them. */
 export const SERVER_LABELS: string[] = [
+  // round 5.0, the WhatsApp part: the updates are changed through Aqeel while it is on (decision 51); neither line goes on before the sign-off gate passed (apps/api/src/modules/whatsapp/signoff-gate.ts)
+  uiText("To change which updates come on WhatsApp, ask Aqeel."),
+  uiText('A WhatsApp line cannot be switched on yet: the name shield does not hide a name in a sign-off ("Regards, ...") yet.'),
+  uiText("A WhatsApp line cannot be switched on yet: the check that names in sign-offs are hidden from the model has not passed yet."),
+  // round 5.0: the dangerous-goods and temperature check (packages/intake/src/service/readiness.ts, cargo-check.ts answerCargoFlag)
+  uiText("Dangerous goods: the two readings of the mail do not agree. Answer it: dangerous goods or not."),
+  uiText("Temperature: the two readings of the mail do not agree. Answer it: a reefer with its temperature, or not."),
+  uiText("There is no dangerous-goods question open on this RFQ."),
+  uiText("There is no temperature question open on this RFQ."),
+  uiText("Give the temperature for the reefer: a figure, or the lowest and highest, in C or F (between -100 and 100)."),
   uiText("This question is asked after your first quotation on an LCL lane."),
   // ask a colleague, cargo flags and the LCL digest (decisions 48 to 50: apps/api/src/modules/colleague, packages/intake/src/service/colleague.ts, apps/api/src/modules/choices/lcl-digest.controller.ts)
   uiText("Choose a question and a colleague."),

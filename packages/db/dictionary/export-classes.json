@@ -1409,6 +1409,13 @@
   "whatsapp_connection.verified_name": "never",
   "whatsapp_connection.number_quality": "never",
   "whatsapp_connection.messaging_limit": "never",
-  "whatsapp_connection.synced_at": "never"
+  "whatsapp_connection.synced_at": "never",
+  "wa_stop_hash.tenant_id": "never",
+  "wa_stop_hash.key_hash": "never",
+  "wa_stop_hash.stopped_at": "never",
+  "wa_stop_hash.unsure": "never",
+  "wa_stop_hash.recorded_at": "never",
+  "wa_party.last_message_at": "never",
+  "whatsapp_identity.updates_asked_at": "never"
  }
 }

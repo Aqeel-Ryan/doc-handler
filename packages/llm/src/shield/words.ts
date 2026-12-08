@@ -89,3 +89,55 @@ export const CARRIERS: ReadonlySet<string> = new Set([
 export const PHONE_WORDS_EXTRA = String.raw`call(?:[ \t]+(?:me|us))?(?:[ \t]+(?:on|at))?|office|contact[ \t]+(?:no|number)|رقم[ \t]+(?:الهاتف|الجوال|الموبايل|الواتساب)|فاكس|الفاكس|اتصل(?:[ \t]+علي|[ \t]+على)?`;
 /** Lower-case words that may sit inside a company name between capitalised words ("Bank of X", "X and Sons", "Al X"): never its first word. Folded. */
 export const NAME_CONNECTORS: ReadonlySet<string> = new Set(folded('and of al el bin bint abu de la du van von der'));
+
+/**
+ * Round 5.0 (the owner's order, 9 Dec: "A person's name in a sign-off is shielded"; NAME-SHIELD.md "[5.0, 9 Dec]"). The sign-off words, as written phrases (case ignored; a space is one
+ * or more spaces or tabs). The owner named: Regards, Kind regards, Best regards, Warm regards, Best, Thanks, Thank you, Many thanks, Cheers, Sincerely, Yours sincerely, Yours faithfully,
+ * BR, B.R., Rgds, Brgds, Thx, and the Arabic forms مع التحية، تحياتي، مع خالص التحية، شكرا، شكراً، وشكرا، مع الشكر، تقبلوا تحياتي، وتفضلوا بقبول فائق الاحترام. Added as "similar"
+ * (REVIEW-LATER "5.0 shield"): the "with" and "thanks and" forms of regards, kindest/warmest regards, best/warm/kind wishes, all the best, thanks a lot/again/in advance/so much,
+ * thank you very much/so much/again/in advance, with thanks, thanx, thnx, tks, tnx, regds, rgrds, best/kind rgds, B/R, yours truly, sincerely/faithfully yours, respectfully;
+ * Arabic: مع أطيب/أجمل التحيات، مع خالص الشكر، مع الشكر والتقدير، مع التحية والتقدير، مع فائق الاحترام، مع جزيل الشكر، ولكم جزيل الشكر، تحياتي لكم، شكرا جزيلا، شكرا لكم،
+ * وتقبلوا فائق الاحترام، تفضلوا بقبول فائق الاحترام والتقدير.
+ */
+export const SIGN_OFF_EN: readonly string[] = [
+  'thanks and best regards', 'thanks & best regards', 'thanks and kind regards', 'thanks & kind regards', 'thanks and regards', 'thanks & regards', 'thanks n regards', 'many thanks and regards',
+  'many thanks & regards', 'with best regards', 'with kind regards', 'with warm regards', 'with regards', 'with many thanks', 'with thanks', 'with best wishes',
+  'best regards', 'kind regards', 'kindest regards', 'warm regards', 'warmest regards', 'best wishes', 'warm wishes', 'kind wishes', 'regards', 'regds', 'rgrds', 'all the best', 'best',
+  'many thanks', 'thanks a lot', 'thanks again', 'thanks in advance', 'thanks so much', 'thank you very much', 'thank you so much', 'thank you again', 'thank you in advance', 'thank you',
+  'thanks', 'thanx', 'thnx', 'thx', 'tks', 'tnx', 'cheers', 'yours sincerely', 'yours faithfully', 'yours truly', 'yours respectfully', 'sincerely yours', 'faithfully yours', 'sincerely',
+  'respectfully', 'best rgds', 'kind rgds', 'rgds', 'brgds', 'b.r.', 'b.r', 'b/r', 'br',
+];
+/** The Arabic sign-off phrases, in the canonical spelling: the matcher accepts ة or ه, any alef form, a vowel mark or tanween after any letter. */
+export const SIGN_OFF_AR: readonly string[] = [
+  'وتفضلوا بقبول فائق الاحترام والتقدير', 'وتفضلوا بقبول فائق الاحترام', 'تفضلوا بقبول فائق الاحترام والتقدير', 'تفضلوا بقبول فائق الاحترام', 'وتفضلوا بقبول الاحترام', 'تفضلوا بقبول الاحترام', 'وتفضلوا بقبول', 'تفضلوا بقبول',
+  'وتقبلوا فائق الاحترام', 'تقبلوا فائق الاحترام', 'وتقبلوا تحياتي', 'تقبلوا تحياتي', 'مع خالص التحية', 'مع خالص التحيات', 'مع خالص الشكر', 'مع أطيب التحيات', 'مع أجمل التحيات',
+  'مع التحية والتقدير', 'مع الشكر والتقدير', 'مع فائق الاحترام', 'مع جزيل الشكر', 'ولكم جزيل الشكر', 'مع التحية', 'مع التحيات', 'مع تحياتي', 'مع الشكر', 'تحياتي لكم', 'تحياتي',
+  'وشكرا جزيلا', 'شكرا جزيلا', 'شكرا لكم', 'وشكرا', 'شكرا',
+];
+/** Words that are never a person's name right after a sign-off ("Thanks guys", "Thanks again", "Sent from my phone"). Folded. */
+export const SIGN_OFF_FILLER: ReadonlySet<string> = new Set(folded(`guys mate folks everyone everybody again bro brother sis sister sir sirs boss habibi friend friends dear
+sent get download confidential confidentiality disclaimer notice privileged regards thanks cheers sincerely best wishes lot advance
+لكم لك جزيلا جزيل والتقدير التقدير والاحترام الاحترام فائق مقدما سلفا الجميع`));
+/**
+ * Job title and department words (a title is not a person: it stays readable, only the name before it is hidden): "Sales Manager", "Operations", "Senior Pricing Executive",
+ * "مدير المبيعات". Folded. Default list (REVIEW-LATER "5.0 shield").
+ */
+export const ROLE_WORDS: ReadonlySet<string> = new Set(folded(`
+manager managers mgr director directors executive exec officer coordinator coordinators supervisor specialist assistant accountant clerk representative rep reps
+head lead leader president vice vp ceo cfo coo cto cco gm md owner founder cofounder chairman consultant analyst administrator secretary receptionist controller
+pricing procurement purchasing purchase purchases import imports export exports documentation docs chartering commercial business development marketing finance financial
+customs senior sr junior jr deputy regional country area branch division unit chief key accounts sales operations ops warehouse transport project projects quality hr it legal
+engineer engineering technical buyer buyers planner planning dispatcher dispatch broker brokerage trader agent sea air ocean land freight forwarding logistics shipping
+mgmt intern trainee associate partner principal general office team department dept desk division customer service services support relations
+مدير مديره المدير مسؤول مسوول مسؤوله منسق منسقه مشرف مشرفه محاسب محاسبه مندوب مندوبه موظف موظفه رئيس رئيسه نائب قسم اداره الاداره المبيعات العمليات المشتريات الاستيراد
+التصدير التسعير الحسابات اللوجستيه اللوجستيات الشحن الماليه العام التنفيذي التنفيذيه خدمه العملاء المدير العام مبيعات عمليات مشتريات تسعير
+`));
+/** Arabic words that open a sentence, not a name, after a sign-off ("شكرا، تم الاستلام", "شكرا، نحن بانتظار …"). Folded. */
+export const AR_NOT_A_NAME: ReadonlySet<string> = new Set(folded(`
+تم تمت لقد قد سوف سيتم يتم يرجى يرجي نرجو ارجو ارجوا اتمنى نتمنى نامل امل هل ما لا لم لن نعم انا انت انتم نحن هو هي هم كل جميع بعض وصل وصلت استلمنا استلمت ارسلنا ارسل
+الرجاء على علي الى الي من في عن مع ثم او لكن حتى بعد قبل الان اليوم غدا امس هذا هذه ذلك تلك سنرسل سنقوم نود اود بخصوص بانتظار ننتظر الله ان إن اذا
+`));
+/** The last word of a company's name that is not a legal form the owner named (round 5.0: such a line in a signature is a company, not a person; it stays as before). Folded. */
+export const COMPANY_TAIL: ReadonlySet<string> = new Set(folded(`trucking haulage hauliers dispatch consol consolidators groupage express air airways airlines lines line cargo freight partners carriers
+movers forwarders forwarding shipping logistics agency agencies nv bv gmbh ltd limited inc sa srl spa sarl pte pvt plc ag oy ab kk llp lp corp bhd sdn tbk jsc kft sro ou as
+international intl worldwide global group holdings holding industries enterprises solutions services systems marine maritime transport transportation`));

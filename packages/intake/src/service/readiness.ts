@@ -1,11 +1,12 @@
 import type { Tx } from '@spot/db';
 import { recordReview } from '@spot/kernel';
 import { missingFor, type Equipment, type Mode } from '../read/index.ts';
+import { openCargoFlagChecks } from './cargo-check.ts';
 
 /**
  * What an RFQ still needs before the next step. Two gates:
  *   partner requests: a known lane (mode, both places confirmed, the mode's equipment), a customer and contact (partners never see them, but a held RFQ waits),
- *                     and no unreleased possible-duplicate hold;
+ *                     no unreleased possible-duplicate hold, and no open dangerous-goods or temperature check (round 5.0: the two readings of the mail did not agree; a person answers it);
  *   quotation: a customer, a confirmed customer name, and everything above.
  * Each missing thing is named so the page can say which field to fill. Nothing here changes data.
  */
@@ -17,7 +18,7 @@ const equipmentOf = (e: Record<string, unknown>): Equipment => Object.fromEntrie
 
 export async function rfqReadiness(tx: Tx, rfqId: string): Promise<Readiness> {
   const r = (await tx.query(
-    `SELECT r.customer_id, r.customer_pick_needed, r.image_read_fields, r.image_confirmed_at, r.possible_duplicate_of, r.hold_released_at, r.weight_kg, r.volume_cbm, r.goods, to_char(r.ready_date, 'YYYY-MM-DD') AS ready_date, r.incoterm, c.name_confirmed
+    `SELECT r.customer_id, r.customer_pick_needed, r.image_read_fields, r.image_confirmed_at, r.possible_duplicate_of, r.hold_released_at, r.weight_kg, r.volume_cbm, r.goods, to_char(r.ready_date, 'YYYY-MM-DD') AS ready_date, r.incoterm, r.flags, c.name_confirmed
      FROM rfq r LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id WHERE r.id = $1`, [rfqId])).rows[0];
   if (!r) return { partnerRequests: { ok: false, missing: [{ field: 'rfq', text: 'This RFQ could not be found.' }] }, quotation: { ok: false, missing: [] } };
   const lanes = (await tx.query(`SELECT seq, mode, origin_locode, origin_text, dest_locode, dest_text, equipment FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq`, [rfqId])).rows;
@@ -44,8 +45,13 @@ export async function rfqReadiness(tx: Tx, rfqId: string): Promise<Readiness> {
   if (r.possible_duplicate_of && !r.hold_released_at) missing.push({ field: 'duplicate', text: 'This may be a duplicate of an earlier RFQ: decide, then release the hold.' });
   // fields read from an image are checked by a person before any partner is asked
   if (r.image_read_fields && Object.keys(r.image_read_fields).length && !r.image_confirmed_at) missing.push({ field: 'image_unconfirmed', text: 'Fields were read from an image: confirm them before asking partners' });
-  const partnerRequests = { ok: missing.length === 0, missing };
   const q: MissingItem[] = [...missing];
+  // round 5.0 (check cargo_flag_answered): the model and the rules did not agree on dangerous goods or a temperature: a person answers it on "Check the request" before any partner is asked.
+  // The partner-request gate only (the owner's order): the quotation gate is unchanged.
+  for (const c of openCargoFlagChecks(r.flags)) missing.push(c.kind === 'check_dangerous_goods'
+    ? { field: 'cargo_dangerous_goods', text: 'Dangerous goods: the two readings of the mail do not agree. Answer it: dangerous goods or not.' }
+    : { field: 'cargo_reefer', text: 'Temperature: the two readings of the mail do not agree. Answer it: a reefer with its temperature, or not.' });
+  const partnerRequests = { ok: missing.length === 0, missing };
   if (!r.customer_id && !q.some((m) => m.field === 'customer')) q.push({ field: 'customer', text: 'Pick the customer.' });
   if (r.customer_id && r.name_confirmed === false) q.push({ field: 'customer_name', text: 'The customer name is not confirmed: confirm it or correct it.' });
   return { partnerRequests, quotation: { ok: q.length === 0, missing: q } };

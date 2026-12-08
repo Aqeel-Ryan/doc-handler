@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Tx } from '@spot/db';
 import { openWa, sealWa, waBind } from './keys.ts';
 import { retentionDays } from './store.ts';
+import { stopRecordOf } from './stops.ts';
 import { maySend, mayWriteFree, needDetailsSentence, quotationSentence, followUpSentence, templateStateOf, TEMPLATE_FOLLOW_UP, TEMPLATE_NEED_DETAILS, TEMPLATE_QUOTATION, waDayText, type PartyState, type SendCheck, type TemplateState } from './rules.ts';
 import type { WaLineAccess } from './transport.ts';
 
@@ -13,12 +14,15 @@ export interface SendTarget { partyId: string; number: string; state: PartyState
 
 export async function sendTarget(tx: Tx, partyId: string): Promise<SendTarget | null> {
   const p = (await tx.query(
-    `SELECT p.id, p.number_sealed, p.last_inbound_at, p.stopped_at, p.opt_in_at, c.id AS connection_id, c.phone_number_id, c.enabled, c.templates_allowed, c.token_sealed, c.purpose, c.status
+    `SELECT p.id, p.number_sealed, p.number_hmac, p.bsuid, p.last_inbound_at, p.stopped_at, p.opt_in_at, c.id AS connection_id, c.phone_number_id, c.enabled, c.templates_allowed, c.token_sealed, c.purpose, c.status
        FROM wa_party p JOIN whatsapp_connection c ON c.id = p.connection_id AND c.tenant_id = p.tenant_id WHERE p.id = $1`, [partyId])).rows[0];
   if (!p || p.purpose !== 'customer') return null;
   const number = openWa(p.number_sealed, waBind('wa_party', 'number', p.id));
   if (!number) return null;   // a number Meta gave only as a username id cannot be written to here
-  return { partyId: p.id, number, state: { lastInboundAt: p.last_inbound_at, stoppedAt: p.stopped_at, optInAt: p.opt_in_at }, connectionId: p.connection_id, phoneNumberId: p.phone_number_id, lineOn: p.enabled === true, templatesAllowed: p.templates_allowed !== false, tokenSealed: p.token_sealed ?? null, synced: p.status !== 'pending' };
+  // round 5.0: the STOP kept as the number's keyed hash (./stops.ts) counts too, the later of the two: every template check and the reply check read this state
+  const kept = await stopRecordOf(tx, { numberHmac: p.number_hmac ?? null, bsuid: p.bsuid ?? null });
+  const stoppedAt = [p.stopped_at ? new Date(p.stopped_at) : null, kept?.at ?? null].filter((x): x is Date => !!x).sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
+  return { partyId: p.id, number, state: { lastInboundAt: p.last_inbound_at, stoppedAt, optInAt: p.opt_in_at }, connectionId: p.connection_id, phoneNumberId: p.phone_number_id, lineOn: p.enabled === true, templatesAllowed: p.templates_allowed !== false, tokenSealed: p.token_sealed ?? null, synced: p.status !== 'pending' };
 }
 
 /**
@@ -75,6 +79,7 @@ export async function claimOutgoing(tx: Tx, a: { partyId: string; text: string; 
     `INSERT INTO wa_message (id, tenant_id, party_id, direction, kind, body_sealed, status, sent_by, content_hash, rfq_id, at, expires_at)
      VALUES ($1, app_current_tenant(), $2, 'out', 'text', $3, 'sending', $4, $5, $6, $7, $7::timestamptz + make_interval(days => $8))`,
     [id, a.partyId, sealWa(a.text, waBind('wa_message', 'body', id)), a.userId, a.contentHash, a.rfqId, a.now, days]);
+  await touchParty(tx, a.partyId, a.now);
   return id;
 }
 
@@ -86,8 +91,11 @@ export async function recordOutgoing(tx: Tx, a: { partyId: string; wamid: string
     `INSERT INTO wa_message (id, tenant_id, party_id, direction, wamid, kind, body_sealed, status, sent_by, template_name, content_hash, rfq_id, rfq_message_id, at, expires_at)
      VALUES ($1, app_current_tenant(), $2, 'out', $3, $4, $5, 'sent', $6, $7, $8, $9, $10, $11, $11::timestamptz + make_interval(days => $12))`,
     [id, a.partyId, a.wamid, a.kind, sealWa(a.text, waBind('wa_message', 'body', id)), a.userId, a.template, a.contentHash, a.rfqId, a.rfqMessageId, a.now, days]);
+  await touchParty(tx, a.partyId, a.now);
   return id;
 }
+/** Round 5.0: the number's last message (in or out), from which its 90 days run (./purge.ts). */
+const touchParty = (tx: Tx, partyId: string, at: Date) => tx.query(`UPDATE wa_party SET last_message_at = greatest(coalesce(last_message_at, '-infinity'::timestamptz), $2) WHERE id = $1`, [partyId, at]);
 
 /**
  * THE HOURLY LIMIT (the owner's ruling, 8 Dec 2026: "WhatsApp sends get the same hourly limit as the mail Send route"). The mail limit is the company's `send_hourly_cap` (default 30, the Admin's), counted

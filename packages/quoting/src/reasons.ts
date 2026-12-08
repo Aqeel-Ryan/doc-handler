@@ -62,6 +62,14 @@ const SENTENCES: Record<string, Make> = {
     if (p.said) return pick(l, `The partner says delivery is not covered (“${p.said}”), so the rate stops short of ${d}.`, `يقول الشريك إن التسليم غير مشمول («${p.said}»)، لذا ينتهي السعر قبل ${d}.`);
     return p.kind === 'airport' ? pick(l, `The rate ends at the airport, and ${d} is not an airport.`, `ينتهي السعر عند المطار، و${d} ليس مطاراً.`) : pick(l, `The rate ends at the port, and ${d} is not a port.`, `ينتهي السعر عند الميناء، و${d} ليس ميناءً.`);
   },
+  // round 5.0 (DESTINATION-CHARGES.md rows R, Q): the partner says nothing of the destination charges; the person says which on choosing
+  dest_charges_ask: (p, l) => (p.dest ? pick(l, `The partner’s price does not say whether destination charges at ${p.dest} are included: say which when you choose it.`, `لا يذكر سعر الشريك إن كانت رسوم الوجهة في ${p.dest} مشمولة: حدّدوا ذلك عند اختياره.`)
+    : pick(l, 'The partner’s price does not say whether the destination charges are included: say which when you choose it.', 'لا يذكر سعر الشريك إن كانت رسوم الوجهة مشمولة: حدّدوا ذلك عند اختياره.')),
+  // round 5.0 (DESTINATION-CHARGES.md rows S3, S4): the partner says the destination charges where its rate stops are not included
+  stop_charges_excluded: (p, l) => (p.at ? pick(l, `The partner says the destination charges at ${p.at}, where its rate stops, are not included.`, `يقول الشريك إن رسوم الوجهة في ${p.at}، حيث ينتهي سعره، غير مشمولة.`)
+    : pick(l, 'The partner says the destination charges where its rate stops are not included.', 'يقول الشريك إن رسوم الوجهة حيث ينتهي سعره غير مشمولة.')),
+  // round 5.0 (DESTINATION-CHARGES.md rows C1, C2): the partner's own words on the destination charges differ; nothing is assumed, the person reads them
+  dest_words_differ: (_p, l) => pick(l, 'The partner’s words on the destination charges differ: one says they are included, another that they are not. Read the partner’s mail: they are not priced until you correct the quote.', 'تختلف عبارات الشريك عن رسوم الوجهة: إحداها تقول إنها مشمولة وأخرى إنها غير مشمولة. اقرؤوا بريد الشريك: تبقى غير مسعّرة حتى تصحّحوا العرض.'),
   expired: (p, l) => pick(l, `The quote expired on ${p.date ?? ''}.`, `انتهت صلاحية العرض في ${p.date ?? ''}.`),
   leaves_early: (p, l) => pick(l, `It leaves on ${p.etd ?? ''}, before the cargo is ready on ${p.ready ?? ''}.`, `يغادر في ${p.etd ?? ''}، قبل جاهزية البضاعة في ${p.ready ?? ''}.`),
   arrives_late: (p, l) => pick(l, `It arrives about ${p.arrival ?? ''}, after the ${p.needed ?? ''} the customer needs it by.`, `يصل نحو ${p.arrival ?? ''}، بعد ${p.needed ?? ''} الذي يحتاجه العميل قبله.`),
@@ -110,7 +118,7 @@ const SENTENCES: Record<string, Make> = {
   no_quotes: (_p, l) => pick(l, 'No partner has sent a price that can be compared yet.', 'لم يرسل أي شريك سعراً يمكن مقارنته بعد.'),
 };
 
-const LEG_CODES = ['part_missing', 'no_rate', 'freight_unpriced', 'stops_short', 'coverage_not_stated', 'low_certainty', 'charge_qty_missing', 'lcl_minimum'];
+const LEG_CODES = ['dest_charges_ask', 'stop_charges_excluded', 'dest_words_differ', 'part_missing', 'no_rate', 'freight_unpriced', 'stops_short', 'coverage_not_stated', 'low_certainty', 'charge_qty_missing', 'lcl_minimum'];
 
 /** The codes with a sentence here. */
 export const REASON_CODES: readonly string[] = Object.keys(SENTENCES);

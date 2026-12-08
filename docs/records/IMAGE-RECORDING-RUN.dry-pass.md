@@ -7,15 +7,15 @@ Synthetic images only (fixtures/image-cases), 22 cases, 22 files. Live calls: 0 
 
 | field | right | wrong | blank |
 |---|---|---|---|
-| outcome | 14 | 0 | 2 |
-| currency | 13 | 0 | 0 |
-| unit | 13 | 0 | 0 |
-| amount | 14 | 0 | 0 |
-| transit | 4 | 0 | 9 |
-| validity | 12 | 0 | 1 |
-| routing | 11 | 0 | 2 |
-| coverage | 5 | 8 | 0 |
-| warnings | 13 | 0 | 0 |
+| outcome | 12 | 0 | 4 |
+| currency | 12 | 0 | 0 |
+| unit | 12 | 0 | 0 |
+| amount | 13 | 0 | 0 |
+| transit | 4 | 0 | 8 |
+| validity | 11 | 0 | 1 |
+| routing | 10 | 0 | 2 |
+| coverage | 4 | 8 | 0 |
+| warnings | 12 | 0 | 0 |
 | mode | 4 | 0 | 0 |
 | origin | 4 | 0 | 0 |
 | destination | 4 | 0 | 0 |
@@ -47,15 +47,15 @@ Synthetic images only (fixtures/image-cases), 22 cases, 22 files. Live calls: 0 
 
 | field | right | wrong | blank |
 |---|---|---|---|
-| outcome | 3 | 0 | 0 |
-| currency | 2 | 0 | 0 |
-| unit | 2 | 0 | 0 |
-| amount | 2 | 0 | 0 |
-| transit | 0 | 0 | 2 |
-| validity | 2 | 0 | 0 |
-| routing | 2 | 0 | 0 |
-| coverage | 1 | 1 | 0 |
-| warnings | 2 | 0 | 0 |
+| outcome | 1 | 0 | 2 |
+| currency | 1 | 0 | 0 |
+| unit | 1 | 0 | 0 |
+| amount | 1 | 0 | 0 |
+| transit | 0 | 0 | 1 |
+| validity | 1 | 0 | 0 |
+| routing | 1 | 0 | 0 |
+| coverage | 0 | 1 | 0 |
+| warnings | 1 | 0 | 0 |
 
 ### arabic-rate-sheet
 
@@ -142,9 +142,9 @@ Synthetic images only (fixtures/image-cases), 22 cases, 22 files. Live calls: 0 
 | photo-rates-good | photo-rate-sheet | quote | USD 1450 per_container transit=null valid=null routing=null | 0.0000 |
 | photo-rates-dim | photo-rate-sheet | unreadable | The photo is dark and blurred, so the table figures and the small print cannot be read rel | 0.0000 |
 | photo-rates-skew | photo-rate-sheet | quote | USD 1050 per_container transit=null valid=2026-12-15 routing=null | 0.0000 |
-| scan-fax-quote | low-res-scan | quote | USD 1520 per_container transit=null valid=2026-12-18 routing=null | 0.0000 |
+| scan-fax-quote | low-res-scan | unreadable | the reading service did not answer, so the image was not read | 0.0000 |
 | scan-fax-table | low-res-scan | quote | USD 780 per_container transit=null valid=2026-12-31 routing=via_hub | 0.0000 |
-| scan-fax-declined | low-res-scan | declined | declined | 0.0000 |
+| scan-fax-declined | low-res-scan | unreadable | the reading service did not answer, so the image was not read | 0.0000 |
 | ar-sheet-western | arabic-rate-sheet | quote | USD 1450 per_container transit=null valid=2026-12-31 routing=null | 0.0000 |
 | ar-sheet-indic | arabic-rate-sheet | quote | USD 1120 per_container transit=null valid=2026-12-20 routing=direct | 0.0000 |
 | merged-origin-span | merged-cells | quote | USD 1410 per_container transit=null valid=2026-12-31 routing=null | 0.0000 |
@@ -170,7 +170,6 @@ Task vision-read-second, prompts vision-read-quote-second and vision-read-enquir
 |---|---|
 | photo-rates-good | agree |
 | photo-rates-skew | agree |
-| scan-fax-quote | agree |
 | scan-fax-table | agree |
 | ar-sheet-western | agree |
 | ar-sheet-indic | agree |
@@ -217,9 +216,9 @@ Places by UN/LOCODE (the product's resolver over the dev database's ref_unlocode
 Every image-read quote or RFQ is marked "Read from an image", is unsure, is never suggested, and cannot be chosen (or start partner requests) until a person confirms it: the confirmation panel is the safeguard for a wrong value.
 
 ## Live calls a recording run would make now (dry pass: counted, not made)
-Requests whose cassette is missing for the current prompt and the SHIELDED text (one per cassette key): **0**, expected about **USD 0.0000** at the earlier runs' average cost per call.
+Requests whose cassette is missing for the current prompt and the SHIELDED text (one per cassette key): **2**, expected about **USD 0.0438** at the earlier runs' average cost per call.
 This script's cap: 40 calls or USD 0.5 (MAX_CALLS / MAX_USD; the client stops at USD 0.46 spent; ONLY=multiline lets only the multi-line cases call). The cap covers the calls needed.
 
 | task | model | live calls | cases | most calls in one case | USD per call (earlier runs) | expected USD | per-call figure from |
 |---|---|---|---|---|---|---|---|
-| (none) | | 0 | 0 | 0 | | 0 | |
+| vision-read | claude-sonnet-5-5 | 2 | 2 | 1 | 0.021917 | 0.0438 | 40 earlier calls (IMAGE-RECORDING-RUN.md, RUN2.md) |

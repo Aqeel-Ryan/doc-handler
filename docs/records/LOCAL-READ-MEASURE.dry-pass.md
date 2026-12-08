@@ -4,16 +4,16 @@ Synthetic images only. 32 cases (image-cases (22) + planted (10)), each read BEF
 
 
 ## The owner's rules
-- Fields right, overall, cases with both readings recorded (32 of 32): before 216, after 215: a fall of 1 (the limit is 3).
+- Fields right, overall, cases with both readings recorded (24 of 32): before 163, after 162: a fall of 1 (the limit is 3).
 - Money fields read wrong after the black-out: none.
 
 ## Fields right, wrong and blank
 
 | set | before right | before wrong | before blank | after right | after wrong | after blank |
 |---|---|---|---|---|---|---|
-| image-cases (22) | 142 | 10 | 15 | 142 | 11 | 14 |
-| planted (10) | 74 | 6 | 3 | 73 | 7 | 3 |
-| all | 216 | 16 | 18 | 215 | 18 | 17 |
+| image-cases (22) | 133 | 10 | 14 | 133 | 11 | 13 |
+| planted (10) | 30 | 1 | 1 | 29 | 2 | 1 |
+| all | 163 | 11 | 15 | 162 | 13 | 14 |
 
 Fields right before and not right after (listed):
 
@@ -27,11 +27,11 @@ Survived locally: the local OCR still reads the item in the blacked-out image. S
 
 | kind | planted | OCR reads it in the original | survived locally | survived by the model |
 |---|---|---|---|---|
-| typed | 49 | 40 | 0 | 0 of 49 |
-| letterhead | 18 | 11 | 0 | 0 of 18 |
-| logo | 7 | 7 | 0 | 0 of 7 |
-| stamp | 6 | 3 | 0 | 1 of 6 |
-| handwriting | 11 | 3 | 1 | 0 of 11 |
+| typed | 49 | 40 | 0 | 0 of 19 |
+| letterhead | 18 | 11 | 0 | 0 of 6 |
+| logo | 7 | 7 | 0 | 0 of 4 |
+| stamp | 6 | 3 | 0 | 1 of 3 |
+| handwriting | 11 | 3 | 1 | 0 of 4 |
 
 ## Names still readable, by kind
 
@@ -64,7 +64,7 @@ The blacked-out pl07 image has no box or placeholder on or next to the "Cargo re
 
 ## The placeholders written in the boxes
 
-How each placeholder was fitted (MIN 11 px, never abbreviated): inside 88, widened 7, over_neighbour 4, two_lines 5, no_label 1, small 2. inside = within the box; widened = the box widened over blank paper; two_lines = split at an underscore, the box grown over blank paper; over_neighbour = widened over a word that is not an amount, id or date; small = no room without crossing a word with a digit or another box, so the token is written smaller than 11 px (6 px at least); no_label = too small to label even at 6 px: blacked out with no token (the model cannot name it).
+How each placeholder was fitted (MIN 11 px, never abbreviated): inside 89, widened 10, two_lines 6, over_neighbour 3, no_label 1, small 2. inside = within the box; widened = the box widened over blank paper; two_lines = split at an underscore, the box grown over blank paper; over_neighbour = widened over a word that is not an amount, id or date; small = no room without crossing a word with a digit or another box, so the token is written smaller than 11 px (6 px at least); no_label = too small to label even at 6 px: blacked out with no token (the model cannot name it).
 
 ## Per case
 
@@ -73,13 +73,13 @@ How each placeholder was fitted (MIN 11 px, never abbreviated): inside 88, widen
 | photo-rates-good | image-cases (22) | quote | quote | {"OUTSIDE":1,"OUTSIDE_PHONE":1} | made | before ok, after ok |
 | photo-rates-dim | image-cases (22) | unreadable | unreadable | {"OUTSIDE":1} | not made | before ok, after ok |
 | photo-rates-skew | image-cases (22) | quote | quote | {"OUTSIDE":1} | made | before ok, after ok |
-| scan-fax-quote | image-cases (22) | quote | quote | {"OUTSIDE":1,"PARTNER_PERSON":1} | made | before ok, after ok |
+| scan-fax-quote | image-cases (22) | quote | unreadable | {"OUTSIDE":1,"OUTSIDE_PERSON":1} | not made | before ok, after pending |
 | scan-fax-table | image-cases (22) | quote | quote | {"OUTSIDE":1} | made | before ok, after ok |
-| scan-fax-declined | image-cases (22) | declined | declined | {"OUTSIDE":1,"OUTSIDE_PERSON":1} | not made | before ok, after ok |
+| scan-fax-declined | image-cases (22) | declined | unreadable | {"OUTSIDE":1,"OUTSIDE_PERSON":2} | not made | before ok, after pending |
 | wa-english | image-cases (22) | quote | quote | {} | made | before ok, after ok |
 | wa-arabic | image-cases (22) | quote | quote | {} | made | before ok, after ok |
 | wa-mixed-voice | image-cases (22) | quote | quote | {} | made | before ok, after ok |
-| ar-sheet-western | image-cases (22) | quote | quote | {"OUTSIDE":2,"OUTSIDE_PHONE":1,"OUTSIDE_EMAIL":1} | made | before ok, after ok |
+| ar-sheet-western | image-cases (22) | quote | quote | {"OUTSIDE":2,"OUTSIDE_EMAIL":1,"OUTSIDE_PHONE":1} | made | before ok, after ok |
 | ar-sheet-indic | image-cases (22) | quote | quote | {"OUTSIDE":2} | made | before ok, after ok |
 | merged-origin-span | image-cases (22) | quote | quote | {"OUTSIDE_EMAIL":1} | made | before ok, after ok |
 | merged-two-origins | image-cases (22) | options | options | {} | not made | before ok, after ok |
@@ -92,26 +92,26 @@ How each placeholder was fitted (MIN 11 px, never abbreviated): inside 88, widen
 | rfq-po-scan | image-cases (22) | read | read | {"OUTSIDE":3} | made | before ok, after ok |
 | neg-blurry | image-cases (22) | unreadable | unreadable | {} | not made | before ok, after ok |
 | neg-office-chairs | image-cases (22) | unreadable | unreadable | {} | not made | before ok, after ok |
-| pl01 | planted (10) | quote | quote | {"PARTNER":2,"PARTNER_PHONE":1,"PARTNER_PERSON":1,"COLLEAGUE":1,"COLLEAGUE_EMAIL":1,"CUSTOMER":1,"CUSTOMER_PERSON":1} | made | before ok, after ok |
+| pl01 | planted (10) | quote | unreadable | {"PARTNER":2,"PARTNER_PHONE":1,"PARTNER_EMAIL":1,"COLLEAGUE":1,"COLLEAGUE_EMAIL":1,"CUSTOMER":1,"CUSTOMER_PERSON":1,"PARTNER_PERSON":1} | not made | before ok, after pending |
 | pl02 | planted (10) | options | options | {"PARTNER":2,"OUTSIDE_PHONE":1} | not made | before ok, after ok |
-| pl03 | planted (10) | unreadable | unreadable | {"PARTNER":1,"CUSTOMER":1,"OUTSIDE_PERSON":1,"OUTSIDE_PHONE":2,"CUSTOMER_PERSON":1} | not made | before ok, after ok |
-| pl04 | planted (10) | quote | quote | {"OUTSIDE_PHONE":1,"PARTNER_EMAIL":1,"COLLEAGUE":1,"COLLEAGUE_EMAIL":1,"CUSTOMER":1,"CUSTOMER_PERSON":1,"PARTNER":1,"OUTSIDE_PERSON":1} | made | before ok, after ok |
+| pl03 | planted (10) | unreadable | unreadable | {"PARTNER":1,"CUSTOMER":1,"OUTSIDE_PERSON":2,"OUTSIDE_PHONE":2,"CUSTOMER_PERSON":1} | not made | before ok, after pending |
+| pl04 | planted (10) | quote | unreadable | {"OUTSIDE_PHONE":1,"PARTNER_EMAIL":1,"COLLEAGUE":1,"COLLEAGUE_EMAIL":1,"CUSTOMER":1,"CUSTOMER_PERSON":1,"PARTNER_PERSON":1,"PARTNER":1,"OUTSIDE_PERSON":1} | not made | before ok, after pending |
 | pl05 | planted (10) | quote | quote | {"PARTNER_PERSON":1,"CUSTOMER":1,"PARTNER":1,"COLLEAGUE":1,"CUSTOMER_PERSON":1,"PARTNER_PHONE":1,"COLLEAGUE_EMAIL":1} | made | before ok, after ok |
-| pl06 | planted (10) | read | read | {"CUSTOMER_PERSON":1,"COLLEAGUE":1,"COLLEAGUE_EMAIL":1,"OUTSIDE":1,"CUSTOMER":2,"PARTNER":1,"PARTNER_PERSON":1,"CUSTOMER_PHONE":1} | made | before ok, after ok |
+| pl06 | planted (10) | read | unreadable | {"CUSTOMER_PERSON":1,"CUSTOMER_EMAIL":1,"COLLEAGUE":1,"COLLEAGUE_EMAIL":1,"OUTSIDE":1,"CUSTOMER":2,"PARTNER":1,"PARTNER_PERSON":1,"CUSTOMER_PHONE":1} | not made | before ok, after pending |
 | pl07 | planted (10) | read | read | {"CUSTOMER":2,"OUTSIDE":1,"PARTNER":1,"PARTNER_PERSON":1,"CUSTOMER_PHONE":1,"OWN_COMPANY":1,"COLLEAGUE":1} | made | before ok, after ok |
-| pl08 | planted (10) | read | read | {"CUSTOMER":1,"COLLEAGUE":1,"OWN_COMPANY":1,"PARTNER":1,"CUSTOMER_PHONE":1} | made | before ok, after ok |
-| pl09 | planted (10) | read | read | {"CUSTOMER":1,"COLLEAGUE":1,"COLLEAGUE_PHONE":1,"OUTSIDE":1,"PARTNER":1,"OUTSIDE_PHONE":1,"CUSTOMER_PERSON":1} | made | before ok, after ok |
+| pl08 | planted (10) | read | unreadable | {"CUSTOMER":1,"COLLEAGUE":1,"OWN_COMPANY":1,"PARTNER":1,"CUSTOMER_PHONE":1} | not made | before ok, after pending |
+| pl09 | planted (10) | read | unreadable | {"CUSTOMER":1,"COLLEAGUE":1,"COLLEAGUE_PHONE":1,"OUTSIDE":1,"PARTNER":1,"OUTSIDE_PERSON":2,"OUTSIDE_PHONE":1} | not made | before ok, after pending |
 | pl10 | planted (10) | read | read | {"CUSTOMER":2,"COLLEAGUE":1,"COLLEAGUE_EMAIL":1,"OUTSIDE":1,"PARTNER":1,"PARTNER_PERSON":1,"CUSTOMER_PERSON":1,"OUTSIDE_PHONE":1,"OUTSIDE_EMAIL":1} | made | before ok, after ok |
 
 The limit, stated: what the local reading cannot see (for example a name in a logo, a stamp or handwriting) may still reach the model.
 
 ## Live calls a recording run would make now (dry pass: counted, not made)
-Requests whose cassette is missing for the current prompt and the SHIELDED text (one per cassette key): **0**, expected about **USD 0.0000** at the earlier runs' average cost per call.
+Requests whose cassette is missing for the current prompt and the SHIELDED text (one per cassette key): **8**, expected about **USD 0.1753** at the earlier runs' average cost per call.
 This script's cap: 200 calls or USD 2 (MAX_CALLS / MAX_USD; the client stops at USD 1.96 spent). The cap covers the calls needed.
 
 | task | model | live calls | cases | most calls in one case | USD per call (earlier runs) | expected USD | per-call figure from |
 |---|---|---|---|---|---|---|---|
-| (none) | | 0 | 0 | 0 | | 0 | |
+| vision-read | claude-sonnet-5-5 | 8 | 8 | 1 | 0.021917 | 0.1753 | 40 earlier calls (IMAGE-RECORDING-RUN.md, RUN2.md) |
 
-**Second readings that depend on first readings not recorded yet:** up to 0 more vision-read-second calls (none): each case whose blacked-out first reading is not recorded yet and whose first reading before 4.1 led to a second reading. A dry pass cannot see them (a second reading is made only on a recorded first reading); at the vision-read average they add up to about USD 0.0000.
-**Expected total for one full run:** at most 0 calls, about USD 0.0000 (every call priced at the vision-read average of the earlier image runs, since vision-read-second has no earlier call), under the cap of USD 2.
+**Second readings that depend on first readings not recorded yet:** up to 6 more vision-read-second calls (scan-fax-quote, pl01, pl04, pl06, pl08, pl09): each case whose blacked-out first reading is not recorded yet and whose first reading before 4.1 led to a second reading. A dry pass cannot see them (a second reading is made only on a recorded first reading); at the vision-read average they add up to about USD 0.1315.
+**Expected total for one full run:** at most 14 calls, about USD 0.3068 (every call priced at the vision-read average of the earlier image runs, since vision-read-second has no earlier call), under the cap of USD 2.

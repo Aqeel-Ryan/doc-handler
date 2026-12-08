@@ -2,7 +2,7 @@
 // company goes in `untrusted` only. Prepare tools write drafts made from templates (never model prose). Act tools only build a card (cards.ts): they import no act.
 import type { Tx } from '@spot/db';
 import { can, canReviewSanctions } from '@spot/access';
-import { ASKABLE, savedChoice, addTimeline, stampFooter, countText, loadPortResolver, portModeOfLane, rfqVisibleSql, workingMinutesBetween, type CountedNoun, type JsonReader, greetingName, assertNoPlaceholder } from '@spot/kernel';
+import { ASKABLE, choiceIsFor, savedChoice, addTimeline, stampFooter, countText, loadPortResolver, portModeOfLane, rfqVisibleSql, workingMinutesBetween, type CountedNoun, type JsonReader, greetingName, assertNoPlaceholder } from '@spot/kernel';
 import { cardVisibleSql, readerContext, rfqReadiness, upsertQuestionsDraft, pasteView } from '@spot/intake/service';
 import { readPlainRequest } from '@spot/intake';
 import { loadWorkList, WORK_PAGE_MAX, type TagCode } from '@spot/intake/inbox';
@@ -122,7 +122,9 @@ const rfq_status: Tool = (c, a) => c.run(async (tx) => {
   const r = await loadVisibleRfq(tx, c.user, a.ref);
   const readiness = await rfqReadiness(tx, r.id);
   const holding = await partnersStillHolding(tx, r.id);
-  const assignee = r.assignee_id ? (await tx.query(`SELECT display_name FROM app_user WHERE id = $1`, [r.assignee_id])).rows[0]?.display_name ?? null : null;
+  // W3 5.0 (2nd): a Manager on the staff line gets no person's name and no customer or missing-item text: counts only (the owner: "Nothing else")
+  const bare = managerOnWhatsApp(c);
+  const assignee = !bare && r.assignee_id ? (await tx.query(`SELECT display_name FROM app_user WHERE id = $1`, [r.assignee_id])).rows[0]?.display_name ?? null : null;
   const x = (await tx.query(
     `SELECT (SELECT count(*) FROM rfq_message WHERE rfq_id = $1 AND status = 'draft') AS drafts, (SELECT count(*) FROM rfq_message WHERE rfq_id = $1 AND kind = 'partner_request' AND status = 'sent') AS requests,
             (SELECT count(*) FROM partner_reply WHERE rfq_id = $1) AS replies, (SELECT count(*) FROM partner_quote WHERE rfq_id = $1 AND status IN ('received', 'selected')) AS quotes,
@@ -130,11 +132,12 @@ const rfq_status: Tool = (c, a) => c.run(async (tx) => {
   const waits: Array<{ kind: string; who?: string; items?: string[]; count?: number }> = [];
   if (r.status === 'open') {
     if (!r.assignee_id) waits.push({ kind: 'claim' });
-    if (!readiness.partnerRequests.ok && r.stage === 'new') waits.push({ kind: 'missing', items: readiness.partnerRequests.missing.map((m) => m.text) });
+    if (!readiness.partnerRequests.ok && r.stage === 'new') waits.push(bare ? { kind: 'missing', count: readiness.partnerRequests.missing.length } : { kind: 'missing', items: readiness.partnerRequests.missing.map((m) => m.text) });
     const asks = ((r.open_questions ?? []) as Array<{ text: string }>).map((q) => q.text);
-    if (asks.length) waits.push({ kind: 'customer_questions', items: asks });
+    if (asks.length) waits.push(bare ? { kind: 'customer_questions', count: asks.length } : { kind: 'customer_questions', items: asks });
     if (Number(x.drafts)) waits.push({ kind: 'drafts', count: Number(x.drafts), who: assignee ?? undefined });
-    for (const h of holding) waits.push({ kind: 'partner', who: h.name });
+    // round 5.0: a Manager on the staff line gets no partner name (the owner: nothing beyond the reference, markup, selling price and credit days): the partners still holding are a count
+    if (bare) { if (holding.length) waits.push({ kind: 'partners', count: holding.length }); } else for (const h of holding) waits.push({ kind: 'partner', who: h.name });
     if (Number(x.reviews)) waits.push({ kind: 'lane_review', count: Number(x.reviews) });
     if (Number(x.quotation_sent)) waits.push({ kind: 'customer_answer' });
   }
@@ -142,8 +145,8 @@ const rfq_status: Tool = (c, a) => c.run(async (tx) => {
   return {
     data, present: true, ...about(c.user, r as never),
     lines: (d, l) => {
-      const say = (w: any): string => w.kind === 'claim' ? t(l, 'someone to claim it', 'من يستلمه') : w.kind === 'missing' ? `${t(l, 'missing', 'بيانات ناقصة')}: ${w.items.join(' ')}` : w.kind === 'customer_questions' ? t(l, 'questions for the customer', 'أسئلة للعميل')
-        : w.kind === 'drafts' ? `${t(l, 'drafts to send', 'مسودات للإرسال')}: ${n(w.count, 'draft', l)}` : w.kind === 'partner' ? `${t(l, 'a price from', 'سعر من')} ${w.who}` : w.kind === 'lane_review' ? t(l, 'a second-lane review', 'مراجعة المسار الثاني') : t(l, 'the customer\'s answer', 'رد العميل');
+      const say = (w: any): string => w.kind === 'claim' ? t(l, 'someone to claim it', 'من يستلمه') : w.kind === 'missing' ? `${t(l, 'missing', 'بيانات ناقصة')}: ${w.items ? w.items.join(' ') : w.count}` : w.kind === 'customer_questions' ? t(l, 'questions for the customer', 'أسئلة للعميل')
+        : w.kind === 'drafts' ? `${t(l, 'drafts to send', 'مسودات للإرسال')}: ${n(w.count, 'draft', l)}` : w.kind === 'partner' ? `${t(l, 'a price from', 'سعر من')} ${w.who}` : w.kind === 'partners' ? `${t(l, 'prices from partners', 'أسعار من الشركاء')}: ${w.count}` : w.kind === 'lane_review' ? t(l, 'a second-lane review', 'مراجعة المسار الثاني') : t(l, 'the customer\'s answer', 'رد العميل');
       return `${d.reference}: ${d.status}${d.assignee ? ` · ${d.assignee}` : ''}\n${d.waits_on.length ? `${t(l, 'Waiting for', 'بانتظار')}:\n${list(d.waits_on.map(say))}` : t(l, 'Nothing is waiting.', 'لا شيء بالانتظار.')}`;
     },
   };
@@ -290,9 +293,25 @@ const time_to_quote: Tool = (c, a) => c.run(async (tx) => {
   return { data, present: rows.length > 0, lines: (d, l) => d.quoted ? `${n(d.quoted, 'rfq', l)} · ${t(l, 'median', 'الوسيط')}: ${n(Math.round(d.median_working_hours), 'workhour', l)} (${n(Math.round(d.median_hours), 'hour', l)})` : t(l, 'No quotation was sent in that period.', 'لم يُرسل أي عرض سعر في هذه الفترة.') };
 });
 
+/**
+ * A Manager on the staff line (round 5.0; the owner, 9 Dec 2026: "A Manager on WhatsApp with prices allowed sees the RFQ reference, markup, selling price and credit days. Nothing else."). Her money answer is
+ * exactly those four (the same fields as the approval view, packages/intake/src/staffline/press.ts approvalView): no cost, no partner, no option price, no validity. In the app nothing changes.
+ */
+const managerOnWhatsApp = (c: ToolContext): boolean => c.channel === 'whatsapp' && c.user.role === 'manager';
 const rfq_money: Tool = (c, a) => c.run(async (tx) => {
   const r = await loadVisibleRfq(tx, c.user, a.ref);
   const q = (await getQuotation(tx, r.id)).current;
+  if (managerOnWhatsApp(c)) {
+    const terms = q ? (await tx.query(`SELECT terms FROM customer_quote WHERE id = $1`, [q.id])).rows[0]?.terms : null;
+    const days = terms && typeof terms === 'object' && typeof terms.days === 'number' ? terms.days as number : null;
+    const data: Record<string, unknown> = { reference: r.reference, margin_pct: q?.marginPct ?? null, sell: q?.sell ?? null, currency: q?.currency ?? null, credit_days: days };
+    return { data, ...about(c.user, r as never), lines: (d, l) => [
+      String(d.reference),
+      d.margin_pct != null ? `${t(l, 'Markup', 'هامش الربح')}: ${d.margin_pct}%` : null,
+      d.sell != null && d.currency ? `${t(l, 'Selling price', 'سعر البيع')}: ${d.currency} ${Number(d.sell).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null,   // the approval view's form (staffline/press.ts): "USD 936.00"
+      d.credit_days != null ? `${t(l, 'Credit days', 'أيام الائتمان')}: ${d.credit_days}` : null,
+    ].filter(Boolean).join('\n') + (d.margin_pct == null && d.sell == null ? ` ${t(l, 'has no quotation yet.', 'لا يوجد له عرض سعر بعد.')}` : '') };
+  }
   let data: Record<string, unknown> = { reference: r.reference };
   if (q) data = { ...data, quotation_status: q.status, version: q.version, cost: q.cost, margin_pct: q.marginPct, sell: q.sell, currency: q.currency, valid_until: q.validUntil };
   else {
@@ -524,7 +543,7 @@ const propose_outcome: Tool = (c, a) => c.run(async (tx) => {
 
 const list_my_choices: Tool = (c) => c.run(async (tx) => {
   const rows: Array<{ choice: string; question: string; answer: string; options: string[] }> = [];
-  for (const d of ASKABLE) {
+  for (const d of ASKABLE.filter((x) => choiceIsFor(x, c.user))) {   // round 5.0: only the person's own kind of choices (a Manager's are the two approval updates)
     const v = await savedChoice(tx, c.user.id, d.key);
     if (!v) continue;
     rows.push({ choice: d.key, question: c.lang === 'ar' ? d.question.ar : d.question.en, answer: (c.lang === 'ar' ? d.options.find((o) => o.value === v)?.label.ar : d.options.find((o) => o.value === v)?.label.en) ?? v, options: d.options.map((o) => o.value) });

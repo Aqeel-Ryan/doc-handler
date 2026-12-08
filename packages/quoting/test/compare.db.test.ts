@@ -1,3 +1,4 @@
+import { personSaysNotIncluded } from './dest-answer-kit.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addPlaces, appDb, cleanup, mkPartner, mkRfq, NOW, withTenant, world, type World } from '../../sourcing/test/service-kit.ts';
 import type { Mode } from '@spot/sourcing';
@@ -21,11 +22,13 @@ interface Q { total?: number | null; currency?: string; transit?: number | null;
 async function quote(tx: Tx, rfqId: string, partnerId: string, q: Q = {}): Promise<string> {
   const lane = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1`, [rfqId])).rows[0]!.id;
   const total = q.total === undefined ? 1000 : q.total;
-  return (await tx.query(
+  const id = (await tx.query(
     `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, currency, unit_amount, unit, total_amount, transit_days, etd, valid_until, routing, via_port, coverage, charges, warnings, status, source, confidence, received_at)
      VALUES (app_current_tenant(), $1, $2, $3, $4, $5, 'lump_sum', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
     [rfqId, lane, partnerId, q.currency ?? 'USD', total ?? 1, q.transit === undefined ? 30 : q.transit, q.etd ?? null, q.valid ?? '2027-01-31', q.routing ?? null, q.via ?? null, q.coverage ? JSON.stringify(q.coverage) : null,
       JSON.stringify(q.charges ?? []), JSON.stringify(q.warnings ?? []), q.status ?? 'received', q.source ?? 'read', q.confidence ?? 'likely', q.received ?? new Date(NOW.getTime() - 3_600_000).toISOString()])).rows[0].id as string;
+  await personSaysNotIncluded(tx, rfqId, id);   // round 5.0: these tests are not about the destination-charges question (dest-answer-kit.ts)
+  return id;
 }
 async function rfqAt(tx: Tx, w: World, mode: Mode, extra: Record<string, unknown> = {}) {
   const rfq = await mkRfq(tx, w, mode, { extra: { incoterm: null, ...extra } });

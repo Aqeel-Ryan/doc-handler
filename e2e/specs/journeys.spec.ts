@@ -126,8 +126,11 @@ async function pickOption(page: Page, partner: string, o: { questions?: number; 
   for (const ask of await page.getByTestId('coverage-ask').all()) await ask.getByTestId('coverage-yes').check();
   if (o.unpriced?.length) {
     const panel = page.getByTestId('ack-panel');
-    await expect(panel.getByTestId('ack-item')).toHaveCount(o.unpriced.length);
-    for (const [i, c] of o.unpriced.entries()) await expect(panel.getByTestId('ack-item').nth(i)).toHaveAttribute('data-component', c);
+    // round 5.0: what is not priced is a tick, or (the partner says nothing of the destination charges) the destination-charges question
+    const items = panel.locator('[data-testid="ack-item"], [data-testid="dest-charges-ask"]');
+    await expect(items).toHaveCount(o.unpriced.length);
+    for (const [i, c] of o.unpriced.entries()) await expect(items.nth(i)).toHaveAttribute('data-component', c);
+    for (const a of await panel.getByTestId('dest-charges-ask').all()) await a.getByTestId('dest-charges-not-included').check();
     for (const box of await panel.getByRole('checkbox').all()) await box.check();
   }
 }
@@ -389,6 +392,7 @@ test.describe('journeys', () => {
     await expect(page.getByTestId('image-confirm-panel')).toBeVisible();
     await expect(page.getByTestId('quotation-make')).toBeDisabled();   // until the person ticks that they checked the figures
     await page.getByTestId('image-confirm').check();
+    for (const a of await page.getByTestId('dest-charges-ask').all()) await a.getByTestId('dest-charges-not-included').check();   // round 5.0: the destination-charges question (DESTINATION-CHARGES.md rows R, Q, E)
     for (const box of await page.getByTestId('ack-panel').getByRole('checkbox').all()) await box.check();
     await page.getByTestId('coverage-ask').getByTestId('coverage-yes').check();   // the coverage question is on the screen too (nothing is confirmed yet, so no suggestion)
     await page.getByTestId('quotation-make').click();

@@ -20,9 +20,53 @@ export interface ChoiceDef {
   fallback: string;
   consumer: 'built' | `later: ${string}`;
   /** Where the screen asks it: 'reply' = the first reply or forward; 'common_reply' = the first reply to mail in the common mailbox; 'quotation' = the first quotation; 'customer_draft' = the first draft to a customer whose language is not known; 'won' = on the Booking card of the first RFQ the person has won; 'booking_draft' = on the first booking confirmation draft; 'plain_yes' = on the first customer answer that is a plain yes; 'whatsapp_quotation' = on the first quotation the person sends on WhatsApp; 'later' = the step is not built. */
-  asked: 'reply' | 'common_reply' | 'quotation' | 'customer_draft' | 'later' | 'lcl_quotation' | 'won' | 'booking_draft' | 'plain_yes' | 'whatsapp_quotation';
+  asked: 'reply' | 'common_reply' | 'quotation' | 'customer_draft' | 'later' | 'lcl_quotation' | 'won' | 'booking_draft' | 'plain_yes' | 'whatsapp_quotation' | 'whatsapp_link';
+  /** Whose choice it is: 'works' (default) = a person who works RFQs (a coordinator, an Owner marked also a coordinator); 'manager' = a Manager (round 5.0: the WhatsApp updates of a Manager's approvals). */
+  for?: 'works' | 'manager';
 }
 const o = (value: string, en: string, ar: string, lineEn: string, lineAr: string): ChoiceOption => ({ value, label: { en, ar }, line: { en: lineEn, ar: lineAr } });
+
+/**
+ * THE WHATSAPP UPDATES (round 5.0; decision 51; decision 67; the owner, 9 Dec 2026: "The per-kind alert switches become per-user switches: asked once when the person links WhatsApp, changed through Aqeel,
+ * on the account page only when Aqeel is off"). One choice per alert kind the staff line can copy (packages/intake/src/staffline/templates.ts: COORDINATOR_KINDS and MANAGER_KINDS; a unit test keeps the two
+ * lists equal), each on/off and off until answered (the staff line's 4.4 default). Asked on WhatsApp right after the link, one question at a time with quick replies (packages/intake/src/staffline/ask.ts).
+ * What they control is only whether a COPY of an alert the person already gets in MARSA also goes to their own linked number: never an approval, a send, a price or who sees what.
+ * The sanctions alert is never one of them (it never goes on the staff line: the owner's ruling, NEVER_ON_STAFF_LINE).
+ */
+export const WA_ALERT_PREFIX = 'wa_alert_';
+/**
+ * The kinds, in the order they are asked, with the end of the question ("Do you want a WhatsApp update ...") and the choice's key. The key is wa_alert_<kind>, except that the four approval kinds are keyed
+ * by what happens (request_to_decide, request_still_waiting, manager_decided, request_withdrawn): a choice key never names approving (the forbidden list below, and "Aqeel never approves": the keys are
+ * in the planner's tool line). Only the copy of the alert is switched; the approval itself is never touched.
+ */
+export const WA_ALERT_KINDS: ReadonlyArray<{ kind: string; key: string; for: 'works' | 'manager'; en: string; ar: string }> = [
+  { kind: 'rfq_new', key: 'wa_alert_rfq_new', for: 'works', en: 'when an RFQ is given to you?', ar: 'عندما يُسند إليكم طلب تسعير؟' },
+  { kind: 'rfq_unclaimed', key: 'wa_alert_rfq_unclaimed', for: 'works', en: 'when an RFQ waits and nobody has claimed it?', ar: 'عندما ينتظر طلب تسعير دون أن يستلمه أحد؟' },
+  { kind: 'mail_on_rfq', key: 'wa_alert_mail_on_rfq', for: 'works', en: 'when a new mail arrives on your RFQ?', ar: 'عندما يصل بريد جديد على طلب التسعير الخاص بكم؟' },
+  { kind: 'partner_replied', key: 'wa_alert_partner_replied', for: 'works', en: 'when a partner replies on your RFQ?', ar: 'عندما يردّ شريك على طلب التسعير الخاص بكم؟' },
+  { kind: 'customer_answered', key: 'wa_alert_customer_answered', for: 'works', en: 'when the customer answers on your RFQ?', ar: 'عندما يجيب العميل على طلب التسعير الخاص بكم؟' },
+  { kind: 'review_open', key: 'wa_alert_review_open', for: 'works', en: 'when a reading on your RFQ needs your check?', ar: 'عندما تحتاج قراءة على طلب التسعير الخاص بكم إلى مراجعتكم؟' },
+  { kind: 'draft_ready', key: 'wa_alert_draft_ready', for: 'works', en: 'when a draft is ready for you?', ar: 'عندما تكون مسودة جاهزة لكم؟' },
+  { kind: 'chase_exhausted', key: 'wa_alert_chase_exhausted', for: 'works', en: 'when a partner has not replied after the last reminder?', ar: 'عندما لا يردّ شريك بعد آخر تذكير؟' },
+  { kind: 'mail_unhandled', key: 'wa_alert_mail_unhandled', for: 'works', en: 'when a mail could not be read?', ar: 'عندما تتعذّر قراءة رسالة بريد؟' },
+  { kind: 'approval_decided', key: 'wa_alert_manager_decided', for: 'works', en: 'when your manager has decided on your request?', ar: 'عندما يقرّر مديركم بشأن طلبكم؟' },
+  { kind: 'approval_withdrawn', key: 'wa_alert_request_withdrawn', for: 'works', en: 'when an approval request no longer stands?', ar: 'عندما لا يعود طلب الموافقة قائماً؟' },
+  { kind: 'colleague_answered', key: 'wa_alert_colleague_answered', for: 'works', en: 'when a colleague has answered your question?', ar: 'عندما يجيب زميل عن سؤالكم؟' },
+  { kind: 'lcl_digest_ready', key: 'wa_alert_lcl_digest_ready', for: 'works', en: 'when your weekly LCL list is ready?', ar: 'عندما تكون قائمتكم الأسبوعية لطلبات LCL جاهزة؟' },
+  { kind: 'approval_needed', key: 'wa_alert_request_to_decide', for: 'manager', en: 'when a request needs your approval?', ar: 'عندما يحتاج طلب إلى موافقتكم؟' },
+  { kind: 'approval_reminder', key: 'wa_alert_request_still_waiting', for: 'manager', en: 'when a request still waits for your approval?', ar: 'عندما لا يزال طلب ينتظر موافقتكم؟' },
+];
+/** The choice key of an alert kind. A kind that is not on the list (the sanctions alert never is) gets a key no choice has, so it reads as never answered and off. */
+export const waAlertKey = (kind: string): string => WA_ALERT_KINDS.find((k) => k.kind === kind)?.key ?? `${WA_ALERT_PREFIX}${kind}`;
+export const isWaAlertKey = (key: string): boolean => key.startsWith(WA_ALERT_PREFIX);
+function waAlertChoices(): ChoiceDef[] {
+  return WA_ALERT_KINDS.map((k, i) => ({
+    n: 12 + i, key: k.key, asked: 'whatsapp_link', consumer: 'built', fallback: 'off', for: k.for,
+    question: { en: `Do you want a WhatsApp update ${k.en}`, ar: `هل تريدون تنبيهاً على واتساب ${k.ar}` },
+    options: [o('on', 'Yes, send it', 'نعم، أرسلوه', 'A short update comes to your linked WhatsApp number, only while someone waits on you and in working hours.', 'يصل تنبيه قصير إلى رقم واتساب المرتبط بحسابكم، فقط عندما ينتظركم أحد وفي ساعات العمل.'),
+      o('off', 'No, leave it off', 'لا، اتركوه مطفأً', 'Nothing of this kind comes on WhatsApp. It still shows in MARSA Spot.', 'لا يصل شيء من هذا النوع على واتساب، ويبقى ظاهراً في MARSA Spot.')],
+  }));
+}
 
 export const CHOICES: readonly ChoiceDef[] = [
   { n: 1, key: 'passed_on_moment', asked: 'won', consumer: 'built', fallback: 'partner_reply',
@@ -72,6 +116,7 @@ export const CHOICES: readonly ChoiceDef[] = [
     question: { en: 'After you send a quotation on WhatsApp and the customer does not answer, should MARSA prepare a follow-up message for you?', ar: 'بعد أن ترسلوا عرض سعر عبر واتساب ولا يردّ العميل، هل تحضّر MARSA رسالة متابعة لكم؟' },
     options: [o('on', 'Yes, prepare it', 'نعم، حضّروها', 'After the usual wait, a short follow-up is prepared as a draft on WhatsApp. You read it and send it yourself.', 'بعد مدة الانتظار المعتادة، تُحضَّر متابعة قصيرة كمسودة على واتساب. تقرؤونها وترسلونها بأنفسكم.'),
       o('off', 'No, leave it off', 'لا، اتركوها مطفأة', 'No follow-up is prepared on WhatsApp.', 'لا تُحضَّر أي متابعة على واتساب.')] },
+  ...waAlertChoices(),
 ];
 
 export const CHOICE_KEYS = CHOICES.map((c) => c.key);
@@ -81,6 +126,9 @@ export const ASKABLE: readonly ChoiceDef[] = CHOICES.filter(askable);
 /** The choices Aqeel's planner names (all of them: its tool line is built from this list, so adding a choice changes the recorded planner prompt: a recording run). */
 export const PLANNER_CHOICES: readonly ChoiceDef[] = CHOICES;
 export const choiceOf = (key: string): ChoiceDef | undefined => CHOICES.find((c) => c.key === key);
+/** Is this choice this person's? 'works': a coordinator or an Owner marked also a coordinator; 'manager': a Manager. Anyone else has none. */
+export const choiceIsFor = (c: ChoiceDef, who: { role: string; alsoCoordinator?: boolean }): boolean =>
+  (c.for ?? 'works') === 'manager' ? who.role === 'manager' : who.role === 'coordinator' || (who.role === 'owner' && who.alsoCoordinator === true);
 /** Whether `value` is one of the options of `key`. */
 export const validChoice = (key: string, value: string): boolean => !!choiceOf(key)?.options.some((x) => x.value === value);
 
@@ -103,10 +151,10 @@ export async function choiceValue(ctx: ChoiceContext, userId: string, key: strin
   return def.fallback;
 }
 /** The person's answer, saved (or changed: a change applies to what is done from then on). Only a key and an option of the list; the audit holds the two codes, never any text. */
-export async function saveChoice(tx: Tx, a: { userId: string; key: string; value: string; actor: string }): Promise<void> {
+export async function saveChoice(tx: Tx, a: { userId: string; key: string; value: string; actor: string; /** when (the caller's clock); default the database's */ at?: Date }): Promise<void> {
   if (!validChoice(a.key, a.value)) throw new Error('not an option of that choice');
   await tx.query(
-    `INSERT INTO user_choice (tenant_id, user_id, key, value) VALUES (app_current_tenant(), $1, $2, $3)
-     ON CONFLICT (tenant_id, user_id, key) DO UPDATE SET value = EXCLUDED.value, answered_at = now()`, [a.userId, a.key, a.value]);
+    `INSERT INTO user_choice (tenant_id, user_id, key, value, answered_at) VALUES (app_current_tenant(), $1, $2, $3, coalesce($4::timestamptz, now()))
+     ON CONFLICT (tenant_id, user_id, key) DO UPDATE SET value = EXCLUDED.value, answered_at = EXCLUDED.answered_at`, [a.userId, a.key, a.value, a.at ?? null]);
   await audit(tx, { actor: a.actor, action: 'choice.saved', entity: 'user_choice', entityId: a.userId, data: { key: a.key, value: a.value } });
 }

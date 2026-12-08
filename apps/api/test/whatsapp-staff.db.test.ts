@@ -76,12 +76,23 @@ const last = (n: string) => sentTo(n).at(-1)?.message;
 const lastText = (n: string) => { const m = last(n); return m && m.kind !== 'template' ? m.text : ''; };
 const buttonsOf = (n: string) => { const m = last(n); return m?.kind === 'buttons' ? m.buttons : []; };
 
+/** What went to a number since `from` (its count of messages before), as text (a template has none). */
+const textsSince = (n: string, from: number) => sentTo(n).slice(from).map((x) => (x.message.kind === 'template' ? '' : x.message.text));
 async function link(who: Who, phone: string) {
   const c = await call('POST', '/me/whatsapp/link-code', who);
   expect(c.status, c.text).toBe(200);
+  const from = sentTo(phone).length;
   const r = await say(phone, `link ${c.json.code}`);
   expect(r.status, r.text).toBe(200);
-  expect(lastText(phone)).toMatch(/^Linked to MARSA Spot as /);
+  // "Linked ...", then (round 5.0, decision 51) the first update question still unanswered, if any
+  expect(textsSince(phone, from)[0]).toMatch(/^Linked to MARSA Spot as /);
+}
+/** Round 5.0: an update is switched on the account page only while Aqeel is off (decision 51); with Aqeel on the page refuses (ask Aqeel). */
+async function setUpdate(who: Who, kind: string, on: boolean) {
+  await sql((tx) => tx.query(`UPDATE company_setting SET aqeel_enabled = false`));
+  const r = await call('PUT', '/me/whatsapp/alerts', who, { kind, on });
+  await sql((tx) => tx.query(`UPDATE company_setting SET aqeel_enabled = true`));
+  expect(r.status, r.text).toBe(200);
 }
 let refSeq = 0;
 async function rfq(assignee: string | null, more: Record<string, unknown> = {}): Promise<{ id: string; ref: string }> {
@@ -147,9 +158,12 @@ describe('linking (decision 67: "A coordinator or a Manager links their own MARS
     expect(await one(`SELECT count(*)::int AS n FROM whatsapp_link_code WHERE user_id = ANY($1)`, [[owner.id, admin.id]])).toMatchObject({ n: 0 });
     const s = await call('GET', '/me/whatsapp', sara);
     expect(s.status).toBe(200);
-    expect(s.json).toMatchObject({ line: { ready: true, lastFour: '9999' }, linked: null });
-    expect(s.json.alerts.map((a: { kind: string }) => a.kind)).toContain('rfq_new');
-    expect(s.json.alerts.every((a: { on: boolean }) => a.on === false)).toBe(true);   // off by default
+    expect(s.json).toMatchObject({ line: { ready: true, lastFour: '9999' }, linked: null, changeHere: false, alerts: [] });   // round 5.0: Aqeel is on: no switch on the page
+    await sql((tx) => tx.query(`UPDATE company_setting SET aqeel_enabled = false`));
+    const off = await call('GET', '/me/whatsapp', sara);
+    expect(off.json.changeHere).toBe(true);
+    expect(off.json.alerts.map((a: { kind: string }) => a.kind)).toContain('rfq_new');
+    expect(off.json.alerts.every((a: { on: boolean }) => a.on === false)).toBe(true);   // off until answered
     const m = await call('GET', '/me/whatsapp', mina);
     expect(m.json.alerts.map((a: { kind: string }) => a.kind)).toEqual(['approval_needed', 'approval_reminder']);
     await sql((tx) => tx.query(`UPDATE company_setting SET managers_enabled = false`));
@@ -157,6 +171,9 @@ describe('linking (decision 67: "A coordinator or a Manager links their own MARS
     await sql((tx) => tx.query(`UPDATE company_setting SET managers_enabled = true`));
     expect((await call('PUT', '/me/whatsapp/alerts', sara, { kind: 'approval_needed', on: true })).status).toBe(422);   // not a coordinator's kind
     expect((await call('PUT', '/me/whatsapp/alerts', sara, { kind: 'sanctions', on: true })).status).toBe(422);         // never on the staff line
+    await sql((tx) => tx.query(`UPDATE company_setting SET aqeel_enabled = true`));
+    const on = await call('PUT', '/me/whatsapp/alerts', sara, { kind: 'rfq_new', on: true });
+    expect([on.status, on.json.error.code]).toEqual([409, 'ask_aqeel']);   // Aqeel on: changed by asking Aqeel (decision 51)
   });
 
   it('[staff:silence] an unlinked number gets NO reply, ever: a question, a wrong code, a used or expired code; the failed tries are counted', async () => {
@@ -184,12 +201,91 @@ describe('linking (decision 67: "A coordinator or a Manager links their own MARS
     expect((await call('GET', '/me/whatsapp', sara)).json.linked).toMatchObject({ number: '+••• 0001', stopped: false });
     // the same code from another number: used, silence
     const c = await call('POST', '/me/whatsapp/link-code', omar);
+    const omarFrom = sentTo(PHONE.omar).length;
     await say(PHONE.omar, c.json.code);
     const before = sentTo(PHONE.stranger).length;
     await say(PHONE.stranger, c.json.code);
     expect(sentTo(PHONE.stranger).length).toBe(before);
-    expect(lastText(PHONE.omar)).toMatch(/Linked to MARSA Spot as Omar Coordinator/);
+    expect(textsSince(PHONE.omar, omarFrom)[0]).toMatch(/Linked to MARSA Spot as Omar Coordinator/);
     await link(mina, PHONE.mina);
+  });
+
+  it('[staff:ask-once] round 5.0 (decision 51): right after the link the updates are asked ONCE, one question at a time with quick replies; a tap saves that answer; "No to the rest" answers the rest off; nothing is asked twice', async () => {
+    // Omar was linked just above: after "Linked ..." came his first question
+    expect(lastText(PHONE.omar)).toMatch(/^Do you want a WhatsApp update when an RFQ is given to you\?\n/);
+    expect(buttonsOf(PHONE.omar)).toEqual([{ id: 'ask:rfq_new:on', title: 'Yes, send it' }, { id: 'ask:rfq_new:off', title: 'No' }, { id: 'ask:rfq_new:rest', title: 'No to the rest' }]);
+    expect(await one(`SELECT count(*)::int AS n FROM user_choice WHERE user_id = $1 AND key LIKE 'wa\\_alert\\_%'`, [omar.id])).toMatchObject({ n: 0 });   // off until answered
+    await tap(PHONE.omar, 'ask:rfq_new:on');
+    expect(await one(`SELECT value FROM user_choice WHERE user_id = $1 AND key = 'wa_alert_rfq_new'`, [omar.id])).toMatchObject({ value: 'on' });
+    expect(lastText(PHONE.omar)).toMatch(/^Do you want a WhatsApp update when an RFQ waits and nobody has claimed it\?/);
+    // a tap on an answered question changes nothing (a change is asked of Aqeel)
+    const from = sentTo(PHONE.omar).length;
+    await tap(PHONE.omar, 'ask:rfq_new:off');
+    expect(await one(`SELECT value FROM user_choice WHERE user_id = $1 AND key = 'wa_alert_rfq_new'`, [omar.id])).toMatchObject({ value: 'on' });
+    expect(textsSince(PHONE.omar, from)[0]).toBe('You answered this already. To change an answer, ask me here or ask Aqeel in MARSA Spot.');
+    // a Manager's kind is not his: nothing saved, nothing said
+    const n = sentTo(PHONE.omar).length;
+    await tap(PHONE.omar, 'ask:approval_needed:on');
+    expect(sentTo(PHONE.omar).length).toBe(n);
+    expect(await one(`SELECT count(*)::int AS n FROM user_choice WHERE user_id = $1 AND key = 'wa_alert_request_to_decide'`, [omar.id])).toMatchObject({ n: 0 });
+    await tap(PHONE.omar, 'ask:rfq_unclaimed:rest');
+    const saved = (await sql(async (tx) => (await tx.query(`SELECT key, value FROM user_choice WHERE user_id = $1 AND key LIKE 'wa\\_alert\\_%' ORDER BY key`, [omar.id])).rows)) as Array<{ key: string; value: string }>;
+    expect(saved).toHaveLength(13);   // every coordinator kind answered
+    expect(saved.filter((r) => r.value === 'on').map((r) => r.key)).toEqual(['wa_alert_rfq_new']);
+    expect(lastText(PHONE.omar)).toBe('Thank you: your updates are set. To change an answer, ask me here or ask Aqeel in MARSA Spot.');
+    expect(await one(`SELECT count(*)::int AS n FROM audit_entry WHERE action = 'choice.saved' AND entity_id = $1`, [omar.id])).toMatchObject({ n: 13 });
+    // linked again later: nothing more is asked
+    const before = sentTo(PHONE.omar).length;
+    await link(omar, PHONE.omar);
+    expect(textsSince(PHONE.omar, before)).toHaveLength(1);
+    // a Manager is asked her own two only
+    expect(lastText(PHONE.mina)).toMatch(/^Do you want a WhatsApp update when a request needs your approval\?/);
+    expect(buttonsOf(PHONE.mina).map((b) => b.id)).toEqual(['ask:approval_needed:on', 'ask:approval_needed:off', 'ask:approval_needed:rest']);
+  });
+
+  it('[staff:ask-aqeel] round 5.0: a Manager changes her own update through Aqeel on WhatsApp (a confirm button running the app\'s choices route as her); a coordinator\'s question is never hers', async () => {
+    planned = plan('propose_choice_change', { choice: 'wa_alert_request_still_waiting', value: 'on' });
+    await say(PHONE.mina, 'send me the reminders of requests on WhatsApp');
+    const [confirm] = buttonsOf(PHONE.mina);
+    expect(confirm?.id).toMatch(/^press:[0-9a-f-]{36}:confirm$/);
+    expect(await one(`SELECT count(*)::int AS n FROM user_choice WHERE user_id = $1 AND key = 'wa_alert_request_still_waiting'`, [mina.id])).toMatchObject({ n: 0 });   // nothing before the press
+    await tap(PHONE.mina, confirm!.id);
+    expect(lastText(PHONE.mina)).toBe('Done.');
+    expect(await one(`SELECT value FROM user_choice WHERE user_id = $1 AND key = 'wa_alert_request_still_waiting'`, [mina.id])).toMatchObject({ value: 'on' });
+    planned = plan('propose_choice_change', { choice: 'cc_common', value: 'no' });
+    await say(PHONE.mina, 'leave the common mailbox out of my replies');
+    const [c2] = buttonsOf(PHONE.mina);
+    if (c2) await tap(PHONE.mina, c2.id);   // shown or not, the card refuses it
+    expect(lastText(PHONE.mina)).toMatch(/That question is not one of yours/);
+    expect(await one(`SELECT count(*)::int AS n FROM user_choice WHERE user_id = $1 AND key = 'cc_common'`, [mina.id])).toMatchObject({ n: 0 });
+    planned = { calls: [], none: '' };
+    // the route itself (POST /me/choices/change): a Manager only for her own two; a coordinator never for a Manager's; nobody without the card while Aqeel is on
+    const change = (who: Who, key: string, value: string) => call('POST', '/me/choices/change', who, { key, value });
+    expect((await change(mina, 'wa_alert_request_to_decide', 'on')).json.error.code).toBe('ask_aqeel');
+    await sql((tx) => tx.query(`UPDATE company_setting SET aqeel_enabled = false`));
+    try {
+      expect((await change(mina, 'wa_alert_request_to_decide', 'off')).status).toBe(200);
+      expect((await change(mina, 'cc_common', 'no')).status).toBe(404);
+      expect((await change(mina, 'wa_alert_rfq_new', 'on')).status).toBe(404);
+      expect((await change(sara, 'wa_alert_request_to_decide', 'on')).status).toBe(404);
+      expect((await call('GET', '/me/choices', mina)).status).toBe(404);   // the My choices page stays the coordinator's; a Manager's updates are on the WhatsApp card
+      expect((await call('GET', '/me/choices', sara)).json.choices.some((c: { key: string }) => c.key.startsWith('wa_alert_'))).toBe(false);
+    } finally { await sql((tx) => tx.query(`UPDATE company_setting SET aqeel_enabled = true`)); }
+  });
+
+  it('[staff:ask-earlier-link] W3 5.0: a person linked before round 5.0 (never asked) is asked the unanswered update kinds ONCE, after the answer to their next message; not again', async () => {
+    await sql((tx) => tx.query(`UPDATE whatsapp_identity SET updates_asked_at = NULL WHERE user_id = $1`, [sara.id]));
+    planned = { calls: [], none: '' };
+    const from = sentTo(PHONE.sara).length;
+    await say(PHONE.sara, 'hello');
+    const after = textsSince(PHONE.sara, from);
+    expect(after.length).toBe(2);   // the answer to her message, then the first unanswered question
+    expect(after[1]).toMatch(/^Do you want a WhatsApp update /);
+    expect(buttonsOf(PHONE.sara).map((b) => b.id)[0]).toMatch(/^ask:[a-z_]+:on$/);
+    const again = sentTo(PHONE.sara).length;
+    await say(PHONE.sara, 'hello again');
+    expect(textsSince(PHONE.sara, again)).toHaveLength(1);   // asked once only
+    expect(textsSince(PHONE.sara, again)[0]).not.toMatch(/^Do you want a WhatsApp update /);
   });
 
   it('[staff:tries] five failed tries in an hour from a number: even a right code is then silence', async () => {
@@ -249,7 +345,7 @@ describe('Aqeel on WhatsApp: the same planner, the person\'s own scope, the task
     expect((await one(`SELECT assignee_id FROM rfq WHERE id = $1`, [free.id])).assignee_id).toBe(sara.id);
     expect(lastText(PHONE.sara)).toBe('Done.');
     expect(await one(`SELECT state, result_status FROM aqeel_card WHERE rfq_id = $1`, [free.id])).toMatchObject({ state: 'confirmed', result_status: 200 });
-    expect(await one(`SELECT count(*)::int AS n FROM audit_entry WHERE action = 'whatsapp.pressed' AND data->>'channel' = 'whatsapp'`)).toMatchObject({ n: 1 });
+    expect(await one(`SELECT count(*)::int AS n FROM audit_entry WHERE action = 'whatsapp.pressed' AND data->>'channel' = 'whatsapp' AND entity_id IN (SELECT id::text FROM aqeel_card WHERE rfq_id = $1)`, [free.id])).toMatchObject({ n: 1 });
     await tap(PHONE.sara, confirm!.id);
     expect(lastText(PHONE.sara)).toBe('This button was already used.');
     // an expired button
@@ -369,6 +465,39 @@ describe('Aqeel on WhatsApp: the same planner, the person\'s own scope, the task
     expect((await call('PATCH', '/settings/policy', owner, { whatsappPricesEnabled: false })).status).toBe(200);
   });
 
+  it('[staff:manager-money] W3 5.0 (the owner: reference, markup, selling price, credit days, nothing else): with prices on, a Manager\'s money answer is those four; no cost, partner, option price or validity reaches her or the model; a coordinator\'s is unchanged', async () => {
+    const r = await rfq(sara.id);
+    await approvalOn(r.id);
+    await sql((tx) => tx.query(`UPDATE customer_quote SET cost_amount = 6666.66, terms = '{"kind":"credit","days":45}' WHERE rfq_id = $1`, [r.id]));
+    expect((await call('PATCH', '/settings/policy', owner, { whatsappPricesEnabled: true })).status).toBe(200);
+    try {
+      planned = plan('rfq_money', { ref: r.ref });
+      seen.length = 0;
+      await say(PHONE.mina, `money on ${r.ref}`);
+      const said = lastText(PHONE.mina);
+      expect(said).toBe(`${r.ref}\nMarkup: 4%\nSelling price: USD 936.00\nCredit days: 45\n${r.ref}: https://spot.example/rfqs/${r.id}`);   // the four, and the link to it in MARSA Spot
+      for (const text of [said, ...seen.map((t) => t.text)]) expect(text).not.toMatch(/6666|Seaway|2027-12-31|valid|cost|900/i);
+      // [staff:manager-status] W3 5.0 (2nd): her status answer carries no person's name, no customer-question text and no missing-item text: counts only
+      await sql((tx) => tx.query(`UPDATE rfq SET stage = 'new', open_questions = $2 WHERE id = $1`, [r.id, JSON.stringify([{ field: 'goods', text: 'Which commodity exactly, Mr Haddad?', options: [] }])]));
+      planned = plan('rfq_status', { ref: r.ref });
+      seen.length = 0;
+      await say(PHONE.mina, `where is ${r.ref}`);
+      const st = lastText(PHONE.mina);
+      expect(st).toContain(r.ref);
+      for (const text of [st, ...seen.map((t) => t.text)]) expect(text).not.toMatch(/Seaway|6666|936|Sara|Coordinator|Haddad|commodity|origin|destination|cargo/i);
+      // the coordinator still gets the words
+      await say(PHONE.sara, `where is ${r.ref}`);
+      expect(lastText(PHONE.sara)).toMatch(/questions for the customer|missing/);
+      // the coordinator who works the RFQ still sees what she sees in the app (cost included), where prices are allowed
+      planned = plan('rfq_money', { ref: r.ref });
+      await say(PHONE.sara, `money on ${r.ref}`);
+      expect(lastText(PHONE.sara)).toContain('6666.66');
+    } finally {
+      expect((await call('PATCH', '/settings/policy', owner, { whatsappPricesEnabled: false })).status).toBe(200);
+      planned = { calls: [], none: '' };
+    }
+  });
+
   it('[staff:manager] a Manager sees only their coordinators\' RFQs (never an unassigned one) and does no RFQ work', async () => {
     const saras = await rfq(sara.id);
     const free = await rfq(null);
@@ -402,7 +531,9 @@ describe('a Manager\'s approval: by button only where the Owner allows prices on
     const r = await rfq(sara.id);
     const aid = await approvalOn(r.id);
     await tapTemplate(PHONE.mina, `approval:${aid}:show`);
-    expect(lastText(PHONE.mina)).toMatch(/asks your approval of the markup: 4% on cost/);
+    // the owner, 9 Dec 2026: the RFQ reference, markup, selling price and credit days. Nothing else (the link opens it in MARSA Spot)
+    expect(lastText(PHONE.mina)).toBe(`RFQ ${r.ref} asks your approval of the markup.\nMarkup: 4%\nSelling price: USD 936.00\nhttps://spot.example/rfqs/${r.id}`);
+    expect(lastText(PHONE.mina)).not.toMatch(/Seaway|900|buyer@|Shanghai|Doha|Sara/);
     const [approve, decline] = buttonsOf(PHONE.mina);
     expect([approve?.title, decline?.title]).toEqual(['Approve', 'Decline']);
     await tap(PHONE.mina, approve!.id);
@@ -419,11 +550,11 @@ describe('a Manager\'s approval: by button only where the Owner allows prices on
     expect(buttonsOf(PHONE.mina)).toEqual([]);
     const { dispatchStaff: d } = await import('@spot/intake/staffline');
     const id = await sql(async (tx) => (await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text, created_at) VALUES (app_current_tenant(), $1, 'approval_needed', $2, 'x', $3) RETURNING id`, [mina.id, r.id, clock])).rows[0].id);
-    await sql((tx) => tx.query(`INSERT INTO whatsapp_alert_pref (tenant_id, user_id, kind, enabled, updated_at) VALUES (app_current_tenant(), $1, 'approval_needed', true, '2026-01-01') ON CONFLICT (tenant_id, user_id, kind) DO UPDATE SET enabled = true, updated_at = '2026-01-01'`, [mina.id]));
+    await sql((tx) => tx.query(`INSERT INTO user_choice (tenant_id, user_id, key, value, answered_at) VALUES (app_current_tenant(), $1, 'wa_alert_request_to_decide', 'on', '2026-01-01') ON CONFLICT (tenant_id, user_id, key) DO UPDATE SET value = 'on', answered_at = '2026-01-01'`, [mina.id]));
     await sql((tx) => d(tx, meta, clock));
     expect(await one(`SELECT status, reason FROM wa_staff_out WHERE alert_id = $1`, [id])).toMatchObject({ status: 'dropped', reason: 'decided' });
     await sql((tx) => tx.query(`UPDATE app_user SET manager_id = $2 WHERE id = $1`, [sara.id, mina.id]));
-    await sql((tx) => tx.query(`DELETE FROM whatsapp_alert_pref WHERE user_id = $1`, [mina.id]));
+    await sql((tx) => tx.query(`UPDATE user_choice SET value = 'off' WHERE user_id = $1 AND key = 'wa_alert_request_to_decide'`, [mina.id]));
   });
 
   it('[staff:decline] Decline asks for the reason; a short one is refused; the reason is shown back with its button; the press declines with it', async () => {
@@ -472,7 +603,7 @@ describe('the alert copies (ALERTS-QUIET: only while someone waits on that perso
     await alert(sara.id, 'rfq_new', r.id);
     await run();
     later(1);
-    expect((await call('PUT', '/me/whatsapp/alerts', sara, { kind: 'rfq_new', on: true })).status).toBe(200);
+    await setUpdate(sara, 'rfq_new', true);
     later(1);
     const r2 = await rfq(sara.id);
     await alert(sara.id, 'rfq_new', r2.id);
@@ -536,7 +667,7 @@ describe('the alert copies (ALERTS-QUIET: only while someone waits on that perso
   });
 
   it('[staff:alert-colleague] colleague_answered goes to the holder, else the one who asked: unassigned RFQ sent; an RFQ now held by someone else dropped', async () => {
-    expect((await call('PUT', '/me/whatsapp/alerts', sara, { kind: 'colleague_answered', on: true })).status).toBe(200);
+    await setUpdate(sara, 'colleague_answered', true);
     const free = await rfq(null), taken = await rfq(sara.id);
     const at = new Date('2026-12-13T08:00:00Z');
     const a = await alert(sara.id, 'colleague_answered', free.id, at), b = await alert(sara.id, 'colleague_answered', taken.id, at);
@@ -548,7 +679,7 @@ describe('the alert copies (ALERTS-QUIET: only while someone waits on that perso
 
   it('[staff:alert-sanctions] the sanctions alert never goes to the staff line, even with a switch row forced on', async () => {
     const r = await rfq(sara.id);
-    await sql((tx) => tx.query(`INSERT INTO whatsapp_alert_pref (tenant_id, user_id, kind, enabled, updated_at) VALUES (app_current_tenant(), $1, 'sanctions', true, $2) ON CONFLICT DO NOTHING`, [sara.id, new Date('2026-01-01T00:00:00Z')]));
+    await sql((tx) => tx.query(`INSERT INTO user_choice (tenant_id, user_id, key, value, answered_at) VALUES (app_current_tenant(), $1, 'wa_alert_sanctions', 'on', $2) ON CONFLICT DO NOTHING`, [sara.id, new Date('2026-01-01T00:00:00Z')]));
     const id = await alert(sara.id, 'sanctions', r.id, new Date('2026-12-13T06:30:00Z'));
     await run(new Date('2026-12-13T06:31:00Z'));
     expect(await one(`SELECT count(*)::int AS n FROM wa_staff_out WHERE alert_id = $1`, [id])).toMatchObject({ n: 0 });
@@ -556,7 +687,7 @@ describe('the alert copies (ALERTS-QUIET: only while someone waits on that perso
   });
 
   it('[staff:alert-approval] a Manager\'s approval alert: the template carries the one "Show the request" quick reply naming the request, never terms', async () => {
-    expect((await call('PUT', '/me/whatsapp/alerts', mina, { kind: 'approval_needed', on: true })).status).toBe(200);
+    await setUpdate(mina, 'approval_needed', true);
     const r = await rfq(sara.id);
     const aid = await approvalOn(r.id);
     await sql((tx) => tx.query(`UPDATE whatsapp_identity SET last_inbound_at = $2 WHERE user_id = $1`, [mina.id, new Date('2026-12-01T00:00:00Z')]));
@@ -631,8 +762,9 @@ describe('Aqeel switched off, unlink, STOP, deactivation', () => {
     expect(await one(`SELECT user_id FROM whatsapp_identity WHERE number_hmac = $1`, [numberHmac(PHONE.sara)])).toMatchObject({ user_id: sara.id });
     expect(Number((await one(`SELECT count(*) AS n FROM whatsapp_link_try WHERE number_hmac = $1`, [numberHmac(PHONE.sara)])).n)).toBe(tries);
     const c = await call('POST', '/me/whatsapp/link-code', omar);
+    const saraFrom = sentTo(PHONE.sara).length;
     await say(PHONE.sara, c.json.code);
-    expect(lastText(PHONE.sara)).toMatch(/^Linked to MARSA Spot as Omar Coordinator/);
+    expect(textsSince(PHONE.sara, saraFrom)[0]).toMatch(/^Linked to MARSA Spot as Omar Coordinator/);
     expect(await one(`SELECT user_id FROM whatsapp_identity WHERE number_hmac = $1`, [numberHmac(PHONE.sara)])).toMatchObject({ user_id: omar.id });
     expect(await one(`SELECT count(*)::int AS n FROM whatsapp_identity WHERE user_id = $1`, [sara.id])).toMatchObject({ n: 0 });
     await link(sara, PHONE.sara);

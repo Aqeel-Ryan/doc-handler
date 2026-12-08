@@ -13,7 +13,13 @@ export interface WaLineView {
   numberQuality: string | null; messagingLimit: string | null; tokenSet: boolean; appSecretSet: boolean; verifyTokenSet: boolean; webhookUrl: string | null; webhookMissing: 'no_public_address' | null;
   lastWebhookAt: string | null; lastAccountUpdateAt: string | null; syncedAt: string | null; health: 'off' | 'no_webhook_yet' | 'quiet' | 'ok'; templates: WaTemplateView[];
 }
-export interface WaSettings { lines: { customer: WaLineView | null; staff: WaLineView | null }; retentionDays: number; quietMinutes: number }
+/** Round 5.0: whether a line may be switched on at all yet (the owner: "Neither line can be switched on until the sign-off fix has passed"), and why not. */
+export interface WaGate { open: boolean; code: 'signoff_rule_missing' | 'signoff_not_passed' | null; message: string | null }
+export interface WaSettings { lines: { customer: WaLineView | null; staff: WaLineView | null }; retentionDays: number; quietMinutes: number; gate?: WaGate }
+const GATE_WORDS: Record<'signoff_rule_missing' | 'signoff_not_passed', string> = {
+  signoff_rule_missing: uiText('A WhatsApp line cannot be switched on yet: the name shield does not hide a name in a sign-off ("Regards, ...") yet.'),
+  signoff_not_passed: uiText('A WhatsApp line cannot be switched on yet: the check that names in sign-offs are hidden from the model has not passed yet.'),
+};
 
 const STATUS_WORDS: Record<string, string> = {
   pending: uiText('Waiting for the first sync with Meta'), connected: uiText('Connected'), restricted: uiText('Restricted by Meta'), disconnected: uiText('Disconnected'),
@@ -50,14 +56,15 @@ function Result({ r }: { r: Msg }) {
 export function WhatsAppConnection({ s }: { s: WaSettings }) {
   return (
     <div className="stack" data-testid="wa-connection">
-      <LineCard purpose="customer" line={s.lines.customer} />
-      <LineCard purpose="staff" line={s.lines.staff} />
+      {s.gate && !s.gate.open && s.gate.code && <p className="notice" role="status" style={{ margin: 0 }} data-testid="wa-gate-closed"><TD>{GATE_WORDS[s.gate.code]}</TD></p>}
+      <LineCard purpose="customer" line={s.lines.customer} gateOpen={s.gate?.open !== false} />
+      <LineCard purpose="staff" line={s.lines.staff} gateOpen={s.gate?.open !== false} />
       <Retention days={s.retentionDays} />
     </div>
   );
 }
 
-function LineCard({ purpose, line }: { purpose: 'customer' | 'staff'; line: WaLineView | null }) {
+function LineCard({ purpose, line, gateOpen }: { purpose: 'customer' | 'staff'; line: WaLineView | null; gateOpen: boolean }) {
   const tr = useTr();
   const router = useRouter();
   const [f, setF] = useState({ phoneNumberId: line?.phoneNumberId ?? '', wabaId: line?.wabaId ?? '', accessToken: '', appSecret: '', verifyToken: '' });
@@ -124,7 +131,7 @@ function LineCard({ purpose, line }: { purpose: 'customer' | 'staff'; line: WaLi
       {line && (
         <>
           <label className="switch-row">
-            <span className="switch"><input type="checkbox" role="switch" name={`wa-${purpose}-enabled`} checked={line.enabled} disabled={busy !== null || (!line.enabled && (!ready || line.status === 'pending'))}
+            <span className="switch"><input type="checkbox" role="switch" name={`wa-${purpose}-enabled`} checked={line.enabled} disabled={busy !== null || (!line.enabled && (!ready || line.status === 'pending' || !gateOpen))}
               onChange={(e) => void call('enabled', '/settings/whatsapp', 'PATCH', { line: purpose, enabled: e.target.checked }, e.target.checked ? tr('The line is on.') : tr('The line is off.'))} data-testid="wa-line-enabled" /><i /></span>
             <span className="switch-text"><b>{tr('Line on')}</b><span>{line.status === 'pending' ? tr('Sync with Meta first: the line goes on once Meta has answered for its number.') : tr('Off by default. While it is off, nothing is received or sent on this line.')}</span></span>
           </label>

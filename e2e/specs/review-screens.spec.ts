@@ -167,6 +167,7 @@ test.describe('the review screens show the server\'s checks', () => {
     await expect(page.getByTestId('quotation-make')).toBeDisabled();
     await expect(page.getByTestId('review-blocked')).toContainText(say(lang, 'Tick that you checked the figures', 'ضعوا علامة بأنكم راجعتم الأرقام'));
     await panel.getByTestId('image-confirm').check();
+    for (const a of await page.getByTestId('dest-charges-ask').all()) await a.getByTestId('dest-charges-not-included').check();   // round 5.0: the destination-charges question (DESTINATION-CHARGES.md rows R, Q, E)
     for (const box of await page.getByTestId('ack-panel').getByRole('checkbox').all()) await box.check();
     // the coverage question is on the screen too (from what the quote says: nothing is confirmed yet, so Spot suggests no answer), and is answered by the person
     await expect(page.getByTestId('coverage-ask').getByTestId('coverage-pre-read')).toHaveAttribute('data-pre', 'none');
@@ -314,6 +315,39 @@ test.describe('the review screens show the server\'s checks', () => {
     await expect(draft.getByTestId('sdraft-msg')).toContainText(rfq.customer);
     await page.goto(paneUrl(rfq.id));   // read again: the RFQ's next step, "Ask the partners"
     await expect(page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`).locator('textarea[name="sdraftBody"]')).not.toHaveValue(new RegExp(rfq.customer, 'i'));
+    await finish(page, lang);
+  });
+
+  test('[screen:cargo_flag_answered] when the two readings of the mail do not agree on dangerous goods and temperature, "Check the request" asks both, holds "Looks right" until answered, and the partner request then says so', async ({ page }, info) => {
+    const lang = langOf(info), t = tag(lang);
+    // the rules find "UN 1950" and "+8 °C"; with no model reading here (replay, no recording for this mail) neither is confirmed by a second reading, so both go to the person (round 5.0)
+    const rfq = await mailRfq(page, lang, t, { more: say(lang, 'The cargo is aerosols, UN 1950. Keep at +2 to +8 °C.', 'البضاعة بخاخات UN 1950. تُحفظ بين +2 و +8 °C.') });
+    await toScreen(page, rfq.id, 'check');
+    const ask = page.getByTestId('cargo-questions');
+    await expect(ask).toContainText(say(lang, 'Answer these before the partners are asked', 'أجيبوا عن هذه قبل سؤال الشركاء'));
+    await expect(ask.locator('[data-testid="cargo-question"][data-kind="dangerous_goods"]')).toContainText(say(lang, 'Dangerous goods?', 'بضائع خطرة؟'));
+    await expect(ask.locator('[data-testid="cargo-question"][data-kind="reefer"]')).toContainText(say(lang, 'Temperature controlled (a reefer)?', 'بضائع مبرّدة (حاوية مبرّدة)؟'));
+    for (const id of ['cargo-dg-yes', 'cargo-dg-no', 'cargo-reefer-yes', 'cargo-reefer-no']) await expect(page.getByTestId(id)).not.toBeChecked();   // nothing is answered for the person
+    const notice = page.getByTestId('readiness');
+    await expect(notice.locator('li[data-field="cargo_dangerous_goods"]')).toContainText(say(lang, 'Answer: dangerous goods or not', 'أجيبوا: بضائع خطرة أم لا'));
+    await expect(notice.locator('li[data-field="cargo_reefer"]')).toContainText(say(lang, 'Answer: a reefer with its temperature, or not', 'أجيبوا: حاوية مبرّدة مع درجة حرارتها، أم لا'));
+    await page.getByTestId('looks-right').click();   // not answered: the server holds it, beside the button
+    await expect(page.getByTestId('refusal-start')).toBeVisible();
+    await expect(page.getByTestId('asked-partners')).toHaveCount(0);
+    await page.getByTestId('cargo-dg-yes').check();
+    await page.getByTestId('cargo-reefer-yes').check();
+    await page.getByTestId('looks-right').click();   // a reefer with no temperature: refused beside its question, nothing kept
+    await expect(page.getByTestId('refusal-cargo_reefer')).toBeVisible();
+    await page.getByTestId('cargo-temp-min').fill('2');
+    await page.getByTestId('cargo-temp-max').fill('8');
+    await looksRight(page, lang);   // the answers and "ask the partners" in one press
+    const detail = await apiGet<{ rfq: { cargo: { dangerousGoods: boolean; reefer: boolean } } }>(page, `/rfqs/${rfq.id}`);
+    expect(detail.rfq.cargo).toMatchObject({ dangerousGoods: true, reefer: true });
+    const body = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`).locator('textarea[name="sdraftBody"]');
+    await expect(body).toHaveValue(/dangerous goods|بضائع خطرة/);
+    await expect(body).toHaveValue(/2 to 8°C/);
+    await lookBack(page, 'check_request');
+    await expect(page.getByTestId('cargo-questions')).toHaveCount(0);   // asked once
     await finish(page, lang);
   });
 

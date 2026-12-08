@@ -188,7 +188,7 @@ describe('the dangerous-goods and temperature flags: the same rule as the facts 
   it('only the rules read it (the model was asked and read cargo, but not this): a check for the person that says so, never the flag', () => {
     const out = mergeCargoFlags([DG, RF], {});
     expect(kinds(out)).toEqual(['check_dangerous_goods', 'check_reefer']);
-    expect(out.find((f) => f.kind === 'check_dangerous_goods')!.text).toBe('Only the rules found dangerous goods in this mail (“UN 3480”); the model’s reading did not. Check it, and mark the RFQ as dangerous goods if it is: until then the partner requests do not say so.');
+    expect(out.find((f) => f.kind === 'check_dangerous_goods')!.text).toBe('Only the rules found dangerous goods in this mail (“UN 3480”); the model’s reading did not. Answer it on Check the request (dangerous goods or not): the partners are not asked until you do.');
   });
   it('only the model read it: a check naming the model\'s values (never the customer\'s sentence)', () => {
     const out = mergeCargoFlags([], { ...dgFact, ...tempFact });

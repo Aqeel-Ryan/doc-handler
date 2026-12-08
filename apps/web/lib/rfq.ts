@@ -133,6 +133,7 @@ export const TIMELINE_WORDS: Record<string, string> = {
   'review.raised': uiText('A second-lane review was opened'), 'review.answered': uiText('A second-lane review was answered'), 'review.reopened': uiText('A second-lane review was opened again'),
   'compare.acknowledged': uiText('Acknowledged what is not priced in the chosen option'),
   'compare.coverage_confirmed': uiText('Said whether the chosen rate covers delivery to the destination'),
+  'compare.dest_charges_confirmed': uiText('Said whether the partner’s price includes the destination charges'),
   'sanctions.confirmed': uiText('Sanctions match confirmed: RFQ stopped'), 'sanctions.cleared': uiText('Sanctions match cleared: not the same party'),
   // the steps of a journey from the partner requests to the customer's answer (until Round 11 these showed as their English code words on an Arabic page)
   'customer.name_confirmed': uiText('The customer name was confirmed'), 'sourcing.started': uiText('Requests to partners were drafted'), 'sourcing.extended': uiText('The wait for partner replies was extended'),
@@ -223,6 +224,7 @@ export const READINESS_WORDS: Record<string, string> = {
   image_unconfirmed: uiText('Fields were read from an image: confirm them before asking partners'),
   pieces: uiText('Pieces'), weight_kg: uiText('Weight'), volume_cbm: uiText('Volume'),
   pallets: uiText('Size of the load'), join: uiText('The lanes must join'), customer: uiText('The customer'), duplicate: uiText('Decide about the possible duplicate'), customer_name: uiText('Confirm the customer name'),
+  cargo_dangerous_goods: uiText('Answer: dangerous goods or not'), cargo_reefer: uiText('Answer: a reefer with its temperature, or not'),
 };
 export const NAME_SOURCE_WORDS: Record<string, string> = {
   domain: uiText('taken from the email address'), contact: uiText('taken from the sender\'s name'), signature: uiText('read from the mail'), request: uiText('named in the request'),

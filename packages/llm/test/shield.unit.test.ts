@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { hasPlaceholderShape, PLACEHOLDER_CLASSES, placeholderExact } from '@spot/kernel';
 import { foldArabic } from '../../intake/src/read/arabic.ts';
 import { squash } from '../../intake/src/read/ground.ts';
-import { buildDictionary, EMPTY_DICTIONARY, foldToken, MAX_DICTIONARY_KEYS, restoreDeep, restoreString, shieldText, type DictionaryRecords } from '../src/index.ts';
+import { ALL_RULES, buildDictionary, EMPTY_DICTIONARY, foldToken, MAX_DICTIONARY_KEYS, restoreDeep, restoreString, shieldText, type DictionaryRecords } from '../src/index.ts';
 import { ShieldError } from '../src/shield/shield.ts';
 
 const RECORDS: DictionaryRecords = {
@@ -137,12 +137,14 @@ describe('the kind each placeholder carries is decided by code from the records 
   });
   it('identity leak: no record name, address, local part, domain or phone digits survive, and every placeholder is a kind and a number only', () => {
     const t = 'From: Ahmed Saleh <buyer@argus.test>\nArgus Trading LLC asks Seaway Lines (rates@seaway.test, www.seaway.test) via Sara Haddad <sara@marsa.example>.\nCall +974 5555 1234 or 5555 1234. Consignee: Zamil Ceramics. Write to argus.boss@gmail.com.\n'
-      + 'Also Qasimi Marine Supplies FZE (https://qasimi-marine.ae/contact, Tel: 4433 2211) and شركة الريان للتجارة, هاتف 44556677.\nRegards,\nAhmed';
+      + 'Also Qasimi Marine Supplies FZE (https://qasimi-marine.ae/contact, Tel: 4433 2211) and شركة الريان للتجارة, هاتف 44556677. Thanks, Rami Qudsi\nمع التحية، خالد منصور\nRegards,\nAhmed';
     const s = shieldText(t, d);
     const low = s.text.toLowerCase();
     // round 4.0: also a company named for the first time (Latin and Arabic), a domain no record knows, a local number after a phone word
     for (const n of ['ahmed', 'saleh', 'argus', 'seaway', 'sara', 'haddad', 'zamil', 'marsa', 'buyer@', 'rates@', 'boss', '5555', '1234', 'argus.test', 'seaway.test', 'marsa.example',
-      'qasimi', 'marine supplies', 'qasimi-marine', '4433', '2211', 'الريان', '44556677']) expect(low, n).not.toContain(n);
+      'qasimi', 'marine supplies', 'qasimi-marine', '4433', '2211', 'الريان', '44556677',
+      // round 5.0: names in a sign-off (same line, Latin and Arabic)
+      'rami', 'qudsi', 'خالد', 'منصور']) expect(low, n).not.toContain(n);
     const issued = new RegExp(`^(?:${PLACEHOLDER_CLASSES.join('|')})_\\d{1,3}$`);
     for (const k of s.mapping.keys()) expect(k, k).toMatch(issued);
     expect([...s.text.matchAll(placeholderExact())].every((m) => s.mapping.has(m[0]))).toBe(true);
@@ -239,6 +241,103 @@ describe('round 4.0: companies by their legal form, every domain, phones after a
     const D = buildDictionary({ ...RECORDS, customers: [...(RECORDS.customers ?? []), { id: 'c8', name: 'Al Saed 2000 Trading' }] });
     // "aed 2000" (AED 2000) starts inside "Saed"
     expect(() => shieldText('Quote for Al Saed 2000 Trading please', D)).toThrow(ShieldError);
+  });
+});
+
+describe('round 5.0: a person\'s name in a sign-off (NAME-SHIELD.md "[5.0, 9 Dec]")', () => {
+  const D5 = buildDictionary({
+    customers: [{ id: 'c1', name: 'Argus Trading LLC' }], partners: [{ id: 'p1', name: 'Seaway Lines' }],
+    persons: [{ id: 'k1', name: 'Nadia Rahman', kind: 'CUSTOMER' }, { id: 'k2', name: 'Wei Chen', kind: 'PARTNER' }, { id: 'k3', name: 'Sara Haddad', handle: 'sara', kind: 'COLLEAGUE' }],
+    emails: [{ address: 'buyer@argus.test', kind: 'CUSTOMER' }], ownDomains: ['marsa.example'],
+    protectedNames: ['Doha', 'Busan', 'Jebel Ali', 'Shanghai', 'Qatar', 'Dubai', 'Riyadh'],
+  });
+  const s5 = (t: string) => shieldText(t, D5).text;
+  it('wa07: "Regards, Khalid Mansour" after a sentence on the same line (a WhatsApp chat) no longer reaches the model', () => {
+    const s = shieldText('Dear Sara, please quote 2 x 20GP Busan to Doha. My mobile 5598 7712. Regards, Khalid Mansour', D5);
+    expect(s.text).toBe('Dear COLLEAGUE_1, please quote 2 x 20GP Busan to Doha. My mobile OUTSIDE_PHONE_1. Regards, OUTSIDE_PERSON_1');
+    expect(s.mapping.get('OUTSIDE_PERSON_1')).toBe('Khalid Mansour');
+  });
+  it.each([
+    ['Regards, Khalid Mansour'], ['Kind regards, Khalid Mansour'], ['Best regards Khalid Mansour'], ['Warm regards, Khalid Mansour'], ['Best, Khalid Mansour'], ['Thanks, Khalid Mansour'],
+    ['Thank you, Khalid Mansour'], ['Many thanks, Khalid Mansour'], ['Cheers, Khalid Mansour'], ['Sincerely, Khalid Mansour'], ['Yours sincerely, Khalid Mansour'], ['Yours faithfully, Khalid Mansour'],
+    ['BR, Khalid Mansour'], ['B.R. Khalid Mansour'], ['Rgds, Khalid Mansour'], ['Brgds Khalid Mansour'], ['Thx, Khalid Mansour'], ['Thanks & Regards, Khalid Mansour'], ['With best regards, Khalid Mansour'],
+    ['THANKS AND REGARDS, Khalid Mansour'], ['Regards: Mr. Khalid Mansour'],
+  ])('the name on the same line: %s', (line) => {
+    expect(s5(`Please quote 1x40HC Busan to Doha.\n${line}`)).toBe(`Please quote 1x40HC Busan to Doha.\n${line.replace('Khalid Mansour', 'OUTSIDE_PERSON_1')}`);
+  });
+  it('the block below: the name-like lines up to an empty line; a job title, a place and a company stay readable; an address and a phone keep their own typed placeholders', () => {
+    const t = 'Please quote 1x40HC Busan to Doha.\n\nBest regards,\n\nKhalid Mansour\nSenior Pricing Executive\nHanbit Ocean Logistics\nDoha, Qatar\nkhalid@hanbit.test\n\nKhalid will call you.';
+    expect(s5(t)).toBe('Please quote 1x40HC Busan to Doha.\n\nBest regards,\n\nOUTSIDE_PERSON_1\nSenior Pricing Executive\nHanbit Ocean Logistics\nDoha, Qatar\nOUTSIDE_EMAIL_1\n\nOUTSIDE_PERSON_1 will call you.');
+    // a title on the name's own line stays readable; only the name before it is hidden
+    expect(s5('Thanks,\nKhalid Mansour | Operations Manager | Argus Trading LLC')).toBe('Thanks,\nOUTSIDE_PERSON_1 | Operations Manager | CUSTOMER_1');
+    expect(s5('Regards,\nKhalid Mansour Sales Manager')).toBe('Regards,\nOUTSIDE_PERSON_1 Sales Manager');
+    expect(s5('Regards,\nSales Manager\nOperations')).toBe('Regards,\nSales Manager\nOperations');
+    expect(s5('Regards,\nM. Hughes')).toBe('Regards,\nOUTSIDE_PERSON_1');
+    expect(s5('Regards,\nAhmed bin Khalid Al Thani')).toBe('Regards,\nOUTSIDE_PERSON_1');
+    expect(s5('Thanks\n--\nOmar Zaid')).toBe('Thanks\n--\nOUTSIDE_PERSON_1');
+  });
+  it('the block stops at a figure line (an amount, an id, a phone), a quoted reply, a mail header and a sentence: nothing after it is taken for a signature', () => {
+    expect(s5('Regards,\nUSD 1,250 per 40HC, ref RFQ-2026-0042\nKhalid Mansour')).toBe('Regards,\nUSD 1,250 per 40HC, ref RFQ-2026-0042\nKhalid Mansour');
+    expect(s5('Thanks\n> Khalid Mansour wrote:\nNabil Haddad')).toBe('Thanks\n> Khalid Mansour wrote:\nNabil Haddad');
+    expect(s5('Thanks\nOn Mon, 7 Dec 2026, Rami Aziz wrote:\nNabil Haddad')).toBe('Thanks\nOn Mon, 7 Dec 2026, Rami Aziz wrote:\nNabil Haddad');
+    expect(s5('Thanks\n-----Original Message-----\nNabil Haddad')).toBe('Thanks\n-----Original Message-----\nNabil Haddad');
+    expect(s5('Regards,\nKhalid\nPlease Confirm The Booking.\nNabil Haddad')).toBe('Regards,\nOUTSIDE_PERSON_1\nPlease Confirm The Booking.\nNabil Haddad');
+    expect(s5('Regards,\nKhalid\nTel: +974 4412 3456\nNabil Haddad')).toBe('Regards,\nOUTSIDE_PERSON_1\nTel: OUTSIDE_PHONE_1\nNabil Haddad');
+  });
+  it('not a name: a sentence after the sign-off word, filler words, a place, a carrier, a brand, a company line, a sign-off word inside a sentence', () => {
+    for (const t of ['Thanks, we received the container yesterday, all good.', 'Thanks guys', 'Thanks again', 'Thank you in advance', 'Best rates please for 40HC Busan to Doha', 'Regards, Doha Team',
+      'Regards,\nJebel Ali', 'Thanks,\nMaersk', 'Thanks,\nAeroLink', 'Regards,\nDesert Line Trucking', 'Regards,\nScheldt Groupage NV', 'With regards to your enquiry, the rate is fine.',
+      'We will send it. Thanks for the help', 'Regards,\nSent from my iPhone', 'Many thanks for the rates. We Accept.'])
+      expect(s5(t), t).toBe(t);
+  });
+  it('[5.0 W3] the block opens only after the sign-off alone or the sign-off and a name: a goods line or a heading under a closing sentence stays readable', () => {
+    for (const t of ['Thanks for your help,\nFrozen Shrimp\nOcean Freight Rates', 'Thanks for your help, please confirm the booking.\nBooking Request', 'Many thanks for the quick reply,\nFrozen Shrimp Cartons'])
+      expect(s5(t), t).toBe(t);
+    expect(s5('Best regards,\nKhalid Mansour\nOperations Manager')).toBe('Best regards,\nOUTSIDE_PERSON_1\nOperations Manager');
+    expect(s5('Regards, Khalid Mansour\nNabil Haddad')).toBe('Regards, OUTSIDE_PERSON_1\nOUTSIDE_PERSON_2');
+  });
+  it('Arabic: the sign-off forms, the name on the same line and in the block below; a title stays; a sentence after شكرا is not a name', () => {
+    expect(s5('مع التحية،\nخالد منصور\nمدير المبيعات')).toBe('مع التحية،\nOUTSIDE_PERSON_1\nمدير المبيعات');
+    expect(s5('مع تحياتي، خالد منصور')).toBe('مع تحياتي، OUTSIDE_PERSON_1');
+    expect(s5('شكراً\nسالم المنصوري')).toBe('شكراً\nOUTSIDE_PERSON_1');
+    expect(s5('وشكرا،\nيوسف')).toBe('وشكرا،\nOUTSIDE_PERSON_1');
+    expect(s5('تحياتي\nماجد السالم | مدير العمليات')).toBe('تحياتي\nOUTSIDE_PERSON_1 | مدير العمليات');
+    expect(s5('مع خالص التحية\nفيصل')).toBe('مع خالص التحية\nOUTSIDE_PERSON_1');
+    expect(s5('مع الشكر\nنادية')).toBe('مع الشكر\nOUTSIDE_PERSON_1');
+    expect(s5('تقبلوا تحياتي\nسامي الحداد')).toBe('تقبلوا تحياتي\nOUTSIDE_PERSON_1');
+    expect(s5('وتفضلوا بقبول فائق الاحترام\nأحمد فؤاد')).toBe('وتفضلوا بقبول فائق الاحترام\nOUTSIDE_PERSON_1');
+    for (const t of ['شكرا، تم استلام الحاوية', 'شكرا على التعاون', 'مع التحية\nالمبيعات', 'شكرا جزيلا']) expect(s5(t), t).toBe(t);
+  });
+  it('the kind: a person of the records keeps the record\'s kind and token; a name the records do not know is OUTSIDE_PERSON; the same name later gets the same token', () => {
+    expect(s5('Nadia Rahman asked.\nRegards, Nadia Rahman')).toBe('CUSTOMER_PERSON_1 asked.\nRegards, CUSTOMER_PERSON_1');
+    expect(s5('Regards,\nDr. Wei Chen Li')).toBe('Regards,\nDr. PARTNER_PERSON_1');   // the partner contact inside a longer written name
+    expect(s5('Thanks, Sara')).toBe('Thanks, COLLEAGUE_1');
+    expect(s5('Khalid will ship.\nRegards,\nKhalid Mansour')).toBe('OUTSIDE_PERSON_1 will ship.\nRegards,\nOUTSIDE_PERSON_1');
+  });
+  it('a short name right after the sign-off is hidden ("Rgds, Tom"); the rest of that line gets no cue: a port that is also a record\'s short name stays', () => {
+    expect(s5('Valid till 15 Jan 2027.\n\nRgds, Tom')).toBe('Valid till 15 Jan 2027.\n\nRgds, OUTSIDE_PERSON_1');
+    const d = buildDictionary({ customers: [{ id: 'h', name: 'Hamad Trading' }], protectedNames: ['Hamad'] });
+    expect(shieldText('2x40HC to Hamad. Regards, Tom', d).text).toBe('2x40HC to Hamad. Regards, OUTSIDE_PERSON_1');
+  });
+  it('ids and amounts in and around a signature are never touched', () => {
+    const t = 'Rate USD 1,250 per 40HC, ref RFQ-2026-0042, 18,000 kg. Regards, Khalid Mansour\nKhalid Mansour\nBooking 0012345678, AED 3500';
+    const s = s5(t);
+    expect(s).toBe('Rate USD 1,250 per 40HC, ref RFQ-2026-0042, 18,000 kg. Regards, OUTSIDE_PERSON_1\nOUTSIDE_PERSON_1\nBooking 0012345678, AED 3500');
+  });
+  it('the rule is named \'signoff\' and is in ALL_RULES (the WhatsApp switch-on gate reads it); without it a caller gets the pre-5.0 signature rule', () => {
+    expect(ALL_RULES).toContain('signoff');
+    const noSignoff = ALL_RULES.filter((r) => r !== 'signoff');
+    expect(shieldText('Please quote. Regards, Khalid Mansour', D5, noSignoff).text).toBe('Please quote. Regards, Khalid Mansour');
+    expect(shieldText('Regards,\nKhalid Mansour', D5, noSignoff).text).toBe('Regards,\nOUTSIDE_PERSON_1');
+  });
+  it('an OCR reading\'s stray letters are not a name ("Te", "و"); an address the OCR wrote with a space after a dot is the same address when the text shows it whole', () => {
+    expect(s5('Regards,\nTe')).toBe('Regards,\nTe');
+    expect(s5('مع التحية\nو')).toBe('مع التحية\nو');
+    expect(s5('mail k.ali@hanbit.test\nFrom Ali <k.ali@hanbit. test> and hanbit. test')).toBe('mail OUTSIDE_EMAIL_1\nFrom Ali <OUTSIDE_EMAIL_1> and OUTSIDE_DOMAIN_1');
+  });
+  it('every address and domain is shielded with a typed placeholder, our own domain included (COLLEAGUE_EMAIL, COLLEAGUE_DOMAIN), in a signature block too', () => {
+    const t = 'Regards,\nKhalid Mansour\nkhalid@hanbit.test | www.hanbit.test\nsara@marsa.example | https://marsa.example/rfq\nbuyer@argus.test, argus.test, x@gmail.com';
+    expect(s5(t)).toBe('Regards,\nOUTSIDE_PERSON_1\nOUTSIDE_EMAIL_1 | OUTSIDE_DOMAIN_1\nCOLLEAGUE_EMAIL_1 | COLLEAGUE_DOMAIN_1\nCUSTOMER_EMAIL_1, CUSTOMER_DOMAIN_1, OUTSIDE_EMAIL_2');
   });
 });
 

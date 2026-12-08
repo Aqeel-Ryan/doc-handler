@@ -2,7 +2,8 @@ import type { Tx } from '@spot/db';
 import { addTimeline, audit, quotationStands, recordReview, revisionOpen } from '@spot/kernel';
 import { listQuotes } from '@spot/sourcing/service';
 import { buildOptions, MAX_OPTIONS, type BuildNote, type OptionLeg, type OptionRow, type Reason, type WarningItem } from '../compare/build.ts';
-import { ackSatisfied, unpricedItems, type UnpricedItem } from '../compare/ack.ts';
+import { ackSatisfied, destChargesAnswerOf, unpricedItems, type UnpricedItem } from '../compare/ack.ts';
+import type { DestChargesAnswer } from '../compare/stop-short-answers.ts';
 import { planOptions } from '../compare/lanes.ts';
 import { neededComponents, type CustomerRole, type Needed } from '../compare/components.ts';
 import { QuotingError } from '../errors.ts';
@@ -62,15 +63,21 @@ export async function chooseOption(tx: Tx, actor: string, rfqId: string, optionI
   if (!o.eligible) throw new QuotingError('refused', `This option cannot be chosen: it is not eligible. ${o.ineligible_reason ?? ''}`.trim());
   if (o.price == null) throw new QuotingError('refused', 'This option cannot be chosen: it has no price.');
   const reasons = o.incomplete_reasons as Reason[];
+  // round 5.0: the destination-charges answer is one of two; both at once is no answer (refused, nothing chosen)
+  const acks = acknowledgedReasons.map((x) => String(x).trim().toLowerCase());
+  if (acks.includes('destination:included') && acks.includes('destination:not_included')) throw new QuotingError('invalid', 'Say either that the destination charges are included in the partner’s price or that they are not, not both.', { question: 'dest_charges' });
   let items: UnpricedItem[] = [];
   if (!o.complete) {
     const u = unpricedItems(reasons);
     if (u.blocking.length) throw new QuotingError('refused', `This option cannot be chosen, even if you acknowledge what is not priced: ${u.blocking.map((x) => x.text).join(' ')}`.trim(), { blocking: u.blocking.map((x) => ({ code: x.code, component: x.component })) });
     items = u.items;
     const need = ackSatisfied(items, acknowledgedReasons);
+    const unasked = need.missing.find((i) => i.ask);
+    if (unasked) throw new QuotingError('refused', `${unasked.text}: say whether they are included in the partner’s price or not before choosing it.`,
+      { unpriced: items.map((i) => ({ component: i.component, codes: i.codes, text: i.text, ...(i.charges ? { charges: i.charges } : {}), ...(i.ask ? { ask: i.ask } : {}) })), missing: need.missing.map((i) => i.component), question: 'dest_charges' });
     if (!need.ok) {
       throw new QuotingError('refused', `This option is incomplete. To choose it, acknowledge that ${need.missing.map((i) => i.text.charAt(0).toLowerCase() + i.text.slice(1)).join('; ')}. It will be stated as not included in the quotation.`,
-        { unpriced: items.map((i) => ({ component: i.component, codes: i.codes, text: i.text, ...(i.charges ? { charges: i.charges } : {}) })), missing: need.missing.map((i) => i.component) });
+        { unpriced: items.map((i) => ({ component: i.component, codes: i.codes, text: i.text, ...(i.charges ? { charges: i.charges } : {}), ...(i.ask ? { ask: i.ask } : {}) })), missing: need.missing.map((i) => i.component) });
     }
   }
   const now = o2.now ?? new Date();
@@ -78,27 +85,51 @@ export async function chooseOption(tx: Tx, actor: string, rfqId: string, optionI
   // the owner's safeguard: when the quote does not say where its rate stops, ask once whether it covers delivery to the destination (a No opens the second-lane review; it does not block the choice)
   const covs = await settleCoverage(tx, actor, rfqId, { id: optionId, partnerQuoteIds: o.partner_quote_ids as string[] }, o2.coverage, now);
   // Owner, round 4.0: a "No" makes the option INCOMPLETE AT ONCE (a stops_short reason), adds the exclusion to the quotation (the acknowledgement below) and the comparison is MARKED AGAIN
-  // (Lowest price moves to the cheapest complete option). The No itself is the acknowledgement that delivery is not covered: no extra click. The price does not move (build.ts: reachDenied).
+  // (Lowest price moves to the cheapest complete option). The No itself is the acknowledgement that delivery is not covered (and of the charges at the stop the partner leaves out): no extra click.
+  // The price does not move (round 5.0: DESTINATION-CHARGES.md keeps our tariff and the partner's prices through a No; checked below).
+  // Round 5.0 (DESTINATION-CHARGES.md rows R, Q): the partner says nothing of the destination charges, and the person SAID which (checked above: no answer, no choice). Stored and audited beside the coverage
+  // answers, never carried to another quote (it bears on the price); the comparison is built again with it, so the option is priced as the person said.
+  const asked = items.find((i) => i.ask);
+  const destAnswer = asked ? destChargesAnswerOf(acknowledgedReasons) : null;
+  if (asked && destAnswer) {
+    const rec: DestChargesAnswer = { field: 'dest_charges', option_id: optionId, quote_ids: [asked.ask!.quote], answer: destAnswer, by: actor, at: now.toISOString(), destination: asked.ask!.dest, basis: 'person', tariff: asked.ask!.tariff, currency: asked.ask!.currency };
+    await tx.query(`UPDATE rfq SET coverage_confirmed = coverage_confirmed || $2::jsonb WHERE id = $1`, [rfqId, JSON.stringify([rec])]);
+    const cd = { option_id: optionId, quote_ids: rec.quote_ids, answer: destAnswer, destination: rec.destination, tariff: rec.tariff ?? null, currency: rec.currency ?? null, by: actor };
+    await addTimeline(tx, { rfqId, actor, kind: 'compare.dest_charges_confirmed', data: cd });
+    await audit(tx, { actor, action: 'compare.dest_charges_confirmed', entity: 'rfq', entityId: rfqId, data: cd });
+  }
   const said = covs.filter((c) => c.answer === 'no').flatMap((c) => c.quote_ids);
   const shortAlready = (id: string) => reasons.some((x) => x.code === 'stops_short' && (o.partner_quote_ids.length === 1 || o.partner_quote_ids[Number(x.params?.leg ?? 1) - 1] === id));
   let chosenId = optionId, complete = !!o.complete;
   // what the timeline, the audit and the answer say was chosen: the option as chosen, or (after a No rebuilt the options) the REBUILT option (round 4.0 W3 review, N3)
   let chosen = { partnerQuoteIds: o.partner_quote_ids as string[], partnerNames: o.partner_names as string[], price: Number(o.price), currency: String(o.currency).trim(), incoterm: o.incoterm as string | null,
     validUntil: o.valid_until ? new Date(o.valid_until).toISOString().slice(0, 10) : null, transitDays: o.transit_days as number | null };
-  if (said.some((id) => !shortAlready(id))) {
+  if (said.some((id) => !shortAlready(id)) || destAnswer) {
     const built = await buildOptions(tx, rfqId, { now });
     const same = (ids: string[]) => ids.length === o.partner_quote_ids.length && ids.every((id: string, i: number) => id === o.partner_quote_ids[i]);
     const again = built.options.find((x) => same(x.partnerQuoteIds));
     if (!again || !again.eligible || again.price == null) throw new QuotingError('conflict', 'The prices were compared again since: choose from the new comparison.');
+    // the markup preview the person confirmed was worked out on the price they saw: the quotation is never made on another one. The table keeps the price through a No (DESTINATION-CHARGES.md:
+    // our tariff stays for the destination's own charges, the partner's lines and words stay), so this never fires; if it ever did, nothing is saved and the person sees the new price first.
+    // the one move the person saw and chose: "Not included: add our tariff (<amount>)" adds that amount (the screen's markup preview adds it too)
+    // and a No on a rate whose charges the partner priced or said (P2, I2, C2): our tariff for the destination's own charges, shown beside the No
+    const T = Number((o.components as { dest_tariff?: number | null } | null)?.dest_tariff ?? 0) || 0;
+    const lastId = (o.partner_quote_ids as string[])[(o.partner_quote_ids as string[]).length - 1]!;
+    const shortNow = said.includes(lastId) && !shortAlready(lastId);
+    const destFrom = (o.components as { destination?: { from?: string | null } } | null)?.destination?.from ?? null;
+    const partnerHad = destFrom === 'quote' || destFrom === 'covered' || destFrom === 'included' || reasons.some((x) => x.code === 'dest_words_differ');
+    const adds = destAnswer === 'not_included' || (shortNow && (partnerHad || destAnswer === 'included'));
+    const expected = Math.round((Number(o.price) + (adds ? T : 0)) * 100) / 100;
+    if (Number(again.price) !== expected) throw new QuotingError('conflict', `The price changed when your answer was applied (${String(o.currency).trim()} ${expected.toFixed(2)} to ${Number(again.price).toFixed(2)}): nothing was saved. Compare again and check the markup.`, { answer: 'option', price_before: String(expected), price_after: String(Number(again.price)) });
     const u = unpricedItems(again.incompleteReasons);
     if (u.blocking.length) throw new QuotingError('refused', `This option cannot be chosen, even if you acknowledge what is not priced: ${u.blocking.map((x) => x.text).join(' ')}`.trim(), { blocking: u.blocking.map((x) => ({ code: x.code, component: x.component })) });
-    const need = ackSatisfied(u.items, [...acknowledgedReasons, ...(items.length ? items.map((i) => i.component) : []), 'stops_short', ...(again.components.destination.state === 'missing' ? ['destination'] : [])]);
+    const need = ackSatisfied(u.items, [...acknowledgedReasons, ...(items.length ? items.map((i) => i.component) : []), 'stops_short', 'stop_charges_excluded', ...(destAnswer ? [`destination:${destAnswer}`] : []), ...(again.components.destination.state === 'missing' || shortNow ? ['destination'] : [])]);   // the No is the acknowledgement of every line it adds (shown beside it)
     if (!need.ok) throw new QuotingError('refused', `This option is incomplete. To choose it, acknowledge that ${need.missing.map((i) => i.text.charAt(0).toLowerCase() + i.text.slice(1)).join('; ')}. It will be stated as not included in the quotation.`,
       { unpriced: u.items.map((i) => ({ component: i.component, codes: i.codes, text: i.text, ...(i.charges ? { charges: i.charges } : {}) })), missing: need.missing.map((i) => i.component) });
     items = u.items; chosenId = again.id; complete = again.complete;
     chosen = { partnerQuoteIds: again.partnerQuoteIds, partnerNames: again.partnerNames, price: Number(again.price), currency: String(again.currency).trim(), incoterm: again.incoterm, validUntil: again.validUntil ? String(again.validUntil).slice(0, 10) : null, transitDays: again.transitDays };
     const suggestedNow = built.options.find((x) => x.suggested)?.id ?? null;
-    const data = { run_id: built.runId, options: built.options.length, complete: built.options.filter((x) => x.complete).length, eligible: built.options.filter((x) => x.complete && x.eligible).length, suggested: suggestedNow, capped: built.notes.some((n) => n.code === 'capped'), reviews_opened: 0, reason: 'coverage_no' };
+    const data = { run_id: built.runId, options: built.options.length, complete: built.options.filter((x) => x.complete).length, eligible: built.options.filter((x) => x.complete && x.eligible).length, suggested: suggestedNow, capped: built.notes.some((n) => n.code === 'capped'), reviews_opened: 0, reason: destAnswer && !said.length ? 'dest_charges' : 'coverage_no' };
     await addTimeline(tx, { rfqId, actor, kind: 'compare.built', data });
     await audit(tx, { actor, action: 'compare.built', entity: 'rfq', entityId: rfqId, data });
   }
@@ -149,7 +180,7 @@ export interface OptionView {
   /** Two-lane RFQs: ONE quote prices both lanes (a THROUGH rate). */
   through: boolean;
   /** What an incomplete option does not price (origin and destination charges), as the person must acknowledge it to choose it; empty for a complete option. */
-  unpriced: Array<{ component: 'origin' | 'destination' | 'charges'; codes: string[]; text: string; charges?: Array<{ label: string; section: string }> }>;
+  unpriced: UnpricedItem[];
   /** Eligible, priced, and nothing that can never be acknowledged: it can be chosen (after the acknowledgement when it is incomplete). */
   choosable: boolean;
   /** Choosing this option asks once, for every quote of it, whether the rate covers delivery to the destination (needed = not answered yet for these quotes). */

@@ -74,7 +74,7 @@ function Summary({ q, rfqId }: { q: NonNullable<QuotationData['quotation']>; rfq
       {q.exclusions.length > 0 && (
         <div className="notice" data-testid="quotation-exclusions" role="status">
           <p style={{ margin: 0 }}><b><T>The quotation states that this is not included:</T></b></p>
-          <ul className="plain-list">{exclusionLines(q.exclusions).map((e) => <li key={e.key} data-component={e.component} dir="auto">{e.label != null ? tr('{label} not included (its quantity was not stated)', { label: e.label }) : trd(e.text)}</li>)}</ul>
+          <ul className="plain-list">{exclusionLines(q.exclusions).map((e) => <li key={e.key} data-component={e.component} dir="auto">{e.label != null ? tr('{label} not included (its quantity was not stated)', { label: e.label }) : e.vars ? <TD vars={e.vars}>{e.text}</TD> : trd(e.text)}</li>)}</ul>
         </div>
       )}
       {q.terms && <p style={{ margin: 0 }} data-testid="quotation-terms"><b><T>Payment terms</T>:</b> <TermsWords t={q.terms} /></p>}
@@ -199,7 +199,7 @@ export function MarginForm({ rfqId, data, revise, onDone, review }: { rfqId: str
       {data.chosen && data.chosen.unpriced.length > 0 && (
         <div className="notice" data-testid="form-exclusions" role="status">
           <p style={{ margin: 0 }}><b><T>This quotation will state that this is not included:</T></b></p>
-          <ul className="plain-list">{exclusionLines(data.chosen.unpriced).map((e) => <li key={e.key} data-component={e.component} dir="auto">{e.label != null ? tr('{label} not included (its quantity was not stated)', { label: e.label }) : trd(e.text)}</li>)}</ul>
+          <ul className="plain-list">{exclusionLines(data.chosen.unpriced).map((e) => <li key={e.key} data-component={e.component} dir="auto">{e.label != null ? tr('{label} not included (its quantity was not stated)', { label: e.label }) : e.vars ? <TD vars={e.vars}>{e.text}</TD> : trd(e.text)}</li>)}</ul>
         </div>
       )}
       {data.chosen && (data.chosen.legs?.length ?? 0) > 0 && <ChosenLegs chosen={data.chosen} />}

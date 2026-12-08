@@ -1,4 +1,5 @@
 import type { Tx } from '@spot/db';
+import { rfqVisibleSql, type Viewer } from '@spot/kernel';
 import type { PartnerQuoteRead } from '@spot/sourcing';
 import type { ImageReadField } from '@spot/intake';
 import type { VisionReadResult } from './read.ts';
@@ -130,8 +131,10 @@ export function farFrom(amount: number, earlier: number[], o: { minQuotes: numbe
  * The earlier PERSON-CONFIRMED partner quotes of the same lane as this one: same mode, same confirmed origin and destination (UN/LOCODE: a lane whose places are not confirmed has no history), the same
  * container type (FCL) or truck type (FTL), the same currency and unit, received in the 180 days before this quote, on ANOTHER RFQ, from a partner (never the company's own rate sheet), one lane only.
  * Person-confirmed: a person confirmed the image figures, typed the price, or corrected it. A quote read from a mail and never touched by a person is not history, nor an unconfirmed image figure.
+ * Round 5.0 (owner's order, decision 12): ONLY quotes on RFQs the VIEWER may see (rfqVisibleSql: a coordinator's own and unassigned RFQs; a manager's coordinators' RFQs) count, so the flag is worked
+ * out per viewer and a yes/no never rests on another coordinator's RFQ.
  */
-export async function earlierConfirmedRates(tx: Tx, quoteId: string, days: number = FAR.days): Promise<number[]> {
+export async function earlierConfirmedRates(tx: Tx, quoteId: string, viewer: Viewer, days: number = FAR.days): Promise<number[]> {
   const rows = (await tx.query(
     `WITH me AS (
        SELECT q.id, q.rfq_id, q.received_at, trim(q.currency) AS cur, q.unit, l.mode, l.origin_locode, l.dest_locode,
@@ -140,14 +143,15 @@ export async function earlierConfirmedRates(tx: Tx, quoteId: string, days: numbe
        WHERE q.id = $1 AND q.partner_id IS NOT NULL AND NOT q.needs_lane AND coalesce(cardinality(q.lane_ids), 1) = 1 AND l.origin_locode IS NOT NULL AND l.dest_locode IS NOT NULL)
      SELECT p.unit_amount::float8 AS amount
      FROM me, partner_quote p JOIN rfq_lane l ON l.id = coalesce(p.lane_id, p.lane_ids[1]) AND l.tenant_id = p.tenant_id
-     WHERE p.id <> me.id AND p.rfq_id <> me.rfq_id AND p.partner_id IS NOT NULL AND NOT p.needs_lane AND coalesce(cardinality(p.lane_ids), 1) = 1
+       JOIN rfq r ON r.id = p.rfq_id AND r.tenant_id = p.tenant_id
+     WHERE ${rfqVisibleSql(viewer, 3)} AND p.id <> me.id AND p.rfq_id <> me.rfq_id AND p.partner_id IS NOT NULL AND NOT p.needs_lane AND coalesce(cardinality(p.lane_ids), 1) = 1
        AND (p.image_confirmed_by IS NOT NULL OR p.entered_by LIKE 'user:%')
        AND p.received_at < me.received_at AND p.received_at >= me.received_at - make_interval(days => $2::int)
        AND trim(p.currency) = me.cur AND p.unit = me.unit
        AND l.mode = me.mode AND l.origin_locode = me.origin_locode AND l.dest_locode = me.dest_locode
        AND (me.mode <> 'FCL' OR upper(coalesce(l.equipment->>'containerType', l.equipment->>'container_type', '')) = me.ct)
        AND (me.mode <> 'FTL' OR lower(coalesce(l.equipment->>'truckType', l.equipment->>'truck_type', '')) = me.tt)`,
-    [quoteId, days])).rows as Array<{ amount: number }>;
+    [quoteId, days, viewer.userId])).rows as Array<{ amount: number }>;
   return rows.map((r) => Number(r.amount));
 }
 
@@ -164,8 +168,8 @@ export interface ImageChecks {
 }
 type QuoteRow = { id: string; read_from_image?: boolean | null; image_confirmed_by?: string | null; status?: string; currency: string; unit_amount: number | string; charges?: unknown; evidence?: Record<string, string> | null };
 
-/** The checks for one quote read from an image and not yet confirmed; null for any other quote. Reads; changes nothing. */
-export async function imageChecksOf(tx: Tx, q: QuoteRow): Promise<ImageChecks | null> {
+/** The checks for one quote read from an image and not yet confirmed; null for any other quote. Reads; changes nothing. `viewer`: the person the checks are shown to (the far flag counts only RFQs they may see). */
+export async function imageChecksOf(tx: Tx, q: QuoteRow, viewer: Viewer): Promise<ImageChecks | null> {
   if (!q.read_from_image || q.image_confirmed_by || q.status !== 'received') return null;
   const a = quoteArithmetic({ currency: q.currency, unit_amount: Number(q.unit_amount), charges: q.charges as ChargeLike[] | null });
   const two = q.evidence?.[TWO_READINGS_KEY];
@@ -173,15 +177,15 @@ export async function imageChecksOf(tx: Tx, q: QuoteRow): Promise<ImageChecks | 
   return {
     arithmetic: { rate: a.rate ? { sum: a.rate.sum } : null, lines: a.holds.filter((l) => l !== a.rate).map((l) => ({ label: l.label, sum: l.sum })), broken: a.broken.map((l) => ({ label: l.label, sum: l.sum, stated: l.stated })) },
     readingsDiffer,
-    far: farFrom(Number(q.unit_amount), await earlierConfirmedRates(tx, q.id)),
+    far: farFrom(Number(q.unit_amount), await earlierConfirmedRates(tx, q.id, viewer)),
   };
 }
 
 /** The quotes of an RFQ with `image_checks` beside each unconfirmed image-read one. The quotes themselves are returned as they are: no figure, total or price is changed. */
-export async function withImageChecks<T extends QuoteRow>(tx: Tx, quotes: T[]): Promise<Array<T & { image_checks?: ImageChecks }>> {
+export async function withImageChecks<T extends QuoteRow>(tx: Tx, quotes: T[], viewer: Viewer): Promise<Array<T & { image_checks?: ImageChecks }>> {
   const out: Array<T & { image_checks?: ImageChecks }> = [];
   for (const q of quotes) {
-    const c = await imageChecksOf(tx, q);
+    const c = await imageChecksOf(tx, q, viewer);
     out.push(c ? { ...q, image_checks: c } : q);
   }
   return out;

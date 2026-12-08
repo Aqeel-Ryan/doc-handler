@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
 import { HANDOVER_OUTSIDE, shownCount, addTimeline, audit, canEditRfq, canPassOn, factsOf, invalidateFor, listAutoConfirmations, loadPortResolver, portModeOfLane, flagDuplicatesFor, recordFieldSources, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
-import { ColleagueError, mustBeInside, cardVisibleSql, addSecondLane, answerReview, claimRfq, copyFromRfq, repeatSources, RepeatError, confirmCustomerName, pickCustomer, PickError, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, redoQuestionsLanguage, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead, AddressError, confirmCustomerAddress, customerAddressView, noteGoodsEdit } from '@spot/intake/service';
+import { ColleagueError, mustBeInside, cardVisibleSql, addSecondLane, answerReview, claimRfq, copyFromRfq, repeatSources, RepeatError, confirmCustomerName, pickCustomer, PickError, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, redoQuestionsLanguage, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead, AddressError, confirmCustomerAddress, customerAddressView, noteGoodsEdit, answerCargoFlag, CargoFlagError, type CargoFlagAnswer } from '@spot/intake/service';
 import { assemble, IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, readParties, readPlainRequest, type Facts, type ImageField } from '@spot/intake';
 import { makeReadEnquiryImages } from '@spot/vision';
 import { loadMailAttachment } from './attachment-view.ts';
@@ -36,6 +36,17 @@ const CHECK_REQUEST = z.object({
   address: z.object({ confirm: z.literal(true) }).strict().optional(),
   image: z.object({ confirm: z.literal(true), fields: z.record(z.string(), z.union([z.string().max(2000), z.number(), z.boolean(), z.null()])).optional() }).strict().optional(),
   release: RELEASE_BODY.strict().optional(),
+  /**
+   * Round 5.0: the answers to an open dangerous-goods or temperature check (the model and the rules did not agree; partners are not asked until it is answered). `dangerousGoods`: yes or no.
+   * `reefer`: no, or yes WITH the temperature (a figure in `min` and/or `max`, in C or F).
+   */
+  cargo: z.object({
+    dangerousGoods: z.boolean().optional(),
+    reefer: z.union([
+      z.object({ yes: z.literal(false) }).strict(),
+      z.object({ yes: z.literal(true), min: z.number().nullable(), max: z.number().nullable(), unit: z.enum(['C', 'F']) }).strict(),
+    ]).optional(),
+  }).strict().optional(),
   /**
    * The screen's own button accepts what the screen SHOWED as recommended (decision 46): no confirm click per field. The server applies only what it recorded as shown to this person (a value never shown is never applied,
    * whatever this says), and an answer given above for the same thing wins. Editing a recommended value is an answer of the person and a correction of what was learned.
@@ -640,6 +651,12 @@ export class RfqsController {
       }
       if (b.image) { await named('image', () => this.imageStep(tx, req, id, r, { fields: b.image!.fields })); answered.push('image'); await fresh(); }
       if (b.release) { await named('release', () => this.releaseStep(tx, req, id, b.release!)); answered.push('release'); await fresh(); }
+      if (b.cargo?.dangerousGoods !== undefined) { await named('cargo_dangerous_goods', () => this.cargoFlagStep(tx, req, id, { kind: 'dangerous_goods', yes: b.cargo!.dangerousGoods! })); answered.push('cargo_dangerous_goods'); }
+      if (b.cargo?.reefer) {
+        const rf = b.cargo.reefer;
+        await named('cargo_reefer', () => this.cargoFlagStep(tx, req, id, rf.yes ? { kind: 'reefer', yes: true, temperature: { min: rf.min, max: rf.max, unit: rf.unit } } : { kind: 'reefer', yes: false }));
+        answered.push('cargo_reefer');
+      }
       if (a) accepted.push(...(await named('places', () => acceptPlaces(tx, a, id, skip))));
       if (accepted.length) await noteAccepted(tx, req.actor, id, accepted);
       // what was shown to this person and could not be applied (the entry changed since, the value no longer fits, the person may not set it): said, not hidden
@@ -648,6 +665,12 @@ export class RfqsController {
       if (b.start) { started = await named('start', () => startSourcing(tx, req.actor, id, { partnerIds: b.start!.partnerIds, now: this.deps.now() })); answered.push('start'); }
       return { ok: true, answered, started, accepted: accepted.length, notApplied };
     });
+  }
+
+  /** Round 5.0: the person's answer to an open dangerous-goods or temperature check (answerCargoFlag). 409 not_open when there is none; 422 temperature_needed for a reefer with no usable temperature. */
+  private async cargoFlagStep(tx: Tx, req: AuthedRequest, id: string, a: CargoFlagAnswer) {
+    try { return await answerCargoFlag(tx, { ...a, rfqId: id, actor: req.actor }); }
+    catch (e) { if (e instanceof CargoFlagError) throw new Coded(e.code === 'not_open' ? 409 : 422, e.code, e.message); throw e; }
   }
 
   /** "This customer name is right" (one click) or a corrected name. A quotation cannot be drafted until a person has done one of them. Recorded. */

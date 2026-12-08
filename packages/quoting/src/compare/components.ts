@@ -1,4 +1,5 @@
 import { round2 } from '../margin/price.ts';
+import { destinationOutcome, type DestReach, type DestWords } from './destination-case.ts';
 
 /**
  * What the customer's side pays, by Incoterm (2020) and by whether OUR customer is the buyer or the seller: docs/plans/SPOT-PLAN.md section 9.
@@ -93,12 +94,14 @@ export interface PartResult {
   amount: number | null;
   currency: string;
   /** 'quote' (a charge line or the freight total of the partner's quote), 'tariff' (the destination tariff), 'covered' (a person said the typed price covers it: state 'priced', no amount of its own, never added twice)
-   * or 'reaches' (destination only: the partner's rate reaches the destination by its coverage reading, so our tariff does not fill it; state 'priced', no amount of its own; owner, round 4.0). */
-  from: 'quote' | 'tariff' | 'covered' | 'reaches' | null;
+   * or 'reaches' (destination only: the partner's rate reaches the destination by its coverage reading, so our tariff does not fill it; state 'priced', no amount of its own; owner, round 4.0)
+   * or 'included' (destination only, round 5.0: the partner's own words say the destination charges are included in its price; state 'priced', no amount of its own; DESTINATION-CHARGES.md rows I1, I2).
+   * 'reaches' is no longer set (round 5.0: a door rate alone does not say the charges are covered); it stays in the type for rows stored before. */
+  from: 'quote' | 'tariff' | 'covered' | 'reaches' | 'included' | null;
   /** Said beside the number: "no exchange rate", "the partner says destination charges are not included". */
   note: string | null;
 }
-export interface ComparedReason { code: 'part_missing' | 'no_rate' | 'freight_unpriced'; component: Component | 'all'; text: string; params: Record<string, string> }
+export interface ComparedReason { code: 'part_missing' | 'no_rate' | 'freight_unpriced' | 'dest_words_differ' | 'stop_charges_excluded' | 'dest_charges_ask'; component: Component | 'all'; text: string; params: Record<string, string> }
 /**
  * What our own destination tariff offers for this shipment (looked up and priced by the caller; this file stays pure). `found`: at least one line applies to the RFQ's destination, mode and size.
  * `totals`: the priced lines per currency; `unpriced`: lines the RFQ cannot price (their words), in which case the tariff is not used.
@@ -131,6 +134,14 @@ export interface PricedInput {
    * destination is a gap nobody priced (stated as not included).
    */
   reachDenied?: boolean;
+  /**
+   * Round 5.0 (DESTINATION-CHARGES.md): where the rate ends (destination-case.ts DestReach) and what the partner's own words say about the destination charges. When `reach` is given it is used as it is
+   * ('stops_short' covers a person's No and "one lane is enough"); absent, `reaches` / `reachDenied` above say it ('reaches' / 'stops_short'), else 'not_stated'.
+   */
+  reach?: DestReach;
+  destWords?: DestWords;
+  /** A person's answer about the destination charges the partner says nothing of (destination-case.ts DestCase.answer). */
+  destAnswer?: 'included' | 'not_included' | null;
 }
 
 /** The end of the reason for a destination gap nobody priced and our tariff cannot fill. */
@@ -187,38 +198,81 @@ export function comparedPrice(need: Needed, q: PricedInput, convert: (amount: nu
   }
 
   let price = 0, any = false;
+  // round 5.0 (second W3 review): rows P2, I2, C2. On a rate that stops short, what the partner priced or said is about the charges at the STOP; the destination's OWN charges are our tariff where it has a
+  // line (added to the partner's), otherwise stated ("Destination charges not included"). Nothing is left unsaid for the customer to read as included.
+  const destReach: DestReach = q.reach ?? (q.reachDenied === true ? 'stops_short' : q.reaches === true ? 'reaches' : 'not_stated');
+  const ownCharges = (r: PartResult, row: string): void => {
+    if (tariff?.found && !tariff.unpriced.length) {
+      let sum = 0, noRate: string | null = null;
+      for (const t of tariff.totals) { const v = convert(t.total, t.currency); if (v == null) { noRate = t.currency; break; } sum += v; }
+      if (noRate) { reasons.push({ code: 'no_rate', component: 'destination', text: `No exchange rate from ${noRate} to ${currency}, so our destination tariff cannot be priced in ${currency}. Add the rate on the Exchange rates page.`, params: { from: noRate, to: currency, component: 'destination', source: 'tariff', row } }); return; }
+      const t = round2(sum);
+      if (r.state === 'missing') { r.state = 'filled'; r.from = 'tariff'; }   // C2: nothing of the partner's is priced, the destination's own charges are our tariff
+      r.amount = round2((r.amount ?? 0) + t); price += t; any = true;
+      r.note = `${r.note ? `${r.note} ` : ''}Plus our tariff for the destination’s own charges, ${currency} ${t.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`;
+      return;
+    }
+    reasons.push({ code: 'part_missing', component: 'destination', text: `Nobody priced the destination’s own charges (the partner’s rate stops short), and under ${need.incoterm ?? 'this Incoterm'} they are ours to pay. ${NO_TARIFF_LINE}`, params: { component: 'destination', incoterm: need.incoterm ?? '', note: '', own: '1', row } });
+  };
   for (const c of ['origin', 'freight', 'destination'] as const) {
     const r = components[c];
     if (!need.needs.includes(c)) { r.state = 'not_needed'; continue; }   // not ours to pay: shown (with its amount when the partner gave one), not added
-    if (r.state === 'priced' || r.state === 'filled') { price += r.amount ?? 0; any = true; }
+    if (r.state === 'priced' || r.state === 'filled') {
+      price += r.amount ?? 0; any = true;
+      if (c === 'destination' && destReach === 'stops_short' && (r.from === 'quote' || r.from === 'covered')) ownCharges(r, 'P2');
+    }
     else if (!reasons.some((x) => x.component === c)) {
-      // OUR OWN destination tariff never fills a destination the partner's price already covers (owner, round 4.0): it counts as priced by the partner's rate, with no amount of its own
-      if (c === 'destination' && tariff?.found && q.reaches === true) {
-        r.state = 'priced'; r.amount = null; r.from = 'reaches'; r.note = 'Covered by the partner’s price: it reaches the destination, so our tariff is not added.';
-        any = true;
-        continue;
-      }
-      // OUR OWN destination tariff fills a destination gap nobody priced (a partner's own destination charges, when stated, were taken above and always win: nothing is added twice)
-      if (c === 'destination' && tariff?.found && q.reachDenied !== true) {
-        if (tariff.unpriced.length) {
-          reasons.push({ code: 'part_missing', component: c, text: `Nobody priced the destination charges, and under ${need.incoterm ?? 'this Incoterm'} it is ours to pay. Our tariff has a line that cannot be worked out for this shipment: ${tariff.unpriced.join('; ')}.`, params: { component: c, incoterm: need.incoterm ?? '', note: '', tariff: 'unpriced', lines: tariff.unpriced.join('; '), ...(tariff.unpricedAr?.length ? { lines_ar: tariff.unpricedAr.join('؛ ') } : {}) } });
+      let destRow: string | null = null;
+      if (c === 'destination') {
+        // round 5.0: ONE table decides (destination-case.ts, docs/records/DESTINATION-CHARGES.md): priced by the partner's words or its reach, by our tariff, stated as not included, or asked
+        const reach = destReach;
+        const tstate = !tariff?.found ? 'none' as const : tariff.unpriced.length ? 'unpriced' as const : 'priced' as const;
+        const d = destinationOutcome({ ours: true, priced: null, words: q.destWords ?? null, reach, tariff: tstate, answer: q.destAnswer ?? null });
+        destRow = d.row;
+        if (d.by === 'partner') {
+          r.state = 'priced'; r.amount = null; r.from = d.from;
+          r.note = q.destWords === 'included' ? 'The partner says the destination charges are included in its price, so our tariff is not added.' : 'A person said the destination charges are included in the partner’s price, so our tariff is not added.';
+          any = true;
+          if (d.own) { r.note = q.destWords === 'included' ? 'The partner says the destination charges where its rate stops are included in its price.' : 'A person said the destination charges are included in the partner’s price, where its rate stops.'; ownCharges(r, d.row); }
           continue;
         }
-        let sum = 0, noRate: string | null = null;
-        for (const t of tariff.totals) { const v = convert(t.total, t.currency); if (v == null) { noRate = t.currency; break; } sum += v; }
-        if (noRate) {
-          r.note = `No exchange rate from ${noRate} to ${currency}.`;
-          reasons.push({ code: 'no_rate', component: c, text: `No exchange rate from ${noRate} to ${currency}, so our destination tariff cannot be priced in ${currency}. Add the rate on the Exchange rates page.`, params: { from: noRate, to: currency, component: c, source: 'tariff' } });
+        if (d.by === 'ask' && d.ask === 'charges') {
+          // the partner says nothing of the destination charges: the person is asked on choosing (never assumed either way). What "Not included" would add: our tariff, in the company currency
+          let add: number | null = null;
+          if (tstate === 'priced') { let sum = 0, ok = true; for (const t of tariff!.totals) { const v = convert(t.total, t.currency); if (v == null) { ok = false; break; } sum += v; } add = ok ? round2(sum) : null; }
+          reasons.push({ code: 'dest_charges_ask', component: c, text: 'The partner’s price does not say whether the destination charges are included: say which when you choose it.', params: { component: c, row: d.row, ...(add != null ? { tariff: add.toFixed(2), currency } : {}) } });
           continue;
         }
-        r.state = 'filled'; r.amount = round2(sum); r.from = 'tariff';
-        r.note = `Destination charges: our tariff, ${currency} ${round2(sum).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-        price += r.amount; any = true;
-        continue;
+        if (d.by === 'ask') {
+          reasons.push({ code: 'dest_words_differ', component: c, text: 'The partner’s words on the destination charges differ: one says they are included, another that they are not. Read the partner’s mail: they are not priced until you correct the quote.', params: { component: c, row: d.row } });
+          if (d.own) ownCharges(r, d.row);
+          continue;
+        }
+        // the partner SAYS the destination charges where its rate stops are not included (rows S3, S4): stated by place (build.ts names it), beside whatever prices the destination's own charges
+        if (d.stopChargesExcluded) reasons.push({ code: 'stop_charges_excluded', component: c, text: 'The partner says the destination charges where its rate stops are not included.', params: { component: c, row: d.row } });
+        // OUR OWN destination tariff fills the destination charges nobody priced (a partner's own destination charges, when stated, were taken above and always win: nothing is added twice).
+        // Also on a rate that stops short (main session, round 5.0): the tariff prices the destination's own charges, and only what nobody priced is stated.
+        if (d.by === 'tariff' && tariff) {
+          let sum = 0, noRate: string | null = null;
+          for (const t of tariff.totals) { const v = convert(t.total, t.currency); if (v == null) { noRate = t.currency; break; } sum += v; }
+          if (noRate) {
+            r.note = `No exchange rate from ${noRate} to ${currency}.`;
+            reasons.push({ code: 'no_rate', component: c, text: `No exchange rate from ${noRate} to ${currency}, so our destination tariff cannot be priced in ${currency}. Add the rate on the Exchange rates page.`, params: { from: noRate, to: currency, component: c, source: 'tariff' } });
+            continue;
+          }
+          r.state = 'filled'; r.amount = round2(sum); r.from = 'tariff';
+          r.note = `Destination charges: our tariff, ${currency} ${round2(sum).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+          price += r.amount; any = true;
+          continue;
+        }
+        if (tariff?.found && tariff.unpriced.length) {
+          reasons.push({ code: 'part_missing', component: c, text: `Nobody priced the destination charges, and under ${need.incoterm ?? 'this Incoterm'} it is ours to pay. Our tariff has a line that cannot be worked out for this shipment: ${tariff.unpriced.join('; ')}.`, params: { component: c, incoterm: need.incoterm ?? '', note: '', tariff: 'unpriced', lines: tariff.unpriced.join('; '), ...(tariff.unpricedAr?.length ? { lines_ar: tariff.unpricedAr.join('؛ ') } : {}), row: d.row } });
+          continue;
+        }
       }
       const gap = c === 'destination' ? ` ${NO_TARIFF_LINE}` : '';
       const partner = r.note ? ` ${r.note}` : '';
-      reasons.push({ code: 'part_missing', component: c, text: `Nobody priced the ${label[c]}, and under ${need.incoterm ?? 'this Incoterm'} it is ours to pay.${partner}${gap}`.replace(/\s+/g, ' ').trim(), params: { component: c, incoterm: need.incoterm ?? '', note: r.note ?? '' } });
+      reasons.push({ code: 'part_missing', component: c, text: `Nobody priced the ${label[c]}, and under ${need.incoterm ?? 'this Incoterm'} it is ours to pay.${partner}${gap}`.replace(/\s+/g, ' ').trim(), params: { component: c, incoterm: need.incoterm ?? '', note: r.note ?? '', ...(destRow ? { row: destRow } : {}) } });
     }
   }
   return { components, price: any ? round2(price) : null, reasons };

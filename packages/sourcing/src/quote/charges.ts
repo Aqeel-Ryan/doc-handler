@@ -94,7 +94,9 @@ export function readCharges(input: string): QuoteExtras {
     if (dest) {
       section = 'destination';
       const who = payerOf(l);
-      if (NOT_INCLUDED.test(l) || !amounts.length) notes.push(`Destination charges are NOT included${who ? ` (for ${who}’s account)` : ''}.`);
+      // round 5.0: a heading with no amount that SAYS the charges are included ("Destination charges included") is not a "not included" note (docs/records/DESTINATION-CHARGES.md)
+      const saysIncluded = !amounts.length && !NOT_INCLUDED.test(l) && /\b(?:incl(?:uded|uding|usive|\.)?|inclusive\s+of|covered|all[\s-]?in)\b/i.test(l);
+      if (NOT_INCLUDED.test(l) || (!amounts.length && !saysIncluded)) notes.push(`Destination charges are NOT included${who ? ` (for ${who}’s account)` : ''}.`);
     } else if (origin) {
       section = 'origin';
       const who = payerOf(l);

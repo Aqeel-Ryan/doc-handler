@@ -7,7 +7,8 @@ import { comparedPrice, neededComponents, type PricedInput, type TariffOffer } f
 const same = (a: number, c: string) => (c === 'USD' ? a : null);
 const eur = (a: number, c: string) => (c === 'USD' ? a : c === 'EUR' ? a * 1.1 : null);
 const lane1: PricedInput = { freight: { amount: 1200, currency: 'USD' }, sections: [{ section: 'origin', currency: 'USD', total: 150 }, { section: 'destination', currency: 'USD', total: 80 }], chargeNotes: [] };
-const lane2: PricedInput = { freight: { amount: 400, currency: 'USD' }, sections: [{ section: 'origin', currency: 'USD', total: 60 }, { section: 'destination', currency: 'USD', total: 90 }], chargeNotes: [] };
+// round 5.0: a stated port end (row E of DESTINATION-CHARGES.md) with a person's "Not included" answer (E1 is asked), so a destination gap is settled by the words, not asked
+const lane2: PricedInput = { freight: { amount: 400, currency: 'USD' }, sections: [{ section: 'origin', currency: 'USD', total: 60 }, { section: 'destination', currency: 'USD', total: 90 }], chargeNotes: [], reach: 'stated', destAnswer: 'not_included' };
 const need = (term: string, role: 'buyer' | 'seller') => neededComponents(term, role, { mode: 'FCL' });
 
 describe('the Incoterm across two lanes: origin from lane 1, destination from the last lane, freight from both, nothing counted twice', () => {

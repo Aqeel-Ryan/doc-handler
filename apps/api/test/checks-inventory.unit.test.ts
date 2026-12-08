@@ -13,10 +13,11 @@ interface Check { id: string; what: string; enforcedBy: string; where: string; p
 const checks = JSON.parse(block) as Check[];
 
 describe('the checks inventory', () => {
-  it('lists the nineteen checks (the fifteen and the four of After Won), each once', () => {
+  it('lists the twenty checks (the fifteen, the four of After Won and the dangerous-goods and temperature check of round 5.0), each once', () => {
     const ids = checks.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toHaveLength(19);
+    expect(ids).toHaveLength(20);
+    expect(ids).toContain('cargo_flag_answered');
     for (const must of ['customer_address_confirmed', 'customer_name_confirmed', 'lane_places_equipment', 'duplicate_hold', 'image_read_confirmed', 'partner_image_figures_confirmed', 'coverage_confirmed', 'incomplete_acknowledged', 'sanctions_match_blocks', 'approval_before_send', 'no_customer_in_partner_text', 'quotation_current_and_valid', 'content_hash', 'send_limits_and_mailbox', 'no_send_without_person']) expect(ids, must).toContain(must);
   });
   it('every check is enforced by the server and has its own test, found by its exact id, that asserts something', () => {
@@ -64,6 +65,6 @@ describe('the ways a review is answered without a new click', () => {
   });
   it('the fifteen checks are still there, untouched, and each of them still has its own [check:id] test (they block when nothing is known)', () => {
     expect(checks.slice(0, 15).map((c) => c.id)).toEqual(['customer_address_confirmed', ...checks.slice(1, 15).map((c) => c.id)]);   // the first fifteen are the earlier ones, in their order
-    expect(checks).toHaveLength(19);   // and the four of round 2.3 follow them
+    expect(checks).toHaveLength(20);   // and the four of round 2.3 follow them, then the one of round 5.0 (cargo_flag_answered)
   });
 });

@@ -12,3 +12,4 @@ export * from './transport.ts';
 export * from './outgoing.ts';
 export * from './media.ts';
 export * from './account.ts';
+export * from './stops.ts';

@@ -1,5 +1,5 @@
 import { withoutTenant, withTenant, type Db, type Tx } from '@spot/db';
-import { isWorkingNow, type WorkingCalendar } from '@spot/kernel';
+import { isWorkingNow, waAlertKey, type WorkingCalendar } from '@spot/kernel';
 import type { WaTransport } from '../whatsapp/transport.ts';
 import { identityOfUser, staffLine } from './identity.ts';
 import { sendStaff, type StaffMessage } from './door.ts';
@@ -10,7 +10,7 @@ import { fillStaff, KIND_TEMPLATE, MORE_UPDATES, NEVER_ON_STAFF_LINE, STAFF_KIND
 /**
  * THE ALERT DISPATCHER OF THE STAFF LINE (decision 67: "Updates follow ALERTS-QUIET.md: only when someone is waiting on that person"; WHATSAPP-TEMPLATES 3.1 and 3.4; WHATSAPP-RECONCILE 4.4 step 5).
  * It never raises an alert (ALERTS-QUIET decides that, unchanged) and never writes one: it COPIES an alert row that exists to the person's linked number, when ALL hold:
- *  - the person linked a number on the staff line, did not send STOP, and switched that kind on (off by default) before the alert was raised;
+ *  - the person linked a number on the staff line, did not send STOP, and answered "on" for that kind (the ask-once choice wa_alert_<kind>, round 5.0; off until answered) before the alert was raised;
  *  - the kind may go on the staff line (never `sanctions`: the owner's ruling; never `account_locked`: the Admin has no staff line);
  *  - it is the company's working time (Owner's calendar); outside it the copy WAITS (queued) and goes at the next working moment, oldest first;
  *  - at most 6 copies an hour and 30 a working day per person; past either, ONE `spot_more_updates` with the count waiting (not counted in the limits);
@@ -29,17 +29,18 @@ async function calendarOf(tx: Tx): Promise<WorkingCalendar & { unclaimedHours: n
   return { workingDays: s.working_days, start: String(s.working_start).slice(0, 5), end: String(s.working_end).slice(0, 5), timeZone: s.timezone, holidays, unclaimedHours: Number(s.unclaimed_alert_hours), approvalHours: Number(s.approval_wait_hours), prices: s.whatsapp_prices_enabled === true };
 }
 
-/** Makes the queued copies of the alerts raised since the person switched the kind on. Never a sanctions alert. */
+/** Makes the queued copies of the alerts raised since the person answered "on" for the kind. Never a sanctions alert. */
 export async function queueStaffAlerts(tx: Tx, connectionId: string, now: Date): Promise<number> {
   return (await tx.query(
     `INSERT INTO wa_staff_out (tenant_id, user_id, alert_id, kind, status, created_at)
      SELECT app_current_tenant(), a.user_id, a.id, 'alert', 'queued', $1
        FROM alert a JOIN whatsapp_identity i ON i.user_id = a.user_id AND i.tenant_id = a.tenant_id AND i.connection_id = $2
-       JOIN whatsapp_alert_pref p ON p.user_id = a.user_id AND p.tenant_id = a.tenant_id AND p.kind = a.kind AND p.enabled
+       JOIN unnest($5::text[], $6::text[]) AS k(kind, key) ON k.kind = a.kind
+       JOIN user_choice p ON p.user_id = a.user_id AND p.tenant_id = a.tenant_id AND p.key = k.key AND p.value = 'on'
       WHERE a.kind = ANY($3::text[]) AND NOT (a.kind = ANY($4::text[])) AND a.read_at IS NULL AND a.created_at > $1::timestamptz - interval '2 days'
-        AND a.created_at >= i.linked_at AND a.created_at >= p.updated_at AND i.stopped_at IS NULL
+        AND a.created_at >= i.linked_at AND a.created_at >= p.answered_at AND i.stopped_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM wa_staff_out o WHERE o.alert_id = a.id AND o.tenant_id = a.tenant_id)
-     ON CONFLICT DO NOTHING`, [now, connectionId, [...STAFF_KINDS], [...NEVER_ON_STAFF_LINE]])).rowCount ?? 0;
+     ON CONFLICT DO NOTHING`, [now, connectionId, [...STAFF_KINDS], [...NEVER_ON_STAFF_LINE], [...STAFF_KINDS], STAFF_KINDS.map(waAlertKey)])).rowCount ?? 0;
 }
 
 interface Row { id: string; user_id: string; alert_id: string | null; kind: string | null; rfq_id: string | null; read_at: Date | null; alert_user: string | null; created: Date; status: string | null; assignee_id: string | null; reference: string | null }
@@ -52,7 +53,7 @@ async function noLongerWaiting(tx: Tx, r: Row, now: Date): Promise<string | null
   const me = await identityOfUser(tx, r.user_id, now);
   if (!me) return 'not_linked';
   if (me.stoppedAt) return 'stopped';
-  if (!(await tx.query(`SELECT 1 FROM whatsapp_alert_pref WHERE user_id = $1 AND kind = $2 AND enabled`, [r.user_id, r.kind])).rowCount) return 'switched_off';
+  if (!(await tx.query(`SELECT 1 FROM user_choice WHERE user_id = $1 AND key = $2 AND value = 'on'`, [r.user_id, waAlertKey(r.kind)])).rowCount) return 'switched_off';
   const open = r.status === 'open' || r.status === 'paused';
   if (ASSIGNEE_KINDS.has(r.kind) && (!r.rfq_id || !open || r.assignee_id !== r.user_id)) return 'moved_on';
   // colleague_answered (ALERTS-QUIET): the coordinator who holds the RFQ, else the one who asked: it still waits on this person while the RFQ is open and either theirs or held by nobody

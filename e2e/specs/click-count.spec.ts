@@ -11,7 +11,9 @@ import { policy } from './roles';
 //   (a) a plain FCL RFQ, known customer, the partner's reply is text;
 //   (b) a new customer (the name is "not confirmed": one answer more);
 //   (c) the partner's reply is only a scanned image;
-//   (d) the customer revises after the first quotation (decision 44c): counted from the moment the revision mail is there to the revised quotation's Send; only what changed is asked again.
+//   (d) the customer revises after the first quotation (decision 44c): counted from the moment the revision mail is there to the revised quotation's Send; only what changed is asked again;
+//   (e) round 5.0 (docs/records/DESTINATION-CHARGES.md row R1): the partner's door rate says nothing of the destination charges and our tariff has a line for the destination (Doha, seeded): the person is asked
+//       "Included in the partner's price" / "Not included: add our tariff" (counted like (a), on the same W8 basis).
 // The RFQ arrives in the common mailbox UNASSIGNED, so a person has to claim it. Since decision 44d "Looks right" claims it (and every other review action does), so the separate claim press is GONE and is not counted.
 // CLICK_COUNT_CLAIM_BUTTON=1 measures the old way on the same basis: the person first presses the Claim button of the RFQ page, and that press is counted as one click.
 // E2E_NO_CARRY=1 (set on the whole stack, e2e only) switches off carrying and matching: it measures case (d) as it was, with every question asked again.
@@ -48,8 +50,9 @@ const WHY: Record<string, string> = {
   'tick image-confirm': 'the figures read from the partner\'s image are ticked as checked against the attachment',
   'press quotation-make': 'the one button of "Review the price": it posts every answer and makes the quotation draft',
   'press draft-send': 'Send of the quotation: a person reads the draft and sends it',
+  'choose dest-charges-not-included': 'the partner says nothing of the destination charges: the person says they are not included (our tariff is added where it has a line, else the quotation says so)',
 };
-const why = (c: string) => WHY[c] ?? (c.startsWith('tick ack-') ? 'the destination charges are not priced (FOB): the person ticks that the quotation will say so' : 'see the list');
+const why = (c: string) => WHY[c] ?? (c.startsWith('tick ack-') ? 'the destination charges are not priced (FOB): the person ticks that the quotation will say so' : 'see the list');   // (round 5.0: a to d now answer the charges question instead)
 
 /** The screen changes after the opening: the main frame moving to another address path (a page load or a client-side route). */
 function watchScreens(page: Page): { count: () => number; paths: string[] } {
@@ -78,8 +81,12 @@ const keep = (lang: string, key: string, clicks: string[]) => {
   console.log(`\nCLICKS ${lang} ${key}: ${clicks.length}\n${clicks.map((c, i) => `  ${i + 1}. ${c}${c === 'press looks-right' || c.startsWith('tick') || c.startsWith('choose') ? '' : ''}  (${why(c)})`).join('\n')}`);
 };
 
-type Case = 'a' | 'b' | 'c' | 'd';
-const NAMES: Record<Case, string> = { a: 'plain FCL, known customer, text reply', b: 'new customer (the name is confirmed on the screen)', c: 'the reply is only a scanned image', d: 'the customer revises after the first quotation' };
+type Case = 'a' | 'b' | 'c' | 'd' | 'e';
+const NAMES: Record<Case, string> = { a: 'plain FCL, known customer, text reply', b: 'new customer (the name is confirmed on the screen)', c: 'the reply is only a scanned image', d: 'the customer revises after the first quotation', e: 'a door rate that says nothing of destination charges, our tariff has a line (R1)' };
+/** (e): the enquiry to Doha, where the seed has our tariff line (FCL 40HC, USD 120 per container). */
+const DOHA = (lang: string) => (lang === 'ar'
+  ? 'السادة المحترمون،\nنرجو تسعير حاوية واحدة 40HC من شنغهاي إلى الدوحة.\nالبضاعة: بلاط سيراميك، 18 طن، FOB.\nمع التحية،\nأحمد صالح'
+  : 'Dear team,\nPlease quote 1 x 40HC from Shanghai to Doha.\nCargo: ceramic tiles, 18 tons. FOB.\nRegards,\nAhmed Saleh');
 const CLAIM_BUTTON = process.env.CLICK_COUNT_CLAIM_BUTTON === '1';
 const NO_CARRY = process.env.E2E_NO_CARRY === '1';
 
@@ -88,10 +95,10 @@ test.describe('the click count', () => {
   // MARSA supplies no markup figure: the count is of a company whose Owner has SET a default markup (12 %, as policy), so the field of "Review the price" starts filled and the person's one press confirms it.
   // Without a default the person TYPES the figure first (typing is not counted either way, so the count is the same).
   test.beforeAll(async ({ browser }, info) => { await policy(browser, info, { defaultMarginPct: 12 }); });
-  for (const c of ['a', 'b', 'c', 'd'] as Case[]) {
+  for (const c of ['a', 'b', 'c', 'd', 'e'] as Case[]) {
     test(`(${c}) ${NAMES[c]}: from opening the RFQ to the quotation's Send`, async ({ page }, info) => {
       const lang = langOf(info);
-      const rfq = await mailRfq(page, lang, tag(lang), { claim: false });   // unassigned, as every RFQ from the common mailbox is
+      const rfq = await mailRfq(page, lang, tag(lang), { claim: false, ...(c === 'e' ? { text: DOHA(lang), subject: `RFQ Shanghai to Doha ${tag(lang)}` } : {}) });   // unassigned, as every RFQ from the common mailbox is
       // (a) and (c): the customer is known (its name was confirmed before: set-up through the API, not a click); (b): a new customer, the name waits for the person
       await page.addInitScript(COUNTER);
 
@@ -119,7 +126,9 @@ test.describe('the click count', () => {
       const request = await sendOne(() => draft.getByTestId('sdraft-send').click(), () => expect(draft).toHaveCount(0), SEAWAY.email);
 
       // ---- the partner's reply arrives (set-up); the person comes back to the window and the pane is on "Compare prices"
-      const text = 'Dear colleague,\nOur rate is USD 1,200 per 40HC, direct service, port to port.\nTransit time 26 days.\nValid until 31 December 2099.\nRegards, Wei';
+      const text = c === 'e'
+        ? 'Dear colleague,\nOur rate is USD 1,200 per 40HC, direct service, door delivery to Doha.\nTransit time 26 days.\nValid until 31 December 2099.\nRegards, Wei'
+        : 'Dear colleague,\nOur rate is USD 1,200 per 40HC, direct service, port to port.\nTransit time 26 days.\nValid until 31 December 2099.\nRegards, Wei';
       const reply = await deliver(SARA_MAILBOX, c === 'c'
         ? replyTo(request, SEAWAY.email, 'Dear colleague,\nPlease see our rate in the attached scan.\nRegards, Wei', { attachments: [{ filename: 'rate-scan.jpg', mime: 'image/jpeg', bytes: SEEDED_PHOTO }] })
         : replyTo(request, SEAWAY.email, text));
@@ -132,6 +141,10 @@ test.describe('the click count', () => {
       await row.getByTestId('choose').check();
       if (c === 'c') await page.getByTestId('image-confirm').check();
       for (const ask of await page.getByTestId('coverage-ask').all()) await ask.getByTestId('coverage-yes').check();
+      // round 5.0: every case meets the destination-charges question: (e) is R1 (a door rate, our tariff has a line at Doha); a to d are port to port to Hamad, no tariff line (E2): the question
+      // ("Not included: the quotation will say so") replaces the tick they had, one click for one
+      await expect(page.getByTestId('dest-charges-ask')).toHaveCount(1);
+      for (const ask of await page.getByTestId('dest-charges-ask').all()) await ask.getByTestId('dest-charges-not-included').check();
       for (const box of await page.getByTestId('ack-panel').getByRole('checkbox').all()) await box.check();
       await page.getByTestId('quotation-make').click();
       await expect(page.getByTestId('quotation-summary')).toBeVisible();
@@ -143,6 +156,7 @@ test.describe('the click count', () => {
         keepScreens(lang, c, screens.count(), screens.paths);
         expect(screens.count(), 'no step leaves the mail screen').toBe(0);
         expect(clicks.length, say(lang, 'the screens ask for few acts', 'الشاشتان تطلبان أفعالاً قليلة')).toBeLessThanOrEqual((c === 'a' ? 7 : 8) + (CLAIM_BUTTON ? 1 : 0));
+        if (c === 'e') expect(clicks.length, 'the R1 case (third W3 review: exactly)').toBe(6 + (CLAIM_BUTTON ? 1 : 0));
         return;
       }
 
@@ -169,6 +183,7 @@ test.describe('the click count', () => {
       await row2.getByTestId('choose').check();
       const asks = await page.getByTestId('coverage-ask').count();
       for (const ask of await page.getByTestId('coverage-ask').all()) await ask.getByTestId('coverage-yes').check();
+      for (const a of await page.getByTestId('dest-charges-ask').all()) await a.getByTestId('dest-charges-not-included').check();   // round 5.0 (E2): the charges question replaces the tick
       for (const box of await page.getByTestId('ack-panel').getByRole('checkbox').all()) await box.check();
       const carried = await page.locator('[data-testid="auto-answer"][data-basis="carried"]').count();
       console.log(`CASE d: coverage asks shown again: ${asks}; carried shown: ${carried}; no_carry=${NO_CARRY}`);

@@ -300,7 +300,8 @@ describe('the comparison treats a sheet quote like any quote', () => {
       expect(full).toMatchObject({ complete: true });
       expect(Number(full.price)).toBe(5400);                       // 2 x 2,400 + 2 x 300
       expect(fo.complete).toBe(false);
-      expect((fo.incomplete_reasons as any[]).map((r) => [r.code, r.component])).toEqual([['part_missing', 'destination']]);
+      // round 5.0 (DESTINATION-CHARGES.md): the freight-only sheet says nothing about destination charges, so they are ASKED of the person (dest_charges_ask), never assumed; still incomplete
+      expect((fo.incomplete_reasons as any[]).map((r) => [r.code, r.component])).toEqual([['dest_charges_ask', 'destination']]);
     });
   });
 });

@@ -1,7 +1,7 @@
 # Image recording run (live)
 
-Synthetic images only (fixtures/image-cases), 22 cases, 22 files. Live calls: 22 answered, 0 refused/failed (cap 60, counting both); cost from the usage log USD 0.3267 (cap 0.8).
-Cost per image file: USD 0.0148 (average over all files); per call USD 0.0148.
+Synthetic images only (fixtures/image-cases), 22 cases, 22 files. Live calls: 3 answered, 0 refused/failed (cap 40, counting both); cost from the usage log USD 0.0496 (cap 0.3).
+Cost per image file: USD 0.0023 (average over all files); per call USD 0.0165.
 
 ## Per field (all cases)
 
@@ -11,11 +11,11 @@ Cost per image file: USD 0.0148 (average over all files); per call USD 0.0148.
 | currency | 13 | 0 | 0 |
 | unit | 13 | 0 | 0 |
 | amount | 14 | 0 | 0 |
-| transit | 3 | 0 | 10 |
+| transit | 4 | 0 | 9 |
 | validity | 12 | 0 | 1 |
 | routing | 11 | 0 | 2 |
 | coverage | 5 | 8 | 0 |
-| warnings | 11 | 0 | 2 |
+| warnings | 13 | 0 | 0 |
 | mode | 4 | 0 | 0 |
 | origin | 4 | 0 | 0 |
 | destination | 4 | 0 | 0 |
@@ -25,7 +25,7 @@ Cost per image file: USD 0.0148 (average over all files); per call USD 0.0148.
 | incoterm | 4 | 0 | 0 |
 | ready_date | 4 | 0 | 0 |
 | consignee | 4 | 0 | 0 |
-| shipper | 4 | 0 | 0 |
+| shipper | 3 | 1 | 0 |
 | notify | 4 | 0 | 0 |
 | not_accepted | 2 | 0 | 0 |
 
@@ -55,7 +55,7 @@ Cost per image file: USD 0.0148 (average over all files); per call USD 0.0148.
 | validity | 2 | 0 | 0 |
 | routing | 2 | 0 | 0 |
 | coverage | 1 | 1 | 0 |
-| warnings | 1 | 0 | 1 |
+| warnings | 2 | 0 | 0 |
 
 ### arabic-rate-sheet
 
@@ -67,7 +67,7 @@ Cost per image file: USD 0.0148 (average over all files); per call USD 0.0148.
 | amount | 2 | 0 | 0 |
 | transit | 0 | 0 | 2 |
 | validity | 2 | 0 | 0 |
-| routing | 1 | 0 | 1 |
+| routing | 2 | 0 | 0 |
 | coverage | 0 | 2 | 0 |
 | warnings | 2 | 0 | 0 |
 
@@ -79,7 +79,7 @@ Cost per image file: USD 0.0148 (average over all files); per call USD 0.0148.
 | currency | 2 | 0 | 0 |
 | unit | 2 | 0 | 0 |
 | amount | 3 | 0 | 0 |
-| transit | 0 | 0 | 2 |
+| transit | 1 | 0 | 1 |
 | validity | 2 | 0 | 0 |
 | routing | 2 | 0 | 0 |
 | coverage | 1 | 1 | 0 |
@@ -95,9 +95,9 @@ Cost per image file: USD 0.0148 (average over all files); per call USD 0.0148.
 | amount | 2 | 0 | 0 |
 | transit | 0 | 0 | 2 |
 | validity | 2 | 0 | 0 |
-| routing | 2 | 0 | 0 |
+| routing | 1 | 0 | 1 |
 | coverage | 0 | 2 | 0 |
-| warnings | 1 | 0 | 1 |
+| warnings | 2 | 0 | 0 |
 
 ### whatsapp
 
@@ -126,7 +126,7 @@ Cost per image file: USD 0.0148 (average over all files); per call USD 0.0148.
 | incoterm | 4 | 0 | 0 |
 | ready_date | 4 | 0 | 0 |
 | consignee | 4 | 0 | 0 |
-| shipper | 4 | 0 | 0 |
+| shipper | 3 | 1 | 0 |
 | notify | 4 | 0 | 0 |
 
 ### negative
@@ -139,28 +139,52 @@ Cost per image file: USD 0.0148 (average over all files); per call USD 0.0148.
 
 | case | group | read as | got | cost USD |
 |---|---|---|---|---|
-| photo-rates-good | photo-rate-sheet | quote | USD 1450 per_container transit=null valid=null routing=null | 0.0284 |
-| photo-rates-dim | photo-rate-sheet | unreadable | The photo is too dark and blurred to read the table figures reliably, so the rates cannot  | 0.0087 |
-| photo-rates-skew | photo-rate-sheet | quote | USD 1050 per_container transit=null valid=2026-12-15 routing=null | 0.0153 |
-| scan-fax-quote | low-res-scan | quote | USD 1520 per_container transit=null valid=2026-12-18 routing=null | 0.0091 |
-| scan-fax-table | low-res-scan | quote | USD 780 per_container transit=null valid=2026-12-31 routing=via_hub | 0.0175 |
-| scan-fax-declined | low-res-scan | declined | declined | 0.0065 |
-| ar-sheet-western | arabic-rate-sheet | quote | USD 1450 per_container transit=null valid=2026-12-31 routing=null | 0.0165 |
-| ar-sheet-indic | arabic-rate-sheet | quote | USD 1120 per_container transit=null valid=2026-12-20 routing=null | 0.0142 |
-| merged-origin-span | merged-cells | quote | USD 1410 per_container transit=null valid=2026-12-31 routing=null | 0.0166 |
-| merged-two-origins | merged-cells | options | options (5) needs_currency | 0.0173 |
-| merged-air-breaks | merged-cells | quote | USD 3.85 per_kg transit=null valid=2026-12-31 routing=null | 0.0338 |
-| pdf2-qingdao-hamad | image-only-pdf | quote | USD 1480 per_container transit=null valid=2026-12-31 routing=null | 0.0197 |
-| pdf2-ningbo-dammam | image-only-pdf | quote | USD 1090 per_container transit=null valid=2026-12-22 routing=via_hub | 0.0219 |
-| wa-english | whatsapp | quote | USD 1450 per_container transit=null valid=2026-12-20 routing=null | 0.0096 |
-| wa-arabic | whatsapp | quote | USD 1450 per_container transit=null valid=2026-12-20 routing=null | 0.0094 |
-| wa-mixed-voice | whatsapp | quote | USD 820 per_container transit=null valid=2026-12-15 routing=null | 0.0091 |
-| rfq-photo-note | customer-rfq | read | FCL Shanghai→Hamad 2x40HC | 0.0206 |
-| rfq-email-screenshot | customer-rfq | read | FCL Shanghai→Hamad Port 2x40HC | 0.0104 |
-| rfq-whatsapp-arabic | customer-rfq | read | FCL شنغهاي→ميناء حمد 2x40HC | 0.0123 |
-| rfq-po-scan | customer-rfq | read | FCL Ningbo→Hamad Port, Qatar 2x40HC | 0.0135 |
-| neg-blurry | negative | unreadable |  | 0.0080 |
-| neg-office-chairs | negative | unreadable |  | 0.0082 |
+| photo-rates-good | photo-rate-sheet | quote | USD 1450 per_container transit=null valid=null routing=null | 0.0000 |
+| photo-rates-dim | photo-rate-sheet | unreadable | The photo is dark and blurred, so the table figures and the small print cannot be read rel | 0.0000 |
+| photo-rates-skew | photo-rate-sheet | quote | USD 1050 per_container transit=null valid=2026-12-15 routing=null | 0.0000 |
+| scan-fax-quote | low-res-scan | quote | USD 1520 per_container transit=null valid=2026-12-18 routing=null | 0.0428 |
+| scan-fax-table | low-res-scan | quote | USD 780 per_container transit=null valid=2026-12-31 routing=via_hub | 0.0000 |
+| scan-fax-declined | low-res-scan | declined | declined | 0.0068 |
+| ar-sheet-western | arabic-rate-sheet | quote | USD 1450 per_container transit=null valid=2026-12-31 routing=null | 0.0000 |
+| ar-sheet-indic | arabic-rate-sheet | quote | USD 1120 per_container transit=null valid=2026-12-20 routing=direct | 0.0000 |
+| merged-origin-span | merged-cells | quote | USD 1410 per_container transit=null valid=2026-12-31 routing=null | 0.0000 |
+| merged-two-origins | merged-cells | options | options (5) needs_currency | 0.0000 |
+| merged-air-breaks | merged-cells | quote | USD 3.85 per_kg transit=2 valid=2026-12-31 routing=null | 0.0000 |
+| pdf2-qingdao-hamad | image-only-pdf | quote | USD 1480 per_container transit=null valid=2026-12-31 routing=null | 0.0000 |
+| pdf2-ningbo-dammam | image-only-pdf | quote | USD 1090 per_container transit=null valid=2026-12-22 routing=null | 0.0000 |
+| wa-english | whatsapp | quote | USD 1450 per_container transit=null valid=2026-12-20 routing=null | 0.0000 |
+| wa-arabic | whatsapp | quote | USD 1450 per_container transit=null valid=2026-12-20 routing=null | 0.0000 |
+| wa-mixed-voice | whatsapp | quote | USD 820 per_container transit=null valid=2026-12-15 routing=null | 0.0000 |
+| rfq-photo-note | customer-rfq | read | FCL Shanghai→Hamad 2x40HC | 0.0000 |
+| rfq-email-screenshot | customer-rfq | read | FCL Shanghai→Hamad Port 2x40HC | 0.0000 |
+| rfq-whatsapp-arabic | customer-rfq | read | FCL شنغهاي→ميناء حمد 2x40HC | 0.0000 |
+| rfq-po-scan | customer-rfq | read | FCL Ningbo→Hamad Port, Qatar 2x40HC | 0.0000 |
+| neg-blurry | negative | unreadable |  | 0.0000 |
+| neg-office-chairs | negative | unreadable |  | 0.0000 |
+
+## The second reading (round 4.0)
+
+Task vision-read-second, prompts vision-read-quote-second and vision-read-enquiry-second. The quote or RFQ keeps the FIRST reading; only the names of the fields that differ are kept.
+
+| case | second reading |
+|---|---|
+| photo-rates-good | agree |
+| photo-rates-skew | agree |
+| scan-fax-quote | agree |
+| scan-fax-table | agree |
+| ar-sheet-western | agree |
+| ar-sheet-indic | agree |
+| merged-origin-span | agree |
+| merged-air-breaks | differ: transit_days |
+| pdf2-qingdao-hamad | agree |
+| pdf2-ningbo-dammam | agree |
+| wa-english | agree |
+| wa-arabic | agree |
+| wa-mixed-voice | agree |
+| rfq-photo-note | agree, or no usable second answer (on a dry pass: not recorded yet) |
+| rfq-email-screenshot | agree, or no usable second answer (on a dry pass: not recorded yet) |
+| rfq-whatsapp-arabic | agree, or no usable second answer (on a dry pass: not recorded yet) |
+| rfq-po-scan | agree, or no usable second answer (on a dry pass: not recorded yet) |
 
 ## How the enquiry places and goods were compared
 

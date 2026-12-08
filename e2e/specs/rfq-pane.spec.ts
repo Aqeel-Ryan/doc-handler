@@ -110,6 +110,7 @@ async function makeQuotation(page: Page) {
   await expect(row).toBeVisible();
   await row.getByTestId('choose').check();
   for (const ask of await page.getByTestId('coverage-ask').all()) await ask.getByTestId('coverage-yes').check();
+  for (const a of await page.getByTestId('dest-charges-ask').all()) await a.getByTestId('dest-charges-not-included').check();   // round 5.0: the destination-charges question (DESTINATION-CHARGES.md rows R, Q, E)
   for (const box of await page.getByTestId('ack-panel').getByRole('checkbox').all()) await box.check();
   await page.getByTestId('quotation-make').click();
   await expect(page.getByTestId('quotation-summary')).toBeVisible();

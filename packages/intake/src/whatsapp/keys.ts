@@ -30,6 +30,8 @@ function phoneKey(env: NodeJS.ProcessEnv): Buffer {
 }
 /** The keyed hash a number is found by. */
 export const numberHmac = (n: string, env: NodeJS.ProcessEnv = process.env): string => createHmac('sha256', phoneKey(env)).update(digitsOf(n)).digest('hex');
+/** The keyed hash of Meta's username id (a customer who hides the number), for the STOP record only (round 5.0): the same key, a different input space, so it never equals a number's hash. */
+export const bsuidHmac = (bsuid: string, env: NodeJS.ProcessEnv = process.env): string => createHmac('sha256', phoneKey(env)).update(`bsuid:${bsuid}`).digest('hex');
 
 /** Both keys are set: the line can store what it receives. Without them the webhook answers 503 and nothing is kept. */
 export function waKeysReady(env: NodeJS.ProcessEnv = process.env): boolean {

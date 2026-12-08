@@ -63,10 +63,18 @@ export type PressVerb = 'confirm' | 'dismiss' | 'approve' | 'decline' | 'cancel'
 export const pressButtonId = (pressId: string, verb: PressVerb): string => `press:${pressId}:${verb}`;
 /** approval:<request id>:show: the one quick reply on the two approval templates (WHATSAPP-TEMPLATES 3.3, K7). It only SHOWS the request; it decides nothing. */
 export const approvalShowId = (requestId: string): string => `approval:${requestId}:show`;
-export type StaffButton = { kind: 'press'; pressId: string; verb: PressVerb } | { kind: 'show'; requestId: string };
+/**
+ * ask:<kind>:<on|off|rest>: the quick replies of an ask-once question about the WhatsApp updates (round 5.0, decision 51), asked right after the link. on/off answers that kind; rest answers "off" for every
+ * kind of the person still unanswered. It only ever saves the person's OWN first answer (a given answer is changed through Aqeel, or on the account page while Aqeel is off).
+ */
+export type AskAnswer = 'on' | 'off' | 'rest';
+export const askButtonId = (kind: string, answer: AskAnswer): string => `ask:${kind}:${answer}`;
+export type StaffButton = { kind: 'press'; pressId: string; verb: PressVerb } | { kind: 'show'; requestId: string } | { kind: 'ask'; alert: string; answer: AskAnswer };
 export function parseStaffButton(id: string | null | undefined): StaffButton | null {
   const p = /^press:([0-9a-f-]{36}):(confirm|dismiss|approve|decline|cancel)$/i.exec(id ?? '');
   if (p) return { kind: 'press', pressId: p[1]!.toLowerCase(), verb: p[2]!.toLowerCase() as PressVerb };
+  const q = /^ask:([a-z_]{3,40}):(on|off|rest)$/.exec(id ?? '');
+  if (q) return { kind: 'ask', alert: q[1]!, answer: q[2]! as AskAnswer };
   const a = /^approval:([0-9a-f-]{36}):show$/i.exec(id ?? '');
   return a ? { kind: 'show', requestId: a[1]!.toLowerCase() } : null;
 }

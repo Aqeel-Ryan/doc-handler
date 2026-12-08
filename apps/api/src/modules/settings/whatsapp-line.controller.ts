@@ -10,12 +10,13 @@ import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
+import { signoffGate } from '../whatsapp/signoff-gate.ts';
 
 /**
  * THE ADMIN'S WHATSAPP CONNECTION SCREEN (round 4.5; WHATSAPP-RECONCILE 4.5 item 3; decisions 33 and 67; role definitions: "mail and WhatsApp integration" is the Admin's). Per line (customer, staff), the
  * Admin enters the phone number id, the WhatsApp Business Account id, the access token, the app secret and the webhook verify token. The token and the app secret are SEALED on the line (WA key ring, bound
  * to the row) and are never shown back: the screen only says "set". The verify token is kept as a hash. The webhook address carries a random key, sealed on the line so the Admin can read the address again;
- * the registry keeps only its hash. Each line ships SWITCHED OFF (N3 interim) and only the Admin turns it on, once its secrets are set and Meta answered a sync.
+ * the registry keeps only its hash. Each line ships SWITCHED OFF (N3 interim) and only the Admin turns it on, once its secrets are set and Meta answered a sync, and (round 5.0) once the sign-off gate passed.
  * "Sync with Meta" reads the line's templates and number (GET only, outside the database transaction) and applies the safety switch-off (WHATSAPP-TEMPLATES K1): a template Meta re-classified, paused or
  * rated RED is held until the Admin releases it here; an account restriction stops template sending until the Admin allows it again. The Admin sees no message and no customer here, only the line's state.
  * The retention of WhatsApp text is the Admin's too (decision 33: 7 to 90 days, 30 by default).
@@ -91,6 +92,8 @@ export class WhatsAppLineController {
       const s = (await tx.query(`SELECT whatsapp_retention_days, whatsapp_quiet_minutes FROM company_setting`)).rows[0];
       return {
         lines: { customer: await this.view(tx, 'customer'), staff: await this.view(tx, 'staff') },
+        // round 5.0: whether a line may be switched on at all yet (the sign-off gate), and why not
+        gate: ((g) => (g.open ? { open: true, code: null, message: null } : { open: false, code: g.code, message: g.message }))(signoffGate()),
         retentionDays: Number(s?.whatsapp_retention_days ?? 30), quietMinutes: Number(s?.whatsapp_quiet_minutes ?? 2),
       };
     });
@@ -182,6 +185,9 @@ export class WhatsAppLineController {
         // a line goes on only with its secrets set and after Meta answered a sync for it (its token works)
         if (b.enabled && (!l.token_sealed || !l.app_secret_sealed || !l.verify_hash)) throw new Coded(409, 'not_connected', 'Enter the access token, the app secret and the webhook verify token before switching the line on.');
         if (b.enabled && l.status === 'pending') throw new Coded(409, 'not_synced', 'Press "Sync with Meta" first: the line goes on once Meta has answered for its number.');
+        // round 5.0 (the owner, 9 Dec 2026): neither line goes on until the sign-off fix has passed (./../whatsapp/signoff-gate.ts); switching off is never refused
+        const gate = signoffGate();
+        if (b.enabled && !gate.open) throw new Coded(409, gate.code, gate.message);
         await tx.query(`UPDATE whatsapp_connection SET enabled = $2, updated_at = now() WHERE id = $1`, [l.id, b.enabled]);
         await audit(tx, { actor: req.actor, action: 'whatsapp.line_changed', entity: 'whatsapp_connection', entityId: l.id, data: { line: purpose, enabled: b.enabled } });
       }

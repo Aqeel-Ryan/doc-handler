@@ -41,9 +41,10 @@ describe('what each person may do on WhatsApp', () => {
   });
   it('a Manager: the rows the record marks for a Manager only (their RFQs, status, what needs them; rfq_money where prices are allowed); nothing that works an RFQ', () => {
     const allowed = TOOL_NAMES.filter((t) => whatsappVerdict(t, manager, true) === 'run');
-    expect(allowed.sort()).toEqual(['find_rfqs', 'rfq_money', 'rfq_status', 'what_needs_me']);
+    // round 5.0 (decision 51): plus their own saved answers (the two WhatsApp updates of a Manager): list them, and a card to change one (only their own kind: the card refuses any other)
+    expect(allowed.sort()).toEqual(['find_rfqs', 'list_my_choices', 'propose_choice_change', 'rfq_money', 'rfq_status', 'what_needs_me']);
     expect(whatsappVerdict('rfq_money', manager, false)).toBe('prices');
-    for (const t of TOOL_NAMES.filter((x) => TOOLS[x].kind !== 'read')) expect(['role', 'no_send'], t).toContain(whatsappVerdict(t, manager, true));
+    for (const t of TOOL_NAMES.filter((x) => TOOLS[x].kind !== 'read' && x !== 'propose_choice_change')) expect(['role', 'no_send'], t).toContain(whatsappVerdict(t, manager, true));
   });
   it('a plain Owner and the Admin run nothing (they have no staff line at all)', () => {
     for (const role of ['owner', 'admin']) for (const t of TOOL_NAMES) expect(['role', 'no_send'], `${role} ${t}`).toContain(whatsappVerdict(t, { role }, true));

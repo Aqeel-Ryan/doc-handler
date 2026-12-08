@@ -1,0 +1,21 @@
+{
+  "task": "aqeel-plan",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 115,
+  "output_tokens": 52,
+  "answer": {
+    "calls": [
+      {
+        "tool": "partner_response_times",
+        "args": [
+          {
+            "name": "partner",
+            "value": "PARTNER_1"
+          }
+        ]
+      }
+    ],
+    "none": ""
+  },
+  "recorded_at": "2026-12-08T23:00:34.351Z"
+}

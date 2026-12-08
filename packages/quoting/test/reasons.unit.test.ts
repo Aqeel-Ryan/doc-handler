@@ -6,6 +6,9 @@ import { localizeReason, missingQuantityText, reasonLink, reasonText, REASON_COD
 /** One sample of params per code: enough for the sentence to be complete. */
 const SAMPLE: Record<string, { params: Record<string, string>; en: RegExp; ar: RegExp; has: string[] }> = {
   part_missing: { params: { component: 'destination', incoterm: 'CIF' }, en: /Nobody priced the destination charges, and under CIF it is ours to pay\. No tariff line matches/, ar: /لم يسعّر أحد رسوم الوجهة/, has: ['CIF'] },
+  dest_charges_ask: { params: { dest: 'Hamad' }, en: /does not say whether destination charges at Hamad are included: say which when you choose it\./, ar: /رسوم الوجهة في Hamad/, has: ['Hamad'] },
+  stop_charges_excluded: { params: { at: 'Jebel Ali' }, en: /The partner says the destination charges at Jebel Ali, where its rate stops, are not included\./, ar: /رسوم الوجهة في Jebel Ali/, has: ['Jebel Ali'] },
+  dest_words_differ: { params: { component: 'destination' }, en: /The partner’s words on the destination charges differ/, ar: /تختلف عبارات الشريك عن رسوم الوجهة/, has: [] },
   no_rate: { params: { from: 'EUR', to: 'QAR', component: 'freight' }, en: /No exchange rate from EUR to QAR.*Add the rate on the Exchange rates page\./, ar: /لا يوجد سعر صرف من EUR إلى QAR.*صفحة أسعار الصرف/, has: ['EUR', 'QAR'] },
   freight_unpriced: { params: {}, en: /The freight cannot be priced/, ar: /لا يمكن تسعير الشحن/, has: [] },
   ask_what_to_price: { params: {}, en: /Under EXW/, ar: /EXW/, has: [] },

@@ -7,8 +7,10 @@ import { equipmentKeyOf, priceTariffLines } from '../tariff/price.ts';
 import { tariffFor } from '../tariff/service.ts';
 import { neededComponents, type TariffOffer, type ComparedReason, type Component, type CustomerRole, type Needed, type PartResult } from './components.ts';
 import { ackSatisfied, storedAck, unpricedItems } from './ack.ts';
-import { confirmedPlaceAliases, coverageNoAnswers, stopShortAnswers } from './stop-short-answers.ts';
-import { reachesDestination, stopsShort, type DestinationFacts } from './coverage.ts';
+import { confirmedPlaceAliases, coverageNoAnswers, destChargesAnswers, stopShortAnswers } from './stop-short-answers.ts';
+import { isDestination, reachesDestination, stopsShort, type DestinationFacts } from './coverage.ts';
+import { destinationWordsOf, type DestReach } from './destination-case.ts';
+import { coverageNotStated } from './choose-coverage.ts';
 import { missingQuantityText, reasonText } from '../reasons.ts';
 import { comparedAcrossLanes, planOptions, scheduleOf } from './lanes.ts';
 import { companyRateBook } from '../fx/service.ts';
@@ -24,7 +26,7 @@ export interface Reason { code: string; component: string; text: string; params:
 export interface WarningItem { code: string; text: string; params?: Record<string, string>; /** 'sender' = the partner's own warning about the quote (blocks the suggestion); 'compare' = said by Spot; 'note' = the charge reader's note. */ from: 'sender' | 'compare' | 'note' }
 export interface OptionRow {
   id: string; runId: string; partnerQuoteIds: string[]; partnerNames: string[]; currency: string; price: number | null;
-  components: Record<Component, PartResult> & { legs?: OptionLeg[]; through?: boolean; fx: UsedRate[]; schedule: { etd: string | null; arrival: string | null; transit_days: number | null }; why: { ineligible: Array<{ code: string; params: Record<string, string> }>; not_suggested: { code: string; params: Record<string, string> } | null } };
+  components: Record<Component, PartResult> & { /** Round 5.0: what our destination tariff adds, in the company currency; null when it adds nothing. */ dest_tariff?: number | null; /** Round 5.0: what the last quote's words say of the destination charges (shown beside a No). */ dest_words?: 'included' | 'not_included' | 'both' | null; legs?: OptionLeg[]; through?: boolean; fx: UsedRate[]; schedule: { etd: string | null; arrival: string | null; transit_days: number | null }; why: { ineligible: Array<{ code: string; params: Record<string, string> }>; not_suggested: { code: string; params: Record<string, string> } | null } };
   complete: boolean; incompleteReasons: Reason[]; eligible: boolean; ineligibleReason: string | null; suggested: boolean; notSuggestedReason: string | null; rank: number | null;
   validUntil: string | null; transitDays: number | null; routing: 'direct' | 'via_hub' | null; viaPort: string | null; coverage: QuoteView['coverage']; warnings: WarningItem[]; incoterm: string | null;
 }
@@ -105,6 +107,7 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
   const answeredShort = await stopShortAnswers(tx, rfqId);   // "No, one lane is enough": those quotes stop short for good (incomplete, never cheaper, never suggested)
   const answeredNo = await coverageNoAnswers(tx, rfqId);     // owner, round 4.0: a "No" to the coverage question makes the option incomplete at once
   const aliases = await confirmedPlaceAliases(tx, rfqId);    // places match exactly or by an alias a person confirmed
+  const destAnswers = await destChargesAnswers(tx, rfqId);   // round 5.0: a person's answer about destination charges the partner says nothing of
   const destOf = (d: LaneFacts, interLane: boolean): DestinationFacts => ({ locode: d.ctx.lane.destLocode, names: d.destNames, mode: d.ctx.lane.mode, functions: d.destFn, interLane, aliases });
   const rows: OptionRow[] = used.map((parts) => option(parts));
 
@@ -119,10 +122,14 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
       const total = q.total_amount == null ? null : Number(q.total_amount);
       // the lines a PERSON typed under freight or other are part of the freight; the ones read from a mail keep their old meaning (shown, not added)
       const freightExtras = sectionTotals(x.charges.filter((c) => (c as { hand?: boolean }).hand && (c.section === 'freight' || c.section === 'other'))).map((t) => ({ currency: t.currency, total: t.total }));
-      // the last quote's rate reaches the final destination by its coverage reading: our tariff never fills that destination (owner, round 4.0). A person's "No" to the coverage question
-      // leaves the destination a gap without the tariff (the price stays the one they saw); "one lane is enough" on a lane review keeps the earlier behaviour (the tariff fills)
-      const reading = k === parts.length - 1 && !answeredShort.has(q.id) && reachesDestination(q.coverage, destOf(destFacts(k), pair && k === 0));
-      return { q, x, input: { freight: { amount: total, currency: q.currency.trim() }, sections, chargeNotes: x.charge_notes, covers: q.covers ?? null, freightExtras, reaches: reading && !answeredNo.has(q.id), reachDenied: reading && answeredNo.has(q.id) } };
+      // Round 5.0 (DESTINATION-CHARGES.md, destination-case.ts): where the rate ends and what the partner's own words say about the destination charges decide who prices them and what is stated.
+      // A rate that stops short (read so, a person's "No", or "one lane is enough") keeps our tariff for the destination's own charges; the delivery from the stop is stated (owner item 2 of round 4.0).
+      const d = destOf(destFacts(k), pair && k === 0);
+      const reach: DestReach = answeredShort.has(q.id) || answeredNo.has(q.id) || stopsShort(q.coverage, d) ? 'stops_short'
+        : reachesDestination(q.coverage, d) ? 'reaches' : coverageNotStated(q.coverage) ? 'not_stated' : 'stated';
+      const ev = (q.evidence ?? {}) as Record<string, string>;
+      const destWords = destinationWordsOf([q.coverage?.text, ev.coverage, ev.price, ...x.charge_notes]);
+      return { q, x, reach, destWords, input: { freight: { amount: total, currency: q.currency.trim() }, sections, chargeNotes: x.charge_notes, covers: q.covers ?? null, freightExtras, reach, destWords, destAnswer: destAnswers.get(q.id) ?? (q.covers && q.covers.destination === false ? 'not_included' : null) } };   // a person who typed the price and left "destination" unticked said it is not in it
     });
     const cmp = comparedAcrossLanes(needed, prepared.map((p) => p.input), (a, c) => { const v = convertWithSources(a, c, currency, book); if (v) fxUsed.push(...v.usedRates); return v ? v.amount : null; }, currency, tariffOffer);
     const reasons: Reason[] = cmp.reasons.map((r: ComparedReason) => ({ code: r.code, component: r.component, text: r.text, params: r.params }));
@@ -162,6 +169,24 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
           ? { code: 'stops_short', component: 'destination', text: `The rate stops at ${said.place}, short of ${where}.`, params: { stops: said.place, dest: where, ...(said.from ? { by: 'coordinator' } : {}), ...leg } as Record<string, string> }
           : said.from ? { code: 'stops_short', component: 'destination', text: `A coordinator says the rate does not cover delivery to ${where}.`, params: { by: 'coordinator', dest: where, ...leg } }
             : { code: 'stops_short', component: 'destination', text: `A coordinator confirmed the rate does not reach ${where}.`, params: { said: said.evidence ?? 'confirmed by a coordinator', dest: where, ...leg } });
+      }
+    });
+
+    // Round 5.0: a destination reason names WHERE when it is not the destination itself (the exclusion names exactly what is not priced): the charges at the place the rate stops; the delivery from the stop to the destination
+    parts.forEach((q, k) => {
+      const d = destFacts(k);
+      const where = d.destNames.find((n) => n.trim()) ?? d.ctx.lane.destLocode ?? '';
+      const legOk = (r: Reason) => !pair || r.params.leg === String(k + 1);
+      const said = answeredShort.get(q.id) ?? answeredNo.get(q.id) ?? null;
+      const cov = q.coverage;
+      const stop = said?.place ?? (cov?.covers_to?.trim() && !isDestination(cov.covers_to, destOf(d, pair && k === 0)) ? cov.covers_to.trim() : null);
+      for (const r of reasons) {
+        if (r.component !== 'destination' || !legOk(r)) continue;
+        if (r.code === 'stops_short') { r.params = { ...r.params, ...(stop && !r.params.stops ? { stops: stop } : {}), dest: r.params.dest ?? where }; continue; }
+        if (k !== parts.length - 1) continue;   // the destination charges are the last quote's
+        if (r.code === 'dest_charges_ask') { r.params = { ...r.params, dest: where, quote: q.id }; continue; }
+        // the charges AT THE STOP, when the partner leaves them out (or its words differ) on a rate that stops short (named when the place is known); the destination's own charges keep the plain words
+        if ((r.code === 'stop_charges_excluded' || r.code === 'dest_words_differ') && prepared[k]!.reach === 'stops_short') r.params = { ...r.params, ...(stop ? { at: stop } : { at_stop: '1' }) };   // a stop with no name keeps its own words
       }
     });
 
@@ -218,13 +243,21 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
     const viaLeg = parts.find((q) => q.routing === 'via_hub');
     const routing: OptionRow['routing'] = parts.length === 1 ? parts[0]!.routing : viaLeg ? 'via_hub' : parts.every((q) => q.routing === 'direct') ? 'direct' : null;
     const lastQ = parts[parts.length - 1]!;
+    // round 5.0: what our tariff adds for the destination's own charges, in the company currency (null: no line, a line that cannot be worked out, or no exchange rate). Shown beside a No and beside
+    // "Not included: add our tariff", and the choice checks the cost moved by exactly this
+    const destTariff = (): number | null => {
+      if (!tariffOffer?.found || tariffOffer.unpriced.length || !needed.needs.includes('destination')) return null;
+      let sum = 0;
+      for (const t of tariffOffer.totals) { const v = convertWithSources(t.total, t.currency, currency, book); if (!v) return null; sum += v.amount; }
+      return round2(sum);
+    };
     const legs: OptionLeg[] | null = two ? parts.map((q, k) => ({ quote_id: q.id, partner: q.partner_name, lanes: through ? [1, 2] : [k + 1], price: cmp.legs[k]?.price ?? null, currency: q.currency.trim(), quote_total: q.total_amount == null ? null : Number(q.total_amount), transit_days: q.transit_days, etd: q.etd, valid_until: q.valid_until, routing: q.routing, via_port: q.via_port })) : null;
     const complete = reasons.length === 0;
     return {
       id: randomUUID(), runId, partnerQuoteIds: parts.map((q) => q.id), partnerNames: parts.map((q) => q.partner_name), currency, price: cmp.price, complete, incompleteReasons: reasons,
       eligible: why.length === 0, ineligibleReason: why.length ? why.map((w) => w.text).join(' ') : null, suggested: false, notSuggestedReason: null, rank: null,
       validUntil: sched.validUntil, transitDays: sched.transitDays, routing, viaPort: viaLeg?.via_port ?? (parts.length === 1 ? parts[0]!.via_port : null), coverage: lastQ.coverage, warnings, incoterm: needed.incoterm,
-      components: { ...cmp.components, ...(legs ? { legs, through } : {}), fx, schedule: { etd: sched.etd, arrival, transit_days: sched.transitDays }, why: { ineligible: why.map((w) => ({ code: w.code, params: w.params })), not_suggested: null } },
+      components: { ...cmp.components, ...(legs ? { legs, through } : {}), dest_tariff: destTariff(), dest_words: prepared[prepared.length - 1]!.destWords, fx, schedule: { etd: sched.etd, arrival, transit_days: sched.transitDays }, why: { ineligible: why.map((w) => ({ code: w.code, params: w.params })), not_suggested: null } },
     };
   }
 

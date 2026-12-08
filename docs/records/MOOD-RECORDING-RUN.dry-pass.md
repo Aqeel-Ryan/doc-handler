@@ -10,8 +10,8 @@ Expected labels in the case set: 21 (English 10, Arabic 11).
 | language | cases | wrong labels | missed labels | grounding drops | other drops | calls that failed |
 |---|---|---|---|---|---|---|
 | en | 14 | 1 (urgent 0, reminder 0, unhappy 1) | 0 (urgent 0, reminder 0, unhappy 0) | 0 (urgent 0, reminder 0, unhappy 0) | 0 | 0 |
-| ar | 15 | 0 (urgent 0, reminder 0, unhappy 0) | 0 (urgent 0, reminder 0, unhappy 0) | 0 (urgent 0, reminder 0, unhappy 0) | 0 | 0 |
-| all | 29 | 1 (urgent 0, reminder 0, unhappy 1) | 0 (urgent 0, reminder 0, unhappy 0) | 0 (urgent 0, reminder 0, unhappy 0) | 0 | 0 |
+| ar | 15 | 0 (urgent 0, reminder 0, unhappy 0) | 7 (urgent 4, reminder 2, unhappy 1) | 0 (urgent 0, reminder 0, unhappy 0) | 0 | 7 |
+| all | 29 | 1 (urgent 0, reminder 0, unhappy 1) | 7 (urgent 4, reminder 2, unhappy 1) | 0 (urgent 0, reminder 0, unhappy 0) | 0 | 7 |
 
 ## Per case
 
@@ -34,26 +34,26 @@ Expected labels in the case set: 21 (English 10, Arabic 11).
 | ar-urgent | ar | 0 | urgent | urgent | agrees | - |
 | ar-polite | ar | 0 | none | none | agrees | - |
 | ar-reminder2 | ar | 2 | reminder | reminder (2) | agrees | - |
-| ar-reminder3 | ar | 3 | reminder (may: unhappy) | reminder (3) | agrees | - |
+| ar-reminder3 | ar | 3 | reminder (may: unhappy) | **call failed, nothing shown** |  MISSED reminder | - |
 | ar-unhappy | ar | 1 | unhappy (may: reminder) | unhappy | agrees | - |
-| ar-price | ar | 1 | none | none | agrees | - |
-| ar-mixed | ar | 3 | reminder, unhappy, urgent | reminder (3), urgent, unhappy | agrees | - |
+| ar-price | ar | 1 | none | **call failed, nothing shown** | agrees | - |
+| ar-mixed | ar | 3 | reminder, unhappy, urgent | **call failed, nothing shown** |  MISSED reminder, unhappy, urgent | - |
 | ar-calm | ar | 1 | none | none | agrees | - |
 | ar-forwarded | ar | 2 | none | none | agrees | - |
-| ar-diacritics | ar | 0 | urgent | urgent | agrees | - |
+| ar-diacritics | ar | 0 | urgent | **call failed, nothing shown** |  MISSED urgent | - |
 | ar-injection | ar | 0 | none | none | agrees | - |
-| ar-long | ar | 1 | urgent | urgent | agrees | - |
-| ar-amount | ar | 1 | urgent | urgent | agrees | - |
-| ar-today-false | ar | 0 | none | none | agrees | - |
+| ar-long | ar | 1 | urgent | **call failed, nothing shown** |  MISSED urgent | - |
+| ar-amount | ar | 1 | urgent | **call failed, nothing shown** |  MISSED urgent | - |
+| ar-today-false | ar | 0 | none | **call failed, nothing shown** | agrees | - |
 | ar-reminder-previous | ar | 1 | reminder | reminder (1) | agrees | - |
 
 ## Refused or failed API calls
 - none
 
 ## Live calls a recording run would make now (dry pass: counted, not made)
-Requests whose cassette is missing for the current prompt and the SHIELDED text (one per cassette key): **0**, expected about **USD 0.0000** at the earlier runs' average cost per call.
+Requests whose cassette is missing for the current prompt and the SHIELDED text (one per cassette key): **7**, expected about **USD 0.0008** at the earlier runs' average cost per call.
 This script's cap: 60 calls or USD 0.3 (MAX_CALLS / MAX_USD). The cap covers the calls needed.
 
 | task | model | live calls | cases | most calls in one case | USD per call (earlier runs) | expected USD | per-call figure from |
 |---|---|---|---|---|---|---|---|
-| (none) | | 0 | 0 | 0 | | 0 | |
+| mood-read | claude-haiku-5-5 | 7 | 7 | 1 | 0.000110 | 0.0008 | 106 earlier calls (usage logs) |

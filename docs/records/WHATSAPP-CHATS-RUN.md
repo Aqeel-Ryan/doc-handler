@@ -1,8 +1,8 @@
 # WhatsApp chat recording run, 2026-12-08
 
 The 20 synthetic English chats (fixtures/whatsapp-chats/chats.json) through readEnquiry as the customer line reads them (messages joined with a newline, no sender, no subject), date line 2026-12-08: the request evals/whatsapp.eval.ts replays.
-Live calls: 17 answered, 0 refused/failed (cap 30, counting both); cost from the usage log USD 0.004168 (cap 0.05). Tokens: 1350 in, 5798 out.
-Chats with no reading yet: 0. Scored units (enquiry or not, truth fields, names and phones hidden) in the chats read: 104/119. Names or phones that would reach the model: 2.
+Live calls: 1 answered, 0 refused/failed (cap 30, counting both); cost from the usage log USD 0.000213 (cap 0.3). Tokens: 106 in, 325 out.
+Chats with no reading yet: 0. Scored units (enquiry or not, truth fields, names and phones hidden) in the chats read: 106/119. Names or phones that would reach the model: 0.
 
 | chat | kind | reading | fields right | shown to the model (must be none) |
 |---|---|---|---|---|
@@ -12,7 +12,7 @@ Chats with no reading yet: 0. Scored units (enquiry or not, truth fields, names 
 | wa04 | single | read | 6/6 | none |
 | wa05 | single | read | 6/6 | none |
 | wa06 | fragments+shield | read | 6/7 | none |
-| wa07 | single+shield | read | 6/6 | Khalid, Mansour |
+| wa07 | single+shield | read | 6/6 | none |
 | wa08 | not-rfq | rules (no model asked) | 1/1 | none |
 | wa09 | not-rfq fragments | rules (no model asked) | 1/1 | none |
 | wa10 | not-rfq shipping words | read | 1/1 | none |
@@ -30,8 +30,6 @@ Chats with no reading yet: 0. Scored units (enquiry or not, truth fields, names 
 ## Misses
 - **wa03** dest: expected "QADOH"
 - **wa06** origin: expected "CNSGH"
-- **wa07** SHOWN TO THE MODEL: "Khalid"
-- **wa07** SHOWN TO THE MODEL: "Mansour"
 - **wa13** origin: expected "CNSGH"
 - **wa13** count: expected 2
 - **wa17** enquiry: expected true

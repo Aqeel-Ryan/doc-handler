@@ -93,7 +93,7 @@ export class SourcingController {
         suggestions: await suggestPartners(tx, id).catch(() => []),
         requests: messages.map((m) => ({ id: m.id, laneIds: (m.lane_ids as string[] | null) ?? (m.lane_id ? [m.lane_id as string] : []), status: m.status, kind: m.kind, partnerId: m.partner_id, partnerName: m.partner_name, to: m.to_addrs, subject: m.subject, body: m.body, language: m.language, remindersSent: m.reminders_sent, chaseStopped: !!m.chase_stopped_at, sentAt: m.sent_at, stuck: isStuckSending(m.status, m.claimed_at, this.deps.now()) })),
         // round 4.0: each unconfirmed image-read quote carries its reading checks (rule 7 (b) arithmetic, the second reading, far from earlier confirmed quotes on this lane): flags only, no figure changed
-        replies: await listReplies(tx, id), quotes: await withImageChecks(tx, await listQuotes(tx, id)), holding: await partnersStillHolding(tx, id),
+        replies: await listReplies(tx, id), quotes: await withImageChecks(tx, await listQuotes(tx, id), viewerOf(req)), holding: await partnersStillHolding(tx, id),
       };
     });
   }

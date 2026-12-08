@@ -53,7 +53,8 @@ describe('priceTariffLines: each basis multiplies by what the RFQ holds (golden 
 
 describe('comparedPrice with our destination tariff', () => {
   const usd = (a: number, from: string) => (from === 'USD' ? a : from === 'QAR' ? a / 3.64 : null);
-  const base = { freight: { amount: 1000, currency: 'USD' }, sections: [], chargeNotes: [] as string[] };
+  // round 5.0: a stated port end (row E of DESTINATION-CHARGES.md) with a person's "Not included" answer (E1 is asked): the tariff fills the gap without a question (silence would be asked, rows R and Q)
+  const base = { freight: { amount: 1000, currency: 'USD' }, sections: [], chargeNotes: [] as string[], reach: 'stated' as const, destAnswer: 'not_included' as const };
   const offer: TariffOffer = { found: true, totals: [{ currency: 'USD', total: 120 }], unpriced: [] };
   it('FOB, CIF and EXW buyer cells fill the destination from our tariff, say so, and the option is complete', () => {
     for (const [term, extra, want] of [['FOB', 0, 1120], ['CIF', 0, 120], ['EXW', 150, 1270]] as const) {   // CIF buyer: the freight is the seller's, only the destination is ours

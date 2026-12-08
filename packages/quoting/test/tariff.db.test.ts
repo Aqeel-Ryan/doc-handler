@@ -1,3 +1,4 @@
+import { personSaysNotIncluded } from './dest-answer-kit.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addPlaces, appDb, cleanup, mkPartner, mkRfq, NOW, withTenant, world, type World } from '../../sourcing/test/service-kit.ts';
 import type { Mode } from '@spot/sourcing';
@@ -22,9 +23,10 @@ const thc = { locode: 'QAHMD', mode: 'FCL', label: 'Terminal handling', amount: 
 
 async function quote(tx: Tx, rfqId: string, partnerId: string, total: number, charges: unknown[] = []) {
   const lane = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1`, [rfqId])).rows[0]!.id;
-  await tx.query(
+  const id = (await tx.query(
     `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, currency, unit_amount, unit, total_amount, transit_days, valid_until, charges, warnings, status, source, confidence, received_at)
-     VALUES (app_current_tenant(), $1, $2, $3, 'USD', $4, 'lump_sum', $4, 30, '2027-01-31', $5, '[]', 'received', 'read', 'likely', $6)`, [rfqId, lane, partnerId, total, JSON.stringify(charges), new Date(NOW.getTime() - 3_600_000).toISOString()]);
+     VALUES (app_current_tenant(), $1, $2, $3, 'USD', $4, 'lump_sum', $4, 30, '2027-01-31', $5, '[]', 'received', 'read', 'likely', $6) RETURNING id`, [rfqId, lane, partnerId, total, JSON.stringify(charges), new Date(NOW.getTime() - 3_600_000).toISOString()])).rows[0]!.id as string;
+  await personSaysNotIncluded(tx, rfqId, id);   // round 5.0: our tariff fills a destination the person said is not in the partner's price (dest-answer-kit.ts)
 }
 async function rfqAt(tx: Tx, w: World, mode: Mode, extra: Record<string, unknown> = {}) {
   const rfq = await mkRfq(tx, w, mode, { extra: { incoterm: 'FOB', customerRole: 'buyer', ...extra } });

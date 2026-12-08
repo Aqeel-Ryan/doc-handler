@@ -293,3 +293,13 @@ describe('a quotation laid out as a table (a PDF or a Word file), with no colons
     expect(quote('USD 1850 per 40HC all in', lane('FCL', { container_type: '40HC', count: 1 })).unit_said).toBe('40HC');
   });
 });
+
+describe('round 5.0 (docs/records/DESTINATION-CHARGES.md): a destination heading with no amount that SAYS the charges are included is not a "not included" note', () => {
+  it('"Destination charges included" leaves no note; "not included", "for consignee account" and a bare heading still do', () => {
+    expect(readCharges('O/F USD 1500 per 40HC\nDestination charges included\n').charge_notes).toEqual([]);
+    expect(readCharges('O/F USD 1500 per 40HC\nDestination charges: inclusive\n').charge_notes).toEqual([]);
+    expect(readCharges('O/F USD 1500 per 40HC\nDestination charges not included\n').charge_notes).toEqual(['Destination charges are NOT included.']);
+    expect(readCharges('O/F USD 1500 per 40HC\nDestination charges for consignee account\n').charge_notes).toEqual(['Destination charges are NOT included (for the consignee’s account).']);
+    expect(readCharges('O/F USD 1500 per 40HC\nDestination charges:\n').charge_notes).toEqual(['Destination charges are NOT included.']);
+  });
+});

@@ -37,6 +37,7 @@ test.describe('the revised quotation', () => {
     const row = page.locator(`[data-testid="option-row"][data-partner="${SEAWAY.name}"]`).first();
     await row.getByTestId('choose').check();
     for (const ask of await page.getByTestId('coverage-ask').all()) await ask.getByTestId('coverage-yes').check();
+    for (const a of await page.getByTestId('dest-charges-ask').all()) await a.getByTestId('dest-charges-not-included').check();   // round 5.0: the destination-charges question (DESTINATION-CHARGES.md rows R, Q, E)
     for (const box of await page.getByTestId('ack-panel').getByRole('checkbox').all()) await box.check();
     await page.getByTestId('quotation-make').click();
     await expect(page.locator('[data-testid="quotation-summary"][data-version="1"]')).toBeVisible();
@@ -71,6 +72,7 @@ test.describe('the revised quotation', () => {
     await row2.getByTestId('choose').check();
     await expect(page.getByTestId('coverage-ask')).toHaveCount(0);
     await expect(page.locator('[data-testid="auto-answer"][data-basis="carried"]')).toHaveCount(1);
+    for (const a of await page.getByTestId('dest-charges-ask').all()) await a.getByTestId('dest-charges-not-included').check();   // round 5.0: the destination-charges question (DESTINATION-CHARGES.md rows R, Q, E)
     for (const box of await page.getByTestId('ack-panel').getByRole('checkbox').all()) await box.check();   // the price and what is not priced are asked every time
     await page.getByTestId('quotation-make').click();
     await expect(page.locator('[data-testid="quotation-summary"][data-version="2"]')).toBeVisible();
