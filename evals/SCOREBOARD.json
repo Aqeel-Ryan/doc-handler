@@ -661,8 +661,8 @@
   {
    "commit": "dirty",
    "dirty": true,
-   "basedOn": "9a1e7ee",
-   "at": "2026-12-08T01:27:41.240Z",
+   "basedOn": "59aff45",
+   "at": "2026-12-08T13:34:51.596Z",
    "scores": {
     "sorter-set-a": {
      "passed": 40,
@@ -735,9 +735,9 @@
      "score": 0.8502994011976048
     },
     "vision-second-read": {
-     "passed": 0,
-     "total": 0,
-     "score": null
+     "passed": 37,
+     "total": 48,
+     "score": 0.7708333333333334
     },
     "aqeel-plan": {
      "passed": 133,
