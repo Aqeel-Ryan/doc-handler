@@ -9,7 +9,7 @@ import { open, seal } from '@spot/kernel';
 export class WaNotConfigured extends Error { constructor(what: string) { super(`the WhatsApp line is not set up on this server (${what} is missing)`); this.name = 'WaNotConfigured'; } }
 
 /** The row a sealed record belongs to: table, column and id. */
-export const waBind = (table: 'wa_message' | 'wa_party' | 'whatsapp_connection', column: string, id: string): string => `${table}.${column}:${id}`;
+export const waBind = (table: 'wa_message' | 'wa_party' | 'whatsapp_connection' | 'whatsapp_identity' | 'wa_staff_event' | 'wa_staff_press', column: string, id: string): string => `${table}.${column}:${id}`;
 
 export const sealWa = (text: string, bind: string, env: NodeJS.ProcessEnv = process.env): string => seal('WA', text, env, bind);
 /** The plain text of a sealed record, or null for none. A record that does not open (a wrong key, another row) is null and never throws into a list. */

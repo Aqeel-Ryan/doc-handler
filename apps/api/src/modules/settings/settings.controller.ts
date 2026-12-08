@@ -37,6 +37,8 @@ const POLICY_FIELDS = {
   paymentTermsEnabled: { col: 'payment_terms_enabled', schema: z.boolean() },
   paymentTermsStandardDays: { col: 'payment_terms_standard_days', schema: z.array(z.number().int().min(0).max(365)).min(1).max(40).transform((a) => [...new Set(a)].sort((x, y) => x - y)) },
   paymentTermsMaxDays: { col: 'payment_terms_max_days', schema: z.number().int().min(0).max(365) },
+  // round 4.4 (decision 67; the owner's order): "Prices on WhatsApp", off by default. On, a Manager may approve or decline by button on the staff line and money figures may appear in an answer there.
+  whatsappPricesEnabled: { col: 'whatsapp_prices_enabled', schema: z.boolean() },
 } as const;
 const SYSTEM_FIELDS = {
   commonMailboxAddress: { col: 'common_mailbox_address', schema: z.string().trim().toLowerCase().email().nullable() },
@@ -75,6 +77,7 @@ export async function readSettings(db: Deps['db'], tenantId: string, o: { policy
       unclaimedAlertHours: s.unclaimed_alert_hours, rfqWaitHours: s.rfq_wait_hours, quoteCurrency: s.quote_currency,
       fxMaxAgeDays: s.fx_max_age_days, volumetricDivisor: s.volumetric_divisor, paymentTermsEnabled: s.payment_terms_enabled, blockedCountries: s.blocked_countries,
       ...(s.payment_terms_enabled || o.policyEdit ? { paymentTermsStandardDays: s.payment_terms_standard_days, paymentTermsMaxDays: s.payment_terms_max_days } : {}),
+      whatsappPricesEnabled: s.whatsapp_prices_enabled === true,
       holidays, canEditPolicy: !!o.policyEdit,
     } : {};
     const system = o.system ? {

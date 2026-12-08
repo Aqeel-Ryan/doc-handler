@@ -35,6 +35,8 @@ export interface ToolOut {
 }
 export interface ToolContext {
   tenantId: string; run: Run; user: AqeelUser; lang: Lang; now: Date; own: string; pasted: string | null; conversationId: string; reader: JsonReader | null;
+  /** Round 4.4: where the question came from. On the WhatsApp staff line a few facts are left out (the sanctions count: the owner kept sanctions off the staff line). */
+  channel?: 'app' | 'whatsapp';
   fetchOriginal?: (mailboxId: string, providerRef: string) => Promise<MailItem | null>;
 }
 type Args = Record<string, any>;
@@ -165,7 +167,8 @@ const what_needs_me: Tool = (c) => c.run(async (tx) => {
     if (b.length < 20) b.push({ id: i.rfqId, reference: i.reference });
   }
   const mail = Number((await tx.query(`SELECT count(*) AS n FROM triage_item t WHERE state = 'open' AND t.kind = 'processing_failed' AND ${cardVisibleSql('t', 1)}`, [c.user.id])).rows[0].n);
-  const sanctions = canReviewSanctions(c.user) ? Number((await tx.query(`SELECT count(*) AS n FROM sanction_hit WHERE status = 'open'`)).rows[0].n) : null;
+  // round 4.4: never on WhatsApp (the owner: the sanctions alert stays off the staff line, as it would leave through Meta; the count would too)
+  const sanctions = c.channel !== 'whatsapp' && canReviewSanctions(c.user) ? Number((await tx.query(`SELECT count(*) AS n FROM sanction_hit WHERE status = 'open'`)).rows[0].n) : null;
   const all = one(Object.values(buckets).flat());
   const data = { ...Object.fromEntries(Object.entries(buckets).map(([k, v]) => [k, v.map((r) => r.reference)])), mail_needing_a_person: mail, ...(sanctions === null ? {} : { sanctions_hits: sanctions }) };
   const NAMES: Record<string, [string, string]> = { drafts_to_send: ['Drafts to send', 'مسودات للإرسال'], unclaimed: ['Nobody has claimed', 'لم يستلمها أحد'], replies_unread: ['Replies and answers waiting for you', 'ردود وإجابات بانتظارك'], quotations_expiring: ['Quotations expiring soon', 'عروض تنتهي قريبًا'], other_steps: ['Other steps waiting for you', 'خطوات أخرى بانتظارك'] };

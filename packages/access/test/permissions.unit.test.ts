@@ -9,6 +9,7 @@ rfq.work          | yes | no  | no  | no
 rfq.send          | yes | no  | no  | no
 rfq.approve       | no  | yes | no  | no
 aqeel.use         | yes | no  | no  | no
+aqeel.whatsapp    | yes | yes | no  | no
 partner.manage    | yes | no  | no  | no
 rates.manage      | yes | no  | no  | no
 alias.manage      | yes | no  | no  | no
@@ -76,8 +77,12 @@ describe('permission matrix', () => {
     expect(can({} as never, 'rfq.view')).toBe(false);
   });
   it('permissionsFor lists what can() grants', () => {
-    expect(permissionsFor({ role: 'coordinator' })).toEqual(['rfq.view', 'rfq.work', 'rfq.send', 'aqeel.use', 'partner.manage', 'rates.manage', 'alias.manage', 'customer.work', 'mailbox.own', 'mail.read', 'footer.own', 'mail.manage']);
-    expect(permissionsFor({ role: 'manager' })).toEqual(['rfq.view_managed', 'rfq.approve']);
+    expect(permissionsFor({ role: 'coordinator' })).toEqual(['rfq.view', 'rfq.work', 'rfq.send', 'aqeel.use', 'aqeel.whatsapp', 'partner.manage', 'rates.manage', 'alias.manage', 'customer.work', 'mailbox.own', 'mail.read', 'footer.own', 'mail.manage']);
+    expect(permissionsFor({ role: 'manager' })).toEqual(['rfq.view_managed', 'rfq.approve', 'aqeel.whatsapp']);
+    // round 4.4 (decision 67): the staff line is for a coordinator (and an Owner marked also a coordinator) or a Manager; a plain Owner and the Admin have none
+    expect(can({ role: 'owner' }, 'aqeel.whatsapp')).toBe(false);
+    expect(can({ role: 'admin' }, 'aqeel.whatsapp')).toBe(false);
+    expect(can({ role: 'owner', alsoCoordinator: true }, 'aqeel.whatsapp')).toBe(true);
   });
 });
 

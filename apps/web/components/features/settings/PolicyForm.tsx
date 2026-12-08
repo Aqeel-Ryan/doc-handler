@@ -96,6 +96,17 @@ export function PolicyForm({ s, canEdit }: { s: Settings; canEdit: boolean }) {
     return true;
   }
 
+  // round 4.4 (decision 67; the owner's order): "Prices on WhatsApp", off by default; one switch, saved at once and audited with its before and after
+  const [prices, setPrices] = useState(s.whatsappPricesEnabled === true);
+  const [pMsg, setPMsg] = useState<Saved>(null);
+  async function putPrices(next: boolean) {
+    setPMsg(null);
+    const r = await apiFetch('/settings/policy', json('PATCH', { whatsappPricesEnabled: next }));
+    if (!r.ok) return setPMsg({ ok: false, text: await errorText(r) });
+    setPrices(next); setPMsg({ ok: true, text: tr('Saved') });
+    router.refresh();
+  }
+
   return (
     <div className="stack">
       <form onSubmit={save} className="stack" noValidate>
@@ -178,6 +189,13 @@ export function PolicyForm({ s, canEdit }: { s: Settings; canEdit: boolean }) {
           </div>
         ) : <div className="note-box"><Icon name="info" size={18} /><span><T>Only the Owner can change policy.</T></span></div>}
       </form>
+
+      <Card as="section" className="section-card" aria-labelledby="s-wa-prices" data-testid="whatsapp-prices">
+        <h2 id="s-wa-prices"><T>Prices on WhatsApp</T></h2>
+        <p className="lead"><T>Off to start with. While it is off, no cost, markup or price is shown on the staff WhatsApp line, and a manager decides approvals in MARSA Spot from a link. When it is on, a manager may approve or decline by button on WhatsApp, and answers there may show prices.</T></p>
+        <Switch name="whatsappPricesEnabled" checked={prices} disabled={ro} onChange={(v) => void putPrices(v)} title={tr('Allow prices on WhatsApp')} />
+        <Result r={pMsg} />
+      </Card>
 
       <Card as="section" className="section-card" aria-labelledby="s-safe" data-testid="blocked-countries">
         <h2 id="s-safe"><T>Blocked countries</T></h2>

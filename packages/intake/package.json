@@ -8,7 +8,8 @@
     "./service": "./src/service/index.ts",
     "./sort": "./src/sort/index.ts",
     "./inbox": "./src/inbox/index.ts",
-    "./whatsapp": "./src/whatsapp/index.ts"
+    "./whatsapp": "./src/whatsapp/index.ts",
+    "./staffline": "./src/staffline/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit"

@@ -167,8 +167,8 @@ describe('injection (AQEEL.md G2)', () => {
   });
 });
 
-describe('money on WhatsApp (I13; the channel itself is not built)', () => {
-  it('a sentinel amount reaches neither the reply nor any model request', async () => {
+describe('money on WhatsApp (I13; the staff line, round 4.4)', () => {
+  it('a sentinel amount reaches neither the reply nor any model request (prices off: the partner reply is not read at all on WhatsApp, WHATSAPP-RECONCILE task row 11)', async () => {
     const r = await seeded();
     await db((tx) => tx.query(`UPDATE partner_reply SET body = 'our rate is USD 4321.77' WHERE rfq_id = $1`, [r.id]));
     await db((tx) => tx.query(`INSERT INTO partner_quote (tenant_id, rfq_id, partner_id, reply_id, currency, unit_amount, unit) SELECT app_current_tenant(), rfq_id, partner_id, id, 'USD', 4321.77, 'per_container' FROM partner_reply WHERE rfq_id = $1`, [r.id]));
@@ -176,7 +176,8 @@ describe('money on WhatsApp (I13; the channel itself is not built)', () => {
     answered = '';
     const a = await askService({ db: appDb(), reader, now: () => new Date() }, tenant, { id: sara.id, role: 'coordinator' }, { question: `reply on ${r.ref}`, channel: 'whatsapp' });
     expect(a.answer).not.toContain('4321');
-    expect(seen.some((t) => t.name === 'aqeel-answer')).toBe(true);
+    expect(a.tools).not.toContain('read_partner_reply');   // round 4.4: a money tool does not run on WhatsApp while prices are off
+    expect(a.answer).toContain('Prices are shown in the app.');
     expect(seen.map((t) => t.text).join('')).not.toContain('4321');
   });
 });

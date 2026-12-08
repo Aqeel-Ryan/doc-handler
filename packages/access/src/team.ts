@@ -91,6 +91,11 @@ export async function updateUser(tx: Tx, id: string, patch: UserPatch, actor: st
     throw e;
   }
   if (patch.role && patch.role !== before.role) await audit(tx, { actor, action: 'user.role_changed', entity: 'user', entityId: id, data: { from: before.role, to: patch.role } });
+  // round 4.4: a role that may not have a staff line (a plain Owner, the Admin) loses the link and the stored number at once
+  if ((patch.role && patch.role !== before.role) || after.also_coordinator !== before.also_coordinator) {
+    const keeps = after.role === 'coordinator' || after.role === 'manager' || (after.role === 'owner' && after.also_coordinator);
+    if (!keeps && (await tx.query(`DELETE FROM whatsapp_identity WHERE user_id = $1`, [id])).rowCount) await audit(tx, { actor, action: 'whatsapp.unlinked', entity: 'user', entityId: id, data: { why: 'role_changed' } });
+  }
   if (after.also_coordinator !== before.also_coordinator) await audit(tx, { actor, action: after.also_coordinator ? 'user.also_coordinator_granted' : 'user.also_coordinator_revoked', entity: 'user', entityId: id });
   if (before.manager_id && !after.manager_id) await audit(tx, { actor, action: 'user.manager_removed', entity: 'user', entityId: id, data: { manager: before.manager_id, why: 'role_changed' } });
   if (patch.handle !== undefined && patch.handle !== before.handle) await audit(tx, { actor, action: 'user.handle_changed', entity: 'user', entityId: id, data: { from: before.handle, to: patch.handle } });
@@ -98,6 +103,8 @@ export async function updateUser(tx: Tx, id: string, patch: UserPatch, actor: st
   if (patch.status && patch.status !== before.status) {
     await audit(tx, { actor, action: patch.status === 'deactivated' ? 'user.deactivated' : 'user.reactivated', entity: 'user', entityId: id });
     if (patch.status === 'deactivated') {
+      // round 4.4 (WHATSAPP-RECONCILE 4.4 step 1): deactivation stops the staff-line link and erases the stored number
+      if ((await tx.query(`DELETE FROM whatsapp_identity WHERE user_id = $1`, [id])).rowCount) await audit(tx, { actor, action: 'whatsapp.unlinked', entity: 'user', entityId: id, data: { why: 'deactivated' } });
       await signOutEverywhere(tx, id);
       const released = await releaseOpenRfqs(tx, id, actor, 'deactivated');
       if (released) await audit(tx, { actor, action: 'user.open_rfqs_released', entity: 'user', entityId: id, data: { count: released } });

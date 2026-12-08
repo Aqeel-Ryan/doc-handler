@@ -12,7 +12,7 @@ import type { WaEvent, WaInbound } from './payload.ts';
  * so no template can go after it even before the worker sorts the chat. A status updates our own outgoing message; an edit replaces the sealed text and a deletion ("revoke") removes it. Nothing is ever sent
  * back: no reply, no read receipt, no typing indicator (decisions 5 and 31).
  */
-export interface Line { id: string; tenantId: string; phoneNumberId: string; enabled: boolean; templatesAllowed: boolean; appSecretSealed: string | null; status: string }
+export interface Line { id: string; tenantId: string; phoneNumberId: string; enabled: boolean; templatesAllowed: boolean; appSecretSealed: string | null; status: string; purpose: 'customer' | 'staff' }
 
 /** The company and line of a webhook key, read before the company is known (the registry holds only the key's hash). */
 export async function lineOfKey(db: Db, key: string): Promise<{ tenantId: string; connectionId: string } | null> {
@@ -21,7 +21,7 @@ export async function lineOfKey(db: Db, key: string): Promise<{ tenantId: string
   return r ? { tenantId: r.tenant_id as string, connectionId: r.connection_id as string } : null;
 }
 
-const lineOf = (r: Record<string, any>): Line => ({ id: r.id, tenantId: r.tenant_id, phoneNumberId: r.phone_number_id, enabled: r.enabled === true, templatesAllowed: r.templates_allowed !== false, appSecretSealed: r.app_secret_sealed ?? null, status: r.status });
+const lineOf = (r: Record<string, any>): Line => ({ id: r.id, tenantId: r.tenant_id, phoneNumberId: r.phone_number_id, enabled: r.enabled === true, templatesAllowed: r.templates_allowed !== false, appSecretSealed: r.app_secret_sealed ?? null, status: r.status, purpose: r.purpose === 'staff' ? 'staff' : 'customer' });
 export async function loadLine(tx: Tx, connectionId: string): Promise<Line | null> {
   const r = (await tx.query(`SELECT * FROM whatsapp_connection WHERE id = $1`, [connectionId])).rows[0];
   return r ? lineOf(r) : null;

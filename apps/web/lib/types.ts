@@ -38,6 +38,8 @@ export interface Settings {
   fxMaxAgeDays?: number;
   volumetricDivisor?: number;
   paymentTermsEnabled?: boolean;
+  /** Round 4.4: the Owner's "Prices on WhatsApp" (off by default): approve and decline by button on the staff line, and money figures in answers there. */
+  whatsappPricesEnabled?: boolean;
   /** The payment-terms policy: present for the Owner, and for everyone while the switch is on. */
   paymentTermsStandardDays?: number[]; paymentTermsMaxDays?: number;
   blockedCountries?: string[];

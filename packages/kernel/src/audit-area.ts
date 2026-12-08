@@ -41,6 +41,8 @@ export const AUDIT_AREAS: ReadonlyArray<readonly [prefix: string, area: AuditAre
   // the WhatsApp customer line (round 4.3): a customer number's STOP, opt-in and contact link, an RFQ made from a chat, a person's reply (the hash only, never the words), "Not for us": the Owner's business, as
   // the same acts on mail are. The line itself, its retention days (decision 33) and the purge counts: the Admin's setup and security, as mailboxes are
   ['whatsapp.', 'business'], ['whatsapp.line_', 'security'], ['whatsapp.retention_', 'security'], ['whatsapp.purged', 'security'],
+  // round 4.4, the staff line: a person linking or unlinking their own number (and the code made for it) is a security and setup event, as a device is; a press and the alert switches are business
+  ['whatsapp.link', 'security'], ['whatsapp.unlinked', 'security'],
 ];
 
 /** The area of an action: the longest matching start, else 'none'. */

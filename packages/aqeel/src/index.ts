@@ -10,3 +10,4 @@ export * from './guides.ts';
 export * from './guide-names.ts';
 export * from './ui-names.ts';
 export * from './money.ts';
+export * from './whatsapp-tasks.ts';

@@ -14,6 +14,7 @@ import { startE2eInbox } from './e2e-inbox.ts';
 import { fakeVisionEnabled, fakeVisionReader } from './fake-vision.ts';
 import { fakeMoodEnabled, fakeMoodReader } from './mood.ts';
 import { purgeWhatsAppAll, whatsappAll } from './wa-customer.ts';
+import { purgeStaffLineAll, staffUpdatesAll } from './wa-staff.ts';
 
 loadEnv();
 const connection = { url: process.env.REDIS_URL ?? 'redis://127.0.0.1:6389', maxRetriesPerRequest: null as null };
@@ -31,7 +32,7 @@ const readWith: PollAllOptions = { reader, files, ...(fakeVisionEnabled() ? { im
 const inbox = startE2eInbox(db, readWith);
 
 const every = (name: string, seconds: number) => ({ name, seconds });
-const PASSES = [every('poll', Number(process.env.WORKER_POLL_SECONDS ?? 30)), every('chase', Number(process.env.WORKER_CHASE_SECONDS ?? 900)), every('unclaimed', Number(process.env.WORKER_UNCLAIMED_SECONDS ?? 300)), every('sweep', Number(process.env.WORKER_SWEEP_SECONDS ?? 300)), every('aftersales', Number(process.env.WORKER_AFTERSALES_SECONDS ?? 900)), every('aqeel-purge', Number(process.env.WORKER_AQEEL_PURGE_SECONDS ?? 86400)), every('learning-idle', Number(process.env.WORKER_LEARNING_IDLE_SECONDS ?? 86400)), every('duplicates', Number(process.env.WORKER_DUPLICATES_SECONDS ?? 86400)), every('lcl-digest', Number(process.env.WORKER_LCL_DIGEST_SECONDS ?? 21600)), every('handover-files', Number(process.env.WORKER_HANDOVER_FILES_SECONDS ?? 3600)), every('whatsapp', Number(process.env.WORKER_WA_SECONDS ?? 15)), every('wa-purge', Number(process.env.WORKER_WA_PURGE_SECONDS ?? 86400))];
+const PASSES = [every('poll', Number(process.env.WORKER_POLL_SECONDS ?? 30)), every('chase', Number(process.env.WORKER_CHASE_SECONDS ?? 900)), every('unclaimed', Number(process.env.WORKER_UNCLAIMED_SECONDS ?? 300)), every('sweep', Number(process.env.WORKER_SWEEP_SECONDS ?? 300)), every('aftersales', Number(process.env.WORKER_AFTERSALES_SECONDS ?? 900)), every('aqeel-purge', Number(process.env.WORKER_AQEEL_PURGE_SECONDS ?? 86400)), every('learning-idle', Number(process.env.WORKER_LEARNING_IDLE_SECONDS ?? 86400)), every('duplicates', Number(process.env.WORKER_DUPLICATES_SECONDS ?? 86400)), every('lcl-digest', Number(process.env.WORKER_LCL_DIGEST_SECONDS ?? 21600)), every('handover-files', Number(process.env.WORKER_HANDOVER_FILES_SECONDS ?? 3600)), every('whatsapp', Number(process.env.WORKER_WA_SECONDS ?? 15)), every('wa-purge', Number(process.env.WORKER_WA_PURGE_SECONDS ?? 86400)), every('staff-updates', Number(process.env.WORKER_STAFF_SECONDS ?? 60))];
 const queue = new Queue('spot', { connection: { ...connection } });
 for (const p of PASSES) await queue.upsertJobScheduler(p.name, { every: p.seconds * 1000 }, { name: p.name });
 
@@ -52,7 +53,9 @@ const worker = new Worker('spot', async (job) => {
   else if (job.name === 'learning-idle') await demoteIdleAll(db, new Date());   // an entry nobody used for 180 days goes back to learning (no mail is read)
   // round 4.3: the WhatsApp customer line. The chats the webhook saved are sorted (by rules; the model reads only RFQ chats); answers are handled; nothing is sent. Daily: text past its retention is deleted (decision 33)
   else if (job.name === 'whatsapp') await whatsappAll(db, { reader, files });   // the files are scanned by the same scanner as partner-reply files and kept sealed in the same store
-  else if (job.name === 'wa-purge') await purgeWhatsAppAll(db, new Date(), files?.store ?? null);   // the files go with their messages (no object is left behind)
+  else if (job.name === 'wa-purge') { await purgeWhatsAppAll(db, new Date(), files?.store ?? null); await purgeStaffLineAll(db, new Date()); }   // the files go with their messages (no object is left behind); the staff line's answered messages, old codes and idle links
+  // round 4.4: the staff line. Copies of the alerts a linked person switched on, only while someone still waits on them, in working time, 6 an hour and 30 a day; never a sanctions alert
+  else if (job.name === 'staff-updates') await staffUpdatesAll(db, new Date());
 }, { connection: { ...connection } });
 worker.on('failed', (j, e) => console.error(`[worker] ${j?.name} failed: ${e.message}`));
 console.log('worker started');

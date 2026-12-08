@@ -60,14 +60,16 @@ import { WA_WEBHOOK_PATH, waWebhookBodyParser } from './modules/whatsapp/webhook
 import { WhatsAppLineController } from './modules/settings/whatsapp-line.controller.ts';
 import { E2eWhatsAppController } from './modules/send/e2e-wa.controller.ts';
 import { fakeWhatsAppEnabled } from './modules/send/wa-door.ts';
+import { MeWhatsAppController } from './modules/staff-line/me-whatsapp.controller.ts';
+import { StaffLineService } from './modules/staff-line/staff-line.service.ts';
 
-export const CONTROLLERS = [BookingController, ProtectionDocumentController, ReviewController, InboxController, ComposeController, NoticesController, ComposeHintsController, FooterController, ChoicesController, LclDigestController, ColleagueController, AqeelController, HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, RfqPlacesController, LearningController, RfqSuggestionsController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, RatesController, FxController, SanctionsController, QuotationController, EmailTemplatesController, ApprovalsController, SendController, ReportsController, DatasetController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), ...(fakeInboxEnabled() ? [E2eInboxController, E2eMicrosoftController] : []), AuditController, AnswersController, ChatsController, WhatsAppWebhookController, WhatsAppLineController, ...(fakeWhatsAppEnabled() ? [E2eWhatsAppController] : [])];
+export const CONTROLLERS = [BookingController, ProtectionDocumentController, ReviewController, InboxController, ComposeController, NoticesController, ComposeHintsController, FooterController, ChoicesController, LclDigestController, ColleagueController, AqeelController, HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, RfqPlacesController, LearningController, RfqSuggestionsController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, RatesController, FxController, SanctionsController, QuotationController, EmailTemplatesController, ApprovalsController, SendController, ReportsController, DatasetController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), ...(fakeInboxEnabled() ? [E2eInboxController, E2eMicrosoftController] : []), AuditController, AnswersController, ChatsController, WhatsAppWebhookController, WhatsAppLineController, MeWhatsAppController, ...(fakeWhatsAppEnabled() ? [E2eWhatsAppController] : [])];
 
 export async function createApp(deps: Deps, extraControllers: (new (...args: never[]) => object)[] = []): Promise<NestExpressApplication> {
   @Module({
     controllers: [...CONTROLLERS, ...extraControllers] as never[],
     // AuthGuard first: the limits count the signed-in person (common/rate-limit.guard.ts)
-    providers: [{ provide: DEPS, useValue: deps }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: RateLimitGuard }],
+    providers: [{ provide: DEPS, useValue: deps }, StaffLineService, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: RateLimitGuard }],   // StaffLineService: the staff line's answers (round 4.4), used by the WhatsApp webhook
   })
   class AppModule {}
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: process.env.SPOT_API_LOG === '1' || process.env.NODE_ENV !== 'test' ? ['error', 'warn'] : false });

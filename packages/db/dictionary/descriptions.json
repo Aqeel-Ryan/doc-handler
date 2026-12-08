@@ -111,7 +111,14 @@
   "wa_party": "One customer number on the WhatsApp customer line: the number sealed, its lookup hash, the opt-in a person recorded, a STOP the customer sent and the contact a person linked it to.",
   "wa_template": "A WhatsApp message template of the line and its status at Meta (only an approved one may be sent outside the 24-hour window).",
   "whatsapp_connection": "A WhatsApp line of the company (the customer line or the staff line), connected directly to Meta: its numbers, its sealed secrets and whether it is switched on (the Admin's).",
-  "whatsapp_registry": "Lookup of a WhatsApp webhook's connection key (its hash) to its company, read before the company is known. IDs only."
+  "whatsapp_registry": "Lookup of a WhatsApp webhook's connection key (its hash) to its company, read before the company is known. IDs only.",
+  "whatsapp_identity": "The WhatsApp number a coordinator or a Manager linked to their own MARSA account, on the staff line (sealed; found by a keyed hash).",
+  "whatsapp_link_code": "A one-time code a person made on their account page to link their WhatsApp number (only its hash; 10 minutes, one use).",
+  "whatsapp_link_try": "A wrong or expired link code sent to the staff line: the number's keyed hash and the time only, to count failed tries (5 an hour).",
+  "whatsapp_alert_pref": "Which alert kinds a person switched on for their linked WhatsApp number (off by default).",
+  "wa_staff_event": "A message or a button tap the staff line received, kept only to answer it once; its text is sealed and wiped once answered.",
+  "wa_staff_out": "What MARSA put on the staff line (an alert copy, the more-updates message, an answer): the kind, the template, the status, never the text.",
+  "wa_staff_press": "A confirm button shown on the staff line (an Aqeel card, a draft to prepare, an approval): one use within 30 minutes."
  },
  "columns": {
   "account_lockout.failures": {
@@ -4751,6 +4758,222 @@
   },
   "wa_template.held_reason": {
    "d": "Why the template is held: reclassified, paused or red."
+  },
+  "whatsapp_identity.id": {
+   "d": "The identifier of the link."
+  },
+  "whatsapp_identity.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "whatsapp_identity.user_id": {
+   "d": "The person whose number it is."
+  },
+  "whatsapp_identity.connection_id": {
+   "d": "The staff line the number is linked on."
+  },
+  "whatsapp_identity.number_sealed": {
+   "d": "The person's WhatsApp number, sealed with the WA key ring.",
+   "f": [
+    "personal"
+   ]
+  },
+  "whatsapp_identity.number_hmac": {
+   "d": "A keyed hash of the number, to find it again without opening it.",
+   "f": [
+    "personal"
+   ]
+  },
+  "whatsapp_identity.linked_at": {
+   "d": "When the number was linked (UTC)."
+  },
+  "whatsapp_identity.last_inbound_at": {
+   "d": "When the person last wrote from the number: the 24-hour window runs from here (UTC)."
+  },
+  "whatsapp_identity.stopped_at": {
+   "d": "When the person sent STOP: no alert copy goes to the number until START (UTC)."
+  },
+  "whatsapp_identity.created_at": {
+   "d": "When the row was made (UTC)."
+  },
+  "whatsapp_link_code.id": {
+   "d": "The identifier of the code."
+  },
+  "whatsapp_link_code.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "whatsapp_link_code.user_id": {
+   "d": "The person who made the code."
+  },
+  "whatsapp_link_code.code_hash": {
+   "d": "The hash of the code (the code itself is shown once and never kept).",
+   "f": [
+    "auth"
+   ]
+  },
+  "whatsapp_link_code.created_at": {
+   "d": "When the code was made (UTC)."
+  },
+  "whatsapp_link_code.expires_at": {
+   "d": "When the code stops working (UTC)."
+  },
+  "whatsapp_link_code.used_at": {
+   "d": "When the code linked a number (UTC)."
+  },
+  "whatsapp_link_try.id": {
+   "d": "The identifier of the try."
+  },
+  "whatsapp_link_try.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "whatsapp_link_try.connection_id": {
+   "d": "The staff line the code was sent to."
+  },
+  "whatsapp_link_try.number_hmac": {
+   "d": "A keyed hash of the number that sent the wrong code.",
+   "f": [
+    "personal"
+   ]
+  },
+  "whatsapp_link_try.at": {
+   "d": "When the wrong code came (UTC)."
+  },
+  "whatsapp_alert_pref.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "whatsapp_alert_pref.user_id": {
+   "d": "The person."
+  },
+  "whatsapp_alert_pref.kind": {
+   "d": "The alert kind (docs/records/ALERTS-QUIET.md)."
+  },
+  "whatsapp_alert_pref.enabled": {
+   "d": "Whether a copy of this kind of alert goes to the person's linked number."
+  },
+  "whatsapp_alert_pref.updated_at": {
+   "d": "When the person last changed it (UTC)."
+  },
+  "wa_staff_event.id": {
+   "d": "The identifier of the event."
+  },
+  "wa_staff_event.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "wa_staff_event.connection_id": {
+   "d": "The staff line that received it."
+  },
+  "wa_staff_event.wamid": {
+   "d": "Meta's identifier of the message (a second delivery of the same id changes nothing)."
+  },
+  "wa_staff_event.number_hmac": {
+   "d": "A keyed hash of the number that wrote.",
+   "f": [
+    "personal"
+   ]
+  },
+  "wa_staff_event.kind": {
+   "d": "text (a typed message), tap (a button) or other (anything else, never answered)."
+  },
+  "wa_staff_event.body_sealed": {
+   "d": "The typed text, sealed with the WA key ring and wiped once answered.",
+   "f": [
+    "mail"
+   ]
+  },
+  "wa_staff_event.button_id": {
+   "d": "The id of the button tapped (made by MARSA)."
+  },
+  "wa_staff_event.at": {
+   "d": "When the message was written, by Meta's clock (UTC)."
+  },
+  "wa_staff_event.handled_at": {
+   "d": "When it was answered (UTC)."
+  },
+  "wa_staff_event.created_at": {
+   "d": "When MARSA stored it (UTC)."
+  },
+  "wa_staff_out.id": {
+   "d": "The identifier of the outgoing message."
+  },
+  "wa_staff_out.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "wa_staff_out.user_id": {
+   "d": "The person it went to (their linked number)."
+  },
+  "wa_staff_out.alert_id": {
+   "d": "The alert it copies, for an alert copy."
+  },
+  "wa_staff_out.kind": {
+   "d": "alert (a copy of an alert), more (the more-updates message) or reply (an answer to the person)."
+  },
+  "wa_staff_out.template_name": {
+   "d": "The approved template used, outside the 24-hour window."
+  },
+  "wa_staff_out.status": {
+   "d": "queued (waiting for working hours or the limit), sent, failed or dropped (nobody waits any more)."
+  },
+  "wa_staff_out.wamid": {
+   "d": "Meta's identifier of the message sent."
+  },
+  "wa_staff_out.reason": {
+   "d": "A short reason when it failed or was dropped (never text of the alert)."
+  },
+  "wa_staff_out.created_at": {
+   "d": "When it was queued (UTC)."
+  },
+  "wa_staff_out.sent_at": {
+   "d": "When Meta took it (UTC)."
+  },
+  "wa_staff_press.id": {
+   "d": "The identifier of the button."
+  },
+  "wa_staff_press.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "wa_staff_press.user_id": {
+   "d": "The person the button was shown to (only their linked number can press it)."
+  },
+  "wa_staff_press.kind": {
+   "d": "card (an Aqeel card), prepare (a draft to prepare), approval (approve or decline) or decline (decline with a typed reason)."
+  },
+  "wa_staff_press.card_id": {
+   "d": "The Aqeel card the button confirms."
+  },
+  "wa_staff_press.tool": {
+   "d": "The prepare tool the button runs (from the fixed list)."
+  },
+  "wa_staff_press.args": {
+   "d": "The values the prepare tool runs with (JSON: ids, names and fixed words only; never the person's own words, which are sealed in body_sealed)."
+  },
+  "wa_staff_press.approval_id": {
+   "d": "The approval request the button decides."
+  },
+  "wa_staff_press.body_sealed": {
+   "d": "A decline reason the Manager typed, the fields read for a new RFQ, or a note the person typed for a draft, sealed and wiped at the press or the expiry.",
+   "f": [
+    "mail"
+   ]
+  },
+  "wa_staff_press.awaiting_text": {
+   "d": "Waiting for the Manager to type the decline reason."
+  },
+  "wa_staff_press.state": {
+   "d": "pending, used, dismissed or expired."
+  },
+  "wa_staff_press.created_at": {
+   "d": "When the button was shown (UTC)."
+  },
+  "wa_staff_press.expires_at": {
+   "d": "When the button stops working (UTC)."
+  },
+  "wa_staff_press.used_at": {
+   "d": "When it was pressed (UTC)."
+  },
+  "wa_staff_event.number_sealed": {
+   "d": "The number that wrote, sealed with the WA key ring and wiped once answered (a code that links it keeps it in whatsapp_identity).",
+   "f": [
+    "personal"
+   ]
   }
  }
 }

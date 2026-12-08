@@ -25,7 +25,8 @@ export const PERMISSIONS = [
   'rfq.work',           // edit, claim, pass on, quote, source, outcome
   'rfq.send',           // press Send on a draft (the one Send route)
   'rfq.approve',        // a manager approves or declines the markup, the credit terms or a skipped protection document of their coordinators' RFQs (and nothing else)
-  'aqeel.use',          // ask Aqeel, as the person
+  'aqeel.use',          // ask Aqeel, as the person (in the app)
+  'aqeel.whatsapp',     // link one's own number to the WhatsApp staff line and use Aqeel there (decision 67; round 4.4): a coordinator or a Manager. The Manager's Aqeel is on the staff line only
   'partner.manage',     // freight partners and their routes
   'rates.manage',       // rate sheets and exchange rates
   'alias.manage',       // the company's place aliases (confirm one on an RFQ is rfq.work)
@@ -68,6 +69,7 @@ export const MATRIX: Record<Permission, Record<Role, Grant>> = {
   'rfq.send':          g('yes', 'no', 'no', 'no'),
   'rfq.approve':       g('no', 'yes', 'no', 'no'),
   'aqeel.use':         g('yes', 'no', 'no', 'no'),
+  'aqeel.whatsapp':    g('yes', 'yes', 'no', 'no'),
   'partner.manage':    g('yes', 'no', 'no', 'no'),
   'rates.manage':      g('yes', 'no', 'no', 'no'),
   'alias.manage':      g('yes', 'no', 'no', 'no'),

@@ -176,7 +176,7 @@ describe('nothing sends without a person: every package and app, every scheduled
   const workerMain = text.get(path.join(root, 'apps/worker/src/main.ts'))!;
   it('the worker schedules exactly the known jobs, and none of them is a send', () => {
     const jobs = [...workerMain.matchAll(/every\('([\w-]+)'/g)].map((m) => m[1]);
-    expect(jobs).toEqual(['poll', 'chase', 'unclaimed', 'sweep', 'aftersales', 'aqeel-purge', 'learning-idle', 'duplicates', 'lcl-digest', 'handover-files', 'whatsapp', 'wa-purge']);   // round 4.3: 'whatsapp' sorts the chats the webhook saved (no send); 'wa-purge' deletes text past its days (decision 33)   // duplicates: the daily full recompute of the possible-duplicate marks; learning-idle: the daily pass that demotes an entry nobody used for 180 days (no mail is read); handover-files: the hourly sweep of hand-over PDFs no draft keeps (decision 66, owner 3.3; nothing is sent)
+    expect(jobs).toEqual(['poll', 'chase', 'unclaimed', 'sweep', 'aftersales', 'aqeel-purge', 'learning-idle', 'duplicates', 'lcl-digest', 'handover-files', 'whatsapp', 'wa-purge', 'staff-updates']);   // round 4.4: 'staff-updates' copies alerts to a linked person's OWN number on the staff line (the staff door only; never mail, never a customer: tested below)   // round 4.3: 'whatsapp' sorts the chats the webhook saved (no send); 'wa-purge' deletes text past its days (decision 33)   // duplicates: the daily full recompute of the possible-duplicate marks; learning-idle: the daily pass that demotes an entry nobody used for 180 days (no mail is read); handover-files: the hourly sweep of hand-over PDFs no draft keeps (decision 66, owner 3.3; nothing is sent)
     for (const j of jobs) expect(workerMain, j).toMatch(new RegExp(`job\\.name === '${j}'`));
     expect(jobs.filter((j) => /send|mail-out|outbox|deliver/i.test(j!))).toEqual([]);
   });
@@ -306,6 +306,26 @@ describe('approvals send nothing and Aqeel never approves', () => {
     const inner = where(/from\s+['"]\.\.\/approval\/[\w-]+(\.ts)?['"]/).sort();
     expect(inner).toEqual(['packages/quoting/src/quotation/service.ts', 'packages/quoting/src/send/prepare.ts', 'packages/quoting/src/send/view.ts']);
   });
+  // ROUND 4.4, THE ONE NARROW CHANGE (the owner's order: "A Manager gets approval requests. Approve and decline by button only where the Owner already allows money figures on WhatsApp"; WHATSAPP-RECONCILE C5, F3):
+  // a Manager's Approve or Decline pressed on the STAFF LINE calls the approvals route's OWN handlers (approve, decline), as the Manager, from ONE file: the staff line's press runner. decideApproval itself is still
+  // called by the approvals controller alone (the test below is unchanged), so every check of the web app runs. The press runner is not under an aqeel or whatsapp folder, and no planner file can reach it.
+  const PRESS_RUNNER = 'apps/api/src/modules/staff-line/press-runner.ts';
+  it('the staff line\'s press runner is the ONLY caller of the approvals route\'s approve and decline outside that route, and only where the Owner allows prices on WhatsApp', () => {
+    expect(where(/\bApprovalsController\b/).sort()).toEqual(['apps/api/src/app.module.ts', 'apps/api/src/common/rate-limit.guard.ts', 'apps/api/src/modules/approvals/approvals.controller.ts', PRESS_RUNNER].sort());   // the rate limits name its handlers
+    expect(where(/\.(approve|decline)\(/).filter((f) => f.startsWith('apps/api/src/') && f !== 'apps/api/src/modules/approvals/approvals.controller.ts')).toEqual([PRESS_RUNNER]);
+    const runner = text.get(path.join(root, PRESS_RUNNER))!;
+    expect(runner.indexOf('whatsapp_prices_enabled')).toBeGreaterThan(-1);
+    expect(runner.indexOf("if (!r.prices) return")).toBeLessThan(runner.indexOf('c.approve('));
+    expect(runner).not.toMatch(/decideApproval|@spot\/quoting\/approval/);
+    expect(PRESS_RUNNER.split('/').some((seg) => ['aqeel', 'whatsapp'].includes(seg))).toBe(false);
+  });
+  it('the planner can never reach the approval press: nothing under packages/aqeel (the catalogue, the planner, the tools, the cards) imports the staff line, its press runner or the approvals route', () => {
+    for (const f of files.map(rel).filter((x) => x.startsWith('packages/aqeel/'))) {
+      expect(/staff-line|press-runner|ApprovalsController|modules\/approvals|@spot\/intake\/staffline/.test(text.get(path.join(root, f))!), f).toBe(false);
+    }
+    // the press runner itself is loaded only by the staff line's service (which the WhatsApp webhook calls after it recorded the tap)
+    expect(where(/from\s+['"][^'"]*press-runner(\.ts)?['"]/)).toEqual(['apps/api/src/modules/staff-line/staff-line.service.ts']);
+  });
   it('only the approvals route decides: decideApproval is called by that controller and nowhere else', () => {
     expect(where(/\bdecideApproval\(/).sort()).toEqual(['apps/api/src/modules/approvals/approvals.controller.ts', 'packages/quoting/src/approval/service.ts']);
     // the decision route checks the permission, refuses an Aqeel card, and never opens a send door
@@ -416,7 +436,7 @@ describe('nothing goes on WhatsApp without a person (round 4.3)', () => {
     expect(where(/\bwaDoor\(/).filter((f) => f !== WA_DOOR)).toEqual([CHATS_ROUTE, SEND_ROUTE].sort());
     expect(where(/from\s+['"][^'"]*wa-door(\.ts)?['"]/)).toEqual(['apps/api/src/app.module.ts', CHATS_ROUTE, 'apps/api/src/modules/send/e2e-wa.controller.ts', SEND_ROUTE].sort());
     // Meta's Graph API: the door (sends), and the file download the worker uses (GET only: round 4.3, the owner's ruling on files)
-    expect(where(/graph\.facebook\.com/)).toEqual(['packages/intake/src/whatsapp/media.ts', WA_DOOR].sort());
+    expect(where(/graph\.facebook\.com/)).toEqual(['packages/intake/src/staffline/graph.ts', 'packages/intake/src/whatsapp/media.ts', WA_DOOR].sort());   // round 4.4: the staff line's transport (its own door, below)
     const media = text.get(path.join(root, 'packages/intake/src/whatsapp/media.ts'))!.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
     expect(/method:\s*['"](POST|PUT|PATCH|DELETE)['"]|\/messages['"`]/.test(media)).toBe(false);
   });
@@ -436,5 +456,87 @@ describe('nothing goes on WhatsApp without a person (round 4.3)', () => {
     const waFiles = files.map(rel).filter((f) => f.startsWith('packages/intake/src/whatsapp/') || f.startsWith('apps/api/src/modules/whatsapp/') || [WA_DOOR, CHATS_ROUTE, SEND_ROUTE].includes(f));
     expect(waFiles.length).toBeGreaterThan(10);
     for (const f of waFiles) expect(/typing_indicator|messaging_product[^}]{0,80}status|status:\s*['"]read['"]\s*,\s*message_id/.test(text.get(path.join(root, f))!), f).toBe(false);
+  });
+});
+
+
+// ───────────────────────── Round 4.4: the WhatsApp STAFF LINE (decision 67): a linked coordinator's or Manager's OWN number; never a customer, never mail, never Send ─────────────────────────
+/** Every file the worker can load (a copy for the staff line's block) (imports followed through @spot/<package>[/sub] exports and relative paths). */
+function workerClosure(): string[] {
+    const exportsOf = new Map<string, Record<string, string>>();
+    const resolve = (from: string, spec: string): string | null => {
+      if (spec.startsWith('.')) { const p = path.resolve(path.dirname(from), spec); return fs.existsSync(p) ? p : null; }
+      const m = spec.match(/^@spot\/([\w-]+)(\/.*)?$/);
+      if (!m) return null;
+      const pkg = path.join(root, 'packages', m[1]!);
+      if (!exportsOf.has(pkg)) { const j = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8')); exportsOf.set(pkg, typeof j.exports === 'string' ? { '.': j.exports } : j.exports ?? { '.': j.main }); }
+      const target = exportsOf.get(pkg)![m[2] ? `.${m[2]}` : '.'];
+      return target ? path.join(pkg, target) : null;
+    };
+    const seen = new Set<string>();
+    const todo = [path.join(root, 'apps/worker/src/main.ts')];
+    while (todo.length) {
+      const f = todo.pop()!;
+      if (seen.has(f) || !/\.(ts|tsx|mjs)$/.test(f)) continue;
+      seen.add(f);
+      const t = text.get(f) ?? fs.readFileSync(f, 'utf8');
+      for (const m of t.matchAll(/(?:import|export)\s[^'"]*?from\s+['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g)) { const r = resolve(f, (m[1] ?? m[2])!); if (r) todo.push(r); }
+    }
+    return [...seen].map(rel).sort();
+}
+describe('the staff line writes only to a linked person, through its own door (round 4.4)', () => {
+  const closure = workerClosure();
+  const STAFF_DIR = 'packages/intake/src/staffline/';
+  const STAFF_DOOR = STAFF_DIR + 'door.ts';
+  const SERVICE = 'apps/api/src/modules/staff-line/staff-line.service.ts';
+  const RUNNER = 'apps/api/src/modules/staff-line/press-runner.ts';
+  const staffFiles = () => files.map(rel).filter((f) => f.startsWith(STAFF_DIR) || f.startsWith('apps/api/src/modules/staff-line/'));
+  it('one door: the transport is called only inside the staff door; sendStaff is called only by the alert dispatcher and the staff line\'s answers', () => {
+    expect(staffFiles().length).toBeGreaterThan(8);
+    for (const f of staffFiles()) if (f !== STAFF_DOOR && f !== STAFF_DIR + 'graph.ts') expect(/\.send\(\s*\{\s*phoneNumberId|transport\.send\(/.test(text.get(path.join(root, f))!), f).toBe(false);
+    expect(where(/\bsendStaff\(/).sort()).toEqual([STAFF_DIR + 'dispatch.ts', STAFF_DOOR, SERVICE].sort());
+  });
+  it('the staff door writes only to whatsapp_identity numbers (never wa_party), only on the staff line, and only staff templates', () => {
+    const door = text.get(path.join(root, STAFF_DOOR))!.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+    expect(door).not.toMatch(/wa_party|CUSTOMER_TEMPLATES|isCustomerTemplate/);
+    expect(door).toMatch(/identityOfUser\(/);
+    expect(door).toMatch(/isStaffTemplate\(/);
+    expect(door).toMatch(/staffParams\(/);
+    expect(text.get(path.join(root, STAFF_DIR + 'identity.ts'))!).toMatch(/purpose = 'staff'/);
+  });
+  it('the two lines stay apart: the customer line never imports the staff line; the staff line imports only the shared keys, signature, payload reader and message shape of the customer folder', () => {
+    for (const f of files.map(rel).filter((x) => x.startsWith('packages/intake/src/whatsapp/') || ['apps/api/src/modules/send/wa-door.ts', 'apps/api/src/modules/inbox/chats.controller.ts', SEND_ROUTE].includes(x))) {
+      expect(/staffline|staff-line|sendStaff/.test(text.get(path.join(root, f))!), f).toBe(false);
+    }
+    for (const f of staffFiles()) {
+      const t = text.get(path.join(root, f))!;
+      for (const m of t.matchAll(/from\s+['"]\.\.\/whatsapp\/([\w-]+)\.ts['"]/g)) expect(['keys', 'payload', 'transport', 'signature'], `${f} imports whatsapp/${m[1]}`).toContain(m[1]);
+      expect(/wa-door|waDoor\(|modules\/send\/|@spot\/quoting\/send|@spot\/mail\/send|recordOutgoing|claimOutgoing|INSERT INTO (wa_message|rfq_message|alert)\b/.test(t), f).toBe(false);
+    }
+  });
+  it('the staff line never sends a prepared mail: no Send card is run, and the press runner names no send route', () => {
+    const runner = text.get(path.join(root, RUNNER))!.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+    expect(runner).not.toMatch(/SendController|\/send['"`]|'send'\s*[,\]]/);
+    expect(runner).toMatch(/WHATSAPP_CARD_ACTIONS: readonly CardAction\[\] = \['claim', 'pass_on', 'extend', 'outcome', 'create_rfq', 'change_choice'\]/);
+    expect(text.get(path.join(root, SERVICE))!).toMatch(/if \(c\.action === 'send'\) return;/);
+  });
+  it('each press runs in its own "via" store, so a press never marks the other events of the same delivery (W3 4.4)', () => {
+    const runner = text.get(path.join(root, RUNNER))!;
+    expect(runner).toMatch(/return withVia\(\(\) => this\.cardIn\(/);
+    expect(runner).toMatch(/return withVia\(\(\) => this\.approvalIn\(/);
+    expect(runner.indexOf("markVia('aqeel')")).toBeGreaterThan(runner.indexOf('private async cardIn('));
+  });
+  it('the sanctions alert never goes to the staff line: its template is named only in the template list, and the dispatcher queues no sanctions kind', () => {
+    expect(where(/spot_sanctions_review/)).toEqual([STAFF_DIR + 'templates.ts']);
+    expect(text.get(path.join(root, STAFF_DIR + 'dispatch.ts'))!).toMatch(/NOT \(a\.kind = ANY\(\$4::text\[\]\)\)/);
+  });
+  it('the webhook only records: it saves the staff line\'s events and hands them to the staff line\'s answers; it holds no press, no door and no Aqeel call', () => {
+    const w = text.get(path.join(root, 'apps/api/src/modules/whatsapp/webhook.controller.ts'))!;
+    expect(w).toMatch(/saveStaffEvents\(/);
+    expect(w).not.toMatch(/press-runner|PressRunner|sendStaff|staffTransport|@spot\/aqeel|claimCard|runDeferred/);
+  });
+  it('the worker reaches the staff door (the alert copies) but never the customer line\'s door, the mail door or the press runner', () => {
+    expect(closure).toContain(STAFF_DOOR);
+    expect(closure.filter((f) => ['apps/api/src/modules/send/wa-door.ts', RUNNER, SERVICE, SEND_ROUTE].includes(f))).toEqual([]);
   });
 });

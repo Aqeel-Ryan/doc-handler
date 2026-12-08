@@ -76,6 +76,9 @@ export const LIMITS: Record<string, () => Limit[]> = {
   'ChatsController.needDetails': () => [{ name: 'inbox-change', per: 'user', max: 300, windowMs: 10 * MIN }],
   'ChatsController.media': () => [{ name: 'inbox-attachment', per: 'user', max: 60, windowMs: MIN }],
   'ChatsController.readMedia': () => [{ name: 'read-image', per: 'user', max: 10, windowMs: 10 * MIN }],
+  // round 4.4: the staff line's link code (a person's own; 10 minutes each) and the switches on the account page
+  'MeWhatsAppController.code': () => [{ name: 'wa-link-code', per: 'user', max: 10, windowMs: 10 * MIN }],
+  'MeWhatsAppController.alerts': () => [{ name: 'wa-alert-switch', per: 'user', max: 120, windowMs: 10 * MIN }],
   'InboxController.notForUs': () => [{ name: 'inbox-change', per: 'user', max: 300, windowMs: 10 * MIN }],
   'InboxController.notForUsUndo': () => [{ name: 'inbox-change', per: 'user', max: 300, windowMs: 10 * MIN }],
   'InboxController.thread': () => [{ name: 'inbox-open', per: 'user', max: 240, windowMs: MIN }],

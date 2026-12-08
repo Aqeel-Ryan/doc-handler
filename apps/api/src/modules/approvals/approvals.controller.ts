@@ -10,7 +10,8 @@ import { parse } from '../../common/zod.ts';
 import { runOnRfq, UUID } from '../quotation/rfq-access.ts';
 
 /**
- * Approvals, on the RFQ page and nowhere else (docs/plans/ROLES.md 7.5): no approvals inbox, no approval from an alert, no bulk approve.
+ * Approvals, on the RFQ page (docs/plans/ROLES.md 7.5): no approvals inbox, no bulk approve. Round 4.4 (decision 67; the owner's order): where the Owner allows prices on WhatsApp, a Manager's Approve or Decline
+ * pressed on the staff line calls approve() and decline() below, as the Manager, from the staff line's press runner only (modules/staff-line/press-runner.ts), so every check here runs as for the page.
  *  - GET  : the state, for anyone who may read the RFQ (the coordinator; their manager, read only);
  *  - POST ask: the coordinator asks on purpose. After a decline a NOTE (10 to 500 characters) is required, whether or not the terms changed; the request is also made when the draft is made and at Send;
  *  - POST :aid/withdraw: the coordinator who holds the RFQ takes back their own pending request; the quotation stays a draft (editable, nothing sent). The manager has NO such route: a manager approves or declines, nothing else;
