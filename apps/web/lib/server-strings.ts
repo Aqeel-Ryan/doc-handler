@@ -435,6 +435,17 @@ export const SERVER_LABELS: string[] = [
   uiText("The 24-hour window is closed and Meta re-classified, paused or rated this template low, so it is not sent until the Admin looks at it."),
   uiText("The WhatsApp words of this quotation could not be made. Send it by email."),
   uiText("This message has no customer template of its own, so it cannot go on WhatsApp."),
-  uiText("Switch the line on or off, give the days to keep WhatsApp text (7 to 90), or release a held template."),
+  // round 4.5: the Admin's WhatsApp connection screen (apps/api/src/modules/settings/whatsapp-line.controller.ts)
+  uiText("Switch a line on or off, allow templates again, give the days to keep WhatsApp text (7 to 90), or release a held template."),
+  uiText("No WhatsApp staff line is connected yet."),
+  uiText("Say which line (customer or staff), and give the phone number id and the WhatsApp Business Account id (digits), the access token, the app secret (letters and digits) and a webhook verify token of 8 or more letters, digits, dots, dashes or underscores."),
+  uiText("To connect a line, give all five: the phone number id, the WhatsApp Business Account id, the access token, the app secret and the webhook verify token."),
+  uiText("This number is already the other line. The customer line and the staff line are two numbers."),
+  uiText("Say which line: customer or staff."),
+  uiText("Enter the WhatsApp Business Account id and the access token first."),
+  uiText("Meta did not accept the access token. Check it and enter it again."),
+  uiText("Meta did not answer, or refused the request. Check the ids and try again."),
+  uiText("Enter the access token, the app secret and the webhook verify token before switching the line on."),
+  uiText("Press \"Sync with Meta\" first: the line goes on once Meta has answered for its number."),
   uiText("Only a chat marked \"Possible RFQ\" can be made into an RFQ here."),
 ];

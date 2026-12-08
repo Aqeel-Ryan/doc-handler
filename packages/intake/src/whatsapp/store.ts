@@ -4,7 +4,7 @@ import { audit } from '@spot/kernel';
 import { numberHmac, openWa, sealWa, waBind } from './keys.ts';
 import { keyHash } from './signature.ts';
 import { stopOf } from './rules.ts';
-import type { WaEvent, WaInbound } from './payload.ts';
+import type { WaEvent, WaInbound, WaTemplateUpdate } from './payload.ts';
 
 /**
  * WHAT THE WEBHOOK WRITES (WHATSAPP-RECONCILE 4.3 step 2). Inbound messages only: an outgoing row is written by a person's press alone (the Send route, the chat reply route), never here (tested:
@@ -31,9 +31,9 @@ export async function customerLine(tx: Tx): Promise<Line | null> {
   const r = (await tx.query(`SELECT * FROM whatsapp_connection WHERE purpose = 'customer'`)).rows[0];
   return r ? lineOf(r) : null;
 }
-/** The app secret the line's signatures are checked with: the sealed one on the line, else WA_APP_SECRET (one company on one server). */
+/** The app secret the line's signatures are checked with: the one the Admin set on the connection screen, sealed on the line (round 4.5: no server setting stands in for it). Null: nothing is accepted. */
 export function appSecretOf(line: Pick<Line, 'id' | 'appSecretSealed'>, env: NodeJS.ProcessEnv = process.env): string | null {
-  return openWa(line.appSecretSealed, waBind('whatsapp_connection', 'app_secret', line.id), env) ?? (env.WA_APP_SECRET || null);
+  return openWa(line.appSecretSealed, waBind('whatsapp_connection', 'app_secret', line.id), env);
 }
 
 /** The retention days the Admin set (decision 33: 7 to 90, default 30). */
@@ -149,20 +149,28 @@ export async function saveEvents(tx: Tx, line: Line, events: WaEvent[], now: Dat
       }
       out.changes++;
     } else if (e.type === 'template') {
-      // K1: the category is stored only as Meta reports it (never assumed); a re-classification away from utility, a pause or a RED rating HOLDS the template until the Admin looks (nothing un-holds it here)
-      const hold = (e.category && e.category !== 'utility') ? 'reclassified' : e.status === 'paused' || e.status === 'disabled' ? 'paused' : e.quality === 'red' ? 'red' : null;
-      await tx.query(
-        `INSERT INTO wa_template (tenant_id, connection_id, name, language, category, status, quality, held, held_reason) VALUES (app_current_tenant(), $1, $2, $3, $4::text, coalesce($5::text, 'pending'), coalesce($6::text, 'unknown'), $7::text IS NOT NULL, $7::text)
-         ON CONFLICT (tenant_id, connection_id, name, language) DO UPDATE SET status = coalesce($5, wa_template.status), category = coalesce($4, wa_template.category), quality = coalesce($6, wa_template.quality),
-           held = wa_template.held OR $7::text IS NOT NULL, held_reason = CASE WHEN wa_template.held THEN wa_template.held_reason ELSE $7::text END, updated_at = now()`,
-        [line.id, e.name, e.language, e.category ?? null, e.status ?? null, e.quality ?? null, hold]);
-      if (hold) await audit(tx, { actor: 'system:whatsapp', action: 'whatsapp.line_template_held', entity: 'wa_template', entityId: null, data: { name: e.name, why: hold } });
+      await applyTemplate(tx, line.id, e);
       out.templates++;
     } else if (e.type === 'account') {
-      // a restriction switches template sending off until the Admin looks (the safe direction)
-      await tx.query(`UPDATE whatsapp_connection SET last_account_update_at = $2, templates_allowed = CASE WHEN $3 THEN false ELSE templates_allowed END, status = CASE WHEN $3 THEN 'restricted' ELSE status END WHERE id = $1`, [line.id, now, e.restricted]);
+      // a restriction switches template sending off until the Admin looks (the safe direction); a line waiting for its sync stays 'pending' (the restriction is kept in templates_allowed)
+      await tx.query(`UPDATE whatsapp_connection SET last_account_update_at = $2, templates_allowed = CASE WHEN $3 THEN false ELSE templates_allowed END, status = CASE WHEN $3 AND status <> 'pending' THEN 'restricted' ELSE status END WHERE id = $1`, [line.id, now, e.restricted]);
     }
   }
   await tx.query(`UPDATE whatsapp_connection SET last_webhook_at = $2 WHERE id = $1`, [line.id, now]);
   return out;
+}
+
+/**
+ * K1 (WHATSAPP-TEMPLATES): one template's state as Meta reports it, from a webhook (status, category or quality) or from the Admin's "Sync with Meta" (all three at once). The category is stored only as Meta
+ * reports it (never assumed). THE SAFETY SWITCH-OFF: a re-classification away from utility, a pause or disabling, or a RED rating HOLDS the template until the Admin looks; nothing here un-holds it.
+ */
+export async function applyTemplate(tx: Tx, connectionId: string, e: Omit<WaTemplateUpdate, 'type'>): Promise<'reclassified' | 'paused' | 'red' | null> {
+  const hold = (e.category && e.category !== 'utility') ? 'reclassified' : e.status === 'paused' || e.status === 'disabled' ? 'paused' : e.quality === 'red' ? 'red' : null;
+  await tx.query(
+    `INSERT INTO wa_template (tenant_id, connection_id, name, language, category, status, quality, held, held_reason) VALUES (app_current_tenant(), $1, $2, $3, $4::text, coalesce($5::text, 'pending'), coalesce($6::text, 'unknown'), $7::text IS NOT NULL, $7::text)
+     ON CONFLICT (tenant_id, connection_id, name, language) DO UPDATE SET status = coalesce($5, wa_template.status), category = coalesce($4, wa_template.category), quality = coalesce($6, wa_template.quality),
+       held = wa_template.held OR $7::text IS NOT NULL, held_reason = CASE WHEN wa_template.held THEN wa_template.held_reason ELSE $7::text END, updated_at = now()`,
+    [connectionId, e.name, e.language, e.category ?? null, e.status ?? null, e.quality ?? null, hold]);
+  if (hold) await audit(tx, { actor: 'system:whatsapp', action: 'whatsapp.line_template_held', entity: 'wa_template', entityId: null, data: { name: e.name, why: hold } });
+  return hold;
 }

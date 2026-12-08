@@ -432,13 +432,18 @@ describe('nothing goes on WhatsApp without a person (round 4.3)', () => {
   const WA_DOOR = 'apps/api/src/modules/send/wa-door.ts';
   const CHATS_ROUTE = 'apps/api/src/modules/inbox/chats.controller.ts';
   const WEBHOOK = 'apps/api/src/modules/whatsapp/webhook.controller.ts';
-  it('the WhatsApp door is opened only by the one Send route and the chat reply route (and listed by the app and its browser-test outbox)', () => {
+  it('the WhatsApp door is opened only by the one Send route and the chat reply route', () => {
     expect(where(/\bwaDoor\(/).filter((f) => f !== WA_DOOR)).toEqual([CHATS_ROUTE, SEND_ROUTE].sort());
-    expect(where(/from\s+['"][^'"]*wa-door(\.ts)?['"]/)).toEqual(['apps/api/src/app.module.ts', CHATS_ROUTE, 'apps/api/src/modules/send/e2e-wa.controller.ts', SEND_ROUTE].sort());
-    // Meta's Graph API: the door (sends), and the file download the worker uses (GET only: round 4.3, the owner's ruling on files)
-    expect(where(/graph\.facebook\.com/)).toEqual(['packages/intake/src/staffline/graph.ts', 'packages/intake/src/whatsapp/media.ts', WA_DOOR].sort());   // round 4.4: the staff line's transport (its own door, below)
-    const media = text.get(path.join(root, 'packages/intake/src/whatsapp/media.ts'))!.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-    expect(/method:\s*['"](POST|PUT|PATCH|DELETE)['"]|\/messages['"`]/.test(media)).toBe(false);
+    expect(where(/from\s+['"][^'"]*wa-door(\.ts)?['"]/)).toEqual([CHATS_ROUTE, SEND_ROUTE].sort());   // round 4.5: the browser stack's memory outbox is gone (the Meta stand-in replaced it)
+    // Meta's address is written in ONE place (round 4.5: graphBase, which the stand-in replaces outside production only); who calls Meta: the two doors (send), the file download and "Sync with Meta" (GET only)
+    expect(where(/graph\.facebook\.com/)).toEqual(['packages/intake/src/whatsapp/transport.ts']);
+    expect(where(/\bgraphBase\(/).sort()).toEqual(['packages/intake/src/staffline/graph.ts', 'packages/intake/src/whatsapp/account.ts', 'packages/intake/src/whatsapp/media.ts', 'packages/intake/src/whatsapp/transport.ts', WA_DOOR].sort());
+    for (const f of ['packages/intake/src/whatsapp/media.ts', 'packages/intake/src/whatsapp/account.ts']) {
+      const t = text.get(path.join(root, f))!.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+      expect(/method:\s*['"](POST|PUT|PATCH|DELETE)['"]|\/messages['"`]|\/media['"`]/.test(t), f).toBe(false);
+    }
+    // the stand-in's address is taken only outside production (and the token goes only to Meta's own file hosts there)
+    expect(text.get(path.join(root, 'packages/intake/src/whatsapp/transport.ts'))!).toMatch(/env\.NODE_ENV !== 'production' && env\.WA_GRAPH_BASE/);
   });
   it('an outgoing WhatsApp row is written only after a person\'s press: by the Send records and the chat reply route, never by the webhook, the sorter or the worker', () => {
     expect(where(/\brecordOutgoing\(/).sort()).toEqual(['packages/intake/src/whatsapp/outgoing.ts', 'packages/quoting/src/send/prepare.ts'].sort());

@@ -6,8 +6,8 @@
 # Run:  bash tools/dev/test-e2e-cleanup.sh            (all three)   |   bash tools/dev/test-e2e-cleanup.sh SIGKILL   (one)
 set -u
 cd "$(dirname "$0")/../.."
-API=4125; WEB=3125; STRICT_API=$((API+30)); STRICT_WEB=$((WEB+30)); INBOX=$((API+7))
-PORTS="$API $WEB $STRICT_API $STRICT_WEB $INBOX"
+API=4125; WEB=3125; STRICT_API=$((API+30)); STRICT_WEB=$((WEB+30)); INBOX=$((API+7)); STANDIN=$((API+8))
+PORTS="$API $WEB $STRICT_API $STRICT_WEB $INBOX $STANDIN"   # round 4.5: the Meta stand-in at +8
 export E2E_API_PORT=$API E2E_WEB_PORT=$WEB E2E_SKIP_BUILD=1 E2E_DB=spot_e2e_cleanup E2E_HOLD_FOR_TEST=1
 LOG=$(mktemp -t e2e-cleanup.XXXXXX)
 fails=0

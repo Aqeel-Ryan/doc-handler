@@ -3,7 +3,7 @@ import { withoutTenant, withTenant, type Db, type Tx } from '@spot/db';
 import { audit } from '@spot/kernel';
 import { openBytes, sealBytes, waBind } from './keys.ts';
 import { lineAccess } from './outgoing.ts';
-import type { WaLineAccess } from './transport.ts';
+import { graphBase, mediaHostAllowed, type WaLineAccess } from './transport.ts';
 
 /**
  * WHATSAPP FILES (the owner's ruling on N1, 8 Dec 2026): "kept like message text under decision 33: encrypted, 30 days (the Admin's 7 to 90), then deleted; malware-scanned; shown in the chat".
@@ -15,7 +15,7 @@ import type { WaLineAccess } from './transport.ts';
 export interface MediaStore { put(key: string, bytes: Uint8Array, contentType: string): Promise<unknown>; get(key: string): Promise<Uint8Array>; purge(key: string): Promise<number> }
 export interface MediaScanner { readonly id: string; scan(bytes: Uint8Array): Promise<{ clean: boolean; result: string; signature?: string }> }
 /** The Meta side of a file: its bytes, by Meta's id. */
-export interface WaMediaSource { fetch(line: WaLineAccess, mediaId: string): Promise<{ bytes: Uint8Array; mime: string | null }> }
+export interface WaMediaSource { fetch(line: WaLineAccess, mediaId: string, maxBytes: number): Promise<{ bytes: Uint8Array; mime: string | null }> }
 
 /** Our caps (REVIEW-LATER 4.2): 16 MB for photos, voice notes and videos; 25 MB for documents (Meta allows 100 MB). */
 export const MEDIA_CAP_BYTES = (messageKind: string): number => (messageKind === 'document' ? 25 : 16) * 1024 * 1024;
@@ -46,27 +46,54 @@ export function mediaContentType(b: Uint8Array): string | null {
   return null;
 }
 
-/** Meta's Graph API: the file's address (good for 5 minutes), then its bytes, both with the line's token. GET only: nothing is sent to anyone. */
+/** The file is bigger than our cap (refused before or while it is read: never read whole). */
+export class MediaTooLarge extends Error { constructor(readonly size: number | null) { super('the file is too large'); this.name = 'MediaTooLarge'; } }
+
+/**
+ * Meta's Graph API: the file's address (good for 5 minutes), then its bytes, both with the line's token. GET only: nothing is sent to anyone. Hardened in round 4.5 (REVIEW-LATER 4.3 W3, 3rd pass):
+ *  - the lookup goes to Meta's Graph address only (graphBase: the stand-in outside production); the address Meta answers with must be one of Meta's file hosts (mediaHostAllowed), or the token is not sent;
+ *  - no redirect is followed (a redirect could carry the token elsewhere);
+ *  - a declared Content-Length over the cap is refused before a byte is read; the body is then read as a stream and cut off the moment it passes the cap (a missing or wrong Content-Length cannot get round it).
+ */
 export class GraphMediaSource implements WaMediaSource {
-  constructor(private readonly base = `https://graph.facebook.com/${process.env.WA_GRAPH_VERSION || 'v27.0'}`) {}
-  async fetch(line: WaLineAccess, mediaId: string): Promise<{ bytes: Uint8Array; mime: string | null }> {
+  constructor(private readonly env: NodeJS.ProcessEnv = process.env, private readonly fetchImpl: typeof fetch = fetch) {}
+  async fetch(line: WaLineAccess, mediaId: string, maxBytes: number): Promise<{ bytes: Uint8Array; mime: string | null }> {
+    if (!/^[A-Za-z0-9._-]{1,200}$/.test(mediaId)) throw new Error('not a media id');
     const auth = { authorization: `Bearer ${line.token}` };
-    const meta = await fetch(`${this.base}/${encodeURIComponent(mediaId)}`, { headers: auth });
+    const meta = await this.fetchImpl(`${graphBase(this.env)}/${encodeURIComponent(mediaId)}`, { headers: auth, redirect: 'error' });
     if (!meta.ok) throw new Error(`Meta did not give the file (${meta.status})`);
-    const m = (await meta.json()) as { url?: string; mime_type?: string };
-    if (!m.url || !/^https:\/\//.test(m.url)) throw new Error('Meta gave no address for the file');
-    const r = await fetch(m.url, { headers: auth });
-    if (!r.ok) throw new Error(`the file could not be downloaded (${r.status})`);
-    return { bytes: new Uint8Array(await r.arrayBuffer()), mime: m.mime_type ?? null };
+    const m = (await meta.json()) as { url?: unknown; mime_type?: unknown; file_size?: unknown };
+    if (typeof m.url !== 'string' || !mediaHostAllowed(m.url, this.env)) throw new Error('Meta gave no address for the file on its own file hosts');
+    const declared = Number(m.file_size);
+    if (Number.isFinite(declared) && declared > maxBytes) throw new MediaTooLarge(declared);
+    const r = await this.fetchImpl(m.url, { headers: auth, redirect: 'error' });
+    if (!r.ok || !r.body) throw new Error(`the file could not be downloaded (${r.status})`);
+    const length = Number(r.headers.get('content-length'));
+    if (r.headers.get('content-length') !== null && Number.isFinite(length) && length > maxBytes) { await r.body.cancel().catch(() => undefined); throw new MediaTooLarge(length); }
+    const reader = r.body.getReader();
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) { await reader.cancel().catch(() => undefined); throw new MediaTooLarge(size); }
+      parts.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let at = 0;
+    for (const p of parts) { bytes.set(p, at); at += p.byteLength; }
+    return { bytes, mime: typeof m.mime_type === 'string' ? m.mime_type : null };
   }
 }
 
-/** The in-test fake of Meta's files (and the browser stack's, behind E2E_FAKE_WHATSAPP): bytes by id. */
+/** The in-test fake of Meta's files for unit and db tests (the browser stack downloads from the Meta stand-in): bytes by id, the cap as Meta's side would see it. */
 export class MemoryMediaSource implements WaMediaSource {
   constructor(readonly files: Map<string, Uint8Array> = new Map(), private readonly fallback?: (id: string) => Uint8Array | null) {}
-  async fetch(_line: WaLineAccess, mediaId: string) {
+  async fetch(_line: WaLineAccess, mediaId: string, maxBytes: number) {
     const b = this.files.get(mediaId) ?? this.fallback?.(mediaId) ?? null;
     if (!b) throw new Error('no such file');
+    if (b.length > maxBytes) throw new MediaTooLarge(b.length);
     return { bytes: b, mime: null };
   }
 }
@@ -79,7 +106,7 @@ export const mediaKey = (tenantId: string, mediaRowId: string) => `whatsapp/${te
 export async function fetchPendingMedia(db: Db, tenantId: string, d: MediaDeps): Promise<{ stored: number; refused: number; failed: number }> {
   const out = { stored: 0, refused: 0, failed: 0 };
   const rows = await withTenant(db, tenantId, async (tx) => (await tx.query(
-    `SELECT w.id, w.meta_media_id, w.tries, m.kind AS message_kind, c.id AS connection_id, c.phone_number_id, c.token_sealed, c.enabled
+    `SELECT w.id, w.meta_media_id, w.tries, m.kind AS message_kind, c.id AS connection_id, c.phone_number_id, c.token_sealed, c.enabled, c.status AS line_status
        FROM wa_media w JOIN wa_message m ON m.id = w.message_id AND m.tenant_id = w.tenant_id JOIN wa_party p ON p.id = m.party_id AND p.tenant_id = m.tenant_id
        JOIN whatsapp_connection c ON c.id = p.connection_id AND c.tenant_id = p.tenant_id
       WHERE w.status = 'pending' AND w.tries < $1 ORDER BY w.created_at LIMIT 50`, [MEDIA_TRIES])).rows);
@@ -87,17 +114,23 @@ export async function fetchPendingMedia(db: Db, tenantId: string, d: MediaDeps):
     const set = (status: string, reason: string | null, more: Record<string, unknown> = {}) => withTenant(db, tenantId, (tx) => tx.query(
       `UPDATE wa_media SET status = $2, reason = $3, tries = tries + 1, kind = coalesce($4, kind), size = coalesce($5, size), sha256 = coalesce($6, sha256), scanned_by = coalesce($7, scanned_by), object_key = coalesce($8, object_key) WHERE id = $1 AND status = 'pending'`,
       [r.id, status, reason, more.kind ?? null, more.size ?? null, more.sha256 ?? null, more.scannedBy ?? null, more.key ?? null]));
-    if (!r.enabled) continue;
-    const access = lineAccess({ connectionId: r.connection_id, phoneNumberId: r.phone_number_id, tokenSealed: r.token_sealed });
+    // a line switched off, or waiting for its sync with Meta (a new token, number or account): the file waits, and NO try is counted (a download is a GET and sends nothing; W3 4.5, 2nd review)
+    if (!r.enabled || r.line_status === 'pending') continue;
+    const access = lineAccess({ connectionId: r.connection_id, phoneNumberId: r.phone_number_id, tokenSealed: r.token_sealed, synced: r.line_status !== 'pending' });
     let got: { bytes: Uint8Array } | null = null;
-    try { if (access) got = await d.source.fetch(access, r.meta_media_id); } catch { got = null; }
+    const cap = MEDIA_CAP_BYTES(r.message_kind);
+    try { if (access) got = await d.source.fetch(access, r.meta_media_id, cap); } catch (e) {
+      // over the cap (declared or while streaming): refused for good, never read whole and never tried again
+      if (e instanceof MediaTooLarge) { await set('too_large', 'The file is too large to keep: ask the customer to send it by email.', { size: e.size }); out.refused++; continue; }
+      got = null;
+    }
     if (!got) {
       // tried again on the next passes; after the last try it is recorded as not fetched
       await withTenant(db, tenantId, (tx) => tx.query(`UPDATE wa_media SET tries = tries + 1, status = CASE WHEN tries + 1 >= $2 THEN 'fetch_failed' ELSE status END, reason = CASE WHEN tries + 1 >= $2 THEN 'The file could not be downloaded from WhatsApp.' ELSE reason END WHERE id = $1`, [r.id, MEDIA_TRIES]));
       out.failed++; continue;
     }
     const bytes = got.bytes;
-    if (bytes.length > MEDIA_CAP_BYTES(r.message_kind)) { await set('too_large', 'The file is too large to keep: ask the customer to send it by email.', { size: bytes.length }); out.refused++; continue; }
+    if (bytes.length > cap) { await set('too_large', 'The file is too large to keep: ask the customer to send it by email.', { size: bytes.length }); out.refused++; continue; }
     const kind = mediaKindOf(bytes), digest = sha(bytes);
     // the malware scan before anything is kept or shown, fail closed (the scanner the partner-reply files pass)
     let scan: Awaited<ReturnType<MediaScanner['scan']>> | null = null;

@@ -4,9 +4,8 @@ const had = { send: process.env.E2E_FAKE_SEND };
 process.env.E2E_FAKE_SEND = '1';   // the quotation PDF is kept in memory (no S3)
 process.env.WA_TOKEN_KEY = Buffer.alloc(32, 21).toString('base64');
 process.env.WA_PHONE_KEY = Buffer.alloc(32, 22).toString('base64');
-process.env.WA_APP_SECRET = 'wa-app-secret-for-tests';
-process.env.WA_ACCESS_TOKEN = 'wa-token-for-tests';
 import 'reflect-metadata';
+import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +16,7 @@ import { withTenant, type Tx } from '@spot/db';
 import type { JsonReader, JsonTask } from '@spot/kernel';
 import { setPdfRendererForTests } from '@spot/quoting/pdf';
 import { MemoryObjectStore } from '@spot/storage';
-import { fetchPendingMedia, keyHash, MemoryMediaSource, MemoryWaTransport, numberHmac, openWa, processPending, purgeWhatsApp, rfqFromChat, sealWa, signBody, waBind, type AnswerHook } from '@spot/intake/whatsapp';
+import { fetchPendingMedia, keyHash, MemoryMediaSource, MemoryWaTransport, numberHmac, openWa, processPending, purgeWhatsApp, rfqFromChat, sealWa, signBody, verifyHash, waBind, type AnswerHook } from '@spot/intake/whatsapp';
 import { handleWhatsAppAnswer } from '@spot/answers/service';
 import { afterSalesTenant, cancelRfq, pauseRfq, recordOutcome, resumeRfq } from '@spot/outcome/service';
 import { buildDictionary, createGateway, fixedDictionary, setUsageSink, type MessagesCreate } from '@spot/llm';
@@ -26,7 +25,8 @@ import { createApp } from '../src/app.module.ts';
 
 let server: Server, base = '', tenant = '', lineId = '';
 const KEY = 'wa-test-key-0123456789abcdefABCDEF';
-const SECRET = process.env.WA_APP_SECRET!;
+// round 4.5: the line's app secret and token are the Admin's, sealed on the line (no server setting stands in for them)
+const SECRET = 'wa-app-secret-for-tests', TOKEN = 'wa-token-for-tests';
 const PID = '1234567';
 type Who = { cookie: string; csrf: string; id: string };
 let owner: Who, admin: Who, sara: Who, omar: Who, mina: Who;
@@ -95,7 +95,9 @@ beforeAll(async () => {
   await sql(async (tx) => {
     await tx.query(`UPDATE company_setting SET managers_enabled = true, whatsapp_quiet_minutes = 0`);
     await tx.query(`UPDATE app_user SET manager_id = $2 WHERE id = $1`, [sara.id, mina.id]);
-    lineId = (await tx.query(`INSERT INTO whatsapp_connection (tenant_id, purpose, phone_number_id, last_four, status, enabled, created_by) VALUES (app_current_tenant(), 'customer', $1, '0000', 'connected', true, 'system:test') RETURNING id`, [PID])).rows[0].id;
+    lineId = randomUUID();
+    await tx.query(`INSERT INTO whatsapp_connection (id, tenant_id, purpose, phone_number_id, last_four, status, enabled, created_by, token_sealed, app_secret_sealed, verify_hash) VALUES ($1, app_current_tenant(), 'customer', $2, '0000', 'connected', true, 'system:test', $3, $4, $5)`,
+      [lineId, PID, sealWa(TOKEN, waBind('whatsapp_connection', 'token', lineId)), sealWa(SECRET, waBind('whatsapp_connection', 'app_secret', lineId)), verifyHash('verify-for-tests')]);
     await tx.query(`INSERT INTO whatsapp_registry (key_hash, tenant_id, connection_id) VALUES ($1, app_current_tenant(), $2)`, [keyHash(KEY), lineId]);
   });
 });

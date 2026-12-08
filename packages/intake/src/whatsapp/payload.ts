@@ -97,8 +97,8 @@ export function parseWebhook(body: unknown, phoneNumberId: string): Parsed {
             const o = obj(st);
             const wamid = id(o?.id), at = when(o?.timestamp), status = s(o?.status, 20);
             if (!wamid || !at || !status || !STATUS.has(status)) { skipped++; continue; }
-            const err = obj(arr(o?.errors)[0]);
-            out.push({ type: 'status', phoneNumberId: pid, wamid, at, status: status as WaStatus['status'], error: err ? `${s(err.code, 12) ?? ''} ${s(err.title, 120) ?? ''}`.trim().slice(0, 200) || null : null });
+            const err = obj(arr(o?.errors)[0]);   // Meta's error code is a NUMBER (131047); found against the round 4.5 stand-in (it was dropped when only a string was read)
+            out.push({ type: 'status', phoneNumberId: pid, wamid, at, status: status as WaStatus['status'], error: err ? `${typeof err.code === 'number' && Number.isInteger(err.code) ? String(err.code) : (s(err.code, 12) ?? '')} ${s(err.title, 120) ?? ''}`.trim().slice(0, 200) || null : null });
           }
         } else if (field === 'message_template_status_update' || field === 'template_category_update' || field === 'message_template_quality_update') {
           // K1 (WHATSAPP-TEMPLATES): the status, the category Meta gives (a re-classification) and the quality rating, each read as Meta reports it

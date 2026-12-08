@@ -97,7 +97,6 @@ export function SystemForm({ s, section }: { s: Settings; section: SystemSection
           <input type="checkbox" name="mailViaGateway" checked={f.mailViaGateway} onChange={(e) => set('mailViaGateway', e.target.checked)} />
           <span><b><T>Our mail arrives through a mail gateway</T></b><br /><span className="small muted"><T>Tick this if a gateway sits in front of your mailboxes. Spot then cannot tell who really sent a mail, so mail from inside the company goes to a person.</T></span></span>
         </label>
-        <p className="muted small" style={{ margin: 0 }}><T>WhatsApp comes later.</T></p>
         {saveRow}
       </Card>
     </form>

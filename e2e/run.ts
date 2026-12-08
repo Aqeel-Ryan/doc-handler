@@ -47,9 +47,12 @@ export const E2E_ENV: Record<string, string> = {
   // the worker's test inbox (apps/worker/src/e2e-inbox.ts): a mail posted there goes through the real intake as a mailbox poll would; only this stack sets it
   E2E_INBOX_PORT: String(ports.api + 7), E2E_INBOX_URL: `http://127.0.0.1:${ports.api + 7}`,
   TRUSTED_AUTH_SERVERS: 'mx.e2e.test',   // the Authentication-Results the test mails carry are believed only from this server name, as a company names its own mail server
-  // round 4.3, the WhatsApp customer line: test keys for its sealed text and numbers, the app secret the spec signs Meta's webhooks with, and the FAKE WhatsApp door (GET /__e2e/wa-outbox; nothing leaves the machine)
-  WA_TOKEN_KEY: Buffer.alloc(32, 12).toString('base64'), WA_PHONE_KEY: Buffer.alloc(32, 13).toString('base64'), WA_APP_SECRET: 'e2e-wa-app-secret', WA_ACCESS_TOKEN: 'e2e-wa-token',
-  E2E_FAKE_WHATSAPP: '1', WORKER_WA_SECONDS: '2',
+  // the WhatsApp lines (rounds 4.3 to 4.5): test keys for their sealed text, numbers and secrets. Meta is the META STAND-IN (tools/dev/meta-standin, started below on its own port): the API and the worker
+  // talk to it through the real Graph doors (WA_GRAPH_BASE, taken outside production only) and may download files from its host (WA_MEDIA_HOSTS); nothing leaves the machine. The Admin connects each line
+  // on the connection screen with the stand-in's ids and secrets; the specs drive the stand-in (META_STANDIN_URL: inbound messages, taps, template events) and read what MARSA sent from its outbox.
+  WA_TOKEN_KEY: Buffer.alloc(32, 12).toString('base64'), WA_PHONE_KEY: Buffer.alloc(32, 13).toString('base64'), WORKER_WA_SECONDS: '2',
+  META_STANDIN_PORT: String(ports.api + 8), META_STANDIN_URL: `http://127.0.0.1:${ports.api + 8}`, WA_GRAPH_BASE: `http://127.0.0.1:${ports.api + 8}/v27.0`, WA_MEDIA_HOSTS: `127.0.0.1:${ports.api + 8}`,
+  WA_WEBHOOK_BASE: `http://127.0.0.1:${ports.api}`,
 };
 // A developer's shell setting never reaches the stack: each dev-only variable is blanked unless set here on purpose.
 const env = { ...process.env, ...Object.fromEntries(DEV_ONLY_ENV.filter((k) => !(k in E2E_ENV)).map((k) => [k, ''])), ...E2E_ENV };
@@ -130,7 +133,7 @@ function sweepStale() {
   try { fs.unlinkSync(STATE); } catch { /* none */ }
 }
 /** Every port the run will use must be free NOW: the first-sign-in stack at +30 and the worker's test inbox at +7 included. Stops at once, naming the port and the process; kills nothing. */
-const RUN_PORTS: Array<[string, number]> = [['api', ports.api], ['web', ports.web], ['worker test inbox', ports.api + 7], ['api (first-sign-in stack)', strict.api], ['web (first-sign-in stack)', strict.web]];
+const RUN_PORTS: Array<[string, number]> = [['api', ports.api], ['web', ports.web], ['worker test inbox', ports.api + 7], ['Meta stand-in', ports.api + 8], ['api (first-sign-in stack)', strict.api], ['web (first-sign-in stack)', strict.web]];
 async function portFree(port: number): Promise<boolean> {
   if (await new Promise<boolean>((resolve) => { const s = net.connect({ host: '127.0.0.1', port }); s.once('connect', () => { s.destroy(); resolve(true); }); s.once('error', () => resolve(false)); })) return false;   // something answers
   return new Promise<boolean>((resolve) => { const s = net.createServer(); s.once('error', () => resolve(false)); s.listen(port, '127.0.0.1', () => s.close(() => resolve(true))); });   // or something holds it without answering
@@ -202,13 +205,14 @@ async function main() {
   // 2. The web build (CI builds it in an earlier step and sets E2E_SKIP_BUILD).
   if (!process.env.E2E_SKIP_BUILD) await sh('build', 'pnpm', ['--filter', '@spot/web', 'build']);
   // 3. The stack (the ports were checked free at the start).
+  const standinProc = start('meta-standin', 'pnpm', ['exec', 'tsx', 'tools/dev/meta-standin/cli.ts']);   // the Meta stand-in (round 4.5): test-only, refused in production
   const api = start('api', 'pnpm', ['--filter', '@spot/api', 'start']);
   start('worker', 'pnpm', ['--filter', '@spot/worker', 'start']);
   const web = start('web', 'pnpm', ['--filter', '@spot/web', 'start']);
   const strictEnv = { API_PORT: String(strict.api), WEB_PORT: String(strict.web), API_URL: `http://127.0.0.1:${strict.api}`, WEB_ORIGIN: E2E_ENV.STRICT_WEB_ORIGIN!, SPOT_TEST_SKIP_STAFF_MFA: '' };
   const apiStrict = start('api-strict', 'pnpm', ['--filter', '@spot/api', 'start'], strictEnv);
   const webStrict = start('web-strict', 'pnpm', ['--filter', '@spot/web', 'start'], strictEnv);
-  await Promise.all([waitFor(`${E2E_ENV.API_URL}/health`, 'api', api), waitFor(`${E2E_ENV.WEB_ORIGIN}/sign-in`, 'web', web), waitFor(`http://127.0.0.1:${strict.api}/health`, 'api-strict', apiStrict), waitFor(`${E2E_ENV.STRICT_WEB_ORIGIN}/sign-in`, 'web-strict', webStrict)]);
+  await Promise.all([waitFor(`${E2E_ENV.META_STANDIN_URL}/__standin/webhooks`, 'meta-standin', standinProc), waitFor(`${E2E_ENV.API_URL}/health`, 'api', api), waitFor(`${E2E_ENV.WEB_ORIGIN}/sign-in`, 'web', web), waitFor(`http://127.0.0.1:${strict.api}/health`, 'api-strict', apiStrict), waitFor(`${E2E_ENV.STRICT_WEB_ORIGIN}/sign-in`, 'web-strict', webStrict)]);
   // Test hook for tools/dev/test-e2e-cleanup.sh: stay up with the stack (or leave at once) instead of running the specs.
   if (process.env.E2E_HOLD_FOR_TEST === 'exit') return 0;
   if (process.env.E2E_HOLD_FOR_TEST) { console.log('E2E_STACK_UP'); await new Promise(() => undefined); }

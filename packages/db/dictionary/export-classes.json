@@ -1404,6 +1404,11 @@
   "wa_staff_press.created_at": "never",
   "wa_staff_press.expires_at": "never",
   "wa_staff_press.used_at": "never",
-  "wa_staff_event.number_sealed": "never"
+  "wa_staff_event.number_sealed": "never",
+  "whatsapp_connection.webhook_key_sealed": "never",
+  "whatsapp_connection.verified_name": "never",
+  "whatsapp_connection.number_quality": "never",
+  "whatsapp_connection.messaging_limit": "never",
+  "whatsapp_connection.synced_at": "never"
  }
 }

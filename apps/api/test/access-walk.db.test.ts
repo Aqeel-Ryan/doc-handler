@@ -359,6 +359,8 @@ const NO_PARAM: Record<string, Open> = {
   'GET /inbox/whatsapp/chats': open(['coord'], { denied: 404 }),
   // the Admin's WhatsApp line settings (decision 33: the retention days; the line's on/off)
   'GET /settings/whatsapp': open(['admin']), 'PATCH /settings/whatsapp': open(['admin'], { body: () => ({}) }),
+  // round 4.5: the Admin's connection screen: connect a line (the secrets are sealed, never shown back) and "Sync with Meta"; Admin only (an incomplete line and a line not connected change nothing)
+  'PUT /settings/whatsapp/line': open(['admin'], { body: () => ({ line: 'customer' }) }), 'POST /settings/whatsapp/sync': open(['admin'], { body: () => ({ line: 'staff' }) }),
   // round 4.4 (decision 67): the person's OWN staff line on their account page: a coordinator or a Manager; for a plain Owner and the Admin there is no such page (404); no id in any path or body
   'GET /me/whatsapp': open(['coord', 'mgr'], { denied: 404 }), 'POST /me/whatsapp/link-code': open(['coord', 'mgr'], { denied: 404 }), 'DELETE /me/whatsapp': open(['coord', 'mgr'], { denied: 404 }),
   'PUT /me/whatsapp/alerts': open(['coord', 'mgr'], { denied: 404, body: () => ({ kind: 'rfq_new', on: false }) }),

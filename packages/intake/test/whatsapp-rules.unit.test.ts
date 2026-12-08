@@ -196,3 +196,12 @@ describe('a file is judged by its bytes (W3 review 4.3)', () => {
     expect(mediaContentType(new Uint8Array(Buffer.from('<svg xmlns="x"/>')))).toBeNull();
   });
 });
+
+describe('a failed status as Meta sends it (round 4.5, found against the Meta stand-in)', () => {
+  it('Meta\'s error code is a number: it is kept with the title (131047 Re-engagement message), as is a code given as text', () => {
+    const body = (code: unknown) => ({ object: 'whatsapp_business_account', entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: '5550001' }, statuses: [{ id: 'wamid.x', status: 'failed', timestamp: '1765180800', errors: [{ code, title: 'Re-engagement message' }] }] } }] }] });
+    expect(parseWebhook(body(131047), '5550001').events[0]).toMatchObject({ type: 'status', status: 'failed', error: '131047 Re-engagement message' });
+    expect(parseWebhook(body('131047'), '5550001').events[0]).toMatchObject({ error: '131047 Re-engagement message' });
+    expect(parseWebhook(body(1.5), '5550001').events[0]).toMatchObject({ error: 'Re-engagement message' });
+  });
+});

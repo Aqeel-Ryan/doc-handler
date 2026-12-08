@@ -2,7 +2,7 @@
 
 The 30 synthetic blind mails (fixtures/cargo-blind/cargo-facts-blind-30.json), task enquiry, date line 2026-12-08, no sender: the request evals/cargo.eval.ts (cargo-facts-merged) replays.
 Live calls: 0 answered, 0 refused/failed (cap 40, counting both); cost from the usage log USD 0.000000 (cap 0.1). Tokens: 0 in, 0 out.
-Mails with a model reading: 29; without: 1. Facts stated (in the mails with a reading): 78; right (shown right, or put to a person with a right reading): 74; shown: 54 (0 wrong, must stay 0); to a person: 20.
+Mails with a model reading: 30; without: 0. Facts stated (in the mails with a reading): 81; right (shown right, or put to a person with a right reading): 77; shown: 55 (0 wrong, must stay 0); to a person: 22.
 
 | mail | model | facts shown | to a person | right |
 |---|---|---|---|---|
@@ -30,7 +30,7 @@ Mails with a model reading: 29; without: 1. Facts stated (in the mails with a re
 | cb22 | read | 3 (0 wrong) | 1 | 4 |
 | cb23 | read | 2 (0 wrong) | 2 | 4 |
 | cb24 | read | 3 (0 wrong) | 1 | 4 |
-| cb25 | no cassette | - | - | - |
+| cb25 | read | 1 (0 wrong) | 2 | 3 |
 | cb26 | read | 3 (0 wrong) | 0 | 3 |
 | cb27 | read | 1 (0 wrong) | 3 | 4 |
 | cb28 | read | 4 (0 wrong) | 1 | 5 |
@@ -47,9 +47,9 @@ Mails with a model reading: 29; without: 1. Facts stated (in the mails with a re
 - none
 
 ## Live calls a recording run would make now (dry pass: counted, not made)
-Requests whose cassette is missing for the current prompt and the SHIELDED text (one per cassette key): **1**, expected about **USD 0.0003** at the earlier runs' average cost per call.
+Requests whose cassette is missing for the current prompt and the SHIELDED text (one per cassette key): **0**, expected about **USD 0.0000** at the earlier runs' average cost per call.
 This script's cap: 40 calls or USD 0.1 (MAX_CALLS / MAX_USD). The cap covers the calls needed.
 
 | task | model | live calls | cases | most calls in one case | USD per call (earlier runs) | expected USD | per-call figure from |
 |---|---|---|---|---|---|---|---|
-| enquiry | claude-haiku-5-5 | 1 | 1 | 1 | 0.000252 | 0.0003 | 274 earlier calls (usage logs) |
+| (none) | | 0 | 0 | 0 | | 0 | |

@@ -37,6 +37,9 @@ export const MORE_UPDATES: StaffTemplateName = 'spot_more_updates';
 export const NEVER_ON_STAFF_LINE: ReadonlySet<string> = new Set(['sanctions', 'account_locked']);
 
 /** The alert kind -> its template, for every kind a person who can link may receive (ALERTS-QUIET), minus the ones that never go. */
+/** The staff templates the staff line can send, so the ones submitted to Meta and listed on the Admin's screen: every one except a kind that never goes on the staff line (NEVER_ON_STAFF_LINE: the sanctions template). */
+export const STAFF_LINE_TEMPLATES: Readonly<Partial<typeof STAFF_TEMPLATES>> = Object.fromEntries(
+  (Object.entries(STAFF_TEMPLATES) as Array<[StaffTemplateName, StaffTemplate]>).filter(([, v]) => !v.kind || !NEVER_ON_STAFF_LINE.has(v.kind)));
 export const KIND_TEMPLATE: Readonly<Record<string, StaffTemplateName>> = Object.fromEntries(
   (Object.entries(STAFF_TEMPLATES) as Array<[StaffTemplateName, StaffTemplate]>).filter(([, v]) => v.kind && !NEVER_ON_STAFF_LINE.has(v.kind)).map(([k, v]) => [v.kind!, k]));
 export const STAFF_KINDS: readonly string[] = Object.keys(KIND_TEMPLATE);

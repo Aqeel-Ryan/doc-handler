@@ -15,7 +15,7 @@ export type StaffMessage =
   | { kind: 'text'; text: string }
   | { kind: 'buttons'; text: string; buttons: Array<{ id: string; title: string }> }
   | { kind: 'template'; name: StaffTemplateName; params: string[]; buttonPayloads?: string[] };
-export type StaffRefusal = 'line_off' | 'not_linked' | 'window_closed' | 'not_staff_template' | 'bad_params' | 'template_not_approved' | 'templates_off' | 'no_token' | 'meta_refused';
+export type StaffRefusal = 'line_off' | 'not_linked' | 'window_closed' | 'not_staff_template' | 'bad_params' | 'template_not_approved' | 'templates_off' | 'no_token' | 'not_synced' | 'meta_refused';
 export type StaffSent = { ok: true; wamid: string } | { ok: false; code: StaffRefusal };
 
 /** The staff line's template state on Meta: sendable only when approved, utility (as Meta reported it), not RED and not held (WHATSAPP-TEMPLATES K1). */
@@ -54,8 +54,9 @@ export async function sendStaff(tx: Tx, transport: WaTransport, a: { userId: str
     out = a.message.kind === 'text' ? { kind: 'text', to: me.number, text: a.message.text.slice(0, 4096) }
       : { kind: 'buttons', to: me.number, text: a.message.text.slice(0, 1024), document: null, buttons: a.message.buttons.slice(0, 3).map((b) => ({ id: b.id, title: b.title.slice(0, 20) })) };
   }
-  const token = openWa(line.tokenSealed, waBind('whatsapp_connection', 'token', line.id), env) ?? (env.WA_STAFF_ACCESS_TOKEN || env.WA_ACCESS_TOKEN || null);
+  const token = openWa(line.tokenSealed, waBind('whatsapp_connection', 'token', line.id), env);   // the token the Admin set on the connection screen (round 4.5: no server setting stands in for it)
   if (!token) return done({ ok: false, code: 'no_token' });
+  if (!line.synced) return done({ ok: false, code: 'not_synced' });   // the token, number or account changed: nothing goes before Meta answered the next sync (W3 4.5)
   try {
     const { wamid } = await transport.send({ phoneNumberId: line.phoneNumberId, token }, out);
     return done({ ok: true, wamid });

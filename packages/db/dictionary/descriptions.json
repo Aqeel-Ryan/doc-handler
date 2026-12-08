@@ -4489,6 +4489,24 @@
   "whatsapp_connection.last_account_update_at": {
    "d": "When Meta last reported a change to the account (UTC)."
   },
+  "whatsapp_connection.webhook_key_sealed": {
+   "d": "The key in the line's webhook address, sealed with the WA key ring so the Admin can read the address again; the registry keeps only its hash.",
+   "f": [
+    "secret"
+   ]
+  },
+  "whatsapp_connection.verified_name": {
+   "d": "The display name Meta approved for the number, as Meta reported it at the last sync."
+  },
+  "whatsapp_connection.number_quality": {
+   "d": "The number's quality rating as Meta reported it at the last sync: green, yellow, red or unknown."
+  },
+  "whatsapp_connection.messaging_limit": {
+   "d": "The number's messaging limit tier as Meta reported it at the last sync (for example TIER_250)."
+  },
+  "whatsapp_connection.synced_at": {
+   "d": "When the Admin last read the line's templates and number from Meta (UTC)."
+  },
   "whatsapp_connection.created_by": {
    "d": "Who connected the line."
   },

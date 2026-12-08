@@ -5,7 +5,7 @@ import type { FolderOp, InboxFolder, InboxOptions, ManageOp, ManageResult, ManyR
 import type { withComposePort, ComposeOptions } from '@spot/mail/compose';
 
 export const DEPS = Symbol('DEPS');
-/** Round 4.3: the WhatsApp door (tests give an in-memory fake; production leaves it out: Meta, or the browser-test fake with E2E_FAKE_WHATSAPP=1). See modules/send/wa-door.ts. */
+/** Round 4.3: the WhatsApp door (unit and db tests give an in-memory fake; otherwise Meta's Graph API, or the Meta stand-in outside production: round 4.5). See modules/send/wa-door.ts. */
 export interface WhatsAppDeps { transport?: import('@spot/intake/whatsapp').WaTransport }
 /** `reader`: the model, or null (the rules read everything). `fetchOriginal`: fetches one mail again from its mailbox (replaced in tests). */
 /** `files`: where a partner's attachments are kept and the scan they pass first; null when no store is set up (replies can still be pasted). */

@@ -9,8 +9,8 @@ import { kindsFor, STAFF_KINDS } from './templates.ts';
  * is then linked to them: sealed (WA key ring) and found by a keyed hash, as a customer's number on the customer line. An unlinked number gets NO reply, ever; a wrong, used or expired code gets none
  * either (the failed tries are counted, 5 an hour). Unlinking, deactivation, a role that may no longer link and 90 idle days all remove the link and the stored number.
  */
-export interface StaffLine { id: string; phoneNumberId: string; enabled: boolean; templatesAllowed: boolean; tokenSealed: string | null; lastFour: string | null }
-const lineOf = (r: Record<string, any>): StaffLine => ({ id: r.id, phoneNumberId: r.phone_number_id, enabled: r.enabled === true, templatesAllowed: r.templates_allowed !== false, tokenSealed: r.token_sealed ?? null, lastFour: r.last_four ?? null });
+export interface StaffLine { id: string; phoneNumberId: string; enabled: boolean; templatesAllowed: boolean; tokenSealed: string | null; lastFour: string | null; /** Meta answered a sync since the token, the number or the account last changed */ synced: boolean }
+const lineOf = (r: Record<string, any>): StaffLine => ({ id: r.id, phoneNumberId: r.phone_number_id, enabled: r.enabled === true, templatesAllowed: r.templates_allowed !== false, tokenSealed: r.token_sealed ?? null, lastFour: r.last_four ?? null, synced: r.status !== 'pending' });
 /** The company's staff line (the Admin connects it; round 4.5 builds the screen), or null. */
 export async function staffLine(tx: Tx): Promise<StaffLine | null> {
   const r = (await tx.query(`SELECT * FROM whatsapp_connection WHERE purpose = 'staff'`)).rows[0];

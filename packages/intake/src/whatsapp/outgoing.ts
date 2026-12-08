@@ -9,21 +9,25 @@ import type { WaLineAccess } from './transport.ts';
  * What a person's press needs to put a WhatsApp message on the wire, and what is written after: the number (opened in memory), the line, whether the 24-hour window, the opt-in and the STOP allow it, and the
  * outgoing row. Used by the one Send route (an RFQ draft: the quotation, the need-details and follow-up templates) and by the chat reply route (a person's own words). Never by the webhook or the worker.
  */
-export interface SendTarget { partyId: string; number: string; state: PartyState; connectionId: string; phoneNumberId: string; lineOn: boolean; templatesAllowed: boolean; tokenSealed: string | null }
+export interface SendTarget { partyId: string; number: string; state: PartyState; connectionId: string; phoneNumberId: string; lineOn: boolean; templatesAllowed: boolean; tokenSealed: string | null; /** Meta answered a sync since the token, the number or the account last changed (status not 'pending') */ synced: boolean }
 
 export async function sendTarget(tx: Tx, partyId: string): Promise<SendTarget | null> {
   const p = (await tx.query(
-    `SELECT p.id, p.number_sealed, p.last_inbound_at, p.stopped_at, p.opt_in_at, c.id AS connection_id, c.phone_number_id, c.enabled, c.templates_allowed, c.token_sealed, c.purpose
+    `SELECT p.id, p.number_sealed, p.last_inbound_at, p.stopped_at, p.opt_in_at, c.id AS connection_id, c.phone_number_id, c.enabled, c.templates_allowed, c.token_sealed, c.purpose, c.status
        FROM wa_party p JOIN whatsapp_connection c ON c.id = p.connection_id AND c.tenant_id = p.tenant_id WHERE p.id = $1`, [partyId])).rows[0];
   if (!p || p.purpose !== 'customer') return null;
   const number = openWa(p.number_sealed, waBind('wa_party', 'number', p.id));
   if (!number) return null;   // a number Meta gave only as a username id cannot be written to here
-  return { partyId: p.id, number, state: { lastInboundAt: p.last_inbound_at, stoppedAt: p.stopped_at, optInAt: p.opt_in_at }, connectionId: p.connection_id, phoneNumberId: p.phone_number_id, lineOn: p.enabled === true, templatesAllowed: p.templates_allowed !== false, tokenSealed: p.token_sealed ?? null };
+  return { partyId: p.id, number, state: { lastInboundAt: p.last_inbound_at, stoppedAt: p.stopped_at, optInAt: p.opt_in_at }, connectionId: p.connection_id, phoneNumberId: p.phone_number_id, lineOn: p.enabled === true, templatesAllowed: p.templates_allowed !== false, tokenSealed: p.token_sealed ?? null, synced: p.status !== 'pending' };
 }
 
-/** The line's token: the sealed one, else WA_ACCESS_TOKEN (one company on one server). Null: the line cannot send. */
-export function lineAccess(t: Pick<SendTarget, 'connectionId' | 'phoneNumberId' | 'tokenSealed'>, env: NodeJS.ProcessEnv = process.env): WaLineAccess | null {
-  const token = openWa(t.tokenSealed, waBind('whatsapp_connection', 'token', t.connectionId), env) ?? (env.WA_ACCESS_TOKEN || null);
+/**
+ * The line's token: the one the Admin set on the connection screen, sealed on the line (round 4.5: no setting on the server stands in for it any more). Null: the line cannot send. A line whose token, number
+ * or account changed is 'pending' until Meta answers the next sync: nothing goes with an unproven token (W3 4.5).
+ */
+export function lineAccess(t: Pick<SendTarget, 'connectionId' | 'phoneNumberId' | 'tokenSealed' | 'synced'>, env: NodeJS.ProcessEnv = process.env): WaLineAccess | null {
+  if (!t.synced) return null;
+  const token = openWa(t.tokenSealed, waBind('whatsapp_connection', 'token', t.connectionId), env);
   return token ? { phoneNumberId: t.phoneNumberId, token } : null;
 }
 

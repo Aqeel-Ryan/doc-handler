@@ -4,8 +4,6 @@
 // 6 an hour and 30 a day, re-checked at sending, never a sanctions alert); Aqeel switched off; unlink, STOP, deactivation.
 process.env.WA_TOKEN_KEY = Buffer.alloc(32, 41).toString('base64');
 process.env.WA_PHONE_KEY = Buffer.alloc(32, 42).toString('base64');
-process.env.WA_APP_SECRET = 'wa-staff-secret-for-tests';
-process.env.WA_ACCESS_TOKEN = 'wa-staff-token-for-tests';
 process.env.WEB_ORIGIN = 'https://spot.example';
 import 'reflect-metadata';
 import type { Server } from 'node:http';
@@ -15,7 +13,7 @@ import { acceptInvite } from '@spot/access';
 import { withTenant, type Tx } from '@spot/db';
 import type { JsonTask } from '@spot/kernel';
 import { commercialTermsOf } from '@spot/quoting/approval';
-import { keyHash, MemoryWaTransport, numberHmac, openWa, signBody, waBind } from '@spot/intake/whatsapp';
+import { keyHash, MemoryWaTransport, numberHmac, openWa, sealWa, signBody, verifyHash, waBind } from '@spot/intake/whatsapp';
 import { dispatchStaff, isStaffTemplate, STAFF_TEMPLATES } from '@spot/intake/staffline';
 import { ask as askService } from '@spot/aqeel/service';
 import { appDb, closeDbs, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
@@ -23,7 +21,8 @@ import { createApp } from '../src/app.module.ts';
 
 let server: Server, base = '', tenant = '', lineId = '';
 const KEY = 'wa-staff-key-0123456789abcdefABCDEF';
-const SECRET = process.env.WA_APP_SECRET!;
+// round 4.5: the line's app secret and token are the Admin's, sealed on the line (no server setting stands in for them)
+const SECRET = 'wa-staff-secret-for-tests', TOKEN = 'wa-staff-token-for-tests';
 const PID = '7654321';
 const PW = 'correct-horse-battery';
 type Who = { cookie: string; csrf: string; id: string };
@@ -129,7 +128,9 @@ beforeAll(async () => {
   await sql(async (tx) => {
     await tx.query(`UPDATE company_setting SET managers_enabled = true, aqeel_enabled = true, timezone = 'Asia/Qatar', working_days = '{0,1,2,3,4}', working_start = '08:00', working_end = '17:00'`);
     await tx.query(`UPDATE app_user SET manager_id = $2 WHERE id = $1`, [sara.id, mina.id]);
-    lineId = (await tx.query(`INSERT INTO whatsapp_connection (tenant_id, purpose, phone_number_id, last_four, status, enabled, created_by) VALUES (app_current_tenant(), 'staff', $1, '9999', 'connected', true, 'system:test') RETURNING id`, [PID])).rows[0].id;
+    lineId = randomUUID();
+    await tx.query(`INSERT INTO whatsapp_connection (id, tenant_id, purpose, phone_number_id, last_four, status, enabled, created_by, token_sealed, app_secret_sealed, verify_hash) VALUES ($1, app_current_tenant(), 'staff', $2, '9999', 'connected', true, 'system:test', $3, $4, $5)`,
+      [lineId, PID, sealWa(TOKEN, waBind('whatsapp_connection', 'token', lineId)), sealWa(SECRET, waBind('whatsapp_connection', 'app_secret', lineId)), verifyHash('verify-for-tests')]);
     await tx.query(`INSERT INTO whatsapp_registry (key_hash, tenant_id, connection_id) VALUES ($1, app_current_tenant(), $2)`, [keyHash(KEY), lineId]);
     for (const name of Object.keys(STAFF_TEMPLATES)) await tx.query(`INSERT INTO wa_template (tenant_id, connection_id, name, language, category, status, quality) VALUES (app_current_tenant(), $1, $2, 'en', 'utility', 'approved', 'green')`, [lineId, name]);
   });

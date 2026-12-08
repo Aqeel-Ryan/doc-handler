@@ -1,8 +1,8 @@
 {
- "commit": "def62d4",
+ "commit": "f9f7fd5",
  "dirty": true,
- "accepted_at": "2026-12-08T13:34:37.493Z",
- "reason": "round 4.1 (decision 70; owner option 1 and option 1 of the box rule): images go to the model only after the local reading blacks out names, writes the placeholder in each box and cuts every box around amounts, ids and dates; new eval vision-second-read 37/48 (the second reading, recorded on the blacked-out images); vision-read 142/167 unchanged in total; also records round 4.0's committed gains (partner-quote-fresh 10 -> 11 of 30, cargo-facts-product 50 -> 68 of 81); W10 listed: rfq-po-scan shipper (owner-listed), pdf2-ningbo-dammam routing (blank, was right); gained ar-sheet-indic routing and merged-air-breaks transit; no money figure wrong; no name restored wrongly (70 tokens checked after the sixth and last run)",
+ "accepted_at": "2026-12-08T16:08:43.411Z",
+ "reason": "round 4.5 grouped run (batch 4): new eval whatsapp-chat-read 104/119 (20 synthetic English chats through the customer line's enquiry reader behind the name shield; 17 calls, USD 0.004); listed: wa07's name after 'Regards,' reaches the model (a name-shield gap, for the owner, decision 28), wa17 an RFQ with no asking word is not read (decision 32's rules gate), wa03/wa06/wa13 single fields missed; no other eval changed",
  "scores": {
   "sorter-set-a": {
    "passed": 40,
@@ -118,6 +118,11 @@
    "passed": 77,
    "total": 81,
    "score": 0.9506172839506173
+  },
+  "whatsapp-chat-read": {
+   "passed": 104,
+   "total": 119,
+   "score": 0.8739495798319328
   }
  }
 }

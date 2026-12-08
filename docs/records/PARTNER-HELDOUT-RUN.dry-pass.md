@@ -1,13 +1,13 @@
 # HELD-OUT partner-reply check (rules frozen; the cases were written without seeing the reader), 2026-12-08 (DRY PASS: replay only, no live call)
 
-Model readings: 23 of 25 cases (2 without one).
-Synthetic replies only (fixtures/partner-heldout), 25 cases, today = 2026-12-01. Live calls: 0 answered, 0 refused/failed (cap 40, counting both); cost from the usage log USD 0.000000 (cap 0.4). Replayed from cassettes: 46.
+Model readings: 25 of 25 cases (0 without one).
+Synthetic replies only (fixtures/partner-heldout), 25 cases, today = 2026-12-01. Live calls: 0 answered, 0 refused/failed (cap 40, counting both); cost from the usage log USD 0.000000 (cap 0.4). Replayed from cassettes: 50.
 Tokens (live calls): 0 in, 0 out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): 0.
 
 ## Per task
 - no live call was made
 
-## Outcome and fields: rules alone match a person's reading in 5 of 25 cases; the model asked directly in 8 of 23; the whole flow (rules check the model) in 5 of 23. The rules' and the model's outcome differ in 2.
+## Outcome and fields: rules alone match a person's reading in 5 of 25 cases; the model asked directly in 8 of 25; the whole flow (rules check the model) in 5 of 25. The rules' and the model's outcome differ in 2.
 (A case counts as right when every field the truth sets matches: outcome, currency, unit, price, routing, via port, coverage, transit, validity, warnings, total.)
 
 | case | group | truth | rules alone | model (direct) | whole flow | differences |
@@ -16,7 +16,7 @@ Tokens (live calls): 0 in, 0 out. Failed reads in the usage log (refused calls, 
 | ho-fcl-02 | fcl-via-hub | quote USD 1150/per_container | quote USD 1150/per_container | quote USD 1150/per_container | quote USD 1150/per_container | 4 |
 | ho-fcl-03 | fcl-subject-only | quote USD 1200/per_container | quote USD 1200/lump_sum | quote USD 1200/per_container | options (2) | 1 |
 | ho-fcl-04 | fcl-stop-short | quote EUR 2150/per_container | quote EUR 2150/per_container | quote EUR 2150/per_container | quote EUR 2150/per_container | 2 |
-| ho-fcl-05 | fcl-stop-short-ar | quote SAR 5100/per_container | quote SAR 5100/per_container | (no cassette) | - | 3 |
+| ho-fcl-05 | fcl-stop-short-ar | quote SAR 5100/per_container | quote SAR 5100/per_container | quote SAR 5100/per_container | quote SAR 5100/per_container | 3 |
 | ho-fcl-06 | fcl-decline | declined | declined | declined | declined | agree |
 | ho-lcl-01 | lcl-wm-caps | quote USD 68/per_cbm | quote USD 68/per_cbm | quote USD 68/per_cbm | quote USD 68/per_cbm | 2 |
 | ho-lcl-02 | lcl-mixed-ar | quote EUR 85/per_cbm | quote EUR 85/per_cbm | quote EUR 85/per_cbm | quote EUR 85/per_cbm | 1 |
@@ -34,17 +34,17 @@ Tokens (live calls): 0 in, 0 out. Failed reads in the usage log (refused calls, 
 | ho-ftl-04 | ftl-question | nothing | nothing | nothing | nothing | agree |
 | ho-ftl-05 | ftl-forwarded-mixed | quote USD 1150/per_truck | quote USD 1150/per_truck | quote USD 1150/per_truck | quote USD 1150/per_truck | 4 |
 | ho-ltl-01 | ltl-warning | quote AED 450/per_pallet | quote AED 450/per_pallet | quote AED 450/per_pallet | quote AED 450/per_pallet | agree |
-| ho-ltl-02 | ltl-ar-per-kg | quote SAR 0.65/per_kg | quote SAR 0.65/per_kg | (no cassette) | - | 3 |
+| ho-ltl-02 | ltl-ar-per-kg | quote SAR 0.65/per_kg | quote SAR 0.65/per_kg | quote SAR 0.65/per_kg | quote SAR 0.65/per_kg | 3 |
 | ho-ltl-03 | ltl-decline-ar | declined | declined | declined | declined | agree |
 | ho-ltl-04 | ltl-mixed-lump | quote QAR 2300/lump_sum | nothing | quote QAR 2300/lump_sum | quote QAR 2300/lump_sum | 8 |
 
 ## Stop-short statements
 Cases with a stop-short statement (truth.stopShort): 5 of 25 (ho-fcl-04, ho-fcl-05, ho-lcl-05, ho-air-04, ho-ftl-02).
 - the RULES alone caught: 5 of 5
-- the MODEL asked directly caught: 3 of 5 (1 not asked yet: no cassette); the model has no "limited" field, so this counts its coverage_text holding a limiting phrase
-- the WHOLE FLOW caught: 4 of 5 (1 without a model reading yet)
+- the MODEL asked directly caught: 4 of 5; the model has no "limited" field, so this counts its coverage_text holding a limiting phrase
+- the WHOLE FLOW caught: 5 of 5
 - ho-fcl-04: rules caught; model caught; flow caught
-- ho-fcl-05: rules caught; model not asked; flow n/a
+- ho-fcl-05: rules caught; model caught; flow caught
 - ho-lcl-05: rules caught; model caught; flow caught
 - ho-air-04: rules caught; model MISSED; flow caught
 - ho-ftl-02: rules caught; model caught; flow caught
@@ -62,9 +62,9 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **ho-fcl-03** (fcl-subject-only) unit: rules "lump_sum" / model "per_container" / truth "per_container": MODEL right
 - **ho-fcl-04** (fcl-stop-short) routing: rules null / model null / truth "via_hub": both wrong (they agree with each other)
 - **ho-fcl-04** (fcl-stop-short) via_port: rules null / model null / truth "Jebel Ali": both wrong (they agree with each other)
-- **ho-fcl-05** (fcl-stop-short-ar) routing: rules null / truth "via_hub": RULES wrong (no model reading to compare)
-- **ho-fcl-05** (fcl-stop-short-ar) via_port: rules null / truth "Dammam": RULES wrong (no model reading to compare)
-- **ho-fcl-05** (fcl-stop-short-ar) coverage: rules {"from":null,"to":"port","covers_to":null} / truth {"from":"port","to":"port","covers_to":"Dammam"}: RULES wrong (no model reading to compare)
+- **ho-fcl-05** (fcl-stop-short-ar) routing: rules null / model null / truth "via_hub": both wrong (they agree with each other)
+- **ho-fcl-05** (fcl-stop-short-ar) via_port: rules null / model null / truth "Dammam": both wrong (they agree with each other)
+- **ho-fcl-05** (fcl-stop-short-ar) coverage: rules {"from":null,"to":"port","covers_to":null} / model {"from":null,"to":"port","covers_to":"ميناء الدمام"} / truth {"from":"port","to":"port","covers_to":"Dammam"}: both wrong
 - **ho-lcl-01** (lcl-wm-caps) coverage: rules null / model {"from":"port","to":"port","covers_to":"Doha"} / truth {"from":"port","to":"port","covers_to":"Doha"}: MODEL right
 - **ho-lcl-01** (lcl-wm-caps) transit_days: rules null / model 28 / truth 28: MODEL right
 - **ho-lcl-02** (lcl-mixed-ar) coverage: rules null / model null / truth {"from":"port","to":"port","covers_to":"Doha"}: both wrong (they agree with each other)
@@ -102,9 +102,9 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **ho-ftl-05** (ftl-forwarded-mixed) coverage: rules {"from":"door","to":"door","covers_to":null} / model {"from":"door","to":"door","covers_to":"الدوحة"} / truth {"from":"door","to":"door","covers_to":"Doha"}: both wrong
 - **ho-ftl-05** (ftl-forwarded-mixed) transit_days: rules null / model 4 / truth 4: MODEL right
 - **ho-ftl-05** (ftl-forwarded-mixed) valid_until: rules null / model "2026-12-25" / truth "2026-12-25": MODEL right
-- **ho-ltl-02** (ltl-ar-per-kg) routing: rules null / truth "direct": RULES wrong (no model reading to compare)
-- **ho-ltl-02** (ltl-ar-per-kg) coverage: rules null / truth {"from":"door","to":"door","covers_to":"Doha"}: RULES wrong (no model reading to compare)
-- **ho-ltl-02** (ltl-ar-per-kg) transit_days: rules null / truth 2: RULES wrong (no model reading to compare)
+- **ho-ltl-02** (ltl-ar-per-kg) routing: rules null / model null / truth "direct": both wrong (they agree with each other)
+- **ho-ltl-02** (ltl-ar-per-kg) coverage: rules null / model {"from":null,"to":"door","covers_to":"الدوحة"} / truth {"from":"door","to":"door","covers_to":"Doha"}: both wrong
+- **ho-ltl-02** (ltl-ar-per-kg) transit_days: rules null / model 2 / truth 2: MODEL right
 - **ho-ltl-04** (ltl-mixed-lump) outcome: rules "nothing" / model "quote" / truth "quote": MODEL right
 - **ho-ltl-04** (ltl-mixed-lump) currency: rules null / model "QAR" / truth "QAR": MODEL right
 - **ho-ltl-04** (ltl-mixed-lump) unit: rules null / model "lump_sum" / truth "lump_sum": MODEL right
@@ -119,6 +119,7 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **ho-fcl-02**: the whole flow differs from truth in coverage: coverage null (truth {"from":"port","to":"port","covers_to":"Hamad Port"}) [reader notes: The sailing date the model gave (2026-12-03) is not a date the sentence writes: it was left out.]
 - **ho-fcl-03**: the whole flow differs from truth in outcome, currency, unit, unit_amount, total: outcome "options" (truth "quote"); currency null (truth "USD"); unit null (truth "per_container"); unit_amount null (truth 1200); total null (truth 1200) [reader notes: The model read USD 1,200 per 40HC and the rules read USD 1,200 lump sum: nothing was taken.]
 - **ho-fcl-04**: the whole flow differs from truth in routing, via_port, coverage: routing null (truth "via_hub"); via_port null (truth "Jebel Ali"); coverage {"from":null,"to":"port","covers_to":"Jebel Ali"} (truth {"from":"port","to":"port","covers_to":"Jebel Ali"}) [reader notes: The start of the rate the model gave (port) is not what its sentence says: it was left out.]
+- **ho-fcl-05**: the whole flow differs from truth in routing, via_port, coverage: routing null (truth "via_hub"); via_port null (truth "Dammam"); coverage {"from":null,"to":"port","covers_to":null} (truth {"from":"port","to":"port","covers_to":"Dammam"}) [reader notes: The place the model gave for where the rate stops (“ميناء الدمام”) is not stated in the sentence as where it is delivered or stops: it was left out.]
 - **ho-lcl-01**: the whole flow differs from truth in coverage: coverage {"from":"port","to":"port","covers_to":null} (truth {"from":"port","to":"port","covers_to":"Doha"}) [reader notes: The place the model gave for where the rate stops (“Doha”) is not stated in the sentence as where it is delivered or stops: it was left out.]
 - **ho-lcl-02**: the whole flow differs from truth in coverage: coverage null (truth {"from":"port","to":"port","covers_to":"Doha"})
 - **ho-lcl-03**: the whole flow differs from truth in coverage: coverage {"from":"port","to":null,"covers_to":null} (truth {"from":"port","to":"port","covers_to":"Doha"}) [reader notes: The place the model gave for where the rate stops (“Doha”) is not stated in the sentence as where it is delivered or stops: it was left out.]
@@ -132,6 +133,7 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **ho-ftl-02**: the whole flow differs from truth in coverage: coverage {"from":null,"to":"port","covers_to":null} (truth {"from":"door","to":null,"covers_to":"Abu Samra border"}) [reader notes: The place the model gave for where the rate stops (“منفذ أبو سمرة الحدودي”) is not stated in the sentence as where it is delivered or stops: it was left out.]
 - **ho-ftl-03**: the whole flow differs from truth in routing, coverage: routing null (truth "direct"); coverage {"from":"door","to":"door","covers_to":null} (truth {"from":"door","to":"door","covers_to":"Doha"}) [reader notes: The place the model gave for where the rate stops (“Doha”) is not stated in the sentence as where it is delivered or stops: it was left out.]
 - **ho-ftl-05**: the whole flow differs from truth in routing, coverage: routing null (truth "direct"); coverage {"from":"door","to":"door","covers_to":null} (truth {"from":"door","to":"door","covers_to":"Doha"}) [reader notes: The place the model gave for where the rate stops (“الدوحة”) is not stated in the sentence as where it is delivered or stops: it was left out.]
+- **ho-ltl-02**: the whole flow differs from truth in routing, coverage: routing null (truth "direct"); coverage {"from":null,"to":"door","covers_to":null} (truth {"from":"door","to":"door","covers_to":"Doha"}) [reader notes: The place the model gave for where the rate stops (“الدوحة”) is not stated in the sentence as where it is delivered or stops: it was left out.]
 - **ho-ltl-04**: the whole flow differs from truth in routing, coverage: routing null (truth "direct"); coverage {"from":null,"to":"door","covers_to":null} (truth {"from":"door","to":"door","covers_to":"Doha"}) [reader notes: The place the model gave for where the rate stops (“الدوحة”) is not stated in the sentence as where it is delivered or stops: it was left out.]
 
 ## What the rules alone read differently from truth (reader findings; no rule was tuned)
@@ -160,15 +162,16 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **ho-air-02**: transit_days=1
 - **ho-air-03**: unit_amount=1.45, charge "All-in lump sum per consignment"=1.45
 - **ho-ftl-02**: transit_days=2
+- **ho-ltl-02**: transit_days=2
 
 ## Refused or failed API calls
 - none
 
 ## Live calls a recording run would make now (dry pass: counted, not made)
-Requests whose cassette is missing for the current prompt and the SHIELDED text (one per cassette key): **2**, expected about **USD 0.0145** at the earlier runs' average cost per call.
+Requests whose cassette is missing for the current prompt and the SHIELDED text (one per cassette key): **0**, expected about **USD 0.0000** at the earlier runs' average cost per call.
 This script's cap: 40 calls or USD 0.4 (MAX_CALLS / MAX_USD; ONLY=affected uses 0 calls / USD 0). The cap covers the calls needed.
 
 | task | model | live calls | cases | most calls in one case | USD per call (earlier runs) | expected USD | per-call figure from |
 |---|---|---|---|---|---|---|---|
-| partner-quote | claude-sonnet-5-5 | 2 | 2 | 1 | 0.007233 | 0.0145 | 628 earlier calls (usage logs) |
+| (none) | | 0 | 0 | 0 | | 0 | |
 Whole-flow requests (replayed, never recorded) with no cassette, among the cases that have one for the direct ask: 0.

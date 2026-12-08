@@ -41,6 +41,7 @@ const ADMIN_ITEMS: NavItem[] = [
   { href: '/mailboxes', label: uiText('Mailboxes'), icon: 'mail' },
   { href: '/system/domains', label: uiText('Domains'), icon: 'anchor' },
   { href: '/system/integrations', label: uiText('Integrations'), icon: 'table' },
+  { href: '/system/whatsapp', label: uiText('WhatsApp'), icon: 'send' },
   { href: '/system/security', label: uiText('Security'), icon: 'shield' },
   { href: '/system/caps', label: uiText('Caps'), icon: 'percent' },
   { href: '/system/protection', label: uiText('Partner protection document'), icon: 'file' },

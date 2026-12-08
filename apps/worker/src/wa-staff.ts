@@ -3,11 +3,10 @@
 // (apps/api/test/no-auto-send.unit.test.ts). The messages go through the staff line's own door (packages/intake/src/staffline/door.ts), to the person's own linked number only.
 import type { Db } from '@spot/db';
 import { dispatchStaffAll, GraphStaffTransport, purgeStaffLineAll } from '@spot/intake/staffline';
-import { MemoryWaTransport, type WaTransport } from '@spot/intake/whatsapp';
+import type { WaTransport } from '@spot/intake/whatsapp';
 
-/** The browser-test stack's fake of Meta (E2E_FAKE_WHATSAPP=1, never in production) keeps what it was given in memory; otherwise Meta. */
-const fakeOn = (env: NodeJS.ProcessEnv = process.env): boolean => env.E2E_FAKE_WHATSAPP === '1' && env.NODE_ENV !== 'production';
-const transport: WaTransport = fakeOn() ? new MemoryWaTransport() : new GraphStaffTransport();
+/** Meta's Graph API (the Meta stand-in outside production: the browser stack, round 4.5). */
+const transport: WaTransport = new GraphStaffTransport();
 
 export const staffUpdatesAll = (db: Db, now: Date = new Date()) => dispatchStaffAll(db, transport, now);
 export { purgeStaffLineAll };

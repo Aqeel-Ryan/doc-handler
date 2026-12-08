@@ -1,15 +1,12 @@
-import { createHash, createHmac } from 'node:crypto';
 import pg from 'pg';
 import { asPerson, expect, test } from './roles';
+import { connectLine, LINES, lineOff, meta } from './whatsapp-support';
 
-// Round 4.4, the WhatsApp STAFF LINE (decision 67): a coordinator links their OWN number from the account page with a one-time code, sent from the phone to the staff number (here: a signed webhook to the
-// API, as Meta would send it); the page then shows the link and the updates to switch on; Unlink removes it. The Owner's "Prices on WhatsApp" switch on the policy page (off by default). A plain Owner and the
-// Admin have no WhatsApp section on their account page. Meta is the browser stack's fake (E2E_FAKE_WHATSAPP=1). The staff line is switched off again at the end, so no other spec sees it.
-const API = process.env.API_URL ?? 'http://127.0.0.1:4110';
-const SECRET = process.env.WA_APP_SECRET ?? 'e2e-wa-app-secret';
-const KEY = 'e2e-wa-staff-key-0123456789abcdef';
-const PID = '5550002';
-const keyHash = (k: string) => createHash('sha256').update(`marsa:wa-key:${k}`).digest('hex');
+// Round 4.4, the WhatsApp STAFF LINE (decision 67): a coordinator links their OWN number from the account page with a one-time code, sent from the phone to the staff number; the page then shows the link
+// and the updates to switch on; Unlink removes it. The Owner's "Prices on WhatsApp" switch on the policy page (off by default). A plain Owner and the Admin have no WhatsApp section on their account page.
+// Round 4.5: Meta is the META STAND-IN (e2e/run.ts): the Admin connects the staff line through the connection screen's routes; the phone's message is posted by the stand-in as Meta's SIGNED webhook, and
+// MARSA's answer ("Linked ...") goes through the real Graph door to the stand-in's outbox. The staff line is switched off again at the end, so no other spec sees it.
+const PID = LINES.staff.phoneNumberId;
 
 async function withDb<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
   const c = new pg.Client({ connectionString: process.env.DATABASE_URL });
@@ -25,24 +22,19 @@ async function withDb<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
     return out;
   } finally { await c.end(); }
 }
-let seq = 0;
+/** A message from the person's own phone to the staff number, as Meta delivers it (signed by the stand-in). */
 async function fromPhone(from: string, body: string) {
-  const raw = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: 'waba', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { display_phone_number: '97444449999', phone_number_id: PID }, contacts: [{ wa_id: from, profile: { name: 'Staff Phone' } }], messages: [{ from, id: `wamid.e2e.staff.${Date.now()}.${++seq}`, timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body } }] } }] }] });
-  const r = await fetch(`${API}/webhooks/whatsapp/${KEY}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${createHmac('sha256', SECRET).update(raw).digest('hex')}` }, body: raw });
-  expect(r.status, await r.text()).toBe(200);
+  const r = await meta.inbound({ phoneNumberId: PID, from, profileName: 'Staff Phone', text: body });
+  expect(r.webhook.status, r.webhook.body).toBe(200);
 }
 
-test.beforeAll(async () => {
-  await withDb(async (c) => {
-    const line = (await c.query(
-      `INSERT INTO whatsapp_connection (tenant_id, purpose, phone_number_id, last_four, status, enabled, created_by) VALUES (app_current_tenant(), 'staff', $1, '0002', 'connected', true, 'system:e2e')
-       ON CONFLICT (tenant_id, purpose) DO UPDATE SET enabled = true, phone_number_id = EXCLUDED.phone_number_id, last_four = EXCLUDED.last_four RETURNING id`, [PID])).rows[0].id as string;
-    await c.query(`INSERT INTO whatsapp_registry (key_hash, tenant_id, connection_id) VALUES ($1, app_current_tenant(), $2) ON CONFLICT DO NOTHING`, [keyHash(KEY), line]);
-    await c.query(`DELETE FROM whatsapp_identity`); await c.query(`DELETE FROM whatsapp_alert_pref`); await c.query(`UPDATE company_setting SET whatsapp_prices_enabled = false`);
-  });
+test.beforeAll(async ({ browser }, info) => {
+  await withDb(async (c) => { await c.query(`DELETE FROM whatsapp_identity`); await c.query(`DELETE FROM whatsapp_alert_pref`); await c.query(`UPDATE company_setting SET whatsapp_prices_enabled = false`); });
+  await connectLine(browser, info, 'staff');
 });
-test.afterAll(async () => {
-  await withDb(async (c) => { await c.query(`DELETE FROM whatsapp_identity`); await c.query(`DELETE FROM whatsapp_alert_pref`); await c.query(`UPDATE company_setting SET whatsapp_prices_enabled = false`); await c.query(`UPDATE whatsapp_connection SET enabled = false WHERE purpose = 'staff'`); });
+test.afterAll(async ({ browser }, info) => {
+  await withDb(async (c) => { await c.query(`DELETE FROM whatsapp_identity`); await c.query(`DELETE FROM whatsapp_alert_pref`); await c.query(`UPDATE company_setting SET whatsapp_prices_enabled = false`); });
+  await lineOff(browser, info, 'staff');
 });
 
 test('a coordinator links their own number with a one-time code, switches an update on, and unlinks', async ({ page }, info) => {
@@ -56,6 +48,8 @@ test('a coordinator links their own number with a one-time code, switches an upd
   const code = /([A-Z2-9]{4}-[A-Z2-9]{4})/.exec((await shown.textContent()) ?? '')?.[1];
   expect(code, 'the code is shown once').toBeTruthy();
   await fromPhone(phone, `link ${code}`);
+  // MARSA's answer went back through the Graph door to the stand-in (the window is open: the person just wrote)
+  await expect.poll(async () => (await meta.outbox({ phoneNumberId: PID, to: phone })).at(-1)?.text ?? null).toMatch(/^Linked to MARSA Spot as /);
   await page.reload();
   await expect(card.getByTestId('staff-line-linked')).toContainText(phone.slice(-4));
   // the updates are off by default; one is switched on and stays on
