@@ -31,8 +31,27 @@ describe('the gateway boundary', () => {
       put('packages/intake/src/h.ts', "export const g = (o: object) => createGateway({ mode: 'live', ...o });\n");
       put('apps/api/src/i.ts', "// a plain call: createGateway({ mode: 'live' }) in a comment is fine too\nexport const g = createGateway({ mode: 'live', client, dictionary: dbDictionarySource(db), note: 'a } brace' });\n");
       put('packages/llm/src/gateway.ts', "import { ClaudeJsonReader } from './raw/claude-json.ts';\nexport const r = () => new ClaudeJsonReader({}, null as never);\n");
+      // round 4.1: images sent without the local reading step, test code only
+      put('apps/worker/src/j.ts', "export const g = { images: 'as-is' };\n");
+      put('packages/vision/test/k.unit.test.ts', "export const g = { images: 'as-is' };\n");
+      put('tools/scripts/l.ts', "export const g = createGateway({ mode: 'replay', images: 'local-step' });\n");
+      put('packages/vision/src/m.ts', "import { imagesAsIsGateway } from '../../llm/test/images-as-is.ts';\nexport const g = imagesAsIsGateway;\n");
+      put('tools/scripts/n.ts', "import { imagesAsIsGateway } from '../../packages/llm/test/images-as-is.ts';\nexport const g = imagesAsIsGateway;\n");
+      put('apps/worker/src/o.ts', "export const g = createGateway({ mode: 'live', localStep: myStep });\n");
+      put('apps/api/src/p.ts', "import { installLocalImageStep } from '@spot/kernel';\ninstallLocalImageStep(null);\n");
+      put('packages/vision/src/local-step.ts', "import { installLocalImageStep } from '@spot/kernel';\ninstallLocalImageStep(step);\n");
+      put('packages/vision/test/q.unit.test.ts', "installLocalImageStep(stub);\nexport const g = createGateway({ mode: 'live', localStep: stub });\n");
       const res = run({ BOUNDARY_ROOT: tmp });
       expect(res.ok).toBe(false);
+      expect(res.out).toMatch(/apps\/worker\/src\/j\.ts: the gateway that sends images without the local reading step/);
+      expect(res.out).not.toMatch(/k\.unit\.test\.ts/);
+      expect(res.out).toMatch(/tools\/scripts\/l\.ts: createGateway\( options set images/);
+      expect(res.out).toMatch(/packages\/vision\/src\/m\.ts: product code imports the llm test helpers/);
+      expect(res.out).not.toMatch(/tools\/scripts\/n\.ts/);   // the measurement script may (as shield-compare does)
+      expect(res.out).toMatch(/apps\/worker\/src\/o\.ts: createGateway\( options set localStep/);
+      expect(res.out).toMatch(/apps\/api\/src\/p\.ts: installs a local image step/);
+      expect(res.out).not.toMatch(/^ {2}packages\/vision\/src\/local-step\.ts:/m);
+      expect(res.out).not.toMatch(/q\.unit\.test\.ts/);
       expect(res.out).toMatch(/packages\/intake\/src\/a\.ts: builds the raw model reader/);
       expect(res.out).toMatch(/packages\/intake\/src\/a\.ts: imports the raw model reader/);
       expect(res.out).toMatch(/apps\/api\/src\/b\.ts: imports the Anthropic SDK/);

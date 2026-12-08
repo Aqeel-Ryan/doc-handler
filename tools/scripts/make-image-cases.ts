@@ -354,4 +354,6 @@ async function main(): Promise<void> {
   console.log(`wrote ${built.reduce((n, b) => n + b.files.length, 0)} files for ${cases.length} cases into ${OUT}`);
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+// round 4.1: tools/scripts/make-planted-image-cases.ts imports the pipeline below (PIPE, page, CHROME, chromium, MAX_BYTES); this file's own cases are made only when it is run itself
+export { PIPE, page, CHROME, chromium, MAX_BYTES };
+if (process.argv[1] && path.resolve(process.argv[1]) === new URL(import.meta.url).pathname) main().catch((e) => { console.error(e); process.exit(1); });

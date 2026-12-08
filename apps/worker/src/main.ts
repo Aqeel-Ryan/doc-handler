@@ -4,6 +4,7 @@ import { Queue, Worker } from 'bullmq';
 import { assertRuntimeRole, createPool } from '@spot/db';
 import { loadEnv } from '@spot/db/env';
 import { installUsageSink, jsonReaderFromEnv } from '@spot/llm';
+import { ensureLocalImageStep } from '@spot/vision';
 import { objectStoreFromEnv, scannerFromEnv } from '@spot/storage';
 import { afterSalesTick, lclDigestAll, sweepHandoverFiles } from '@spot/outcome/service';
 import { purgeAqeel } from '@spot/aqeel/service';
@@ -18,6 +19,7 @@ const connection = { url: process.env.REDIS_URL ?? 'redis://127.0.0.1:6389', max
 const db = createPool();
 await assertRuntimeRole(db);
 installUsageSink(db);               // no model call is made without a usage record
+ensureLocalImageStep();           // round 4.1 (decision 70): the local reading step (Tesseract, on this server) is installed before any image can reach the gateway; without it every image is refused
 const reader = jsonReaderFromEnv(db); // null unless a model is switched on: then the rules read everything. Always the name-shield gateway, with each company's dictionary from the database (decision 28)
 
 let files = null;

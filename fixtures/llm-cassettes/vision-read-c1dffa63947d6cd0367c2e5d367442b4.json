@@ -1,0 +1,59 @@
+{
+  "task": "vision-read",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 1932,
+  "output_tokens": 708,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 38,
+    "unit": "per_cbm",
+    "unit_said": "W/M",
+    "price_evidence": "OCEAN FREIGHT: USD 38.00 PER CBM (W/M, 1 CBM = 1,000 KGS), MIN 1 CBM",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 30,
+    "transit_evidence": "TRANSIT: ABT 30 DAYS CFS TO CFS",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-20",
+    "valid_evidence": "VALIDITY: 20 DEC 2026",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "via_hub",
+    "via_port": "JEBEL ALI",
+    "routing_evidence": "ROUTING: CFS QINGDAO - T/S JEBEL ALI - CFS DAMMAM",
+    "coverage_from": "port",
+    "coverage_to": "port",
+    "covers_to": "DAMMAM",
+    "coverage_text": "CFS QINGDAO - T/S JEBEL ALI - CFS DAMMAM",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Ocean freight",
+        "currency": "USD",
+        "amount": 38,
+        "basis": "per_cbm",
+        "basis_said": "PER CBM (W/M, 1 CBM = 1,000 KGS)",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "OCEAN FREIGHT: USD 38.00 PER CBM (W/M, 1 CBM = 1,000 KGS), MIN 1 CBM"
+      }
+    ],
+    "options": [],
+    "warnings": [
+      "VESSEL SCHEDULE MAY CHANGE WITHOUT PRIOR NOTICE."
+    ],
+    "not_included": [
+      "DESTINATION CFS CHARGES NOT INCLUDED."
+    ],
+    "conditions": "MIN 1 CBM. VESSEL SCHEDULE MAY CHANGE WITHOUT PRIOR NOTICE.",
+    "confidence": "likely",
+    "legible": true,
+    "legibility_note": ""
+  },
+  "recorded_at": "2026-12-08T02:03:48.531Z"
+}

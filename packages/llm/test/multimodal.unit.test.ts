@@ -18,10 +18,11 @@ beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vis-')); setUsag
 afterEach(() => { setUsageSink(null); fs.rmSync(dir, { recursive: true, force: true }); });
 
 describe('multimodal requests', () => {
+  // round 4.1: the transport's block layout, through the test-only 'as-is' gateway (the product's gateway refuses a PDF document and sends only images that passed the local step: local-read.unit.test.ts)
   it('sends image and document blocks BEFORE the text block, in order, base64, to the vision model', async () => {
     const calls: Array<Record<string, any>> = [];
     const client: MessagesCreate = { beta: { messages: { create: async (p) => { calls.push(p); return { content: [{ type: 'text', text: '{"a":1}' }], usage: { input_tokens: 5, output_tokens: 2 } }; } } } };
-    const r = createGateway({ dictionary: EMPTY, mode: 'live', dir, client, env: {} as never });
+    const r = createGateway({ dictionary: EMPTY, mode: 'live', dir, client, env: {} as never, images: 'as-is' });
     expect(await r.readJson({ ...task, images: [{ mediaType: 'image/png', data: png }, { mediaType: 'image/jpeg', data: png2 }] })).toEqual({ a: 1 });
     expect(calls[0]!.model).toBe('claude-sonnet-5-5');
     const c = calls[0]!.messages[0].content as Array<Record<string, any>>;

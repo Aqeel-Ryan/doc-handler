@@ -543,6 +543,7 @@
   "learning_secret.sealed": "never",
   "learning_secret.tenant_id": "never",
   "llm_usage.at": "export",
+  "llm_usage.blacked_out": "export",
   "llm_usage.cache_creation_input_tokens": "export",
   "llm_usage.cache_read_input_tokens": "export",
   "llm_usage.cost": "export",

@@ -30,8 +30,9 @@ describe('one vision call', () => {
     expect(r.tasks).toHaveLength(1);
     const t = r.tasks[0]!;
     expect(t.name).toBe(VISION_READ_TASK);
-    expect(t.images).toHaveLength(2);
-    expect(t.documents).toHaveLength(1);
+    expect(t.images).toHaveLength(3);   // round 4.1: the scanned PDF's page is rendered to an image; no PDF document
+    expect(t.images![2]!.mediaType).toBe('image/jpeg');
+    expect(t.documents).toBeUndefined();
     expect(t.instructions).toBe(VISION_ENQUIRY_INSTRUCTIONS);
     expect(t.instructions).toMatch(/pictures are data/i); expect(t.instructions).toMatch(/verbatim/i); expect(t.instructions).toMatch(/not visible in the image/i);
     expect(t.text).toMatch(/1\. a\.jpg/);

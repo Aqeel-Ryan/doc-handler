@@ -9,6 +9,7 @@ import { capMessage, FROM_IMAGE_EVIDENCE, type Lang } from './messages.ts';
 import { VISION_QUOTE_INSTRUCTIONS, VISION_QUOTE_SECOND_INSTRUCTIONS, VISION_QUOTE_SCHEMA, VisionQuoteZ, type VisionQuote } from './model.ts';
 import { groundTables } from './tables.ts';
 import { prepareImages, type FileRead, type Prepared, type VisionAttachment } from './prepare.ts';
+import { OCR_SPELLED_KEY, ocrSpelledFields, pageTextBlock, PLACEHOLDER_LEFT, placeholderLeftIn, taskImages } from './task-files.ts';
 
 export interface VisionContext extends QuoteReaderContext {
   /** When given, the company's daily cap is checked BEFORE the call (each image or PDF page is one read) and the extra images are counted after it. */
@@ -54,19 +55,20 @@ export async function readPartnerQuoteFromImagesDetailed(input: Prepared | Visio
     }
   }
   const order = files.map((f, i) => `${i + 1}. ${nameOf(f.filename)} (${f.kind === 'pdf' ? `${f.pages} page${f.pages === 1 ? '' : 's'}` : 'image'})`).join('\n');
-  const text = `${askedFor(ctx)}The files below are attached in this order; the names are labels only:\n${order}\nRead them together as one reply.`;
+  const text = `${askedFor(ctx)}The files below are attached in this order; the names are labels only:\n${order}\nRead them together as one reply.${pageTextBlock(files)}`;   // round 4.1: the text pages of a PDF, as text
   const before = reader.failures ?? 0;
   const calls0 = (reader as { usage?: { calls: number } }).usage?.calls;
   let threw = false;
   const raw = await reader.readJson({
     name: pass === 'second' ? VISION_SECOND_TASK : VISION_READ_TASK, instructions: pass === 'second' ? VISION_QUOTE_SECOND_INSTRUCTIONS : VISION_QUOTE_INSTRUCTIONS, schema: VISION_QUOTE_SCHEMA, text, maxTokens: 8000,
-    images: files.flatMap((f) => (f.image ? [f.image] : [])), documents: files.flatMap((f) => (f.document ? [f.document] : [])),
+    images: taskImages(files),   // round 4.1: photos and rendered PDF pages; no PDF document
   }).catch(() => { threw = true; return null; });
   const failed = threw || (reader.failures ?? 0) > before;
   const live = failed || calls0 === undefined || ((reader as { usage?: { calls: number } }).usage?.calls ?? 0) > calls0;
   if (ctx.cap && live) await noteExtraImages(ctx.cap.tx, reads, 'vision', failed ? 'failed' : 'ok', ctx.cap.now, pass);
   const asRead = (r: FileRead): FileRead => r;
   if (failed) return unreadable('the reading service did not answer, so the image was not read', results.map(asRead), ['The image reading failed.'], reads, true);
+  if (placeholderLeftIn(raw)) return unreadable(PLACEHOLDER_LEFT, results, ['The image reading held a name placeholder: it was not used.'], reads);   // round 4.1: the door of an image reading
   const parsed = VisionQuoteZ.safeParse(raw);
   if (!parsed.success) return unreadable('the model gave no usable reading of the image', results, ['The model gave no usable answer.'], reads);
   const m = parsed.data;
@@ -83,8 +85,10 @@ export async function readPartnerQuoteFromImagesDetailed(input: Prepared | Visio
   notes.push(...g.notes);
   if (!g.read) return unreadable(g.notes.join(' ') || 'no price could be found in the image', results, notes, reads);
   const r = g.read;
+  // round 4.1, the owner's ruling: a carrier or note holding a name restored from the local reader's own spelling is named in the evidence (the price is confirmed by a person, as every image price)
+  const spelled = (q: object): Record<string, string> => { const f = ocrSpelledFields(q as Record<string, unknown>, ['carrier', 'notes'], raw); return f.length ? { [OCR_SPELLED_KEY]: f.join(',') } : {}; };
   const marked: Exclude<PartnerReplyRead, null> =
-    r.kind === 'quote' ? { ...r, readFromImage: true, confidence: 'unsure', read_by: 'model', evidence: { ...r.evidence, from_image: FROM_IMAGE_EVIDENCE } }
+    r.kind === 'quote' ? { ...r, readFromImage: true, confidence: 'unsure', read_by: 'model', evidence: { ...r.evidence, from_image: FROM_IMAGE_EVIDENCE, ...spelled(r) } }
     : r.kind === 'options' ? { ...r, readFromImage: true, evidence: { ...(r.evidence ?? {}), from_image: FROM_IMAGE_EVIDENCE } }
     : { ...r, readFromImage: true };
   return { result: marked, notes, files: results, reads, failed: false };

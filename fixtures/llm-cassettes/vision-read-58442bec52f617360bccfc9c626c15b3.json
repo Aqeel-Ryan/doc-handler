@@ -1,0 +1,57 @@
+{
+  "task": "vision-read",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 2154,
+  "output_tokens": 625,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 1420,
+    "unit": "per_container",
+    "unit_said": "للحاوية الواحدة",
+    "price_evidence": "USD 1,420 للحاوية الواحدة، شاملاً النقل البري من ميناء الدمام إلى مستودع العميل في الرياض",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 28,
+    "transit_evidence": "حوالي ٢٨ يوماً من شنغهاي حتى الرياض",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-25",
+    "valid_evidence": "حتى ٢٥/١٢/٢٠٢٦",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "port",
+    "coverage_to": "door",
+    "covers_to": "مستودع العميل في الرياض",
+    "coverage_text": "شاملاً النقل البري من ميناء الدمام إلى مستودع العميل في الرياض",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "السعر",
+        "currency": "USD",
+        "amount": 1420,
+        "basis": "per_container",
+        "basis_said": "للحاوية الواحدة",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "USD 1,420 للحاوية الواحدة، شاملاً النقل البري من ميناء الدمام إلى مستودع العميل في الرياض"
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "لا يشمل العرض الرسوم الجمركية ورسوم التخليص في الدمام."
+    ],
+    "conditions": "الأسعار خاضعة لتغيير رسوم الوقود والرسوم الإضافية دون إشعار مسبق.",
+    "confidence": "certain",
+    "legible": true,
+    "legibility_note": ""
+  },
+  "recorded_at": "2026-12-08T02:03:56.865Z"
+}

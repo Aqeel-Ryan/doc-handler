@@ -9,6 +9,7 @@
 //     are therefore written only in the gateway itself or in test code.
 //   By design: tools/scripts/shield-compare.ts imports packages/llm/test/unshielded.ts (the test-only unshielded gateway) for the owner's shielded-against-unshielded
 //   comparison (docs/records/NAME-SHIELD-RECONCILE.md); it never runs in the product, and its own createGateway call (the shielded one) is a literal object.
+//   Round 4.1: the same for images sent without the local reading step (`images: 'as-is'`): test code only; tools/scripts/local-read-measure.ts imports packages/llm/test/images-as-is.ts.
 // BOUNDARY_ROOT names another tree (the checker's own unit test).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -57,11 +58,15 @@ function check(file) {
   const inTest = /(^|\/)test\//.test(rel);
   if (!inLlmSrc && /new\s+ClaudeJsonReader\s*\(/.test(src)) violations.push(`${rel}: builds the raw model reader; use createGateway (@spot/llm): every model call goes through the name shield`);
   if (!inTest && /\brules\s*:\s*\[\s*['"]none['"]/.test(src)) violations.push(`${rel}: the unshielded gateway (the rule 'none') is for test code only`);
+  // round 4.1 (decision 70): the gateway that sends images as they were before the local reading step is for test code only (packages/llm/test/images-as-is.ts, used by the measurement script)
+  if (!inTest && !rel.startsWith('packages/llm/src/') && rel !== 'tools/dev/check-boundaries.mjs' && /\bimages\s*:\s*['"]as-is['"]/.test(src)) violations.push(`${rel}: the gateway that sends images without the local reading step ('as-is') is for test code only`);
   if (!inTest && !rel.startsWith('packages/llm/src/') && rel !== 'tools/dev/check-boundaries.mjs') {   // the checker names the call in its own comments
     for (const arg of gatewayCalls(src)) {
       // the object's own top-level keys only would need a parser; any `rules` word or spread anywhere in the literal is refused (stricter, and none is written today)
       if (arg === null) violations.push(`${rel}: createGateway( takes options that are not a literal object; write them inline with no rules, so the shield's rules can be checked`);
       else if (/\brules\b/.test(arg) || /\.\.\./.test(arg)) violations.push(`${rel}: createGateway( options set rules or spread other options; outside packages/llm/src the gateway keeps its full rules (test code excepted)`);
+      else if (/\bimages\s*:/.test(arg)) violations.push(`${rel}: createGateway( options set images; outside packages/llm/src every image goes through the local reading step (test code excepted)`);
+      else if (/\blocalStep\b/.test(arg)) violations.push(`${rel}: createGateway( options set localStep; outside packages/llm/src the gateway uses the installed local reading step (test code excepted)`);
     }
   }
   for (const m of src.matchAll(/(?:import|export)[^'"]*?from\s+['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g)) {
@@ -70,6 +75,13 @@ function check(file) {
     if ((owner === 'kernel' || owner === 'db') && /^@spot\/(api|web|worker|access|mail)/.test(spec)) violations.push(`${path.relative(root, file)}: ${owner} imports "${spec}"`);
     if (owner === 'app:web' && /^@spot\/(db|access|mail|kernel|signals)/.test(spec) && !/\/test\//.test(file)) violations.push(`${path.relative(root, file)}: the web app talks to the API only, not "${spec}"`);
     if (!inLlmSrc && (/(^|\/)llm\/src\/raw(\/|$)/.test(spec) || /^@spot\/llm\/.*raw/.test(spec))) violations.push(`${rel}: imports the raw model reader ("${spec}"); use createGateway (@spot/llm)`);
+    // round 4.1: the local reading step is installed in one place only (the Tesseract step); a test may install its own
+  }
+  if (!inTest && /\binstallLocalImageStep\s*\(/.test(src) && !['packages/vision/src/local-step.ts', 'packages/kernel/src/local-image.ts'].includes(rel)) violations.push(`${rel}: installs a local image step; only packages/vision/src/local-step.ts does (test code excepted)`);
+  for (const m of src.matchAll(/(?:import|export)[^'"]*?from\s+['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+    const spec = m[1] ?? m[2];
+    // round 4.1: the test-only gateways (unshielded, images as-is) are never reachable from product code
+    if (/^(apps|packages)\/[^/]+\/src\//.test(rel) && (/(^|\/)llm\/test(\/|$)/.test(spec) || /^@spot\/llm\/test/.test(spec))) violations.push(`${rel}: product code imports the llm test helpers ("${spec}")`);
     if (!rel.startsWith('packages/llm/') && /^@anthropic-ai\//.test(spec)) violations.push(`${rel}: imports the Anthropic SDK ("${spec}"); every model call goes through @spot/llm's gateway`);
     if (OTHER_PROVIDERS.test(spec)) violations.push(`${rel}: imports another model provider's SDK ("${spec}"); a new model call is a decision (name shield, decision 28)`);
   }

@@ -28,6 +28,8 @@ export interface Shielded {
   mapping: Map<string, string>;
   /** Placeholders issued per class (counts only: safe to log). */
   counts: Partial<Record<ShieldClass, number>>;
+  /** Round 4.1 (decision 70): where each hidden item is in the INPUT text, with its class, in order. The local image step blacks out the OCR words under these. */
+  spans: Array<{ start: number; end: number; cls: ShieldClass; /** the placeholder written for it (round 4.1: also inside the image's black box) */ ph: string; /** what it stands for (a record's id, or the text's own key): round 4.1 */ entity: string }>;
 }
 
 interface Span { start: number; end: number; cls: ShieldClass; entity: string }
@@ -114,7 +116,7 @@ function cutName(raw: string): string {
 }
 
 export function shieldText(text: string, dict: Dictionary, rules: readonly ShieldRule[] = ALL_RULES): Shielded {
-  if (rules.includes('none') || !text) return { text, mapping: new Map(), counts: {} };
+  if (rules.includes('none') || !text) return { text, mapping: new Map(), counts: {}, spans: [] };
   const on = (r: ShieldRule): boolean => rules.includes(r);
   const d = plainDigitsSameLength(text);
   const spans: Span[] = [];
@@ -304,6 +306,7 @@ export function shieldText(text: string, dict: Dictionary, rules: readonly Shiel
   const byEntity = new Map<string, string>();
   const mapping = new Map<string, string>();
   let out = '', at = 0;
+  const phs: string[] = [];   // round 4.1: the placeholder of each span, in order
   for (const s of spans) {
     let ph = byEntity.get(`${s.cls}\u0000${s.entity}`);
     if (!ph) {
@@ -314,10 +317,11 @@ export function shieldText(text: string, dict: Dictionary, rules: readonly Shiel
       mapping.set(ph, text.slice(s.start, s.end));
     }
     out += text.slice(at, s.start) + ph;
+    phs.push(ph);   // round 4.1
     at = s.end;
   }
   out += text.slice(at);
-  return { text: out, mapping, counts: counters };
+  return { text: out, mapping, counts: counters, spans: spans.map((s, i) => ({ start: s.start, end: s.end, cls: s.cls, ph: phs[i]!, entity: s.entity })) };   // spans: round 4.1
 }
 
 /** A folded n-gram of tokens [a, b] joined by a space. */

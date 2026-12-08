@@ -233,6 +233,7 @@ describe('round 4.0: companies by their legal form, every domain, phones after a
     expect(shieldText('Hi Omar AED 3500 ok', D).text).toBe('Hi OUTSIDE_PERSON_1 AED 3500 ok');
     const s = shieldText('Quote for Noor 2,500 Trading please; Rashid MSCU1234567 Co booked', D);
     expect(s.text).toBe('Quote for CUSTOMER_1 2,500 CUSTOMER_1 please; CUSTOMER_2 MSCU1234567 CUSTOMER_2 booked');
+    expect(s.spans.map((x) => x.cls)).toEqual(['CUSTOMER', 'CUSTOMER', 'CUSTOMER', 'CUSTOMER']);
   });
   it('[N2, round 4.0 W3] when a kept amount cuts a word of a name the text cannot be hidden cleanly: the shield throws and the call is refused (never a readable name)', () => {
     const D = buildDictionary({ ...RECORDS, customers: [...(RECORDS.customers ?? []), { id: 'c8', name: 'Al Saed 2000 Trading' }] });

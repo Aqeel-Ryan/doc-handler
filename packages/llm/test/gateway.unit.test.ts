@@ -39,9 +39,10 @@ describe('one call through the gateway', () => {
     expect(r.failures).toBe(0);
     expect(r.stats.shielded).toMatchObject({ CUSTOMER_PERSON: 1, CUSTOMER: 1, PARTNER: 1, CUSTOMER_EMAIL: 1, OUTSIDE_PHONE: 1 });
   });
-  it('the instructions and the schema are sent as they are; the images of a vision call go whole, only its text part is shielded', async () => {
+  it('the instructions and the schema are sent as they are; an image in which the local step finds nothing goes with its own bytes, the text part is shielded (round 4.1)', async () => {
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 7]);
-    const { r, f } = gw(fake(() => ({ note: 'x' })));
+    const f = fake(() => ({ note: 'x' }));
+    const r = createGateway({ mode: 'live', dir, client: f.client, env: {} as never, dictionary: fixedDictionary(DICT), localStep: { engine: 'none found', ocr: async () => [], blackOut: async () => { throw new Error('nothing to black out'); } } });
     await r.readJson({ name: 'vision-read', instructions: 'Read the files.', schema: { type: 'object', title: 'S' }, text: 'Files: rates-for-Al Noor Trading.png', images: [{ mediaType: 'image/png', data: png }] });
     const c = f.calls[0]!;
     expect(JSON.stringify(c.system)).toContain('Read the files.');

@@ -1,4 +1,5 @@
 // Shared pieces of the evals. An eval replays recordings (cassettes) and the rules; it never calls a model and never touches the network or a database.
+import path from 'node:path';
 import type { JsonReader, JsonTask } from '../packages/kernel/src/index.ts';
 import { setUsageSink } from '../packages/llm/src/index.ts';
 import { pendingReader, type PendingReader } from '../fixtures/shield/reader.ts';
@@ -20,6 +21,8 @@ export interface Eval { name: string; task: string; what: string; run(): Promise
  */
 export function replayReader(): { reader: PendingReader; spy: JsonReader & { tasks: Set<string>; reset(): void; readonly missing: number } } {
   setUsageSink(() => undefined);
+  // round 4.1: the local OCR of the synthetic images replays from fixtures/ocr-replay (written once, committed), as the model's answers replay from cassettes
+  process.env.SPOT_OCR_REPLAY_DIR ??= path.resolve(import.meta.dirname, '../fixtures/ocr-replay');
   const reader = pendingReader();
   const tasks = new Set<string>();
   const spy = { id: 'replay', tasks, reset: () => { tasks.clear(); reader.reset(); }, get missing() { return reader.missing; }, get failures() { return reader.failures; }, readJson: async (t: JsonTask) => { tasks.add(t.name); return reader.readJson(t); } };

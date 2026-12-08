@@ -1957,6 +1957,9 @@
   "llm_usage.at": {
    "d": "When the call was made (UTC)."
   },
+  "llm_usage.blacked_out": {
+   "d": "Round 4.1: for a call with images, the kinds and counts blacked out by the local reading step (class name to count; {} when nothing was found). Counts only, never the text."
+  },
   "llm_usage.cache_creation_input_tokens": {
    "d": "Tokens written to the prompt cache by this call (count; the cached part is the instructions and the schema, never the mail text)."
   },

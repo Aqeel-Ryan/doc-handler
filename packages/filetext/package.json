@@ -10,6 +10,7 @@
     "typecheck": "tsc -p . --noEmit"
   },
   "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
     "pdfjs-dist": "^6.5.438"
   },
   "devDependencies": {

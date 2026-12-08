@@ -91,6 +91,7 @@ describe('the gate for free text', () => {
    */
   const EXPORT_TEXT_ALLOWED: Record<string, string> = {
     'company.name': 'the company\'s own name',
+    'llm_usage.blacked_out': 'round 4.1: placeholder class names (a closed set) to counts, cleaned on write (blackedOutJson): never text',
     'customer.name': 'OWNER DECISION: a customer is a business, named in the company\'s own records; contact names are opt-in',
     'customer.name_norm': 'the same business name, lower case',
     'freight_partner.name': 'OWNER DECISION: a partner is a business; contact names are opt-in',

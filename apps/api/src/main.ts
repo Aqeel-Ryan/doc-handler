@@ -2,6 +2,7 @@ import { assertRuntimeRole, createPool } from '@spot/db';
 import { loadEnv } from '@spot/db/env';
 import { assertSafeAuthConfig } from '@spot/access';
 import { installUsageSink, jsonReaderFromEnv } from '@spot/llm';
+import { ensureLocalImageStep } from '@spot/vision';
 import { objectStoreFromEnv, scannerFromEnv } from '@spot/storage';
 import { createApp } from './app.module.ts';
 import { fakeComposeDeps, fakeInboxDeps, fakeInboxEnabled, fakeInboxFetch } from './modules/inbox/fake-inbox.ts';
@@ -11,6 +12,7 @@ assertSafeAuthConfig();
 const db = createPool();
 await assertRuntimeRole(db);   // production only: the app must not run as an owner or a role that bypasses row-level security
 installUsageSink(db);                // no model call is made without a usage record
+ensureLocalImageStep();           // round 4.1 (decision 70): the local reading step (Tesseract, on this server) is installed before any image can reach the gateway; without it every image is refused
 const reader = jsonReaderFromEnv(db);  // null unless a model is switched on: then the rules read everything. Always the name-shield gateway, with each company's dictionary from the database (decision 28)
 let files = null;
 try { files = { store: objectStoreFromEnv(process.env), scanner: scannerFromEnv(process.env) }; await files.store.ensureReady(); } catch (e) { console.error(`file storage is not available: ${(e as Error).message}. Partner replies can be pasted, but their attachments cannot be kept.`); files = null; }

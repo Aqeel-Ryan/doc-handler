@@ -1,0 +1,118 @@
+{
+  "task": "vision-read-second",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 7462,
+  "output_tokens": 1402,
+  "answer": {
+    "outcome": "options",
+    "currency": "",
+    "unit_amount": 0,
+    "unit": "none",
+    "unit_said": "",
+    "price_evidence": "",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-22",
+    "valid_evidence": "Offer valid until 22 December 2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "port",
+    "covers_to": "Dammam",
+    "coverage_text": "Rates cover port of Dammam only; inland delivery is excluded.",
+    "charges": [],
+    "options": [
+      {
+        "currency": "USD",
+        "unit_amount": 1090,
+        "unit": "per_container",
+        "unit_said": "20GP",
+        "label": "Ningbo-Dammam 20GP via Jebel Ali (T/S), 16 days",
+        "evidence": "Ningbo Dammam 1,090 1,260 1,320 16 via Jebel Ali (T/S)",
+        "row_origin": "Ningbo",
+        "row_destination": "Dammam",
+        "row_equipment": "20GP",
+        "header_evidence": "USD per container. | 20GP"
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 1260,
+        "unit": "per_container",
+        "unit_said": "40GP",
+        "label": "Ningbo-Dammam 40GP via Jebel Ali (T/S), 16 days",
+        "evidence": "Ningbo Dammam 1,090 1,260 1,320 16 via Jebel Ali (T/S)",
+        "row_origin": "Ningbo",
+        "row_destination": "Dammam",
+        "row_equipment": "40GP",
+        "header_evidence": "USD per container. | 40GP"
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 1320,
+        "unit": "per_container",
+        "unit_said": "40HC",
+        "label": "Ningbo-Dammam 40HC via Jebel Ali (T/S), 16 days",
+        "evidence": "Ningbo Dammam 1,090 1,260 1,320 16 via Jebel Ali (T/S)",
+        "row_origin": "Ningbo",
+        "row_destination": "Dammam",
+        "row_equipment": "40HC",
+        "header_evidence": "USD per container. | 40HC"
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 1070,
+        "unit": "per_container",
+        "unit_said": "20GP",
+        "label": "Shanghai-Dammam 20GP via Jebel Ali (T/S), 15 days",
+        "evidence": "Shanghai Dammam 1,070 1,240 1,300 15 via Jebel Ali (T/S)",
+        "row_origin": "Shanghai",
+        "row_destination": "Dammam",
+        "row_equipment": "20GP",
+        "header_evidence": "USD per container. | 20GP"
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 1240,
+        "unit": "per_container",
+        "unit_said": "40GP",
+        "label": "Shanghai-Dammam 40GP via Jebel Ali (T/S), 15 days",
+        "evidence": "Shanghai Dammam 1,070 1,240 1,300 15 via Jebel Ali (T/S)",
+        "row_origin": "Shanghai",
+        "row_destination": "Dammam",
+        "row_equipment": "40GP",
+        "header_evidence": "USD per container. | 40GP"
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 1300,
+        "unit": "per_container",
+        "unit_said": "40HC",
+        "label": "Shanghai-Dammam 40HC via Jebel Ali (T/S), 15 days",
+        "evidence": "Shanghai Dammam 1,070 1,240 1,300 15 via Jebel Ali (T/S)",
+        "row_origin": "Shanghai",
+        "row_destination": "Dammam",
+        "row_equipment": "40HC",
+        "header_evidence": "USD per container. | 40HC"
+      }
+    ],
+    "warnings": [
+      "SAILING SCHEDULE AND SPACE ARE SUBJECT TO CHANGE WITHOUT NOTICE."
+    ],
+    "not_included": [
+      "inland delivery is excluded"
+    ],
+    "conditions": "SAILING SCHEDULE AND SPACE ARE SUBJECT TO CHANGE WITHOUT NOTICE. Payment: prepaid.",
+    "confidence": "certain",
+    "legible": true,
+    "legibility_note": ""
+  },
+  "recorded_at": "2026-12-08T02:02:48.181Z"
+}

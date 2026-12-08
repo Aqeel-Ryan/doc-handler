@@ -1,0 +1,92 @@
+{
+  "task": "vision-read",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 2428,
+  "output_tokens": 1061,
+  "answer": {
+    "outcome": "options",
+    "currency": "",
+    "unit_amount": 0,
+    "unit": "none",
+    "unit_said": "",
+    "price_evidence": "",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-31",
+    "valid_evidence": "Rates valid 01 Dec - 31 Dec 2026",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "port",
+    "coverage_to": "port",
+    "covers_to": "Hamad Port",
+    "coverage_text": "All rates are port to port (CY/CY) in USD per container.",
+    "charges": [],
+    "options": [
+      {
+        "currency": "USD",
+        "unit_amount": 1450,
+        "unit": "per_container",
+        "unit_said": "40HC",
+        "label": "Shanghai to Hamad Port 40HC",
+        "evidence": "Shanghai | Hamad Port | 1,150 | 1,380 | 1,450 | 165 / 245 | 24",
+        "row_origin": "Shanghai",
+        "row_destination": "Hamad Port",
+        "row_equipment": "40HC",
+        "header_evidence": "All rates are port to port (CY/CY) in USD per container. | 40HC"
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 1480,
+        "unit": "per_container",
+        "unit_said": "40HC",
+        "label": "Ningbo to Hamad Port 40HC",
+        "evidence": "Ningbo | Hamad Port | 1,180 | 1,410 | 1,480 | 165 / 245 | 26",
+        "row_origin": "Ningbo",
+        "row_destination": "Hamad Port",
+        "row_equipment": "40HC",
+        "header_evidence": "All rates are port to port (CY/CY) in USD per container. | 40HC"
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 1520,
+        "unit": "per_container",
+        "unit_said": "40HC",
+        "label": "Qingdao to Hamad Port 40HC",
+        "evidence": "Qingdao | Hamad Port | 1,200 | 1,450 | 1,520 | 165 / 245 | 28",
+        "row_origin": "Qingdao",
+        "row_destination": "Hamad Port",
+        "row_equipment": "40HC",
+        "header_evidence": "All rates are port to port (CY/CY) in USD per container. | 40HC"
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 1410,
+        "unit": "per_container",
+        "unit_said": "40HC",
+        "label": "Shenzhen to Hamad Port 40HC",
+        "evidence": "Shenzhen | Hamad Port | 1,120 | 1,340 | 1,410 | 165 / 245 | 22",
+        "row_origin": "Shenzhen",
+        "row_destination": "Hamad Port",
+        "row_equipment": "40HC",
+        "header_evidence": "All rates are port to port (CY/CY) in USD per container. | 40HC"
+      }
+    ],
+    "warnings": [],
+    "not_included": [
+      "Rates are in USD per container and exclude origin local charges unless stated."
+    ],
+    "conditions": "Bookings are accepted on the basis of our standard trading conditions. Demurrage and detention follow the carrier tariff at the time of discharge.",
+    "confidence": "likely",
+    "legible": true,
+    "legibility_note": ""
+  },
+  "recorded_at": "2026-12-08T02:00:29.581Z"
+}

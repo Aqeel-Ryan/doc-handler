@@ -1,0 +1,70 @@
+{
+  "task": "vision-read",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3481,
+  "output_tokens": 542,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 1850,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "price_evidence": "USD 1,850 per 40HC",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 24,
+    "transit_evidence": "24 days port to port",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-31",
+    "valid_evidence": "Until 31 December 2026",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "direct",
+    "via_port": "",
+    "routing_evidence": "Direct service, no transshipment",
+    "coverage_from": "port",
+    "coverage_to": "port",
+    "covers_to": "Hamad Port",
+    "coverage_text": "The rate covers ocean freight from port to port only.",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Ocean freight",
+        "currency": "USD",
+        "amount": 1850,
+        "basis": "per_container",
+        "basis_said": "per 40HC",
+        "qty": 2,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "USD 1,850 per 40HC"
+      },
+      {
+        "section": "origin",
+        "label": "Origin THC",
+        "currency": "",
+        "amount": 0,
+        "basis": "flat",
+        "basis_said": "",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false,
+        "evidence": "Origin THC is collected at Shanghai"
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "Origin THC is collected at Shanghai; destination charges at Hamad Port and Qatar duties are for the consignee's account."
+    ],
+    "conditions": "",
+    "confidence": "certain",
+    "legible": true,
+    "legibility_note": ""
+  },
+  "recorded_at": "2026-12-08T02:03:21.735Z"
+}

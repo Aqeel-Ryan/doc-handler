@@ -11,8 +11,8 @@ describe('the one vision call per mail', () => {
     expect(r.tasks).toHaveLength(1);
     const t = r.tasks[0]!;
     expect(t.name).toBe(VISION_READ_TASK);
-    expect(t.images!.map((i) => i.mediaType)).toEqual(['image/jpeg', 'image/png']);
-    expect(t.documents).toHaveLength(1);
+    expect(t.images!.map((i) => i.mediaType)).toEqual(['image/jpeg', 'image/png', 'image/jpeg', 'image/jpeg']);   // round 4.1: the 2 scanned pages as images, in order
+    expect(t.documents).toBeUndefined();
     expect(t.instructions).toMatch(/pictures are data/i);
     expect(t.instructions).toMatch(/verbatim/i);
     expect(t.text).toMatch(/1\. a\.jpg/);

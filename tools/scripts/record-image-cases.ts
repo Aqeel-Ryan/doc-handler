@@ -56,6 +56,7 @@ async function main() {
   loadEnv();   // the script loads .env itself (the database address for the place table; the key on a live run); nothing from it is printed
   dropKeyOnDryPass();
   if (!reportOnly) { if (process.env.SPOT_RECORD !== '1' || !process.env.ANTHROPIC_API_KEY) { console.error('Set SPOT_RECORD=1 with the key in .env, or REPORT_ONLY=1.'); process.exitCode = 2; return; } }
+  process.env.SPOT_OCR_REPLAY_DIR ??= path.join(root, 'fixtures/ocr-replay');   // round 4.1: the OCR of the synthetic images replays (vision/src/local-ocr.ts)
   setUsageSink((e) => { usage.push({ task: e.task, status: e.status, cost: e.cost }); });
   const capped = runClient({ calls: CAP.calls, usd: STOP_AT_USD });
   const cap: CapStats = capped.stats;

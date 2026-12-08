@@ -11,6 +11,7 @@ import { ENQUIRY_COMPARED, enquiryReadingsDiffer } from './checks.ts';
 import { VISION_READ_TASK, VISION_SECOND_TASK } from './limits.ts';
 import { capMessage, type Lang } from './messages.ts';
 import { prepareImages, type FileRead, type Prepared, type VisionAttachment } from './prepare.ts';
+import { markOcrSpelled, pageTextBlock, PLACEHOLDER_LEFT, placeholderLeftIn, taskImages } from './task-files.ts';
 
 /**
  * The reading of page images for a CUSTOMER'S ENQUIRY (a scan or a photo of a request for a quote). The schema is built from the text reader's own ENQUIRY_BASE_SCHEMA (imported, not copied):
@@ -154,24 +155,27 @@ export async function readEnquiryFromImagesDetailed(input: Prepared | VisionAtta
     }
   }
   const order = files.map((f, i) => `${i + 1}. ${nameOf(f.filename)} (${f.kind === 'pdf' ? `${f.pages} page${f.pages === 1 ? '' : 's'}` : 'image'})`).join('\n');
-  const text = `Received ${ctx.today.toISOString().slice(0, 10)}. The files below are attached in this order; the names are labels only:\n${order}\nRead them together as one request.`;
+  const text = `Received ${ctx.today.toISOString().slice(0, 10)}. The files below are attached in this order; the names are labels only:\n${order}\nRead them together as one request.${pageTextBlock(files)}`;   // round 4.1: the text pages of a PDF, as text
   const before = reader.failures ?? 0;
   const calls0 = (reader as { usage?: { calls: number } }).usage?.calls;
   let threw = false;
   const raw = await reader.readJson({
     name: pass === 'second' ? VISION_SECOND_TASK : VISION_READ_TASK, instructions: pass === 'second' ? VISION_ENQUIRY_SECOND_INSTRUCTIONS : VISION_ENQUIRY_INSTRUCTIONS, schema: VISION_ENQUIRY_SCHEMA, text, maxTokens: 6000,
-    images: files.flatMap((f) => (f.image ? [f.image] : [])), documents: files.flatMap((f) => (f.document ? [f.document] : [])),
+    images: taskImages(files),   // round 4.1: photos and rendered PDF pages; no PDF document
   }).catch(() => { threw = true; return null; });
   const failed = threw || (reader.failures ?? 0) > before;
   const live = failed || calls0 === undefined || ((reader as { usage?: { calls: number } }).usage?.calls ?? 0) > calls0;
   if (ctx.cap && live) await noteExtraImages(ctx.cap.tx, reads, 'vision', failed ? 'failed' : 'ok', ctx.cap.now, pass);
   if (failed) return unreadable('the reading service did not answer, so the image was not read', results, ['The image reading failed.'], reads, true);
+  if (placeholderLeftIn(raw)) return unreadable(PLACEHOLDER_LEFT, results, ['The image reading held a name placeholder: it was not used.'], reads);   // round 4.1: the door of an image reading
   const parsed = VisionEnquiryZ.safeParse(raw);
   if (!parsed.success) return unreadable('the model gave no usable reading of the image', results, ['The model gave no usable answer.'], reads);
   const m = parsed.data;
   if (!m.legible) return unreadable(String(m.legibility_note).trim() || 'the image is not clear enough to read', results, [], reads);
   if (!m.is_enquiry) return unreadable(String(m.legibility_note).trim() || 'the image does not read as a request for a freight quote', results, [], reads);
   const g = groundImageRead(m, files.map((f) => ({ id: f.id ?? f.filename, filename: f.filename })), ctx.today);
+  // round 4.1, the owner's ruling: a name restored from the local reader's own spelling is marked as such (it is confirmed by the person like every image reading)
+  g.fields = markOcrSpelled(g.fields, raw, 'value'); g.parties = markOcrSpelled(g.parties, raw, 'name');
   if (!g.fields.length) return unreadable(g.notes.join(' ') || 'nothing in the image could be read as part of a freight request', results, g.notes, reads);
   return {
     result: { kind: 'read', read: { facts: g.facts, dangerousGoods: g.dangerousGoods, reefer: g.reefer, parties: g.parties, evidenceText: g.evidenceText, fields: g.fields, readFromImage: true, confidence: 'unsure' }, files: statuses(results), notes: g.notes },

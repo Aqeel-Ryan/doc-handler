@@ -15,6 +15,8 @@
     "@spot/intake": "workspace:*",
     "@spot/kernel": "workspace:*",
     "@spot/sourcing": "workspace:*",
+    "tesseract.js": "6.0.1",
+    "tesseract.js-core": "6.1.2",
     "zod": "4.6.7"
   },
   "devDependencies": {

@@ -62,6 +62,8 @@ export interface Dictionary {
   /** Is this folded key (tokens joined by a space) a place: a protected name or one of the resolver's places. */
   readonly isPlace: (key: string) => boolean;
   readonly keys: number;
+  /** Round 4.1: each record's own written name by its entity (`CUSTOMER:<id>`): what a name first read from an image is restored to (the OCR's spelling may differ). */
+  readonly written?: ReadonlyMap<string, string>;
 }
 
 export class ShieldDictionaryError extends Error { constructor(readonly reason: 'too_many_keys' | 'bad_records') { super(`The name dictionary could not be built (${reason}).`); this.name = 'ShieldDictionaryError'; } }
@@ -114,8 +116,9 @@ export function buildDictionary(r: DictionaryRecords, o: { maxKeys?: number } = 
   const add = (tokens: string[], e: Omit<Entry, 'needsContext'> & { needsContext?: boolean }) => {
     if (insertKey(trie, tokens, e, prot) && ++keys > max) throw new ShieldDictionaryError('too_many_keys');
   };
+  const written = new Map<string, string>();   // round 4.1
   const company = (cls: NameClass, list: ReadonlyArray<{ id: string; name: string }> | undefined) => {
-    for (const x of list ?? []) for (const f of companyForms(x.name)) add(f, { cls, entity: `${cls}:${x.id}`, first: false });
+    for (const x of list ?? []) { written.set(`${cls}:${x.id}`, x.name); for (const f of companyForms(x.name)) add(f, { cls, entity: `${cls}:${x.id}`, first: false }); }
   };
   company('CUSTOMER', r.customers);
   company('PARTNER', r.partners);
@@ -125,6 +128,7 @@ export function buildDictionary(r: DictionaryRecords, o: { maxKeys?: number } = 
     const full = foldKey(p.name);
     const cls = placeholderClass(p.kind, 'person') as NameClass;
     const entity = `${cls}:${p.id}`;
+    written.set(entity, p.name);
     if (full.length) {
       for (const f of withArticle([full])) add(f, { cls, entity, first: false });
       if (full.length >= 3) add([full[0]!, full[full.length - 1]!], { cls, entity, first: false });
@@ -152,7 +156,7 @@ export function buildDictionary(r: DictionaryRecords, o: { maxKeys?: number } = 
   for (const p of r.protectedNames ?? []) { const k = foldKey(p).join(' '); if (k) placeSet.add(k); }
   const shared = r.placeKeys;
   const isPlace = (key: string): boolean => placeSet.has(key) || !!shared?.has(key);
-  return { trie, ownDomains, domains, emails, phones, protected: prot, isPlace, keys };
+  return { trie, ownDomains, domains, emails, phones, protected: prot, isPlace, keys, written };
 }
 
 /** The kind of a domain: our own (or a subdomain of it) is COLLEAGUE; a known one (or a subdomain of it) its records' kind; anything else OUTSIDE. */

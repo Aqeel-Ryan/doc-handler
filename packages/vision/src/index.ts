@@ -13,3 +13,11 @@ export type { EnquiryVisionContext, EnquiryVisionResult } from './enquiry.ts';
 export { readAttachmentText } from './attachment-text.ts';
 export { quoteArithmetic, quoteReadingsDiffer, enquiryReadingsDiffer, farFrom, median, earlierConfirmedRates, imageChecksOf, withImageChecks, fmt, FAR, QUOTE_COMPARED, ENQUIRY_COMPARED, TWO_READINGS_KEY } from './checks.ts';
 export type { ImageChecks, QuoteArithmetic, ArithmeticLine, ChargeLike } from './checks.ts';
+// round 4.1 (decision 70): the local reading step (importing @spot/vision installs it for the gateway)
+export { TESSERACT_STEP, blackOutBoxes, ensureLocalImageStep } from './local-step.ts';
+export { ocrWords, ocrWordsWith, closeLocalOcr, skewOf, OCR_ENGINE, OCR_OPTIONS, OCR_PASSES, OCR_REPLAY_VERSION, TESSDATA_DIR } from './local-ocr.ts';
+export type { OcrPass } from './local-ocr.ts';
+export { splitPdf, renderPages } from './pdf-split.ts';
+export type { PdfSplit } from './pdf-split.ts';
+export { taskImages, pageTextBlock, placeholderLeftIn, PLACEHOLDER_LEFT, markOcrSpelled, ocrSpelledFields, OCR_SPELLED_KEY } from './task-files.ts';
+export type { OcrSpelling } from './task-files.ts';

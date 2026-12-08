@@ -25,6 +25,8 @@ export interface UsageEntry {
   cacheReadTokens?: number | null;
   cost: number | null;
   currency: string;
+  /** Round 4.1 (decision 70): for a call with images, the kinds and counts blacked out by the local reading step ({} when nothing was); null for a call with no image. Never the text. */
+  blackedOut?: Partial<Record<string, number>> | null;
 }
 export type UsageSink = (e: UsageEntry) => void | Promise<void>;
 export class UsageSinkMissing extends Error {
@@ -37,7 +39,7 @@ export const hasUsageSink = (): boolean => sink !== null;
 /** Throws UsageSinkMissing when no sink is installed. Called before every call, whatever the mode. */
 export function requireUsageSink(): void { if (!sink) throw new UsageSinkMissing(); }
 
-interface Ctx { tenantId?: string | null; userId?: string | null; rfqId?: string | null }
+interface Ctx { tenantId?: string | null; userId?: string | null; rfqId?: string | null; /** round 4.1: set by the gateway around one call */ blackedOut?: Partial<Record<string, number>> | null }
 const als = new AsyncLocalStorage<Ctx>();
 /** Runs fn with the company every model call inside it is recorded against. */
 export const runWithUsage = <T>(ctx: Ctx, fn: () => T): T => als.run({ ...als.getStore(), ...ctx }, fn);
@@ -52,12 +54,21 @@ export async function recordUsage(e: { task: string; model: string; status: Usag
   await sink({
     at: new Date(), tenantId: e.tenantId === undefined ? currentTenant() : e.tenantId, userId: als.getStore()?.userId ?? null, rfqId: als.getStore()?.rfqId ?? null, task: e.task, model: e.model, status: e.status,
     inputTokens: e.input ?? null, outputTokens: e.output ?? null, cacheCreationTokens: e.cacheWrite ?? null, cacheReadTokens: e.cacheRead ?? null, cost: priced.cost, currency: priced.currency ?? 'USD',
+    blackedOut: als.getStore()?.blackedOut ?? null,
   });
+}
+
+/** The blacked-out counts as stored: class names (placeholder classes, upper-case words) to whole counts; anything else is dropped, so no text can ride in this column. */
+export function blackedOutJson(b: UsageEntry['blackedOut']): string | null {
+  if (!b) return null;
+  const clean: Record<string, number> = {};
+  for (const [k, n] of Object.entries(b)) if (/^[A-Z][A-Z_]{0,40}$/.test(k) && Number.isInteger(n) && n! >= 0 && n! < 10_000) clean[k] = n!;
+  return JSON.stringify(clean);
 }
 
 /** One line per call, no text: for runs with no company. */
 const fileSink: UsageSink = (e) => {
-  if (process.env.LLM_USAGE_LOG) fs.appendFileSync(process.env.LLM_USAGE_LOG, `${JSON.stringify({ task: e.task, model: e.model, status: e.status, in: e.inputTokens, out: e.outputTokens, cacheWrite: e.cacheCreationTokens ?? null, cacheRead: e.cacheReadTokens ?? null, cost: e.cost, currency: e.currency })}\n`);
+  if (process.env.LLM_USAGE_LOG) fs.appendFileSync(process.env.LLM_USAGE_LOG, `${JSON.stringify({ task: e.task, model: e.model, status: e.status, in: e.inputTokens, out: e.outputTokens, cacheWrite: e.cacheCreationTokens ?? null, cacheRead: e.cacheReadTokens ?? null, cost: e.cost, currency: e.currency, ...(e.blackedOut ? { blackedOut: e.blackedOut } : {}) })}\n`);
 };
 
 /** The sink for the API and the worker: a call for a company is written to llm_usage; one with no company goes to LLM_USAGE_LOG. */
@@ -65,7 +76,7 @@ export function installUsageSink(db: Db): void {
   setUsageSink(async (e) => {
     if (!e.tenantId) return fileSink(e);
     await withTenant(db, e.tenantId, (tx) => tx.query(
-      `INSERT INTO llm_usage (tenant_id, task, model, status, input_tokens, output_tokens, cost, currency, at, user_id, rfq_id, cache_creation_input_tokens, cache_read_input_tokens) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-      [e.task.slice(0, 120), e.model, e.status, e.inputTokens, e.outputTokens, e.cost, e.currency, e.at, e.userId ?? null, e.rfqId ?? null, e.cacheCreationTokens ?? null, e.cacheReadTokens ?? null]));
+      `INSERT INTO llm_usage (tenant_id, task, model, status, input_tokens, output_tokens, cost, currency, at, user_id, rfq_id, cache_creation_input_tokens, cache_read_input_tokens, blacked_out) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+      [e.task.slice(0, 120), e.model, e.status, e.inputTokens, e.outputTokens, e.cost, e.currency, e.at, e.userId ?? null, e.rfqId ?? null, e.cacheCreationTokens ?? null, e.cacheReadTokens ?? null, blackedOutJson(e.blackedOut)]));
   });
 }
