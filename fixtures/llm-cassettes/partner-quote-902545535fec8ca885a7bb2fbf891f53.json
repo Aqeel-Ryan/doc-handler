@@ -1,0 +1,41 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 198,
+  "output_tokens": 368,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 64,
+    "unit": "per_cbm",
+    "unit_said": "W/M",
+    "price_evidence": "USD 64 per W/M, CFS to CFS Jebel Ali only (local delivery to Doha is NOT incl, pls arrange yourself).",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 22,
+    "transit_evidence": "Transt time 22 days, sailing weekly.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-31",
+    "valid_evidence": "Valid til 31 Dec 2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "port",
+    "coverage_to": "port",
+    "covers_to": "Jebel Ali",
+    "coverage_text": "CFS to CFS Jebel Ali only",
+    "charges": [],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "local delivery to Doha is NOT incl, pls arrange yourself"
+    ],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-08T00:59:31.326Z"
+}

@@ -58,6 +58,7 @@ const SENTENCES: Record<string, Make> = {
     const d = p.dest ?? '';
     if (p.limited) return p.said ? pick(l, `The partner says the rate is limited (“${p.said}”), so it stops short of ${d}.`, `يقول الشريك إن السعر محدود («${p.said}»)، لذا ينتهي قبل ${d}.`) : pick(l, `The partner says the rate is limited, so it stops short of ${d}.`, `يقول الشريك إن السعر محدود، لذا ينتهي قبل ${d}.`);
     if (p.stops) return pick(l, `The rate stops at ${p.stops}, short of ${d}.`, `ينتهي السعر عند ${p.stops}، قبل ${d}.`);
+    if (p.by === 'coordinator') return pick(l, `A coordinator says the rate does not cover delivery to ${d}.`, `يقول أحد المنسقين إن السعر لا يشمل التوصيل إلى ${d}.`);
     if (p.said) return pick(l, `The partner says delivery is not covered (“${p.said}”), so the rate stops short of ${d}.`, `يقول الشريك إن التسليم غير مشمول («${p.said}»)، لذا ينتهي السعر قبل ${d}.`);
     return p.kind === 'airport' ? pick(l, `The rate ends at the airport, and ${d} is not an airport.`, `ينتهي السعر عند المطار، و${d} ليس مطاراً.`) : pick(l, `The rate ends at the port, and ${d} is not a port.`, `ينتهي السعر عند الميناء، و${d} ليس ميناءً.`);
   },
@@ -73,6 +74,9 @@ const SENTENCES: Record<string, Make> = {
   same_as_suggestion: (_p, l) => pick(l, 'The same price and transit time as the Lowest price option.', 'السعر ومدة العبور نفسهما كخيار «أقل سعر».'),
   qty_not_stated: (_p, l) => pick(l, 'A charge in it has no quantity in the RFQ, so its price is not complete: it is never marked Lowest price until the quantity is entered.', 'فيه رسم لا يذكر الطلب كميته، فسعره غير مكتمل: لا يُعلَّم بـ«أقل سعر» حتى تُدخَل الكمية.'),
   no_suggestion: (_p, l) => pick(l, 'No option is marked Lowest price: every option that fits carries a warning from its own sender or a charge with no quantity.', 'لا خيار معلَّم بـ«أقل سعر»: كل عرض مناسب يحمل تحذيراً من مرسله أو رسماً بلا كمية.'),
+  // the mark (decision 57) on the cheapest complete option; owner, round 4.0: on an option whose coverage no person has confirmed it says so
+  lowest_price: (_p, l) => pick(l, 'Lowest price', 'أقل سعر'),
+  lowest_price_unconfirmed: (_p, l) => pick(l, 'Lowest price, coverage not confirmed', 'أقل سعر، التغطية غير مؤكدة'),
   coverage_not_stated: (_p, l) => pick(l, 'Coverage not stated (taken as the lane asked)', 'التغطية غير مذكورة (تُؤخذ كما طلب المسار)'),
   low_certainty: (_p, l) => pick(l, 'The price was read with low certainty: check the partner’s mail.', 'قُرئ السعر بثقة منخفضة: راجعوا بريد الشريك.'),
   fx_stale: (p, l) => {

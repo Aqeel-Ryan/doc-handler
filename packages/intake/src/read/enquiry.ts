@@ -4,10 +4,11 @@ import { stripQuoted } from '@spot/mail';
 import { BLOCKING_FIELDS, FIELD_LABEL, blocks, missingFor, modeContradiction, placeQuestion, type Missing } from './ambiguity.ts';
 import type { CargoChecks, CargoFacts } from '@spot/kernel/cargo';
 import { readCargoFacts } from './cargo-facts.ts';
-import { mergeCargoFacts } from './cargo-merge.ts';
+import { mergeCargoFacts, mergeCargoFlags } from './cargo-merge.ts';
+import { scrubAddresses } from '../sort/rules.ts';
 import { CARGO_MODEL_KEYS, CARGO_MODEL_PROPERTIES, CargoModelZ, groundModelCargo, type ModelCargo } from './cargo-model.ts';
 import { MAIL_READING_BLOCK, wrapEmail } from './prompt-blocks.ts';
-import { enquiryFlags, findSecondLeg, looksLikeEnquiry, readFacts, type Facts } from './enquiry-rules.ts';
+import { enquiryFlags, findSecondLeg, looksLikeEnquiry, readFacts, statesCargoFact, type Facts } from './enquiry-rules.ts';
 import { arabicContainerTypes, arabicModeStated, type CountNoun } from './arabic.ts';
 import { appearsIn, countWordsIn, datesIn, incotermSpelled, numberAppears } from './ground.ts';
 import { externalIds, extractIds } from './identifiers.ts';
@@ -21,7 +22,8 @@ export type { Facts } from './enquiry-rules.ts';
 /**
  * Reading a customer's text as ONE lane: origin to destination in one mode with that mode's equipment, plus the cargo facts of the RFQ.
  *   1. rules first (words, numbers and the place resolver), English and Arabic;
- *   2. the model only for what the rules left open, through the JsonReader interface, and only when the cheap gate says it could be an enquiry;
+ *   2. the model, through the JsonReader interface, when the cheap gate says it could be an enquiry: for what the rules left open and, on every such mail (round 4.0, also when the rules read the lane
+ *      completely), for the five cargo facts, which the rules cross-check (cargo-merge.ts);
  *   3. the rules CHECK the model: every value must appear in the mail text (normalised) or it is dropped.
  * A place is never guessed: what the resolver cannot pin down stays as the text as written, with status uncertain. A second leg is only REPORTED.
  */
@@ -196,6 +198,18 @@ export function groundModel(m: ModelEnquiry, text: string, today: Date): Partial
 }
 
 const hasSignal = (f: Facts) => !!(f.containerCount || f.containerType || f.weightKg || f.volumeCbm || f.incoterm || f.mode || f.goods || f.pallets || f.trucks);
+/**
+ * G3 (round 4.0): a request on its face. A NEW mail (not a reply: the model is told a reply to a quote is not an enquiry) that asks us outright to quote or to move the cargo ("please quote", "can you
+ * handle this?", "we need to ship ...", "send us your rate") AND describes the shipment (a route the rules read, or a cargo fact they read: G2). Against it the model's "not an enquiry" does not turn
+ * the mail away: it is read, and a flag (check_enquiry) tells the person to check that it is one. Otherwise the model's "no" stands and the mail stays a card for a person, as before: an ask with
+ * only "see the attached" is the classifier's to place, and a cargo description with no ask may be the details of a shipment already under discussion. The bare nouns "quote", "enquiry" and "RFQ"
+ * are NOT an ask here ("your shipping enquiry", "Your questions on RFQ-2026-0042").
+ */
+const ASKS_US = /\b(?:(?:please|pls|kindly)\s+(?:quote|send\s+(?:us\s+|me\s+)?(?:your\s+|a\s+)?(?:rates?|prices?|quot(?:e|ation)|offer))|quote\s+(?:me|us|for)|(?:request(?:ing)?|need|want|looking\s+for)\s+(?:a\s+|your\s+)?(?:quot(?:e|ation)|rates?|price|offer)\b|(?:can|could|would)\s+you\s+(?:please\s+)?(?:ship|help|handle|arrange|move|transport|quote|offer)\b|(?:need|want|looking|wish|would\s+like)\s+to\s+(?:ship|move|send|transport)\b|your\s+(?:best\s+)?(?:rates?|price|offer)\b)/i;
+const REPLY_SUBJECT = /^\s*(?:re|aw|sv|antw|رد)\s*:/i;
+export const asksToMoveCargo = (mail: Pick<MailText, 'subject'>, text: string, rules: Pick<Facts, 'routeFound'>): boolean =>
+  !REPLY_SUBJECT.test(mail.subject) && ASKS_US.test(scrubAddresses(text)) && (rules.routeFound || statesCargoFact(text));
+
 /** Old rule: a route is an enquiry; otherwise a named place with some sign of the cargo. */
 const qualifies = (f: Facts) => f.routeFound || ((!!f.originText || !!f.destText) && hasSignal(f));
 const complete = (f: Facts) => {
@@ -252,15 +266,23 @@ export async function readEnquiry(mail: MailText, ctx: EnquiryContext): Promise<
   const text = SPLIT_MAIL(mail);
   const rules = readFacts(text, ctx);
   const rulesQualify = qualifies(rules);
-  if (rulesQualify && (complete(rules) || !ctx.reader)) return { status: 'read', read: assemble(rules, text, mail, ctx, { readBy: 'rules', confidence: rules.routeFound ? 'likely' : 'unsure', modelFailed: false }) };
+  const rulesOnly = (modelFailed: boolean, modelCargo: CargoFacts | null = null): EnquiryResult => ({ status: 'read', read: assemble(rules, text, mail, ctx, { readBy: 'rules', confidence: rules.routeFound ? 'likely' : 'unsure', modelFailed, modelCargo }) });
+  if (rulesQualify && !ctx.reader) return rulesOnly(false);
 
+  // Round 4.0 (the owner's order): the model is asked on EVERY mail that reaches here, also when the rules read the lane completely, so every cargo fact and the dangerous-goods and temperature flags
+  // have a second reading (agree: shown; differ or one reading: a person checks). Only mail the sorter settled as an RFQ (or a person chose to read) reaches readEnquiry: decision 32 holds.
   const { data, failed } = await askModel('enquiry', ENQUIRY_INSTRUCTIONS, ENQUIRY_SCHEMA, enquiryModelText(mail), ctx, parseModel);
+  const modelCargo = data?.cargo ? groundModelCargo(data.cargo, text) : null;
+  // the rules read the lane completely: the lane stays the rules' own reading (as before round 4.0); the model's answer is used for the cargo facts and the two flags only
+  if (rulesQualify && complete(rules)) return rulesOnly(failed, modelCargo);
   if (data) {
-    // the model says "not an enquiry": the mail is not made an RFQ and is NOT dropped either: the caller keeps a card for a person (by: 'model')
-    if (!data.is_enquiry) return { status: 'not_enquiry', by: 'model', reason: 'the model read it as not a request to move cargo' };
+    // the model says "not an enquiry": the mail is not made an RFQ and is NOT dropped either: the caller keeps a card for a person (by: 'model'), UNLESS the rules see a request on its face (G3)
+    const overruled = !data.is_enquiry && asksToMoveCargo(mail, text, rules);
+    if (!data.is_enquiry && !overruled) return { status: 'not_enquiry', by: 'model', reason: 'the model read it as not a request to move cargo' };
     const merged = mergeFacts(rules, groundModel(data, text, ctx.today));
     const unsure = data.unsure_fields;
-    return { status: 'read', read: assemble(merged, text, mail, ctx, { readBy: rulesQualify ? 'rules+model' : 'model', confidence: data.confidence, modelFailed: false, unsure, modelCargo: data.cargo ? groundModelCargo(data.cargo, text) : null }) };
+    const extraFlags: Flag[] = overruled ? [{ kind: 'check_enquiry', text: 'The model did not read this mail as a request to move cargo, but it asks us for a price or for our help and names the cargo, so it was read as an enquiry: check that it is one.' }] : [];
+    return { status: 'read', read: assemble(merged, text, mail, ctx, { readBy: rulesQualify ? 'rules+model' : 'model', confidence: overruled ? 'unsure' : data.confidence, modelFailed: false, unsure, modelCargo, extraFlags }) };
   }
   if (rulesQualify) return { status: 'read', read: assemble(rules, text, mail, ctx, { readBy: 'rules', confidence: rules.routeFound ? 'likely' : 'unsure', modelFailed: failed }) };
   return failed ? { status: 'failed', reason: 'the model call failed and the rules could not read the mail' } : { status: 'unread', reason: 'it looks like an enquiry but could not be read' };
@@ -275,7 +297,7 @@ const UNSURE: Record<string, { field: string; fact: keyof Facts }> = {
 };
 
 /** Builds the answer from the facts: resolves the places for the mode, works out the equipment, the questions, flags and second-leg report. */
-export function assemble(f: Facts, text: string, mail: MailText | null, ctx: EnquiryContext, how: { readBy: EnquiryRead['readBy']; confidence: EnquiryRead['confidence']; modelFailed: boolean; unsure?: string[]; /** The enquiry model's grounded cargo facts; null or absent when the model was not asked about them (the rules' facts then go to the person as 'rules_only' checks). */ modelCargo?: CargoFacts | null }): EnquiryRead {
+export function assemble(f: Facts, text: string, mail: MailText | null, ctx: EnquiryContext, how: { readBy: EnquiryRead['readBy']; confidence: EnquiryRead['confidence']; modelFailed: boolean; unsure?: string[]; /** The enquiry model's grounded cargo facts; null or absent when the model was not asked about them (the rules' facts then go to the person as 'rules_only' checks). */ modelCargo?: CargoFacts | null; /** Flags the caller adds (check_enquiry). */ extraFlags?: Flag[] }): EnquiryRead {
   const plain = plainDigits(text);
   const mode = f.mode ?? null;
   const assumptions: Assumption[] = [...f.assumptions];
@@ -337,7 +359,8 @@ export function assemble(f: Facts, text: string, mail: MailText | null, ctx: Enq
   }
   if (!mode) weightKg = f.weightKg ?? null;
 
-  const flags = enquiryFlags(text, ctx.resolver);
+  // the dangerous-goods and temperature flags follow the cargo facts' rule (round 4.0): shown when the rules and the model both read it; a check for the person when only one did (or the model was not asked)
+  const flags = [...mergeCargoFlags(enquiryFlags(text, ctx.resolver), how.modelCargo ?? null), ...(how.extraFlags ?? [])];
   const second = findSecondLeg(routeText(plain), mode);
 
   let viaHub: ReadPlace | null = null;

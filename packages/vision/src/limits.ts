@@ -5,3 +5,8 @@
 export const VISION_LIMITS = { maxImages: 5, maxPages: 10, maxFileBytes: 5 * 1024 * 1024 } as const;
 /** The task name every image call is logged under (llm_usage) and routed by (Sonnet, LLM_VISION_MODEL). */
 export const VISION_READ_TASK = 'vision-read';
+/**
+ * The SECOND, independent reading of the same image (docs/plans/LEARNING.md 3.7 "Two readings: check", round 4.0): its own task name, so it is logged, routed (Sonnet, LLM_VISION_MODEL) and capped on its own,
+ * and its recorded answers are keyed apart from the first reading's.
+ */
+export const VISION_SECOND_TASK = 'vision-read-second';

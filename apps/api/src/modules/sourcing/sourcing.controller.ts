@@ -8,7 +8,7 @@ import { NotReady } from '@spot/intake/service';
 import { runWithUsage } from '@spot/llm';
 import { readPartnerReply, totalFor } from '@spot/sourcing/quote';
 import { isStuckSending } from '@spot/quoting/send';
-import { makeReadImages } from '@spot/vision';
+import { makeReadImages, withImageChecks } from '@spot/vision';
 import {
   loadRfqLanes, assignQuoteLanes, closeSourcing, confirmImageQuote, correctQuote, discardRequestDraft, draftFollowup, editRequestDraft, enterQuoteByHand, extendSourcing, listQuotes, listReplies, partnersStillHolding, pasteReply, pickReplyOption, replyFile, reviseRequests, rereadReply, startSourcing, suggestPartners,
 } from '@spot/sourcing/service';
@@ -92,7 +92,8 @@ export class SourcingController {
         lanes: await sourcingLanes(tx, id),
         suggestions: await suggestPartners(tx, id).catch(() => []),
         requests: messages.map((m) => ({ id: m.id, laneIds: (m.lane_ids as string[] | null) ?? (m.lane_id ? [m.lane_id as string] : []), status: m.status, kind: m.kind, partnerId: m.partner_id, partnerName: m.partner_name, to: m.to_addrs, subject: m.subject, body: m.body, language: m.language, remindersSent: m.reminders_sent, chaseStopped: !!m.chase_stopped_at, sentAt: m.sent_at, stuck: isStuckSending(m.status, m.claimed_at, this.deps.now()) })),
-        replies: await listReplies(tx, id), quotes: await listQuotes(tx, id), holding: await partnersStillHolding(tx, id),
+        // round 4.0: each unconfirmed image-read quote carries its reading checks (rule 7 (b) arithmetic, the second reading, far from earlier confirmed quotes on this lane): flags only, no figure changed
+        replies: await listReplies(tx, id), quotes: await withImageChecks(tx, await listQuotes(tx, id)), holding: await partnersStillHolding(tx, id),
       };
     });
   }

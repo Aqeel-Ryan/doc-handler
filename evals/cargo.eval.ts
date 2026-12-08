@@ -41,7 +41,7 @@ export const PINNED_MERGED = 77;
 const RESOLVER = new PortResolver(ROWS).withHome('QA');
 /**
  * One blind mail through the PRODUCT's enquiry reader (readEnquiry) with the given replay reader: the cargo facts it shows and the checks it puts to a person. `pending` = the request it made has no
- * recording (never a live call); `askedModel` = the reader asked the model at all (a mail the rules read completely is not asked).
+ * recording (never a live call); `askedModel` = the reader asked the model at all (since round 4.0 every mail past the enquiry gate is asked, when a reader is given).
  */
 export async function productCargoReading(m: { subject: string; body: string }, reader: JsonReader): Promise<{ facts: CargoFacts; checks: CargoChecks; pending: boolean; askedModel: boolean; status: string }> {
   let missing = false, asked = false;
@@ -70,8 +70,8 @@ export const evals: Eval[] = [{
   },
 }, {
   // Round 3.3: the enquiry model reads the five facts too and the rules cross-check (agree: shown; differ or one source: a person checks). Scored on the PRODUCT path (W3 review of round 3.3): each
-  // blind mail goes through readEnquiry with the replay reader, the same request key the recording used (task enquiry, date line CARGO_BLIND_TODAY, no sender). A mail the rules read completely
-  // never reaches the model there: it is scored by the product's own reading (every rules fact to the person, 'rules_only'). Per stated fact: right = shown and right, or put to the person with
+  // blind mail goes through readEnquiry with the replay reader, the same request key the recording used (task enquiry, date line CARGO_BLIND_TODAY, no sender). Since round 4.0 a mail the rules
+  // read completely is asked too (for its cargo facts), with that same request. Per stated fact: right = shown and right, or put to the person with
   // a right reading among the candidates. A mail the product does not read as an enquiry (the rules' gate, or the model) shows and checks nothing: its stated facts are misses. A wrong fact SHOWN
   // as a fact fails the eval outright (shownWrong must stay 0). A mail whose request has no recording is "pending re-record" (left out). Floor PINNED_PRODUCT: 50/81 when first scored this way
   // (round 3.3 review fix). The model's own reading keeps its own eval, cargo-facts-merged (below), unchanged at 77/81: the two measure different things and neither replaces the other.

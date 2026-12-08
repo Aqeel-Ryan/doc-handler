@@ -15,7 +15,7 @@ export type ImageField = (typeof IMAGE_FIELDS)[number];
 export const IMAGE_EDITABLE_FIELDS: readonly ImageField[] = IMAGE_FIELDS.filter((f) => f !== 'customer_name' && f !== 'reference');
 export const IMAGE_EVIDENCE_MAX = 300;
 
-export interface ImageReadField { name: ImageField; value: string | number | boolean; evidence: string; attachmentId: string | null; filename: string | null }
+export interface ImageReadField { name: ImageField; value: string | number | boolean; evidence: string; attachmentId: string | null; filename: string | null; /** Round 4.0: a second, independent reading of the image gave this figure otherwise (a flag only; the value is the first reading's). */ readings?: 'differ' }
 export interface ImageFileStatus { id: string; filename: string; status: 'read' | 'not_read' | 'text'; reason: string | null }
 export interface ImageEnquiryRead {
   /** The checked values as the same facts the text reader makes, so the same code builds the lane. */

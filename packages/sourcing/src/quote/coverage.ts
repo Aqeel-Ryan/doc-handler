@@ -93,6 +93,59 @@ export function keepLimited(before: Coverage | null | undefined, next: Coverage 
   return { ...next, text: next.text ?? before.text ?? null, limited: true };
 }
 
+// ── Proposal C (owner, round 4.0): where a LIMITED rate ends ──
+// The place is taken from "<place> only" ("port to port, Jebel Ali only") or from the end of a route the partner writes in the same sentence as limiting words of a kind of place
+// ("SIN to DOH, airport to airport only"). It is used ONLY to say where a rate that already stops short stops (`limited` stays true): it never makes a reading reach the destination.
+const KIND_END = /(?:[ \t]+(?:port|airport|apt|terminal|harbou?r|seaport|cy|cfs|icd))+$/i;
+const NUMBER_WORDS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand million lakh';
+const NOT_LIMIT_PLACE = new Set(`${NUMBER_WORDS} port airport door terminal cy cfs icd p2p a2a d2d fcl lcl ftl ltl air sea ocean road rate rates price prices offer valid validity cash all in freight cargo shipment our your the this that only total amount net prepaid collect transit local inland delivery`.split(' '));
+const LATIN_WORD = String.raw`[A-Z][A-Za-z'’-]*`;
+const BEFORE_ONLY = new RegExp(String.raw`((?:${LATIN_WORD}[ \t]+){0,3}${LATIN_WORD})((?:[ \t]+(?:port|airport|terminal|CY|CFS))?)[ \t]+[Oo]nly\b`, 'g');
+const ROUTE = new RegExp(String.raw`\b((?:${LATIN_WORD}[ \t]+){0,2}${LATIN_WORD})[ \t]*(?:[Tt][Oo]|-|–|—|→|>)[ \t]*((?:${LATIN_WORD}[ \t]+){0,2}${LATIN_WORD})`, 'g');
+const LIMITED_KIND = /\bairport[\s-]*to[\s-]*airport\s+only\b|\bA2A\s+only\b|\bport[\s-]*to[\s-]*port\s+only\b|\bP2P\s+only\b|\b(?:CY|CFS)\s+only\b/i;
+const EXCLUDING = /\b(?:excl\w*|not\s+(?:included|covered|including)|without|except)\b/i;
+
+/** A name that can be a place where a rate ends: Latin script, not a kind of place, a number word, a currency, a country or a word that is never a place. Stored as the name ("DOH airport" → "DOH"). */
+function limitPlaceName(raw: string, countries: ReadonlySet<string>): string | null {
+  const name = raw.trim().replace(KIND_END, '').trim();
+  if (!name || !/^[A-Za-z][A-Za-z'’ .-]*$/.test(name)) return null;
+  const words = name.toLowerCase().split(/\s+/);
+  if (words.some((w) => NOT_LIMIT_PLACE.has(w)) || CURRENCIES.includes(name.split(/\s+/)[0]!.toUpperCase()) || NOT_PLACE.test(name) || countries.has(name.toLowerCase())) return null;
+  return name.slice(0, 80);
+}
+
+/**
+ * Proposal C: the place a LIMITED rate stops at, from the partner's own words. The caller asks only when the mail holds limiting words (`limitedSaid`). "<place> only" counts when the
+ * place opens its clause or follows to / up to / till / until / at ("port to port, Jebel Ali only"; not "valid for Hapag Lloyd only"); a route end counts only in a sentence with
+ * "airport to airport only", "port to port only" or "CY only". Never a clause that excludes something ("Excl. delivery to Doha" names what is NOT covered). Null when there is no such place.
+ * `countries`: lower-case country names, which are not a place a rate stops at.
+ */
+export function limitPlaceOf(text: string, countries: ReadonlySet<string> = new Set()): string | null {
+  // sentences: a full stop after "Excl", "incl", "approx" or "No" is an abbreviation, not the end of the sentence ("Excl. delivery to Doha only" stays one clause that excludes)
+  const sentences = text.split(/\n+|(?<=[a-z)])(?<!\b(?:[Ee]xcl|[Ii]ncl|[Aa]pprox|[Nn]o|[Ee]tc|vs))[.!?](?=\s)/);
+  for (const s of sentences) {
+    const clauses = s.split(/[,;]/);
+    for (const c of clauses) {
+      if (EXCLUDING.test(c)) continue;
+      for (const m of c.matchAll(BEFORE_ONLY)) {
+        const before = c.slice(0, m.index).trim();
+        if (before && !/\b(?:to|up to|till|until|at)$/i.test(before)) continue;
+        const p = limitPlaceName(m[1]!, countries);
+        if (p) return p;
+      }
+    }
+    // the end of a route written in the same sentence as "airport to airport only" / "port to port only" / "CY only"
+    if (!LIMITED_KIND.test(s)) continue;
+    for (const c of clauses) {
+      if (EXCLUDING.test(c)) continue;
+      let end: string | null = null;
+      for (const m of c.matchAll(ROUTE)) { const from = limitPlaceName(m[1]!, countries), to = limitPlaceName(m[2]!, countries); if (from && to) end = to; }
+      if (end) return end;
+    }
+  }
+  return null;
+}
+
 /** The partner's own words about where the rate starts and stops. Null when the text does not say. `limited: true` only from their limiting words. */
 export function coverageSaid(text: string): Coverage | null {
   let from: Kind | null = null;

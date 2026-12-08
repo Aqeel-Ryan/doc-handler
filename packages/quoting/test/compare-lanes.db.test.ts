@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MemoryObjectStore } from '@spot/storage';
 import type { Tx } from '@spot/db';
-import { addPlaces, appDb, cleanup, mkPartner, mkRfq, NOW, withTenant, world, type World } from '../../sourcing/test/service-kit.ts';
+import { pasteReply } from '@spot/sourcing/service';
+import { readPartnerReply } from '@spot/sourcing/quote';
+import { FakeReader, modelAnswer } from '../../sourcing/test/model-kit.ts';
+import { addPlaces, appDb, cleanup, FakeStore, fakeScanner, mkPartner, mkRfq, NOW, totalFor, withTenant, world, type World } from '../../sourcing/test/service-kit.ts';
 import { chooseOption as chooseRaw, draftQuotation, getComparison, quotationHtml, runComparison, QuotingError } from '../src/service/index.ts';
 
 const worlds: string[] = [];
@@ -197,6 +200,55 @@ describe('options on a two-lane RFQ', () => {
       expect(by('No Place Lines').incomplete_reasons).toEqual([expect.objectContaining({ code: 'stops_short', params: expect.objectContaining({ limited: '1', leg: '1' }) })]);
       expect(by('Salalah Only Lines').complete).toBe(false);
       expect(by('No Place Lines').complete).toBe(false);
+    });
+  });
+
+  it('[B2, round 4.0 W3] a TEXT reply about lane 1 that says "port to port, Jebel Ali only" stays a stop short: proposal C never names the lane\'s own end, so it is not complete nor marked Lowest price', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const r = await rfq2(tx, w);
+      const only = await partner(tx, 'Jebel Ali Only Lines');
+      // the product's reader with a model that reads the rate as limited and names no place (the fresh set's fr-01): the service gives the reader lane 1's places, so proposal C never
+      // takes the end of lane 1 as where the limited rate ends (that reading would be complete for lane 1: stopsShort's limitsAtOwnEnd)
+      const text = 'Our best rate is USD 400 per 40HC ocean freight, port to port, Jebel Ali only. Excl. inland haulage. Transit 24 days.';
+      const reader = new FakeReader(modelAnswer({ unit: 'per_container', unit_amount: 400, unit_said: 'per 40HC', transit_days: 24, coverage_from: 'port', coverage_to: 'port', coverage_text: 'port to port, Jebel Ali only' }));
+      const deps = { readReply: readPartnerReply, store: new FakeStore(), scanner: fakeScanner, totalFor, reader, now: new Date(NOW.getTime() - 3_600_000) };
+      const res = await pasteReply(tx, actor(w), r.id, only, text, deps, { laneIds: [r.l1] });
+      expect(res.outcome).toBe('quote');
+      const cov = (await tx.query(`SELECT coverage, lane_ids FROM partner_quote WHERE id = $1`, [res.quoteId])).rows[0]!;
+      expect(cov.lane_ids).toEqual([r.l1]);
+      expect(cov.coverage).toMatchObject({ limited: true });
+      expect(cov.coverage.covers_to ?? null).toBeNull();
+      await quote(tx, r.id, await partner(tx, 'Stated Lines'), [r.l1], { total: 1300, coverage: { from: 'port', to: 'port', covers_to: 'Jebel Ali', text: null } });
+      await quote(tx, r.id, await partner(tx, 'Reaches Doha'), [r.l2], { total: 420, coverage: { from: 'port', to: 'door', covers_to: 'Doha', text: null, limited: false } });
+      await runComparison(tx, actor(w), r.id, { now: NOW });
+      const rows = await current(tx, r.id);
+      const short = rows.find((x) => x.partner_names[0] === 'Jebel Ali Only Lines')!, stated = rows.find((x) => x.partner_names[0] === 'Stated Lines')!;
+      expect(short.complete).toBe(false);
+      expect(short.suggested).toBe(false);
+      expect(short.incomplete_reasons).toEqual([expect.objectContaining({ code: 'stops_short', params: expect.objectContaining({ limited: '1', leg: '1' }) })]);
+      expect(Number(short.price)).toBeLessThan(Number(stated.price));   // the cheaper one, yet never the Lowest price mark
+      expect(stated).toMatchObject({ complete: true, suggested: true });
+    });
+  });
+
+  it('[4.0 W3] the place proposal C supplies is stored marked (partner_quote.coverage.covers_to_from = limit_words) and the option stays a stop short', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const r = await rfq2(tx, w);
+      const only = await partner(tx, 'Salalah Only C Lines');
+      const text = 'Our best rate is USD 380 per 40HC ocean freight, port to port, Salalah only. Excl. inland haulage. Transit 22 days.';
+      const reader = new FakeReader(modelAnswer({ unit: 'per_container', unit_amount: 380, unit_said: 'per 40HC', transit_days: 22, coverage_from: 'port', coverage_to: 'port', coverage_text: 'port to port, Salalah only' }));
+      const deps = { readReply: readPartnerReply, store: new FakeStore(), scanner: fakeScanner, totalFor, reader, now: new Date(NOW.getTime() - 3_600_000) };
+      const res = await pasteReply(tx, actor(w), r.id, only, text, deps, { laneIds: [r.l1] });
+      expect(res.outcome).toBe('quote');
+      const cov = (await tx.query(`SELECT coverage FROM partner_quote WHERE id = $1`, [res.quoteId])).rows[0]!.coverage;
+      expect(cov).toMatchObject({ covers_to: 'Salalah', limited: true, covers_to_from: 'limit_words' });
+      await quote(tx, r.id, await partner(tx, 'Reaches Doha C'), [r.l2], { total: 420, coverage: { from: 'port', to: 'door', covers_to: 'Doha', text: null, limited: false } });
+      await runComparison(tx, actor(w), r.id, { now: NOW });
+      const row = (await current(tx, r.id)).find((x) => x.partner_names[0] === 'Salalah Only C Lines')!;
+      expect(row.complete).toBe(false);
+      expect(row.incomplete_reasons).toEqual([expect.objectContaining({ code: 'stops_short', params: expect.objectContaining({ leg: '1' }) })]);
     });
   });
 

@@ -2,8 +2,9 @@ import type { Tx } from '@spot/db';
 import { autoAnswersOff, carryLaneReview, findCarry, independent, isBlocked, loadPortResolver, portModeOfLane, recordReviewRow, rememberConfirmation, type Carry, type PortResolver, type Source } from '@spot/kernel';
 import { loadRfqContext, mailHashOf } from '@spot/sourcing/service';
 import type { Coverage } from '@spot/sourcing';
-import { samePlace, stopsShort, type DestinationFacts } from './coverage.ts';
+import { isDestination, stopsShort, type DestinationFacts } from './coverage.ts';
 import { limitingWords, otherPlaces, type PlaceSide } from './coverage-limits.ts';
+import { confirmedPlaceAliases } from './stop-short-answers.ts';
 import { QuotingError } from '../errors.ts';
 import type { OptionRow } from './build.ts';
 
@@ -46,7 +47,7 @@ export function preAnswerOf(c: Coverage | null | undefined, dest: DestinationFac
   if (coverageNotStated(c)) return { preAnswer: 'yes', prePlace: '' };
   if (stopsShort(c as Coverage, dest)) {
     const place = (c as Coverage).covers_to?.trim() ?? '';
-    return { preAnswer: 'no', prePlace: place && !samePlace(place, [...dest.names, ...(dest.locode ? [dest.locode] : [])]) ? place : '' };
+    return { preAnswer: 'no', prePlace: place && !isDestination(place, dest) ? place : '' };
   }
   const texts = [said?.sentence, (c as Coverage).text].filter((x): x is string => !!x?.trim());
   const held = texts.some((x) => limitingWords(x).length > 0 || (!!said && otherPlaces(x, { resolver: said.resolver, mode: dest.mode, dest, origin: said.origin }).length > 0));
@@ -65,7 +66,8 @@ interface LaneFacts { destination: string; mode: string; dest: DestinationFacts;
 async function laneFacts(tx: Tx, rfqId: string, laneId: string | null): Promise<LaneFacts> {
   const c = await loadRfqContext(tx, rfqId, laneId);
   const functions = c.lane.destLocode ? ((await tx.query(`SELECT functions FROM ref_unlocode WHERE code = $1`, [c.lane.destLocode])).rows[0]?.functions as string | null | undefined) ?? null : null;
-  return { destination: c.facts.dest_name || c.lane.destText || c.lane.destLocode || '', mode: c.lane.mode, dest: { locode: c.lane.destLocode ?? null, names: [c.facts.dest_name, c.lane.destText ?? '', c.lane.destLocode ?? ''].filter(Boolean), mode: c.lane.mode, functions }, origin: { locode: c.lane.originLocode ?? null, names: [c.facts.origin_name, c.lane.originText ?? ''].filter(Boolean) } };
+  const aliases = await confirmedPlaceAliases(tx, rfqId);   // places match exactly or by an alias a person confirmed (owner, round 4.0)
+  return { destination: c.facts.dest_name || c.lane.destText || c.lane.destLocode || '', mode: c.lane.mode, dest: { locode: c.lane.destLocode ?? null, names: [c.facts.dest_name, c.lane.destText ?? '', c.lane.destLocode ?? ''].filter(Boolean), mode: c.lane.mode, functions, aliases }, origin: { locode: c.lane.originLocode ?? null, names: [c.facts.origin_name, c.lane.originText ?? ''].filter(Boolean) } };
 }
 
 /** Every quote of the option, in order, as one question: about the destination of the lane it prices (a through quote: the final one; a lane-1 quote on two lanes: the lane join). */
@@ -95,7 +97,7 @@ async function unitsOf(tx: Tx, rfqId: string, quoteIds: string[]): Promise<Unit[
     // the words the question is about, WITH THE PARTNER (ruled 7 Dec): an answer never carries from one partner to another, whatever the sentence; a partner that says nothing carries only for the same partner
     const words = (sentence ?? cov?.text?.trim() ?? '') || 'not stated';
     const whose = `partner ${r.partner_id ?? 'unknown'}`;
-    const explicit = pre.preAnswer === 'yes' && !coverageNotStated(cov) && !!cov?.covers_to?.trim() && cov.limited !== true && samePlace(cov.covers_to, [...f.dest.names, ...(f.dest.locode ? [f.dest.locode] : [])]);
+    const explicit = pre.preAnswer === 'yes' && !coverageNotStated(cov) && !!cov?.covers_to?.trim() && cov.limited !== true && isDestination(cov.covers_to, f.dest);
     out.push({ quoteId: id, destination: f.destination, mode: f.mode, read: cov, sentence: shown, ...pre, textKey: `${f.destination} | ${whose} | ${words}`, partnerId: r.partner_id ?? null, replyId: r.reply_id ?? null, explicit, fromImage: r.read_from_image === true });
   }
   return out;
@@ -233,6 +235,8 @@ export async function raiseStopShortReviews(tx: Tx, rfqId: string, options: Opti
     const quoteId = o.partnerQuoteIds[leg] ?? o.partnerQuoteIds[0]!;
     const cov = o.partnerQuoteIds.length > 1 ? (((await tx.query(`SELECT coverage FROM partner_quote WHERE id = $1`, [quoteId])).rows[0]?.coverage ?? null) as Coverage | null) : (o.coverage as Coverage | null);
     const mode = lanes[Math.min(leg, lanes.length - 1)] ?? lanes[0] ?? 'FCL';
+    // one review per quote: a "No" to the coverage question, or an earlier comparison, opened it already (whatever its key)
+    if ((await tx.query(`SELECT 1 FROM lane_review WHERE rfq_id = $1 AND kind = 'price_stops_short' AND partner_quote_id = $2 LIMIT 1`, [rfqId, quoteId])).rowCount) continue;
     const words = cov?.text?.trim() || cov?.covers_to?.trim() || null;
     let locode: string | null = null;
     if (cov?.covers_to?.trim()) {

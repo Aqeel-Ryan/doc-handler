@@ -39,6 +39,11 @@ export interface DictionaryRecords {
   phones?: ReadonlyArray<{ phone: string; kind: RecordKind }>;
   /** Ports, places and the company's own place aliases: never hidden by themselves. */
   protectedNames?: ReadonlyArray<string>;
+  /**
+   * The resolver's place list (round 4.0), folded as foldKey joins it: a company name found only by its legal-form words never takes one of these words ("Doha Zamzam LLC" hides
+   * "Zamzam LLC"). Shared, not copied (the product loads it once per process: db-source.ts). The protected names are places too.
+   */
+  placeKeys?: ReadonlySet<string>;
 }
 
 export interface Entry { cls: NameClass; entity: string; needsContext: boolean; /** a first name alone (or a handle): needs a cue or the full name in the same text */ first: boolean }
@@ -54,6 +59,8 @@ export interface Dictionary {
   readonly phones: ReadonlyMap<string, RecordKind>;
   /** Folded forms that are never hidden by themselves (protected names and the built-in word lists), joined by a space. */
   readonly protected: ReadonlySet<string>;
+  /** Is this folded key (tokens joined by a space) a place: a protected name or one of the resolver's places. */
+  readonly isPlace: (key: string) => boolean;
   readonly keys: number;
 }
 
@@ -141,7 +148,11 @@ export function buildDictionary(r: DictionaryRecords, o: { maxKeys?: number } = 
   }
   const phones = new Map<string, RecordKind>();
   for (const p of r.phones ?? []) { const d = p.phone.replace(/\D/g, ''); if (d.length >= 8) put(phones, d.slice(-8), p.kind); }
-  return { trie, ownDomains, domains, emails, phones, protected: prot, keys };
+  const placeSet = new Set<string>();
+  for (const p of r.protectedNames ?? []) { const k = foldKey(p).join(' '); if (k) placeSet.add(k); }
+  const shared = r.placeKeys;
+  const isPlace = (key: string): boolean => placeSet.has(key) || !!shared?.has(key);
+  return { trie, ownDomains, domains, emails, phones, protected: prot, isPlace, keys };
 }
 
 /** The kind of a domain: our own (or a subdomain of it) is COLLEAGUE; a known one (or a subdomain of it) its records' kind; anything else OUTSIDE. */

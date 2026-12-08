@@ -218,8 +218,10 @@ await withTenant(db, c.tenantId, async (tx) => {
       if (kind === 'Image Unreadable') continue;
       await tx.query(
         `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, reply_id, currency, unit_amount, unit, total_amount, transit_days, valid_until, routing, coverage, charges, source, confidence, evidence, read_from_image, image_files)
-         VALUES (app_current_tenant(), $1, $2, $3, $4, 'USD', 800, 'lump_sum', 800, 28, '2099-01-01', 'direct', '{"from":"port","to":"port","covers_to":null,"text":"port to port"}', '[]', 'read', 'unsure', $5, true, $6)`,
-        [rfq.id, lane, pid, reply, JSON.stringify({ price: 'Shanghai to Hamad USD 800 lump sum', from_image: 'Transcribed by the model from an image: there is no text to check the figures against' }), JSON.stringify([{ id: file, filename: 'rates-photo.jpg' }])]);
+         VALUES (app_current_tenant(), $1, $2, $3, $4, 'USD', 800, 'lump_sum', 800, 28, '2099-01-01', 'direct', '{"from":"port","to":"port","covers_to":null,"text":"port to port"}', $7, 'read', 'unsure', $5, true, $6)`,
+        // round 4.0: the image's own lines add up (650 + 150 = the all-in 800: rule 7 (b)), and a second reading gave the transit time otherwise (evidence two_readings)
+        [rfq.id, lane, pid, reply, JSON.stringify({ price: 'Shanghai to Hamad USD 800 lump sum', from_image: 'Transcribed by the model from an image: there is no text to check the figures against', two_readings: 'transit_days' }), JSON.stringify([{ id: file, filename: 'rates-photo.jpg' }]),
+          JSON.stringify([{ section: 'freight', label: 'All in', currency: 'USD', amount: 800, basis: 'flat', all_in: true }, { section: 'freight', label: 'O/F', currency: 'USD', amount: 650, basis: 'flat', part: true }, { section: 'freight', label: 'BAF', currency: 'USD', amount: 150, basis: 'flat', part: true }])]);
       const p2 = (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, created_by) VALUES (app_current_tenant(), $1, $2, 'shipping_line', 'CN', ARRAY[$3], 'en', 'system:e2e-seed') RETURNING id`, [`E2E Image Typed ${lang}`, `e2e image typed ${lang}`, `rates@e2e-image-typed-${lang}.test`])).rows[0].id as string;
       await tx.query(
         `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, currency, unit_amount, unit, total_amount, transit_days, valid_until, routing, coverage, charges, source)

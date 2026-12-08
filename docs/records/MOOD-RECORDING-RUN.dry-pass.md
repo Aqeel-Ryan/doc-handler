@@ -1,4 +1,4 @@
-# Mood-label recording run, 2026-12-07 (replay: no live call)
+# Mood-label recording run, 2026-12-08 (replay: no live call)
 
 Synthetic customer mails only (fixtures/mood-cases), 29 cases (14 English, 15 Arabic). Model: claude-haiku-5-5. Live calls: 0 answered, 0 refused/failed (cap 60, counting both); cost from the usage log USD 0.000000 (cap 0.3). Tokens: 0 in, 0 out.
 The expected labels were written before the run and were not changed after it. No prompt, rule or word list was tuned after the run.

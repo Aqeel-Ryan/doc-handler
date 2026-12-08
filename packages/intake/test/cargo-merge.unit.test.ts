@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CARGO_CHECKS_KEY, cargoFlags, cargoFactLines, cleanCargoChecks, cleanCargoFacts, sameCargoFact, type CargoFacts } from '@spot/kernel/cargo';
 import {
-  CARGO_MODEL_KEYS, CargoModelZ, ENQUIRY_BASE_SCHEMA, ENQUIRY_INSTRUCTIONS, ENQUIRY_SCHEMA, groundModelCargo, mergeCargoFacts, parseModel, readCargoFacts, readEnquiry, sentenceInMail,
+  CARGO_MODEL_KEYS, CargoModelZ, ENQUIRY_BASE_SCHEMA, ENQUIRY_INSTRUCTIONS, ENQUIRY_SCHEMA, groundModelCargo, mergeCargoFacts, mergeCargoFlags, parseModel, readCargoFacts, readEnquiry, sentenceInMail,
   type ModelCargo,
 } from '../src/read/index.ts';
 import { cargoFactsColumn } from '../src/service/cargo-check.ts';
@@ -171,5 +171,54 @@ describe('the whole enquiry read', () => {
     expect(r.read.modelFailed).toBe(true);
     expect(r.read.cargoFacts).toEqual({});
     expect(r.read.cargoChecks.piece_weight?.why).toBe('rules_only');
+  });
+});
+
+// Round 4.0, the owner's order: "Dangerous-goods and temperature flags follow the same rule as the others: shown when model and rules agree, to the person when they differ."
+describe('the dangerous-goods and temperature flags: the same rule as the facts (round 4.0)', () => {
+  const DG = { kind: 'dangerous_goods' as const, text: 'Dangerous goods are mentioned (“UN 3480”): say so in the partner requests; acceptance, rates and documents differ.' };
+  const RF = { kind: 'reefer' as const, text: 'Temperature-controlled cargo is mentioned (“+8 °C”): a reefer and its set temperature must be in the partner requests.' };
+  const OOG = { kind: 'out_of_gauge' as const, text: 'Out-of-gauge or special equipment is mentioned (“flat rack”): standard rates will not apply.' };
+  const dgFact = groundModelCargo(model({ dangerous_goods: { value: 'yes', un_numbers: ['3480'], classes: ['9'], sentence: 'Batteries are UN 3480 class 9.' } }), MAIL);
+  const tempFact = groundModelCargo(model({ temperature: { mode: 'range', min: '2', max: '8', unit: 'C', sentence: 'Keep at +2 to +8 °C.' } }), MAIL);
+  const kinds = (f: Array<{ kind: string }>) => f.map((x) => x.kind).sort();
+  it('both read it: the rules\' flag is shown unchanged', () => {
+    expect(mergeCargoFlags([DG, RF], { ...dgFact, ...tempFact })).toEqual([DG, RF]);
+  });
+  it('only the rules read it (the model was asked and read cargo, but not this): a check for the person that says so, never the flag', () => {
+    const out = mergeCargoFlags([DG, RF], {});
+    expect(kinds(out)).toEqual(['check_dangerous_goods', 'check_reefer']);
+    expect(out.find((f) => f.kind === 'check_dangerous_goods')!.text).toBe('Only the rules found dangerous goods in this mail (“UN 3480”); the model’s reading did not. Check it, and mark the RFQ as dangerous goods if it is: until then the partner requests do not say so.');
+  });
+  it('only the model read it: a check naming the model\'s values (never the customer\'s sentence)', () => {
+    const out = mergeCargoFlags([], { ...dgFact, ...tempFact });
+    expect(kinds(out)).toEqual(['check_dangerous_goods', 'check_reefer']);
+    expect(out.find((f) => f.kind === 'check_dangerous_goods')!.text).toMatch(/^Only the model found dangerous goods in this mail \(UN 3480, class 9\); the rules did not\./);
+    expect(out.find((f) => f.kind === 'check_reefer')!.text).toMatch(/\(2 to 8 C\)/);
+    for (const f of out) expect(f.text).not.toContain('Batteries are');
+  });
+  it('no second reading (the model not asked, failed, or no usable cargo part): the rules\' flag is a check too', () => {
+    const out = mergeCargoFlags([DG, OOG], null);
+    expect(kinds(out)).toEqual(['check_dangerous_goods', 'out_of_gauge']);
+    expect(out.find((f) => f.kind === 'check_dangerous_goods')!.text).toMatch(/there was no second reading to confirm it/);
+  });
+  it('neither read it: nothing; every other flag passes through unchanged', () => {
+    expect(mergeCargoFlags([OOG], {})).toEqual([OOG]);
+    expect(mergeCargoFlags([], null)).toEqual([]);
+  });
+  it('on the whole read: a rules-only dangerous-goods flag leaves the RFQ\'s dangerous-goods mark OFF; an agreed one sets it', async () => {
+    const resolver = new PortResolver(ROWS).withHome('QA');
+    const today = new Date('2026-12-01T00:00:00Z');
+    const mail = { from: 'buyer@example.com', fromName: 'Buyer', subject: 'Quote please', body: 'Please quote by air to Doha, ready 10 Dec 2026.\nBatteries are UN 3480 class 9.' };
+    const answer = (cargo: Partial<ModelCargo>) => ({ is_enquiry: true, customer_name: '', mode: 'AIR', origin: '', destination: 'Doha', goods: '', container_type: '', container_count: 0, trucks: 0, truck_type: '', pallets: 0, pieces: 0, weight_kg: 0, volume_cbm: 0, incoterm: '', ready_date: '', needed_by: '', transshipment: 'none', via_hub: '', confidence: 'likely', unsure_fields: [], ...NONE, ...cargo });
+    const fake = (a: unknown) => ({ id: 'fake', failures: 0, readJson: async () => a });
+    const one = await readEnquiry(mail, { reader: fake(answer({})), resolver, companyCountry: 'QA', today });
+    if (one.status !== 'read') throw new Error(one.status);
+    expect(one.read.cargo.dangerousGoods).toBe(false);
+    expect(one.read.flags.map((f) => f.kind)).toEqual(['check_dangerous_goods']);
+    const both = await readEnquiry(mail, { reader: fake(answer({ dangerous_goods: { value: 'yes', un_numbers: ['3480'], classes: ['9'], sentence: 'Batteries are UN 3480 class 9.' } })), resolver, companyCountry: 'QA', today });
+    if (both.status !== 'read') throw new Error(both.status);
+    expect(both.read.cargo.dangerousGoods).toBe(true);
+    expect(both.read.flags.map((f) => f.kind)).toEqual(['dangerous_goods']);
   });
 });

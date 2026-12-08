@@ -1,0 +1,64 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 268,
+  "output_tokens": 498,
+  "answer": {
+    "outcome": "options",
+    "currency": "",
+    "unit_amount": 0,
+    "unit": "none",
+    "unit_said": "",
+    "price_evidence": "",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-14",
+    "valid_evidence": "All valid until 14 Dec.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [],
+    "options": [
+      {
+        "currency": "USD",
+        "unit_amount": 5.2,
+        "unit": "per_kg",
+        "unit_said": "kg",
+        "label": "Option A: direct, 1 day",
+        "evidence": "Option A: direct, USD 5.20/kg, 1 day"
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 4.1,
+        "unit": "per_kg",
+        "unit_said": "kg",
+        "label": "Option B: via Doha, 3 days",
+        "evidence": "Option B: via Doha, USD 4.10/kg, 3 days"
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 3.6,
+        "unit": "per_kg",
+        "unit_said": "kg",
+        "label": "Option C: economy via Colombo, 5 days",
+        "evidence": "Option C: economy via Colombo, USD 3.60/kg, 5 days"
+      }
+    ],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-08T00:55:34.286Z"
+}

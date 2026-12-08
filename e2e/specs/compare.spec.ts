@@ -42,7 +42,9 @@ test.describe.serial('compare and choose', () => {
     const alpha = rowOf(page, `E2E Compare Alpha ${lang}`);
     await expect(alpha).toHaveAttribute('data-suggested', 'yes');
     await expect(alpha.getByTestId('choose')).not.toBeChecked();
-    await expect(alpha.getByTestId('badge-suggested')).toHaveText(lang === 'ar' ? 'أقل سعر' : 'Lowest price');   // the mark says Lowest price (decision 57), never Suggested
+    // the mark says Lowest price (decision 57), never Suggested; round 4.0: nobody has confirmed its coverage yet, and the mark says so
+    await expect(alpha.getByTestId('badge-suggested')).toHaveText(lang === 'ar' ? 'أقل سعر، التغطية غير مؤكدة' : 'Lowest price, coverage not confirmed');
+    await expect(alpha.getByTestId('badge-suggested')).toHaveAttribute('data-coverage-confirmed', 'no');
     await expect(page.getByTestId('compare-tick-note')).toContainText(lang === 'ar' ? 'أقل سعر' : 'Lowest price');
     await expect(alpha.getByTestId('option-price')).toContainText('1,300');
     await expect(alpha.getByTestId('option-routing')).toHaveText(/Direct|مباشر/);

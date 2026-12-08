@@ -5,7 +5,7 @@ import { uiText } from './tr';
 export interface CompareReason { code: string; component: string; text: string; params: Record<string, string>; link?: { href: string; label: string } }
 export interface CompareWarning { code: string; text: string; from: 'sender' | 'compare' | 'note'; params?: Record<string, string>; link?: { href: string; label: string } }
 export interface CompareCoverage { from: 'port' | 'airport' | 'door' | null; to: 'port' | 'airport' | 'door' | null; covers_to: string | null; text: string | null; limited?: boolean }
-export interface ComponentResult { state: 'priced' | 'filled' | 'missing' | 'not_needed'; amount: number | null; currency: string; from: 'quote' | 'tariff' | 'covered' | null; note: string | null }
+export interface ComponentResult { state: 'priced' | 'filled' | 'missing' | 'not_needed'; amount: number | null; currency: string; from: 'quote' | 'tariff' | 'covered' | 'reaches' | null; note: string | null }
 /** What an incomplete option does not price, as the coordinator acknowledges it to choose the option. */
 export interface UnpricedItem { component: 'origin' | 'destination' | 'charges'; codes: string[]; /** In the reader's language (the API writes it). */ text: string; /** 'charges': the lines whose quantity the RFQ does not state (owner, 2026-12-08). */ charges?: Array<{ label: string; section: string }> }
 /** One quote of an option on a TWO-lane RFQ, in lane order (`lanes`: the lane numbers it prices; a through quote has both). `price` is the quote's part of the option's price, in the company currency. */
@@ -22,6 +22,8 @@ export interface CompareOption {
   components: { origin: ComponentResult; freight: ComponentResult; destination: ComponentResult; /** The exchange rates the price rests on. */ fx?: Array<{ base: string; quote: string; rate: number; as_of: string; entered_by: string | null; age_days: number; stale: boolean }> };
   complete: boolean; incompleteReasons: CompareReason[]; eligible: boolean; ineligibleReason: string | null; ineligible: Array<{ code: string; params: Record<string, string>; text: string }>;
   suggested: boolean; notSuggestedReason: string | null; notSuggested: { code: string; params: Record<string, string>; text: string } | null; rank: number | null;
+  /** A person confirmed every quote of it covers delivery to the destination (round 4.0). Absent on an older server: taken as not confirmed. */
+  coverageConfirmed?: boolean;
   validUntil: string | null; transitDays: number | null; routing: 'direct' | 'via_hub' | null; viaPort: string | null; coverage: CompareCoverage | null; warnings: CompareWarning[]; chosen: boolean;
   unpriced: UnpricedItem[]; choosable: boolean;
   /** Choosing asks once, for EVERY quote of the option, whether the rate covers delivery to the destination (needed = not answered yet for these quotes). One question per quote, in lane order. */

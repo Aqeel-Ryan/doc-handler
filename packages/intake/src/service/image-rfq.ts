@@ -2,7 +2,7 @@ import type { Tx } from '@spot/db';
 import { addTimeline, audit, recordReview } from '@spot/kernel';
 import { senderScope } from './learning-scope.ts';
 import { IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, type ImageField, type ImageReadField } from '../read/image-enquiry.ts';
-import { proveFigureByText, type FigureProof } from '../read/image-proof.ts';
+import { proveFigureByArithmetic, proveFigureByText, type FigureProof } from '../read/image-proof.ts';
 
 /**
  * An RFQ whose fields were read from an image (a scan or a photo): rfq.image_read_fields holds, per field, the sentence the model transcribed for it and the file it came from. Partner requests
@@ -16,6 +16,8 @@ export interface StoredImageField {
   evidence: string; attachmentId: string | null; filename: string | null; by: 'image' | 'person'; value?: string | number | boolean;
   /** Image rule 7 (a), decided at intake while the mail was in hand: the sentence of the mail's own text that states this figure with its unit (300 characters at most). Never from history; confirms nothing by itself. */
   proof?: FigureProof;
+  /** Round 4.0: a second, independent reading of the image gave this figure otherwise ("Two readings differ"). A flag only: the value stays the first reading's, nothing is picked. */
+  readings?: 'differ';
 }
 export const IMAGE_UNCONFIRMED_TEXT = 'Fields were read from an image: confirm them before asking partners';
 export const IMAGE_RFQ_NOTE = 'Read from an image: check it against the attachment';
@@ -54,8 +56,9 @@ export async function markImageRead(tx: Tx, rfqId: string, fields: ImageReadFiel
   const stored: Record<string, StoredImageField> = {};
   for (const f of fields) {
     if (!isField(f.name) || !f.evidence?.trim() || cur[f.name] === undefined) continue;
-    const proof = proveFigureByText(f.name, cur[f.name], o.mailText);
-    stored[f.name] = { evidence: short(f.evidence), attachmentId: f.attachmentId ? String(f.attachmentId).slice(0, 200) : null, filename: f.filename ? String(f.filename).slice(0, 200) : null, by: 'image', value: cur[f.name], ...(proof ? { proof } : {}) };
+    // rule 7 (a), the mail's own text; else rule 7 (b), an identity inside the image's own sentence for the figure (round 4.0). Either only groups the field: the person's tick confirms it.
+    const proof = proveFigureByText(f.name, cur[f.name], o.mailText) ?? proveFigureByArithmetic(f.name, cur[f.name], f.evidence);
+    stored[f.name] = { evidence: short(f.evidence), attachmentId: f.attachmentId ? String(f.attachmentId).slice(0, 200) : null, filename: f.filename ? String(f.filename).slice(0, 200) : null, by: 'image', value: cur[f.name], ...(proof ? { proof } : {}), ...(f.readings === 'differ' ? { readings: 'differ' as const } : {}) };
   }
   const names = Object.keys(stored) as ImageField[];
   if (!names.length) return [];
@@ -73,8 +76,12 @@ export interface ImageReadView {
      * recommended from earlier reviews, is the suggested stage: the screen places a field there when the server sent an image_words suggestion for it.) Every group is confirmed by the person's one tick.
      */
     group: 'proved' | 'need';
-    /** The sentence that proves it (only for a person who may edit the RFQ, like the evidence). */
+    /** The sentence that proves it (only for a person who may edit the RFQ, like the evidence); for rule 7 (b) the sum ("3 x 450 = 1,350"). */
     proof: string | null;
+    /** How it is proved: 'text' (rule 7 (a), "Confirmed by the mail's text") or 'arithmetic' (rule 7 (b), "Confirmed by arithmetic"); null when not proved. */
+    proofHow: 'text' | 'arithmetic' | null;
+    /** Round 4.0: the second reading of the image gave this figure otherwise, while the field still holds the value read ("Two readings differ"). */
+    readingsDiffer: boolean;
   }>;
   confirmedBy: { id: string; name: string | null } | null; confirmedAt: string | null; confirmed: boolean;
 }
@@ -96,9 +103,10 @@ export async function imageReadView(tx: Tx, rfqId: string, withEvidence: boolean
 }
 
 /** Rule 7 (a) as shown: proved only while the figure on the RFQ is still the one that was read and proved (a person's edit, or a later change, puts it back with the rest). */
-function proofOf(f: StoredImageField, now: unknown, withEvidence: boolean): { group: 'proved' | 'need'; proof: string | null } {
-  const still = !!f.proof && f.by === 'image' && f.value !== undefined && now !== undefined && String(now) === String(f.value);
-  return { group: still ? 'proved' : 'need', proof: still && withEvidence ? f.proof!.sentence : null };
+function proofOf(f: StoredImageField, now: unknown, withEvidence: boolean): { group: 'proved' | 'need'; proof: string | null; proofHow: 'text' | 'arithmetic' | null; readingsDiffer: boolean } {
+  const asRead = f.by === 'image' && f.value !== undefined && now !== undefined && String(now) === String(f.value);
+  const still = !!f.proof && asRead;
+  return { group: still ? 'proved' : 'need', proof: still && withEvidence ? f.proof!.sentence : null, proofHow: still ? (f.proof!.how === 'arithmetic' ? 'arithmetic' : 'text') : null, readingsDiffer: asRead && f.readings === 'differ' };
 }
 
 /**

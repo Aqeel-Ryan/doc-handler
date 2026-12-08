@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 152,
+  "output_tokens": 376,
+  "answer": {
+    "outcome": "quote",
+    "currency": "AED",
+    "unit_amount": 4.1,
+    "unit": "per_kg",
+    "unit_said": "per kg",
+    "price_evidence": "AED 4.10 per kg all-in, airport to airport.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 1,
+    "transit_evidence": "Transit 1 day.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "airport",
+    "coverage_to": "airport",
+    "covers_to": "",
+    "coverage_text": "airport to airport",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "All-in air freight",
+        "currency": "AED",
+        "amount": 4.1,
+        "basis": "per_kg",
+        "basis_said": "per kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "AED 4.10 per kg all-in, airport to airport."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-08T00:57:35.757Z"
+}

@@ -1,7 +1,9 @@
 import type { Tx } from '@spot/db';
+import { aliasNorm, loadRfqPlaceAliases } from '@spot/kernel';
 
-/** What a coordinator said about a partner quote that stops short of the destination: "No, one lane is enough". */
-export interface StopShortAnswer { /** the place the rate stops at (its name), when the review knows it */ place: string | null; /** the partner's own words kept as the review's evidence */ evidence: string | null }
+/** What a coordinator said about a partner quote that stops short of the destination: "No, one lane is enough", or "No" to the coverage question. */
+export interface StopShortAnswer { /** the place the rate stops at (its name), when the review knows it */ place: string | null; /** the partner's own words kept as the review's evidence */ evidence: string | null;
+  /** 'coverage_no': a person (or a person's earlier answer carried on this RFQ) answered No to "This rate covers delivery to <destination>?". Absent: the lane review's "one lane is enough". */ from?: 'coverage_no' }
 
 /**
  * The partner quotes a coordinator answered "No, one lane is enough" to (lane_review: kind price_stops_short, state answered, answer one_lane_enough). The comparison marks each of them INCOMPLETE
@@ -12,4 +14,30 @@ export async function stopShortAnswers(tx: Tx, rfqId: string): Promise<Map<strin
     `SELECT v.partner_quote_id, v.evidence_text, u.name AS place FROM lane_review v LEFT JOIN ref_unlocode u ON u.code = v.stops_at_locode
      WHERE v.rfq_id = $1 AND v.kind = 'price_stops_short' AND v.state = 'answered' AND v.answer = 'one_lane_enough' AND v.partner_quote_id IS NOT NULL`, [rfqId])).rows;
   return new Map(rows.map((x) => [x.partner_quote_id as string, { place: (x.place as string | null) ?? null, evidence: (x.evidence_text as string | null) ?? null }]));
+}
+
+/**
+ * Owner, round 4.0: a "No" to the coverage question makes the option incomplete AT ONCE (not only after a lane review). The quotes whose coverage was answered No on this RFQ
+ * (rfq.coverage_confirmed: a person's answer, or a person's earlier answer carried to the same words), with the place the person named. Keys are partner quote ids.
+ */
+export async function coverageNoAnswers(tx: Tx, rfqId: string): Promise<Map<string, StopShortAnswer>> {
+  const given = ((await tx.query(`SELECT coverage_confirmed FROM rfq WHERE id = $1`, [rfqId])).rows[0]?.coverage_confirmed ?? []) as Array<{ quote_ids?: string[]; answer?: string; place?: string | null; place_locode?: string | null }>;
+  const out = new Map<string, StopShortAnswer>();
+  const codes = [...new Set(given.filter((g) => g.answer === 'no' && g.place_locode).map((g) => g.place_locode as string))];
+  const names = new Map(codes.length ? (await tx.query(`SELECT code, name FROM ref_unlocode WHERE code = ANY($1::text[])`, [codes])).rows.map((r) => [r.code as string, r.name as string]) : []);
+  for (const g of given) {
+    if (g.answer !== 'no') continue;
+    for (const id of g.quote_ids ?? []) out.set(id, { place: (g.place_locode ? names.get(g.place_locode) : null) ?? g.place ?? null, evidence: null, from: 'coverage_no' });
+  }
+  return out;
+}
+
+/**
+ * The place names a PERSON confirmed, for samePlace (owner, round 4.0: places match exactly or by a CONFIRMED alias): the company's aliases a person confirmed or typed (company_port_alias,
+ * source 'confirmed' or 'manual'; the shipped starter list is not a person's confirmation) and the place words a person confirmed on this RFQ. fullKey of the words -> UN/LOCODE.
+ */
+export async function confirmedPlaceAliases(tx: Tx, rfqId: string): Promise<Map<string, string>> {
+  const m = new Map((await tx.query(`SELECT alias_norm, locode FROM company_port_alias WHERE source IN ('confirmed', 'manual')`)).rows.map((r) => [r.alias_norm as string, r.locode as string] as const));
+  for (const [k, v] of await loadRfqPlaceAliases(tx, rfqId)) m.set(aliasNorm(k), v);
+  return m;
 }

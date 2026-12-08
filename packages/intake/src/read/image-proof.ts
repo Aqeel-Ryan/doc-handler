@@ -4,11 +4,13 @@
  *
  * What it is NOT: it is never learned from history (no entry, no count, no earlier RFQ is read), it never changes a figure, and it never confirms anything by itself: the person's one tick and the step's button
  * still confirm every field (the plan's three groups are what the person is asked to look at first). A bare number elsewhere, a phone number, a date, or the digits in another sentence do not count.
- * Dates have no unit to tie them to a sentence, so a date is never proved this way. Rule 7 (b) (arithmetic) is not built: it touches only a partner's prices (docs/records/LEARNING-L3-L4.md W4-4).
+ * Dates have no unit to tie them to a sentence, so a date is never proved this way.
+ * Rule 7 (b) (round 4.0, the owner's order of 8 Dec 2026): proveFigureByArithmetic below, an identity inside the image's own sentence for the figure; the same grouping only.
  */
 export const PROVABLE_FIELDS = ['container_count', 'trucks', 'pallets', 'weight_kg', 'volume_cbm'] as const;
 export type ProvableField = (typeof PROVABLE_FIELDS)[number];
-export interface FigureProof { how: 'text'; sentence: string }
+/** `how` 'text': `sentence` is the mail's sentence (rule 7 (a)). `how` 'arithmetic': `sentence` is the sum shown, from the image's own sentence (rule 7 (b)), for example "3 x 450 = 1,350". */
+export interface FigureProof { how: 'text' | 'arithmetic'; sentence: string }
 
 const SENTENCE_MAX = 300;
 /** The unit that must follow the figure (after optional spaces), per field. Arabic forms included (decision 52: Arabic is read from images, and a mail may carry Arabic text). */
@@ -57,6 +59,36 @@ export function proveFigureByText(field: string, value: unknown, text: string | 
   for (const s of sentencesOf(text)) {
     const hit = figuresWithUnit(s, UNIT[field as ProvableField]).find((f) => Math.abs(f.n - want) < 1e-9);
     if (hit) return { how: 'text', sentence: clip(s, hit.at) };
+  }
+  return null;
+}
+
+const r2 = (x: number) => Math.round(x * 100) / 100;
+const same = (a: number, b: number) => Math.abs(r2(a) - r2(b)) < 0.005;
+const fmt = (x: number) => r2(x).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const NUM = String.raw`\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?`;
+/** Up to three words after a figure ("pallets", "kg", "40'"), never the sign of the next step. */
+const WORDS = String.raw`(?:\s*(?![x=+])[\p{L}'’./]+){0,3}`;
+const toNumber = (x: string) => Number(x.replace(/,/g, ''));
+
+/**
+ * IMAGE RULE 7 (b) for a figure of the CUSTOMER's request image, where it applies (round 4.0): the figure's OWN transcribed sentence (the evidence the image reader gave for it) holds an arithmetic identity
+ * whose result is the figure: "3 pallets x 450 kg = 1,350 kg" (a x b = c) or "800 kg + 550 kg = 1,350 kg" (the parts add up to the total), to the cent after rounding each figure to 2 places.
+ * Only the counts, the weight and the volume (a date has no identity). Pure; null when no identity of the sentence has the figure as its result or the identity does not hold. Confirms nothing by itself.
+ */
+export function proveFigureByArithmetic(field: string, value: unknown, sentence: string | null | undefined): FigureProof | null {
+  if (!(PROVABLE_FIELDS as readonly string[]).includes(field) || !sentence) return null;
+  const want = typeof value === 'number' ? value : typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value.trim()) ? Number(value) : NaN;
+  if (!Number.isFinite(want) || want <= 0) return null;
+  const text = westernDigits(sentence).replace(/[×✕*]/g, 'x');
+  for (const m of text.matchAll(new RegExp(String.raw`(?<![\d.,])(${NUM})${WORDS}\s*x\s*(${NUM})${WORDS}\s*=\s*(${NUM})(?![\d])`, 'gu'))) {
+    const a = toNumber(m[1]!), b = toNumber(m[2]!), c = toNumber(m[3]!);
+    if (same(c, want) && same(r2(a * b), c)) return { how: 'arithmetic', sentence: `${fmt(a)} x ${fmt(b)} = ${fmt(c)}` };
+  }
+  for (const m of text.matchAll(new RegExp(String.raw`(?<![\d.,])((?:${NUM})${WORDS}(?:\s*\+\s*(?:${NUM})${WORDS})+)\s*=\s*(${NUM})(?![\d])`, 'gu'))) {
+    const parts = [...m[1]!.matchAll(new RegExp(NUM, 'g'))].map((x) => toNumber(x[0]));
+    const c = toNumber(m[2]!);
+    if (parts.length >= 2 && same(c, want) && same(parts.reduce((t, x) => t + x, 0), c)) return { how: 'arithmetic', sentence: `${parts.map(fmt).join(' + ')} = ${fmt(c)}` };
   }
   return null;
 }

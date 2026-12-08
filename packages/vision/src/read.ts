@@ -2,10 +2,11 @@ import type { Tx } from '@spot/db';
 import type { JsonReader } from '@spot/kernel';
 import type { ImageReadFile, ImageReadResult, PartnerReplyRead, QuoteReaderContext } from '@spot/sourcing';
 import { askedFor, figuresIn, groundModelRead, type ModelQuote } from '@spot/sourcing/quote';
-import { imageReadState, noteExtraImages } from './cap.ts';
-import { VISION_READ_TASK } from './limits.ts';
+import { imageReadState, noteExtraImages, type ReadPass } from './cap.ts';
+import { quoteArithmetic, quoteReadingsDiffer, TWO_READINGS_KEY } from './checks.ts';
+import { VISION_READ_TASK, VISION_SECOND_TASK } from './limits.ts';
 import { capMessage, FROM_IMAGE_EVIDENCE, type Lang } from './messages.ts';
-import { VISION_QUOTE_INSTRUCTIONS, VISION_QUOTE_SCHEMA, VisionQuoteZ, type VisionQuote } from './model.ts';
+import { VISION_QUOTE_INSTRUCTIONS, VISION_QUOTE_SECOND_INSTRUCTIONS, VISION_QUOTE_SCHEMA, VisionQuoteZ, type VisionQuote } from './model.ts';
 import { groundTables } from './tables.ts';
 import { prepareImages, type FileRead, type Prepared, type VisionAttachment } from './prepare.ts';
 
@@ -38,14 +39,15 @@ const nameOf = (n: string) => Array.from(n).map((c) => (c.charCodeAt(0) < 32 ? '
  * can run with no source text (the same checks as the text reader, run against the model's own transcribed sentences) plus: the price must be a figure in the model's transcribed price sentence.
  * A reading is never trusted: it is marked readFromImage, confidence 'unsure', and cannot be chosen until a person confirms the figures.
  */
-export async function readPartnerQuoteFromImagesDetailed(input: Prepared | VisionAttachment[], reader: JsonReader | null, ctx: VisionContext): Promise<VisionReadResult> {
+export async function readPartnerQuoteFromImagesDetailed(input: Prepared | VisionAttachment[], reader: JsonReader | null, ctx: VisionContext, o: { /** 'second': the second, independent reading (round 4.0): its own task, prompt and cap. */ pass?: ReadPass } = {}): Promise<VisionReadResult> {
+  const pass: ReadPass = o.pass ?? 'first';
   const prepared = Array.isArray(input) ? await prepareImages(input) : input;
   const { files, results } = prepared;
   if (!files.length) return unreadable(results.find((r) => r.status === 'not_read')?.reason ?? 'there is no image or scanned page to read', results);
   if (!reader) return unreadable('the model is not connected, so images cannot be read', results);
   const reads = prepared.reads;
   if (ctx.cap) {
-    const st = await imageReadState(ctx.cap.tx, ctx.cap.now);
+    const st = await imageReadState(ctx.cap.tx, ctx.cap.now, pass);
     if (st.limit <= 0 || reads > st.remaining) {
       const message = capMessage(ctx.cap.language);
       return { result: { kind: 'capped', message }, notes: [message], files: results.map((r) => (r.status === 'read' ? { ...r, status: 'not_read' as const, reason: `not read: ${capMessage('en')}` } : r)), reads: 0, failed: false };
@@ -57,12 +59,12 @@ export async function readPartnerQuoteFromImagesDetailed(input: Prepared | Visio
   const calls0 = (reader as { usage?: { calls: number } }).usage?.calls;
   let threw = false;
   const raw = await reader.readJson({
-    name: VISION_READ_TASK, instructions: VISION_QUOTE_INSTRUCTIONS, schema: VISION_QUOTE_SCHEMA, text, maxTokens: 8000,
+    name: pass === 'second' ? VISION_SECOND_TASK : VISION_READ_TASK, instructions: pass === 'second' ? VISION_QUOTE_SECOND_INSTRUCTIONS : VISION_QUOTE_INSTRUCTIONS, schema: VISION_QUOTE_SCHEMA, text, maxTokens: 8000,
     images: files.flatMap((f) => (f.image ? [f.image] : [])), documents: files.flatMap((f) => (f.document ? [f.document] : [])),
   }).catch(() => { threw = true; return null; });
   const failed = threw || (reader.failures ?? 0) > before;
   const live = failed || calls0 === undefined || ((reader as { usage?: { calls: number } }).usage?.calls ?? 0) > calls0;
-  if (ctx.cap && live) await noteExtraImages(ctx.cap.tx, reads, 'vision', failed ? 'failed' : 'ok', ctx.cap.now);
+  if (ctx.cap && live) await noteExtraImages(ctx.cap.tx, reads, 'vision', failed ? 'failed' : 'ok', ctx.cap.now, pass);
   const asRead = (r: FileRead): FileRead => r;
   if (failed) return unreadable('the reading service did not answer, so the image was not read', results.map(asRead), ['The image reading failed.'], reads, true);
   const parsed = VisionQuoteZ.safeParse(raw);
@@ -94,6 +96,20 @@ export async function readPartnerQuoteFromImages(input: Prepared | VisionAttachm
 }
 
 /**
+ * THE SECOND READING of a partner's image price (round 4.0; LEARNING.md 3.7 "Two readings: check"): when the first reading gave ONE price whose rate is not already proved by arithmetic (rule 7 (b)), the same
+ * images are read again by a second, independent call (task vision-read-second, prompt vision-read-quote-second, its own daily cap) and the figures the panel shows are compared. The quote keeps the FIRST
+ * reading's values whatever the second says: only the names of the fields that differ are kept (evidence key two_readings; 'agree' when none). No second reading (capped, failed, no single price): no mark.
+ */
+export async function secondReadingOfQuote(prepared: Prepared, reader: JsonReader | null, ctx: VisionContext, first: VisionReadResult): Promise<VisionReadResult> {
+  if (first.result.kind !== 'quote' || !reader) return first;
+  if (quoteArithmetic(first.result).rate) return first;   // already confirmed by arithmetic: no second reading (saves most of the cost, LEARNING.md 3.7)
+  const second = await readPartnerQuoteFromImagesDetailed(prepared, reader, ctx, { pass: 'second' });
+  const differ = quoteReadingsDiffer(first.result, second);
+  if (differ === null) return first;
+  return { ...first, result: { ...first.result, evidence: { ...first.result.evidence, [TWO_READINGS_KEY]: differ.length ? differ.join(',') : 'agree' } } };
+}
+
+/**
  * What the reply service calls (injected as ReplyDeps.readImages): prepares the files, checks the cap, makes the one call and says what became of every file.
  * Build it with a reader: `readImages: makeReadImages(reader)`.
  */
@@ -104,7 +120,8 @@ export const makeReadImages = (reader: JsonReader | null, language: Lang = 'en')
     const bad = prepared.results.filter((r) => r.status === 'not_read');
     return bad.length ? { kind: 'unreadable', reason: bad.map((r) => `${r.filename}: ${r.reason}`).join('; '), files: fileResults(prepared.results), notes: [] } : { kind: 'none', files: fileResults(prepared.results), notes: [] };
   }
-  const d = await readPartnerQuoteFromImagesDetailed(prepared, reader, { ...ctx, cap: { tx, now: o.now, language } });
+  const vctx: VisionContext = { ...ctx, cap: { tx, now: o.now, language } };
+  const d = await secondReadingOfQuote(prepared, reader, vctx, await readPartnerQuoteFromImagesDetailed(prepared, reader, vctx));
   const out = fileResults(d.files);
   const failReason = (reason: string) => out.map((f) => (f.status === 'read' ? { ...f, status: 'not_read' as const, reason: `not read: ${reason}` } : f));
   if (d.result.kind === 'capped') return { kind: 'capped', message: d.result.message, files: out, notes: d.notes };

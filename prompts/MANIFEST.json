@@ -304,6 +304,14 @@
     "current": true
   },
   {
+    "id": "vision-read-enquiry-second",
+    "task": "vision-read-second",
+    "version": 1,
+    "sha256": "329c9f5786b1667aa039aa1e127aef718828d46aa50538752930469256471b01",
+    "file": "prompts/vision-read-enquiry-second/v1.md",
+    "current": true
+  },
+  {
     "id": "vision-read-quote",
     "task": "vision-read",
     "version": 1,
@@ -325,6 +333,14 @@
     "version": 3,
     "sha256": "b3dff5ca19a0b37b1cfba7b4436bf6f5b886dbee8b1f3db65901e846523baac7",
     "file": "prompts/vision-read-quote/v3.md",
+    "current": true
+  },
+  {
+    "id": "vision-read-quote-second",
+    "task": "vision-read-second",
+    "version": 1,
+    "sha256": "2968e999c7d44345f2382fb40715bbbd912d4bc33a5d39d3eaea09d1c92bc7de",
+    "file": "prompts/vision-read-quote-second/v1.md",
     "current": true
   }
 ]

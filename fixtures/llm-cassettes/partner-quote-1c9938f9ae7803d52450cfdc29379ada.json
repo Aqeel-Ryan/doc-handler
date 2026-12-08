@@ -1,0 +1,55 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 264,
+  "output_tokens": 427,
+  "answer": {
+    "outcome": "quote",
+    "currency": "EUR",
+    "unit_amount": 1450,
+    "unit": "lump_sum",
+    "unit_said": "per consignment",
+    "price_evidence": "All-in lump sum per consignment: EUR 1.450,00",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 1,
+    "transit_evidence": "Transit time: 1 day",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-22",
+    "valid_evidence": "Offer valid until 22.12.2026",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "direct",
+    "via_port": "",
+    "routing_evidence": "Routing: FRA - DOH, direct",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "All-in lump sum per consignment",
+        "currency": "EUR",
+        "amount": 1450,
+        "basis": "per_shipment",
+        "basis_said": "per consignment",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "All-in lump sum per consignment: EUR 1.450,00"
+      }
+    ],
+    "options": [],
+    "warnings": [
+      "pls confirm asap as space is tight."
+    ],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-08T01:00:55.764Z"
+}

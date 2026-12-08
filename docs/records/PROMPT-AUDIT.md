@@ -90,3 +90,7 @@ So caching is worth 19 to 46 percent of the partner-quote bill (2.17 to 5.15 of 
 1. C1 now (no text change): cache_control + the two usage columns. Measure the hit rate for a week.
 2. In the name-shielding round, with the re-recording: F2 tags, F3 positives, F4 shared blocks, F1 examples for partner-quote / vision-read-quote / mood-read, the `scope all` line, F6 schema trimming; run `pnpm evals` before and after; accept the new baseline only if no score falls (`pnpm evals --accept`), and bump the prompt versions (`pnpm prompts:export` writes v2 files).
 3. C2 only after the owner decides on data retention and inbox delay.
+
+
+## Round 4.0 (8 Dec 2026): two new prompts
+- `vision-read-quote-second` v1 and `vision-read-enquiry-second` v1 (task `vision-read-second`, Sonnet through `LLM_VISION_MODEL`): the first reading's prompt unchanged plus one paragraph asking for an independent second reading. Used only to flag "Two readings differ"; the second reading's figures are kept nowhere. Not yet recorded: recorded in round 4.1 on the blacked-out images (decision 70). No other prompt changed in round 4.0.

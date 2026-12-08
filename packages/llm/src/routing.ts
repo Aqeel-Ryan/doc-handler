@@ -6,7 +6,7 @@
 export const HAIKU = 'claude-haiku-5-5';
 export const SONNET = 'claude-sonnet-5-5';
 
-export const TASKS = ['enquiry', 'plain-request', 'mail-classify', 'customer-answer', 'partner-quote', 'vision-read', 'aqeel-plan', 'aqeel-answer', 'aqeel-polish', 'mood-read'] as const;
+export const TASKS = ['enquiry', 'plain-request', 'mail-classify', 'customer-answer', 'partner-quote', 'vision-read', 'vision-read-second', 'aqeel-plan', 'aqeel-answer', 'aqeel-polish', 'mood-read'] as const;
 export type Task = (typeof TASKS)[number];
 
 const ROUTES: Readonly<Record<Task, { model: string; envVar: string }>> = {
@@ -16,6 +16,8 @@ const ROUTES: Readonly<Record<Task, { model: string; envVar: string }>> = {
   'customer-answer': { model: HAIKU, envVar: 'LLM_CLASSIFY_MODEL' },
   'partner-quote': { model: SONNET, envVar: 'LLM_QUOTE_MODEL' },
   'vision-read': { model: SONNET, envVar: 'LLM_VISION_MODEL' },
+  // the second, independent reading of an image (round 4.0, LEARNING.md 3.7): the same model as the first, its own task name (its own count, cap and recordings)
+  'vision-read-second': { model: SONNET, envVar: 'LLM_VISION_MODEL' },
   'aqeel-plan': { model: HAIKU, envVar: 'LLM_AQEEL_MODEL' },
   'aqeel-answer': { model: HAIKU, envVar: 'LLM_AQEEL_MODEL' },
   'aqeel-polish': { model: HAIKU, envVar: 'LLM_AQEEL_MODEL' },

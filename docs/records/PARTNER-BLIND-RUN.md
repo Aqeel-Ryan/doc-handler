@@ -1,13 +1,13 @@
-# BLIND partner-reply check (rules frozen; the cases were written without seeing the reader), 2026-12-07
+# BLIND partner-reply check (rules frozen; the cases were written without seeing the reader), 2026-12-08
 
 Model readings: 30 of 30 cases (0 without one).
-Synthetic replies only (fixtures/partner-blind/partner-blind-30.json), 30 cases, today = 2026-12-01. Live calls: 30 answered, 0 refused/failed (cap 40, counting both: the `MAX_CALLS=40` the run was started with; the script's default is 32); cost from the usage log USD 0.215443 (cap 0.4). Replayed from cassettes: 30.
-Tokens (live calls): 8139 in, 15879 out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): 0.
+Synthetic replies only (fixtures/partner-blind/partner-blind-30.json), 30 cases, today = 2026-12-01. Live calls: 6 answered, 0 refused/failed (cap 32, counting both); cost from the usage log USD 0.043704 (cap 0.2). Replayed from cassettes: 54.
+Tokens (live calls): 1763 in, 3434 out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): 0.
 
 ## Per task
-- partner-quote (claude-sonnet-5-5): 30 calls (0 failed), 8139 in / 15879 out tokens, USD 0.215443
+- partner-quote (claude-sonnet-5-5): 6 calls (0 failed), 1763 in / 3434 out tokens, USD 0.043704
 
-## Outcome and fields: rules alone match a person's reading in 9 of 30 cases; the model asked directly in 12 of 30; the whole flow (rules check the model) in 15 of 30. The rules' and the model's outcome differ in 3.
+## Outcome and fields: rules alone match a person's reading in 9 of 30 cases; the model asked directly in 15 of 30; the whole flow (rules check the model) in 16 of 30. The rules' and the model's outcome differ in 3.
 (A case counts as right when every field the truth sets matches: outcome, currency, unit, price, routing, via port, coverage, transit, validity, warnings, total.)
 
 | case | group | truth | rules alone | model (direct) | whole flow | differences |
@@ -32,11 +32,11 @@ Tokens (live calls): 8139 in, 15879 out. Failed reads in the usage log (refused 
 | pb18 | en/air | quote USD 3.4/per_kg | nothing | quote USD null/per_kg | quote USD 3.4/per_kg | 9 |
 | pb19 | en/air | quote EUR 4.4/per_kg | quote EUR 4.4/per_kg | quote EUR 4.4/per_kg | quote EUR 4.4/per_kg | 4 |
 | pb20 | en/air | quote USD 395/lump_sum | nothing | quote USD 395/lump_sum | quote USD 395/lump_sum | 7 |
-| pb21 | en/road | quote SAR 1800/per_truck | quote SAR 1800/per_truck | quote SAR 1800/per_truck | quote SAR 1800/per_truck | 3 |
+| pb21 | en/road | quote SAR 1800/per_truck | quote SAR 1800/per_truck | quote SAR 1800/per_truck | quote SAR 1800/per_truck | 2 |
 | pb22 | en/road | quote AED 6500/per_truck | quote AED 6500/per_container | quote AED 6500/per_truck | options (2) | 4 |
-| pb23 | en/road | quote SAR 160/per_pallet | quote SAR 160/per_pallet | quote SAR 160/per_pallet | quote SAR 160/per_pallet | 2 |
-| pb24 | en/road | quote OMR 420/per_truck | quote OMR 420/per_truck | quote OMR 420/per_truck | quote OMR 420/per_truck | 4 |
-| pb25 | en/road | quote KWD 280/per_truck | quote KWD 280/per_truck | quote KWD 280/per_truck | quote KWD 280/per_truck | 3 |
+| pb23 | en/road | quote SAR 160/per_pallet | quote SAR 160/per_pallet | quote SAR 160/per_pallet | quote SAR 160/per_pallet | 1 |
+| pb24 | en/road | quote OMR 420/per_truck | quote OMR 420/per_truck | quote OMR 420/per_truck | quote OMR 420/per_truck | 3 |
+| pb25 | en/road | quote KWD 280/per_truck | quote KWD 280/per_truck | quote KWD 280/per_truck | quote KWD 280/per_truck | 2 |
 | pb26 | en/road | options (1) | nothing | quote USD 1450/per_truck | options (1) | 2 |
 | pb27 | en/other | declined | declined | declined | declined | agree |
 | pb28 | en/other | nothing | nothing | nothing | nothing | agree |
@@ -108,20 +108,16 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **pb20** (en/air) total: rules null / model 395 / truth 395: MODEL right
 - **pb21** (en/road) transit_days: rules null / model 1 / truth 1: MODEL right
 - **pb21** (en/road) valid_until: rules null / model "2026-12-31" / truth "2026-12-31": MODEL right
-- **pb21** (en/road) total: rules null / model null / truth 1800: both wrong (they agree with each other)
 - **pb22** (en/road) unit: rules "per_container" / model "per_truck" / truth "per_truck": MODEL right
 - **pb22** (en/road) warnings: rules false / model false / truth true: both wrong (they agree with each other)
-- **pb22** (en/road) total: rules null / model null / truth 13000: both wrong (they agree with each other)
+- **pb22** (en/road) total: rules null / model 13000 / truth 13000: MODEL right
 - **pb22** (en/road) coverage: rules {"from":"door","to":"door","covers_to":null} / model {"from":"door","to":"door","covers_to":"Riyadh (Al Sulay)"} / truth {"from":"door","to":"door","covers_to":null}: RULES right
 - **pb23** (en/road) transit_days: rules null / model 1 / truth 1: MODEL right
-- **pb23** (en/road) total: rules null / model null / truth 960: both wrong (they agree with each other)
 - **pb24** (en/road) coverage: rules null / model {"from":null,"to":null,"covers_to":"Hatta border"} / truth {"from":null,"to":null,"covers_to":"Hatta border"}: MODEL right
 - **pb24** (en/road) valid_until: rules null / model "2026-12-15" / truth "2026-12-15": MODEL right
-- **pb24** (en/road) total: rules null / model null / truth 420: both wrong (they agree with each other)
 - **pb24** (en/road) stopShort: rules false / model false / truth true: both wrong (they agree with each other)
 - **pb25** (en/road) transit_days: rules null / model 2 / truth 2: MODEL right
 - **pb25** (en/road) valid_until: rules null / model "2026-12-31" / truth "2026-12-31": MODEL right
-- **pb25** (en/road) total: rules null / model null / truth 840: both wrong (they agree with each other)
 - **pb26** (en/road) outcome: rules "nothing" / model "quote" / truth "options": both wrong
 - **pb26** (en/road) options: rules 0 / model 0 / truth 1: both wrong (they agree with each other)
 
@@ -136,11 +132,10 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **pb15**: the whole flow differs from truth in valid_until: valid_until null (truth "2026-12-08") [reader notes: The validity the model gave (2026-12-08) is not a date the sentence writes: it was left out. The place the model gave for where the rate stops (“DXB”) is not stated in the sentence as where it is delivered or stops: it was left out.]
 - **pb19**: the whole flow differs from truth in valid_until: valid_until null (truth "2026-12-15") [reader notes: The validity the model gave (2026-12-15) is not a date the sentence writes: it was left out.]
 - **pb20**: the whole flow differs from truth in coverage, stopShort: coverage {"from":"door","to":"airport","covers_to":null} (truth {"from":"door","to":"airport","covers_to":"DXB airport"}); stopShort true (truth false) [reader notes: The place the model gave for where the rate stops (“DXB airport”) is not stated in the sentence as where it is delivered or stops: it was left out.]
-- **pb21**: the whole flow differs from truth in valid_until, total: valid_until null (truth "2026-12-31"); total null (truth 1800) [reader notes: The validity the model gave (2026-12-31) is not a date the sentence writes: it was left out.]
+- **pb21**: the whole flow differs from truth in valid_until: valid_until null (truth "2026-12-31") [reader notes: The validity the model gave (2026-12-31) is not a date the sentence writes: it was left out.]
 - **pb22**: the whole flow differs from truth in outcome, currency, unit, unit_amount, coverage, transit_days, valid_until, warnings, total: outcome "options" (truth "quote"); currency null (truth "AED"); unit null (truth "per_truck"); unit_amount null (truth 6500); coverage null (truth {"from":"door","to":"door","covers_to":null}); transit_days null (truth 4); valid_until null (truth "2026-12-31"); warnings false (truth true); total null (truth 13000) [reader notes: The model read AED 6,500 per 40ft flatbed trailer and the rules read AED 6,500 per 40FT: nothing was taken.]
-- **pb23**: the whole flow differs from truth in total: total null (truth 960) [reader notes: A condition the model gave (“max 1,000 kg per pallet, standard 120x100; Minimum charge 4 pallets.”) is not written in the mail: it was left out.]
-- **pb24**: the whole flow differs from truth in coverage, valid_until, total, stopShort: coverage null (truth {"from":null,"to":null,"covers_to":"Hatta border"}); valid_until null (truth "2026-12-15"); total null (truth 420); stopShort false (truth true) [reader notes: The validity the model gave (2026-12-15) is not a date the sentence writes: it was left out. The place the model gave for where the rate stops (“Hatta border”) is not stated in the sentence as where it is delivered or stops: it was left out.]
-- **pb25**: the whole flow differs from truth in valid_until, total: valid_until null (truth "2026-12-31"); total null (truth 840) [reader notes: The validity the model gave (2026-12-31) is not a date the sentence writes: it was left out. The Customs at Nuwaiseeb border by broker line (KWD 0) is not in the mail: it was dropped.]
+- **pb24**: the whole flow differs from truth in coverage, valid_until, stopShort: coverage null (truth {"from":null,"to":null,"covers_to":"Hatta border"}); valid_until null (truth "2026-12-15"); stopShort false (truth true) [reader notes: The validity the model gave (2026-12-15) is not a date the sentence writes: it was left out. The place the model gave for where the rate stops (“Hatta border”) is not stated in the sentence as where it is delivered or stops: it was left out.]
+- **pb25**: the whole flow differs from truth in valid_until: valid_until null (truth "2026-12-31") [reader notes: The validity the model gave (2026-12-31) is not a date the sentence writes: it was left out. The Customs at Nuwaiseeb border by broker (included) line (KWD 0) is not in the mail: it was dropped.]
 
 ## What the rules alone read differently from truth (reader findings; no rule was tuned)
 - **pb01** (en/FCL): rules differ from truth in routing null (truth "direct")
@@ -158,11 +153,11 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **pb18** (en/air): rules differ from truth in outcome "nothing" (truth "quote"); currency null (truth "USD"); unit null (truth "per_kg"); unit_amount null (truth 3.4); routing null (truth "via_hub"); via_port null (truth "Muscat"); transit_days null (truth 2); valid_until null (truth "2026-12-18"); total null (truth 1156)
 - **pb19** (en/air): rules differ from truth in routing null (truth "direct"); transit_days null (truth 1); valid_until null (truth "2026-12-15"); warnings false (truth true)
 - **pb20** (en/air): rules differ from truth in outcome "nothing" (truth "quote"); currency null (truth "USD"); unit null (truth "lump_sum"); unit_amount null (truth 395); coverage null (truth {"from":"door","to":"airport","covers_to":"DXB airport"}); transit_days null (truth 3); total null (truth 395)
-- **pb21** (en/road): rules differ from truth in transit_days null (truth 1); valid_until null (truth "2026-12-31"); total null (truth 1800)
+- **pb21** (en/road): rules differ from truth in transit_days null (truth 1); valid_until null (truth "2026-12-31")
 - **pb22** (en/road): rules differ from truth in unit "per_container" (truth "per_truck"); warnings false (truth true); total null (truth 13000)
-- **pb23** (en/road): rules differ from truth in transit_days null (truth 1); total null (truth 960)
-- **pb24** (en/road): rules differ from truth in coverage null (truth {"from":null,"to":null,"covers_to":"Hatta border"}); valid_until null (truth "2026-12-15"); total null (truth 420); stopShort false (truth true)
-- **pb25** (en/road): rules differ from truth in transit_days null (truth 2); valid_until null (truth "2026-12-31"); total null (truth 840)
+- **pb23** (en/road): rules differ from truth in transit_days null (truth 1)
+- **pb24** (en/road): rules differ from truth in coverage null (truth {"from":null,"to":null,"covers_to":"Hatta border"}); valid_until null (truth "2026-12-15"); stopShort false (truth true)
+- **pb25** (en/road): rules differ from truth in transit_days null (truth 2); valid_until null (truth "2026-12-31")
 - **pb26** (en/road): rules differ from truth in outcome "nothing" (truth "options"); options 0 (truth 1)
 
 ## Values the model gave that are not in the reply (dropped by the check)

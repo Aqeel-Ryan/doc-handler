@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { comparedPrice, convert, INCOTERMS, neededComponents, priceFor, round2, type CustomerRole } from '../src/index.ts';
 import { stopsShort } from '../src/compare/coverage.ts';
+import { withLimitPlace } from '@spot/sourcing/quote';
+import type { PartnerQuoteRead, PartnerReplyRead } from '@spot/sourcing';
 
 // The table of docs/plans/SPOT-PLAN.md section 9, written out by hand: [pay, conditional, stated] per Incoterm and role.
 type Row = [string, string, string];
@@ -209,6 +211,17 @@ describe('stopsShort judges a quote against the end of the lane it prices', () =
   it('limiting words for another place than the lane end, or with no place, still stop short on lane 1', () => {
     expect(stopsShort(upTo('Salalah'), { ...joinEnd, interLane: true })?.params.stops).toBe('Salalah');
     expect(stopsShort(upTo(null), { ...joinEnd, interLane: true })?.params.limited).toBe('1');
+  });
+  it('[4.0 W3] a place proposal C supplied is never the lane\'s own end: codeOf null, lane names ["Jebel Ali Port"], "Jebel Ali only" on lane 1 of two stays short', () => {
+    const read = { kind: 'quote', currency: 'USD', unit_amount: 1450, unit: 'per_container', transit_days: null, etd: null, valid_until: null, carrier: null, notes: null, routing: null, via_port: null,
+      coverage: { from: 'port', to: 'port', covers_to: null, text: 'Jebel Ali only', limited: true }, charges: [], charge_notes: [], warnings: [], confidence: 'likely', read_by: 'rules' } as unknown as PartnerReplyRead;
+    const places = { origin: { locode: 'CNSHA', names: ['Shanghai'] }, destination: { locode: 'AEJEA', names: ['Jebel Ali Port'] }, codeOf: () => null };
+    const cov = (withLimitPlace(read, 'USD 1,450 per 40HC, port to port, Jebel Ali only. Excl. inland haulage.', places) as PartnerQuoteRead).coverage!;
+    expect(cov).toMatchObject({ covers_to: 'Jebel Ali', limited: true, covers_to_from: 'limit_words' });
+    const lane1 = { locode: 'AEJEA', names: ['Jebel Ali Port'], mode: 'FCL', functions: '1-------', interLane: true };
+    expect(stopsShort(cov, lane1)?.params.limited).toBe('1');
+    // the same place read from the mail itself (no C mark) is still the end of lane 1
+    expect(stopsShort({ ...cov, covers_to_from: undefined }, lane1)).toBeNull();
   });
   it('a stated "delivery not included" stops short on lane 1 too', () => {
     expect(stopsShort({ from: null, to: null, covers_to: 'Jebel Ali', text: 'Delivery not included', limited: true }, { ...joinEnd, interLane: true })).not.toBeNull();

@@ -1,0 +1,56 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 286,
+  "output_tokens": 531,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 2450,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "price_evidence": "Our best rate for 1x40HC SHANGHAI - JEBEL ALI is USD 2,450 per 40HC ocean freight, port to port, Jebel Ali only.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 24,
+    "transit_evidence": "Transit time approx 24 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-31",
+    "valid_evidence": "Rate valid until 31 Dec 2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "port",
+    "coverage_to": "port",
+    "covers_to": "Jebel Ali",
+    "coverage_text": "port to port, Jebel Ali only",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Ocean freight",
+        "currency": "USD",
+        "amount": 2450,
+        "basis": "per_container",
+        "basis_said": "per 40HC",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "Our best rate for 1x40HC SHANGHAI - JEBEL ALI is USD 2,450 per 40HC ocean freight, port to port, Jebel Ali only."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "Excl. inland haulage and Qatar side delivery, those are not part of this offer.",
+      "THC at destination for consignee account."
+    ],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-08T00:59:11.151Z"
+}

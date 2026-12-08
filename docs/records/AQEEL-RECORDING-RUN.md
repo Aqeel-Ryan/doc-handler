@@ -1,6 +1,6 @@
-# Aqeel recording run, 2026-12-07
+# Aqeel recording run, 2026-12-08
 
-Synthetic cases only (fixtures/aqeel). Live calls: 133 answered, 0 refused/failed (cap 300, counting both); cost from the usage log USD 0.011780 (cap 0.05). Tokens: 15821 in, 10419 out.
+Synthetic cases only (fixtures/aqeel). Live calls: 8 answered, 0 refused/failed (cap 400, counting both); cost from the usage log USD 0.000897 (cap 0.2). Tokens: 1872 in, 1123 out.
 
 ## Planner
 - 133 questions, 133 answered. Right: English 75 of 75, Arabic 58 of 58. Calls dropped by the code check: 0.

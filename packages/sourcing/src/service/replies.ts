@@ -72,6 +72,8 @@ function cleanCoverage(c: unknown): Coverage | null {
   const o = c as Record<string, unknown>;
   const place = (v: unknown) => (typeof v === 'string' && PLACE_KINDS.includes(v) ? (v as 'port' | 'airport' | 'door') : null);
   const cov: Coverage = { from: place(o.from), to: place(o.to), covers_to: str(o.covers_to, 120), text: str(o.text, 300), limited: o.limited === true ? true : undefined };
+  // the place proposal C supplied keeps its mark (it can never be read as the lane's own end); a person's coverage never carries it (the API takes only from, to, covers_to, text)
+  if (o.covers_to_from === 'limit_words' && cov.covers_to) cov.covers_to_from = 'limit_words';
   return cov.from || cov.to || cov.covers_to || cov.text || cov.limited ? cov : null;
 }
 
@@ -251,9 +253,10 @@ export async function volumetricDivisorOf(tx: Tx): Promise<number> {
   } catch { return DEFAULT_VOLUMETRIC_DIVISOR; }
 }
 
-async function readSafely(deps: ReplyDeps, mail: { subject: string; body: string; attachments?: string }, ctx: RfqContext, today: Date, volumetricDivisor: number): Promise<{ read: PartnerReplyRead; notes: string[] }> {
+/** `places`: the asked lane's places, given only when the reply is about that one lane (as for the images); the reader then checks where a limited rate ends against them (withLimitPlace). */
+async function readSafely(deps: ReplyDeps, mail: { subject: string; body: string; attachments?: string }, ctx: RfqContext, today: Date, volumetricDivisor: number, places?: QuoteReaderContext['places']): Promise<{ read: PartnerReplyRead; notes: string[] }> {
   try {
-    const r = await deps.readReply(mail, { reader: deps.reader, today, lane: { mode: ctx.lane.mode, equipment: ctx.lane.equipment }, incoterm: ctx.incoterm, cargo: { weightKg: ctx.weightKg, volumeCbm: ctx.volumeCbm }, volumetricDivisor });
+    const r = await deps.readReply(mail, { reader: deps.reader, today, lane: { mode: ctx.lane.mode, equipment: ctx.lane.equipment }, incoterm: ctx.incoterm, cargo: { weightKg: ctx.weightKg, volumeCbm: ctx.volumeCbm }, volumetricDivisor, ...(places ? { places } : {}) });
     return { read: r.read, notes: r.notes ?? [] };
   } catch {
     return { read: null, notes: ['The reply could not be read automatically.'] };
@@ -338,7 +341,9 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
   }
 
   const divisor = await volumetricDivisorOf(tx);
-  const first = booking ? { read: null as PartnerReplyRead, notes: [] as string[] } : await readSafely(deps, { subject: input.subject, body, attachments: await textOfStored(kept) }, ctx, now, divisor);
+  // the lane's places, only when the reply is about this one lane: a row of a sheet is picked by them, and where a limited rate ends is checked against them (text and images alike)
+  const places = !booking && lanes.laneIds?.length === 1 && lanes.laneIds[0] === ctx.lane.id ? await placesOf(tx, ctx) : undefined;
+  const first = booking ? { read: null as PartnerReplyRead, notes: [] as string[] } : await readSafely(deps, { subject: input.subject, body, attachments: await textOfStored(kept) }, ctx, now, divisor, places);
   let read = first.read;
   const readNotes = [...first.notes];
   // IMAGES, only when the text gave no reading at all (an image read costs money and is never as sure): a mail whose text already held a quote, options or a decline does not spend one
@@ -352,8 +357,6 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
     if (read) { imageRead = 'skipped'; readNotes.push('The page images were not read: the text of the mail already gave a reading.'); }
     else {
       let r: Awaited<ReturnType<ReadImages>> | null = null;
-      // a row of a sheet is picked only when the reply is about this one lane
-      const places = lanes.laneIds?.length === 1 && lanes.laneIds[0] === ctx.lane.id ? await placesOf(tx, ctx) : undefined;
       try { r = await deps.readImages(tx, candidates.map((k) => ({ id: k.id, filename: k.filename, mime: k.mime, bytes: k.bytes })), { reader: deps.reader, today: now, lane: { mode: ctx.lane.mode, equipment: ctx.lane.equipment }, incoterm: ctx.incoterm, cargo: { weightKg: ctx.weightKg, volumeCbm: ctx.volumeCbm }, volumetricDivisor: divisor, ...(places ? { places } : {}) }, { now }); } catch { r = null; }
       if (!r) { imageRead = 'unreadable'; imageNote = 'The images could not be read automatically. Enter the price by hand.'; for (const k of candidates) fileRead.set(k.id, { status: 'not_read', note: 'not read: the reading failed' }); }
       else {
@@ -429,13 +432,15 @@ export async function rereadReply(tx: Tx, actor: string, replyId: string, deps: 
   const kept: Array<{ filename: string; bytes: Uint8Array }> = [];
   for (const f of stored) if (TEXT_EXT.has(ext(f.filename))) { try { kept.push({ filename: f.filename, bytes: await deps.store.get(f.object_key) }); } catch { /* a file that cannot be fetched is not read */ } }
   const now = deps.now ?? new Date();
-  const { read, notes } = await readSafely(deps, { subject: rep.subject ?? '', body: rep.body, attachments: await textOfStored(kept) }, ctx, now, await volumetricDivisorOf(tx));
+  const lanes = assignedFromRequest(await rfqLaneIdsOf(tx, rep.rfq_id), req ?? null);
+  const places = lanes.laneIds?.length === 1 && lanes.laneIds[0] === ctx.lane.id ? await placesOf(tx, ctx) : undefined;
+  const { read, notes } = await readSafely(deps, { subject: rep.subject ?? '', body: rep.body, attachments: await textOfStored(kept) }, ctx, now, await volumetricDivisorOf(tx), places);
   if (!read) {
     // nothing readable this time: what a person or the first reading found stands
     return { outcome: rep.outcome, quoteId: null, notes: [...notes, 'Nothing new could be read; the reply keeps its earlier outcome.'] };
   }
   await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE reply_id = $1 AND status = 'received' AND $2::boolean`, [replyId, read.kind === 'quote']);
-  const applied = await applyRead(tx, { ctx, partnerId: rep.partner_id, replyId, read, totalFor: deps.totalFor, receivedAt: new Date(rep.received_at), readNotes: notes, lanes: assignedFromRequest(await rfqLaneIdsOf(tx, rep.rfq_id), req ?? null) });
+  const applied = await applyRead(tx, { ctx, partnerId: rep.partner_id, replyId, read, totalFor: deps.totalFor, receivedAt: new Date(rep.received_at), readNotes: notes, lanes });
   await tx.query(`UPDATE partner_reply SET outcome = $2, read_by = $3, note = $4, decline_reason = $5 WHERE id = $1`, [replyId, applied.outcome, applied.readBy, applied.note, applied.outcome === 'declined' ? declineReasonOf(applied.note) : null]);
   await addTimeline(tx, { rfqId: rep.rfq_id, actor, kind: 'partner.reply_reread', data: { reply_id: replyId, outcome: applied.outcome, was: rep.outcome } });
   return { outcome: applied.outcome, quoteId: applied.quoteId, notes: [...notes, ...applied.notes] };

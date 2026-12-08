@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { PLACEHOLDER_SENTENCE } from '@spot/kernel';
 import { ModelQuoteZ, QUOTE_SCHEMA, UNITS } from '@spot/sourcing/quote';
-import { LEGIBILITY, NO_TYPED_TEXT, PICTURES_ARE_DATA } from './prompt-blocks.ts';
+import { LEGIBILITY, NO_TYPED_TEXT, PICTURES_ARE_DATA, SECOND_READING } from './prompt-blocks.ts';
 
 /**
  * The reading of a page image, for a PARTNER'S QUOTE: the partner quote's own fields (QUOTE_SCHEMA, imported, not copied) plus whether the image could be read at all.
@@ -55,3 +55,6 @@ A table row "SHA | JEA | 40HC | 1,450" under the column header "USD per containe
 A sheet showing "40HC 1450" with no currency printed anywhere: currency "", unit_amount 1450, and no coverage unless a phrase on the sheet says where the rate starts and stops.
 </example>
 ${PLACEHOLDER_SENTENCE}`;
+/** The second, independent reading of a partner's rate image (round 4.0): the same prompt with SECOND_READING after it (prompt id vision-read-quote-second). */
+export const VISION_QUOTE_SECOND_INSTRUCTIONS = `${VISION_QUOTE_INSTRUCTIONS}
+${SECOND_READING}`;

@@ -2,6 +2,7 @@ import { withTenant, type Db, type Tx } from '@spot/db';
 import { ShieldRefused, type DictionarySource } from '../gateway.ts';
 import { buildDictionary, type Dictionary, type DictionaryRecords } from './dictionary.ts';
 import { foldKey } from './fold.ts';
+import { COMMON } from './words.ts';
 
 /**
  * The product's dictionary source (NAME-SHIELD.md 3.2, 3.3; reconcile N10): each company's names, loaded inside withTenant (row-level security applies) and kept in
@@ -25,7 +26,8 @@ const FINGERPRINT = `SELECT * FROM
   (SELECT count(*) AS a, sum(hashtext(alias_norm)) AS ah FROM company_port_alias) AS a`;
 
 /** Every record the dictionary is built from, for the company in context. Parties: the last 24 months, at most 50,000 names. */
-export async function loadDictionaryRecords(tx: Tx): Promise<DictionaryRecords> {
+/** `now`: the clock the place cache is kept by (the source's injected clock; round 4.0 W3 review, N9). */
+export async function loadDictionaryRecords(tx: Tx, now: () => number = Date.now): Promise<DictionaryRecords> {
   const q = async <T>(sql: string): Promise<T[]> => (await tx.query(sql)).rows as T[];
   const customers = await q<{ id: string; name: string }>(`SELECT id::text, name FROM customer`);
   const contacts = await q<{ id: string; name: string; email: string | null; phone: string | null }>(`SELECT id::text, name, email, phone FROM customer_contact`);
@@ -66,7 +68,32 @@ export async function loadDictionaryRecords(tx: Tx): Promise<DictionaryRecords> 
        UNION SELECT alias_norm FROM company_port_alias WHERE alias_norm = ANY($1::text[])`, [list])).rows as Array<{ n: string }>;
     r.protectedNames = hit.map((h) => h.n);
   }
+  // round 4.0: a company found only by its legal-form words never takes a place: the company's own aliases, and the resolver's ports, airports and multimodal places
+  const aliases = await q<{ n: string }>(`SELECT alias_norm AS n FROM company_port_alias`);
+  r.protectedNames = [...new Set([...(r.protectedNames ?? []), ...aliases.map((a) => a.n)])];
+  r.placeKeys = await placeKeys(tx, now);
   return r;
+}
+
+/**
+ * The resolver's places as folded keys, loaded once per process and kept a day (reference data, the same for every company): the UN/LOCODE places with a sea, airport or
+ * multimodal function, without the ones that are a common word (Star, Golden, Union ...: never a name by themselves anyway). Shared by every dictionary, never copied.
+ */
+const PLACE_TTL_MS = 24 * 60 * 60_000;
+let placeCache: { at: number; keys: Promise<ReadonlySet<string>> } | null = null;
+const COMMON_SET = new Set(COMMON);
+async function placeKeys(tx: Tx, now: () => number): Promise<ReadonlySet<string>> {
+  const t = now();
+  if (placeCache && t - placeCache.at >= 0 && t - placeCache.at < PLACE_TTL_MS) return placeCache.keys;
+  const keys = (async () => {
+    const rows = (await tx.query(`SELECT DISTINCT name, name_ascii FROM ref_unlocode WHERE substr(functions, 1, 1) = '1' OR substr(functions, 4, 1) = '4' OR substr(functions, 6, 1) = '6'`)).rows as Array<{ name: string; name_ascii: string | null }>;
+    const out = new Set<string>();
+    for (const r of rows) for (const n of [r.name, r.name_ascii]) { const k = n ? foldKey(n).join(' ') : ''; if (k && !COMMON_SET.has(k)) out.add(k); }
+    return out as ReadonlySet<string>;
+  })();
+  placeCache = { at: t, keys };
+  keys.catch(() => { if (placeCache?.keys === keys) placeCache = null; });
+  return keys;
 }
 
 export function dbDictionarySource(db: Db, o: DbDictionaryOptions = {}): DictionarySource {
@@ -79,7 +106,7 @@ export function dbDictionarySource(db: Db, o: DbDictionaryOptions = {}): Diction
     if (c && t - c.builtAt < ttl && t - c.checkedAt < check) return c.dict;
     const print = JSON.stringify((await tx.query(FINGERPRINT)).rows[0] ?? {});
     if (c && t - c.builtAt < ttl && c.print === print) { c.checkedAt = t; return c.dict; }
-    const dict = buildDictionary(await loadDictionaryRecords(tx));
+    const dict = buildDictionary(await loadDictionaryRecords(tx, now));
     cache.delete(tenantId);
     cache.set(tenantId, { dict, builtAt: t, checkedAt: t, print });
     while (cache.size > max) cache.delete(cache.keys().next().value!);

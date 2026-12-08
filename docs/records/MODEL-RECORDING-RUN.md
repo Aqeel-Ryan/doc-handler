@@ -1,12 +1,12 @@
-# Model recording run, 2026-12-07
+# Model recording run, 2026-12-08
 
-Synthetic mail only (fixtures/mail-cases). 82 cases. Live calls: 78 answered, 0 refused/failed (cap 300, counting both); cost from the usage log USD 0.017312 (cap 0.15).
-Tokens: 10418 in, 25868 out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): 0.
+Synthetic mail only (fixtures/mail-cases). 82 cases. Live calls: 1 answered, 0 refused/failed (cap 150, counting both); cost from the usage log USD 0.000390 (cap 0.2).
+Tokens: 115 in, 219 out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): 0.
 
 ## Per task
-- enquiry (claude-haiku-5-5): 63 calls, USD 0.014677
-- mail-classify (claude-haiku-5-5): 7 calls, USD 0.001048
-- plain-request (claude-haiku-5-5): 8 calls, USD 0.001587
+- enquiry (claude-haiku-5-5): 0 calls, USD 0.000000
+- mail-classify (claude-haiku-5-5): 0 calls, USD 0.000000
+- plain-request (claude-haiku-5-5): 1 calls, USD 0.000390
 
 ## Outcomes: rules alone matched a person's reading in 73 of 82; the whole flow with the model in 82 of 82; the outcome differed between the two in 10.
 

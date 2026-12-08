@@ -1,0 +1,70 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 290,
+  "output_tokens": 743,
+  "answer": {
+    "outcome": "quote",
+    "currency": "EUR",
+    "unit_amount": 1980,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "price_evidence": "our offer: EUR 1.980 per 40HC, CY/CY Hamburg - Hamad Port, transhipment at Salalah.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 26,
+    "transit_evidence": "Transit about 26 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-31",
+    "valid_evidence": "Validity: 31.12.2026",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "via_hub",
+    "via_port": "Salalah",
+    "routing_evidence": "our offer: EUR 1.980 per 40HC, CY/CY Hamburg - Hamad Port, transhipment at Salalah.",
+    "coverage_from": "port",
+    "coverage_to": "port",
+    "covers_to": "Hamad Port",
+    "coverage_text": "CY/CY Hamburg - Hamad Port",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Ocean freight",
+        "currency": "EUR",
+        "amount": 1980,
+        "basis": "per_container",
+        "basis_said": "per 40HC",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "our offer: EUR 1.980 per 40HC, CY/CY Hamburg - Hamad Port, transhipment at Salalah."
+      },
+      {
+        "section": "other",
+        "label": "PSS",
+        "currency": "EUR",
+        "amount": 150,
+        "basis": "per_container",
+        "basis_said": "per box",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false,
+        "evidence": "Please note: PSS of EUR 150 per box applies from 15 Dec 2026 and is not included."
+      }
+    ],
+    "options": [],
+    "warnings": [
+      "Also due to the Red Sea situation sailings may be re-routed and the ETD may slip by up to one week."
+    ],
+    "not_included": [
+      "Please note: PSS of EUR 150 per box applies from 15 Dec 2026 and is not included."
+    ],
+    "conditions": "PSS of EUR 150 per box applies from 15 Dec 2026; sailings may be re-routed and the ETD may slip by up to one week.",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-08T00:59:25.284Z"
+}

@@ -24,6 +24,29 @@ test.describe.serial('prices read from an image', () => {
     await expect(page.getByTestId('image-confirm')).not.toBeChecked();   // nothing is ticked for the person
   });
 
+  test('round 4.0: the rate proved by the image\'s own sum is grouped "Confirmed by arithmetic" with the sum; a field two readings gave otherwise is flagged; nothing is filled or ticked for the person', async ({ page }, info) => {
+    const lang = langOf(info);
+    await openRfqOf(page, `Image Read ${lang}`);
+    await rowOf(page, `E2E Image Read Partner ${lang}`).getByTestId('choose').check();
+    const panel = page.getByTestId('image-confirm-panel');
+    const group = panel.getByTestId('image-group-arithmetic');
+    await expect(group).toBeVisible();
+    // round 4.0 W3: the editable Price stays in the main row, visible with the group closed; the group holds only the sum line
+    await expect(panel.locator('input[name="imgAmount"]')).toBeVisible();
+    await expect(panel.locator('input[name="imgAmount"]')).toHaveValue('800');   // the figure as read: nothing changed or suggested
+    await expect(group.locator('input[name="imgAmount"]')).toHaveCount(0);
+    await expect(group.locator('summary')).toHaveText(/Confirmed by arithmetic \(1\)|مؤكدة بالحساب \(1\)/);
+    await group.locator('summary').click();   // collapsed, one click away
+    await expect(group.getByTestId('image-arithmetic-rate')).toContainText('650 + 150 = 800');
+    await expect(panel.getByTestId('image-group-need-h')).toBeVisible();
+    await expect(panel.getByTestId('image-two-readings-transit_days')).toHaveText(/Two readings differ|القراءتان مختلفتان/);
+    await expect(panel.getByTestId('image-two-readings-unit_amount')).toHaveCount(0);
+    await expect(panel.getByTestId('image-far')).toHaveCount(0);   // no earlier confirmed quotes on this lane: no flag
+    await expect(panel.getByTestId('image-arithmetic-broken')).toHaveCount(0);
+    await expect(panel.getByTestId('image-confirm')).not.toBeChecked();   // the one tick still confirms every group
+    await expect(panel.getByTestId('image-groups-note')).toBeVisible();
+  });
+
   test('the attachment link on the received quote downloads the stored file, byte for byte', async ({ page }, info) => {
     const lang = langOf(info);
     await openRfqOf(page, `Image Read ${lang}`);

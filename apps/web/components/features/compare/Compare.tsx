@@ -125,6 +125,7 @@ function Row({ o, canEdit, locked, ok, selected, onSelect, ack }: { o: CompareOp
             return (
               <li key={k} data-testid={`part-${k}`} data-state={c.state} className="small">
                 {c.state === 'priced' && c.from === 'covered' ? <><Icon name="check" size={14} /> {label}: <T>covered by the typed price</T></>
+                  : c.state === 'priced' && c.from === 'reaches' ? <><Icon name="check" size={14} /> {label}: <span data-testid="part-reaches"><T>covered by the partner’s price (it reaches the destination)</T></span></>
                   : c.state === 'priced' || c.state === 'filled' ? <><Icon name="check" size={14} /> {label}: <Latin>{c.currency} {money(c.amount ?? 0)}</Latin>{c.from === 'tariff' && <> <span className="muted" data-testid="part-tariff">(<T>our tariff</T>)</span></>}</>
                   : c.state === 'missing' ? <><Icon name="alert" size={14} /> {label}: <b><T>missing</T></b></>
                     : <span className="muted">{label}: {c.amount != null ? <><Latin>{c.currency} {money(c.amount)}</Latin> (<T>not in the price</T>)</> : <T>not in the price</T>}</span>}
@@ -143,7 +144,7 @@ function Row({ o, canEdit, locked, ok, selected, onSelect, ack }: { o: CompareOp
       <td data-label={tr('Where the price stops')} data-testid="option-coverage"><TD vars={cover.vars}>{cover.text}</TD></td>
       <td data-label={tr('Notes')}>
         <div className="stack" style={{ gap: 6 }}>
-          {o.suggested && <div><StatusPill tone="ok" icon="check"><span data-testid="badge-suggested"><T>Lowest price</T></span></StatusPill></div>}
+          {o.suggested && <div><StatusPill tone="ok" icon="check"><span data-testid="badge-suggested" data-coverage-confirmed={o.coverageConfirmed ? 'yes' : 'no'}>{o.coverageConfirmed ? <T>Lowest price</T> : <T>Lowest price, coverage not confirmed</T>}</span></StatusPill></div>}
           {!o.complete && (
             <div data-testid="badge-incomplete"><StatusPill tone="need" icon="alert"><T>Incomplete</T></StatusPill>
               <ul className="plain-list small">{o.incompleteReasons.map((r, i) => <li key={i} data-testid="incomplete-reason" data-code={r.code} dir="auto"><ReasonText r={r} /></li>)}</ul>

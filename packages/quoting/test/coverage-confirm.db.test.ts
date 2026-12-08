@@ -106,7 +106,7 @@ describe('the coverage question when choosing', () => {
     });
   });
 
-  it('NO opens exactly one second-lane review with the typed place resolved, and does not block the choice; asking twice does not make a second review', async () => {
+  it('NO opens exactly one second-lane review with the typed place resolved, and does not block the choice (round 4.0: the option is incomplete at once, the No is its acknowledgement); asking twice does not make a second review', async () => {
     const w = await world(worlds);
     await as(w, async (tx) => {
       const rfq = await rfqAt(tx, w);
@@ -115,16 +115,45 @@ describe('the coverage question when choosing', () => {
       const [o] = await current(tx, rfq.id);
       const res = await chooseOption(tx, actor(w), rfq.id, o.id, [], { now: NOW, coverage: { answer: 'no', place: 'Jebel Ali' } });
       expect(res.coverage).toMatchObject({ answer: 'no', place: 'Jebel Ali', place_locode: 'AEJEA' });
-      expect((await tx.query(`SELECT chosen_option_id FROM rfq WHERE id = $1`, [rfq.id])).rows[0]!.chosen_option_id).toBe(o.id);   // the choice stands
+      // [4.0 W3] "changed" is judged on the option that was really chosen (the rebuilt one), not the id the person clicked
+      expect(res.optionId).not.toBe(o.id);
+      expect(res).toMatchObject({ previousOptionId: null, changed: true });
+      // the choice stands, on the comparison marked again: the same quote, now incomplete (it stops short at the place the person named), the destination acknowledged by the No
+      const chosen = (await tx.query(`SELECT r.chosen_option_id, r.chosen_ack, o.partner_quote_ids, o.complete, o.incomplete_reasons FROM rfq r JOIN quote_option o ON o.id = r.chosen_option_id WHERE r.id = $1`, [rfq.id])).rows[0]!;
+      expect(chosen.chosen_option_id).toBe(res.optionId);
+      expect(chosen).toMatchObject({ partner_quote_ids: [qid], complete: false, chosen_ack: { components: ['destination'], from_coverage_no: true } });
+      expect(chosen.incomplete_reasons).toMatchObject([{ code: 'stops_short', params: { stops: 'Jebel Ali', by: 'coordinator' } }]);
       const rows = await reviews(tx, rfq.id);
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ kind: 'price_stops_short', evidence_key: `coverage-no:${o.id}`, partner_quote_id: qid, stops_at_locode: 'AEJEA', state: 'open' });
       expect(rows[0].evidence_text).toMatch(/^The coordinator says this rate does not cover delivery to .*hamad/i);
-      expect(await chooseOption(tx, actor(w), rfq.id, o.id, [], { now: NOW, coverage: { answer: 'no', place: 'Jebel Ali' } })).toMatchObject({ coverage: null });
+      expect(await chooseOption(tx, actor(w), rfq.id, res.optionId, ['destination'], { now: NOW, coverage: { answer: 'no', place: 'Jebel Ali' } })).toMatchObject({ coverage: null, previousOptionId: res.optionId, changed: false });
       expect(await reviews(tx, rfq.id)).toHaveLength(1);
       const view = await getComparison(tx, rfq.id);
       expect(view.openReviews).toMatchObject([{ kind: 'price_stops_short', place: 'AEJEA', placeName: 'Jebel Ali', state: 'open' }]);
       expect((await tx.query(`SELECT data FROM timeline_event WHERE rfq_id = $1 AND kind = 'compare.coverage_confirmed'`, [rfq.id])).rows[0]!.data).toMatchObject({ answer: 'no', place_locode: 'AEJEA' });
+    });
+  });
+
+  it('[N3, round 4.0 W3] after a No rebuilds the options, the timeline entry and the answer carry the REBUILT option\'s price, currency and partner names', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await rfqAt(tx, w);
+      const qid = await quote(tx, rfq.id, 'Silent', 900, null);
+      await runComparison(tx, actor(w), rfq.id, { now: NOW });
+      const [o] = await current(tx, rfq.id);
+      expect(Number(o.price)).toBe(900);
+      // the quote's figures and the partner's name change after the comparison the person looks at (the rebuild reads them as they are now)
+      await tx.query(`UPDATE partner_quote SET unit_amount = 950, total_amount = 950 WHERE id = $1`, [qid]);
+      await tx.query(`UPDATE freight_partner SET name = 'Silent Renamed' WHERE id = (SELECT partner_id FROM partner_quote WHERE id = $1)`, [qid]);
+      const res = await chooseOption(tx, actor(w), rfq.id, o.id, [], { now: NOW, coverage: { answer: 'no', place: 'Jebel Ali' } });
+      expect(res.optionId).not.toBe(o.id);
+      const rebuilt = (await tx.query(`SELECT price, currency, partner_names FROM quote_option WHERE id = $1`, [res.optionId])).rows[0]!;
+      expect(res).toMatchObject({ price: Number(rebuilt.price), currency: String(rebuilt.currency).trim(), partnerNames: rebuilt.partner_names, partnerQuoteIds: [qid] });
+      expect(res.partnerNames).toEqual(['Silent Renamed']);
+      expect(res.price).toBe(950);
+      const chosen = (await tx.query(`SELECT data FROM timeline_event WHERE rfq_id = $1 AND kind = 'compare.chosen'`, [rfq.id])).rows[0]!.data;
+      expect(chosen).toMatchObject({ option_id: res.optionId, partners: ['Silent Renamed'], price: res.price, currency: res.currency });
     });
   });
 
@@ -234,13 +263,13 @@ describe('the pre-answer comes from the reading; the recorded answer is the pers
       const qid = await quote(tx, rfq.id, 'Says', 900, STATED, 'Our rates reach you.');
       await runComparison(tx, actor(w), rfq.id, { now: NOW });
       const [o] = await current(tx, rfq.id);
-      await chooseOption(tx, actor(w), rfq.id, o.id, [], { now: NOW, coverage: { answer: 'no', place: 'Jebel Ali' } });   // the reading said Yes: the person overrides it
+      const res = await chooseOption(tx, actor(w), rfq.id, o.id, [], { now: NOW, coverage: { answer: 'no', place: 'Jebel Ali' } });   // the reading said Yes: the person overrides it
       const e = (await tx.query(`SELECT coverage_confirmed FROM rfq WHERE id = $1`, [rfq.id])).rows[0]!.coverage_confirmed[0];
       expect(e).toMatchObject({ option_id: o.id, quote_ids: [qid], answer: 'no', preAnswer: 'yes', read: STATED, by: actor(w), at: NOW.toISOString(), flags: ['coverage_override'], place_locode: 'AEJEA' });
       const tl = (await tx.query(`SELECT data FROM timeline_event WHERE rfq_id = $1 AND kind = 'compare.coverage_confirmed'`, [rfq.id])).rows;
       expect(tl[0]!.data).toMatchObject({ answer: 'no', preAnswer: 'yes', read: STATED, flags: ['coverage_override'] });
-      expect(await reviews(tx, rfq.id)).toHaveLength(1);   // a No opens one review and still chooses
-      expect((await tx.query(`SELECT chosen_option_id FROM rfq WHERE id = $1`, [rfq.id])).rows[0]!.chosen_option_id).toBe(o.id);
+      expect(await reviews(tx, rfq.id)).toHaveLength(1);   // a No opens one review and still chooses (round 4.0: the same quote's option of the comparison marked again)
+      expect((await tx.query(`SELECT chosen_option_id FROM rfq WHERE id = $1`, [rfq.id])).rows[0]!.chosen_option_id).toBe(res.optionId);
     });
   });
 

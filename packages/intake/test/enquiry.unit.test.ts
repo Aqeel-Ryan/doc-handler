@@ -162,10 +162,22 @@ describe('a possible second leg is reported, not acted on', () => {
 });
 
 describe('flags: what a person must look at', () => {
-  it('dangerous goods, reefer and out-of-gauge set the cargo booleans', () => {
+  it('out-of-gauge sets its cargo boolean; dangerous goods and reefer read by the rules ALONE are a check for the person (round 4.0), their booleans stay off', () => {
     const e = rules('Quote', 'FCL 1 x 40HC Shanghai to Jebel Ali. Cargo: UN 1950 aerosols, class 2.1, reefer at -18 C, out of gauge.');
-    expect(e.flags.map((f) => f.kind).sort()).toEqual(['dangerous_goods', 'out_of_gauge', 'reefer']);
-    expect(e.cargo).toMatchObject({ dangerousGoods: true, reefer: true, outOfGauge: true });
+    expect(e.flags.map((f) => f.kind).sort()).toEqual(['check_dangerous_goods', 'check_reefer', 'out_of_gauge']);
+    expect(e.flags.find((f) => f.kind === 'check_dangerous_goods')!.text).toMatch(/^Only the rules found dangerous goods in this mail \(“UN 1950”\); there was no second reading/);
+    expect(e.cargo).toMatchObject({ dangerousGoods: false, reefer: false, outOfGauge: true });
+  });
+  it('dangerous goods and reefer read by the rules AND the model: shown, and the booleans set (round 4.0)', async () => {
+    const body = 'FCL 1 x 40HC Shanghai to Jebel Ali. Cargo: UN 1950 aerosols, class 2.1.\nReefer at -18 C please.';
+    const r = new FakeReader(modelAnswer({
+      dangerous_goods: { value: 'yes', un_numbers: ['1950'], classes: ['2.1'], sentence: 'FCL 1 x 40HC Shanghai to Jebel Ali. Cargo: UN 1950 aerosols, class 2.1.' },
+      temperature: { mode: 'range', min: '-18', max: '-18', unit: 'C', sentence: 'Reefer at -18 C please.' },
+    }));
+    const out = await readEnquiry(m('Quote', body), ctx({ reader: r }));
+    if (out.status !== 'read') throw new Error(out.status);
+    expect(out.read.flags.map((f) => f.kind).sort()).toEqual(['dangerous_goods', 'reefer']);
+    expect(out.read.cargo).toMatchObject({ dangerousGoods: true, reefer: true });
   });
   it('more than one container size, and more than one route', () => {
     expect(enquiryFlags('Quote 2 x 40HC and 1 x 20GP', resolver).map((f) => f.kind)).toEqual(['multiple_container_sizes']);
@@ -188,6 +200,25 @@ describe('pieces and the gate (ported)', () => {
     expect(readPieces('2 boxes 40x30x20 cm, total 30 kg')[0]!.weight_kg).toBeNull();
     expect(readPieces('container 12000x2400x2600')).toEqual([]);
   });
+  it('G1 (round 4.0): the plural and plain nouns of moving cargo pass the gate like the singular', () => {
+    for (const body of ['We have IBC containers going to Santos.', 'Two shipments next month.', 'The cargo is ready on Monday.', 'One consignment of tiles.', 'Your quotes, please.']) {
+      expect(looksLikeEnquiry({ from: 'a@b.example', subject: 'Hello', body }), body).toBe(true);
+    }
+  });
+  it('G2 (round 4.0): a stated cargo fact passes the gate with no shipping word; a fact the rules are unsure of, or none, does not', () => {
+    for (const body of [
+      'We have crates for export, each crate is 120 cm long, 80 cm wide and 90 cm high.',
+      'Fuel samples, UN1203 class 3, in drums.',
+      'We need to move frozen beef from Buenos Aires to Rotterdam.',
+      'Each pallet is 410 kg.',
+    ]) expect(looksLikeEnquiry({ from: 'a@b.example', subject: 'Hello', body }), body).toBe(true);
+    for (const body of ['Lunch on Friday at one?', 'The report is not hazardous to read.', 'Please find the minutes of the meeting attached.']) {
+      expect(looksLikeEnquiry({ from: 'a@b.example', subject: 'Hello', body }), body).toBe(false);
+    }
+    // the exclusions still win over a stated fact
+    expect(looksLikeEnquiry({ from: 'no-reply@b.example', subject: 'Hello', body: 'Each pallet is 410 kg.' })).toBe(false);
+    expect(looksLikeEnquiry({ from: 'a@b.example', subject: 'Newsletter', body: 'unsubscribe. Each pallet is 410 kg.' })).toBe(false);
+  });
   it('the cheap gate: shipping words in English and Arabic pass; no-reply and newsletters do not', () => {
     expect(looksLikeEnquiry({ from: 'a@b.example', subject: 'عرض سعر', body: 'نريد عرض سعر لشحن جوي' })).toBe(true);
     expect(looksLikeEnquiry({ from: 'no-reply@b.example', subject: 'rates', body: 'freight' })).toBe(false);
@@ -197,11 +228,21 @@ describe('pieces and the gate (ported)', () => {
 
 describe('the model: rules first, every value checked against the mail', () => {
   const vague = 'Hi, we need rates for 2 containers from Santos to Dubai next month. Cargo is coffee beans. Thanks.';
-  it('is not asked when the rules read everything', async () => {
-    const r = new FakeReader(modelAnswer());
-    const out = await readEnquiry(m('Quote', 'FCL 2 x 40HC from Busan to Hamad. Cargo: auto parts.'), ctx({ reader: r }));
-    expect(out.status).toBe('read');
-    expect(r.calls).toHaveLength(0);
+  it('is asked also when the rules read the lane completely (round 4.0): for the cargo facts and the two flags only; the lane stays the rules\' own reading', async () => {
+    const r = new FakeReader(modelAnswer({ mode: 'LCL', origin: 'Hamad', destination: 'Busan', is_enquiry: false, piece_weight: { value: 900, unit: 'kg', sentence: 'Each crate weighs 900 kg.' } }));
+    const out = await readEnquiry(m('Quote', 'FCL 2 x 40HC from Busan to Hamad. Cargo: auto parts.\nEach crate weighs 900 kg.'), ctx({ reader: r }));
+    expect(r.calls).toHaveLength(1);
+    expect(r.calls[0]!.name).toBe('enquiry');
+    if (out.status !== 'read') throw new Error(out.status);
+    expect(out.read).toMatchObject({ readBy: 'rules', mode: 'FCL', origin: { code: 'KRPUS' }, equipment: { container_type: '40HC', count: 2 }, modelFailed: false });
+    expect(out.read.cargoFacts.piece_weight).toMatchObject({ how: 'agreed', value: 900 });
+  });
+  it('a failed model call on a mail the rules read completely: the rules\' read stands, says so, and its cargo facts go to the person', async () => {
+    const r = new FakeReader('fail');
+    const out = await readEnquiry(m('Quote', 'FCL 2 x 40HC from Busan to Hamad. Cargo: auto parts.\nEach crate weighs 900 kg.'), ctx({ reader: r }));
+    if (out.status !== 'read') throw new Error(out.status);
+    expect(out.read).toMatchObject({ readBy: 'rules', modelFailed: true, cargoFacts: {} });
+    expect(out.read.cargoChecks.piece_weight?.why).toBe('rules_only');
   });
   it('is asked for what the rules left open, and a value that IS in the mail is kept', async () => {
     const r = new FakeReader(modelAnswer({ mode: 'FCL', origin: 'Santos', destination: 'Dubai', goods: 'coffee beans', container_count: 2 }));
@@ -243,6 +284,26 @@ describe('the model: rules first, every value checked against the mail', () => {
     const r = new FakeReader('fail');
     const out = await readEnquiry(m('Quote', 'Please quote from Busan to Hamad, goods: tiles.'), ctx({ reader: r }));
     expect(out.status === 'read' && out.read.modelFailed).toBe(true);
+  });
+  it('G3 (round 4.0): a NEW mail that asks us outright and names the cargo is read although the model says "not an enquiry", with a check flag and confidence unsure', async () => {
+    const r = new FakeReader(modelAnswer({ is_enquiry: false, mode: 'FCL', goods: 'aerosol cartons' }));
+    const out = await readEnquiry(m('FW: aerosol shipment', 'Hi, can you handle this? See below.\n\nwe ship aerosol cartons, UN1950 class 2.1.'), ctx({ reader: r }));
+    if (out.status !== 'read') throw new Error(out.status);
+    expect(out.read.confidence).toBe('unsure');
+    expect(out.read.flags.map((f) => f.kind)).toContain('check_enquiry');
+    expect(out.read.cargo.goods).toBe('aerosol cartons');
+  });
+  it('G3 does not overrule the model on a reply, on the bare words "enquiry" or "RFQ", on a cargo description with no ask, or on an ask with no route and no cargo fact', async () => {
+    for (const [subject, body] of [
+      ['Re: Your questions on RFQ-2026-0042', 'Can you handle 40HC. FOB. Ready 15 Dec. Thanks.'],
+      ['Re: Container rates', 'I am travelling and will respond to your shipping enquiry about containers when I return.'],
+      ['Class A pallets', 'The pallets carry flammable liquid, IMO class 3, UN1993. Each pallet is 1.2m x 1m x 1.4m and 410 kg.'],
+      ['Out of office', 'Your RFQ about the shipment of 2 x 40HC will be answered next week.'],
+      ['Please quote the shipment', 'Container shipment, see the attached.'],   // an ask but no route and no stated cargo fact: the classifier's card, as before
+    ] as const) {
+      const out = await readEnquiry(m(subject, body), ctx({ reader: new FakeReader(modelAnswer({ is_enquiry: false })) }));
+      expect(out.status, subject).toBe('not_enquiry');
+    }
   });
   it('the model saying "not an enquiry" is believed when the rules found no route', async () => {
     const r = new FakeReader(modelAnswer({ is_enquiry: false }));

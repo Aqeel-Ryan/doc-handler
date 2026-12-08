@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 175,
+  "output_tokens": 418,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 3.2,
+    "unit": "per_kg",
+    "unit_said": "per kg",
+    "price_evidence": "Air freight USD 3.20 per kg, minimum charge USD 150.",
+    "breaks": [],
+    "min_charge": 150,
+    "min_evidence": "Air freight USD 3.20 per kg, minimum charge USD 150.",
+    "transit_days": 3,
+    "transit_evidence": "Transit 3 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-20",
+    "valid_evidence": "Valid until 20 December 2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Air freight",
+        "currency": "USD",
+        "amount": 3.2,
+        "basis": "per_kg",
+        "basis_said": "per kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "Air freight USD 3.20 per kg, minimum charge USD 150."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-08T00:57:30.597Z"
+}

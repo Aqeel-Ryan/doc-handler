@@ -21,6 +21,8 @@ const SAMPLE: Record<string, { params: Record<string, string>; en: RegExp; ar: R
   same_as_suggestion: { params: {}, en: /same price and transit time as the Lowest price option/, ar: /أقل سعر/, has: [] },
   qty_not_stated: { params: {}, en: /never marked Lowest price until the quantity is entered/, ar: /أقل سعر/, has: [] },
   no_suggestion: { params: {}, en: /No option is marked Lowest price/, ar: /أقل سعر/, has: [] },
+  lowest_price: { params: {}, en: /^Lowest price$/, ar: /^أقل سعر$/, has: [] },
+  lowest_price_unconfirmed: { params: {}, en: /^Lowest price, coverage not confirmed$/, ar: /^أقل سعر، التغطية غير مؤكدة$/, has: [] },
   coverage_not_stated: { params: {}, en: /Coverage not stated/, ar: /التغطية غير مذكورة/, has: [] },
   low_certainty: { params: {}, en: /low certainty/, ar: /ثقة منخفضة/, has: [] },
   fx_stale: { params: { pairs: 'USD>QAR', max_age_days: '7', age_days: '12', oldest_as_of: '2026-11-22' }, en: /Exchange rate USD to QAR is 12 days old \(limit 7\)/, ar: /من USD إلى QAR مضى عليه 12 يومًا/, has: ['USD', 'QAR'] },

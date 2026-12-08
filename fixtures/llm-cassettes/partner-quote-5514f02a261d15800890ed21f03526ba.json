@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 183,
+  "output_tokens": 404,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 62,
+    "unit": "per_cbm",
+    "unit_said": "per cbm",
+    "price_evidence": "LCL USD 62 per cbm all-in, CFS to CFS.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 26,
+    "transit_evidence": "Transit 26 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-15",
+    "valid_evidence": "Valid till 15 December 2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "port",
+    "coverage_to": "port",
+    "covers_to": "",
+    "coverage_text": "CFS to CFS",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "LCL all-in freight",
+        "currency": "USD",
+        "amount": 62,
+        "basis": "per_cbm",
+        "basis_said": "per cbm",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "LCL USD 62 per cbm all-in, CFS to CFS."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-08T00:57:16.937Z"
+}

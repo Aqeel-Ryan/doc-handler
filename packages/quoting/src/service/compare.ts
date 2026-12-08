@@ -74,20 +74,45 @@ export async function chooseOption(tx: Tx, actor: string, rfqId: string, optionI
     }
   }
   const now = o2.now ?? new Date();
+  const previous: string | null = r.chosen_option_id ?? null;
   // the owner's safeguard: when the quote does not say where its rate stops, ask once whether it covers delivery to the destination (a No opens the second-lane review; it does not block the choice)
   const covs = await settleCoverage(tx, actor, rfqId, { id: optionId, partnerQuoteIds: o.partner_quote_ids as string[] }, o2.coverage, now);
-  const ack = items.length ? { by: actor, at: now.toISOString(), option_id: optionId, components: items.map((i) => i.component), reasons: items.flatMap((i) => i.codes.map((c) => `${c}:${i.component}`)), ...(items.some((i) => i.charges) ? { charges: items.flatMap((i) => i.charges ?? []) } : {}) } : null;
-  await tx.query(`UPDATE rfq SET chosen_option_id = $2, chosen_ack = $3, stage = CASE WHEN stage = 'compare' THEN 'quote' ELSE stage END, updated_at = now() WHERE id = $1`, [rfqId, optionId, ack ? JSON.stringify(ack) : null]);
-  const previous: string | null = r.chosen_option_id ?? null;
-  const data = { option_id: optionId, partners: o.partner_names, price: Number(o.price), currency: String(o.currency).trim(), previous, complete: !!o.complete };
+  // Owner, round 4.0: a "No" makes the option INCOMPLETE AT ONCE (a stops_short reason), adds the exclusion to the quotation (the acknowledgement below) and the comparison is MARKED AGAIN
+  // (Lowest price moves to the cheapest complete option). The No itself is the acknowledgement that delivery is not covered: no extra click. The price does not move (build.ts: reachDenied).
+  const said = covs.filter((c) => c.answer === 'no').flatMap((c) => c.quote_ids);
+  const shortAlready = (id: string) => reasons.some((x) => x.code === 'stops_short' && (o.partner_quote_ids.length === 1 || o.partner_quote_ids[Number(x.params?.leg ?? 1) - 1] === id));
+  let chosenId = optionId, complete = !!o.complete;
+  // what the timeline, the audit and the answer say was chosen: the option as chosen, or (after a No rebuilt the options) the REBUILT option (round 4.0 W3 review, N3)
+  let chosen = { partnerQuoteIds: o.partner_quote_ids as string[], partnerNames: o.partner_names as string[], price: Number(o.price), currency: String(o.currency).trim(), incoterm: o.incoterm as string | null,
+    validUntil: o.valid_until ? new Date(o.valid_until).toISOString().slice(0, 10) : null, transitDays: o.transit_days as number | null };
+  if (said.some((id) => !shortAlready(id))) {
+    const built = await buildOptions(tx, rfqId, { now });
+    const same = (ids: string[]) => ids.length === o.partner_quote_ids.length && ids.every((id: string, i: number) => id === o.partner_quote_ids[i]);
+    const again = built.options.find((x) => same(x.partnerQuoteIds));
+    if (!again || !again.eligible || again.price == null) throw new QuotingError('conflict', 'The prices were compared again since: choose from the new comparison.');
+    const u = unpricedItems(again.incompleteReasons);
+    if (u.blocking.length) throw new QuotingError('refused', `This option cannot be chosen, even if you acknowledge what is not priced: ${u.blocking.map((x) => x.text).join(' ')}`.trim(), { blocking: u.blocking.map((x) => ({ code: x.code, component: x.component })) });
+    const need = ackSatisfied(u.items, [...acknowledgedReasons, ...(items.length ? items.map((i) => i.component) : []), 'stops_short', ...(again.components.destination.state === 'missing' ? ['destination'] : [])]);
+    if (!need.ok) throw new QuotingError('refused', `This option is incomplete. To choose it, acknowledge that ${need.missing.map((i) => i.text.charAt(0).toLowerCase() + i.text.slice(1)).join('; ')}. It will be stated as not included in the quotation.`,
+      { unpriced: u.items.map((i) => ({ component: i.component, codes: i.codes, text: i.text, ...(i.charges ? { charges: i.charges } : {}) })), missing: need.missing.map((i) => i.component) });
+    items = u.items; chosenId = again.id; complete = again.complete;
+    chosen = { partnerQuoteIds: again.partnerQuoteIds, partnerNames: again.partnerNames, price: Number(again.price), currency: String(again.currency).trim(), incoterm: again.incoterm, validUntil: again.validUntil ? String(again.validUntil).slice(0, 10) : null, transitDays: again.transitDays };
+    const suggestedNow = built.options.find((x) => x.suggested)?.id ?? null;
+    const data = { run_id: built.runId, options: built.options.length, complete: built.options.filter((x) => x.complete).length, eligible: built.options.filter((x) => x.complete && x.eligible).length, suggested: suggestedNow, capped: built.notes.some((n) => n.code === 'capped'), reviews_opened: 0, reason: 'coverage_no' };
+    await addTimeline(tx, { rfqId, actor, kind: 'compare.built', data });
+    await audit(tx, { actor, action: 'compare.built', entity: 'rfq', entityId: rfqId, data });
+  }
+  const ack = items.length ? { by: actor, at: now.toISOString(), option_id: chosenId, components: items.map((i) => i.component), reasons: items.flatMap((i) => i.codes.map((c) => `${c}:${i.component}`)), ...(items.some((i) => i.charges) ? { charges: items.flatMap((i) => i.charges ?? []) } : {}), ...(chosenId !== optionId ? { from_coverage_no: true } : {}) } : null;
+  await tx.query(`UPDATE rfq SET chosen_option_id = $2, chosen_ack = $3, stage = CASE WHEN stage = 'compare' THEN 'quote' ELSE stage END, updated_at = now() WHERE id = $1`, [rfqId, chosenId, ack ? JSON.stringify(ack) : null]);
+  const data = { option_id: chosenId, partners: chosen.partnerNames, price: chosen.price, currency: chosen.currency, previous, complete };
   await addTimeline(tx, { rfqId, actor, kind: 'compare.chosen', data });
   const cov = covs[0] ?? null;
   for (const c of covs) {
-    const cd = { option_id: optionId, quote_ids: c.quote_ids, answer: c.answer, preAnswer: c.preAnswer, read: c.read ?? null, destination: c.destination, place: c.place, place_locode: c.place_locode, by: actor, ...(c.flags?.length ? { flags: c.flags } : {}), ...(c.basis && c.basis !== 'person' ? { basis: c.basis } : {}) };
+    const cd = { option_id: chosenId, quote_ids: c.quote_ids, answer: c.answer, preAnswer: c.preAnswer, read: c.read ?? null, destination: c.destination, place: c.place, place_locode: c.place_locode, by: actor, ...(c.flags?.length ? { flags: c.flags } : {}), ...(c.basis && c.basis !== 'person' ? { basis: c.basis } : {}) };
     await addTimeline(tx, { rfqId, actor, kind: 'compare.coverage_confirmed', data: cd });
     await audit(tx, { actor, action: 'compare.coverage_confirmed', entity: 'rfq', entityId: rfqId, data: cd });
   }
-  if (ack) await addTimeline(tx, { rfqId, actor, kind: 'compare.acknowledged', data: { option_id: optionId, components: ack.components, reasons: ack.reasons, by: actor } });
+  if (ack) await addTimeline(tx, { rfqId, actor, kind: 'compare.acknowledged', data: { option_id: chosenId, components: ack.components, reasons: ack.reasons, by: actor } });
   await audit(tx, { actor, action: 'compare.chosen', entity: 'rfq', entityId: rfqId, data: ack ? { ...data, acknowledged: ack.components } : data });
   // review log R13 (one row per coverage answer), R16 (option choice: price-bearing, logged only), R26 (the acknowledgement of what is not priced)
   for (const c of covs) {
@@ -96,9 +121,9 @@ export async function chooseOption(tx: Tx, actor: string, rfqId: string, optionI
     await recordReview(tx, { kind: 'coverage', actor, field: 'covers_destination', rfqId, ctx: partnerId ? { type: 'partner', id: partnerId } : null, systemAnswer: c.preAnswer ?? null, personAnswer: c.answer });
   }
   const suggested = ((await tx.query(`SELECT id FROM quote_option WHERE rfq_id = $1 AND status = 'current' AND suggested LIMIT 1`, [rfqId])).rows[0]?.id as string | undefined) ?? null;
-  await recordReview(tx, { kind: 'option_choice', actor, rfqId, systemAnswer: suggested, personAnswer: optionId });
+  await recordReview(tx, { kind: 'option_choice', actor, rfqId, systemAnswer: suggested, personAnswer: chosenId });
   if (ack) await recordReview(tx, { kind: 'incomplete_ack', actor, rfqId, systemAnswer: null, personAnswer: ack.components });
-  return { optionId, partnerQuoteIds: o.partner_quote_ids, partnerNames: o.partner_names, price: Number(o.price), currency: String(o.currency).trim(), incoterm: o.incoterm, mode: r.mode, validUntil: o.valid_until ? new Date(o.valid_until).toISOString().slice(0, 10) : null, transitDays: o.transit_days, previousOptionId: previous, changed: previous !== optionId, acknowledged: items.map((i) => i.component), coverage: cov };
+  return { optionId: chosenId, partnerQuoteIds: chosen.partnerQuoteIds, partnerNames: chosen.partnerNames, price: chosen.price, currency: chosen.currency, incoterm: chosen.incoterm, mode: r.mode, validUntil: chosen.validUntil, transitDays: chosen.transitDays, previousOptionId: previous, changed: previous !== chosenId, acknowledged: items.map((i) => i.component), coverage: cov };
 }
 
 /** Where a quote came from when it came from the company's own rate sheet (never a partner). */
@@ -111,6 +136,13 @@ export interface OptionView {
   id: string; partnerQuoteIds: string[]; partners: string[]; price: number | null; currency: string; components: OptionRow['components'];
   complete: boolean; incompleteReasons: Reason[]; eligible: boolean; ineligibleReason: string | null; ineligible: Array<{ code: string; params: Record<string, string>; text: string }>;
   suggested: boolean; notSuggestedReason: string | null; notSuggested: { code: string; params: Record<string, string>; text: string } | null; rank: number | null;
+  /**
+   * Owner, round 4.0: a PERSON confirmed that every quote of this option covers delivery to its destination: a person's own Yes, or a person's earlier Yes carried to the same words on this RFQ.
+   * A matched answer (two independent mails agree) is not a person's confirmation; a reading is not either.
+   */
+  coverageConfirmed: boolean;
+  /** The mark on the Lowest price option (decision 57), in the reader's language: "Lowest price", or "Lowest price, coverage not confirmed" when coverageConfirmed is false. Null when the option is not marked. */
+  mark: { code: 'lowest_price' | 'lowest_price_unconfirmed'; text: string } | null;
   validUntil: string | null; transitDays: number | null; routing: 'direct' | 'via_hub' | null; viaPort: string | null; coverage: unknown; warnings: WarningItem[]; incoterm: string | null; chosen: boolean;
   /** Two-lane RFQs: each quote of the option in lane order (partner, the lanes it prices, its own price in the company currency, transit, validity, routing); empty on a one-lane RFQ. */
   legs: OptionLeg[];
@@ -179,6 +211,8 @@ export async function getComparison(tx: Tx, rfqId: string, o: { lang?: ReasonLan
     .map((x) => [x.id as string, { name: x.sheet_name as string, version: x.sheet_version as number, lineNo: x.sheet_line_no as number }] as const));
   const assumedOf = new Map((await tx.query(`SELECT id, trim(currency) AS currency, evidence->>'currency_assumed' AS assumed FROM partner_quote WHERE id = ANY($1) AND evidence ? 'currency_assumed'`, [rows.flatMap((o) => o.partner_quote_ids as string[])])).rows
     .map((x) => [x.id as string, { currency: x.currency as string, from: x.assumed as string }] as const));
+  const confirmedYes = new Set(((((await tx.query(`SELECT coverage_confirmed FROM rfq WHERE id = $1`, [rfqId])).rows[0]?.coverage_confirmed ?? []) as CoverageConfirmed[]))
+    .filter((c) => c.answer === 'yes' && (c.basis == null || c.basis === 'person' || c.basis === 'carried')).flatMap((c) => c.quote_ids ?? []));
   const questions = new Map<string, OptionView['coverageQuestion']>();
   for (const o of rows) { const q = await coverageQuestion(tx, rfqId, o.id, o.partner_quote_ids); questions.set(o.id, { needed: q.needed, destination: q.destination, auto: q.auto, questions: (q.pending ?? []).map(({ mode: _mode, ...p }) => p) }); }
   const openReviews: OpenReview[] = (await tx.query(
@@ -190,7 +224,10 @@ export async function getComparison(tx: Tx, rfqId: string, o: { lang?: ReasonLan
     const ineligible = ((o.components?.why?.ineligible ?? []) as Array<{ code: string; params?: Record<string, string> }>).map(store);
     const ns = o.components?.why?.not_suggested as { code: string; params?: Record<string, string> } | null | undefined;
     const notSuggested = ns ? { ...store(ns), text: reasonText(ns.code, ns.params, lang) ?? o.not_suggested_reason ?? '' } : null;
+    const coverageConfirmed = (o.partner_quote_ids as string[]).every((id) => confirmedYes.has(id));
+    const markCode = coverageConfirmed ? 'lowest_price' as const : 'lowest_price_unconfirmed' as const;
     return {
+    coverageConfirmed, mark: o.suggested ? { code: markCode, text: reasonText(markCode, {}, lang)! } : null,
     id: o.id, sheets: (o.partner_quote_ids as string[]).flatMap((id) => sheetOf.get(id) ?? []),
     currencyAssumed: [...new Map((o.partner_quote_ids as string[]).flatMap((id) => assumedOf.get(id) ?? []).map((a) => [`${a.currency}|${a.from}`, a])).values()], partnerQuoteIds: o.partner_quote_ids, partners: o.partner_names, price: o.price == null ? null : Number(o.price), currency: String(o.currency).trim(), components: o.components,
     complete: o.complete, incompleteReasons: (o.incomplete_reasons as Reason[]).map((x) => localizeReason(x, lang)), eligible: o.eligible, ineligibleReason: ineligible.length && ineligible.every((x) => x.text) ? ineligible.map((x) => x.text).join(' ') : o.ineligible_reason, ineligible,

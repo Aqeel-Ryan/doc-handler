@@ -10,6 +10,7 @@ import { PARTNER_QUOTE_TASK, QUOTE_INSTRUCTIONS, QUOTE_SCHEMA } from '../package
 import { CASES as MAIN } from '../fixtures/partner-cases/index.ts';
 import { CASES as FRESH } from '../fixtures/partner-fresh/index.ts';
 import { CASES as HELDOUT } from '../fixtures/partner-heldout/index.ts';
+import { withBlindPlaces } from '../fixtures/partner-blind/places.ts';
 import type { PartnerCase } from '../fixtures/partner-cases/types.ts';
 import { differences, keyOfTruth, mentionsOk, modelRequestText, runCase, type Key } from '../fixtures/partner-cases/run.ts';
 import { plain, replayReader, type Eval } from './lib.ts';
@@ -51,7 +52,7 @@ const BLIND_FILE = path.resolve(import.meta.dirname, '../fixtures/partner-blind/
 const blindEval: Eval = {
   name: 'partner-quote-blind', task: 'partner-quote', what: 'blind partner replies (30, round 3.4), vs the truth; no wrong money figure, no stop-short read as reaching',
   async run() {
-    const cases = JSON.parse(fs.readFileSync(BLIND_FILE, 'utf8')) as PartnerCase[];
+    const cases = (JSON.parse(fs.readFileSync(BLIND_FILE, 'utf8')) as PartnerCase[]).map(withBlindPlaces);
     // a model-failed replay is scored on the rules' reading (what the product stores then); a case with no cassette fails the eval (the blind set is run once, never partly)
     const res = await scoreSet(cases, { modelFailedAsRules: true });
     const missing = res.filter((r) => r.status !== 'scored').map((r) => r.id);

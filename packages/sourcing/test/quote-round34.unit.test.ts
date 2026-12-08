@@ -3,16 +3,19 @@
 //   2. coverage is never read as reaching the destination when the reply says it stops short; when the reader is unsure the reading is "not stated".
 import { describe, expect, it } from 'vitest';
 import type { Mode, PartnerQuoteRead, PartnerReplyRead, QuoteReaderContext, ReplyMail } from '../src/contracts.ts';
-import { heuristicQuote, joinSpacedThousands, keepLimited, limitedSaid, limitingLine, partnerWords, readPartnerReply, type ModelQuote } from '../src/quote/index.ts';
+import { heuristicQuote, joinSpacedThousands, keepLimited, limitedSaid, limitingLine, limitPlaceOf, partnerWords, readPartnerReply, withLimitPlace, type ModelQuote } from '../src/quote/index.ts';
 import { headerAbove } from '../src/quote/rows.ts';
 import { productLane } from '../../../fixtures/partner-cases/run.ts';
 import { FakeReader, modelAnswer } from './model-kit.ts';
 
 const TODAY = new Date('2026-12-01T00:00:00Z');
-const ctx = (reader: FakeReader | null, mode: Mode = 'FCL', equipment: Record<string, unknown> = { container_type: '40HC', count: 1 }): QuoteReaderContext => ({ reader, today: TODAY, lane: { mode, equipment }, incoterm: null });
+const ctx = (reader: FakeReader | null, mode: Mode = 'FCL', equipment: Record<string, unknown> = { container_type: '40HC', count: 1 }, places?: QuoteReaderContext['places']): QuoteReaderContext => ({ reader, today: TODAY, lane: { mode, equipment }, incoterm: null, ...(places ? { places } : {}) });
 const mail = (body: string, subject = 'RE: Rate request'): ReplyMail => ({ subject, body });
-const viaModel = async (body: string, a: Partial<ModelQuote>, mode: Mode = 'FCL', equipment?: Record<string, unknown>, subject?: string) =>
-  readPartnerReply(mail(body, subject), ctx(new FakeReader(modelAnswer(a)), mode, equipment));
+const viaModel = async (body: string, a: Partial<ModelQuote>, mode: Mode = 'FCL', equipment?: Record<string, unknown>, subject?: string, places?: QuoteReaderContext['places']) =>
+  readPartnerReply(mail(body, subject), ctx(new FakeReader(modelAnswer(a)), mode, equipment, places));
+/** The lane's places, as the service gives them for a reply about one lane (Shanghai to Hamad; Singapore to a Doha warehouse). */
+const SEA_PLACES = { origin: { locode: 'CNSHA', names: ['Shanghai'] }, destination: { locode: 'QAHMD', names: ['Hamad'] } };
+const AIR_PLACES = { origin: { locode: 'SGSIN', names: ['Singapore'] }, destination: { locode: 'QADOH', names: ['Doha Industrial Area'] } };
 const q = (r: { read: PartnerReplyRead }): PartnerQuoteRead => { if (r.read?.kind !== 'quote') throw new Error(`not a quote: ${JSON.stringify(r.read)}`); return r.read; };
 const FCL = { unit: 'per_container' as const, unit_amount: 2000, unit_said: '40HC' };
 
@@ -64,12 +67,53 @@ describe('HARD RULE 2: coverage is never read as reaching when the reply says it
   });
 });
 
-describe('the place the rate ends at stays the Round 4 rule (a place only from delivery words)', () => {
-  it('"<place> only" after a comma and the end of a written route are not taken (the owner’s proposal in PARTNER-LOOP-3.4.md, not built); the stop short still is', async () => {
-    const a = q(await viaModel('Our best rate is USD 2,450 per 40HC ocean freight, port to port, Jebel Ali only. Excl. inland haulage.', { ...FCL, unit_amount: 2450, coverage_from: 'port', coverage_to: 'port', covers_to: 'Jebel Ali', coverage_text: 'port to port, Jebel Ali only' }));
-    expect(a.coverage).toMatchObject({ from: 'port', to: 'port', covers_to: null, limited: true });
-    const b = q(await viaModel('We quote USD 3.15 per kg chargeable, SIN to DOH, airport to airport only.', { unit: 'per_kg', unit_amount: 3.15, unit_said: 'per kg chargeable', coverage_from: 'airport', coverage_to: 'airport', covers_to: 'DOH', coverage_text: 'airport to airport only' }, 'AIR', { chargeable_kg: 210 }));
-    expect(b.coverage).toMatchObject({ from: 'airport', to: 'airport', covers_to: null, limited: true });
+describe('[coverage-case:C] the limit only in a "not included" sentence (model reader)', () => {
+  it('the model gives a coverage phrase with no limit; the partner\'s "not included" sentence elsewhere in the mail still makes the reading limited (a stop short, never reaching)', async () => {
+    const r = q(await viaModel('USD 2,100 per 40HC ocean freight, port to port.\nNot included: delivery to Doha is not included, duties.', { ...FCL, unit_amount: 2100, coverage_from: 'port', coverage_to: 'port', coverage_text: 'ocean freight, port to port', not_included: ['delivery to Doha is not included'] }));
+    expect(r.coverage).toMatchObject({ from: 'port', to: 'port', limited: true });
+    expect(r.coverage?.to).not.toBe('door');
+  });
+});
+
+describe('proposal C (owner, round 4.0): where a LIMITED rate ends, taken from "<place> only" or a route end, only ever a stop short', () => {
+  it('"<place> only" after a comma and the end of a written route beside "airport to airport only" are taken, and the reading stays limited', async () => {
+    const aMail = 'Our best rate is USD 2,450 per 40HC ocean freight, port to port, Jebel Ali only. Excl. inland haulage.';
+    const aModel = { ...FCL, unit_amount: 2450, coverage_from: 'port' as const, coverage_to: 'port' as const, covers_to: 'Jebel Ali', coverage_text: 'port to port, Jebel Ali only' };
+    const a = q(await viaModel(aMail, aModel, 'FCL', undefined, undefined, SEA_PLACES));
+    expect(a.coverage).toMatchObject({ from: 'port', to: 'port', covers_to: 'Jebel Ali', limited: true });
+    const bMail = 'We quote USD 3.15 per kg chargeable, SIN to DOH, airport to airport only.';
+    const bModel = { unit: 'per_kg' as const, unit_amount: 3.15, unit_said: 'per kg chargeable', coverage_from: 'airport' as const, coverage_to: 'airport' as const, covers_to: 'DOH', coverage_text: 'airport to airport only' };
+    const b = q(await viaModel(bMail, bModel, 'AIR', { chargeable_kg: 210 }, undefined, AIR_PLACES));
+    expect(b.coverage).toMatchObject({ from: 'airport', to: 'airport', covers_to: 'DOH', limited: true });
+    // [B2, round 4.0 W3] WITHOUT the lane's places (a reply about two lanes, or no lane known) no place is taken: the own-end check cannot run, so the reading stays limited with no place
+    expect(q(await viaModel(aMail, aModel)).coverage).toMatchObject({ from: 'port', to: 'port', covers_to: null, limited: true });
+    expect(q(await viaModel(bMail, bModel, 'AIR', { chargeable_kg: 210 })).coverage).toMatchObject({ covers_to: null, limited: true });
+  });
+  it('never a reaching reading: a route end with no limiting words ("door to door Sharjah - Doha", "FRA - DOH airport to airport") is NOT taken', async () => {
+    const d = q(await viaModel('USD 1,800 per truck, door to door Sharjah - Doha.', { unit: 'per_truck', unit_amount: 1800, unit_said: 'per truck', coverage_from: 'door', coverage_to: 'door', coverage_text: 'door to door Sharjah - Doha' }, 'FTL', { trucks: 1 }));
+    expect(d.coverage?.covers_to ?? null).toBeNull();
+    expect(d.coverage?.limited).toBeUndefined();
+    const a = q(await viaModel('Air freight FRA - DOH airport to airport USD 2.35 per kg.', { unit: 'per_kg', unit_amount: 2.35, unit_said: 'per kg', coverage_from: 'airport', coverage_to: 'airport', coverage_text: 'FRA - DOH airport to airport' }, 'AIR', { chargeable_kg: 320 }));
+    expect(a.coverage?.covers_to ?? null).toBeNull();
+  });
+  it('never the lane’s destination: a place that names it is not taken (the rate stays limited, with no place)', () => {
+    const read: PartnerReplyRead = { kind: 'quote', currency: 'USD', unit_amount: 2450, unit: 'per_container', transit_days: null, etd: null, valid_until: null, carrier: null, notes: null, routing: null, via_port: null,
+      coverage: { from: 'port', to: 'port', covers_to: null, text: 'port to port, Doha only', limited: true }, charges: [], charge_notes: [], warnings: [], confidence: 'sure', read_by: 'model' } as unknown as PartnerReplyRead;
+    const text = 'USD 2,450 per 40HC, port to port, Doha only. Excl. inland haulage.';
+    const places = { origin: { locode: 'CNSHA', names: ['Shanghai'] }, destination: { locode: 'QADOH', names: ['Doha'] } };
+    expect((withLimitPlace(read, text, places) as PartnerQuoteRead).coverage).toMatchObject({ covers_to: null, limited: true });
+    expect(withLimitPlace(read, text)).toBe(read);   // [B2] no places: the reading is returned unchanged
+    const elsewhere = { origin: places.origin, destination: { locode: 'QAMES', names: ['Mesaieed'] } };
+    expect((withLimitPlace(read, text, elsewhere) as PartnerQuoteRead).coverage).toMatchObject({ covers_to: 'Doha', limited: true });
+    // through the code the place resolves to
+    expect((withLimitPlace(read, text, { ...places, destination: { locode: 'QADOH', names: ['Doha Port'] }, codeOf: (w) => (w === 'Doha' ? 'QADOH' : null) }) as PartnerQuoteRead).coverage?.covers_to).toBeNull();
+  });
+  it('a reading that is not limited is never given a place; nor are words that are not a place ("valid for Hapag Lloyd only", amounts in words, a country)', () => {
+    expect(limitPlaceOf('Rate valid for Hapag Lloyd only. Excl. inland haulage.')).toBeNull();
+    expect(limitPlaceOf('Total USD Two Thousand Four Hundred Only. Excl. delivery.')).toBeNull();
+    expect(limitPlaceOf('Port to port, Qatar only. Excl. delivery.', new Set(['qatar']))).toBeNull();
+    expect(limitPlaceOf('Excl. delivery to Doha only.')).toBeNull();   // a clause that excludes something names what is NOT covered
+    expect(limitPlaceOf('Rate is up to DOH airport only.')).toBe('DOH');
   });
   it('a delivery-word place is kept ("up to Jebel Ali only")', async () => {
     const r = q(await viaModel('USD 2,000 per 40HC, rate up to Jebel Ali only.', { ...FCL, coverage_to: 'port', covers_to: 'Jebel Ali', coverage_text: 'rate up to Jebel Ali only' }));

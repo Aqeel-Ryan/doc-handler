@@ -4,6 +4,7 @@ import { hasPlaceholderShape, PLACEHOLDER_CLASSES, placeholderExact } from '@spo
 import { foldArabic } from '../../intake/src/read/arabic.ts';
 import { squash } from '../../intake/src/read/ground.ts';
 import { buildDictionary, EMPTY_DICTIONARY, foldToken, MAX_DICTIONARY_KEYS, restoreDeep, restoreString, shieldText, type DictionaryRecords } from '../src/index.ts';
+import { ShieldError } from '../src/shield/shield.ts';
 
 const RECORDS: DictionaryRecords = {
   customers: [{ id: 'c1', name: 'ABC Trading LLC' }, { id: 'c2', name: 'Al Noor Trading' }, { id: 'c3', name: 'Al Noor Logistics' }, { id: 'c4', name: 'Hamad Steel Ltd' }, { id: 'c5', name: 'Café Délice' }, { id: 'c6', name: 'الفجر للتجارة' }, { id: 'c7', name: 'Gulf Star' }],
@@ -75,9 +76,9 @@ describe('matching', () => {
     expect(shieldText('Rashid called about it', buildDictionary({})).text).toBe('Rashid called about it');
     expect(shieldText('From: Rashid Kareem <r@z.test>\nRashid called', EMPTY_DICTIONARY).text).toBe('From: OUTSIDE_PERSON_1 <OUTSIDE_EMAIL_1>\nOUTSIDE_PERSON_1 called');
   });
-  it('every address goes whole, with its kind; a known bare domain goes, a free-mail one stays', () => {
+  it('every address goes whole, with its kind; a known bare domain goes, and since round 4.0 any other domain too (a free-mail one is OUTSIDE)', () => {
     const s = sh('Write to ahmed@abc-trading.test or ops@marsa.example; see www.abc-trading.test. My gmail.com box: x.y@gmail.com');
-    expect(s.text).toBe('Write to CUSTOMER_EMAIL_1 or COLLEAGUE_EMAIL_1; see CUSTOMER_DOMAIN_1. My gmail.com box: OUTSIDE_EMAIL_1');
+    expect(s.text).toBe('Write to CUSTOMER_EMAIL_1 or COLLEAGUE_EMAIL_1; see CUSTOMER_DOMAIN_1. My OUTSIDE_DOMAIN_1 box: OUTSIDE_EMAIL_1');
   });
   it('phones: international form, after a phone word (also Arabic-Indic digits), or a known number; never a figure with a unit, a date, a container or a reference', () => {
     const s = sh('Call +974 4412 3456, mob: 5512 3456, جوال: ٥٥١٢٣٤٥٧ or 5555 1234. 18000 kg, 12/01/2027, MSCU1234567, RFQ-2026-0042, 2 x 40HC');
@@ -135,14 +136,108 @@ describe('the kind each placeholder carries is decided by code from the records 
     expect(shieldText('Zebrafinch Foods (q@zebrafinch.test)', other).text).toBe(shieldText('Argus Trading LLC (buyer@argus.test)', d).text);
   });
   it('identity leak: no record name, address, local part, domain or phone digits survive, and every placeholder is a kind and a number only', () => {
-    const t = 'From: Ahmed Saleh <buyer@argus.test>\nArgus Trading LLC asks Seaway Lines (rates@seaway.test, www.seaway.test) via Sara Haddad <sara@marsa.example>.\nCall +974 5555 1234 or 5555 1234. Consignee: Zamil Ceramics. Write to argus.boss@gmail.com.\nRegards,\nAhmed';
+    const t = 'From: Ahmed Saleh <buyer@argus.test>\nArgus Trading LLC asks Seaway Lines (rates@seaway.test, www.seaway.test) via Sara Haddad <sara@marsa.example>.\nCall +974 5555 1234 or 5555 1234. Consignee: Zamil Ceramics. Write to argus.boss@gmail.com.\n'
+      + 'Also Qasimi Marine Supplies FZE (https://qasimi-marine.ae/contact, Tel: 4433 2211) and شركة الريان للتجارة, هاتف 44556677.\nRegards,\nAhmed';
     const s = shieldText(t, d);
     const low = s.text.toLowerCase();
-    for (const n of ['ahmed', 'saleh', 'argus', 'seaway', 'sara', 'haddad', 'zamil', 'marsa', 'buyer@', 'rates@', 'boss', '5555', '1234', 'argus.test', 'seaway.test', 'marsa.example']) expect(low, n).not.toContain(n);
+    // round 4.0: also a company named for the first time (Latin and Arabic), a domain no record knows, a local number after a phone word
+    for (const n of ['ahmed', 'saleh', 'argus', 'seaway', 'sara', 'haddad', 'zamil', 'marsa', 'buyer@', 'rates@', 'boss', '5555', '1234', 'argus.test', 'seaway.test', 'marsa.example',
+      'qasimi', 'marine supplies', 'qasimi-marine', '4433', '2211', 'الريان', '44556677']) expect(low, n).not.toContain(n);
     const issued = new RegExp(`^(?:${PLACEHOLDER_CLASSES.join('|')})_\\d{1,3}$`);
     for (const k of s.mapping.keys()) expect(k, k).toMatch(issued);
     expect([...s.text.matchAll(placeholderExact())].every((m) => s.mapping.has(m[0]))).toBe(true);
     expect(restoreDeep(s.text, s.mapping)).toEqual({ ok: true, value: t.replace(/\nAhmed$/, '\nAhmed Saleh') });   // the first name alone comes back as the first written form (3.1)
+  });
+});
+
+describe('round 4.0: companies by their legal form, every domain, phones after a phone word, ids and amounts untouched (NAME-SHIELD.md "[4.0, 8 Dec]")', () => {
+  const D4 = buildDictionary({ customers: [{ id: 'c1', name: 'Zamzam Foods' }], persons: [{ id: 'u1', name: 'Ahmed Saleh', kind: 'CUSTOMER' }], ownDomains: ['marsa.example'], protectedNames: ['Doha', 'Jebel Ali', 'Shanghai'] });
+  const s4 = (t: string) => shieldText(t, D4).text;
+  it.each([
+    ['Rashidi Foods LLC'], ['Rashidi Foods L.L.C.'], ['Rashidi Foods WLL'], ['Rashidi Foods W.L.L.'], ['Rashidi Foods Co.'], ['Rashidi Foods Company'], ['Rashidi Foods Est.'],
+    ['Rashidi Foods Establishment'], ['Rashidi Foods FZE'], ['Rashidi Foods FZCO'], ['Rashidi Foods FZ-LLC'], ['Rashidi Trading'], ['Rashidi Trdg'], ['Al Rashidi Trading & Contracting Co. W.L.L.'],
+  ])('a company named for the first time is hidden whole by its legal form: %s', (name) => {
+    // the dot of "Co." and "Est." stays outside the placeholder, as the scan of record names has always done (restore gives it back as written)
+    expect(s4(`Please quote ${name} for 2x40HC FOB Shanghai.`)).toBe(`Please quote OUTSIDE_1${/(?:Co|Est)\.$/.test(name) ? '.' : ''} for 2x40HC FOB Shanghai.`);
+  });
+  it('the Arabic forms: شركة X، مؤسسة X، X للتجارة، X تجارة، X ذ.م.م، X ش.م.م (a clitic letter stays outside)', () => {
+    expect(s4('طلب من شركة الريان اليوم')).toBe('طلب من OUTSIDE_1 اليوم');
+    expect(s4('طلب من مؤسسة النجم الذهبي')).toBe('طلب من OUTSIDE_1');
+    expect(s4('طلب من الريان للتجارة اليوم')).toBe('طلب من OUTSIDE_1 اليوم');
+    expect(s4('طلب من الريان تجارة اليوم')).toBe('طلب من OUTSIDE_1 اليوم');
+    expect(s4('طلب من الريان ذ.م.م اليوم')).toBe('طلب من OUTSIDE_1 اليوم');
+    expect(s4('طلب من الريان ش.م.م اليوم')).toBe('طلب من OUTSIDE_1 اليوم');
+    expect(s4('طلب من شركة الريان للتجارة اليوم')).toBe('طلب من OUTSIDE_1 اليوم');
+    expect(s4('ومؤسسة النجم، ترسل')).toBe('وOUTSIDE_1، ترسل');
+    expect(s4('ومؤسسة النجم ترسل')).toBe('وOUTSIDE_1');   // no suffix and no punctuation: two words are taken (Arabic has no capitals: the bound is the guess, REVIEW-LATER)
+  });
+  it('the name alone, later in the same text, is the same placeholder; two new companies are two', () => {
+    expect(s4('Rashidi Foods LLC asks. Rashidi Foods will pay. Kareem Steel FZE too.')).toBe('OUTSIDE_1 asks. OUTSIDE_1 will pay. OUTSIDE_2 too.');
+  });
+  it('kind OUTSIDE unless the records say otherwise: a record\'s name with a legal form after it is that record', () => {
+    expect(s4('Zamzam Foods FZE and Zamzam Foods')).toBe('CUSTOMER_1 and CUSTOMER_1');
+    expect(s4('Ahmed Saleh of Rashidi Trading')).toBe('CUSTOMER_PERSON_1 of OUTSIDE_1');
+  });
+  it('bounded: at most 5 words, never across a line break or a sentence end, never a stop word, a figure, a place or a carrier', () => {
+    expect(s4('Alpha Bravo Charlie Delta Echo Foxtrot Trading')).toBe('Alpha OUTSIDE_1');
+    expect(s4('Kareem\nRashidi Foods LLC')).toBe('Kareem\nOUTSIDE_1');
+    expect(s4('We met Kareem. Rashidi Foods LLC called.')).toBe('We met Kareem. OUTSIDE_1 called.');
+    expect(s4('Dear Rashidi Foods LLC team')).toBe('Dear OUTSIDE_1 team');
+    expect(s4('Doha Rashidi Foods LLC, Jebel Ali Kareem Steel FZE')).toBe('Doha OUTSIDE_1, Jebel Ali OUTSIDE_2');
+    expect(s4('Doha Trading LLC ships from Shanghai Trading Co.')).toBe('Doha Trading LLC ships from Shanghai Trading Co.');
+    expect(s4('Maersk Line Co. and Qatar Airways Co. and Emirates Trading')).toBe('Maersk Line Co. and Qatar Airways Co. and Emirates Trading');
+    expect(s4('2 x 40HC Trading, 500 KG Co., FOB Trading, USD Trading')).toBe('2 x 40HC Trading, 500 KG Co., FOB Trading, USD Trading');
+  });
+  it('not hidden: a legal form the owner did not name, a lower-case "trading" or "co", words that are all common with a weak legal form', () => {
+    expect(s4('Rashidi Foods Ltd and Rashidi Group')).toBe('Rashidi Foods Ltd and Rashidi Group');
+    expect(s4('a trading company, co-loader, our Company, The Company')).toBe('a trading company, co-loader, our Company, The Company');
+    expect(s4('Global Shipping Trading, Sea Freight Company')).toBe('Global Shipping Trading, Sea Freight Company');
+    expect(s4('Gulf Steel LLC')).toBe('OUTSIDE_1');   // two common words before a strong legal form are still a name
+  });
+  it('every domain or URL that is not ours is hidden (OUTSIDE_DOMAIN); ours keeps its kind; the path goes with it, an id in it stays', () => {
+    expect(s4('see www.rashidi.com, rashidi.co.uk/rates, https://portal.rashidi.ae/login?x=1, http://rashidi.test.')).toBe('see OUTSIDE_DOMAIN_1, OUTSIDE_DOMAIN_2, OUTSIDE_DOMAIN_3, OUTSIDE_DOMAIN_4.');
+    expect(s4('see www.marsa.example and portal.marsa.example/x')).toBe('see COLLEAGUE_DOMAIN_1 and COLLEAGUE_DOMAIN_2');
+    expect(s4('track at rashidi.com/rfq/RFQ-2026-0042 now')).toBe('track at OUTSIDE_DOMAIN_1/RFQ-2026-0042 now');
+    expect(s4('rashidi.com and RASHIDI.COM')).toBe('OUTSIDE_DOMAIN_1 and OUTSIDE_DOMAIN_1');
+  });
+  it('[4.0 W3] a full stop with no space after it is never a domain: a capital letter after the stop, a place, an equipment code or a day word before it', () => {
+    for (const t of ['Please quote to Jeddah.My cargo is ready', '2 x 40HC.In addition we need a reefer', 'Monday.Cargo is ready', 'to doha.my cargo', '2 x 40hc.in addition', 'TO DOHA.MY CARGO', 'ready monday.cargo is', 'to Doha.qa today'])
+      expect(s4(t)).toBe(t);
+  });
+  it('[4.0 W3] a real domain is still hidden: a hyphen, a one-letter host with a path, a scheme with capitals', () => {
+    expect(s4('see marsa-test.com now')).toBe('see OUTSIDE_DOMAIN_1 now');
+    expect(s4('see x.co/path now')).toBe('see OUTSIDE_DOMAIN_1 now');
+    expect(s4('open https://A.B.com now')).toBe('open OUTSIDE_DOMAIN_1 now');
+  });
+  it('never a domain: an abbreviation, a file name, a figure, a legal form', () => {
+    const t = 'e.g. i.e. W.L.L. L.L.C. Co.Ltd invoice.pdf rates.xlsx 1.5 cbm 8471.30.00 No.5 a.m. U.S.A.';
+    expect(s4(t)).toBe(t);
+  });
+  it('a local number after a phone word is a phone (Latin and Arabic words, a second number after the first); never a figure with a unit', () => {
+    expect(s4('Tel: 4412 3456, Mob 5555 1234, Tel/Fax: 4433 2211 / 4433 2212, call me on 3344 5566, T: 3311 2233, WhatsApp 66554433'))
+      .toBe('Tel: OUTSIDE_PHONE_1, Mob OUTSIDE_PHONE_2, Tel/Fax: OUTSIDE_PHONE_3 / OUTSIDE_PHONE_4, call me on OUTSIDE_PHONE_5, T: OUTSIDE_PHONE_6, WhatsApp OUTSIDE_PHONE_7');
+    expect(s4('هاتف: 44123456، جوال ٥٥١٢٣٤٥٧، رقم الهاتف 44556677، واتساب 33221100')).toBe('هاتف: OUTSIDE_PHONE_1، جوال OUTSIDE_PHONE_2، رقم الهاتف OUTSIDE_PHONE_3، واتساب OUTSIDE_PHONE_4');
+    expect(s4('Tel: 4412 3456. 18 pallets')).toBe('Tel: OUTSIDE_PHONE_1. 18 pallets');
+    expect(s4('direct 1500000 kg, phone 2500000 USD')).toBe('direct 1500000 kg, phone 2500000 USD');
+    expect(s4('the number 4412 3456 alone')).toBe('the number 4412 3456 alone');   // no phone word, no +/00: the stated gap
+  });
+  it('digits inside ids and amounts are never touched', () => {
+    const t = 'RFQ-2026-0042, PO/2026/118, booking 0012345678, Bkg No: 00987654321, B/L 0044556677, AWB 00123456789, MSCU1234567, MSCU 123456 7, HS 8471.30.00, HS code 84713000, '
+      + 'id 0a000000-0000-4000-8000-0000000000a1, USD 1,250.00, AED 3500, 18,000 kg, 1,250,000, + 2500000 USD, 00 1500000 kg, ref 0097 4441 2345';
+    expect(s4(t)).toBe(t);
+  });
+  it('[N2, round 4.0 W3] a name that overlaps a kept id or amount is still hidden: the words outside it get the name\'s placeholder, the id or amount stays as written', () => {
+    const D = buildDictionary({ ...RECORDS, customers: [...(RECORDS.customers ?? []), { id: 'c8', name: 'Noor 2,500 Trading' }, { id: 'c9', name: 'Rashid MSCU1234567 Co' }] });
+    // "Ahmed USD" is read as the name after "Dear": the amount USD 500 stays, Ahmed is hidden (before: the whole span was dropped and Ahmed stayed readable)
+    expect(shieldText('Dear Ahmed USD 500 per container', D).text).toBe('Dear OUTSIDE_PERSON_1 USD 500 per container');
+    expect(shieldText('Hi Omar AED 3500 ok', D).text).toBe('Hi OUTSIDE_PERSON_1 AED 3500 ok');
+    const s = shieldText('Quote for Noor 2,500 Trading please; Rashid MSCU1234567 Co booked', D);
+    expect(s.text).toBe('Quote for CUSTOMER_1 2,500 CUSTOMER_1 please; CUSTOMER_2 MSCU1234567 CUSTOMER_2 booked');
+  });
+  it('[N2, round 4.0 W3] when a kept amount cuts a word of a name the text cannot be hidden cleanly: the shield throws and the call is refused (never a readable name)', () => {
+    const D = buildDictionary({ ...RECORDS, customers: [...(RECORDS.customers ?? []), { id: 'c8', name: 'Al Saed 2000 Trading' }] });
+    // "aed 2000" (AED 2000) starts inside "Saed"
+    expect(() => shieldText('Quote for Al Saed 2000 Trading please', D)).toThrow(ShieldError);
   });
 });
 

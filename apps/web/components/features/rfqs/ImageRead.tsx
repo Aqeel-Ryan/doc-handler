@@ -18,6 +18,8 @@ const BOOLEAN_FIELDS = new Set(['dangerous_goods', 'reefer']);
  * mark, Edit and Stop), "Confirmed by the mail's text" (a figure the mail's own text states with its unit: image rule 7 (a), decided by the server, the sentence shown; collapsed, one click away) and "Still need
  * you" (the rest). The groups only say what to look at first: the one tick below and the step's button confirm ALL of them as what was on screen. Nothing is learned from a figure; no figure is confirmed alone.
  * With nothing in the first two groups the panel looks as it did before (one list).
+ * Round 4.0: rule 7 (b) adds "Confirmed by arithmetic" (a count, weight or volume whose own sentence in the image holds a sum that gives it, the sum shown), beside the text group; a figure the second
+ * reading of the image gave otherwise is marked "Two readings differ" (a flag only: the value is the first reading's, nothing is picked).
  *
  * Fields read from a scan or a photo are marked, each with the sentence the model transcribed for it and the file it came from, until a person checks them against the attachment and presses
  * "Confirm these fields" (one click, or after correcting a value). Partner requests cannot start before that. The sentences are shown to staff who may edit the RFQ only.
@@ -38,6 +40,8 @@ export function ImageRead({ rfqId, view, canEdit, value, onChange, refusal, memo
   const memoryItems = open ? memory.filter((i) => i.kind === 'image_words' && view.fields.some((f) => `image.${f.name}` === i.target)) : [];
   const inMemory = new Set(memoryItems.map((i) => i.target.slice('image.'.length)));
   const proved = open ? view.fields.filter((f) => f.group === 'proved' && !inMemory.has(f.name)) : [];
+  const byText = proved.filter((f) => f.proofHow !== 'arithmetic');
+  const bySum = proved.filter((f) => f.proofHow === 'arithmetic');
   const need = view.fields.filter((f) => !inMemory.has(f.name) && !proved.includes(f));
   const grouped = memoryItems.length > 0 || proved.length > 0;
   const fieldRow = (f: ImageReadField) => {
@@ -56,12 +60,14 @@ export function ImageRead({ rfqId, view, canEdit, value, onChange, refusal, memo
             )
           ) : <b dir="auto" data-testid={`image-value-${f.name}`}>{BOOLEAN_FIELDS.has(f.name) ? (f.value ? <T>Yes</T> : <T>No</T>) : <Latin>{show(f.value)}</Latin>}</b>}
           {f.by === 'person' && <span className="chip" data-testid={`image-by-${f.name}`}><T>Corrected by a person</T></span>}
+          {open && f.readingsDiffer && <span className="chip flag-chip" data-testid={`image-two-readings-${f.name}`}><T>Two readings differ</T></span>}
         </div>
         {f.evidence && (
           <blockquote className="muted small image-evidence" dir="auto" data-testid="image-evidence" style={{ margin: '2px 0 0' }}>“{f.evidence}”</blockquote>
         )}
         {f.filename && <div className="muted small" data-testid="image-file"><T>Attachment:</T> <Latin>{f.filename}</Latin></div>}
-        {open && f.group === 'proved' && f.proof && <div className="muted small" data-testid="image-proof"><T>In the mail’s text:</T> <q dir="auto">{f.proof}</q></div>}
+        {open && f.group === 'proved' && f.proof && f.proofHow !== 'arithmetic' && <div className="muted small" data-testid="image-proof"><T>In the mail’s text:</T> <q dir="auto">{f.proof}</q></div>}
+        {open && f.group === 'proved' && f.proof && f.proofHow === 'arithmetic' && <div className="muted small" data-testid="image-proof-sum"><T>The sum in the image:</T> <Latin>{f.proof}</Latin></div>}
       </li>
     );
   };
@@ -83,11 +89,18 @@ export function ImageRead({ rfqId, view, canEdit, value, onChange, refusal, memo
             <ul className="recommended-list">{memoryItems.map((i) => <RecommendedItem key={i.target} i={i} canEdit={canEdit && !view.confirmed} onEdit={(x) => onEdit?.(x)} />)}</ul>
           </section>
         )}
-        {grouped && proved.length > 0 && (
+        {grouped && byText.length > 0 && (
           <details className="image-group" data-testid="image-group-proved">
-            <summary><T vars={{ n: proved.length }}>{'Confirmed by the mail’s text ({n})'}</T></summary>
+            <summary><T vars={{ n: byText.length }}>{'Confirmed by the mail’s text ({n})'}</T></summary>
             <p className="muted small" style={{ margin: 0 }}><T>The mail’s own text states each of these figures with its unit, in the sentence shown. Your tick below confirms them with the rest.</T></p>
-            <ul className="plain-list">{proved.map(fieldRow)}</ul>
+            <ul className="plain-list">{byText.map(fieldRow)}</ul>
+          </details>
+        )}
+        {grouped && bySum.length > 0 && (
+          <details className="image-group" data-testid="image-group-arithmetic">
+            <summary><T vars={{ n: bySum.length }}>{'Confirmed by arithmetic ({n})'}</T></summary>
+            <p className="muted small" style={{ margin: 0 }}><T>The image’s own figures add up, in the sums shown. Your tick below confirms them with the rest.</T></p>
+            <ul className="plain-list">{bySum.map(fieldRow)}</ul>
           </details>
         )}
         {grouped && need.length > 0 && <h3 className="small" data-testid="image-group-need-h"><T>Still need you</T></h3>}

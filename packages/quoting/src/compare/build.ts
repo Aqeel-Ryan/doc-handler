@@ -7,8 +7,8 @@ import { equipmentKeyOf, priceTariffLines } from '../tariff/price.ts';
 import { tariffFor } from '../tariff/service.ts';
 import { neededComponents, type TariffOffer, type ComparedReason, type Component, type CustomerRole, type Needed, type PartResult } from './components.ts';
 import { ackSatisfied, storedAck, unpricedItems } from './ack.ts';
-import { stopShortAnswers } from './stop-short-answers.ts';
-import { stopsShort } from './coverage.ts';
+import { confirmedPlaceAliases, coverageNoAnswers, stopShortAnswers } from './stop-short-answers.ts';
+import { reachesDestination, stopsShort, type DestinationFacts } from './coverage.ts';
 import { missingQuantityText, reasonText } from '../reasons.ts';
 import { comparedAcrossLanes, planOptions, scheduleOf } from './lanes.ts';
 import { companyRateBook } from '../fx/service.ts';
@@ -103,6 +103,9 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
 
   const runId = randomUUID();
   const answeredShort = await stopShortAnswers(tx, rfqId);   // "No, one lane is enough": those quotes stop short for good (incomplete, never cheaper, never suggested)
+  const answeredNo = await coverageNoAnswers(tx, rfqId);     // owner, round 4.0: a "No" to the coverage question makes the option incomplete at once
+  const aliases = await confirmedPlaceAliases(tx, rfqId);    // places match exactly or by an alias a person confirmed
+  const destOf = (d: LaneFacts, interLane: boolean): DestinationFacts => ({ locode: d.ctx.lane.destLocode, names: d.destNames, mode: d.ctx.lane.mode, functions: d.destFn, interLane, aliases });
   const rows: OptionRow[] = used.map((parts) => option(parts));
 
   function option(parts: PQ[]): OptionRow {
@@ -116,7 +119,10 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
       const total = q.total_amount == null ? null : Number(q.total_amount);
       // the lines a PERSON typed under freight or other are part of the freight; the ones read from a mail keep their old meaning (shown, not added)
       const freightExtras = sectionTotals(x.charges.filter((c) => (c as { hand?: boolean }).hand && (c.section === 'freight' || c.section === 'other'))).map((t) => ({ currency: t.currency, total: t.total }));
-      return { q, x, input: { freight: { amount: total, currency: q.currency.trim() }, sections, chargeNotes: x.charge_notes, covers: q.covers ?? null, freightExtras } };
+      // the last quote's rate reaches the final destination by its coverage reading: our tariff never fills that destination (owner, round 4.0). A person's "No" to the coverage question
+      // leaves the destination a gap without the tariff (the price stays the one they saw); "one lane is enough" on a lane review keeps the earlier behaviour (the tariff fills)
+      const reading = k === parts.length - 1 && !answeredShort.has(q.id) && reachesDestination(q.coverage, destOf(destFacts(k), pair && k === 0));
+      return { q, x, input: { freight: { amount: total, currency: q.currency.trim() }, sections, chargeNotes: x.charge_notes, covers: q.covers ?? null, freightExtras, reaches: reading && !answeredNo.has(q.id), reachDenied: reading && answeredNo.has(q.id) } };
     });
     const cmp = comparedAcrossLanes(needed, prepared.map((p) => p.input), (a, c) => { const v = convertWithSources(a, c, currency, book); if (v) fxUsed.push(...v.usedRates); return v ? v.amount : null; }, currency, tariffOffer);
     const reasons: Reason[] = cmp.reasons.map((r: ComparedReason) => ({ code: r.code, component: r.component, text: r.text, params: r.params }));
@@ -146,11 +152,16 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
     // stops short of the destination (what the coverage says; nothing inferred): each quote against the destination of the lane it prices
     parts.forEach((q, k) => {
       const d = destFacts(k);
-      const short = stopsShort(q.coverage, { locode: d.ctx.lane.destLocode, names: d.destNames, mode: d.ctx.lane.mode, functions: d.destFn, interLane: pair && k === 0 });
+      const short = stopsShort(q.coverage, destOf(d, pair && k === 0));
       if (short) reasons.push({ code: 'stops_short', component: 'destination', text: short.text, params: pair ? { ...short.params, leg: String(k + 1) } : short.params });
-      else if (answeredShort.has(q.id)) {
-        const said = answeredShort.get(q.id)!, where = d.destNames.find((n) => n.trim()) ?? d.ctx.lane.destLocode ?? 'the destination';
-        reasons.push({ code: 'stops_short', component: 'destination', text: said.place ? `The rate stops at ${said.place}, short of ${where}.` : `A coordinator confirmed the rate does not reach ${where}.`, params: said.place ? { stops: said.place, dest: where } : { said: said.evidence ?? 'confirmed by a coordinator', dest: where } });
+      else if (answeredShort.has(q.id) || answeredNo.has(q.id)) {
+        // "one lane is enough" on the lane review, or (owner, round 4.0) a "No" to the coverage question: incomplete at once, with the place the person named
+        const said = answeredShort.get(q.id) ?? answeredNo.get(q.id)!, where = d.destNames.find((n) => n.trim()) ?? d.ctx.lane.destLocode ?? 'the destination';
+        const leg: Record<string, string> = pair ? { leg: String(k + 1) } : {};
+        reasons.push(said.place
+          ? { code: 'stops_short', component: 'destination', text: `The rate stops at ${said.place}, short of ${where}.`, params: { stops: said.place, dest: where, ...(said.from ? { by: 'coordinator' } : {}), ...leg } as Record<string, string> }
+          : said.from ? { code: 'stops_short', component: 'destination', text: `A coordinator says the rate does not cover delivery to ${where}.`, params: { by: 'coordinator', dest: where, ...leg } }
+            : { code: 'stops_short', component: 'destination', text: `A coordinator confirmed the rate does not reach ${where}.`, params: { said: said.evidence ?? 'confirmed by a coordinator', dest: where, ...leg } });
       }
     });
 

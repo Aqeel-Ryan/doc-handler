@@ -1,13 +1,14 @@
 import { z } from 'zod';
 import type { Tx } from '@spot/db';
 import { PLACEHOLDER_SENTENCE, type JsonReader } from '@spot/kernel';
-import { LEGIBILITY, NO_TYPED_TEXT, PICTURES_ARE_DATA } from './prompt-blocks.ts';
+import { LEGIBILITY, NO_TYPED_TEXT, PICTURES_ARE_DATA, SECOND_READING } from './prompt-blocks.ts';
 import {
-  appearsIn, arabicReeferStated, ENQUIRY_BASE_SCHEMA, groundModel, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS,
+  appearsIn, arabicReeferStated, ENQUIRY_BASE_SCHEMA, groundModel, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, proveFigureByArithmetic,
   type Facts, type ImageEnquiryFile, type ImageEnquiryResult, type ImageField, type ImageFileStatus, type ImageReadField, type ModelEnquiry,
 } from '@spot/intake';
-import { imageReadState, noteExtraImages } from './cap.ts';
-import { VISION_READ_TASK } from './limits.ts';
+import { imageReadState, noteExtraImages, type ReadPass } from './cap.ts';
+import { ENQUIRY_COMPARED, enquiryReadingsDiffer } from './checks.ts';
+import { VISION_READ_TASK, VISION_SECOND_TASK } from './limits.ts';
 import { capMessage, type Lang } from './messages.ts';
 import { prepareImages, type FileRead, type Prepared, type VisionAttachment } from './prepare.ts';
 
@@ -61,6 +62,8 @@ Evidence: for every value you give, copy the sentence or line it comes from into
 Copy places exactly as written. Weights in kilograms (convert tonnes), volumes in cubic metres, dates as YYYY-MM-DD only when the image gives the date. Use "" (or 0, false, or mode "none") for anything that is not visible. An Incoterm, a place, a quantity or a name is given only when the image shows it; the consignee, shipper and notify party only when the image names them.
 ${LEGIBILITY} When the pictures are not a request for a freight quote, set is_enquiry false and say why in legibility_note.
 ${PLACEHOLDER_SENTENCE}`;
+/** The second, independent reading of a customer's request image (round 4.0): the same prompt with SECOND_READING after it (prompt id vision-read-enquiry-second). */
+export const VISION_ENQUIRY_SECOND_INSTRUCTIONS = `${VISION_ENQUIRY_INSTRUCTIONS}\n${SECOND_READING}`;
 
 export interface EnquiryVisionContext {
   today: Date;
@@ -136,14 +139,15 @@ const unreadable = (reason: string, files: FileRead[], notes: string[] = [], rea
  * ONE vision call per mail (or per upload): every prepared image and PDF goes in one request, in order. The reading is never trusted: it carries readFromImage true, confidence 'unsure', every field's
  * evidence sentence, and the RFQ made from it waits for a person to confirm the fields. The daily cap is the same one the partner reads use.
  */
-export async function readEnquiryFromImagesDetailed(input: Prepared | VisionAttachment[], reader: JsonReader | null, ctx: EnquiryVisionContext): Promise<EnquiryVisionResult> {
+export async function readEnquiryFromImagesDetailed(input: Prepared | VisionAttachment[], reader: JsonReader | null, ctx: EnquiryVisionContext, o: { /** 'second': the second, independent reading (round 4.0): its own task, prompt and cap. */ pass?: ReadPass } = {}): Promise<EnquiryVisionResult> {
+  const pass: ReadPass = o.pass ?? 'first';
   const prepared = Array.isArray(input) ? await prepareImages(input) : input;
   const { files, results } = prepared;
   if (!files.length) return unreadable(results.find((r) => r.status === 'not_read')?.reason ?? 'there is no image or scanned page to read', results);
   if (!reader) return unreadable('the model is not connected, so images cannot be read', results);
   const reads = prepared.reads;
   if (ctx.cap) {
-    const st = await imageReadState(ctx.cap.tx, ctx.cap.now);
+    const st = await imageReadState(ctx.cap.tx, ctx.cap.now, pass);
     if (st.limit <= 0 || reads > st.remaining) {
       const message = capMessage(ctx.cap.language);
       return { result: { kind: 'capped', message, files: statuses(results.map((r) => (r.status === 'read' ? { ...r, status: 'not_read' as const, reason: `not read: ${capMessage('en')}` } : r))), notes: [message] }, reads: 0, failed: false };
@@ -155,12 +159,12 @@ export async function readEnquiryFromImagesDetailed(input: Prepared | VisionAtta
   const calls0 = (reader as { usage?: { calls: number } }).usage?.calls;
   let threw = false;
   const raw = await reader.readJson({
-    name: VISION_READ_TASK, instructions: VISION_ENQUIRY_INSTRUCTIONS, schema: VISION_ENQUIRY_SCHEMA, text, maxTokens: 6000,
+    name: pass === 'second' ? VISION_SECOND_TASK : VISION_READ_TASK, instructions: pass === 'second' ? VISION_ENQUIRY_SECOND_INSTRUCTIONS : VISION_ENQUIRY_INSTRUCTIONS, schema: VISION_ENQUIRY_SCHEMA, text, maxTokens: 6000,
     images: files.flatMap((f) => (f.image ? [f.image] : [])), documents: files.flatMap((f) => (f.document ? [f.document] : [])),
   }).catch(() => { threw = true; return null; });
   const failed = threw || (reader.failures ?? 0) > before;
   const live = failed || calls0 === undefined || ((reader as { usage?: { calls: number } }).usage?.calls ?? 0) > calls0;
-  if (ctx.cap && live) await noteExtraImages(ctx.cap.tx, reads, 'vision', failed ? 'failed' : 'ok', ctx.cap.now);
+  if (ctx.cap && live) await noteExtraImages(ctx.cap.tx, reads, 'vision', failed ? 'failed' : 'ok', ctx.cap.now, pass);
   if (failed) return unreadable('the reading service did not answer, so the image was not read', results, ['The image reading failed.'], reads, true);
   const parsed = VisionEnquiryZ.safeParse(raw);
   if (!parsed.success) return unreadable('the model gave no usable reading of the image', results, ['The model gave no usable answer.'], reads);
@@ -180,6 +184,21 @@ export async function readEnquiryFromImages(input: Prepared | VisionAttachment[]
   return (await readEnquiryFromImagesDetailed(input, reader, ctx)).result;
 }
 
+/**
+ * THE SECOND READING of a customer's request image (round 4.0; LEARNING.md 3.7 "Two readings: check"): when the first reading has a figure (a count, the weight, the volume, a date) that is not already proved by
+ * arithmetic inside its own sentence (rule 7 (b)), the same images are read again by a second, independent call (task vision-read-second, prompt vision-read-enquiry-second, its own daily cap) and each figure
+ * is compared. A figure the two give otherwise is marked readings 'differ' ("Two readings differ"); its value stays the FIRST reading's, nothing is picked. No second reading (capped, failed, no usable answer): no mark.
+ */
+export async function secondReadingOfEnquiry(prepared: Prepared, reader: JsonReader | null, ctx: EnquiryVisionContext, first: EnquiryVisionResult): Promise<EnquiryVisionResult> {
+  if (first.result.kind !== 'read' || !reader) return first;
+  const open = first.result.read.fields.filter((f) => (ENQUIRY_COMPARED as readonly string[]).includes(f.name) && !proveFigureByArithmetic(f.name, f.value, f.evidence));
+  if (!open.length) return first;
+  const differ = enquiryReadingsDiffer(open, await readEnquiryFromImagesDetailed(prepared, reader, ctx, { pass: 'second' }));
+  if (!differ?.length) return first;
+  const read = first.result.read;
+  return { ...first, result: { ...first.result, read: { ...read, fields: read.fields.map((f) => (differ.includes(f.name) ? { ...f, readings: 'differ' as const } : f)) } } };
+}
+
 /** What the inbound intake and the API call (injected as ReadEnquiryImages): `readEnquiryImages: makeReadEnquiryImages(reader)`. Prepares the files, checks the shared cap, makes the one call. */
 export const makeReadEnquiryImages = (reader: JsonReader | null, language: Lang = 'en') => async (tx: Tx, files: ImageEnquiryFile[], ctx: { today: Date }, o: { now: Date }): Promise<ImageEnquiryResult> => {
   const prepared = await prepareImages(files.map((f) => ({ id: f.id, filename: f.filename, mime: f.mime, bytes: f.bytes })));
@@ -187,6 +206,7 @@ export const makeReadEnquiryImages = (reader: JsonReader | null, language: Lang 
     const bad = prepared.results.filter((r) => r.status === 'not_read');
     return bad.length ? { kind: 'unreadable', reason: bad.map((r) => `${r.filename}: ${r.reason}`).join('; '), files: statuses(prepared.results), notes: [] } : { kind: 'none', files: statuses(prepared.results), notes: [] };
   }
-  const d = await readEnquiryFromImagesDetailed(prepared, reader, { today: ctx.today, cap: { tx, now: o.now, language } });
+  const vctx: EnquiryVisionContext = { today: ctx.today, cap: { tx, now: o.now, language } };
+  const d = await secondReadingOfEnquiry(prepared, reader, vctx, await readEnquiryFromImagesDetailed(prepared, reader, vctx));
   return d.result;
 };

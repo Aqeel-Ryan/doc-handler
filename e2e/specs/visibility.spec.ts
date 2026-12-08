@@ -86,6 +86,7 @@ test.describe('who sees which RFQ', () => {
   test('nobody has an "All" list: the smart folders are Needs me, Waiting on partners, Waiting on customer, Won and Passed on by me; "all" is refused by the API for a coordinator and a manager', async ({ browser }, info) => {
     const sara = await asPerson(browser, 'sara', info);
     await sara.page.goto('/inbox');
+    await expect(sara.page.getByTestId('smart-folders').locator('button')).toHaveCount(5);   // wait for the folders (the read below does not wait: a race seen in round 4.0)
     const labels = await sara.page.getByTestId('smart-folders').locator('button').allInnerTexts();
     expect(labels).toHaveLength(5);
     for (const l of labels) expect(l.replace(/\d+/g, '').trim()).not.toMatch(/^(all|الكل|الجميع)$/i);

@@ -25,7 +25,17 @@ export interface Key {
 const EMPTY: Key = { outcome: 'nothing', currency: null, unit: null, unit_amount: null, routing: null, via_port: null, coverage: null, transit_days: null, valid_until: null, warnings: false, cautions: '', total: null, options: 0, stopShort: false };
 
 // The lane as the product holds it (productLane): the model is told the lane as the product tells it (askedFor), the reader checks against it, and the total is worked out on it.
-export const ctxOf = (c: PartnerCase, reader: JsonReader | null): QuoteReaderContext => ({ reader, today: TODAY, lane: productLane(c.lane), incoterm: c.incoterm, cargo: c.cargo });
+// The lane's places, as the product gives them for a reply about one lane (replies.ts placesOf; every case here is one lane). Names only: the harness has no place table (locode null, no codeOf).
+// They do not change the request text (askedFor does not use them), so the cassettes are unchanged. Round 4.0 W3 review, B2: without them proposal C takes no place.
+const placesOfCase = (c: PartnerCase): QuoteReaderContext['places'] => {
+  const l = c.lane as PartnerCase['lane'] & { origin?: unknown; destination?: unknown };
+  const name = (v: unknown): string[] => (typeof v === 'string' && v.trim() ? [v.trim()] : []);
+  const origin = name(l.equipment?.origin ?? l.origin), destination = name(l.equipment?.destination ?? l.destination);
+  // round 4.0 W3 review: a case with no lane names would skip proposal C's own-end check silently; every case must name both ends
+  if (!origin.length || !destination.length) throw new Error(`partner case ${c.id}: the lane names no ${!origin.length ? 'origin' : 'destination'} (placesOfCase needs both)`);
+  return { origin: { locode: null, names: origin }, destination: { locode: null, names: destination } };
+};
+export const ctxOf = (c: PartnerCase, reader: JsonReader | null): QuoteReaderContext => ({ reader, today: TODAY, lane: productLane(c.lane), incoterm: c.incoterm, cargo: c.cargo, places: placesOfCase(c) });
 const lastDigits = (n: number) => Math.round(n * 100) / 100;
 
 export function keyOfRead(r: PartnerReplyRead, c: PartnerCase): Key {

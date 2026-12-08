@@ -2,7 +2,7 @@
 // Score = fields read right / fields compared, over all cases (the per-field verdicts of tools/scripts/record-image-cases.ts, same rules). Place names are compared as words here (no UN/LOCODE table, no database).
 import fs from 'node:fs';
 import path from 'node:path';
-import { readEnquiryFromImagesDetailed, readPartnerQuoteFromImagesDetailed } from '../packages/vision/src/index.ts';
+import { prepareImages, quoteArithmetic, readEnquiryFromImagesDetailed, readPartnerQuoteFromImagesDetailed, secondReadingOfEnquiry, secondReadingOfQuote, TWO_READINGS_KEY } from '../packages/vision/src/index.ts';
 import { IMAGE_CASES } from '../fixtures/image-cases/index.ts';
 import type { ImageCase } from '../fixtures/image-cases/types.ts';
 import { pendingNote, replayReader, type Eval } from './lib.ts';
@@ -65,5 +65,55 @@ export const evals: Eval[] = [{
       if (reader.missing) { right = before.right; total = before.total; pending++; }   // no cassette for this case's shielded text: pending re-record, not scored
     }
     return { passed: right, total, note: pendingNote(pending, `${IMAGE_CASES.length - pending} cases${failedCases ? `, ${failedCases} failed` : ''}`) };
+  },
+}, {
+  // Round 4.0: the SECOND READING (task vision-read-second). Each figure the panel shows is a case: the flag is right when the two readings DIFFER where the first reading is wrong (or blank where the truth has a
+  // value), and AGREE where the first reading is right. A case with no recording of its second reading is pending re-record (the main session records it, W6). The first reading's own scores are the eval above.
+  name: 'vision-second-read', task: 'vision-read-second', what: 'second image reading: "Two readings differ" exactly where the first reading is wrong (figures the panel shows)',
+  async run() {
+    const { reader } = replayReader();
+    let right = 0, total = 0, pending = 0;
+    for (const c of IMAGE_CASES as ImageCase[]) {
+      const files = c.files.map((f, i) => ({ id: `${c.id}-${i}`, filename: path.basename(f), mime: c.mimeTypes[i] ?? 'image/png', bytes: new Uint8Array(fs.readFileSync(path.join(root, 'fixtures/image-cases', f))) }));
+      const today = new Date(`${c.lane.today}T00:00:00Z`);
+      const t = c.truth;
+      reader.reset();
+      try {
+        if (t.kind === 'customer_rfq') {
+          const first = await readEnquiryFromImagesDetailed(files, reader, { today });
+          if (first.result.kind !== 'read') continue;
+          const before = reader.missing;
+          const s2 = await secondReadingOfEnquiry(await prepareImages(files), reader, { today }, first);
+          if (reader.missing > before) { pending++; continue; }
+          if (s2.result.kind !== 'read') continue;
+          const q = t.rfq!;
+          const truth: Record<string, unknown> = { weight_kg: q.weight_kg, ready_date: q.ready_date, container_count: q.equipment?.count ?? null };
+          for (const f of s2.result.read.fields) {
+            if (!(f.name in truth) || truth[f.name] == null) continue;
+            const firstRight = typeof truth[f.name] === 'number' ? near(Number(f.value), Number(truth[f.name])) : String(f.value) === String(truth[f.name]);
+            total++; if ((f.readings === 'differ') === !firstRight) right++;
+          }
+        } else if (t.kind === 'partner_rate') {
+          const ctx = { reader, today, places: { origin: { locode: null, names: [c.lane.origin] }, destination: { locode: null, names: [c.lane.destination] }, codeOf: () => null }, lane: { mode: c.lane.mode, equipment: containerOf(c.lane.equipment) }, incoterm: c.lane.incoterm, cargo: c.lane.cargo };
+          const first = await readPartnerQuoteFromImagesDetailed(files, reader, ctx);
+          if (first.result.kind !== 'quote' || quoteArithmetic(first.result).rate) continue;
+          const before = reader.missing;
+          const s2 = await secondReadingOfQuote(await prepareImages(files), reader, ctx, first);
+          if (reader.missing > before) { pending++; continue; }
+          if (s2.result.kind !== 'quote') continue;
+          const two = s2.result.evidence[TWO_READINGS_KEY];
+          if (!two) continue;   // no usable second answer: no mark, nothing to score
+          const differ = new Set(two === 'agree' ? [] : two.split(','));
+          const r = s2.result;
+          const checks: Array<[string, boolean | null]> = [
+            ['unit_amount', t.unit_amount === undefined ? null : near(r.unit_amount, t.unit_amount)],
+            ['transit_days', t.transit_days == null ? null : r.transit_days === t.transit_days],
+            ['valid_until', t.valid_until == null ? null : r.valid_until === t.valid_until],
+          ];
+          for (const [f, firstRight] of checks) { if (firstRight === null) continue; total++; if (differ.has(f) === !firstRight) right++; }
+        }
+      } catch { if (!reader.missing) total += 1; else pending++; }
+    }
+    return { passed: right, total, note: pendingNote(pending, `${IMAGE_CASES.length} image cases`) };
   },
 }];

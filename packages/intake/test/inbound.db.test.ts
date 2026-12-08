@@ -209,6 +209,17 @@ describe('inside mail: three shapes', () => {
       expect((await tx.query(`SELECT count(*)::int AS n FROM rfq`)).rows[0].n).toBe(0);
     });
   });
+  it('[N8, round 4.0 W3; decision 32] an inside mail that only states a cargo fact, which the sorter does not settle as a request, never reaches the plain-request reader: no model call, no RFQ', async () => {
+    const w = await world();
+    const asked: string[] = [];
+    const reader = { failures: 0, readJson: async (t: { name: string }) => { asked.push(t.name); return null; } };
+    for (const [subject, text] of [['Doha job', 'FYI the cargo for the Doha job is 18 pallets, 2,400 kg, 12 cbm.'], ['Re: tiles', 'Gross weight is 24 tons, ceramic tiles, 2 x 40HC.']] as const) {
+      const out = await handleInbound(appDb(), w.t, mailOf(w, { from: { address: `olivia@${w.dom}`, name: 'Olivia Owner' }, subject, text }), { reader: reader as never, now: NOW });
+      expect(out.outcome, text).not.toBe('rfq');
+    }
+    expect(asked).toEqual([]);   // readPlainRequest asks the model: it was never reached
+    await withTenant(appDb(), w.t, async (tx) => expect((await tx.query(`SELECT count(*)::int AS n FROM rfq`)).rows[0].n).toBe(0));
+  });
 });
 
 describe('link first, the duplicate guard, the ledger', () => {

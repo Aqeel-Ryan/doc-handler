@@ -273,7 +273,9 @@ describe('the coverage question over the API', () => {
     const no = await choose(id, sara, { optionId: options[0]!.id, coverage: { answer: 'no', place: 'Shanghai' } });
     expect(no.status).toBe(200);
     expect(no.json.chosen.coverage).toMatchObject({ answer: 'no', place_locode: 'CNSHA' });
-    expect(no.json.comparison.chosenOptionId).toBe(options[0]!.id);
+    // round 4.0: the No makes the option incomplete at once and the comparison is marked again: the choice is the same quotes' option of the new comparison
+    const again = (no.json.comparison.options as Array<{ id: string; partnerQuoteIds: string[]; complete: boolean; suggested: boolean }>).find((o) => o.id === no.json.comparison.chosenOptionId)!;
+    expect(again).toMatchObject({ partnerQuoteIds: options[0]!.partnerQuoteIds, complete: false, suggested: false });
     expect(no.json.comparison.openReviews).toMatchObject([{ kind: 'price_stops_short', place: 'CNSHA', state: 'open', evidence: expect.stringMatching(/does not cover delivery to/) }]);
     expect((await call('GET', `/rfqs/${id}/compare`, sara)).json.openReviews).toHaveLength(1);
   });

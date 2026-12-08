@@ -3,6 +3,8 @@
 //   ONLY=multiline   with SPOT_RECORD=1: only the 13 multi-line cases may call the model; every other case is replayed.
 //   REPORT_ONLY=1 pnpm exec tsx tools/scripts/record-image-cases.ts   (dry pass: replays cassettes; no key, no call, no cost; writes ONLY docs/records/IMAGE-RECORDING-RUN.dry-pass.md)
 // Hard cap: 40 calls or USD 0.50 by default (MAX_CALLS / MAX_USD replace it). One call per case (all of a case's files in one request, as the product does).
+// Round 4.0: plus the SECOND READING (task vision-read-second), exactly as the product makes it: a partner case whose first reading gave one price not proved by arithmetic, an enquiry case with a figure not
+// proved by arithmetic. Its result (the fields where the two readings differ) is in the report's own section; it never changes the first reading's per-field scores.
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadEnv } from '../../packages/db/src/env.ts';
@@ -10,7 +12,7 @@ import { createGateway, fixedDictionary, cassetteDir, setUsageSink } from '../..
 import type { CapStats } from '../../packages/llm/src/record.ts';
 import { capOf, dropKeyOnDryPass, endRun, haltNote, liveCallsLine, PendingCalls, REPORT_ONLY, runClient } from './lib/recording.ts';
 import { FIXTURE_DICTIONARY } from '../../fixtures/shield/dictionary.ts';
-import { readEnquiryFromImagesDetailed, readPartnerQuoteFromImagesDetailed } from '../../packages/vision/src/index.ts';
+import { prepareImages, quoteArithmetic, readEnquiryFromImagesDetailed, readPartnerQuoteFromImagesDetailed, secondReadingOfEnquiry, secondReadingOfQuote, TWO_READINGS_KEY } from '../../packages/vision/src/index.ts';
 import { IMAGE_CASES } from '../../fixtures/image-cases/index.ts';
 import type { ImageCase } from '../../fixtures/image-cases/types.ts';
 import { createPool } from '../../packages/db/src/index.ts';
@@ -45,7 +47,7 @@ async function placeResolver(): Promise<PortResolver> {
   } finally { client.release(); await pool.end(); }
 }
 
-interface Row { id: string; group: string; kind: string; status: string; got: string; fields: Record<string, V>; calls: number; cost: number; notes: string[]; wrongAccepted: string[]; compared: string[] }
+interface Row { id: string; group: string; kind: string; status: string; got: string; fields: Record<string, V>; calls: number; cost: number; notes: string[]; wrongAccepted: string[]; compared: string[]; /** The second reading: 'agree', the fields that differ, or why there was none. */ second: string }
 
 /** The case's lane writes {type, count}; the product's lane holds container_type. */
 const containerOf = (eq: Record<string, unknown>) => ({ ...eq, ...(typeof eq.type === 'string' ? { container_type: eq.type } : {}) });
@@ -72,12 +74,17 @@ async function main() {
     const rd = process.env.ONLY === 'multiline' && !MULTILINE.includes(c.group) ? replayOnly : reader;
     const files = c.files.map((f, i) => ({ id: `${c.id}-${i}`, filename: path.basename(f), mime: c.mimeTypes[i] ?? 'image/png', bytes: new Uint8Array(fs.readFileSync(path.join(root, 'fixtures/image-cases', f))) }));
     const costBefore = usage.reduce((s, u) => s + (u.cost ?? 0), 0), callsBefore = cap.calls;
-    const row: Row = { id: c.id, group: c.group, kind: c.truth.kind, status: '', got: '', fields: {}, calls: 0, cost: 0, notes: [], wrongAccepted: [], compared: [] };
+    const row: Row = { id: c.id, group: c.group, kind: c.truth.kind, status: '', got: '', fields: {}, calls: 0, cost: 0, notes: [], wrongAccepted: [], compared: [], second: 'not made' };
     if (cap.capHit && c.truth.kind !== 'customer_rfq') { row.status = 'cap'; rows.push(row); continue; }
     const today = new Date(`${c.lane.today}T00:00:00Z`);
     if (c.truth.kind === 'customer_rfq') {
       const r = await readEnquiryFromImagesDetailed(files, rd, { today });
       row.status = r.result.kind; row.notes.push(...r.result.notes);
+      if (r.result.kind === 'read' && !cap.stopped) {
+        const s2 = await secondReadingOfEnquiry(await prepareImages(files), rd, { today }, r);
+        const marked = s2.result.kind === 'read' ? s2.result.read.fields.filter((f) => f.readings === 'differ').map((f) => f.name) : [];
+        row.second = marked.length ? `differ: ${marked.join(', ')}` : 'agree, or no usable second answer (on a dry pass: not recorded yet)';
+      }
       const t = c.truth.rfq!;
       if (r.result.kind === 'read') {
         const f = r.result.read.facts as Record<string, unknown>;
@@ -100,10 +107,16 @@ async function main() {
       } else row.got = r.result.kind === 'unreadable' ? r.result.reason : r.result.kind === 'capped' ? r.result.message : 'none';
       row.calls = cap.calls - callsBefore;
     } else {
-      const r = await readPartnerQuoteFromImagesDetailed(files, rd, { reader: rd, today, places: {
+      const vctx = { reader: rd, today, places: {
         origin: { locode: code(c.lane.origin, c.lane.mode), names: [c.lane.origin] }, destination: { locode: code(c.lane.destination, c.lane.mode), names: [c.lane.destination] }, codeOf: (w: string) => code(w, c.lane.mode),
-      }, lane: { mode: c.lane.mode, equipment: containerOf(c.lane.equipment) }, incoterm: c.lane.incoterm, cargo: c.lane.cargo });
+      }, lane: { mode: c.lane.mode, equipment: containerOf(c.lane.equipment) }, incoterm: c.lane.incoterm, cargo: c.lane.cargo };
+      const r = await readPartnerQuoteFromImagesDetailed(files, rd, vctx);
       const res = r.result; row.status = res.kind; row.notes.push(...r.notes);
+      if (res.kind === 'quote' && !cap.stopped) {
+        const s2 = await secondReadingOfQuote(await prepareImages(files), rd, vctx, r);
+        const two = s2.result.kind === 'quote' ? s2.result.evidence[TWO_READINGS_KEY] : undefined;
+        row.second = quoteArithmetic(res).rate ? 'not made: the rate is proved by arithmetic' : !two ? 'no mark: no usable second answer (on a dry pass: not recorded yet)' : two === 'agree' ? 'agree' : `differ: ${two}`;
+      }
       const t = c.truth;
       if (t.kind !== 'partner_rate') {   // negatives: the right answer is "cannot read / not a quote"
         row.fields = { not_accepted: res.kind === 'quote' || res.kind === 'options' ? 'wrong' : 'right' };
@@ -145,6 +158,8 @@ async function main() {
     '', '## Per field (all cases)', '', '| field | right | wrong | blank |', '|---|---|---|---|', ...tally(rows), '',
     ...groups.flatMap((g) => [`### ${g}`, '', '| field | right | wrong | blank |', '|---|---|---|---|', ...tally(rows.filter((r) => r.group === g)), '']),
     '## Per case', '', '| case | group | read as | got | cost USD |', '|---|---|---|---|---|', ...rows.map((r) => `| ${r.id} | ${r.group} | ${r.status} | ${r.got.replace(/\|/g, '/').slice(0, 90)} | ${r.cost.toFixed(4)} |`), '',
+    '## The second reading (round 4.0)', '', 'Task vision-read-second, prompts vision-read-quote-second and vision-read-enquiry-second. The quote or RFQ keeps the FIRST reading; only the names of the fields that differ are kept.', '',
+    '| case | second reading |', '|---|---|', ...rows.filter((r) => r.second !== 'not made').map((r) => `| ${r.id} | ${r.second} |`), '',
     '## How the enquiry places and goods were compared', '', `Places by UN/LOCODE (the product's resolver over the dev database's ref_unlocode, read-only). Goods by the synonym table: ${Object.entries(GOODS_SYNONYMS).map(([a, b]) => `${a} = ${b}`).join(', ')}.`, '',
     ...rows.flatMap((r) => r.compared.map((c) => `- ${r.id}: ${c}`)), '',
     '## Wrong values with nothing to flag them', '', ...(rows.flatMap((r) => r.wrongAccepted.map((w) => `- ${r.id}: ${w}`)).length ? rows.flatMap((r) => r.wrongAccepted.map((w) => `- ${r.id}: ${w}`)) : ['none']), '',

@@ -35,11 +35,13 @@ describe('a reply with a scanned PDF or a photo', () => {
       const { d, reader } = mk(NOTHING, sheet());
       const r = await recordPartnerReply(tx, input(s, [A('rates.pdf', await pdfOf(2), 'application/pdf')]), d);
       expect(r).toMatchObject({ outcome: 'quote', imageRead: 'read' });
-      expect(reader.tasks).toHaveLength(1);
+      // the reading, then the second, independent reading of the same pages (round 4.0); the quote holds the first reading, the two agree here
+      expect(reader.tasks.map((t) => t.name)).toEqual(['vision-read', 'vision-read-second']);
       const q = (await tx.query(`SELECT * FROM partner_quote WHERE rfq_id = $1`, [s.rfq.id])).rows[0]!;
       expect(q).toMatchObject({ read_from_image: true, image_confirmed_by: null, confidence: 'unsure', unit_amount: 1850, read_by: 'model' });
       expect(q.image_files).toEqual([{ id: r.files[0]!.id, filename: 'rates.pdf' }]);
       expect(q.evidence.from_image).toMatch(/image/);
+      expect(q.evidence.two_readings).toBe('agree');
       const f = (await tx.query(`SELECT read_status, read_note FROM partner_reply_file WHERE reply_id = $1`, [r.replyId])).rows[0]!;
       expect(f).toMatchObject({ read_status: 'read', read_note: null });
       expect((await tx.query(`SELECT kind FROM alert WHERE rfq_id = $1 AND kind <> 'draft_ready'`, [s.rfq.id])).rows).toEqual([{ kind: 'review_open' }]);

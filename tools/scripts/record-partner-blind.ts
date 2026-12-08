@@ -16,10 +16,11 @@ import { FIXTURE_DICTIONARY } from '../../fixtures/shield/dictionary.ts';
 import { appearsIn } from '../../packages/intake/src/index.ts';
 import { askPartnerModel, numbersIn, PARTNER_QUOTE_TASK, QUOTE_INSTRUCTIONS, QUOTE_SCHEMA, type ModelQuote } from '../../packages/sourcing/src/quote/index.ts';
 import type { PartnerCase } from '../../fixtures/partner-cases/types.ts';
+import { withBlindPlaces } from '../../fixtures/partner-blind/places.ts';
 const AFFECTED_IDS: string[] = [];
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 /** The blind set: a JSON array of PartnerCase (truth = PartnerTruth); the extra `why` of a truth is a note, never compared. */
-const CASES: PartnerCase[] = JSON.parse(fs.readFileSync(path.join(root, 'fixtures/partner-blind/partner-blind-30.json'), 'utf8')) as PartnerCase[];
+const CASES: PartnerCase[] = (JSON.parse(fs.readFileSync(path.join(root, 'fixtures/partner-blind/partner-blind-30.json'), 'utf8')) as PartnerCase[]).map(withBlindPlaces);
 import { differences, keyOfModel, keyOfTruth, mentionsOk, modelRequestText, runCase, sameField, textGivenToModel, type Key } from '../../fixtures/partner-cases/run.ts';
 
 /** The caps: all cases, and the 'affected' mode (ONLY=affected). */

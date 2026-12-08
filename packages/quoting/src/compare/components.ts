@@ -92,8 +92,9 @@ export interface PartResult {
   /** In the company's quote currency. Null when nothing was priced, or no exchange rate. */
   amount: number | null;
   currency: string;
-  /** 'quote' (a charge line or the freight total of the partner's quote), 'tariff' (the destination tariff) or 'covered' (a person said the typed price covers it: state 'priced', no amount of its own, never added twice). */
-  from: 'quote' | 'tariff' | 'covered' | null;
+  /** 'quote' (a charge line or the freight total of the partner's quote), 'tariff' (the destination tariff), 'covered' (a person said the typed price covers it: state 'priced', no amount of its own, never added twice)
+   * or 'reaches' (destination only: the partner's rate reaches the destination by its coverage reading, so our tariff does not fill it; state 'priced', no amount of its own; owner, round 4.0). */
+  from: 'quote' | 'tariff' | 'covered' | 'reaches' | null;
   /** Said beside the number: "no exchange rate", "the partner says destination charges are not included". */
   note: string | null;
 }
@@ -120,6 +121,16 @@ export interface PricedInput {
   covers?: Partial<Record<Component, boolean>> | null;
   /** Hand quotes only: charge lines in the 'freight' and 'other' sections, added to the freight component. */
   freightExtras?: Array<{ currency: string; total: number }>;
+  /**
+   * Owner, round 4.0: the partner's price already covers the destination: its coverage reading REACHES the lane's destination (a door end, or the destination named as where it is delivered;
+   * never a limited rate, one that stops short, or a rate that ends at a port or airport) and no person answered No about it. Our tariff then never fills the destination.
+   */
+  reaches?: boolean;
+  /**
+   * The coverage reading reaches the destination but a person answered No to the coverage question: our tariff is not added either (the price stays the one the person saw when answering), and the
+   * destination is a gap nobody priced (stated as not included).
+   */
+  reachDenied?: boolean;
 }
 
 /** The end of the reason for a destination gap nobody priced and our tariff cannot fill. */
@@ -181,8 +192,14 @@ export function comparedPrice(need: Needed, q: PricedInput, convert: (amount: nu
     if (!need.needs.includes(c)) { r.state = 'not_needed'; continue; }   // not ours to pay: shown (with its amount when the partner gave one), not added
     if (r.state === 'priced' || r.state === 'filled') { price += r.amount ?? 0; any = true; }
     else if (!reasons.some((x) => x.component === c)) {
+      // OUR OWN destination tariff never fills a destination the partner's price already covers (owner, round 4.0): it counts as priced by the partner's rate, with no amount of its own
+      if (c === 'destination' && tariff?.found && q.reaches === true) {
+        r.state = 'priced'; r.amount = null; r.from = 'reaches'; r.note = 'Covered by the partner’s price: it reaches the destination, so our tariff is not added.';
+        any = true;
+        continue;
+      }
       // OUR OWN destination tariff fills a destination gap nobody priced (a partner's own destination charges, when stated, were taken above and always win: nothing is added twice)
-      if (c === 'destination' && tariff?.found) {
+      if (c === 'destination' && tariff?.found && q.reachDenied !== true) {
         if (tariff.unpriced.length) {
           reasons.push({ code: 'part_missing', component: c, text: `Nobody priced the destination charges, and under ${need.incoterm ?? 'this Incoterm'} it is ours to pay. Our tariff has a line that cannot be worked out for this shipment: ${tariff.unpriced.join('; ')}.`, params: { component: c, incoterm: need.incoterm ?? '', note: '', tariff: 'unpriced', lines: tariff.unpriced.join('; '), ...(tariff.unpricedAr?.length ? { lines_ar: tariff.unpricedAr.join('؛ ') } : {}) } });
           continue;

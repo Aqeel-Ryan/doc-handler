@@ -5,7 +5,7 @@ const E = (o: Record<string, string> = {}) => o as NodeJS.ProcessEnv;
 
 describe('routing', () => {
   it('Haiku for reading and classifying, Sonnet for partner quotes and vision', () => {
-    for (const t of TASKS) expect(modelFor(t, E()), t).toBe(['partner-quote', 'vision-read'].includes(t) ? 'claude-sonnet-5-5' : 'claude-haiku-5-5');
+    for (const t of TASKS) expect(modelFor(t, E()), t).toBe(['partner-quote', 'vision-read', 'vision-read-second'].includes(t) ? 'claude-sonnet-5-5' : 'claude-haiku-5-5');
     expect(allRoutes(E())).toHaveLength(TASKS.length);
   });
   it('environment overrides, per task family', () => {

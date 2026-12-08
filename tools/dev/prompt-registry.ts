@@ -9,8 +9,8 @@ import { CLASSIFY_INSTRUCTIONS } from '../../packages/intake/src/read/classify.t
 import { PLAIN_REQUEST_INSTRUCTIONS } from '../../packages/intake/src/read/plain-request.ts';
 import { MOOD_INSTRUCTIONS } from '../../packages/signals/src/read/mood.ts';
 import { QUOTE_INSTRUCTIONS } from '../../packages/sourcing/src/quote/model.ts';
-import { VISION_QUOTE_INSTRUCTIONS } from '../../packages/vision/src/model.ts';
-import { VISION_ENQUIRY_INSTRUCTIONS } from '../../packages/vision/src/enquiry.ts';
+import { VISION_QUOTE_INSTRUCTIONS, VISION_QUOTE_SECOND_INSTRUCTIONS } from '../../packages/vision/src/model.ts';
+import { VISION_ENQUIRY_INSTRUCTIONS, VISION_ENQUIRY_SECOND_INSTRUCTIONS } from '../../packages/vision/src/enquiry.ts';
 import { PREFLIGHT_INSTRUCTIONS, PREFLIGHT_TASK } from '../scripts/lib/preflight-task.ts';
 
 export interface PromptEntry { id: string; task: string; what: string; text: string }
@@ -23,6 +23,8 @@ export const PROMPTS: PromptEntry[] = [
   { id: 'partner-quote', task: 'partner-quote', what: 'reads a freight partner\'s reply to a rate request', text: QUOTE_INSTRUCTIONS },
   { id: 'vision-read-quote', task: 'vision-read', what: 'reads pictures of a partner\'s rate reply', text: VISION_QUOTE_INSTRUCTIONS },
   { id: 'vision-read-enquiry', task: 'vision-read', what: 'reads pictures of a customer\'s request for a quote', text: VISION_ENQUIRY_INSTRUCTIONS },
+  { id: 'vision-read-quote-second', task: 'vision-read-second', what: 'the second, independent reading of a partner\'s rate picture (round 4.0): compared with the first, never picked', text: VISION_QUOTE_SECOND_INSTRUCTIONS },
+  { id: 'vision-read-enquiry-second', task: 'vision-read-second', what: 'the second, independent reading of a customer\'s request picture (round 4.0): compared with the first, never picked', text: VISION_ENQUIRY_SECOND_INSTRUCTIONS },
   { id: 'aqeel-plan', task: 'aqeel-plan', what: 'Aqeel planner: picks tools from the frozen catalogue', text: PLAN_INSTRUCTIONS },
   { id: 'aqeel-answer', task: 'aqeel-answer', what: 'Aqeel writes the answer from tool results', text: AQEEL_ANSWER },
   { id: 'aqeel-answer-guide', task: 'aqeel-answer', what: 'the same, with the guide-names addendum (used when guide passages are present)', text: guideAnswerInstructions() },

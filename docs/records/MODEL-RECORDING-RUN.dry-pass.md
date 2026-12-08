@@ -1,4 +1,4 @@
-# Model recording run, 2026-12-07 (DRY PASS: replay only, no live call)
+# Model recording run, 2026-12-08 (DRY PASS: replay only, no live call)
 
 Synthetic mail only (fixtures/mail-cases). 82 cases. Live calls: 0 answered, 0 refused/failed (cap 150, counting both); cost from the usage log USD 0.000000 (cap 0.5).
 Tokens: 0 in, 0 out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): 0.
@@ -133,11 +133,11 @@ Tokens: 0 in, 0 out. Failed reads in the usage log (refused calls, and requests 
 - none
 
 ## Live calls a recording run would make now (dry pass: counted, not made)
-Requests whose cassette is missing for the current prompt and the SHIELDED text (one per cassette key): **0**, expected about **USD 0.0000** at the earlier runs' average cost per call.
+Requests whose cassette is missing for the current prompt and the SHIELDED text (one per cassette key): **1**, expected about **USD 0.0002** at the earlier runs' average cost per call.
 This script's cap: 150 calls or USD 0.5 (MAX_CALLS / MAX_USD). The cap covers the calls needed.
 
 | task | model | live calls | cases | most calls in one case | USD per call (earlier runs) | expected USD | per-call figure from |
 |---|---|---|---|---|---|---|---|
-| (none) | | 0 | 0 | 0 | | 0 | |
+| plain-request | claude-haiku-5-5 | 1 | 1 | 1 | 0.000193 | 0.0002 | 56 earlier calls (usage logs) |
 
 mail-classify follows the enquiry answers, so its row above is not exact: on a dry pass the enquiry request finds no cassette, the flow falls back to the rules, and the classifier is reached wherever the rules alone send the mail to it. A live run asks it only where the new enquiry answer does not read an RFQ. In the last recorded flow (observed.json) the classifier was asked in 7 cases (fwd-no-details, h-short-answer, h-partner-circular, h-partner-circular-ar, h-ooo-subtle, h-invoice-trap, h-status-ask).

@@ -124,7 +124,11 @@ export interface RfqParty { role: 'consignee' | 'shipper' | 'notify'; name: stri
 /** What was read from a scan or a photo (GET /rfqs/:id). `evidence` and `attachmentId` are empty for a person who may not edit the RFQ. */
 export interface ImageReadField { name: string; value: string | number | boolean | null; readValue: string | number | boolean | null; evidence: string; attachmentId: string | null; filename: string | null; by: 'image' | 'person'; editable: boolean;
   /** The plan's three groups (LEARNING.md 3.8; image rule 7 (a)): the server says 'proved' (the mail's own text states this figure with its unit) or 'need'. A field with a recommended word goes in the memory group. */
-  group?: 'proved' | 'need'; proof?: string | null }
+  group?: 'proved' | 'need'; proof?: string | null;
+  /** How a 'proved' field is proved: 'text' (rule 7 (a), the mail's sentence) or 'arithmetic' (rule 7 (b), the sum inside the image). Round 4.0. */
+  proofHow?: 'text' | 'arithmetic' | null;
+  /** Round 4.0: a second reading of the image gave this figure otherwise ("Two readings differ"). */
+  readingsDiffer?: boolean }
 export interface ImageReadView { fields: ImageReadField[]; confirmedBy: { id: string; name: string | null } | null; confirmedAt: string | null; confirmed: boolean; fromMailbox?: boolean }
 export interface CustomerAddress { address: string | null; source: string | null; confirmed: boolean; confirmedAt: string | null; confirmedBy: string | null; mentioned: string[] }
 export interface RfqDetail {
@@ -184,6 +188,16 @@ export interface SourcingQuote {
   /** Read from a page image (a scan or a photo): cannot be chosen until a person confirms the figures. */
   read_from_image?: boolean; image_confirmed_by?: string | null; image_confirmed_by_name?: string | null; image_confirmed_at?: string | null; image_corrected?: boolean; image_files?: Array<{ id: string | null; filename: string }>;
   charges: Array<{ section: string; label: string; currency: string; amount: number; basis: string; hand?: boolean; total?: number | null; sheet?: { line_no: number; kind: string; unit: string; quantity: number; basis: string; break_from_kg?: number; note?: string; note_params?: Record<string, string | number> } }>;
+  /**
+   * Round 4.0, only on a quote read from an image and not yet confirmed: the reading checks. Rule 7 (b) (the rate proved by arithmetic inside the image, with the sum; sums that do not add up), the second
+   * reading (the fields where two readings differ) and "far from earlier confirmed quotes on this lane". Flags and grouping only: no figure, no advice; the person's one tick still confirms every field.
+   */
+  image_checks?: ImageChecks;
+}
+export interface ImageChecks {
+  arithmetic: { rate: { sum: string } | null; lines: Array<{ label: string; sum: string }>; broken: Array<{ label: string; sum: string; stated: string }> };
+  readingsDiffer: string[] | null;
+  far: boolean;
 }
 export interface SourcingReplyFile { id: string; filename: string; mime_type: string; bytes: number; status: string; scan: string | null; /** Per file: 'read' (sent to the model as an image), 'not_read' (read_note says why), 'text'. */ read_status?: 'read' | 'not_read' | 'text' | null; read_note?: string | null }
 export interface SourcingReply { id: string; request_id: string | null; partner_id: string; partner_name: string; source: 'mail' | 'pasted'; subject: string | null; body: string; truncated: boolean; received_at: string; outcome: 'quote' | 'options' | 'declined' | 'question' | 'nothing'; read_by: string | null; note: string | null; files: SourcingReplyFile[]; quotes: SourcingQuote[] }

@@ -1,12 +1,14 @@
 import type { PortResolver } from '@spot/kernel';
 import { dateAssumptions, conventionsFor, tonAssumption } from './ambiguity.ts';
+import { readCargoFacts } from './cargo-facts.ts';
 import { findRoutes, findSingles, routeText } from './route.ts';
 import { DATE_SOURCE, hasArabic, parseAmount, parseLooseDate, plainDigits } from './text.ts';
 import type { Assumption, Flag, Mode, Piece, PossibleSecondLeg } from './types.ts';
 
 /** The rules reader's building blocks for a shipment enquiry (English and Arabic): mode, equipment, weights, pieces, dates, flags, second leg. Pure. */
 
-export const KEYWORDS = /\b(quote|quotation|quoting|rate|rates|enquiry|inquiry|price|pricing|freight|shipment|shipping|fcl|lcl|ftl|ltl|container|cbm|teu|feu|booking|airfreight|awb|pallets?|trucks?|rfq)\b|عرض\s*سعر|سعر|أسعار|شحن|شحنة|حاوية|حاويات|شاحنة|شاحنات|شاحنت(?:ين|ان)|منصات/i;
+// Round 4.0 (rule G1): the plural and the plain nouns of moving cargo ("containers", "shipments", "cargo", "consignment") count like the singular; the sorter already counted them (sort/rules.ts SHIPPING).
+export const KEYWORDS = /\b(quotes?|quotations?|quoting|rate|rates|enquiry|enquiries|inquiry|inquiries|price|pricing|freight|shipments?|shipping|fcl|lcl|ftl|ltl|containers?|cargo|consignments?|cbm|teu|feu|booking|airfreight|awb|pallets?|trucks?|rfq)\b|عرض\s*سعر|سعر|أسعار|شحن|شحنة|حاوية|حاويات|شاحنة|شاحنات|شاحنت(?:ين|ان)|منصات/i;
 export const NOT_AN_ENQUIRY = /\b(unsubscribe|newsletter|out of office|automatic reply|auto-?reply|delivery status notification|undeliverable)\b|إلغاء الاشتراك|رد تلقائي|خارج المكتب/i;
 /** Mail that offers us rates or bills us: not a request to move cargo, unless it also asks for a quote. A card for a person (labelled by the classifier), never an RFQ and never dropped. */
 export const OFFER_OR_BILL = /\b(?:statement of account|please remit|remit to|payment (?:is )?due|(?:our|your) invoice|payment advice|invoice\s+(?:no\.?|number|#)?\s*\d+|our (?:new )?(?:rates|tariff)|new rates effective|rates (?:effective|valid)|valid until|dear partner|we are pleased to (?:offer|announce))\b|فاتورة رقم|كشف حساب|أسعارنا|عزيزي الشريك|صالحة حتى/i;
@@ -15,14 +17,21 @@ const ASK_CUE = /\b(?:please quote|pls quote|kindly quote|quote (?:me|us|for)|rf
 export const isOfferOrBill = (text: string): boolean => OFFER_OR_BILL.test(text) && !ASK_CUE.test(text);
 const NO_REPLY = /(^|[^a-z])(no-?reply|donotreply|mailer-daemon|postmaster|notifications?)@/i;
 
-/** The cheap gate. True when the mail is worth reading closely. */
+/**
+ * The cheap gate. True when the mail is worth reading closely: shipping words (G1), or a cargo fact the customer states (G2). Automatic, bulk, offer and bill mail never passes.
+ * G2 (round 4.0): a mail that states a cargo fact a forwarder must act on (decision 49: a piece's size or weight, stackable, a UN number or a dangerous-goods class, a temperature) is about moving
+ * cargo even when it names no shipping word ("each crate is 120 cm long ...", "UN1203 class 3, in drums", "frozen beef ... each piece around 35kg"). The same rules that read the facts decide it
+ * (readCargoFacts): a fact they are unsure of (negated) does not count. Whether it is a REQUEST stays the model's call (is_enquiry) and the sorter's before it.
+ */
 export function looksLikeEnquiry(m: { from?: string | null; subject: string; body: string }): boolean {
   if (m.from && NO_REPLY.test(m.from)) return false;
   const text = `${m.subject}\n${m.body.slice(0, 6000)}`;
   if (NOT_AN_ENQUIRY.test(text)) return false;
   if (OFFER_OR_BILL.test(text) && !ASK_CUE.test(text)) return false;
-  return KEYWORDS.test(text);
+  return KEYWORDS.test(text) || statesCargoFact(text);
 }
+/** G2: the rules read at least one of the five cargo facts in the text. */
+export const statesCargoFact = (text: string): boolean => Object.keys(readCargoFacts(text)).length > 0;
 
 const AIR_RE = /\b(?:air\s*freight|airfreight|by\s+air|air\s+cargo|air\s+shipment|airway\s*bill|awb|airport)\b|شحن\s*(?:ال)?جوي|(?:ال)?شحن\s*الجوي|بالطائرة|شحنة\s*جوية|جوًّا|جوا\b|مطار/i;
 const ROAD_RE = /\b(?:road\s+freight|by\s+road|by\s+truck|trucking|haulage|ftl|ltl|full\s+truck(?:\s*load)?|part\s*load|truck\s*load|trucks?)\b|شحن\s*بري|نقل\s*بري|بالشاحنة|شاحنة|شاحنات|شاحنت(?:ين|ان)/i;

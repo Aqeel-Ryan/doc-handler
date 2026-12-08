@@ -15,6 +15,10 @@ export interface Coverage {
   from: 'port' | 'airport' | 'door' | null; to: 'port' | 'airport' | 'door' | null; covers_to: string | null; text: string | null;
   /** True ONLY when the partner's own limiting words say the rate stops before the destination ("up to Jebel Ali only", "excl. inland", "port to port only", "CY only"). Absent = not said. */
   limited?: boolean;
+  /** 'limit_words' = `covers_to` was supplied by proposal C (withLimitPlace) from the partner's limiting words, not read as the place the rate is delivered to. Such a place is never the lane's own
+   *  end (stopsShort's limitsAtOwnEnd ignores it): C can only make a rate read as stopping short, never as reaching (round 4.0 W3 review). Stored with the coverage (partner_quote.coverage,
+   *  quote_option.coverage, both jsonb). Absent = the place came from the reading itself or from a person. */
+  covers_to_from?: 'limit_words';
 }
 
 export interface PartnerQuoteRead {

@@ -580,7 +580,7 @@ function ImageRead({ rfqId, q }: { rfqId: string; q: SourcingQuote }) {
   const lang = useLang();
   const zone = useZone();
   const files = (q.image_files ?? []).filter((f) => f.id && q.reply_id);
-  const lines = Object.entries(q.evidence ?? {}).filter(([k, v]) => k !== 'from_image' && k !== 'typed' && k !== 'currency_assumed' && v);
+  const lines = Object.entries(q.evidence ?? {}).filter(([k, v]) => k !== 'from_image' && k !== 'typed' && k !== 'currency_assumed' && k !== 'two_readings' && v);   // two_readings (round 4.0) is not a sentence
   if (!q.read_from_image) return null;
   const confirmed = !!q.image_confirmed_by;
   return (

@@ -67,7 +67,7 @@ Decisions 58 to 66 matter here as follows: 60 (all RFQ work in the right pane, s
 | 5 | Not applied for another partner or customer | `packages/kernel/test/learning.db.test.ts` ("a word is tied to ITS customer") |
 | 6 | A value that resolves to nothing is not applied | `packages/kernel/test/learning.db.test.ts`, `apps/api/test/learning-api.db.test.ts` (customer pick) |
 | 7 | **NEW** A number from an image is never confirmed from history (1000 agreeing reviews, no text: still "needs you") | `apps/api/test/learning-l4.db.test.ts` |
-| 8 | Arithmetic identity | **Waits with W4-4** (rule 7 (b) not built) |
+| 8 | Arithmetic identity | **Round 4.0:** `packages/vision/test/checks.unit.test.ts` ("rule 7 (b)"), `packages/vision/test/checks.db.test.ts` (through the reply service and the sourcing view), `packages/intake/test/image-proof.unit.test.ts` (the customer's image), `e2e/specs/image-read.spec.ts` (both languages) |
 | 9 | **NEW** A figure with its unit in one sentence of the mail is "confirmed by text"; the same digits as a phone number, a date, a bare number or in another sentence are not | `packages/intake/test/image-proof.unit.test.ts`; end to end at intake in `apps/api/test/learning-l4.db.test.ts` |
 | 10 | Limiting words block an entry; coverage never learnable | `packages/kernel/test/learning.db.test.ts` (guards; the table over every kind), `packages/kernel/test/learning.unit.test.ts` |
 | 11 | Send, approval, sanctions need a person whatever entries exist | `apps/api/test/learning-no-writer-path.unit.test.ts` ("Send, a sanctions decision and a manager's approval never consult an entry") |
@@ -97,3 +97,13 @@ Checked against DECISIONS.md: no conflicts in what was built; the conflicts of t
 
 
 **Note (W3 review, round 3.5):** two phrases above that read as quotes of the order ("a rule about when to ask, not a learned number"; "a proposal shown to the person who owns that setting, never applied by itself") are this round's reasoning, not the owner's words. The owner's order is in the round report. Showing the assignment proposal to the Owner rests on the role definitions (the Owner holds the assignment rules), not on a quote.
+
+## Round 4.0 (8 Dec 2026): the owner rules on W4-4, W4-6 and W4-7
+
+The owner's order, verbatim: "Build rule 7 (b): an image-read number proved by arithmetic inside the same document goes in 'confirmed by arithmetic', with the sum shown. Build the second reading of an image, and the flag 'far from earlier confirmed quotes on this lane'. Both are reading checks on image-read figures only. They flag; they never suggest a figure and never touch the selling price. No grandfathering: no company has data yet. Second-lane and lane-cover stay log only."
+
+- **W4-4 built** as grouping only: `quoteArithmetic` (`packages/vision/src/checks.ts`) for a partner's image price, shown in `ImageFigures.tsx` ("Confirmed by arithmetic (n)", the sum; "Does not add up"); `proveFigureByArithmetic` (`packages/intake/src/read/image-proof.ts`) for the customer's image, shown in `ImageRead.tsx`. W4-5 stands: the one tick confirms every group.
+- **W4-6 built:** the second reading (`secondReadingOfQuote`, `secondReadingOfEnquiry`), task `vision-read-second`, prompts `vision-read-quote-second` v1 and `vision-read-enquiry-second` v1, its own cap. Recordings pending (17 by the dry pass of `tools/scripts/record-image-cases.ts`); the eval `vision-second-read` is pending until then.
+- **W4-7 built:** "Far from earlier confirmed quotes on this lane" (`earlierConfirmedRates`, `farFrom`, `withImageChecks` in the sourcing view). A flag only: no figure, no advice, never stored, never read by the comparison or the price.
+- W4-2 (second lane) and W4-3 (lane cover) stay log only. W4-1 (no grandfathering): nothing to migrate.
+- The defaults are in `docs/records/REVIEW-LATER.md` (rows "4.0 learning").

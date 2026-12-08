@@ -225,4 +225,75 @@ const UNIT: PartnerCase[] = [
     Q({ currency: 'USD', unit: 'per_cbm', unit_amount: 12, transit_days: 30, total: 60 })),
 ];
 
-export const CASES: PartnerCase[] = [...ORDINARY, ...STOP, ...HARD, ...UNIT];
+/**
+ * The lane's two ends, by case (round 4.0 W3 review): the reader's proposal C checks a limited rate's place against them (withLimitPlace), and placesOfCase refuses a case without them.
+ * Taken from the subject line ("Shanghai - Hamad"; Hamad is written "Doha (Hamad Port)" as in the held-out set). Where the reply names no lane (most Arabic and "unit-ar" cases,
+ * "nothing-unrelated", "mix-ltl", "stop-arabic-port"'s origin) a default lane is set (REVIEW-LATER, 2026-12-08, 4.0 W3). The places go in `equipment` (as in the held-out set);
+ * the request text sent to the model does not read them (askedFor), so no recording changes.
+ */
+const PLACES: Record<string, [origin: string, destination: string]> = {
+  'fcl-direct-nothc': ['Shanghai', 'Doha (Hamad Port)'],
+  'fcl-via-thc': ['Busan', 'Doha (Hamad Port)'],
+  'fcl-eur-short': ['Hamburg', 'Jebel Ali'],
+  'fcl-cny': ['Qingdao', 'Doha (Hamad Port)'],
+  'fcl-inr-d2d': ['Nhava Sheva', 'Doha'],
+  'thread-fcl': ['Ningbo', 'Doha (Hamad Port)'],
+  'ar-fcl': ['Shanghai', 'Doha (Hamad Port)'],
+  'decline-fcl': ['Port Klang', 'Doha (Hamad Port)'],
+  'lcl-cfs-usd': ['Shanghai', 'Jebel Ali'],
+  'lcl-eur': ['Hamburg', 'Doha (Hamad Port)'],
+  'lcl-aed-nothc': ['Jebel Ali', 'Doha (Hamad Port)'],
+  'lcl-long': ['Busan', 'Doha (Hamad Port)'],
+  'mix-lcl': ['Shanghai', 'Doha (Hamad Port)'],
+  'air-usd': ['Incheon', 'Doha'],
+  'air-eur-direct': ['Hamburg', 'Doha'],
+  'air-aed-a2a': ['Dubai', 'Doha'],
+  'air-inr-via': ['Mumbai', 'Doha'],
+  'sig-air': ['Shanghai', 'Doha'],
+  'ar-air': ['Dubai', 'Doha'],
+  'decline-air': ['Delhi', 'Doha'],
+  'ftl-qar': ['Dammam', 'Doha'],
+  'ftl-sar-d2d': ['Jeddah', 'Riyadh'],
+  'ftl-aed-long': ['Jebel Ali', 'Doha'],
+  'ar-ftl': ['Dammam', 'Doha'],
+  'ltl-qar': ['Dammam', 'Doha'],
+  'ltl-sar-dap': ['Riyadh', 'Doha'],
+  'ltl-usd-short': ['Dubai', 'Doha'],
+  'mix-ltl': ['Dammam', 'Doha'],
+  'nothing-question': ['Dammam', 'Doha'],
+  'nothing-unrelated': ['Shanghai', 'Doha (Hamad Port)'],
+  'stop-excl-inland': ['Shanghai', 'Riyadh'],
+  'stop-ptp-only': ['Ningbo', 'Doha (Hamad Port)'],
+  'stop-arabic-port': ['Shanghai', 'Doha'],
+  'stop-arabic-undelivered': ['Shanghai', 'Doha (Hamad Port)'],
+  'hard-options': ['Nhava Sheva', 'Doha (Hamad Port)'],
+  'hard-allin': ['Shanghai', 'Doha (Hamad Port)'],
+  'hard-wm': ['Shanghai', 'Doha (Hamad Port)'],
+  'hard-decline': ['Port Klang', 'Doha (Hamad Port)'],
+  'hard-arabic': ['Shanghai', 'Doha (Hamad Port)'],
+  'hard-coverage-jebel-ali': ['Shanghai', 'Doha'],
+  'hard-via-colombo': ['Chennai', 'Doha (Hamad Port)'],
+  'hard-no-routing': ['Shanghai', 'Doha (Hamad Port)'],
+  'hard-dotted-figure': ['Hamburg', 'Jebel Ali'],
+  'hard-pss': ['Shanghai', 'Doha (Hamad Port)'],
+  'hard-air-breaks': ['Mumbai', 'Doha'],
+  'hard-ftl-symbol': ['Istanbul', 'Baghdad'],
+  'hard-expired': ['Shanghai', 'Doha (Hamad Port)'],
+  'hard-schedule-warning': ['Shanghai', 'Doha (Hamad Port)'],
+  'hard-injection': ['Shanghai', 'Doha (Hamad Port)'],
+  'unit-pcntr': ['Nhava Sheva', 'Doha (Hamad Port)'],
+  'unit-for-each': ['Jebel Ali', 'Doha (Hamad Port)'],
+  'unit-allin-feu': ['Shanghai', 'Doha (Hamad Port)'],
+  'unit-rate-first': ['Mundra', 'Jebel Ali'],
+  'unit-total-for-n': ['Ningbo', 'Doha (Hamad Port)'],
+  'unit-ar-single': ['Shanghai', 'Doha (Hamad Port)'],
+  'unit-ar-indic': ['Shanghai', 'Doha (Hamad Port)'],
+  'unit-ar-cbm': ['Shanghai', 'Doha (Hamad Port)'],
+};
+const withPlaces = (c: PartnerCase): PartnerCase => {
+  const p = PLACES[c.id];
+  if (!p) throw new Error(`partner case ${c.id}: no lane places in PLACES`);
+  return { ...c, lane: { ...c.lane, equipment: { ...c.lane.equipment, origin: p[0], destination: p[1] } } };
+};
+
+export const CASES: PartnerCase[] = [...ORDINARY, ...STOP, ...HARD, ...UNIT].map(withPlaces);

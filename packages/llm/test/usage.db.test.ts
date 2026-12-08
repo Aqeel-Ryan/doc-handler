@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { JsonTask } from '@spot/kernel';
 import { withTenant } from '@spot/db';
 import { appDb, closeDbs, makeCompany } from '../../../tools/dev/testkit.ts';
-import { cassetteFile, createGateway, EMPTY_DICTIONARY, fixedDictionary, installUsageSink, runWithUsage, setUsageSink, UsageSinkMissing, writeCassette, type MessagesCreate } from '../src/index.ts';
+import { createGateway, EMPTY_DICTIONARY, fixedDictionary, installUsageSink, runWithUsage, setUsageSink, UsageSinkMissing, writeCassette, type MessagesCreate } from '../src/index.ts';
 
 const EMPTY = fixedDictionary(EMPTY_DICTIONARY);   // through the gateway (decision 28); nothing in these texts is shielded
 
@@ -45,9 +45,10 @@ describe('llm_usage', () => {
   });
   it('a replayed cassette is logged as replayed with cost 0', async () => {
     installUsageSink(appDb());
-    writeCassette(cassetteFile(dir, HAIKU, task), { task: task.name, model: HAIKU, input_tokens: 2000, output_tokens: 200, answer: { kind: 'enquiry' } });
     const c = client();
     const r = createGateway({ dictionary: EMPTY, mode: 'replay', dir, client: c, env: {} as never });
+    // the cassette of the SHIELDED request (round 4.0: "Synthetic Freight LLC" is a company by its legal form and is shielded, so the unshielded task's file is not the one replayed)
+    writeCassette((await r.cassetteFileOf(task))!, { task: task.name, model: HAIKU, input_tokens: 2000, output_tokens: 200, answer: { kind: 'enquiry' } });
     expect(await runWithUsage({ tenantId: tenant }, () => r.readJson(task))).toEqual({ kind: 'enquiry' });
     expect(c.n).toBe(0);
     const all = await rows();
