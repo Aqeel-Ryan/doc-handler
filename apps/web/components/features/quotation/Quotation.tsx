@@ -13,6 +13,7 @@ import { QuotationHistory } from './QuotationHistory';
 import { DraftFooter } from './DraftFooter';
 import { AskOnce } from '@/components/features/choices/AskOnce';
 import type { PendingAnswer, PendingChoice } from '@/lib/choices';
+import { REFUSAL_WORDS, windowLine } from '@/lib/whatsapp';
 
 interface Notice { kind: 'changed' | 'signature'; }
 type Said = { ok: boolean; text: string } | null;
@@ -324,9 +325,20 @@ function DraftCard({ rfqId, draft, canEdit, notice, setNotice }: { rfqId: string
     setMsg({ ok: false, text: r.text });
   }
   const s = draft.sanctions;
+  // round 4.3 (decision 68): an RFQ that came on WhatsApp can have its quotation sent there instead (the same draft; the one Send route)
+  const channelSwitch = draft.whatsapp && canEdit && draft.status === 'draft' ? (
+    <div className="row-wrap" role="group" aria-label={tr('How the quotation goes')} data-testid="quotation-channel">
+      <button type="button" className={`button small${draft.channel !== 'whatsapp' ? ' primary' : ''}`} aria-pressed={draft.channel !== 'whatsapp'} disabled={busy} data-testid="channel-email"
+        onClick={() => void call(`/rfqs/${encodeURIComponent(rfqId)}/quotation/channel`, 'PATCH', { channel: 'email' }, down).then((r) => (r.ok ? router.refresh() : setMsg({ ok: false, text: r.text })))}><Icon name="mail" size={16} /><T>By email</T></button>
+      <button type="button" className={`button small${draft.channel === 'whatsapp' ? ' primary' : ''}`} aria-pressed={draft.channel === 'whatsapp'} disabled={busy} data-testid="channel-whatsapp"
+        onClick={() => void call(`/rfqs/${encodeURIComponent(rfqId)}/quotation/channel`, 'PATCH', { channel: 'whatsapp' }, down).then((r) => (r.ok ? router.refresh() : setMsg({ ok: false, text: r.text })))}><Icon name="send" size={16} /><T>On WhatsApp</T></button>
+    </div>
+  ) : null;
+  if (draft.channel === 'whatsapp' && draft.whatsapp) return <WhatsAppDraft rfqId={rfqId} draft={draft} wa={draft.whatsapp} canEdit={canEdit} channelSwitch={channelSwitch} />;
   return (
     <div className="stack" data-testid="quotation-draft" data-status={draft.status}>
       <h3 style={{ margin: 0 }}><T>The mail to the customer</T></h3>
+      {channelSwitch}
       {notice?.kind === 'changed' && <p className="notice" role="alert" data-testid="notice-changed"><T>The message changed after you opened it. Read it again below, then press Send.</T></p>}
       {notice?.kind === 'signature' && <p className="notice" role="alert" data-testid="notice-signature"><T>Your signature was added at the end of the message. Read it again below, then press Send.</T></p>}
       {draft.recipientBasis === 'requester' && <p className="notice" role="status"><T>This goes to the person who asked inside the company, not to the customer.</T></p>}
@@ -361,6 +373,79 @@ function DraftCard({ rfqId, draft, canEdit, notice, setNotice }: { rfqId: string
       {msg && <p className={msg.ok ? 'muted' : 'form-error'} role={msg.ok ? 'status' : 'alert'} data-testid="draft-msg">{msg.text}</p>}
       {draft.status === 'failed' && <FailedLine rfqId={rfqId} id={draft.id} />}
       {draft.status === 'sending' && draft.stuck && <StuckSending rfqId={rfqId} id={draft.id} canEdit={canEdit} />}
+    </div>
+  );
+}
+
+/**
+ * Round 4.3 (decisions 68 and 69): the quotation as it will go on WhatsApp, EXACTLY: the PDF (the same file as for email), the words and the two buttons "Accept" and "Ask a question". Inside the 24-hour
+ * window the person may change the words; outside it only the approved template goes, word for word (with a recorded opt-in, never after STOP). The Send button is the one Send route's.
+ */
+function WhatsAppDraft({ rfqId, draft, wa, canEdit, channelSwitch }: { rfqId: string; draft: DraftView; wa: NonNullable<DraftView['whatsapp']>; canEdit: boolean; channelSwitch: React.ReactNode }) {
+  const tr = useTr();
+  const router = useRouter();
+  const [body, setBody] = useState(wa.body);
+  const [hash, setHash] = useState(draft.hash);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Said>(null);
+  const [asking, setAsking] = useState<PendingChoice[] | null>(null);
+  const down = tr('The service is not answering. Try again in a moment.');
+  const dirty = body !== wa.body;
+  const editable = canEdit && draft.status === 'draft' && wa.as === 'free';
+  const w = windowLine(wa.window);
+  // ask-once choice 11 (decision 69): the WhatsApp follow-up, asked inline the first time the person sends a quotation on WhatsApp (off by default; it never holds the Send)
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const r = await apiFetch('/me/choices/pending?keys=whatsapp_follow_up').catch(() => null);
+      if (!live || !r?.ok) return;
+      const p = (await r.json()) as PendingAnswer;
+      if (p.choices.length) setAsking(p.choices);
+    })();
+    return () => { live = false; };
+  }, []);
+  async function save() {
+    setBusy(true); setMsg(null);
+    const r = await call(`/rfqs/${encodeURIComponent(rfqId)}/quotation/message`, 'PATCH', { waBody: body }, down);
+    setBusy(false);
+    if (!r.ok) return setMsg({ ok: false, text: r.text });
+    setHash(r.data.hash); setMsg({ ok: true, text: tr('Saved') }); router.refresh();
+  }
+  async function send() {
+    setBusy(true); setMsg(null);
+    const r = await call(`/rfqs/${encodeURIComponent(rfqId)}/messages/${encodeURIComponent(draft.id)}/send`, 'POST', { content_hash: hash }, down);
+    setBusy(false);
+    if (r.ok) { router.refresh(); return; }
+    setMsg({ ok: false, text: r.text });
+    if (r.data?.error?.code === 'waiting_for_approval') router.refresh();
+  }
+  return (
+    <div className="stack" data-testid="quotation-draft" data-status={draft.status} data-channel="whatsapp">
+      <h3 style={{ margin: 0 }}><T>The message to the customer on WhatsApp</T></h3>
+      {channelSwitch}
+      <p className="small" style={{ margin: 0 }} data-testid="wa-preview-to"><T>To:</T> <T>WhatsApp</T>{wa.numberLast4 && <> <bdi dir="ltr">+••• {wa.numberLast4}</bdi></>}</p>
+      <p className={`small ${wa.window.open ? '' : 'muted'}`} style={{ margin: 0 }} data-testid="wa-preview-window"><Icon name="clock" size={14} /> <TD vars={w.vars}>{w.text}</TD></p>
+      <div className="wa-preview" data-testid="wa-preview">
+        <p className="small muted" style={{ margin: 0 }}><T>Exactly as it will be sent:</T></p>
+        {draft.attachment && <p style={{ margin: 0 }} data-testid="wa-preview-document"><Icon name="file" size={16} /> <Latin>{draft.attachment.filename}</Latin></p>}
+        {editable
+          ? <label className="field"><span className="visually-hidden"><T>Text</T></span><textarea className="input" rows={3} dir="auto" value={body} onChange={(e) => setBody(e.target.value)} data-testid="wa-preview-body" /></label>
+          : <p style={{ margin: 0, whiteSpace: 'pre-wrap' }} dir="auto" data-testid="wa-preview-body">{wa.as === 'template' ? wa.templateWords ?? body : body}</p>}
+        <div className="row-wrap" data-testid="wa-preview-buttons">{wa.buttons.map((b) => <span key={b} className="wa-button" data-testid="wa-preview-button"><Latin>{b}</Latin></span>)}</div>
+        {wa.as === 'template' && <p className="small muted" style={{ margin: 0 }} data-testid="wa-preview-template"><T>The 24-hour window is closed, so the approved template goes, word for word.</T></p>}
+      </div>
+      {wa.refusal && <p className="notice" role="status" data-testid="wa-preview-refusal"><TD>{REFUSAL_WORDS[wa.refusal]}</TD></p>}
+      {asking && <AskOnce inline choices={asking} onDone={() => setAsking(null)} />}
+      {canEdit ? (
+        <div className="row-wrap">
+          {editable && <button type="button" className="button" disabled={busy || !dirty} data-testid="draft-save" onClick={() => void save()}><T>Save changes</T></button>}
+          {draft.approval?.blocked
+            ? <WaitingForApproval a={draft.approval} />
+            : <button type="button" className="button primary" disabled={busy || dirty || !!wa.refusal || draft.status !== 'draft'} data-testid="draft-send" onClick={() => void send()}><Icon name="send" /><T>Send</T></button>}
+        </div>
+      ) : <p className="muted" style={{ margin: 0 }}><T>This RFQ is not yours, so you can read the draft but not send it.</T></p>}
+      {msg && <p className={msg.ok ? 'muted' : 'form-error'} role={msg.ok ? 'status' : 'alert'} data-testid="draft-msg">{msg.text}</p>}
+      {draft.status === 'failed' && <FailedLine rfqId={rfqId} id={draft.id} />}
     </div>
   );
 }

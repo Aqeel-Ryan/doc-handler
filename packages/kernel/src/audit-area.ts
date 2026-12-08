@@ -38,6 +38,9 @@ export const AUDIT_AREAS: ReadonlyArray<readonly [prefix: string, area: AuditAre
   ['choice.', 'none'],
   // 'lcl_digest.address_set' / 'lcl_digest.made': a person's own weekly digest (the week and the count, never the text): nobody else reads it (decision 50)
   ['lcl_digest.', 'none'],
+  // the WhatsApp customer line (round 4.3): a customer number's STOP, opt-in and contact link, an RFQ made from a chat, a person's reply (the hash only, never the words), "Not for us": the Owner's business, as
+  // the same acts on mail are. The line itself, its retention days (decision 33) and the purge counts: the Admin's setup and security, as mailboxes are
+  ['whatsapp.', 'business'], ['whatsapp.line_', 'security'], ['whatsapp.retention_', 'security'], ['whatsapp.purged', 'security'],
 ];
 
 /** The area of an action: the longest matching start, else 'none'. */

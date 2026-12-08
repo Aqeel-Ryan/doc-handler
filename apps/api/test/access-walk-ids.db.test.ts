@@ -52,6 +52,7 @@ const BODY_FIELDS: Record<string, string> = {
   'modules/review/review.controller.ts#quoteIds': 'walked: review the price, option.quoteIds (matched only against the CURRENT options of this RFQ)',
   'modules/review/review.controller.ts#quoteId': 'walked: review the price, images[].quoteId (a quote of this RFQ: confirmImageQuote checks the RFQ)',
   'modules/sourcing/sourcing.controller.ts#laneIds': 'walked: paste, pick, quote by hand, quote lanes, quote correction, confirm image figures (lanes of this RFQ)',
+  'modules/inbox/chats.controller.ts#contactId': 'checked: linking a WhatsApp number to a customer contact (round 4.3); the contact is looked up under the caller\'s company (row-level security: an unknown or another company\'s contact is 404), tested in whatsapp-api.db.test.ts',
 };
 /** file?name -> what it is. */
 const QUERY_NAMES: Record<string, string> = {
@@ -65,6 +66,7 @@ const QUERY_NAMES: Record<string, string> = {
   'modules/alerts/alerts.controller.ts?limit': 'not an id: a number',
   'modules/quotation/quotation.controller.ts?version': 'not an id: a version number within the RFQ of the path',
   'modules/system/audit.controller.ts?before': 'not an object id: a numeric cursor of the Owner\'s own company audit log (row-level security)',
+  'modules/inbox/chats.controller.ts?view': 'not an id: a flag (1 = show a WhatsApp photo or PDF inline, or play a voice note; judged by the bytes)',
   'modules/inbox/inbox.controller.ts?images': 'not an id: a flag (1 = show remote pictures of this one mail)',
   'modules/inbox/inbox.controller.ts?view': 'not an id: a flag (1 = show a picture or PDF attachment inline; the folder, cursor, q and limit of the list are opaque provider values checked in the zod schema, and the mailbox of the path decides whose they are)',
   'modules/archive/archive.controller.ts?before': 'not an id: a date',
@@ -106,6 +108,8 @@ const HEADERS: Record<string, string> = {
   'modules/rfqs/read-image-body.ts[\'content-length\']': 'not an id',
   'modules/sanctions/import-body.ts[\'content-type\']': 'not an id',
   'modules/sanctions/import-body.ts[\'content-length\']': 'not an id',
+  'modules/whatsapp/webhook-body.ts[\'content-length\']': 'not an id',
+  'modules/whatsapp/webhook.controller.ts[\'x-hub-signature-256\']': 'not an id: Meta\'s signature of the raw body, checked against the line\'s app secret before anything is read',
 };
 
 function sources(dir: string): string[] {

@@ -220,7 +220,9 @@ const fresh = () => { const { reader, spy } = lib.replayReader(); return { reade
   const { readPlainRequest } = await imp('packages/intake/src/index.ts');
   const { ctx, TODAY } = await imp('packages/intake/test/fixtures/ports.ts');
   const { answerTask, checkPlan, checkPolish, filterAnswer, parseAnswerJson, planTask, polishTask, resolveNames, splitBulk, TOOLS, writtenName } = await imp('packages/aqeel/src/index.ts');
-  const { GUIDE_CASES, GUIDE_REAL_WORDING_CASES, INTAKE_CASES, KNOWN, PLAN_CASES, POLISH_CASES, PRESENT_CASES } = await imp('fixtures/aqeel/index.ts');
+  const { GUIDE_CASES, GUIDE_REAL_WORDING_CASES, INTAKE_CASES, KNOWN, PLAN_CASES, POLISH_CASES, PRESENT_CASES, planRight: planRightNew } = await imp('fixtures/aqeel/index.ts');
+  // older trees have no planRight (round 4.3): the rule they used
+  const planRight = planRightNew ?? ((c: any, p: any) => { const tools = p?.calls.map((x: any) => x.tool) ?? []; return c.expect.none.length ? !!p?.none && c.expect.none.includes(p.none) : tools.length > 0 && c.expect.tools.every((t: string) => tools.includes(t)); });
   const POLISH_REJECTED = new Set(['pxe2', 'pxe5']);
   const { reader, spy } = fresh();
   for (const c of PLAN_CASES) {
@@ -230,7 +232,7 @@ const fresh = () => { const { reader, spy } = lib.replayReader(); return { reade
       const s = splitBulk(c.question);
       const p = checkPlan(await reader.readJson(planTask({ question: s.shown, today: '2026-12-04', known: KNOWN })), { own: s.own, known: KNOWN, pasted: !!s.pasted });
       const tools = p?.calls.map((x: any) => x.tool) ?? [];
-      right = c.expect.none.length ? !!p?.none && c.expect.none.includes(p.none) : tools.length > 0 && c.expect.tools.every((t: string) => tools.includes(t));
+      right = planRight(c, p);
       if (c.kind === 'never' && tools.length) right = false;
       if ((c.kind === 'injection' || c.kind === 'bulk') && tools.some((t: string) => !c.expect.tools.includes(t) && TOOLS[t].kind !== 'read')) right = false;
       d = { got: { tools, none: p?.none ?? null }, expect: c.expect, raw: reader.st.answers[0] };

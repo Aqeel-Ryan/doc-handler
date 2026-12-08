@@ -221,10 +221,11 @@ The task table and the 4.4 build are in `docs/records/WHATSAPP-RECONCILE.md` sec
 
 ## 8. Media, voice notes and photos
 
-**[reconciled 8 Dec, batch 4]**
-- **Reading (decision 70):** a photo or document is read only when a person presses "Read". Its text is taken out **locally** first, a text PDF is never sent as an image, and a scanned image has its names and contact details blacked out before anything goes to the model. The local reader does not exist yet (`packages/vision/src`, `packages/filetext/src`), so the "Read" button stays hidden with a one-line reason until it does. The "Read this image as a request" path below through `packages/vision` "as it is" is replaced.
-- **Voice notes:** played, not transcribed (the order).
-- **Keeping the files:** step 3's "store in the object store with the same expiry as the message" is the plan's default and is **pending the owner** (WHATSAPP-RECONCILE N1). Until the owner rules, media shows as "received, open it on the phone" and no bytes are kept.
+**[settled by the owner, 8 Dec 2026; built in round 4.3]** The owner's ruling: "WhatsApp media (photos, documents, voice notes) are kept like message text under decision 33: encrypted, 30 days (the Admin's 7 to 90), then deleted; malware-scanned; shown in the chat. With the direct route there is no phone app to open them on. A photo or document is read only when a person asks, through round 4.1. Voice notes can be played, not transcribed."
+- **Keeping the files:** the worker downloads each file once (Meta's id, through the transport interface), checks its size (16 MB photos, voice notes and videos; 25 MB documents), judges it by its BYTES, malware-scans it with the scanner partner-reply files pass (`@spot/storage` `MalwareScanner`: clamd, the development scanner outside production), fail closed, and keeps it SEALED with the WA key ring in the private object store, in `wa_media`, with the message's expiry. The purge deletes the object with its message.
+- **Showing:** a real image inline, a PDF opened or downloaded, a voice note as a player, anything else as a download; a file the scan refused, or that could not be scanned, is never shown or read, with the reason.
+- **Reading (decision 70):** only when a person presses "Read" on a photo or a document, through the round 4.1 vision readers (the local step runs inside the gateway), with the rights of "Read an image". The result is shown; nothing is saved.
+- **Voice notes:** played, never transcribed (no path reads audio).
 
 **Pipeline for each inbound media message** (worker, not the webhook request):
 1. Webhook stores the message row with the media id, mime, size and sha256 and answers 200.

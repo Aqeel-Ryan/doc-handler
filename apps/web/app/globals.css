@@ -612,6 +612,16 @@ select.input { max-inline-size: 100%; }
 .possible-mark { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: var(--r-chip); background: var(--chip-bg); color: var(--ink-secondary); font-size: 12px; font-weight: 500; border: 1px dashed var(--hairline); }
 .possible-mark.strong { background: var(--need-bg); color: var(--need-text); border: 1px solid var(--need-icon); font-weight: 700; }
 .possible-mark.quiet { background: none; color: var(--ink-secondary); font-weight: 400; }
+/* round 4.3: the WhatsApp customer line (a chat row's mark, the chat's messages, the quotation's preview with its two buttons) */
+.wa-mark { display: inline-block; padding: 0 5px; border-radius: var(--r-chip); background: var(--chip-bg); color: var(--ink-secondary); font-size: 10px; font-weight: 700; letter-spacing: 0.04em; vertical-align: 1px; }
+.wa-thread { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.wa-msg { max-width: 80%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--hairline); background: var(--surface, #fff); }
+.wa-msg.out { align-self: flex-end; background: var(--chip-bg); }
+.wa-msg.in { align-self: flex-start; }
+.wa-reply { border-top: 1px solid var(--hairline); padding-top: 10px; }
+.wa-preview { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--hairline); border-radius: 10px; }
+.wa-photo { max-width: 240px; max-height: 240px; border-radius: 8px; border: 1px solid var(--hairline); }
+.wa-button { display: inline-flex; padding: 4px 12px; border: 1px solid var(--hairline); border-radius: 999px; font-size: 13px; }
 /* the pill floats: it takes no room in the list, so showing it moves nothing (no scroll anchoring shift) */
 .new-pill-row { position: sticky; inset-block-start: 0; z-index: 2; block-size: 0; overflow: visible; display: grid; justify-items: center; }
 .new-pill { display: inline-flex; align-items: center; gap: 6px; min-block-size: 44px; padding: 0 16px; border: 0; border-radius: 18px; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; margin-block-start: 8px; box-shadow: 0 2px 8px rgba(0, 0, 0, .2); }

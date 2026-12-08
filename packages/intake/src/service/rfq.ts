@@ -6,7 +6,7 @@ import { decideAssignment, type Assignment } from './assignment.ts';
 import { nextReference } from './reference.ts';
 
 export type Mode = 'FCL' | 'LCL' | 'AIR' | 'FTL' | 'LTL';
-export type Source = 'common_mailbox' | 'own_mailbox' | 'inside_mail' | 'form' | 'paste';
+export type Source = 'common_mailbox' | 'own_mailbox' | 'inside_mail' | 'form' | 'paste' | 'whatsapp';
 export type TransshipmentPref = 'direct_only' | 'acceptable' | 'via_hub';
 
 export interface NewLane { mode: Mode | null; originText: string | null; originLocode: string | null; destText: string | null; destLocode: string | null; equipment: Record<string, unknown> }

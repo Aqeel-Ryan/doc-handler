@@ -26,6 +26,7 @@ const CHOICE_GLOSS: Record<string, string> = {
   plain_yes_from_customer: 'what happens when a customer answers a quotation with a plain yes', partner_deadline_passed: 'what happens when the partners\' deadline passes',
   cc_common: 'the common mailbox in Cc', quotation_routing: 'show or hide the routing on the quotation', quotation_layout: 'quotation lines or one total',
   draft_language_unknown: 'the language of drafts when the customer\'s language is not known', footer_on_replies: 'your footer on replies and forwards', lcl_digest: 'the weekly LCL list of your own RFQs (on = prepare it each week)',
+  whatsapp_follow_up: 'a follow-up prepared on WhatsApp after a quotation the customer has not answered (on = prepare it)',
 };
 
 export const TOOLS = {
@@ -57,7 +58,7 @@ export const TOOLS = {
   propose_pass_on: def('act', { ref, to_user: word(80) }, 'Show a card to pass an RFQ to a colleague. args: ref, to_user = the name the person typed'),
   propose_extend_deadline: def('act', { ref, hours: int(1, 720) }, 'Show a card to give partners more working hours. args: ref, hours 1-720'),
   propose_outcome: def('act', { ref, outcome: z.enum(['won', 'lost']), reason: z.enum(['price', 'timing', 'competitor', 'no_response', 'customer_cancelled', 'cannot_serve', 'duplicate', 'other']).optional() }, 'Show a card to record won or lost. args: ref, outcome won|lost, reason? (needed for lost) price|timing|competitor|no_response|customer_cancelled|cannot_serve|duplicate|other'),
-  // ask-once answers (decision 18, step 3d). The doc line names ALL ten choices on purpose: a choice becomes askable when its step is built (it is refused until then, by the card), and the planner prompt, which the recordings are keyed on, must not change each time.
+  // ask-once answers (decision 18, step 3d). The doc line names ALL the choices (eleven since round 4.3) on purpose: a choice becomes askable when its step is built (it is refused until then, by the card), and the planner prompt, which the recordings are keyed on, must not change each time.
   // ask-once answers (decision 18, step 3d): the person's own saved answers to the questions MARSA asked once, and a card to change one
   list_my_choices: def('read', {}, 'The person\'s saved answers to the questions MARSA asked them once (for example: the footer on replies, the common mailbox in Cc, the language of drafts, the weekly LCL list). no args'),
   propose_choice_change: def('act', { choice: z.enum(CHOICES.map((c) => c.key) as [string, ...string[]]), value: word(32) }, `Show a card to change one saved answer: use it to turn one on or off or to pick another option (list_my_choices only reads them). args: choice ${CHOICES.map((c) => `${c.key} (${c.options.map((o) => o.value).join('|')}) = ${CHOICE_GLOSS[c.key] ?? c.key}`).join('; ')}; value = one of that choice's options`),

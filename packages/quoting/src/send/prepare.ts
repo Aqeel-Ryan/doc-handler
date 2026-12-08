@@ -8,6 +8,7 @@ import { addSignatureForSend } from './signature.ts';
 import { isPartnerKind } from '../quotation/templates.ts';
 import { stuckAfterMs } from './stuck.ts';
 import { draftApproval, ensureApprovals, reconcileApprovals } from '../approval/index.ts';
+import { CUSTOMER_TEMPLATES, draftCheck, isCustomerTemplate, recordOutgoing, sendTarget, templateWords, waHourlyCheck, type SendRefusal } from '@spot/intake/whatsapp';
 
 /**
  * Everything that must be true before a draft goes out, in the order the person would meet it, ending in the CLAIM (an atomic UPDATE draft -> sending). Runs in ONE transaction that the
@@ -16,7 +17,7 @@ import { draftApproval, ensureApprovals, reconcileApprovals } from '../approval/
  */
 export interface CurrentText { to: string[]; cc: string[]; subject: string; body: string; hash: string }
 export type Prepared =
-  | { kind: 'claimed'; message: ClaimedMessage; mailbox: MailboxToUse; warnings: string[]; notScreened: string | null; attachment: { key: string; sha256: string; filename: string } | null; hash: string }
+  | { kind: 'claimed'; message: ClaimedMessage; mailbox: MailboxToUse | null; warnings: string[]; notScreened: string | null; attachment: { key: string; sha256: string; filename: string } | null; hash: string; whatsapp: ClaimedWhatsApp | null }
   | { kind: 'not_found' }
   | { kind: 'refused'; status: number; code: string; message: string; params?: Record<string, unknown> }
   | { kind: 'changed'; current: CurrentText }
@@ -25,32 +26,52 @@ export type Prepared =
   | { kind: 'sanctions_blocked'; reason: string; hits: HitView[]; noReviewer: boolean };
 /** The footer snapshot stored with the draft (migration 0043): what the Send route builds the HTML part and the cid logo from. */
 export interface ClaimedFooter { text: string; html: string; logo: { key: string; sha256: string; type: string } | null }
-export interface ClaimedMessage { id: string; rfqId: string; kind: string; to: string[]; cc: string[]; subject: string; body: string; language: string; inReplyTo: string | null; references: string[]; reference: string; footer: ClaimedFooter | null }
+export interface ClaimedMessage { id: string; rfqId: string; kind: string; to: string[]; cc: string[]; subject: string; body: string; language: string; inReplyTo: string | null; references: string[]; reference: string; footer: ClaimedFooter | null; channel: 'email' | 'whatsapp' }
 export interface MailboxToUse { id: string; provider: 'google' | 'microsoft' | 'imap'; address: string; row: Record<string, any> }
+/**
+ * Round 4.3 (decisions 67 to 69): a draft whose channel is 'whatsapp' goes to the RFQ's OWN customer number (the number its chat came from: Meta verified it, as a verified mail sender is). Inside the 24-hour
+ * window it goes as a session message (the quotation: the PDF with "Accept" and "Ask a question"); outside it ONLY as its approved template, word for word, with a recorded opt-in, and never after STOP.
+ */
+export interface ClaimedWhatsApp { partyId: string; as: 'free' | 'template'; template: string | null; params: string[] }
+const WA_REFUSAL: Record<SendRefusal, string> = {
+  line_off: 'The WhatsApp customer line is switched off. Nothing was sent.',
+  window_closed: 'The customer last wrote more than 24 hours ago. Only an approved template can be sent now.',
+  stopped: 'The customer asked to stop WhatsApp messages. Nothing can be sent to them until they write again.',
+  no_opt_in: 'The 24-hour window is closed and no opt-in is recorded for this number, so the template cannot be sent. Record the customer’s opt-in first, or wait for them to write.',
+  template_not_approved: 'The 24-hour window is closed and this message’s template is not approved by Meta yet, so it cannot be sent.',
+  template_held: 'The 24-hour window is closed and Meta re-classified, paused or rated this template low, so it is not sent until the Admin looks at it.',
+  templates_off: 'Templates are switched off on this line until the Admin looks at it. Nothing was sent.',
+};
 
 const EMAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
 const refuse = (status: number, code: string, message: string, params?: Record<string, unknown>): Prepared => ({ kind: 'refused', status, code, message, params });
 
 export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string; userId: string; contentHash: string; now?: Date }): Promise<Prepared> {
   const now = a.now ?? new Date();
-  const m = (await tx.query(`SELECT * FROM rfq_message WHERE id = $1 AND rfq_id = $2 FOR UPDATE`, [a.messageId, a.rfqId])).rows[0];
+  const m = (await tx.query(`SELECT m.*, r.wa_party_id FROM rfq_message m JOIN rfq r ON r.id = m.rfq_id AND r.tenant_id = m.tenant_id WHERE m.id = $1 AND m.rfq_id = $2 FOR UPDATE OF m`, [a.messageId, a.rfqId])).rows[0];
   if (!m) return { kind: 'not_found' };
   if (m.status === 'sending') return refuse(409, 'already_sending', 'This message is already being sent.');
   if (m.status === 'sent') return refuse(409, 'already_sent', 'This message was already sent.');
   if (m.status !== 'draft') return refuse(409, 'not_a_draft', m.status === 'failed' ? 'This message failed to send. Open it again to decide whether to retry.' : 'This message is not a draft, so it cannot be sent.');
   const attachmentSha = await attachmentShaFor(tx, m.id);
   const stored = messageHash({ ...m, to_addrs: m.to_addrs, cc_addrs: m.cc_addrs, subject: m.subject, body: m.body, attachment_sha256: attachmentSha });
-  const current = (): CurrentText => ({ to: m.to_addrs, cc: m.cc_addrs, subject: m.subject, body: m.body, hash: stored });
+  const wa = m.channel === 'whatsapp';
+  const current = (): CurrentText => ({ to: m.to_addrs, cc: m.cc_addrs, subject: m.subject, body: wa ? m.wa_body : m.body, hash: stored });
   if (a.contentHash !== stored) return { kind: 'changed', current: current() };
   // The footer is the SENDER'S OWN and is stored with the draft. When the sender's footer is not the one the draft carries (they changed it, or another person made the draft), nothing is sent until they
   // have read the draft again (POST .../footer/refresh puts the CURRENT footer on it and gives a new hash).
-  if (await footerChanged(tx, m, a.userId)) return { kind: 'footer_changed', current: current() };
+  // no email footer goes on WhatsApp (REVIEW-LATER 4.2): the footer check is for mail only
+  if (!wa && await footerChanged(tx, m, a.userId)) return { kind: 'footer_changed', current: current() };
 
   const to: string[] = m.to_addrs, cc: string[] = m.cc_addrs;
   const bad = [...to, ...cc].find((x) => !EMAIL.test(x));
-  if (!to.length || bad) return refuse(422, 'bad_recipient', bad ? `“${bad}” is not an email address.` : 'Add an address to send this to.');
-  const rfq = (await tx.query(`SELECT reference, requested_by_email, forwarded_by_email FROM rfq WHERE id = $1`, [a.rfqId])).rows[0];
+  if (!wa && (!to.length || bad)) return refuse(422, 'bad_recipient', bad ? `“${bad}” is not an email address.` : 'Add an address to send this to.');
+  const rfq = (await tx.query(`SELECT reference, requested_by_email, forwarded_by_email, wa_party_id FROM rfq WHERE id = $1`, [a.rfqId])).rows[0];
   const partner = isPartnerKind(m.kind);
+  // only a message to the customer goes on WhatsApp: a partner, a colleague or a hand-over never does
+  if (wa && (partner || !isCustomerKind(m.kind))) return refuse(422, 'not_on_whatsapp', 'Only a message to the customer can go on WhatsApp.');
+  // K5: the customer line sends only its own three templates, each with the one draft kind it belongs to (the quotation's carries the PDF: K6, its absence is refused below as no_pdf)
+  if (wa && (!isCustomerTemplate(m.wa_template as string | null) || CUSTOMER_TEMPLATES[m.wa_template as keyof typeof CUSTOMER_TEMPLATES].kind !== m.kind)) return refuse(422, 'not_a_customer_template', 'This message has no customer template of its own, so it cannot go on WhatsApp.');
   if (m.kind === 'colleague_question') {
     // decision 48: a question to a colleague goes ONLY inside the company (a registered user, or an address on a company domain). It is checked again here, whatever edited the draft. It MAY name the customer: the
     // partner rule below is for partner kinds only.
@@ -96,13 +117,13 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
       const why = leg ? await bookingBlocked(tx, leg) : 'This booking confirmation does not belong to a booking step of a won RFQ.';
       if (why) return refuse(409, 'booking_blocked', why);
     }
-  } else if (m.recipient_basis === 'customer') {
+  } else if (m.recipient_basis === 'customer' && !wa) {
     const inside = [rfq.requested_by_email, rfq.forwarded_by_email].filter(Boolean).map((x: string) => x.toLowerCase());
     const hit = to.find((x) => inside.includes(x.toLowerCase()));
     if (hit) return refuse(422, 'inside_recipient', `${hit} is the person inside the company who passed this RFQ on, not the customer. Address it to the customer, or choose “send to the requester” on the RFQ.`);
   }
   // (a forward the user writes himself is plain mail, to anyone: decision 42. An `rfq_forward` draft is no longer made from the inbox.)
-  if (isCustomerKind(m.kind) || m.kind === 'rfq_forward') {
+  if (!wa && (isCustomerKind(m.kind) || m.kind === 'rfq_forward')) {
     // "address not confirmed": a customer address that did not come from a verified sender is not written to until a person confirms it (one click on the RFQ page)
     const hit = await unconfirmedCustomerRecipient(tx, a.rfqId, [...to, ...cc]);
     if (hit) {
@@ -131,7 +152,8 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
     }
   }
 
-  const sig = await addSignatureForSend(tx, m.id, a.userId);
+  // the email signature is for mail; on WhatsApp the person sends exactly the words shown
+  const sig = wa ? { changed: false as const } : await addSignatureForSend(tx, m.id, a.userId);
   if (sig.changed) return { kind: 'signature_changed', current: { to, cc, subject: m.subject, body: sig.body, hash: sig.hash } };
 
   const guard = await sanctionsGuard(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, now });
@@ -140,13 +162,39 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
     return { kind: 'sanctions_blocked', reason: guard.reason, hits: guard.hits, noReviewer: guard.noReviewer };
   }
 
-  const mailbox = await pickMailbox(tx, a.userId, m.mailbox_id);
-  if ('refusal' in mailbox) return refuse(409, mailbox.refusal.code, mailbox.refusal.message);
-  const cap = Number((await tx.query(`SELECT send_hourly_cap FROM company_setting`)).rows[0]?.send_hourly_cap ?? 30);
-  await tx.query(`SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, [mailbox.id]);
-  const used = Number((await tx.query(
-    `SELECT count(*) AS n FROM rfq_message WHERE mailbox_id = $1 AND status IN ('sent', 'sending') AND coalesce(sent_at, claimed_at) > $2::timestamptz - interval '60 minutes'`, [mailbox.id, now])).rows[0].n);
-  if (used >= cap) return refuse(429, 'hourly_cap', `This mailbox already sent ${cap} messages in the last hour. Try again later.`, { cap });
+  let mailbox: MailboxToUse | null = null;
+  let whatsapp: ClaimedWhatsApp | null = null;
+  if (wa) {
+    // the number is the RFQ's own customer number, from its chat (a quotation never goes to a number a person typed); the window, the opt-in, the STOP and the template's approval are checked HERE, at send
+    if (!rfq.wa_party_id) return refuse(409, 'no_whatsapp_number', 'This RFQ has no customer number on WhatsApp. Send it by email.');
+    const target = await sendTarget(tx, rfq.wa_party_id);
+    if (!target) return refuse(409, 'no_whatsapp_number', 'This RFQ has no customer number on WhatsApp. Send it by email.');
+    const check = await draftCheck(tx, target, m.wa_template ?? null, now);
+    if (!check.ok) {
+      await addTimeline(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, kind: 'message.blocked', data: { kind: m.kind, why: `whatsapp_${check.code}` } });
+      return refuse(409, `whatsapp_${check.code}`, WA_REFUSAL[check.code]);
+    }
+    let params: string[] = [];
+    if (check.as === 'template') {
+      // outside the window the approved template goes as Meta approved it: its words cannot be changed
+      const words = await templateWords(tx, m);
+      if (!words || words.text !== m.wa_body) return refuse(409, 'whatsapp_template_words', 'The 24-hour window is closed, so only the approved template can be sent, word for word. Put its words back, or wait for the customer to write.');
+      params = words.params;
+    }
+    // the same hourly limit as mail (the owner's ruling, 8 Dec 2026): the company's send_hourly_cap, counted per person on the line (waHourlyCheck says why)
+    const hour = await waHourlyCheck(tx, a.userId, now);
+    if (!hour.ok) return refuse(429, 'hourly_cap', 'You already sent {cap} WhatsApp messages in the last hour. Try again later.', { cap: hour.cap });
+    whatsapp = { partyId: target.partyId, as: check.as, template: check.as === 'template' ? m.wa_template : null, params };
+  } else {
+    const picked = await pickMailbox(tx, a.userId, m.mailbox_id);
+    if ('refusal' in picked) return refuse(409, picked.refusal.code, picked.refusal.message);
+    mailbox = picked;
+    const cap = Number((await tx.query(`SELECT send_hourly_cap FROM company_setting`)).rows[0]?.send_hourly_cap ?? 30);
+    await tx.query(`SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, [mailbox.id]);
+    const used = Number((await tx.query(
+      `SELECT count(*) AS n FROM rfq_message WHERE mailbox_id = $1 AND status IN ('sent', 'sending') AND coalesce(sent_at, claimed_at) > $2::timestamptz - interval '60 minutes'`, [mailbox.id, now])).rows[0].n);
+    if (used >= cap) return refuse(429, 'hourly_cap', `This mailbox already sent ${cap} messages in the last hour. Try again later.`, { cap });
+  }
 
   let attachment: { key: string; sha256: string; filename: string } | null = null;
   if (m.kind === 'quotation') {
@@ -166,12 +214,12 @@ export async function prepareSend(tx: Tx, a: { rfqId: string; messageId: string;
     attachment = { key: f.object_key, sha256: String(f.sha256).trim(), filename: String(f.filename).replace(/[^A-Za-z0-9._ -]+/g, '_').slice(0, 120) || 'Handover.pdf' };
   }
   const claimed = await tx.query(
-    `UPDATE rfq_message SET status = 'sending', claimed_at = $3, claimed_by = $2, mailbox_id = $4, error = NULL, updated_at = now() WHERE id = $1 AND status = 'draft' RETURNING id`, [m.id, a.userId, now, mailbox.id]);
+    `UPDATE rfq_message SET status = 'sending', claimed_at = $3, claimed_by = $2, mailbox_id = $4, error = NULL, updated_at = now() WHERE id = $1 AND status = 'draft' RETURNING id`, [m.id, a.userId, now, mailbox?.id ?? null]);
   if (!claimed.rowCount) return refuse(409, 'already_sending', 'This message is already being sent.');
-  await audit(tx, { actor: `user:${a.userId}`, action: 'message.send_claimed', entity: 'rfq_message', entityId: m.id, data: { kind: m.kind, mailbox: mailbox.id } });
+  await audit(tx, { actor: `user:${a.userId}`, action: 'message.send_claimed', entity: 'rfq_message', entityId: m.id, data: { kind: m.kind, ...(mailbox ? { mailbox: mailbox.id } : { channel: 'whatsapp', as: whatsapp!.as }) } });
   return {
-    kind: 'claimed', hash: stored, attachment, warnings: guard.warnings, notScreened: guard.notScreened, mailbox,
-    message: { id: m.id, rfqId: a.rfqId, kind: m.kind, to, cc, subject: m.subject, body: m.body, language: m.language, inReplyTo: m.in_reply_to, references: m.references_ids ?? [], reference: rfq.reference, footer: footerOf(m) },
+    kind: 'claimed', hash: stored, attachment, warnings: guard.warnings, notScreened: guard.notScreened, mailbox, whatsapp,
+    message: { id: m.id, rfqId: a.rfqId, kind: m.kind, to, cc, subject: m.subject, body: wa ? m.wa_body : m.body, language: m.language, inReplyTo: m.in_reply_to, references: m.references_ids ?? [], reference: rfq.reference, footer: wa ? null : footerOf(m), channel: wa ? 'whatsapp' : 'email' },
   };
 }
 
@@ -239,6 +287,20 @@ export async function recordSent(tx: Tx, a: { messageId: string; rfqId: string; 
   await recordReview(tx, { kind: 'send', actor: `user:${a.userId}`, field: a.kind, rfqId: a.rfqId, systemAnswer: null, personAnswer: 'sent' });
 }
 
+/**
+ * Meta took the WhatsApp message (round 4.3): the draft is SENT, the quotation sent exactly as an email one is (markQuotationSent: the same state change, once), and the chat gets the outgoing message as the person
+ * read it (sealed words, the hash, the template's name, who pressed Send). Replies to it join the RFQ by its message id (the chat sorter's reply context).
+ */
+export async function recordSentWhatsApp(tx: Tx, a: { messageId: string; rfqId: string; userId: string; kind: string; hash: string; wamid: string; partyId: string; text: string; as: 'free' | 'template'; template: string | null; now?: Date }): Promise<void> {
+  const now = a.now ?? new Date();
+  await tx.query(`UPDATE rfq_message SET status = 'sent', sent_at = $2, provider_message_id = $3, content_hash = $4, approved_by = $5, error = NULL, updated_at = now() WHERE id = $1`, [a.messageId, now, a.wamid.slice(0, 300), a.hash, a.userId]);
+  if (a.kind === 'quotation') await markQuotationSent(tx, { rfqId: a.rfqId, messageId: a.messageId, actor: `user:${a.userId}`, now });
+  await recordOutgoing(tx, { partyId: a.partyId, wamid: a.wamid, kind: a.as === 'template' ? 'template' : a.kind === 'quotation' ? 'interactive' : 'text', text: a.text, userId: a.userId, template: a.template, contentHash: a.hash, rfqId: a.rfqId, rfqMessageId: a.messageId, now });
+  await addTimeline(tx, { rfqId: a.rfqId, actor: `user:${a.userId}`, kind: 'message.sent', data: { kind: a.kind, channel: 'whatsapp', as: a.as, ...(a.template ? { template: a.template } : {}) } });
+  await audit(tx, { actor: `user:${a.userId}`, action: 'message.sent', entity: 'rfq_message', entityId: a.messageId, data: { kind: a.kind, channel: 'whatsapp', hash: a.hash } });
+  await recordReview(tx, { kind: 'send', actor: `user:${a.userId}`, field: a.kind, rfqId: a.rfqId, systemAnswer: null, personAnswer: 'sent' });
+}
+
 /** It did not go: status 'failed' with a short reason (never the mail text), the claim released. A person decides whether to try again (reopenFailed). */
 export async function recordFailed(tx: Tx, a: { messageId: string; rfqId: string; userId: string; kind: string; error: string }): Promise<void> {
   await tx.query(`UPDATE rfq_message SET status = 'failed', error = $2, claimed_at = NULL, claimed_by = NULL, updated_at = now() WHERE id = $1 AND status = 'sending'`, [a.messageId, a.error.slice(0, 200)]);
@@ -260,7 +322,7 @@ export async function reopenFailed(tx: Tx, a: { messageId: string; rfqId: string
  */
 export type Released = { kind: 'ok'; kind_of_message: string } | { kind: 'not_found' } | { kind: 'not_sending' } | { kind: 'too_early'; waitSeconds: number };
 async function lockStuck(tx: Tx, a: { messageId: string; rfqId: string; now: Date; afterMs?: number }): Promise<{ row: Record<string, any> } | Released> {
-  const m = (await tx.query(`SELECT * FROM rfq_message WHERE id = $1 AND rfq_id = $2 FOR UPDATE`, [a.messageId, a.rfqId])).rows[0];
+  const m = (await tx.query(`SELECT m.*, r.wa_party_id FROM rfq_message m JOIN rfq r ON r.id = m.rfq_id AND r.tenant_id = m.tenant_id WHERE m.id = $1 AND m.rfq_id = $2 FOR UPDATE OF m`, [a.messageId, a.rfqId])).rows[0];
   if (!m) return { kind: 'not_found' };
   if (m.status !== 'sending' || !m.claimed_at) return { kind: 'not_sending' };
   const wait = stuckAfterMs(a.afterMs);
@@ -326,7 +388,7 @@ export type Refreshed = { kind: 'ok' } | { kind: 'not_found' } | { kind: 'not_dr
  * partner text, so the same rule applies to it (the refresh is refused and the draft left as it was).
  */
 export async function refreshFooter(tx: Tx, a: { rfqId: string; messageId: string; userId: string }): Promise<Refreshed> {
-  const m = (await tx.query(`SELECT * FROM rfq_message WHERE id = $1 AND rfq_id = $2 FOR UPDATE`, [a.messageId, a.rfqId])).rows[0];
+  const m = (await tx.query(`SELECT m.*, r.wa_party_id FROM rfq_message m JOIN rfq r ON r.id = m.rfq_id AND r.tenant_id = m.tenant_id WHERE m.id = $1 AND m.rfq_id = $2 FOR UPDATE OF m`, [a.messageId, a.rfqId])).rows[0];
   if (!m) return { kind: 'not_found' };
   if (m.status !== 'draft') return { kind: 'not_draft', status: m.status };
   const snap = await footerSnapshot(footerKindOf(m.kind), a.userId, { tx });

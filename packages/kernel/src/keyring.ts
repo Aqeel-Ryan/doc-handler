@@ -15,12 +15,13 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
  * (a wrong key fails the GCM tag check) and are rewritten with an id by the re-encrypt job. Nothing here logs a key or a value.
  */
 
-export type KeyPurpose = 'MFA' | 'MAIL' | 'LEARN';
+export type KeyPurpose = 'MFA' | 'MAIL' | 'LEARN' | 'WA';
 
 const ENV: Record<KeyPurpose, { single: string; many: string; active: string }> = {
   MFA: { single: 'MFA_KEY', many: 'MFA_KEYS', active: 'MFA_KEY_ACTIVE' },
   MAIL: { single: 'MAIL_TOKEN_KEY', many: 'MAIL_TOKEN_KEYS', active: 'MAIL_TOKEN_KEY_ACTIVE' },
   LEARN: { single: 'LEARNING_KEY', many: 'LEARNING_KEYS', active: 'LEARNING_KEY_ACTIVE' },   // seals the per-company secret that keys the learned entries; with no key, nothing is learned or suggested
+  WA: { single: 'WA_TOKEN_KEY', many: 'WA_TOKEN_KEYS', active: 'WA_TOKEN_KEY_ACTIVE' },   // round 4.3: seals WhatsApp message text, customer numbers and profile names, and a line's token and app secret (decision 33)
 };
 export const DEFAULT_KEY_ID = 'default';
 export const UNVERSIONED = 'unversioned';

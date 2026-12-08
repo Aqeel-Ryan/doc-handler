@@ -33,6 +33,14 @@ export const FOOTER_KINDS: Record<string, { writers: Array<{ file: string; fn: s
   ] },
 };
 
+/**
+ * Round 4.3: a draft that goes ONLY on WhatsApp carries no email footer (decision 36 is about mail; REVIEW-LATER 4.2 "no email footer on WhatsApp"). Each such writer is listed with its kind and must write the
+ * draft with channel 'whatsapp' (the test below). The after-sales WhatsApp follow-up is inside afterSalesTenant, which is listed above for its email reminder.
+ */
+export const WHATSAPP_ONLY_WRITERS: Array<{ file: string; fn: string; kind: string }> = [
+  { file: 'apps/api/src/modules/inbox/chats.controller.ts', fn: 'needDetailsDraft', kind: 'customer_questions' },
+];
+
 /** The kinds of the latest CHECK on rfq_message.kind, read from the migrations in order. */
 function kindsInDatabase(): string[] {
   let last: string[] = [];
@@ -75,7 +83,7 @@ describe('every kind of rfq_message draft has the footer, or a reason not to', (
     }
   });
   it('every INSERT INTO rfq_message in the source is by a listed writer (a new writer must be added here with its footer, or exempted with a reason)', () => {
-    const listed = new Set(Object.values(FOOTER_KINDS).flatMap((v) => ('writers' in v ? v.writers.map((w) => `${w.file}#${w.fn}`) : [])));
+    const listed = new Set([...Object.values(FOOTER_KINDS).flatMap((v) => ('writers' in v ? v.writers.map((w) => `${w.file}#${w.fn}`) : [])), ...WHATSAPP_ONLY_WRITERS.map((w) => `${w.file}#${w.fn}`)]);
     const files: string[] = [];
     (function walk(d: string) {
       for (const e of fs.readdirSync(d, { withFileTypes: true })) {
@@ -95,6 +103,14 @@ describe('every kind of rfq_message draft has the footer, or a reason not to', (
     }
     expect([...found].filter((k) => !listed.has(k))).toEqual([]);
     expect([...listed].filter((k) => !found.has(k))).toEqual([]);
+  });
+  it('a WhatsApp-only writer writes its draft with channel whatsapp and stamps no footer (round 4.3)', () => {
+    for (const w of WHATSAPP_ONLY_WRITERS) {
+      const body = bodyOf(w.file, w.fn);
+      expect(body, `${w.file}#${w.fn}`).toMatch(/INSERT INTO rfq_message[\s\S]*'whatsapp'/);
+      expect(body.includes('stampFooter('), `${w.file}#${w.fn}`).toBe(false);
+      expect(body, `${w.file}#${w.fn}`).toContain(`'${w.kind}'`);
+    }
   });
   it('the plain (provider-draft) paths call applyFooter in every port, for the four kinds of ordinary mail', () => {
     for (const f of ['packages/mail/src/compose/graph.ts', 'packages/mail/src/compose/mime-compose.ts']) {

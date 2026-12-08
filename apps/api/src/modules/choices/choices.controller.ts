@@ -29,13 +29,16 @@ const hasLclQuotation = async (tx: import('@spot/db').Tx, userId: string): Promi
  * Has what this choice controls come up for THIS person? (decisions 18 and 51: a choice is asked only when it applies, and the server enforces it, not the page.) Round 2.3:
  *   passed_on_moment            the person holds an RFQ that was won;
  *   shipper_details_in_booking  the person holds a won RFQ with a booking step (the booking confirmation is about to be written);
- *   plain_yes_from_customer     a customer's plain yes has come in on an RFQ the person holds.
+ *   plain_yes_from_customer     a customer's plain yes has come in on an RFQ the person holds;
+ *   whatsapp_follow_up          the person holds an RFQ that came on WhatsApp (round 4.3).
  */
 async function appliesTo(tx: import('@spot/db').Tx, userId: string, key: string): Promise<boolean> {
   switch (key) {
     case 'passed_on_moment': return (await tx.query(`SELECT 1 FROM rfq WHERE assignee_id = $1 AND status = 'won' LIMIT 1`, [userId])).rowCount! > 0;
     case 'shipper_details_in_booking': return (await tx.query(`SELECT 1 FROM booking_leg l JOIN rfq r ON r.id = l.rfq_id AND r.tenant_id = l.tenant_id WHERE r.assignee_id = $1 AND l.cancelled_at IS NULL LIMIT 1`, [userId])).rowCount! > 0;
     case 'plain_yes_from_customer': return (await tx.query(`SELECT 1 FROM customer_answer a JOIN rfq r ON r.id = a.rfq_id AND r.tenant_id = a.tenant_id WHERE r.assignee_id = $1 AND a.plain_yes LIMIT 1`, [userId])).rowCount! > 0;
+    // round 4.3 (decision 69): the WhatsApp follow-up is asked once the person holds an RFQ that came on WhatsApp (its quotation can go there)
+    case 'whatsapp_follow_up': return (await tx.query(`SELECT 1 FROM rfq WHERE assignee_id = $1 AND wa_party_id IS NOT NULL LIMIT 1`, [userId])).rowCount! > 0;
     default: return true;
   }
 }

@@ -25,7 +25,7 @@ const dbName = process.env.E2E_DB ?? 'spot_e2e';   // another name lets two runs
 const dbUrl = (user: string) => `postgres://${user}:${user}@127.0.0.1:${pgPort}/${dbName}`;
 export const E2E_ENV: Record<string, string> = {
   DATABASE_OWNER_URL: dbUrl('spot_owner'), DATABASE_URL: dbUrl('spot_app'),
-  REDIS_URL: `redis://127.0.0.1:${process.env.REDIS_PORT ?? 6389}/5`,
+  REDIS_URL: `redis://127.0.0.1:${process.env.REDIS_PORT ?? 6389}/${process.env.E2E_REDIS_DB ?? 5}`,   // E2E_REDIS_DB: another queue database when two runs share one Redis (with E2E_DB and the ports)
   LLM_MODE: 'replay', ANTHROPIC_API_KEY: '',
   MFA_KEY: Buffer.alloc(32, 5).toString('base64'), MAIL_TOKEN_KEY: Buffer.alloc(32, 6).toString('base64'), LEARNING_KEY: Buffer.alloc(32, 8).toString('base64'),
   API_PORT: String(ports.api), WEB_PORT: String(ports.web), HOST: '127.0.0.1',
@@ -47,6 +47,9 @@ export const E2E_ENV: Record<string, string> = {
   // the worker's test inbox (apps/worker/src/e2e-inbox.ts): a mail posted there goes through the real intake as a mailbox poll would; only this stack sets it
   E2E_INBOX_PORT: String(ports.api + 7), E2E_INBOX_URL: `http://127.0.0.1:${ports.api + 7}`,
   TRUSTED_AUTH_SERVERS: 'mx.e2e.test',   // the Authentication-Results the test mails carry are believed only from this server name, as a company names its own mail server
+  // round 4.3, the WhatsApp customer line: test keys for its sealed text and numbers, the app secret the spec signs Meta's webhooks with, and the FAKE WhatsApp door (GET /__e2e/wa-outbox; nothing leaves the machine)
+  WA_TOKEN_KEY: Buffer.alloc(32, 12).toString('base64'), WA_PHONE_KEY: Buffer.alloc(32, 13).toString('base64'), WA_APP_SECRET: 'e2e-wa-app-secret', WA_ACCESS_TOKEN: 'e2e-wa-token',
+  E2E_FAKE_WHATSAPP: '1', WORKER_WA_SECONDS: '2',
 };
 // A developer's shell setting never reaches the stack: each dev-only variable is blanked unless set here on purpose.
 const env = { ...process.env, ...Object.fromEntries(DEV_ONLY_ENV.filter((k) => !(k in E2E_ENV)).map((k) => [k, ''])), ...E2E_ENV };

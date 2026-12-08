@@ -93,6 +93,14 @@
     "version": 6,
     "sha256": "106993a36f288c10a5fee76dfd7d5758f61e0d8455220c0b72fc170d58a7060f",
     "file": "prompts/aqeel-plan/v6.md",
+    "current": false
+  },
+  {
+    "id": "aqeel-plan",
+    "task": "aqeel-plan",
+    "version": 7,
+    "sha256": "f9bcadba9cfc80260cd8bd51bf24657e5f1c07d76742017162731dccf55d311d",
+    "file": "prompts/aqeel-plan/v7.md",
     "current": true
   },
   {

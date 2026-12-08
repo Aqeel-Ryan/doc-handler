@@ -134,7 +134,7 @@ describe('nothing sends without a person', () => {
   it('a quotation is marked sent, and an earlier version marked replaced, only by the Send records (prepare.ts); the revision-opening code sends and replaces nothing', () => {
     expect(where(/UPDATE customer_quote SET status = 'sent'/)).toEqual(['packages/outcome/src/service/outcome.ts', 'packages/quoting/src/send/prepare.ts']);
     expect(where(/replaced_by_version\s*=\s*\$/)).toEqual(['packages/quoting/src/send/prepare.ts']);
-    expect(text.get(path.join(root, 'packages/quoting/src/send/prepare.ts'))!.match(/markQuotationSent\(/g)!.length).toBe(3);   // its definition and the two records that end a send (recordSent, markSentByPerson)
+    expect(text.get(path.join(root, 'packages/quoting/src/send/prepare.ts'))!.match(/markQuotationSent\(/g)!.length).toBe(4);   // its definition and the three records that end a send (recordSent, recordSentWhatsApp: round 4.3, markSentByPerson)
     for (const f of ['packages/kernel/src/revision.ts', 'packages/answers/src/service/amend.ts', 'packages/quoting/src/service/compare.ts', 'packages/quoting/src/quotation/service.ts']) {
       const t = text.get(path.join(root, f))!.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
       expect(/UPDATE customer_quote SET\s+status\s*=\s*'sent'|replaced_by_version\s*=\s*\$|'message\.sent'|recordSent|markSentByPerson/.test(t), f).toBe(false);
@@ -176,7 +176,7 @@ describe('nothing sends without a person: every package and app, every scheduled
   const workerMain = text.get(path.join(root, 'apps/worker/src/main.ts'))!;
   it('the worker schedules exactly the known jobs, and none of them is a send', () => {
     const jobs = [...workerMain.matchAll(/every\('([\w-]+)'/g)].map((m) => m[1]);
-    expect(jobs).toEqual(['poll', 'chase', 'unclaimed', 'sweep', 'aftersales', 'aqeel-purge', 'learning-idle', 'duplicates', 'lcl-digest', 'handover-files']);   // duplicates: the daily full recompute of the possible-duplicate marks; learning-idle: the daily pass that demotes an entry nobody used for 180 days (no mail is read); handover-files: the hourly sweep of hand-over PDFs no draft keeps (decision 66, owner 3.3; nothing is sent)
+    expect(jobs).toEqual(['poll', 'chase', 'unclaimed', 'sweep', 'aftersales', 'aqeel-purge', 'learning-idle', 'duplicates', 'lcl-digest', 'handover-files', 'whatsapp', 'wa-purge']);   // round 4.3: 'whatsapp' sorts the chats the webhook saved (no send); 'wa-purge' deletes text past its days (decision 33)   // duplicates: the daily full recompute of the possible-duplicate marks; learning-idle: the daily pass that demotes an entry nobody used for 180 days (no mail is read); handover-files: the hourly sweep of hand-over PDFs no draft keeps (decision 66, owner 3.3; nothing is sent)
     for (const j of jobs) expect(workerMain, j).toMatch(new RegExp(`job\\.name === '${j}'`));
     expect(jobs.filter((j) => /send|mail-out|outbox|deliver/i.test(j!))).toEqual([]);
   });
@@ -215,6 +215,13 @@ describe('nothing sends without a person: every package and app, every scheduled
     // smtp.ts is loaded (the mailbox sign-in check verifies a transport); it never sends, and nothing else in reach builds a transport
     for (const f of closure) expect(/\.sendRaw\(|\.sendMail\(|from\s+['"]@spot\/mail\/send['"]|from\s+['"][^'"]*modules\/send\//.test(text.get(path.join(root, f)) ?? ''), f).toBe(false);
     expect(closure.filter((f) => /createTransport\(/.test(text.get(path.join(root, f)) ?? ''))).toEqual(closure.includes('packages/mail/src/smtp.ts') ? ['packages/mail/src/smtp.ts'] : []);
+  });
+
+  // Round 4.3: the WhatsApp customer line's worker passes (sorting the saved chats, the purge) are in reach; the WhatsApp door, the chat reply route and the webhook are not
+  it('the worker reaches the WhatsApp sorter and the purge, never the WhatsApp door', () => {
+    expect(closure).toContain('packages/intake/src/whatsapp/process.ts');
+    expect(closure).toContain('packages/intake/src/whatsapp/purge.ts');
+    expect(closure.filter((f) => ['apps/api/src/modules/send/wa-door.ts', 'apps/api/src/modules/inbox/chats.controller.ts', 'apps/api/src/modules/whatsapp/webhook.controller.ts'].includes(f))).toEqual([]);
   });
 
   // Round 1.5 (decisions 48 and 50): the colleague question is a DRAFT a person sends through the Send route; the weekly LCL digest is a text the worker writes and a person opens as a draft in their own mailbox.
@@ -396,5 +403,38 @@ describe('After Won sends nothing by itself', () => {
   it('the only callers of the booking confirmation hook are the Send route (after recordSent, in its transaction) and its "it went" route; the worker and Aqeel never call it', () => {
     expect(where(/\bonMessageSent\(/).filter((f) => !f.startsWith('packages/outcome/'))).toEqual([SEND_ROUTE]);
     expect(where(/\b(answerProtection|draftBooking|markBookingSentByHand|markReplyRead)\(/).filter((f) => !f.startsWith('packages/outcome/') && !f.startsWith('apps/api/src/modules/booking/'))).toEqual([]);
+  });
+});
+
+
+// ───────────────────────── Round 4.3: the WhatsApp customer line (decisions 5, 67 to 69): a person writes every reply; the quotation goes through the ONE Send route ─────────────────────────
+describe('nothing goes on WhatsApp without a person (round 4.3)', () => {
+  const WA_DOOR = 'apps/api/src/modules/send/wa-door.ts';
+  const CHATS_ROUTE = 'apps/api/src/modules/inbox/chats.controller.ts';
+  const WEBHOOK = 'apps/api/src/modules/whatsapp/webhook.controller.ts';
+  it('the WhatsApp door is opened only by the one Send route and the chat reply route (and listed by the app and its browser-test outbox)', () => {
+    expect(where(/\bwaDoor\(/).filter((f) => f !== WA_DOOR)).toEqual([CHATS_ROUTE, SEND_ROUTE].sort());
+    expect(where(/from\s+['"][^'"]*wa-door(\.ts)?['"]/)).toEqual(['apps/api/src/app.module.ts', CHATS_ROUTE, 'apps/api/src/modules/send/e2e-wa.controller.ts', SEND_ROUTE].sort());
+    // Meta's Graph API: the door (sends), and the file download the worker uses (GET only: round 4.3, the owner's ruling on files)
+    expect(where(/graph\.facebook\.com/)).toEqual(['packages/intake/src/whatsapp/media.ts', WA_DOOR].sort());
+    const media = text.get(path.join(root, 'packages/intake/src/whatsapp/media.ts'))!.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+    expect(/method:\s*['"](POST|PUT|PATCH|DELETE)['"]|\/messages['"`]/.test(media)).toBe(false);
+  });
+  it('an outgoing WhatsApp row is written only after a person\'s press: by the Send records and the chat reply route, never by the webhook, the sorter or the worker', () => {
+    expect(where(/\brecordOutgoing\(/).sort()).toEqual(['packages/intake/src/whatsapp/outgoing.ts', 'packages/quoting/src/send/prepare.ts'].sort());
+    expect(where(/\bclaimOutgoing\(/).sort()).toEqual([CHATS_ROUTE, 'packages/intake/src/whatsapp/outgoing.ts'].sort());   // a person's own reply, claimed in the checked transaction
+    expect(where(/\bsettleOutgoing\(/)).toEqual([CHATS_ROUTE]);   // and settled by that route alone
+    expect(where(/INSERT INTO wa_message/).sort()).toEqual(['packages/intake/src/whatsapp/outgoing.ts', 'packages/intake/src/whatsapp/store.ts'].sort());
+    expect(text.get(path.join(root, 'packages/intake/src/whatsapp/store.ts'))!).toMatch(/VALUES \(\$1, app_current_tenant\(\), \$2, 'in'/);   // the webhook's rows are incoming only
+    for (const f of [WEBHOOK, ...files.map(rel).filter((f) => f.startsWith('apps/worker/') || f.startsWith('packages/intake/src/whatsapp/'))]) {
+      const t = text.get(path.join(root, f))!;
+      expect(/wa-door|waDoor\(|modules\/send\/|@spot\/quoting\/send|recordSentWhatsApp|\.send\(\s*access/.test(t), f).toBe(false);
+    }
+  });
+  it('nothing is put in front of the customer that no person sent: no read receipt, no typing indicator, no auto-reply', () => {
+    // Meta's read receipt is a POST with status 'read' and a message id; the typing indicator rides on it. No WhatsApp file builds either.
+    const waFiles = files.map(rel).filter((f) => f.startsWith('packages/intake/src/whatsapp/') || f.startsWith('apps/api/src/modules/whatsapp/') || [WA_DOOR, CHATS_ROUTE, SEND_ROUTE].includes(f));
+    expect(waFiles.length).toBeGreaterThan(10);
+    for (const f of waFiles) expect(/typing_indicator|messaging_product[^}]{0,80}status|status:\s*['"]read['"]\s*,\s*message_id/.test(text.get(path.join(root, f))!), f).toBe(false);
   });
 });

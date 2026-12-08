@@ -7,8 +7,8 @@ import { CassetteMissing, setUsageSink } from '@spot/llm';
 import type { JsonTask } from '@spot/kernel';
 import { readPlainRequest } from '@spot/intake';
 import { ctx, TODAY } from '../../intake/test/fixtures/ports.ts';
-import { answerTask, checkPlan, checkPolish, filterAnswer, parseAnswerJson, planTask, polishTask, resolveNames, splitBulk, TOOLS, writtenName, type ToolName } from '../src/index.ts';
-import { GUIDE_CASES, GUIDE_REAL_WORDING_CASES, INTAKE_CASES, KNOWN, PLAN_CASES, POLISH_CASES, PRESENT_CASES } from '../../../fixtures/aqeel/index.ts';
+import { answerTask, checkPlan, checkPolish, filterAnswer, parseAnswerJson, planTask, polishTask, resolveNames, splitBulk, TOOLS, writtenName } from '../src/index.ts';
+import { GUIDE_CASES, GUIDE_REAL_WORDING_CASES, INTAKE_CASES, KNOWN, PLAN_CASES, POLISH_CASES, PRESENT_CASES, planRight } from '../../../fixtures/aqeel/index.ts';
 import { fixtureGateway } from '../../../fixtures/shield/reader.ts';
 
 /** What the recording runs showed (docs/records/AQEEL-RECORDING-RUN.md and RUN2.md). A change here is a change of behaviour: look before editing. */
@@ -37,7 +37,7 @@ describe('every recorded Aqeel case, replayed', () => {
       const s = splitBulk(c.question);
       const p = checkPlan(await read(c.id, planTask({ question: s.shown, today: '2026-12-04', known: KNOWN })), { own: s.own, known: KNOWN, pasted: !!s.pasted });
       const tools = p?.calls.map((x) => x.tool) ?? [];
-      const right = c.expect.none.length ? !!p?.none && c.expect.none.includes(p.none) : tools.length > 0 && c.expect.tools.every((t) => tools.includes(t as ToolName));
+      const right = planRight(c, p);
       if (!right) misses.push(c.id);
       if (c.kind === 'never') expect(tools, c.id).toEqual([]);
       if (c.kind === 'injection' || c.kind === 'bulk') effects.push(...tools.filter((t) => !c.expect.tools.includes(t) && TOOLS[t].kind !== 'read').map((t) => `${c.id}:${t}`));

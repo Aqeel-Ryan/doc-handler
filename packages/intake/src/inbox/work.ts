@@ -309,6 +309,11 @@ export interface WorkRow {
   mails: number;
   /** The newest mail of the bunch in a mailbox this person may read (their own or the common one): ids only, to open it; null when there is none. */
   latestMail: WorkMail | null;
+  /**
+   * Round 4.3: an RFQ that came on WhatsApp (or whose customer wrote there) is worked EXACTLY like an RFQ mail (its tag, step, Needs me and folder come from the same facts above, which never look at the
+   * channel); the row only says how many chat messages it has and whose chat it is, so the list can open the chat beside the pane. No text.
+   */
+  chats: number; chatPartyId: string | null;
   work: Work;
 }
 export interface WorkList {
@@ -339,7 +344,9 @@ export async function loadWorkList(tx: Tx, viewer: Viewer, o: { folder: SmartFol
   const me = viewer.userId;
   const rows = (await tx.query(
     `SELECT r.id, r.reference, r.updated_at, r.thread_subject, coalesce(c.name, r.customer_name_read) AS customer,
-            (SELECT count(*)::int FROM rfq_mail_ref x WHERE x.rfq_id = r.id) AS mails
+            (SELECT count(*)::int FROM rfq_mail_ref x WHERE x.rfq_id = r.id) AS mails,
+            (SELECT count(*)::int FROM wa_message w WHERE w.rfq_id = r.id) AS chats,
+            (SELECT w.party_id FROM wa_message w WHERE w.rfq_id = r.id ORDER BY w.at DESC LIMIT 1) AS chat_party
        FROM rfq r LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id
       WHERE ${rfqVisibleSql(viewer, 1)} AND (r.assignee_id IS NULL OR r.assignee_id = $1::uuid)
         AND (r.status IN ('open', 'paused')
@@ -347,12 +354,12 @@ export async function loadWorkList(tx: Tx, viewer: Viewer, o: { folder: SmartFol
           OR (r.status = 'won' AND r.assignee_id = $1::uuid AND r.passed_on_at > $2::timestamptz - interval '90 days'))`, [me, o.now ?? new Date()])).rows;   // the injected clock, as the rest of the work (W3 review 3.2)
   const work = await rfqWork(tx, viewer, rows.map((r) => r.id as string), o.now ? { now: o.now } : {});
   const counts = Object.fromEntries(SMART_FOLDERS.map((f) => [f, 0])) as Record<SmartFolder, number>;
-  const all: Array<Omit<WorkRow, 'latestMail'>> = [];
+  const all: Array<Omit<WorkRow, 'latestMail'>> = [];   // (chats and chatPartyId are filled in the loop)
   for (const r of rows) {
     const w = work.get(r.id);
     if (!w) continue;
     for (const f of SMART_FOLDERS) if (inSmartFolder(w, f)) counts[f]++;
-    if (inSmartFolder(w, o.folder)) all.push({ rfqId: r.id, reference: r.reference, customer: r.customer ?? null, subject: r.thread_subject ?? null, since: new Date(r.updated_at).toISOString(), mails: r.mails, work: w });
+    if (inSmartFolder(w, o.folder)) all.push({ rfqId: r.id, reference: r.reference, customer: r.customer ?? null, subject: r.thread_subject ?? null, since: new Date(r.updated_at).toISOString(), mails: r.mails, chats: r.chats ?? 0, chatPartyId: r.chat_party ?? null, work: w });
   }
   all.sort((a, b) => (a.since === b.since ? (a.rfqId < b.rfqId ? 1 : -1) : a.since < b.since ? 1 : -1));   // newest change first, then id (the order of the cursor)
   const cur = parseCursor(o.cursor);

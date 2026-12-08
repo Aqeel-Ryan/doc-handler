@@ -14,7 +14,7 @@ import { isOutcome, isReasonCode, type LostReasonCode, type Outcome } from '../r
  * Everything writes a timeline line and an audit row. Nothing here sends mail.
  */
 export const OUTCOME_ACTOR = 'system:outcome';
-export type How = 'hand' | 'mail' | 'system';
+export type How = 'hand' | 'mail' | 'system' | 'whatsapp';   // 'whatsapp': a customer's tapped Accept (decision 68), recorded as a plain yes is
 export interface OutcomeInput { outcome: Outcome; reasonCode?: LostReasonCode | null; reasonNote?: string | null; how: How; quoteId?: string | null; now?: Date }
 export interface OutcomeResult {
   rfqId: string; reference: string; outcome: Outcome; status: Outcome; outcomeId: string; quoteId: string | null;
@@ -51,7 +51,7 @@ const resumeChasing = (tx: Tx, rfqId: string, at: Date | null) => (at
 export async function recordOutcome(tx: Tx, actor: string, rfqId: string, input: OutcomeInput): Promise<OutcomeResult> {
   const now = input.now ?? new Date();
   if (!isOutcome(input.outcome)) throw new SourcingError('invalid', 'Choose how this RFQ ended: won, lost, expired or cancelled.');
-  if (!['hand', 'mail', 'system'].includes(input.how)) throw new SourcingError('invalid', 'Say how the outcome was learned: by hand, by mail or by the system.');
+  if (!['hand', 'mail', 'system', 'whatsapp'].includes(input.how)) throw new SourcingError('invalid', 'Say how the outcome was learned: by hand, by mail, on WhatsApp or by the system.');
   if (input.how === 'hand' && !isPerson(actor)) throw new SourcingError('invalid', 'A person has to record this by hand.');
   if (input.how === 'system' && input.outcome !== 'expired') throw new SourcingError('invalid', 'Only an expired quotation is closed by the system. A person records the rest.');
   if (input.outcome === 'expired' && input.how !== 'system' && !isPerson(actor)) throw new SourcingError('invalid', 'Only a person or the system can close an RFQ as expired.');

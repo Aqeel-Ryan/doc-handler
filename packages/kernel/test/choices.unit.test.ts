@@ -5,10 +5,10 @@ import { CHOICES, choiceOf, CHOICE_KEYS, validChoice } from '../src/choices.ts';
 const NEVER = /send|approv|role|permission|visib|sanction|block|countr|customer_to_partner|protection|policy|admin|price|markup|margin|rate|cost|check|confirm_read/i;
 
 describe('the ask-once list', () => {
-  it('has the ten choices of the owner\'s list, numbered 1 to 10, with unique keys', () => {
-    expect(CHOICES.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    expect(new Set(CHOICE_KEYS).size).toBe(10);
-    expect(CHOICE_KEYS).toEqual(['passed_on_moment', 'shipper_details_in_booking', 'plain_yes_from_customer', 'partner_deadline_passed', 'cc_common', 'quotation_routing', 'quotation_layout', 'draft_language_unknown', 'footer_on_replies', 'lcl_digest']);
+  it('has the eleven choices of the owner\'s list, numbered 1 to 11, with unique keys (11: the WhatsApp follow-up, decision 69, round 4.3)', () => {
+    expect(CHOICES.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(new Set(CHOICE_KEYS).size).toBe(11);
+    expect(CHOICE_KEYS).toEqual(['passed_on_moment', 'shipper_details_in_booking', 'plain_yes_from_customer', 'partner_deadline_passed', 'cc_common', 'quotation_routing', 'quotation_layout', 'draft_language_unknown', 'footer_on_replies', 'lcl_digest', 'whatsapp_follow_up']);
   });
   it('every choice has a question, 2 or 3 options, and a line for each option, in English and Arabic', () => {
     for (const c of CHOICES) {
@@ -40,13 +40,15 @@ describe('the ask-once list', () => {
     expect(choiceOf('cc_common')!.fallback).toBe('yes');
     expect(choiceOf('quotation_routing')!.fallback).toBe('hide');
     expect(choiceOf('draft_language_unknown')!.fallback).toBe('en');
+    // decision 69 + 51: the WhatsApp follow-up is off by default
+    expect(choiceOf('whatsapp_follow_up')!.fallback).toBe('off');
   });
 });
 
 import { ASKABLE, askable } from '../src/choices.ts';
 describe('a choice is asked only when what it controls exists', () => {
-  it('only the choices whose consumer is built can be asked: 1, 2, 3 (round 2.3), 5, 6, 8, 9 and 10; 4 and 7 wait for their step', () => {
-    expect(ASKABLE.map((c) => c.n)).toEqual([1, 2, 3, 5, 6, 8, 9, 10]);
+  it('only the choices whose consumer is built can be asked: 1, 2, 3 (round 2.3), 5, 6, 8, 9, 10 and 11 (round 4.3); 4 and 7 wait for their step', () => {
+    expect(ASKABLE.map((c) => c.n)).toEqual([1, 2, 3, 5, 6, 8, 9, 10, 11]);
     for (const c of CHOICES.filter((x) => !askable(x))) expect(c.consumer, c.key).toMatch(/^later: /);
     for (const c of ASKABLE) expect(c.consumer, c.key).toBe('built');
   });

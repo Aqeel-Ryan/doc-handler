@@ -40,6 +40,8 @@ const READER_CALLERS: Record<string, string> = {
   'apps/worker/src/intake.ts': 'builds the readers the intake is given; calls none',
   'packages/vision/src/read.ts': 'the reader itself',
   'packages/vision/src/enquiry.ts': 'the reader itself',
+  // round 4.3: the WhatsApp customer line. rfqFromChat reads a chat only when the rules settled it as an RFQ chat (sortChat: new_rfq) or a person pressed "Make an RFQ from it" (checked below)
+  'packages/intake/src/whatsapp/process.ts': 'rfqFromChat only: a chat the rules settled as an RFQ chat, or a person\'s click',
 };
 
 describe('the model and the attachment readers are reached only with an RFQ id or a click (decisions 13 and 32)', () => {
@@ -70,6 +72,21 @@ describe('the model and the attachment readers are reached only with an RFQ id o
     expect(/processInbound\([^;]*\{ userId \}/.test(click), 'the click path passes the person (force)').toBe(true);
     // the click routes themselves are person-only: makeRfqFromMail and makeRfqFromCard are imported by the inbox and triage routes only
     expect(where(/\bmakeRfqFrom(?:Mail|Card)\(/).filter((f) => !f.endsWith('inbound.ts'))).toEqual(where(/\bmakeRfqFrom(?:Mail|Card)\(/).filter((f) => /^apps\/api\/src\/modules\//.test(f)));
+  });
+  it('WhatsApp (round 4.3, decision 32): the enquiry reader runs on a chat only in rfqFromChat, which the sorter calls only for a chat the rules settled as an RFQ chat, and the inbox only on a person\'s click', () => {
+    const t = text.get('packages/intake/src/whatsapp/process.ts')!;
+    const fn = t.indexOf('export async function rfqFromChat');
+    expect(fn).toBeGreaterThan(0);
+    expect(READERS.test(t.slice(0, fn)), 'a reader is called outside rfqFromChat').toBe(false);
+    const sorter = t.slice(t.indexOf('async function sortParty'), fn);
+    const calls = [...sorter.matchAll(/rfqFromChat\(/g)];
+    expect(calls).toHaveLength(1);
+    expect(sorter.slice(0, calls[0]!.index!)).toMatch(/verdict\.verdict === 'new_rfq'\) \{\s*const made = await $/);
+    // the sorter's own reading is the enquiry RULES (no reader is given to them)
+    expect(sorter).toMatch(/const ectx = \{ reader: null,/);
+    expect(where(/\brfqFromChat\(/).filter((f) => f !== 'packages/intake/src/whatsapp/process.ts')).toEqual(['apps/api/src/modules/inbox/chats.controller.ts']);
+    const c = text.get('apps/api/src/modules/inbox/chats.controller.ts')!;
+    expect(c).toMatch(/rfqFromChat\(tx, \{[^}]*by: req\.session\.id \}/);
   });
   it('the worker never calls a reader itself: only through the intake and the hooks that carry an RFQ id', () => {
     for (const f of [...text.keys()].filter((k) => k.startsWith('apps/worker/src/'))) {

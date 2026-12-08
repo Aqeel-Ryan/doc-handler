@@ -22,6 +22,16 @@ export interface DraftView {
   stuck?: boolean;
   /** A quotation waiting for a manager's approval: the Send button is replaced by a waiting line while `blocked`. */
   approval?: DraftApproval | null;
+  /** Round 4.3 (decision 68): the channel is a field of the draft; both go through the one Send route. */
+  channel?: 'email' | 'whatsapp';
+  /** How it would go on WhatsApp, exactly as sent (only for a customer message of an RFQ that came on WhatsApp). */
+  whatsapp?: WhatsAppDraftView | null;
+}
+export interface WhatsAppDraftView {
+  chosen: boolean; body: string; template: string | null; templateWords: string | null; buttons: string[];
+  window: { open: boolean; closesAt: string | null; hoursLeft: number; minutesLeft: number }; as: 'free' | 'template' | null;
+  refusal: 'line_off' | 'window_closed' | 'stopped' | 'no_opt_in' | 'template_not_approved' | 'template_held' | 'templates_off' | null;
+  optIn: boolean; stopped: boolean; numberLast4: string | null;
 }
 export interface QuotationData {
   stage: string; status: string;

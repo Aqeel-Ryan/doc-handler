@@ -1,6 +1,6 @@
 import { withoutTenant, withTenant, type Db, type Tx } from '@spot/db';
-import { addTimeline, addWorkingHours, audit, footerOwner, nextWorkingMoment, greetingName, stampFooter, assertNoPlaceholder } from '@spot/kernel';
-import { BOTH_DIVIDER, dayText, loadTemplate, renderTemplate, type TemplateLanguage } from '@spot/quoting/quotation';
+import { addTimeline, addWorkingHours, audit, choiceValue, footerOwner, nextWorkingMoment, greetingName, stampFooter, assertNoPlaceholder } from '@spot/kernel';
+import { BOTH_DIVIDER, dayText, followUpSentence, loadTemplate, quotationNumber, renderTemplate, TEMPLATE_FOLLOW_UP, type TemplateLanguage } from '@spot/quoting/quotation';
 import { alertAssignee, companyCalendar, companyInfo } from '@spot/sourcing/service';
 import { recordOutcome } from './outcome.ts';
 
@@ -59,7 +59,25 @@ export async function afterSalesTenant(tx: Tx, now: Date): Promise<AfterSalesRes
     if (waiting) continue;
     const answered = (await tx.query(`SELECT 1 FROM customer_answer WHERE rfq_id = $1 AND created_at > $2`, [q.rfq_id, q.sent_at])).rowCount;
     if (answered) continue;   // the customer wrote back: a person reads that, not a reminder
-    const sent = (await tx.query(`SELECT to_addrs, cc_addrs, recipient_basis, rfc_message_id, references_ids, mailbox_id FROM rfq_message WHERE id = $1`, [q.message_id])).rows[0];
+    const sent = (await tx.query(`SELECT to_addrs, cc_addrs, recipient_basis, rfc_message_id, references_ids, mailbox_id, channel FROM rfq_message WHERE id = $1`, [q.message_id])).rows[0];
+    if (sent?.channel === 'whatsapp') {
+      // decision 69 (round 4.3): on WhatsApp the follow-up is prepared ONLY for a person who switched it on (ask-once choice 11, off by default; decision 51), as a DRAFT they read and send (decision 5):
+      // the approved template outside the 24-hour window, the same words inside it. At most one per customer per RFQ per day. Nothing is prepared for an RFQ nobody holds.
+      if (!q.assignee_id || (await choiceValue({ tx }, q.assignee_id, 'whatsapp_follow_up')) !== 'on') continue;
+      const today = (await tx.query(`SELECT 1 FROM rfq_message WHERE rfq_id = $1 AND channel = 'whatsapp' AND wa_template = $2 AND created_at > $3::timestamptz - interval '1 day'`, [q.rfq_id, TEMPLATE_FOLLOW_UP, now])).rowCount;
+      if (today) continue;
+      const words = followUpSentence(quotationNumber(q.reference, Number(q.version)), q.valid_until);
+      const draftId = (await tx.query(
+        `INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, recipient_basis, subject, body, language, channel, wa_template, wa_body, created_by)
+         VALUES (app_current_tenant(), $1, 'customer_reminder', 'draft', 'customer', $2, '', 'en', 'whatsapp', $3, $4, $5) RETURNING id`,
+        [q.rfq_id, `Follow-up on ${q.reference}`, TEMPLATE_FOLLOW_UP, words, AFTERSALES_ACTOR])).rows[0].id as string;
+      await tx.query(`UPDATE customer_quote SET reminders_sent = $2, last_reminder_at = $3 WHERE id = $1`, [q.id, n + 1, now]);
+      await addTimeline(tx, { rfqId: q.rfq_id, actor: AFTERSALES_ACTOR, kind: 'quote.reminder_drafted', data: { step: n + 1, version: q.version, channel: 'whatsapp' } });
+      await audit(tx, { actor: AFTERSALES_ACTOR, action: 'quote.reminder_drafted', entity: 'customer_quote', entityId: q.id, data: { step: n + 1, channel: 'whatsapp', draft: draftId } });
+      await alertAssignee(tx, q.rfq_id, q.assignee_id, 'draft_ready', `${q.reference}: a WhatsApp follow-up to the customer is ready to review.`);
+      out.reminded++; out.actions.push(`whatsapp follow-up ${n + 1} drafted: ${q.reference}`);
+      continue;
+    }
     if (!sent || !sent.to_addrs?.length) continue;
     const langs: TemplateLanguage[] = q.language === 'both' ? ['en', 'ar'] : [q.language === 'ar' ? 'ar' : 'en'];
     const vars = { customer_name: greetingName(q.contact_name, q.customer_name), reference: q.reference, route: q.route ?? '', valid_until: dayText(q.valid_until), signature: String(q.signature ?? '').trim(), company_name: company.name };

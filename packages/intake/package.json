@@ -7,7 +7,8 @@
     ".": "./src/index.ts",
     "./service": "./src/service/index.ts",
     "./sort": "./src/sort/index.ts",
-    "./inbox": "./src/inbox/index.ts"
+    "./inbox": "./src/inbox/index.ts",
+    "./whatsapp": "./src/whatsapp/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit"

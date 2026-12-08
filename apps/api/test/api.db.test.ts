@@ -208,6 +208,7 @@ describe('structural: every route needs a session unless marked public', () => {
       }
     }
     expect(seen.length).toBeGreaterThan(20);
-    expect(seen.filter((s) => s.includes('(public)')).sort()).toEqual(['GET /health (public)', 'GET /invites/00000000-0000-0000-0000-000000000000 (public)', 'POST /auth/mfa (public)', 'POST /auth/sign-in (public)', 'POST /invites/00000000-0000-0000-0000-000000000000/accept (public)']);
+    // round 4.3: Meta's webhook for the WhatsApp customer line is public (no session); nothing is read before its signature passes (apps/api/test/whatsapp-api.db.test.ts [wa:signature])
+    expect(seen.filter((s) => s.includes('(public)')).sort()).toEqual(['GET /health (public)', 'GET /invites/00000000-0000-0000-0000-000000000000 (public)', 'GET /webhooks/whatsapp/00000000-0000-0000-0000-000000000000 (public)', 'POST /auth/mfa (public)', 'POST /auth/sign-in (public)', 'POST /invites/00000000-0000-0000-0000-000000000000/accept (public)', 'POST /webhooks/whatsapp/00000000-0000-0000-0000-000000000000 (public)']);
   });
 });

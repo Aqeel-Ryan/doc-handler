@@ -47,6 +47,30 @@ const alert = (tx: Tx, userId: string | null, rfqId: string, text: string) => us
   : Promise.resolve();
 
 /**
+ * THE PLAIN-YES DECISION, one function for every channel (round 4.3: decision 68, "a tapped Accept is treated like a plain yes"). A plain yes is taken as the acceptance of the LATEST version only when the answer
+ * NAMES that version (a mail in the thread of that version's quotation mail; a WhatsApp tap on that version's own button, or a text reply to that version's WhatsApp message), the RFQ is open and was not changed
+ * after the quotation went out, and the person holding the RFQ chose "record it as won at once" (ask-once choice 3; "ask me first" is the default and what an unassigned RFQ uses). Anything else waits for a person.
+ * Nothing is sent either way. `how` is only what the outcome row records ('mail' or 'whatsapp').
+ */
+export async function acceptPlainYes(tx: Tx, a: { rfq: HookRfq; quote: { id: string; version: number; sent_at: Date }; named: number | null; oldVersion: number | null; answerId: string; openNow: boolean; how: 'mail' | 'whatsapp'; ports: OutcomePorts; now: Date }): Promise<{ handled: boolean; extra: string }> {
+  const { rfq, quote } = a;
+  const stale = !!(await tx.query(`SELECT 1 FROM amendment_proposal WHERE rfq_id = $1 AND status = 'applied' AND kind = 'change' AND decided_at > $2`, [rfq.id, quote.sent_at])).rowCount;
+  if (a.oldVersion != null) return { handled: false, extra: ` (this answers version ${a.oldVersion}; version ${quote.version} was sent after, so it was not accepted by itself)` };
+  // round 3.0 (owner, batch 3): a yes is taken as an acceptance of the LATEST version only when the answer names it; a plain yes that names no quotation goes to a person whatever choice 3 says
+  if (a.named !== quote.version) return { handled: false, extra: ` (it does not name the latest quotation, version ${quote.version}, so it was not accepted by itself)` };
+  if (!a.openNow) return { handled: false, extra: ' (the RFQ is not open, so it was not accepted by itself)' };
+  if (stale) return { handled: false, extra: ' (the RFQ was changed after the quotation went out, so it was not accepted by itself)' };
+  // ask-once choice 3 (decision 18; round 2.3): "ask me first" (the default, and what an unassigned RFQ uses) leaves the plain yes WAITING for a person, who records Won with one click; only a person who chose
+  // "record it as won at once" has it recorded by itself. Nothing is sent either way.
+  if ((rfq.assignee_id ? await choiceValue({ tx }, rfq.assignee_id, 'plain_yes_from_customer') : 'ask_me') !== 'record_won') return { handled: false, extra: ' (it waits for a person to record it: nobody has chosen to have a plain yes recorded at once)' };
+  await tx.query(`UPDATE customer_quote SET status = 'accepted' WHERE id = $1 AND status = 'sent'`, [quote.id]);
+  await a.ports.recordOutcome(tx, AUTOMATION, rfq.id, { outcome: 'won', how: a.how, quoteId: quote.id });
+  await tx.query(`UPDATE customer_answer SET handled_by = $2, handled_at = $3 WHERE id = $1`, [a.answerId, AUTOMATION, a.now]);
+  await audit(tx, { actor: AUTOMATION, action: 'customer.accepted', entity: 'rfq', entityId: rfq.id, data: { quote_id: quote.id, answer_id: a.answerId, ...(a.how === 'whatsapp' ? { channel: 'whatsapp' } : {}) } });
+  return { handled: true, extra: '' };
+}
+
+/**
  * The hook for a mail linked to an RFQ. Null = not a customer's mail (a partner's, a stranger's): nothing is done. A customer's mail from an unverified sender is only noted.
  * Before any quotation was sent the answer is not stored: one alert. After one was sent the mail is read; only a PLAIN yes records the acceptance (the quotation accepted, the RFQ won
  * through the outcome port), and only when the mail replies in the thread of the LATEST version's quotation mail and choice 3 allows it; anything else leaves everything as it is and waits as "needs a person". The mail text is read in memory and not kept.
@@ -83,23 +107,7 @@ export async function handleCustomerMail(tx: Tx, mail: HookMail, rfq: HookRfq, d
   let handled = false;
   let extra = '';
   if (read.plainYes && read.intent === 'accept') {
-    const stale = !!(await tx.query(`SELECT 1 FROM amendment_proposal WHERE rfq_id = $1 AND status = 'applied' AND kind = 'change' AND decided_at > $2`, [rfq.id, quote.sent_at])).rowCount;
-    if (oldVersion != null) extra = ` (this answers version ${oldVersion}; version ${quote!.version} was sent after, so it was not accepted by itself)`;
-    // round 3.0 (owner, batch 3): a yes is taken as an acceptance of the LATEST version only when the mail names it (it replies in the thread of that version's quotation mail);
-    // a plain yes with no thread link, or linking to no quotation mail, goes to a person whatever choice 3 says
-    else if (named !== quote.version) extra = ` (it does not name the latest quotation, version ${quote.version}, so it was not accepted by itself)`;
-    else if (cur.status !== 'open') extra = ' (the RFQ is not open, so it was not accepted by itself)';
-    else if (stale) extra = ' (the RFQ was changed after the quotation went out, so it was not accepted by itself)';
-    // ask-once choice 3 (decision 18; round 2.3): "ask me first" (the default, and what an unassigned RFQ uses) leaves the plain yes WAITING for a person, who records Won with one click; only a person who chose
-    // "record it as won at once" has it recorded by itself. Nothing is sent either way.
-    else if ((rfq.assignee_id ? await choiceValue({ tx }, rfq.assignee_id, 'plain_yes_from_customer') : 'ask_me') !== 'record_won') extra = ' (it waits for a person to record it: nobody has chosen to have a plain yes recorded at once)';
-    else {
-      await tx.query(`UPDATE customer_quote SET status = 'accepted' WHERE id = $1 AND status = 'sent'`, [quote.id]);
-      await deps.ports.recordOutcome(tx, AUTOMATION, rfq.id, { outcome: 'won', how: 'mail', quoteId: quote.id });
-      await tx.query(`UPDATE customer_answer SET handled_by = $2, handled_at = $3 WHERE id = $1`, [answerId, AUTOMATION, now]);
-      await audit(tx, { actor: AUTOMATION, action: 'customer.accepted', entity: 'rfq', entityId: rfq.id, data: { quote_id: quote.id, answer_id: answerId } });
-      handled = true;
-    }
+    ({ handled, extra } = await acceptPlainYes(tx, { rfq, quote, named, oldVersion, answerId, openNow: cur.status === 'open', how: 'mail', ports: deps.ports, now }));
   } else if (read.intent === 'change') {
     const changes = buildChanges(cur, read.values);
     if (Object.keys(changes).length) {

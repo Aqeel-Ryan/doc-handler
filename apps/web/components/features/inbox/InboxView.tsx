@@ -30,17 +30,21 @@ import { SearchBox } from './SearchBox';
 import { useFavorites, useInboxLayout } from './inboxPrefs';
 import { useMakeRfq } from './useMakeRfq';
 import { isPopOutNotice, openReadWindow } from '@/lib/mail-window';
+import { placeChats, type ChatRow, type ChatsAnswer } from '@/lib/whatsapp';
+import { WhatsAppChat } from './WhatsAppChat';
 
 /**
  * What is open in the conversation: one mail (its thread), or an RFQ bunch (the merged conversation of that RFQ; `latest` is the list row it was opened from; none from a smart folder or a deep link,
  * so nothing is marked read there). `paneOnly`: the RFQ has no mail (a smart-folder row without one): the reading area shows the RFQ pane alone.
  */
-type Selected = { kind: 'mail'; m: InboxMessageSummary } | { kind: 'bunch'; rfqId: string; reference: string; latest: InboxMessageSummary | null; paneOnly?: boolean };
+type Selected = { kind: 'mail'; m: InboxMessageSummary } | { kind: 'bunch'; rfqId: string; reference: string; latest: InboxMessageSummary | null; paneOnly?: boolean }
+  /** Round 4.3: a WhatsApp chat (an RFQ chat opens the RFQ's pane beside it, like RFQ mail; an ordinary chat has no pane). */
+  | { kind: 'chat'; row: Pick<ChatRow, 'key' | 'partyId' | 'rfq' | 'name'> };
 /** What is being written: an ordinary mail in the provider's draft (the plain editor), or a mail of an RFQ (the RFQ's own draft editor). */
 type Compose =
   | { kind: 'plain'; title: ComposeTitle; draft: ComposeDraft; fromCommon: boolean; hints: ComposeHints }
   | { kind: 'rfq'; rfqId: string; reference: string; messageId: string };
-const selKey = (s: Selected | null) => (s ? (s.kind === 'mail' ? s.m.id : `rfq:${s.rfqId}`) : null);
+const selKey = (s: Selected | null) => (s ? (s.kind === 'mail' ? s.m.id : s.kind === 'chat' ? `wa:${s.row.key}` : `rfq:${s.rfqId}`) : null);
 
 /**
  * The inbox: a person's own mailbox and the common mailbox, live from the provider (decisions 13, 30, 31, 35). Folders, the list, the conversation and, only for RFQ mail and a Possible RFQ, a
@@ -145,6 +149,8 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
   /** The Possible RFQs waiting for this person (accepted detail: counted, never listed): shown on the Possible RFQs chip. */
   const [possibleN, setPossibleN] = useState<number | null>(null);
   const [work, setWork] = useState<Map<string, RfqWork>>(new Map());
+  // round 4.3: the WhatsApp customer line's chats, in the same list (null: not asked yet; an empty list when the line is off)
+  const [chats, setChats] = useState<ChatRow[]>([]);
   const [deep, setDeep] = useState<{ rfqId: string; step: WorkStep | null } | null>(null);
   const deepDone = useRef('');   // the deep link already applied: a soft router.push to a NEW ?rfq=…&step=… while the inbox is open is applied; a page refresh does not re-select
   const smartSeq = useRef(0);
@@ -292,6 +298,18 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
     setWork((cur) => new Map(cur).set(rfqId, w));
     if (was) void countNeedsMe();
   };
+  /** Round 4.3: the chats of the customer line (GET /inbox/whatsapp/chats): asked with the list, on Refresh and on the 60 s check. Reading them changes nothing (decision 31); a line that is off gives none. */
+  const loadChats = useCallback(async () => {
+    const r = await apiFetch('/inbox/whatsapp/chats').catch(() => null);
+    if (!r || !r.ok) return;
+    const a = (await r.json().catch(() => null)) as ChatsAnswer | null;
+    setChats(a?.enabled ? a.items : []);
+  }, []);
+  useEffect(() => { void loadChats(); }, [loadChats]);
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden) void loadChats(); }, POLL_MS); return () => clearInterval(t); }, [loadChats]);
+  // an RFQ chat carries its RFQ's tag exactly like RFQ mail (the same work source, decision 61)
+  const chatRfqKey = [...new Set(chats.map((c) => c.rfq?.id).filter((x): x is string => !!x && !work.has(x)))].join(',');
+  useEffect(() => { if (chatRfqKey) void askWork(chatRfqKey.split(',')); }, [chatRfqKey, askWork]);
   /** Choose a smart folder (the "Needs me" filter and chip choose the first): its RFQ rows take the place of the mail list. Nothing is opened or marked. */
   const pickSmart = (f: SmartFolder | null) => { setSmart(f); setChecked(new Set()); };
 
@@ -478,7 +496,7 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
     void askFirst(mailbox?.kind === 'common' ? ASK_ON_COMMON_REPLY : ASK_ON_REPLY, () => void startReplyNow(kind, messageId));
   }
   async function startReplyNow(kind: Exclude<ComposeKind, 'new'>, messageId?: string) {
-    const id = messageId ?? (selected?.kind === 'mail' ? selected.m.id : selected?.latest?.id);
+    const id = messageId ?? (selected?.kind === 'mail' ? selected.m.id : selected?.kind === 'bunch' ? selected.latest?.id : undefined);
     if (!mailboxId || !id || starting) return;
     setStarting(true); setComposeNote(null);
     const path = kind === 'reply' ? 'reply' : kind === 'replyAll' ? 'reply-all' : 'forward';
@@ -786,13 +804,15 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
 
   // the panel exists only for RFQ mail and a Possible RFQ: the list's marks say so before anything is asked
   const m0 = selected?.kind === 'mail' ? selected.m : selected?.kind === 'bunch' ? selected.latest : null;
-  const hasPanel = !compose && !!selected && !panelGone && (selected.kind === 'bunch' || !!selected.m.rfq || !!selected.m.possible || !!selected.m.partnerReply);
-  const panelTarget = selected?.kind === 'bunch' ? (selected.latest && mailboxId ? { mailboxId, messageId: selected.latest.id } : { rfqId: selected.rfqId }) : m0 && mailboxId ? { mailboxId, messageId: m0.id } : null;
+  // round 4.3: an RFQ chat opens its RFQ's pane, like RFQ mail; an ordinary chat has none (decision 13: shown as it is)
+  const chatRfq = selected?.kind === 'chat' ? selected.row.rfq?.id ?? null : null;
+  const hasPanel = !compose && !!selected && !panelGone && (selected.kind === 'chat' ? !!chatRfq : (selected.kind === 'bunch' || !!selected.m.rfq || !!selected.m.possible || !!selected.m.partnerReply));
+  const panelTarget = selected?.kind === 'chat' ? (chatRfq ? { rfqId: chatRfq } : null) : selected?.kind === 'bunch' ? (selected.latest && mailboxId ? { mailboxId, messageId: selected.latest.id } : { rfqId: selected.rfqId }) : m0 && mailboxId ? { mailboxId, messageId: m0.id } : null;
   // an RFQ with no mail (a smart-folder row without one): the pane takes the reading area, alone
   const paneOnly = hasPanel && selected?.kind === 'bunch' && !!selected.paneOnly;
   // the step the pane opens on: the deep link's, for that RFQ only; otherwise the pane opens on the RFQ's next step itself
   const paneStep: WorkStep | null = selected?.kind === 'bunch' && deep?.rfqId === selected.rfqId ? deep.step : null;
-  const paneRfq = selected?.kind === 'bunch' ? selected.rfqId : m0?.rfq?.id ?? null;
+  const paneRfq = selected?.kind === 'bunch' ? selected.rfqId : selected?.kind === 'chat' ? chatRfq : m0?.rfq?.id ?? null;
   paneRfqRef.current = hasPanel ? paneRfq : null;
   const pane = hasPanel && panelTarget ? (
     <RfqPanel key={'rfqId' in panelTarget ? panelTarget.rfqId : `${panelTarget.mailboxId}:${panelTarget.messageId}`} target={panelTarget} step={paneStep} listWork={paneRfq ? work.get(paneRfq) : undefined} onGone={() => setPanelGone(true)}
@@ -848,13 +868,13 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
     return (
       <li key={x.rfqId} className="mail-li" data-row-key={`rfq:${x.rfqId}`}>
         <button type="button" className="mail-row" data-testid="smart-row" data-rfq={x.reference} data-rfq-id={x.rfqId} data-kind="rfq" aria-current={isSel ? 'true' : undefined}
-          onClick={() => open({ kind: 'bunch', rfqId: x.rfqId, reference: x.reference, latest: null, paneOnly: alone })}>
+          onClick={() => (alone && x.chatPartyId ? open({ kind: 'chat', row: { key: `${x.chatPartyId}:${x.rfqId}`, partyId: x.chatPartyId, rfq: { id: x.rfqId, reference: x.reference, status: 'open' }, name: x.customer ?? x.reference } }) : open({ kind: 'bunch', rfqId: x.rfqId, reference: x.reference, latest: null, paneOnly: alone }))}>
           <span className="dot" aria-hidden="true" />
           <span className="row-top">
             <b className="row-from" dir="auto"><bdi dir="ltr">{x.reference}</bdi>{x.customer ? <> · <bdi>{x.customer}</bdi></> : null}</b>
             {when && <time className="row-time small" dateTime={when}>{listWhen(when, lang, zone)}</time>}
           </span>
-          <span className="row-subject" dir="auto"><span className="subj">{alone ? <span className="muted"><T>No mail yet</T></span> : x.subject || tr('(no subject)')}</span></span>
+          <span className="row-subject" dir="auto"><span className="subj">{alone ? (x.chatPartyId ? <span className="muted"><T>WhatsApp chat</T></span> : <span className="muted"><T>No mail yet</T></span>) : x.subject || tr('(no subject)')}</span></span>
           <span className="row-tags">
             {!!x.mails && <span className="bunch-count small muted">{tr('{n|mail}', { n: x.mails })}</span>}
             {rowTag(work.get(x.rfqId) ?? x.work)}
@@ -863,6 +883,36 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
       </li>
     );
   };
+
+  /** Round 4.3: a WhatsApp chat in the same list (decision 30). An RFQ chat carries the RFQ chip and its tag (decision 61) and opens the RFQ's pane; an ordinary chat is shown as it is (no tag, no card). */
+  const chatRow = (c: ChatRow) => {
+    const isSel = selKey(selected) === `wa:${c.key}`;
+    const w = c.rfq ? work.get(c.rfq.id) : undefined;
+    return (
+      <li key={`wa:${c.key}`} className="mail-li" data-row-key={`wa:${c.key}`}>
+        <button type="button" className="mail-row" data-testid="chat-row" data-kind="chat" data-rfq={c.rfq?.reference ?? undefined} data-party={c.partyId} aria-current={isSel ? 'true' : undefined}
+          onClick={() => open({ kind: 'chat', row: c })}>
+          <span className="dot" aria-hidden="true" />
+          <span className="row-top">
+            <b className="row-from" dir="auto"><span className="wa-mark" data-testid="wa-mark"><T>WhatsApp</T></span> <bdi>{c.name}</bdi>{c.customer ? <span className="muted"> · <bdi>{c.customer}</bdi></span> : null}</b>
+            <time className="row-time small" dateTime={c.at}>{listWhen(c.at, lang, zone)}</time>
+          </span>
+          <span className="row-preview small" dir="auto">{c.preview || (c.lastKind !== 'text' ? tr('(a file or a voice note)') : '')}</span>
+          {(c.rfq || c.possible || c.stopped) && (
+            <span className="row-tags">
+              {c.rfq && <span className="rfq-chip" data-testid="rfq-chip"><bdi dir="ltr" className="rfq-ref">{c.rfq.reference}</bdi><span aria-hidden="true"> · </span><span className="visually-hidden">, </span><TD>{RFQ_STATE_WORDS[c.rfq.status] ?? RFQ_STATE_WORDS.open!}</TD></span>}
+              {c.rfq && rowTag(w)}
+              {c.possible && <span className="possible-mark" data-testid="possible-mark"><T>Possible RFQ</T></span>}
+              {c.stopped && <span className="small muted" data-testid="wa-stopped-mark"><T>Asked to stop</T></span>}
+            </span>
+          )}
+        </button>
+      </li>
+    );
+  };
+  // the chats go into the Inbox folder's list by time (not into another folder, a search or a filter of mail)
+  const chatsHere = !smart && !searching && filter === 'all' && (folder?.kind === 'inbox' || (!folder && !folderId)) ? chats.filter((c) => !possibleOnly || c.possible) : [];
+  const placed = placeChats(shownRows.map((r) => ({ receivedAt: r.kind === 'mail' ? r.m.receivedAt : r.latest.receivedAt })), chatsHere, !!cursor);
 
   const rowButton = (r: InboxRow, i: number) => {
     const m = r.kind === 'mail' ? r.m : r.latest;
@@ -983,7 +1033,7 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
               <Icon name="alert" size={14} />{tr('Needs me ({n})', { n: needsMeN })}
             </button>
           )}
-          <button type="button" className="button small refresh" onClick={() => { if (smart) void loadSmart(smart, false); else void loadList(false); refreshTags(); if (mailboxId) void loadFolders(mailboxId, false); }} data-testid="refresh"><T>Refresh</T></button>
+          <button type="button" className="button small refresh" onClick={() => { if (smart) void loadSmart(smart, false); else void loadList(false); refreshTags(); void loadChats(); if (mailboxId) void loadFolders(mailboxId, false); }} data-testid="refresh"><T>Refresh</T></button>
         </div>
 
         <div className="mail-filters">
@@ -1047,12 +1097,13 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
                   {err.reconnect ? <Link className="button small" href="/mailboxes"><T>Open Mailboxes</T></Link> : <button type="button" className="button small" onClick={() => { setErr(null); if (mailboxId && !folderId) void loadFolders(mailboxId, true); else void loadList(false); }}><T>Try again</T></button>}
                 </div>
               )}
-              {items && shownRows.length === 0 && !err && (
+              {items && shownRows.length === 0 && placed.after.length === 0 && !err && (
                 <EmptyState title={searching ? <T>No mail matches your search.</T> : possibleOnly ? <T>No possible RFQs in the mail shown.</T> : filter !== 'all' ? <T>No mail matches this filter.</T> : <T>Nothing here.</T>} icon={searching ? 'search' : 'inbox'} />
               )}
-              {items && shownRows.length > 0 && (
+              {items && (shownRows.length > 0 || placed.after.length > 0) && (
                 <ul className="mail-list" aria-label={newestFirst(sort, dir) ? tr('Messages, newest first') : tr('Messages')} data-testid="mail-list" data-selecting={checked.size ? '' : undefined} aria-multiselectable={undefined}>
-                  {shownRows.map((r, i) => rowButton(r, i))}
+                  {shownRows.map((r, i) => [...(placed.before.get(i) ?? []).map(chatRow), rowButton(r, i)])}
+                  {placed.after.map(chatRow)}
                 </ul>
               )}
               {cursor && items && items.length > 0 && (
@@ -1070,6 +1121,8 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
               footerOffer={compose.hints.footerOffer} logoDataUrl={logo.current ?? null} narrow={narrow} onClose={composed} onFooterOfferSeen={footerOfferSeen} />
           : paneOnly
           ? pane
+          : selected?.kind === 'chat'
+          ? <WhatsAppChat key={selected.row.key} row={selected.row} onBack={back} onChanged={() => { void loadChats(); refreshTags(); }} onOpenRfq={(id) => { open({ kind: 'bunch', rfqId: id, reference: refOf(id), latest: null, paneOnly: true }); }} />
           : mailbox && selected
           ? <Conversation key={`${mailbox.id}:${selKey(selected)}`} mailbox={mailbox} item={selected.kind === 'mail' ? selected.m : selected.latest} bunch={selected.kind === 'bunch' ? { rfqId: selected.rfqId, reference: selected.reference } : undefined}
               own={own} onCompose={(k) => startReply(k)} onAllow={() => setConsentOpen(true)} composeNote={composeNote} composeBusy={starting}

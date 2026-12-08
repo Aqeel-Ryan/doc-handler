@@ -584,6 +584,8 @@ export interface SmartRfqRow {
   rfqId: string; reference: string; customer: string | null; work: RfqWork;
   subject?: string | null; since?: string | null; mails?: number;
   latestMail?: { mailboxId: string; messageId: string; threadId?: string | null; receivedAt?: string | null } | null;
+  /** Round 4.3: how many WhatsApp messages the RFQ has, and whose chat it is (an RFQ that came on WhatsApp opens its chat beside the pane). */
+  chats?: number; chatPartyId?: string | null;
 }
 /** GET /inbox/rfqs?folder&cursor: a page of RFQ rows, newest change first; `counts` the TRUE number of every smart folder (on every page). */
 export interface SmartPage { items: SmartRfqRow[]; nextCursor: string | null; folder?: SmartFolder; counts?: Partial<Record<SmartFolder, number>>; total?: number; possible?: { strong: number; other: number } }

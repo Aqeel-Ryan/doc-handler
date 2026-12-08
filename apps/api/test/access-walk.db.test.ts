@@ -1,3 +1,6 @@
+// round 4.3: the WhatsApp customer line's sealed values need its two keys (fixed test keys, as vitest.setup.ts sets the others)
+process.env.WA_TOKEN_KEY ??= Buffer.alloc(32, 31).toString('base64');
+process.env.WA_PHONE_KEY ??= Buffer.alloc(32, 32).toString('base64');
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
@@ -5,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appDb, closeDbs, ownerDb } from '../../../tools/dev/testkit.ts';
 import { withTenant } from '@spot/db';
 import { commercialTermsOf } from '@spot/quoting/approval';
+import { numberHmac, sealWa, waBind } from '@spot/intake/whatsapp';
 import { createApp } from '../src/app.module.ts';
 import { call, card, company, fakeMail, ins, mailbox, must, noise, q, rfq, server, snapshot, type Who } from './access-walk.kit.ts';
 
@@ -79,6 +83,22 @@ const ROUTES: Record<string, Route> = {
   'POST /mailboxes/:id/pause': box({ id: 'mailbox' }, () => ({ paused: false }), { grant: { admin: [403] } }),
   'POST /mailboxes/:id/reading': box({ id: 'mailbox' }, () => ({ lookbackDays: 0 }), { grant: { admin: [403] } }),
   'DELETE /mailboxes/:id': box({ id: 'mailbox' }, undefined, { last: true }),
+  // round 4.3, the WhatsApp customer line: a chat of a customer number is company-wide like the common mailbox (every coordinator); a Manager, the Owner and the Admin have no chats page (404), another company: 404.
+  // The positive controls answer 409 where the 24-hour window is closed (the fixture's customer wrote two days ago): the route was reached and refused nothing it should not.
+  'GET /inbox/whatsapp/chats/:party': wide({ party: 'waParty' }, undefined, { grant: { mina: [404], owner: [404], admin: [404], bAdmin: [404] } }),
+  'POST /inbox/whatsapp/chats/:party/reply': wide({ party: 'waParty' }, () => ({ text: 'Walk' }), { grant: { mina: [404], owner: [404], admin: [404], bAdmin: [404] } }),
+  'POST /inbox/whatsapp/parties/:party/opt-in': wide({ party: 'waParty' }, () => ({ source: 'in_writing' }), { grant: { mina: [404], owner: [404], admin: [404], bAdmin: [404] } }),
+  'POST /inbox/whatsapp/parties/:party/contact': wide({ party: 'waParty' }, () => ({ contactId: f.contact }), { grant: { mina: [404], owner: [404], admin: [404], bAdmin: [404] } }),
+  'POST /inbox/whatsapp/parties/:party/not-for-us': wide({ party: 'waParty' }, undefined, { grant: { mina: [404], owner: [404], admin: [404], bAdmin: [404] } }),
+  'POST /inbox/whatsapp/parties/:party/not-for-us/undo': wide({ party: 'waParty' }, undefined, { grant: { mina: [404], owner: [404], admin: [404], bAdmin: [404] } }),
+  // a file of a chat (the owner's ruling, 8 Dec 2026): who may open its chat; the positive control answers 409 (the fixture's file is still being checked)
+  'GET /inbox/whatsapp/media/:id': wide({ id: 'waMedia' }, undefined, { grant: { mina: [404], owner: [404], admin: [404], bAdmin: [404] } }),
+  'POST /inbox/whatsapp/media/:id/read': wide({ id: 'waMedia' }, undefined, { grant: { mina: [404], owner: [404], admin: [404], bAdmin: [404] } }),
+  'POST /inbox/whatsapp/parties/:party/make-rfq': wide({ party: 'waParty' }, undefined, { last: true, grant: { mina: [404], owner: [404], admin: [404], bAdmin: [404] } }),
+  // the "need details" draft of an RFQ (decision 69): the RFQ's own rules; a Manager has no chats (404)
+  'POST /inbox/whatsapp/rfqs/:rfq/need-details': priv({ rfq: 'rfq' }, undefined, { grant: { mina: [404] } }),
+  // the quotation's channel (email or WhatsApp): the person who may send for the RFQ
+  'PATCH /rfqs/:id/quotation/channel': priv(RFQ, () => ({ channel: 'email' })),
   // the inbox, live from the provider (a fake port stands in for it here): Sara's own mailbox; every other role and company 404. Message, thread and attachment ids are opaque (any UUID will do for the fake)
   'GET /inbox/:mailboxId/folders': inb({ mailboxId: 'inboxBox' }),
   'GET /inbox/:mailboxId/messages': inb({ mailboxId: 'inboxBox' }),
@@ -297,6 +317,9 @@ const NOT_AN_ID: Record<string, string> = {
   'POST /invites/:token/accept': 'public: the token is a secret, not an id',
   'PATCH /email-templates/:kind/:lang': 'a name, not an id: writes the caller\'s own company only (Owner)',
   'DELETE /email-templates/:kind/:lang': 'a name, not an id: writes the caller\'s own company only (Owner)',
+  // round 4.3: Meta's webhook for the WhatsApp customer line (no session): the key is an unguessable secret of one line (the registry holds its hash), not an object id; the body's signature is the proof (whatsapp-api.db.test.ts)
+  'GET /webhooks/whatsapp/:key': 'public: the key is a secret, not an id; the handshake also needs the verify value',
+  'POST /webhooks/whatsapp/:key': 'public: the key is a secret, not an id; nothing is read before the signature (X-Hub-Signature-256) passes',
 };
 
 type Role = 'coord' | 'mgr' | 'owner' | 'admin';
@@ -332,6 +355,10 @@ const NO_PARAM: Record<string, Open> = {
   'GET /inbox/work': open(['coord']), 'GET /inbox/rfqs': open(['coord']), 'GET /inbox/panel': open(['coord']),
   // address suggestions for To, Cc and Bcc (round 3.1): only a person with an inbox; what comes back is what that person may already see (inbox-31-api.db.test.ts)
   'GET /inbox/suggest': open(['coord']),
+  // round 4.3: the chat rows of the one list (an RFQ chat as its RFQ's visibility, ordinary chats for coordinators); no page for a Manager, the Owner and the Admin (404): a chat is the customer's mail
+  'GET /inbox/whatsapp/chats': open(['coord'], { denied: 404 }),
+  // the Admin's WhatsApp line settings (decision 33: the retention days; the line's on/off)
+  'GET /settings/whatsapp': open(['admin']), 'PATCH /settings/whatsapp': open(['admin'], { body: () => ({}) }),
   'GET /rfqs': open(['coord', 'mgr']), 'POST /rfqs': open(['coord'], { body: () => ({ lane: { mode: 'FCL' } }), refs: true }),
   'POST /rfqs/read-text': open(['coord'], { body: () => ({ text: 'Please quote Shanghai to Doha' }) }), 'POST /rfqs/read-image': open(['coord'], { body: () => ({ files: [] }) }),
   'GET /partners': open(['coord']), 'GET /partners/template': open(['coord']), 'POST /partners': open(['coord'], { body: () => ({ name: 'No Lines', emails: ['x@nolines.test'] }) }),
@@ -420,6 +447,13 @@ async function fixtures() {
   f.change = await ins(A, 'amendment_proposal', { rfq_id: f.rfq, kind: 'change', changes: '{}' });
   await ins(A, 'amendment_proposal', { rfq_id: f.rfq, kind: 'cancel', changes: '{}' });
   f.alert = await ins(A, 'alert', { user_id: sara.id, kind: 'draft_ready', rfq_id: f.rfq, text: 'A draft is ready.' });
+  // round 4.3: company A's WhatsApp customer line (switched on) and one customer number that wrote two days ago (its window is closed)
+  const waLine = await ins(A, 'whatsapp_connection', { purpose: 'customer', phone_number_id: '1234567', status: 'connected', enabled: true, created_by: 'system:walk' });
+  f.waParty = randomUUID();
+  await q(A, `INSERT INTO wa_party (id, tenant_id, connection_id, number_sealed, number_hmac, last_inbound_at) VALUES ($1, app_current_tenant(), $2, $3, $4, now() - interval '2 days')`, [f.waParty, waLine, sealWa('97455509999', waBind('wa_party', 'number', f.waParty)), numberHmac('97455509999')]);
+  const waMsg = randomUUID();
+  await q(A, `INSERT INTO wa_message (id, tenant_id, party_id, direction, wamid, kind, body_sealed, status, at, expires_at, sorted) VALUES ($1, app_current_tenant(), $2, 'in', 'wamid.walk1', 'text', $3, 'received', now() - interval '2 days', now() + interval '28 days', 'possible')`, [waMsg, f.waParty, sealWa('Need a quote for 2 pallets', waBind('wa_message', 'body', waMsg))]);
+  f.waMedia = await ins(A, 'wa_media', { message_id: waMsg, meta_media_id: 'walk-file', expires_at: new Date(Date.now() + 28 * 86_400_000) });
 
   const conversation = await ins(A, 'aqeel_conversation', { user_id: sara.id });
   f.aqeelCard = await ins(A, 'aqeel_card', { user_id: sara.id, conversation_id: conversation, action: 'claim', rfq_id: f.rfq, expires_at: new Date(Date.now() + 3_600_000) });

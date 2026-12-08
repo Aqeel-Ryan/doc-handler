@@ -54,7 +54,7 @@ export function Outcome({ rfqId, data }: { rfqId: string; data: OutcomeData }) {
         <dl className="facts" data-testid="outcome-detail">
           {reasonOf(cur.reasonCode) && <div><dt><T>Reason</T></dt><dd data-testid="outcome-reason">{reasonOf(cur.reasonCode)}</dd></div>}
           {cur.reasonNote && <div><dt><T>Note</T></dt><dd dir="auto">{cur.reasonNote}</dd></div>}
-          <div><dt><T>Recorded by</T></dt><dd>{cur.how === 'system' ? <T>Automatic</T> : (cur.recordedByName ?? '')}{cur.how === 'mail' && <> <span className="chip"><T>from the customer’s mail</T></span></>}</dd></div>
+          <div><dt><T>Recorded by</T></dt><dd>{cur.how === 'system' ? <T>Automatic</T> : (cur.recordedByName ?? '')}{cur.how === 'mail' && <> <span className="chip"><T>from the customer’s mail</T></span></>}{cur.how === 'whatsapp' && <> <span className="chip" data-testid="outcome-whatsapp"><T>the customer tapped Accept on WhatsApp</T></span></>}</dd></div>
           {data.status === 'won' && data.quote && <div><dt><T>Selling price</T></dt><dd><Latin>{money(data.quote.sell, data.quote.currency)}</Latin></dd></div>}
         </dl>
       )}

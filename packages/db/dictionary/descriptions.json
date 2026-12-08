@@ -105,7 +105,13 @@
   "user_footer": "A coordinator's own email footer (decision 36).",
   "user_mfa": "A person's second-factor setup (security only).",
   "user_notice_seen": "A notice the person has seen, so it is shown once.",
-  "user_recovery_code": "A one-time recovery code of a person (security only)."
+  "user_recovery_code": "A one-time recovery code of a person (security only).",
+  "wa_media": "A photo, document or voice note a customer sent on WhatsApp: malware-scanned, its bytes sealed in the private file store, deleted with its message (decision 33; the owner's ruling, 8 Dec 2026).",
+  "wa_message": "One WhatsApp message on the customer line, its text sealed and deleted after the retention days the Admin set (decision 33). An outgoing one was always pressed by a person.",
+  "wa_party": "One customer number on the WhatsApp customer line: the number sealed, its lookup hash, the opt-in a person recorded, a STOP the customer sent and the contact a person linked it to.",
+  "wa_template": "A WhatsApp message template of the line and its status at Meta (only an approved one may be sent outside the 24-hour window).",
+  "whatsapp_connection": "A WhatsApp line of the company (the customer line or the staff line), connected directly to Meta: its numbers, its sealed secrets and whether it is switched on (the Admin's).",
+  "whatsapp_registry": "Lookup of a WhatsApp webhook's connection key (its hash) to its company, read before the company is known. IDs only."
  },
  "columns": {
   "account_lockout.failures": {
@@ -4421,6 +4427,330 @@
    "f": [
     "auth"
    ]
+  },
+  "whatsapp_connection.id": {
+   "d": "The identifier of the line."
+  },
+  "whatsapp_connection.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "whatsapp_connection.purpose": {
+   "d": "Which line this is: customer (customers write to the company) or staff (Aqeel for the team)."
+  },
+  "whatsapp_connection.route": {
+   "d": "How the line is connected to Meta: direct (the only route for now, decision 67)."
+  },
+  "whatsapp_connection.phone_number_id": {
+   "d": "Meta's identifier of the phone number of the line."
+  },
+  "whatsapp_connection.account_id": {
+   "d": "Meta's identifier of the WhatsApp Business account of the line."
+  },
+  "whatsapp_connection.last_four": {
+   "d": "The last four digits of the line's number, shown to the Admin."
+  },
+  "whatsapp_connection.token_sealed": {
+   "d": "The access token of the line, sealed with the WA key ring; never shown or logged.",
+   "f": [
+    "secret"
+   ]
+  },
+  "whatsapp_connection.app_secret_sealed": {
+   "d": "The app secret the webhook signatures are checked with, sealed with the WA key ring; never shown or logged.",
+   "f": [
+    "secret"
+   ]
+  },
+  "whatsapp_connection.verify_hash": {
+   "d": "The hash of the value Meta's webhook handshake must present.",
+   "f": [
+    "auth"
+   ]
+  },
+  "whatsapp_connection.status": {
+   "d": "The state of the connection: pending, connected, restricted or disconnected."
+  },
+  "whatsapp_connection.enabled": {
+   "d": "Whether the line is switched on (the Admin's switch; off until the Admin turns it on)."
+  },
+  "whatsapp_connection.templates_allowed": {
+   "d": "Whether templates may be sent on this line (switched off when Meta restricts the account or a template, until the Admin looks)."
+  },
+  "whatsapp_connection.last_webhook_at": {
+   "d": "When Meta last delivered a webhook for this line (UTC)."
+  },
+  "whatsapp_connection.last_account_update_at": {
+   "d": "When Meta last reported a change to the account (UTC)."
+  },
+  "whatsapp_connection.created_by": {
+   "d": "Who connected the line."
+  },
+  "whatsapp_connection.created_at": {
+   "d": "When the line was connected (UTC)."
+  },
+  "whatsapp_connection.updated_at": {
+   "d": "When the line was last changed (UTC)."
+  },
+  "whatsapp_registry.key_hash": {
+   "d": "The hash of the unguessable key in the line's webhook address.",
+   "f": [
+    "auth"
+   ]
+  },
+  "whatsapp_registry.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "whatsapp_registry.connection_id": {
+   "d": "The line the key belongs to."
+  },
+  "wa_party.id": {
+   "d": "The identifier of the customer number."
+  },
+  "wa_party.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "wa_party.connection_id": {
+   "d": "The line the number wrote to."
+  },
+  "wa_party.number_sealed": {
+   "d": "The customer's WhatsApp number, sealed with the WA key ring.",
+   "f": [
+    "personal"
+   ]
+  },
+  "wa_party.number_hmac": {
+   "d": "A keyed hash of the number, to find it again without opening it.",
+   "f": [
+    "personal"
+   ]
+  },
+  "wa_party.bsuid": {
+   "d": "Meta's identifier of a customer who uses a WhatsApp username instead of showing the number.",
+   "f": [
+    "personal"
+   ]
+  },
+  "wa_party.profile_name_sealed": {
+   "d": "The name the customer set in WhatsApp, sealed; never sent to the model.",
+   "f": [
+    "personal"
+   ]
+  },
+  "wa_party.contact_id": {
+   "d": "The customer contact a person confirmed this number belongs to."
+  },
+  "wa_party.contact_confirmed_by": {
+   "d": "The person who confirmed the contact."
+  },
+  "wa_party.contact_confirmed_at": {
+   "d": "When the contact was confirmed (UTC)."
+  },
+  "wa_party.opt_in_source": {
+   "d": "How the customer agreed to WhatsApp messages, as a person recorded it: in_writing, website, by_phone, in_person or company_form."
+  },
+  "wa_party.opt_in_at": {
+   "d": "When the opt-in was recorded (UTC)."
+  },
+  "wa_party.opt_in_text_version": {
+   "d": "Which version of the consent text the customer agreed to."
+  },
+  "wa_party.opt_in_by": {
+   "d": "The person who recorded the opt-in."
+  },
+  "wa_party.stopped_at": {
+   "d": "When the customer asked to stop (STOP or its Arabic words): no template is sent after it."
+  },
+  "wa_party.stop_unsure": {
+   "d": "The stop was applied although the words were not certain: a person should look."
+  },
+  "wa_party.last_inbound_at": {
+   "d": "When the customer last wrote: the 24-hour window runs from here (UTC)."
+  },
+  "wa_party.not_for_us_by": {
+   "d": "The coordinator who said \"Not for us\" to this number's Possible RFQ (everyone on the line, 12-hour undo)."
+  },
+  "wa_party.not_for_us_at": {
+   "d": "When \"Not for us\" was said (UTC)."
+  },
+  "wa_party.created_at": {
+   "d": "When the number first wrote (UTC)."
+  },
+  "wa_message.id": {
+   "d": "The identifier of the message."
+  },
+  "wa_message.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "wa_message.party_id": {
+   "d": "The customer number of the conversation."
+  },
+  "wa_message.direction": {
+   "d": "in = the customer wrote; out = a person of the company sent it."
+  },
+  "wa_message.wamid": {
+   "d": "Meta's identifier of the message (a second delivery of the same id changes nothing)."
+  },
+  "wa_message.kind": {
+   "d": "What the message is: text, image, document, audio, voice, video, sticker, location, contacts, button, interactive, template, reaction or unsupported."
+  },
+  "wa_message.body_sealed": {
+   "d": "The text of the message (or a caption), sealed with the WA key ring, deleted at expiry or when the customer deletes it.",
+   "f": [
+    "mail"
+   ]
+  },
+  "wa_message.media_mime": {
+   "d": "The declared type of a photo, document or voice note (its bytes are kept sealed in wa_media, judged by the bytes, never by this)."
+  },
+  "wa_message.media_size": {
+   "d": "The size in bytes of a photo, document or voice note, when Meta gave it."
+  },
+  "wa_message.status": {
+   "d": "received (in), or sending, sent, delivered, read or failed (out)."
+  },
+  "wa_message.error": {
+   "d": "A short reason when a send failed (never the text)."
+  },
+  "wa_message.reply_to_wamid": {
+   "d": "The message this one replies to (Meta's identifier)."
+  },
+  "wa_message.button_id": {
+   "d": "The id of the button the customer tapped (made by MARSA: quote, version, hash, accept or ask)."
+  },
+  "wa_message.sent_by": {
+   "d": "The person who pressed Send on an outgoing message."
+  },
+  "wa_message.template_name": {
+   "d": "The approved template an outgoing message used, outside the 24-hour window."
+  },
+  "wa_message.content_hash": {
+   "d": "The hash of what the person read before pressing Send."
+  },
+  "wa_message.rfq_id": {
+   "d": "The RFQ the message belongs to, when it is an RFQ chat."
+  },
+  "wa_message.rfq_message_id": {
+   "d": "The RFQ draft (the quotation or a template) this outgoing message sent."
+  },
+  "wa_message.sorted": {
+   "d": "What the rules made of an incoming message: rfq, possible, ordinary, answer (a tapped button) or stop; empty until sorted."
+  },
+  "wa_message.sorted_at": {
+   "d": "When the rules sorted it (UTC)."
+  },
+  "wa_message.at": {
+   "d": "When the message was written, by the customer's or Meta's clock (UTC)."
+  },
+  "wa_message.created_at": {
+   "d": "When MARSA stored it (UTC)."
+  },
+  "wa_message.expires_at": {
+   "d": "When the message is deleted (the retention days the Admin set, decision 33) (UTC)."
+  },
+  "wa_message.revoked_at": {
+   "d": "When the customer deleted the message for everyone: its text was removed then (UTC)."
+  },
+  "wa_message.edited_at": {
+   "d": "When the customer edited the message (UTC)."
+  },
+  "wa_template.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "wa_template.connection_id": {
+   "d": "The line the template belongs to."
+  },
+  "wa_template.name": {
+   "d": "The template's name at Meta."
+  },
+  "wa_template.language": {
+   "d": "The template's language code (en first, decision 52)."
+  },
+  "wa_template.category": {
+   "d": "Meta's category of the template as Meta reported it (utility, marketing or authentication); empty until Meta says. Only a utility template is sent."
+  },
+  "wa_template.status": {
+   "d": "The template's status at Meta: approved, pending, rejected, paused or disabled."
+  },
+  "wa_template.quality": {
+   "d": "Meta's quality rating of the template: green, yellow, red or unknown."
+  },
+  "wa_template.updated_at": {
+   "d": "When the status was last updated (UTC)."
+  },
+  "company_setting.whatsapp_retention_days": {
+   "d": "How many days WhatsApp message text is kept before it is deleted (decision 33: 7 to 90, default 30; the Admin's)."
+  },
+  "company_setting.whatsapp_quiet_minutes": {
+   "d": "How long a WhatsApp chat must be quiet before its messages are sorted together (default 2 minutes)."
+  },
+  "rfq.wa_party_id": {
+   "d": "The WhatsApp customer number of an RFQ made from a chat."
+  },
+  "rfq_message.channel": {
+   "d": "Whether the draft goes by email or on WhatsApp (both through the one Send route)."
+  },
+  "rfq_message.wa_template": {
+   "d": "The approved WhatsApp template the draft is sent as, when it goes outside the 24-hour window."
+  },
+  "customer_answer.source": {
+   "d": "Where the answer came from: mail, whatsapp_text or whatsapp_button (a tapped button)."
+  },
+  "customer_answer.wa_message_id": {
+   "d": "The WhatsApp message the answer came from."
+  },
+  "rfq_message.wa_body": {
+   "d": "The words of the draft as they go on WhatsApp (the email words stay beside them, so the channel can be switched back)."
+  },
+  "wa_media.id": {
+   "d": "The identifier of the file."
+  },
+  "wa_media.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "wa_media.message_id": {
+   "d": "The WhatsApp message the file came with."
+  },
+  "wa_media.meta_media_id": {
+   "d": "Meta's identifier of the file, used once to download it."
+  },
+  "wa_media.declared_mime": {
+   "d": "The type the sender declared (the file is judged by its bytes, never by this)."
+  },
+  "wa_media.kind": {
+   "d": "What the bytes are: image, pdf, audio (a voice note) or file."
+  },
+  "wa_media.size": {
+   "d": "The size in bytes."
+  },
+  "wa_media.sha256": {
+   "d": "The checksum of the bytes as downloaded (checked again when the file is opened)."
+  },
+  "wa_media.status": {
+   "d": "pending, stored, refused_malware, scan_failed, too_large, fetch_failed, not_stored or deleted."
+  },
+  "wa_media.reason": {
+   "d": "A short reason when the file was not kept or is not shown."
+  },
+  "wa_media.scanned_by": {
+   "d": "Which malware scanner checked it, and its answer."
+  },
+  "wa_media.object_key": {
+   "d": "Where the SEALED bytes are kept in the private file store; empty when nothing is kept."
+  },
+  "wa_media.tries": {
+   "d": "How many times the download was tried."
+  },
+  "wa_media.created_at": {
+   "d": "When the file arrived (UTC)."
+  },
+  "wa_media.expires_at": {
+   "d": "When the file is deleted with its message (the Admin's retention days, decision 33) (UTC)."
+  },
+  "wa_template.held": {
+   "d": "Sending this template is switched off (Meta re-classified, paused or rated it red) until the Admin looks."
+  },
+  "wa_template.held_reason": {
+   "d": "Why the template is held: reclassified, paused or red."
   }
  }
 }

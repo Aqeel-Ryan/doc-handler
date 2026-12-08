@@ -1,7 +1,7 @@
 import { uiText } from './tr';
 
 /** What GET /rfqs/:id/outcome and GET /archive send. */
-export interface OutcomeRow { id: string; outcome: Outcome; reasonCode: string | null; reasonNote: string | null; how: 'hand' | 'mail' | 'system'; recordedByName: string | null; recordedAt: string; reopenedAt: string | null; reopenedByName: string | null }
+export interface OutcomeRow { id: string; outcome: Outcome; reasonCode: string | null; reasonNote: string | null; how: 'hand' | 'mail' | 'system' | 'whatsapp'; recordedByName: string | null; recordedAt: string; reopenedAt: string | null; reopenedByName: string | null }
 export type Outcome = 'won' | 'lost' | 'expired' | 'cancelled';
 export interface ReasonItem { code: string; en: string; ar: string }
 export interface OutcomeData {

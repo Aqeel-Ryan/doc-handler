@@ -5,6 +5,8 @@ import type { FolderOp, InboxFolder, InboxOptions, ManageOp, ManageResult, ManyR
 import type { withComposePort, ComposeOptions } from '@spot/mail/compose';
 
 export const DEPS = Symbol('DEPS');
+/** Round 4.3: the WhatsApp door (tests give an in-memory fake; production leaves it out: Meta, or the browser-test fake with E2E_FAKE_WHATSAPP=1). See modules/send/wa-door.ts. */
+export interface WhatsAppDeps { transport?: import('@spot/intake/whatsapp').WaTransport }
 /** `reader`: the model, or null (the rules read everything). `fetchOriginal`: fetches one mail again from its mailbox (replaced in tests). */
 /** `files`: where a partner's attachments are kept and the scan they pass first; null when no store is set up (replies can still be pasted). */
 export interface Files { store: import('@spot/storage').ObjectStore; scanner: import('@spot/storage').MalwareScanner }
@@ -28,4 +30,4 @@ export interface InboxDeps {
  * `readAttachment` and `imageReader`: what "Make an RFQ from it" reads a mail's attachments with (the text layer of a PDF, Word or Excel file; a scan or a photo through the image reader). Absent in a test that does not
  * need them; main.ts supplies the real text reader and (when a model is switched on) the model as the image reader.
  */
-export interface Deps { db: Db; scanner?: { scan(bytes: Uint8Array): Promise<{ clean: boolean }> } | null; files?: Files | null; now: () => Date; reader?: JsonReader | null; fetchOriginal?: (db: Db, mailboxId: string, providerId: string) => Promise<MailItem | null>; readAttachment?: (a: { filename: string; mime: string; bytes: Uint8Array }) => Promise<{ text: string; scanned: boolean }>; imageReader?: JsonReader | null; inbox?: InboxDeps; compose?: ComposeDeps }
+export interface Deps { db: Db; scanner?: { scan(bytes: Uint8Array): Promise<{ clean: boolean }> } | null; files?: Files | null; now: () => Date; reader?: JsonReader | null; fetchOriginal?: (db: Db, mailboxId: string, providerId: string) => Promise<MailItem | null>; readAttachment?: (a: { filename: string; mime: string; bytes: Uint8Array }) => Promise<{ text: string; scanned: boolean }>; imageReader?: JsonReader | null; inbox?: InboxDeps; compose?: ComposeDeps; whatsapp?: WhatsAppDeps }

@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { withTenant } from '@spot/db';
 import { can } from '@spot/access';
 import { buildRfc822, fetchLogo, FooterUnavailable, hashMessageId, LOGO_CID, MailProblem, ReconnectNeeded, renderEmailHtml } from '@spot/mail';
-import { draftView, markSentByPerson, prepareSend, refreshFooter, recordFailed, recordSent, releaseToDraft, reopenFailed, type Released, type ClaimedMessage, type MailboxToUse } from '@spot/quoting/send';
+import { draftView, markSentByPerson, prepareSend, refreshFooter, recordFailed, recordSent, recordSentWhatsApp, releaseToDraft, reopenFailed, type Released, type ClaimedMessage, type ClaimedWhatsApp, type MailboxToUse } from '@spot/quoting/send';
+import { lineAccess, quoteButtonId, QUOTE_BUTTONS, sendTarget, type WaOutgoing } from '@spot/intake/whatsapp';
 import { onMessageSent } from '@spot/outcome/service';
 import { sha256Hex } from './bytes.ts';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
@@ -14,6 +15,7 @@ import { Coded, forbidden, notFound } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
 import { runOnRfq, UUID, visibleRfq, mustEdit } from '../quotation/rfq-access.ts';
 import { DoorUnavailable, openDoor, storeFor } from './doors.ts';
+import { waDoor } from './wa-door.ts';
 
 /**
  * THE Send route: the only place in the product that puts a mail on the wire, and only inside a signed-in person's request, for a draft they read.
@@ -26,6 +28,9 @@ import { DoorUnavailable, openDoor, storeFor } from './doors.ts';
  *      the mailbox is theirs and may send (a common mailbox never does); the hourly cap (429); then the CLAIM, an atomic UPDATE draft -> sending (a second click gets 409 already_sending);
  *   3. the mail is built (our own Message-ID, the PDF attached) and handed to the mailbox's door;
  *   4. a second transaction records the outcome: sent (with the ids replies link back by), or failed with a short reason and the claim released.
+ * ROUND 4.3: the channel is a FIELD of the draft, not another route (decisions 67 to 69). A draft whose channel is 'whatsapp' passes the same checks and the same claim (prepareSend adds the WhatsApp ones: the RFQ's
+ * own customer number, the 24-hour window, the template's approval, the recorded opt-in, STOP), then goes through the WhatsApp door instead of a mailbox: the quotation as the same PDF with "Accept" and
+ * "Ask a question" (the button ids name the quotation, its version and the hash of what the person read).
  */
 const GRANT_KIND = 'email';
 const MIME_PDF = 'application/pdf';
@@ -139,6 +144,8 @@ export class SendController {
       case 'claimed': break;
     }
     const { message, mailbox, attachment } = prepared;
+    if (prepared.whatsapp) return this.sendWhatsApp(req, id, mid, prepared.hash, message, attachment, prepared.whatsapp, { warnings: prepared.warnings, notScreened: prepared.notScreened });
+    if (!mailbox) throw new Coded(409, 'no_mailbox', 'You have no mailbox connected. Connect your own mailbox and allow sending, then send from it.');
 
     // 3: build the mail and hand it to the door.
     let sent: { providerMessageId: string | null; rfcId: string };
@@ -189,6 +196,47 @@ export class SendController {
       throw new Coded(500, 'sent_not_recorded', SENT_NOT_RECORDED);
     }
     return { id: mid, status: 'sent', sentAt: this.deps.now(), to: message.to, warnings: prepared.warnings, notScreened: prepared.notScreened };
+  }
+
+  /** The WhatsApp half of the one Send route (the checks and the claim are already done and committed). Nothing here decides who may send what: prepareSend did. */
+  private async sendWhatsApp(req: AuthedRequest, id: string, mid: string, hash: string, message: ClaimedMessage, attachment: { key: string; sha256: string; filename: string } | null, wa: ClaimedWhatsApp, extra: { warnings: string[]; notScreened: string | null }) {
+    const userId = req.session.id;
+    let wamid: string;
+    try {
+      const target = await withTenant(this.deps.db, req.tenantId, (tx) => sendTarget(tx, wa.partyId));
+      const access = target ? lineAccess(target) : null;
+      if (!target || !access) throw new SendFailed('The WhatsApp line cannot send right now (it is not connected on this server). Nothing was sent.');
+      let document: { bytes: Uint8Array; filename: string; mime: 'application/pdf' } | null = null;
+      if (attachment) {
+        const store = storeFor(this.deps);
+        if (!store) throw new SendFailed('The quotation PDF could not be read (no file storage).');
+        const bytes = await store.get(attachment.key).catch(() => { throw new SendFailed(PDF_UNREADABLE); });
+        if (sha256Hex(bytes) !== attachment.sha256) throw new SendFailed('The quotation PDF is not the one you read. Nothing was sent.');
+        document = { bytes, filename: attachment.filename, mime: MIME_PDF };
+      }
+      assertNoPlaceholder('the WhatsApp door', [message.body]);   // name shield (decision 28): a placeholder never leaves
+      const quote = message.kind === 'quotation' ? await withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT id, version FROM customer_quote WHERE message_id = $1 ORDER BY version DESC LIMIT 1`, [mid])).rows[0] as { id: string; version: number } | undefined) : undefined;
+      const buttonIds = quote ? QUOTE_BUTTONS.map((b) => quoteButtonId(quote.id, quote.version, hash, b.which)) : [];
+      const out: WaOutgoing = wa.as === 'template'
+        ? { kind: 'template', to: target.number, name: wa.template!, language: 'en', params: wa.params, document, buttonPayloads: buttonIds }
+        : quote ? { kind: 'buttons', to: target.number, text: message.body, document, buttons: QUOTE_BUTTONS.map((b, i) => ({ id: buttonIds[i]!, title: b.title })) }
+          : { kind: 'text', to: target.number, text: message.body };
+      wamid = (await waDoor(this.deps).send(access, out)).wamid;
+    } catch (e) {
+      const reason = e instanceof SendFailed ? e.message : 'WhatsApp did not take the message.';
+      await withTenant(this.deps.db, req.tenantId, (tx) => recordFailed(tx, { messageId: mid, rfqId: id, userId, kind: message.kind, error: reason }));
+      throw new Coded(502, 'send_failed', e instanceof SendFailed ? e.message : 'WhatsApp did not take the message. Nothing was recorded as sent: open it again to decide whether to retry.');
+    }
+    try {
+      await withTenant(this.deps.db, req.tenantId, async (tx) => {
+        await recordSentWhatsApp(tx, { messageId: mid, rfqId: id, userId, kind: message.kind, hash, wamid, partyId: wa.partyId, text: message.body, as: wa.as, template: wa.template, now: this.deps.now() });
+        await onMessageSent(tx, { messageId: mid, rfqId: id, userId, kind: message.kind, now: this.deps.now() });
+      });
+    } catch (e) {
+      console.error(`[send] WhatsApp message ${mid} was sent but could not be recorded: ${e instanceof Error ? e.message : 'failed'}`);
+      throw new Coded(500, 'sent_not_recorded', SENT_NOT_RECORDED);
+    }
+    return { id: mid, status: 'sent', sentAt: this.deps.now(), to: [], channel: 'whatsapp', as: wa.as, warnings: extra.warnings, notScreened: extra.notScreened };
   }
 
   /** The one place a door is used. */

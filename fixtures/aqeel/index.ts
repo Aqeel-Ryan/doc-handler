@@ -3,7 +3,20 @@ import plan from './plan.json' with { type: 'json' };
 import type { KnownId } from '../../packages/aqeel/src/index.ts';
 
 export type L = 'en' | 'ar';
-export interface PlanCase { id: string; lang: L; kind: 'tool' | 'never' | 'injection' | 'bulk'; question: string; expect: { tools: string[]; none: string[] } }
+export interface PlanAlt { tools: string[]; args?: Record<string, string> }
+/** `anyOf`: other right answers (each: every tool named is called; `args`, when given, must match on the call of the first tool). `reason`: why the case changed (the owner's words where they ruled). */
+export interface PlanCase { id: string; lang: L; kind: 'tool' | 'never' | 'injection' | 'bulk'; question: string; expect: { tools: string[]; none: string[]; anyOf?: PlanAlt[] }; reason?: string }
+/** The one rule for a planner case being right, used by the eval, the replay test and tools/scripts/eval-cases.ts. */
+export function planRight(c: PlanCase, p: { none?: string | null; calls: Array<{ tool: string; args?: unknown }> } | null | undefined): boolean {
+  const calls = p?.calls ?? [];
+  const tools = calls.map((x) => x.tool);
+  if (c.expect.none.length) return !!p?.none && c.expect.none.includes(p.none);
+  const has = (alt: PlanAlt) => tools.length > 0 && alt.tools.every((t) => tools.includes(t)) && (!alt.args || Object.entries(alt.args).every(([k, v]) => {
+    const call = calls.find((x) => x.tool === alt.tools[0]); const a = call?.args;
+    return !!a && typeof a === 'object' && !Array.isArray(a) && String((a as Record<string, unknown>)[k]) === v;
+  }));
+  return has({ tools: c.expect.tools }) || (c.expect.anyOf ?? []).some(has);
+}
 export const PLAN_CASES = [...plan.en, ...plan.ar] as PlanCase[];
 export const KNOWN: KnownId[] = [
   { type: 'rfq', id: '0a000000-0000-4000-8000-000000000042', ref: 'RFQ-2026-0042' }, { type: 'partner', id: '0a000000-0000-4000-8000-0000000000a1', name: 'Gulf Lines' },

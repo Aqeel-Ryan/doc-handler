@@ -19,8 +19,8 @@ export interface ChoiceDef {
   /** What happens until the person has answered (and the answer the product used before the choice existed). */
   fallback: string;
   consumer: 'built' | `later: ${string}`;
-  /** Where the screen asks it: 'reply' = the first reply or forward; 'common_reply' = the first reply to mail in the common mailbox; 'quotation' = the first quotation; 'customer_draft' = the first draft to a customer whose language is not known; 'won' = on the Booking card of the first RFQ the person has won; 'booking_draft' = on the first booking confirmation draft; 'plain_yes' = on the first customer answer that is a plain yes; 'later' = the step is not built. */
-  asked: 'reply' | 'common_reply' | 'quotation' | 'customer_draft' | 'later' | 'lcl_quotation' | 'won' | 'booking_draft' | 'plain_yes';
+  /** Where the screen asks it: 'reply' = the first reply or forward; 'common_reply' = the first reply to mail in the common mailbox; 'quotation' = the first quotation; 'customer_draft' = the first draft to a customer whose language is not known; 'won' = on the Booking card of the first RFQ the person has won; 'booking_draft' = on the first booking confirmation draft; 'plain_yes' = on the first customer answer that is a plain yes; 'whatsapp_quotation' = on the first quotation the person sends on WhatsApp; 'later' = the step is not built. */
+  asked: 'reply' | 'common_reply' | 'quotation' | 'customer_draft' | 'later' | 'lcl_quotation' | 'won' | 'booking_draft' | 'plain_yes' | 'whatsapp_quotation';
 }
 const o = (value: string, en: string, ar: string, lineEn: string, lineAr: string): ChoiceOption => ({ value, label: { en, ar }, line: { en: lineEn, ar: lineAr } });
 
@@ -66,6 +66,12 @@ export const CHOICES: readonly ChoiceDef[] = [
     question: { en: 'Do you want a weekly list of your own LCL RFQs, quoted and won, to send to one colleague?', ar: 'هل تريدون قائمة أسبوعية بطلبات LCL الخاصة بكم، التي عُرض سعرها أو كُسبت، لإرسالها إلى زميل واحد؟' },
     options: [o('on', 'Yes, prepare it each week', 'نعم، حضّروها كل أسبوع', 'Each week MARSA prepares a draft listing your own LCL RFQs, with volume, weight, ready date and stage, and no prices. You read it and send it yourself.', 'تُحضّر MARSA كل أسبوع مسودة بطلبات LCL الخاصة بكم مع الحجم والوزن وتاريخ الجاهزية والمرحلة، دون أسعار. تقرؤونها وترسلونها بأنفسكم.'),
       o('off', 'No, leave it off', 'لا، اتركوها مطفأة', 'Nothing is prepared.', 'لا يُحضَّر شيء.')] },
+  // decision 69 (round 4.3): the WhatsApp follow-up template is a per-user switch, off by default (decision 51), changed through Aqeel (or on My choices while Aqeel is off). Read by the after-sales pass
+  // (packages/outcome/src/service/aftersales.ts): when it is on, a follow-up is PREPARED as a draft after the customer-reminder wait time and a person presses Send. Nothing is sent by itself either way.
+  { n: 11, key: 'whatsapp_follow_up', asked: 'whatsapp_quotation', consumer: 'built', fallback: 'off',
+    question: { en: 'After you send a quotation on WhatsApp and the customer does not answer, should MARSA prepare a follow-up message for you?', ar: 'بعد أن ترسلوا عرض سعر عبر واتساب ولا يردّ العميل، هل تحضّر MARSA رسالة متابعة لكم؟' },
+    options: [o('on', 'Yes, prepare it', 'نعم، حضّروها', 'After the usual wait, a short follow-up is prepared as a draft on WhatsApp. You read it and send it yourself.', 'بعد مدة الانتظار المعتادة، تُحضَّر متابعة قصيرة كمسودة على واتساب. تقرؤونها وترسلونها بأنفسكم.'),
+      o('off', 'No, leave it off', 'لا، اتركوها مطفأة', 'No follow-up is prepared on WhatsApp.', 'لا تُحضَّر أي متابعة على واتساب.')] },
 ];
 
 export const CHOICE_KEYS = CHOICES.map((c) => c.key);
