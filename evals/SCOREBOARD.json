@@ -661,8 +661,8 @@
   {
    "commit": "dirty",
    "dirty": true,
-   "basedOn": "7cf37b9",
-   "at": "2026-12-07T23:15:11.683Z",
+   "basedOn": "9a1e7ee",
+   "at": "2026-12-08T01:27:41.240Z",
    "scores": {
     "sorter-set-a": {
      "passed": 40,
@@ -715,9 +715,9 @@
      "score": 1
     },
     "partner-quote-fresh": {
-     "passed": 10,
+     "passed": 11,
      "total": 30,
-     "score": 0.3333333333333333
+     "score": 0.36666666666666664
     },
     "partner-quote-heldout": {
      "passed": 5,
@@ -733,6 +733,11 @@
      "passed": 142,
      "total": 167,
      "score": 0.8502994011976048
+    },
+    "vision-second-read": {
+     "passed": 0,
+     "total": 0,
+     "score": null
     },
     "aqeel-plan": {
      "passed": 133,
@@ -765,9 +770,9 @@
      "score": 0.7037037037037037
     },
     "cargo-facts-product": {
-     "passed": 50,
+     "passed": 68,
      "total": 81,
-     "score": 0.6172839506172839
+     "score": 0.8395061728395061
     },
     "cargo-facts-merged": {
      "passed": 77,
