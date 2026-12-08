@@ -105,6 +105,13 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 65. **The accounts hand-over document shows the selling price and the partner amounts.** No markup percentage.
 66. **Hand-over documents can be sent and downloaded.** Sending is a prepared mail to an inside address with the document attached; the coordinator presses Send.
 
+## Decisions of 8 Dec 2026, ninth batch (after batch 3)
+
+67. **WhatsApp has two uses.** A customer line: customers' messages come into the inbox. A staff line: a coordinator or a manager links their MARSA account and gets updates and does the tasks that are possible, through Aqeel. Direct connection only; coexistence with the phone app comes later.
+68. **A quotation can be sent on WhatsApp as a PDF with "Accept" and "Ask a question".** A tapped Accept is treated like a plain "yes".
+69. **Customer templates:** "Quotation {number} from {company} is attached." (with the two buttons) and "About your request {reference}: we need a few details to quote. Please reply here." A follow-up template is a per-user switch, off by default, changed through Aqeel.
+70. **Text is taken out of PDFs and images locally before anything goes to the model, so names can be shielded.** Text PDFs are never sent as images. Scanned images have the names and contact details found in them blacked out first.
+
 ## Role definitions (from the owner, 5 Dec 2026)
 
 *Wording corrected 8 Dec 2026 on the owner's order (batch 3, round 3.0): "quote validity" is removed from the Owner's policy list (the company validity setting was retired by decision 56); the "Passed on by me" accepted-details line points at decision 38 as built.*

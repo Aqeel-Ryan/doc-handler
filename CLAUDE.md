@@ -1,6 +1,6 @@
 # MARSA Spot: working rules for every session
 
-Source of truth: `docs/DECISIONS.md` (decisions 1 to 66). Never drift from it. Plan: `docs/plans/ROADMAP.md`. Manual steps for the owner: `docs/END-CHECKLIST.md`. Defaults chosen without stopping: `docs/records/REVIEW-LATER.md`. Which test holds which decision: `docs/records/DECISIONS-TESTS.md`.
+Source of truth: `docs/DECISIONS.md` (decisions 1 to 70). Never drift from it. Plan: `docs/plans/ROADMAP.md`. Manual steps for the owner: `docs/END-CHECKLIST.md`. Defaults chosen without stopping: `docs/records/REVIEW-LATER.md`. Which test holds which decision: `docs/records/DECISIONS-TESTS.md`.
 
 ## Project facts a new session needs
 - The repo is the monorepo `~/Documents/MarsaSpot`. A session's cwd may be the old `~/Documents/Marsa-Spot` (to be deleted): ALWAYS `cd ~/Documents/MarsaSpot` first.
