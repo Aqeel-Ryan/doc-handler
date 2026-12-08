@@ -789,8 +789,8 @@
   {
    "commit": "dirty",
    "dirty": true,
-   "basedOn": "217ea9a",
-   "at": "2026-12-08T16:32:53.896Z",
+   "basedOn": "798c8b3",
+   "at": "2026-12-08T23:50:06.213Z",
    "scores": {
     "sorter-set-a": {
      "passed": 40,
@@ -868,9 +868,9 @@
      "score": 0.7708333333333334
     },
     "aqeel-plan": {
-     "passed": 133,
+     "passed": 132,
      "total": 133,
-     "score": 1
+     "score": 0.9924812030075187
     },
     "aqeel-answer": {
      "passed": 120,
@@ -908,9 +908,9 @@
      "score": 0.9506172839506173
     },
     "whatsapp-chat-read": {
-     "passed": 104,
+     "passed": 106,
      "total": 119,
-     "score": 0.8739495798319328
+     "score": 0.8907563025210085
     }
    }
   }
