@@ -2,12 +2,12 @@
 screen: Possible RFQ
 path: /inbox
 who: Coordinators, and an Owner the Admin marked as also a coordinator. A mark in your own mailbox is yours alone. A mark in the common mailbox is every coordinator's, but "Not for us" is each person's own.
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Possible RFQ
 
-Verified against the code on 2026-12-08.
+Verified against the code on 2026-12-09 (round 5.4).
 
 ## What this screen is for
 
@@ -18,7 +18,9 @@ A mail that has a sign (shipping words, a route, cargo figures, a request for a 
 ## What you can do here
 
 1. **Select the mail.** The panel **What Aqeel found** says why it was not read: for example "It could not be read as an enquiry, but it may be one" or "Reading it failed, so a person has to look". A mark shown quietly ("probably not") is mail from someone we know that reads like chat, a bill or an offer.
-2. **Make an RFQ from it.** Spot fetches the mail again from your mailbox, reads what it can (what it cannot read stays blank), makes the RFQ and opens it. The RFQ is yours.
+2. **Make an RFQ from it.** Spot fetches the mail again from your mailbox, reads what it can (what it cannot read stays blank), makes the RFQ and opens its pane on **Check the request**. The RFQ is yours. The mail then becomes the RFQ's row (with the RFQ's reference and tag) and the **Possible RFQ** mark goes: the list is read again at once, so the mark and the number on the **Possible RFQs** button follow.
+2b. **Older marked mail.** The list shows a page of mail at a time, newest first. A marked mail that is not on the first page appears only after you press **Show older mail** at the bottom of the list. The **Possible RFQs** button filters the mail already loaded, so press **Show older mail** (and wait) before you conclude that a marked mail is missing.
+2c. **Why the number differs from the marks you see.** The number on the **Possible RFQs** button counts the marks Spot has stored for you in all your mailboxes and the common mailbox (minus the ones you said "Not for us" to and, in the common mailbox, the ones any coordinator dismissed). The list also shows a mark on mail that Spot only suspects from its subject and sender (nothing is stored for it). So the list can show more marks than the number counts, and a mark that Spot stored in another mailbox is counted but is not in the list you are looking at.
 3. **Not for us.** The mark goes away for you only. Spot keeps one hash of the mailbox and mail id for you, nothing else, and **Undo** brings the mark back. The mail is not touched.
 
 ## What Spot never does here

@@ -58,7 +58,7 @@ export const E2E_ENV: Record<string, string> = {
 };
 // A developer's shell setting never reaches the stack: each dev-only variable is blanked unless set here on purpose.
 const env = { ...process.env, ...Object.fromEntries(DEV_ONLY_ENV.filter((k) => !(k in E2E_ENV)).map((k) => [k, ''])), ...E2E_ENV };
-const logs = path.join(root, 'e2e/.logs');
+const logs = process.env.E2E_LOGS ?? path.join(root, 'e2e/.logs');   // E2E_LOGS and E2E_STATE: a second runner at the same time keeps its own logs and process record (it must not sweep the first one's processes)
 fs.mkdirSync(logs, { recursive: true });
 
 /*
@@ -71,7 +71,7 @@ fs.mkdirSync(logs, { recursive: true });
  *     still has the E2E_* environment it was started with (so a reused pid is never touched).
  *  6. Test: tools/dev/test-e2e-cleanup.sh starts the runner on spare ports, kills it by SIGTERM and by SIGKILL, and asserts the ports are free and no E2E_FAKE_* process is left.
  */
-const STATE = path.join(root, 'e2e/.run-state.json');
+const STATE = process.env.E2E_STATE ?? path.join(root, 'e2e/.run-state.json');
 interface Rec { name: string; pid: number; pgid: number; started: string }
 const recs: Rec[] = [];
 const children: ChildProcess[] = [];
@@ -203,7 +203,7 @@ async function main() {
   const own = new pg.Client({ connectionString: dbUrl('spot_owner') });
   await own.connect(); await own.query('ALTER SCHEMA public OWNER TO spot_owner'); await own.end();
   await sh('migrate', 'pnpm', ['exec', 'tsx', 'packages/db/src/migrate.ts']);
-  await sh('seed', 'pnpm', ['exec', 'tsx', 'e2e/seed.ts']);
+  await sh('seed', 'pnpm', ['exec', 'tsx', process.env.E2E_SEED ?? 'e2e/seed.ts']);
   // 2. The web build (CI builds it in an earlier step and sets E2E_SKIP_BUILD).
   if (!process.env.E2E_SKIP_BUILD) await sh('build', 'pnpm', ['--filter', '@spot/web', 'build']);
   // 3. The stack (the ports were checked free at the start).

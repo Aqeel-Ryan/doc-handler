@@ -60,7 +60,7 @@ export function LearningList({ entries, paused, settings }: { entries: LearnEntr
         <h2 id="learn-list-h"><T>What has been learned</T></h2>
         {entries.length === 0 ? <p data-testid="learning-empty"><T>Nothing has been learned yet.</T></p> : (
           <div className="table-wrap">
-            <table data-testid="learning-table">
+            <table aria-labelledby="learn-list-h" data-testid="learning-table">
               <thead><tr><th scope="col"><T>Kind</T></th><th scope="col"><T>Learned from</T></th><th scope="col"><T>Value</T></th><th scope="col"><T>State</T></th><th scope="col"><T>Agreed</T></th><th scope="col"><T>Corrected</T></th><th scope="col"><T>Last used</T></th><th scope="col"><span className="visually-hidden"><T>Actions</T></span></th></tr></thead>
               <tbody>
                 {entries.map((e) => (

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@spot/db';
 import { addressDraft } from '@spot/intake/service';
-import { addTimeline, audit, countText, footerOwner, greetingName, recordReview, revisionOpen, stampFooter, assertNoPlaceholder } from '@spot/kernel';
+import { addTimeline, audit, countText, plainPlaceName, footerOwner, greetingName, recordReview, revisionOpen, stampFooter, assertNoPlaceholder } from '@spot/kernel';
 import { equipmentLine } from '@spot/sourcing/service';
 import type { ObjectStore } from '@spot/storage';
 import { QuotingError } from '../errors.ts';
@@ -134,8 +134,9 @@ export async function quotePdfData(tx: Tx, quoteId: string, store: ObjectStore |
     `SELECT r.reference, r.goods, r.weight_kg, r.volume_cbm, r.incoterm, to_char(r.ready_date, 'YYYY-MM-DD') AS ready, c.name AS customer, co.name AS company FROM rfq r
        LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id JOIN company co ON co.id = r.tenant_id WHERE r.id = $1`, [q.rfq_id])).rows[0];
   const lanes = (await tx.query(
-    `SELECT l.mode, l.equipment, coalesce(o.name, l.origin_text) AS origin, coalesce(d.name, l.dest_text) AS destination FROM rfq_lane l
-       LEFT JOIN ref_unlocode o ON o.code = l.origin_locode LEFT JOIN ref_unlocode d ON d.code = l.dest_locode WHERE l.rfq_id = $1 ORDER BY l.seq`, [q.rfq_id])).rows;
+    `SELECT l.mode, l.equipment, o.name AS o_name, o.name_ascii AS o_ascii, l.origin_text, d.name AS d_name, d.name_ascii AS d_ascii, l.dest_text FROM rfq_lane l
+       LEFT JOIN ref_unlocode o ON o.code = l.origin_locode LEFT JOIN ref_unlocode d ON d.code = l.dest_locode WHERE l.rfq_id = $1 ORDER BY l.seq`, [q.rfq_id])).rows
+    .map((x) => ({ mode: x.mode, equipment: x.equipment, origin: (x.o_name ? plainPlaceName(x.o_name as string) : x.origin_text) as string | null, destination: (x.d_name ? plainPlaceName(x.d_name as string) : x.dest_text) as string | null }));
   const opt = (await tx.query(`SELECT routing, transit_days, components FROM quote_option WHERE id = $1`, [q.option_id])).rows[0];
   const optLegs = ((opt?.components?.legs ?? []) as Array<{ transit_days: number | null; routing: 'direct' | 'via_hub' | null }>);
   const pair = optLegs.length > 1 && lanes.length > 1;                      // two lanes, one quote each: each leg has its own transit and routing
@@ -251,7 +252,7 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
 
   // the draft mail
   const routeLanes = (await tx.query(
-    `SELECT l.mode, l.equipment, coalesce(o.name, l.origin_text) AS origin, coalesce(d.name, l.dest_text) AS dest FROM rfq_lane l LEFT JOIN ref_unlocode o ON o.code = l.origin_locode LEFT JOIN ref_unlocode d ON d.code = l.dest_locode WHERE l.rfq_id = $1 ORDER BY l.seq`, [rfqId])).rows;
+    `SELECT l.mode, l.equipment, o.name AS o_name, o.name_ascii AS o_ascii, l.origin_text, d.name AS d_name, d.name_ascii AS d_ascii, l.dest_text FROM rfq_lane l LEFT JOIN ref_unlocode o ON o.code = l.origin_locode LEFT JOIN ref_unlocode d ON d.code = l.dest_locode WHERE l.rfq_id = $1 ORDER BY l.seq`, [rfqId])).rows.map((x) => ({ mode: x.mode, equipment: x.equipment, origin: (x.o_name ? plainPlaceName(x.o_name as string) : x.origin_text) as string | null, dest: (x.d_name ? plainPlaceName(x.d_name as string) : x.dest_text) as string | null }));
   // one lane: its origin and destination (as ever). Two lanes: the whole journey, first origin to last destination; the legs are listed under it (what the customer may know: no partner, no cost)
   const route = { origin: routeLanes[0]?.origin, dest: routeLanes[routeLanes.length - 1]?.dest };
   const oLegs = ((o.components?.legs ?? []) as Array<{ transit_days: number | null; routing: 'direct' | 'via_hub' | null }>);
@@ -285,7 +286,12 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
     const legs = legsFor(l);
     const payment = terms ? termsLine(terms, l) : '';
     const replaces = replaced ? replacesLine(l, replaced.version, dayText(replaced.day)) : '';
-    const out = renderTemplate('quotation', l, { ...vars, replaces, valid_days: countText(daysBetweenIso(today, validUntil), 'day', l), exclusions: block, legs, payment_terms: payment }, text);
+    // round 5.4 (P3): a validity longer than a year is stated by its date only ("(26685 days)" is noise); the empty brackets the company's wording leaves are taken out
+    const validDays = daysBetweenIso(today, validUntil);
+    const longValid = validDays > 365;
+    const rendered = renderTemplate('quotation', l, { ...vars, replaces, valid_days: longValid ? '' : countText(validDays, 'day', l), exclusions: block, legs, payment_terms: payment }, text);
+    const noBrackets = (t: string) => (longValid ? t.replace(/[ \t]*\(\)/g, '') : t);
+    const out = { ...rendered, subject: noBrackets(rendered.subject), body: noBrackets(rendered.body) };
     // a wording of the company's own that has no {{exclusions}} still states them: they are appended, never left out
     const has = placeholdersIn(`${(text ?? defaultTemplate('quotation', l)).subject}\n${(text ?? defaultTemplate('quotation', l)).body}`).includes('exclusions');
     const hasLegs = placeholdersIn(`${(text ?? defaultTemplate('quotation', l)).subject}\n${(text ?? defaultTemplate('quotation', l)).body}`).includes('legs');

@@ -48,7 +48,7 @@ export function PartnersView({ partners }: { partners: Partner[] }) {
         {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
         {partners.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No partner yet. Add one, or import a file below.</T></p> : (
           <div className="table-wrap">
-            <table className="stack-table" data-testid="partner-table">
+            <table className="stack-table" aria-label={tr('Partners')} data-testid="partner-table">
               <thead><tr><th><T>Partner</T></th><th><T>Kind</T></th><th><T>Routes</T></th><th><T>Email addresses</T></th><th><T>Asked for prices</T></th><th><span className="visually-hidden"><T>Actions</T></span></th></tr></thead>
               <tbody>
                 {partners.map((p) => (

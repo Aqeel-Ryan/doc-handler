@@ -50,7 +50,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       {rep && rep.people.length === 0 && <Card><EmptyState title={<T>Nobody works RFQs yet.</T>} icon="inbox" /></Card>}
       {rep && rep.people.length > 0 && (
         <div className="data-table table-wrap">
-          <table data-testid="reports-table">
+          <table aria-label={tr('People report')} data-testid="reports-table">
             <thead><tr>
               <th scope="col"><T>Person</T></th><th scope="col"><T>RFQs handled</T></th><th scope="col"><T>Time to quote (median)</T></th>
               <th scope="col"><T>Win rate</T></th><th scope="col"><T>Lost reasons</T></th><th scope="col"><T>Markup on sent quotations</T></th><th scope="col"><T>Freight partners’ answers</T></th><th scope="col"><T>Sanctions matches decided</T></th>
@@ -73,7 +73,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <Card as="section" className="section-card" aria-labelledby="partners-h">
           <h2 id="partners-h"><T>By freight partner</T></h2>
           <div className="data-table table-wrap">
-            <table data-testid="reports-partners">
+            <table aria-label={tr('By freight partner')} data-testid="reports-partners">
               <thead><tr><th scope="col"><T>Partner</T></th><th scope="col"><T>Asked</T></th><th scope="col"><T>Answered</T></th><th scope="col"><T>Answer rate</T></th><th scope="col"><T>Median working hours to the first answer</T></th><th scope="col"><T>Median calendar hours to the first answer</T></th></tr></thead>
               <tbody>{rep.partners.map((p) => (
                 <tr key={p.name} data-testid="report-partner-row"><th scope="row" dir="auto">{p.name}</th><td><Latin>{p.asked}</Latin></td><td><Latin>{p.replied}</Latin></td><td><Latin>{pct(p.replyRatePct)}</Latin></td><td><Latin>{hours(p.medianHours)}</Latin></td><td data-testid="report-partner-calendar"><Latin>{hours(p.medianCalendarHours)}</Latin></td></tr>
@@ -88,7 +88,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           <p className="muted"><T>Each row counts a person confirming or correcting what Spot answered. A value Spot showed as recommended and you accepted is counted on its own and never as an agreement.</T></p>
           {acc.rows.length === 0 ? <p data-testid="accuracy-empty"><T>No reviews in this period.</T></p> : (
             <div className="data-table table-wrap">
-              <table data-testid="accuracy-table">
+              <table aria-label={tr('Review accuracy')} data-testid="accuracy-table">
                 <thead><tr><th scope="col"><T>Kind of review</T></th><th scope="col"><T>Reviews</T></th><th scope="col"><T>Spot had an answer</T></th><th scope="col"><T>Agreed</T></th><th scope="col"><T>Corrected</T></th><th scope="col"><T>Answered without a click</T></th><th scope="col"><T>Accepted as recommended</T></th><th scope="col"><T>Highest error rate (95% sure)</T></th></tr></thead>
                 <tbody>{acc.rows.map((r) => (
                   <tr key={r.kind} data-testid="accuracy-row" data-kind={r.kind}>

@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 299,
+  "output_tokens": 457,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 3150,
+    "unit": "per_container",
+    "unit_said": "per container",
+    "price_evidence": "Shanghai port to Jebel Ali port, 40HC, all-in USD 3,150 per container.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 22,
+    "transit_evidence": "Direct sailing, transit 22 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-31",
+    "valid_evidence": "Valid until 31 Dec 2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "direct",
+    "via_port": "",
+    "routing_evidence": "Direct sailing, transit 22 days.",
+    "coverage_from": "port",
+    "coverage_to": "port",
+    "covers_to": "Jebel Ali",
+    "coverage_text": "Shanghai port to Jebel Ali port",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "All-in freight 40HC",
+        "currency": "USD",
+        "amount": 3150,
+        "basis": "per_container",
+        "basis_said": "per container",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "Shanghai port to Jebel Ali port, 40HC, all-in USD 3,150 per container."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-09T13:42:02.713Z"
+}

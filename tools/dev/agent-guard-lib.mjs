@@ -3,6 +3,7 @@
 // It FAILS CLOSED: bad input, an unknown agent name, or any error blocks the call.
 //   node tools/dev/agent-guard.mjs blind-set-writer     default-deny: only the brief, the decisions and its own drafts folder are readable; the sorter, the earlier sets and the report are explicitly denied; it may write only in its drafts folder
 //   node tools/dev/agent-guard.mjs review-agent         read-only: reads anything except secrets (.env, keys); no write tool at all
+//   node tools/dev/agent-guard.mjs guide-tester         Read and Glob only inside docs/guides/ and tools/dev/guide-tester-files/; Bash only for the exact client commands of tools/dev/gui-driver.ts (parsed, no shell syntax); nothing is written
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -36,6 +37,99 @@ const under = (r, prefix) => r === prefix || r.startsWith(`${prefix}/`) || (r.st
 const strings = (v, out = []) => { if (typeof v === 'string') out.push(v); else if (v && typeof v === 'object') for (const x of Object.values(v)) strings(x, out); return out; };
 const PATH_KEYS = ['file_path', 'path', 'notebook_path'];
 
+// ------------------------------------------------------------------------------------------------ the guide tester (round 5.4)
+export const GUIDE_READ_ALLOW = ['docs/guides', 'tools/dev/guide-tester-files'];
+/** The driver's commands a tester may run (the main session's `serve`, `job`, `verify`, `record`, `status`, `stop` and `world state` are not among them). Mirrors TESTER_COMMANDS and TESTER_WORLD in tools/dev/gui-driver.ts (a unit test compares them). */
+export const GUIDE_COMMANDS = ['open', 'look', 'click', 'type', 'choose', 'press', 'upload', 'clicks', 'reset-clicks', 'shot', 'as', 'world'];
+export const GUIDE_WORLD = ['mail-in', 'partner-reply', 'customer-reply', 'colleague-answer', 'whatsapp-in', 'whatsapp-phone', 'whatsapp-tap', 'files'];
+const GUIDE_PREFIX = ['pnpm', 'exec', 'tsx', 'tools/dev/gui-driver.ts'];
+const GUIDE_FLAG = /^--(to|name)=[A-Za-z0-9 ._-]{0,60}$/;
+
+/**
+ * Parses a shell command line the way the guard needs it: ONLY words, "double quoted" strings and 'single quoted' strings. Anything that is shell syntax (a pipe, a redirect, `;`, `&`, a substitution, a variable, a glob,
+ * a backslash other than the two characters \n inside quotes, a newline, a comment, a history mark) is refused rather than interpreted. Returns { tokens } or { error }.
+ */
+export function parseSimpleCommand(cmd) {
+  if (typeof cmd !== 'string' || !cmd.trim()) return { error: 'empty command' };
+  if (cmd.length > 4000) return { error: 'the command is too long' };
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u0008\u000a-\u001f\u007f]/.test(cmd)) return { error: 'a command may not hold a newline or a control character' };
+  const tokens = [];
+  let i = 0;
+  while (i < cmd.length) {
+    const ch = cmd[i];
+    if (ch === ' ' || ch === '\t') { i++; continue; }
+    let tok = '';
+    let started = false;
+    while (i < cmd.length && cmd[i] !== ' ' && cmd[i] !== '\t') {
+      const c = cmd[i];
+      if (c === '"') {
+        i++; started = true;
+        for (;;) {
+          if (i >= cmd.length) return { error: 'an opening quote is never closed' };
+          const d = cmd[i];
+          if (d === '"') { i++; break; }
+          if (d === '\\') { if (cmd[i + 1] === 'n') { tok += '\\n'; i += 2; continue; } return { error: 'a backslash is not allowed (only \\n inside quotes)' }; }
+          if (d === '$' || d === '`' || d === '!') return { error: `"${d}" is not allowed in a command (no substitution, no variable)` };
+          tok += d; i++;
+        }
+      } else if (c === "'") {
+        i++; started = true;
+        for (;;) {
+          if (i >= cmd.length) return { error: 'an opening quote is never closed' };
+          const d = cmd[i];
+          if (d === "'") { i++; break; }
+          tok += d; i++;
+        }
+      } else if (/[A-Za-z0-9_./:@+=,%-]/.test(c)) { tok += c; i++; started = true; }
+      else return { error: `"${c}" is shell syntax: only the driver's own commands may be run, with plain words` };
+    }
+    if (started) tokens.push(tok);
+  }
+  return { tokens };
+}
+
+/** The decision for a guide tester's Bash call: exactly `pnpm exec tsx tools/dev/gui-driver.ts <tester command> <plain arguments>`. */
+export function decideGuideBash(ti) {
+  if (ti.run_in_background === true) return { allow: false, reason: 'the driver may not be run in the background' };
+  if (ti.dangerouslyDisableSandbox === true) return { allow: false, reason: 'the sandbox may not be switched off' };
+  const p = parseSimpleCommand(ti.command);
+  if (p.error) return { allow: false, reason: `Bash is only for the driver's commands: ${p.error}` };
+  const t = p.tokens;
+  for (let k = 0; k < GUIDE_PREFIX.length; k++) if (t[k] !== GUIDE_PREFIX[k]) return { allow: false, reason: 'the only command you may run is: pnpm exec tsx tools/dev/gui-driver.ts <command> ...' };
+  const sub = t[GUIDE_PREFIX.length];
+  if (!sub || !GUIDE_COMMANDS.includes(sub)) return { allow: false, reason: `"${sub ?? ''}" is not a command you may run (yours: ${GUIDE_COMMANDS.join(', ')})` };
+  const args = t.slice(GUIDE_PREFIX.length + 1);
+  if (sub === 'world' && !GUIDE_WORLD.includes(args[0] ?? '')) return { allow: false, reason: `world "${args[0] ?? ''}" is not a command you may run (yours: ${GUIDE_WORLD.join(', ')})` };
+  for (const a of args) {
+    if (/(^|[\\/])\.\.([\\/]|$)/.test(a)) return { allow: false, reason: 'no parent folders in an argument' };
+    if (a.startsWith('=')) return { allow: false, reason: 'an argument may not start with =' };
+    if (a.startsWith('-') && !GUIDE_FLAG.test(a)) return { allow: false, reason: `the option "${a}" is not allowed` };
+    if (/^(~|\/(etc|Users|private|var|tmp|home|root|usr|bin|opt)\b)/.test(a) && sub !== 'open') return { allow: false, reason: 'no file paths: use the names of the files in your file box' };
+  }
+  if (sub === 'open' && /^\/(etc|Users|private|var|tmp|home|root|usr|bin|opt)\b/.test(args[0] ?? '')) return { allow: false, reason: 'open takes a screen of the app, not a file' };
+  return { allow: true };
+}
+
+function decideGuide(tool, ti, project) {
+  if (!['Read', 'Glob', 'Bash'].includes(tool)) return { allow: false, reason: `${tool} is not available to the guide tester (Read, Glob and Bash only)` };
+  if (tool === 'Bash') return decideGuideBash(ti);
+  const paths = PATH_KEYS.map((k) => ti[k]).filter((v) => typeof v === 'string' && v.length);
+  const pattern = typeof ti.pattern === 'string' ? ti.pattern : '';
+  if (tool === 'Glob') {
+    if (/(^|[\\/])\.\.([\\/]|$)|^[\\/~]|^[A-Za-z]:/.test(pattern) || /\.\.|[{}]/.test(pattern)) return { allow: false, reason: 'a pattern may not leave its folder' };
+    if (!paths.length) return { allow: false, reason: `Glob needs an explicit path: ${GUIDE_READ_ALLOW.join(' or ')}` };
+  }
+  if (tool === 'Read' && !paths.length) return { allow: false, reason: `Read needs a file path inside ${GUIDE_READ_ALLOW.join(' or ')}` };
+  for (const p of paths) {
+    const r = rel(project, p);
+    if (r.startsWith('..') || path.isAbsolute(r)) return { allow: false, reason: `outside the project: ${p}` };
+    if (SECRET.test(r)) return { allow: false, reason: 'secrets are never read' };
+    if (!GUIDE_READ_ALLOW.some((a) => r === a || r.startsWith(`${a}/`))) return { allow: false, reason: `${r} is not in what you may read (${GUIDE_READ_ALLOW.join(', ')})` };
+  }
+  return { allow: true };
+}
+
 /** Pure decision. Returns { allow: boolean, reason?: string }. */
 export function decide(agent, input, project) {
   const tool = input?.tool_name, ti = input?.tool_input;
@@ -52,6 +146,7 @@ export function decide(agent, input, project) {
     }
     return { allow: true };
   }
+  if (agent === 'guide-tester') return decideGuide(tool, ti, project);
   if (agent !== 'blind-set-writer') return { allow: false, reason: `unknown agent "${agent}"` };
   if (!['Read', 'Grep', 'Glob', 'Write'].includes(tool)) return { allow: false, reason: `${tool} is not available to the blind-set writer` };
   // patterns must stay inside their folder: no parent steps, no absolute path, no home

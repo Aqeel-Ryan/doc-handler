@@ -2,6 +2,8 @@
 
 Written 5 Dec 2026. Rehearsed the same day on copies in local development: `docs/records/BACKUP-REHEARSAL-2026-12-05.md` (every check passed; real output there). Nothing here has been run against a real host yet.
 
+**Two different backups exist; do not mix them up.** `pnpm backup` (`tools/dev/backup-bundle.sh`) writes a git bundle of the repository to iCloud `MARSA-backups/` after each round: **code and documents only, no database, no files, no keys, no `.env`, nothing uncommitted**. The database and the bucket are backed up by the scripts below, by hand today (no job runs them). The restore drill of 9 Dec 2026 restored both and ran the database tests on the restored code: `docs/records/RESTORE-DRILL.md`.
+
 Spot keeps its data in two places, and a backup is only complete with both:
 - **Postgres** (one database, `spot` in development): every company's records, the audit chain, settings, sealed mailbox tokens (sealed with `MAIL_TOKEN_KEY`), TOTP secrets (sealed with `MFA_KEY`), Aqeel conversations (kept 30 days by default).
 - **The object store** (S3-compatible bucket, `spot-files` in development, `S3_BUCKET`): quotation PDFs (`customer_quote.pdf_key`), partner reply files (`partner_reply_file.object_key`), company logos (`company_branding.logo_key`). The database holds only the keys.
@@ -34,15 +36,23 @@ Then the object store (see below), as close in time as possible to the dump.
    bash tools/ops/db-restore.sh /path/to/backups/spot-<stamp>.dump spot_restored_<date>
    ```
    On a fresh server first create the roles: add `--globals /path/to/backups/spot-<stamp>.globals.sql`, then set the two role passwords from the secret store (`ALTER ROLE spot_owner PASSWORD ...`, `ALTER ROLE spot_app PASSWORD ...`).
-2. Verify: `bash tools/ops/db-verify.sh spot spot_restored_<date>` when the old one is still there to compare against; otherwise check the summary line (tables, rows, migrations, RLS FORCE count 49, policies 49 at 21 migrations) and check 9 by hand.
+2. Verify: `bash tools/ops/db-verify.sh spot spot_restored_<date>` when the old one is still there to compare against; otherwise check the summary line (tables, rows, migrations, RLS FORCE count and policies: on 9 Dec 2026, 105 tables, 79 RLS FORCE, 82 policies at 62 migrations; these numbers grow with each migration, compare with the source's own) and check 9 by hand.
 3. Restore the bucket (below) and run the key check (every key the database names exists in the bucket).
 4. Stop the API and worker, point `DATABASE_URL` / `DATABASE_OWNER_URL` (and `S3_BUCKET` if it changed) at the restored copy, run `pnpm db:migrate` (applies only migrations newer than the backup), start the API and worker, sign in, open an RFQ, open a quotation PDF.
+   If the dump is older than the code (the usual case), `pnpm db:migrate` is the step that brings it up to date; drilled on 9 Dec 2026 with a 3-day-old dump (migrations 0035 to 0074 applied in 1 s).
 5. Keep the old database until the restored one has run for a while; drop it by hand, never by script.
 
 ### Object store
 - Back up: `mc mirror <alias>/spot-files <backup-target>` (or `aws s3 sync s3://<bucket> <target>`). Mirror copies **current versions only**; the app reads by key only, so that is enough for the app.
 - Restore: `mc mirror <backup-target> <alias>/<new-bucket>`, then let the API start once (it switches versioning on in `ensureReady`) or enable versioning by hand.
 - Rehearsed with `mc` inside the MinIO container: copy bucket, mirror to disk, mirror into a new bucket, sha256 of every object in both buckets compared (103 of 103 equal).
+
+## Code from the bundle, without a database (the order of a full recovery)
+
+1. `git bundle verify <bundle>`, then `git clone <bundle> <empty-dir>` (1 s at 59 MB). Compare `git rev-parse HEAD^{tree}` with the source if it still exists.
+2. `pnpm install` (the drill symlinked `node_modules` because install was not allowed that day), copy `.env.example` to `.env`, put the keys back from the secret store.
+3. `pnpm infra:up`, then the database steps above (restore, `pnpm db:migrate`), then the bucket.
+4. `pnpm vitest run --project db` proves the restored code against an empty migrated database (4 minutes, 153 files, 1633 tests on 9 Dec 2026).
 
 ## What was verified in the rehearsal (`db-verify.sh`)
 
@@ -85,4 +95,5 @@ Timings at development size (45 MB database, 5.0 MB dump): about 1 second for ea
 ## Not covered
 
 - Redis (`REDIS_URL`) holds the job queue only; it is not backed up. After a restore the worker's periodic passes refill it.
-- The rehearsal used the developer database as source (a copy of it); it has 21 of 24 migrations. The checks do not depend on the migration count.
+- The 5 Dec rehearsal used the developer database as source (a copy of it) at 21 migrations; the 9 Dec drill repeated the restore and `db-verify.sh` at 62 migrations (105 tables, 136,542 rows): all nine checks passed. The checks do not depend on the migration count.
+- The object store was not part of the 9 Dec drill (see `docs/records/RESTORE-DRILL.md`).

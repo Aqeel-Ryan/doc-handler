@@ -56,7 +56,7 @@ export function AskForm({ rfqId, template, flagKind, onMade, compact = false }: 
     setBusy(false);
     if (!r) return setMsg({ ok: false, text: tr('The service is not answering. Try again in a moment.') });
     if (!r.ok) return setMsg({ ok: false, text: await errorText(r) });
-    setNote(''); setMsg({ ok: true, text: tr('The draft is made. Read it under “Ask a colleague” on the RFQ page, then press Send.') });
+    setNote(''); setMsg({ ok: true, text: tr('The draft is made. Read it in the “Ask a colleague” card of this request, then press Send.') });
     onMade?.(); router.refresh();
   }
   if (!open) return <div><button type="button" className="button" onClick={() => setOpen(true)} data-testid="ask-colleague-open"><Icon name="mail" size={16} /><T>Ask a colleague</T></button></div>;

@@ -104,6 +104,7 @@ describe('validity of a quotation (decision 56)', () => {
     // the mail and the screen carry the person's date, with a days count that is computed from it (never a setting)
     const mail = await sql(async (tx) => String((await tx.query(`SELECT body FROM rfq_message WHERE id = $1`, [same.json.messageId])).rows[0].body));
     expect(mail).toContain('Valid until: 1 Jun 2098');
+    expect(mail).not.toMatch(/Valid until: 1 Jun 2098 \(/);   // round 5.4 (P3): a validity over a year shows its date only, no "(26000 days)"
     expect((await call('GET', `/rfqs/${id}/quotation`, sara)).json.chosen.validUntil).toBe('2098-06-01');   // where the screen starts: the partner's earliest
   });
   it('with no validity from any partner the screen starts empty (chosen.validUntil null) and the date must be given: there is no 7-day default', async () => {

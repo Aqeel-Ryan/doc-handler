@@ -1,0 +1,62 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 201,
+  "output_tokens": 1335,
+  "answer": {
+    "is_enquiry": false,
+    "customer_name": "",
+    "mode": "AIR",
+    "origin": "Karachi",
+    "destination": "Dubai",
+    "goods": "",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 1,
+    "pieces": 0,
+    "weight_kg": 275,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "2026-12-11",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "is_enquiry",
+      "piece_weight"
+    ],
+    "piece_size": {
+      "length": 100,
+      "width": 100,
+      "height": 120,
+      "unit": "cm",
+      "sentence": "One pallet, 100 x 100 x 120 cm, 275 kg, keep chilled."
+    },
+    "piece_weight": {
+      "value": 275,
+      "unit": "kg",
+      "sentence": "One pallet, 100 x 100 x 120 cm, 275 kg, keep chilled."
+    },
+    "stackable": {
+      "value": "not_stated",
+      "sentence": ""
+    },
+    "dangerous_goods": {
+      "value": "not_stated",
+      "un_numbers": [],
+      "classes": [],
+      "sentence": ""
+    },
+    "temperature": {
+      "mode": "chilled",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": "One pallet, 100 x 100 x 120 cm, 275 kg, keep chilled."
+    }
+  },
+  "recorded_at": "2026-12-09T13:41:50.982Z"
+}

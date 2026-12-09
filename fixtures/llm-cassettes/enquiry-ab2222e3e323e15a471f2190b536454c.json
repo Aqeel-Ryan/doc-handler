@@ -1,0 +1,65 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 253,
+  "output_tokens": 458,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "LCL",
+    "origin": "Antwerp",
+    "destination": "Casablanca",
+    "goods": "paint",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 2,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "mode"
+    ],
+    "piece_size": {
+      "length": 120,
+      "width": 100,
+      "height": 115,
+      "unit": "cm",
+      "sentence": "Each pallet: 120 x 100 x 115 cm, 880 kg gross."
+    },
+    "piece_weight": {
+      "value": 880,
+      "unit": "kg",
+      "sentence": "Each pallet: 120 x 100 x 115 cm, 880 kg gross."
+    },
+    "stackable": {
+      "value": "not_stated",
+      "sentence": ""
+    },
+    "dangerous_goods": {
+      "value": "yes",
+      "un_numbers": [
+        "1263"
+      ],
+      "classes": [
+        "3"
+      ],
+      "sentence": "Dangerous goods: UN1263 PAINT, class 3, PG II."
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-09T13:41:19.937Z"
+}

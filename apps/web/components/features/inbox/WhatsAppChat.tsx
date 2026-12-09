@@ -88,7 +88,7 @@ export function WhatsAppChat({ row, onBack, onChanged, onOpenRfq }: { row: Pick<
         <div className="note-box" data-testid="wa-contact-suggest"><Icon name="info" />
           <span>{view.contactSuggestions.map((c) => (
             <span key={c.id}><T vars={{ name: c.name ?? '', customer: c.customer }}>{'This looks like {name} at {customer} (the phone number matches).'}</T>{' '}
-              <button type="button" className="button small" disabled={busy} onClick={() => void post(`/inbox/whatsapp/parties/${encodeURIComponent(view.party.id)}/contact`, { contactId: c.id }, tr('Saved'))} data-testid="wa-contact-confirm"><T>Confirm</T></button></span>
+              <button type="button" className="button small" disabled={busy} onClick={() => void post(`/inbox/whatsapp/parties/${encodeURIComponent(view.party.id)}/contact`, { contactId: c.id, rfq: row.rfq?.id ?? null }, tr('Saved'))} data-testid="wa-contact-confirm"><T>Confirm</T></button></span>
           ))}</span>
         </div>
       )}
@@ -154,7 +154,7 @@ export function WhatsAppChat({ row, onBack, onChanged, onOpenRfq }: { row: Pick<
             <select value={optInSource} onChange={(e) => setOptInSource(e.target.value)} aria-label={tr('How the customer agreed')} data-testid="wa-opt-in-source">
               {Object.entries(OPT_IN_WORDS).map(([k, v]) => <option key={k} value={k}>{trd(v)}</option>)}
             </select>
-            <button type="button" className="button small" disabled={busy} onClick={() => void post(`/inbox/whatsapp/parties/${encodeURIComponent(view.party.id)}/opt-in`, { source: optInSource }, tr('Saved'))} data-testid="wa-opt-in-record"><T>Record</T></button>
+            <button type="button" className="button small" disabled={busy} onClick={() => void post(`/inbox/whatsapp/parties/${encodeURIComponent(view.party.id)}/opt-in`, { source: optInSource, rfq: row.rfq?.id ?? null }, tr('Saved'))} data-testid="wa-opt-in-record"><T>Record</T></button>
           </div>
         )}
         {view.optInStands && <p className="small muted" style={{ margin: 0 }} data-testid="wa-opt-in-recorded"><T>Opt-in recorded.</T></p>}

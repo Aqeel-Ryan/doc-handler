@@ -9,6 +9,7 @@ import { ROLE_NAME } from '@/lib/roles';
 
 /** The Admin's people page: invitations (all four roles), who is also a coordinator, the Managers switch and who manages whom, deactivation. Nobody else opens it. */
 export function TeamView({ team, meId }: { team: Team; meId: string }) {
+  const tr = useTr();
   const managers = team.users.filter((u) => u.role === 'manager' && u.status === 'active');
   const on = team.managersEnabled === true;
   return (
@@ -24,7 +25,7 @@ export function TeamView({ team, meId }: { team: Team; meId: string }) {
       <ManagersSwitch on={on} />
       <div className="data-table">
         <div className="table-wrap">
-          <table className="stack-table" data-testid="team-table">
+          <table className="stack-table" aria-label={tr('Team')} data-testid="team-table">
             <thead><tr>
               <th><T>Name</T></th><th><T>Email</T></th><th><T>Role</T></th><th><T>Also a coordinator</T></th>{on && <th><T>Manager</T></th>}<th><T>Handle</T></th><th><T>Status</T></th>
             </tr></thead>

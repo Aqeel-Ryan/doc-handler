@@ -1,0 +1,59 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 213,
+  "output_tokens": 437,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "Cedar Furniture",
+    "mode": "LCL",
+    "origin": "Beirut",
+    "destination": "Hamburg",
+    "goods": "furniture",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 2,
+    "weight_kg": 900,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "certain",
+    "unsure_fields": [],
+    "piece_size": {
+      "length": 150,
+      "width": 100,
+      "height": 100,
+      "unit": "cm",
+      "sentence": "We have 2 wooden crates of furniture, each crate 150 x 100 x 100 cm, total weight about 900 kg for both."
+    },
+    "piece_weight": {
+      "value": 0,
+      "unit": "none",
+      "sentence": ""
+    },
+    "stackable": {
+      "value": "not_stated",
+      "sentence": ""
+    },
+    "dangerous_goods": {
+      "value": "no",
+      "un_numbers": [],
+      "classes": [],
+      "sentence": "It is not temperature controlled cargo and no dangerous goods."
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-09T13:41:53.245Z"
+}

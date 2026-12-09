@@ -42,7 +42,10 @@ export function cutPlace(s: string): string {
   else if (parts[1]) { const c = countryPrefix(parts[1]); if (c) place += `, ${c}`; }
   const words = place.split(/\s+/).filter(Boolean);
   const digit = words.findIndex((w, i) => i > 0 && /^\d/.test(w));
-  return words.slice(0, digit > 0 ? digit : 5).join(' ');
+  const cut = words.slice(0, digit > 0 ? digit : 5).join(' ');
+  // round 5.4 (P5): an airport code written right after the place ("Shanghai (PVG)") is kept with it: the code names the airport, the city's name alone names its sea row
+  const code = cut && cut === place && !parts[1] ? new RegExp(`^${cut.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\(\\s*([A-Z]{3})\\s*\\)`).exec(flat)?.[1] : null;
+  return code ? `${cut} (${code})` : cut;
 }
 
 const modes = ['sea', 'air', 'road'] as const;

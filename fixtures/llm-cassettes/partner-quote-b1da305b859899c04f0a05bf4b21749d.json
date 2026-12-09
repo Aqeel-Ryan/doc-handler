@@ -1,0 +1,57 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 215,
+  "output_tokens": 479,
+  "answer": {
+    "outcome": "quote",
+    "currency": "GBP",
+    "unit_amount": 210,
+    "unit": "lump_sum",
+    "unit_said": "lump sum",
+    "price_evidence": "GBP 210 lump sum for the 4 cbm, to Dublin Port only.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-31",
+    "valid_evidence": "Space is limited on the Friday sailing, valid until 2026-12-31.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "port",
+    "covers_to": "Dublin Port",
+    "coverage_text": "to Dublin Port only",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Lump sum for 4 cbm",
+        "currency": "GBP",
+        "amount": 210,
+        "basis": "flat",
+        "basis_said": "lump sum",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "GBP 210 lump sum for the 4 cbm, to Dublin Port only."
+      }
+    ],
+    "options": [],
+    "warnings": [
+      "Space is limited on the Friday sailing, valid until 2026-12-31."
+    ],
+    "not_included": [
+      "Onward delivery to Galway is excluded."
+    ],
+    "conditions": "Space is limited on the Friday sailing",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-09T13:43:24.932Z"
+}

@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { rfqVisibleSql, type Viewer } from '@spot/kernel';
+import { plainPlaceName, rfqVisibleSql, type Viewer } from '@spot/kernel';
 import { rfqReadiness, type MissingItem } from '../service/readiness.ts';
 import { TRIAGE_KINDS, type TriageKind } from '../read/triage.ts';
 import { nextStep, type NextKey, type NextStep } from './nextstep.ts';
@@ -41,8 +41,8 @@ export const POSSIBLE_REASONS: readonly PossibleReason[] = [...TRIAGE_KINDS, 'li
 
 const placeOf = async (tx: Tx, locode: string | null, text: string | null): Promise<PlaceView | null> => {
   if (!locode && !text) return null;
-  const p = locode ? (await tx.query(`SELECT name, country FROM ref_unlocode WHERE code = $1`, [locode])).rows[0] : null;
-  return { text, name: p?.name ?? null, locode, country: p?.country?.trim() ?? null, known: !!locode };
+  const p = locode ? (await tx.query(`SELECT name, name_ascii, country FROM ref_unlocode WHERE code = $1`, [locode])).rows[0] : null;
+  return { text, name: p ? plainPlaceName(p.name) : null, locode, country: p?.country?.trim() ?? null, known: !!locode };
 };
 
 /** The RFQ's panel for this person, or null when they may not see the RFQ (the caller answers 404). `look`: the person opened it, so "last looked" is set AFTER the summary is worked out. */

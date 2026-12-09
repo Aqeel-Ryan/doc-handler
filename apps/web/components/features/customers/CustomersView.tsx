@@ -49,7 +49,7 @@ export function CustomersView({ customers, q, canAdd = true }: { customers: Cust
       ) : (
         <div className="data-table">
           <div className="table-wrap">
-            <table className="stack-table" data-testid="customers-table">
+            <table className="stack-table" aria-label={tr('Customers')} data-testid="customers-table">
               <thead><tr><th><T>Name</T></th><th><T>Country</T></th><th><T>Language</T></th><th><T>Account owner</T></th><th><T>Contacts</T></th></tr></thead>
               <tbody>
                 {customers.map((c) => (

@@ -10,12 +10,12 @@ import type { PendingAnswer, PendingChoice } from '@/lib/choices';
 
 const addr = (to: RfqMessage['to']): string[] => (to === null ? [] : typeof to === 'string' ? [to] : to.map((x) => (typeof x === 'string' ? x : [x.name, x.email].filter(Boolean).join(' '))));
 
-/** The reply drafts. Each says who it goes to ("To: customer X, requested by Y") with one click to send it to the requester instead (and back). Subject, body and language are editable. There is no Send yet. */
+/** The reply drafts. Each says who it goes to ("To: customer X, requested by Y") with one click to send it to the requester instead (and back). Subject, body and language are editable. This card has no Send button (a reply goes from the Reply dialog of the mail). */
 export function Drafts({ rfqId, messages, customer, requestedBy, canEdit }: { rfqId: string; messages: RfqMessage[]; customer: string | null; requestedBy: string | null; canEdit: boolean }) {
   return (
     <Card as="section" className="section-card" aria-labelledby="drafts-h" data-testid="drafts">
       <h2 id="drafts-h"><T>Drafts</T></h2>
-      <p className="note-box" data-testid="no-send"><Icon name="info" /><span><T>Sending arrives in a later build round. For now a draft can be read and edited here.</T></span></p>
+      <p className="note-box" data-testid="no-send"><Icon name="info" /><span><T>A draft here can be read and edited, but this card has no Send button. To write to the customer, answer the customer's mail with Reply: a mail goes only when you press Send.</T></span></p>
       {messages.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No draft yet.</T></p> : (
         <ul className="stack plain-list">{messages.map((m) => <li key={m.id}><Draft rfqId={rfqId} m={m} customer={customer} requestedBy={requestedBy} canEdit={canEdit} /></li>)}</ul>
       )}

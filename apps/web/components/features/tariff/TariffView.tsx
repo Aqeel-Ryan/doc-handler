@@ -60,7 +60,7 @@ export function TariffView({ rows, canEdit, today }: { rows: TariffRow[]; canEdi
         {!canEdit && <p className="note-box" data-testid="tariff-readonly"><Icon name="lock" /><span><T>Only the Owner can change the destination tariff.</T></span></p>}
         {rows.length === 0 ? <p className="muted" style={{ margin: 0 }} data-testid="tariff-empty"><T>No tariff lines yet: a destination nobody priced stays unpriced in the comparison.</T></p> : (
           <div className="table-wrap">
-            <table className="stack-table" data-testid="tariff-table">
+            <table className="stack-table" aria-label={tr('Destination tariff')} data-testid="tariff-table">
               <thead><tr><th><T>Place</T></th><th><T>Mode</T></th><th><T>Size</T></th><th><T>Charge</T></th><th><T>Amount</T></th><th><T>Basis</T></th><th><T>Valid</T></th><th><T>Note</T></th><th><T>State</T></th>{canEdit && <th><span className="visually-hidden"><T>Actions</T></span></th>}</tr></thead>
               <tbody>
                 {rows.map((r) => (

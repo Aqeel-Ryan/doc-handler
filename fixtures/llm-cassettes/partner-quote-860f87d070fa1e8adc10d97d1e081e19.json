@@ -1,0 +1,55 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 240,
+  "output_tokens": 462,
+  "answer": {
+    "outcome": "quote",
+    "currency": "INR",
+    "unit_amount": 185000,
+    "unit": "lump_sum",
+    "unit_said": "Lump sum",
+    "price_evidence": "Lump sum Rs 185,000 all in for the 95 kg chargeable, to Chicago O'Hare airport only.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-18",
+    "valid_evidence": "Valid until 2026-12-18.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "airport",
+    "covers_to": "Chicago O'Hare airport",
+    "coverage_text": "to Chicago O'Hare airport only",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "All in freight",
+        "currency": "INR",
+        "amount": 185000,
+        "basis": "flat",
+        "basis_said": "Lump sum",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "Lump sum Rs 185,000 all in for the 95 kg chargeable, to Chicago O'Hare airport only."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "Customs clearance and trucking to Naperville not included."
+    ],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-09T13:43:00.254Z"
+}

@@ -38,6 +38,29 @@ export function StepPane({ p, wish, widening, onWiden, onReloadPanel, onGone }: 
   const messages = usePaneMessageStore();
   const open = useCallback((s: StepKey) => { messages.clear(); setViewed(s); }, [messages.clear]);
   const before = useRef(current);
+  // KEYBOARD (round 5.4): an act that replaces what the focus is on (the Send that makes its draft go, the one button of a step that moves the pane on) must not throw the focus to the top of the page.
+  // The pane remembers the last control the focus was on inside it; when that control is gone (or disabled) and the focus fell to the page, the pane itself takes it (the next Tab is its first control).
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    let last: Element | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onIn = (e: FocusEvent) => { last = e.target as Element; };
+    const check = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const a = document.activeElement;
+        if (!last || (a && a !== document.body) || !document.hasFocus()) return;
+        if (!el.contains(last) || (last as HTMLButtonElement).disabled) { last = null; el.focus({ preventScroll: true }); }
+      }, 80);
+    };
+    const mo = new MutationObserver(check);
+    mo.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+    el.addEventListener('focusin', onIn);
+    el.addEventListener('focusout', check);
+    return () => { mo.disconnect(); el.removeEventListener('focusin', onIn); el.removeEventListener('focusout', check); clearTimeout(timer); };
+  }, []);
   // the work moved: follow it from the current step; stay on an earlier one the person chose to look at
   useEffect(() => {
     if (before.current === current) return;
@@ -59,7 +82,7 @@ export function StepPane({ p, wish, widening, onWiden, onReloadPanel, onGone }: 
   const tag = p.work ? tagText(p.work, lang, zone) : null;
   const rfq = data.detail?.rfq;
   return (
-    <div className="rfq-pane" data-testid="rfq-pane" data-step={viewed} data-current={current}>
+    <div className="rfq-pane" data-testid="rfq-pane" data-step={viewed} data-current={current} data-rfq-id={p.rfqId} ref={root} tabIndex={-1} role="region" aria-label={tr('Work on {ref}', { ref: p.reference })}>
       <header className="pane-head">
         <div className="panel-head">
           <h2 id="panel-h" className="pane-ref"><bdi dir="ltr" data-testid="panel-ref">{p.reference}</bdi></h2>

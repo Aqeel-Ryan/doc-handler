@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 229,
+  "output_tokens": 442,
+  "answer": {
+    "outcome": "quote",
+    "currency": "EUR",
+    "unit_amount": 85,
+    "unit": "per_pallet",
+    "unit_said": "per pallet",
+    "price_evidence": "EUR 85 per pallet, so EUR 510 for the 6 pallets, delivered to the consignee's door in Prague.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 3,
+    "transit_evidence": "Transit 3 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-23",
+    "valid_evidence": "Valid 14 days.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "door",
+    "covers_to": "Prague",
+    "coverage_text": "delivered to the consignee's door in Prague",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight",
+        "currency": "EUR",
+        "amount": 85,
+        "basis": "per_pallet",
+        "basis_said": "per pallet",
+        "qty": 6,
+        "stated_total": 510,
+        "all_in": true,
+        "part": false,
+        "evidence": "EUR 85 per pallet, so EUR 510 for the 6 pallets, delivered to the consignee's door in Prague."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-09T13:43:19.913Z"
+}

@@ -61,6 +61,8 @@ import { WhatsAppLineController } from './modules/settings/whatsapp-line.control
 import { MeWhatsAppController } from './modules/staff-line/me-whatsapp.controller.ts';
 import { StaffLineService } from './modules/staff-line/staff-line.service.ts';
 
+import { securityHeaders } from './common/security-headers.ts';
+
 export const CONTROLLERS = [BookingController, ProtectionDocumentController, ReviewController, InboxController, ComposeController, NoticesController, ComposeHintsController, FooterController, ChoicesController, LclDigestController, ColleagueController, AqeelController, HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, RfqPlacesController, LearningController, RfqSuggestionsController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, RatesController, FxController, SanctionsController, QuotationController, EmailTemplatesController, ApprovalsController, SendController, ReportsController, DatasetController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), ...(fakeInboxEnabled() ? [E2eInboxController, E2eMicrosoftController] : []), AuditController, AnswersController, ChatsController, WhatsAppWebhookController, WhatsAppLineController, MeWhatsAppController];
 
 export async function createApp(deps: Deps, extraControllers: (new (...args: never[]) => object)[] = []): Promise<NestExpressApplication> {
@@ -72,6 +74,8 @@ export async function createApp(deps: Deps, extraControllers: (new (...args: nev
   class AppModule {}
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: process.env.SPOT_API_LOG === '1' || process.env.NODE_ENV !== 'test' ? ['error', 'warn'] : false });
   app.set('trust proxy', 'loopback');
+  app.disable('x-powered-by');   // S5 (round 5.4)
+  app.getHttpAdapter().getInstance().use(securityHeaders);
   app.useGlobalFilters(new CodedErrorFilter());
   app.getHttpAdapter().getInstance().use(IMPORT_PATH, importBodyParser); // reads a body of up to 28 MB for the sanctions import only; every other route keeps the 1 MB limit
   app.getHttpAdapter().getInstance().use(RATES_UPLOAD_MOUNT, ratesUploadBodyParser); // up to 14.5 MB for the rate-sheet upload (an .xlsx as base64); every other route keeps the 1 MB limit

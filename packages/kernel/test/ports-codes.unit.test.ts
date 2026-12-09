@@ -46,3 +46,13 @@ describe('port codes with two spellings', () => {
     expect(['FCL', 'LCL', 'AIR', 'FTL', 'LTL'].map((m) => portModeOfLane(m as 'FCL'))).toEqual(['sea', 'sea', 'air', 'road', 'road']);
   });
 });
+
+import { plainPlaceName } from '../src/ports/port-codes.ts';
+describe('plainPlaceName (round 5.4, P3)', () => {
+  it('drops the UNECE gazetteer label and writes capitals in title case; a plain name stays', () => {
+    expect(plainPlaceName('BGN/PCGN1956 - HAMAD')).toBe('Hamad');
+    expect(plainPlaceName('BGN/PCGN1956 - JEBEL ALI')).toBe('Jebel Ali');
+    expect(plainPlaceName('Doha')).toBe('Doha');
+    expect(plainPlaceName('São Paulo')).toBe('São Paulo');
+  });
+});

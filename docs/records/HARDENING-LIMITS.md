@@ -13,7 +13,7 @@ What a stranger can reach, what a signed-in person can send and how often, how s
 | `POST /invites/:token/accept` | accepts an invite | 20 / 10 min per address |
 | `GET`/`DELETE /__e2e/outbox` | browser-test outbox | exists only when `E2E_FAKE_SEND=1` and not production; 404 otherwise |
 
-There is no password-reset route (an Owner resets with `pnpm owner:reset` on the server) and no webhook. The mailbox OAuth `start` and `callback` routes need a session (the callback is bound to the session that started it) and are limited per person.
+There is no password-reset route (an Owner resets with `pnpm owner:reset` on the server). The one webhook is Meta's WhatsApp route (`/webhooks/whatsapp/:key`, since round 4.3): public, answered only after the line's key is found and the signature checked; limited per address, `POST` 600 / minute and the handshake `GET` 30 / 10 min (429 with `Retry-After`; tested in `apps/api/test/limits.db.test.ts`, round 5.4). The API sets `X-Content-Type-Options: nosniff` and `Cache-Control: no-store` on its answers and no `X-Powered-By` (round 5.4); port 4110 is never exposed to the internet. The mailbox OAuth `start` and `callback` routes need a session (the callback is bound to the session that started it) and are limited per person.
 
 ## Rate limits
 

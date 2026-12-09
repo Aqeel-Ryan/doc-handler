@@ -1,0 +1,55 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 245,
+  "output_tokens": 429,
+  "answer": {
+    "outcome": "quote",
+    "currency": "AUD",
+    "unit_amount": 105,
+    "unit": "per_cbm",
+    "unit_said": "per cbm",
+    "price_evidence": "3 - 5 cbm | AUD 105",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 21,
+    "transit_evidence": "Transit 21 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-31",
+    "valid_evidence": "Valid till 31.12.2026.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "port",
+    "covers_to": "Sydney",
+    "coverage_text": "All rates to Sydney port only, delivery not included.",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "LCL freight 3 - 5 cbm",
+        "currency": "AUD",
+        "amount": 105,
+        "basis": "per_cbm",
+        "basis_said": "Rate per cbm",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "3 - 5 cbm | AUD 105"
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "All rates to Sydney port only, delivery not included."
+    ],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-09T13:42:38.237Z"
+}

@@ -11,7 +11,7 @@ export const PEOPLE: Record<Who, { email: string; password: string; name: string
   owner: { email: 'owner@e2e.test', password: 'e2e-owner-password-1', name: 'Olivia Owner', home: '/reports' },
   admin: { email: 'admin@e2e.test', password: 'e2e-admin-password-1', name: 'Ada Admin', home: '/team' },
 };
-export const authFile = (who: Who, lang: Lang) => `e2e/.auth/${who}-${lang}.json`;
+export const authFile = (who: Who, lang: Lang) => `${process.env.E2E_AUTH_DIR ?? 'e2e/.auth'}/${who}-${lang}.json`;   // E2E_AUTH_DIR: a second run at the same time keeps its own sessions
 
 /** Signs in through the real form with the language cookie set first, and waits for the person's own home page. */
 export async function signIn(page: Page, lang: Lang, who: Who) {

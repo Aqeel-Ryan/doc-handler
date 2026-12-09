@@ -1,0 +1,30 @@
+{
+  "sorter": [
+    {
+      "at": "2026-12-09T13:41:58.286Z",
+      "kind": "live",
+      "calls": 15,
+      "usd": 0.005813,
+      "note": "complete"
+    },
+    {
+      "at": "2026-12-09T13:43:38.236Z",
+      "kind": "scored",
+      "note": "sorted 32/40; cargo right 29/36; shown wrong 0"
+    }
+  ],
+  "partner": [
+    {
+      "at": "2026-12-09T13:43:31.282Z",
+      "kind": "live",
+      "calls": 30,
+      "usd": 0.174323,
+      "note": "complete"
+    },
+    {
+      "at": "2026-12-09T13:43:57.805Z",
+      "kind": "scored",
+      "note": "whole 15/30; hard rules held"
+    }
+  ]
+}

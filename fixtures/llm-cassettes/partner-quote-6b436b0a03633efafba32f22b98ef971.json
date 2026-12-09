@@ -1,0 +1,56 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 246,
+  "output_tokens": 421,
+  "answer": {
+    "outcome": "options",
+    "currency": "",
+    "unit_amount": 0,
+    "unit": "none",
+    "unit_said": "",
+    "price_evidence": "",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "door",
+    "covers_to": "Durban",
+    "coverage_text": "both delivered to your consignee's door in Durban",
+    "charges": [],
+    "options": [
+      {
+        "currency": "USD",
+        "unit_amount": 70,
+        "unit": "per_cbm",
+        "unit_said": "per cbm",
+        "label": "Option 1 weekly consolidation, 35 days",
+        "evidence": "Option 1 weekly consolidation: USD 70 per cbm, 35 days"
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 98,
+        "unit": "per_cbm",
+        "unit_said": "per cbm",
+        "label": "Option 2 express service, 24 days",
+        "evidence": "Option 2 express service: USD 98 per cbm, 24 days"
+      }
+    ],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-09T13:42:41.412Z"
+}

@@ -9,6 +9,7 @@ import { ConsentPanel } from './ConsentPanel';
 
 /** The Admin sees the list (address, kind, status: never mail, cards or rows), connects the common mailbox and may pause or disconnect any; a coordinator connects and runs their own personal mailbox. */
 export function MailboxesView({ boxes, meId, isAdmin, commonAddress }: { boxes: Mailbox[]; meId: string; isAdmin: boolean; commonAddress: string | null }) {
+  const tr = useTr();
   const common = boxes.find((b) => b.kind === 'common' && b.status !== 'disconnected');
   const mine = boxes.filter((b) => b.kind === 'personal' && b.userId === meId && b.status !== 'disconnected');
   return (
@@ -17,7 +18,7 @@ export function MailboxesView({ boxes, meId, isAdmin, commonAddress }: { boxes: 
         <h2 id="m-list"><T>Connected mailboxes</T></h2>
         {boxes.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No mailbox is connected yet.</T></p> : (
           <div className="table-wrap">
-            <table className="stack-table" data-testid="mailbox-table">
+            <table className="stack-table" aria-label={tr('Mailboxes')} data-testid="mailbox-table">
               <thead><tr><th><T>Address</T></th><th><T>Kind</T></th><th><T>Status</T></th><th><T>Whose</T></th><th><span className="visually-hidden"><T>Actions</T></span></th></tr></thead>
               <tbody>{boxes.map((b) => <BoxRow key={b.id} b={b} mine={b.userId === meId} isAdmin={isAdmin} />)}</tbody>
             </table>

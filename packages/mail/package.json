@@ -3,15 +3,29 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts", "./send": "./src/send-door.ts", "./inbox": "./src/inbox/index.ts", "./manage": "./src/inbox/manage.ts", "./compose": "./src/compose/index.ts" },
-  "scripts": { "typecheck": "tsc -p . --noEmit" },
+  "exports": {
+    ".": "./src/index.ts",
+    "./send": "./src/send-door.ts",
+    "./inbox": "./src/inbox/index.ts",
+    "./manage": "./src/inbox/manage.ts",
+    "./compose": "./src/compose/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p . --noEmit"
+  },
   "dependencies": {
     "@kenjiuno/msgreader": "1.28.0",
     "@spot/db": "workspace:*",
     "@spot/kernel": "workspace:*",
-    "nodemailer": "10.0.16",
+    "nodemailer": "10.1.4",
     "postal-mime": "4.2.1",
     "sanitize-html": "2.18.2"
   },
-  "devDependencies": { "@types/nodemailer": "8.0.2", "@types/sanitize-html": "2.16.2", "@types/smtp-server": "3.5.13", "selfsigned": "5.5.0", "smtp-server": "3.19.17" }
+  "devDependencies": {
+    "@types/nodemailer": "8.0.2",
+    "@types/sanitize-html": "2.16.2",
+    "@types/smtp-server": "3.5.13",
+    "selfsigned": "5.5.0",
+    "smtp-server": "3.19.17"
+  }
 }

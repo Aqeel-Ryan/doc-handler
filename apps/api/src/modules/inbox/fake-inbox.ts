@@ -452,6 +452,22 @@ export class E2eInboxController {
     box.push({ id, threadId: b?.threadId ?? `t-${id}`, ...(b?.inReplyTo ? { inReplyTo: b.inReplyTo } : {}), ...(b?.references ? { references: b.references } : {}), folder: 'inbox', subject: b?.subject ?? 'A new mail', from: a(b?.fromName ?? 'New Sender', b?.from ?? 'new@sender.test'), to: [a(null, address), ...(b?.to ?? []).map((x) => a(null, x))], cc: (b?.cc ?? []).map((x) => a(null, x)), at: b?.at ?? new Date().toISOString(), text: b?.text ?? 'A new mail has arrived.', read: b?.read === true, flagged: false, attachments: [], ...(b?.webLink ? { webLink: b.webLink } : {}) });
     return { id };
   }
+  /**
+   * Round 5.4 (the speed check, tools/scripts/test/seed-speed.ts): many mails at once, with the folder, state and time each carries (test only; nothing else changes). `pdf` is the bytes of the one small PDF
+   * that every mail with `attach: 'pdf'` holds. Returns how many were added.
+   */
+  @Public() @Post('bulk') @HttpCode(200) bulk(@Body() b: { address?: string; pdf?: string; mails?: Array<{ id: string; threadId?: string; folder?: string; subject: string; from: string; fromName?: string; text: string; read?: boolean; flagged?: boolean; at: string; attach?: 'pdf' }> }) {
+    if (!fakeInboxEnabled()) throw notFound();
+    const address = b?.address ?? 'sara@e2e.test';
+    const box = state.boxes.get(address);
+    if (!box) throw notFound();
+    const pdf = Buffer.from(b?.pdf ?? '%PDF-1.4\n%%EOF\n');
+    for (const m of b?.mails ?? []) {
+      box.push({ id: m.id, threadId: m.threadId ?? `t-${m.id}`, folder: m.folder ?? 'inbox', subject: m.subject, from: a(m.fromName ?? null, m.from), to: [a(null, address)], cc: [], at: m.at, text: m.text, read: m.read === true, flagged: m.flagged === true,
+        attachments: m.attach === 'pdf' ? [{ id: 'a1', name: 'document.pdf', type: 'application/pdf', bytes: pdf }] : [] });
+    }
+    return { added: b?.mails?.length ?? 0 };
+  }
   @Public() @Post('down') @HttpCode(200) down(@Body() b: { on?: boolean }) { if (!fakeInboxEnabled()) throw notFound(); state.down = b?.on === true; return { down: state.down }; }
 
   /** The mail the fake provider SENT from drafts (the plain compose path), newest last, and every compose call asked of it. RFQ mail goes through the send door's own outbox (GET /__e2e/outbox). */

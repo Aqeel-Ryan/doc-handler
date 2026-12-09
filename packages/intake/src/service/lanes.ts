@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@spot/db';
-import { addTimeline, aliasNorm, audit, endConfirmation, invalidateFor, laneReviewText, loadPortResolver, noteAppliedEdit, portModeOfLane, quotationStands, recordReview, rememberConfirmation } from '@spot/kernel';
+import { addTimeline, aliasNorm, audit, endConfirmation, invalidateFor, laneReviewText, loadPortResolver, noteAppliedEdit, plainPlaceName, portModeOfLane, quotationStands, recordReview, rememberConfirmation } from '@spot/kernel';
 import type { Mode } from './rfq.ts';
 
 /**
@@ -43,16 +43,16 @@ async function settlePlace(tx: Tx, resolver: Awaited<ReturnType<typeof loadPortR
   const t = (text ?? '').trim() || null;
   const c = (code ?? '').trim().toUpperCase() || null;
   if (c) {
-    const known = (await tx.query(`SELECT name FROM ref_unlocode WHERE code = $1`, [c])).rows[0];
+    const known = (await tx.query(`SELECT name, name_ascii FROM ref_unlocode WHERE code = $1`, [c])).rows[0];
     if (!known) throw new LaneError('place', 'That is not a place in the UN/LOCODE table.', { code: c });
-    return { text: t ?? (known.name as string), locode: c };
+    return { text: t ?? plainPlaceName(known.name as string), locode: c };
   }
   if (!t) return { text: null, locode: null };
   const x = resolver.resolve(t, null, portModeOfLane(mode));
   return { text: t, locode: x.status === 'known' && !x.assumed ? x.code : null };
 }
 
-const placeName = async (tx: Tx, code: string | null, text: string | null) => (code ? ((await tx.query(`SELECT name FROM ref_unlocode WHERE code = $1`, [code])).rows[0]?.name as string | undefined) ?? code : text ?? '');
+const placeName = async (tx: Tx, code: string | null, text: string | null) => { if (!code) return text ?? ''; const r = (await tx.query(`SELECT name, name_ascii FROM ref_unlocode WHERE code = $1`, [code])).rows[0]; return r ? plainPlaceName(r.name as string) : code; };
 
 function checkEquipment(mode: Mode, equipment: unknown): Record<string, unknown> {
   if (equipment === undefined || equipment === null) return {};

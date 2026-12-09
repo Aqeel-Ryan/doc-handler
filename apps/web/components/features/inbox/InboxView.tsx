@@ -96,6 +96,8 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
   const [sortedBy, setSortedBy] = useState<'server' | 'page'>('server');
   const [scope, setScope] = useState<'folder' | 'all' | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());   // the multi-selection: row keys (never opens, never marks)
+  const smartRefs = useRef<Array<HTMLButtonElement | null>>([]);   // round 5.4: the smart folder's rows are ONE Tab stop (the current row); the arrows move
+  const [smartRove, setSmartRove] = useState(0);
   const anchor = useRef<string | null>(null);   // where a Shift+click or Shift+arrow range starts
   const [rowMenu, setRowMenu] = useState<{ x: number; y: number; keys: string[]; back: HTMLElement | null } | null>(null);
   const [moving, setMoving] = useState<string[] | null>(null);   // the mail ids "Move to…" is choosing a folder for
@@ -255,7 +257,7 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
   }, []);
   const loadSmart = useCallback(async (f: SmartFolder, more_: boolean) => {
     const mine = ++smartSeq.current;
-    if (!more_) { setSmartRows(null); setSmartErr(null); setSmartCursor(null); }
+    if (!more_) { setSmartRows(null); setSmartErr(null); setSmartCursor(null); setSmartRove(0); }
     setSmartMore(more_);
     const r = await apiFetch(`/inbox/rfqs?${rfqsQuery(f, more_ ? smartCursor : null)}`).catch(() => null);
     if (mine !== smartSeq.current) return;
@@ -424,6 +426,25 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
     if (compose) { flash(tr('Finish or close the mail you are writing first.')); return; }
     setNote(null); setPanelGone(false); setSelected(s); setDeep(null);
     if (typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches) setTimeout(() => document.getElementById('convo-pane')?.focus(), 0);
+  };
+  /** Round 5.4, KEYBOARD: a row opened with Enter or Space puts the focus in that RFQ's pane (the next Tab is its first control), not after the 100 rows of the list. A click does not move the focus. */
+  const focusPaneOf = (rfqId: string) => {
+    let tries = 0;
+    const timer = setInterval(() => {
+      const el = document.querySelector<HTMLElement>(`[data-testid="rfq-pane"][data-rfq-id="${rfqId}"]`);
+      if (el) { clearInterval(timer); el.focus({ preventScroll: true }); } else if (++tries > 80) clearInterval(timer);
+    }, 50);
+  };
+  /** The arrows, Home and End move the focus along the smart folder's rows (nothing is opened or marked: Enter opens). */
+  const smartKeys = (e: React.KeyboardEvent<HTMLUListElement>) => {
+    const n = smartRows?.length ?? 0;
+    const at = smartRefs.current.findIndex((b) => b === document.activeElement);
+    if (!n || at < 0) return;
+    const to = e.key === 'ArrowDown' ? at + 1 : e.key === 'ArrowUp' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    const i = Math.max(0, Math.min(n - 1, to));
+    setSmartRove(i); smartRefs.current[i]?.focus();
   };
   const back = () => { setSelected(null); setTimeout(() => rows.current[rove]?.focus(), 0); };
   /** An RFQ's reference, when a row on screen has it. */
@@ -816,7 +837,7 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
   paneRfqRef.current = hasPanel ? paneRfq : null;
   const pane = hasPanel && panelTarget ? (
     <RfqPanel key={'rfqId' in panelTarget ? panelTarget.rfqId : `${panelTarget.mailboxId}:${panelTarget.messageId}`} target={panelTarget} step={paneStep} listWork={paneRfq ? work.get(paneRfq) : undefined} onGone={() => setPanelGone(true)}
-      onWork={onPaneWork} onOpenRfq={(id, st) => { open({ kind: 'bunch', rfqId: id, reference: refOf(id), latest: null }); if (st) setDeep({ rfqId: id, step: st }); }}
+      onWork={onPaneWork} onOpenRfq={(id, st) => { open({ kind: 'bunch', rfqId: id, reference: refOf(id), latest: null }); if (st) { setDeep({ rfqId: id, step: st }); if (smart) void loadSmart(smart, false); else void loadList(false); void loadChats(); } /* round 5.4 (P4): an RFQ was just made from a Possible RFQ: the list is read again, so the mail loses its mark and the count follows */ }}
       onNotForUs={(_mb, messageId, undoCall) => offerUndo(messageId, m0?.id === messageId ? m0.possible : undefined, undoCall)} />
   ) : null;
 
@@ -861,14 +882,15 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
     );
   };
   /** A row of a smart folder: an RFQ (its newest mail's sender and subject when it has mail), its tag. Choosing it opens the pane on the RFQ: its mail is never marked read from here. */
-  const smartRow = (x: SmartRfqRow) => {
+  const smartRow = (x: SmartRfqRow, i: number) => {
     const isSel = selKey(selected) === `rfq:${x.rfqId}`;
     const alone = noMail(x);
     const when = x.latestMail?.receivedAt ?? x.since ?? null;
     return (
       <li key={x.rfqId} className="mail-li" data-row-key={`rfq:${x.rfqId}`}>
         <button type="button" className="mail-row" data-testid="smart-row" data-rfq={x.reference} data-rfq-id={x.rfqId} data-kind="rfq" aria-current={isSel ? 'true' : undefined}
-          onClick={() => (alone && x.chatPartyId ? open({ kind: 'chat', row: { key: `${x.chatPartyId}:${x.rfqId}`, partyId: x.chatPartyId, rfq: { id: x.rfqId, reference: x.reference, status: 'open' }, name: x.customer ?? x.reference } }) : open({ kind: 'bunch', rfqId: x.rfqId, reference: x.reference, latest: null, paneOnly: alone }))}>
+          ref={(el) => { smartRefs.current[i] = el; }} tabIndex={i === smartRove ? 0 : -1} onFocus={() => setSmartRove(i)}
+          onClick={(e) => { if (e.detail === 0) focusPaneOf(x.rfqId); return (alone && x.chatPartyId ? open({ kind: 'chat', row: { key: `${x.chatPartyId}:${x.rfqId}`, partyId: x.chatPartyId, rfq: { id: x.rfqId, reference: x.reference, status: 'open' }, name: x.customer ?? x.reference } }) : open({ kind: 'bunch', rfqId: x.rfqId, reference: x.reference, latest: null, paneOnly: alone })); }}>
           <span className="dot" aria-hidden="true" />
           <span className="row-top">
             <b className="row-from" dir="auto"><bdi dir="ltr">{x.reference}</bdi>{x.customer ? <> · <bdi>{x.customer}</bdi></> : null}</b>
@@ -1072,8 +1094,8 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
               {smartRows === null && !smartErr && <p className="muted pad" role="status" aria-busy="true"><T>Loading…</T></p>}
               {smartRows && smartRows.length === 0 && !smartErr && <EmptyState title={smart === 'needs_me' ? <T>Nothing needs you now.</T> : <T>No RFQs here.</T>} icon={smart === 'needs_me' ? 'check' : 'inbox'} />}
               {smartRows && smartRows.length > 0 && (
-                <ul className="mail-list smart-list" aria-label={trd(SMART_WORDS[smart])} data-testid="smart-list">
-                  {smartRows.map((x) => smartRow(x))}
+                <ul className="mail-list smart-list" aria-label={trd(SMART_WORDS[smart])} data-testid="smart-list" onKeyDown={smartKeys}>
+                  {smartRows.map((x, i) => smartRow(x, i))}
                 </ul>
               )}
               {smartCursor && smartRows && smartRows.length > 0 && (

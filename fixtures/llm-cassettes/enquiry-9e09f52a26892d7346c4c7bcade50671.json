@@ -1,0 +1,59 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 216,
+  "output_tokens": 418,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "AIR",
+    "origin": "IAH",
+    "destination": "DXB",
+    "goods": "lab equipment",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 3,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "2026-12-09",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "certain",
+    "unsure_fields": [],
+    "piece_size": {
+      "length": 48,
+      "width": 40,
+      "height": 36,
+      "unit": "in",
+      "sentence": "Crate: 48 x 40 x 36 in"
+    },
+    "piece_weight": {
+      "value": 310,
+      "unit": "lb",
+      "sentence": "Weight: 310 lb each"
+    },
+    "stackable": {
+      "value": "not_stated",
+      "sentence": ""
+    },
+    "dangerous_goods": {
+      "value": "no",
+      "un_numbers": [],
+      "classes": [],
+      "sentence": "No dangerous goods."
+    },
+    "temperature": {
+      "mode": "range",
+      "min": "",
+      "max": "30",
+      "unit": "C",
+      "sentence": "Keep below 30 C, sensitive electronics."
+    }
+  },
+  "recorded_at": "2026-12-09T13:41:34.722Z"
+}

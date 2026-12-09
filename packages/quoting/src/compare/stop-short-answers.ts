@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { aliasNorm, loadRfqPlaceAliases } from '@spot/kernel';
+import { aliasNorm, loadRfqPlaceAliases, plainPlaceName } from '@spot/kernel';
 
 /** What a coordinator said about a partner quote that stops short of the destination: "No, one lane is enough", or "No" to the coverage question. */
 export interface StopShortAnswer { /** the place the rate stops at (its name), when the review knows it */ place: string | null; /** the partner's own words kept as the review's evidence */ evidence: string | null;
@@ -11,9 +11,9 @@ export interface StopShortAnswer { /** the place the rate stops at (its name), w
  */
 export async function stopShortAnswers(tx: Tx, rfqId: string): Promise<Map<string, StopShortAnswer>> {
   const rows = (await tx.query(
-    `SELECT v.partner_quote_id, v.evidence_text, u.name AS place FROM lane_review v LEFT JOIN ref_unlocode u ON u.code = v.stops_at_locode
+    `SELECT v.partner_quote_id, v.evidence_text, u.name AS place, u.name_ascii AS place_ascii FROM lane_review v LEFT JOIN ref_unlocode u ON u.code = v.stops_at_locode
      WHERE v.rfq_id = $1 AND v.kind = 'price_stops_short' AND v.state = 'answered' AND v.answer = 'one_lane_enough' AND v.partner_quote_id IS NOT NULL`, [rfqId])).rows;
-  return new Map(rows.map((x) => [x.partner_quote_id as string, { place: (x.place as string | null) ?? null, evidence: (x.evidence_text as string | null) ?? null }]));
+  return new Map(rows.map((x) => [x.partner_quote_id as string, { place: x.place ? plainPlaceName(x.place as string) : null, evidence: (x.evidence_text as string | null) ?? null }]));
 }
 
 /**
@@ -24,7 +24,7 @@ export async function coverageNoAnswers(tx: Tx, rfqId: string): Promise<Map<stri
   const given = ((await tx.query(`SELECT coverage_confirmed FROM rfq WHERE id = $1`, [rfqId])).rows[0]?.coverage_confirmed ?? []) as Array<{ quote_ids?: string[]; answer?: string; place?: string | null; place_locode?: string | null }>;
   const out = new Map<string, StopShortAnswer>();
   const codes = [...new Set(given.filter((g) => g.answer === 'no' && g.place_locode).map((g) => g.place_locode as string))];
-  const names = new Map(codes.length ? (await tx.query(`SELECT code, name FROM ref_unlocode WHERE code = ANY($1::text[])`, [codes])).rows.map((r) => [r.code as string, r.name as string]) : []);
+  const names = new Map(codes.length ? (await tx.query(`SELECT code, name, name_ascii FROM ref_unlocode WHERE code = ANY($1::text[])`, [codes])).rows.map((r) => [r.code as string, plainPlaceName(r.name as string)]) : []);
   for (const g of given) {
     if (g.answer !== 'no' || isDestChargesEntry(g)) continue;
     for (const id of g.quote_ids ?? []) out.set(id, { place: (g.place_locode ? names.get(g.place_locode) : null) ?? g.place ?? null, evidence: null, from: 'coverage_no' });

@@ -789,8 +789,8 @@
   {
    "commit": "dirty",
    "dirty": true,
-   "basedOn": "3c241a0",
-   "at": "2026-12-09T13:40:55.255Z",
+   "basedOn": "7eac2a3",
+   "at": "2026-12-09T15:30:43.804Z",
    "scores": {
     "sorter-set-a": {
      "passed": 40,
@@ -811,6 +811,16 @@
      "passed": 38,
      "total": 40,
      "score": 0.95
+    },
+    "sorter-final": {
+     "passed": 32,
+     "total": 40,
+     "score": 0.8
+    },
+    "sorter-final-cargo": {
+     "passed": 29,
+     "total": 36,
+     "score": 0.8055555555555556
     },
     "enquiry": {
      "passed": 82,
@@ -856,6 +866,11 @@
      "passed": 16,
      "total": 30,
      "score": 0.5333333333333333
+    },
+    "partner-quote-final": {
+     "passed": 15,
+     "total": 30,
+     "score": 0.5
     },
     "vision-read": {
      "passed": 141,

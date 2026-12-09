@@ -46,7 +46,7 @@ export function ExchangeRates({ data }: { data: FxData }) {
         <p className="small muted" style={{ margin: 0 }} data-testid="fx-limit"><T vars={{ n: data.maxAgeDays }}>{'A rate older than {n|day} shows a warning on the comparison and on the quotation draft; it still works. The Owner sets this limit in Settings.'}</T> <Link href="/settings" className="task-link"><T>Settings</T></Link></p>
         {data.latest.length === 0 ? <p className="muted" style={{ margin: 0 }} data-testid="fx-empty"><T>No exchange rates yet: a price in another currency stays unpriced in the comparison.</T></p> : (
           <div className="table-wrap">
-            <table className="stack-table" data-testid="fx-table">
+            <table className="stack-table" aria-label={tr('Exchange rates')} data-testid="fx-table">
               <thead><tr><th><T>Pair</T></th><th><T>Rate</T></th><th><T>As of</T></th><th><T>Age</T></th><th><T>State</T></th><th><T>Entered by</T></th><th><T>Note</T></th></tr></thead>
               <tbody>
                 {data.latest.map((r) => (
@@ -91,7 +91,7 @@ export function ExchangeRates({ data }: { data: FxData }) {
               <details key={p} data-testid="fx-history-pair" data-pair={p}>
                 <summary><b><Latin>{base} → {quote}</Latin></b> <span className="muted"><T vars={{ n: rows.length }}>{'{n} entries'}</T></span></summary>
                 <div className="table-wrap">
-                  <table className="stack-table">
+                  <table className="stack-table" aria-label={tr('Rate history')}>
                     <thead><tr><th><T>Rate</T></th><th><T>As of</T></th><th><T>Entered by</T></th><th><T>Entered on</T></th><th><T>Note</T></th><th><T>State</T></th></tr></thead>
                     <tbody>
                       {rows.map((r) => (

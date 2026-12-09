@@ -1,0 +1,61 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 208,
+  "output_tokens": 1190,
+  "answer": {
+    "is_enquiry": false,
+    "customer_name": "",
+    "mode": "none",
+    "origin": "Valencia",
+    "destination": "Dubai",
+    "goods": "cartons",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 80,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "2026-12-14",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "is_enquiry"
+    ],
+    "piece_size": {
+      "length": 60,
+      "width": 40,
+      "height": 40,
+      "unit": "cm",
+      "sentence": "Small change: the cartons are now 60 x 40 x 40 cm, 25 kg each, 80 cartons."
+    },
+    "piece_weight": {
+      "value": 25,
+      "unit": "kg",
+      "sentence": "Small change: the cartons are now 60 x 40 x 40 cm, 25 kg each, 80 cartons."
+    },
+    "stackable": {
+      "value": "not_stated",
+      "sentence": ""
+    },
+    "dangerous_goods": {
+      "value": "not_stated",
+      "un_numbers": [],
+      "classes": [],
+      "sentence": ""
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-09T13:41:28.025Z"
+}

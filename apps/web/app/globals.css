@@ -9,7 +9,7 @@
   --ink-secondary: #46555E;
   --hairline: #DDE2E0;
   --border-strong: #AEB8B5;
-  --border-input: #C9D0CE;
+  --border-input: #7F8C89;   /* 3.5:1 on white, 3.2:1 on the ground: the edge of a field must be seen (WCAG 1.4.11, round 5.4) */
   --accent: #0B6B73;
   --accent-12: color-mix(in srgb, var(--accent) 12%, #FFFFFF);
   --accent-hover: color-mix(in srgb, var(--accent) 88%, #000000);
@@ -835,3 +835,6 @@ select.input { max-inline-size: 100%; }
   .pane-splitter, .folder-favs, .folder-head, .folder-more { display: none; }
   .folder-btn { padding-inline-end: 12px; }
 }
+
+/* round 5.4 (keyboard): the pane takes the focus as a whole after an act or an Enter on a row; its ring sits inside so it is not cut by the pane's edge */
+.rfq-pane:focus-visible { outline-offset: -3px; }

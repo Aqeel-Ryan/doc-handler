@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { withTenant } from '@spot/db';
 import { appDb, closeDbs, makeCompany } from '../../../tools/dev/testkit.ts';
-import { commonDismissalsOf, dismissCommon, marksForPage, undismissCommon } from '../src/inbox/index.ts';
+import { commonDismissalsOf, dismissCommon, loadWorkList, marksForPage, undismissCommon } from '../src/inbox/index.ts';
 
 /** DECISION 40: in the COMMON mailbox "Not for us" removes the Possible RFQ for every coordinator, shows who dismissed it, and any coordinator can undo it for 12 hours (11 yes, 13 no). Stored: a keyed hash, who, when. */
 afterAll(async () => { await closeDbs(); });
@@ -48,5 +48,20 @@ describe('the common mailbox: a shared "Not for us"', () => {
     expect(await withTenant(appDb(), w.t, (tx) => undismissCommon(tx, w.common, PID, at(13)))).toBe('expired');   // the Undo is gone
     expect(await withTenant(appDb(), w.t, (tx) => undismissCommon(tx, w.common, PID, at(11)))).toBe('undone');   // a second coordinator's undo at 11 hours (any coordinator may)
     expect((await list(w.omar, t0)).get('aW5ib3g.5.9')?.possible).toBeTruthy();
+  });
+});
+
+describe('the count on the Possible RFQs button (round 5.4, P4)', () => {
+  it('a stored mark in the common mailbox that somebody said "Not for us" to is counted for nobody; Undo brings it back into the count', async () => {
+    const w = await world();
+    await withTenant(appDb(), w.t, (tx) => tx.query(`INSERT INTO triage_item (tenant_id, mailbox_id, provider_ref, kind, reason, signs) VALUES (app_current_tenant(), $1, 'cnt-1', 'other', 'x', '{route,price_ask}')`, [w.common]));
+    const count = (who: string) => withTenant(appDb(), w.t, async (tx) => (await loadWorkList(tx, viewer(who), { folder: 'needs_me' })).possible);
+    expect(await count(w.sara)).toEqual({ strong: 1, other: 0 });
+    expect(await count(w.omar)).toEqual({ strong: 1, other: 0 });
+    await withTenant(appDb(), w.t, (tx) => dismissCommon(tx, w.sara, w.common, 'cnt-1'));
+    expect(await count(w.sara)).toEqual({ strong: 0, other: 0 });
+    expect(await count(w.omar)).toEqual({ strong: 0, other: 0 });   // the dismissal is everybody's
+    expect(await withTenant(appDb(), w.t, (tx) => undismissCommon(tx, w.common, 'cnt-1', new Date()))).toBe('undone');
+    expect(await count(w.omar)).toEqual({ strong: 1, other: 0 });
   });
 });

@@ -33,7 +33,7 @@ export function RatesView({ sheets, canManage, today }: { sheets: SheetRow[]; ca
         {!canManage && <p className="note-box" data-testid="rates-readonly"><Icon name="lock" /><span><T>Only the Owner and coordinators can change rate sheets.</T></span></p>}
         {sheets.length === 0 ? <p className="muted" style={{ margin: 0 }} data-testid="rates-empty"><T>No rate sheet yet.</T></p> : (
           <div className="table-wrap">
-            <table className="stack-table" data-testid="rates-table">
+            <table className="stack-table" aria-label={tr('Rates')} data-testid="rates-table">
               <thead><tr><th><T>Name</T></th><th><T>Mode</T></th><th><T>Version</T></th><th><T>State</T></th><th><T>Valid</T></th><th><T>Lines</T></th><th><T>Charges</T></th><th><span className="visually-hidden"><T>Actions</T></span></th></tr></thead>
               <tbody>
                 {sheets.map((s) => (

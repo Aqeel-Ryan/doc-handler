@@ -84,7 +84,7 @@ export function Compare({ rfqId, canEdit, comparison, selectedId, onSelect, pick
 
       {!has ? <p className="muted" style={{ margin: 0 }} data-testid="compare-empty"><T>Nothing is compared yet: the comparison opens by itself once a partner price is in.</T></p> : (
         <div className="table-wrap">
-          <table className="stack-table" data-testid="compare-table">
+          <table className="stack-table" aria-label={tr('Price comparison')} data-testid="compare-table">
             <thead><tr><th><T>Partner</T></th><th><T>Price</T></th><th><T>What is priced</T></th><th><T>Transit time</T></th><th><T>Valid until</T></th><th><T>Route</T></th><th><T>Where the price stops</T></th><th><T>Notes</T></th><th><span className="visually-hidden"><T>Actions</T></span></th></tr></thead>
             <tbody>{c.options.map((o) => <Row key={o.id} o={o} canEdit={canEdit} locked={c.quotationSent} ok={pickable(o)} selected={o.id === selectedId} onSelect={() => onSelect(o)} ack={o.chosen ? c.acknowledgement : null} />)}</tbody>
           </table>

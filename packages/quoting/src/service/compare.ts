@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, quotationStands, recordReview, revisionOpen } from '@spot/kernel';
+import { addTimeline, audit, quotationStands, recordReview, revisionOpen, plainPlaceName } from '@spot/kernel';
 import { listQuotes } from '@spot/sourcing/service';
 import { buildOptions, MAX_OPTIONS, type BuildNote, type OptionLeg, type OptionRow, type Reason, type WarningItem } from '../compare/build.ts';
 import { ackSatisfied, destChargesAnswerOf, unpricedItems, type UnpricedItem } from '../compare/ack.ts';
@@ -247,8 +247,8 @@ export async function getComparison(tx: Tx, rfqId: string, o: { lang?: ReasonLan
   const questions = new Map<string, OptionView['coverageQuestion']>();
   for (const o of rows) { const q = await coverageQuestion(tx, rfqId, o.id, o.partner_quote_ids); questions.set(o.id, { needed: q.needed, destination: q.destination, auto: q.auto, questions: (q.pending ?? []).map(({ mode: _mode, ...p }) => p) }); }
   const openReviews: OpenReview[] = (await tx.query(
-    `SELECT v.id, v.kind, v.evidence_text, v.stops_at_locode, u.name AS place_name, v.partner_quote_id, v.state, v.created_at FROM lane_review v LEFT JOIN ref_unlocode u ON u.code = v.stops_at_locode WHERE v.rfq_id = $1 AND v.state = 'open' ORDER BY v.created_at, v.id`, [rfqId])).rows
-    .map((x) => ({ id: x.id, kind: x.kind, evidence: x.evidence_text, place: x.stops_at_locode, placeName: x.place_name, partnerQuoteId: x.partner_quote_id, state: x.state, createdAt: x.created_at }));
+    `SELECT v.id, v.kind, v.evidence_text, v.stops_at_locode, u.name AS place_name, u.name_ascii AS place_ascii, v.partner_quote_id, v.state, v.created_at FROM lane_review v LEFT JOIN ref_unlocode u ON u.code = v.stops_at_locode WHERE v.rfq_id = $1 AND v.state = 'open' ORDER BY v.created_at, v.id`, [rfqId])).rows
+    .map((x) => ({ id: x.id, kind: x.kind, evidence: x.evidence_text, place: x.stops_at_locode, placeName: x.place_name ? plainPlaceName(x.place_name as string) : x.place_name, partnerQuoteId: x.partner_quote_id, state: x.state, createdAt: x.created_at }));
   const options: OptionView[] = rows.map((o) => {
     const u = o.complete ? { items: [] as UnpricedItem[], blocking: [] } : unpricedItems(o.incomplete_reasons, lang);
     const store = (x: { code: string; params?: Record<string, string> }) => ({ code: x.code, params: x.params ?? {}, text: reasonText(x.code, x.params, lang) ?? '' });

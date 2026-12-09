@@ -1,8 +1,8 @@
 {
- "commit": "b677c23",
+ "commit": "7eac2a3",
  "dirty": true,
- "accepted_at": "2026-12-09T13:25:27.420Z",
- "reason": "round 5.3: enquiry prompt v5 (cb18/cb25 gains: a mail that describes cargo it wants shipped and asks nothing else is read as an enquiry; explicit route/ask cues keep cb22, cb24, cb26, cb28; the v4 attempt lost those four and fell to 57, replaced); cargo-facts-product 73/81 (was 68), 51 shown 0 wrong; whatsapp-chat-read 106/119; no case lost; cb21 unchanged (still not read as an enquiry)",
+ "accepted_at": "2026-12-09T13:48:20.328Z",
+ "reason": "round 5.4: the two last blind sets pinned after their one run (sorter-final: the rules sorter 32/40, floor 32; sorter-final-cargo: 29 of 36 right, 21 shown with 0 wrong as a check; partner-quote-final: 15/30 whole replies, floor 15, with the two hard rules (no wrong money figure, no stop-short read as reaching) as checks that fail the eval); new evals, no score lowered",
  "scores": {
   "sorter-set-a": {
    "passed": 40,
@@ -23,6 +23,16 @@
    "passed": 38,
    "total": 40,
    "score": 0.95
+  },
+  "sorter-final": {
+   "passed": 32,
+   "total": 40,
+   "score": 0.8
+  },
+  "sorter-final-cargo": {
+   "passed": 29,
+   "total": 36,
+   "score": 0.8055555555555556
   },
   "enquiry": {
    "passed": 82,
@@ -68,6 +78,11 @@
    "passed": 16,
    "total": 30,
    "score": 0.5333333333333333
+  },
+  "partner-quote-final": {
+   "passed": 15,
+   "total": 30,
+   "score": 0.5
   },
   "vision-read": {
    "passed": 141,

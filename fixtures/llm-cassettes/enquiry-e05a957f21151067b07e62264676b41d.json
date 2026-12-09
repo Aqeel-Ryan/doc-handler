@@ -1,0 +1,61 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 229,
+  "output_tokens": 426,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "none",
+    "origin": "Rotterdam",
+    "destination": "Warsaw",
+    "goods": "boxes",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 12,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "2026-12-14",
+    "needed_by": "2026-12-18",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "mode"
+    ],
+    "piece_size": {
+      "length": 800,
+      "width": 600,
+      "height": 500,
+      "unit": "mm",
+      "sentence": "* 800 x 600 x 500 mm per box"
+    },
+    "piece_weight": {
+      "value": 35,
+      "unit": "kg",
+      "sentence": "* 35 kg per box"
+    },
+    "stackable": {
+      "value": "yes",
+      "sentence": "* stackable, max 2 high"
+    },
+    "dangerous_goods": {
+      "value": "not_stated",
+      "un_numbers": [],
+      "classes": [],
+      "sentence": ""
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": "* not temperature controlled"
+    }
+  },
+  "recorded_at": "2026-12-09T13:41:40.196Z"
+}

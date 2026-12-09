@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 144,
+  "output_tokens": 411,
+  "answer": {
+    "outcome": "quote",
+    "currency": "AED",
+    "unit_amount": 3900,
+    "unit": "per_truck",
+    "unit_said": "truck",
+    "price_evidence": "AED 3,900 per truck. 2 days. Valid end of month.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 2,
+    "transit_evidence": "AED 3,900 per truck. 2 days. Valid end of month.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-31",
+    "valid_evidence": "AED 3,900 per truck. 2 days. Valid end of month.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight",
+        "currency": "AED",
+        "amount": 3900,
+        "basis": "per_truck",
+        "basis_said": "per truck",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "AED 3,900 per truck. 2 days. Valid end of month."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-09T13:43:12.541Z"
+}

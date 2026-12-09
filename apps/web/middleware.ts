@@ -12,6 +12,10 @@ function withCsp(res: NextResponse, c: ReturnType<typeof cspHeaders>): NextRespo
   return res;
 }
 
+/** The API names the session cookie `__Host-spot_session` in production and `spot_session` otherwise (apps/api/src/common/auth.guard.ts): the gate accepts both. */
+export const SESSION_COOKIE_NAMES = ['__Host-spot_session', 'spot_session'] as const;
+export const hasSession = (req: Pick<NextRequest, 'cookies'>): boolean => SESSION_COOKIE_NAMES.some((n) => !!req.cookies.get(n)?.value);
+
 /** No session cookie: send the person to sign in. (The API still checks the session on every call.) */
 export function middleware(req: NextRequest) {
   const p = req.nextUrl.pathname;
@@ -31,7 +35,7 @@ const ATTACHMENT = /^\/api\/proxy\/(rfqs\/[^/]+\/image-attachment|inbox\/[^/]+\/
 function gate(req: NextRequest, p: string, requestHeaders: Headers): NextResponse {
   const next = () => NextResponse.next({ request: { headers: requestHeaders } });
   if (PUBLIC.some((x) => p.startsWith(x))) return next();
-  if (req.cookies.get('spot_session')) return next();
+  if (hasSession(req)) return next();
   if (p.startsWith('/api/')) return NextResponse.json({ error: { code: 'signed_out', message: 'Please sign in.', params: {} } }, { status: 401 });
   // Redirect to the address the browser used, not req.nextUrl (localhost behind a tunnel).
   const search = p === '/' || p === '/rfqs' || p === '/inbox' ? '' : `?next=${encodeURIComponent(p + req.nextUrl.search)}`;

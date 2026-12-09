@@ -1,0 +1,55 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 190,
+  "output_tokens": 386,
+  "answer": {
+    "outcome": "quote",
+    "currency": "EUR",
+    "unit_amount": 38,
+    "unit": "per_cbm",
+    "unit_said": "cbm",
+    "price_evidence": "€38 / cbm, up to Singapore port only.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 30,
+    "transit_evidence": "About 30 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "port",
+    "covers_to": "Singapore",
+    "coverage_text": "up to Singapore port only",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight",
+        "currency": "EUR",
+        "amount": 38,
+        "basis": "per_cbm",
+        "basis_said": "cbm",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "€38 / cbm, up to Singapore port only."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "Onward delivery to Johor Bahru not included."
+    ],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-09T13:42:33.118Z"
+}

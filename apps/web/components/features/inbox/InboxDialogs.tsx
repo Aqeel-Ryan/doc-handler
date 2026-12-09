@@ -65,11 +65,12 @@ export function MoveToDialog({ folders, currentId, folderName, count, onMove, on
 
 /** Shift+? : the shortcuts, and the combinations the browser keeps for itself. */
 export function ShortcutsDialog({ on, onClose }: { on: boolean; onClose: () => void }) {
+  const tr = useTr();
   return (
     <Dialog labelledBy="keys-h" testId="shortcuts-dialog" onEscape={onClose} wide>
       <div className="compose-bar"><h2 id="keys-h" style={{ margin: 0 }}><T>Keyboard shortcuts</T></h2><Close onClose={onClose} testId="shortcuts-close" /></div>
       {!on && <p className="note-box" data-testid="shortcuts-off-note"><Icon name="info" /><span><T>Shortcuts are off. Turn them on in the View menu. The arrow keys, Enter and Esc always work.</T></span></p>}
-      <table className="keys-table">
+      <table className="keys-table" aria-label={tr('Keyboard shortcuts')}>
         <tbody>
           {SHORTCUT_LIST.map((s) => <tr key={s.keys}><th scope="row"><kbd dir="ltr">{s.keys}</kbd></th><td><TD>{s.what}</TD></td></tr>)}
         </tbody>

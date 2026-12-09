@@ -17,6 +17,8 @@ const HEADERS = [
 
 /** @type {import('next').NextConfig} */
 export default {
+  // NEXT_DIST_DIR: a second build for a second stack at the same time (round 5.4); unset, the usual .next
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   // A small self-contained server for the web image. The trace starts at the repo root so pnpm's linked packages are found.
   output: 'standalone',
   outputFileTracingRoot: path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'),

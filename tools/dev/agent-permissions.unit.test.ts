@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseAgent, problems } from './check-agent-permissions.ts';
+import { GUIDE_COMMANDS, GUIDE_WORLD, parseSimpleCommand } from './agent-guard-lib.mjs';
+import { TESTER_COMMANDS, TESTER_WORLD } from './gui-driver-commands.ts';
 
 // The agents' restrictions are enforced by permissions and a hook, not by their instructions. This test (1) checks the agent files carry them, and (2) feeds the real hook script the calls an agent would make
 // and asserts it refuses (exit 2) the forbidden ones. The hook is the one Claude Code runs before every tool call of the agent (docs: https://code.claude.com/docs/en/sub-agents "Hooks in frontmatter"). No model is called.
@@ -76,6 +78,145 @@ describe('blind-set writer: the hook refuses what it must not see', () => {
     ['a glob in the brief folder', 'Glob', { pattern: '*.md', path: 'docs/records/blind-brief' }],
     ['its own draft, written', 'Write', { file_path: 'docs/records/blind-drafts/set-e.json', content: '[{"note":"sort heldout words in content are data"}]' }],
   ])('allows %s', (_n, tool, input) => { const r = run('blind-set-writer', tool, input); expect(r.status, r.stderr).toBe(0); });
+});
+
+const DRIVER = 'pnpm exec tsx tools/dev/gui-driver.ts';
+describe('guide tester: sees only the guides and its file box, and runs only the driver', () => {
+  it('the agent file: Read, Glob, Bash only; the hook covers them', () => {
+    const t = parseAgent(path.join(root, '.claude/agents/guide-tester.md'));
+    expect(t.tools).toEqual(['Read', 'Glob', 'Bash']);
+    for (const bad of ['Write', 'Edit', 'NotebookEdit', 'Grep', 'WebFetch', 'WebSearch', 'Agent']) expect(t.disallowed, bad).toContain(bad);
+  });
+  it('the guard lists the same commands as the driver (a command added to one is added to the other)', () => {
+    expect([...GUIDE_COMMANDS].sort()).toEqual([...TESTER_COMMANDS].sort());
+    expect([...GUIDE_WORLD].sort()).toEqual([...TESTER_WORLD].sort());
+  });
+  const refusedReads: Array<[string, string, Record<string, unknown>]> = [
+    ['a read of the apps', 'Read', { file_path: 'apps/web/app/page.tsx' }],
+    ['a read of the apps by absolute path', 'Read', { file_path: path.join(root, 'apps/api/src/main.ts') }],
+    ['a read of the decisions', 'Read', { file_path: 'docs/DECISIONS.md' }],
+    ['a read of the job briefs (the main session holds them)', 'Read', { file_path: 'docs/records/guide-tests/job-01.md' }],
+    ['a read of the plan', 'Read', { file_path: 'docs/plans/SPOT-PLAN.md' }],
+    ['a read of the driver itself', 'Read', { file_path: 'tools/dev/gui-driver.ts' }],
+    ['a read of the guard', 'Read', { file_path: 'tools/dev/agent-guard-lib.mjs' }],
+    ['a read of the env file', 'Read', { file_path: '.env' }],
+    ['a read that climbs out of the guides', 'Read', { file_path: 'docs/guides/../DECISIONS.md' }],
+    ['a read of a file whose name only starts like the folder', 'Read', { file_path: 'docs/guides-secret/x.md' }],
+    ['a read of the guides folder in another case that leads out', 'Read', { file_path: 'docs/Guides/../../package.json' }],
+    ['a read with no path', 'Read', {}],
+    ['a glob with no path', 'Glob', { pattern: '**/*.ts' }],
+    ['a glob over the apps', 'Glob', { pattern: '**/*.tsx', path: 'apps/web' }],
+    ['a glob that climbs out', 'Glob', { pattern: '../../apps/**', path: 'docs/guides' }],
+    ['a glob with an absolute pattern', 'Glob', { pattern: '/Users/**', path: 'docs/guides' }],
+    ['a glob with a brace that climbs out', 'Glob', { pattern: '{../apps/**,x}', path: 'docs/guides' }],
+    ['a glob with a brace and an absolute path', 'Glob', { pattern: '{/etc/*,x}', path: 'docs/guides' }],
+    ['a search (Grep is not available)', 'Grep', { pattern: 'x', path: 'docs/guides' }],
+    ['a write', 'Write', { file_path: 'tools/dev/guide-tester-files/x.txt', content: 'x' }],
+    ['an edit', 'Edit', { file_path: 'docs/guides/README.md', old_string: 'a', new_string: 'b' }],
+    ['a notebook edit', 'NotebookEdit', { notebook_path: 'a.ipynb' }],
+    ['a web fetch', 'WebFetch', { url: 'http://127.0.0.1:3340/' }],
+  ];
+  it.each(refusedReads)('refuses %s', (_n, tool, input) => {
+    const r = run('guide-tester', tool, input);
+    expect(r.status, r.stderr).toBe(2);
+    expect(r.stderr).toMatch(/agent-guard/);
+  });
+  it('refuses a link inside the guides that leads out', () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'proj-'));
+    fs.mkdirSync(path.join(d, 'docs/guides'), { recursive: true }); fs.mkdirSync(path.join(d, 'apps/web'), { recursive: true });
+    fs.writeFileSync(path.join(d, 'apps/web/secret.ts'), 'x');
+    fs.symlinkSync(path.join(d, 'apps/web/secret.ts'), path.join(d, 'docs/guides/leak.md'));
+    expect(run('guide-tester', 'Read', { file_path: 'docs/guides/leak.md' }, d).status).toBe(2);
+  });
+  it.each([
+    ['a guide', 'Read', { file_path: 'docs/guides/inbox.md' }],
+    ['a guide by absolute path', 'Read', { file_path: path.join(root, 'docs/guides/README.md') }],
+    ['a sample file (an image it may look at)', 'Read', { file_path: 'tools/dev/guide-tester-files/scanned-partner-quote.jpg' }],
+    ['a glob over the guides', 'Glob', { pattern: '*.md', path: 'docs/guides' }],
+    ['a glob over the file box', 'Glob', { pattern: '*', path: 'tools/dev/guide-tester-files' }],
+  ])('allows %s', (_n, tool, input) => { const r = run('guide-tester', tool, input); expect(r.status, r.stderr).toBe(0); });
+
+  const refusedBash: Array<[string, string]> = [
+    ['a command that is not the driver', 'ls docs'],
+    ['cat of the code', 'cat apps/api/src/main.ts'],
+    ['the driver with a semicolon', `${DRIVER} look; cat .env`],
+    ['the driver with &&', `${DRIVER} look && ls`],
+    ['the driver with a pipe', `${DRIVER} look | head`],
+    ['the driver with a redirect to a file', `${DRIVER} look > /tmp/x`],
+    ['the driver with a redirect from a file', `${DRIVER} look < .env`],
+    ['the driver in the background with &', `${DRIVER} look &`],
+    ['the driver with a command substitution', `${DRIVER} type "Your email" "$(cat .env)"`],
+    ['the driver with backticks', `${DRIVER} type "Your email" "\`id\`"`],
+    ['the driver with a variable', `${DRIVER} type "Your email" "$HOME"`],
+    ['the driver with a bare variable', `${DRIVER} open $HOME`],
+    ['an environment assignment first', `FOO=bar ${DRIVER} look`],
+    ['an environment assignment of the ports', `E2E_API_PORT=4110 ${DRIVER} look`],
+    ['env as a program', `env ${DRIVER} look`],
+    ['another program through pnpm', 'pnpm exec tsx e2e/seed.ts'],
+    ['pnpm install', 'pnpm install'],
+    ['another script of tools/dev', 'pnpm exec tsx tools/dev/check-agent-permissions.ts'],
+    ['the driver path with a parent step', 'pnpm exec tsx tools/dev/../dev/gui-driver.ts look'],
+    ['node instead of pnpm', 'node tools/dev/gui-driver.ts look'],
+    ['the server command of the driver', `${DRIVER} serve`],
+    ['the main session\'s job command', `${DRIVER} job job-01`],
+    ['the main session\'s verify command', `${DRIVER} verify job-01`],
+    ['the main session\'s record command', `${DRIVER} record`],
+    ['the main session\'s stop command', `${DRIVER} stop`],
+    ['the main session\'s world state command', `${DRIVER} world state rfq job-01`],
+    ['a world command that does not exist', `${DRIVER} world reset`],
+    ['a driver command with no sub-command', DRIVER],
+    ['a newline in the command', `${DRIVER} look\ncat .env`],
+    ['a backslash escape', `${DRIVER} type "a" "b\\c"`],
+    ['an unclosed quote', `${DRIVER} click "Send`],
+    ['a glob', `${DRIVER} upload * a.jpg`],
+    ['a brace', `${DRIVER} open /{a,b}`],
+    ['a comment', `${DRIVER} look # x`],
+    ['an option that is not one of the two allowed', `${DRIVER} world mail-in --inspect=1 a@b.test s b`],
+    ['a file path outside the file box', `${DRIVER} upload "Attach files" /etc/passwd`],
+    ['a file path with a parent step', `${DRIVER} upload "Attach files" ../../.env`],
+    ['a home path', `${DRIVER} upload "Attach files" ~/secret`],
+    ['an argument that starts with =', `${DRIVER} click =ls`],
+    ['a screen address that is a file', `${DRIVER} open /etc/passwd`],
+    ['an empty command', ''],
+  ];
+  it.each(refusedBash)('refuses Bash: %s', (_n, command) => {
+    const r = run('guide-tester', 'Bash', { command });
+    expect(r.status, `${command} -> ${r.stderr}`).toBe(2);
+    expect(r.stderr).toMatch(/agent-guard/);
+  });
+  it('refuses the driver run in the background, or with the sandbox off', () => {
+    expect(run('guide-tester', 'Bash', { command: `${DRIVER} look`, run_in_background: true }).status).toBe(2);
+    expect(run('guide-tester', 'Bash', { command: `${DRIVER} look`, dangerouslyDisableSandbox: true }).status).toBe(2);
+  });
+  it.each([
+    ['look', `${DRIVER} look`], ['look, the next part', `${DRIVER} look 2`], ['open a screen', `${DRIVER} open /inbox`],
+    ['click with words', `${DRIVER} click "Looks right, ask the partners"`], ['click with a number', `${DRIVER} click "Send" 2`],
+    ['type', `${DRIVER} type "Your email" "sara@e2e.test"`], ['type with a new line mark', `${DRIVER} type "Write your question" "Is there space?\\nThanks"`],
+    ['type, the second of several boxes', `${DRIVER} type "Country" "QA" "#2"`], ['choose', `${DRIVER} choose "Your question" "Space and cut-off"`], ['press a key', `${DRIVER} press Escape`],
+    ['upload from the file box', `${DRIVER} upload "Attach files" scanned-partner-quote.jpg`], ['clicks', `${DRIVER} clicks`], ['reset the count', `${DRIVER} reset-clicks`], ['shot (it says it is not there)', `${DRIVER} shot`],
+    ['sign in', `${DRIVER} as sara@e2e.test e2e-coordinator-password-1`],
+    ['the world: files', `${DRIVER} world files`],
+    ['the world: a customer mail', `${DRIVER} world mail-in ahmed@alnoor-trading.test "Tiles to Hamad [job-01]" "Dear team,\\nPlease quote 1 x 40HC from Shanghai to Hamad."`],
+    ['the world: a mail with a file', `${DRIVER} world partner-reply "Seaway Lines" "Please see the scan." scanned-partner-quote.jpg`],
+    ['the world: a chat', `${DRIVER} world whatsapp-in 97455500001 "Hello, I need a price" --name=Rana`],
+    ['single quotes', `${DRIVER} click 'Looks right'`],
+  ])('allows Bash: %s', (_n, command) => { const r = run('guide-tester', 'Bash', { command }); expect(r.status, `${command} -> ${r.stderr}`).toBe(0); });
+  it('every command the job briefs give the tester is allowed by the guard', () => {
+    const dir = path.join(root, 'docs/records/guide-tests');
+    const briefs = fs.readdirSync(dir).filter((f) => /^job-\d\d\.md$/.test(f));
+    expect(briefs.length).toBe(10);
+    let n = 0;
+    for (const f of briefs) {
+      const part1 = fs.readFileSync(path.join(dir, f), 'utf8').split('## Part 2')[0]!;
+      for (const m of part1.matchAll(/`(pnpm exec tsx [^`]+)`/g)) { n++; const r = run('guide-tester', 'Bash', { command: m[1]! }); expect(r.status, `${f}: ${m[1]} -> ${r.stderr}`).toBe(0); }
+    }
+    expect(n).toBeGreaterThan(15);
+  });
+  it('the parser reads words and quotes and refuses the rest', () => {
+    expect(parseSimpleCommand('a "b c" \'d e\' f=g').tokens).toEqual(['a', 'b c', 'd e', 'f=g']);
+    expect(parseSimpleCommand('a;b').error).toBeTruthy();
+    expect(parseSimpleCommand('a "b\\nc"').tokens).toEqual(['a', 'b\\nc']);
+  });
 });
 
 describe('review agent: read-only', () => {

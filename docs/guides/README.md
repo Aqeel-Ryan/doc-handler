@@ -4,6 +4,8 @@ These guides are written for a freight coordinator who is not technical. They ar
 
 Last full check: 2026-12-03 (the RFQ screens again on 2026-12-08, round 3.2: all RFQ work moved into the RFQ pane in the Inbox), by reading the code (web screens, API controllers, the intake, sourcing, mail and access packages) and `docs/plans/SPOT-PLAN.md`. The app was not run for this check.
 
+Round 5.4 (2026-12-09): ten jobs were worked through the real screens by a tester who had only these guides (`docs/records/GUIDE-TEST-RESULTS.md`). The guides for the Inbox, the RFQ pane, Partner prices, Compare and quotation, Booking, Customers, Customer answer, Possible RFQ and the new WhatsApp guide were corrected from what it found.
+
 ## How a guide is written
 
 Every guide starts with four front-matter lines between `---` marks:
@@ -19,7 +21,7 @@ Then, in this order, the sections (second-level headings):
 
 1. **What this screen is for**
 2. **What you can do here**: each action is a short numbered how-to, using the button and field names exactly as they appear in English in the app (in bold)
-3. **What Spot never does here**: for example "nothing is sent from here; drafts only"
+3. **What Spot never does here**: for example "it never sends by itself: a mail goes only when you press Send"
 4. **Things people ask**: five to eight short questions with short answers
 5. **Related screens**: names, not addresses
 
@@ -48,6 +50,7 @@ Every build round adds or updates the guide of each screen it changes, in the sa
 | Partner prices (the step Ask the partners of the RFQ pane) | /inbox | [partner-prices.md](partner-prices.md) |
 | Customer answer (the step Customer’s answer of the RFQ pane) | /inbox | [customer-answers.md](customer-answers.md) |
 | Possible RFQ (the mark in the Inbox list, with Make an RFQ from it and Not for us) | /inbox | [possible-rfq.md](possible-rfq.md) |
+| WhatsApp customer chat (a chat in the Inbox list: reply, the 24-hour window, opt-in, which customer it is, making an RFQ, the quotation on WhatsApp, Accept and Ask a question) | /inbox | [whatsapp.md](whatsapp.md) |
 | Customers (and a customer's page) | /customers, /customers/&lt;id&gt; | [customers.md](customers.md) |
 | Partners | /partners | [partners.md](partners.md) |
 | Settings (place aliases; a coordinator's) | /settings | [settings.md](settings.md) |
@@ -87,11 +90,11 @@ Left out of the guides because the code could not confirm them, or because the a
 
 - **Two-step sign-in being required (fixed in Round 5).** Settings used to say people without it "are held on their Account page". No code holds anyone, so the text now says people are asked on their Account page to set it up and nobody is stopped from signing in.
 - **Where alerts appear (fixed in Round 5).** The bell in the top of the left menu opens the Alerts page; see alerts.md. How the alert lines read in Arabic beyond the fixed sentences was not checked.
-- **Anything about sending.** There is no Send button or route in the app today (the guides said so then). Guides describe drafts only. What a sent message will look like, and reminders to partners (which only start after a request was sent), have not been checked.
+- **Sending, end to end.** Every Send in the app is a person's own press, and the guides now say so (partner requests, reminders and questions, the quotation, a reply in a mail or a WhatsApp chat, the booking confirmation, a question to a colleague, a hand-over mail). That mail really reaches Google, Microsoft or an IMAP server was not run: the tests use a stand-in mail door. What a sent message looks like to the receiver, and the real delivery of reminders to slow partners, were not checked.
 - **How well Spot reads text.** What the paste box, the mail reader and the partner-reply reader fill in or find depends on the reading models and recordings, and on whether a model is switched on in a given install. The guides say only that unreadable fields are left blank.
 - **Receiving mail end to end.** That a reply or a request really arrives from Google, Microsoft or an IMAP server was not run. The guides rely on the code and the plan notes.
 - **Arabic screen text.** Whether every Arabic string reads well was not checked (see `docs/LATER-ARABIC.md`).
 - **The exact format of an RFQ reference**, and what the status "Closed" covers beyond "nothing else applies".
-- **Second lanes, scanned files, Excel (.xlsx) rate sheets.** Not built; rate sheets read CSV only for now.
+- **Excel (.xlsx) rate sheets.** See rate-sheets.md for what is read. Second lanes and scanned files are built and described in second-lane.md and the RFQ pane guide.
 - **What happens to an existing account when an invite link is used for an email that already has one.**
 - **Layout on a phone or tablet** beyond the fact that under 900 pixels the left menu becomes a top bar with a **Menu** button.

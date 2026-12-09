@@ -1,5 +1,5 @@
 import { isCountryCode, type Tx } from '@spot/db';
-import { audit, COUNTRY_CODES, flagDuplicatesFor, PORT_ROW_SQL, PortResolver, portModeOfLane, type PortMode, type PortRow } from '@spot/kernel';
+import { audit, COUNTRY_CODES, flagDuplicatesFor, plainPlaceName, PORT_ROW_SQL, PortResolver, portModeOfLane, type PortMode, type PortRow } from '@spot/kernel';
 import type { Mode } from '../contracts.ts';
 import { parseCsvLines } from './csv.ts';
 import { clip, EMAIL_RE, nameNorm, SourcingError } from './errors.ts';
@@ -344,11 +344,8 @@ export interface PartnerMatch { partnerId: string; name: string; emails: string[
 export interface NearMiss { partnerId: string; name: string; emails: string[]; kind: PartnerKind; language: 'en' | 'ar'; why: string }
 export interface MatchResult { lane: { mode: Mode; origin: string | null; destination: string | null; originCountry: string | null; destCountry: string | null }; matches: PartnerMatch[]; nearMisses: NearMiss[]; /** Why nobody can be matched at all (a place not confirmed), else null. */ problem: string | null }
 
-/** A place name for people: UNECE's "BGN/PCGN1956 - " prefix is dropped and an all-capitals name is written in title case. */
-export function placeName(name: string, ascii?: string | null): string {
-  const n = (ascii || name).replace(/^BGN\/PCGN\d+\s*-\s*/i, '').split('|')[0]!.trim();
-  return n === n.toUpperCase() && /[A-Z]/.test(n) ? n.toLowerCase().replace(/(^|[\s(/-])([a-z])/g, (_m, a: string, b: string) => a + b.toUpperCase()) : n;
-}
+/** A place name for people: UNECE's "BGN/PCGN1956 - " prefix is dropped and an all-capitals name is written in title case (the one function lives in the kernel). */
+export const placeName = plainPlaceName;
 
 /**
  * The active partners with a route for this lane. A route matches when: its origin and destination COUNTRY equal the lane's (taken from the lane's confirmed

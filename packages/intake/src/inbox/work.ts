@@ -3,7 +3,7 @@ import { rfqVisibleSql, stateOfRow, viewerWorks, type LegRow, type LegState, typ
 import { rfqReadiness } from '../service/readiness.ts';
 import { colleagueCounts } from '../service/colleague.ts';
 import { cardVisibleSql } from '../service/mail-access.ts';
-import { dismissalsOf, strongOf } from './marks.ts';
+import { commonDismissedOf, dismissalsOf, strongOf } from './marks.ts';
 import type { SignCode } from '../sort/index.ts';
 
 /**
@@ -378,6 +378,7 @@ export async function loadWorkList(tx: Tx, viewer: Viewer, o: { folder: SmartFol
   const marks = (await tx.query(
     `SELECT t.mailbox_id, t.provider_ref, t.signs FROM triage_item t WHERE t.state = 'open' AND t.kind <> 'processing_failed' AND NOT ('partner_reply_unlinked' = ANY(t.signs)) AND ${cardVisibleSql('t', 1)}`, [me])).rows as Array<{ mailbox_id: string; provider_ref: string; signs: SignCode[] }>;
   const dismissed = await dismissalsOf(tx, me);
-  for (const p of marks) if (dismissed.has(p.mailbox_id, p.provider_ref)) continue; else if (strongOf(p.signs)) possible.strong++; else possible.other++;
+  const commonDismissed = await commonDismissedOf(tx);   // round 5.4 (P4): a "Not for us" in the common mailbox is everybody's, so the count leaves it out too
+  for (const p of marks) if (dismissed.has(p.mailbox_id, p.provider_ref) || commonDismissed.has(p.mailbox_id, p.provider_ref)) continue; else if (strongOf(p.signs)) possible.strong++; else possible.other++;
   return { folder: o.folder, counts, possible, items, nextCursor };
 }

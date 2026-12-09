@@ -2,7 +2,7 @@
 screen: Customers
 path: /customers (a customer's page is /customers/<id>)
 who: Coordinators read customers and contacts and add customers; the Owner reads them to set standing payment terms and changes nothing else. Only the customer's account owner changes it; a customer with no account owner (or whose account owner has left) can be changed by any coordinator until one is set. The account owner may hand it to another coordinator; a coordinator can take a customer that has none. A manager and the Admin do not open it.
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Customers
@@ -26,7 +26,7 @@ The companies you quote, and the people to write to at each. An RFQ points at a 
 ## What Spot never does here
 
 - It does not delete customers or contacts; there is no delete button.
-- It does not send anything.
+- It does not send anything. Nothing on this screen is a mail.
 - It does not merge two customers for you. A customer with the same name as an existing one is refused: "A customer with that name already exists."
 - It does not let a coordinator change a customer someone else owns, change the account owner (except taking an unowned customer for themselves), or set payment terms.
 - When an RFQ is made for an existing customer from a new sender address, that sender is added as a contact as part of making the RFQ (anyone may do it), and it is recorded. Renaming the customer from an RFQ ("Confirm the customer name" with a new name) follows the rule above; confirming the name as it is does not.
@@ -35,7 +35,7 @@ The companies you quote, and the people to write to at each. An RFQ points at a 
 
 **Why can't I find the customer I just typed on New RFQ?** A new customer typed there is created only when you also give a contact email. Without an email the RFQ is held and you pick or add the customer afterward. Add it here first.
 
-**What happens when mail comes from a company we don't know?** Spot may make a customer from the mail. Its name is then "not confirmed" until a person confirms it in the RFQ pane, on the step **Check the request** (a quotation waits for that).
+**What happens when mail comes from a company we don't know?** Spot makes the customer from the mail by itself, so you do not have to add it here first. In the RFQ pane, on the step **Check the request**, you see **Customer name not confirmed: {name} (taken from the email address)** (or taken from the sender's name, or read from the mail). Partner requests can go ahead, but a quotation cannot be drafted until you choose **This name is right** (or **Correct it** and type the name). The customer then shows in this list with its first contact. You only need this screen first when you want to pick a customer by hand (**Pick the customer**), or to add a contact with a **Phone** number so that a WhatsApp chat from that number is recognised (see "WhatsApp customer chat").
 
 **Who gets a new RFQ when the customer has an account owner?** The account owner, unless the mail names a coordinator or arrived in a coordinator's own mailbox. Order: named in the mail, the mailbox it arrived in, the account owner, then the Owner's assignment rules.
 

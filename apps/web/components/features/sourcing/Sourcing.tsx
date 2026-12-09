@@ -609,7 +609,7 @@ function Quotes({ rfqId, canEdit, quotes, partners, lanes, quoteCurrency }: { rf
       <h3><T>Prices received</T></h3>
       {quotes.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No price yet.</T></p> : (
         <div className="table-wrap">
-          <table className="stack-table" data-testid="quote-table">
+          <table className="stack-table" aria-label={tr('Partner prices')} data-testid="quote-table">
             <thead><tr><th><T>Partner</T></th>{lanes.length > 1 && <th><T>Lane</T></th>}<th><T>Price</T></th><th><T>Total</T></th><th><T>Transit time</T></th><th><T>Valid until</T></th><th><T>Route</T></th><th><T>Where the price stops</T></th><th><T>Where it came from</T></th><th><T>How sure</T></th>{canEdit && <th><span className="visually-hidden"><T>Actions</T></span></th>}</tr></thead>
             <tbody>
               {quotes.map((q) => (

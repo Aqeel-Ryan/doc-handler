@@ -181,6 +181,26 @@ describe('the sorter: by rules; the model reads ONLY chats the rules settle as R
     expect(asked[0]!.text).toContain('Shanghai');
     for (const never of [NUM.clear, 'Zubair', 'Profilename', 'wamid', NUM.unsure, 'my cargo please', 'office']) expect(asked[0]!.text, never).not.toContain(never);
   });
+  it('[wa:rfq-chat-confirm] round 5.4 (P2): on a chat whose every message joined an RFQ, "Confirm" the contact and "Record" the opt-in work when the press names the RFQ (they said "That could not be found." before); without it the chat is still 404, and a person who may not edit that RFQ is refused', async () => {
+    const p = await party(NUM.clear);
+    const rfqId = (await sql(async (tx) => (await tx.query(`SELECT rfq_id FROM wa_message WHERE wamid = 'wamid.c1'`)).rows[0].rfq_id)) as string;
+    const contactId = await sql(async (tx) => {
+      const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, created_by, name_confirmed) VALUES (app_current_tenant(), 'Al Noor Test', 'al noor test', 'user:x', true) RETURNING id`)).rows[0].id;
+      return (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, phone) VALUES (app_current_tenant(), $1, 'Rana', '+974 5550 0003') RETURNING id`, [cust])).rows[0].id as string;
+    });
+    const chat = await call('GET', `/inbox/whatsapp/chats/${p.id}?rfq=${rfqId}`, sara);
+    expect(chat.status, chat.text).toBe(200);
+    expect(chat.json.contactSuggestions.map((x: { id: string }) => x.id)).toEqual([contactId]);
+    expect((await call('POST', `/inbox/whatsapp/parties/${p.id}/contact`, sara, { contactId })).status).toBe(404);   // no RFQ named: this number has no ordinary chat
+    expect((await call('POST', `/inbox/whatsapp/parties/${p.id}/opt-in`, sara, { source: 'in_writing' })).status).toBe(404);
+    expect((await call('POST', `/inbox/whatsapp/parties/${p.id}/contact`, mina, { contactId, rfq: rfqId })).status).toBe(404);   // a Manager works no chat
+    const ok = await call('POST', `/inbox/whatsapp/parties/${p.id}/contact`, sara, { contactId, rfq: rfqId });
+    expect(ok.status, ok.text).toBe(200);
+    expect((await call('POST', `/inbox/whatsapp/parties/${p.id}/opt-in`, sara, { source: 'in_writing', rfq: rfqId })).status).toBe(200);
+    const after = await call('GET', `/inbox/whatsapp/chats/${p.id}?rfq=${rfqId}`, sara);
+    expect(after.json.party.contact?.id).toBe(contactId);
+    expect(after.json.optInStands).toBe(true);
+  });
   it('[wa:make-rfq-possible] "Make an RFQ from it" works only on a Possible RFQ chat (the click rule, decision 40)', async () => {
     const plain = (await party(NUM.ordinary)).id as string;
     const r = await call('POST', `/inbox/whatsapp/parties/${plain}/make-rfq`, sara);

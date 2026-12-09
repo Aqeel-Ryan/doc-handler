@@ -36,6 +36,13 @@ export async function dismissalsOf(tx: Tx, userId: string): Promise<Dismissals> 
   return { has: (m, p) => keys.has(dismissKey(pepper, m, p)) };
 }
 
+/** The common mailbox's dismissals as a lookup by (mailbox id, provider id): shared by everybody (decision 40). Used by the count of Possible RFQs, so a mark somebody dismissed is not counted for anyone (round 5.4). */
+export async function commonDismissedOf(tx: Tx): Promise<Dismissals> {
+  const pepper = await pepperOf(tx);
+  const keys = new Set((await tx.query(`SELECT key_hash FROM common_dismissal`)).rows.map((r) => r.key_hash as string));
+  return { has: (m, p) => keys.has(dismissKey(pepper, m, p)) };
+}
+
 /** How long any coordinator can undo a "Not for us" in the common mailbox (decision 40). */
 export const COMMON_UNDO_HOURS = 12;
 export interface CommonDismissal { by: string; at: string; canUndo: boolean }

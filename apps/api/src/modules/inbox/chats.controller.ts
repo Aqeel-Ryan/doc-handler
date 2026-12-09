@@ -40,8 +40,9 @@ import { waDoor } from '../send/wa-door.ts';
  */
 const partyQuery = z.object({ rfq: z.string().regex(/^(none|[0-9a-f-]{36})$/i).optional() }).strict();
 const replyBody = z.object({ text: z.string().transform((s) => s.trim()).pipe(z.string().min(1).max(4096)), rfq: z.string().regex(UUID).nullable().optional() }).strict();
-const optInBody = z.object({ source: z.enum(OPT_IN_SOURCES) }).strict();
-const contactBody = z.object({ contactId: z.string().regex(UUID) }).strict();
+// round 5.4 (P2): on an RFQ chat every message joined the RFQ, so the opt-in and the contact press must name the RFQ the chat is opened under (as the reply does); without it the chat "could not be found"
+const optInBody = z.object({ source: z.enum(OPT_IN_SOURCES), rfq: z.string().regex(UUID).nullable().optional() }).strict();
+const contactBody = z.object({ contactId: z.string().regex(UUID), rfq: z.string().regex(UUID).nullable().optional() }).strict();
 
 export const REPLY_REFUSAL: Record<SendRefusal, string> = {
   line_off: 'The WhatsApp customer line is switched off.',
@@ -64,6 +65,12 @@ export class ChatsController {
 
   private works(req: AuthedRequest) { if (!viewerWorks(viewerOf(req))) throw notFound(); }
   private party(id: string) { if (!UUID.test(id)) throw notFound(); }
+  /** Opens the chat for a press that changes the party: the ordinary chat, or the chat under an RFQ the person may edit (404 otherwise). */
+  private async openFor(req: AuthedRequest, tx: Tx, partyId: string, rfqId: string | null) {
+    const id = rfqId ? rfqId.toLowerCase() : null;
+    if (!(await mayOpenChat(tx, viewerOf(req), partyId, id))) throw notFound();
+    if (id) { const r = await visibleRfq(req, tx, id); mustEdit(req, r, 'This RFQ is not yours to answer for.'); }
+  }
   private rfqOf = (q: { rfq?: string }): string | null => (q.rfq && q.rfq !== 'none' ? q.rfq.toLowerCase() : null);
 
   @Get('chats')
@@ -154,7 +161,7 @@ export class ChatsController {
     this.party(partyId);
     const b = parse(optInBody, body, 'Say how the customer agreed.');
     await withTenant(this.deps.db, req.tenantId, async (tx) => {
-      if (!(await mayOpenChat(tx, viewerOf(req), partyId, null))) throw notFound();
+      await this.openFor(req, tx, partyId, b.rfq ?? null);
       // the opt-in never lifts a STOP: "never after the customer said stop" (the order). How a stop could ever end is for the owner (round 4.3 report)
       const r = await tx.query(`UPDATE wa_party SET opt_in_source = $2, opt_in_at = $3, opt_in_text_version = $4, opt_in_by = $5 WHERE id = $1 RETURNING id`, [partyId, b.source, this.deps.now(), CONSENT_TEXT_VERSION, req.session.id]);
       if (!r.rowCount) throw notFound();
@@ -169,7 +176,7 @@ export class ChatsController {
     this.party(partyId);
     const b = parse(contactBody, body, 'Choose the contact.');
     await withTenant(this.deps.db, req.tenantId, async (tx) => {
-      if (!(await mayOpenChat(tx, viewerOf(req), partyId, null))) throw notFound();
+      await this.openFor(req, tx, partyId, b.rfq ?? null);
       if (!(await tx.query(`SELECT 1 FROM customer_contact WHERE id = $1`, [b.contactId])).rowCount) throw notFound('That contact could not be found.');
       const r = await tx.query(`UPDATE wa_party SET contact_id = $2, contact_confirmed_by = $3, contact_confirmed_at = $4 WHERE id = $1 RETURNING id`, [partyId, b.contactId, req.session.id, this.deps.now()]);
       if (!r.rowCount) throw notFound();

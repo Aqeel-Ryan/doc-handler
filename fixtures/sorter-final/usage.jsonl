@@ -1,0 +1,15 @@
+{"task":"enquiry","model":"claude-haiku-5-5","status":"ok","in":234,"out":436,"cost":0.000763,"run":"2026-12-09T13:41:58.285Z"}
+{"task":"enquiry","model":"claude-haiku-5-5","status":"ok","in":133,"out":400,"cost":0.000255,"run":"2026-12-09T13:41:58.286Z"}
+{"task":"enquiry","model":"claude-haiku-5-5","status":"ok","in":253,"out":458,"cost":0.000296,"run":"2026-12-09T13:41:58.286Z"}
+{"task":"enquiry","model":"claude-haiku-5-5","status":"ok","in":229,"out":521,"cost":0.000325,"run":"2026-12-09T13:41:58.286Z"}
+{"task":"enquiry","model":"claude-haiku-5-5","status":"ok","in":208,"out":1190,"cost":0.000658,"run":"2026-12-09T13:41:58.286Z"}
+{"task":"enquiry","model":"claude-haiku-5-5","status":"ok","in":105,"out":322,"cost":0.000213,"run":"2026-12-09T13:41:58.286Z"}
+{"task":"enquiry","model":"claude-haiku-5-5","status":"ok","in":279,"out":470,"cost":0.000305,"run":"2026-12-09T13:41:58.286Z"}
+{"task":"enquiry","model":"claude-haiku-5-5","status":"ok","in":216,"out":418,"cost":0.000272,"run":"2026-12-09T13:41:58.286Z"}
+{"task":"enquiry","model":"claude-haiku-5-5","status":"ok","in":286,"out":452,"cost":0.000296,"run":"2026-12-09T13:41:58.286Z"}
+{"task":"enquiry","model":"claude-haiku-5-5","status":"ok","in":229,"out":426,"cost":0.000278,"run":"2026-12-09T13:41:58.286Z"}
+{"task":"enquiry","model":"claude-haiku-5-5","status":"ok","in":122,"out":345,"cost":0.000226,"run":"2026-12-09T13:41:58.286Z"}
+{"task":"enquiry","model":"claude-haiku-5-5","status":"ok","in":227,"out":481,"cost":0.000305,"run":"2026-12-09T13:41:58.286Z"}
+{"task":"enquiry","model":"claude-haiku-5-5","status":"ok","in":201,"out":1335,"cost":0.000729,"run":"2026-12-09T13:41:58.286Z"}
+{"task":"enquiry","model":"claude-haiku-5-5","status":"ok","in":213,"out":437,"cost":0.000282,"run":"2026-12-09T13:41:58.286Z"}
+{"task":"enquiry","model":"claude-haiku-5-5","status":"ok","in":214,"out":1093,"cost":0.00061,"run":"2026-12-09T13:41:58.286Z"}

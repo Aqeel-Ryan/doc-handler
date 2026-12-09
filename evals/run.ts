@@ -34,7 +34,7 @@ function gitState(): { head: string; dirty: boolean } {
   return { head: git('rev-parse', '--short', 'HEAD'), dirty: git('status', '--porcelain').length > 0 };
 }
 
-const mods = ['sorter', 'mail', 'mood', 'answer', 'partner', 'vision', 'aqeel', 'cargo', 'whatsapp'];
+const mods = ['sorter', 'sorter-final', 'mail', 'mood', 'answer', 'partner', 'partner-final', 'vision', 'aqeel', 'cargo', 'whatsapp'];
 const all: Eval[] = [];
 for (const m of mods) all.push(...((await import(`./${m}.eval.ts`)) as { evals: Eval[] }).evals);
 

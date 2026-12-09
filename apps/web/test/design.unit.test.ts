@@ -19,7 +19,7 @@ function walk(dir: string, out: string[] = []): string[] {
 describe('design tokens', () => {
   it.each([
     ['--ground', '#F5F6F4'], ['--surface', '#FFFFFF'], ['--ink', '#16242C'], ['--ink-secondary', '#46555E'], ['--hairline', '#DDE2E0'],
-    ['--border-strong', '#AEB8B5'], ['--border-input', '#C9D0CE'], ['--accent', '#0B6B73'], ['--need-bg', '#FFF1E3'], ['--need-text', '#7A3600'],
+    ['--border-strong', '#AEB8B5'], ['--border-input', '#7F8C89'], ['--accent', '#0B6B73'], ['--need-bg', '#FFF1E3'], ['--need-text', '#7A3600'],
     ['--need-icon', '#8A3F00'], ['--wait-bg', '#E8F0FB'], ['--wait-text', '#1A4579'], ['--ok-bg', '#E2F3EC'], ['--ok-text', '#0B5C45'],
     ['--chip-bg', '#EEF1F0'], ['--focus', '#1F5FA8'], ['--r-card', '16px'], ['--r-button', '12px'], ['--r-chip', '8px'], ['--control', '44px'],
   ])('%s is %s', (name, value) => {

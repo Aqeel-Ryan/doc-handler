@@ -135,7 +135,7 @@ export function Lanes({ rfqId, canEdit, lanes, reviews, quotationSent, transship
             {equipmentText(l.mode, l.equipment, tr) && <p className="muted" style={{ margin: 0 }} dir="auto">{equipmentText(l.mode, l.equipment, tr)}</p>}
           </div>
         ))}
-        <p style={{ margin: 0 }}><b><T>Transshipment</T>:</b> {transshipment}</p>
+        {transshipment && <p style={{ margin: 0 }}><b><T>Transshipment</T>:</b> {transshipment}</p>}   {/* round 5.4 (P3): nothing to say, nothing shown */}
 
         {quotationSent && <p className="muted" style={{ margin: 0 }} data-testid="lanes-locked"><T>A quotation was sent, so the lanes can no longer be changed.</T></p>}
         {can && !second && first && !adding && (

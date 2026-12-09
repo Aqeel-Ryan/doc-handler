@@ -1,0 +1,56 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 218,
+  "output_tokens": 405,
+  "answer": {
+    "outcome": "options",
+    "currency": "",
+    "unit_amount": 0,
+    "unit": "none",
+    "unit_said": "",
+    "price_evidence": "",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "door",
+    "covers_to": "Vienna",
+    "coverage_text": "both delivered to the consignee's door in Vienna",
+    "charges": [],
+    "options": [
+      {
+        "currency": "EUR",
+        "unit_amount": 72,
+        "unit": "per_pallet",
+        "unit_said": "per pallet",
+        "label": "Standard groupage, 4 days",
+        "evidence": "A) Standard groupage, 4 days: EUR 72 per pallet"
+      },
+      {
+        "currency": "EUR",
+        "unit_amount": 110,
+        "unit": "per_pallet",
+        "unit_said": "per pallet",
+        "label": "Express, next day",
+        "evidence": "B) Express, next day: EUR 110 per pallet"
+      }
+    ],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-09T13:43:27.491Z"
+}

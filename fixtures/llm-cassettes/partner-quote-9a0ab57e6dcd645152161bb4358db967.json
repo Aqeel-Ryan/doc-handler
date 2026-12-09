@@ -1,0 +1,53 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 224,
+  "output_tokens": 453,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 48,
+    "unit": "per_cbm",
+    "unit_said": "per cbm",
+    "price_evidence": "LCL rate, port to port Guangzhou - Los Angeles: USD 48 per cbm all-in.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 24,
+    "transit_evidence": "Transit 24 days, valid 14 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-23",
+    "valid_evidence": "Transit 24 days, valid 14 days.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "port",
+    "coverage_to": "port",
+    "covers_to": "Los Angeles",
+    "coverage_text": "port to port Guangzhou - Los Angeles",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "LCL all-in freight",
+        "currency": "USD",
+        "amount": 48,
+        "basis": "per_cbm",
+        "basis_said": "per cbm",
+        "qty": 8,
+        "stated_total": 384,
+        "all_in": true,
+        "part": false,
+        "evidence": "LCL rate, port to port Guangzhou - Los Angeles: USD 48 per cbm all-in."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-09T13:42:27.692Z"
+}

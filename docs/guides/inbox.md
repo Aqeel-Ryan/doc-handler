@@ -17,7 +17,9 @@ Mail that belongs to an RFQ is bunched: one row per RFQ, with a tag that says wh
 
 ## What you can do here
 
-1. **Choose a mailbox.** Under **Mailbox** pick your own mailbox or the common mailbox. You never see anyone else's.
+1. **Choose a mailbox.** Under **Mailbox** pick your own mailbox or the common mailbox. You never see anyone else's. The Inbox opens on your own mailbox, but customers write to the company's common request mailbox (for example rfq@your-company, shown as "rfq@... (common mailbox)"): **to find a customer's new request, choose the common mailbox under Mailbox**. A request that was sent straight to your own address is in your own mailbox. A mail that became an RFQ is one row (a bunch) in whichever mailbox it arrived in.
+1b. **Open the RFQ.** Press the RFQ's mail row (its row carries the reference, for example RFQ-2026-0003, and a tag). The RFQ pane opens on the right on the next step. A request that nobody has yet is tagged **Needs you: nobody has this RFQ yet**; press **Claim** at the top of the pane (or press any button of the review, which claims it for you).
+1c. **WhatsApp chats.** When the company's WhatsApp customer line is connected, a customer's chat is a row marked WhatsApp in the Inbox list (see the guide "WhatsApp customer chat").
 2. **Choose a folder.** The folder list shows Inbox, Sent, Drafts, Archive and any others your provider has. The number beside a folder is your mailbox's own unread count. Drafts are listed to read only.
 3. **Read the list.** Each row shows the sender (hover for the address), the subject, one line of the text, the time, a dot and bold type when it is unread, a flag when flagged and a paperclip when it has attachments. Use the arrow keys (or j and k) to move along the rows, and Enter to open one.
 3b. **Bunches.** All the mail of one RFQ is one row: the newest mail's sender, subject and one line of text, how many of its mails are in the list, and a chip with the RFQ's reference, who wrote the newest mail (Customer, Partner, Colleague or Sent by us) and the RFQ's state, and the RFQ's tag (see 3c). The row stands where its newest mail stands, so RFQ rows and ordinary rows are mixed by time. Press the row to read the whole conversation of the RFQ, oldest first, across its threads and mailboxes. A mail of the RFQ that is in a colleague's mailbox is only said to exist ("a mail in Omar's mailbox is part of this RFQ"): you see no sender, subject or text of it. A mail the mailbox no longer has says so.
@@ -39,7 +41,7 @@ Only when you open it. Spot marks a mail read once, after you pressed it and its
 
 ## What Spot never does here
 
-- Nothing is sent from this screen. Reply, forward and new mail come in a later step.
+- It sends nothing by itself. A mail goes only when you press **Send** in the editor (see "Writing mail" below); a mail that belongs to an RFQ is sent from the RFQ with all its checks (sanctions, approval, address), and at most the company's hourly send limit goes (30 an hour per person to start with).
 - It never changes a mail by showing it, and never changes anything in the common mailbox.
 - It never keeps your mail: nothing is stored, logged or saved in the browser.
 - It groups only the mail of one RFQ, and never other mail. It does not read your mail for RFQs from this screen: the sorting is done by simple rules.

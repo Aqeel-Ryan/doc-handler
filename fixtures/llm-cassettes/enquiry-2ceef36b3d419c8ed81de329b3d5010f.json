@@ -1,0 +1,59 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 234,
+  "output_tokens": 436,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "OUTSIDE_1",
+    "mode": "LCL",
+    "origin": "Shanghai",
+    "destination": "Jebel Ali",
+    "goods": "pallets",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 4,
+    "pieces": 0,
+    "weight_kg": 1800,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "2026-12-14",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "certain",
+    "unsure_fields": [],
+    "piece_size": {
+      "length": 120,
+      "width": 80,
+      "height": 110,
+      "unit": "cm",
+      "sentence": "- 4 pallets, each 120 x 80 x 110 cm"
+    },
+    "piece_weight": {
+      "value": 450,
+      "unit": "kg",
+      "sentence": "- 450 kg per pallet (1,800 kg total)"
+    },
+    "stackable": {
+      "value": "no",
+      "sentence": "- pallets are not stackable"
+    },
+    "dangerous_goods": {
+      "value": "not_stated",
+      "un_numbers": [],
+      "classes": [],
+      "sentence": ""
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-09T13:41:14.600Z"
+}

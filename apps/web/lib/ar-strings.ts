@@ -2,6 +2,13 @@
 // (the "Later, Arabic" list). apps/web/test/i18n-parity.unit.test.ts fails when a string in the source has no entry here, or an entry here is no longer used.
 // A string that stays as it is (a brand, a code) has itself as its Arabic.
 export const AR: Record<string, string> = {
+  "Work on {ref}": "العمل على {ref}",
+  "Rates": "الأسعار",
+  "Price comparison": "مقارنة الأسعار",
+  "Audit trail": "سجل التدقيق",
+  "Rate history": "سجل السعر",
+  "People report": "تقرير الأشخاص",
+  "Review accuracy": "دقة المراجعات",
   "Answer these before the partners are asked": "أجيبوا عن هذه قبل سؤال الشركاء",
   "Dangerous goods?": "بضائع خطرة؟",
   "Temperature controlled (a reefer)?": "بضائع مبرّدة (حاوية مبرّدة)؟",
@@ -680,7 +687,7 @@ export const AR: Record<string, string> = {
   "Send to the customer instead": "أرسلوا إلى العميل بدلاً من ذلك",
   "Send to the requester instead": "أرسلوا إلى صاحب الطلب بدلاً من ذلك",
   "Sender not verified": "المرسل غير موثّق",
-  "Sending arrives in a later build round. For now a draft can be read and edited here.": "الإرسال يصل في جولة بناء لاحقة. حالياً يمكن قراءة المسودة وتعديلها هنا.",
+  "A draft here can be read and edited, but this card has no Send button. To write to the customer, answer the customer's mail with Reply: a mail goes only when you press Send.": "يمكن قراءة المسودة هنا وتعديلها، لكن هذه البطاقة لا تحتوي زر إرسال. للكتابة إلى العميل أجيبوا على رسالته بزر «ردّ»: لا تُرسل أي رسالة إلا حين تضغطون «إرسال».",
   "Sent": "أُرسلت",
   "Someone else claimed that RFQ a moment ago. It is theirs now.": "استلم شخص آخر طلب السعر هذا قبل لحظات. أصبح له الآن.",
   "Sort": "ترتيب",
@@ -2507,7 +2514,7 @@ export const AR: Record<string, string> = {
   "Waiting on a colleague": "بانتظار زميل",
   "A colleague replied: enter the answer": "ردّ زميل: أدخلوا الإجابة",
   "No question has been asked yet.": "لم يُطرح أي سؤال بعد.",
-  "The draft is made. Read it under “Ask a colleague” on the RFQ page, then press Send.": "أُعدّت المسودة. اقرؤوها تحت «اسألوا زميلاً» في صفحة الطلب ثم اضغطوا «إرسال».",
+  "The draft is made. Read it in the “Ask a colleague” card of this request, then press Send.": "أُعدّت المسودة. اقرؤوها في بطاقة «اسألوا زميلاً» في هذا الطلب ثم اضغطوا «إرسال».",
   "The colleague's email address (inside the company)": "البريد الإلكتروني للزميل (داخل الشركة)",
   "Write your question": "اكتبوا سؤالكم",
   "Something to add (optional)": "شيء تودّون إضافته (اختياري)",

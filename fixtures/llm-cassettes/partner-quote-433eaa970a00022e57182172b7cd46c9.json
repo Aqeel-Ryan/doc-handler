@@ -1,0 +1,56 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 212,
+  "output_tokens": 437,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 4800,
+    "unit": "per_truck",
+    "unit_said": "truck",
+    "price_evidence": "USD 4,800 per truck up to the Habur border only.",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 4,
+    "transit_evidence": "Transit 4 days.",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2026-12-23",
+    "valid_evidence": "Valid 14 days.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "Habur border",
+    "coverage_text": "up to the Habur border only",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight Istanbul - Habur border",
+        "currency": "USD",
+        "amount": 4800,
+        "basis": "per_truck",
+        "basis_said": "per truck",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false,
+        "evidence": "USD 4,800 per truck up to the Habur border only."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "The Iraqi leg to Erbil is not included.",
+      "Border waiting time is charged extra."
+    ],
+    "conditions": "Border waiting time is charged extra.",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-09T13:43:07.422Z"
+}

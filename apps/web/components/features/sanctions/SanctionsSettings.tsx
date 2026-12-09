@@ -10,7 +10,7 @@ const ListTable = ({ rows }: { rows: SanctionsListRow[] }) => {
   const tr = useTr();
   return (
     <div className="table-wrap">
-      <table className="stack-table" data-testid="sanctions-lists">
+      <table className="stack-table" aria-label={tr('Sanctions lists')} data-testid="sanctions-lists">
         <thead><tr><th><T>List</T></th><th><T>Format</T></th><th><T>List date</T></th><th><T>Age</T></th><th><T>Entries</T></th></tr></thead>
         <tbody>
           {rows.map((l) => (

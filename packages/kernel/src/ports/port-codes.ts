@@ -34,3 +34,12 @@ export function canonicalPortCode(code: string, mode: PortMode = 'sea'): string 
 export function samePortCode(a: string | null | undefined, b: string | null | undefined, mode: PortMode = 'sea'): boolean {
   return !!a && !!b && canonicalPortCode(a, mode) === canonicalPortCode(b, mode);
 }
+
+/**
+ * A place name for people (round 5.4, P3): UNECE's "BGN/PCGN1956 - " label prefix is dropped and an all-capitals name is written in title case ("BGN/PCGN1956 - HAMAD" is "Hamad").
+ * The one function every screen and every outgoing text uses to show the gazetteer's name of a confirmed place.
+ */
+export function plainPlaceName(name: string, ascii?: string | null): string {
+  const n = (ascii || name).replace(/^BGN\/PCGN\d+\s*-\s*/i, '').split('|')[0]!.trim();
+  return n === n.toUpperCase() && /[A-Z]/.test(n) ? n.toLowerCase().replace(/(^|[\s(/-])([a-z])/g, (_m, a: string, b: string) => a + b.toUpperCase()) : n;
+}

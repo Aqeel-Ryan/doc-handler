@@ -91,6 +91,16 @@ describe('the limits table covers every route a stranger can reach, and names on
 });
 
 describe('route limits answer 429 with one plain sentence and Retry-After; nothing is done', () => {
+  // S6 (round 5.4): Meta's webhook route is public and keyed by its address; the 429 itself was untested. POST 600 per minute per address, the handshake GET 30 per 10 minutes. The limit counts
+  // before the key is looked up, so an unknown key (404) uses the budget; another address is not held up.
+  it('Meta\'s webhook: the 601st POST from one address is 429 with Retry-After; the 31st handshake GET is 429; another address is not held up', async () => {
+    const from = ip(), other = ip(), key = `limits-probe-${randomUUID()}`;
+    for (let i = 1; i <= 600; i++) { const r = await call('POST', `/webhooks/whatsapp/${key}`, { ip: from, raw: '{}' }); if (r.status === 429) throw new Error(`POST ${i} was limited too early`); }
+    expect429(await call('POST', `/webhooks/whatsapp/${key}`, { ip: from, raw: '{}' }));
+    expect((await call('POST', `/webhooks/whatsapp/${key}`, { ip: other, raw: '{}' })).status).toBe(404);
+    for (let i = 1; i <= 30; i++) { const r = await call('GET', `/webhooks/whatsapp/${key}?hub.mode=subscribe&hub.challenge=abc&hub.verify_token=x`, { ip: from }); if (r.status === 429) throw new Error(`GET ${i} was limited too early`); }
+    expect429(await call('GET', `/webhooks/whatsapp/${key}?hub.mode=subscribe&hub.challenge=abc&hub.verify_token=x`, { ip: from }));
+  }, 120_000);
   it('sign-in: every attempt from one address counts (right or wrong); another address is not held up', async () => {
     process.env.SIGNIN_LIMIT_PER_10_MIN = '5';
     try {
@@ -238,6 +248,16 @@ describe('sessions', () => {
     expect((await call('PATCH', '/me', { who: { cookie: w.cookie, csrf: '' }, body: { language: 'en' } })).status).toBe(403);
     expect((await call('POST', '/me/password', { who: w, body: { current: 'not-my-password', next: 'another-long-password' } })).status).toBe(401);
     expect((await call('POST', '/me/mfa/disable', { who: w, body: { code: '000000', password: 'not-my-password' } })).status).toBe(401);
+  });
+});
+
+describe('response headers (S5, round 5.4)', () => {
+  it('no X-Powered-By; nosniff and no-store on JSON answers, signed in or not, success or error; a file route keeps its own values', async () => {
+    for (const r of [await call('GET', '/health'), await call('GET', '/me', { who: owner }), await call('GET', '/me'), await call('GET', '/no-such-route')]) {
+      expect(r.headers.get('x-powered-by')).toBeNull();
+      expect(r.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(r.headers.get('cache-control')).toBe('no-store');
+    }
   });
 });
 

@@ -50,6 +50,13 @@ export function problems(dir = path.join(root, '.claude/agents')): string[] {
     guardOk(blind, 'blind-set-writer');
     if (blind.hooks.some((h) => !fs.existsSync(path.join(root, 'tools/dev/agent-guard.mjs')) && h.command.includes('agent-guard'))) out.push('agent-guard.mjs is missing');
   }
+  const tester = get('guide-tester');
+  if (!tester) out.push('guide-tester.md is missing');
+  else {
+    if (tester.tools.join(',') !== 'Read,Glob,Bash') out.push(`guide-tester: tools must be exactly Read, Glob, Bash (found: ${tester.tools.join(', ') || 'none'})`);
+    for (const must of ['Write', 'Edit', 'NotebookEdit', 'Grep', 'WebFetch', 'WebSearch', 'Agent']) if (!tester.disallowed.includes(must)) out.push(`guide-tester: disallowedTools does not list ${must}`);
+    guardOk(tester, 'guide-tester');
+  }
   return out;
 }
 
