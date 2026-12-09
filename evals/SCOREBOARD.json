@@ -789,8 +789,8 @@
   {
    "commit": "dirty",
    "dirty": true,
-   "basedOn": "33760e3",
-   "at": "2026-12-09T11:49:13.820Z",
+   "basedOn": "d27a952",
+   "at": "2026-12-09T12:09:08.797Z",
    "scores": {
     "sorter-set-a": {
      "passed": 40,
@@ -858,9 +858,9 @@
      "score": 0.5333333333333333
     },
     "vision-read": {
-     "passed": 142,
+     "passed": 141,
      "total": 167,
-     "score": 0.8502994011976048
+     "score": 0.844311377245509
     },
     "vision-second-read": {
      "passed": 37,
