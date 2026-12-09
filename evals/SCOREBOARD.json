@@ -787,6 +787,149 @@
    }
   },
   {
+   "commit": "47dfaa3",
+   "dirty": false,
+   "basedOn": "47dfaa3",
+   "at": "2026-12-09T15:43:44.425Z",
+   "scores": {
+    "sorter-set-a": {
+     "passed": 40,
+     "total": 40,
+     "score": 1
+    },
+    "sorter-set-b": {
+     "passed": 40,
+     "total": 40,
+     "score": 1
+    },
+    "sorter-set-c": {
+     "passed": 39,
+     "total": 40,
+     "score": 0.975
+    },
+    "sorter-set-d": {
+     "passed": 38,
+     "total": 40,
+     "score": 0.95
+    },
+    "sorter-final": {
+     "passed": 32,
+     "total": 40,
+     "score": 0.8
+    },
+    "sorter-final-cargo": {
+     "passed": 29,
+     "total": 36,
+     "score": 0.8055555555555556
+    },
+    "enquiry": {
+     "passed": 82,
+     "total": 82,
+     "score": 1
+    },
+    "mail-classify": {
+     "passed": 7,
+     "total": 7,
+     "score": 1
+    },
+    "plain-request": {
+     "passed": 1,
+     "total": 1,
+     "score": 1
+    },
+    "mood-read": {
+     "passed": 28,
+     "total": 29,
+     "score": 0.9655172413793104
+    },
+    "customer-answer": {
+     "passed": 40,
+     "total": 40,
+     "score": 1
+    },
+    "partner-quote": {
+     "passed": 57,
+     "total": 57,
+     "score": 1
+    },
+    "partner-quote-fresh": {
+     "passed": 11,
+     "total": 30,
+     "score": 0.36666666666666664
+    },
+    "partner-quote-heldout": {
+     "passed": 5,
+     "total": 25,
+     "score": 0.2
+    },
+    "partner-quote-blind": {
+     "passed": 16,
+     "total": 30,
+     "score": 0.5333333333333333
+    },
+    "partner-quote-final": {
+     "passed": 15,
+     "total": 30,
+     "score": 0.5
+    },
+    "vision-read": {
+     "passed": 141,
+     "total": 167,
+     "score": 0.844311377245509
+    },
+    "vision-second-read": {
+     "passed": 37,
+     "total": 48,
+     "score": 0.7708333333333334
+    },
+    "aqeel-plan": {
+     "passed": 132,
+     "total": 133,
+     "score": 0.9924812030075187
+    },
+    "aqeel-answer": {
+     "passed": 120,
+     "total": 122,
+     "score": 0.9836065573770492
+    },
+    "aqeel-guide-real-wording": {
+     "passed": 3,
+     "total": 5,
+     "score": 0.6
+    },
+    "aqeel-polish": {
+     "passed": 19,
+     "total": 20,
+     "score": 0.95
+    },
+    "plain-request-aqeel": {
+     "passed": 10,
+     "total": 10,
+     "score": 1
+    },
+    "cargo-facts-blind": {
+     "passed": 57,
+     "total": 81,
+     "score": 0.7037037037037037
+    },
+    "cargo-facts-product": {
+     "passed": 73,
+     "total": 81,
+     "score": 0.9012345679012346
+    },
+    "cargo-facts-merged": {
+     "passed": 77,
+     "total": 81,
+     "score": 0.9506172839506173
+    },
+    "whatsapp-chat-read": {
+     "passed": 106,
+     "total": 119,
+     "score": 0.8907563025210085
+    }
+   }
+  },
+  {
    "commit": "dirty",
    "dirty": true,
    "basedOn": "7eac2a3",
