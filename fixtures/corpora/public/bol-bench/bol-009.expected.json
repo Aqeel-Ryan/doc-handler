@@ -1,0 +1,29 @@
+{
+  "id": "bol-009",
+  "template": "vics-straight",
+  "condition": "digital",
+  "pdf": "bol-009.pdf",
+  "bol_number": "SHLX-3044474",
+  "scac": "SHLX",
+  "carrier_name": "Summit Haul Logistics",
+  "shipper_name": "Redwood Packaging Solutions",
+  "consignee_name": "Blue Finch Apparel Group",
+  "vessel": null,
+  "voyage": null,
+  "port_of_loading": null,
+  "port_of_discharge": null,
+  "origin": "Joliet, IL 60436",
+  "destination": "Dallas, TX 75247",
+  "container_numbers": null,
+  "seal_numbers": [
+    "EU7653068"
+  ],
+  "trailer_number": "SH9718",
+  "pro_number": null,
+  "freight_terms": "Collect",
+  "date_of_issue": "2026-06-05",
+  "total_packages": 7,
+  "total_weight_value": 1959,
+  "total_weight_unit": "LB",
+  "hazmat_un_numbers": null
+}

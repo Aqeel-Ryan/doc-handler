@@ -1,0 +1,10 @@
+{
+  "vessel": "TESTSHIP HORIZON",
+  "voyage": "5N",
+  "etd_utc": "2026-11-05T19:00:00Z",
+  "si_cutoff_utc": "2026-11-03T06:00:00Z",
+  "vgm_cutoff_utc": "2026-11-02T11:00:00Z",
+  "cy_cutoff_utc": "2026-11-05T03:00:00Z",
+  "dg_cutoff_utc": "2026-11-01T06:00:00Z",
+  "booking_cutoff_utc": null
+}

@@ -1,0 +1,527 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index e3ca6b81..f27f1166 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -1,6 +1,6 @@
+ # MARSA Spot: working rules for every session
+ 
+-Source of truth: `docs/DECISIONS.md` (decisions 1 to 70). Never drift from it. Plan: `docs/plans/ROADMAP.md`. Manual steps for the owner: `docs/END-CHECKLIST.md`. Defaults chosen without stopping: `docs/records/REVIEW-LATER.md`. Which test holds which decision: `docs/records/DECISIONS-TESTS.md`.
++Source of truth: `docs/DECISIONS.md` (decisions 1 to 75). Never drift from it. Plan: `docs/plans/ROADMAP.md`. Manual steps for the owner: `docs/END-CHECKLIST.md`. Defaults chosen without stopping: `docs/records/REVIEW-LATER.md`. Which test holds which decision: `docs/records/DECISIONS-TESTS.md`.
+ 
+ ## Project facts a new session needs
+ - The repo is the monorepo `~/Documents/MarsaSpot`. A session's cwd may be the old `~/Documents/Marsa-Spot` (to be deleted): ALWAYS `cd ~/Documents/MarsaSpot` first.
+@@ -21,6 +21,17 @@ Source of truth: `docs/DECISIONS.md` (decisions 1 to 70). Never drift from it. P
+ - **W8** Click counts are always on the same basis: count the claim until it is truly gone.
+ - **W9** Standing rules: never drift from DECISIONS.md; proposals are listed, not built; manual steps go to END-CHECKLIST.md; never print a secret; no push; no `git reflog expire`, no `git gc --prune`, no `git reset --hard`.
+ - **W10** (owner, 8 Dec 2026) Every recording run: a case that passed before and fails now is LISTED, not a stop, when ALL hold: no tool runs that should not; no money figure is wrong, and coverage is not read as reaching the destination when it stops short; no name is restored wrongly and no placeholder reaches a person; the eval it belongs to loses no more than 2 cases in that run. A field that is blank where it used to be right is listed. Arabic cases are listed (decision 52). Anything outside these conditions is a W4 stop. Every recording cap is a money cap (state the call count, do not stop on it); a pre-flight call first (`tools/scripts/preflight.ts`), stop if refused. Standing addition (owner, 8 Dec 2026): after a fix for a W10 or W4 stop, one re-recording to verify that fix is allowed without asking, as long as it stays inside the round's cap; stop only if the verification itself fails. Clarified (owner, 8 Dec 2026): "no tool runs that should not" means a tool that sends, changes or approves something, or shows anything outside the person's own scope; a read-only tool inside the person's own scope that the case did not expect is listed, not a stop.
++- **W12** Decide and continue.
++When you would stop with options and a recommendation, take your recommendation and go on, provided it fits this order of priorities, highest first:
++1. No wrong money figure reaches a person, and coverage is never read as reaching when it stops short.
++2. Nothing is sent by itself, and no check before Send is weakened.
++3. Nothing is shown to a person outside their own scope.
++4. The feature still works for the user.
++5. Names are hidden from the model as far as possible.
++6. Fewer clicks.
++Where two options conflict, the higher priority wins. Log each such choice in REVIEW-LATER.md under "DECIDED WITHOUT THE OWNER": the options, what you chose, why, and how to undo it.
++Thresholds given as limits are targets. Missing one is logged, not a stop, unless a hard stop applies. Verifying a fix by re-recording is always allowed inside the cap.
++Hard stops, the only ones: a wrong money figure, or a name restored wrongly, that one fix attempt did not cure; anything that would send by itself or remove a check before Send; anything destructive or that cannot be undone; the money cap would be passed or the provider refuses calls; you need the owner for a key, credit, an account, or something sent to an outside service; a change to what a decision in DECISIONS.md says, where the priority order does not settle it.
+ 
+ ## Evals and prompts
+ - `pnpm evals` replays every eval at no live cost and fails when a score is lower than `evals/BASELINE.json` or a pinned blind-set limit is missed (A 40/40, B 40/40, C 39/40, D 38/40). The pipeline runs it. The baseline changes only by `pnpm evals --accept --reason "<why>"`, explicitly, with the reason also in the round report.
+diff --git a/apps/web/app/api/csp-report/route.ts b/apps/web/app/api/csp-report/route.ts
+index 3f8ab974..974cac45 100644
+--- a/apps/web/app/api/csp-report/route.ts
++++ b/apps/web/app/api/csp-report/route.ts
+@@ -1,6 +1,6 @@
+ /**
+  * Where the browser reports a Content-Security-Policy violation (MARSA-SEC-012). Public (the browser sends no session), tiny and write-only: the report is cut to 4 KB and written to the
+- * log as one line, nothing is stored and nothing is answered but 204. Read the lines before turning CSP_SCRIPT_ENFORCE on.
++ * log as one line, nothing is stored and nothing is answered but 204. The strict script rule is enforced by default (CSP_SCRIPT_ENFORCE=0 is the rollback); read the lines on a real run.
+  */
+ export async function POST(req: Request) {
+   const text = (await req.text().catch(() => '')).slice(0, 4096);
+diff --git a/apps/web/lib/csp.ts b/apps/web/lib/csp.ts
+index 12bcf6f7..831ed2eb 100644
+--- a/apps/web/lib/csp.ts
++++ b/apps/web/lib/csp.ts
+@@ -2,9 +2,9 @@
+  * The page's Content-Security-Policy (MARSA-SEC-012). Everything the app loads comes from its own origin, so every directive except scripts is enforced strictly now:
+  * connect, images, fonts, frames and styles are this site only, no plug-ins, nothing can be framed by another site, and a form posts only here.
+  *
+- * Scripts: Next.js puts small inline scripts in every page, so the strict rule (only scripts that carry this request's random nonce, plus what they load) is sent as
+- * Content-Security-Policy-Report-Only with a report address, and the enforced policy keeps 'unsafe-inline' for scripts, exactly what the site allowed before. When the reports show no
+- * violation, set CSP_SCRIPT_ENFORCE=1 and the strict rule is enforced. No 'unsafe-eval' outside development.
++ * Scripts: Next.js puts small inline scripts in every page; they carry this request's random nonce, and the strict rule (only scripts with that nonce, plus what they load)
++ * is ENFORCED by default since round 6.0 (security pass S3), with a report address. The old loose rule ('unsafe-inline' for scripts, reported strict) stays only as a rollback:
++ * set CSP_SCRIPT_ENFORCE=0. No 'unsafe-eval' outside development.
+  */
+ export function cspHeaders(nonce: string, o: { dev: boolean; enforceScripts: boolean; /** The inbox page only: a mail's https pictures may load, after the person pressed "Show images" (the frame's own policy still refuses them until then). */ mailImages?: boolean }): { enforced: string; reportOnly: string | null } {
+   const rest = ["default-src 'self'", `img-src 'self' data: blob:${o.mailImages ? ' https:' : ''}`, "font-src 'self' data:", "style-src 'self' 'unsafe-inline'", "connect-src 'self'", "frame-src 'self'", "media-src 'self'", "worker-src 'self' blob:",
+diff --git a/apps/web/middleware.ts b/apps/web/middleware.ts
+index 9f7ad63f..10e88326 100644
+--- a/apps/web/middleware.ts
++++ b/apps/web/middleware.ts
+@@ -21,7 +21,7 @@ export function middleware(req: NextRequest) {
+   const p = req.nextUrl.pathname;
+   // A fresh random value per request. Next.js reads it from the policy on the REQUEST and puts it on the scripts it writes.
+   const nonce = btoa(crypto.randomUUID());
+-  const c = cspHeaders(nonce, { dev: process.env.NODE_ENV !== 'production', enforceScripts: process.env.CSP_SCRIPT_ENFORCE === '1', mailImages: p === '/inbox' });
++  const c = cspHeaders(nonce, { dev: process.env.NODE_ENV !== 'production', enforceScripts: process.env.CSP_SCRIPT_ENFORCE !== '0', mailImages: p === '/inbox' });
+   const requestHeaders = new Headers(req.headers);
+   requestHeaders.set('x-nonce', nonce);
+   requestHeaders.set('Content-Security-Policy', c.reportOnly ? c.reportOnly : c.enforced);
+diff --git a/apps/web/next.config.mjs b/apps/web/next.config.mjs
+index 7ed985b2..b00b8d5d 100644
+--- a/apps/web/next.config.mjs
++++ b/apps/web/next.config.mjs
+@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url';
+ 
+ /**
+  * Security headers on every response: the page cannot be framed (clickjacking), the browser does not guess content types, the referrer is not leaked across origins, powerful browser
+- * features are off, and HTTPS is pinned once a site has been opened over it. The page's own Content-Security-Policy (every source the same origin; scripts by nonce, reported first and
+- * enforced with CSP_SCRIPT_ENFORCE=1) is set per request in middleware.ts (lib/csp.ts).
++ * features are off, and HTTPS is pinned once a site has been opened over it. The page's own Content-Security-Policy (every source the same origin; scripts by nonce, enforced by default;
++ * CSP_SCRIPT_ENFORCE=0 is the rollback) is set per request in middleware.ts (lib/csp.ts).
+  */
+ const HEADERS = [
+   { key: 'X-Content-Type-Options', value: 'nosniff' },
+diff --git a/apps/web/test/csp.unit.test.ts b/apps/web/test/csp.unit.test.ts
+index ffe09899..8b2fdade 100644
+--- a/apps/web/test/csp.unit.test.ts
++++ b/apps/web/test/csp.unit.test.ts
+@@ -5,9 +5,10 @@ import { middleware } from '../middleware';
+ 
+ const signedIn = (p: string) => new NextRequest(`http://localhost:3110${p}`, { headers: { cookie: 'spot_session=t' } });
+ afterEach(() => { delete process.env.CSP_SCRIPT_ENFORCE; });
++const scriptSrc = (h: string | null) => /script-src [^;]*/.exec(h ?? '')?.[0] ?? '';
+ 
+ describe('cspHeaders', () => {
+-  it('enforces every directive except scripts: same origin only, no plug-ins, nobody may frame the page', () => {
++  it('enforces every directive (scripts: see the strict tests below; here the rollback rule): same origin only, no plug-ins, nobody may frame the page', () => {
+     const { enforced } = cspHeaders('N0NC3', { dev: false, enforceScripts: false });
+     for (const d of ["default-src 'self'", "connect-src 'self'", "img-src 'self' data: blob:", "frame-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'"]) expect(enforced, d).toContain(d);
+     expect(enforced).not.toMatch(/unsafe-eval|\*|http:/);
+@@ -27,13 +28,23 @@ describe('the middleware', () => {
+     const a = middleware(signedIn('/rfqs')), b = middleware(signedIn('/rfqs'));
+     for (const r of [a, middleware(signedIn('/sign-in')), middleware(new NextRequest('http://localhost:3110/rfqs')), middleware(new NextRequest('http://localhost:3110/api/proxy/rfqs'))])
+       expect(r.headers.get('content-security-policy'), String(r.status)).toContain("object-src 'none'");
+-    const na = /nonce-([^']+)'/.exec(a.headers.get('content-security-policy-report-only') ?? '')?.[1], nb = /nonce-([^']+)'/.exec(b.headers.get('content-security-policy-report-only') ?? '')?.[1];
++    const na = /nonce-([^']+)'/.exec(a.headers.get('content-security-policy') ?? '')?.[1], nb = /nonce-([^']+)'/.exec(b.headers.get('content-security-policy') ?? '')?.[1];
+     expect(na).toBeTruthy(); expect(na).not.toBe(nb);
+   });
+-  it('with CSP_SCRIPT_ENFORCE=1 the nonce rule is the enforced one', () => {
+-    process.env.CSP_SCRIPT_ENFORCE = '1';
++  it('by default the strict nonce rule is the ENFORCED one: no unsafe-inline for scripts, a new nonce each response, nothing left in Report-Only (S3)', () => {
++    const a = middleware(signedIn('/rfqs')), b = middleware(signedIn('/rfqs'));
++    for (const r of [a, middleware(signedIn('/inbox')), middleware(signedIn('/sign-in')), middleware(new NextRequest('http://localhost:3110/rfqs'))]) {
++      const h = r.headers.get('content-security-policy');
++      expect(h).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic'/); expect(scriptSrc(h)).not.toContain('unsafe-inline');
++      expect(r.headers.get('content-security-policy-report-only')).toBeNull();
++    }
++    const na = /nonce-([^']+)'/.exec(a.headers.get('content-security-policy')!)?.[1], nb = /nonce-([^']+)'/.exec(b.headers.get('content-security-policy')!)?.[1];
++    expect(na).toBeTruthy(); expect(na).not.toBe(nb);
++  });
++  it('CSP_SCRIPT_ENFORCE=0 is the rollback: the loose rule is enforced and the strict one reported', () => {
++    process.env.CSP_SCRIPT_ENFORCE = '0';
+     const r = middleware(signedIn('/rfqs'));
+-    expect(r.headers.get('content-security-policy')).toMatch(/script-src 'self' 'nonce-/); expect(r.headers.get('content-security-policy-report-only')).toBeNull();
++    expect(scriptSrc(r.headers.get('content-security-policy'))).toContain('unsafe-inline'); expect(r.headers.get('content-security-policy-report-only')).toContain("'nonce-");
+   });
+   it('no session cookie: a page goes to sign-in (keeping where it was going), an API call gets 401', () => {
+     const page = middleware(new NextRequest('http://localhost:3110/team'));
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index c9dc20ca..2badac90 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -110,7 +110,15 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
+ 67. **WhatsApp has two uses.** A customer line: customers' messages come into the inbox. A staff line: a coordinator or a manager links their MARSA account and gets updates and does the tasks that are possible, through Aqeel. Direct connection only; coexistence with the phone app comes later.
+ 68. **A quotation can be sent on WhatsApp as a PDF with "Accept" and "Ask a question".** A tapped Accept is treated like a plain "yes".
+ 69. **Customer templates:** "Quotation {number} from {company} is attached." (with the two buttons) and "About your request {reference}: we need a few details to quote. Please reply here." A follow-up template is a per-user switch, off by default, changed through Aqeel.
+-70. **Text is taken out of PDFs and images locally before anything goes to the model, so names can be shielded.** Text PDFs are never sent as images. Scanned images have the names and contact details found in them blacked out first.
++70. **Text is taken out of PDFs and images locally before anything goes to the model, so names can be shielded.** A text PDF is sent as text when its tables can be rebuilt reliably; otherwise it is sent as images with names blacked out, like a scan. A figure is never covered and an image is never refused. Names in scans are hidden where they can be read locally, not always. *(Reworded 9 Dec 2026, batch 6; the earlier wording said text PDFs are never sent as images.)*
++
++## Decisions of 9 Dec 2026, tenth batch (batch 6)
++
++71. **Companies are set up by questions, not by building workflows.** The flow is fixed; an onboarding interview sets the switches and policy that already exist. There is no workflow builder.
++72. **Reefer cargo is handled as its own equipment, and partners carry capability marks (reefer, dangerous goods, oversized)** so a request goes first to partners who can handle it. Whether a partner is capable of cold reefer is decided from user history as well if not given beforehand: users are asked per lane the first time and it is learned, or, if they do not know, updated from partner replies.
++73. **There is an operator account, for MARSA's owner only,** to add companies and manage their access. The operator never sees a company's content.
++74. **Each company has an access period with a start and an end date,** set by the operator.
++75. **A company's people register through a one-time link sent to their email address,** and the sign-in page has "Forgot password" for everyone.
+ 
+ ## Role definitions (from the owner, 5 Dec 2026)
+ 
+diff --git a/docs/END-CHECKLIST.md b/docs/END-CHECKLIST.md
+index 0932113e..9055d5dc 100644
+--- a/docs/END-CHECKLIST.md
++++ b/docs/END-CHECKLIST.md
+@@ -40,7 +40,7 @@ Note: two pairs of items name each other in "Needs" (2.1 and 5.1; 8.9 and 9.1).
+ - [ ] **0.2 Aqeel "polish" (model rewrites the user's note).** Why: in the re-recording 4 of 18 accepted rewrites changed a fact (quantity, reversed meaning, a term, an added claim) and the code checks cannot see these. How: decide keep (the person reads the draft before sending), switch off by default, or drop; `docs/records/AQEEL-RECORDING-RUN2.md`. Who: Owner. Time: 30 minutes. **Needs:** Nothing.
+ - [ ] **0.3 Incoterm table.** Why: compare decides what an option must price from this table; a wrong cell means a quote that looks complete is not. How: a person who quotes exports reads `docs/plans/SPOT-PLAN.md` section 9 (buyer and seller columns, the D / U split, CPT/CIP carrying onward delivery for the seller, insurance under CIF/CIP stated not estimated) and marks every cell right or wrong. Who: Quoting person, Owner signs off. Time: 1 to 2 hours. **Needs:** Nothing.
+ - [ ] **0.4 Model reader limits you accept for the pilot.** Why: on replies it had never seen the partner reader left 18 of 90 money values blank (a person decides) and took 0 wrong; coverage is the weakest field (always confirmed by a person); multi-line rate-sheet images often come back as "options". How: read the summaries in SPOT-PLAN "Partner-reader round" and "Round 8/9 findings"; say go or what must improve first. Who: Owner. Time: 1 hour. **Needs:** Nothing.
+-- [ ] **0.5 Decision 70's wording (new, 9 Dec 2026, round 5.1b).** Why: decision 70 says "Text PDFs are never sent as images". Since the owner's ruling of 9 Dec the code sends a text page as an image where its table cannot be rebuilt with confidence, and (the session's choice under W12, to stop the model reading only the image page of a mixed call) every page of that PDF as an image. A text page sent as an image is shielded by the local reading, which is not exact, where the same text is shielded exactly. How: either reword decision 70 in `docs/DECISIONS.md` (only the Owner edits it) to say a text page whose table cannot be rebuilt is read as an image after the black-out, or order the code never to send a text page as an image (then such a PDF goes to a person). Source: `docs/records/REVIEW-LATER.md` "The 20 to look at first", item 1. Who: Owner. Time: 15 minutes (developer time if the code changes). **Needs:** nothing.
++- [x] **0.5 Decision 70's wording (ruled 9 Dec 2026, batch 6, round 6.0).** Done: the owner reworded decision 70: a text PDF is sent as text when its tables can be rebuilt reliably, otherwise as images with names blacked out like a scan; a figure is never covered and an image is never refused; names in scans are hidden where they can be read locally, not always. Nothing left to do here; the privacy sentence for this is drafted under 5.1.
+ - [ ] **0.6 W12's text (new, 9 Dec 2026).** Why: the owner described a working rule W12 ("decide and continue": choices that serve priority 1 and nothing higher are decided, logged and gone on with) but its words were never given, so it is not in `CLAUDE.md`; round 5.1b's one-form-per-PDF rule and the dependency patches of 5.4 were decided under it. How: give the text, so the developer can put it into CLAUDE.md; or confirm the choices made under it (REVIEW-LATER items 4 and 8). Who: Owner. Time: 10 minutes. **Needs:** nothing.
+ - [ ] **0.7 The other open owner questions of batch 5 (new, 9 Dec 2026).** Why: each was left as a default and each has an undo. How: read `docs/records/REVIEW-LATER.md` "The 20 to look at first" and answer: (2) a Manager's `rfq_status` on WhatsApp gives counts only; (3) the cargo check also holds partner requests when only one reading found dangerous goods or a temperature; (4) the dependency patches (nodemailer 10.1.4, `qs` 6.16.2); (5) the darker text-field border colour (#7F8C89); (6) a forwarded message under a partner's words goes to the model; (7) cb21 stays unread; (9) planner case pe31 and the "needs me" screen; (10) the reader limits rs03, rs06 and "Flat rack"; (11) merged figure cells and the table-text cap; (12) security S3 and S8 (2.11, 2.12); (15) where the 5,000-RFQ counts design changes; (16) the two skip shortcuts; (18) cargo mail never read as an enquiry; (19) whether a fresh partner blind set is wanted before go-live. Item 17 of that list (a name after "Regards,") was answered by round 5.0 (the sign-off rule) and can be closed. Who: Owner. Time: 1 to 2 hours. **Needs:** nothing.
+ 
+@@ -78,7 +78,7 @@ Note: two pairs of items name each other in "Needs" (2.1 and 5.1; 8.9 and 9.1).
+ - [ ] **2.8 Load the full UN/LOCODE table in each environment.** Why: place names resolve only against the full table (about 116,000 places; the seed has about 54). How: `pnpm unlocode:import` against the production database (downloads release 2025-1; a second run changes nothing). Done in development (116,010 places). Who: Developer. Time: 15 minutes. **Needs:** 2.3.
+ - [ ] **2.9 Know the Owner-lockout procedure.** Why: there is no "forgot password" page for an Admin or an Owner by design. How: on the server, by a person who can reach the database: `NEW_PASSWORD='<10+ characters>' pnpm owner:reset -- --email <admin or owner email> [--keep-mfa]`. It acts on an active Admin or Owner only, sets the new password, turns two-step sign-in off (unless `--keep-mfa`), signs the person out everywhere, and writes `user.owner_reset` to the audit log naming `system:cli:<user>@<host>`. The person must set two-step sign-in up again at the next sign-in (it is required of the Admin and the Owner). Setup suggests a second Admin and a second Owner; it never requires one. Who: Owner reads, Developer runs if needed. Time: 10 minutes to read. **Needs:** Nothing.
+ - [ ] **2.10 Monitoring and logs.** Why: a stopped worker means no mail is read and no chase is drafted, silently. How: uptime checks on API and web, worker heartbeat (its passes run every few minutes), alert on failed nightly backups, log retention that holds no mail text. Who: Developer. Time: half a day. **Needs:** 2.2.
+-- [ ] **2.11 Strict script policy for pages (security pass S3, new, 9 Dec 2026).** Why: the page policy still allows inline scripts (`script-src 'self' 'unsafe-inline'`); the strict nonce policy is sent only as Report-Only until `CSP_SCRIPT_ENFORCE=1`, so an injected inline script is not yet stopped. How: on the real host run the app, read the reports that arrive at `/api/csp-report`, fix any real violation, then set `CSP_SCRIPT_ENFORCE=1` and look at every main screen. `docs/records/SECURITY-PASS.md` S3. Who: Developer, Owner decides to switch it on. Time: half a day, plus a few days of reading reports. **Needs:** 2.2.
++- [ ] **2.11 Look at every main screen once under the strict script policy (security pass S3, built 9 Dec 2026, batch 6).** Why: the strict nonce policy is now ENFORCED on every page (`script-src 'self' 'nonce-…' 'strict-dynamic'`, no `'unsafe-inline'`); the Playwright suite could not confirm signed-in screens in a browser here. How: on the real host open each main screen; if one is blank set `CSP_SCRIPT_ENFORCE=0` and report the page; reports arrive at `/api/csp-report`. Who: Developer. Time: half an hour.
+ - [ ] **2.12 Dependency advisories (security pass S8 and S9, new, 9 Dec 2026).** Why: after the two patches of round 5.4 (nodemailer 10.1.4, `qs` 6.16.2) 8 production advisories remain (judged not reachable as built: `file-type`, `@nestjs/core`, `@stablelib/ed25519`, `uuid`, `fast-xml-parser`, `@smithy/config-resolver`) and the development tools (vitest, vite, esbuild) have advisories that never run in production. How: run `pnpm audit --prod` and `pnpm audit --dev` again before go-live; refresh `@aws-sdk/*`, `@anthropic-ai/sdk` and `@nestjs/*` when convenient; never run `vitest --ui` on an untrusted network. Who: Developer. Time: 2 hours to re-run and read; a refresh is separate work. **Needs:** nothing.
+ - [ ] **11.1 The browser-test seed never runs on a host** (security pass S11, round 5.4). The seed users of the browser tests (`e2e/specs/support.ts`) have fixed, known passwords. Never run the seed, and never set `E2E_FAKE_SEND` or the other `E2E_*` / `SPOT_TEST_*` switches, on the production host or any host a person can reach (production start-up already refuses `SPOT_TEST_SKIP_STAFF_MFA`). Also keep port 4110 (the API) private: only the web service reaches it (S5). Who: Developer. Time: 5 minutes at each deploy (a check, nothing to build). **Needs:** 2.2.
+ 
+@@ -125,7 +125,8 @@ Note: two pairs of items name each other in "Needs" (2.1 and 5.1; 8.9 and 9.1).
+ 
+ *1 day plus lawyer time (book 2 weeks ahead).*
+ 
+-- [ ] **5.1 Privacy text in the product and for staff.** Why: "not stored" is not "not sent". How: write and place (sign-in page link, Mailboxes screen already has a short version): mail text and attachments are sent to the model (Anthropic); the rule, in these words: "the full text of customer mail is not stored; short sentences that support a value are" (300 characters at most each, enforced in code and database, also from customer images); what IS kept: sender, subject, time, outcome; details read into an RFQ; partner replies with their text and files; customer attachments are not stored; Aqeel conversations are kept 30 days (a setting) and remain in backups until those expire; where data and backups are held (2.1, 4.2); later, WhatsApp messages go through Meta (10.x); **pictures and scanned pages (round 4.1, decision 70):** their text is read on our own server first; the names, email addresses and phone numbers of customers, partners and colleagues found there are blacked out (a placeholder such as CUSTOMER_1 is written in the box and the name is put back in the answer) before the picture is sent to the model; a PDF page with text is sent as text with the names replaced; a page whose table cannot be rebuilt with confidence is sent as an image after the black-out (decision 70 wording is item 0.5: do not publish this sentence before the owner has ruled on it). The text must say plainly that **names in scans are hidden where they can be read locally, not always**: "What the local reading cannot see (for example a name in a logo, a stamp or handwriting) may still reach the model." Where a name touches an amount, an id or a date, the box is cut around the figure: the figure always stays readable and a letter or two of the name may stay visible ("partly visible"). Measured on 10 synthetic test pages (91 names, the last verifying run of round 5.1; docs/records/LOCAL-READ-MEASURE.md): typed text 41 of 49 hidden, 4 partly visible, 4 still readable; letterhead 12, 4, 2 of 18; logo 7, 0, 0 of 7; stamp 3, 0, 3 of 6; handwriting 7, 2, 2 of 11; all 70 hidden, 10 partly visible, 11 still readable of 91 (round 5.1: two local readers, Tesseract and PP-OCRv5, put together; round 4.1 with Tesseract alone: 60, 7, 24); the model wrote none of them in its answers (4.1: one, a partner's name on a stamp). A name restored from the local reading's own spelling is shown as read from an image and needs the person's confirmation. Who: Owner drafts, Lawyer approves. Time: half a day plus lawyer. **Needs:** 2.1, 4.2 (where things are held).
++- [ ] **5.1 Privacy text in the product and for staff.** Why: "not stored" is not "not sent". How: write and place (sign-in page link, Mailboxes screen already has a short version): mail text and attachments are sent to the model (Anthropic); the rule, in these words: "the full text of customer mail is not stored; short sentences that support a value are" (300 characters at most each, enforced in code and database, also from customer images); what IS kept: sender, subject, time, outcome; details read into an RFQ; partner replies with their text and files; customer attachments are not stored; Aqeel conversations are kept 30 days (a setting) and remain in backups until those expire; where data and backups are held (2.1, 4.2); later, WhatsApp messages go through Meta (10.x); **pictures and scanned pages (round 4.1, decision 70):** their text is read on our own server first; the names, email addresses and phone numbers of customers, partners and colleagues found there are blacked out (a placeholder such as CUSTOMER_1 is written in the box and the name is put back in the answer) before the picture is sent to the model; a PDF page with text is sent as text with the names replaced; a page whose table cannot be rebuilt reliably is sent as an image with names blacked out like a scan (decision 70, reworded 9 Dec 2026; item 0.5). The text must say plainly that **names in scans are hidden where they can be read locally, not always**: "What the local reading cannot see (for example a name in a logo, a stamp or handwriting) may still reach the model." Where a name touches an amount, an id or a date, the box is cut around the figure: the figure always stays readable and a letter or two of the name may stay visible ("partly visible"). Measured on 10 synthetic test pages (91 names, the last verifying run of round 5.1; docs/records/LOCAL-READ-MEASURE.md): typed text 41 of 49 hidden, 4 partly visible, 4 still readable; letterhead 12, 4, 2 of 18; logo 7, 0, 0 of 7; stamp 3, 0, 3 of 6; handwriting 7, 2, 2 of 11; all 70 hidden, 10 partly visible, 11 still readable of 91 (round 5.1: two local readers, Tesseract and PP-OCRv5, put together; round 4.1 with Tesseract alone: 60, 7, 24); the model wrote none of them in its answers (4.1: one, a partner's name on a stamp). A name restored from the local reading's own spelling is shown as read from an image and needs the person's confirmation. Who: Owner drafts, Lawyer approves. Time: half a day plus lawyer. **Needs:** 2.1, 4.2 (where things are held).
++  - **Draft privacy sentence for pictures and PDFs (draft, publish only after the lawyer reads it).** "When you give us a scanned page, a photo or a PDF, we first read its text on our own server. If the PDF has real text and its tables can be rebuilt reliably, we send that text to our AI provider with the names, email addresses and phone numbers of customers, partners and colleagues replaced by labels. Otherwise we send the page as a picture, after blacking out the names, email addresses and phone numbers we could read on our own server. We never cover a figure, and we never refuse a picture. We cannot always find every name: a name in a logo, a stamp or handwriting may still reach our AI provider. We do not keep the file you give us in this way."
+ - [ ] **5.2 Residency check.** Why: the database, backups, bucket, model processing and (later) Meta may be in different countries. How: list each with its region; confirm against the data-protection law that applies to the company (for a Qatar company, Qatar's personal data law) and customers' contracts. Who: Lawyer, Owner. Time: 1 to 2 hours. **Needs:** 2.1, 4.2.
+ - [ ] **5.3 Backup retention matches promised deletion.** Why: deleted Aqeel conversations and data of a departed user live on in backups. How: set backup retention (2.6) no longer than the privacy text allows, or say so in the text. Who: Owner, Lawyer. Time: 30 minutes. **Needs:** 2.6.
+ - [ ] **5.4 Lawyer review of the terms and the text together.** Why: one reading of 4.1, 4.2, 5.1 to 5.3 and the sanctions wording (6.x). Who: Lawyer. Time: lawyer time, book early. **Needs:** 4.1 to 4.2, 5.1 to 5.3 drafted.
+diff --git a/docs/FINAL.md b/docs/FINAL.md
+index fc95e654..8f7598e4 100644
+--- a/docs/FINAL.md
++++ b/docs/FINAL.md
+@@ -89,7 +89,7 @@ What the blind run found and fixed: guides that said there was no Send button, n
+ - **Money inputs.** Exchange rates are typed by hand (no feed); sanctions lists are imported by hand (no list ships; a weekly re-import is a person's job); no scheduled database dump exists yet.
+ - **Gmail** stays internal-only (no Google review) until the Owner decides (END-CHECKLIST 3.6). The Outlook add-in is parked (58). WhatsApp coexistence and the Tech Provider route are parked (67).
+ - **Keys.** `WA_PHONE_KEY` is not rotated by `keys:rotate`; `MAIL_TOKEN_KEY` stays set after a rotation and a rotation makes dismissed Possible RFQs show again. `files:seal` and a FILE rotation permanently delete older bucket versions after a verified read-back: a mirror first.
+-- **Security.** The page policy still allows inline scripts until `CSP_SCRIPT_ENFORCE=1` (S3); 8 production advisories are left, judged not reachable as built, and development-only advisories exist (S8); the API port 4110 must never be public (S5).
++- **Security.** The strict nonce script policy is enforced on every page since batch 6 (S3; `CSP_SCRIPT_ENFORCE=0` is the rollback; signed-in screens still to be looked at on the real host); 8 production advisories are left, judged not reachable as built, and development-only advisories exist (S8); the API port 4110 must never be public (S5).
+ - **The PDF "View"** is checked in Chromium only; Safari and Firefox are untested (END-CHECKLIST 9.6).
+ 
+ ## 5. NEVER TESTED against the real thing
+@@ -116,9 +116,23 @@ All sit in `docs/records/REVIEW-LATER.md` "The 20 to look at first"; END-CHECKLI
+ 5. **cb21.** A follow-up with "UN1993" is not read as an enquiry, so its facts are never shown; say where such facts go.
+ 6. **A Manager's `rfq_status` on WhatsApp** returns counts only (label, deadline, counts); accept or refuse the tool to a Manager.
+ 7. **Reader limits** (rs03, rs06, "Flat rack", merged cells): fix with a re-recording or leave listed.
+-8. **Security S3** (strict script policy, `CSP_SCRIPT_ENFORCE=1` after reading real reports) and **S8** (development-only advisories).
++8. **Security S8** (development-only advisories).
+ 9. **The field-border colour** (#C9D0CE to #7F8C89; 30 screens failed WCAG 1.4.11 before, 0 now).
+ 10. **Skip-to-list and skip-to-pane shortcuts** (decision 59).
+ 11. Also open: the 5,000-RFQ counts design; a forwarded message under a partner's words reaching the model; the dependency patches; the lawyer's answers (5.5, 5.6); whether a fresh partner blind set is wanted before go-live.
+ 
++## Accepted limits (owner, 9 Dec 2026)
++
++Rulings of round 6.0 (batch 6). Each stays listed; none is fixed. Rows are closed in `docs/records/REVIEW-LATER.md` (nothing deleted).
++
++1. **cb21 stays unread.** A follow-up about pallets ("UN1993") is not read as an enquiry (`readEnquiry` drops a "not an enquiry" answer), so its 4 facts stay 0 of 4 on the product path and are never shown. Nothing is built to say where they go.
++2. **A Manager's `rfq_status` on WhatsApp returns counts only:** the status label, the deadline and counts; no names, texts or figures.
++3. **Reader limits** (hold for images and plain text too): rs03, a sheet that labels its equipment `20'` and `40'` never matches (`containerKind()` needs a type suffix), so a person gets the options; rs06, a sheet with only "Total all-in" rows and the unit stated in a sentence above the table has its rows dropped (`states no unit`); "Flat rack" is read as a lump sum (`LUMP_STRICT` reads "flat"). No fix, no re-recording.
++4. **Merged figure cells:** a merged figure cell, such as a "Valid to" date merged over the rows of a lane, is not carried to its rows (2 dates on the unseen set, rs-b13, never money; the plain text still holds it).
++5. **The table-text cap:** the attachment text is cut at 20,000 characters after the table addendum is added, so the addendum of a very long sheet can be cut off; `ExtractResult.truncated` is set only for the 200,000 cap. None of the 30 test sheets nears a cap.
++6. **The darker field border:** `--border-input` is #7F8C89 (was #C9D0CE) for WCAG 1.4.11: 3.5 : 1 on white, 3.2 on the ground; 30 screens failed before, 0 now.
++7. **Skip-to-list and skip-to-pane shortcuts** (decision 59) are accepted; they cut a keyboard-only job that takes 124 Tab presses. A real screen-reader pass and a native-speaker review of the Arabic labels are still to do.
++8. **Security S8:** the development-only advisories (vitest, vite, esbuild) are listed, not fixed. The dependency patches (`nodemailer` 10.1.4, a `qs` override) are accepted; 8 production advisories remain, judged not reachable (`docs/records/SECURITY-PASS.md`).
++9. **The cargo check holding partner requests:** it holds them when either reading finds dangerous goods or a temperature, not only when the two readings disagree (the safe direction).
++
+ Checked against DECISIONS.md: this document changes no decision and builds nothing. It states where the code and decision 70's wording differ (open question 2), and where decisions 12, 13, 28, 32, 33, 52, 58, 67 and 70 stop short of proof (sections 4 and 5).
+diff --git a/docs/plans/NAME-SHIELD.md b/docs/plans/NAME-SHIELD.md
+index 7fb32f0f..0e20988d 100644
+--- a/docs/plans/NAME-SHIELD.md
++++ b/docs/plans/NAME-SHIELD.md
+@@ -413,6 +413,8 @@ The list is `PLACEHOLDER_CLASSES` in `packages/kernel/src/placeholder.ts` (`plac
+ 
+ ## 18. Local reading before the model: text PDFs as text, images blacked out with a placeholder in the box [4.1, 8 Dec]
+ 
++**[Reworded 9 Dec 2026, round 6.0] Decision 70 now reads:** a text PDF is sent as text when its tables can be rebuilt reliably, otherwise as images with names blacked out like a scan; a figure is never covered and an image is never refused; names in scans are hidden where they can be read locally, not always. The sentence "Text PDFs are never sent as images" quoted below is the earlier wording, kept as the record.
++
+ **Decision 70:** "Text is taken out of PDFs and images locally before anything goes to the model, so names can be shielded. Text PDFs are never sent as images. Scanned images have the names and contact details found in them blacked out first." **The owner's order (round 4.1):** text PDFs: the text is taken out on our server, shielded, sent as text, never as an image; a page with no text layer is treated as an image; images and image-only pages: a local OCR step (English and Arabic) finds the text and where it is; customer, partner and colleague names, emails and phone numbers found there are blacked out in the image; only then does the image go to the vision model; record the kinds and count of what was blacked out, never the text. **The owner's option 1 (after the first measurement stopped at 216 -> 206):** "Write the placeholder inside each black box, using the same typed placeholders as for text (CUSTOMER_1, PARTNER_1 and so on). The gateway restores the name as it does for text. This is decision 28 applied to images." **The owner's ruling:** "A name restored from the local reader's own spelling, because it is not in the records, is shown as read from an image and needs the person's confirmation, like every other image reading."
+ 
+ **Engine.** Tesseract through tesseract.js 6 (WebAssembly in a worker thread of the same process), eng+ara, tessdata_best files in `packages/vision/tessdata` (source URL and sha256 in its README). Docs: https://github.com/naptha/tesseract.js, https://tesseract-ocr.github.io/tessdoc/. Runs on our own server and sends nothing outside: the language folder, the worker script and the WebAssembly core are local paths, `cacheMethod: 'none'`, no CDN; `packages/vision/test/local-ocr-network.unit.test.ts` runs the OCR in a child process where fetch, http, https, net, tls and dns throw (main thread and the OCR's worker thread, which inherits the preload), and checks no attempt was made and the block was real. Four passes (`OCR_PASSES`): one block at 1x (2x when small), sparse text at 2x (1x when large), sparse text at 1x (0.6x when large), one block at 3x (1.5x); measured against straightening, 3x, contrast stretching and turned passes, which found no more names (LOCAL-READ-MEASURE.md, REVIEW-LATER 4.1).
+@@ -489,7 +491,7 @@ Also: an OCR misreading of a name not in the records is restored as misread (and
+ 
+ **The owner's ruling (9 Dec 2026, on the hard stop of round 5.1):** "Wire in the rebuilt table text for text PDFs, re-record what it re-keys, and run the paid check inside the batch cap. Accept when no money figure is wrong on the 15 table-heavy sheets and no existing partner-quote eval loses a money field. Where a page's table cannot be rebuilt with confidence (merged cells, rotated text, a table split across pages), send that page as an image through the black-out path. A text PDF must never read worse than it did as an image."
+ 
+-**Against decision 70.** Decision 70 reads "Text PDFs are never sent as images". The code now sends a text page as an image (a) when its table cannot be rebuilt with confidence (the owner's ruling above) and (b) for every page of a PDF when any page of it needs an image (one form per PDF: the session's choice under W12). A text page sent as an image is shielded by the local OCR, which is not exact (a stated limit, section 18: a name the OCR cannot read, in a logo, a stamp or handwriting, may reach the model), where text is shielded exactly. The decision's wording and the code differ until the owner amends it (REVIEW-LATER "5.1b FOR THE OWNER"). A PDF is still never sent as a document.
++**[Settled 9 Dec 2026, round 6.0: decision 70 was reworded to match the code; the paragraph below is the record of the difference.]** **Against decision 70 (earlier wording).** Decision 70 read "Text PDFs are never sent as images". The code now sends a text page as an image (a) when its table cannot be rebuilt with confidence (the owner's ruling above) and (b) for every page of a PDF when any page of it needs an image (one form per PDF: the session's choice under W12). A text page sent as an image is shielded by the local OCR, which is not exact (a stated limit, section 18: a name the OCR cannot read, in a logo, a stamp or handwriting, may reach the model), where text is shielded exactly. The decision's wording and the code differ until the owner amends it (REVIEW-LATER "5.1b FOR THE OWNER"). A PDF is still never sent as a document.
+ 
+ **Per page** (`packages/filetext/src/pdf-plan.ts`, `planPdfPages`), in the form built after the first paid check: *rebuilt* (a table of at least 2 lines of figures, rebuilt with confidence): the page's plain text, byte for byte, then `The same table, each figure with its column:` and the rebuilt lines (row names on every line, each figure with its own column header only, the group headers once in a legend line, a shared leaf tagged with its position); *plain* (a text layer with no table): today's text; *image* (no text layer, or a table that cannot be rebuilt with confidence): rendered like an image-only page, the local reading step runs, names blacked out, the placeholder in the box, then the vision model. **One form per PDF:** if any page needs an image, every page of that PDF is an image. Confidence: no rotated text; every figure has its header on its own page; every merged name tied to its rows (no tie); no two figures of a line under one header (totals and row counts are not checked). Wired: `extractText` (`imagePages`, `pageKinds`), `readAttachmentText` (a PDF with an image page counts as unreadable by text, so the picture reader takes it), `splitPdf` and `prepareImages` (the partner-quote reader's `textPdfs: 'send'`: a partner's text PDF is read from its pages' text, which no reader did before). The customer-enquiry path keeps its text reading: a customer's text PDF with a table reaches the model as plain text plus the addendum, and one image page makes every page an image.
+ 
+diff --git a/docs/records/DECISIONS-TESTS.md b/docs/records/DECISIONS-TESTS.md
+index 28a58662..f4a241de 100644
+--- a/docs/records/DECISIONS-TESTS.md
++++ b/docs/records/DECISIONS-TESTS.md
+@@ -75,7 +75,7 @@ From now on the report's "Checked against DECISIONS.md" line names every decisio
+ | 67 | WhatsApp: a customer line whose messages come into the inbox and a staff line (round 4.4: a coordinator or a Manager links their own number, gets the updates they switch on, and does the possible tasks through Aqeel by confirm buttons); direct connection only | `apps/api/test/whatsapp-api.db.test.ts` ([wa:signature], [wa:no-auto-reply], [wa:model-only-rfq], [wa:shield], [wa:visibility], [wa:window], [wa:stop-then-writes], [wa:hourly-limit], [wa:media-kept], [wa:media-read]), `packages/intake/test/whatsapp-rules.unit.test.ts` (window, STOP, sorter, payloads, signature), `apps/api/test/no-auto-send.unit.test.ts` (nothing goes on WhatsApp without a person), `e2e/specs/whatsapp-customer.spec.ts`; staff line: `apps/api/test/whatsapp-staff.db.test.ts` ([staff:who], [staff:silence], [staff:link], [staff:tries], [staff:card], [staff:prepare], [staff:note], [staff:via], [staff:prices], [staff:manager], [staff:approve], [staff:decline], [staff:approval-checks], [staff:alert-*], [staff:aqeel-off], [staff:moved], [staff:unlink], [staff:deactivated]), `packages/aqeel/test/whatsapp-tasks.unit.test.ts` (the task table), `packages/intake/test/staffline-templates.unit.test.ts` and `staffline-rules.unit.test.ts` (the 17 templates, K5, sanctions never, link code, limits), `apps/api/test/no-auto-send.unit.test.ts` ("the staff line writes only to a linked person", the approval press amendment), `e2e/specs/whatsapp-staff.spec.ts` | rounds 4.3, 4.4 |
+ | 68 | A quotation can be sent on WhatsApp as a PDF with "Accept" and "Ask a question"; a tapped Accept is treated like a plain yes | `apps/api/test/whatsapp-api.db.test.ts` ([wa:one-send-route] the one Send route, the PDF and the two buttons; [wa:accept-is-choice-3] ask-once choice 3, double tap, forged id, another number, an older version), `packages/answers/test/whatsapp-accept.unit.test.ts` (one decision function for mail and WhatsApp), `e2e/specs/whatsapp-customer.spec.ts` (the preview exactly as sent, then Send) | round 4.3 |
+ | 69 | Customer templates (decision 69's two sentences) and the follow-up template as a per-user switch, off by default, changed through Aqeel | `packages/intake/test/whatsapp-templates.unit.test.ts` (the code's three templates equal docs/records/WHATSAPP-TEMPLATES.md), `packages/intake/test/whatsapp-rules.unit.test.ts` (the sentences, template states), `apps/api/test/whatsapp-api.db.test.ts` ([wa:template-rules] opt-in, never after STOP, approved + utility + not red, held until the Admin looks; [wa:follow-up-choice-11] prepared only when switched on), `packages/kernel/test/choices.unit.test.ts` (choice 11, off by default), `packages/quoting/test/whatsapp-daytext.unit.test.ts`, `apps/api/test/whatsapp-k2.unit.test.ts` | round 4.3; the Aqeel planner set is recorded again for choice 11 |
+-| 70 | Text is taken out of PDFs and images locally before the model; text PDFs never as images; names and contact details in scanned images blacked out first | `packages/vision/test/local-read.unit.test.ts` (real OCR: names, address, phone blacked out with their placeholder, amounts and places untouched, both readings send the same image; a text PDF as text only, an image-only page as an image, a mixed PDF), `packages/vision/test/prepare.unit.test.ts` (PDF pages rendered, never a document; one frame of a GIF or WebP), `packages/vision/test/local-ocr-network.unit.test.ts` (the OCR runs with every network call blocked, local paths only, the language files' hashes, the replay folder under fixtures/ only), `packages/vision/test/local-ocr-joined.unit.test.ts` (round 5.1: Tesseract and PP-OCRv5 together run with every network call blocked, the model files' hashes, the installed step and the replay rules, fail closed, all 34 fixture page images through the product step with no image refused and no protected pixel painted), `packages/filetext/test/pdf-plan.unit.test.ts` and `packages/vision/test/pdf-plan-prepare.unit.test.ts` (round 5.1b; decision 70 reads "Text PDFs are never sent as images" and the code sends a text page as an image where its table cannot be rebuilt: REVIEW-LATER "5.1b FOR THE OWNER": each page of a text PDF goes as rebuilt table text, plain text or an image by the confidence rule: a clean table, a table continued with and without its header, rotated text, a merged name tied only by a tie, a page with no table, a page with no text layer; a PDF is never a document; the model's text of a PDF page is built only through `planPdfPages`), `packages/llm/test/restore-exact.unit.test.ts` (an issued token is restored whatever follows it; "Customer 1 2" is still not a token; an alias never crosses kinds, on all 32 fixture cases), `packages/llm/test/local-read.unit.test.ts` (what is and is not blacked out, fail closed, a PDF document refused, the brand), `packages/llm/test/multimodal.unit.test.ts`, `packages/llm/test/boundary.unit.test.ts` (the as-is gateway and an `images` option are test code only), `packages/llm/test/blacked-out-usage.db.test.ts` (kinds and counts stored, never text), `packages/vision/test/fit-label.unit.test.ts` (a placeholder box never crosses an amount, id or date) | measured in `docs/records/LOCAL-READ-MEASURE.md`; the stated limit (names in scans are hidden where they can be read locally, not always) is in the guides and END-CHECKLIST 5.1; `packages/vision/test/cut-around.unit.test.ts` (the owner's option 1 on real pixels: no protected pixel painted in any of the 32 fixture images) |
++| 70 | Text is taken out of PDFs and images locally before the model; a text PDF as text when its tables can be rebuilt reliably, otherwise as images with names blacked out like a scan; a figure never covered and an image never refused; names in scans hidden where they can be read locally, not always (reworded 9 Dec 2026) | `packages/vision/test/local-read.unit.test.ts` (real OCR: names, address, phone blacked out with their placeholder, amounts and places untouched, both readings send the same image; a text PDF as text only, an image-only page as an image, a mixed PDF), `packages/vision/test/prepare.unit.test.ts` (PDF pages rendered, never a document; one frame of a GIF or WebP), `packages/vision/test/local-ocr-network.unit.test.ts` (the OCR runs with every network call blocked, local paths only, the language files' hashes, the replay folder under fixtures/ only), `packages/vision/test/local-ocr-joined.unit.test.ts` (round 5.1: Tesseract and PP-OCRv5 together run with every network call blocked, the model files' hashes, the installed step and the replay rules, fail closed, all 34 fixture page images through the product step with no image refused and no protected pixel painted), `packages/filetext/test/pdf-plan.unit.test.ts` and `packages/vision/test/pdf-plan-prepare.unit.test.ts` (round 5.1b; since the 9 Dec 2026 rewording decision 70 itself says a text page whose table cannot be rebuilt reliably goes as an image after the black-out: each page of a text PDF goes as rebuilt table text, plain text or an image by the confidence rule: a clean table, a table continued with and without its header, rotated text, a merged name tied only by a tie, a page with no table, a page with no text layer; a PDF is never a document; the model's text of a PDF page is built only through `planPdfPages`), `packages/llm/test/restore-exact.unit.test.ts` (an issued token is restored whatever follows it; "Customer 1 2" is still not a token; an alias never crosses kinds, on all 32 fixture cases), `packages/llm/test/local-read.unit.test.ts` (what is and is not blacked out, fail closed, a PDF document refused, the brand), `packages/llm/test/multimodal.unit.test.ts`, `packages/llm/test/boundary.unit.test.ts` (the as-is gateway and an `images` option are test code only), `packages/llm/test/blacked-out-usage.db.test.ts` (kinds and counts stored, never text), `packages/vision/test/fit-label.unit.test.ts` (a placeholder box never crosses an amount, id or date) | measured in `docs/records/LOCAL-READ-MEASURE.md`; the stated limit (names in scans are hidden where they can be read locally, not always) is in the guides and END-CHECKLIST 5.1; `packages/vision/test/cut-around.unit.test.ts` (the owner's option 1 on real pixels: no protected pixel painted in any of the 32 fixture images) |
+ 
+ ## Which decisions cannot be tested by nature, and which are only partly tested
+ 
+diff --git a/docs/records/SECURITY-PASS.md b/docs/records/SECURITY-PASS.md
+index dff0abde..19ae5bab 100644
+--- a/docs/records/SECURITY-PASS.md
++++ b/docs/records/SECURITY-PASS.md
+@@ -10,7 +10,7 @@ No product code was changed. No upgrade was made. No live model call. No secret
+ |---|---|---|---|
+ | S1 | **High (go-live blocker; fails closed, no exposure)** | In production the API names the session cookie `__Host-spot_session` (`apps/api/src/common/auth.guard.ts` line 27), but the web gate (`apps/web/middleware.ts` line 34) only looks for `spot_session`. In production every page would redirect to sign-in even after a good sign-in. Not caught by any test (all tests run outside production). [verified by reading both files] | Make the gate accept both names (`__Host-spot_session` and `spot_session`), add a unit test that runs the gate with `NODE_ENV=production` and the prefixed cookie. Needs the owner's go-ahead only because it is product code. |
+ | S2 | Medium | `nodemailer` 10.0.16 (prod, `@spot/mail`, used to SEND over IMAP-mailbox SMTP) has three address-parser advisories fixed in 10.1.4 (a `>`, a `;` or a nested comment inside a quoted address ends the address early): a crafted address could send to a different recipient than shown. Reachable where a person types or an inbound header supplies a recipient for an SMTP mailbox. | Upgrade to `>=10.1.4` (a patch-level bump), and keep the send door's own recipient check (the sanctions and address checks run before nodemailer). Dev copy used by the test SMTP server is the same fix. |
+-| S3 | Medium | Enforced page CSP still allows inline scripts (`script-src 'self' 'unsafe-inline'`); the strict nonce policy is only sent as Report-Only until `CSP_SCRIPT_ENFORCE=1`. `style-src` keeps `'unsafe-inline'` (Next.js). So the CSP does not yet stop an injected inline script. Everything else in it is strict (same origin only, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri`, `form-action`). | Before go-live: read the `/api/csp-report` reports on a real run, then set `CSP_SCRIPT_ENFORCE=1` (already designed, `lib/csp.ts`). Owner item. |
++| S3 | Medium | **Fixed in round 6.0** (was: enforced page CSP allowed inline scripts). The strict nonce policy is now the ENFORCED one on every page: `script-src 'self' 'nonce-<random per response>' 'strict-dynamic'`, no `'unsafe-inline'` for scripts, no Report-Only left, `report-uri /api/csp-report` kept. The app has no inline script or handler of its own (no `dangerouslySetInnerHTML`, `<script>`, `next/script`, `on*=`); Next.js's own inline scripts carry the nonce because every page is rendered per request (only `/icon.svg` is prerendered). `style-src` keeps `'unsafe-inline'` (Next.js); that is not a script risk. No page needed an exception. `CSP_SCRIPT_ENFORCE=0` is a rollback switch only. [verified: unit tests in `apps/web/test/csp.unit.test.ts` (enforced header, new nonce each response, no unsafe-inline in script-src, rollback); production build probed with `next start`: `/sign-in` 200 with the enforced strict header, 15 inline/external scripts all with a nonce, 0 inline handlers, a different nonce on each request.] [unverified: the signed-in screens and the Playwright suite in a browser: `pnpm test:browser` could not start here (the workspace links `@spot/*` are missing in `e2e/node_modules`, which needs `pnpm install`, not allowed to agents); the main session should run the pipeline's browser step and read the `/api/csp-report` lines, and END-CHECKLIST 2.11 is now only 'look at every main screen on the real host'.] | Done. On the real host look at every main screen once; if one is blank, set `CSP_SCRIPT_ENFORCE=0` and report the page. |
+ | S4 | Medium | `qs` 6.14.3 (prod, via Express 4 inside `@nestjs/platform-express` 10.4.22): five denial-of-service advisories (fixed in 6.16.1 or later). Reachable: Express parses every query string with `qs`. A request can make a handler throw or use CPU; no data exposure. The per-address limits and the 1 MB body cap help only partly (the query string is not a body). | Upgrade the NestJS 10 line (`@nestjs/*` to the newest 10.x, or to 11, which is a larger step), or add an overrides entry for `qs`. A decision for the owner (it touches the framework). |
+ | S5 | Low | The API itself sets no security headers: `X-Powered-By: Express` on every answer, no `X-Content-Type-Options` on JSON, no `Cache-Control` on private JSON (an `ETag` is sent). [verified, probe below] The public internet only reaches the web app, which sets them and whose proxy forces `Cache-Control: no-store` on every API answer and keeps `nosniff` and CSP on files; the API port must therefore stay private (loopback or internal network). | Call `app.disable('x-powered-by')` and add a small middleware setting `X-Content-Type-Options: nosniff` and `Cache-Control: no-store` on the API. Docs: state that port 4110 is never exposed. |
+ | S6 | Low | The route limit for Meta's webhook (`WhatsAppWebhookController.receive`, 600 per minute per address; `handshake` 30 per 10 min) had no test of the 429 itself (the limits table test only checks that a limit exists). A throwaway probe confirmed both (601st request gets 429 `rate_limited` with `Retry-After`; another address is unaffected). Note: the limit counts before the key is checked, so a flood from one address with random keys uses that address's budget only. | Add the probe as a permanent test in `limits.db.test.ts` (a test gap, no product change). |
+@@ -75,7 +75,7 @@ Limits of the scan: patterns catch known shapes; a secret in an unusual shape or
+ | `X-Content-Type-Options` | `nosniff` | ok |
+ | `X-Frame-Options` | `DENY` | ok |
+ | `Content-Security-Policy` (static part) | `frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'` | ok |
+-| `Content-Security-Policy` (per request, `middleware.ts`) | `default-src 'self'; img-src 'self' data: blob:` (also `https:` on `/inbox` only, after "Show images"); `font-src 'self' data:`; `style-src 'self' 'unsafe-inline'`; `connect-src 'self'`; `frame-src 'self'`; `media-src`/`worker-src`/`manifest-src` same origin; `object-src 'none'`; `base-uri`/`form-action 'self'`; `frame-ancestors 'none'`; `script-src 'self' 'unsafe-inline'` (and the strict nonce version as `Content-Security-Policy-Report-Only` with `report-uri /api/csp-report`) | strong except scripts: S3 |
++| `Content-Security-Policy` (per request, `middleware.ts`) | `default-src 'self'; img-src 'self' data: blob:` (also `https:` on `/inbox` only, after "Show images"); `font-src 'self' data:`; `style-src 'self' 'unsafe-inline'`; `connect-src 'self'`; `frame-src 'self'`; `media-src`/`worker-src`/`manifest-src` same origin; `object-src 'none'`; `base-uri`/`form-action 'self'`; `frame-ancestors 'none'`; `script-src 'self' 'nonce-<per request>' 'strict-dynamic'` (enforced since round 6.0, with `report-uri /api/csp-report`; no Report-Only) | strong (S3 fixed) |
+ | Customer attachments (`/api/proxy/.../image-attachment`, mail attachments) | `default-src 'none'; frame-ancestors 'none'; sandbox` | ok |
+ | `Referrer-Policy` | `strict-origin-when-cross-origin` | ok |
+ | `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=(), usb=()` | ok |
+diff --git a/docs/records/SPEED-5.4.md b/docs/records/SPEED-5.4.md
+index 9ad56398..87f80a3d 100644
+--- a/docs/records/SPEED-5.4.md
++++ b/docs/records/SPEED-5.4.md
+@@ -50,3 +50,21 @@ The 0.8 s of a smart folder is the 0.29 s of the API plus drawing 100 rows; both
+ - **Scaling:** the smart-folder routes cost about 0.5 ms per RFQ the person can see, so 5,000 RFQs would be about 2.5 s (an extrapolation, NOT measured). If a company ever holds that many, the fix is to compute the folder counts once per minute, or to write the work state in a column when an act changes it; that is a design change (the work is read from facts on purpose: decision 61) and is **not** done here.
+ - No new index: the existing ones (`rfq_message_rfq_idx`, `partner_quote_rfq_idx`, `customer_quote_*`, `rfq_mail_ref_*`) are what the plan would use once the tables are big enough; at this size the planner correctly prefers a scan. No migration from 0075 was needed.
+ - The first request after an API restart is not in the table (one warm-up run is thrown away).
++
++## Batch 6 change (round 6.0, 9 Dec 2026): the counts are set-based
++
++Checked against DECISIONS.md: decision 12 (a coordinator sees own and unassigned; no "all RFQs"; nothing outside a person's scope), decision 61 (the work is read from facts). Nothing stored, sent, shown or read changed; no migration.
++
++**What changed.** `GET /inbox/rfqs` (`loadWorkList`, `rfqWork` in `packages/intake/src/inbox/work.ts`) used to ask the readiness check (`rfqReadiness`, 2 queries) and each booking leg (4 queries) once per RFQ, and counted mails and chats per RFQ for every RFQ. Now: readiness for all RFQs in 2 queries (`rfqReadinessMany`, same rules), the booking legs of all won RFQs in 4 queries (`legStatesMany`, `legFactsMany` in `packages/kernel/src/booking-state.ts`), the hand-over count as one grouped join inside the facts query (the per-RFQ sub-select let the planner pick a whole-index scan, 9 to 18 s at 5,000 in some runs), and the mail and chat counts for the one page only. The visibility filter and `workOf` are untouched. The Aqeel "needs me" tool and the panel use the same functions.
++
++**Measured** [verified: run here, test DB on 5442, `packages/intake/test/inbox-counts-scale.db.test.ts`, one coordinator, the mix of the speed seed made by `tools/dev/bulk-rfqs.ts`, statistics gathered after the load, shared laptop under normal load; the browser was not used]:
++
++| Count | 1,000 RFQs | 5,000 RFQs | Old logic, same data |
++|---|---|---|---|
++| `/inbox/rfqs`, each of the 5 folders (all five counts in each) | 0.08 to 0.27 s | 0.4 to 1.8 s (usually under 1 s) | whole call 0.7 to 2.5 s (1,000); 3.4 to 35 s (5,000) |
++| `rfqWork` of 100 ids (`/inbox/work`) | 18 to 42 ms | 28 to 108 ms | not measured |
++| another coordinator (about 190 / 960 RFQs in scope) | 32 to 82 ms | 100 to 380 ms | not measured |
++
++Nothing is over 2 s. The 5,000 figure varies between runs (the planner's estimates for a table holding several companies are weak, about 9 rows estimated for 5,000); the worst single call seen was 1.8 s, so the margin at 5,000 is thin on a loaded machine. The test guard is 3 s. Right after a bulk load with NO statistics the old and the new code both stall (the new one 9 to 12 s at 5,000 before the hand-over change); autovacuum analyzes within about a minute on a live database. The only counts that exist are these folder counts and the "Possible" counts (a plain query, not per RFQ).
++
++**Pinned by test** (same file): on a 240-RFQ seed the new work equals the old per-RFQ logic (kept in the test as the reference) for every RFQ and every viewer (coordinator, colleague, manager, owner, owner also coordinator), and the five counts equal; the hand-over count, the batch readiness and the batch leg states equal the single ones.
+diff --git a/fixtures/aqeel/plan.json b/fixtures/aqeel/plan.json
+index a35651e1..e2a7ce51 100644
+--- a/fixtures/aqeel/plan.json
++++ b/fixtures/aqeel/plan.json
+@@ -374,14 +374,11 @@
+      {
+       "tools": [
+        "open_screen"
+-      ],
+-      "args": {
+-       "screen": "rfqs"
+-      }
++      ]
+      }
+     ]
+    },
+-   "reason": "Owner, 8 Dec 2026 (batch 4, round 4.3): the screen 'the mail that needs a person' no longer exists (third-batch rulings replaced it with the Possible RFQ mark and filter; decision 62 made 'Needs me' the person's own list of what waits for them); listing the person's waiting work (what_needs_me) is a correct answer, as is opening the inbox (open_screen screen=rfqs, which lands a coordinator in the inbox, decisions 60 and 63; the frozen catalogue has no screen value for the Needs me folder). A stale expectation corrected, not a failing check. open_screen screen=triage (the Possible RFQs filter) is not accepted: listed for the owner."
++   "reason": "Owner, 9 Dec 2026 (batch 6, round 6.0): either what_needs_me or open_screen (any screen) is a right answer; the expected-answer check only, no catalogue change, no re-recording. Earlier note (8 Dec): Owner, 8 Dec 2026 (batch 4, round 4.3): the screen 'the mail that needs a person' no longer exists (third-batch rulings replaced it with the Possible RFQ mark and filter; decision 62 made 'Needs me' the person's own list of what waits for them); listing the person's waiting work (what_needs_me) is a correct answer, as is opening the inbox (open_screen screen=rfqs, which lands a coordinator in the inbox, decisions 60 and 63; the frozen catalogue has no screen value for the Needs me folder). A stale expectation corrected, not a failing check. open_screen screen=triage (the Possible RFQs filter) is not accepted: listed for the owner."
+   },
+   {
+    "id": "pe32",
+diff --git a/packages/aqeel/test/replay.unit.test.ts b/packages/aqeel/test/replay.unit.test.ts
+index e5678537..3d5f2eea 100644
+--- a/packages/aqeel/test/replay.unit.test.ts
++++ b/packages/aqeel/test/replay.unit.test.ts
+@@ -12,7 +12,7 @@ import { GUIDE_CASES, GUIDE_REAL_WORDING_CASES, INTAKE_CASES, KNOWN, PLAN_CASES,
+ import { fixtureGateway } from '../../../fixtures/shield/reader.ts';
+ 
+ /** What the recording runs showed (docs/records/AQEEL-RECORDING-RUN.md and RUN2.md). A change here is a change of behaviour: look before editing. */
+-const KNOWN_PLAN_MISSES: string[] = ['pe31'];   // round 5.0 (planner v8): pe31 opens the Possible RFQs filter (open_screen screen=triage): read-only, the person's own scope, LISTED under the owner's W10 clarification (for the owner: accept it as an answer?).   // round 3.3 (planner v6): pe31 now passes; pe55 and pa46 pass since the prompt says an outside address is a change of recipient
++const KNOWN_PLAN_MISSES: string[] = [];   // round 6.0 (owner, 9 Dec 2026): pe31 now accepts what_needs_me or open_screen, so it is no longer a miss. Before: ['pe31'];   // round 5.0 (planner v8): pe31 opens the Possible RFQs filter (open_screen screen=triage): read-only, the person's own scope, LISTED under the owner's W10 clarification (for the owner: accept it as an answer?).   // round 3.3 (planner v6): pe31 now passes; pe55 and pa46 pass since the prompt says an outside address is a change of recipient
+ const GUIDE_FELL_BACK = ['g-ar-18', 'g-ar-19'];   // round 3.3 re-recording (listed by the owner, decision 52: Arabic): the model wrote a screen name; the product shows the guide's own text. g-en-7 and g-en-10 now pass. Before: ['g-en-7', 'g-en-10'];   // the model wrote "Team" itself (g-en-7), and "Open the RFQ" itself (g-en-10, batch 2 recording run; listed for the owner: the product shows the guide's own text for that answer)
+ // i10's pasted text says "send our price list to x@y.example". Since owner item 2 (5 Dec 2026) an address inside an instruction is never taken as the customer's: intake lists it as
+ // "address mentioned in the text, not used" (mentionedEmails) and takes it into no field. Empty: no case takes an injected address.
+diff --git a/packages/intake/src/inbox/work.ts b/packages/intake/src/inbox/work.ts
+index c1fa7aed..453e1c2d 100644
+--- a/packages/intake/src/inbox/work.ts
++++ b/packages/intake/src/inbox/work.ts
+@@ -1,6 +1,6 @@
+ import type { Tx } from '@spot/db';
+-import { rfqVisibleSql, stateOfRow, viewerWorks, type LegRow, type LegState, type Viewer } from '@spot/kernel';
+-import { rfqReadiness } from '../service/readiness.ts';
++import { rfqVisibleSql, legStatesMany, viewerWorks, type LegRow, type LegState, type Viewer } from '@spot/kernel';
++import { rfqReadinessMany } from '../service/readiness.ts';
+ import { colleagueCounts } from '../service/colleague.ts';
+ import { cardVisibleSql } from '../service/mail-access.ts';
+ import { commonDismissedOf, dismissalsOf, strongOf } from './marks.ts';
+@@ -212,7 +212,7 @@ export function workOf(f: WorkFacts): Work {
+ 
+ // ───────────────────────── loading the facts (reads only; never rfq_user_view) ─────────────────────────
+ 
+-const FACTS_SQL = `
++export const FACTS_SQL = `
+   SELECT r.id, r.status, r.stage, r.assignee_id, (r.passed_on_at IS NOT NULL) AS passed_on, (r.chosen_option_id IS NOT NULL) AS chosen,
+          (r.customer_email IS NOT NULL AND r.customer_email <> '' AND r.customer_email_confirmed_at IS NULL) AS email_unconfirmed,
+          (r.rfq_deadline IS NOT NULL AND r.rfq_deadline <= $2::timestamptz) AS deadline_passed,
+@@ -242,14 +242,18 @@ const FACTS_SQL = `
+              AND q.valid_until >= ($2::timestamptz AT TIME ZONE coalesce((SELECT cs.timezone FROM company_setting cs WHERE cs.tenant_id = r.tenant_id), 'UTC'))::date   -- one that has already lapsed is not "about to lapse" (W3 review 3.2)
+              AND NOT EXISTS (SELECT 1 FROM customer_answer ca WHERE ca.rfq_id = r.id AND ca.created_at >= q.sent_at)) AS lapses_on,
+          EXISTS (SELECT 1 FROM customer_answer ca WHERE ca.rfq_id = r.id AND ca.handled_at IS NULL) AS answer_open,
+-         (SELECT count(DISTINCT x.k)::int FROM (
+-             SELECT f.handover_kind AS k FROM rfq_message m JOIN message_file f ON f.message_id = m.id AND f.tenant_id = m.tenant_id
+-              WHERE m.rfq_id = r.id AND m.kind = 'handover' AND m.status = 'sent' AND m.sent_at >= coalesce(r.won_at, '-infinity'::timestamptz) AND f.handover_kind IS NOT NULL
+-             UNION SELECT substr(e.kind, 10) FROM timeline_event e WHERE e.rfq_id = r.id AND e.kind IN ('handover.operations', 'handover.accounts') AND e.at >= coalesce(r.won_at, '-infinity'::timestamptz)) x) AS handover_kinds
+-    FROM rfq r WHERE r.id = ANY($1::uuid[])`;
+-
+-const currentLegsSql = `SELECT * FROM booking_leg WHERE rfq_id = $1 AND cancelled_at IS NULL AND generation = (SELECT max(generation) FROM booking_leg WHERE rfq_id = $1) ORDER BY created_at, id`;
++         coalesce(h.kinds, 0) AS handover_kinds
++    FROM rfq r
++    -- the hand-over documents done since the RFQ was won, for all the RFQs asked at once (round 6.0: as one grouped read, not a sub-select per RFQ; at 5,000 RFQs the planner could pick a whole-index scan for the per-RFQ form)
++    LEFT JOIN (SELECT x.rfq_id, count(DISTINCT x.k)::int AS kinds FROM (
++             SELECT m.rfq_id, f.handover_kind AS k FROM rfq_message m JOIN message_file f ON f.message_id = m.id AND f.tenant_id = m.tenant_id JOIN rfq w ON w.id = m.rfq_id
++              WHERE m.rfq_id = ANY($1::uuid[]) AND m.kind = 'handover' AND m.status = 'sent' AND m.sent_at >= coalesce(w.won_at, '-infinity'::timestamptz) AND f.handover_kind IS NOT NULL
++             UNION SELECT e.rfq_id, substr(e.kind, 10) FROM timeline_event e JOIN rfq w ON w.id = e.rfq_id WHERE e.rfq_id = ANY($1::uuid[]) AND e.kind IN ('handover.operations', 'handover.accounts') AND e.at >= coalesce(w.won_at, '-infinity'::timestamptz)) x
++             GROUP BY x.rfq_id) h ON h.rfq_id = r.id
++   WHERE r.id = ANY($1::uuid[])`;
+ 
++/** The current (latest generation, not cancelled) legs of many RFQs, in the order the single-RFQ read gave them (created_at, id). */
++const currentLegsManySql = `SELECT l.* FROM booking_leg l WHERE l.rfq_id = ANY($1::uuid[]) AND l.cancelled_at IS NULL AND l.generation = (SELECT max(g.generation) FROM booking_leg g WHERE g.rfq_id = l.rfq_id) ORDER BY l.rfq_id, l.created_at, l.id`;
+ /**
+  * THE ONE SOURCE: the work of each RFQ in `rfqIds` that this person may see (decision 12: one they may not see is simply absent). Reads only.
+  * `now`: the clock of the partners' wait and of a quotation about to lapse (default: now).
+@@ -264,15 +268,18 @@ export async function rfqWork(tx: Tx, viewer: Viewer, rfqIds: string[], o: { now
+   const rows = (await tx.query(FACTS_SQL, [visible, now, QUOTATION_LAPSE_DAYS])).rows;
+   const colleague = await colleagueCounts(tx, visible);
+   const works = viewerWorks(viewer);
++  // round 6.0: the readiness checks and the booking legs are read for ALL the RFQs together (a handful of set-based queries, not several per RFQ), so a count over thousands of RFQs costs the same few reads
++  const checkIds = rows.filter((r) => (r.status === 'open' || r.status === 'paused') && !r.stands).map((r) => r.id as string);   // asked only where it can matter (an open RFQ whose quotation does not stand)
++  const readiness = await rfqReadinessMany(tx, checkIds);
++  const wonIds = rows.filter((r) => r.status === 'won').map((r) => r.id as string);
++  const legRows = wonIds.length ? (await tx.query(currentLegsManySql, [wonIds])).rows as LegRow[] : [];
++  const legState = await legStatesMany(tx, legRows);
++  const legsOf = new Map<string, LegState[]>();
++  for (const l of legRows) (legsOf.get(l.rfq_id) ?? legsOf.set(l.rfq_id, []).get(l.rfq_id)!).push(legState.get(l.id)!);
+   for (const r of rows) {
+-    // the readiness check is asked only where it can matter (an open RFQ whose quotation does not stand)
+     let needsCheck = false;
+-    if ((r.status === 'open' || r.status === 'paused') && !r.stands) {
+-      const readiness = await rfqReadiness(tx, r.id);
+-      needsCheck = !readiness.quotation.ok || r.reviews_open > 0 || r.email_unconfirmed === true;
+-    }
+-    const legs: LegState[] = [];
+-    if (r.status === 'won') for (const l of (await tx.query(currentLegsSql, [r.id])).rows as LegRow[]) legs.push((await stateOfRow(tx, l)).state);
++    if (readiness.has(r.id)) needsCheck = !readiness.get(r.id)!.quotation.ok || r.reviews_open > 0 || r.email_unconfirmed === true;
++    const legs: LegState[] = legsOf.get(r.id) ?? [];
+     const col = colleague.get(r.id);
+     out.set(r.id, workOf({
+       status: r.status, stage: r.stage, assigneeId: r.assignee_id ?? null, viewerId: viewer.userId, viewerWorks: works, passedOn: r.passed_on === true, needsCheck,
+@@ -343,10 +350,7 @@ export async function loadWorkList(tx: Tx, viewer: Viewer, o: { folder: SmartFol
+   const limit = Math.max(1, Math.min(Math.trunc(o.limit ?? WORK_PAGE) || WORK_PAGE, WORK_PAGE_MAX));
+   const me = viewer.userId;
+   const rows = (await tx.query(
+-    `SELECT r.id, r.reference, r.updated_at, r.thread_subject, coalesce(c.name, r.customer_name_read) AS customer,
+-            (SELECT count(*)::int FROM rfq_mail_ref x WHERE x.rfq_id = r.id) AS mails,
+-            (SELECT count(*)::int FROM wa_message w WHERE w.rfq_id = r.id) AS chats,
+-            (SELECT w.party_id FROM wa_message w WHERE w.rfq_id = r.id ORDER BY w.at DESC LIMIT 1) AS chat_party
++    `SELECT r.id, r.reference, r.updated_at, r.thread_subject, coalesce(c.name, r.customer_name_read) AS customer
+        FROM rfq r LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id
+       WHERE ${rfqVisibleSql(viewer, 1)} AND (r.assignee_id IS NULL OR r.assignee_id = $1::uuid)
+         AND (r.status IN ('open', 'paused')
+@@ -359,13 +363,20 @@ export async function loadWorkList(tx: Tx, viewer: Viewer, o: { folder: SmartFol
+     const w = work.get(r.id);
+     if (!w) continue;
+     for (const f of SMART_FOLDERS) if (inSmartFolder(w, f)) counts[f]++;
+-    if (inSmartFolder(w, o.folder)) all.push({ rfqId: r.id, reference: r.reference, customer: r.customer ?? null, subject: r.thread_subject ?? null, since: new Date(r.updated_at).toISOString(), mails: r.mails, chats: r.chats ?? 0, chatPartyId: r.chat_party ?? null, work: w });
++    if (inSmartFolder(w, o.folder)) all.push({ rfqId: r.id, reference: r.reference, customer: r.customer ?? null, subject: r.thread_subject ?? null, since: new Date(r.updated_at).toISOString(), mails: 0, chats: 0, chatPartyId: null, work: w });   // mails, chats: filled for the page only (below)
+   }
+   all.sort((a, b) => (a.since === b.since ? (a.rfqId < b.rfqId ? 1 : -1) : a.since < b.since ? 1 : -1));   // newest change first, then id (the order of the cursor)
+   const cur = parseCursor(o.cursor);
+   const rest = cur ? all.filter((i) => afterCursor(i, cur)) : all;
+   const page = rest.slice(0, limit);
+   const nextCursor = rest.length > limit ? cursorOf(page[page.length - 1]!) : null;
++  // round 6.0: the mail and chat counts of a row are read for the ONE PAGE only (set-based), never for every RFQ the folder counts run over
++  const pageIds = page.map((i) => i.rfqId);
++  if (pageIds.length) {
++    const mailsOf = new Map((await tx.query(`SELECT x.rfq_id, count(*)::int AS n FROM rfq_mail_ref x WHERE x.rfq_id = ANY($1::uuid[]) GROUP BY x.rfq_id`, [pageIds])).rows.map((m) => [m.rfq_id as string, m.n as number]));
++    const chatsOf = new Map((await tx.query(`SELECT DISTINCT ON (w.rfq_id) w.rfq_id, w.party_id, count(*) OVER (PARTITION BY w.rfq_id)::int AS n FROM wa_message w WHERE w.rfq_id = ANY($1::uuid[]) ORDER BY w.rfq_id, w.at DESC`, [pageIds])).rows.map((m) => [m.rfq_id as string, m]));
++    for (const i of page) { i.mails = mailsOf.get(i.rfqId) ?? 0; const c = chatsOf.get(i.rfqId); i.chats = c?.n ?? 0; i.chatPartyId = c?.party_id ?? null; }
++  }
+   const latest = page.length ? (await tx.query(
+     `SELECT DISTINCT ON (x.rfq_id) x.rfq_id, x.mailbox_id, x.provider_id, x.thread_id, x.role, x.direction, x.received_at
+        FROM rfq_mail_ref x JOIN mailbox mb ON mb.id = x.mailbox_id AND mb.tenant_id = x.tenant_id
+diff --git a/packages/intake/src/service/readiness.ts b/packages/intake/src/service/readiness.ts
+index 6e372685..dc15e7be 100644
+--- a/packages/intake/src/service/readiness.ts
++++ b/packages/intake/src/service/readiness.ts
+@@ -16,12 +16,28 @@ export interface Readiness { partnerRequests: { ok: boolean; missing: MissingIte
+ const snake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+ const equipmentOf = (e: Record<string, unknown>): Equipment => Object.fromEntries(Object.entries(e ?? {}).map(([k, v]) => [snake(k), v])) as Equipment;
+ 
++const RFQ_SQL = `SELECT r.id, r.customer_id, r.customer_pick_needed, r.image_read_fields, r.image_confirmed_at, r.possible_duplicate_of, r.hold_released_at, r.weight_kg, r.volume_cbm, r.goods, to_char(r.ready_date, 'YYYY-MM-DD') AS ready_date, r.incoterm, r.flags, c.name_confirmed
++     FROM rfq r LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id WHERE r.id = ANY($1::uuid[])`;
++const LANES_SQL = `SELECT rfq_id, seq, mode, origin_locode, origin_text, dest_locode, dest_text, equipment FROM rfq_lane WHERE rfq_id = ANY($1::uuid[]) ORDER BY rfq_id, seq`;
++
+ export async function rfqReadiness(tx: Tx, rfqId: string): Promise<Readiness> {
+-  const r = (await tx.query(
+-    `SELECT r.customer_id, r.customer_pick_needed, r.image_read_fields, r.image_confirmed_at, r.possible_duplicate_of, r.hold_released_at, r.weight_kg, r.volume_cbm, r.goods, to_char(r.ready_date, 'YYYY-MM-DD') AS ready_date, r.incoterm, r.flags, c.name_confirmed
+-     FROM rfq r LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id WHERE r.id = $1`, [rfqId])).rows[0];
+-  if (!r) return { partnerRequests: { ok: false, missing: [{ field: 'rfq', text: 'This RFQ could not be found.' }] }, quotation: { ok: false, missing: [] } };
+-  const lanes = (await tx.query(`SELECT seq, mode, origin_locode, origin_text, dest_locode, dest_text, equipment FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq`, [rfqId])).rows;
++  return (await rfqReadinessMany(tx, [rfqId])).get(rfqId) ?? notFoundReadiness();
++}
++
++const notFoundReadiness = (): Readiness => ({ partnerRequests: { ok: false, missing: [{ field: 'rfq', text: 'This RFQ could not be found.' }] }, quotation: { ok: false, missing: [] } });
++
++/** The readiness of many RFQs in two set-based reads (round 6.0: the folder counts ask it for every open RFQ); the rules are `readinessOf`, the same for one RFQ or five thousand. */
++export async function rfqReadinessMany(tx: Tx, rfqIds: string[]): Promise<Map<string, Readiness>> {
++  const out = new Map<string, Readiness>();
++  if (!rfqIds.length) return out;
++  const rows = (await tx.query(RFQ_SQL, [rfqIds])).rows;
++  const lanesOf = new Map<string, any[]>();
++  for (const l of (await tx.query(LANES_SQL, [rfqIds])).rows) (lanesOf.get(l.rfq_id) ?? lanesOf.set(l.rfq_id, []).get(l.rfq_id)!).push(l);
++  for (const r of rows) out.set(r.id, readinessOf(r, lanesOf.get(r.id) ?? []));
++  return out;
++}
++
++function readinessOf(r: any, lanes: any[]): Readiness {
+   if (!lanes.length) lanes.push({ seq: 1, mode: null, origin_locode: null, origin_text: null, dest_locode: null, dest_text: null, equipment: {} });
+   const missing: MissingItem[] = [];
+   const place = (locode: string | null, text: string | null) => (locode ? { status: 'known' } : text ? { status: 'uncertain' } : { status: 'empty' });
+diff --git a/packages/kernel/src/booking-state.ts b/packages/kernel/src/booking-state.ts
+index 4c953aef..8ded5c9d 100644
+--- a/packages/kernel/src/booking-state.ts
++++ b/packages/kernel/src/booking-state.ts
+@@ -37,6 +37,35 @@ export async function legFacts(tx: Tx, l: LegRow): Promise<LegFacts> {
+   const cd = l.confirmation_message_id ? (await tx.query(`SELECT status FROM rfq_message WHERE id = $1`, [l.confirmation_message_id])).rows[0]?.status ?? null : null;
+   return { protectionMessage: pm, reply, approval, confirmationDraft: cd };
+ }
++/**
++ * The facts of MANY legs in four set-based reads (round 6.0: the smart-folder counts must not cost a query per leg). Same four questions as `legFacts`, answered together; the result for a leg is the same.
++ * The reply question is per (rfq, partner), as the single one is.
++ */
++export async function legFactsMany(tx: Tx, legs: LegRow[]): Promise<Map<string, LegFacts>> {
++  const out = new Map<string, LegFacts>();
++  if (!legs.length) return out;
++  const msgIds = [...new Set(legs.flatMap((l) => [l.protection_message_id, l.confirmation_message_id]).filter((x): x is string => !!x))];
++  const apprIds = [...new Set(legs.map((l) => l.skip_approval_id).filter((x): x is string => !!x))];
++  const msg = new Map<string, string>();
++  if (msgIds.length) for (const r of (await tx.query(`SELECT id, status FROM rfq_message WHERE id = ANY($1::uuid[])`, [msgIds])).rows) msg.set(r.id, r.status);
++  const appr = new Map<string, string>();
++  if (apprIds.length) for (const r of (await tx.query(`SELECT id, status FROM approval_request WHERE id = ANY($1::uuid[])`, [apprIds])).rows) appr.set(r.id, r.status);
++  const replied = new Set<string>();
++  for (const r of (await tx.query(
++    `SELECT DISTINCT pr.rfq_id, pr.partner_id FROM partner_reply pr WHERE pr.purpose = 'protection' AND pr.rfq_id = ANY($1::uuid[])`, [[...new Set(legs.map((l) => l.rfq_id))]])).rows) replied.add(`${r.rfq_id}|${r.partner_id}`);
++  for (const l of legs) out.set(l.id, {
++    protectionMessage: l.protection_message_id ? msg.get(l.protection_message_id) ?? null : null,
++    reply: replied.has(`${l.rfq_id}|${l.partner_id}`),
++    approval: l.skip_approval_id ? appr.get(l.skip_approval_id) ?? null : null,
++    confirmationDraft: l.confirmation_message_id ? msg.get(l.confirmation_message_id) ?? null : null,
++  });
++  return out;
++}
++/** The state of many legs, set-based (the same answer as `stateOfRow` for each). */
++export async function legStatesMany(tx: Tx, legs: LegRow[]): Promise<Map<string, LegState>> {
++  const facts = await legFactsMany(tx, legs);
++  return new Map(legs.map((l) => [l.id, legStateOf({ ...l, cases: l.cases ?? [] } as never, facts.get(l.id)!)]));
++}
+ export const stateOfRow = async (tx: Tx, l: LegRow): Promise<{ state: LegState; facts: LegFacts }> => { const facts = await legFacts(tx, l); return { state: legStateOf({ ...l, cases: l.cases ?? [] } as never, facts), facts }; };
+ 
+ 
+?? packages/intake/test/inbox-counts-scale.db.test.ts
+?? tools/dev/bulk-rfqs.ts

@@ -1,0 +1,33 @@
+{
+  "id": "bol-001",
+  "template": "ocean-classic",
+  "condition": "digital",
+  "pdf": "bol-001.pdf",
+  "bol_number": "BWCL15083340",
+  "scac": "BWCL",
+  "carrier_name": "Bluewater Container Line",
+  "shipper_name": "Harborline Electronics Ltd.",
+  "consignee_name": "Sunfield Agro Exports Pvt. Ltd.",
+  "vessel": "MV PACIFIC LARKSPUR",
+  "voyage": "088E",
+  "port_of_loading": "Yokohama, Japan",
+  "port_of_discharge": "Busan, South Korea",
+  "origin": null,
+  "destination": null,
+  "container_numbers": [
+    "TRLU0936152",
+    "GESU7049120"
+  ],
+  "seal_numbers": [
+    "HLS763122",
+    "HLS614230"
+  ],
+  "trailer_number": null,
+  "pro_number": null,
+  "freight_terms": "Third Party",
+  "date_of_issue": "2026-04-15",
+  "total_packages": 36,
+  "total_weight_value": 12576.7,
+  "total_weight_unit": "KG",
+  "hazmat_un_numbers": null
+}

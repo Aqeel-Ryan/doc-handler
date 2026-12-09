@@ -1,0 +1,31 @@
+{
+  "id": "bol-024",
+  "template": "hazmat",
+  "condition": "fax",
+  "pdf": "bol-024.pdf",
+  "bol_number": "SHLX-6483871",
+  "scac": "SHLX",
+  "carrier_name": "Summit Haul Logistics",
+  "shipper_name": "Ironwood Furniture Mfg. Co.",
+  "consignee_name": "Elmwood Paper Products Corp.",
+  "vessel": null,
+  "voyage": null,
+  "port_of_loading": null,
+  "port_of_discharge": null,
+  "origin": "Columbus, OH 43228",
+  "destination": "Kent, WA 98032",
+  "container_numbers": null,
+  "seal_numbers": [
+    "CN439351"
+  ],
+  "trailer_number": "SH3226",
+  "pro_number": null,
+  "freight_terms": "Third Party",
+  "date_of_issue": "2026-05-03",
+  "total_packages": 20,
+  "total_weight_value": 16962,
+  "total_weight_unit": "LB",
+  "hazmat_un_numbers": [
+    "UN1263"
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "_note": "SYNTHETIC fixture, illustrative only. Not a real Maersk document. Do not use in place of real carrier samples for the Week-0 accuracy gate.",
+  "doc_type": "booking_confirmation",
+  "source_pdf": "maersk_booking_confirmation_sample.pdf",
+  "assertions": [
+    {"field_key": "booking.number", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "251304871"},
+    {"field_key": "booking.date", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "12-Sep-2026"},
+    {"field_key": "booking.customer_reference", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "MARSA-JOB-4471"},
+    {"field_key": "contract.service_contract_number", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "94581266"},
+
+    {"field_key": "party.shipper.name", "subject_type": "party_role", "subject_key": "role:shipper", "raw_value": "GULF TILES TRADING LLC, WAREHOUSE 12, JEBEL ALI FZ, DUBAI, UAE"},
+    {"field_key": "party.forwarder.name", "subject_type": "party_role", "subject_key": "role:forwarder", "raw_value": "AL WASL SHIPPING & FORWARDING LLC"},
+
+    {"field_key": "transport.vessel", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "MAERSK NADIA"},
+    {"field_key": "transport.voyage", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "628E"},
+    {"field_key": "transport.place_of_receipt", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "JEBEL ALI, AE"},
+    {"field_key": "transport.pol", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "JEBEL ALI, AE"},
+    {"field_key": "transport.pod", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "NHAVA SHEVA, IN"},
+    {"field_key": "transport.place_of_delivery", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "NHAVA SHEVA, IN"},
+    {"field_key": "transport.transhipment_port", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "N/A - DIRECT SERVICE"},
+    {"field_key": "transport.etd", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "18-Sep-2026"},
+    {"field_key": "transport.eta", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "24-Sep-2026"},
+
+    {"field_key": "container.equipment_type", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "40HC"},
+    {"field_key": "container.equipment_count", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "1"},
+    {"field_key": "cargo.commodity_description", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "CERAMIC TILES"},
+    {"field_key": "cargo.gross_weight", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "23,700.00 KGS"},
+    {"field_key": "cargo.measurement", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "58.000 CBM"},
+    {"field_key": "commercial.freight_terms", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "PREPAID"},
+    {"field_key": "commercial.movement_type", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "CY/CY"},
+
+    {"field_key": "deadline.si_cutoff", "subject_type": "shipment", "subject_key": "shipment",
+     "raw_value": "16-Sep-2026 10:00", "source_tz_hint": "Asia/Dubai", "deadline_kind": "si_cutoff"},
+    {"field_key": "deadline.vgm_cutoff", "subject_type": "shipment", "subject_key": "shipment",
+     "raw_value": "16-Sep-2026 14:00", "source_tz_hint": "Asia/Dubai", "deadline_kind": "vgm_cutoff"},
+    {"field_key": "deadline.cy_cutoff", "subject_type": "shipment", "subject_key": "shipment",
+     "raw_value": "17-Sep-2026 08:00", "source_tz_hint": "Asia/Dubai", "deadline_kind": "cy_cutoff"},
+    {"field_key": "deadline.booking_cutoff", "subject_type": "shipment", "subject_key": "shipment",
+     "raw_value": "18-Sep-2026 18:00", "source_tz_hint": "Asia/Dubai", "deadline_kind": "vessel_cutoff_etd",
+     "note": "labelled 'Vessel Cut-off (ETD)' on the doc — treat as ETD marker, not a distinct actionable deadline; do not double-count against booking_cutoff in deadline table"}
+  ]
+}

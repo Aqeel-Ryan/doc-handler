@@ -1,0 +1,35 @@
+{
+  "id": "bol-004",
+  "template": "ocean-classic",
+  "condition": "scan",
+  "pdf": "bol-004.pdf",
+  "bol_number": "BWCL48244668",
+  "scac": "BWCL",
+  "carrier_name": "Bluewater Container Line",
+  "shipper_name": "Vantage Polymer Industries",
+  "consignee_name": "Redwood Packaging Solutions",
+  "vessel": "MV SILVER TERN",
+  "voyage": "064E",
+  "port_of_loading": "Rotterdam, Netherlands",
+  "port_of_discharge": "Long Beach, CA, USA",
+  "origin": null,
+  "destination": null,
+  "container_numbers": [
+    "AGLU1448784",
+    "BWCU0954913",
+    "CDGU1655489"
+  ],
+  "seal_numbers": [
+    "CN6657518",
+    "SL2594707",
+    "SL1940600"
+  ],
+  "trailer_number": null,
+  "pro_number": null,
+  "freight_terms": "Third Party",
+  "date_of_issue": "2026-07-02",
+  "total_packages": 66,
+  "total_weight_value": 20602.8,
+  "total_weight_unit": "KG",
+  "hazmat_un_numbers": null
+}

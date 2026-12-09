@@ -1,0 +1,31 @@
+{
+  "id": "bol-007",
+  "template": "ocean-modern",
+  "condition": "digital",
+  "pdf": "bol-007.pdf",
+  "bol_number": "PCSC62413173",
+  "scac": "PCSC",
+  "carrier_name": "Pacific Crest Shipping Co.",
+  "shipper_name": "Ironwood Furniture Mfg. Co.",
+  "consignee_name": "Cascadia Home Goods Inc.",
+  "vessel": "MV IRON GATE",
+  "voyage": "205W",
+  "port_of_loading": "Shanghai, China",
+  "port_of_discharge": "Busan, South Korea",
+  "origin": null,
+  "destination": null,
+  "container_numbers": [
+    "TRLU4081610"
+  ],
+  "seal_numbers": [
+    "SL4417013"
+  ],
+  "trailer_number": null,
+  "pro_number": null,
+  "freight_terms": "Prepaid",
+  "date_of_issue": "2026-03-24",
+  "total_packages": 35,
+  "total_weight_value": 2571.1,
+  "total_weight_unit": "KG",
+  "hazmat_un_numbers": null
+}

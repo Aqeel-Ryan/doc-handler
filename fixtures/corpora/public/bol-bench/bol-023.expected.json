@@ -1,0 +1,29 @@
+{
+  "id": "bol-023",
+  "template": "ltl-freight",
+  "condition": "fax",
+  "pdf": "bol-023.pdf",
+  "bol_number": "RLFS-6726465",
+  "scac": "RLFS",
+  "carrier_name": "Redline Freight Systems",
+  "shipper_name": "Cascadia Home Goods Inc.",
+  "consignee_name": "Novatek Industrial Supply Co.",
+  "vessel": null,
+  "voyage": null,
+  "port_of_loading": null,
+  "port_of_discharge": null,
+  "origin": "Reno, NV 89506",
+  "destination": "Columbus, OH 43228",
+  "container_numbers": null,
+  "seal_numbers": [
+    "CN4282253"
+  ],
+  "trailer_number": "RL7517",
+  "pro_number": "659411283",
+  "freight_terms": "Third Party",
+  "date_of_issue": "2026-02-19",
+  "total_packages": 16,
+  "total_weight_value": 14526,
+  "total_weight_unit": "LB",
+  "hazmat_un_numbers": null
+}

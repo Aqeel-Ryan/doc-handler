@@ -1,0 +1,42 @@
+{
+  "_note": "SYNTHETIC fixture, illustrative only. Not a real CMA CGM document. Do not use in place of real carrier samples for the Week-0 accuracy gate.",
+  "doc_type": "booking_confirmation",
+  "carrier": "CMA CGM",
+  "source_pdf": "cmacgm_booking_confirmation_sample.pdf",
+  "assertions": [
+    {"field_key": "booking.number", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "CMACGMDXB0091827"},
+    {"field_key": "booking.date", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "11-Sep-2026"},
+    {"field_key": "booking.customer_reference", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "MARSA-JOB-6113"},
+    {"field_key": "contract.service_contract_number", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "SC-2026-04471"},
+
+    {"field_key": "party.shipper.name", "subject_type": "party_role", "subject_key": "role:shipper", "raw_value": "NOOR PLASTICS MANUFACTURING FZCO, JEBEL ALI, UAE"},
+    {"field_key": "party.forwarder.name", "subject_type": "party_role", "subject_key": "role:forwarder", "raw_value": "SEVEN SEAS CARGO SERVICES LLC"},
+
+    {"field_key": "transport.vessel", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "CMA CGM AL NASR"},
+    {"field_key": "transport.voyage", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "0FE6TW1MA"},
+    {"field_key": "transport.pol", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "JEBEL ALI"},
+    {"field_key": "transport.pod", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "DOHA (HAMAD PORT)"},
+    {"field_key": "transport.transhipment_port", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "N/A"},
+    {"field_key": "transport.etd", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "22-Sep-2026"},
+    {"field_key": "transport.eta", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "25-Sep-2026"},
+
+    {"field_key": "container.equipment_type", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "40GP"},
+    {"field_key": "container.equipment_count", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "1"},
+    {"field_key": "cargo.commodity_description", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "PLASTIC HOUSEHOLD GOODS"},
+    {"field_key": "cargo.gross_weight", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "19,850.00 KGS"},
+    {"field_key": "cargo.measurement", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "62.400 CBM"},
+    {"field_key": "commercial.freight_terms", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "COLLECT"},
+    {"field_key": "commercial.movement_type", "subject_type": "shipment", "subject_key": "shipment", "raw_value": "CY/CY"},
+
+    {"field_key": "deadline.si_cutoff", "subject_type": "shipment", "subject_key": "shipment",
+     "raw_value": "19-Sep-2026 09:00", "source_tz_hint": "Asia/Dubai", "deadline_kind": "si_cutoff",
+     "note": "labelled 'SI Cut Off (DOC)' - abbreviation style differs again from both other fixtures"},
+    {"field_key": "deadline.vgm_cutoff", "subject_type": "shipment", "subject_key": "shipment",
+     "raw_value": "19-Sep-2026 12:00", "source_tz_hint": "Asia/Dubai", "deadline_kind": "vgm_cutoff"},
+    {"field_key": "deadline.cy_cutoff", "subject_type": "shipment", "subject_key": "shipment",
+     "raw_value": "20-Sep-2026 06:00", "source_tz_hint": "Asia/Dubai", "deadline_kind": "cy_cutoff"},
+    {"field_key": "deadline.booking_cutoff", "subject_type": "shipment", "subject_key": "shipment",
+     "raw_value": "22-Sep-2026 16:00", "source_tz_hint": "Asia/Dubai", "deadline_kind": "vessel_cutoff_etd",
+     "note": "this carrier collapses port cut-off and ETD into one labelled row ('Port Cut Off / ETD') - watch for this ambiguity when the two legitimately differ"}
+  ]
+}

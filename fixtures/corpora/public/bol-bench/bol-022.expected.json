@@ -1,0 +1,29 @@
+{
+  "id": "bol-022",
+  "template": "vics-straight",
+  "condition": "fax",
+  "pdf": "bol-022.pdf",
+  "bol_number": "RLFS-3799527",
+  "scac": "RLFS",
+  "carrier_name": "Redline Freight Systems",
+  "shipper_name": "Vantage Polymer Industries",
+  "consignee_name": "Silverleaf Medical Products",
+  "vessel": null,
+  "voyage": null,
+  "port_of_loading": null,
+  "port_of_discharge": null,
+  "origin": "Columbus, OH 43228",
+  "destination": "Joliet, IL 60436",
+  "container_numbers": null,
+  "seal_numbers": [
+    "HLS8736597"
+  ],
+  "trailer_number": "RL3387",
+  "pro_number": null,
+  "freight_terms": "Prepaid",
+  "date_of_issue": "2026-03-29",
+  "total_packages": 22,
+  "total_weight_value": 735,
+  "total_weight_unit": "LB",
+  "hazmat_un_numbers": null
+}

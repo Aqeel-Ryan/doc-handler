@@ -1,0 +1,35 @@
+{
+  "id": "bol-018",
+  "template": "house-nvocc",
+  "condition": "digital",
+  "pdf": "bol-018.pdf",
+  "bol_number": "CDGF41109409",
+  "scac": "CDGF",
+  "carrier_name": "Crossdock Global Forwarding Ltd.",
+  "shipper_name": "Meridian Fastener Works LLC",
+  "consignee_name": "Redwood Packaging Solutions",
+  "vessel": "MV PACIFIC LARKSPUR",
+  "voyage": "088E",
+  "port_of_loading": "Rotterdam, Netherlands",
+  "port_of_discharge": "Kaohsiung, Taiwan",
+  "origin": null,
+  "destination": null,
+  "container_numbers": [
+    "TRLU3802440",
+    "PCSU6753737",
+    "CDGU3876719"
+  ],
+  "seal_numbers": [
+    "EU1096086",
+    "EU1136955",
+    "EU3392751"
+  ],
+  "trailer_number": null,
+  "pro_number": null,
+  "freight_terms": "Collect",
+  "date_of_issue": "2026-03-06",
+  "total_packages": 930,
+  "total_weight_value": 8255.2,
+  "total_weight_unit": "KG",
+  "hazmat_un_numbers": null
+}

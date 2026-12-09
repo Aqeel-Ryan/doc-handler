@@ -1,0 +1,186 @@
+{
+  "name": "bol-bench",
+  "seed": 713,
+  "docs": [
+    {
+      "id": "bol-001",
+      "template": "ocean-classic",
+      "scan": false,
+      "pdf": "pdfs/bol-001.pdf",
+      "gt": "gt/bol-001.json"
+    },
+    {
+      "id": "bol-002",
+      "template": "ocean-classic",
+      "scan": false,
+      "pdf": "pdfs/bol-002.pdf",
+      "gt": "gt/bol-002.json"
+    },
+    {
+      "id": "bol-003",
+      "template": "ocean-classic",
+      "scan": true,
+      "pdf": "pdfs/bol-003.pdf",
+      "gt": "gt/bol-003.json"
+    },
+    {
+      "id": "bol-004",
+      "template": "ocean-classic",
+      "scan": true,
+      "pdf": "pdfs/bol-004.pdf",
+      "gt": "gt/bol-004.json"
+    },
+    {
+      "id": "bol-005",
+      "template": "ocean-modern",
+      "scan": false,
+      "pdf": "pdfs/bol-005.pdf",
+      "gt": "gt/bol-005.json"
+    },
+    {
+      "id": "bol-006",
+      "template": "ocean-modern",
+      "scan": false,
+      "pdf": "pdfs/bol-006.pdf",
+      "gt": "gt/bol-006.json"
+    },
+    {
+      "id": "bol-007",
+      "template": "ocean-modern",
+      "scan": false,
+      "pdf": "pdfs/bol-007.pdf",
+      "gt": "gt/bol-007.json"
+    },
+    {
+      "id": "bol-008",
+      "template": "vics-straight",
+      "scan": false,
+      "pdf": "pdfs/bol-008.pdf",
+      "gt": "gt/bol-008.json"
+    },
+    {
+      "id": "bol-009",
+      "template": "vics-straight",
+      "scan": false,
+      "pdf": "pdfs/bol-009.pdf",
+      "gt": "gt/bol-009.json"
+    },
+    {
+      "id": "bol-010",
+      "template": "vics-straight",
+      "scan": true,
+      "pdf": "pdfs/bol-010.pdf",
+      "gt": "gt/bol-010.json"
+    },
+    {
+      "id": "bol-011",
+      "template": "vics-straight",
+      "scan": true,
+      "pdf": "pdfs/bol-011.pdf",
+      "gt": "gt/bol-011.json"
+    },
+    {
+      "id": "bol-012",
+      "template": "ltl-freight",
+      "scan": false,
+      "pdf": "pdfs/bol-012.pdf",
+      "gt": "gt/bol-012.json"
+    },
+    {
+      "id": "bol-013",
+      "template": "ltl-freight",
+      "scan": false,
+      "pdf": "pdfs/bol-013.pdf",
+      "gt": "gt/bol-013.json"
+    },
+    {
+      "id": "bol-014",
+      "template": "ltl-freight",
+      "scan": true,
+      "pdf": "pdfs/bol-014.pdf",
+      "gt": "gt/bol-014.json"
+    },
+    {
+      "id": "bol-015",
+      "template": "hazmat",
+      "scan": false,
+      "pdf": "pdfs/bol-015.pdf",
+      "gt": "gt/bol-015.json"
+    },
+    {
+      "id": "bol-016",
+      "template": "hazmat",
+      "scan": false,
+      "pdf": "pdfs/bol-016.pdf",
+      "gt": "gt/bol-016.json"
+    },
+    {
+      "id": "bol-017",
+      "template": "hazmat",
+      "scan": true,
+      "pdf": "pdfs/bol-017.pdf",
+      "gt": "gt/bol-017.json"
+    },
+    {
+      "id": "bol-018",
+      "template": "house-nvocc",
+      "scan": false,
+      "pdf": "pdfs/bol-018.pdf",
+      "gt": "gt/bol-018.json"
+    },
+    {
+      "id": "bol-019",
+      "template": "house-nvocc",
+      "scan": false,
+      "pdf": "pdfs/bol-019.pdf",
+      "gt": "gt/bol-019.json"
+    },
+    {
+      "id": "bol-020",
+      "template": "house-nvocc",
+      "scan": true,
+      "pdf": "pdfs/bol-020.pdf",
+      "gt": "gt/bol-020.json"
+    },
+    {
+      "id": "bol-021",
+      "template": "ocean-classic",
+      "scan": true,
+      "hard": true,
+      "pdf": "pdfs/bol-021.pdf",
+      "gt": "gt/bol-021.json"
+    },
+    {
+      "id": "bol-022",
+      "template": "vics-straight",
+      "scan": true,
+      "hard": true,
+      "pdf": "pdfs/bol-022.pdf",
+      "gt": "gt/bol-022.json"
+    },
+    {
+      "id": "bol-023",
+      "template": "ltl-freight",
+      "scan": true,
+      "hard": true,
+      "pdf": "pdfs/bol-023.pdf",
+      "gt": "gt/bol-023.json"
+    },
+    {
+      "id": "bol-024",
+      "template": "hazmat",
+      "scan": true,
+      "hard": true,
+      "pdf": "pdfs/bol-024.pdf",
+      "gt": "gt/bol-024.json"
+    },
+    {
+      "id": "bol-025",
+      "template": "house-nvocc",
+      "scan": true,
+      "hard": true,
+      "pdf": "pdfs/bol-025.pdf",
+      "gt": "gt/bol-025.json"
+    }
+  ]
+}

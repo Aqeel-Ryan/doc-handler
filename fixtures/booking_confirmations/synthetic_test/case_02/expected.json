@@ -1,0 +1,10 @@
+{
+  "vessel": "TESTSHIP PIONEER",
+  "voyage": "22E",
+  "etd_utc": "2026-10-20T15:00:00Z",
+  "si_cutoff_utc": "2026-10-18T09:00:00Z",
+  "vgm_cutoff_utc": "2026-10-17T05:00:00Z",
+  "cy_cutoff_utc": "2026-10-19T17:00:00Z",
+  "dg_cutoff_utc": null,
+  "booking_cutoff_utc": "2026-10-10T14:00:00Z"
+}

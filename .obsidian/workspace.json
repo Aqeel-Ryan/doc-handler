@@ -1,0 +1,230 @@
+{
+  "main": {
+    "id": "8efa5e9fe53ccfcc",
+    "type": "split",
+    "children": [
+      {
+        "id": "1d194a1072da3291",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "06a1b223733cb774",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "deployment-sesh.md",
+                "mode": "source",
+                "source": false
+              },
+              "icon": "lucide-file",
+              "title": "deployment-sesh"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "vertical"
+  },
+  "left": {
+    "id": "eb951920c1666828",
+    "type": "split",
+    "children": [
+      {
+        "id": "519fc0d094d58db6",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "e64965b396791a33",
+            "type": "leaf",
+            "state": {
+              "type": "file-explorer",
+              "state": {
+                "sortOrder": "alphabetical",
+                "autoReveal": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-folder-closed",
+              "title": "Files"
+            }
+          },
+          {
+            "id": "42f61d8a0d682079",
+            "type": "leaf",
+            "state": {
+              "type": "search",
+              "state": {
+                "query": "",
+                "matchingCase": false,
+                "explainSearch": false,
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical"
+              },
+              "icon": "lucide-search",
+              "title": "Search"
+            }
+          },
+          {
+            "id": "615656a3d867a070",
+            "type": "leaf",
+            "state": {
+              "type": "bookmarks",
+              "state": {
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-bookmark",
+              "title": "Bookmarks"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300
+  },
+  "right": {
+    "id": "5cf7a91086983ff5",
+    "type": "split",
+    "children": [
+      {
+        "id": "d4360cf904326b42",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "9070d156c475380a",
+            "type": "leaf",
+            "state": {
+              "type": "backlink",
+              "state": {
+                "file": "README.md",
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical",
+                "showSearch": false,
+                "searchQuery": "",
+                "backlinkCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-coming-in",
+              "title": "Backlinks"
+            }
+          },
+          {
+            "id": "2c436b05efbb77d5",
+            "type": "leaf",
+            "state": {
+              "type": "outgoing-link",
+              "state": {
+                "file": "README.md",
+                "linksCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-going-out",
+              "title": "Outgoing links"
+            }
+          },
+          {
+            "id": "b35bd16b517af959",
+            "type": "leaf",
+            "state": {
+              "type": "tag",
+              "state": {
+                "sortOrder": "frequency",
+                "useHierarchy": true,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-tags",
+              "title": "Tags"
+            }
+          },
+          {
+            "id": "0a5457452c1805ea",
+            "type": "leaf",
+            "state": {
+              "type": "all-properties",
+              "state": {
+                "sortOrder": "frequency",
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-archive",
+              "title": "All properties"
+            }
+          },
+          {
+            "id": "ee352977690e21c4",
+            "type": "leaf",
+            "state": {
+              "type": "outline",
+              "state": {
+                "file": "README.md",
+                "followCursor": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-list",
+              "title": "Outline"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300,
+    "collapsed": true
+  },
+  "left-ribbon": {
+    "hiddenItems": {
+      "switcher:Open quick switcher": false,
+      "graph:Open graph view": false,
+      "canvas:Create new canvas": false,
+      "daily-notes:Open today's daily note": false,
+      "templates:Insert template": false,
+      "command-palette:Open command palette": false,
+      "bases:Create new base": false
+    }
+  },
+  "active": "06a1b223733cb774",
+  "lastOpenFiles": [
+    "packages/access/src/sedX2BsXe",
+    "docs/reference/API-ERRORS.md",
+    "apps/api/test/openapi.unit.test.ts",
+    "apps/api/src/route-catalogue.ts",
+    "packages/kernel/test/error-codes.unit.test.ts",
+    "packages/kernel/src/error-codes.ts",
+    "apps/api/test/operator-gcp-cost.db.test.ts",
+    "apps/web/app/operator/(console)/gcp-cost/page.tsx",
+    "apps/web/app/operator/(console)/gcp-cost",
+    "packages/access/test/gcp-cost.unit.test.ts",
+    "packages/access/src/sedD2bMkJ",
+    "packages/access/src/gcp-cost.ts",
+    "docs/DEPLOYMENT.md",
+    "deployment-sesh.md",
+    "docs/records/AGENT-CHAT-RECORD-2026-11-10.md",
+    "docs/archive/AGENT-CHAT-RECORD-2026-11-10.md",
+    "docs/plans/AGENT-PROTOTYPE.md",
+    "README.md",
+    "docs/archive/DEV-DB-RESET.md",
+    "docs/archive/STATE-OF-DOCUMENTS.md",
+    "docs/records/TRACKING-OPTIONS.md",
+    "docs/records/JEV-EVALUATION.md",
+    "docs/plans/WHAT-I-NEED-FROM-YOU.md",
+    "docs/plans/OCR-BAKEOFF.md",
+    "docs/plans/EXTRACTION-V2-EVAL-PLAN.md",
+    "docs/guides/ZOHO-AND-IMAP-SETUP.md",
+    "docs/guides/MICROSOFT-SETUP.md",
+    "docs/guides/GOOGLE-SETUP.md",
+    "docs/guides/running-locally.md",
+    "docs/reference/PRE-DEPLOY-CHECKLIST.md",
+    "docs/reference/MIGRATIONS-RULE.md",
+    "docs/reference/DEPARTMENTS-AND-SALES.md",
+    "docs/reference/DOCUMENT-FIELDS.md",
+    "docs/reference/WORDING.md",
+    "docs/reference/DECISIONS.md",
+    "docs/reference/SPEC.md"
+  ]
+}

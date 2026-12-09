@@ -1,0 +1,29 @@
+{
+  "id": "bol-011",
+  "template": "vics-straight",
+  "condition": "scan",
+  "pdf": "bol-011.pdf",
+  "bol_number": "IBTC-3165257",
+  "scac": "IBTC",
+  "carrier_name": "Ironbridge Trucking Co.",
+  "shipper_name": "Sunfield Agro Exports Pvt. Ltd.",
+  "consignee_name": "Granite Peak Tool Company",
+  "vessel": null,
+  "voyage": null,
+  "port_of_loading": null,
+  "port_of_discharge": null,
+  "origin": "Allentown, PA 18103",
+  "destination": "Reno, NV 89506",
+  "container_numbers": null,
+  "seal_numbers": [
+    "CN1423569"
+  ],
+  "trailer_number": "IB3812",
+  "pro_number": null,
+  "freight_terms": "Prepaid",
+  "date_of_issue": "2026-04-03",
+  "total_packages": 10,
+  "total_weight_value": 8660,
+  "total_weight_unit": "LB",
+  "hazmat_un_numbers": null
+}

@@ -1,0 +1,10 @@
+{
+  "vessel": "TESTSHIP EXPLORER",
+  "voyage": "001W",
+  "etd_utc": "2026-10-15T16:00:00Z",
+  "si_cutoff_utc": "2026-10-13T02:00:00Z",
+  "vgm_cutoff_utc": "2026-10-12T06:00:00Z",
+  "cy_cutoff_utc": "2026-10-15T00:00:00Z",
+  "dg_cutoff_utc": "2026-10-08T06:00:00Z",
+  "booking_cutoff_utc": null
+}

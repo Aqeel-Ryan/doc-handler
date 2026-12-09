@@ -1,0 +1,31 @@
+{
+  "id": "bol-015",
+  "template": "hazmat",
+  "condition": "digital",
+  "pdf": "bol-015.pdf",
+  "bol_number": "SHLX-9161091",
+  "scac": "SHLX",
+  "carrier_name": "Summit Haul Logistics",
+  "shipper_name": "Cascadia Home Goods Inc.",
+  "consignee_name": "Meridian Fastener Works LLC",
+  "vessel": null,
+  "voyage": null,
+  "port_of_loading": null,
+  "port_of_discharge": null,
+  "origin": "Kent, WA 98032",
+  "destination": "Ontario, CA 91761",
+  "container_numbers": null,
+  "seal_numbers": [
+    "HLS3008626"
+  ],
+  "trailer_number": "SH4164",
+  "pro_number": null,
+  "freight_terms": "Third Party",
+  "date_of_issue": "2026-03-27",
+  "total_packages": 7,
+  "total_weight_value": 8284,
+  "total_weight_unit": "LB",
+  "hazmat_un_numbers": [
+    "UN3480"
+  ]
+}
