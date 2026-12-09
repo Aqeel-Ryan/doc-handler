@@ -42,6 +42,7 @@
   "freight_partner": "A freight partner (agent, shipping line, airline, haulier ...) the company asks for prices.",
   "fx_rate": "An exchange rate the company entered: 1 unit of base is rate units of quote.",
   "inbound_ledger": "One row per mail MARSA looked at: what was decided and why, never the mail's text.",
+  "key_rotation": "A key rotation of one key ring (or the one-time sealing of the stored files): which key it moves every sealed record to, its runs, and the old keys retired once nothing used them. Key ids and counts only.",
   "lane_review": "A question MARSA raises about a lane (for example a price that stops short of the destination) and its answer.",
   "lcl_digest": "One weekly digest text the worker prepared for a person: their own LCL RFQs quoted or won in the week, no prices (never sent by MARSA).",
   "lcl_digest_setting": "Where one person's weekly LCL digest is addressed (an address inside the company), set once by the person.",
@@ -1766,6 +1767,54 @@
   },
   "inbound_ledger.tenant_id": {
    "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "key_rotation.counts": {
+   "d": "What the latest run did: records sealed again, plain files sealed, WhatsApp files moved, unreadable, older versions removed (counts only)."
+  },
+  "key_rotation.finished_at": {
+   "d": "When the rotation was found complete (UTC)."
+  },
+  "key_rotation.id": {
+   "d": "Unique identifier of the row."
+  },
+  "key_rotation.last_run_at": {
+   "d": "When the latest run started (UTC)."
+  },
+  "key_rotation.purpose": {
+   "d": "The key ring: MFA, MAIL, LEARN, WA or FILE.",
+   "f": [
+    "auth"
+   ]
+  },
+  "key_rotation.remaining": {
+   "d": "What still used another key after the latest run, by key id (counts only)."
+  },
+  "key_rotation.retired_keys": {
+   "d": "The old key ids recorded as retired after the rotation completed (then removed from the server).",
+   "f": [
+    "auth"
+   ]
+  },
+  "key_rotation.runs": {
+   "d": "How many times the re-seal ran (a run that stopped is carried on by the next)."
+  },
+  "key_rotation.started_at": {
+   "d": "When the first run started (UTC)."
+  },
+  "key_rotation.started_by": {
+   "d": "Who ran it (the operator's command, a system actor).",
+   "f": [
+    "auth"
+   ]
+  },
+  "key_rotation.status": {
+   "d": "running until no record of the ring names another key; then complete."
+  },
+  "key_rotation.to_key": {
+   "d": "The id of the key every record is sealed with again (the active key); never the key itself.",
+   "f": [
+    "auth"
+   ]
   },
   "lane_review.answer": {
    "d": "The person's answer, as a code."

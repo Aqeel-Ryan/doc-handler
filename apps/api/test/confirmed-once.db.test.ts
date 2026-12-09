@@ -7,7 +7,7 @@ import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
-import { reviewAccuracy } from '@spot/kernel';
+import { reviewAccuracy, sealedObjectStore } from '@spot/kernel';
 import { setPdfRendererForTests } from '@spot/quoting/pdf';
 import { MemoryObjectStore } from '@spot/storage';
 import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
@@ -48,7 +48,7 @@ const unassign = (id: string) => sql((tx) => tx.query(`UPDATE rfq SET assignee_i
 beforeAll(async () => {
   setPdfRendererForTests(async () => new TextEncoder().encode('%PDF-1.4 fake quotation'));
   await ownerDb().query(`INSERT INTO ref_unlocode (code, country, name, functions, source) VALUES ('CNSHA','CN','Shanghai','1-------','test'), ('QAHMD','QA','BGN/PCGN1956 - HAMAD','1-------','test'), ('AEJEA','AE','Jebel Ali','1-------','test') ON CONFLICT DO NOTHING`);
-  const app = await createApp({ db: appDb(), now: () => new Date(), files: { store: new MemoryObjectStore(), scanner: { scan: async () => ({ clean: true }) } as never } });
+  const app = await createApp({ db: appDb(), now: () => new Date(), files: { store: sealedObjectStore(new MemoryObjectStore()), scanner: { scan: async () => ({ clean: true }) } as never } });
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;

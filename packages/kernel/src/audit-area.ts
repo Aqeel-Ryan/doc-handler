@@ -43,6 +43,8 @@ export const AUDIT_AREAS: ReadonlyArray<readonly [prefix: string, area: AuditAre
   ['whatsapp.', 'business'], ['whatsapp.line_', 'security'], ['whatsapp.retention_', 'security'], ['whatsapp.purged', 'security'],
   // round 4.4, the staff line: a person linking or unlinking their own number (and the code made for it) is a security and setup event, as a device is; a press and the alert switches are business
   ['whatsapp.link', 'security'], ['whatsapp.unlinked', 'security'],
+  // round 5.2: the sealing of stored files and the key rotations ('keys.resealed', 'keys.files_sealed', 'keys.retired': the ring, the key ids and counts, never a key or a value): the Admin's security events
+  ['keys.', 'security'],
 ];
 
 /** The area of an action: the longest matching start, else 'none'. */

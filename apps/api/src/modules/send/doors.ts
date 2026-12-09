@@ -2,6 +2,7 @@ import { withTenant, type Db } from '@spot/db';
 import { decryptTokens, encryptTokens, Gmail, googleConfig, microsoftConfig, parseEml, type ImapMailboxRow } from '@spot/mail';
 import { ImapSender, OutlookSender } from '@spot/mail/send';
 import { MemoryObjectStore, type ObjectStore } from '@spot/storage';
+import { sealedObjectStore } from '@spot/kernel';
 import type { Deps } from '../../common/deps.ts';
 
 /**
@@ -53,8 +54,8 @@ export function openDoor(db: Db, tenantId: string, mb: Record<string, any>): Doo
 }
 
 /** Where quotation PDFs are kept: the configured store; with the fake door and no store (the browser-test stack) an in-memory one, so the test needs no S3. */
-let memory: MemoryObjectStore | null = null;
+let memory: ObjectStore | null = null;
 export function storeFor(deps: Pick<Deps, 'files'>): ObjectStore | null {
   if (deps.files) return deps.files.store;
-  return fakeSendEnabled() ? (memory ??= new MemoryObjectStore()) : null;
+  return fakeSendEnabled() ? (memory ??= sealedObjectStore(new MemoryObjectStore())) : null;   // sealed like every stored file (round 5.2)
 }

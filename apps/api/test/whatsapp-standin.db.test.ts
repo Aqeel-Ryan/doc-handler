@@ -13,7 +13,7 @@ import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { acceptInvite } from '@spot/access';
 import { withTenant, type Tx } from '@spot/db';
-import type { JsonTask } from '@spot/kernel';
+import { sealedObjectStore, type JsonTask } from '@spot/kernel';
 import { setPdfRendererForTests } from '@spot/quoting/pdf';
 import { MemoryObjectStore } from '@spot/storage';
 import { CUSTOMER_TEMPLATES, fetchPendingMedia, GraphMediaSource, numberHmac, processPending, type AnswerHook } from '@spot/intake/whatsapp';
@@ -60,7 +60,7 @@ async function work() {
   await fetchPendingMedia(appDb(), tenant, { source: new GraphMediaSource(), store: files, scanner: { id: 'test-scan', scan: async () => ({ clean: true, result: 'clean' }) } });
   return sql((tx) => processPending(tx, { reader: null, now: new Date(), force: true, onAnswer }));
 }
-const files = new MemoryObjectStore();
+const files = sealedObjectStore(new MemoryObjectStore());   // round 5.2: every stored file is sealed
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const lineView = async (which: 'customer' | 'staff') => (await call('GET', '/settings/whatsapp', admin)).json.lines[which];
 

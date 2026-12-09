@@ -4,6 +4,7 @@ import { assertSafeAuthConfig } from '@spot/access';
 import { installUsageSink, jsonReaderFromEnv } from '@spot/llm';
 import { ensureLocalImageStep } from '@spot/vision';
 import { objectStoreFromEnv, scannerFromEnv } from '@spot/storage';
+import { filesSealable, sealedObjectStore } from '@spot/kernel';
 import { createApp } from './app.module.ts';
 import { fakeComposeDeps, fakeInboxDeps, fakeInboxEnabled, fakeInboxFetch } from './modules/inbox/fake-inbox.ts';
 
@@ -15,7 +16,11 @@ installUsageSink(db);                // no model call is made without a usage re
 ensureLocalImageStep();           // round 4.1 (decision 70): the local reading step (Tesseract, on this server) is installed before any image can reach the gateway; without it every image is refused
 const reader = jsonReaderFromEnv(db);  // null unless a model is switched on: then the rules read everything. Always the name-shield gateway, with each company's dictionary from the database (decision 28)
 let files = null;
-try { files = { store: objectStoreFromEnv(process.env), scanner: scannerFromEnv(process.env) }; await files.store.ensureReady(); } catch (e) { console.error(`file storage is not available: ${(e as Error).message}. Partner replies can be pasted, but their attachments cannot be kept.`); files = null; }
+try {
+  // round 5.2: every stored file is sealed (FILE key ring, packages/kernel/src/sealed-files.ts); without a FILE key nothing is kept
+  if (!filesSealable(process.env)) throw new Error('FILE_KEY is not set: stored files are sealed, so none can be kept (docs/records/SEALING.md)');
+  files = { store: sealedObjectStore(objectStoreFromEnv(process.env)), scanner: scannerFromEnv(process.env) }; await files.store.ensureReady();
+} catch (e) { console.error(`file storage is not available: ${(e as Error).message}. Partner replies can be pasted, but their attachments cannot be kept.`); files = null; }
 let scanner = null;   // its own: showing a mail attachment needs the scan, never the store
 try { scanner = scannerFromEnv(process.env); } catch (e) { console.error(`no malware scanner: ${(e as Error).message}. Mail attachments are not shown.`); }
 // The browser tests' fake mail provider (apps/api/src/modules/inbox/fake-inbox.ts): only with E2E_FAKE_MAIL=1, never in production.

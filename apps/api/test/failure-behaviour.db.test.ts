@@ -9,6 +9,7 @@ import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
 import { setPdfRendererForTests } from '@spot/quoting/pdf';
 import { MemoryObjectStore } from '@spot/storage';
+import { sealedObjectStore } from '@spot/kernel';   // round 5.2: the API is given a sealed store only
 import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 import { fakeOutbox } from '../src/modules/send/doors.ts';
@@ -67,7 +68,7 @@ const row = (mid: string) => sql(async (tx) => (await tx.query(`SELECT status, e
 beforeAll(async () => {
   setPdfRendererForTests(async () => new TextEncoder().encode('%PDF-1.4 fake quotation'));
   await ownerDb().query(`INSERT INTO ref_unlocode (code, country, name, functions, source) VALUES ('CNSHA','CN','Shanghai','1-------','test'), ('QAHMD','QA','BGN/PCGN1956 - HAMAD','1-------','test') ON CONFLICT DO NOTHING`);
-  const app = await createApp({ db: appDb(), now: () => new Date(), reader: downReader as never, files: { store, scanner: { scan: async () => ({ clean: true }) } as never } });
+  const app = await createApp({ db: appDb(), now: () => new Date(), reader: downReader as never, files: { store: sealedObjectStore(store), scanner: { scan: async () => ({ clean: true }) } as never } });
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;

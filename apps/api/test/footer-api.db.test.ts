@@ -12,6 +12,7 @@ import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
 import { setPdfRendererForTests } from '@spot/quoting/pdf';
 import { MemoryObjectStore, ObjectMissing, type ObjectStore } from '@spot/storage';
+import { fileKeyIdOf, sealedObjectStore } from '@spot/kernel';
 import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 import { fakeOutbox } from '../src/modules/send/doors.ts';
@@ -47,6 +48,7 @@ class FlakyStore implements ObjectStore {
   async purge(key: string) { this.purged.push(key); return this.inner.purge(key); }
 }
 const store = new FlakyStore();
+const sealedStore = sealedObjectStore(store);   // round 5.2: the API is given the sealed store; `store` is the raw one under it
 let scanVerdict: 'clean' | 'dirty' | 'down' = 'clean';
 
 const CUSTOMER = 'Zebrafinch Trading Company', CUSTOMER_MAIL = 'quillon@zebrafinch-trading.test';
@@ -81,7 +83,7 @@ beforeAll(async () => {
   setPdfRendererForTests(async () => new TextEncoder().encode('%PDF-1.4 fake quotation'));
   await ownerDb().query(`INSERT INTO ref_unlocode (code, country, name, functions, source) VALUES ('CNSHA','CN','Shanghai','1-------','test'), ('QAHMD','QA','BGN/PCGN1956 - HAMAD','1-------','test') ON CONFLICT DO NOTHING`);
   const app = await createApp({
-    db: appDb(), now: () => new Date(), files: { store, scanner: { scan: async () => ({ clean: true }) } as never },
+    db: appDb(), now: () => new Date(), files: { store: sealedStore, scanner: { scan: async () => ({ clean: true }) } as never },
     scanner: { scan: async () => { if (scanVerdict === 'down') throw new Error('scanner down'); return { clean: scanVerdict === 'clean' }; } },
   });
   await app.listen(0, '127.0.0.1');
@@ -179,7 +181,8 @@ describe('the logo: up to 5 MB, shrunk to 600 x 200 and 150 KB and re-encoded, s
     expect(a.json.logo.dataUrl).toMatch(/^data:image\/png;base64,/);
     const key1 = await sql(async (tx) => (await tx.query(`SELECT logo_key FROM user_footer WHERE user_id = $1`, [omar.id])).rows[0].logo_key as string);
     expect(key1).toMatch(new RegExp(`^footers/${tenant}/${omar.id}/[0-9a-f-]{36}\\.png$`));
-    const kept = await store.get(key1);
+    expect(fileKeyIdOf(await store.inner.get(key1))).toBe('default');   // kept sealed (round 5.2)
+    const kept = await sealedStore.get(key1);
     expect(Buffer.from(kept).subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(true);   // what the encoder wrote (re-encoded: the upload's own bytes are not kept)
     expect((await sharp(kept).metadata()).exif).toBeUndefined();
     expect(a.text).not.toContain(key1);   // the key is never handed out: no public address of the picture exists

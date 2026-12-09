@@ -28,6 +28,7 @@ export const E2E_ENV: Record<string, string> = {
   REDIS_URL: `redis://127.0.0.1:${process.env.REDIS_PORT ?? 6389}/${process.env.E2E_REDIS_DB ?? 5}`,   // E2E_REDIS_DB: another queue database when two runs share one Redis (with E2E_DB and the ports)
   LLM_MODE: 'replay', ANTHROPIC_API_KEY: '',
   MFA_KEY: Buffer.alloc(32, 5).toString('base64'), MAIL_TOKEN_KEY: Buffer.alloc(32, 6).toString('base64'), LEARNING_KEY: Buffer.alloc(32, 8).toString('base64'),
+  FILE_KEY: Buffer.alloc(32, 15).toString('base64'),   // round 5.2: every stored file is sealed (no FILE key: the API and the worker keep no files)
   API_PORT: String(ports.api), WEB_PORT: String(ports.web), HOST: '127.0.0.1',
   API_URL: `http://127.0.0.1:${ports.api}`, WEB_ORIGIN: `http://127.0.0.1:${ports.web}`,
   INTERNAL_PROXY_SECRET: 'e2e-proxy-secret-0123456789abcdef',   // `next start` runs as production: the web service refuses to start without it

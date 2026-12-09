@@ -2,6 +2,7 @@
 process.env.WA_TOKEN_KEY ??= Buffer.alloc(32, 31).toString('base64');
 process.env.WA_PHONE_KEY ??= Buffer.alloc(32, 32).toString('base64');
 import 'reflect-metadata';
+import { sealedObjectStore } from '@spot/kernel';   // round 5.2: the API is given a sealed store only
 import type { Server } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -501,7 +502,7 @@ beforeAll(async () => {
     scanner: { scan: async () => ({ clean: true }) },
     inbox: { withPort: async (_db, _mb, _o, run) => run(walkPort, {} as never), manage: async () => undefined, manageFolder: async () => null },
     compose: { withPort: (async (_db: unknown, mb: string, _u: string, _o: unknown, run: (p: unknown, m: unknown, r: unknown) => Promise<unknown>) => run(walkCompose, { id: mb, address: 'a@b.test', sendAllowed: true, sendPaused: false }, walkPort)) as never },
-    files: { store: { ensureReady: async () => {}, put: async (k, v) => { blobs.set(k, v); return { versionId: null }; }, get: async (k) => blobs.get(k)!, purge: async () => 0 }, scanner: { scan: async () => ({ clean: true }) } as never },
+    files: { store: sealedObjectStore({ ensureReady: async () => {}, put: async (k: string, v: Uint8Array) => { blobs.set(k, v); return { versionId: null }; }, get: async (k: string) => blobs.get(k)!, purge: async () => 0 }), scanner: { scan: async () => ({ clean: true }) } as never },
   });
   await app.listen(0, '127.0.0.1');
   http = app.getHttpServer();

@@ -4,10 +4,11 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
  * Encryption keys with ids (D-57). Every secret MARSA keeps encrypted (two-step sign-in secrets, mailbox tokens, IMAP passwords) is
  * written as  v2.<keyId>.<iv>.<tag>.<ciphertext>  (AES-256-GCM, base64 parts, the purpose and key id bound in as additional data), so a
  * record names the key that sealed it. Several keys can be loaded at once: new records use the ACTIVE key, old ones are read with the key
- * they name. `pnpm keys:reencrypt` moves every record to the active key, after which the old key can be dropped.
+ * they name. `pnpm keys:rotate` (round 5.2, packages/kernel/src/key-rotation.ts, docs/records/SEALING.md) moves every record of a ring to the active key and says when the old key is unused.
  *
- * Environment, per purpose (MFA: two-step sign-in secrets; MAIL: mailbox tokens and passwords):
- *   MFA_KEY / MAIL_TOKEN_KEY / LEARNING_KEY  the original single key (32 bytes, base64). Loaded under the id "default".
+ * Environment, per purpose (MFA: two-step sign-in secrets; MAIL: mailbox tokens and passwords; LEARN: the per-company learning secret; WA: WhatsApp text, numbers and line secrets;
+ * FILE: every stored file, round 5.2):
+ *   MFA_KEY / MAIL_TOKEN_KEY / LEARNING_KEY / WA_TOKEN_KEY / FILE_KEY  the original single key (32 bytes, base64). Loaded under the id "default".
  *   MFA_KEYS / MAIL_TOKEN_KEYS         more keys: "id=base64,id=base64" (ids: letters, digits, _ and -, up to 32).
  *   MFA_KEY_ACTIVE / MAIL_TOKEN_KEY_ACTIVE   the id that seals new records. Default: the first id in the list, else "default".
  *
@@ -15,14 +16,19 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
  * (a wrong key fails the GCM tag check) and are rewritten with an id by the re-encrypt job. Nothing here logs a key or a value.
  */
 
-export type KeyPurpose = 'MFA' | 'MAIL' | 'LEARN' | 'WA';
+export type KeyPurpose = 'MFA' | 'MAIL' | 'LEARN' | 'WA' | 'FILE';
+/** Every key ring (round 5.2: the rotation job walks them all). */
+export const KEY_PURPOSES: readonly KeyPurpose[] = ['MFA', 'MAIL', 'LEARN', 'WA', 'FILE'];
 
 const ENV: Record<KeyPurpose, { single: string; many: string; active: string }> = {
   MFA: { single: 'MFA_KEY', many: 'MFA_KEYS', active: 'MFA_KEY_ACTIVE' },
   MAIL: { single: 'MAIL_TOKEN_KEY', many: 'MAIL_TOKEN_KEYS', active: 'MAIL_TOKEN_KEY_ACTIVE' },
   LEARN: { single: 'LEARNING_KEY', many: 'LEARNING_KEYS', active: 'LEARNING_KEY_ACTIVE' },   // seals the per-company secret that keys the learned entries; with no key, nothing is learned or suggested
   WA: { single: 'WA_TOKEN_KEY', many: 'WA_TOKEN_KEYS', active: 'WA_TOKEN_KEY_ACTIVE' },   // round 4.3: seals WhatsApp message text, customer numbers and profile names, and a line's token and app secret (decision 33)
+  FILE: { single: 'FILE_KEY', many: 'FILE_KEYS', active: 'FILE_KEY_ACTIVE' },   // round 5.2: seals EVERY stored file (partner-reply files, quotation and hand-over PDFs, logos, the protection document, WhatsApp media): sealed-files.ts
 };
+/** The environment variables of a ring (for messages and the operator's notes; never a value). */
+export const keyEnvNames = (purpose: KeyPurpose): { single: string; many: string; active: string } => ({ ...ENV[purpose] });
 export const DEFAULT_KEY_ID = 'default';
 export const UNVERSIONED = 'unversioned';
 const ID_RE = /^[A-Za-z0-9_-]{1,32}$/;

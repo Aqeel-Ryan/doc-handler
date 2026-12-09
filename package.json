@@ -11,6 +11,8 @@
     "db:test:create": "tsx tools/dev/create-test-db.ts",
     "company:create": "tsx tools/scripts/company-create.ts",
     "owner:reset": "tsx tools/scripts/owner-reset.ts",
+    "keys:rotate": "tsx tools/scripts/keys-rotate.ts",
+    "files:seal": "tsx tools/scripts/keys-rotate.ts run --purpose FILE",
     "unlocode:import": "tsx tools/scripts/import-unlocode.ts",
     "dev:api": "pnpm --filter @spot/api dev",
     "dev:web": "pnpm --filter @spot/web dev",

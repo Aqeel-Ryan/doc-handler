@@ -14,7 +14,7 @@ import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { acceptInvite } from '@spot/access';
 import { withTenant, type Tx } from '@spot/db';
-import type { JsonReader, JsonTask } from '@spot/kernel';
+import { fileKeyIdOf, sealedObjectStore, type JsonReader, type JsonTask } from '@spot/kernel';
 import { setPdfRendererForTests } from '@spot/quoting/pdf';
 import { MemoryObjectStore } from '@spot/storage';
 import { fetchPendingMedia, keyHash, MemoryMediaSource, MemoryWaTransport, numberHmac, openWa, processPending, purgeWhatsApp, rfqFromChat, sealWa, signBody, verifyHash, waBind, type AnswerHook } from '@spot/intake/whatsapp';
@@ -33,7 +33,8 @@ type Who = { cookie: string; csrf: string; id: string };
 let owner: Who, admin: Who, sara: Who, omar: Who, mina: Who;
 const PW = 'correct-horse-battery';
 const meta = new MemoryWaTransport();
-const files = new MemoryObjectStore();
+const rawFiles = new MemoryObjectStore();
+const files = sealedObjectStore(rawFiles);   // round 5.2: the store the API and the worker are given seals every file
 const visionAsked: JsonTask[] = [];
 const visionReader: JsonReader = { id: 'capture-vision', readJson: async (t) => { visionAsked.push(t); return null; } };
 const cookieOf = (h: Headers) => (h.get('set-cookie') ?? '').split(';')[0]!;
@@ -457,8 +458,8 @@ describe('files: kept like text (the owner\'s ruling, 8 Dec 2026): malware-scann
     const photo = await media('wamid.f1'), voice = await media('wamid.f2'), doc = await media('wamid.f3'), bad = await media('wamid.f4');
     expect([photo.kind, voice.kind, doc.kind]).toEqual(['image', 'audio', 'pdf']);   // judged by the bytes (the photo was declared image/jpeg; it is a PNG)
     expect(bad).toMatchObject({ status: 'refused_malware', object_key: null });
-    const sealed = Buffer.from(await files.get(photo.object_key));
-    expect(sealed.toString('utf8').startsWith('v3.')).toBe(true);
+    const sealed = Buffer.from(await rawFiles.get(photo.object_key));
+    expect(fileKeyIdOf(sealed)).toBe('default');   // sealed the way every stored file is (FILE ring, round 5.2)
     expect(sealed.includes(PNG.subarray(0, 8))).toBe(false);   // the store holds ciphertext only
     const p = await fileOf(photo.id, sara);
     expect(p).toMatchObject({ status: 200, type: 'image/png' });
@@ -479,7 +480,7 @@ describe('files: kept like text (the owner\'s ruling, 8 Dec 2026): malware-scann
   });
   it('[wa:media-no-orphan] the object key is on the row before the object is written: a write that fails after the store took the bytes leaves no orphan (the purge finds it)', async () => {
     await post(inbound(FROM, 'wamid.f5', { type: 'image', image: { id: 'm-photo', mime_type: 'image/jpeg' } }));
-    const flaky = { put: async (k: string, b: Uint8Array, t: string) => { await files.put(k, b, t); throw new Error('the store answered badly'); }, get: (k: string) => files.get(k), purge: (k: string) => files.purge(k) };
+    const flaky = { sealed: true, put: async (k: string, b: Uint8Array, t: string) => { await files.put(k, b, t); throw new Error('the store answered badly'); }, get: (k: string) => files.get(k), purge: (k: string) => files.purge(k) };
     await fetchPendingMedia(appDb(), tenant, { source, store: flaky, scanner });
     const row = await media('wamid.f5');
     expect(row).toMatchObject({ status: 'not_stored' });

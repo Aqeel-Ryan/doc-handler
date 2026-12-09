@@ -11,7 +11,7 @@ import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { acceptInvite } from '@spot/access';
 import { withTenant, type Tx } from '@spot/db';
-import { recordReview, reviewAccuracy } from '@spot/kernel';
+import { recordReview, reviewAccuracy, sealedObjectStore } from '@spot/kernel';
 import { pauseRfq } from '@spot/outcome/service';
 import { setPdfRendererForTests } from '@spot/quoting/pdf';
 import { MemoryObjectStore } from '@spot/storage';
@@ -69,7 +69,7 @@ beforeAll(async () => {
   setPdfRendererForTests(async () => new TextEncoder().encode('%PDF-1.4 fake quotation'));
   for (const [code, c, name, fn] of PLACES) await ownerDb().query(`INSERT INTO ref_unlocode (code, country, name, functions, source) VALUES ($1,$2,$3,$4,'test') ON CONFLICT DO NOTHING`, [code, c, name, fn]);
   const app = await createApp({
-    db: appDb(), now: () => new Date(), reader: reader as never, files: { store: new MemoryObjectStore(), scanner: { scan: async () => ({ clean: true }) } as never },
+    db: appDb(), now: () => new Date(), reader: reader as never, files: { store: sealedObjectStore(new MemoryObjectStore()), scanner: { scan: async () => ({ clean: true }) } as never },
     readAttachment: async () => ({ text: '', scanned: false }),
     fetchOriginal: async (_db, mb, ref) => items.get(`${mb}:${ref}`) ?? null,
     inbox: { withPort: (async (_db: unknown, mailboxId: string, _o: unknown, run: (p: MailReadPort) => Promise<unknown>) => run(portOf(mailboxId))) as never, manage: async () => undefined },

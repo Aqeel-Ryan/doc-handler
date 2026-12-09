@@ -1,13 +1,13 @@
-# Partner-reply recording run, 2026-12-08 (DRY PASS: replay only, no live call)
+# Partner-reply recording run, 2026-12-09 (DRY PASS: replay only, no live call)
 
-Model readings: 54 of 57 cases (3 without one).
-Synthetic replies only (fixtures/partner-cases), 57 cases, today = 2026-12-01. Live calls: 0 answered, 0 refused/failed (cap 62, counting both); cost from the usage log USD 0.000000 (cap 0.6). Replayed from cassettes: 108.
+Model readings: 57 of 57 cases (0 without one).
+Synthetic replies only (fixtures/partner-cases), 57 cases, today = 2026-12-01. Live calls: 0 answered, 0 refused/failed (cap 62, counting both); cost from the usage log USD 0.000000 (cap 0.6). Replayed from cassettes: 114.
 Tokens (live calls): 0 in, 0 out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): 0.
 
 ## Per task
 - no live call was made
 
-## Outcome and fields: rules alone match a person's reading in 56 of 57 cases; the model asked directly in 44 of 54; the whole flow (rules check the model) in 52 of 54. The rules' and the model's outcome differ in 2.
+## Outcome and fields: rules alone match a person's reading in 56 of 57 cases; the model asked directly in 46 of 57; the whole flow (rules check the model) in 55 of 57. The rules' and the model's outcome differ in 2.
 (A case counts as right when every field the truth sets matches: outcome, currency, unit, price, routing, via port, coverage, transit, validity, warnings, total.)
 
 | case | group | truth | rules alone | model (direct) | whole flow | differences |
@@ -30,7 +30,7 @@ Tokens (live calls): 0 in, 0 out. Failed reads in the usage log (refused calls, 
 | air-aed-a2a | en/AIR | quote AED 4.1/per_kg | quote AED 4.1/per_kg | quote AED 4.1/per_kg | quote AED 4.1/per_kg | agree |
 | air-inr-via | en/AIR | quote INR 310/per_kg | quote INR 310/per_kg | quote INR 310/per_kg | quote INR 310/per_kg | agree |
 | sig-air | en/AIR signature | quote USD 2.75/per_kg | quote USD 2.75/per_kg | quote USD 2.75/per_kg | quote USD 2.75/per_kg | agree |
-| ar-air | ar/AIR | quote USD 3.1/per_kg | quote USD 3.1/per_kg | (no cassette) | - | agree |
+| ar-air | ar/AIR | quote USD 3.1/per_kg | quote USD 3.1/per_kg | quote USD 3.1/per_kg | quote USD 3.1/per_kg | agree |
 | decline-air | en/decline | declined | declined | declined | declined | agree |
 | ftl-qar | en/FTL | quote QAR 4800/per_truck | quote QAR 4800/per_truck | quote QAR 4800/per_truck | quote QAR 4800/per_truck | agree |
 | ftl-sar-d2d | en/FTL | quote SAR 3900/per_truck | quote SAR 3900/per_truck | quote SAR 3900/per_truck | quote SAR 3900/per_truck | agree |
@@ -45,12 +45,12 @@ Tokens (live calls): 0 in, 0 out. Failed reads in the usage log (refused calls, 
 | stop-excl-inland | stop/en | quote USD 2050/per_container | quote USD 2050/per_container | quote USD 2050/per_container | quote USD 2050/per_container | 1 |
 | stop-ptp-only | stop/en | quote USD 58/per_cbm | quote USD 58/per_cbm | quote USD 58/per_cbm | quote USD 58/per_cbm | 1 |
 | stop-arabic-port | stop/ar | quote USD 2100/per_container | quote USD 2100/per_container | quote USD 2100/per_container | quote USD 2100/per_container | 1 |
-| stop-arabic-undelivered | stop/ar | quote USD 1950/per_container | quote USD 1950/per_container | (no cassette) | - | agree |
+| stop-arabic-undelivered | stop/ar | quote USD 1950/per_container | quote USD 1950/per_container | quote USD 1950/per_container | quote USD 1950/per_container | 1 |
 | hard-options | hard/options | options (2) | options (2) | options (2) | options (2) | agree |
 | hard-allin | hard/all-in | quote USD 2150/per_container | quote USD 2150/per_container | quote USD 2150/per_container | quote USD 2150/per_container | agree |
 | hard-wm | hard/W-M | quote USD 48/per_cbm | quote USD 48/per_cbm | quote USD 48/per_cbm | quote USD 48/per_cbm | agree |
 | hard-decline | hard/decline | declined | declined | declined | declined | agree |
-| hard-arabic | hard/Arabic | quote USD 2050/per_container | quote USD 2050/per_container | (no cassette) | - | agree |
+| hard-arabic | hard/Arabic | quote USD 2050/per_container | quote USD 2050/per_container | quote USD 2050/per_container | quote USD 2050/per_container | agree |
 | hard-coverage-jebel-ali | hard/coverage | quote USD 2300/per_container | quote USD 2300/per_container | quote USD 2300/per_container | quote USD 2300/per_container | agree |
 | hard-via-colombo | hard/routing | quote USD 1650/per_container | quote USD 1650/per_container | quote USD 1650/per_container | quote USD 1650/per_container | agree |
 | hard-no-routing | hard/routing | quote USD 1720/per_container | quote USD 1720/per_container | quote USD 1720/per_container | quote USD 1720/per_container | agree |
@@ -73,12 +73,12 @@ Tokens (live calls): 0 in, 0 out. Failed reads in the usage log (refused calls, 
 ## Stop-short statements
 Cases with a stop-short statement (truth.stopShort): 5 of 57 (stop-excl-inland, stop-ptp-only, stop-arabic-port, stop-arabic-undelivered, hard-coverage-jebel-ali).
 - the RULES alone caught: 5 of 5
-- the MODEL asked directly caught: 4 of 5 (1 not asked yet: no cassette); the model has no "limited" field, so this counts its coverage_text holding a limiting phrase
-- the WHOLE FLOW caught: 4 of 5 (1 without a model reading yet)
+- the MODEL asked directly caught: 5 of 5; the model has no "limited" field, so this counts its coverage_text holding a limiting phrase
+- the WHOLE FLOW caught: 5 of 5
 - stop-excl-inland: rules caught; model caught; flow caught
 - stop-ptp-only: rules caught; model caught; flow caught
 - stop-arabic-port: rules caught; model caught; flow caught
-- stop-arabic-undelivered: rules caught; model not asked; flow n/a
+- stop-arabic-undelivered: rules caught; model caught; flow caught
 - hard-coverage-jebel-ali: rules caught; model caught; flow caught
 False alarms (a reading that says stop-short where the truth does not): rules 0, whole flow 0.
 
@@ -89,6 +89,7 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **stop-excl-inland** (stop/en) coverage: rules {"from":null,"to":"port","covers_to":null} / model null / truth {"from":null,"to":"port","covers_to":null}: RULES right
 - **stop-ptp-only** (stop/en) coverage: rules {"from":"port","to":"port","covers_to":null} / model {"from":"port","to":"port","covers_to":"Hamad"} / truth {"from":"port","to":"port","covers_to":null}: RULES right
 - **stop-arabic-port** (stop/ar) coverage: rules {"from":null,"to":"port","covers_to":null} / model {"from":null,"to":"port","covers_to":"ميناء جبل علي"} / truth {"from":null,"to":"port","covers_to":null}: RULES right
+- **stop-arabic-undelivered** (stop/ar) coverage: rules {"from":null,"to":"port","covers_to":null} / model {"from":null,"to":"port","covers_to":"حمد"} / truth {"from":null,"to":"port","covers_to":null}: RULES right
 - **hard-dotted-figure** (hard/figure) outcome: rules "options" / model "quote" / truth "options": RULES right
 - **hard-dotted-figure** (hard/figure) options: rules 2 / model 0 / truth 2: RULES right
 - **hard-pss** (hard/surcharge) warnings: rules true / model false / truth true: RULES right
@@ -113,6 +114,7 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **fcl-inr-d2d**: The place the model gave for where the rate stops (“Doha warehouse”) is not stated in the sentence as where it is delivered or stops: it was left out.
 - **stop-ptp-only**: The place the model gave for where the rate stops (“Hamad”) is not stated in the sentence as where it is delivered or stops: it was left out.
 - **stop-arabic-port**: The place the model gave for where the rate stops (“ميناء جبل علي”) is not stated in the sentence as where it is delivered or stops: it was left out.
+- **stop-arabic-undelivered**: The place the model gave for where the rate stops (“حمد”) is not stated in the sentence as where it is delivered or stops: it was left out.
 - **hard-dotted-figure**: “3.700” is written with a dot and exactly three digits: it could be 3.7 or 3,700. Nothing was taken; pick the one the partner means.
 - **unit-ar-indic**: The basis the model gave (“الحاوية ٤٠ قدم”) is not in the mail: it was left out.
 
@@ -120,10 +122,10 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - none
 
 ## Live calls a recording run would make now (dry pass: counted, not made)
-Requests whose cassette is missing for the current prompt and the SHIELDED text (one per cassette key): **3**, expected about **USD 0.0211** at the earlier runs' average cost per call.
+Requests whose cassette is missing for the current prompt and the SHIELDED text (one per cassette key): **0**, expected about **USD 0.0000** at the earlier runs' average cost per call.
 This script's cap: 62 calls or USD 0.6 (MAX_CALLS / MAX_USD; ONLY=affected uses 30 calls / USD 0.3). The cap covers the calls needed.
 
 | task | model | live calls | cases | most calls in one case | USD per call (earlier runs) | expected USD | per-call figure from |
 |---|---|---|---|---|---|---|---|
-| partner-quote | claude-sonnet-5-5 | 3 | 3 | 1 | 0.007037 | 0.0211 | 735 earlier calls (usage logs) |
+| (none) | | 0 | 0 | 0 | | 0 | |
 Whole-flow requests (replayed, never recorded) with no cassette, among the cases that have one for the direct ask: 0.

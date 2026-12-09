@@ -1,4 +1,4 @@
-# Model recording run, 2026-12-08 (DRY PASS: replay only, no live call)
+# Model recording run, 2026-12-09 (DRY PASS: replay only, no live call)
 
 Synthetic mail only (fixtures/mail-cases). 82 cases. Live calls: 0 answered, 0 refused/failed (cap 150, counting both); cost from the usage log USD 0.000000 (cap 0.5).
 Tokens: 0 in, 0 out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): 0.

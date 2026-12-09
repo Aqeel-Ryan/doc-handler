@@ -41,7 +41,5 @@ export function waKeysReady(env: NodeJS.ProcessEnv = process.env): boolean {
 /** A number as a person sees it in a list: only the last four digits ("+••• 1234"). The whole number is shown only in a chat the person opened. */
 export const maskedNumber = (n: string | null): string => (n ? `+••• ${digitsOf(n).slice(-4)}` : '');
 
-/** A file's bytes, sealed like message text (the WA key ring, bound to its row): what the object store keeps is ciphertext only. */
-export const sealBytes = (bytes: Uint8Array, bind: string, env: NodeJS.ProcessEnv = process.env): Uint8Array => new TextEncoder().encode(seal('WA', Buffer.from(bytes).toString('base64'), env, bind));
-/** The bytes of a sealed file; throws when it does not open (a wrong key, another row, a changed object). */
-export const openBytes = (sealed: Uint8Array, bind: string, env: NodeJS.ProcessEnv = process.env): Uint8Array => new Uint8Array(Buffer.from(open('WA', new TextDecoder().decode(sealed), env, bind).plaintext, 'base64'));
+// A WhatsApp file is no longer sealed here: since round 5.2 every stored file is sealed by the sealed object store (packages/kernel/src/sealed-files.ts, FILE key ring). The files sealed here
+// before (the WA ring, bound to `wa_message.media:<row>`) are opened by that store (openLegacyWaFile) and moved to the FILE ring by `pnpm files:seal`.

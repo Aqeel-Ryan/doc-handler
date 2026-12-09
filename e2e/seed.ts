@@ -9,7 +9,7 @@ import { addSecondLane, createRfq, markImageRead, raiseCustomerLegReview, upsert
 import { importList, screenRfq } from '@spot/sanctions/service';
 import { loadEnv } from '@spot/db/env';
 import { loadUnlocode, parseUnlocodeCsv } from '@spot/db/unlocode';
-import { UNLOCODE_SEED_PATH } from '@spot/kernel';
+import { sealedObjectStore, UNLOCODE_SEED_PATH } from '@spot/kernel';
 import { createHash } from 'node:crypto';
 import { objectStoreFromEnv } from '../packages/storage/src/index.ts';
 import { SEEDED_PHOTO } from './seed-files.ts';
@@ -195,7 +195,7 @@ await withTenant(db, c.tenantId, async (tx) => {
 });
 // Round 8 (images): per language, "Image Read" holds a price read from a photo (unconfirmed, with its reply and file and the sentence the model transcribed) beside a typed price;
 // "Image Unreadable" holds a reply whose file could not be read, so the way in is entering the price by hand.
-const store = objectStoreFromEnv(process.env);   // the same object store the API reads from (run.ts points both at the MinIO container)
+const store = sealedObjectStore(objectStoreFromEnv(process.env));   // the same object store the API reads from (run.ts points both at the MinIO container), sealed as the API's is (round 5.2)
 await store.ensureReady();
 await withTenant(db, c.tenantId, async (tx) => {
   const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
@@ -213,8 +213,8 @@ await withTenant(db, c.tenantId, async (tx) => {
       const reply = (await tx.query(`INSERT INTO partner_reply (tenant_id, rfq_id, partner_id, source, subject, body, outcome, read_by, note, received_at) VALUES (app_current_tenant(), $1, $2, 'mail', 'Re: rate', 'See the attached photo.', $3, $4, $5, now()) RETURNING id`,
         [rfq.id, pid, kind === 'Image Read' ? 'quote' : 'nothing', kind === 'Image Read' ? 'model' : null, kind === 'Image Read' ? null : 'This file could not be read: the photo is too blurred to read the numbers. Enter the price by hand.'])).rows[0].id as string;
       const file = (await tx.query(`INSERT INTO partner_reply_file (tenant_id, reply_id, filename, mime_type, bytes, sha256, object_key, status, read_status, read_note) VALUES (app_current_tenant(), $1, 'rates-photo.jpg', 'image/jpeg', $5, $6, $2, 'stored', $3, $4) RETURNING id`,
-        [reply, `e2e/${reply}/rates-photo.jpg`, kind === 'Image Read' ? 'read' : 'not_read', kind === 'Image Read' ? null : 'not read: the photo is too blurred to read the numbers', SEEDED_PHOTO.length, createHash('sha256').update(SEEDED_PHOTO).digest('hex')])).rows[0].id as string;
-      await store.put(`e2e/${reply}/rates-photo.jpg`, SEEDED_PHOTO, 'image/jpeg');
+        [reply, `partner-replies/${c.tenantId}/${reply}/rates-photo.jpg`, kind === 'Image Read' ? 'read' : 'not_read', kind === 'Image Read' ? null : 'not read: the photo is too blurred to read the numbers', SEEDED_PHOTO.length, createHash('sha256').update(SEEDED_PHOTO).digest('hex')])).rows[0].id as string;
+      await store.put(`partner-replies/${c.tenantId}/${reply}/rates-photo.jpg`, SEEDED_PHOTO, 'image/jpeg');   // the product's key shape: a sealed file is bound to its company
       if (kind === 'Image Unreadable') continue;
       await tx.query(
         `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, reply_id, currency, unit_amount, unit, total_amount, transit_days, valid_until, routing, coverage, charges, source, confidence, evidence, read_from_image, image_files)

@@ -9,6 +9,7 @@ import { acceptInvite } from '@spot/access';
 import { withTenant, type Tx } from '@spot/db';
 import { closePdfEngine, pdfEngineAvailable } from '@spot/quoting/pdf';
 import { MemoryObjectStore } from '@spot/storage';
+import { sealedObjectStore } from '@spot/kernel';
 import { HANDOVER_ORPHAN_GRACE_MS, sweepHandoverFiles } from '@spot/outcome/service';
 import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
@@ -85,7 +86,7 @@ const later = () => new Date(Date.now() + HANDOVER_ORPHAN_GRACE_MS + 60_000);
 
 beforeAll(async () => {
   await ownerDb().query(`INSERT INTO ref_unlocode (code, country, name, functions, source) VALUES ('CNSHA','CN','Shanghai','1-------','test'), ('QAHMD','QA','BGN/PCGN1956 - HAMAD','1-------','test') ON CONFLICT DO NOTHING`);
-  const app = await createApp({ db: appDb(), now: () => new Date(), files: { store, scanner: { scan: async () => ({ clean: true }) } as never } });
+  const app = await createApp({ db: appDb(), now: () => new Date(), files: { store: sealedObjectStore(store), scanner: { scan: async () => ({ clean: true }) } as never } });   // round 5.2: sealed, as the API's store is
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;

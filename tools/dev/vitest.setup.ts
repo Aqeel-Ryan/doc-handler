@@ -32,6 +32,7 @@ process.env.SPOT_RATE_LIMIT_SCALE = '1000';   // the route limits (apps/api/src/
 process.env.MFA_KEY = Buffer.alloc(32, 7).toString('base64');
 process.env.MAIL_TOKEN_KEY = Buffer.alloc(32, 9).toString('base64');
 process.env.LEARNING_KEY = Buffer.alloc(32, 11).toString('base64');
+process.env.FILE_KEY = Buffer.alloc(32, 14).toString('base64');   // round 5.2: seals every stored file
 
 if (process.env.SPOT_RECORD !== '1') {
   process.env.LLM_MODE = 'replay';

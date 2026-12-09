@@ -9,7 +9,7 @@ export const DEPS = Symbol('DEPS');
 export interface WhatsAppDeps { transport?: import('@spot/intake/whatsapp').WaTransport }
 /** `reader`: the model, or null (the rules read everything). `fetchOriginal`: fetches one mail again from its mailbox (replaced in tests). */
 /** `files`: where a partner's attachments are kept and the scan they pass first; null when no store is set up (replies can still be pasted). */
-export interface Files { store: import('@spot/storage').ObjectStore; scanner: import('@spot/storage').MalwareScanner }
+export interface Files { store: import('@spot/kernel').SealedObjectStore; scanner: import('@spot/storage').MalwareScanner }   // round 5.2: only a SEALED store can be given (packages/kernel/src/sealed-files.ts)
 /** `scanner`: the malware scan a mail attachment passes before it is shown; none: it is not shown. */
 /**
  * `inbox`: the live inbox's seams (tests replace them; production leaves it out). `options`: provider settings and the IMAP certificate for the fakes. `withPort`: opens a mailbox's read port

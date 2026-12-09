@@ -3,6 +3,8 @@ export * from './passed-on.ts';
 export * from './booking-state.ts';
 export * from './audit-area.ts';
 export * from './keyring.ts';
+export * from './sealed-files.ts';
+export * from './key-rotation.ts';
 export * from './timeline.ts';
 export * from './visibility.ts';
 export * from './llm-mode.ts';

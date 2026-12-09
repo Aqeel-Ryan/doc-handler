@@ -3,13 +3,13 @@
 import { withoutTenant, withTenant, type Db } from '@spot/db';
 import { pollMailbox, type HeadSkip, type MailItem, type PollOptions } from '@spot/mail';
 import { isAutomatic } from '@spot/intake/sort';
-import type { JsonReader } from '@spot/kernel';
+import type { JsonReader, SealedObjectStore } from '@spot/kernel';
 import { alertUnclaimedAll, alertUnhandledMailAll, handleInbound, remindApprovalsAll, sweepAll, toInbound } from '@spot/intake/service';
 import { runWithUsage } from '@spot/llm';
 import { readPartnerReply, totalFor } from '@spot/sourcing/quote';
 import { chaseTick, partnerForSender, recordPartnerReply } from '@spot/sourcing/service';
 import { makeReadEnquiryImages, makeReadImages, readAttachmentText } from '@spot/vision';
-import type { MalwareScanner, ObjectStore } from '@spot/storage';
+import type { MalwareScanner } from '@spot/storage';
 import type { InboundOptions, InboundOutcome, LinkedMailHook } from '@spot/intake/service';
 import type { InboundMail } from '@spot/intake';
 import { combineLinkedMail, customerReplyHook } from './customer-reply.ts';
@@ -30,7 +30,7 @@ export { readAttachmentText };
 
 /** `imageReader`: what reads a partner's scanned or photographed rate (default: `reader`). Only the browser-test stack sets it, to the fake (fake-vision.ts). */
 /** `moodReader`: what reads a customer's mood (default: `reader`). Only the browser-test stack sets it, to the fake (mood.ts). */
-export interface PollAllOptions { reader: JsonReader | null; poll?: PollOptions; now?: Date; files?: { store: ObjectStore; scanner: MalwareScanner } | null; imageReader?: JsonReader | null; moodReader?: JsonReader | null }
+export interface PollAllOptions { reader: JsonReader | null; poll?: PollOptions; now?: Date; files?: { store: SealedObjectStore; scanner: MalwareScanner } | null; imageReader?: JsonReader | null; moodReader?: JsonReader | null }
 
 /**
  * A mail that belongs to an RFQ and comes from a freight partner we know, with the sender verified, is stored as that partner's reply and its quote read.

@@ -1,18 +1,19 @@
 import { createHash } from 'node:crypto';
 import { withoutTenant, withTenant, type Db, type Tx } from '@spot/db';
-import { audit } from '@spot/kernel';
-import { openBytes, sealBytes, waBind } from './keys.ts';
+import { audit, SealedObjectStore } from '@spot/kernel';
 import { lineAccess } from './outgoing.ts';
 import { graphBase, mediaHostAllowed, type WaLineAccess } from './transport.ts';
 
 /**
  * WHATSAPP FILES (the owner's ruling on N1, 8 Dec 2026): "kept like message text under decision 33: encrypted, 30 days (the Admin's 7 to 90), then deleted; malware-scanned; shown in the chat".
  * The worker downloads each file once through the Meta side (an interface; an in-test fake), checks its size, works out what it is from its BYTES (never from the declared type), runs the SAME malware scanner
- * the mail attachments of partner replies pass (@spot/storage `MalwareScanner`: clamd, or the development scanner outside production), fail closed, and keeps it SEALED with the WA key ring in the private
- * object store (the same store partner-reply files use). A file the scan refuses, or that could not be scanned, is not kept: never shown, never read. The purge deletes the object with its message.
+ * the mail attachments of partner replies pass (@spot/storage `MalwareScanner`: clamd, or the development scanner outside production), fail closed, and keeps it SEALED in the private object store (the
+ * same store partner-reply files use). Round 5.2: sealed the way EVERY stored file is (the sealed object store, FILE key ring, bound to the object key and the company: packages/kernel/src/sealed-files.ts);
+ * a file kept before round 5.2 (sealed with the WA ring, bound to `wa_message.media:<row>`) is still opened by that store, and `pnpm files:seal` moves it to the FILE ring. A store that does not seal
+ * (`sealed` not true) is never written to. A file the scan refuses, or that could not be scanned, is not kept: never shown, never read. The purge deletes the object with its message.
  * Reading a photo or document happens only on a person's press (the API's read route, through the vision readers of round 4.1). A voice note is played, never transcribed: no path here reads audio.
  */
-export interface MediaStore { put(key: string, bytes: Uint8Array, contentType: string): Promise<unknown>; get(key: string): Promise<Uint8Array>; purge(key: string): Promise<number> }
+export interface MediaStore { readonly sealed?: boolean; put(key: string, bytes: Uint8Array, contentType: string): Promise<unknown>; get(key: string): Promise<Uint8Array>; purge(key: string): Promise<number> }
 export interface MediaScanner { readonly id: string; scan(bytes: Uint8Array): Promise<{ clean: boolean; result: string; signature?: string }> }
 /** The Meta side of a file: its bytes, by Meta's id. */
 export interface WaMediaSource { fetch(line: WaLineAccess, mediaId: string, maxBytes: number): Promise<{ bytes: Uint8Array; mime: string | null }> }
@@ -141,11 +142,11 @@ export async function fetchPendingMedia(db: Db, tenantId: string, d: MediaDeps):
       await withTenant(db, tenantId, (tx) => audit(tx, { actor: 'system:whatsapp', action: 'whatsapp.media_refused', entity: 'wa_media', entityId: r.id, data: { sha256: digest } }));
       out.refused++; continue;
     }
-    if (!d.store) { await set('not_stored', 'File storage is not available, so the file was not kept.', { kind, size: bytes.length, sha256: digest, scannedBy: `${d.scanner!.id}: ${scan.result}` }); out.failed++; continue; }
+    if (!d.store || !(d.store instanceof SealedObjectStore || d.store.sealed === true)) { await set('not_stored', 'File storage is not available, so the file was not kept.', { kind, size: bytes.length, sha256: digest, scannedBy: `${d.scanner!.id}: ${scan.result}` }); out.failed++; continue; }
     const key = mediaKey(tenantId, r.id);
     // the key is on the row BEFORE the object is written: whatever happens next (a failed write, a crash), the purge finds the object by its row, so none is ever left without one (W3 review 4.3)
     await withTenant(db, tenantId, (tx) => tx.query(`UPDATE wa_media SET object_key = $2 WHERE id = $1 AND status = 'pending'`, [r.id, key]));
-    try { await d.store.put(key, sealBytes(bytes, waBind('wa_message', 'media', r.id)), 'application/octet-stream'); }
+    try { await d.store.put(key, bytes, 'application/octet-stream'); }   // the sealed store seals it (round 5.2)
     catch { await set('not_stored', 'File storage is not available, so the file was not kept.', { kind, size: bytes.length, sha256: digest }); out.failed++; continue; }
     await set('stored', null, { kind, size: bytes.length, sha256: digest, scannedBy: `${d.scanner!.id}: ${scan.result}`.slice(0, 100), key });
     out.stored++;
@@ -161,12 +162,11 @@ export async function fetchPendingMediaAll(db: Db, d: MediaDeps): Promise<number
   return n;
 }
 
-/** A kept file's bytes: opened from the store, checked against the checksum taken at download. Null when it is not kept (refused, not stored, deleted, expired). */
+/** A kept file's bytes: opened by the sealed store, checked against the checksum taken at download. Null when it is not kept (refused, not stored, deleted, expired). */
 export async function openMedia(tx: Tx, store: MediaStore, mediaRowId: string): Promise<{ bytes: Uint8Array; kind: string; messageKind: string; partyId: string; rfqId: string | null } | null> {
   const r = (await tx.query(`SELECT w.*, m.kind AS message_kind, m.party_id, m.rfq_id FROM wa_media w JOIN wa_message m ON m.id = w.message_id AND m.tenant_id = w.tenant_id WHERE w.id = $1`, [mediaRowId])).rows[0];
   if (!r || r.status !== 'stored' || !r.object_key) return null;
-  const sealed = await store.get(r.object_key);
-  const bytes = openBytes(sealed, waBind('wa_message', 'media', r.id));
+  const bytes = await store.get(r.object_key);
   if (sha(bytes) !== r.sha256) return null;
   return { bytes, kind: r.kind, messageKind: r.message_kind, partyId: r.party_id, rfqId: r.rfq_id ?? null };
 }

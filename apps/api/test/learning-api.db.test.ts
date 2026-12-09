@@ -6,7 +6,7 @@ import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { acceptInvite } from '@spot/access';
 import { withTenant } from '@spot/db';
-import { isBlank } from '@spot/kernel';
+import { isBlank, sealedObjectStore } from '@spot/kernel';
 import { setPdfRendererForTests } from '@spot/quoting/pdf';
 import { MemoryObjectStore } from '@spot/storage';
 import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
@@ -35,7 +35,7 @@ const PLACES = [['CNSHA', 'CN', 'Shanghai', '1-------'], ['QAHMD', 'QA', 'BGN/PC
 beforeAll(async () => {
   setPdfRendererForTests(async () => new TextEncoder().encode('%PDF-1.4 fake quotation'));
   for (const [code, c, name, fn] of PLACES) await ownerDb().query(`INSERT INTO ref_unlocode (code, country, name, functions, source) VALUES ($1,$2,$3,$4,'learn-test') ON CONFLICT DO NOTHING`, [code, c, name, fn]);
-  const app = await createApp({ db: appDb(), now: () => new Date(), files: { store: new MemoryObjectStore(), scanner: { scan: async () => ({ clean: true }) } as never } });
+  const app = await createApp({ db: appDb(), now: () => new Date(), files: { store: sealedObjectStore(new MemoryObjectStore()), scanner: { scan: async () => ({ clean: true }) } as never } });
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;

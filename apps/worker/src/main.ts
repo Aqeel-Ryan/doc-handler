@@ -8,7 +8,7 @@ import { ensureLocalImageStep } from '@spot/vision';
 import { objectStoreFromEnv, scannerFromEnv } from '@spot/storage';
 import { afterSalesTick, lclDigestAll, sweepHandoverFiles } from '@spot/outcome/service';
 import { purgeAqeel } from '@spot/aqeel/service';
-import { demoteIdleAll, refreshDuplicatesAll } from '@spot/kernel';
+import { demoteIdleAll, filesSealable, refreshDuplicatesAll, sealedObjectStore } from '@spot/kernel';
 import { alertUnclaimedAll, alertUnhandledMailAll, remindApprovalsAll, chaseAll, pollAll, sweepAll, type PollAllOptions } from './intake.ts';
 import { startE2eInbox } from './e2e-inbox.ts';
 import { fakeVisionEnabled, fakeVisionReader } from './fake-vision.ts';
@@ -25,7 +25,11 @@ ensureLocalImageStep();           // round 4.1 (decision 70): the local reading 
 const reader = jsonReaderFromEnv(db); // null unless a model is switched on: then the rules read everything. Always the name-shield gateway, with each company's dictionary from the database (decision 28)
 
 let files = null;
-try { files = { store: objectStoreFromEnv(process.env), scanner: scannerFromEnv(process.env) }; await files.store.ensureReady(); } catch (e) { console.error(`[worker] file storage is not available: ${(e as Error).message}. Partner replies are kept as text; their attachments are not.`); files = null; }
+try {
+  // round 5.2: every stored file is sealed (FILE key ring, packages/kernel/src/sealed-files.ts); without a FILE key nothing is kept
+  if (!filesSealable(process.env)) throw new Error('FILE_KEY is not set: stored files are sealed, so none can be kept (docs/records/SEALING.md)');
+  files = { store: sealedObjectStore(objectStoreFromEnv(process.env)), scanner: scannerFromEnv(process.env) }; await files.store.ensureReady();
+} catch (e) { console.error(`[worker] file storage is not available: ${(e as Error).message}. Partner replies are kept as text; their attachments are not.`); files = null; }
 
 // What every mail is read with. The browser-test stack alone reads a partner's scan with the fake image reader, reads a customer's mood with the fake mood reader, and opens its test inbox (both off in production).
 const readWith: PollAllOptions = { reader, files, ...(fakeVisionEnabled() ? { imageReader: fakeVisionReader() } : {}), ...(fakeMoodEnabled() ? { moodReader: fakeMoodReader() } : {}) };

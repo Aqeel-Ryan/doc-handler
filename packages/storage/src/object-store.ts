@@ -11,6 +11,16 @@ export interface ObjectStore {
   purge(key: string): Promise<number>;
   /** The keys stored under a prefix, with when each was last written. Used by the sweeps that remove objects no row holds any more (the hand-over PDFs, decision 66). */
   list?(prefix: string): Promise<Array<{ key: string; modifiedAt: Date }>>;
+  /**
+   * Remove only the versions OLDER than `checkedVersionId` (the version the job opened or read back), and only while it is still the newest: when something newer was written since, nothing is removed and
+   * null is returned (the caller flags it; the next run finishes). Returns how many versions were removed. Round 5.2: a file sealed again in place must not leave its plain or old-key copies behind,
+   * and must never delete a copy nobody checked.
+   */
+  purgeOlderThan?(key: string, checkedVersionId: string): Promise<number | null>;
+  /** Round 5.2 (the sealing job's race checks): the latest bytes with their version id; every version id of the key, newest first (delete markers included); one version removed. */
+  getVersioned?(key: string): Promise<{ bytes: Uint8Array; versionId: string | null }>;
+  versionIds?(key: string): Promise<string[]>;
+  deleteVersion?(key: string, versionId: string): Promise<void>;
 }
 
 /** The stored object (or the recorded version of it) no longer exists. Re-running will not bring it back. */
@@ -87,6 +97,51 @@ export class S3ObjectStore implements ObjectStore {
     }
   }
 
+  async getVersioned(key: string): Promise<{ bytes: Uint8Array; versionId: string | null }> {
+    try {
+      const r = await this.s3.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+      return { bytes: new Uint8Array(await r.Body!.transformToByteArray()), versionId: r.VersionId ?? null };
+    } catch (err) {
+      if (isMissing(err)) throw new ObjectMissing(`${key}: ${(err as Error).message}`);
+      throw err;
+    }
+  }
+
+  async versionIds(key: string): Promise<string[]> {
+    // S3 lists a key's versions newest first: that order is kept (times have only second precision); a delete marker is placed by its time, ties after the versions
+    const all: Array<{ id: string; latest: boolean; at: number; n: number }> = [];
+    let keyMarker: string | undefined, versionMarker: string | undefined, n = 0;
+    do {
+      const list = await this.s3.send(new ListObjectVersionsCommand({ Bucket: this.bucket, Prefix: key, KeyMarker: keyMarker, VersionIdMarker: versionMarker }));
+      for (const v of list.Versions ?? []) if (v.Key === key && v.VersionId) all.push({ id: v.VersionId, latest: !!v.IsLatest, at: v.LastModified?.getTime() ?? 0, n: n++ });
+      for (const m of list.DeleteMarkers ?? []) if (m.Key === key && m.VersionId) all.push({ id: m.VersionId, latest: !!m.IsLatest, at: m.LastModified?.getTime() ?? 0, n: 1e9 + n++ });
+      keyMarker = list.IsTruncated ? list.NextKeyMarker : undefined;
+      versionMarker = list.IsTruncated ? list.NextVersionIdMarker : undefined;
+    } while (keyMarker);
+    const versionsOnly = all.filter((v) => v.n < 1e9);
+    if (all.length === versionsOnly.length) return versionsOnly.sort((a, b) => Number(b.latest) - Number(a.latest) || a.n - b.n).map((v) => v.id);
+    return all.sort((a, b) => Number(b.latest) - Number(a.latest) || b.at - a.at || a.n - b.n).map((v) => v.id);
+  }
+
+  async deleteVersion(key: string, versionId: string): Promise<void> {
+    const r = await this.s3.send(new DeleteObjectsCommand({ Bucket: this.bucket, Delete: { Objects: [{ Key: key, VersionId: versionId }], Quiet: true } }));
+    if (r.Errors?.length) throw new Error(`could not delete a version of ${key}: ${r.Errors[0]!.Message ?? r.Errors[0]!.Code}`);
+  }
+
+  async purgeOlderThan(key: string, checkedVersionId: string): Promise<number | null> {
+    const ids = await this.versionIds(key);
+    if (ids[0] !== checkedVersionId) return null;   // something newer was written (or the latest is a delete marker): nothing is removed
+    const old = ids.slice(1).map((VersionId) => ({ Key: key, VersionId }));
+    let removed = 0;
+    for (let i = 0; i < old.length; i += 1000) {
+      const part = old.slice(i, i + 1000);
+      const r = await this.s3.send(new DeleteObjectsCommand({ Bucket: this.bucket, Delete: { Objects: part, Quiet: true } }));
+      if (r.Errors?.length) throw new Error(`could not delete an older version of ${key}: ${r.Errors[0]!.Message ?? r.Errors[0]!.Code}`);
+      removed += part.length;
+    }
+    return removed;
+  }
+
   async list(prefix: string): Promise<Array<{ key: string; modifiedAt: Date }>> {
     const out: Array<{ key: string; modifiedAt: Date }> = [];
     let token: string | undefined;
@@ -125,6 +180,25 @@ export class MemoryObjectStore implements ObjectStore {
     this.written.delete(key);
     return n;
   }
+  async getVersioned(key: string) {
+    const list = this.versions.get(key);
+    const v = list?.[list.length - 1];
+    if (!v) throw new ObjectMissing(`no object ${key}`);
+    return { bytes: new Uint8Array(v.bytes), versionId: v.id };
+  }
+  async versionIds(key: string) { return (this.versions.get(key) ?? []).map((v) => v.id).reverse(); }
+  async deleteVersion(key: string, versionId: string) {
+    const list = (this.versions.get(key) ?? []).filter((v) => v.id !== versionId);
+    if (list.length) this.versions.set(key, list); else { this.versions.delete(key); this.written.delete(key); }
+  }
+  async purgeOlderThan(key: string, checkedVersionId: string) {
+    const list = this.versions.get(key) ?? [];
+    if (list[list.length - 1]?.id !== checkedVersionId) return null;
+    this.versions.set(key, list.slice(-1));
+    return list.length - 1;
+  }
+  /** Every version still held for a key, oldest first (tests: nothing older than the sealed copy is left). */
+  versionsOf(key: string): Uint8Array[] { return (this.versions.get(key) ?? []).map((v) => new Uint8Array(v.bytes)); }
   async list(prefix: string) {
     return [...this.versions.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key, modifiedAt: this.written.get(key) ?? new Date(0) }));
   }

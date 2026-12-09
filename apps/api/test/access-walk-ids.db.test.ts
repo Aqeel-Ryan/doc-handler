@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { sealedObjectStore } from '@spot/kernel';   // round 5.2: the API is given a sealed store only
 import type { Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -218,7 +219,7 @@ beforeAll(async () => {
   app = await createApp({
     db: appDb(), now: () => new Date(), fetchOriginal: async (_db, _mb, ref) => fakeMail[ref] ?? null,
     scanner: { scan: async () => ({ clean: true }) },
-    files: { store: { ensureReady: async () => {}, put: async (k, v) => { blobs.set(k, v); return { versionId: null }; }, get: async (k) => blobs.get(k)!, purge: async () => 0 }, scanner: { scan: async () => ({ clean: true }) } as never },
+    files: { store: sealedObjectStore({ ensureReady: async () => {}, put: async (k: string, v: Uint8Array) => { blobs.set(k, v); return { versionId: null }; }, get: async (k: string) => blobs.get(k)!, purge: async () => 0 }), scanner: { scan: async () => ({ clean: true }) } as never },
   });
   await app.listen(0, '127.0.0.1');
   http = app.getHttpServer();

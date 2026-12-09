@@ -16,6 +16,19 @@ describe('MemoryObjectStore', () => {
     await expect(s.get('k')).rejects.toBeInstanceOf(ObjectMissing);
     expect(await s.purge('k')).toBe(0);
   });
+
+  it('round 5.2: purgeOlderThan removes only what is older than the checked version, and nothing when something newer was written', async () => {
+    const s = new MemoryObjectStore();
+    const v1 = await s.put('k', b('plain'), 'x');
+    const v2 = await s.put('k', b('sealed'), 'x');
+    const v3 = await s.put('k', b('product'), 'x');
+    expect(await s.purgeOlderThan('k', v2.versionId!)).toBeNull();   // v3 is newer: the checked copy is not the newest, nothing is deleted
+    expect(s.versionsOf('k')).toHaveLength(3);
+    expect(await s.purgeOlderThan('k', v3.versionId!)).toBe(2);
+    await expect(s.get('k', v1.versionId)).rejects.toBeInstanceOf(ObjectMissing);
+    expect(new TextDecoder().decode(await s.get('k'))).toBe('product');
+    expect(await s.purgeOlderThan('k', v3.versionId!)).toBe(0);
+  });
 });
 
 describe('objectStoreFromEnv', () => {

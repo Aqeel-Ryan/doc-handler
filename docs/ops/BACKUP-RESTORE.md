@@ -64,7 +64,7 @@ Timings at development size (45 MB database, 5.0 MB dump): about 1 second for ea
 
 1. **The backup account needs to read past RLS.** Every tenant table FORCEs row-level security, so even the owner `spot_owner` gets "query would be affected by row-level security policy" from `pg_dump`. Use a superuser, or a dedicated backup role with `BYPASSRLS` and read access (never the app's roles; `spot_app` must stay NOBYPASSRLS). Managed services differ in whether their admin role has or may grant `BYPASSRLS`: check this before choosing a provider. The provider's own snapshots and point-in-time recovery do not have this problem (they copy the files, not rows).
 2. **Roles live outside the database.** Keep the `.globals.sql` beside every dump; on a managed host create `spot_owner` and `spot_app` the same way (NOSUPERUSER, NOBYPASSRLS; `spot_owner` CREATEDB is only needed for test databases).
-3. **Keys outside the backup.** `MFA_KEY`, `MAIL_TOKEN_KEY` (and later `WA_PHONE_KEY`) are kept in the secret store with an offline copy. A backup without them is a partial restore.
+3. **Keys outside the backup.** `MFA_KEY`, `MAIL_TOKEN_KEY`, `LEARNING_KEY`, `WA_TOKEN_KEY`, `WA_PHONE_KEY` and `FILE_KEY` (round 5.2: every stored file in the bucket is sealed with it; a retired key is kept until the backups it sealed have expired, `docs/records/SEALING.md`) are kept in the secret store with an offline copy. A backup without them is a partial restore.
 4. **Database and bucket must match.** Take the bucket backup right after the dump and run the key check after a restore. In development they do not match today (164 PDF keys with no object: data drift from test runs, recorded in the rehearsal record).
 
 ## What to change for the real host

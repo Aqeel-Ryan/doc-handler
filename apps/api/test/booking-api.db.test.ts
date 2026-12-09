@@ -10,6 +10,7 @@ import { withTenant, type Tx } from '@spot/db';
 import { pdfEngineAvailable, setPdfRendererForTests } from '@spot/quoting/pdf';
 import { createHash } from 'node:crypto';
 import { MemoryObjectStore } from '@spot/storage';
+import { fileKeyIdOf, sealedObjectStore } from '@spot/kernel';
 
 /** Remembers what was kept and what was deleted again, so a test can see that no object is left without its row. */
 class TrackedStore extends MemoryObjectStore {
@@ -18,6 +19,7 @@ class TrackedStore extends MemoryObjectStore {
   override async purge(key: string) { this.kept.delete(key); return super.purge(key); }
 }
 const store = new TrackedStore();
+const sealedStore = sealedObjectStore(store);   // round 5.2: the API is given the sealed store; `store` is the raw one under it
 import { appDb, closeDbs, ownerDb, bootCompany, inviteVia } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 import { fakeOutbox } from '../src/modules/send/doors.ts';
@@ -76,7 +78,7 @@ const protectionOn = (cases: { customer?: boolean; partner?: boolean }) => call(
 beforeAll(async () => {
   setPdfRendererForTests(async () => new TextEncoder().encode('%PDF-1.4 fake'));
   await ownerDb().query(`INSERT INTO ref_unlocode (code, country, name, functions, source) VALUES ('CNSHA','CN','Shanghai','1-------','test'), ('QAHMD','QA','BGN/PCGN1956 - HAMAD','1-------','test') ON CONFLICT DO NOTHING`);
-  const app = await createApp({ db: appDb(), now: () => new Date(), files: { store, scanner: { scan: async () => ({ clean: true }) } as never } });
+  const app = await createApp({ db: appDb(), now: () => new Date(), files: { store: sealedStore, scanner: { scan: async () => ({ clean: true }) } as never } });
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -282,7 +284,8 @@ describe('decision 66: the hand-over mail', () => {
     const f = (await sql((tx) => tx.query(`SELECT object_key, handover_kind, filename, sha256, company_document_id FROM message_file WHERE message_id = $1`, [mid]))).rows[0];
     expect(f).toMatchObject({ handover_kind: 'accounts', company_document_id: null });
     expect(store.kept.has(f.object_key)).toBe(true);
-    const stored = await store.get(f.object_key);
+    expect(fileKeyIdOf(await store.get(f.object_key))).toBe('default');   // kept sealed (round 5.2)
+    const stored = await sealedStore.get(f.object_key);
     expect(createHash('sha256').update(stored).digest('hex')).toBe(String(f.sha256).trim());
     let v = await view(id, mid);
     expect(v).toMatchObject({ kind: 'handover', to: ['omar@booking.test'], status: 'draft' });
