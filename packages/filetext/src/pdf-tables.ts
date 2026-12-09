@@ -20,6 +20,10 @@ import path from 'node:path';
 const require = createRequire(import.meta.url);
 const pdfjsRoot = path.dirname(require.resolve('pdfjs-dist/package.json'));
 
+/** What the rebuild noticed about a page (round 5.1b): the facts the confidence rule (pdf-plan.ts) is made of. Counts only. */
+export interface TableDiag { rows: number; turned: boolean; headerless: number; fromPrev: number; ties: number; unfilled: number; dupHeaders: number }
+let DIAG: TableDiag | null = null;
+
 export interface Piece { text: string; x0: number; x1: number; y: number; h: number; turned: boolean; /** the highest point of the text (a turned header runs upward from its line) */ top: number }
 const LINE_TOLERANCE = 2.5;
 const FILLER = /^(n\/?a|on request|incl\.?|included|tbc|tba|-|–|—)$/i;
@@ -124,7 +128,7 @@ function headerOf(lines: readonly Piece[][], i: number, f: Piece, prev: readonly
     }
   };
   walk(lines, i);
-  if (!found.length && prev) walk(prev, prev.length);
+  if (!found.length && prev) { walk(prev, prev.length); if (found.length && DIAG && isFigureCell(f.text)) DIAG.fromPrev++; }
   return found.reverse().map((p) => p.text);
 }
 
@@ -152,7 +156,7 @@ export function joinWrapped(input: readonly Piece[][]): Piece[][] {
 }
 
 /** The text of a page with each data line's figures tied to their headers and its row names filled in (the rules above). `prev`: the previous page's lines (a continued table). */
-export function tableText(input: readonly Piece[][], prev: readonly Piece[][] | null = null): string {
+function tableTextInternal(input: readonly Piece[][], prev: readonly Piece[][] | null = null): string {
   const lines = joinWrapped(input);
   const data = lines.map(isDataLine);
   // name columns: the pieces left of the first figure on data lines (and lone names between them), clustered by their left edge
@@ -200,12 +204,20 @@ export function tableText(input: readonly Piece[][], prev: readonly Piece[][] | 
       const rowNames = cols.map((_, ci) => {
         const mine = own.find((p) => colOf(p) === ci);
         if (mine) return mine.text;
-        let best: Piece | null = null, bd = Number.POSITIVE_INFINITY;
-        for (let m = a; m <= b; m++) { if (m === k) continue; const p = names(lines[m]!).find((q) => colOf(q) === ci); if (!p) continue; const d = Math.abs(lines[m]![0]!.y - l[0]!.y) + (m > k ? 0.01 : 0); if (d < bd) { bd = d; best = p; } }
+        let best: Piece | null = null, bd = Number.POSITIVE_INFINITY, bm = 0, second = Number.POSITIVE_INFINITY, sm = 0;
+        for (let m = a; m <= b; m++) { if (m === k) continue; const p = names(lines[m]!).find((q) => colOf(q) === ci); if (!p) continue; const d = Math.abs(lines[m]![0]!.y - l[0]!.y) + (m > k ? 0.01 : 0); if (d < bd) { second = bd; sm = bm; bd = d; bm = m; best = p; } else if (d < second) { second = d; sm = m; } }
+        // a merged name is given to the rows around it: borrowed from the nearest, never from a tie between one above and one below, and there must be one
+        if (DIAG) { if (!best) DIAG.unfilled++; else if (Number.isFinite(second) && Math.abs(second - bd) < 1.5 && (sm > k) !== (bm > k)) DIAG.ties++; }
         return best?.text ?? '';
       }).filter(Boolean);
       const figs = l.slice(own.length ? l.indexOf(own.at(-1)!) + 1 : 0).filter((p) => isFigureCell(p.text) || !own.includes(p));
-      out.push([...rowNames, ...figs.map((p) => { const h = headerOf(lines, k, p, prev); const o = h.length ? h : byOrder(p); return o.length ? `${o.join(' / ')}: ${p.text}` : p.text; })].join(' | '));
+      const seenHeads = new Set<string>();
+      if (DIAG) DIAG.rows++;
+      out.push('\u0002' + [...rowNames, ...figs.map((p) => {
+        const h = headerOf(lines, k, p, prev); const o = h.length ? h : byOrder(p);
+        if (DIAG && isFigureCell(p.text)) { if (!o.length) DIAG.headerless++; else { const key = o.join(' / '); if (seenHeads.has(key)) DIAG.dupHeaders++; seenHeads.add(key); } }
+        return o.length ? `${o.join('\u0001')}\u0003${p.text}` : p.text;   // internal marks: \u0002 a data line, \u0001 between header levels, \u0003 between a header and its value
+      })].join(' | '));
     }
   }
   // the other lines as they are, in their place
@@ -223,3 +235,48 @@ export async function pdfTableTexts(bytes: Uint8Array, maxPages: number): Promis
   const pages = (await pdfPieces(bytes, maxPages)).map(linesOf);
   return pages.map((ls, i) => tableText(ls, i ? pages[i - 1]! : null));
 }
+
+/** tableText and what it noticed. */
+export function analyzeTablePage(input: readonly Piece[][], prev: readonly Piece[][] | null = null): { text: string; addendum: string; diag: TableDiag } {
+  const diag: TableDiag = { rows: 0, turned: input.some((l) => l.some((p) => p.turned)), headerless: 0, fromPrev: 0, ties: 0, unfilled: 0, dupHeaders: 0 };
+  DIAG = diag;
+  try { const internal = tableTextInternal(input, prev); return { text: clean(internal), addendum: rebuiltAddendum(internal), diag }; } finally { DIAG = null; }
+}
+
+const clean = (t: string) => t.replaceAll('\u0002', '').replaceAll('\u0001', ' / ').replaceAll('\u0003', ': ');
+/** The page with each data line's figures tied to their FULL headers ("Group / Column: value") and its row names filled in, the other lines as they are (the research form of round 5.1; not what the model is sent). */
+export function tableText(input: readonly Piece[][], prev: readonly Piece[][] | null = null): string { return clean(tableTextInternal(input, prev)); }
+
+/** The marker of the table section added under a page's plain text. */
+export const ADDENDUM_HEAD = 'The same table, each figure with its column:';
+
+/**
+ * THE ADDENDUM (round 5.1b, G2): the rebuilt lines of a page's tables for the model, to be written UNDER the page's plain text. Each line is the row's names, then each figure as `leaf: value`
+ * ("40FR: 3,400"): a figure carries ONLY its own column header, never the group header over it (a group word such as "Flat rack" copied into the evidence the model quotes was read by the
+ * reader's unit check as "flat", a lump sum: REVIEW-LATER 5.1b). The group headers are written ONCE, in a legend line above the table ("Columns: Open top: 20OT, 40OT. Flat rack: 20FR, 40FR."),
+ * and where two columns of a table have the same leaf header each is tagged with its position ("Min #1", "Min #2"). Only the lines of tables are here: the page's other lines are in the plain text.
+ */
+export function rebuiltAddendum(internal: string): string {
+  const out: string[] = [];
+  const lines = internal.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i]!.startsWith('\u0002')) continue;
+    let j = i;
+    while (j + 1 < lines.length && lines[j + 1]!.startsWith('\u0002')) j++;
+    const block = lines.slice(i, j + 1).map((l) => l.slice(1).split(' | ').map((c) => (c.includes('\u0003') ? { path: c.slice(0, c.indexOf('\u0003')).split('\u0001'), value: c.slice(c.indexOf('\u0003') + 1) } : { path: null as string[] | null, value: c })));
+    // distinct columns in order of first appearance; a leaf shared by two columns gets a position
+    const cols: string[][] = [];
+    for (const r of block) for (const c of r) if (c.path && !cols.some((x) => x.join('\u0001') === c.path!.join('\u0001'))) cols.push(c.path);
+    const leaves = cols.map((c) => c.at(-1)!);
+    const tag = (path: string[]): string => { const k = cols.findIndex((x) => x.join('\u0001') === path.join('\u0001')); const leaf = path.at(-1)!; return leaves.filter((l) => l === leaf).length > 1 ? `${leaf} #${leaves.slice(0, k + 1).filter((l) => l === leaf).length}` : leaf; };
+    const groups = new Map<string, string[]>();
+    for (const c of cols) if (c.length > 1) groups.set(c.slice(0, -1).join(' / '), [...(groups.get(c.slice(0, -1).join(' / ')) ?? []), tag(c)]);
+    if (groups.size) out.push(`Columns: ${[...groups].map(([g, ls]) => `${g}: ${ls.join(', ')}`).join('. ')}.`);
+    for (const r of block) out.push(r.map((c) => (c.path ? `${tag(c.path)}: ${c.value}` : c.value)).join(' | '));
+    i = j;
+  }
+  return out.join('\n');
+}
+
+/** The addendum of a page, from the page's lines (the same pass as tableText). */
+export function pageAddendum(input: readonly Piece[][], prev: readonly Piece[][] | null = null): string { return rebuiltAddendum(tableTextInternal(input, prev)); }

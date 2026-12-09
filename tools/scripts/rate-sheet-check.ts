@@ -16,7 +16,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { extractText, pdfPageTexts } from '../../packages/filetext/src/index.ts';
-import { pdfTableTexts } from '../../packages/filetext/src/pdf-tables.ts';
+import { ADDENDUM_HEAD, pdfTableTexts } from '../../packages/filetext/src/pdf-tables.ts';
+import { planPdfPages, type PageKind } from '../../packages/filetext/src/pdf-plan.ts';
 import { RATE_SHEETS_DIR, RATE_SHEETS_SOURCE, type Sheet, type SheetFigure } from './make-rate-sheets.ts';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
@@ -41,8 +42,8 @@ function cellsOf(line: string, layout: Layout): Cell[] {
 }
 const has = (hay: string, needle: string) => low(hay).includes(low(needle));
 
-export function judge(f: SheetFigure, pages: readonly string[], layout: Layout): { v: Verdict; why: string } {
-  const lines = (pages[f.page - 1] ?? '').split('\n');
+export function judge(f: SheetFigure, pages: readonly string[], layout: Layout, page = f.page): { v: Verdict; why: string } {
+  const lines = (pages[page - 1] ?? '').split('\n');
   if (f.where === 'note' || (!f.row.length && !f.column.length)) {
     const at = lines.filter((l) => l.includes(f.value));
     if (!at.length) return { v: 'blank', why: 'not on its page' };
@@ -77,9 +78,37 @@ export function judge(f: SheetFigure, pages: readonly string[], layout: Layout):
   return { v: 'wrong', why: `${rowOk(best) ? '' : 'row names not on its line'}${!rowOk(best) && !colOk(best) ? '; ' : ''}${colOk(best) ? '' : 'column not told by its place'}: "${lines[best.li]!.slice(0, 140)}"` };
 }
 
+/**
+ * A figure in the WIRED text of a rebuilt page: the page's plain text, then ADDENDUM_HEAD and the rebuilt lines (round 5.1b). It lands in the addendum when a line of it holds the figure as `leaf: value`
+ * with every row name on the same line, the leaf is its column's own header (a repeated leaf carries `#k`), and, where the column has a group header, the legend line (`Columns: group: leaf, leaf.`)
+ * names that group with that leaf. A figure that is itself a header (no row names) is judged in the plain text.
+ */
+export function judgeWired(f: SheetFigure, pageText: string): { v: Verdict; why: string; where: 'addendum' | 'plain' } {
+  const k = pageText.indexOf(ADDENDUM_HEAD);
+  const plain = k < 0 ? pageText : pageText.slice(0, k);
+  if (f.where === 'note' || !f.row.length || k < 0) return { ...judge({ ...f, page: 1 }, [plain], 'plain'), where: 'plain' as const };
+  const add = pageText.slice(k + ADDENDUM_HEAD.length).split('\n').filter(Boolean);
+  const legend = add.filter((l) => l.startsWith('Columns: '));
+  const leaf = low(f.column.at(-1) ?? '');
+  const groupLabels = f.column.slice(0, -1);
+  let sawFigure = false;
+  for (const l of add.filter((x) => !x.startsWith('Columns: '))) for (const c of l.split(' | ')) {
+    const m = /^(.*?): (.*)$/.exec(c);
+    if (!m || !cellValues(m[2]!).includes(f.value)) continue;
+    sawFigure = true;
+    const tag = low(m[1]!.replace(/\s#\d+$/, ''));
+    const rowOk = f.row.every((r) => has(l, r));
+    const colOk = tag === leaf && (!groupLabels.length || legend.some((g) => groupLabels.every((x) => has(g, x)) && has(g, f.column.at(-1)!)));
+    if (rowOk && colOk) return { v: 'right', why: '', where: 'addendum' };
+  }
+  return sawFigure ? { v: 'wrong', why: 'in the addendum, but not under its row names and column', where: 'addendum' } : { v: 'blank', why: 'not in the addendum', where: 'addendum' };
+}
+
 async function main(): Promise<void> {
   const sheets = JSON.parse(fs.readFileSync(RATE_SHEETS_SOURCE, 'utf8')) as Sheet[];
-  const rows: Array<{ sheet: Sheet; f: SheetFigure; plain: { v: Verdict; why: string }; tables: { v: Verdict; why: string } }> = [];
+  type Wired = { v: Verdict | 'image'; why: string };
+  const rows: Array<{ sheet: Sheet; f: SheetFigure; plain: { v: Verdict; why: string }; tables: { v: Verdict; why: string }; wired: Wired }> = [];
+  const kinds = new Map<string, Array<{ kind: PageKind; reason: string }>>();
   const sample: string[] = [];
   for (const s of sheets) {
     const bytes = new Uint8Array(fs.readFileSync(path.join(RATE_SHEETS_DIR, `${s.id}.pdf`)));
@@ -87,21 +116,34 @@ async function main(): Promise<void> {
     const plain = per.perPage.map((p) => p.text);
     // the plain pages ARE what the product sends: the same lines as extractText's text
     const sent = await extractText({ filename: `${s.id}.pdf`, mime: 'application/pdf', bytes });
-    if (!sent.textLayer || sent.scanned || sent.text !== plain.join('\n')) throw new Error(`${s.id}: the page texts differ from what extractText gives (text layer ${sent.textLayer}, scanned ${sent.scanned})`);
+    const plan0 = await planPdfPages(bytes, 200);
+    const expected = plan0.plan.some((p) => p.kind !== 'plain') ? plan0.plan.filter((p) => p.kind !== 'image').map((p) => p.text).join('\n') : plain.join('\n');   // extractText now gives the wired text (round 5.1b)
+    if (!sent.textLayer || sent.scanned || sent.text !== expected) throw new Error(`${s.id}: the page texts differ from what extractText gives (text layer ${sent.textLayer}, scanned ${sent.scanned})`);
     if (per.pages !== s.pages.length) throw new Error(`${s.id}: ${per.pages} pages printed, the draft has ${s.pages.length}`);
     const tables = await pdfTableTexts(bytes, 200);
     if (s.id === 'rs01') sample.push('```', plain[0]!.split('\n').slice(10, 16).join('\n'), '```', '', '```', tables[0]!.split('\n').slice(10, 16).join('\n'), '```');
-    for (const f of s.figures) rows.push({ sheet: s, f, plain: judge(f, plain, 'plain'), tables: judge(f, tables, 'tables') });
+    // the WIRED path (round 5.1b): each page as the product now chooses it: rebuilt table text, plain text, or an image (counted as image, not judged as text)
+    const plan = await planPdfPages(bytes, 200);
+    kinds.set(s.id, plan.plan.map((p) => ({ kind: p.kind, reason: p.reason })));
+    const wiredText = plan.plan.map((p) => p.text);
+    for (const f of s.figures) {
+      const pk = plan.plan[f.page - 1]!.kind;
+      const wired: Wired = pk === 'image' ? { v: 'image', why: plan.plan[f.page - 1]!.reason } : pk === 'rebuilt' ? judgeWired(f, wiredText[f.page - 1]!) : judge(f, plain, 'plain');
+      rows.push({ sheet: s, f, plain: judge(f, plain, 'plain'), tables: judge(f, tables, 'tables'), wired });
+    }
   }
   const count = (rs: typeof rows, l: Layout) => ({ right: rs.filter((r) => r[l].v === 'right').length, wrong: rs.filter((r) => r[l].v === 'wrong').length, blank: rs.filter((r) => r[l].v === 'blank').length });
   const cell = (rs: typeof rows, l: Layout) => { const c = count(rs, l); return `${c.right} / ${c.wrong} / ${c.blank}`; };
+  const wc = (rs: typeof rows) => ({ right: rs.filter((r) => r.wired.v === 'right').length, wrong: rs.filter((r) => r.wired.v === 'wrong').length, blank: rs.filter((r) => r.wired.v === 'blank').length, image: rs.filter((r) => r.wired.v === 'image').length });
+  const wcell = (rs: typeof rows) => { const c = wc(rs); return `${c.right} / ${c.wrong} / ${c.blank} / ${c.image}`; };
+  const wiredMoneyWrong = rows.filter((r) => r.f.kind === 'money' && r.wired.v === 'wrong');
   const moneyWrong = (l: Layout) => rows.filter((r) => r.f.kind === 'money' && r[l].v === 'wrong');
   const FEATURES = ['multi-lane', 'merged-cells', 'equipment-columns', 'surcharge-rows', 'validity-columns', 'multi-currency', 'two-page-table', 'rotated-header', 'footnotes'];
   const KINDS = ['money', 'days', 'date', 'weight', 'count', 'other'];
   const P = count(rows, 'plain'), T = count(rows, 'tables');
   const md = [
     '# Rate sheets as text: does every figure land in its row and column? (round 5.1)', '',
-    `Generated by \`tools/scripts/rate-sheet-check.ts\`. ${sheets.length} synthetic partner rate sheets (written by the blind-set writer from \`docs/records/blind-brief/rate-sheets-15.md\`, printed to text PDFs by \`tools/scripts/make-rate-sheets.ts\`), ${rows.length} figures. No model call: the check reads the text only.`, '',
+    `Generated by \`tools/scripts/rate-sheet-check.ts\`${process.env.RATE_SHEETS_SET ? ` on the set \`${process.env.RATE_SHEETS_SET}\`` : ''}. ${sheets.length} synthetic partner rate sheets (written by the blind-set writer from \`docs/records/blind-brief/rate-sheets-15.md\`, printed to text PDFs by \`tools/scripts/make-rate-sheets.ts\`), ${rows.length} figures. No model call: the check reads the text only.`, '',
     '- **plain**: the text the product sends today (`extractText`: each printed line, pieces joined by three spaces; checked equal to `pdfPageTexts` page by page).',
     '- **tables**: the same text with each table line rebuilt from where its pieces are printed (`packages/filetext/src/pdf-tables.ts`): the row names on every line (a merged cell given to each of its rows), each figure written with its column headers. Not yet sent to the model.', '',
     '## The owner\'s rule: a wrong money figure is a hard stop', '',
@@ -109,6 +151,13 @@ async function main(): Promise<void> {
     `- tables (the rebuilt text): **${moneyWrong('tables').length}**${moneyWrong('tables').length ? ': **STOP**' : ''}.`, '',
     'Right / wrong / blank. Right: on a line with all its row names and its column told (plain: by its place counted from the line\'s right end, against its header\'s place; tables: by the header written with it). Wrong: there, but its row or column cannot be told from the text. Blank: not on its page as a cell.', '',
     '| layout | right | wrong | blank |', '|---|---|---|---|', `| plain | ${P.right} | ${P.wrong} | ${P.blank} |`, `| tables | ${T.right} | ${T.wrong} | ${T.blank} |`, '',
+    '## The wired path: what the product now sends (round 5.1b)', '',
+    'Per page the product chooses: **today\'s plain text with the rebuilt table lines under it** (the addendum: each figure with its own column header, the group headers once in a legend line) when the rebuild is trusted (no rotated text, every figure has its header on its own page, every merged name tied to its rows, no two figures of a line under one header); the **plain text** alone for a page with no table; an **image** through the black-out path for a page whose table cannot be rebuilt with confidence or with no text layer, and, ONE FORM PER PDF, for every page of a PDF that has such a page. A page sent as an image is counted as image, not judged as text. A figure is counted right when the addendum lands it under its row names and column (a header figure: in the plain text).', '',
+    `- Money figures wrong in the text the model would receive (rebuilt or plain pages): **${wiredMoneyWrong.length}**${wiredMoneyWrong.length ? ': **STOP**' : ' (target 0)'}.`,
+    `- Pages: ${(() => { const all = [...kinds.values()].flat(); const c = { rebuilt: all.filter((k) => k.kind === 'rebuilt').length, plain: all.filter((k) => k.kind === 'plain').length, image: all.filter((k) => k.kind === 'image').length }; return `${all.length} in all: ${c.rebuilt} rebuilt, ${c.plain} plain, ${c.image} image`; })()}.`, '',
+    '| sheet | pages | rebuilt / plain / image | why an image | figures: right / wrong / blank / sent as image |', '|---|---|---|---|---|',
+    ...sheets.map((s) => { const k = kinds.get(s.id)!; const c = { rebuilt: k.filter((x) => x.kind === 'rebuilt').length, plain: k.filter((x) => x.kind === 'plain').length, image: k.filter((x) => x.kind === 'image').length }; return `| ${s.id} | ${k.length} | ${c.rebuilt} / ${c.plain} / ${c.image} | ${k.filter((x) => x.kind === 'image').map((x) => x.reason).join('; ') || '-'} | ${wcell(rows.filter((r) => r.sheet === s))} |`; }),
+    `| **all** | ${[...kinds.values()].flat().length} | | | ${wcell(rows)} |`, '',
     '## By sheet (right / wrong / blank)', '', '| sheet | figures | covers | plain | tables |', '|---|---|---|---|---|',
     ...sheets.map((s) => { const rs = rows.filter((r) => r.sheet === s); return `| ${s.id} | ${rs.length} | ${s.covers.join(', ')} | ${cell(rs, 'plain')} | ${cell(rs, 'tables')} |`; }), '',
     '## By feature (the sheets that have it; right / wrong / blank)', '', '| feature | sheets | figures | plain | tables |', '|---|---|---|---|---|',
@@ -122,8 +171,8 @@ async function main(): Promise<void> {
     '## Plain layout: money figures not right, listed', '',
     ...rows.filter((r) => r.f.kind === 'money' && r.plain.v !== 'right').map((r) => `- ${r.sheet.id} p${r.f.page} ${r.f.value} [${r.f.row.join(' / ')}] x [${r.f.column.join(' / ')}]: ${r.plain.v}, ${r.plain.why}`), '',
   ].join('\n');
-  fs.writeFileSync(path.join(root, 'docs/records/RATE-SHEETS-CHECK.md'), `${md}\n`);
+  fs.writeFileSync(path.join(root, process.env.RATE_SHEETS_SET ? `docs/records/RATE-SHEETS-CHECK-${process.env.RATE_SHEETS_SET.replace('rate-sheets-', '').toUpperCase()}.md` : 'docs/records/RATE-SHEETS-CHECK.md'), `${md}\n`);
   console.log(md.split('\n').slice(0, 60).join('\n'));
-  if (moneyWrong('plain').length || moneyWrong('tables').length) process.exitCode = 3;
+  if (wiredMoneyWrong.length) process.exitCode = 3;   // the hard stop is the wired path: what the product sends (the plain and tables columns are the measurements before it)
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === new URL(import.meta.url).pathname) main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exitCode = 1; });

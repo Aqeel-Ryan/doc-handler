@@ -42,7 +42,7 @@ const nameOf = (n: string) => Array.from(n).map((c) => (c.charCodeAt(0) < 32 ? '
  */
 export async function readPartnerQuoteFromImagesDetailed(input: Prepared | VisionAttachment[], reader: JsonReader | null, ctx: VisionContext, o: { /** 'second': the second, independent reading (round 4.0): its own task, prompt and cap. */ pass?: ReadPass } = {}): Promise<VisionReadResult> {
   const pass: ReadPass = o.pass ?? 'first';
-  const prepared = Array.isArray(input) ? await prepareImages(input) : input;
+  const prepared = Array.isArray(input) ? await prepareImages(input, { textPdfs: 'send' }) : input;   // round 5.1b: a partner's text PDF is read as text (rebuilt tables), not left
   const { files, results } = prepared;
   if (!files.length) return unreadable(results.find((r) => r.status === 'not_read')?.reason ?? 'there is no image or scanned page to read', results);
   if (!reader) return unreadable('the model is not connected, so images cannot be read', results);
@@ -118,7 +118,7 @@ export async function secondReadingOfQuote(prepared: Prepared, reader: JsonReade
  * Build it with a reader: `readImages: makeReadImages(reader)`.
  */
 export const makeReadImages = (reader: JsonReader | null, language: Lang = 'en') => async (tx: Tx, files: ImageReadFile[], ctx: QuoteReaderContext, o: { now: Date }): Promise<ImageReadResult> => {
-  const prepared = await prepareImages(files.map((f) => ({ id: f.id, filename: f.filename, mime: f.mime, bytes: f.bytes })));
+  const prepared = await prepareImages(files.map((f) => ({ id: f.id, filename: f.filename, mime: f.mime, bytes: f.bytes })), { textPdfs: 'send' });
   const fileResults = (rs: FileRead[]) => rs.map((r) => ({ id: r.id, filename: r.filename, status: r.status, reason: r.reason }));
   if (!prepared.files.length) {
     const bad = prepared.results.filter((r) => r.status === 'not_read');

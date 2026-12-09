@@ -1,6 +1,6 @@
 // The local reading step end to end, with the real OCR (Tesseract, eng+ara, in-process) and the real gateway over a fake client (decision 70, round 4.1):
 // a crisp rendered image with a known customer name, address and phone has those boxes blacked out and the amount untouched; both readings (first and second) send only the blacked-out image;
-// a text PDF goes as text only, never as an image; an image-only page goes as an image; a mixed PDF sends its text page as text and its scanned page as an image.
+// a text PDF goes as text only, never as an image; an image-only page goes as an image; a PDF with a scanned page sends EVERY page as an image (one form per PDF, round 5.1b).
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { canvasModule } from '@spot/filetext';
@@ -109,17 +109,19 @@ describe('PDFs page by page', () => {
     expect(r.tasks[0]!.documents).toBeUndefined();
     expect(r.tasks[0]!.images!.map((i) => i.mediaType)).toEqual(['image/jpeg']);
   });
-  it('a PDF with a text page and a scanned page: the text page as text in the call, the scanned page as an image', async () => {
+  it('a PDF with a text page and a scanned page: ONE FORM, every page as an image (round 5.1b, G1: a call never mixes text and image pages of one PDF)', async () => {
     const d = await PDFDocument.create();
     const f = await d.embedFont(StandardFonts.Helvetica);
     d.addPage().drawText('Rate sheet page 1: Shanghai to Jebel Ali USD 1,450 per 40HC', { x: 20, y: 700, size: 10, font: f });
     d.addPage();
     const r = fakeReader(enquiryAnswer());
     const p = await prepareImages([att('mixed.pdf', new Uint8Array(await d.save()))]);
-    expect(p.files[0]).toMatchObject({ kind: 'pdf', pages: 1, pageText: [{ page: 1 }] });
+    expect(p.files[0]).toMatchObject({ kind: 'pdf', pages: 2 });
+    expect(p.files[0]!.images).toHaveLength(2);
+    expect(p.files[0]!.pageText).toBeUndefined();
     await readEnquiryFromImagesDetailed(p, r, { today: new Date('2026-12-01T00:00:00Z') });
-    expect(r.tasks[0]!.images).toHaveLength(1);
+    expect(r.tasks[0]!.images).toHaveLength(2);
     expect(r.tasks[0]!.documents).toBeUndefined();
-    expect(r.tasks[0]!.text).toMatch(/page 1, its text layer ---\nRate sheet page 1: Shanghai to Jebel Ali USD 1,450 per 40HC/);
+    expect(r.tasks[0]!.text).not.toMatch(/its text layer/);
   });
 });

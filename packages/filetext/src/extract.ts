@@ -1,5 +1,6 @@
 import { docxToText, xlsxToText } from './office.ts';
 import { pdfText } from './pdf.ts';
+import { planCounts, planPdfPages, type PageKind } from './pdf-plan.ts';
 
 /**
  * Text-layer extraction only (no OCR, no rasterising, no images) from PDF, Word (.docx), Excel (.xlsx, .csv) and plain text / .eml.
@@ -17,6 +18,10 @@ export interface ExtractResult {
   scanned: boolean;
   truncated: boolean;
   error?: string;
+  /** A PDF (round 5.1b): the pages whose table could not be rebuilt with confidence, or that have no text layer: NOT in `text`; they go as images through the black-out path (see pdf-plan.ts). */
+  imagePages?: number[];
+  /** A PDF: how its pages were chosen (kinds and counts only). */
+  pageKinds?: Record<PageKind, number>;
 }
 
 const empty = (kind: ExtractKind, error?: string): ExtractResult => ({ kind, text: '', textLayer: false, scanned: false, truncated: false, ...(error ? { error } : {}) });
@@ -52,8 +57,18 @@ async function run(input: ExtractInput, deadline: number): Promise<ExtractResult
     const r = await pdfText(input.bytes, LIMITS.maxPages, LIMITS.maxChars, deadline);
     const read = Math.min(r.pages, LIMITS.maxPages);
     const scanned = read > 0 && r.chars < LIMITS.minCharsPerPage * read;
-    const c = cap(scanned ? '' : r.text);
-    return { kind: 'pdf', text: c.text, pages: r.pages, textLayer: !scanned && r.chars > 0, scanned, truncated: r.truncated || c.truncated };
+    // round 5.1b: a page with a table is sent as the rebuilt table text when the rebuild is trustworthy, as an image when it is not; a page with no table keeps the plain text (unchanged bytes)
+    let text = scanned ? '' : r.text, imagePages: number[] | undefined, pageKinds: Record<PageKind, number> | undefined;
+    if (!scanned && r.chars > 0) {
+      const plan = await planPdfPages(input.bytes, LIMITS.maxPages);
+      pageKinds = planCounts(plan.plan);
+      if (pageKinds.rebuilt || pageKinds.image) {
+        text = plan.plan.filter((p) => p.kind !== 'image').map((p) => p.text).join('\n');
+        imagePages = plan.plan.filter((p) => p.kind === 'image').map((p) => p.page);
+      }
+    }
+    const c = cap(text);
+    return { kind: 'pdf', text: c.text, pages: r.pages, textLayer: !scanned && r.chars > 0, scanned, truncated: r.truncated || c.truncated, ...(imagePages?.length ? { imagePages } : {}), ...(pageKinds ? { pageKinds } : {}) };
   }
   if (d.kind === 'word' || (d.kind === 'excel' && !d.csv)) {
     const raw = d.kind === 'word' ? docxToText(input.bytes) : xlsxToText(input.bytes, LIMITS.maxChars);

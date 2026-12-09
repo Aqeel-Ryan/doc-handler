@@ -1,0 +1,80 @@
+{
+  "task": "vision-read",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 574,
+  "output_tokens": 798,
+  "answer": {
+    "outcome": "options",
+    "currency": "",
+    "unit_amount": 0,
+    "unit": "none",
+    "unit_said": "",
+    "price_evidence": "",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "",
+    "valid_evidence": "",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "port",
+    "coverage_to": "port",
+    "covers_to": "Sohar",
+    "coverage_text": "Spot rates, port to port (USD)",
+    "charges": [],
+    "options": [
+      {
+        "currency": "USD",
+        "unit_amount": 1950,
+        "unit": "per_container",
+        "unit_said": "40HC",
+        "label": "Shanghai to Sohar, valid to 31 Dec 2026",
+        "evidence": "Shanghai   Sohar   1,180   1,950   31 Dec 2026",
+        "row_origin": "Shanghai",
+        "row_destination": "Sohar",
+        "row_equipment": "40HC",
+        "header_evidence": "Spot rates, port to port (USD) | From   To   20GP   40HC   Valid to"
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 2080,
+        "unit": "per_container",
+        "unit_said": "40HC",
+        "label": "Qingdao to Sohar, valid to 31 Dec 2026",
+        "evidence": "Qingdao   Sohar   1,260   2,080   31 Dec 2026",
+        "row_origin": "Qingdao",
+        "row_destination": "Sohar",
+        "row_equipment": "40HC",
+        "header_evidence": "Spot rates, port to port (USD) | From   To   20GP   40HC   Valid to"
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 890,
+        "unit": "per_container",
+        "unit_said": "40HC",
+        "label": "Nhava Sheva to Sohar, valid to 15 Jan 2027",
+        "evidence": "Nhava Sheva   Sohar   520   890   15 Jan 2027",
+        "row_origin": "Nhava Sheva",
+        "row_destination": "Sohar",
+        "row_equipment": "40HC",
+        "header_evidence": "Spot rates, port to port (USD) | From   To   20GP   40HC   Valid to"
+      }
+    ],
+    "warnings": [],
+    "not_included": [
+      "Rates subject to local charges at both ends."
+    ],
+    "conditions": "Rates subject to local charges at both ends.",
+    "confidence": "likely",
+    "legible": true,
+    "legibility_note": ""
+  },
+  "recorded_at": "2026-12-09T12:50:11.960Z"
+}

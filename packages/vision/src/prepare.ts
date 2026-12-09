@@ -5,7 +5,7 @@ import { firstFrame } from './first-frame.ts';
 
 export interface VisionAttachment { /** The stored file's id, when it has one (kept on the result so the quote can point at the file). */ id?: string | null; filename: string; mime?: string; bytes: Uint8Array }
 /** One result per file: 'read' = sent to the model; 'not_read' = refused, with the reason; 'text' = it has a text layer, the text reading handles it (not sent as an image). */
-export interface FileRead { id: string | null; filename: string; status: 'read' | 'not_read' | 'text'; reason: string | null; kind: 'image' | 'pdf' | null; pages: number }
+export interface FileRead { id: string | null; filename: string; status: 'read' | 'not_read' | 'text'; reason: string | null; kind: 'image' | 'pdf' | null; pages: number; /** a PDF (round 5.1b): how its pages were chosen: table text rebuilt / plain text / image (kinds and counts only, never text) */ pageKinds?: { rebuilt: number; plain: number; image: number } }
 export interface PreparedFile {
   id: string | null; filename: string; kind: 'image' | 'pdf'; pages: number; image?: JsonTaskImage;
   /** Never set since round 4.1 (decision 70): a PDF is not sent whole. Kept for the type only. */
@@ -41,14 +41,20 @@ const mb = (n: number) => `${(Math.round((n / 1024 / 1024) * 100) / 100).toStrin
  * Every file gets a result; a file that is not sent says why. The type comes from the file's bytes, not its name. A PDF whose every page has a text layer is left to the text reading (status 'text'),
  * never rendered; a PDF with both kinds of page sends its image-only pages as images and its text pages as text. Every image then goes through the local reading step in the gateway.
  */
-export async function prepareImages(attachments: VisionAttachment[]): Promise<Prepared> {
+/**
+ * `textPdfs` (round 5.1b): what a PDF whose every page goes as text becomes. 'leave' (the default, as before): status 'text', nothing is sent from here (the text reading of the mail handles it).
+ * 'send': the partner-quote reader's own choice: the PDF is one file whose pages' text (the rebuilt table text or the plain text) goes in the call's text, shielded by the gateway like any text, with
+ * no image; so a partner's text rate sheet is read, tables tied to their columns.
+ */
+export async function prepareImages(attachments: VisionAttachment[], o: { textPdfs?: 'leave' | 'send' } = {}): Promise<Prepared> {
   const files: PreparedFile[] = [];
   const results: FileRead[] = [];
   let images = 0, pages = 0;
   const L = VISION_LIMITS;
   for (const a of attachments) {
     const id = a.id ?? null;
-    const res = (status: FileRead['status'], reason: string | null, kind: FileRead['kind'] = null, n = 0): void => { results.push({ id, filename: a.filename, status, reason, kind, pages: n }); };
+    let kinds: FileRead['pageKinds'];
+    const res = (status: FileRead['status'], reason: string | null, kind: FileRead['kind'] = null, n = 0): void => { results.push({ id, filename: a.filename, status, reason, kind, pages: n, ...(kinds ? { pageKinds: kinds } : {}) }); };
     const notRead = (reason: string, kind: FileRead['kind'] = null, n = 0) => res('not_read', `not read: ${reason}`, kind, n);
     const what = sniff(a.bytes);
     if (!what) {
@@ -61,7 +67,11 @@ export async function prepareImages(attachments: VisionAttachment[]): Promise<Pr
     if (what === 'pdf') {   // round 4.1 (decision 70): page by page; text pages as text, image-only pages rendered to images; never the PDF itself
       const x = await splitPdf(a.bytes);
       if (x.error || !x.pages) { notRead(x.error ? `the PDF could not be opened (${x.error})` : 'the PDF has no pages or is damaged', 'pdf'); continue; }
-      if (!x.imagePages.length) { res('text', 'has a text layer: read as text, not as an image', 'pdf', x.pages); continue; }
+      kinds = x.kinds;
+      if (!x.imagePages.length) {
+        if (o.textPdfs === 'send' && x.textPages.length) { files.push({ id, filename: a.filename, kind: 'pdf', pages: x.pages, images: [], pageText: x.textPages }); res('read', null, 'pdf', x.pages); continue; }
+        res('text', 'has a text layer: read as text, not as an image', 'pdf', x.pages); continue;
+      }
       const n = x.imagePages.length;
       if (pages + n > L.maxPages) { notRead(`over the limit: at most ${L.maxPages} pages of a mail are read${pages ? ` (${pages} already taken)` : ''}, and this file has ${n}${n === x.pages ? '' : ` pages with no text layer`}`, 'pdf', n); continue; }
       let images;

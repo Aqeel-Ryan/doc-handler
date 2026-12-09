@@ -1,0 +1,302 @@
+{
+  "task": "vision-read",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3771,
+  "output_tokens": 3334,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 0,
+    "unit": "per_kg",
+    "unit_said": "per kg",
+    "price_evidence": "Net rates per kg (USD), airport to airport",
+    "breaks": [
+      {
+        "from_kg": 0,
+        "rate_per_kg": 4.8,
+        "evidence": "-45 kg 4.80",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "London LHR",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | London LHR"
+      },
+      {
+        "from_kg": 45,
+        "rate_per_kg": 3.9,
+        "evidence": "+45 kg 3.90",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "London LHR",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | London LHR"
+      },
+      {
+        "from_kg": 100,
+        "rate_per_kg": 3.4,
+        "evidence": "+100 kg 3.40",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "London LHR",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | London LHR"
+      },
+      {
+        "from_kg": 300,
+        "rate_per_kg": 3.05,
+        "evidence": "+300 kg 3.05",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "London LHR",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | London LHR"
+      },
+      {
+        "from_kg": 500,
+        "rate_per_kg": 2.85,
+        "evidence": "+500 kg 2.85",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "London LHR",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | London LHR"
+      },
+      {
+        "from_kg": 1000,
+        "rate_per_kg": 2.7,
+        "evidence": "+1000 kg 2.70",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "London LHR",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | London LHR"
+      },
+      {
+        "from_kg": 0,
+        "rate_per_kg": 4.4,
+        "evidence": "-45 kg 4.40",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "Frankfurt FRA",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | Frankfurt FRA"
+      },
+      {
+        "from_kg": 45,
+        "rate_per_kg": 3.6,
+        "evidence": "+45 kg 3.60",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "Frankfurt FRA",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | Frankfurt FRA"
+      },
+      {
+        "from_kg": 100,
+        "rate_per_kg": 3.15,
+        "evidence": "+100 kg 3.15",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "Frankfurt FRA",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | Frankfurt FRA"
+      },
+      {
+        "from_kg": 300,
+        "rate_per_kg": 2.85,
+        "evidence": "+300 kg 2.85",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "Frankfurt FRA",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | Frankfurt FRA"
+      },
+      {
+        "from_kg": 500,
+        "rate_per_kg": 2.7,
+        "evidence": "+500 kg 2.70",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "Frankfurt FRA",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | Frankfurt FRA"
+      },
+      {
+        "from_kg": 1000,
+        "rate_per_kg": 2.55,
+        "evidence": "+1000 kg 2.55",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "Frankfurt FRA",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | Frankfurt FRA"
+      },
+      {
+        "from_kg": 0,
+        "rate_per_kg": 2.1,
+        "evidence": "-45 kg 2.10",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "Mumbai BOM",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | Mumbai BOM"
+      },
+      {
+        "from_kg": 45,
+        "rate_per_kg": 1.8,
+        "evidence": "+45 kg 1.80",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "Mumbai BOM",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | Mumbai BOM"
+      },
+      {
+        "from_kg": 100,
+        "rate_per_kg": 1.65,
+        "evidence": "+100 kg 1.65",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "Mumbai BOM",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | Mumbai BOM"
+      },
+      {
+        "from_kg": 300,
+        "rate_per_kg": 1.55,
+        "evidence": "+300 kg 1.55",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "Mumbai BOM",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | Mumbai BOM"
+      },
+      {
+        "from_kg": 500,
+        "rate_per_kg": 1.5,
+        "evidence": "+500 kg 1.50",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "Mumbai BOM",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | Mumbai BOM"
+      },
+      {
+        "from_kg": 0,
+        "rate_per_kg": 2.2,
+        "evidence": "-45 kg 2.20",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "Riyadh RUH",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | Riyadh RUH"
+      },
+      {
+        "from_kg": 45,
+        "rate_per_kg": 1.9,
+        "evidence": "+45 kg 1.90",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "Riyadh RUH",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | Riyadh RUH"
+      },
+      {
+        "from_kg": 100,
+        "rate_per_kg": 1.75,
+        "evidence": "+100 kg 1.75",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "Riyadh RUH",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | Riyadh RUH"
+      },
+      {
+        "from_kg": 300,
+        "rate_per_kg": 1.6,
+        "evidence": "+300 kg 1.60",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "Riyadh RUH",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | Riyadh RUH"
+      },
+      {
+        "from_kg": 500,
+        "rate_per_kg": 1.55,
+        "evidence": "+500 kg 1.55",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "Riyadh RUH",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | Riyadh RUH"
+      },
+      {
+        "from_kg": 1000,
+        "rate_per_kg": 1.5,
+        "evidence": "+1000 kg 1.50",
+        "row_origin": "Dubai (DXB)",
+        "row_destination": "Riyadh RUH",
+        "row_equipment": "",
+        "header_evidence": "Net rates per kg (USD), airport to airport | Riyadh RUH"
+      }
+    ],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2027-03-31",
+    "valid_evidence": "Rates valid for cargo tendered between 01/12/2026 and 31/03/2027.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "airport",
+    "coverage_to": "airport",
+    "covers_to": "",
+    "coverage_text": "Net rates per kg (USD), airport to airport",
+    "charges": [
+      {
+        "section": "other",
+        "label": "Fuel surcharge (FSC)",
+        "currency": "AED",
+        "amount": 2.1,
+        "basis": "per_kg",
+        "basis_said": "Per kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false,
+        "evidence": "Fuel surcharge (FSC) 2.10"
+      },
+      {
+        "section": "other",
+        "label": "Security surcharge (SSC)",
+        "currency": "AED",
+        "amount": 0.55,
+        "basis": "per_kg",
+        "basis_said": "Per kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false,
+        "evidence": "Security surcharge (SSC) 0.55"
+      },
+      {
+        "section": "other",
+        "label": "X-ray screening",
+        "currency": "AED",
+        "amount": 0.2,
+        "basis": "per_kg",
+        "basis_said": "Per kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false,
+        "evidence": "X-ray screening 0.20 50.00"
+      },
+      {
+        "section": "other",
+        "label": "Airway bill fee",
+        "currency": "AED",
+        "amount": 75,
+        "basis": "per_awb",
+        "basis_said": "Per AWB",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false,
+        "evidence": "Airway bill fee 75.00"
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "Chargeable weight as per IATA rules. Dangerous goods check on request. Minimum charges per destination: LHR 85.00, FRA 80.00, BOM 55.00, RUH 50.00. 1000+ kg to Mumbai on request.",
+    "confidence": "likely",
+    "legible": true,
+    "legibility_note": ""
+  },
+  "recorded_at": "2026-12-09T12:37:55.631Z"
+}

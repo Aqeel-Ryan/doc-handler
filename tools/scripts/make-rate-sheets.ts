@@ -1,6 +1,7 @@
 // Builds the 15 SYNTHETIC partner rate sheets (round 5.1) as TEXT PDFs, from the blind-set writer's draft (fixtures/rate-sheets/source/rate-sheets-15.json, written from
 // docs/records/blind-brief/rate-sheets-15.md), into fixtures/rate-sheets/<id>.pdf:
-//   pnpm exec tsx tools/scripts/make-rate-sheets.ts
+//   pnpm exec tsx tools/scripts/make-rate-sheets.ts                          (the first 15: fixtures/rate-sheets)
+//   RATE_SHEETS_SET=rate-sheets-b pnpm exec tsx tools/scripts/make-rate-sheets.ts   (the unseen second set)
 // Chrome prints each sheet's pages (one HTML page a sheet of A4, portrait or landscape) with its own PDF printer, so the text stays a real text layer (no image of the page). No network: every
 // request the page makes is refused, no script runs. No model is called, no .env is read. Needs Chrome (PDF_CHROME_PATH or the usual places).
 import fs from 'node:fs';
@@ -8,8 +9,10 @@ import path from 'node:path';
 import { CHROME, chromium } from './make-image-cases.ts';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
-export const RATE_SHEETS_DIR = path.join(ROOT, 'fixtures/rate-sheets');
-export const RATE_SHEETS_SOURCE = path.join(RATE_SHEETS_DIR, 'source/rate-sheets-15.json');
+/** The set of sheets: `fixtures/rate-sheets` (the first 15) or another folder under fixtures/ named by RATE_SHEETS_SET (the unseen second set: RATE_SHEETS_SET=rate-sheets-b). Its draft is the one .json file in its source/ folder. */
+export const RATE_SHEETS_DIR = path.join(ROOT, 'fixtures', process.env.RATE_SHEETS_SET || 'rate-sheets');
+const srcDir = path.join(RATE_SHEETS_DIR, 'source');
+export const RATE_SHEETS_SOURCE = path.join(srcDir, fs.existsSync(srcDir) ? fs.readdirSync(srcDir).find((f) => f.endsWith('.json')) ?? 'rate-sheets-15.json' : 'rate-sheets-15.json');
 
 export interface SheetFigure { value: string; page: number; table: string; row: string[]; column: string[]; kind: 'money' | 'days' | 'date' | 'weight' | 'count' | 'other'; currency: string | null; marker: string | null; where: 'cell' | 'note'; context?: string }
 export interface Sheet { id: string; title: string; orientation: 'portrait' | 'landscape'; pages: string[]; covers: string[]; figures: SheetFigure[]; notes: string }

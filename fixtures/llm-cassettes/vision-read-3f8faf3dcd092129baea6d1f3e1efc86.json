@@ -1,0 +1,80 @@
+{
+  "task": "vision-read",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 853,
+  "output_tokens": 846,
+  "answer": {
+    "outcome": "options",
+    "currency": "",
+    "unit_amount": 0,
+    "unit": "none",
+    "unit_said": "",
+    "price_evidence": "",
+    "breaks": [],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "",
+    "etd_evidence": "",
+    "valid_until": "2027-01-31",
+    "valid_evidence": "Rates valid from 01.12.2026 to 31.01.2027.",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [],
+    "options": [
+      {
+        "currency": "EUR",
+        "unit_amount": 2927.5,
+        "unit": "per_container",
+        "unit_said": "40'",
+        "label": "Rotterdam – Jebel Ali, total all-in (EUR items)",
+        "evidence": "Total all-in (EUR items)   EUR   1.717,50   2.927,50",
+        "row_origin": "Rotterdam",
+        "row_destination": "Jebel Ali",
+        "row_equipment": "40'",
+        "header_evidence": "Lane   Charge   Currency   20'   40' | All amounts per container; the total line adds the EUR items only."
+      },
+      {
+        "currency": "EUR",
+        "unit_amount": 3422.5,
+        "unit": "per_container",
+        "unit_said": "40'",
+        "label": "Hamburg – Hamad Port, total all-in (EUR items)",
+        "evidence": "Total all-in (EUR items)   EUR   1.977,50   3.422,50",
+        "row_origin": "Hamburg",
+        "row_destination": "Hamad Port",
+        "row_equipment": "40'",
+        "header_evidence": "Lane   Charge   Currency   20'   40' | All amounts per container; the total line adds the EUR items only."
+      },
+      {
+        "currency": "EUR",
+        "unit_amount": 2619.5,
+        "unit": "per_container",
+        "unit_said": "40'",
+        "label": "Genoa – Jeddah, total all-in (EUR items)",
+        "evidence": "Total all-in (EUR items)   EUR   1.519,50   2.619,50",
+        "row_origin": "Genoa",
+        "row_destination": "Jeddah",
+        "row_equipment": "40'",
+        "header_evidence": "Lane   Charge   Currency   20'   40' | All amounts per container; the total line adds the EUR items only."
+      }
+    ],
+    "warnings": [],
+    "not_included": [
+      "THC destination is collected by the carrier's agent at destination in USD."
+    ],
+    "conditions": "Subject to space and equipment. Our general terms of business apply.",
+    "confidence": "likely",
+    "legible": true,
+    "legibility_note": ""
+  },
+  "recorded_at": "2026-12-09T12:30:34.493Z"
+}
