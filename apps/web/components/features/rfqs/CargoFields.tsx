@@ -1,5 +1,5 @@
 'use client';
-import { EQUIPMENT, INCOTERMS, type PlaceKind, type TransPref } from '@/lib/rfq';
+import { equipmentFields, INCOTERMS, type PlaceKind, type TransPref } from '@/lib/rfq';
 import { PlaceField, emptyPlace, type PlaceValue } from '@/components/features/places/PlaceField';
 import type { Mode } from '@/lib/types';
 import { T, TD, useTr } from '@/components/T';
@@ -29,7 +29,7 @@ export function EquipmentFields({ mode, value, onChange }: { mode: Mode; value: 
   const tr = useTr();
   return (
     <div className="row-2" data-testid="equipment">
-      {EQUIPMENT[mode].map((f) => (
+      {equipmentFields(mode, value).map((f) => (
         <label key={f.key} className="field"><span><TD>{f.label}</TD></span>
           {f.kind === 'select' ? (
             <select className="input" name={`eq-${f.key}`} value={value[f.key] ?? ''} onChange={(e) => onChange({ ...value, [f.key]: e.target.value })}>

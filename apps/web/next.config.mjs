@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url';
 
 /**
  * Security headers on every response: the page cannot be framed (clickjacking), the browser does not guess content types, the referrer is not leaked across origins, powerful browser
- * features are off, and HTTPS is pinned once a site has been opened over it. The page's own Content-Security-Policy (every source the same origin; scripts by nonce, reported first and
- * enforced with CSP_SCRIPT_ENFORCE=1) is set per request in middleware.ts (lib/csp.ts).
+ * features are off, and HTTPS is pinned once a site has been opened over it. The page's own Content-Security-Policy (every source the same origin; scripts by nonce, enforced by default;
+ * CSP_SCRIPT_ENFORCE=0 is the rollback) is set per request in middleware.ts (lib/csp.ts).
  */
 const HEADERS = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },

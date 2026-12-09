@@ -1634,6 +1634,12 @@
   "freight_partner.active": {
    "d": "True when the partner may be asked."
   },
+  "freight_partner.capabilities": {
+   "d": "What the partner can handle (reefer, dangerous goods, oversized): yes or no, who or what set it, when, and for a no from a reply the partner's own sentence (JSON). A capability not named is unknown.",
+   "f": [
+    "mail"
+   ]
+  },
   "freight_partner.contact_name": {
    "d": "A contact person's name.",
    "f": [

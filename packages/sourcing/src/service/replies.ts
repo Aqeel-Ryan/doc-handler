@@ -7,6 +7,7 @@ import type { Coverage, ObjectStorePort, ReadImages, PartnerReplyRead, QuoteChar
 import { alertAssignee, companyInfo, loadRfqContext, loadRfqLanes, type RfqContext } from './context.ts';
 import { assertNoCustomer } from './customer-guard.ts';
 import { clip, SOURCING_ACTOR, SourcingError } from './errors.ts';
+import { learnFromReply, rfqNeeds } from './capability.ts';
 import { declineReasonOf, withdrawPartnerQuotes } from './outcome-codes.ts';
 import { partnerFollowupMessage, toRequestInput, type FollowupAsk } from './request-text.ts';
 
@@ -381,6 +382,7 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
   if (imageNote && applied.outcome === 'nothing' && !applied.note) applied.note = clip(imageNote, 500);
   await tx.query(`UPDATE partner_reply SET outcome = $2, read_by = $3, note = $4, decline_reason = $5 WHERE id = $1`, [replyId, applied.outcome, applied.readBy, applied.note, applied.outcome === 'declined' ? declineReasonOf(applied.note) : null]);
   if (applied.outcome === 'declined') await withdrawPartnerQuotes(tx, input.rfqId, input.partnerId, replyId);
+  await learnFromReply(tx, input.partnerId, await rfqNeeds(tx, input.rfqId), applied);   // decision 72: a quote means the partner can; a clear refusal in its words means it cannot
   await markReplied(tx, input.rfqId, input.partnerId, req?.id ?? null, now);
 
   const q = applied.quoteId ? (await tx.query(`SELECT currency, unit_amount, unit, total_amount FROM partner_quote WHERE id = $1`, [applied.quoteId])).rows[0] : null;
@@ -442,6 +444,7 @@ export async function rereadReply(tx: Tx, actor: string, replyId: string, deps: 
   await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE reply_id = $1 AND status = 'received' AND $2::boolean`, [replyId, read.kind === 'quote']);
   const applied = await applyRead(tx, { ctx, partnerId: rep.partner_id, replyId, read, totalFor: deps.totalFor, receivedAt: new Date(rep.received_at), readNotes: notes, lanes });
   await tx.query(`UPDATE partner_reply SET outcome = $2, read_by = $3, note = $4, decline_reason = $5 WHERE id = $1`, [replyId, applied.outcome, applied.readBy, applied.note, applied.outcome === 'declined' ? declineReasonOf(applied.note) : null]);
+  await learnFromReply(tx, rep.partner_id, await rfqNeeds(tx, rep.rfq_id), applied);
   await addTimeline(tx, { rfqId: rep.rfq_id, actor, kind: 'partner.reply_reread', data: { reply_id: replyId, outcome: applied.outcome, was: rep.outcome } });
   return { outcome: applied.outcome, quoteId: applied.quoteId, notes: [...notes, ...applied.notes] };
 }

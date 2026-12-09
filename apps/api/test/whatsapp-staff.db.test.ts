@@ -457,8 +457,9 @@ describe('Aqeel on WhatsApp: the same planner, the person\'s own scope, the task
     seen.length = 0;
     await say(PHONE.sara, `money on ${mine.ref}`);
     expect(lastText(PHONE.sara)).toMatch(/Prices are shown in the app/);
-    expect(meta.sent.some((s) => JSON.stringify(s.message).includes('7777'))).toBe(false);
-    expect(seen.some((t) => t.text.includes('7777'))).toBe(false);
+    const SENTINEL = /7,?777\.77/;   // the whole figure, plain or with a thousands comma (a bare '7777' can occur by chance in an id or a phone number: flaky in the round 6.0 pipeline)
+    expect(meta.sent.some((s) => SENTINEL.test(JSON.stringify(s.message)))).toBe(false);
+    expect(seen.some((t) => SENTINEL.test(t.text))).toBe(false);
     expect((await call('PATCH', '/settings/policy', owner, { whatsappPricesEnabled: true })).status).toBe(200);
     await say(PHONE.sara, `money on ${mine.ref}`);
     expect(lastText(PHONE.sara)).toContain('7777.77');

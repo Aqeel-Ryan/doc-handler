@@ -280,6 +280,7 @@ const ROUTES: Record<string, Route> = {
   // company-wide: partners, customers and contacts, rate sheets
   'GET /partners/:id': wide({ id: 'partner' }),
   'PATCH /partners/:id': wide({ id: 'partner' }, () => ({ contact_name: 'Ali' })),
+  'POST /partners/:id/capability': wide({ id: 'partner' }, () => ({ capability: 'reefer', mark: 'yes' })),
   'POST /partners/:id/routes': wide({ id: 'partner' }, () => ({ origin_country: 'CN', destination_country: 'QA' })),
   'DELETE /partners/routes/:routeId': wide({ routeId: 'route' }, undefined, { last: true }),
   // the Owner reads a customer (to set its standing terms) and changes nothing else
@@ -338,6 +339,8 @@ const NO_PARAM: Record<string, Open> = {
   'GET /team': open(['coord', 'owner', 'admin']), 'POST /team/invites': open(['admin'], { body: () => ({ email: 'nobody@walk-a.test', role: 'coordinator' }) }),
   'GET /inbox/mailboxes': open(['coord']), 'GET /mailboxes': open('filtered'), 'POST /mailboxes/imap': open(['coord'], { body: () => ({ kind: 'personal', address: 'x@walk-a.test' }) }),
   'GET /settings': open(EVERYONE), 'PATCH /settings/policy': open(['owner'], { body: () => ({}) }), 'PATCH /settings/system': open(['admin'], { body: () => ({}) }),
+  // round 6.3: the set-up questions are the Admin's and the Owner's only (a coordinator and a Manager get 403); the body {skip: false} saves and marks nothing
+  'GET /settings/onboarding': open(['admin', 'owner']), 'POST /settings/onboarding': open(['admin', 'owner'], { body: () => ({}) }),
   'POST /settings/domains': open(['admin'], { body: () => ({ domain: 'walk-a-more.test' }) }), 'PUT /settings/holidays': open(['owner'], { body: () => [] }),
   'GET /settings/aliases': open(['coord']), 'POST /settings/aliases': open(['coord'], { body: () => ({ written: 'nowhere', locode: 'ZZWKB' }) }),
   'GET /settings/assignment-rules': open(['owner']), 'PUT /settings/assignment-rules': open(['owner'], { body: () => [], refs: true }),

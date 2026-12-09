@@ -32,7 +32,7 @@ export interface CargoCheckView {
   key: CargoFactKey; why: 'differ' | 'model_only' | 'rules_only';
   readings: Array<{ source: 'model' | 'rules'; fact: { evidence: string }; line: { en: string[]; ar: string[] } }>;
 }
-export interface CargoFlagsData { facts: Record<string, unknown>; flags: CargoFlagView[]; checks?: CargoCheckView[]; limits: Array<{ key: string; value: number; unit: string; source: string; note: string }> }
+export interface CargoFlagsData { /** A shared (LCL) lane with a temperature requirement: a plain note is shown, no advice. */ lclCold?: boolean; facts: Record<string, unknown>; flags: CargoFlagView[]; checks?: CargoCheckView[]; limits: Array<{ key: string; value: number; unit: string; source: string; note: string }> }
 export const FACT_WORDS: Record<CargoFactKey, string> = {
   piece_size: uiText('Piece size'), piece_weight: uiText('Piece weight'), stackable: uiText('Stacking'), dangerous_goods: uiText('Dangerous goods'), temperature: uiText('Temperature'),
 };

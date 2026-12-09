@@ -2,6 +2,7 @@ import { isCountryCode, type Tx } from '@spot/db';
 import { audit, COUNTRY_CODES, flagDuplicatesFor, plainPlaceName, PORT_ROW_SQL, PortResolver, portModeOfLane, type PortMode, type PortRow } from '@spot/kernel';
 import type { Mode } from '../contracts.ts';
 import { parseCsvLines } from './csv.ts';
+import type { Capabilities } from './capability.ts';
 import { clip, EMAIL_RE, nameNorm, SourcingError } from './errors.ts';
 
 /**
@@ -223,9 +224,9 @@ export async function importPartners(tx: Tx, rows: PartnerRow[], actor: string, 
 }
 
 export interface PartnerRoute { id: string; mode: Mode | null; origin_country: string; origin_locode: string | null; destination_country: string; destination_locode: string | null }
-export interface Partner { id: string; name: string; kind: PartnerKind; country: string | null; emails: string[]; language: 'en' | 'ar'; contact_name: string | null; notes: string | null; active: boolean; created_at: Date; updated_at: Date; routes: PartnerRoute[] }
+export interface Partner { id: string; name: string; kind: PartnerKind; country: string | null; emails: string[]; language: 'en' | 'ar'; contact_name: string | null; notes: string | null; active: boolean; capabilities: Capabilities; created_at: Date; updated_at: Date; routes: PartnerRoute[] }
 
-const PARTNER_SQL = `SELECT p.id, p.name, p.kind, trim(p.country) AS country, p.emails, p.language, p.contact_name, p.notes, p.active, p.created_at, p.updated_at,
+const PARTNER_SQL = `SELECT p.id, p.name, p.kind, trim(p.country) AS country, p.emails, p.language, p.contact_name, p.notes, p.active, p.capabilities, p.created_at, p.updated_at,
   coalesce(json_agg(json_build_object('id', r.id, 'mode', r.mode, 'origin_country', trim(r.origin_country), 'origin_locode', r.origin_locode, 'destination_country', trim(r.destination_country), 'destination_locode', r.destination_locode)
     ORDER BY r.origin_country, r.destination_country, r.mode NULLS FIRST, r.origin_locode NULLS FIRST, r.destination_locode NULLS FIRST) FILTER (WHERE r.id IS NOT NULL), '[]') AS routes
   FROM freight_partner p LEFT JOIN partner_route r ON r.partner_id = p.id AND r.tenant_id = p.tenant_id`;
@@ -340,8 +341,8 @@ export async function removeRoute(tx: Tx, actor: string, routeId: string): Promi
 
 /** The lane as matching reads it: what a person confirmed. A place that is not confirmed has no LOCODE and so no country. */
 export interface MatchLane { mode: Mode; originLocode: string | null; destLocode: string | null; originText?: string | null; destText?: string | null }
-export interface PartnerMatch { partnerId: string; name: string; emails: string[]; kind: PartnerKind; language: 'en' | 'ar'; reason: string; routeId: string }
-export interface NearMiss { partnerId: string; name: string; emails: string[]; kind: PartnerKind; language: 'en' | 'ar'; why: string }
+export interface PartnerMatch { partnerId: string; name: string; emails: string[]; kind: PartnerKind; language: 'en' | 'ar'; capabilities: Capabilities; reason: string; routeId: string }
+export interface NearMiss { partnerId: string; name: string; emails: string[]; kind: PartnerKind; language: 'en' | 'ar'; capabilities: Capabilities; why: string }
 export interface MatchResult { lane: { mode: Mode; origin: string | null; destination: string | null; originCountry: string | null; destCountry: string | null }; matches: PartnerMatch[]; nearMisses: NearMiss[]; /** Why nobody can be matched at all (a place not confirmed), else null. */ problem: string | null }
 
 /** A place name for people: UNECE's "BGN/PCGN1956 - " prefix is dropped and an all-capitals name is written in title case (the one function lives in the kernel). */
@@ -365,7 +366,7 @@ export async function matchPartners(tx: Tx, lane: MatchLane): Promise<MatchResul
     return out;
   }
   const partners = (await tx.query(
-    `SELECT p.id, p.name, p.emails, p.kind, p.language, r.id AS route_id, r.mode, r.origin_locode, r.destination_locode
+    `SELECT p.id, p.name, p.emails, p.kind, p.language, p.capabilities, r.id AS route_id, r.mode, r.origin_locode, r.destination_locode
      FROM freight_partner p JOIN partner_route r ON r.partner_id = p.id AND r.tenant_id = p.tenant_id
      WHERE p.active AND r.origin_country = $1 AND r.destination_country = $2 ORDER BY lower(p.name), r.created_at, r.id`, [o.country, d.country])).rows;
   const byPartner = new Map<string, typeof partners>();
@@ -373,7 +374,7 @@ export async function matchPartners(tx: Tx, lane: MatchLane): Promise<MatchResul
   const cc = `${o.country}->${d.country}`;
   for (const rs of byPartner.values()) {
     const p = rs[0]!;
-    const base = { partnerId: p.id as string, name: p.name as string, emails: p.emails as string[], kind: p.kind as PartnerKind, language: p.language as 'en' | 'ar' };
+    const base = { partnerId: p.id as string, name: p.name as string, emails: p.emails as string[], kind: p.kind as PartnerKind, language: p.language as 'en' | 'ar', capabilities: (p.capabilities ?? {}) as Capabilities };
     // the best route: the one that names the most (a port, then a mode), among those that fit
     const fits = rs.filter((r) => (r.mode === null || r.mode === lane.mode) && (r.origin_locode === null || r.origin_locode === lane.originLocode) && (r.destination_locode === null || r.destination_locode === lane.destLocode));
     if (fits.length) {

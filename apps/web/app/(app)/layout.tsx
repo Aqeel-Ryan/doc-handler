@@ -6,6 +6,7 @@ import { AssistantDock, AssistantProvider } from '@/components/assistant/Assista
 import type { AqeelStatus } from '@/lib/aqeel';
 import { LockoutNotice } from '@/components/layout/LockoutNotice';
 import { worksRfqs } from '@/lib/roles';
+import { OnboardingNotice } from '@/components/layout/OnboardingNotice';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const l = await lang();
@@ -22,7 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <a className="skip-link" href="#main"><T>Skip to content</T></a>
       <div className="shell">
         <div className="side-col"><Sidebar me={me} badge={badge} alerts={alerts} lang={l} /></div>
-        <main id="main" tabIndex={-1}><LockoutNotice />{children}</main>
+        <main id="main" tabIndex={-1}><LockoutNotice /><OnboardingNotice role={me.user.role} />{children}</main>
       </div>
       <AssistantDock />
     </AssistantProvider>

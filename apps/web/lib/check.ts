@@ -12,6 +12,8 @@ export interface CheckAnswers {
 }
 export interface CargoAnswers { dg: 'yes' | 'no' | null; reefer: 'yes' | 'no' | null; min: string; max: string; unit: 'C' | 'F' }
 export const noCargoAnswers = (): CargoAnswers => ({ dg: null, reefer: null, min: '', max: '', unit: 'C' });
+/** The sentence of the temperature question a reefer container raises (packages/intake/src/service/cargo-check.ts REEFER_BOX_ASK; a unit test keeps the two the same). */
+export const REEFER_BOX_ASK = 'The container is a reefer: give its set temperature.';
 /** The open dangerous-goods and temperature checks of an RFQ (its stored flags `check_dangerous_goods`, `check_reefer`). */
 export const openCargoChecks = (flags: ReadonlyArray<{ kind: string }> | null | undefined): { dg: boolean; reefer: boolean } => ({
   dg: (flags ?? []).some((f) => f.kind === 'check_dangerous_goods'), reefer: (flags ?? []).some((f) => f.kind === 'check_reefer'),

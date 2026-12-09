@@ -2,7 +2,7 @@
 // `pnpm tsx tools/scripts/gen-code-list-sql.ts`, and packages/db/test/code-lists.db.test.ts fails when a table and its list here ever differ.
 // Adding a code = add it here, add a migration that inserts it, and the test passes again. Pure data: no imports.
 
-export const CODE_LIST_VERSION = '2026-12-06';
+export const CODE_LIST_VERSION = '2026-12-09';
 
 /** Why an RFQ ended (the words the screen shows are in packages/outcome/src/reasons.ts; a unit test keeps the codes the same). `outcomes`: which endings may use it. */
 export const OUTCOME_REASONS: ReadonlyArray<{ code: string; outcomes: readonly string[]; label: string }> = [
@@ -85,12 +85,12 @@ export const EQUIPMENT: ReadonlyArray<{ code: string; iso_code: string; label: s
   { code: '20GP', iso_code: '22G1', label: '20 ft general purpose', mode: 'FCL', in_use: true },
   { code: '40GP', iso_code: '42G1', label: '40 ft general purpose', mode: 'FCL', in_use: true },
   { code: '40HC', iso_code: '45G1', label: '40 ft high cube', mode: 'FCL', in_use: true },
-  { code: '20RF', iso_code: '22R1', label: '20 ft refrigerated', mode: 'FCL', in_use: false },
-  { code: '40RF', iso_code: '45R1', label: '40 ft high cube refrigerated', mode: 'FCL', in_use: false },
-  { code: '20OT', iso_code: '22U1', label: '20 ft open top', mode: 'FCL', in_use: false },
-  { code: '40OT', iso_code: '42U1', label: '40 ft open top', mode: 'FCL', in_use: false },
-  { code: '20FR', iso_code: '22P1', label: '20 ft flat rack', mode: 'FCL', in_use: false },
-  { code: '40FR', iso_code: '42P1', label: '40 ft flat rack', mode: 'FCL', in_use: false },
+  { code: '20RF', iso_code: '22R1', label: '20 ft refrigerated', mode: 'FCL', in_use: true },
+  { code: '40RF', iso_code: '45R1', label: '40 ft high cube refrigerated', mode: 'FCL', in_use: true },
+  { code: '20OT', iso_code: '22U1', label: '20 ft open top', mode: 'FCL', in_use: true },
+  { code: '40OT', iso_code: '42U1', label: '40 ft open top', mode: 'FCL', in_use: true },
+  { code: '20FR', iso_code: '22P1', label: '20 ft flat rack', mode: 'FCL', in_use: true },
+  { code: '40FR', iso_code: '42P1', label: '40 ft flat rack', mode: 'FCL', in_use: true },
 ];
 
 /** Charge types: what a charge line is, by RULES on the partner's own label (the label itself stays). `section` is where it usually sits. */
@@ -116,6 +116,9 @@ export const CHARGE_TYPES: ReadonlyArray<{ code: string; section: string; label:
   { code: 'handling', section: 'destination', label: 'Handling', pattern: '\\bhandling\\b' },
   { code: 'wharfage', section: 'destination', label: 'Wharfage', pattern: '\\bwharfage\\b' },
   { code: 'gate_fee', section: 'destination', label: 'Gate fee', pattern: '\\bgate\\b' },
+  { code: 'reefer_genset', section: 'freight', label: 'Generator set (genset) for a reefer', pattern: '\\b(?:gen-?set|generator)\\b' },
+  { code: 'reefer_plug_in', section: 'freight', label: 'Reefer plug-in (power)', pattern: '\\b(?:plug[- ]?in|reefer power|power supply|electricity)\\b' },
+  { code: 'reefer_monitoring', section: 'freight', label: 'Reefer monitoring', pattern: '\\b(?:reefer|temperature) monitoring\\b|\\bmonitoring\\b' },
   { code: 'other', section: 'other', label: 'Another charge', pattern: '' },
 ];
 

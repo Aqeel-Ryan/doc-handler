@@ -932,8 +932,8 @@
   {
    "commit": "dirty",
    "dirty": true,
-   "basedOn": "dc7471f",
-   "at": "2026-12-09T16:29:32.848Z",
+   "basedOn": "979826ab",
+   "at": "2026-12-09T22:45:43.160Z",
    "scores": {
     "sorter-set-a": {
      "passed": 40,
@@ -1026,9 +1026,9 @@
      "score": 0.7708333333333334
     },
     "aqeel-plan": {
-     "passed": 132,
+     "passed": 133,
      "total": 133,
-     "score": 0.9924812030075187
+     "score": 1
     },
     "aqeel-answer": {
      "passed": 120,

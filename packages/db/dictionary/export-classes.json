@@ -448,6 +448,7 @@
   "entry_use.tenant_id": "never",
   "entry_use.value": "never",
   "freight_partner.active": "export",
+  "freight_partner.capabilities": "never",
   "freight_partner.contact_name": "export_opt_in",
   "freight_partner.country": "export",
   "freight_partner.created_at": "export",

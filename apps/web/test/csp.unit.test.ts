@@ -5,9 +5,10 @@ import { middleware } from '../middleware';
 
 const signedIn = (p: string) => new NextRequest(`http://localhost:3110${p}`, { headers: { cookie: 'spot_session=t' } });
 afterEach(() => { delete process.env.CSP_SCRIPT_ENFORCE; });
+const scriptSrc = (h: string | null) => /script-src [^;]*/.exec(h ?? '')?.[0] ?? '';
 
 describe('cspHeaders', () => {
-  it('enforces every directive except scripts: same origin only, no plug-ins, nobody may frame the page', () => {
+  it('enforces every directive (scripts: see the strict tests below; here the rollback rule): same origin only, no plug-ins, nobody may frame the page', () => {
     const { enforced } = cspHeaders('N0NC3', { dev: false, enforceScripts: false });
     for (const d of ["default-src 'self'", "connect-src 'self'", "img-src 'self' data: blob:", "frame-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'"]) expect(enforced, d).toContain(d);
     expect(enforced).not.toMatch(/unsafe-eval|\*|http:/);
@@ -27,13 +28,23 @@ describe('the middleware', () => {
     const a = middleware(signedIn('/rfqs')), b = middleware(signedIn('/rfqs'));
     for (const r of [a, middleware(signedIn('/sign-in')), middleware(new NextRequest('http://localhost:3110/rfqs')), middleware(new NextRequest('http://localhost:3110/api/proxy/rfqs'))])
       expect(r.headers.get('content-security-policy'), String(r.status)).toContain("object-src 'none'");
-    const na = /nonce-([^']+)'/.exec(a.headers.get('content-security-policy-report-only') ?? '')?.[1], nb = /nonce-([^']+)'/.exec(b.headers.get('content-security-policy-report-only') ?? '')?.[1];
+    const na = /nonce-([^']+)'/.exec(a.headers.get('content-security-policy') ?? '')?.[1], nb = /nonce-([^']+)'/.exec(b.headers.get('content-security-policy') ?? '')?.[1];
     expect(na).toBeTruthy(); expect(na).not.toBe(nb);
   });
-  it('with CSP_SCRIPT_ENFORCE=1 the nonce rule is the enforced one', () => {
-    process.env.CSP_SCRIPT_ENFORCE = '1';
+  it('by default the strict nonce rule is the ENFORCED one: no unsafe-inline for scripts, a new nonce each response, nothing left in Report-Only (S3)', () => {
+    const a = middleware(signedIn('/rfqs')), b = middleware(signedIn('/rfqs'));
+    for (const r of [a, middleware(signedIn('/inbox')), middleware(signedIn('/sign-in')), middleware(new NextRequest('http://localhost:3110/rfqs'))]) {
+      const h = r.headers.get('content-security-policy');
+      expect(h).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic'/); expect(scriptSrc(h)).not.toContain('unsafe-inline');
+      expect(r.headers.get('content-security-policy-report-only')).toBeNull();
+    }
+    const na = /nonce-([^']+)'/.exec(a.headers.get('content-security-policy')!)?.[1], nb = /nonce-([^']+)'/.exec(b.headers.get('content-security-policy')!)?.[1];
+    expect(na).toBeTruthy(); expect(na).not.toBe(nb);
+  });
+  it('CSP_SCRIPT_ENFORCE=0 is the rollback: the loose rule is enforced and the strict one reported', () => {
+    process.env.CSP_SCRIPT_ENFORCE = '0';
     const r = middleware(signedIn('/rfqs'));
-    expect(r.headers.get('content-security-policy')).toMatch(/script-src 'self' 'nonce-/); expect(r.headers.get('content-security-policy-report-only')).toBeNull();
+    expect(scriptSrc(r.headers.get('content-security-policy'))).toContain('unsafe-inline'); expect(r.headers.get('content-security-policy-report-only')).toContain("'nonce-");
   });
   it('no session cookie: a page goes to sign-in (keeping where it was going), an API call gets 401', () => {
     const page = middleware(new NextRequest('http://localhost:3110/team'));

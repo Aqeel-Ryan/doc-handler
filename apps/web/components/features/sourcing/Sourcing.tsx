@@ -7,7 +7,7 @@ import { formatWhen, READINESS_WORDS } from '@/lib/rfq';
 import { CONFIDENCE_WORDS, coverageText, FILE_STATUS_WORDS, KIND_WORDS, MESSAGE_STATUS_WORDS, money, OUTCOME_WORDS, parseAmount, REQUEST_KIND_WORDS, routingText, UNIT_WORDS, UNITS } from '@/lib/sourcing';
 import { uiText } from '@/lib/tr';
 import { COMPONENT_WORDS } from '@/lib/compare';
-import type { Partner, Sourcing as SourcingData, SourcingLane, SourcingQuote, SourcingReply, SourcingRequest, SourcingSuggestion } from '@/lib/types';
+import type { Partner, PartnerCapabilities, Sourcing as SourcingData, SourcingLane, SourcingQuote, SourcingReply, SourcingRequest, SourcingSuggestion } from '@/lib/types';
 import { Card, Icon, Latin, StatusPill } from '@/components/ui';
 import { SheetSource } from '@/components/features/rates/SheetSource';
 import { UseSheets } from '@/components/features/rates/UseSheets';
@@ -145,6 +145,41 @@ function Deadline({ rfqId, deadline, canEdit, stage }: { rfqId: string; deadline
   );
 }
 
+const CAPABILITY_WORDS: Record<string, string> = { reefer: uiText('Reefer'), dangerous_goods: uiText('Dangerous goods'), oversized: uiText('Oversized') };
+const MARK_WORDS: Record<string, string> = { yes: uiText('Can handle it'), no: uiText('Cannot handle it'), unknown: uiText('Not known') };
+
+/** What the partner can handle, for the capabilities THIS request needs: a person can set each one; a reply sets it too, and the partner's own sentence is shown. Marks only order the list. */
+function CapabilityMarks({ partnerId, capabilities, needs, canEdit }: { partnerId: string; capabilities?: PartnerCapabilities; needs: string[]; canEdit: boolean }) {
+  const tr = useTr();
+  const trd = useTrD();
+  const router = useRouter();
+  const [err, setErr] = useState<string | null>(null);
+  async function set(capability: string, mark: string) {
+    setErr(null);
+    const r = await send(`/partners/${encodeURIComponent(partnerId)}/capability`, 'POST', { capability, mark }, tr('The service is not answering. Try again in a moment.'));
+    if (!r.ok) setErr(r.text);
+    router.refresh();
+  }
+  return (
+    <div className="small" style={{ marginInlineStart: 26 }} data-testid="capability-marks">
+      {needs.map((c) => {
+        const e = capabilities?.[c as keyof PartnerCapabilities];
+        const mark = e?.mark ?? 'unknown';
+        return (
+          <div key={c} data-capability={c} data-mark={mark}>
+            <label><TD>{CAPABILITY_WORDS[c] ?? c}</TD>: <select name={`cap-${c}-${partnerId}`} value={mark} disabled={!canEdit} onChange={(ev) => void set(c, ev.target.value)}>
+              {['yes', 'no', 'unknown'].map((m) => <option key={m} value={m}>{trd(MARK_WORDS[m]!)}</option>)}
+            </select></label>
+            {e?.source === 'reply' && e.sentence && <span className="muted" dir="auto"> <T>Their words:</T> “{e.sentence}”</span>}
+            {e?.source === 'reply' && !e.sentence && <span className="muted"> <T>Learned from a reply.</T></span>}
+          </div>
+        );
+      })}
+      {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
+    </div>
+  );
+}
+
 /** Who fits each lane, why, and who nearly does. Tick the ones to ask, then "Draft the requests": ONE request per partner, whatever the number of lanes. */
 export function Suggestions({ rfqId, canEdit, suggestions, lanes, missing, onChosen }: { rfqId: string; canEdit: boolean; suggestions: SourcingSuggestion[]; lanes: SourcingLane[]; missing: Missing; /** On "Check the request": the partners picked are reported here and the ONE button of that screen drafts the requests (this component's own button is not shown). */ onChosen?: (partnerIds: string[]) => void }) {
   const tr = useTr();
@@ -158,8 +193,12 @@ export function Suggestions({ rfqId, canEdit, suggestions, lanes, missing, onCho
   const [notReady, setNotReady] = useState<Missing | null>(null);
   const flip = (set: Set<string>, id: string, put: (s: Set<string>) => void) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); put(n); };
   const lacking = notReady ?? missing;
+  // a request that needs reefer, dangerous goods or oversized handling: nobody is ticked for the person (decision 72)
+  const needs = [...new Set(suggestions.flatMap((l) => l.needs ?? []))] as string[];
+  const isOn = (id: string) => (needs.length ? on.has(id) : !off.has(id));
+  const toggle = (id: string) => (needs.length ? flip(on, id, setOn) : flip(off, id, setOff));
   // a partner that fits several lanes is one choice (one request), ticked or not in every lane at once
-  const chosen = [...new Set(suggestions.flatMap((l) => [...l.matches.filter((m) => !off.has(m.partnerId)).map((m) => m.partnerId), ...l.nearMisses.filter((m) => on.has(m.partnerId)).map((m) => m.partnerId)]))];
+  const chosen = [...new Set(suggestions.flatMap((l) => [...l.matches.filter((m) => isOn(m.partnerId)).map((m) => m.partnerId), ...l.nearMisses.filter((m) => on.has(m.partnerId)).map((m) => m.partnerId)]))];
   const chosenKey = chosen.join(',');
   useEffect(() => { onChosen?.(chosen); }, [chosenKey]);
 
@@ -176,6 +215,7 @@ export function Suggestions({ rfqId, canEdit, suggestions, lanes, missing, onCho
   return (
     <div className="stack" data-testid="suggestions">
       <h3><T>Who to ask</T></h3>
+      {needs.length > 0 && <p className="note-box" data-testid="capability-note"><Icon name="info" /><span><T>This request needs special handling. Partners that can handle it are listed first, then those not known, then those that cannot. Nobody is ticked for you: tick the ones to ask, and say what a partner can handle if you know.</T></span></p>}
       {suggestions.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No lane yet.</T></p> : suggestions.map((lane) => {
         const info = lanes.find((l) => l.id === lane.laneId);
         return (
@@ -187,11 +227,12 @@ export function Suggestions({ rfqId, canEdit, suggestions, lanes, missing, onCho
                 {lane.matches.map((m) => (
                   <li key={m.partnerId} data-testid="match" data-name={m.name}>
                     <label className="check-row">
-                      <input type="checkbox" name={`ask-${m.name}${two ? `-${lane.seq}` : ''}`} checked={!off.has(m.partnerId)} disabled={!canEdit} onChange={() => flip(off, m.partnerId, setOff)} />
+                      <input type="checkbox" name={`ask-${m.name}${two ? `-${lane.seq}` : ''}`} checked={isOn(m.partnerId)} disabled={!canEdit} onChange={() => toggle(m.partnerId)} />
                       <span><b dir="auto">{m.name}</b> <span className="chip">{KIND_WORDS[m.kind] ? <TD>{KIND_WORDS[m.kind]!}</TD> : m.kind}</span>
                         <span className="small muted" style={{ display: 'block' }} dir="auto" data-testid="match-reason">{m.reason}</span>
                         <span className="small muted" style={{ display: 'block' }} dir="ltr">{m.emails.join(', ')}</span></span>
                     </label>
+                    {needs.length > 0 && <CapabilityMarks partnerId={m.partnerId} capabilities={m.capabilities} needs={needs} canEdit={canEdit} />}
                   </li>
                 ))}
               </ul>
@@ -208,6 +249,7 @@ export function Suggestions({ rfqId, canEdit, suggestions, lanes, missing, onCho
                         <span><b dir="auto">{m.name}</b> <span className="chip">{KIND_WORDS[m.kind] ? <TD>{KIND_WORDS[m.kind]!}</TD> : m.kind}</span>
                           <span className="small muted" style={{ display: 'block' }} dir="auto">{m.why}</span></span>
                       </label>
+                      {needs.length > 0 && <CapabilityMarks partnerId={m.partnerId} capabilities={m.capabilities} needs={needs} canEdit={canEdit} />}
                     </li>
                   ))}
                 </ul>

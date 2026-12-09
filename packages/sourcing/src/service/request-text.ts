@@ -3,7 +3,7 @@
 // so none of it can reach the text; a test builds a request from an RFQ full of distinctive customer facts and scans the result.
 import type { Mode } from '../contracts.ts';
 import { arCount, enCount } from '@spot/kernel/arabic-count'; // the one pure, dependency-free file of the kernel: no database, no port
-import { cargoFactLines, cleanCargoFacts, type CargoFacts } from '@spot/kernel/cargo';   // the other pure kernel file: the stated piece facts as lines (templated words, never a model)
+import { cargoFactLines, cleanCargoFacts, containerTypeOf, isReeferBox, type CargoFacts } from '@spot/kernel/cargo';   // the other pure kernel file: the stated piece facts as lines (templated words, never a model)
 
 export type PartnerLanguage = 'en' | 'ar';
 export interface Place { name: string; locode: string }
@@ -35,7 +35,14 @@ export function equipmentLine(mode: Mode, equipment: Record<string, unknown>, la
   const e = equipmentOf(equipment), ar = lang === 'ar';
   const parts: string[] = [];
   switch (mode) {
-    case 'FCL': { const c = num(e.count), t = typeof e.container_type === 'string' ? e.container_type : null; if (c || t) parts.push(`${c ?? ''}${c && t ? ' x ' : ''}${t ?? ''}`.trim()); break; }
+    case 'FCL': {
+      const c = num(e.count), t = typeof e.container_type === 'string' ? e.container_type : null;
+      // round 6.4: a reefer, open top or flat rack says so in words after its code ("1 x 40RF (reefer)")
+      const kind = t ? /(RF|OT|FR)$/i.exec(t)?.[1]?.toUpperCase() as 'RF' | 'OT' | 'FR' | undefined : undefined;
+      const word = kind ? (ar ? { RF: 'حاوية مبرّدة', OT: 'مفتوحة من الأعلى', FR: 'حاوية مسطّحة' } : { RF: 'reefer', OT: 'open top', FR: 'flat rack' })[kind] : null;
+      if (c || t) parts.push(`${c ?? ''}${c && t ? ' x ' : ''}${t ?? ''}${word ? ` (${word})` : ''}`.trim());
+      break;
+    }
     case 'LCL': { const c = num(e.cbm), k = num(e.kg); if (c) parts.push(`${fmt(c)} cbm`); if (k) parts.push(`${fmt(k)} kg`); break; }
     case 'AIR': { const p = num(e.pieces), k = num(e.chargeable_kg); if (p) parts.push(ar ? arCount(p, 'piece') : `${fmt(p)} pieces`); if (k) parts.push(`${ar ? 'الوزن القابل للاحتساب' : 'chargeable weight'} ${fmt(k)} kg`); break; }
     case 'FTL': { const n = num(e.trucks), t = typeof e.truck_type === 'string' ? e.truck_type : null; if (n || t) parts.push(`${n ?? ''}${n && t ? ' x ' : ''}${t ?? (ar ? 'شاحنة' : 'truck')}`.trim()); break; }
@@ -60,6 +67,24 @@ const AR_ASK: Record<Mode, string> = {
   FTL: 'سعر النقل البري الشامل وعملته، وهل هو لكل شاحنة أم إجمالي',
   LTL: 'سعر النقل البري الشامل وعملته، وهل هو لكل منصّة نقالة أو كيلوغرام أو متر مكعب أم إجمالي',
 };
+
+/**
+ * The reefer lines of a request (round 6.4, decision 72): templated words, nothing the customer wrote. The set temperature itself is the fact line ("Temperature: -18°C") the request already carries; the optional
+ * ventilation, humidity and "power needed on the road leg" appear only when the lane holds them. Empty for any container that is not a reefer.
+ */
+export function reeferLines(equipment: Record<string, unknown> | null | undefined, lang: PartnerLanguage): string[] {
+  if (!isReeferBox(containerTypeOf(equipment))) return [];
+  const e = equipmentOf(equipment), ar = lang === 'ar';
+  const vent = num(e.ventilation_cbm_h), hum = num(e.humidity_pct), power = e.power_on_road === true || (typeof e.power_on_road === 'string' && /^(yes|true|1)$/i.test(e.power_on_road));
+  return [
+    ...(vent ? [ar ? `التهوية: ${fmt(vent)} متر مكعب في الساعة` : `Ventilation: ${fmt(vent)} cbm per hour`] : []),
+    ...(hum ? [ar ? `الرطوبة: ${fmt(hum)}٪` : `Humidity: ${fmt(hum)}%`] : []),
+    ...(power ? [ar ? 'الطاقة مطلوبة في المقطع البري: نعم' : 'Power needed on the road leg: yes'] : []),
+  ];
+}
+/** What a reefer's reply must also give: its reefer charges as lines of their own (generator set, plug-in power, monitoring), so each can be read as a charge. Empty for any other container. */
+export const reeferAsk = (equipment: Record<string, unknown> | null | undefined, lang: PartnerLanguage): string => (isReeferBox(containerTypeOf(equipment))
+  ? (lang === 'ar' ? 'ورسوم الحاوية المبرّدة (المولّد الكهربائي، التوصيل بالكهرباء، المراقبة) كلاً في بند مستقل' : 'each reefer charge (generator set, plug-in power, monitoring) as a line of its own') : '');
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** 2026-12-20 -> "20 Dec 2026" (English) or 2026-12-20 (Arabic text: the date as it is, so no month name is mistranslated). */
@@ -110,6 +135,7 @@ function twoLaneRequest(i: PartnerRequestInput, lanes: RequestLane[]): Composed 
     `${L.goods}: ${cargo.goods?.trim() || (ar ? 'بضائع عامة' : 'General cargo')}`,
     ...(kg || cbm ? [`${L.wv}: ${[kg, cbm].filter(Boolean).join(' · ')}`] : []),
     ...cargoFactLines(cargo.facts)[ar ? 'ar' : 'en'],
+    ...lanes.flatMap((l) => reeferLines(l.equipment, i.language)),
     ...(cargo.incoterm ? [`${L.inco}: ${cargo.incoterm}`] : []),
     ...(cargo.readyDate ? [`${L.ready}: ${fmtDay(cargo.readyDate, i.language)}`] : []),
     ...(cargo.neededBy ? [`${L.need}: ${fmtDay(cargo.neededBy, i.language)}`] : []),
@@ -117,7 +143,7 @@ function twoLaneRequest(i: PartnerRequestInput, lanes: RequestLane[]): Composed 
     ...(flags.length ? [`${L.sp}: ${flags.join(', ')}`] : []),
   ];
   const deadline = fmtDeadline(i.deadline, i.zone);
-  const asks = lanes.map((l, n) => `${n + 1}. ${(ar ? AR_ASK : EN_ASK)[l.mode]}`);
+  const asks = lanes.map((l, n) => { const ra = reeferAsk(l.equipment, i.language); return `${n + 1}. ${(ar ? AR_ASK : EN_ASK)[l.mode]}${ra ? `${ar ? '، ' : ', '}${ra}` : ''}`; });
   const subjectLanes = lanes.map((l) => `${l.mode} ${place(l.origin)} ${ar ? 'إلى' : 'to'} ${place(l.destination)}`).join(ar ? ' ثم ' : ' + ');
   if (ar) {
     return {
@@ -170,6 +196,7 @@ export function partnerRequestMessage(i: PartnerRequestInput): Composed {
     `${L.goods}: ${cargo.goods?.trim() || (ar ? 'بضائع عامة' : 'General cargo')}`,
     ...(kg || cbm ? [`${L.wv}: ${[kg, cbm].filter(Boolean).join(' · ')}`] : []),
     ...cargoFactLines(cargo.facts)[ar ? 'ar' : 'en'],
+    ...reeferLines(lane.equipment, i.language),
     ...(cargo.incoterm ? [`${L.inco}: ${cargo.incoterm}`] : []),
     ...(cargo.readyDate ? [`${L.ready}: ${fmtDay(cargo.readyDate, i.language)}`] : []),
     ...(cargo.neededBy ? [`${L.need}: ${fmtDay(cargo.neededBy, i.language)}`] : []),
@@ -177,6 +204,7 @@ export function partnerRequestMessage(i: PartnerRequestInput): Composed {
     ...(flags.length ? [`${L.sp}: ${flags.join(', ')}`] : []),
   ];
   const deadline = fmtDeadline(i.deadline, i.zone);
+  const rfAsk = reeferAsk(lane.equipment, i.language);
   const subjectTail = eq && lane.mode === 'FCL' ? `, ${eq}` : '';
   if (ar) {
     return {
@@ -184,7 +212,7 @@ export function partnerRequestMessage(i: PartnerRequestInput): Composed {
       body: [
         `السادة ${i.partner.name} المحترمين،`, '',
         'نرجو تزويدنا بأفضل سعر لهذه الشحنة:', '', ...lines, '',
-        `في ردكم نرجو ذكر: ${AR_ASK[lane.mode]}، ومدة العبور، وأقرب موعد مغادرة، والناقل، ومدة سريان السعر، وهل المسار مباشر أم عبر ميناء تحويل (وأيّ ميناء)، وإلى أين يمتد السعر (من ميناء إلى ميناء، أو إلى الباب).`, '',
+        `في ردكم نرجو ذكر: ${AR_ASK[lane.mode]}${rfAsk ? `، ${rfAsk}` : ''}، ومدة العبور، وأقرب موعد مغادرة، والناقل، ومدة سريان السعر، وهل المسار مباشر أم عبر ميناء تحويل (وأيّ ميناء)، وإلى أين يمتد السعر (من ميناء إلى ميناء، أو إلى الباب).`, '',
         `نكون ممتنين لردكم قبل ${deadline} حتى نتمكن من إدراج عرضكم. نرجو إبقاء ${reference} في عنوان الرسالة.`, '',
         'مع أطيب التحيات،', i.company,
       ].join('\n'),
@@ -195,7 +223,7 @@ export function partnerRequestMessage(i: PartnerRequestInput): Composed {
     body: [
       `Dear ${i.partner.name} team,`, '',
       'Please send us your best rate for this shipment:', '', ...lines, '',
-      `In your reply please give: ${EN_ASK[lane.mode]}, the transit time, the earliest departure, the carrier, how long the rate is valid, whether it is direct or via a hub (and which), and where the rate stops (port to port, airport to airport, or to the door).`, '',
+      `In your reply please give: ${EN_ASK[lane.mode]}${rfAsk ? `, ${rfAsk}` : ''}, the transit time, the earliest departure, the carrier, how long the rate is valid, whether it is direct or via a hub (and which), and where the rate stops (port to port, airport to airport, or to the door).`, '',
       `We would be grateful for your reply by ${deadline}, so that we can include your offer. Please keep ${reference} in the subject line.`, '',
       'Best regards,', i.company,
     ].join('\n'),

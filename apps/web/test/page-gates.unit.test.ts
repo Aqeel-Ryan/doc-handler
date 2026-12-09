@@ -53,6 +53,7 @@ const GATES: Record<string, [RegExp, string]> = {
   '(app)/settings/sanctions/page.tsx': [/role === 'manager'\) notFound\(\)/, 'coordinator, Owner, Admin (not the Manager)'],
   '(app)/settings/page.tsx': [/!worksRfqs\(me\.user\)\) redirect\(/, 'coordinator, Owner also a coordinator (others redirected home)'],
   '(app)/system/[section]/page.tsx': [/role !== 'admin' \|\| !SECTIONS\.includes/, 'Admin'],
+  '(app)/setup/page.tsx': [/if \(!o\) redirect\(homeFor\(me\.user\)\)/, 'Admin, Owner (the API gives the set-up questions to those two only; anyone else is redirected home)'],
   '(app)/team/page.tsx': [/role !== 'admin'\) notFound\(\)/, 'Admin'],
 };
 

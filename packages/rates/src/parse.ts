@@ -27,7 +27,7 @@ export const PROBLEM_TEXT: Record<string, string> = {
   min_bad: 'The minimum charge “{value}” is not a number above zero.',
   basis_bad: 'The basis “{value}” does not fit a {mode} sheet. Use {allowed}.',
   basis_missing: 'This part-load rate does not say what it is charged per: kg, pallet or cbm.',
-  equipment_bad: 'The container size “{value}” is not 20GP, 40GP or 40HC.',
+  equipment_bad: 'The container size “{value}” is not one of 20GP, 40GP, 40HC, 20RF, 40RF, 20OT, 40OT, 20FR, 40FR.',
   section_bad: 'The section “{value}” is not origin, freight or destination.',
   break_bad: 'The weight break “{value}” is not a weight in kg.',
   break_range: 'The break’s “to” weight must be above its “from” weight.',
@@ -130,6 +130,9 @@ export function containerSize(raw: string): string | null {
   if (/^(20|20FT|20DC|20DV|20ST|20)$/.test(k)) return '20GP';
   if (/^(40FT|40DC|40DV|40ST|40)$/.test(k)) return '40GP';
   if (/^40(FT)?HC$/.test(k)) return '40HC';
+  // reefer, open top and flat rack (round 6.4): "40RF", "40' reefer" and "40 HC reefer" are 40RF (the list's 40RF is the high cube); "20 reefer" is 20RF
+  const kind = /^(20|40)(?:FT)?(?:HC)?(RF|RH|REEFER|OT|OPENTOP|FR|FLATRACK)$/.exec(k);
+  if (kind) return `${kind[1]}${/^(RF|RH|REEFER)$/.test(kind[2]!) ? 'RF' : /^(OT|OPENTOP)$/.test(kind[2]!) ? 'OT' : 'FR'}`;
   return null;
 }
 

@@ -6,7 +6,7 @@ import { round2 } from '../margin/price.ts';
 
 export const TARIFF_MODES = ['FCL', 'LCL', 'AIR', 'FTL', 'LTL'] as const;
 export const TARIFF_BASES = ['per_container', 'per_cbm', 'per_kg', 'per_truck', 'per_pallet', 'per_shipment', 'per_bl', 'per_awb'] as const;
-export const TARIFF_EQUIPMENT = ['20GP', '40GP', '40HC'] as const;
+export const TARIFF_EQUIPMENT = ['20GP', '40GP', '40HC', '20RF', '40RF', '20OT', '40OT', '20FR', '40FR'] as const;
 export type TariffBasis = (typeof TARIFF_BASES)[number];
 
 export interface TariffLine {

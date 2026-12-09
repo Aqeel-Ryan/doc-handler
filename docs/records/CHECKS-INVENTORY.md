@@ -207,6 +207,16 @@ Written 6 Dec 2026 (3d run, A1). It covers **what MARSA prepares**: the partner 
    "file": "apps/api/test/cargo-flag-check-api.db.test.ts",
    "testId": "[check:cargo_flag_answered]"
   }
+ },
+ {
+  "id": "reefer_fields_set",
+  "what": "When the container is a reefer (20RF, 40RF), its set temperature (a figure, not only the word chilled or frozen) and its commodity must be filled before any partner is asked; the temperature is answered on Check the request, in the same question as the other temperature check, which is open until it is given",
+  "enforcedBy": "server",
+  "where": "packages/intake/src/service/readiness.ts (fields reefer_set_temperature, reefer_commodity: 409 not_ready at assertCanStartPartnerRequests); the question is derived in packages/intake/src/service/cargo-check.ts (reeferBoxNeedsTemperature, withReeferBoxFlag) and answered by answerCargoFlag through POST /rfqs/:id/check-request (cargo)",
+  "proof": {
+   "file": "packages/intake/test/reefer-fields.db.test.ts",
+   "testId": "[check:reefer_fields_set]"
+  }
  }
 ]
 ```
@@ -231,6 +241,7 @@ The review screens `/rfqs/<id>/check` and `/rfqs/<id>/price` are gone: every che
 | quotation_current_and_valid | Send the quotation | the validity date on the draft; Send refused in words for a replaced or withdrawn draft |
 | content_hash | Send the quotation | "The message changed after you opened it. Read it again below, then press Send." and the new text |
 | send_limits_and_mailbox | Send the quotation | Send refused in words when the mailbox may not send |
+| reefer_fields_set | Check the request | "The container type says it is a reefer": the set temperature is asked in the temperature question; the readiness list names the missing temperature and commodity; "Looks right" refused until both are filled |
 | cargo_flag_answered | Check the request | "Answer these before the partners are asked": dangerous goods yes / no, a reefer with its temperature / not a reefer, with which reading found it; the readiness list names it; "Looks right" refused until answered |
 | no_send_without_person | Check the request, then Ask the partners | "Looks right" makes drafts only ("one goes only when you press Send on it"); one mail per press |
 
@@ -289,3 +300,5 @@ The fifteen checks above are unchanged: each still blocks when nothing is known 
 **Round 2.3 (7 Dec 2026, After Won): four checks added** (`protection_document_current`, `protection_resolved_before_booking`, `booking_reply_read`, `booking_parties_complete`), each enforced by the Send route (`prepare.ts`) and by the draft route, each with its own `[check:id]` test in `apps/api/test/booking-api.db.test.ts`. The fifteen earlier checks are unchanged and green; `no_customer_in_partner_text` now covers the two new partner kinds (the booking confirmation through `assertNoCustomerBooking`, which takes out only the party lines Spot itself rendered from person-checked parties), `sanctions_match_blocks` applies to them unchanged (the party is screened with the RFQ), and `no_send_without_person` holds: Won, an answer and a draft send nothing.
 
 **Round 5.0 (9 Dec 2026, batch 5, the cargo part): one check added, `cargo_flag_answered`** (the owner's order: "When the model and the rules disagree on dangerous goods or temperature, the person must answer on 'Check the request' before partners are asked"). The read's `check_dangerous_goods` / `check_reefer` flag (round 4.0, `mergeCargoFlags`: only one of the two readings found it) now blocks partner requests at the same gate as the other Check-the-request checks (`rfqReadiness`, 409 `not_ready`, fields `cargo_dangerous_goods` and `cargo_reefer`); the quotation gate is unchanged. The person answers it once on Check the request (`POST /rfqs/:id/check-request`, `cargo`; `answerCargoFlag`): the answer sets `rfq.dangerous_goods` / `rfq.reefer` (a reefer "yes" needs the temperature, written as the RFQ's temperature fact), the check flag leaves `rfq.flags`, and it is recorded like the other check answers (timeline `cargo.flag_answered`, audit `rfq.cargo_flag_answered`, one review row kind `cargo_fact`, no customer sentence). Tests: `[check:cargo_flag_answered]` in `apps/api/test/cargo-flag-check-api.db.test.ts`, the service in `packages/intake/test/cargo-flag-check.db.test.ts`, the screen `[screen:cargo_flag_answered]` in `e2e/specs/review-screens.spec.ts`. The nineteen earlier checks are unchanged.
+
+**Round 6.4 (9 Dec 2026, batch 6, reefers): one check added, `reefer_fields_set`** (decision 72, the owner's order: "When the equipment is a reefer, the set temperature and the commodity must be filled before partners are asked"). A reefer container with no set temperature (a number) or no commodity is held at the partner-request gate; the temperature question is derived from the lanes each time (nothing stored), so it cannot go stale. The quotation gate holds the same two (a reefer cannot be quoted without them). Ventilation, humidity and "power needed on the road leg" are optional and block nothing.

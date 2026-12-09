@@ -374,14 +374,11 @@
      {
       "tools": [
        "open_screen"
-      ],
-      "args": {
-       "screen": "rfqs"
-      }
+      ]
      }
     ]
    },
-   "reason": "Owner, 8 Dec 2026 (batch 4, round 4.3): the screen 'the mail that needs a person' no longer exists (third-batch rulings replaced it with the Possible RFQ mark and filter; decision 62 made 'Needs me' the person's own list of what waits for them); listing the person's waiting work (what_needs_me) is a correct answer, as is opening the inbox (open_screen screen=rfqs, which lands a coordinator in the inbox, decisions 60 and 63; the frozen catalogue has no screen value for the Needs me folder). A stale expectation corrected, not a failing check. open_screen screen=triage (the Possible RFQs filter) is not accepted: listed for the owner."
+   "reason": "Owner, 9 Dec 2026 (batch 6, round 6.0): either what_needs_me or open_screen (any screen) is a right answer; the expected-answer check only, no catalogue change, no re-recording. Earlier note (8 Dec): Owner, 8 Dec 2026 (batch 4, round 4.3): the screen 'the mail that needs a person' no longer exists (third-batch rulings replaced it with the Possible RFQ mark and filter; decision 62 made 'Needs me' the person's own list of what waits for them); listing the person's waiting work (what_needs_me) is a correct answer, as is opening the inbox (open_screen screen=rfqs, which lands a coordinator in the inbox, decisions 60 and 63; the frozen catalogue has no screen value for the Needs me folder). A stale expectation corrected, not a failing check. open_screen screen=triage (the Possible RFQs filter) is not accepted: listed for the owner."
   },
   {
    "id": "pe32",

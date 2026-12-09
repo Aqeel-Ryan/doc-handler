@@ -23,7 +23,7 @@ function clean(i: TariffInput, creating: boolean): TariffInput {
   if (i.mode !== undefined) { if (!(TARIFF_MODES as readonly string[]).includes(i.mode)) bad('The mode must be FCL, LCL, AIR, FTL or LTL.'); o.mode = i.mode; }
   if (i.equipmentKey !== undefined) {
     const v = i.equipmentKey == null || i.equipmentKey === '' ? null : String(i.equipmentKey).toUpperCase().replace(/\s+/g, '').replace('HQ', 'HC');
-    if (v !== null && !(TARIFF_EQUIPMENT as readonly string[]).includes(v)) bad('The container size is 20GP, 40GP or 40HC, or left empty for every size.');
+    if (v !== null && !(TARIFF_EQUIPMENT as readonly string[]).includes(v)) bad('The container size is one of 20GP, 40GP, 40HC, 20RF, 40RF, 20OT, 40OT, 20FR, 40FR, or left empty for every size.');
     o.equipmentKey = v;
   }
   if (i.label !== undefined) { const v = String(i.label).trim(); if (!v || v.length > 120) bad('Say what the charge is (up to 120 letters).'); o.label = v; }

@@ -1,6 +1,6 @@
 /**
  * Where the browser reports a Content-Security-Policy violation (MARSA-SEC-012). Public (the browser sends no session), tiny and write-only: the report is cut to 4 KB and written to the
- * log as one line, nothing is stored and nothing is answered but 204. Read the lines before turning CSP_SCRIPT_ENFORCE on.
+ * log as one line, nothing is stored and nothing is answered but 204. The strict script rule is enforced by default (CSP_SCRIPT_ENFORCE=0 is the rollback); read the lines on a real run.
  */
 export async function POST(req: Request) {
   const text = (await req.text().catch(() => '')).slice(0, 4096);

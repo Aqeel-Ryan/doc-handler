@@ -95,12 +95,24 @@ function roadMode(text: string): { mode: 'FTL' | 'LTL'; trucks?: number; truckTy
   return null;
 }
 
-const CONTAINER_TYPE: Record<string, string> = { GP: 'GP', DC: 'GP', STANDARD: 'GP', HC: 'HC', HQ: 'HC', HIGHCUBE: 'HC', RF: 'RF', REEFER: 'RF', OT: 'OT', OPENTOP: 'OT' };
+const CONTAINER_TYPE: Record<string, string> = { GP: 'GP', DC: 'GP', STANDARD: 'GP', HC: 'HC', HQ: 'HC', HIGHCUBE: 'HC', RF: 'RF', REEFER: 'RF', REFRIGERATED: 'RF', OT: 'OT', OPENTOP: 'OT', FR: 'FR', FLATRACK: 'FR' };
 const normType = (t: string | undefined): string | null => (t ? CONTAINER_TYPE[t.toUpperCase().replace(/[\s-]+/g, '')] ?? null : null);
-const TYPE = String.raw`(GP|DC|HC|HQ|RF|OT|high[\s-]*cube|standard|open[\s-]*top)`;
+const TYPE = String.raw`(GP|DC|HC|HQ|RF|OT|FR|reefer|refrigerated|high[\s-]*cube|standard|open[\s-]*top|flat[\s-]*rack)`;
 
 export interface ContainerRead { count?: number; size?: string; type?: string | null }
+/**
+ * The container as the customer wrote it, then Round 6.4 (decision 72): reefer words (reefer, refrigerated, chilled, frozen) or a set temperature written with a degree sign or a sign
+ * make a dry type (none, GP or HC) a reefer; a type the customer named as open top or flat rack stays. Reefer, open top and flat rack exist in 20 and 40 only: a 45 foot one is left without
+ * a type, so the person is asked.
+ */
 export function readContainers(text: string): ContainerRead | null {
+  const c = readContainersAsWritten(text);
+  if (!c) return null;
+  const cold = /\b(?:reefer|refrigerated|chilled|frozen)\b|[-+]\s?\d{1,2}\s?°?\s?C\b|\b\d{1,2}\s?°\s?C\b|\b\d{1,2}\s?degrees?\b/i.test(text);
+  const type = cold && (!c.type || c.type === 'GP' || c.type === 'HC') ? 'RF' : c.type;
+  return { ...c, type: c.size === '45' && type && ['RF', 'OT', 'FR'].includes(type) ? null : type };
+}
+function readContainersAsWritten(text: string): ContainerRead | null {
   const cont = new RegExp(String.raw`(\d{1,3})\s*[x×*]\s*(20|40|45)\s*['’]?\s*(?:ft|feet|foot)?\s*${TYPE}?\b`, 'i').exec(text)
     ?? new RegExp(String.raw`\b(\d{1,3})\s+(20|40|45)\s*['’]?\s*(?:ft|feet|foot)?\s*${TYPE}\b`, 'i').exec(text);
   if (cont) return { count: +cont[1]!, size: cont[2]!, type: normType(cont[3]) };

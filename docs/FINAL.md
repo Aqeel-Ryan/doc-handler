@@ -89,7 +89,7 @@ What the blind run found and fixed: guides that said there was no Send button, n
 - **Money inputs.** Exchange rates are typed by hand (no feed); sanctions lists are imported by hand (no list ships; a weekly re-import is a person's job); no scheduled database dump exists yet.
 - **Gmail** stays internal-only (no Google review) until the Owner decides (END-CHECKLIST 3.6). The Outlook add-in is parked (58). WhatsApp coexistence and the Tech Provider route are parked (67).
 - **Keys.** `WA_PHONE_KEY` is not rotated by `keys:rotate`; `MAIL_TOKEN_KEY` stays set after a rotation and a rotation makes dismissed Possible RFQs show again. `files:seal` and a FILE rotation permanently delete older bucket versions after a verified read-back: a mirror first.
-- **Security.** The page policy still allows inline scripts until `CSP_SCRIPT_ENFORCE=1` (S3); 8 production advisories are left, judged not reachable as built, and development-only advisories exist (S8); the API port 4110 must never be public (S5).
+- **Security.** The strict nonce script policy is enforced on every page since batch 6 (S3; `CSP_SCRIPT_ENFORCE=0` is the rollback; signed-in screens still to be looked at on the real host); 8 production advisories are left, judged not reachable as built, and development-only advisories exist (S8); the API port 4110 must never be public (S5).
 - **The PDF "View"** is checked in Chromium only; Safari and Firefox are untested (END-CHECKLIST 9.6).
 
 ## 5. NEVER TESTED against the real thing
@@ -116,9 +116,23 @@ All sit in `docs/records/REVIEW-LATER.md` "The 20 to look at first"; END-CHECKLI
 5. **cb21.** A follow-up with "UN1993" is not read as an enquiry, so its facts are never shown; say where such facts go.
 6. **A Manager's `rfq_status` on WhatsApp** returns counts only (label, deadline, counts); accept or refuse the tool to a Manager.
 7. **Reader limits** (rs03, rs06, "Flat rack", merged cells): fix with a re-recording or leave listed.
-8. **Security S3** (strict script policy, `CSP_SCRIPT_ENFORCE=1` after reading real reports) and **S8** (development-only advisories).
+8. **Security S8** (development-only advisories).
 9. **The field-border colour** (#C9D0CE to #7F8C89; 30 screens failed WCAG 1.4.11 before, 0 now).
 10. **Skip-to-list and skip-to-pane shortcuts** (decision 59).
 11. Also open: the 5,000-RFQ counts design; a forwarded message under a partner's words reaching the model; the dependency patches; the lawyer's answers (5.5, 5.6); whether a fresh partner blind set is wanted before go-live.
+
+## Accepted limits (owner, 9 Dec 2026)
+
+Rulings of round 6.0 (batch 6). Each stays listed; none is fixed. Rows are closed in `docs/records/REVIEW-LATER.md` (nothing deleted).
+
+1. **cb21 stays unread.** A follow-up about pallets ("UN1993") is not read as an enquiry (`readEnquiry` drops a "not an enquiry" answer), so its 4 facts stay 0 of 4 on the product path and are never shown. Nothing is built to say where they go.
+2. **A Manager's `rfq_status` on WhatsApp returns counts only:** the status label, the deadline and counts; no names, texts or figures.
+3. **Reader limits** (hold for images and plain text too): rs03, a sheet that labels its equipment `20'` and `40'` never matches (`containerKind()` needs a type suffix), so a person gets the options; rs06, a sheet with only "Total all-in" rows and the unit stated in a sentence above the table has its rows dropped (`states no unit`); "Flat rack" is read as a lump sum (`LUMP_STRICT` reads "flat"). No fix, no re-recording.
+4. **Merged figure cells:** a merged figure cell, such as a "Valid to" date merged over the rows of a lane, is not carried to its rows (2 dates on the unseen set, rs-b13, never money; the plain text still holds it).
+5. **The table-text cap:** the attachment text is cut at 20,000 characters after the table addendum is added, so the addendum of a very long sheet can be cut off; `ExtractResult.truncated` is set only for the 200,000 cap. None of the 30 test sheets nears a cap.
+6. **The darker field border:** `--border-input` is #7F8C89 (was #C9D0CE) for WCAG 1.4.11: 3.5 : 1 on white, 3.2 on the ground; 30 screens failed before, 0 now.
+7. **Skip-to-list and skip-to-pane shortcuts** (decision 59) are accepted; they cut a keyboard-only job that takes 124 Tab presses. A real screen-reader pass and a native-speaker review of the Arabic labels are still to do.
+8. **Security S8:** the development-only advisories (vitest, vite, esbuild) are listed, not fixed. The dependency patches (`nodemailer` 10.1.4, a `qs` override) are accepted; 8 production advisories remain, judged not reachable (`docs/records/SECURITY-PASS.md`).
+9. **The cargo check holding partner requests:** it holds them when either reading finds dangerous goods or a temperature, not only when the two readings disagree (the safe direction).
 
 Checked against DECISIONS.md: this document changes no decision and builds nothing. It states where the code and decision 70's wording differ (open question 2), and where decisions 12, 13, 28, 32, 33, 52, 58, 67 and 70 stop short of proof (sections 4 and 5).

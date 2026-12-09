@@ -21,7 +21,7 @@ export function middleware(req: NextRequest) {
   const p = req.nextUrl.pathname;
   // A fresh random value per request. Next.js reads it from the policy on the REQUEST and puts it on the scripts it writes.
   const nonce = btoa(crypto.randomUUID());
-  const c = cspHeaders(nonce, { dev: process.env.NODE_ENV !== 'production', enforceScripts: process.env.CSP_SCRIPT_ENFORCE === '1', mailImages: p === '/inbox' });
+  const c = cspHeaders(nonce, { dev: process.env.NODE_ENV !== 'production', enforceScripts: process.env.CSP_SCRIPT_ENFORCE !== '0', mailImages: p === '/inbox' });
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('Content-Security-Policy', c.reportOnly ? c.reportOnly : c.enforced);

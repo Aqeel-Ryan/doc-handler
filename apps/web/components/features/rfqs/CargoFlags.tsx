@@ -39,9 +39,15 @@ export function CargoFlags({ rfqId, canEdit }: { rfqId: string; canEdit: boolean
     await load(); router.refresh();
   }
   const checks = data?.checks ?? [];
-  if (!data || (data.flags.length === 0 && checks.length === 0)) return null;
+  if (!data || (data.flags.length === 0 && checks.length === 0 && !data.lclCold)) return null;
   return (
-    <Card as="section" className="section-card" aria-labelledby={data.flags.length ? 'cargo-h' : 'cargo-check-h'} data-testid="cargo-flags">
+    <Card as="section" className="section-card" aria-labelledby={data.flags.length ? 'cargo-h' : checks.length ? 'cargo-check-h' : undefined} data-testid="cargo-flags">
+      {data.lclCold && (
+        <div className="note-box" data-testid="lcl-cold-note"><Icon name="info" /><span>
+          <T>A temperature was asked for on a shared (LCL) shipment. Chilled shared containers are uncommon.</T>
+          {canEdit && <> <AskForm rfqId={rfqId} template="cargo_acceptance" flagKind="temperature" compact /></>}
+        </span></div>
+      )}
       {checks.length > 0 && <CargoChecks checks={checks} canEdit={canEdit} onAnswer={answerCheck} />}
       {data.flags.length > 0 && <>
       <h2 id="cargo-h"><T>What the customer said about the pieces</T></h2>

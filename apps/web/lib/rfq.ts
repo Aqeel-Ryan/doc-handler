@@ -168,10 +168,18 @@ export const EQUIPMENT: Record<Mode, EquipField[]> = {
   FTL: [{ key: 'trucks', label: uiText('How many trucks'), kind: 'number' }, { key: 'truckType', label: uiText('Truck type'), kind: 'select', options: TRUCK_TYPES }],
   LTL: [{ key: 'pallets', label: uiText('Pallets'), kind: 'number' }, { key: 'kg', label: uiText('Weight (kg)'), kind: 'number' }, { key: 'cbm', label: uiText('Volume (cbm)'), kind: 'number' }],
 };
+/** Round 6.4 (decision 72): the optional reefer fields, shown only for a reefer container. None is required; each, when given, is a templated line of the partner request (packages/sourcing/src/service/request-text.ts). */
+export const REEFER_OPTIONAL: EquipField[] = [
+  { key: 'ventilationCbmH', label: uiText('Ventilation (cbm per hour), optional'), kind: 'number' },
+  { key: 'humidityPct', label: uiText('Humidity (%), optional'), kind: 'number' },
+  { key: 'powerOnRoad', label: uiText('Power needed on the road leg, optional'), kind: 'select', options: ['yes'] },
+];
+/** The fields of a mode's equipment: the reefer's optional ones are added for a reefer container only. */
+export const equipmentFields = (mode: Mode, typed: Record<string, string>): EquipField[] => [...EQUIPMENT[mode], ...(mode === 'FCL' && /RF$/i.test(typed.containerType ?? '') ? REEFER_OPTIONAL : [])];
 /** Equipment typed as text to the API's shape: numbers become numbers, blanks are left out. */
 export function equipmentBody(mode: Mode, typed: Record<string, string>): Record<string, string | number> {
   const out: Record<string, string | number> = {};
-  for (const f of EQUIPMENT[mode]) {
+  for (const f of equipmentFields(mode, typed)) {
     const v = (typed[f.key] ?? '').trim();
     if (!v) continue;
     const n = Number(v);

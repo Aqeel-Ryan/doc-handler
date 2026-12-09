@@ -10,6 +10,8 @@ export const AUDIT_AREAS: ReadonlyArray<readonly [prefix: string, area: AuditAre
   // security and setup: the Admin
   ['user.', 'security'], ['auth.', 'security'], ['mailbox.', 'security'], ['company.', 'security'], ['aqeel.', 'security'],
   ['settings.mfa_required', 'security'], ['settings.domain_', 'security'], ['settings.system_changed', 'security'],
+  // the onboarding interview (round 6.3): the Admin's is a set-up event; the Owner's (below) a policy one. Data: the question ids and answer ids only
+  ['settings.onboarding_admin_', 'security'],
   ['sanctions.list_imported', 'security'],
   // business: the Owner
   ['user.sanctions_reviewer_', 'business'],
@@ -21,6 +23,7 @@ export const AUDIT_AREAS: ReadonlyArray<readonly [prefix: string, area: AuditAre
   ['colleague.', 'business'],
   // the Owner's dataset export (decision 47): who exported the company's dataset, when, which classes and how many rows: a business event, read by the Owner
   ['dataset.', 'business'],
+  ['settings.onboarding_owner_', 'business'],
   ['settings.policy_changed', 'business'], ['settings.holidays_replaced', 'business'], ['settings.assignment_rules_replaced', 'business'], ['settings.alias_', 'business'],
   // nobody: mail handling is the mailbox owner's own business; 'settings.changed' is the old single settings entry (policy and system mixed: neither reads it)
   ['triage.', 'none'], ['settings.changed', 'none'],

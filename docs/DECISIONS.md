@@ -110,7 +110,15 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 67. **WhatsApp has two uses.** A customer line: customers' messages come into the inbox. A staff line: a coordinator or a manager links their MARSA account and gets updates and does the tasks that are possible, through Aqeel. Direct connection only; coexistence with the phone app comes later.
 68. **A quotation can be sent on WhatsApp as a PDF with "Accept" and "Ask a question".** A tapped Accept is treated like a plain "yes".
 69. **Customer templates:** "Quotation {number} from {company} is attached." (with the two buttons) and "About your request {reference}: we need a few details to quote. Please reply here." A follow-up template is a per-user switch, off by default, changed through Aqeel.
-70. **Text is taken out of PDFs and images locally before anything goes to the model, so names can be shielded.** Text PDFs are never sent as images. Scanned images have the names and contact details found in them blacked out first.
+70. **Text is taken out of PDFs and images locally before anything goes to the model, so names can be shielded.** A text PDF is sent as text when its tables can be rebuilt reliably; otherwise it is sent as images with names blacked out, like a scan. A figure is never covered and an image is never refused. Names in scans are hidden where they can be read locally, not always. *(Reworded 9 Dec 2026, batch 6; the earlier wording said text PDFs are never sent as images.)*
+
+## Decisions of 9 Dec 2026, tenth batch (batch 6)
+
+71. **Companies are set up by questions, not by building workflows.** The flow is fixed; an onboarding interview sets the switches and policy that already exist. There is no workflow builder.
+72. **Reefer cargo is handled as its own equipment, and partners carry capability marks (reefer, dangerous goods, oversized)** so a request goes first to partners who can handle it. Whether a partner is capable of cold reefer is decided from user history as well if not given beforehand: users are asked per lane the first time and it is learned, or, if they do not know, updated from partner replies.
+73. **There is an operator account, for MARSA's owner only,** to add companies and manage their access. The operator never sees a company's content.
+74. **Each company has an access period with a start and an end date,** set by the operator.
+75. **A company's people register through a one-time link sent to their email address,** and the sign-in page has "Forgot password" for everyone.
 
 ## Role definitions (from the owner, 5 Dec 2026)
 

@@ -4,7 +4,7 @@ import { isCountryCode, normaliseCountry, withTenant } from '@spot/db';
 import { audit, duplicateMarks, markNotDuplicate } from '@spot/kernel';
 import { can } from '@spot/access';
 import { screenPartner } from '@spot/sanctions/service';
-import { addRoute, createPartner, getPartner, importPartners, listPartners, loadPortResolver, parsePartnerCsv, PARTNER_KINDS, PARTNER_TEMPLATE_CSV, removeRoute, SourcingError, updatePartner, MODES } from '@spot/sourcing/service';
+import { addRoute, CAPABILITIES, MARKS, createPartner, getPartner, importPartners, listPartners, loadPortResolver, parsePartnerCsv, PARTNER_KINDS, PARTNER_TEMPLATE_CSV, removeRoute, setCapability, SourcingError, updatePartner, MODES } from '@spot/sourcing/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
@@ -71,6 +71,14 @@ export class PartnersController {
     if (!UUID.test(id)) throw notFound();
     const b = parse(partnerBody.partial().extend({ active: z.boolean().optional() }).strict(), body, 'That change is not valid.');
     return withTenant(this.deps.db, req.tenantId, async (tx) => { const before = b.name ? (await tx.query(`SELECT name FROM freight_partner WHERE id = $1`, [id])).rows[0]?.name : undefined; const p = await updatePartner(tx, req.actor, id, b as never); if (b.name && before !== undefined && before !== p.name) await screenPartner(tx, req.actor, p.id, 'rename'); return p; }).catch(sourcingError);
+  }
+
+  /** A person says whether a partner can handle reefer, dangerous goods or oversized cargo: yes, no, or unknown (clears the mark). It only orders the list of partners (decision 72). */
+  @Post(':id/capability') @HttpCode(200) async capability(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    this.must(req);
+    if (!UUID.test(id)) throw notFound();
+    const b = parse(z.object({ capability: z.enum(CAPABILITIES), mark: z.enum(MARKS) }).strict(), body, 'Say which capability and yes, no or unknown.');
+    return withTenant(this.deps.db, req.tenantId, (tx) => setCapability(tx, req.actor, id, b.capability, b.mark)).catch(sourcingError);
   }
 
   @Post(':id/routes') async addRoute(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {

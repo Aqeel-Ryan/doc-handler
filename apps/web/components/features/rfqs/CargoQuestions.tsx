@@ -1,5 +1,5 @@
 'use client';
-import type { CargoAnswers, Refusal as RefusalState } from '@/lib/check';
+import { REEFER_BOX_ASK, type CargoAnswers, type Refusal as RefusalState } from '@/lib/check';
 import { Icon } from '@/components/ui';
 import { T, useLang } from '@/components/T';
 import { Refusal } from './Refusal';
@@ -16,7 +16,9 @@ export function CargoQuestions({ flags, canEdit, value, onChange, refusal }: {
   const dg = flags.find((f) => f.kind === 'check_dangerous_goods');
   const rf = flags.find((f) => f.kind === 'check_reefer');
   if (!dg && !rf) return null;
-  const who = (f: { text: string }) => (/^Only the model/.test(f.text) ? <T>Only the model’s reading of the mail found it; the rules did not.</T> : <T>Only the rules’ reading of the mail found it; it was not confirmed by a second reading.</T>);
+  // round 6.4: the temperature question that a reefer CONTAINER raises (the server's sentence, REEFER_BOX_ASK) is not a disagreement of two readings: its own words, and no "not a reefer" answer (change the container type instead)
+  const boxAsk = rf?.text === REEFER_BOX_ASK;
+  const who = (f: { text: string }) => (f.text === REEFER_BOX_ASK ? <T>The container type says it is a reefer.</T> : /^Only the model/.test(f.text) ? <T>Only the model’s reading of the mail found it; the rules did not.</T> : <T>Only the rules’ reading of the mail found it; it was not confirmed by a second reading.</T>);
   // the server's sentence names the matched word or the values read (never the customer's sentence); it is English, so it is shown in English only
   const detail = (f: { text: string }) => (lang === 'en' ? <p className="muted small" style={{ margin: 0 }} dir="auto" data-testid="cargo-question-detail">{f.text}</p> : null);
   return (
@@ -36,7 +38,7 @@ export function CargoQuestions({ flags, canEdit, value, onChange, refusal }: {
       {rf && (
         <fieldset className="stack" style={{ gap: 6, border: 0, padding: 0, margin: 0 }} data-testid="cargo-question" data-kind="reefer">
           <legend style={{ padding: 0 }}><b><T>Temperature controlled (a reefer)?</T></b> {who(rf)}</legend>
-          {detail(rf)}
+          {!boxAsk && detail(rf)}
           {canEdit && <>
             <label className="check-row"><input type="radio" name="cargoReefer" data-testid="cargo-reefer-yes" checked={value.reefer === 'yes'} onChange={() => onChange({ ...value, reefer: 'yes' })} /><span><T>Yes, a reefer, at this temperature:</T></span></label>
             {value.reefer === 'yes' && (
@@ -51,7 +53,9 @@ export function CargoQuestions({ flags, canEdit, value, onChange, refusal }: {
               </div>
             )}
             {value.reefer === 'yes' && <p className="muted small" style={{ margin: 0 }}><T>One figure is enough for a set temperature; give both for a range.</T></p>}
-            <label className="check-row"><input type="radio" name="cargoReefer" data-testid="cargo-reefer-no" checked={value.reefer === 'no'} onChange={() => onChange({ ...value, reefer: 'no' })} /><span><T>No, not a reefer</T></span></label>
+            {boxAsk
+              ? <p className="muted small" style={{ margin: 0 }}><T>If it is not a reefer, change the container type of the lane below.</T></p>
+              : <label className="check-row"><input type="radio" name="cargoReefer" data-testid="cargo-reefer-no" checked={value.reefer === 'no'} onChange={() => onChange({ ...value, reefer: 'no' })} /><span><T>No, not a reefer</T></span></label>}
           </>}
           <Refusal answer="cargo_reefer" refusal={refusal} />
         </fieldset>

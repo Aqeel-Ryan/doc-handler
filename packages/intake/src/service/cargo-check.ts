@@ -1,6 +1,6 @@
 import type { Tx } from '@spot/db';
 import { addTimeline, audit, recordFieldSources, recordReview } from '@spot/kernel';
-import { CARGO_CHECKS_KEY, CARGO_FACT_KEYS, cleanCargoChecks, cleanCargoFacts, clipEvidence, type CargoChecks, type CargoFactKey, type CargoFacts, type TempUnit } from '@spot/kernel/cargo';
+import { CARGO_CHECKS_KEY, CARGO_FACT_KEYS, cleanCargoChecks, cleanCargoFacts, clipEvidence, containerTypeOf, hasSetTemperature, isReeferBox, type CargoChecks, type CargoFactKey, type CargoFacts, type TempUnit } from '@spot/kernel/cargo';
 
 /**
  * "CHECK THIS" for the cargo facts (round 3.3, the owner's order; decisions 43, 44a, 49, 60). A fact the enquiry model and the rules did not agree on (they differ, or only one of the two read it) is
@@ -109,6 +109,22 @@ export function openCargoFlagChecks(raw: unknown): Array<{ kind: CargoFlagCheck;
   return out;
 }
 
+/**
+ * ROUND 6.4 (decision 72): a lane whose container is a reefer needs its SET temperature before any partner is asked. When it has none, the same temperature question the checks use is open, with its own
+ * sentence (REEFER_BOX_ASK): the person answers it in the same place. It is worked out each time from the lanes and the cargo facts (nothing is stored for it), so it cannot go stale: change the container
+ * type and it is gone. The question has no "not a reefer" answer here: if the container is not a reefer, the container type is what to change.
+ */
+export const REEFER_BOX_ASK = 'The container is a reefer: give its set temperature.';
+export function reeferBoxNeedsTemperature(lanes: ReadonlyArray<{ equipment?: unknown }>, cargoFacts: unknown): boolean {
+  return lanes.some((l) => isReeferBox(containerTypeOf(l.equipment))) && !hasSetTemperature(cleanCargoFacts(cargoFacts));
+}
+/** The stored flags, plus the derived temperature question when it applies and the stored flags do not already ask one. */
+export function withReeferBoxFlag<F extends { kind: string; text: string }>(flags: ReadonlyArray<F> | null | undefined, lanes: ReadonlyArray<{ equipment?: unknown }>, cargoFacts: unknown): Array<F | { kind: 'check_reefer'; text: string }> {
+  const out: Array<F | { kind: 'check_reefer'; text: string }> = [...(flags ?? [])];
+  if (!out.some((f) => f.kind === 'check_reefer') && reeferBoxNeedsTemperature(lanes, cargoFacts)) out.push({ kind: 'check_reefer', text: REEFER_BOX_ASK });
+  return out;
+}
+
 export type CargoFlagAnswer =
   | { kind: 'dangerous_goods'; yes: boolean }
   | { kind: 'reefer'; yes: false }
@@ -130,7 +146,12 @@ const tempText = (t: { min: number | null; max: number | null; unit: TempUnit })
 export async function answerCargoFlag(tx: Tx, a: CargoFlagAnswer & { rfqId: string; actor: string }): Promise<{ ok: true }> {
   const r = (await tx.query(`SELECT flags, cargo_facts, customer_id FROM rfq WHERE id = $1 FOR UPDATE`, [a.rfqId])).rows[0];
   const check = `check_${a.kind}` as CargoFlagCheck;
-  const open = r ? openCargoFlagChecks(r.flags).find((c) => c.kind === check) : undefined;
+  let open = r ? openCargoFlagChecks(r.flags).find((c) => c.kind === check) : undefined;
+  // round 6.4: a reefer container with no set temperature is an open temperature question too (derived, not stored); only "yes, with its temperature" answers it
+  if (r && !open && a.kind === 'reefer' && a.yes) {
+    const lanes = (await tx.query(`SELECT equipment FROM rfq_lane WHERE rfq_id = $1`, [a.rfqId])).rows;
+    if (reeferBoxNeedsTemperature(lanes, r.cargo_facts)) open = { kind: 'check_reefer', text: REEFER_BOX_ASK, why: 'rules_only' };
+  }
   if (!r || !open) throw new CargoFlagError('not_open', a.kind === 'dangerous_goods' ? 'There is no dangerous-goods question open on this RFQ.' : 'There is no temperature question open on this RFQ.');
   const temp = a.kind === 'reefer' && a.yes ? cleanAnsweredTemperature(a.temperature) : null;
   if (a.kind === 'reefer' && a.yes && !temp) throw new CargoFlagError('temperature_needed', 'Give the temperature for the reefer: a figure, or the lowest and highest, in C or F (between -100 and 100).');

@@ -11,7 +11,7 @@ export type SurchargeKind = (typeof SURCHARGE_KINDS)[number];
 export const SHEET_STATUSES = ['draft', 'active', 'superseded'] as const;
 export type SheetStatus = (typeof SHEET_STATUSES)[number];
 /** The company's own container sizes (FCL). */
-export const CONTAINER_SIZES = ['20GP', '40GP', '40HC'] as const;
+export const CONTAINER_SIZES = ['20GP', '40GP', '40HC', '20RF', '40RF', '20OT', '40OT', '20FR', '40FR'] as const;
 /** The GCC states: border-crossing lines are between these. */
 export const GCC_COUNTRIES = ['SA', 'AE', 'QA', 'KW', 'BH', 'OM'] as const;
 

@@ -50,3 +50,23 @@ The 0.8 s of a smart folder is the 0.29 s of the API plus drawing 100 rows; both
 - **Scaling:** the smart-folder routes cost about 0.5 ms per RFQ the person can see, so 5,000 RFQs would be about 2.5 s (an extrapolation, NOT measured). If a company ever holds that many, the fix is to compute the folder counts once per minute, or to write the work state in a column when an act changes it; that is a design change (the work is read from facts on purpose: decision 61) and is **not** done here.
 - No new index: the existing ones (`rfq_message_rfq_idx`, `partner_quote_rfq_idx`, `customer_quote_*`, `rfq_mail_ref_*`) are what the plan would use once the tables are big enough; at this size the planner correctly prefers a scan. No migration from 0075 was needed.
 - The first request after an API restart is not in the table (one warm-up run is thrown away).
+
+## Batch 6 change (round 6.0, 9 Dec 2026): the counts are set-based
+
+*Round 6.0 close: the 1,000 and 5,000 timing guard is opt-in (`SCALE_TEST=1 pnpm exec vitest run --project db packages/intake/test/inbox-counts-scale.db.test.ts`), because its backdated rows in the shared test database slowed other database tests into timeouts. The 240-RFQ equality test stays in the pipeline.*
+
+Checked against DECISIONS.md: decision 12 (a coordinator sees own and unassigned; no "all RFQs"; nothing outside a person's scope), decision 61 (the work is read from facts). Nothing stored, sent, shown or read changed; no migration.
+
+**What changed.** `GET /inbox/rfqs` (`loadWorkList`, `rfqWork` in `packages/intake/src/inbox/work.ts`) used to ask the readiness check (`rfqReadiness`, 2 queries) and each booking leg (4 queries) once per RFQ, and counted mails and chats per RFQ for every RFQ. Now: readiness for all RFQs in 2 queries (`rfqReadinessMany`, same rules), the booking legs of all won RFQs in 4 queries (`legStatesMany`, `legFactsMany` in `packages/kernel/src/booking-state.ts`), the hand-over count as one grouped join inside the facts query (the per-RFQ sub-select let the planner pick a whole-index scan, 9 to 18 s at 5,000 in some runs), and the mail and chat counts for the one page only. The visibility filter and `workOf` are untouched. The Aqeel "needs me" tool and the panel use the same functions.
+
+**Measured** [verified: run here, test DB on 5442, `packages/intake/test/inbox-counts-scale.db.test.ts`, one coordinator, the mix of the speed seed made by `tools/dev/bulk-rfqs.ts`, statistics gathered after the load, shared laptop under normal load; the browser was not used]:
+
+| Count | 1,000 RFQs | 5,000 RFQs | Old logic, same data |
+|---|---|---|---|
+| `/inbox/rfqs`, each of the 5 folders (all five counts in each) | 0.08 to 0.27 s | 0.4 to 1.8 s (usually under 1 s) | whole call 0.7 to 2.5 s (1,000); 3.4 to 35 s (5,000) |
+| `rfqWork` of 100 ids (`/inbox/work`) | 18 to 42 ms | 28 to 108 ms | not measured |
+| another coordinator (about 190 / 960 RFQs in scope) | 32 to 82 ms | 100 to 380 ms | not measured |
+
+Nothing is over 2 s. The 5,000 figure varies between runs (the planner's estimates for a table holding several companies are weak, about 9 rows estimated for 5,000); the worst single call seen was 1.8 s, so the margin at 5,000 is thin on a loaded machine. The test guard is 3 s. Right after a bulk load with NO statistics the old and the new code both stall (the new one 9 to 12 s at 5,000 before the hand-over change); autovacuum analyzes within about a minute on a live database. The only counts that exist are these folder counts and the "Possible" counts (a plain query, not per RFQ).
+
+**Pinned by test** (same file): on a 240-RFQ seed the new work equals the old per-RFQ logic (kept in the test as the reference) for every RFQ and every viewer (coordinator, colleague, manager, owner, owner also coordinator), and the five counts equal; the hand-over count, the batch readiness and the batch leg states equal the single ones.

@@ -1,6 +1,6 @@
 import type { Tx } from '@spot/db';
-import { rfqVisibleSql, stateOfRow, viewerWorks, type LegRow, type LegState, type Viewer } from '@spot/kernel';
-import { rfqReadiness } from '../service/readiness.ts';
+import { rfqVisibleSql, legStatesMany, viewerWorks, type LegRow, type LegState, type Viewer } from '@spot/kernel';
+import { rfqReadinessMany } from '../service/readiness.ts';
 import { colleagueCounts } from '../service/colleague.ts';
 import { cardVisibleSql } from '../service/mail-access.ts';
 import { commonDismissedOf, dismissalsOf, strongOf } from './marks.ts';
@@ -212,7 +212,7 @@ export function workOf(f: WorkFacts): Work {
 
 // ───────────────────────── loading the facts (reads only; never rfq_user_view) ─────────────────────────
 
-const FACTS_SQL = `
+export const FACTS_SQL = `
   SELECT r.id, r.status, r.stage, r.assignee_id, (r.passed_on_at IS NOT NULL) AS passed_on, (r.chosen_option_id IS NOT NULL) AS chosen,
          (r.customer_email IS NOT NULL AND r.customer_email <> '' AND r.customer_email_confirmed_at IS NULL) AS email_unconfirmed,
          (r.rfq_deadline IS NOT NULL AND r.rfq_deadline <= $2::timestamptz) AS deadline_passed,
@@ -242,14 +242,18 @@ const FACTS_SQL = `
              AND q.valid_until >= ($2::timestamptz AT TIME ZONE coalesce((SELECT cs.timezone FROM company_setting cs WHERE cs.tenant_id = r.tenant_id), 'UTC'))::date   -- one that has already lapsed is not "about to lapse" (W3 review 3.2)
              AND NOT EXISTS (SELECT 1 FROM customer_answer ca WHERE ca.rfq_id = r.id AND ca.created_at >= q.sent_at)) AS lapses_on,
          EXISTS (SELECT 1 FROM customer_answer ca WHERE ca.rfq_id = r.id AND ca.handled_at IS NULL) AS answer_open,
-         (SELECT count(DISTINCT x.k)::int FROM (
-             SELECT f.handover_kind AS k FROM rfq_message m JOIN message_file f ON f.message_id = m.id AND f.tenant_id = m.tenant_id
-              WHERE m.rfq_id = r.id AND m.kind = 'handover' AND m.status = 'sent' AND m.sent_at >= coalesce(r.won_at, '-infinity'::timestamptz) AND f.handover_kind IS NOT NULL
-             UNION SELECT substr(e.kind, 10) FROM timeline_event e WHERE e.rfq_id = r.id AND e.kind IN ('handover.operations', 'handover.accounts') AND e.at >= coalesce(r.won_at, '-infinity'::timestamptz)) x) AS handover_kinds
-    FROM rfq r WHERE r.id = ANY($1::uuid[])`;
+         coalesce(h.kinds, 0) AS handover_kinds
+    FROM rfq r
+    -- the hand-over documents done since the RFQ was won, for all the RFQs asked at once (round 6.0: as one grouped read, not a sub-select per RFQ; at 5,000 RFQs the planner could pick a whole-index scan for the per-RFQ form)
+    LEFT JOIN (SELECT x.rfq_id, count(DISTINCT x.k)::int AS kinds FROM (
+             SELECT m.rfq_id, f.handover_kind AS k FROM rfq_message m JOIN message_file f ON f.message_id = m.id AND f.tenant_id = m.tenant_id JOIN rfq w ON w.id = m.rfq_id
+              WHERE m.rfq_id = ANY($1::uuid[]) AND m.kind = 'handover' AND m.status = 'sent' AND m.sent_at >= coalesce(w.won_at, '-infinity'::timestamptz) AND f.handover_kind IS NOT NULL
+             UNION SELECT e.rfq_id, substr(e.kind, 10) FROM timeline_event e JOIN rfq w ON w.id = e.rfq_id WHERE e.rfq_id = ANY($1::uuid[]) AND e.kind IN ('handover.operations', 'handover.accounts') AND e.at >= coalesce(w.won_at, '-infinity'::timestamptz)) x
+             GROUP BY x.rfq_id) h ON h.rfq_id = r.id
+   WHERE r.id = ANY($1::uuid[])`;
 
-const currentLegsSql = `SELECT * FROM booking_leg WHERE rfq_id = $1 AND cancelled_at IS NULL AND generation = (SELECT max(generation) FROM booking_leg WHERE rfq_id = $1) ORDER BY created_at, id`;
-
+/** The current (latest generation, not cancelled) legs of many RFQs, in the order the single-RFQ read gave them (created_at, id). */
+const currentLegsManySql = `SELECT l.* FROM booking_leg l WHERE l.rfq_id = ANY($1::uuid[]) AND l.cancelled_at IS NULL AND l.generation = (SELECT max(g.generation) FROM booking_leg g WHERE g.rfq_id = l.rfq_id) ORDER BY l.rfq_id, l.created_at, l.id`;
 /**
  * THE ONE SOURCE: the work of each RFQ in `rfqIds` that this person may see (decision 12: one they may not see is simply absent). Reads only.
  * `now`: the clock of the partners' wait and of a quotation about to lapse (default: now).
@@ -264,15 +268,18 @@ export async function rfqWork(tx: Tx, viewer: Viewer, rfqIds: string[], o: { now
   const rows = (await tx.query(FACTS_SQL, [visible, now, QUOTATION_LAPSE_DAYS])).rows;
   const colleague = await colleagueCounts(tx, visible);
   const works = viewerWorks(viewer);
+  // round 6.0: the readiness checks and the booking legs are read for ALL the RFQs together (a handful of set-based queries, not several per RFQ), so a count over thousands of RFQs costs the same few reads
+  const checkIds = rows.filter((r) => (r.status === 'open' || r.status === 'paused') && !r.stands).map((r) => r.id as string);   // asked only where it can matter (an open RFQ whose quotation does not stand)
+  const readiness = await rfqReadinessMany(tx, checkIds);
+  const wonIds = rows.filter((r) => r.status === 'won').map((r) => r.id as string);
+  const legRows = wonIds.length ? (await tx.query(currentLegsManySql, [wonIds])).rows as LegRow[] : [];
+  const legState = await legStatesMany(tx, legRows);
+  const legsOf = new Map<string, LegState[]>();
+  for (const l of legRows) (legsOf.get(l.rfq_id) ?? legsOf.set(l.rfq_id, []).get(l.rfq_id)!).push(legState.get(l.id)!);
   for (const r of rows) {
-    // the readiness check is asked only where it can matter (an open RFQ whose quotation does not stand)
     let needsCheck = false;
-    if ((r.status === 'open' || r.status === 'paused') && !r.stands) {
-      const readiness = await rfqReadiness(tx, r.id);
-      needsCheck = !readiness.quotation.ok || r.reviews_open > 0 || r.email_unconfirmed === true;
-    }
-    const legs: LegState[] = [];
-    if (r.status === 'won') for (const l of (await tx.query(currentLegsSql, [r.id])).rows as LegRow[]) legs.push((await stateOfRow(tx, l)).state);
+    if (readiness.has(r.id)) needsCheck = !readiness.get(r.id)!.quotation.ok || r.reviews_open > 0 || r.email_unconfirmed === true;
+    const legs: LegState[] = legsOf.get(r.id) ?? [];
     const col = colleague.get(r.id);
     out.set(r.id, workOf({
       status: r.status, stage: r.stage, assigneeId: r.assignee_id ?? null, viewerId: viewer.userId, viewerWorks: works, passedOn: r.passed_on === true, needsCheck,
@@ -343,10 +350,7 @@ export async function loadWorkList(tx: Tx, viewer: Viewer, o: { folder: SmartFol
   const limit = Math.max(1, Math.min(Math.trunc(o.limit ?? WORK_PAGE) || WORK_PAGE, WORK_PAGE_MAX));
   const me = viewer.userId;
   const rows = (await tx.query(
-    `SELECT r.id, r.reference, r.updated_at, r.thread_subject, coalesce(c.name, r.customer_name_read) AS customer,
-            (SELECT count(*)::int FROM rfq_mail_ref x WHERE x.rfq_id = r.id) AS mails,
-            (SELECT count(*)::int FROM wa_message w WHERE w.rfq_id = r.id) AS chats,
-            (SELECT w.party_id FROM wa_message w WHERE w.rfq_id = r.id ORDER BY w.at DESC LIMIT 1) AS chat_party
+    `SELECT r.id, r.reference, r.updated_at, r.thread_subject, coalesce(c.name, r.customer_name_read) AS customer
        FROM rfq r LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id
       WHERE ${rfqVisibleSql(viewer, 1)} AND (r.assignee_id IS NULL OR r.assignee_id = $1::uuid)
         AND (r.status IN ('open', 'paused')
@@ -359,13 +363,20 @@ export async function loadWorkList(tx: Tx, viewer: Viewer, o: { folder: SmartFol
     const w = work.get(r.id);
     if (!w) continue;
     for (const f of SMART_FOLDERS) if (inSmartFolder(w, f)) counts[f]++;
-    if (inSmartFolder(w, o.folder)) all.push({ rfqId: r.id, reference: r.reference, customer: r.customer ?? null, subject: r.thread_subject ?? null, since: new Date(r.updated_at).toISOString(), mails: r.mails, chats: r.chats ?? 0, chatPartyId: r.chat_party ?? null, work: w });
+    if (inSmartFolder(w, o.folder)) all.push({ rfqId: r.id, reference: r.reference, customer: r.customer ?? null, subject: r.thread_subject ?? null, since: new Date(r.updated_at).toISOString(), mails: 0, chats: 0, chatPartyId: null, work: w });   // mails, chats: filled for the page only (below)
   }
   all.sort((a, b) => (a.since === b.since ? (a.rfqId < b.rfqId ? 1 : -1) : a.since < b.since ? 1 : -1));   // newest change first, then id (the order of the cursor)
   const cur = parseCursor(o.cursor);
   const rest = cur ? all.filter((i) => afterCursor(i, cur)) : all;
   const page = rest.slice(0, limit);
   const nextCursor = rest.length > limit ? cursorOf(page[page.length - 1]!) : null;
+  // round 6.0: the mail and chat counts of a row are read for the ONE PAGE only (set-based), never for every RFQ the folder counts run over
+  const pageIds = page.map((i) => i.rfqId);
+  if (pageIds.length) {
+    const mailsOf = new Map((await tx.query(`SELECT x.rfq_id, count(*)::int AS n FROM rfq_mail_ref x WHERE x.rfq_id = ANY($1::uuid[]) GROUP BY x.rfq_id`, [pageIds])).rows.map((m) => [m.rfq_id as string, m.n as number]));
+    const chatsOf = new Map((await tx.query(`SELECT DISTINCT ON (w.rfq_id) w.rfq_id, w.party_id, count(*) OVER (PARTITION BY w.rfq_id)::int AS n FROM wa_message w WHERE w.rfq_id = ANY($1::uuid[]) ORDER BY w.rfq_id, w.at DESC`, [pageIds])).rows.map((m) => [m.rfq_id as string, m]));
+    for (const i of page) { i.mails = mailsOf.get(i.rfqId) ?? 0; const c = chatsOf.get(i.rfqId); i.chats = c?.n ?? 0; i.chatPartyId = c?.party_id ?? null; }
+  }
   const latest = page.length ? (await tx.query(
     `SELECT DISTINCT ON (x.rfq_id) x.rfq_id, x.mailbox_id, x.provider_id, x.thread_id, x.role, x.direction, x.received_at
        FROM rfq_mail_ref x JOIN mailbox mb ON mb.id = x.mailbox_id AND mb.tenant_id = x.tenant_id

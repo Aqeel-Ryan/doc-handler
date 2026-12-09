@@ -65,7 +65,7 @@ export const PROBLEM_WORDS: Record<string, string> = {
   min_bad: uiText('The minimum charge “{value}” is not a number above zero.'),
   basis_bad: uiText('The basis “{value}” does not fit a {mode} sheet. Use {allowed}.'),
   basis_missing: uiText('This part-load rate does not say what it is charged per: kg, pallet or cbm.'),
-  equipment_bad: uiText('The container size “{value}” is not 20GP, 40GP or 40HC.'),
+  equipment_bad: uiText('The container size “{value}” is not one of 20GP, 40GP, 40HC, 20RF, 40RF, 20OT, 40OT, 20FR, 40FR.'),
   section_bad: uiText('The section “{value}” is not origin, freight or destination.'),
   break_bad: uiText('The weight break “{value}” is not a weight in kg.'),
   break_range: uiText('The break’s “to” weight must be above its “from” weight.'),

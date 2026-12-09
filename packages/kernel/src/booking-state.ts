@@ -37,6 +37,35 @@ export async function legFacts(tx: Tx, l: LegRow): Promise<LegFacts> {
   const cd = l.confirmation_message_id ? (await tx.query(`SELECT status FROM rfq_message WHERE id = $1`, [l.confirmation_message_id])).rows[0]?.status ?? null : null;
   return { protectionMessage: pm, reply, approval, confirmationDraft: cd };
 }
+/**
+ * The facts of MANY legs in four set-based reads (round 6.0: the smart-folder counts must not cost a query per leg). Same four questions as `legFacts`, answered together; the result for a leg is the same.
+ * The reply question is per (rfq, partner), as the single one is.
+ */
+export async function legFactsMany(tx: Tx, legs: LegRow[]): Promise<Map<string, LegFacts>> {
+  const out = new Map<string, LegFacts>();
+  if (!legs.length) return out;
+  const msgIds = [...new Set(legs.flatMap((l) => [l.protection_message_id, l.confirmation_message_id]).filter((x): x is string => !!x))];
+  const apprIds = [...new Set(legs.map((l) => l.skip_approval_id).filter((x): x is string => !!x))];
+  const msg = new Map<string, string>();
+  if (msgIds.length) for (const r of (await tx.query(`SELECT id, status FROM rfq_message WHERE id = ANY($1::uuid[])`, [msgIds])).rows) msg.set(r.id, r.status);
+  const appr = new Map<string, string>();
+  if (apprIds.length) for (const r of (await tx.query(`SELECT id, status FROM approval_request WHERE id = ANY($1::uuid[])`, [apprIds])).rows) appr.set(r.id, r.status);
+  const replied = new Set<string>();
+  for (const r of (await tx.query(
+    `SELECT DISTINCT pr.rfq_id, pr.partner_id FROM partner_reply pr WHERE pr.purpose = 'protection' AND pr.rfq_id = ANY($1::uuid[])`, [[...new Set(legs.map((l) => l.rfq_id))]])).rows) replied.add(`${r.rfq_id}|${r.partner_id}`);
+  for (const l of legs) out.set(l.id, {
+    protectionMessage: l.protection_message_id ? msg.get(l.protection_message_id) ?? null : null,
+    reply: replied.has(`${l.rfq_id}|${l.partner_id}`),
+    approval: l.skip_approval_id ? appr.get(l.skip_approval_id) ?? null : null,
+    confirmationDraft: l.confirmation_message_id ? msg.get(l.confirmation_message_id) ?? null : null,
+  });
+  return out;
+}
+/** The state of many legs, set-based (the same answer as `stateOfRow` for each). */
+export async function legStatesMany(tx: Tx, legs: LegRow[]): Promise<Map<string, LegState>> {
+  const facts = await legFactsMany(tx, legs);
+  return new Map(legs.map((l) => [l.id, legStateOf({ ...l, cases: l.cases ?? [] } as never, facts.get(l.id)!)]));
+}
 export const stateOfRow = async (tx: Tx, l: LegRow): Promise<{ state: LegState; facts: LegFacts }> => { const facts = await legFacts(tx, l); return { state: legStateOf({ ...l, cases: l.cases ?? [] } as never, facts), facts }; };
 
 

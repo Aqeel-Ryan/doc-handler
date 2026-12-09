@@ -24,6 +24,19 @@ export interface DangerousGoodsFact extends FactBase { value: { un: string[]; cl
 export interface TemperatureFact extends FactBase { value: { min: number | null; max: number | null; mode: 'range' | 'controlled' | 'chilled' | 'frozen' }; unit: TempUnit | null }
 export interface CargoFacts { piece_size?: PieceSizeFact; piece_weight?: PieceWeightFact; stackable?: StackableFact; dangerous_goods?: DangerousGoodsFact; temperature?: TemperatureFact }
 
+/** A reefer container: 20RF, 40RF (the high-cube reefer), or the words reefer / refrigerated (round 6.4, decision 72). The lane's `container_type` is the only place the equipment says so. */
+export const isReeferBox = (containerType: unknown): boolean => typeof containerType === 'string' && /(^|\d|\b)(RF|RH)$|reefer|refrigerat/i.test(containerType.trim());
+/** A lane's equipment holds the container type as `containerType` (what the screens and createRfq write) or `container_type` (what the readers write): either is the type. */
+export const containerTypeOf = (equipment: unknown): string | null => {
+  const e = (equipment ?? {}) as { containerType?: unknown; container_type?: unknown };
+  return typeof e.containerType === 'string' ? e.containerType : typeof e.container_type === 'string' ? e.container_type : null;
+};
+/** The reefer's SET temperature is given: a number as the set point (or the lowest and highest). A mode with no figure ("chilled", "frozen") is not a set temperature. */
+export const hasSetTemperature = (facts: unknown): boolean => {
+  const v = (facts as { temperature?: { value?: { min?: unknown; max?: unknown } } } | null | undefined)?.temperature?.value;
+  return !!v && (typeof v.min === 'number' || typeof v.max === 'number');
+};
+
 export const EVIDENCE_MAX = 300;
 export const clipEvidence = (s: string): string => Array.from(s.replace(/\s+/g, ' ').trim()).slice(0, EVIDENCE_MAX).join('');
 

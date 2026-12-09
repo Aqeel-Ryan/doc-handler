@@ -5,14 +5,18 @@ import { withdrawPartnerDrafts } from './chase.ts';
 import { alertAssignee, companyCalendar, companyInfo, loadRfqContext, loadRfqLanes, type LaneDetail, type RfqContext } from './context.ts';
 import { assertNoCustomer } from './customer-guard.ts';
 import { EMAIL_RE, SourcingError, clip } from './errors.ts';
+import { neededCapabilities, orderByCapability, type Capability } from './capability.ts';
 import { matchPartners, type MatchResult, type PartnerMatch } from './partners.ts';
 import { fmtDeadline, partnerRequestMessage, toRequestInput, type RequestLane } from './request-text.ts';
 
 /** For every lane of an RFQ: the partners that fit and the near misses (see matchPartners). Reads only; nothing is drafted. */
-export async function suggestPartners(tx: Tx, rfqId: string): Promise<Array<MatchResult & { laneId: string; seq: number }>> {
+export async function suggestPartners(tx: Tx, rfqId: string): Promise<Array<MatchResult & { laneId: string; seq: number; needs: Capability[] }>> {
   const lanes = await loadRfqLanes(tx, rfqId);
   if (!lanes.length) throw new SourcingError('not_found', 'That RFQ could not be found.');
-  return matchAllLanes(tx, lanes);
+  const flags = (await tx.query(`SELECT reefer, dangerous_goods, out_of_gauge FROM rfq WHERE id = $1`, [rfqId])).rows[0] ?? {};
+  const needs = neededCapabilities(flags, lanes.map((l) => l.equipment));
+  // a request that needs a capability lists the partners that can (yes), then those not known, then those that cannot (no): nobody is hidden and nobody is ticked for the person
+  return (await matchAllLanes(tx, lanes)).map((m) => ({ ...m, needs, matches: orderByCapability(m.matches, needs), nearMisses: orderByCapability(m.nearMisses, needs) }));
 }
 
 export interface StartSourcingResult {

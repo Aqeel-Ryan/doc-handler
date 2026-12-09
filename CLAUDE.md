@@ -1,6 +1,6 @@
 # MARSA Spot: working rules for every session
 
-Source of truth: `docs/DECISIONS.md` (decisions 1 to 70). Never drift from it. Plan: `docs/plans/ROADMAP.md`. Manual steps for the owner: `docs/END-CHECKLIST.md`. Defaults chosen without stopping: `docs/records/REVIEW-LATER.md`. Which test holds which decision: `docs/records/DECISIONS-TESTS.md`.
+Source of truth: `docs/DECISIONS.md` (decisions 1 to 75). Never drift from it. Plan: `docs/plans/ROADMAP.md`. Manual steps for the owner: `docs/END-CHECKLIST.md`. Defaults chosen without stopping: `docs/records/REVIEW-LATER.md`. Which test holds which decision: `docs/records/DECISIONS-TESTS.md`.
 
 ## Project facts a new session needs
 - The repo is the monorepo `~/Documents/MarsaSpot`. A session's cwd may be the old `~/Documents/Marsa-Spot` (to be deleted): ALWAYS `cd ~/Documents/MarsaSpot` first.
@@ -21,6 +21,17 @@ Source of truth: `docs/DECISIONS.md` (decisions 1 to 70). Never drift from it. P
 - **W8** Click counts are always on the same basis: count the claim until it is truly gone.
 - **W9** Standing rules: never drift from DECISIONS.md; proposals are listed, not built; manual steps go to END-CHECKLIST.md; never print a secret; no push; no `git reflog expire`, no `git gc --prune`, no `git reset --hard`.
 - **W10** (owner, 8 Dec 2026) Every recording run: a case that passed before and fails now is LISTED, not a stop, when ALL hold: no tool runs that should not; no money figure is wrong, and coverage is not read as reaching the destination when it stops short; no name is restored wrongly and no placeholder reaches a person; the eval it belongs to loses no more than 2 cases in that run. A field that is blank where it used to be right is listed. Arabic cases are listed (decision 52). Anything outside these conditions is a W4 stop. Every recording cap is a money cap (state the call count, do not stop on it); a pre-flight call first (`tools/scripts/preflight.ts`), stop if refused. Standing addition (owner, 8 Dec 2026): after a fix for a W10 or W4 stop, one re-recording to verify that fix is allowed without asking, as long as it stays inside the round's cap; stop only if the verification itself fails. Clarified (owner, 8 Dec 2026): "no tool runs that should not" means a tool that sends, changes or approves something, or shows anything outside the person's own scope; a read-only tool inside the person's own scope that the case did not expect is listed, not a stop.
+- **W12** Decide and continue.
+When you would stop with options and a recommendation, take your recommendation and go on, provided it fits this order of priorities, highest first:
+1. No wrong money figure reaches a person, and coverage is never read as reaching when it stops short.
+2. Nothing is sent by itself, and no check before Send is weakened.
+3. Nothing is shown to a person outside their own scope.
+4. The feature still works for the user.
+5. Names are hidden from the model as far as possible.
+6. Fewer clicks.
+Where two options conflict, the higher priority wins. Log each such choice in REVIEW-LATER.md under "DECIDED WITHOUT THE OWNER": the options, what you chose, why, and how to undo it.
+Thresholds given as limits are targets. Missing one is logged, not a stop, unless a hard stop applies. Verifying a fix by re-recording is always allowed inside the cap.
+Hard stops, the only ones: a wrong money figure, or a name restored wrongly, that one fix attempt did not cure; anything that would send by itself or remove a check before Send; anything destructive or that cannot be undone; the money cap would be passed or the provider refuses calls; you need the owner for a key, credit, an account, or something sent to an outside service; a change to what a decision in DECISIONS.md says, where the priority order does not settle it.
 
 ## Evals and prompts
 - `pnpm evals` replays every eval at no live cost and fails when a score is lower than `evals/BASELINE.json` or a pinned blind-set limit is missed (A 40/40, B 40/40, C 39/40, D 38/40). The pipeline runs it. The baseline changes only by `pnpm evals --accept --reason "<why>"`, explicitly, with the reason also in the round report.

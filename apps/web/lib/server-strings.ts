@@ -149,7 +149,7 @@ export const SERVER_LABELS: string[] = [
   uiText("That tariff line could not be found."),
   uiText("The place is a UN/LOCODE such as QAHMD."),
   uiText("The mode must be FCL, LCL, AIR, FTL or LTL."),
-  uiText("The container size is 20GP, 40GP or 40HC, or left empty for every size."),
+  uiText("The container size is one of 20GP, 40GP, 40HC, 20RF, 40RF, 20OT, 40OT, 20FR, 40FR, or left empty for every size."),
   uiText("Say what the charge is (up to 120 letters)."),
   uiText("The basis is not one Spot knows."),
   uiText("Give the first day as a date (YYYY-MM-DD)."),

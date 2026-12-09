@@ -167,14 +167,16 @@ export interface AuditEntry { id: string; at: string; actor?: string | null; act
 
 /** Round 3: freight partners and the routes they serve (GET /partners). */
 export interface PartnerRoute { id: string; mode: Mode | null; origin_country: string; origin_locode: string | null; destination_country: string; destination_locode: string | null }
-export interface Partner { id: string; name: string; /** Partners that may be the same company. */ possible_duplicates?: DuplicateMark[]; kind: string; country: string | null; emails: string[]; language: 'en' | 'ar'; contact_name: string | null; notes: string | null; active: boolean; routes: PartnerRoute[] }
+export interface Partner { id: string; name: string; /** Partners that may be the same company. */ possible_duplicates?: DuplicateMark[]; kind: string; country: string | null; emails: string[]; language: 'en' | 'ar'; contact_name: string | null; notes: string | null; active: boolean; capabilities?: PartnerCapabilities; routes: PartnerRoute[] }
 export interface CsvPreview { rows: number; partners: number; problems: Array<{ line: number; message: string }> }
 export interface CsvResult { partners_added: number; partners_updated: number; routes_added: number; rows_skipped: number; screened?: number; hits?: number; problems: Array<{ line: number; message: string }> }
 
 /** Round 3: asking partners for prices, on one RFQ (GET /rfqs/:id/sourcing). */
-export interface SourcingMatch { partnerId: string; name: string; emails: string[]; kind: string; language: string; reason: string }
-export interface SourcingNearMiss { partnerId: string; name: string; emails: string[]; kind: string; why: string }
-export interface SourcingSuggestion { laneId: string; seq: number; problem: string | null; matches: SourcingMatch[]; nearMisses: SourcingNearMiss[] }
+/** What a partner can handle (decision 72): reefer, dangerous_goods, oversized; a capability with no entry is not known. */
+export type PartnerCapabilities = Partial<Record<'reefer' | 'dangerous_goods' | 'oversized', { mark: 'yes' | 'no' | 'unknown'; source: 'person' | 'reply'; sentence?: string }>>;
+export interface SourcingMatch { partnerId: string; name: string; emails: string[]; kind: string; language: string; reason: string; capabilities?: PartnerCapabilities }
+export interface SourcingNearMiss { partnerId: string; name: string; emails: string[]; kind: string; why: string; capabilities?: PartnerCapabilities }
+export interface SourcingSuggestion { laneId: string; seq: number; problem: string | null; /** The capabilities this request needs: when there are any, the partners are listed yes, unknown, no, and nobody is ticked. */ needs?: Array<'reefer' | 'dangerous_goods' | 'oversized'>; matches: SourcingMatch[]; nearMisses: SourcingNearMiss[] }
 export interface SourcingLane { id: string; seq: number; mode: string; origin: string; originLocode: string | null; destination: string; destLocode: string | null }
 export interface SourcingRequest { id: string; /** The lanes it asks about (both lanes on one request when the partner covers both). */ laneIds: string[]; status: string; kind: 'partner_request' | 'partner_reminder' | 'partner_followup' | string; partnerId: string; partnerName: string; to: string[]; subject: string; body: string; language: string; remindersSent: number; chaseStopped: boolean; sentAt: string | null; /** 'sending' past the wait: the person says whether it went. */ stuck?: boolean }
 export interface QuoteCoverage { from: 'port' | 'airport' | 'door' | null; to: 'port' | 'airport' | 'door' | null; covers_to: string | null; text: string | null }

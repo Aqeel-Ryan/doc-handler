@@ -90,15 +90,15 @@ export class ColleagueController {
     const count = (Array.isArray(r?.pieces) ? r.pieces : []).reduce((n: number, p: any) => n + (Number(p?.qty) > 0 ? Number(p.qty) : 0), 0) || null;
     const eq = (r?.equipment ?? {}) as Record<string, unknown>;
     const containerType = typeof eq.container_type === 'string' ? eq.container_type : typeof eq.containerType === 'string' ? eq.containerType : null;
-    return { facts, flags: cargoFlags(facts, { mode: r?.mode ?? null, containerType }, { count: count ?? undefined }), checks: cargoCheckViews(r?.cargo_facts).map((c) => ({ ...c, readings: c.readings.map((x) => ({ ...x, line: cargoFactLines({ [c.key]: x.fact }) })) })) };
+    return { lclCold: r?.mode === 'LCL' && !!facts.temperature, facts, flags: cargoFlags(facts, { mode: r?.mode ?? null, containerType }, { count: count ?? undefined }), checks: cargoCheckViews(r?.cargo_facts).map((c) => ({ ...c, readings: c.readings.map((x) => ({ ...x, line: cargoFactLines({ [c.key]: x.fact }) })) })) };
   }
 
   @Get('cargo-flags')
   async cargo(@Req() req: AuthedRequest, @Param('id') id: string) {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       await visibleRfq(req, tx, id);
-      const { facts, flags, checks } = await this.flags(tx, id);
-      return { facts, flags, checks, limits: CARGO_LIMITS };
+      const { facts, flags, checks, lclCold } = await this.flags(tx, id);
+      return { facts, flags, checks, lclCold, limits: CARGO_LIMITS };
     });
   }
 

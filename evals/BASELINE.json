@@ -1,8 +1,8 @@
 {
- "commit": "7eac2a3",
+ "commit": "979826ab",
  "dirty": true,
- "accepted_at": "2026-12-09T13:48:20.328Z",
- "reason": "round 5.4: the two last blind sets pinned after their one run (sorter-final: the rules sorter 32/40, floor 32; sorter-final-cargo: 29 of 36 right, 21 shown with 0 wrong as a check; partner-quote-final: 15/30 whole replies, floor 15, with the two hard rules (no wrong money figure, no stop-short read as reaching) as checks that fail the eval); new evals, no score lowered",
+ "accepted_at": "2026-12-09T18:00:32.502Z",
+ "reason": "Owner ruling 9 Dec 2026 (batch 6 round 6.0): pe31 may be answered by what_needs_me or open_screen; aqeel-plan 132 to 133 of 133, no re-recording",
  "scores": {
   "sorter-set-a": {
    "passed": 40,
@@ -95,9 +95,9 @@
    "score": 0.7708333333333334
   },
   "aqeel-plan": {
-   "passed": 132,
+   "passed": 133,
    "total": 133,
-   "score": 0.9924812030075187
+   "score": 1
   },
   "aqeel-answer": {
    "passed": 120,

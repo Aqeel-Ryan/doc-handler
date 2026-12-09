@@ -1,7 +1,7 @@
-import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { isCountryCode, normaliseCountry, withTenant } from '@spot/db';
-import { audit, listCompanyAliases, saveCompanyAlias } from '@spot/kernel';
+import { audit, listCompanyAliases, saveCompanyAlias, ONBOARDING_FIELDS, onboardingPatch, type OnboardingRole } from '@spot/kernel';
 import { can } from '@spot/access';
 import { reconcileApprovals } from '@spot/quoting/approval';
 import { assignmentProposals } from '@spot/intake/service';
@@ -141,6 +141,50 @@ export class SettingsController {
     if (!can(req.session, 'settings.system')) throw forbidden('Only the Admin can change system settings.');
     await this.patchFields(req, body, SYSTEM_FIELDS, systemSchema, 'settings.system_changed', POLICY_FIELDS);
     return this.read(req);
+  }
+
+  /** Which interview this person runs: the Admin's (technical set-up) or the Owner's (policy). Nobody else has one. */
+  private onboardingRole(req: AuthedRequest): OnboardingRole {
+    if (can(req.session, 'settings.system')) return 'admin';
+    if (can(req.session, 'policy.company')) return 'owner';
+    throw forbidden('Only the Admin and the Owner have the set-up questions.');
+  }
+
+  /** The state of the interview for this role: done or skipped (read from the audit log; no setting is added for it), and the current value of each setting it can set (for the confirm card). */
+  @Get('onboarding')
+  async onboarding(@Req() req: AuthedRequest) {
+    const role = this.onboardingRole(req);
+    const now = await this.read(req) as Record<string, unknown>;
+    const { state, aqeel } = await withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = (await tx.query(`SELECT action FROM audit_entry WHERE action = ANY($1) ORDER BY at DESC LIMIT 1`, [[`settings.onboarding_${role}_done`, `settings.onboarding_${role}_skipped`]])).rows[0];
+      const on = (await tx.query(`SELECT aqeel_enabled FROM company_setting`)).rows[0]?.aqeel_enabled === true;
+      return { state: r ? (String(r.action).endsWith('_done') ? 'done' : 'skipped') : null, aqeel: on };
+    });
+    // `aqeel`: whether the company has Aqeel switched on (the page is voiced by Aqeel when it is, a plain set-up page when it is not; the questions are the same)
+    return { role, state, aqeel, current: Object.fromEntries(ONBOARDING_FIELDS[role].map((f) => [f, now[f] ?? null])) };
+  }
+
+  /**
+   * The interview's answers. Without `confirmed: true` nothing is saved: the reply is the confirm card (what each answer would set, with the value it replaces). With it, the settings change is built HERE from the
+   * answers (never taken from the browser), sent through the same field checks and audit as the existing Policy and System pages, and the interview is marked done. `skip: true` marks it skipped and saves nothing.
+   */
+  @Post('onboarding') @HttpCode(200)
+  async answerOnboarding(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const role = this.onboardingRole(req);
+    const b = parse(z.object({ answers: z.record(z.string(), z.string().max(200)).optional(), confirmed: z.boolean().optional(), skip: z.boolean().optional() }).strict(), body);
+    const mark = (kind: 'done' | 'skipped', data: Record<string, unknown>) => withTenant(this.deps.db, req.tenantId, (tx) => audit(tx, { actor: req.actor, action: `settings.onboarding_${role}_${kind}`, entity: 'settings', data }));
+    if (b.skip) { await mark('skipped', {}); return { state: 'skipped' }; }
+    const result = onboardingPatch(role, b.answers ?? {});
+    if (result.problems.length) throw new Coded(400, 'invalid', result.problems.join('; '));
+    const now = await this.read(req) as Record<string, unknown>;
+    const card = result.set.map((s) => ({ ...s, from: now[s.field] ?? null }));
+    if (!b.confirmed) return { state: 'preview', card };
+    if (Object.keys(result.patch).length) {
+      if (role === 'admin') await this.patchFields(req, result.patch, SYSTEM_FIELDS, systemSchema, 'settings.system_changed', POLICY_FIELDS);
+      else await this.patchFields(req, result.patch, POLICY_FIELDS, policySchema, 'settings.policy_changed', SYSTEM_FIELDS);
+    }
+    await mark('done', { answered: Object.fromEntries(result.set.map((s) => [s.question, s.answer])) });
+    return { state: 'done', card };
   }
 
   @Post('domains')
