@@ -789,8 +789,8 @@
   {
    "commit": "dirty",
    "dirty": true,
-   "basedOn": "bcdde5b",
-   "at": "2026-12-09T13:08:21.815Z",
+   "basedOn": "3c241a0",
+   "at": "2026-12-09T13:40:55.255Z",
    "scores": {
     "sorter-set-a": {
      "passed": 40,
@@ -898,9 +898,9 @@
      "score": 0.7037037037037037
     },
     "cargo-facts-product": {
-     "passed": 68,
+     "passed": 73,
      "total": 81,
-     "score": 0.8395061728395061
+     "score": 0.9012345679012346
     },
     "cargo-facts-merged": {
      "passed": 77,
