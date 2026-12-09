@@ -1,0 +1,62 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 158,
+  "output_tokens": 1322,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "FCL",
+    "origin": "",
+    "destination": "",
+    "goods": "fruit boxes",
+    "container_type": "reefer 40ft",
+    "container_count": 1,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "2026-03-12",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "origin",
+      "destination"
+    ],
+    "piece_size": {
+      "length": 100,
+      "width": 100,
+      "height": 120,
+      "unit": "cm",
+      "sentence": "Cargo is fruit boxes, 100 x 100 x 120 cm per pallet, 300 kg each pallet."
+    },
+    "piece_weight": {
+      "value": 300,
+      "unit": "kg",
+      "sentence": "Cargo is fruit boxes, 100 x 100 x 120 cm per pallet, 300 kg each pallet."
+    },
+    "stackable": {
+      "value": "not_stated",
+      "sentence": ""
+    },
+    "dangerous_goods": {
+      "value": "not_stated",
+      "un_numbers": [],
+      "classes": [],
+      "sentence": ""
+    },
+    "temperature": {
+      "mode": "range",
+      "min": "5",
+      "max": "5",
+      "unit": "C",
+      "sentence": "We need a reefer 40ft with temp set to 5 degrees C."
+    }
+  },
+  "recorded_at": "2026-12-09T13:14:44.706Z"
+}

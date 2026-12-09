@@ -1,0 +1,61 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 123,
+  "output_tokens": 329,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "none",
+    "origin": "Shanghai",
+    "destination": "Doha",
+    "goods": "a machine",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 1,
+    "weight_kg": 6000,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "mode"
+    ],
+    "piece_size": {
+      "length": 0,
+      "width": 0,
+      "height": 0,
+      "unit": "none",
+      "sentence": ""
+    },
+    "piece_weight": {
+      "value": 0,
+      "unit": "none",
+      "sentence": ""
+    },
+    "stackable": {
+      "value": "not_stated",
+      "sentence": ""
+    },
+    "dangerous_goods": {
+      "value": "not_stated",
+      "un_numbers": [],
+      "classes": [],
+      "sentence": ""
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-09T13:22:34.517Z"
+}

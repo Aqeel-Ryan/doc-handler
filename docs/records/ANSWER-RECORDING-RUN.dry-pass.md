@@ -1,4 +1,4 @@
-# Customer-answer recording run, 2026-12-08 (replay: no live call)
+# Customer-answer recording run, 2026-12-09 (replay: no live call)
 
 Synthetic customer answers only (fixtures/answer-cases). 40 cases. Live calls: 0 answered, 0 refused/failed (cap 80, counting both); cost from the usage log USD 0.000000 (cap 0.3). Tokens: 0 in, 0 out.
 

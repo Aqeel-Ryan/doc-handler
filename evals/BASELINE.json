@@ -1,8 +1,8 @@
 {
- "commit": "93b373d",
+ "commit": "b677c23",
  "dirty": true,
- "accepted_at": "2026-12-09T11:55:59.470Z",
- "reason": "round 5.1: the local reading step is now Tesseract + PP-OCRv5 together (names hidden of 91 planted: 70, partly visible 10, still readable 11; before 60/7/24); vision-read 141/167: LISTED under W10: pdf2-ningbo-dammam routing blank where it was right (one field, no money figure wrong, no name restored wrongly); with the planted pages the 32-case measurement reads fields right 216 -> 223; the restore defect (a token followed by a digit voided a reading), same-class aliases and the decimal-row phone rule fixed in the same round",
+ "accepted_at": "2026-12-09T13:25:27.420Z",
+ "reason": "round 5.3: enquiry prompt v5 (cb18/cb25 gains: a mail that describes cargo it wants shipped and asks nothing else is read as an enquiry; explicit route/ask cues keep cb22, cb24, cb26, cb28; the v4 attempt lost those four and fell to 57, replaced); cargo-facts-product 73/81 (was 68), 51 shown 0 wrong; whatsapp-chat-read 106/119; no case lost; cb21 unchanged (still not read as an enquiry)",
  "scores": {
   "sorter-set-a": {
    "passed": 40,
@@ -110,9 +110,9 @@
    "score": 0.7037037037037037
   },
   "cargo-facts-product": {
-   "passed": 68,
+   "passed": 73,
    "total": 81,
-   "score": 0.8395061728395061
+   "score": 0.9012345679012346
   },
   "cargo-facts-merged": {
    "passed": 77,

@@ -1,0 +1,61 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 142,
+  "output_tokens": 482,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "none",
+    "origin": "Hamburg",
+    "destination": "Hamad port",
+    "goods": "one excavator",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 1,
+    "weight_kg": 28000,
+    "volume_cbm": 0,
+    "incoterm": "FOB",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "mode"
+    ],
+    "piece_size": {
+      "length": 12,
+      "width": 3.6,
+      "height": 3.9,
+      "unit": "m",
+      "sentence": "We need to ship one excavator, 12 m long, 3.6 m wide, 3.9 m high, 28 tons, from Hamburg to Hamad port."
+    },
+    "piece_weight": {
+      "value": 28,
+      "unit": "t",
+      "sentence": "We need to ship one excavator, 12 m long, 3.6 m wide, 3.9 m high, 28 tons, from Hamburg to Hamad port."
+    },
+    "stackable": {
+      "value": "not_stated",
+      "sentence": ""
+    },
+    "dangerous_goods": {
+      "value": "not_stated",
+      "un_numbers": [],
+      "classes": [],
+      "sentence": ""
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-09T13:12:56.834Z"
+}

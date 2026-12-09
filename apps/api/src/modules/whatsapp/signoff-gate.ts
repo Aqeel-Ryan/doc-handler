@@ -12,7 +12,7 @@ import { ALL_RULES } from '@spot/llm';
 export const SIGNOFF_RULE = 'signoff';
 
 /** Written by the main session after round 5.3 passed, e.g. { round: '5.3', date: '2026-12-1x', record: 'docs/records/rounds/ROUND-5.3.md' }. Null until then. */
-export const SIGNOFF_PASSED: { round: string; date: string; record: string } | null = null;
+export const SIGNOFF_PASSED: { round: string; date: string; record: string } | null = { round: '5.3', date: '2026-12-09', record: 'docs/records/RECORDING-RUN-5.0.md (the shielded-versus-unshielded comparison: the sign-off rule `signoff` changes no money field; the one money difference there, held-out ho-air-03, is unchanged since round 3.4) and docs/records/RECORDING-RUN-5.3.md (the final grouped run); the lines stay off until the Admin connects and syncs them (END-CHECKLIST 5.5: the lawyer)' };
 
 export type GateState = { open: true } | { open: false; code: 'signoff_rule_missing' | 'signoff_not_passed'; message: string };
 

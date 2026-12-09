@@ -1,0 +1,63 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 127,
+  "output_tokens": 444,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "none",
+    "origin": "Rotterdam",
+    "destination": "Santos",
+    "goods": "cleaning acid, IBC containers",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "mode"
+    ],
+    "piece_size": {
+      "length": 1.2,
+      "width": 1,
+      "height": 1.2,
+      "unit": "m",
+      "sentence": "Each IBC measures 1.2 x 1.0 x 1.2 m."
+    },
+    "piece_weight": {
+      "value": 0,
+      "unit": "none",
+      "sentence": ""
+    },
+    "stackable": {
+      "value": "not_stated",
+      "sentence": ""
+    },
+    "dangerous_goods": {
+      "value": "yes",
+      "un_numbers": [],
+      "classes": [
+        "8"
+      ],
+      "sentence": "we have IBC containers of cleaning acid, IMO class 8, going Rotterdam to Santos."
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-09T13:14:31.246Z"
+}

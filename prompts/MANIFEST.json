@@ -181,6 +181,22 @@
     "version": 3,
     "sha256": "9b4cf6c01229520b51e90298fbb0a4181ff4061851b135fa539574e7c5370bd1",
     "file": "prompts/enquiry/v3.md",
+    "current": false
+  },
+  {
+    "id": "enquiry",
+    "task": "enquiry",
+    "version": 4,
+    "sha256": "85e9d136d74c4eb5cd119c844e1218783abc38f6cad7fde1d6c8b92b055a9c89",
+    "file": "prompts/enquiry/v4.md",
+    "current": false
+  },
+  {
+    "id": "enquiry",
+    "task": "enquiry",
+    "version": 5,
+    "sha256": "5d5ea743c639134aa3e9709c6a155c9f7c6f848dc4cec33dc9a4c6c648beea4f",
+    "file": "prompts/enquiry/v5.md",
     "current": true
   },
   {

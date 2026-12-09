@@ -1,0 +1,66 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 244,
+  "output_tokens": 428,
+  "answer": {
+    "is_enquiry": false,
+    "customer_name": "",
+    "mode": "none",
+    "origin": "",
+    "destination": "",
+    "goods": "aerosol cartons",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "unsure",
+    "unsure_fields": [
+      "is_enquiry",
+      "goods"
+    ],
+    "piece_size": {
+      "length": 40,
+      "width": 30,
+      "height": 30,
+      "unit": "cm",
+      "sentence": "Each carton 40 x 30 x 30 cm and weighs 12 kg."
+    },
+    "piece_weight": {
+      "value": 12,
+      "unit": "kg",
+      "sentence": "Each carton 40 x 30 x 30 cm and weighs 12 kg."
+    },
+    "stackable": {
+      "value": "yes",
+      "sentence": "Cartons can be stacked max 3 high."
+    },
+    "dangerous_goods": {
+      "value": "yes",
+      "un_numbers": [
+        "1950"
+      ],
+      "classes": [
+        "2.1"
+      ],
+      "sentence": "we ship aerosol cartons, UN1950 class 2.1."
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-09T13:14:47.061Z"
+}

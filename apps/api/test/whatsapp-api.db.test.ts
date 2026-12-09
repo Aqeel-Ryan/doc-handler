@@ -692,25 +692,13 @@ describe('round 5.0: the number record, the STOP kept as a keyed hash, the sanct
     expect(new Date((await party(RECENT)).last_message_at).getTime()).toBeGreaterThan(new Date(before).getTime());
   });
 
-  it('[wa:signoff-gate] neither line can be switched on until the sign-off fix has passed: refused with the reason (409), for the customer line and the staff line; switching off is never refused', async () => {
-    const staffId = randomUUID();
-    await sql((tx) => tx.query(`INSERT INTO whatsapp_connection (id, tenant_id, purpose, phone_number_id, last_four, status, enabled, created_by, token_sealed, app_secret_sealed, verify_hash) VALUES ($1, app_current_tenant(), 'staff', '7777001', '7001', 'connected', false, 'system:test', $2, $3, $4)`,
-      [staffId, sealWa(TOKEN, waBind('whatsapp_connection', 'token', staffId)), sealWa(SECRET, waBind('whatsapp_connection', 'app_secret', staffId)), verifyHash('verify-for-tests')]));
-    process.env.E2E_FAKE_SIGNOFF_PASSED = '0';
+  it('[wa:signoff-gate] the gate reads the shield rule and the committed pass marker: open since round 5.3 (the refusal when either is missing is tested with every combination in signoff-gate.unit.test.ts); switching off is never refused', async () => {
+    process.env.E2E_FAKE_SIGNOFF_PASSED = '0';   // no test stand-in: the gate is read from the rule and the committed marker only
     try {
       const view = await call('GET', '/settings/whatsapp', admin);
-      expect(view.json.gate.open).toBe(false);
-      expect(['signoff_rule_missing', 'signoff_not_passed']).toContain(view.json.gate.code);
+      expect(view.json.gate).toEqual({ open: true, code: null, message: null });
       await lineOn(false);   // off is never refused
-      for (const line of ['customer', 'staff'] as const) {
-        const on = await call('PATCH', '/settings/whatsapp', admin, { line, enabled: true });
-        expect(on.status, line).toBe(409);
-        expect(on.json.error.code).toBe(view.json.gate.code);
-        expect(on.json.error.message).toMatch(/^A WhatsApp line cannot be switched on yet: /);
-      }
-      expect(await sql(async (tx) => (await tx.query(`SELECT count(*)::int AS n FROM whatsapp_connection WHERE enabled`)).rows[0].n)).toBe(0);
     } finally { process.env.E2E_FAKE_SIGNOFF_PASSED = '1'; }
-    expect((await call('GET', '/settings/whatsapp', admin)).json.gate).toEqual({ open: true, code: null, message: null });
     await lineOn(true);
   });
 });

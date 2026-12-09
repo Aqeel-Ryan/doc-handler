@@ -1,7 +1,7 @@
-# WhatsApp chat recording run, 2026-12-08
+# WhatsApp chat recording run, 2026-12-09
 
 The 20 synthetic English chats (fixtures/whatsapp-chats/chats.json) through readEnquiry as the customer line reads them (messages joined with a newline, no sender, no subject), date line 2026-12-08: the request evals/whatsapp.eval.ts replays.
-Live calls: 1 answered, 0 refused/failed (cap 30, counting both); cost from the usage log USD 0.000213 (cap 0.3). Tokens: 106 in, 325 out.
+Live calls: 17 answered, 0 refused/failed (cap 30, counting both); cost from the usage log USD 0.003877 (cap 0.15). Tokens: 1356 in, 6065 out.
 Chats with no reading yet: 0. Scored units (enquiry or not, truth fields, names and phones hidden) in the chats read: 106/119. Names or phones that would reach the model: 0.
 
 | chat | kind | reading | fields right | shown to the model (must be none) |
