@@ -337,8 +337,12 @@ export async function shieldWithImages(text: string, images: readonly JsonTaskIm
     // a placeholder whose box was taken (Fix B) restores as the winner does ONLY when it stands nowhere else in the call: not in the text part, and no box of its own in any image (W3 review);
     // otherwise its own value stays (the model may copy it from where it is still written)
     const inText = new Set(s.spans.filter((sp) => sp.start < text.length).map((sp) => sp.ph));
+    // and only within the SAME kind of thing (round 5.1): an email only with an email, a phone with a phone, a person with a person, a company with a company: a token of one kind never
+    // restores to a value of another (an email token to a name); where the winner is another kind the loser keeps its own value
+    /** The KIND of thing a placeholder stands for, from its class: a person's name is PERSON-classed or COLLEAGUE (a colleague's own name), a company is any class with no suffix (CUSTOMER, PARTNER, OUTSIDE, OWN_COMPANY). */
+    const whatOf = (ph: string): string => { const c = ph.replace(/_\d+$/, ''); return c.endsWith('_EMAIL') ? 'email' : c.endsWith('_PHONE') ? 'phone' : c.endsWith('_DOMAIN') ? 'domain' : c.endsWith('_PERSON') || c === 'COLLEAGUE' ? 'person' : 'company'; };
     for (const [lose, win] of losers) {
-      if (inText.has(lose) || drawnAll.has(lose)) continue;
+      if (inText.has(lose) || drawnAll.has(lose) || whatOf(lose) !== whatOf(win)) continue;
       const v = s.mapping.get(win);
       if (v !== undefined) s.mapping.set(lose, v);   // the winner's value is already noted as OCR-spelled when it is
     }

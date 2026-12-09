@@ -20,7 +20,7 @@ import { IMAGE_CASES } from '../../fixtures/image-cases/index.ts';
 import type { ImageCase } from '../../fixtures/image-cases/types.ts';
 import type { PlantedCase, PlantedItem, PlantedKind } from '../../fixtures/image-cases-planted/types.ts';
 import {
-  closeLocalOcr, ocrWords, prepareImages, readEnquiryFromImagesDetailed, readPartnerQuoteFromImagesDetailed, secondReadingOfEnquiry, secondReadingOfQuote, sniff, taskImages, VISION_READ_TASK,
+  closeLocalReaders, localOcrWords, prepareImages, readEnquiryFromImagesDetailed, readPartnerQuoteFromImagesDetailed, secondReadingOfEnquiry, secondReadingOfQuote, sniff, taskImages, VISION_READ_TASK,
   VISION_SECOND_TASK, type Prepared,
 } from '../../packages/vision/src/index.ts';
 
@@ -177,7 +177,7 @@ async function main() {
       if (!('refused' in s)) for (const [k, n] of Object.entries(s.fits ?? {})) fitsAll[k] = (fitsAll[k] ?? 0) + (n ?? 0);
       const plantedRows: Row['planted'] = [];
       if ('planted' in c) {
-        const ocrText = async (imgs: typeof sent) => (await Promise.all(imgs.map(ocrWords))).flat().map((w) => w.text).join(' ');
+        const ocrText = async (imgs: typeof sent) => (await Promise.all(imgs.map(localOcrWords))).flat().map((w) => w.text).join(' ');
         const original = await ocrText(taskImages(prepared.files)), redacted = await ocrText(sent);
         const said = after.answers.join('\n');
         const [o, l, m] = [foundWhole(c.planted, original), foundWhole(c.planted, redacted), foundWhole(c.planted, said)];
@@ -190,7 +190,7 @@ async function main() {
       process.stdout.write(`${c.id.padEnd(24)} before ${before.status.padEnd(10)} after ${after.status.padEnd(10)} blacked out ${blackedOut}  [USD ${cap.spent.toFixed(4)}]\n`);
     }
   }
-  await closeLocalOcr();
+  await closeLocalReaders();
 
   // ── the report ──
   const tally = (rs: Row[], m: Mode) => { const v = rs.filter((r) => !r.before.pending && !r.after.pending).flatMap((r) => Object.values(r[m].fields)).filter((x) => x !== 'n/a'); return { right: v.filter((x) => x === 'right').length, wrong: v.filter((x) => x === 'wrong').length, blank: v.filter((x) => x === 'blank').length }; };
@@ -214,7 +214,7 @@ async function main() {
     `Synthetic images only. ${rows.length} cases (${sets.map((s) => s.name).join(' + ')}), each read BEFORE (as sent before 4.1: images as they are, scanned PDFs as documents) and AFTER (the local reading step: OCR on our server, names, addresses and phones found blacked out; scanned PDF pages rendered to images), first and second reading. ${liveCallsLine(cap)}; cost from the usage log USD ${total.toFixed(4)} (cap USD ${CAP.usd})${haltNote(cap)}.`,
     plantedNote, '',
     '## The owner\'s rules',
-    `- Fields right, overall, cases with both readings recorded (${both.length} of ${rows.length}): before ${B.right}, after ${A.right}: ${fall > 3 ? `**STOP: fields right fell by ${fall}, more than 3 (round 4.1 order). Report to the owner.**` : `a fall of ${fall} (the limit is 3).`}`,
+    `- Fields right, overall, cases with both readings recorded (${both.length} of ${rows.length}): before ${B.right}, after ${A.right}: ${fall > 3 ? `**STOP: fields right fell by ${fall}, more than 3 (round 4.1 order). Report to the owner.**` : `${fall > 0 ? `a fall of ${fall} (the limit is 3)` : fall < 0 ? `up ${-fall}` : 'no change'}.`}`,
     `- Money fields read wrong after the black-out: ${moneyWrong.length ? `**${moneyWrong.length}: STOP**\n${moneyWrong.map((m) => `  - ${m}`).join('\n')}` : 'none'}.`, '',
     '## Fields right, wrong and blank', '', '| set | before right | before wrong | before blank | after right | after wrong | after blank |', '|---|---|---|---|---|---|---|',
     ...sets.map((s) => { const rs = rows.filter((r) => r.set === s.name); const b = tally(rs, 'before'), a = tally(rs, 'after'); return `| ${s.name} | ${b.right} | ${b.wrong} | ${b.blank} | ${a.right} | ${a.wrong} | ${a.blank} |`; }),

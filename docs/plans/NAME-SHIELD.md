@@ -429,18 +429,20 @@ The list is `PLACEHOLDER_CLASSES` in `packages/kernel/src/placeholder.ts` (`plac
 9. **The record.** `llm_usage.blacked_out` (migration 0069): placeholder class to count per call, once per distinct item; `{}` when nothing was found, null for a text call; cleaned on write. Never the text.
 10. **Recording keys.** A cassette key holds the sha256 of the bytes SENT. The OCR of the synthetic fixtures replays from `fixtures/ocr-replay` (SPOT_OCR_REPLAY_DIR, set by the evals and the measurement; refused in production). The test-only gateway `images: 'as-is'` (`packages/llm/test/images-as-is.ts`, refused outside test/ by `tools/dev/check-boundaries.mjs`) sends images as before 4.1, for the measurement only.
 
-**Measured** (`tools/scripts/local-read-measure.ts`, `docs/records/LOCAL-READ-MEASURE.md`; 22 image cases and 10 planted pages written by the blind-set writer from `docs/records/blind-brief/images-planted-10.md`, rendered by `tools/scripts/make-planted-image-cases.ts`): fields right 216 before, 215 after (limit: within 3); no money field wrong; listed: pdf2-ningbo-dammam routing (blank), rfq-po-scan shipper (the model wrote the address after the token; "Ltd" is not one of the owner's legal-form words), pl07 ready date. Every token the model copied (70, all 32 cases, the sixth run) was restored as issued; no party restored as another party.
+**Measured, round 4.1 (Tesseract alone; SUPERSEDED by section 20: two local readers, the figures of round 5.1)** (`tools/scripts/local-read-measure.ts`, `docs/records/LOCAL-READ-MEASURE.md`; 22 image cases and 10 planted pages written by the blind-set writer from `docs/records/blind-brief/images-planted-10.md`, rendered by `tools/scripts/make-planted-image-cases.ts`): fields right 216 before, 215 after (limit: within 3); no money field wrong; listed: pdf2-ningbo-dammam routing (blank), rfq-po-scan shipper (the model wrote the address after the token; "Ltd" is not one of the owner's legal-form words), pl07 ready date. Every token the model copied (70, all 32 cases, the sixth run) was restored as issued; no party restored as another party.
 
-**Names still readable, by kind (the stated limit: names in scans are hidden where they can be read locally, not always; the sixth, verifying run):**
+**Names still readable, by kind (the stated limit: names in scans are hidden where they can be read locally, not always; round 5.1's verifying run, two local readers):**
 
 | kind | planted | hidden | partly visible (cut around a figure) | still readable in the image | in the model's own answer |
 |---|---|---|---|---|---|
-| typed | 49 | 38 | 4 | 7 | 0 |
-| letterhead | 18 | 10 | 2 | 6 | 0 |
+| typed | 49 | 41 | 4 | 4 | 0 |
+| letterhead | 18 | 12 | 4 | 2 | 0 |
 | logo | 7 | 7 | 0 | 0 | 0 |
-| stamp | 6 | 3 | 0 | 3 | 1 |
-| handwriting | 11 | 2 | 1 | 8 | 0 |
-| all | 91 | 60 | 7 | 24 | 1 |
+| stamp | 6 | 3 | 0 | 3 | 0 |
+| handwriting | 11 | 7 | 2 | 2 | 0 |
+| all | 91 | 70 | 10 | 11 | 0 |
+
+(Round 5.1, Tesseract and PP-OCRv5 together, the verifying run: hidden 70, partly visible 10, still readable 11, none in the model's own answers. Round 4.1, Tesseract alone: 60, 7, 24 and one in the model's answer, pl05's stamp. Section 20.)
 
 Also: an OCR misreading of a name not in the records is restored as misread (and marked, the ruling); "Ltd", "Group" and the other legal forms the owner did not name do not mark a new company. 
 
@@ -474,3 +476,11 @@ Also: an OCR misreading of a name not in the records is restored as misread (and
 **Money fields:** offline, `tools/dev/shield-fixtures.unit.test.ts` asserts for every fixture text, now with the WhatsApp chats, that the ids and amounts are the same before and after shielding, that no capitalised name is left after a sign-off word on the same line, and that every `mustHide` string of a chat is gone. The live comparison of money fields is the re-run of `shield-compare.ts` after the 5.3 recording `[unverified until then]`.
 
 **Tests.** `packages/llm/test/shield.unit.test.ts` ("round 5.0": wa07; each English sign-off on the same line; the block below with a title, a company, a place and an address; the stops (figure line, quoted reply, "On … wrote:", Original Message, a sentence, a phone line); what is not a name; Arabic forms; the kind; "Rgds, Tom" and the port on the same line; ids and amounts; every address typed, ours COLLEAGUE_EMAIL/COLLEAGUE_DOMAIN; OCR noise and the spaced address; the rule's name in ALL_RULES and the old rule without it; the identity-leak test extended with Latin and Arabic sign-offs), `packages/llm/test/local-read.unit.test.ts` (a sign-off in a scanned letter blacked out), `tools/dev/shield-fixtures.unit.test.ts` (above).
+
+## 20. A second local reader: PP-OCRv5 beside Tesseract [5.1, 9 Dec]
+
+**The owner's order (round 5.1):** compare local readers that run on our own server against Tesseract, on the page images of the local reading measurement, at no model cost; nothing may send an image outside; keep the best. **Result** (`docs/records/LOCAL-READER-COMPARE.md`): Tesseract and PaddleOCR PP-OCRv5 (official ONNX models, `onnxruntime-node`, Apache-2.0 and MIT, in our process, no Python) together find more planted names than either alone (80 of 91 against 64 for Tesseract, 67 at best for PP-OCRv5), misread fewer figures (57 against 91) and miss fewer (89 against 113), at about 7 s a page instead of 6.
+
+**As built.** Section 18's engine paragraph now reads: the images' words are the words of Tesseract's four passes and of PP-OCRv5 as a fifth pass (`packages/vision/src/local-ocr-joined.ts`, `local-ocr-ppocr.ts`; models in `packages/vision/ppocr` with sources and sha256). Everything else in section 18 is unchanged: the gateway sees only words with boxes and passes, so the protected words, the cut-around rule, one box one token (PP-OCRv5's words rank last where readings overlap), the placeholder in the box, the brand and fail closed (either reader failing refuses the image) work as before. The OCR replay of the fixtures is keyed on both engines, the models, the runtime and the bytes. Tests: `packages/vision/test/local-ocr-joined.unit.test.ts`. Measured names (dry pass, local columns): hidden 60 -> 70, partly visible 7 -> 10, still readable 24 -> 11 of 91, none in the model's own answers; fields right 216 -> 223, wrong 16 -> 15, blank 18 -> 20, no money field wrong, only pdf2-ningbo-dammam's routing lost `[verified: the recorded 5.1 runs, USD 0.83 in all]`. The first 5.1 run read 204: eleven of the twelve fields lost were pl09, voided because the restore did not turn "CUSTOMER_1 2nd Industrial City" back (a token followed by a figure; fixed: an issued exact token is restored whatever follows it). Aliases of a losing box stay within the same kind (an email token never restores to a name); a row of table figures is not taken for a phone (`packages/llm/src/shield/shield.ts`).
+
+**Text PDFs (same round).** Rate sheets as text: `docs/records/RATE-SHEETS-CHECK.md`. In the text the product sends today a figure's column is only its place on the line; 237 of 444 money figures on 15 table-heavy sheets do not land in their row and column. A rebuilt table text (`packages/filetext/src/pdf-tables.ts`: row names on every line, each figure with its headers) lands all 444. Not wired in: it changes what the model reads for every text PDF (owner's decision and a re-recording).

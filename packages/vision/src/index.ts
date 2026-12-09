@@ -14,7 +14,10 @@ export { readAttachmentText } from './attachment-text.ts';
 export { quoteArithmetic, quoteReadingsDiffer, enquiryReadingsDiffer, farFrom, median, earlierConfirmedRates, imageChecksOf, withImageChecks, fmt, FAR, QUOTE_COMPARED, ENQUIRY_COMPARED, TWO_READINGS_KEY } from './checks.ts';
 export type { ImageChecks, QuoteArithmetic, ArithmeticLine, ChargeLike } from './checks.ts';
 // round 4.1 (decision 70): the local reading step (importing @spot/vision installs it for the gateway)
-export { TESSERACT_STEP, blackOutBoxes, ensureLocalImageStep } from './local-step.ts';
+export { TESSERACT_STEP, LOCAL_STEP, blackOutBoxes, ensureLocalImageStep } from './local-step.ts';
+// round 5.1: the second local reader (PP-OCRv5, ONNX) and the two read together
+export { localOcrWords, closeLocalReaders, LOCAL_OCR_ENGINE, JOINED_REPLAY_VERSION, JOINED_PASS } from './local-ocr-joined.ts';
+export { ppocrWords, closePpocr, PPOCR_DIR, PPOCR_MODELS, DET_LONG } from './local-ocr-ppocr.ts';
 export { ocrWords, ocrWordsWith, closeLocalOcr, skewOf, OCR_ENGINE, OCR_OPTIONS, OCR_PASSES, OCR_REPLAY_VERSION, TESSDATA_DIR } from './local-ocr.ts';
 export type { OcrPass } from './local-ocr.ts';
 export { splitPdf, renderPages } from './pdf-split.ts';

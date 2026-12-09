@@ -1,0 +1,206 @@
+{
+  "task": "vision-read-second",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 1937,
+  "output_tokens": 3081,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 0,
+    "unit": "per_kg",
+    "unit_said": "per kg",
+    "price_evidence": "Airport to airport · USD per kg · Dec 2026",
+    "breaks": [
+      {
+        "from_kg": 0,
+        "rate_per_kg": 5.2,
+        "evidence": "Doha (DOH) | 85 | 5.20 | 4.60 | 4.10 | 3.85 | 3.50 | 2",
+        "row_origin": "Shanghai (PVG)",
+        "row_destination": "Doha (DOH)",
+        "row_equipment": "",
+        "header_evidence": "Airport to airport · USD per kg · Dec 2026 | Rate per kg by weight break | -45 kg"
+      },
+      {
+        "from_kg": 45,
+        "rate_per_kg": 4.6,
+        "evidence": "Doha (DOH) | 85 | 5.20 | 4.60 | 4.10 | 3.85 | 3.50 | 2",
+        "row_origin": "Shanghai (PVG)",
+        "row_destination": "Doha (DOH)",
+        "row_equipment": "",
+        "header_evidence": "Airport to airport · USD per kg · Dec 2026 | Rate per kg by weight break | +45 kg"
+      },
+      {
+        "from_kg": 100,
+        "rate_per_kg": 4.1,
+        "evidence": "Doha (DOH) | 85 | 5.20 | 4.60 | 4.10 | 3.85 | 3.50 | 2",
+        "row_origin": "Shanghai (PVG)",
+        "row_destination": "Doha (DOH)",
+        "row_equipment": "",
+        "header_evidence": "Airport to airport · USD per kg · Dec 2026 | Rate per kg by weight break | +100 kg"
+      },
+      {
+        "from_kg": 300,
+        "rate_per_kg": 3.85,
+        "evidence": "Doha (DOH) | 85 | 5.20 | 4.60 | 4.10 | 3.85 | 3.50 | 2",
+        "row_origin": "Shanghai (PVG)",
+        "row_destination": "Doha (DOH)",
+        "row_equipment": "",
+        "header_evidence": "Airport to airport · USD per kg · Dec 2026 | Rate per kg by weight break | +300 kg"
+      },
+      {
+        "from_kg": 500,
+        "rate_per_kg": 3.5,
+        "evidence": "Doha (DOH) | 85 | 5.20 | 4.60 | 4.10 | 3.85 | 3.50 | 2",
+        "row_origin": "Shanghai (PVG)",
+        "row_destination": "Doha (DOH)",
+        "row_equipment": "",
+        "header_evidence": "Airport to airport · USD per kg · Dec 2026 | Rate per kg by weight break | +500 kg"
+      },
+      {
+        "from_kg": 0,
+        "rate_per_kg": 4.7,
+        "evidence": "Dubai (DXB) | 75 | 4.70 | 4.15 | 3.70 | 3.40 | 3.10 | 2",
+        "row_origin": "Shanghai (PVG)",
+        "row_destination": "Dubai (DXB)",
+        "row_equipment": "",
+        "header_evidence": "Airport to airport · USD per kg · Dec 2026 | Rate per kg by weight break | -45 kg"
+      },
+      {
+        "from_kg": 45,
+        "rate_per_kg": 4.15,
+        "evidence": "Dubai (DXB) | 75 | 4.70 | 4.15 | 3.70 | 3.40 | 3.10 | 2",
+        "row_origin": "Shanghai (PVG)",
+        "row_destination": "Dubai (DXB)",
+        "row_equipment": "",
+        "header_evidence": "Airport to airport · USD per kg · Dec 2026 | Rate per kg by weight break | +45 kg"
+      },
+      {
+        "from_kg": 100,
+        "rate_per_kg": 3.7,
+        "evidence": "Dubai (DXB) | 75 | 4.70 | 4.15 | 3.70 | 3.40 | 3.10 | 2",
+        "row_origin": "Shanghai (PVG)",
+        "row_destination": "Dubai (DXB)",
+        "row_equipment": "",
+        "header_evidence": "Airport to airport · USD per kg · Dec 2026 | Rate per kg by weight break | +100 kg"
+      },
+      {
+        "from_kg": 300,
+        "rate_per_kg": 3.4,
+        "evidence": "Dubai (DXB) | 75 | 4.70 | 4.15 | 3.70 | 3.40 | 3.10 | 2",
+        "row_origin": "Shanghai (PVG)",
+        "row_destination": "Dubai (DXB)",
+        "row_equipment": "",
+        "header_evidence": "Airport to airport · USD per kg · Dec 2026 | Rate per kg by weight break | +300 kg"
+      },
+      {
+        "from_kg": 500,
+        "rate_per_kg": 3.1,
+        "evidence": "Dubai (DXB) | 75 | 4.70 | 4.15 | 3.70 | 3.40 | 3.10 | 2",
+        "row_origin": "Shanghai (PVG)",
+        "row_destination": "Dubai (DXB)",
+        "row_equipment": "",
+        "header_evidence": "Airport to airport · USD per kg · Dec 2026 | Rate per kg by weight break | +500 kg"
+      },
+      {
+        "from_kg": 0,
+        "rate_per_kg": 5,
+        "evidence": "Dammam (DMM) | 80 | 5.00 | 4.45 | 3.95 | 3.65 | 3.30 | 3",
+        "row_origin": "Shanghai (PVG)",
+        "row_destination": "Dammam (DMM)",
+        "row_equipment": "",
+        "header_evidence": "Airport to airport · USD per kg · Dec 2026 | Rate per kg by weight break | -45 kg"
+      },
+      {
+        "from_kg": 45,
+        "rate_per_kg": 4.45,
+        "evidence": "Dammam (DMM) | 80 | 5.00 | 4.45 | 3.95 | 3.65 | 3.30 | 3",
+        "row_origin": "Shanghai (PVG)",
+        "row_destination": "Dammam (DMM)",
+        "row_equipment": "",
+        "header_evidence": "Airport to airport · USD per kg · Dec 2026 | Rate per kg by weight break | +45 kg"
+      },
+      {
+        "from_kg": 100,
+        "rate_per_kg": 3.95,
+        "evidence": "Dammam (DMM) | 80 | 5.00 | 4.45 | 3.95 | 3.65 | 3.30 | 3",
+        "row_origin": "Shanghai (PVG)",
+        "row_destination": "Dammam (DMM)",
+        "row_equipment": "",
+        "header_evidence": "Airport to airport · USD per kg · Dec 2026 | Rate per kg by weight break | +100 kg"
+      },
+      {
+        "from_kg": 300,
+        "rate_per_kg": 3.65,
+        "evidence": "Dammam (DMM) | 80 | 5.00 | 4.45 | 3.95 | 3.65 | 3.30 | 3",
+        "row_origin": "Shanghai (PVG)",
+        "row_destination": "Dammam (DMM)",
+        "row_equipment": "",
+        "header_evidence": "Airport to airport · USD per kg · Dec 2026 | Rate per kg by weight break | +300 kg"
+      },
+      {
+        "from_kg": 500,
+        "rate_per_kg": 3.3,
+        "evidence": "Dammam (DMM) | 80 | 5.00 | 4.45 | 3.95 | 3.65 | 3.30 | 3",
+        "row_origin": "Shanghai (PVG)",
+        "row_destination": "Dammam (DMM)",
+        "row_equipment": "",
+        "header_evidence": "Airport to airport · USD per kg · Dec 2026 | Rate per kg by weight break | +500 kg"
+      }
+    ],
+    "min_charge": 0,
+    "min_evidence": "",
+    "transit_days": 0,
+    "transit_evidence": "",
+    "etd": "2026-12-01",
+    "etd_evidence": "Valid for flights 01 - 31 Dec 2026",
+    "valid_until": "2026-12-31",
+    "valid_evidence": "Valid for flights 01 - 31 Dec 2026",
+    "carrier": "",
+    "carrier_evidence": "",
+    "routing": "none",
+    "via_port": "",
+    "routing_evidence": "",
+    "coverage_from": "airport",
+    "coverage_to": "airport",
+    "covers_to": "",
+    "coverage_text": "Airport to airport",
+    "charges": [
+      {
+        "section": "other",
+        "label": "FSC",
+        "currency": "USD",
+        "amount": 0.45,
+        "basis": "per_kg",
+        "basis_said": "/kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false,
+        "evidence": "FSC USD 0.45/kg and SSC USD 0.12/kg are charged on top of all rates above, on chargeable weight."
+      },
+      {
+        "section": "other",
+        "label": "SSC",
+        "currency": "USD",
+        "amount": 0.12,
+        "basis": "per_kg",
+        "basis_said": "/kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false,
+        "evidence": "FSC USD 0.45/kg and SSC USD 0.12/kg are charged on top of all rates above, on chargeable weight."
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "FSC USD 0.45/kg and SSC USD 0.12/kg are charged on top of all rates above, on chargeable weight."
+    ],
+    "conditions": "FSC USD 0.45/kg and SSC USD 0.12/kg are charged on top of all rates above, on chargeable weight.",
+    "confidence": "likely",
+    "legible": true,
+    "legibility_note": ""
+  },
+  "recorded_at": "2026-12-09T10:52:16.104Z"
+}

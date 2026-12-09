@@ -1,5 +1,5 @@
 // Builds the 10 SYNTHETIC images with planted names (round 4.1, decision 70) from the blind-set writer's draft, into fixtures/image-cases-planted/:
-//   pnpm exec tsx tools/scripts/make-planted-image-cases.ts [docs/records/blind-drafts/images-planted-10.json]
+//   pnpm exec tsx tools/scripts/make-planted-image-cases.ts [fixtures/image-cases-planted/source/images-planted-10.json]
 // The draft is written by the blind-set writer from docs/records/blind-brief/images-planted-10.md (it never sees this script or how the product reads images). Each page's HTML is rendered by
 // Chrome (no network: every request is refused; no script runs in the page), then degraded by make-image-cases.ts's own seeded pipeline according to its "look".
 // Writes files/<id>.jpg|png, index.ts (PLANTED_CASES) and dictionary.ts (PLANTED_DICTIONARY: the fixture records plus the planted customer, partner and colleague records, so the names are
@@ -12,7 +12,7 @@ import { CHROME, chromium, MAX_BYTES, page, PIPE } from './make-image-cases.ts';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const OUT = process.env.PLANTED_OUT ? path.resolve(process.env.PLANTED_OUT) : path.join(ROOT, 'fixtures/image-cases-planted');   // PLANTED_OUT: a trial render elsewhere
-const DRAFT = path.resolve(ROOT, process.argv[2] ?? 'docs/records/blind-drafts/images-planted-10.json');
+const DRAFT = path.resolve(ROOT, process.argv[2] ?? 'fixtures/image-cases-planted/source/images-planted-10.json');
 const KINDS: readonly PlantedKind[] = ['typed', 'letterhead', 'logo', 'stamp', 'handwriting'];
 type Step = Record<string, unknown> & { op: string };
 const LOOKS: Record<string, { steps: Step[]; fmt: 'jpeg' | 'png'; q: number }> = {

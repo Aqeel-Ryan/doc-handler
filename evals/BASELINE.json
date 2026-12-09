@@ -1,8 +1,8 @@
 {
- "commit": "c15fb44",
+ "commit": "93b373d",
  "dirty": true,
- "accepted_at": "2026-12-08T23:11:32.690Z",
- "reason": "round 5.0: aqeel-plan v8 (the 15 WhatsApp update choices, decision 51) re-recorded, 132/133: LISTED under the owner's W10 clarification: pe31 ('Take me to the mail that needs a person') now calls open_screen screen=triage (the Possible RFQs filter: read-only, the person's own scope; DECISIONS names it as the old screen's replacement; listed for the owner in round 4.3); the sign-off shield re-keys (partner 13, enquiry 8, mood 7, vision 2) re-recorded with no other case lost; no money figure wrong",
+ "accepted_at": "2026-12-09T11:55:59.470Z",
+ "reason": "round 5.1: the local reading step is now Tesseract + PP-OCRv5 together (names hidden of 91 planted: 70, partly visible 10, still readable 11; before 60/7/24); vision-read 141/167: LISTED under W10: pdf2-ningbo-dammam routing blank where it was right (one field, no money figure wrong, no name restored wrongly); with the planted pages the 32-case measurement reads fields right 216 -> 223; the restore defect (a token followed by a digit voided a reading), same-class aliases and the decimal-row phone rule fixed in the same round",
  "scores": {
   "sorter-set-a": {
    "passed": 40,
@@ -70,9 +70,9 @@
    "score": 0.5333333333333333
   },
   "vision-read": {
-   "passed": 142,
+   "passed": 141,
    "total": 167,
-   "score": 0.8502994011976048
+   "score": 0.844311377245509
   },
   "vision-second-read": {
    "passed": 37,

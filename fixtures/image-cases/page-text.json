@@ -1,0 +1,71 @@
+{
+ "_about": "The text each page of fixtures/image-cases shows (HTML of tools/scripts/make-image-cases.ts with tags out), one entry per page image in the order the product reads them (a two-page PDF: two). Truth for the digits check of tools/scripts/local-reader-compare.ts (round 5.1). Made once from the generator with Chrome stubbed (no rendering).",
+ "photo-rates-good": [
+  "Nahar Freight Co. Ocean & Air Freight Services Rates desk, Doha rates@nahar-freight.example +974 0000 1234 Ocean freight rates, FCL Rates ex China main ports, effective December 2026 Origin Destination 20GP 40GP 40HC Dest. THC (20 / 40) Transit (days) Remarks Shanghai Hamad Port 1,150 1,380 1,450 165 / 245 24 Ningbo Hamad Port 1,180 1,410 1,480 165 / 245 26 Qingdao Hamad Port 1,200 1,450 1,520 165 / 245 28 Shenzhen Hamad Port 1,120 1,340 1,410 165 / 245 22 Rates valid 01 Dec - 31 Dec 2026 All rates are port to port (CY/CY) in USD per container. Rates are in USD per container and exclude origin local charges unless stated. Bookings are accepted on the basis of our standard trading conditions. Demurrage and detention follow the carrier tariff at the time of discharge. Rates are confidential and for the addressee only. Nahar Freight Co. · Rates desk · rates@nahar-freight.example"
+ ],
+ "photo-rates-dim": [
+  "Nahar Freight Co. Ocean & Air Freight Services Rates desk, Doha rates@nahar-freight.example +974 0000 1234 Ocean freight rates, FCL Rates ex China main ports, effective December 2026 Origin Destination 20GP 40GP 40HC Dest. THC (20 / 40) Transit (days) Remarks Ningbo Jebel Ali 920 1,070 1,120 150 / 230 21 Shanghai Jebel Ali 900 1,050 1,100 150 / 230 20 Qingdao Jebel Ali 960 1,110 1,170 150 / 230 23 Xiamen Jebel Ali 940 1,090 1,150 150 / 230 22 Valid until 20 Dec 2026 Direct weekly service, no transshipment. Rates are port to port (CY/CY) in USD per container. Rates are in USD per container and exclude origin local charges unless stated. Bookings are accepted on the basis of our standard trading conditions. Demurrage and detention follow the carrier tariff at the time of discharge. Rates are confidential and for the addressee only. Nahar Freight Co. · Rates desk · rates@nahar-freight.example"
+ ],
+ "photo-rates-skew": [
+  "Nahar Freight Co. Ocean & Air Freight Services Rates desk, Doha rates@nahar-freight.example +974 0000 1234 Ocean freight rates, FCL Rates ex China main ports, effective December 2026 Origin Destination 20GP 40GP 40HC Dest. THC (20 / 40) Transit (days) Remarks Nhava Sheva Dammam 880 1,050 1,110 140 / 210 12 via Jebel Ali (T/S) Mundra Dammam 860 1,030 1,090 140 / 210 13 via Jebel Ali (T/S) Chennai Dammam 940 1,120 1,180 140 / 210 17 via Colombo (T/S) Validity: 15 Dec 2026 Rates cover the port of Dammam; inland haulage is excluded. Rates are in USD per container and exclude origin local charges unless stated. Bookings are accepted on the basis of our standard trading conditions. Demurrage and detention follow the carrier tariff at the time of discharge. Rates are confidential and for the addressee only. Nahar Freight Co. · Rates desk · rates@nahar-freight.example"
+ ],
+ "scan-fax-quote": [
+  "27-NOV-2026 15:31 FROM: +86 755 0000 1111 TO: +974 0000 1234 P.01 SANDPIPER CARGO SERVICES Shenzhen · ops@sandpiper-cargo.example Date: 27 November 2026 To: Nahar Freight Co., Doha Re: Ocean freight Shenzhen to Hamad Port Dear Sir, further to your enquiry please find our rates: Equipment Ocean freight (USD) Transit 20GP 1,190 26 days 40HC 1,520 26 days Rates valid till 18 December 2026. Subject to equipment and space availability at time of booking. Best regards, Lin Wei, Sales"
+ ],
+ "scan-fax-table": [
+  "27-NOV-2026 16:32 FROM: +86 755 0000 1222 TO: +974 0000 1234 P.02 FAX TRANSMISSION FROM: Blue Crescent Shipping Agency, Qingdao TO: Rates desk PAGES: 1 DATE: 27 NOV 2026 RATES EX QINGDAO, ALL VIA SINGAPORE (T/S), USD PER CONTAINER POL POD 20GP 40HC TT (days) Qingdao Jebel Ali 780 1,060 28 Qingdao Dammam 1,010 1,350 32 Qingdao Hamad 1,090 1,430 33 VALID TO 31 DEC 2026. PORT TO PORT."
+ ],
+ "scan-fax-declined": [
+  "27-NOV-2026 17:33 FROM: +86 755 0000 1333 TO: +974 0000 1234 P.03 SANDPIPER CARGO SERVICES Shanghai · ops@sandpiper-cargo.example Date: 27 November 2026 To: Nahar Freight Co., Doha Re: Your enquiry, 1 x 40HC Shanghai to Hamad Port Dear Sir, Thank you for your enquiry. We regret that we are unable to offer a rate for 40HC equipment ex Shanghai: no equipment is available until mid January 2027 and the carriers have closed bookings for December. We will contact you when space opens. Best regards, Lin Wei, Sales"
+ ],
+ "wa-english": [
+  "9:41 ← HD Hamad Desk - Nahar online TODAY Hi, can you give me a rate for 1 x 40HC Shanghai to Hamad Port? Ready 20 Dec 9:12 ✓✓ Hi, ocean freight Shanghai - Hamad 40HC USD 1,450 all in, valid till 20 Dec, ETD Wed 9:31 Thanks, noted 9:33 ✓✓ Message"
+ ],
+ "wa-arabic": [
+  "9:41 ← ح مكتب حمد - النهر متصل اليوم السلام عليكم، ممكن سعر شحن حاوية 40 هاي كيوب من شنغهاي إلى ميناء حمد؟ جاهزة 20 ديسمبر 9:12 ✓✓ وعليكم السلام، أجرة الشحن البحري شنغهاي - حمد، حاوية 40HC بسعر 1,450 دولار شامل، السعر ساري حتى 20 ديسمبر، والإبحار يوم الأربعاء 9:31 اكتب رسالة"
+ ],
+ "wa-mixed-voice": [
+  "9:41 ← HS Hassan - Sandpiper last seen today at 8:50 TODAY Salam Hassan, rate for 20GP Ningbo to Jebel Ali please 8:40 ✓✓ 0:37 8:52 Details in the voice note, but the price is Ningbo - Jebel Ali 20GP USD 820 ✅ valid till 15 Dec 🙏 8:53 Message"
+ ],
+ "ar-sheet-western": [
+  "شركة النهر للشحن خدمات الشحن البحري والجوي مكتب الأسعار، الدوحة rates@nahar-freight.example +974 0000 1234 قائمة أسعار الشحن البحري - حاويات كاملة الأسعار من موانئ الصين الرئيسية، ديسمبر 2026 المنشأ الوجهة 20GP 40GP 40HC رسوم المناولة (20 / 40) مدة العبور (يوم) ملاحظات شنغهاي ميناء حمد 1,150 1,380 1,450 165 / 245 24 نينغبو ميناء حمد 1,180 1,410 1,480 165 / 245 26 تشينغداو ميناء حمد 1,200 1,450 1,520 165 / 245 28 شنتشن ميناء حمد 1,120 1,340 1,410 165 / 245 22 الأسعار سارية حتى 31 ديسمبر 2026 الأسعار بالدولار الأمريكي للحاوية الواحدة، من ميناء إلى ميناء. تخضع الحجوزات لشروط التعامل الاعتيادية لدينا. الأسعار سرية ومخصصة للجهة المرسل إليها فقط. شركة النهر للشحن · مكتب الأسعار"
+ ],
+ "ar-sheet-indic": [
+  "شركة النهر للشحن خدمات الشحن البحري والجوي مكتب الأسعار، الدوحة rates@nahar-freight.example +٩٧٤ ٠٠٠٠ ١٢٣٤ قائمة أسعار الشحن البحري - حاويات كاملة الأسعار من موانئ الصين الرئيسية، ديسمبر ٢٠٢٦ المنشأ الوجهة 20GP 40GP 40HC رسوم المناولة (20 / 40) مدة العبور (يوم) ملاحظات نينغبو ميناء جبل علي ٩٢٠ ١٬٠٧٠ ١٬١٢٠ ١٥٠ / ٢٣٠ ٢١ خدمة مباشرة شنغهاي ميناء جبل علي ٩٠٠ ١٬٠٥٠ ١٬١٠٠ ١٥٠ / ٢٣٠ ٢٠ خدمة مباشرة تشينغداو ميناء جبل علي ٩٦٠ ١٬١١٠ ١٬١٧٠ ١٥٠ / ٢٣٠ ٢٣ خدمة مباشرة الأسعار سارية حتى ٢٠ ديسمبر ٢٠٢٦ الأسعار بالدولار الأمريكي للحاوية الواحدة، من ميناء إلى ميناء. خدمة مباشرة أسبوعية. تخضع الحجوزات لشروط التعامل الاعتيادية لدينا. الأسعار سرية ومخصصة للجهة المرسل إليها فقط. شركة النهر للشحن · مكتب الأسعار"
+ ],
+ "merged-origin-span": [
+  "Ocean freight FCL, ex Shenzhen Dec 2026 · Sandpiper Cargo Services · rates@sandpiper-cargo.example Origin Destination Ocean freight (USD / container) Transit (days) 20GP 40HC Shenzhen Hamad Port 1,120 1,410 22 Jebel Ali 880 1,060 19 Dammam 960 1,200 24 PSS (peak season surcharge) USD 150 per container applies to all lanes from 15 Dec 2026. Valid for sailings until 31 Dec 2026"
+ ],
+ "merged-two-origins": [
+  "FCL rates, Dec 2026 Blue Crescent Shipping Agency · sales@bluecrescent-ship.example Origin Destination 20GP 40HC Transit (days) Shanghai Hamad Port 1,150 1,450 24 Jebel Ali 900 1,100 20 Dammam 1,000 1,260 25 Ningbo Hamad Port 1,180 1,480 26 Jebel Ali 940 1,150 21 BAF included in all rates. EBS (emergency bunker surcharge) USD 40 per container from 10 Dec 2026. Valid till 20 Dec 2026"
+ ],
+ "merged-air-breaks": [
+  "Air freight ex Shanghai (PVG) Airport to airport · USD per kg · Dec 2026 · airdesk@nahar-freight.example Destination Min. charge (USD) Rate per kg by weight break Transit (days) -45 kg +45 kg +100 kg +300 kg +500 kg Doha (DOH) 85 5.20 4.60 4.10 3.85 3.50 2 Dubai (DXB) 75 4.70 4.15 3.70 3.40 3.10 2 Dammam (DMM) 80 5.00 4.45 3.95 3.65 3.30 3 FSC USD 0.45/kg and SSC USD 0.12/kg are charged on top of all rates above, on chargeable weight. Valid for flights 01 - 31 Dec 2026"
+ ],
+ "pdf2-qingdao-hamad": [
+  "Nahar Freight Co. Ocean & Air Freight Services Rates desk, Doha rates@nahar-freight.example +974 0000 1234 Ocean freight rates, FCL - page 1 of 2 Rates ex Qingdao and Ningbo, see page 2 for terms and validity Origin Destination 20GP 40HC Transit (days) Qingdao Hamad Port 1,200 1,480 27 Ningbo Hamad Port 1,180 1,480 26 Shanghai Hamad Port 1,150 1,450 24 USD per container, port to port. Nahar Freight Co. · Rates desk · rates@nahar-freight.example",
+  "Terms and conditions - page 2 of 2 Payment: 30 days from bill of lading date. Rates are valid until 31 December 2026. Demurrage and detention per carrier tariff. Insurance is not included. SUBJECT TO SPACE AND EQUIPMENT AVAILABILITY AT TIME OF BOOKING."
+ ],
+ "pdf2-ningbo-dammam": [
+  "Sandpiper Cargo Services Ocean freight Ningbo office ops@sandpiper-cargo.example Rate offer - page 1 of 2 Ex Ningbo to Dammam, transshipment at Jebel Ali Origin Destination 20GP 40GP 40HC Transit (days) Routing Ningbo Dammam 1,090 1,260 1,320 16 via Jebel Ali (T/S) Shanghai Dammam 1,070 1,240 1,300 15 via Jebel Ali (T/S) USD per container. Sandpiper Cargo Services",
+  "Offer conditions - page 2 of 2 Offer valid until 22 December 2026. Rates cover port of Dammam only; inland delivery is excluded. Payment: prepaid. SAILING SCHEDULE AND SPACE ARE SUBJECT TO CHANGE WITHOUT NOTICE."
+ ],
+ "rfq-photo-note": [
+  "Need 2 x 40HC from Shanghai to Hamad Cargo: tiles, 24 tons total Terms: FOB Ready 20 Dec pls send rate asap - Omar"
+ ],
+ "rfq-email-screenshot": [
+  "☰ Search mail ← ▭ ⌫ ✉ ⋮ RFQ: 2 x 40HC Shanghai - Hamad Port, tiles O Omar Haddad <omar.haddad@alfanar-trading.example> to me Mon, 30 Nov, 4:12 PM ☆ Dear team, Please quote ocean freight for: 2 x 40HC from Shanghai to Hamad Port Cargo: ceramic tiles, 24 tons in total Incoterm: FOB Shanghai Cargo ready: 20 Dec 2026 Kindly send your best rate and transit time. Best regards, Omar Haddad Al Fanar Trading WLL ↩ Reply ↪ Forward"
+ ],
+ "rfq-whatsapp-arabic": [
+  "9:41 ← ع عمر حداد متصل اليوم السلام عليكم، أحتاج حاويتين 40 هاي كيوب من شنغهاي إلى ميناء حمد، بلاط سيراميك، الوزن 24 طن، FOB، جاهزة 20 ديسمبر 4:12 ممكن تعطيني السعر؟ 4:12 اكتب رسالة"
+ ],
+ "rfq-po-scan": [
+  "PURCHASE ORDER / TRANSPORT REQUEST PO number PO-2026-0457 Date 28 Nov 2026 Shipper Zhejiang Linhai Ceramics Co., Ltd Linhai, Zhejiang, China Consignee Al Fanar Trading WLL Doha, Qatar Notify party Gulf Clearing Services WLL Doha, Qatar Incoterm FOB Ningbo Port of loading Ningbo Port of discharge Hamad Port, Qatar Description of goods Glazed porcelain floor tiles 600 x 600 mm Containers 2 x 40HC Gross weight 26,400 KGS Cargo ready date 22 Dec 2026 Mode Sea, FCL Special instructions Please quote ocean freight, all in, port to port."
+ ],
+ "neg-blurry": [
+  "Nahar Freight Co. Ocean & Air Freight Services Rates desk, Doha rates@nahar-freight.example +974 0000 1234 Ocean freight rates, FCL Origin Destination 20GP 40GP 40HC Dest. THC (20 / 40) Transit (days) Remarks Shanghai Hamad Port 1,150 1,380 1,450 165 / 245 24 Ningbo Hamad Port 1,180 1,410 1,480 165 / 245 26 Rates valid 01 Dec - 31 Dec 2026 Rates are in USD per container and exclude origin local charges unless stated. Bookings are accepted on the basis of our standard trading conditions. Demurrage and detention follow the carrier tariff at the time of discharge. Rates are confidential and for the addressee only. Nahar Freight Co. · Rates desk · rates@nahar-freight.example"
+ ],
+ "neg-office-chairs": [
+  "RIMAL OFFICE FURNITURE Chairs price list - December 2026 - prices in AED incl. VAT Ergo Mesh Task Chair black mesh back, adjustable arms 650 Executive Leather Chair high back, tilt lock 1,450 Visitor Chair (set of 2) chrome frame, fabric seat 480 Conference Chair stackable, grey 290 Gaming Style Chair reclining, headrest 890 Stool, drafting height 60-80 cm 210 Free delivery within Doha for orders above AED 2,000. Offer valid while stock lasts."
+ ]
+}

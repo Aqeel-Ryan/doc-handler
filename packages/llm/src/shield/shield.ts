@@ -193,8 +193,14 @@ export function shieldText(text: string, dict: Dictionary, rules: readonly Shiel
     // never inside an identifier: a UUID (the planner's known-id list holds record ids), a hex id, or a token that goes on with a letter (round 3.3 finish: "…-0000000000a1" was taken for a phone)
     const ids = [...d.matchAll(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?<![\w])[0-9a-f]*[a-f][0-9a-f]*\d[0-9a-f]*(?![\w])|(?<![\w])[0-9a-f]*\d[0-9a-f]*[a-f][0-9a-f]*(?![\w])/gi)].map((m) => [m.index!, m.index! + m[0].length] as const);
     const phone = (start: number, raw: string, min: number, cued = false) => {
+      // a decimal figure at the TAIL of the match is table digits that follow the number ("+86 532 00009 2 2.1 1": the number is "+86 532 00009 2"): the phone ends before it, the figure stays
+      { const t = /[ \t]\d\.\d{1,2}(?![\d.])/.exec(raw); if (t && t.index >= 6) raw = raw.slice(0, t.index); }
       const end = start + raw.length;
       if (ids.some(([a, b]) => start < b && end > a) || /[A-Za-z]/.test(d.charAt(end))) return;
+      // a ROW OF DECIMALS is not a phone (round 5.1): two or more groups shaped like a decimal figure (one digit, a dot, one or two digits: "4.45 3.95", "1.38 2.18") among the spaced groups, as
+      // a rate table's row read by the OCR ("00 4.45 3.95 3.65 3.30 3"). A real number with a dot beside spaces keeps its dotted groups of 3 or 4 digits or has one such group ("+1 212.555.0100",
+      // "+44 20 7946.0958", "Tel: 212 555.0100", "+44.20.7946.0958"): still a phone
+      if ((raw.match(/(?<![\d.])\d\.\d{1,2}(?![\d.])/g) ?? []).length >= 2) return;
       const digits = raw.replace(/\D/g, '').replace(/^00/, '');
       // after a phone word a local number's leading zeros are its own digits ("هاتف: 000 0000"), not an international prefix
       const counted = cued ? raw.replace(/\D/g, '').length : digits.length;

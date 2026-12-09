@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { canvasModule } from '@spot/filetext';
 import { installLocalImageStep, localImageStep, type AvoidBox, type JsonTaskImage, type LabeledBox, type LabelFit, type LocalImageStep } from '@spot/kernel';
 import { OCR_ENGINE, ocrWords } from './local-ocr.ts';
+import { LOCAL_OCR_ENGINE, localOcrWords } from './local-ocr-joined.ts';
 
 /**
  * The local reading step as the gateway runs it (decision 70, round 4.1): the OCR of local-ocr.ts, and the blacking out of the boxes the gateway's name finders chose, with the item's PLACEHOLDER
@@ -147,9 +148,11 @@ export async function blackOutBoxes(image: JsonTaskImage, boxes: readonly Labele
 }
 
 export const TESSERACT_STEP: LocalImageStep = { engine: OCR_ENGINE, ocr: ocrWords, blackOut: blackOutBoxes };
+/** The product's step since round 5.1: Tesseract's four passes and PP-OCRv5 read every image (local-ocr-joined.ts; chosen by measurement, docs/records/LOCAL-READER-COMPARE.md). */
+export const LOCAL_STEP: LocalImageStep = { engine: LOCAL_OCR_ENGINE, ocr: localOcrWords, blackOut: blackOutBoxes };
 
-/** Installs the Tesseract step unless a step is already installed (a test's own stays). */
+/** Installs the product's step unless a step is already installed (a test's own stays). */
 export function ensureLocalImageStep(): void {
-  if (!localImageStep()) installLocalImageStep(TESSERACT_STEP);
+  if (!localImageStep()) installLocalImageStep(LOCAL_STEP);
 }
 ensureLocalImageStep();

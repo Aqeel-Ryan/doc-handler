@@ -4,14 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { localImageStep } from '@spot/kernel';
-import { TESSERACT_STEP } from '@spot/vision';
+import { LOCAL_STEP } from '@spot/vision';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 describe('the local reading step at start-up', () => {
-  it('importing @spot/vision installs the Tesseract step', () => {
-    expect(localImageStep()).toBe(TESSERACT_STEP);
+  it('importing @spot/vision installs the local reading step (Tesseract and PP-OCRv5 together, round 5.1)', () => {
+    expect(localImageStep()).toBe(LOCAL_STEP);
   });
   it('the api and the worker call ensureLocalImageStep() in main.ts, before the model reader is made', () => {
     for (const f of ['apps/api/src/main.ts', 'apps/worker/src/main.ts']) {

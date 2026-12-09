@@ -55,16 +55,16 @@ Under the paste box, **Read an image** takes a photo, a screenshot or a scanned 
 
 - Spot fills the form like the paste box does, and shows each field it read with the sentence it copied from the picture. Check each one against the picture before you press **Create the RFQ**. Nothing is guessed: a value that is not in the sentence the model copied is dropped and left blank.
 - The RFQ you make is marked **Read from an image: check it against the attachment**, and partner requests wait until someone presses **Confirm these fields** in the RFQ pane (see the guide "The RFQ pane"). The picture itself is not kept.
-- **Names in scans are hidden where they can be read locally, not always.** Before a picture goes to the model, Spot reads its text on its own server. The names of your customers, partners and colleagues, email addresses and phone numbers it finds there are blacked out, and a short label is written in the black box (for example CUSTOMER_1), as is done for the text of a mail; the model's answer gets the real name back. A PDF page that has text is sent as text (with the names replaced, as in a mail), never as a picture; only a page with no text is treated as a picture. If this local reading fails, the picture is not sent and you get the usual "could not be read" message. What the local reading cannot see (for example a name in a logo, a stamp or handwriting) may still reach the model. A name Spot restored from its own reading of the picture (one that is not in your records) is shown like every other value read from an image, under **Still need you**, and counts only when you confirm the fields. Where a name touches an amount, an id or a date, the black box is cut around the figure so the figure always stays readable; a letter or two of the name may then stay visible ("partly visible"). On Spot's test pages (synthetic, 91 names written in five ways):
+- **Names in scans are hidden where they can be read locally, not always.** Before a picture goes to the model, Spot reads its text on its own server, with two text readers whose findings are put together (a second reader was added in round 5.1: it finds more names, in handwriting and crowded pages). The names of your customers, partners and colleagues, email addresses and phone numbers it finds there are blacked out, and a short label is written in the black box (for example CUSTOMER_1), as is done for the text of a mail; the model's answer gets the real name back. A PDF page that has text is sent as text (with the names replaced, as in a mail), never as a picture; only a page with no text is treated as a picture. If this local reading fails, the picture is not sent and you get the usual "could not be read" message. What the local reading cannot see (for example a name in a logo, a stamp or handwriting) may still reach the model. A name Spot restored from its own reading of the picture (one that is not in your records) is shown like every other value read from an image, under **Still need you**, and counts only when you confirm the fields. Where a name touches an amount, an id or a date, the black box is cut around the figure so the figure always stays readable; a letter or two of the name may then stay visible ("partly visible"). On Spot's test pages (synthetic, 91 names written in five ways):
 
   | How a name was written on the page | Names on the 10 test pages | Hidden by the local reading | Partly visible (cut around a figure) | Still readable in the image |
   |---|---|---|---|---|
-  | Typed text | 49 | 38 | 4 | 7 |
-  | Letterhead or footer | 18 | 10 | 2 | 6 |
+  | Typed text | 49 | 41 | 4 | 4 |
+  | Letterhead or footer | 18 | 12 | 4 | 2 |
   | Logo | 7 | 7 | 0 | 0 |
   | Stamp | 6 | 3 | 0 | 3 |
-  | Handwriting | 11 | 2 | 1 | 8 |
-  | All | 91 | 60 | 7 | 24 |
+  | Handwriting | 11 | 7 | 2 | 2 |
+  | All | 91 | 70 | 10 | 11 |
 - Each image or page counts against the company's daily limit for reading images (set by the Admin under Caps; partner replies use the same limit). When it is used up, or the picture cannot be read, you get a plain message and the form stays open: type the request by hand as always.
 
 ## Related screens
