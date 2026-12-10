@@ -22,6 +22,13 @@ describe('the proxy', () => {
     const r = await POST(new NextRequest('http://127.0.0.1:3110/api/proxy/auth/sign-in', { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } }), ctx(['auth', 'sign-in']));
     expect(r.status).toBe(201); expect(await r.json()).toEqual({ step: 'signed_in' }); expect(r.headers.getSetCookie().length).toBe(2);
   });
+  it('keeps the destination of a redirect from the API (the mail provider\'s sign-in ends in one), and adds none to other answers', async () => {
+    stub(new Response('Found. Redirecting to http://localhost:3110/mailboxes?connect=ok', { status: 302, headers: { location: 'http://localhost:3110/mailboxes?connect=ok', 'content-type': 'text/plain' } }));
+    const r = await GET(new NextRequest('http://localhost:3110/api/proxy/mailboxes/microsoft/callback?code=x&state=y'), ctx(['mailboxes', 'microsoft', 'callback']));
+    expect(r.status).toBe(302); expect(r.headers.get('location')).toBe('http://localhost:3110/mailboxes?connect=ok');
+    stub(Response.json({ ok: true }));
+    expect((await GET(new NextRequest('http://localhost:3110/api/proxy/me'), ctx(['me']))).headers.get('location')).toBeNull();
+  });
   it('relays an error status and body as they are', async () => {
     stub(Response.json({ error: { code: 'invalid', message: 'Email or password is incorrect.', params: {} } }, { status: 401 }));
     const r = await POST(new NextRequest('http://127.0.0.1:3110/api/proxy/auth/sign-in', { method: 'POST', body: '{}' }), ctx(['auth', 'sign-in']));

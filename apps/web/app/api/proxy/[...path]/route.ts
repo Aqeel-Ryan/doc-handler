@@ -44,6 +44,8 @@ async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[]
     const v = res.headers.get(h);
     if (v) out.set(h, v);
   }
+  // A redirect from the API (the mail provider's sign-in comes back through here and ends in a redirect to the Mailboxes page) must keep its destination, or the browser shows the redirect's text instead of following it.
+  if (res.status >= 300 && res.status < 400) { const to = res.headers.get('location'); if (to) out.set('location', to); }
   for (const c of res.headers.getSetCookie()) out.append('set-cookie', c);
   const bodyless = res.status === 204 || res.status === 205 || res.status === 304;
   return new Response(bodyless ? null : res.body, { status: res.status, headers: out });
