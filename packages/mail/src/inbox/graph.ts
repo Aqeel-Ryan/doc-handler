@@ -16,7 +16,7 @@ import {
 const WELL_KNOWN: Array<[string, FolderKind]> = [['inbox', 'inbox'], ['sentitems', 'sent'], ['drafts', 'drafts'], ['deleteditems', 'trash'], ['junkemail', 'junk'], ['archive', 'archive']];
 const LIST_SELECT = 'id,conversationId,subject,from,receivedDateTime,bodyPreview,hasAttachments,isRead,flag,parentFolderId,isDraft,webLink';
 const FULL_SELECT = `${LIST_SELECT},toRecipients,ccRecipients,internetMessageId,body`;
-const ATT_EXPAND = 'attachments($select=id,name,contentType,size,isInline,contentId)';
+const ATT_EXPAND = 'attachments($select=id,name,contentType,size,isInline,microsoft.graph.fileAttachment/contentId)';
 const SAFE_ID = /^[A-Za-z0-9_=+\-.]{1,400}$/;
 
 /** Outlook on the web and Office hosts only, https only (Graph's `webLink`, https://learn.microsoft.com/en-us/graph/api/resources/message). Anything else is dropped, never shown. */
