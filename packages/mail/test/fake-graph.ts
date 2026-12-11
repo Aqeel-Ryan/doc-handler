@@ -536,6 +536,9 @@ export class FakeGraph {
       const m = this.messages.find((x) => x.id === decodeURIComponent(one[1]!));
       if (!m) return [404, { error: { code: 'ErrorItemNotFound' } }];
       if (one[2]) return [200, Buffer.from(m.raw), 'message/rfc822'];
+      if (/[,(]contentId[,)]/.test(url.searchParams.get('$expand') ?? '')) {
+        return [400, { error: { message: "Could not find a property named 'contentId' on type 'microsoft.graph.attachment'." } }];
+      }
       const sel = url.searchParams.get('$select') ?? '';
       if (sel.includes('subject')) return [200, inboxJson(m, (url.searchParams.get('$expand') ?? '').startsWith('attachments'))];
       const own = m.raw.split(/\r?\n\r?\n/)[0]!.replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/).filter((l) => l.includes(':')).map((l) => ({ name: l.slice(0, l.indexOf(':')), value: l.slice(l.indexOf(':') + 1).trim() }));

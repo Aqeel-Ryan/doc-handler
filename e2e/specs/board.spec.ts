@@ -24,7 +24,7 @@ test('the smart folders take the board\'s place: a new RFQ of mine is under "Nee
   await expectDirection(page, lang);
   const folders = page.getByTestId('smart-folders');
   await expect(folders).toBeVisible();
-  for (const f of ['needs_me', 'waiting_partners', 'waiting_customer', 'won', 'passed_on']) await expect(folders.getByTestId(`smart-${f}`)).toBeVisible();
+  for (const f of ['needs_me', 'waiting_partners', 'waiting_customer']) await expect(folders.getByTestId(`smart-${f}`)).toBeVisible();
   await folders.getByTestId('smart-needs_me').click();
   await expect(page.getByTestId('smart-view')).toHaveAttribute('data-smart', 'needs_me');
   const row = page.locator(`[data-testid="smart-row"][data-rfq-id="${made.id}"]`);

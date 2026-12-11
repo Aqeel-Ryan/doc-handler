@@ -39,7 +39,7 @@ export function googleConfig(env: NodeJS.ProcessEnv = process.env): GoogleConfig
   return {
     clientId: env.GOOGLE_CLIENT_ID,
     clientSecret: env.GOOGLE_CLIENT_SECRET,
-    redirectUri: env.GOOGLE_REDIRECT_URI ?? 'http://localhost:3000/mail/google/callback',
+    redirectUri: env.GOOGLE_REDIRECT_URI?.trim() || 'http://127.0.0.1:3110/api/proxy/mailboxes/google/callback',
     authUrl: env.GOOGLE_AUTH_URL ?? 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenUrl: env.GOOGLE_TOKEN_URL ?? 'https://oauth2.googleapis.com/token',
     revokeUrl: env.GOOGLE_REVOKE_URL ?? 'https://oauth2.googleapis.com/revoke',

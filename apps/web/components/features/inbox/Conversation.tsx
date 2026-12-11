@@ -26,14 +26,15 @@ type Entry =
  * telling us a body was drawn is what lets the parent mark the opened mail read, once. A mail of the RFQ in a mailbox this person may not read is only said to exist (no sender, subject or text).
  * The person may show the newest on top instead (decision 59; a layout choice kept in this browser by lib/mail-window.ts, never mail data); which mails are open or folded stays the same.
  */
-export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChange, busy, note, own, onCompose, onAllow, composeNote, composeBusy }: {
+export function Conversation({ mailbox, item, bunch, preview = false, onBack, onBodyShown, onChange, busy, note, own, onCompose, onAllow, composeNote, composeBusy }: {
   mailbox: InboxMailbox;
   /** The person's OWN personal mailbox (replies are written and sent from it, whichever mailbox the mail is in), and what writing needs: the explanation and the consent action when it is still read-only. */
-  own: InboxMailbox | null; onCompose: (kind: 'reply' | 'replyAll' | 'forward') => void; onAllow: () => void; composeNote: { text: string; code: string | null } | null; composeBusy: boolean;
+  own: InboxMailbox | null; onCompose: (kind: 'reply' | 'replyAll' | 'forward', messageId: string, mailboxId: string) => void; onAllow: () => void; composeNote: { text: string; code: string | null } | null; composeBusy: boolean;
   /** The list row's mail (what the buttons act on). For a bunch opened from "To do" there is none: nothing to mark or archive. */
   item: InboxMessageSummary | null;
   /** Set for a bunch: the merged conversation of this RFQ (GET /inbox/bunch/:rfqId). */
   bunch?: { rfqId: string; reference: string };
+  preview?: boolean;
   onBack: () => void;
   /** A body was drawn. `openedByPerson`: the person selected this message or opened it in the conversation. `mailboxId`: the mailbox it is in. */
   onBodyShown: (m: InboxMessage, openedByPerson: boolean, mailboxId: string) => void;
@@ -58,7 +59,7 @@ export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChan
     const mine = ++seq.current;
     setErr(null); setEntries(null);
     const path = bunch ? `/inbox/bunch/${bunch.rfqId}?look=0`
-      : item!.threadId ? `/inbox/${mailbox.id}/threads/${encodeURIComponent(item!.threadId)}` : `/inbox/${mailbox.id}/messages/${encodeURIComponent(item!.id)}`;
+      : !preview && item!.threadId ? `/inbox/${mailbox.id}/threads/${encodeURIComponent(item!.threadId)}` : `/inbox/${mailbox.id}/messages/${encodeURIComponent(item!.id)}`;
     const r = await apiFetch(path).catch(() => null);
     if (mine !== seq.current) return;
     if (!r || !r.ok) return setErr(r ? await errorText(r) : down);
@@ -74,7 +75,7 @@ export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChan
       setTruncated('messages' in body && body.truncated);
       setEntries(msgs.map((m): Entry => ({ kind: 'mail', key: m.id, mailboxId: mailbox.id, role: null, message: m })));
     }
-  }, [mailbox.id, item?.id, item?.threadId, bunch?.rfqId, down]);
+  }, [mailbox.id, item?.id, item?.threadId, bunch?.rfqId, preview, down]);
   useEffect(() => { setOpened(new Set()); setShown({}); void load(); }, [load]);
   // the order chosen before (read after the first paint: the server render does not know it)
   useEffect(() => { setOrder(loadConvoOrder()); }, []);
@@ -101,15 +102,18 @@ export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChan
   /** Writing needs the person's own mailbox to be allowed to manage mail: until it is, the buttons explain and offer the consent instead of failing. */
   const needConsent = !!own && !own.canManage;
   const mails = (entries ?? []).filter((e): e is Extract<Entry, { kind: 'mail' }> => e.kind === 'mail');
+  const latest = mails.at(-1);
+  const replyTarget = item ? { id: item.id, mailboxId: mailbox.id } : latest ? { id: latest.message.id, mailboxId: latest.mailboxId } : null;
   const last = mails.length ? mails[mails.length - 1]!.key : null;
   const subject = (bunch ? mails[mails.length - 1]?.message.subject : item?.subject) ?? '';
 
   return (
-    <section className="convo" aria-label={tr('Conversation')} data-testid="conversation" data-bunch={bunch ? '' : undefined} tabIndex={-1} id="convo-pane">
+    <section className="convo" aria-label={tr('Conversation')} data-testid="conversation" data-preview={preview ? '' : undefined} data-bunch={bunch ? '' : undefined} tabIndex={-1} id="convo-pane">
       <div className="convo-bar">
         <button type="button" className="button small only-narrow" onClick={onBack} data-testid="back-to-list"><Icon name="arrowLeft" /><T>Back to the list</T></button>
-        {item && (
+        {(item || replyTarget) && (
           <div className="convo-actions" role="group" aria-label={tr('Actions for this mail')}>
+            {item && <>
             <button type="button" className="button small" disabled={off} aria-describedby={!mailbox.canManage ? 'ro-why' : undefined} onClick={() => onChange(item.read ? 'unread' : 'read')} data-testid="act-read">
               <Icon name="mail" />{item.read ? <T>Mark unread</T> : <T>Mark as read</T>}
             </button>
@@ -119,21 +123,22 @@ export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChan
             <button type="button" className="button small" disabled={off} aria-describedby={!mailbox.canManage ? 'ro-why' : undefined} onClick={() => onChange('archive')} data-testid="act-archive">
               <Icon name="archive" /><T>Archive</T>
             </button>
+            </>}
             {offerMake && item!.canMakeRfq && (
               <button type="button" className="button small" disabled={making || busy} onClick={() => void makeRfq()} data-testid="act-make-rfq">
                 <Icon name="plus" /><T>Make an RFQ from this mail</T>
               </button>
             )}
-            {([['reply', uiText('Reply'), 'arrowLeft'], ['replyAll', uiText('Reply all'), 'arrowLeft'], ['forward', uiText('Forward'), 'arrow']] as const).map(([k, label, icon]) => (
+            {replyTarget && ([['reply', uiText('Reply'), 'arrowLeft'], ['replyAll', uiText('Reply all'), 'arrowLeft'], ['forward', uiText('Forward'), 'arrow']] as const).map(([k, label, icon]) => (
               <button key={k} type="button" className="button small" disabled={composeBusy} aria-describedby={needConsent ? 'compose-why' : undefined}
-                onClick={() => (needConsent ? onAllow() : onCompose(k))} data-testid={`act-${k}`}><Icon name={icon} /><TD>{label}</TD></button>
+                onClick={() => (needConsent ? onAllow() : onCompose(k, replyTarget.id, replyTarget.mailboxId))} data-testid={`act-${k}`}><Icon name={icon} /><TD>{label}</TD></button>
             ))}
           </div>
         )}
         {offerMake && !item!.canMakeRfq && <p className="small muted" data-testid="cannot-make-toolbar" data-reason={item!.makeRfqWhy}><TD>{CANNOT_MAKE_WORDS[item!.makeRfqWhy ?? 'bad_id']}</TD></p>}
         {makeErr && <p className="small danger-text" role="alert" data-testid="make-rfq-error">{makeErr}</p>}
         {item && !mailbox.canManage && <p id="ro-why" className="small muted ro-why" data-testid="ro-why">{readOnlyWhy}</p>}
-        {item && needConsent && (
+        {replyTarget && needConsent && (
           <p id="compose-why" className="small ro-why" data-testid="compose-why"><T>Allow MARSA to manage this mailbox to write mail from here.</T>{' '}
             <button type="button" className="link-btn" onClick={onAllow} data-testid="compose-allow"><T>Allow MARSA to manage this mailbox</T></button></p>
         )}
@@ -178,7 +183,7 @@ export function Conversation({ mailbox, item, bunch, onBack, onBodyShown, onChan
           const m = shown[orig.id] ?? orig;
           const own = !!item && orig.id === item.id && e.mailboxId === mailbox.id;
           const open = own || e.key === last || opened.has(orig.id);
-          const byPerson = own || opened.has(orig.id);
+          const byPerson = !preview && (own || opened.has(orig.id));
           return (
             <li key={e.key} className="msg" data-open={open ? '' : undefined} data-testid="msg" data-own={own ? '' : undefined} data-role={e.role ?? undefined}>
               {open ? (

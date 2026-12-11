@@ -10,8 +10,8 @@ import { T, TD, useLang, useTr, useZone } from '@/components/T';
 type Panel = null | 'won' | 'lost' | 'pause' | 'cancel' | 'reopen';
 const TONE: Record<string, Tone> = { open: 'wait', paused: 'need', won: 'ok', lost: 'neutral', expired: 'neutral', cancelled: 'neutral' };
 
-/** Step 4, "Outcome": how the RFQ ended. Every button asks first; nothing here sends mail. */
-export function Outcome({ rfqId, data }: { rfqId: string; data: OutcomeData }) {
+/** Outcome: how the RFQ ended. Every button asks first; nothing here sends mail. */
+export function Outcome({ rfqId, data, actionsOnly = false }: { rfqId: string; data: OutcomeData; actionsOnly?: boolean }) {
   const tr = useTr();
   const lang = useLang();
   const zone = useZone();
@@ -37,13 +37,13 @@ export function Outcome({ rfqId, data }: { rfqId: string; data: OutcomeData }) {
   const lostDisabled = busy || !reason;
   return (
     <Card as="section" className="section-card" aria-labelledby="outcome-h" data-testid="outcome-card" data-status={data.status}>
-      <h2 id="outcome-h"><span className="step-n">4</span> <T>Outcome</T></h2>
+      <h2 id="outcome-h" className={actionsOnly ? 'visually-hidden' : undefined}>{actionsOnly ? <T>Manage RFQ</T> : <T>Outcome</T>}</h2>
       <div className="row-wrap" data-testid="outcome-state">
         <StatusPill tone={TONE[data.status] ?? 'neutral'} large><TD>{OUTCOME_LABEL[data.status] ?? data.status}</TD></StatusPill>
         {closed && data.closedAt && <span className="muted small">{formatWhen(data.closedAt, lang, zone)}</span>}
         {paused && data.pausedAt && <span className="muted small">{formatWhen(data.pausedAt, lang, zone)}</span>}
       </div>
-      {open && <p className="muted" style={{ margin: 0 }}><T>Still in play. Record how it ends when the customer answers.</T></p>}
+      {open && !actionsOnly && <p className="muted" style={{ margin: 0 }}><T>Still in play. Record how it ends when the customer answers.</T></p>}
       {paused && (
         <p className="notice" role="status" data-testid="outcome-paused">
           {data.pausedBySystem ? <T>The customer asked to cancel, so nothing more is sent. Confirm the cancellation, or resume it if they did not mean it.</T> : <T>Paused: nothing more is sent to partners or the customer.</T>}
@@ -66,7 +66,7 @@ export function Outcome({ rfqId, data }: { rfqId: string; data: OutcomeData }) {
       {data.canEdit ? (
         <>
           <div className="row-wrap" data-testid="outcome-actions">
-            {open && <button type="button" className="button primary" data-testid="outcome-won" onClick={() => pick('won')}><Icon name="check" /><T>Customer accepted</T></button>}
+            {open && !actionsOnly && <button type="button" className="button primary" data-testid="outcome-won" onClick={() => pick('won')}><Icon name="check" /><T>Customer accepted</T></button>}
             {open && <button type="button" className="button" data-testid="outcome-lost" onClick={() => pick('lost')}><T>Lost</T></button>}
             {open && <button type="button" className="button" data-testid="outcome-pause" onClick={() => pick('pause')}><Icon name="clock" /><T>Pause</T></button>}
             {paused && <button type="button" className="button primary" data-testid="outcome-resume" disabled={busy} onClick={() => void go('resume')}><T>Resume</T></button>}

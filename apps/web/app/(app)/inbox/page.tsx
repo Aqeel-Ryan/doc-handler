@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { guard } from '@/lib/guard';
 import { InboxView } from '@/components/features/inbox/InboxView';
 import { T } from '@/components/T';
@@ -11,12 +12,16 @@ import { parseDeepLink, parseSmartFolder } from '@/lib/inbox';
  * Round 3.2: `?folder=<smart folder>` opens that smart folder; `?rfq=<id>&step=<step>` (an alert, a notice, Aqeel) selects that RFQ and opens the pane on that step: the same screen, nothing marked read. Only an RFQ id and a step name are read here.
  */
 export default async function InboxPage({ searchParams }: { searchParams: Promise<{ filter?: string; rfq?: string | string[]; step?: string | string[]; folder?: string | string[] }> }) {
-  await guard('works');
+  const { user } = await guard('works');
   const { filter, rfq, step, folder } = await searchParams;
+  const deepLink = parseDeepLink({ rfq, step });
+  const folderName = Array.isArray(folder) ? folder[0] : folder;
+  if (!deepLink && folderName === 'passed_on') redirect('/rfqs?category=passed');
+  if (!deepLink && folderName === 'won') redirect('/rfqs?category=success');
   return (
     <div className="page inbox-page">
       <h1 className="inbox-h1"><T>Inbox</T></h1>
-      <InboxView initialPossible={filter === 'possible'} deepLink={parseDeepLink({ rfq, step })} smartFolder={parseSmartFolder(folder)} />
+      <InboxView registeredEmail={user.email} initialPossible={filter === 'possible'} deepLink={deepLink} smartFolder={parseSmartFolder(folder)} />
     </div>
   );
 }

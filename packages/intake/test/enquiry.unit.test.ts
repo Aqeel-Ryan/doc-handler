@@ -1,6 +1,8 @@
+import { PortResolver } from '@spot/kernel';
 import { describe, expect, it } from 'vitest';
 import { enquiryFlags, readEnquiry, readEnquiryRules, readPieces, looksLikeEnquiry, type EnquiryRead } from '../src/index.ts';
-import { FakeReader, TODAY, ctx, modelAnswer, resolver } from './fixtures/ports.ts';
+import { FakeReader, TODAY, ctx, modelAnswer, resolver, ROWS } from './fixtures/ports.ts';
+import { groundModel } from '../src/read/enquiry.ts';
 
 const m = (subject: string, body: string) => ({ from: 'buyer@argus.example', fromName: 'Buyer', subject, body });
 const rules = (subject: string, body: string, c = ctx()): EnquiryRead => readEnquiryRules(m(subject, body), c)!;
@@ -14,6 +16,26 @@ describe('each of the five modes read alone, English', () => {
     expect(e.cargo).toMatchObject({ goods: 'auto parts', incoterm: 'FOB', readyDate: '2026-11-20' });
     expect(e.missing.some((x) => x.blocking)).toBe(false);
   });
+  it('keeps the locality with its country code, even when the model returns only the country', async () => {
+    const ports = new PortResolver([...ROWS, { code: 'CNNBO', country: 'CN', name: 'Ningbo', functions: '1-------' }]);
+    const context = ctx({ resolver: ports });
+    const enquiry = rules('Rate request', 'Please quote 2 x 40HC from Busan to CN, Ningbo.', context);
+    expect(enquiry.dest).toMatchObject({ status: 'known', code: 'CNNBO', text: 'CN, Ningbo' });
+    const other = rules('Rate request', 'Please quote 2 x 40HC from CN, Shanghai to Busan.', context);
+    expect(other.origin).toMatchObject({ status: 'known', code: 'CNSGH', text: 'CN, Shanghai' });
+
+    const labelled = m('RFQ', 'Please send us your best rate for this shipment:\nRoute: Ningbo, CN → Hamad, QA\nLoad: FCL, 2 × 40HC\nWeight / volume: 52,000 kg · 112 cbm');
+    const reader = new FakeReader(modelAnswer({ origin: 'CN', destination: 'Hamad' }));
+    const result = await readEnquiry(labelled, { ...context, reader });
+    expect(reader.calls).toHaveLength(1);
+    expect(result).toMatchObject({ status: 'read', read: {
+      origin: { status: 'known', code: 'CNNBO', text: 'Ningbo, CN' },
+      dest: { status: 'known', code: 'QAHMD', text: 'Hamad, QA' },
+      cargo: { weightKg: 52000, volumeCbm: 112 },
+    } });
+
+  });
+
   it('LCL: cbm and kg', () => {
     const e = rules('LCL quote', 'LCL from Shanghai to Jebel Ali, 4.5 cbm, 1,200 kg. Goods: tiles.');
     expect(e.mode).toBe('LCL');
@@ -273,6 +295,14 @@ describe('the model: rules first, every value checked against the mail', () => {
     const r = new FakeReader(modelAnswer({ weight_kg: 5000, ready_date: '2026-11-25', incoterm: 'FOB' }));
     const out = await readEnquiry(m('Quote', 'Need rates please for 5 tons from Santos to Dubai, FOB, ready 25/11/2026.'), ctx({ reader: r }));
     expect(out.status === 'read' && out.read.cargo).toMatchObject({ weightKg: 5000, readyDate: '2026-11-25', incoterm: 'FOB' });
+  });
+  it('keeps cargo readiness and excludes a deadline to reply from the destination date', () => {
+    const message = 'Please quote from Ningbo to Hamad.\nCargo ready: 12 Dec 2026\nWe would be grateful for your reply by 26 Nov 2026, 00:35 (Qatar time).';
+    const model = modelAnswer({ ready_date: '2026-12-12', needed_by: '2026-11-26' });
+    const grounded = groundModel(model, message, TODAY);
+    expect(grounded.readyDate).toBe('2026-12-12');
+    expect(grounded.neededBy).toBeUndefined();
+    expect(rules('Quote', message + '\nDelivery needed by 22 Dec 2026.', ctx()).cargo.neededBy).toBe('2026-12-22');
   });
   it('a FAILED model call is not "not an enquiry": the mail goes to a person', async () => {
     const r = new FakeReader('fail');

@@ -58,6 +58,7 @@ test.describe('learning: the suggested stage', () => {
 
     // the screen's own button accepts what is shown (no confirm click per field)
     await page.getByTestId('looks-right').click();
+    await page.getByTestId('start-sourcing').click();
     await expect(page.getByTestId('asked-partners')).toBeVisible();
     expect((await apiGet<{ lanes: Array<{ dest: { locode: string | null } }> }>(page, `/rfqs/${shown.id}`)).lanes[0]!.dest.locode).toBe('QAHMD');
     const acc = await apiGet<{ rows: Array<{ kind: string; acceptedAsShown?: number }> }>(page, '/reports/accuracy');

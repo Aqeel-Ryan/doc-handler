@@ -45,7 +45,11 @@ test('a place in doubt shows suggestions and is never chosen by itself; a click 
 test('an assumed place says what it was taken as and offers Change; the search box finds a place by name', async ({ page }) => {
   await page.route('**/api/proxy/places/resolve', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'known', code: 'QADOH', name: 'Doha', country: 'QA', via: 'alias', assumed: 'taken as Doha, Qatar' }) }));
   await page.route('**/api/proxy/places/search**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ code: 'QAHMD', name: 'Hamad Port', country: 'QA', functions: '1' }]) }));
-  await page.route('**/api/proxy/places/confirm', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
+  const confirmations: unknown[] = [];
+  await page.route('**/api/proxy/places/confirm', async (route) => {
+    confirmations.push(route.request().postDataJSON());
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+  });
   await page.goto('/rfqs/new');
   const dest = page.getByTestId('place-dest');
   await dest.locator('input[name="dest"]').fill('Doha');
@@ -59,6 +63,8 @@ test('an assumed place says what it was taken as and offers Change; the search b
   await page.getByTestId('dest-search').locator('input').press('Enter');
   await page.getByTestId('place-hit').first().click();
   await expect(page.getByTestId('dest-known')).toContainText('QAHMD');
+  await expect(dest.locator('input[name="dest"]')).toHaveValue('Hamad Port');
+  expect(confirmations).toEqual([]);
 });
 
 test('there is one lane only: five modes, two places, and no way to add a second lane', async ({ page }) => {

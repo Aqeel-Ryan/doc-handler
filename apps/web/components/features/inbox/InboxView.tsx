@@ -79,7 +79,7 @@ const selKey = (s: Selected | null) => (s ? (s.kind === 'mail' ? s.m.id : s.kind
  * NOT OPENED (a known difference from Outlook's "open the next item", which would mark that mail read).
  */
 /** `initialPossible`: opened from the board's banner or an alert, so the "Possible RFQs" filter is on. `deepLink`: /inbox?rfq=<id>&step=<step> (lib/inbox.ts parseDeepLink). */
-export function InboxView({ initialPossible = false, deepLink = null, smartFolder = null }: { initialPossible?: boolean; deepLink?: { rfqId: string; step: WorkStep | null } | null; smartFolder?: SmartFolder | null }) {
+export function InboxView({ registeredEmail, initialPossible = false, deepLink = null, smartFolder = null }: { registeredEmail: string; initialPossible?: boolean; deepLink?: { rfqId: string; step: WorkStep | null } | null; smartFolder?: SmartFolder | null }) {
   const tr = useTr();
   const trd = useTrD();
   const lang = useLang();
@@ -135,6 +135,7 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
   const listSeq = useRef(0);
   const rows = useRef<Array<HTMLButtonElement | null>>([]);
   const listBox = useRef<HTMLDivElement>(null);
+  const requestedCursor = useRef<string | null>(null);
   const itemsRef = useRef<InboxMessageSummary[] | null>(null);
   const pendingRef = useRef<InboxMessageSummary[]>([]);
   const token = useRef<string | null>(null);   // the change check's own token: in memory only
@@ -149,7 +150,6 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
   const [smartMore, setSmartMore] = useState(false);
   const [smartCounts, setSmartCounts] = useState<Partial<Record<SmartFolder, number>>>({});
   /** The Possible RFQs waiting for this person (accepted detail: counted, never listed): shown on the Possible RFQs chip. */
-  const [possibleN, setPossibleN] = useState<number | null>(null);
   const [work, setWork] = useState<Map<string, RfqWork>>(new Map());
   // round 4.3: the WhatsApp customer line's chats, in the same list (null: not asked yet; an empty list when the line is off)
   const [chats, setChats] = useState<ChatRow[]>([]);
@@ -220,14 +220,17 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
   // 3. the list of the folder (a plain GET: newest first, the mailbox's own order; ?q is the provider's own search)
   const loadList = useCallback(async (more_: boolean) => {
     if (!mailboxId || !folderId) return;
+    if (more_ && (!cursor || cursor === requestedCursor.current)) return;
+    requestedCursor.current = more_ ? cursor : null;
     const mine = ++listSeq.current;
-    if (!more_) { setItems(null); setErr(null); }
+    if (!more_) setItems(null);
+    setErr(null);
     setMore(more_);
     const qs = listQuery({ folder: folderId, q, filter, sort, dir, search, cursor: more_ ? cursor : null });
     const r = await apiFetch(`/inbox/${mailboxId}/messages?${qs}`).catch(() => null);
     if (mine !== listSeq.current) return;
     setMore(false);
-    if (!r || !r.ok) { setErr({ text: r ? await errorText(r) : down, reconnect: r?.status === 409 }); if (!more_) setItems([]); return; }
+    if (!r || !r.ok) { requestedCursor.current = null; setErr({ text: r ? await errorText(r) : down, reconnect: r?.status === 409 }); if (!more_) setItems([]); return; }
     const page = (await r.json()) as InboxPage;
     if (mine !== listSeq.current) return;
     setItems((cur) => (more_ && cur ? mergePage(cur, page.items) : page.items));
@@ -253,7 +256,6 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
     setWork((cur) => { const n = new Map(cur); for (const it of page.items) if (it.work) n.set(it.rfqId, it.work); return n; });
     // the server's true counts when it gives them (every page carries them); only without them is a count worked out here (a total, or the rows of a folder shown in full)
     setSmartCounts((c) => ({ ...c, ...(page.counts ? page.counts : typeof page.total === 'number' ? { [f]: page.total } : !page.nextCursor ? { [f]: page.items.length } : {}) }));
-    if (page.possible) setPossibleN(page.possible.strong + page.possible.other);
   }, []);
   const loadSmart = useCallback(async (f: SmartFolder, more_: boolean) => {
     const mine = ++smartSeq.current;
@@ -277,7 +279,7 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
   }, [notePage]);
   useEffect(() => { void countNeedsMe(); }, [countNeedsMe]);
   useEffect(() => { if (smart) void loadSmart(smart, false); }, [smart]);
-  // an address with ?folder=<smart folder> (a link from a step of the pane, "Passed on by me"), also when it changes while the inbox is open
+  // an address with ?folder=<smart folder>, also when it changes while the inbox is open
   useEffect(() => { if (smartFolder) setSmart(smartFolder); }, [smartFolder]);
   // the RFQs of the loaded list whose tag is not known yet. A mail opened or marked read changes no RFQ id, so it asks nothing.
   const missingKey = missingWorkIds(items ?? [], work).join(',');
@@ -511,17 +513,18 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
     setAsking({ choices: p.choices, go });
   }
   /** `messageId`: a row's mail (a shortcut or the row's menu) when it is not the one open. Starting a reply does not open the mail, so it marks nothing read. */
-  function startReply(kind: Exclude<ComposeKind, 'new'>, messageId?: string) {
+  function startReply(kind: Exclude<ComposeKind, 'new'>, messageId?: string, sourceMailboxId?: string) {
     if (starting) return;
     if (compose) { flash(tr('Finish or close the mail you are writing first.')); return; }
-    void askFirst(mailbox?.kind === 'common' ? ASK_ON_COMMON_REPLY : ASK_ON_REPLY, () => void startReplyNow(kind, messageId));
+    void askFirst(mailbox?.kind === 'common' ? ASK_ON_COMMON_REPLY : ASK_ON_REPLY, () => void startReplyNow(kind, messageId, sourceMailboxId));
   }
-  async function startReplyNow(kind: Exclude<ComposeKind, 'new'>, messageId?: string) {
+  async function startReplyNow(kind: Exclude<ComposeKind, 'new'>, messageId?: string, sourceMailboxId?: string) {
     const id = messageId ?? (selected?.kind === 'mail' ? selected.m.id : selected?.kind === 'bunch' ? selected.latest?.id : undefined);
-    if (!mailboxId || !id || starting) return;
+    const source = sourceMailboxId ?? mailboxId;
+    if (!source || !id || starting) return;
     setStarting(true); setComposeNote(null);
     const path = kind === 'reply' ? 'reply' : kind === 'replyAll' ? 'reply-all' : 'forward';
-    const r = await apiFetch(`/inbox/${mailboxId}/messages/${encodeURIComponent(id)}/${path}`, json('POST', {})).catch(() => null);
+    const r = await apiFetch(`/inbox/${source}/messages/${encodeURIComponent(id)}/${path}`, json('POST', {})).catch(() => null);
     if (!r || !r.ok) { setStarting(false); return startFailed(r, 'convo'); }
     await openAnswer((await r.json()) as StartAnswer, kind, mailbox?.kind === 'common');
     setStarting(false);
@@ -769,10 +772,16 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
     }
     if (id === 'escape') {
       if (checked.size) { setChecked(new Set()); return; }
-      if (searching) { e.preventDefault(); leaveSearch(); }
+      if (selected && !compose) { e.preventDefault(); back(); }
+      else if (searching) { e.preventDefault(); leaveSearch(); }
       return;
     }
-    if (id === 'search') { e.preventDefault(); document.getElementById('mail-search-input')?.focus(); return; }
+    if (id === 'search') {
+      e.preventDefault();
+      if (selected && !compose) { setSelected(null); requestAnimationFrame(() => document.getElementById('mail-search-input')?.focus()); }
+      else document.getElementById('mail-search-input')?.focus();
+      return;
+    }
     if (id === 'help') { e.preventDefault(); setKeysOpen(true); return; }
     if (id === 'new') { e.preventDefault(); void startNew(); return; }
     const keys = !smart ? targetKeys(inList) : [];
@@ -825,6 +834,9 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
 
   // the panel exists only for RFQ mail and a Possible RFQ: the list's marks say so before anything is asked
   const m0 = selected?.kind === 'mail' ? selected.m : selected?.kind === 'bunch' ? selected.latest : null;
+  const firstMail = shownRows[0];
+  const previewMail = !selected && !compose && !smart && !narrow && folder?.kind === 'inbox' && firstMail ? mailOf(firstMail) : null;
+  const readingMail = m0 ?? previewMail;
   // round 4.3: an RFQ chat opens its RFQ's pane, like RFQ mail; an ordinary chat has none (decision 13: shown as it is)
   const chatRfq = selected?.kind === 'chat' ? selected.row.rfq?.id ?? null : null;
   const hasPanel = !compose && !!selected && !panelGone && (selected.kind === 'chat' ? !!chatRfq : (selected.kind === 'bunch' || !!selected.m.rfq || !!selected.m.possible || !!selected.m.partnerReply));
@@ -933,7 +945,7 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
     );
   };
   // the chats go into the Inbox folder's list by time (not into another folder, a search or a filter of mail)
-  const chatsHere = !smart && !searching && filter === 'all' && (folder?.kind === 'inbox' || (!folder && !folderId)) ? chats.filter((c) => !possibleOnly || c.possible) : [];
+  const chatsHere = !smart && !searching && filter === 'all' && (folder?.kind === 'inbox' || (!folder && !folderId)) ? chats.filter((c) => !possibleOnly || c.possible || c.rfq) : [];
   const placed = placeChats(shownRows.map((r) => ({ receivedAt: r.kind === 'mail' ? r.m.receivedAt : r.latest.receivedAt })), chatsHere, !!cursor);
 
   const rowButton = (r: InboxRow, i: number) => {
@@ -1010,55 +1022,54 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
   };
 
   return (
-    <div className="inbox" data-pane={selected || compose ? 'convo' : 'list'} data-composing={compose?.kind === 'plain' ? '' : undefined} data-panel={hasPanel && !paneOnly ? '' : undefined} data-pane-only={paneOnly ? '' : undefined} data-smart={smart ?? undefined} data-testid="inbox"
+    <div className="inbox" data-focus={selected && !compose && !checked.size ? '' : undefined} data-pane={selected || compose ? 'convo' : 'list'} data-composing={compose?.kind === 'plain' ? '' : undefined} data-panel={hasPanel && !paneOnly ? '' : undefined} data-pane-only={paneOnly ? '' : undefined} data-smart={smart ?? undefined} data-testid="inbox"
       data-density={L.density} data-reading={L.reading} data-folders={L.folders || narrow ? 'shown' : 'hidden'}
       style={{ '--fold-w': `${L.folderW}px`, '--list-w': `${L.listW}px`, '--list-h': `${L.listH}px` } as React.CSSProperties}>
       <p className="visually-hidden" role="status" aria-live="polite" data-testid="unread-said">{said}</p>
 
       <section className="inbox-folders" aria-label={tr('Mailboxes and folders')}>
-        <label className="field">
+        <div className="field">
           <span><T>Mailbox</T></span>
-          <select value={mailboxId ?? ''} onChange={(e) => setMailboxId(e.target.value)} data-testid="mailbox-switch">
-            {mailboxes.map((m) => <option key={m.id} value={m.id}>{m.kind === 'common' ? tr('{address} (common mailbox)', { address: m.address }) : m.address}</option>)}
-          </select>
-        </label>
-        <FolderPane folders={folders} folderId={smart ? null : folderId} folderName={folderName} favorites={favoriteList} isFavorite={(f) => favTokens.includes(favToken(f))} canManage={!!mailbox?.canManage}
-          onPick={pickFolder} onToggleFavorite={(f) => { if (mailboxId) setFavs(mailboxId, toggleFavorite(favTokens, f)); }}
-          onNewFolder={(parent) => { setFolderErr(null); setFolderDlg({ mode: 'new', parent }); }} onRename={(f) => { setFolderErr(null); setFolderDlg({ mode: 'rename', f }); }}
-          onDelete={(f) => { setFolderErr(null); setFolderDel(f); }} onDropMail={(f, ids) => void act('move', ids, { folder: f })}
-          smart={smart} smartCounts={smartCounts} onPickSmart={pickSmart} />
+          <bdi className="mailbox-address small" dir="ltr" data-testid="registered-mailbox">{registeredEmail}</bdi>
+        </div>
+        <div className="folder-scroll">
+          <FolderPane folders={folders} folderId={smart ? null : folderId} folderName={folderName} favorites={favoriteList} isFavorite={(f) => favTokens.includes(favToken(f))} canManage={!!mailbox?.canManage}
+            onPick={pickFolder} onToggleFavorite={(f) => { if (mailboxId) setFavs(mailboxId, toggleFavorite(favTokens, f)); }}
+            onNewFolder={(parent) => { setFolderErr(null); setFolderDlg({ mode: 'new', parent }); }} onRename={(f) => { setFolderErr(null); setFolderDlg({ mode: 'rename', f }); }}
+            onDelete={(f) => { setFolderErr(null); setFolderDel(f); }} onDropMail={(f, ids) => void act('move', ids, { folder: f })}
+            smart={smart} smartCounts={smartCounts} onPickSmart={pickSmart} />
+        </div>
         {!narrow && <PaneSplitter which="folderW" value={L.folderW} label={tr('Resize the folder pane')} testId="split-folders" {...setPane('folderW')} />}
       </section>
 
       <section className="inbox-list" aria-label={tr('Mail list')}>
-        {banner && own?.needsConsent && (
-          <div className="note-box" role="status" data-testid="manage-notice"><Icon name="info" /><span><T>Until you allow MARSA to manage this mailbox, it does not mark mail as read, and you cannot write ordinary mail from here. Sending the mail of an RFQ does not need it.</T>{' '}
-            <button type="button" className="link-btn" onClick={() => { manageSeen(); setConsentOpen(true); }} data-testid="manage-notice-allow"><T>Allow it</T></button></span>
-            <button type="button" className="button small" onClick={() => { manageSeen(); setBanner(false); }} data-testid="manage-notice-dismiss"><T>Dismiss</T></button></div>
-        )}
-        <div className="row-wrap list-head">
-          <button type="button" className="button small folders-toggle" aria-pressed={L.folders} aria-label={L.folders ? tr('Hide the folder pane') : tr('Show the folder pane')} title={L.folders ? tr('Hide the folder pane') : tr('Show the folder pane')}
-            onClick={() => setLayout({ folders: !L.folders })} data-testid="folders-toggle"><Icon name="menu" size={16} /></button>
-          <button type="button" className="button primary small" disabled={starting} onClick={() => void startNew()} data-testid="new-mail" aria-keyshortcuts="N" aria-describedby={own && !own.canManage ? 'new-mail-why' : undefined}><Icon name="edit" size={16} /><T>New mail</T></button>
-          <MenuButton label={tr('View')} testId="view-menu" menuTestId="view-menu-list" className="button small view-btn" entries={viewEntries}><Icon name="eye" size={16} /><T>View</T></MenuButton>
-          {own && !own.canManage && <span id="new-mail-why" className="small muted" data-testid="new-mail-why"><T>Allow MARSA to manage this mailbox to write mail from here.</T></span>}
-        </div>
-        {listNote && <p className="small danger-text" role="alert" data-testid="compose-list-error" data-code={listNote.code ?? ''}>{listNote.text}{listNote.code === 'need_own_mailbox' && <> <Link href="/mailboxes"><T>Open Mailboxes</T></Link></>}</p>}
-        {mailbox && !mailbox.canManage && (
-          <p className="note-box" data-testid="read-only-note"><Icon name="lock" /><span><T>This mailbox is connected read-only.</T> <T>You can read your mail here; marking, flagging and archiving are switched off.</T>
-            {mailbox.needsConsent && <> <button type="button" className="link-btn" onClick={() => setConsentOpen(true)} data-testid="allow-manage-open"><T>Allow MARSA to manage this mailbox</T></button></>}</span></p>
-        )}
-        <SearchBox key={mailboxId ?? ''} applied={q} appliedFilters={search} onSearch={(nq, nf) => { setQ(nq); setSearch(nf); pickSmart(null); }} onLeave={leaveSearch} />
-        <div className="mail-tabs">
-          {needsMeN !== undefined && (
-            <button type="button" className={`filter-chip needs-me-chip${needsMeN > 0 ? ' has' : ''}`} aria-pressed={smart === 'needs_me'} onClick={() => pickSmart(smart === 'needs_me' ? null : 'needs_me')} data-testid="needs-me-chip">
-              <Icon name="alert" size={14} />{tr('Needs me ({n})', { n: needsMeN })}
-            </button>
+        {selected && !compose && <button type="button" className="button small focus-back" onClick={back} data-testid="leave-focused-mail"><Icon name="arrowLeft" size={16} /><T>Back to the list</T></button>}
+        <div className="inbox-list-controls">
+          {banner && own?.needsConsent && (
+            <div className="note-box" role="status" data-testid="manage-notice"><Icon name="info" /><span><T>Until you allow MARSA to manage this mailbox, it does not mark mail as read, and you cannot write ordinary mail from here. Sending the mail of an RFQ does not need it.</T>{' '}
+              <button type="button" className="link-btn" onClick={() => { manageSeen(); setConsentOpen(true); }} data-testid="manage-notice-allow"><T>Allow it</T></button></span>
+              <button type="button" className="button small" onClick={() => { manageSeen(); setBanner(false); }} data-testid="manage-notice-dismiss"><T>Dismiss</T></button></div>
           )}
-          <button type="button" className="button small refresh" onClick={() => { if (smart) void loadSmart(smart, false); else void loadList(false); refreshTags(); void loadChats(); if (mailboxId) void loadFolders(mailboxId, false); }} data-testid="refresh"><T>Refresh</T></button>
-        </div>
+          <div className="row-wrap list-head">
+            <button type="button" className="button small folders-toggle" aria-pressed={L.folders} aria-label={L.folders ? tr('Hide the folder pane') : tr('Show the folder pane')} title={L.folders ? tr('Hide the folder pane') : tr('Show the folder pane')}
+              onClick={() => setLayout({ folders: !L.folders })} data-testid="folders-toggle"><Icon name="menu" size={16} /></button>
+            <button type="button" className="button primary small" disabled={starting} onClick={() => void startNew()} data-testid="new-mail" aria-keyshortcuts="N" aria-describedby={own && !own.canManage ? 'new-mail-why' : undefined}><Icon name="edit" size={16} /><T>New mail</T></button>
+            <MenuButton label={tr('View')} testId="view-menu" menuTestId="view-menu-list" className="button small view-btn" entries={viewEntries}><Icon name="eye" size={16} /><T>View</T></MenuButton>
+            {own && !own.canManage && <span id="new-mail-why" className="small muted" data-testid="new-mail-why"><T>Allow MARSA to manage this mailbox to write mail from here.</T></span>}
+          </div>
+          {listNote && <p className="small danger-text" role="alert" data-testid="compose-list-error" data-code={listNote.code ?? ''}>{listNote.text}{listNote.code === 'need_own_mailbox' && <> <Link href="/mailboxes"><T>Open Mailboxes</T></Link></>}</p>}
+          {mailbox && !mailbox.canManage && (
+            <p className="note-box" data-testid="read-only-note"><Icon name="lock" /><span><T>This mailbox is connected read-only.</T> <T>You can read your mail here; marking, flagging and archiving are switched off.</T>
+              {mailbox.needsConsent && <> <button type="button" className="link-btn" onClick={() => setConsentOpen(true)} data-testid="allow-manage-open"><T>Allow MARSA to manage this mailbox</T></button></>}</span></p>
+          )}
+          <SearchBox key={mailboxId ?? ''} applied={q} appliedFilters={search} onSearch={(nq, nf) => { setQ(nq); setSearch(nf); pickSmart(null); }} onLeave={leaveSearch} />
+          <div className="list-refine">
+            {needsMeN !== undefined && (
+              <button type="button" className={`filter-chip needs-me-chip${needsMeN > 0 ? ' has' : ''}`} aria-pressed={smart === 'needs_me'} onClick={() => pickSmart(smart === 'needs_me' ? null : 'needs_me')} data-testid="needs-me-chip">
+                <Icon name="alert" size={14} />{tr('Needs me ({n})', { n: needsMeN })}
+              </button>
+            )}
 
-        <div className="mail-filters">
             {!smart && shownRows.length > 0 && (
               <label className="select-all" title={tr('Select all the mail shown')}>
                 <input type="checkbox" checked={allChecked} ref={(el) => { if (el) el.indeterminate = someChecked && !allChecked; }} aria-label={tr('Select all the mail shown')} data-testid="select-all"
@@ -1071,22 +1082,28 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
             {!smart && <><MenuButton label={tr('Sort')} testId="list-sort" menuTestId="list-sort-menu" className="filter-chip" entries={sortEntries}>
               <Icon name="sort" size={14} /><span className="visually-hidden"><T>Sort</T>: </span><TD>{SORT_WORDS[sort]}</TD>
             </MenuButton>
-            <button type="button" className="filter-chip" aria-pressed={possibleOnly} onClick={() => setPossibleOnly((v) => !v)} data-testid="filter-possible"><Icon name="filter" size={14} /><T>Possible RFQs</T>{possibleN ? <span className="badge quiet" data-testid="possible-count" aria-label={tr('{n} possible RFQs waiting', { n: possibleN })}>{possibleN}</span> : null}</button></>}
-        </div>
-        {!smart && checked.size > 0 && (
-          <div className="bulk-bar" role="toolbar" aria-label={tr('Actions for the selected mail')} data-testid="bulk-bar">
-            <span className="bulk-count" data-testid="bulk-count">{tr('{n} selected', { n: checked.size })}</span>
-            {mailbox?.canManage && ([
-              ['read', tr('Mark as read'), 'mail'], ['unread', tr('Mark unread'), 'mail'], ['flag', tr('Flag'), 'flag'], ['unflag', tr('Unflag'), 'flag'],
-              ['archive', tr('Archive'), 'archive'], ['delete', tr('Delete'), 'trash'], ['move', tr('Move to…'), 'folder'],
-            ] as const).map(([a, label, icon]) => (
-              <button key={a} type="button" className="button small" disabled={busy} onClick={() => actOnRows(a, rowKeys.filter((k) => checked.has(k)))} data-testid={`bulk-${a}`}><Icon name={icon} size={16} />{label}</button>
-            ))}
-            <button type="button" className="button small" onClick={() => setChecked(new Set())} data-testid="bulk-clear"><Icon name="x" size={16} /><T>Clear the selection</T></button>
+            <button type="button" className="filter-chip" aria-pressed={possibleOnly} onClick={() => setPossibleOnly((v) => !v)} data-testid="filter-possible"><Icon name="filter" size={14} /><T>RFQ mail</T></button></>}
+            <button type="button" className="button small refresh" onClick={() => { if (smart) void loadSmart(smart, false); else void loadList(false); refreshTags(); void loadChats(); if (mailboxId) void loadFolders(mailboxId, false); }} data-testid="refresh"><T>Refresh</T></button>
           </div>
-        )}
+          {!smart && checked.size > 0 && (
+            <div className="bulk-bar" role="toolbar" aria-label={tr('Actions for the selected mail')} data-testid="bulk-bar">
+              <span className="bulk-count" data-testid="bulk-count">{tr('{n} selected', { n: checked.size })}</span>
+              {mailbox?.canManage && ([
+                ['read', tr('Mark as read'), 'mail'], ['unread', tr('Mark unread'), 'mail'], ['flag', tr('Flag'), 'flag'], ['unflag', tr('Unflag'), 'flag'],
+                ['archive', tr('Archive'), 'archive'], ['delete', tr('Delete'), 'trash'], ['move', tr('Move to…'), 'folder'],
+              ] as const).map(([a, label, icon]) => (
+                <button key={a} type="button" className="button small" disabled={busy} onClick={() => actOnRows(a, rowKeys.filter((k) => checked.has(k)))} data-testid={`bulk-${a}`}><Icon name={icon} size={16} />{label}</button>
+              ))}
+              <button type="button" className="button small" onClick={() => setChecked(new Set())} data-testid="bulk-clear"><Icon name="x" size={16} /><T>Clear the selection</T></button>
+            </div>
+          )}
 
-        <div id="mail-panel" className="mail-panel" ref={listBox} data-testid="mail-panel" onScroll={flushIfTop}>
+        </div>
+        <div id="mail-panel" className="mail-panel" ref={listBox} data-testid="mail-panel" onScroll={(event) => {
+          flushIfTop();
+          const list = event.currentTarget;
+          if (!smart && items && cursor && !more && !err && list.scrollHeight - list.scrollTop - list.clientHeight < 160) void loadList(true);
+        }}>
           {smart && (
             <div data-testid="smart-view" data-smart={smart}>
               <h2 className="visually-hidden">{trd(SMART_WORDS[smart])}</h2>
@@ -1120,7 +1137,7 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
                 </div>
               )}
               {items && shownRows.length === 0 && placed.after.length === 0 && !err && (
-                <EmptyState title={searching ? <T>No mail matches your search.</T> : possibleOnly ? <T>No possible RFQs in the mail shown.</T> : filter !== 'all' ? <T>No mail matches this filter.</T> : <T>Nothing here.</T>} icon={searching ? 'search' : 'inbox'} />
+                <EmptyState title={searching ? <T>No mail matches your search.</T> : possibleOnly ? <T>No RFQ mail in the messages shown.</T> : filter !== 'all' ? <T>No mail matches this filter.</T> : <T>Nothing here.</T>} icon={searching ? 'search' : 'inbox'} />
               )}
               {items && (shownRows.length > 0 || placed.after.length > 0) && (
                 <ul className="mail-list" aria-label={newestFirst(sort, dir) ? tr('Messages, newest first') : tr('Messages')} data-testid="mail-list" data-selecting={checked.size ? '' : undefined} aria-multiselectable={undefined}>
@@ -1142,13 +1159,13 @@ export function InboxView({ initialPossible = false, deepLink = null, smartFolde
           ? <ComposeEditor key={compose.draft.id} initial={compose.draft} title={compose.title} commonAddress={mailboxes?.find((m) => m.kind === 'common')?.address ?? null} fromCommon={compose.fromCommon}
               footerOffer={compose.hints.footerOffer} logoDataUrl={logo.current ?? null} narrow={narrow} onClose={composed} onFooterOfferSeen={footerOfferSeen} />
           : paneOnly
-          ? pane
+          ? <><button type="button" className="button small only-narrow" onClick={back} data-testid="back-to-list"><Icon name="arrowLeft" size={16} /><T>Back to the list</T></button>{pane}</>
           : selected?.kind === 'chat'
           ? <WhatsAppChat key={selected.row.key} row={selected.row} onBack={back} onChanged={() => { void loadChats(); refreshTags(); }} onOpenRfq={(id) => { open({ kind: 'bunch', rfqId: id, reference: refOf(id), latest: null, paneOnly: true }); }} />
-          : mailbox && selected
-          ? <Conversation key={`${mailbox.id}:${selKey(selected)}`} mailbox={mailbox} item={selected.kind === 'mail' ? selected.m : selected.latest} bunch={selected.kind === 'bunch' ? { rfqId: selected.rfqId, reference: selected.reference } : undefined}
-              own={own} onCompose={(k) => startReply(k)} onAllow={() => setConsentOpen(true)} composeNote={composeNote} composeBusy={starting}
-              onBack={back} onBodyShown={onBodyShown} busy={busy} note={note} onChange={(op) => { const id = selected.kind === 'mail' ? selected.m.id : selected.latest?.id; if (id) void change(id, op, true); }} />
+          : mailbox && (selected || previewMail)
+          ? <Conversation key={`${mailbox.id}:${selected ? selKey(selected) : `preview:${previewMail?.id}`}`} mailbox={mailbox} item={readingMail} preview={!!previewMail} bunch={selected?.kind === 'bunch' ? { rfqId: selected.rfqId, reference: selected.reference } : undefined}
+              own={own} onCompose={startReply} onAllow={() => setConsentOpen(true)} composeNote={composeNote} composeBusy={starting}
+              onBack={back} onBodyShown={onBodyShown} busy={busy} note={note} onChange={(op) => { if (readingMail) void change(readingMail.id, op, true); }} />
           : <div className="convo-empty" data-testid="convo-empty"><Icon name="mail" size={28} /><p><T>Select a mail to read it.</T></p>{folder && folder.unread > 0 && <p className="small muted">{folderName(folder)}: <T vars={{ n: folder.unread }}>{'{n} unread'}</T></p>}</div>}
       </div>
 

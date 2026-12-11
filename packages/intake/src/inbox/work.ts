@@ -24,7 +24,7 @@ export type StepKey = (typeof STEP_KEYS)[number];
 export type Whose = 'you' | 'partners' | 'customer' | 'colleague' | 'manager' | 'nobody' | 'done';
 export const TAG_CODES = [
   // needs you
-  'unassigned', 'customer_answered', 'approval_back', 'needs_check', 'needs_send_requests', 'needs_partner_reply_read', 'needs_send_reminder', 'no_partner_reply', 'no_prices', 'needs_compare',
+  'unassigned', 'customer_answered', 'approval_back', 'needs_check', 'needs_choose_partners', 'needs_send_requests', 'needs_partner_reply_read', 'needs_send_reminder', 'no_partner_reply', 'no_prices', 'needs_compare',
   'needs_quotation', 'needs_send_quotation', 'quotation_lapsing', 'colleague_replied', 'needs_protection', 'needs_booking', 'needs_handover',
   // waiting on somebody else
   'waiting_partners', 'waiting_partner_protection', 'waiting_customer', 'waiting_manager', 'waiting_colleague', 'with_colleague',
@@ -38,7 +38,7 @@ export interface Work { step: StepKey; tag: WorkTag; needsMe: boolean; folder: W
 
 /** Whose turn each code is (the `whose` of a tag is never chosen anywhere else). `unassigned` is 'you' only for a person who works RFQs (they may claim it). */
 export const TAG_WHOSE: Record<TagCode, Whose> = {
-  unassigned: 'you', customer_answered: 'you', approval_back: 'you', needs_check: 'you', needs_send_requests: 'you', needs_partner_reply_read: 'you', needs_send_reminder: 'you', no_partner_reply: 'you',
+  unassigned: 'you', customer_answered: 'you', approval_back: 'you', needs_check: 'you', needs_choose_partners: 'you', needs_send_requests: 'you', needs_partner_reply_read: 'you', needs_send_reminder: 'you', no_partner_reply: 'you',
   no_prices: 'you', needs_compare: 'you', needs_quotation: 'you', needs_send_quotation: 'you', quotation_lapsing: 'you', colleague_replied: 'you', needs_protection: 'you', needs_booking: 'you', needs_handover: 'you',
   waiting_partners: 'partners', waiting_partner_protection: 'partners', waiting_customer: 'customer', waiting_manager: 'manager', waiting_colleague: 'colleague', with_colleague: 'colleague',
   paused: 'nobody', won: 'done', passed_on: 'done', lost: 'done', expired: 'done', cancelled: 'done',
@@ -50,6 +50,7 @@ export const TAG_TEXT_EN: Record<TagCode, string> = {
   customer_answered: 'Needs you: the customer answered',
   approval_back: 'Needs you: your manager answered',
   needs_check: 'Needs you: check the request',
+  needs_choose_partners: 'Needs you: choose the partners',
   needs_send_requests: 'Needs you: send the partner requests',
   needs_partner_reply_read: 'Needs you: a partner reply needs you',
   needs_send_reminder: 'Needs you: send the reminder',
@@ -94,6 +95,8 @@ export interface WorkFacts {
   passedOn: boolean;
   /** The request still needs a person: the readiness check is not met, a lane review is open, or the customer's address is not confirmed. */
   needsCheck: boolean;
+  requestConfirmed?: boolean;
+  partnerCheckNeeded?: boolean;
   /** A quotation stands (sent and no revision open, or accepted). */
   quoteStands: boolean;
   /** Any version was ever sent (for where a customer's answer is read). */
@@ -138,9 +141,9 @@ function openFlow(f: WorkFacts): Flow {
   // something still to check holds the work on the first step until the partners were asked; after that the work goes on and what is still owed (the name, the address) is shown on the
   // compare and price steps, where the server refuses the quotation (or its Send) until it is confirmed: the check still blocks, the person is not sent back (round 3.2, as the old review screens did)
   const partnersAsked = f.partnerDrafts > 0 || f.asked > 0 || f.quotesIn > 0 || f.chosen || f.stage === 'compare' || f.stage === 'quote' || f.stage === 'awaiting';
-  if (f.needsCheck && !partnersAsked) return { step: 'check_request', code: 'needs_check' };
-  // "Looks right, ask the partners" is the check step's own button: an RFQ nobody started asking about waits on that press
-  if (f.stage === 'new' && !f.partnerDrafts && !f.asked && !f.quotesIn) return { step: 'check_request', code: 'needs_check' };
+  if (!partnersAsked && (f.partnerCheckNeeded || (f.needsCheck && !f.requestConfirmed))) return { step: 'check_request', code: 'needs_check' };
+  // A new request stays here until a person confirms the details or already progressed through the legacy flow.
+  if (f.stage === 'new' && !f.requestConfirmed && !f.partnerDrafts && !f.asked && !f.quotesIn) return { step: 'check_request', code: 'needs_check' };
   if (f.repliesNeedPerson > 0 && !f.chosen) return { step: 'ask_partners', code: 'needs_partner_reply_read' };
   if (f.imagesToConfirm > 0 && !f.chosen) return { step: 'compare', code: 'needs_partner_reply_read' };
   if (f.stage === 'new' || f.stage === 'sourcing') {
@@ -152,7 +155,7 @@ function openFlow(f: WorkFacts): Flow {
     if (f.partnerReminderDrafts > 0) return { step: 'ask_partners', code: 'needs_send_reminder' };
     if (f.asked > 0 && !allIn && !f.deadlinePassed) return { step: 'ask_partners', code: 'waiting_partners', params: { replied: f.replied, asked: f.asked } };
     if (f.quotesIn > 0) return { step: 'compare', code: 'needs_compare' };
-    if (f.asked === 0) return { step: 'ask_partners', code: 'needs_send_requests' };
+    if (f.asked === 0) return { step: 'ask_partners', code: f.requestConfirmed ? 'needs_choose_partners' : 'needs_send_requests' };
     return { step: 'ask_partners', code: f.replied === 0 ? 'no_partner_reply' : 'no_prices' };
   }
   if (!f.chosen) return { step: 'compare', code: 'needs_compare' };
@@ -214,6 +217,7 @@ export function workOf(f: WorkFacts): Work {
 
 export const FACTS_SQL = `
   SELECT r.id, r.status, r.stage, r.assignee_id, (r.passed_on_at IS NOT NULL) AS passed_on, (r.chosen_option_id IS NOT NULL) AS chosen,
+         EXISTS (SELECT 1 FROM timeline_event t WHERE t.rfq_id = r.id AND t.kind = 'rfq.request_confirmed') AS request_confirmed,
          (r.customer_email IS NOT NULL AND r.customer_email <> '' AND r.customer_email_confirmed_at IS NULL) AS email_unconfirmed,
          (r.rfq_deadline IS NOT NULL AND r.rfq_deadline <= $2::timestamptz) AS deadline_passed,
          (SELECT count(*)::int FROM lane_review v WHERE v.rfq_id = r.id AND v.state = 'open') AS reviews_open,
@@ -283,6 +287,7 @@ export async function rfqWork(tx: Tx, viewer: Viewer, rfqIds: string[], o: { now
     const col = colleague.get(r.id);
     out.set(r.id, workOf({
       status: r.status, stage: r.stage, assigneeId: r.assignee_id ?? null, viewerId: viewer.userId, viewerWorks: works, passedOn: r.passed_on === true, needsCheck,
+      requestConfirmed: r.request_confirmed === true, partnerCheckNeeded: readiness.get(r.id)?.partnerRequests.ok === false,
       quoteStands: r.stands === true, quoteEverSent: r.ever_sent === true,
       partnerDrafts: r.partner_drafts, partnerReminderDrafts: r.partner_reminders, customerReminderDrafts: r.customer_reminders,
       asked: r.asked, replied: Math.min(r.replied, r.asked), quotesIn: r.quotes_in, repliesNeedPerson: r.replies_need_person, imagesToConfirm: r.images_to_confirm, deadlinePassed: r.deadline_passed === true,

@@ -35,13 +35,14 @@ test.describe('the review screens show the server\'s checks', () => {
     // the name is ticked and the partners are asked; the address is left as it is
     if (await page.getByTestId('name-confirm').count()) await tickName(page, lang);
     await page.getByTestId('looks-right').click();
+    await page.getByTestId('start-sourcing').click();
     await expect(page.getByTestId('asked-partners')).toBeVisible();
 
     // a priced option is chosen, the quotation is drafted on "Review the price", and Send is refused with the plain message: nothing leaves
     await handQuote(page, id, SEAWAY.name);
     await toScreen(page, id, 'price');
-    await expect(page.getByTestId('check-owed')).toContainText(say(lang, 'The customer address is not confirmed yet', 'لم يُؤكَّد عنوان العميل بعد'));
     await reviewPriceUi(page, lang);
+    await expect(page.getByTestId('check-owed')).toContainText(say(lang, 'The customer address is not confirmed yet', 'لم يُؤكَّد عنوان العميل بعد'));
     await sendsNothing(async () => {
       await page.getByTestId('draft-send').click();
       await expect(page.getByTestId('draft-msg')).toContainText(say(lang, 'is not confirmed: it did not come from a verified sender', 'غير مؤكد: لم يأتِ من مرسل تم التحقق منه'));
@@ -64,6 +65,7 @@ test.describe('the review screens show the server\'s checks', () => {
     await expect(page.getByTestId('name-confirm')).toContainText(say(lang, 'A quotation cannot be drafted until you confirm the name', 'لا يمكن إعداد عرض سعر قبل تأكيد الاسم'));
     await expect(page.getByTestId('name-ok')).not.toBeChecked();   // nothing is answered for the person
     await page.getByTestId('looks-right').click();   // the partners are asked; the name is not ticked
+    await page.getByTestId('start-sourcing').click();
     await expect(page.getByTestId('asked-partners')).toBeVisible();
     await handQuote(page, rfq.id, SEAWAY.name, { covers: { origin: false, freight: true, destination: true } });
     await toScreen(page, rfq.id, 'price');
@@ -111,6 +113,7 @@ test.describe('the review screens show the server\'s checks', () => {
     await expect(page.getByTestId('asked-partners')).toHaveCount(0);
     await notice.locator('input[name="releaseNote"]').fill(say(lang, 'A different shipment: checked with the customer.', 'شحنة أخرى: تحققنا مع العميل.'));
     await page.getByTestId('looks-right').click();   // the note releases the hold and the partners are asked, in one press
+    await page.getByTestId('start-sourcing').click();
     await expect(page.getByTestId('asked-partners')).toBeVisible();
     await expect(page.getByTestId('readiness')).toHaveCount(0);
     await finish(page, lang);
@@ -242,6 +245,7 @@ test.describe('the review screens show the server\'s checks', () => {
     const rfq = await mailRfq(page, lang, t, { more: isAr(lang) ? `المرسل إليه: ${consignee}` : `Consignee: ${consignee}` });
     await toScreen(page, rfq.id, 'check');
     await page.getByTestId('looks-right').click();
+    await page.getByTestId('start-sourcing').click();
     const draft = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`);
     await expect(draft).toHaveCount(1);
     await sendsNothing(async () => {
@@ -426,7 +430,8 @@ test.describe('the review screens show the server\'s checks', () => {
     await tickName(page, lang);
     const before = (await outbox()).length;
     await page.getByTestId('looks-right').click();
-    await expect(page.getByTestId('asked-partners')).toContainText(say(lang, 'The partners were asked. Read each request below, then send it.', 'تم سؤال الشركاء. اقرؤوا كل طلب أدناه ثم أرسلوه.'));
+    await page.getByTestId('start-sourcing').click();
+    await expect(page.getByTestId('asked-partners')).toContainText(say(lang, 'Review the partner requests and send the drafts.', 'راجعوا طلبات الشركاء ثم أرسلوا المسودات.'));
     await expect(page.getByTestId('sourcing-no-send')).toContainText(say(lang, 'one goes only when you press Send on it', 'لا يُرسل أيّ منها إلا حين تضغطون'));
     const draft = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`).filter({ has: page.getByTestId('sdraft-send') });
     await expect(draft).toHaveCount(1);

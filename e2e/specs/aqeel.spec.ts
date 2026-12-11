@@ -52,11 +52,22 @@ test('the dock opens, minimises with Escape, keeps the conversation across pages
   await page.waitForURL((u) => `${u.pathname}${u.search}` === href);
   await expect(page.getByTestId('assistant-answer')).toBeVisible();   // still there on the next page
   await page.getByTestId('assistant-minimise').click();
+  await page.goto('/rfqs');   // the focused mail view hides the launcher
   await openDock(page);
   await expect(page.getByTestId('assistant-turn')).toHaveCount(1);
   await page.reload();
   await openDock(page);
   await expect(page.getByTestId('assistant-turn')).toHaveCount(1);   // read back from the server
+  await page.getByTestId('assistant-input').fill('Unsent text');
+  await page.getByTestId('assistant-close').click();
+  await expect(page.getByTestId('assistant-dock')).toHaveCount(0);
+  await openDock(page);
+  await expect(page.getByTestId('assistant-empty')).toBeVisible();
+  await expect(page.getByTestId('assistant-input')).toHaveValue('');
+  await expect(page.getByTestId('assistant-input')).toHaveCSS('text-align', 'start');
+  expect(await page.getByTestId('assistant-input').evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  await page.locator('[data-starter="my_rfqs"]').click();
+  await expect(page.getByTestId('assistant-answer')).toBeVisible();
   await page.getByTestId('assistant-new').click();
   await expect(page.getByTestId('assistant-empty')).toBeVisible();
 });
@@ -236,6 +247,7 @@ test.describe('on a phone', () => {
     await page.screenshot({ path: `e2e/.results/aqeel-phone-${langOf(info)}.png` });
     await page.getByTestId('assistant-records').locator('a').first().click();
     await expect(page.getByTestId('assistant-dock')).toHaveCount(0);
-    await expect(page.getByTestId('aqeel-open')).toBeVisible();
+    await expect(page.getByTestId('inbox')).toHaveAttribute('data-focus', '');
+    await expect(page.getByTestId('aqeel-open')).toBeHidden();
   });
 });

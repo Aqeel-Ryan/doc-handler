@@ -26,6 +26,7 @@ describe('the item built from a mail', () => {
   it('HTML-only mail becomes plain text', async () => {
     const m = await build(mime({ html: '<html><head><style>p{color:red}</style></head><body><p>Hello&nbsp;Sara</p><p>2 &amp; 3 &lt;pallets&gt;</p><script>alert(1)</script><br>Thanks</body></html>' }));
     expect(m.text).toBe('Hello Sara\n2 & 3 <pallets>\n\nThanks');
+    expect(htmlToText('<table><tr><td>Destination</td><td><span>CN</span>, <b>Ning</b>bo</td></tr></table>')).toBe('Destination CN, Ningbo');
     expect(htmlToText('<div>a</div><div>b &#65; &#x42;</div>')).toBe('a\nb A B');
   });
 

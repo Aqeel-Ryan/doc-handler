@@ -115,7 +115,7 @@ export function defaultCustomerRole(destCode: string | null | undefined, originC
 
 /** Timeline words by the kind of entry the API sends (dotted: "rfq.passed_on"); a kind not listed shows as written, with its dots and underscores taken out. */
 export const TIMELINE_WORDS: Record<string, string> = {
-  'rfq.created': uiText('RFQ created'), 'rfq.assigned': uiText('Assigned'), 'rfq.unassigned': uiText('Taken off its person'), 'rfq.claimed': uiText('Claimed'),
+  'rfq.created': uiText('RFQ created'), 'rfq.request_confirmed': uiText('Request details confirmed'), 'rfq.assigned': uiText('Assigned'), 'rfq.unassigned': uiText('Taken off its person'), 'rfq.claimed': uiText('Claimed'),
   'rfq.passed_on': uiText('Passed on'), 'rfq.released': uiText('Given back to unassigned: its person was turned off'), 'rfq.edited': uiText('Details changed'), 'rfq.parties_edited': uiText('Parties on the shipment changed'), 'rfq.customer_picked': uiText('Customer picked'),
   'rfq.customer_address_confirmed': uiText('The customer address was confirmed'), 'message.blocked': uiText('A message was not sent: a check stopped it'),
   'rfq.image_read': uiText('Fields were read from an image'), 'rfq.image_confirmed': uiText('The fields read from an image were confirmed'),

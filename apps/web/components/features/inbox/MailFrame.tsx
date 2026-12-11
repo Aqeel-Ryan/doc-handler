@@ -23,10 +23,12 @@ export function MailFrame({ html, text, imagesShown, title, onShown }: { html: s
     cleanup.current();
     const d = ref.current?.contentDocument;
     if (!d?.documentElement) return;
-    const measure = () => setHeight(Math.max(60, Math.ceil(d.documentElement.scrollHeight)));
+    // The root's scroll height includes the iframe viewport. Measure the content so it
+    // can also shrink when a new mail opens or when a wider pane reflows the text.
+    const measure = () => setHeight(Math.max(60, Math.ceil(d.body.getBoundingClientRect().height)));
     measure();
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    ro?.observe(d.documentElement);
+    ro?.observe(d.body);
     // a link shows where it REALLY goes (its address), on hover and on keyboard focus
     for (const a of Array.from(d.querySelectorAll('a[href]'))) if (!a.getAttribute('title')) a.setAttribute('title', a.getAttribute('href') ?? '');
     const over = (e: Event) => { const a = (e.target as Element | null)?.closest?.('a[href]'); setTarget(a ? a.getAttribute('href') : null); };

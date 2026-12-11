@@ -151,7 +151,15 @@ export class GraphPort implements MailReadPort {
     let url: string;
     if (o.cursor) {
       url = unseal(o.cursor);
-      if (!url.startsWith(`${this.apiBase}/v1.0/me/mailFolders/`) && !url.startsWith(`${this.apiBase}/v1.0/me/messages?`)) throw new InboxNotFound('bad cursor');
+      // Graph can change a folder segment to OData key syntax in its continuation URL.
+      const next = URL.parse(url);
+      const folderPath = all ? null : this.id(folderId);
+      const path = next?.pathname.replace(/%27/gi, "'").replace(/%3d/gi, '=');
+      const validPath = all ? path === '/v1.0/me/messages' : [
+        `/v1.0/me/mailFolders/${folderPath}/messages`,
+        `/v1.0/me/mailFolders('${folderPath}')/messages`,
+      ].some((candidate) => path === candidate.replace(/%3d/gi, '='));
+      if (!next || next.origin !== new URL(this.apiBase).origin || next.username || next.password || next.hash || !validPath) throw new InboxNotFound('bad cursor');
     } else {
       url = all ? `/v1.0/me/messages?${plan.params}` : `/v1.0/me/mailFolders/${this.id(folderId)}/messages?${plan.params}`;
     }

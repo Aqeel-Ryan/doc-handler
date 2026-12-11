@@ -5,6 +5,7 @@ import { RFQ_STAGE_WORDS, RFQ_STATE_WORDS, tagText, tagTone, type InboxPanelRfq 
 import { followStep, openable, railState, STEP_WORDS, stepFromState, type StepKey, type WidenEvent, type Widening, type Work } from '@/lib/pane';
 import { Icon } from '@/components/ui';
 import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
+import { Outcome } from '@/components/features/outcome/Outcome';
 import { AssigneeControls } from '@/components/features/rfqs/RfqActions';
 import { About, RouteLine } from './About';
 import { PaneMessagesProvider, PaneReloadProvider, usePaneMessageStore } from './refresh';
@@ -81,16 +82,17 @@ export function StepPane({ p, wish, widening, onWiden, onReloadPanel, onGone }: 
   // the tag: the same words and look as the row's in the mail list (lib/inbox tagText, tagTone), from the same server work
   const tag = p.work ? tagText(p.work, lang, zone) : null;
   const rfq = data.detail?.rfq;
+  const manageOutcome = !!(viewed === current && current === 'after_send' && p.state.status === 'open' && p.work?.tag.code !== 'customer_answered' && data.detail?.customerRepliedAfterQuotation === false && data.quotation?.quotation?.status === 'sent' && data.outcome?.canEdit);
   return (
     <div className="rfq-pane" data-testid="rfq-pane" data-step={viewed} data-current={current} data-rfq-id={p.rfqId} ref={root} tabIndex={-1} role="region" aria-label={tr('Work on {ref}', { ref: p.reference })}>
+      <div className="panel-head">
+        <h2 id="panel-h" className="pane-ref"><bdi dir="ltr" data-testid="panel-ref">{p.reference}</bdi></h2>
+        <span className="chip" data-testid="panel-state"><TD>{stateWord}</TD></span>
+        {widening.wide
+          ? <button type="button" className="button small pane-size" onClick={() => onWiden({ type: 'shrink' })} data-testid="pane-shrink" aria-label={tr('Make the pane narrow again')} title={tr('Make the pane narrow again (Esc)')}><Icon name="minus" size={16} /><T>Narrow</T></button>
+          : <button type="button" className="button small pane-size" onClick={() => onWiden({ type: 'widen' })} data-testid="pane-widen" aria-label={tr('Widen the pane over the reading area')} title={tr('Widen the pane over the reading area')}><Icon name="expand" size={16} /><T>Widen</T></button>}
+      </div>
       <header className="pane-head">
-        <div className="panel-head">
-          <h2 id="panel-h" className="pane-ref"><bdi dir="ltr" data-testid="panel-ref">{p.reference}</bdi></h2>
-          <span className="chip" data-testid="panel-state"><TD>{stateWord}</TD></span>
-          {widening.wide
-            ? <button type="button" className="button small pane-size" onClick={() => onWiden({ type: 'shrink' })} data-testid="pane-shrink" aria-label={tr('Make the pane narrow again')} title={tr('Make the pane narrow again (Esc)')}><Icon name="minus" size={16} /><T>Narrow</T></button>
-            : <button type="button" className="button small pane-size" onClick={() => onWiden({ type: 'widen' })} data-testid="pane-widen" aria-label={tr('Widen the pane over the reading area')} title={tr('Widen the pane over the reading area')}><Icon name="expand" size={16} /><T>Widen</T></button>}
-        </div>
         {p.work && tag && (
           <p className={`pane-tag${p.work.needsMe ? ' needs-me' : ''}`} data-testid="pane-tag" data-tone={tagTone(p.work.tag.whose)} data-whose={p.work.tag.whose} data-code={p.work.tag.code} data-needs-me={p.work.needsMe ? '' : undefined}>
             <Icon name={p.work.needsMe ? 'alert' : p.work.tag.whose === 'done' ? 'check' : 'clock'} size={14} /><span>{tag}</span>
@@ -103,18 +105,24 @@ export function StepPane({ p, wish, widening, onWiden, onReloadPanel, onGone }: 
       </header>
 
       <nav className="pane-rail" aria-label={tr('Steps of this RFQ')} data-testid="pane-rail">
-        <ol>
-          {rail.map((s, i) => (
-            <li key={s.key} data-mark={s.mark}>
-              <button type="button" className="pane-step-btn" data-testid={`pane-step-${s.key}`} data-mark={s.mark} aria-current={s.viewed ? 'step' : undefined} disabled={!s.canOpen}
-                onClick={() => open(s.key)}>
-                <span className="pane-step-n" aria-hidden="true">{s.mark === 'done' ? <Icon name="check" size={12} /> : i + 1}</span>
-                <span className="pane-step-name"><TD>{STEP_WORDS[s.key]}</TD></span>
-                <span className="visually-hidden"> ({s.mark === 'done' ? tr('done') : s.mark === 'current' ? tr('next step') : tr('later')})</span>
-              </button>
-            </li>
-          ))}
-        </ol>
+        <button type="button" className="pane-step-btn" data-testid={`pane-step-${current}`} aria-current={viewed === current ? 'step' : undefined} onClick={() => open(current)}>
+          <TD>{STEP_WORDS[current]}</TD>
+        </button>
+        {rail.some((s) => s.mark === 'done') && (
+          <details className="pane-history">
+            <summary><T>Previous steps</T></summary>
+            <ol>
+              {rail.filter((s) => s.mark === 'done').map((s) => (
+                <li key={s.key}>
+                  <button type="button" className="pane-step-btn" data-mark="done" data-testid={`pane-step-${s.key}`} aria-current={s.viewed ? 'step' : undefined}
+                    onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); open(s.key); }}>
+                    <Icon name="check" size={12} /><TD>{STEP_WORDS[s.key]}</TD>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </details>
+        )}
       </nav>
 
       {viewed !== current && (
@@ -124,14 +132,19 @@ export function StepPane({ p, wish, widening, onWiden, onReloadPanel, onGone }: 
         </p>
       )}
 
-      <About p={p} />
-
       <section className="pane-content" aria-label={trd(STEP_WORDS[viewed])} data-testid={`pane-content-${viewed}`}>
         {failed && <p className="form-error" role="alert"><T>The service is not answering. Try again in a moment.</T> <button type="button" className="button small" onClick={reload}><T>Try again</T></button></p>}
         {loaded !== viewed && !failed && <p className="muted small" role="status" aria-busy="true"><T>Reading what is known about this…</T></p>}
         {/* a step's content shows only with its own reads done: a component that acts on what it reads (the comparison opening itself) never acts on another step's data */}
-        {loaded === viewed && <PaneReloadProvider reload={reloadAll}><PaneMessagesProvider value={messages.value}><StepContent step={viewed} data={data} onStep={open} workKey={p.work ? `${p.work.step}|${p.work.tag.code}|${JSON.stringify(p.work.tag.params ?? {})}` : ''} /></PaneMessagesProvider></PaneReloadProvider>}
+        {loaded === viewed && <PaneReloadProvider reload={reloadAll}><PaneMessagesProvider value={messages.value}><StepContent step={viewed} data={data} panel={p} manageOutcome={manageOutcome} onStep={open} workKey={p.work ? `${p.work.step}|${p.work.tag.code}|${JSON.stringify(p.work.tag.params ?? {})}` : ''} /></PaneMessagesProvider></PaneReloadProvider>}
       </section>
+      {viewed !== 'check_request' && <About p={p} />}
+      {loaded === viewed && manageOutcome && data.outcome && (
+        <details className="pane-secondary" data-testid="manage-rfq">
+          <summary><T>Manage RFQ</T></summary>
+          <PaneReloadProvider reload={reloadAll}><Outcome rfqId={p.rfqId} data={data.outcome} /></PaneReloadProvider>
+        </details>
+      )}
     </div>
   );
 }

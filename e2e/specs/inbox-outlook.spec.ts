@@ -17,7 +17,7 @@ test.afterAll(async () => { await resetFake(); });
 
 const msgOf = async (subject: string) => (await state()).boxes[SARA]!.messages.find((m) => m.subject === subject)!;
 const focusRow = async (page: Page, subject: string) => { await rowOf(page, subject).focus(); await expect(rowOf(page, subject)).toBeFocused(); };
-const nothingOpened = async (page: Page) => { await expect(page.getByTestId('convo-empty')).toBeVisible(); };
+const nothingOpened = async (page: Page) => { await expect(page.locator('[data-testid="conversation"]:not([data-preview])')).toHaveCount(0); };
 const box = async (l: Locator) => (await l.boundingBox())!;
 
 test('panes: the borders are separators that the keyboard and the mouse move; the folder pane hides; the reading pane goes to the bottom; density; all kept after a reload, and only layout is kept', async ({ page }) => {

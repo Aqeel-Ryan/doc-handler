@@ -95,7 +95,7 @@ const BLOCKS = /<(p|div|li|td|th|h[1-6]|blockquote|pre|ul|ol|table)(?=[\s>/])(?!
  */
 export function frameDoc(m: { html: string | null; text: string }, o: { imagesShown: boolean }): string {
   const csp = `default-src 'none'; img-src data:${o.imagesShown ? ' https:' : ''}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`;
-  const css = 'html,body{margin:0;padding:0}body{font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:#16242C;overflow-wrap:anywhere}img{max-width:100%;height:auto}table{max-width:100%}'
+  const css = 'html,body{margin:0;padding:0}body{display:flow-root;font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:#16242C;overflow-wrap:anywhere}img{max-width:100%;height:auto}table{max-width:100%}td,th{min-width:0;overflow-wrap:anywhere}'
     + 'p,div,li,td,th,h1,h2,h3,h4,h5,h6,blockquote,pre{unicode-bidi:plaintext}a{color:#0B6B73}pre{white-space:pre-wrap;font:inherit;margin:0}blockquote{margin-inline:0;padding-inline-start:12px;border-inline-start:3px solid #DDE2E0}'
     + 'p.t{margin:0 0 .8em;white-space:pre-wrap}';
   const body = m.html !== null && m.html !== ''
@@ -200,7 +200,7 @@ export type InboxRow =
 
 /**
  * The list as rows, from the mailbox's own order (newest first). A bunch row stands where the RFQ's NEWEST mail stands, so bunch rows and ordinary rows interleave by time and ordinary mail
- * keeps exactly the order the mailbox gave it. `possibleOnly`: the "Possible RFQs" filter: only mail with that mark (a filter, not a group).
+ * keeps exactly the order the mailbox gave it. `possibleOnly`: the "Possible RFQs" filter: includes linked RFQs and mail with a Possible RFQ mark.
  */
 export function buildRows(items: InboxMessageSummary[], o: { possibleOnly?: boolean } = {}): InboxRow[] {
   const out: InboxRow[] = [];
@@ -209,7 +209,7 @@ export function buildRows(items: InboxMessageSummary[], o: { possibleOnly?: bool
     if (m.rfq) {
       const b = bunches.get(m.rfq.id);
       if (b) { b.count++; b.unread = b.unread || !m.read; }
-      else if (!o.possibleOnly) { const row = { kind: 'bunch' as const, key: `rfq:${m.rfq.id}`, rfq: m.rfq, latest: m, count: 1, unread: !m.read }; bunches.set(m.rfq.id, row); out.push(row); }
+      else { const row = { kind: 'bunch' as const, key: `rfq:${m.rfq.id}`, rfq: m.rfq, latest: m, count: 1, unread: !m.read }; bunches.set(m.rfq.id, row); out.push(row); }
     } else if (!o.possibleOnly || m.possible) out.push({ kind: 'mail', key: m.id, m });
   }
   return out;
@@ -577,7 +577,7 @@ export type WorkWhose = Whose;
 export type RfqWork = Work;
 export type SmartFolder = 'needs_me' | 'waiting_partners' | 'waiting_customer' | 'won' | 'passed_on';
 /** The smart folders, in the order of the folder pane. */
-export const SMART_FOLDERS: readonly SmartFolder[] = ['needs_me', 'waiting_partners', 'waiting_customer', 'won', 'passed_on'];
+export const SMART_FOLDERS: readonly SmartFolder[] = ['needs_me', 'waiting_partners', 'waiting_customer'];
 /** One row of GET /inbox/rfqs?folder=… (packages/intake/src/inbox/work.ts WorkRow): an RFQ, the stored subject of its thread, when it last changed, how many mails it has, the ids of its newest mail
  * this person may open (null when there is none) and its work. No mail text is in it. */
 export interface SmartRfqRow {
@@ -591,7 +591,7 @@ export interface SmartRfqRow {
 export interface SmartPage { items: SmartRfqRow[]; nextCursor: string | null; folder?: SmartFolder; counts?: Partial<Record<SmartFolder, number>>; total?: number; possible?: { strong: number; other: number } }
 /** An RFQ with no mail at all (a no-mail case): its pane takes the reading area alone. */
 export const noMail = (x: Pick<SmartRfqRow, 'latestMail' | 'mails'>): boolean => !x.latestMail && !x.mails;
-/** `?folder=<smart folder>` of the inbox's address (a link to "Passed on by me", for one): that smart folder opens. Anything else is no smart folder. */
+/** Opens the requested smart folder when it is available in Inbox. */
 export const parseSmartFolder = (v: string | string[] | null | undefined): SmartFolder | null => {
   const s = (Array.isArray(v) ? v[0] : v) ?? '';
   return (SMART_FOLDERS as readonly string[]).includes(s) ? (s as SmartFolder) : null;

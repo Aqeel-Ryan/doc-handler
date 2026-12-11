@@ -25,17 +25,17 @@ const get = async <T,>(path: string): Promise<T | null> => {
   return (await r.json().catch(() => null)) as T | null;
 };
 
-/** Which reads each step needs (the outcome card on every step: an open RFQ can be lost, paused or cancelled whatever step it is on, as on the old RFQ page) (the rest are not asked: GET …/suggestions records what was SHOWN, decision 46, so it is read only when "Check the request" is on screen, as the old page did). */
+/** Fetch only the data used by the displayed stage. Outcome also powers the separate RFQ management controls. */
 export const NEEDS: Record<StepKey, ReadonlyArray<'sourcing' | 'partners' | 'sameAs' | 'compare' | 'quotation' | 'approvals' | 'outcome' | 'booking'>> = {
   check_request: ['sourcing', 'partners', 'sameAs', 'outcome'],
   ask_partners: ['sourcing', 'partners', 'outcome'],
   compare: ['sourcing', 'partners', 'compare', 'quotation', 'outcome'],
-  price_quotation: ['sourcing', 'partners', 'compare', 'quotation', 'approvals', 'outcome'],
+  price_quotation: ['sourcing', 'compare', 'quotation', 'approvals', 'outcome'],
   send_quotation: ['quotation', 'approvals', 'outcome'],
-  after_send: ['quotation', 'approvals', 'outcome'],
-  won_protection: ['outcome', 'booking', 'approvals'],
-  won_booking: ['outcome', 'booking', 'approvals'],
-  won_handover: ['outcome', 'booking', 'approvals'],
+  after_send: ['quotation', 'outcome'],
+  won_protection: ['booking', 'approvals', 'outcome'],
+  won_booking: ['booking', 'approvals', 'outcome'],
+  won_handover: ['booking', 'approvals', 'outcome'],
   closed: ['outcome', 'booking'],
 };
 

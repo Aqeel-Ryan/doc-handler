@@ -134,11 +134,11 @@ describe('who has an inbox and where people land', () => {
     expect(readsMail({ role: 'manager', alsoCoordinator: false })).toBe(false);
     expect(readsMail({ role: 'admin', alsoCoordinator: true })).toBe(false);
   });
-  it('the rail offers the inbox only to those who read mail, the approvals page to a manager, and no board (decisions 60 and 63)', () => {
+  it('the rail offers Inbox and RFQs to those who read mail and Approvals to a manager', () => {
     const s = src('components/layout/Sidebar.tsx');
-    expect(s).toContain("readsMail(u) ? link({ href: '/inbox'");
+    expect(s).toContain("readsMail(u) ? <>{link({ href: '/inbox'");
     expect(s).toContain("link({ href: '/approvals', label: uiText('Approvals')");
-    expect(s).not.toContain("href: '/rfqs', label: uiText('RFQs')");
+    expect(s).toContain("href: '/rfqs', label: uiText('RFQs')");
   });
 });
 
@@ -169,9 +169,9 @@ describe('RFQ bunches in the list (decision 30)', () => {
     // two ordinary mails of one sender are never merged
     expect(buildRows([mail('x', { from: { name: 'A', address: 'a@x.test' } }), mail('y', { from: { name: 'A', address: 'a@x.test' } })]).map((r) => r.kind)).toEqual(['mail', 'mail']);
   });
-  it('the Possible RFQs filter shows only marked mail, as a filter and not a group (no bunches in it)', () => {
+  it('the RFQ mail filter includes linked RFQs and marked possible RFQs', () => {
     const items = [mail('a', { possible: { reason: 'live_sign', strong: true, probablyNot: false } }), mail('b', { rfq: rfq('1') }), mail('c'), mail('d', { possible: { reason: 'other', strong: false, probablyNot: true } })];
-    expect(buildRows(items, { possibleOnly: true }).map((r) => r.key)).toEqual(['a', 'd']);
+    expect(buildRows(items, { possibleOnly: true }).map((r) => r.key)).toEqual(['a', 'rfq:1', 'd']);
   });
   it('new mail goes on top once, and the check counts only mail the list does not hold', () => {
     const a = mail('a'), b = mail('b'), c = mail('c');
@@ -515,9 +515,9 @@ describe('round 3.2: the status tag of an RFQ row (decision 61)', () => {
 
 describe('round 3.2: "Needs me" and the smart folders (decisions 62 and 63)', () => {
   const w = (whose: RfqWork['tag']['whose'], folder: RfqWork['folder']): RfqWork => ({ step: 'compare', tag: { whose, code: 'x', params: {} }, needsMe: whose === 'you', folder });
-  it('the smart folders are, in order: Needs me, Waiting on partners, Waiting on customer, Won, Passed on by me', () => {
-    expect([...SMART_FOLDERS]).toEqual(['needs_me', 'waiting_partners', 'waiting_customer', 'won', 'passed_on']);
-    expect(SMART_FOLDERS.map((f) => SMART_WORDS[f])).toEqual(['Needs me', 'Waiting on partners', 'Waiting on customer', 'Won', 'Passed on by me']);
+  it('the smart folders are, in order: Needs me, Waiting on partners, Waiting on customer', () => {
+    expect([...SMART_FOLDERS]).toEqual(['needs_me', 'waiting_partners', 'waiting_customer']);
+    expect(SMART_FOLDERS.map((f) => SMART_WORDS[f])).toEqual(['Needs me', 'Waiting on partners', 'Waiting on customer']);
   });
   it('an RFQ sits in the folder of its work; "Needs you" is always Needs me; other work is in none', () => {
     expect(smartFolderOf(w('you', 'needs_me'))).toBe('needs_me');
@@ -542,7 +542,8 @@ describe('round 3.2: "Needs me" and the smart folders (decisions 62 and 63)', ()
   });
   it('/inbox?folder=<smart folder> opens that smart folder; anything else opens none', () => {
     for (const f of SMART_FOLDERS) expect(parseSmartFolder(f)).toBe(f);
-    expect(parseSmartFolder(['passed_on'])).toBe('passed_on');
+    expect(parseSmartFolder(['passed_on'])).toBeNull();
+    expect(parseSmartFolder('won')).toBeNull();
     expect(parseSmartFolder('possible')).toBeNull();
     expect(parseSmartFolder(undefined)).toBeNull();
   });

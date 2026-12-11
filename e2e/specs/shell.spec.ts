@@ -64,7 +64,9 @@ test('the inbox home shows its smart folders, the chosen one marked (the board\'
   await page.goto('/inbox');
   await expect(page.getByTestId('smart-folders')).toBeVisible();
   await expect(page.getByTestId('smart-folders').locator('[aria-current="true"]')).toHaveCount(0);
-  await page.getByTestId('smart-passed_on').click();
-  await expect(page.getByTestId('smart-passed_on')).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByTestId('smart-passed_on')).toHaveCount(0);
+  await expect(page.getByTestId('smart-won')).toHaveCount(0);
+  await page.getByTestId('smart-needs_me').click();
+  await expect(page.getByTestId('smart-needs_me')).toHaveAttribute('aria-current', 'true');
   await expect(page.getByTestId('smart-folders').locator('[aria-current="true"]')).toHaveCount(1);
 });

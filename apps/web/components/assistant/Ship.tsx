@@ -1,6 +1,5 @@
 /**
- * A small container ship on a wave: an original drawing, plain SVG, no animation library. It is still by default; the CSS classes on the wrapper (`ship-bob`, `ship-sail`) move it, and only when the
- * person has not asked the system for reduced motion (assistant.css rules in globals.css). Colours come from the product's tokens so it follows light and dark.
+ * The container ship used in the launcher and the transport animation. Motion is controlled by the surrounding CSS.
  */
 export function Ship({ size = 28, className = '' }: { size?: number; className?: string }) {
   return (

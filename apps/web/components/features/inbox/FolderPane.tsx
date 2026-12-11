@@ -13,7 +13,7 @@ export const MAIL_DRAG_TYPE = 'application/x-marsa-mail-ids';
  * fold and unfold them, Up / Down move between folders), "New folder" at the bottom. A folder's menu (right-click, its "…" button, Shift+F10): New subfolder, Rename and Delete (the person's own folders
  * only: default folders cannot be renamed or deleted), Add to / Remove from Favorites. Mail rows dragged onto a folder are moved there. Choosing a folder only shows its list: nothing is marked read.
  *
- * Round 3.2 (decision 63): "Smart folders" at the very top, above Favorites: Needs me (with its count), Waiting on partners, Waiting on customer, Won, Passed on by me. They hold RFQs, not mail
+ * Round 3.2 (decision 63): "Smart folders" at the very top, above Favorites: Needs me (with its count), Waiting on partners, and Waiting on customer. They hold RFQs, not mail
  * (GET /inbox/rfqs), grouped by the work's tag; choosing one shows its RFQ rows in the list. Nothing can be dropped on them, and they mark nothing read.
  */
 export function FolderPane({ folders, folderId, folderName, favorites, isFavorite, canManage, onPick, onToggleFavorite, onNewFolder, onRename, onDelete, onDropMail, smart, smartCounts, onPickSmart }: {
@@ -24,11 +24,12 @@ export function FolderPane({ folders, folderId, folderName, favorites, isFavorit
   smart: SmartFolder | null; smartCounts: Partial<Record<SmartFolder, number>>; onPickSmart: (f: SmartFolder) => void;
 }) {
   const tr = useTr();
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [menu, setMenu] = useState<{ f: InboxFolder; x: number; y: number; back: HTMLElement | null } | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const collapsed = new Set(folders.filter((folder) => !expanded.has(folder.id)).map((folder) => folder.id));
   const tree = folderTree(folders, collapsed);
-  const fold = (id: string, open: boolean) => setCollapsed((c) => { const n = new Set(c); if (open) n.delete(id); else n.add(id); return n; });
+  const fold = (id: string, open: boolean) => setExpanded((current) => { const next = new Set(current); if (open) next.add(id); else next.delete(id); return next; });
 
   const openMenu = (f: InboxFolder, el: HTMLElement, x?: number, y?: number) => {
     const r = el.getBoundingClientRect();
@@ -47,7 +48,7 @@ export function FolderPane({ folders, folderId, folderName, favorites, isFavorit
   /** Up / Down: the next or the previous folder button of the pane (smart folders, Favorites and folders alike). */
   function upDown(e: React.KeyboardEvent<HTMLButtonElement>): boolean {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return false;
-    const all = Array.from(e.currentTarget.closest('.inbox-folders')?.querySelectorAll<HTMLButtonElement>('.folder-btn') ?? []);
+    const all = Array.from(e.currentTarget.closest('.inbox-folders')?.querySelectorAll<HTMLButtonElement>('.folder-btn') ?? []).filter((button) => button.getClientRects().length > 0);
     const i = all.indexOf(e.currentTarget);
     e.preventDefault(); e.stopPropagation(); all[Math.max(0, Math.min(all.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus();
     return true;
@@ -114,13 +115,13 @@ export function FolderPane({ folders, folderId, folderName, favorites, isFavorit
           </ul>
         </nav>
       )}
-      <nav aria-label={tr('Folders')}>
-        <p className="folder-head small folder-head-all"><T>Folders</T></p>
+      <details className="all-folders" data-testid="all-folders">
+        <summary className="folder-head small folder-head-all"><T>Folders</T></summary>
         <ul className="folder-list" data-testid="folders">
           {tree.map(({ f, depth, hasKids }) => <li key={f.id} className="folder-li" data-folder-id={f.id}>{button(f, `folder-${f.kind}`, hasKids, depth)}{more(f)}</li>)}
         </ul>
         {canManage && <button type="button" className="button small folder-new" onClick={() => onNewFolder(null)} data-testid="folder-new"><Icon name="plus" size={16} /><T>New folder</T></button>}
-      </nav>
+      </details>
       {menu && <Menu label={tr('Folder menu')} entries={entries(menu.f)} at={{ x: menu.x, y: menu.y }} testId="folder-menu" onClose={(refocus) => { const b = menu.back; setMenu(null); if (refocus) b?.focus(); }} />}
     </>
   );

@@ -27,7 +27,7 @@ const NOT_A_PLACE = /^(?:monday|tuesday|wednesday|thursday|friday|saturday|sunda
 
 const countryPrefix = (s: string): string | null => {
   const w = s.trim().replace(/[.;]+$/, '').split(/\s+/);
-  for (let k = Math.min(3, w.length); k >= 1; k--) { const c = w.slice(0, k).join(' '); if (COUNTRY_CODES[c.toLowerCase()]) return c; }
+  for (let k = Math.min(3, w.length); k >= 1; k--) { const c = w.slice(0, k).join(' '); if (COUNTRY_CODES[c.toLowerCase()] || (k === 1 && /^[A-Z]{2}$/.test(c) && Object.values(COUNTRY_CODES).includes(c))) return c; }
   return null;
 };
 
@@ -39,7 +39,15 @@ export function cutPlace(s: string): string {
   let place = parts[0] ?? '';
   const stop = STOP.exec(` ${place}`);
   if (stop) place = ` ${place}`.slice(0, stop.index).trim();
-  else if (parts[1]) { const c = countryPrefix(parts[1]); if (c) place += `, ${c}`; }
+  else if (parts[1]) {
+    if (countryPrefix(place) === place) {
+      const locality = cutPlace(parts[1]);
+      if (locality) place += `, ${locality}`;
+    } else {
+      const country = countryPrefix(parts[1]);
+      if (country) place += `, ${country}`;
+    }
+  }
   const words = place.split(/\s+/).filter(Boolean);
   const digit = words.findIndex((w, i) => i > 0 && /^\d/.test(w));
   const cut = words.slice(0, digit > 0 ? digit : 5).join(' ');
@@ -69,8 +77,9 @@ const PORTISH = new Set(['port', 'terminal', 'seaport', 'airport', 'harbour', 'h
 function placeAfter(s: string, r: PortResolver): string {
   const cut = cutPlace(s);
   const words = cut.split(/\s+/).filter(Boolean);
+  const countryFirst = words[0]?.endsWith(',') && r.countryOf(words[0].slice(0, -1));
   for (const want of ['known', 'name'] as const) {
-    for (let k = words.length; k >= 1; k--) {
+    for (let k = words.length; k >= (countryFirst ? 2 : 1); k--) {
       const c = words.slice(0, k).join(' ').replace(/,$/, '');
       if (standing(r, c) === want || (want === 'name' && standing(r, c) === 'known')) {
         let end = k;
@@ -97,8 +106,12 @@ export function findRoutes(raw: string, r: PortResolver): Array<{ from: string; 
     if (!plausible(from) || !plausible(to) || squash(from) === squash(to)) return;
     if (!out.some((o) => squash(o.from) === squash(from) && squash(o.to) === squash(to))) out.push({ from, to });
   };
+  // A labelled route is bounded by its own line, even when the next line is a cargo field.
+  for (const m of raw.matchAll(/^[ \t]*(?:route|lane)[ \t]*:[ \t]*(.+?)[ \t]*(?:→|->|[ \t]+to[ \t]+|[ \t]+[–-][ \t]+)[ \t]*(.+)$/gim)) {
+    add(placeAfter(m[1]!.replace(/^from\s+/i, ''), r), placeAfter(m[2]!, r));
+  }
   for (const m of flat.matchAll(/(?:\bfrom|\bex)\s+(.{1,80}?)\s+(?:to|->|→|–|-|till|until)\s+(?=(.{1,100}))/giu)) {
-    add(cutPlace(m[1]!), placeAfter(m[2]!, r));
+    add(placeAfter(m[1]!, r), placeAfter(m[2]!, r));
   }
   // "Busan to Hamad": capitalised words either side of "to", and at least one of them a place we know.
   for (const m of flat.matchAll(/(?<![\p{L}\p{N}])((?:\p{Lu}[\p{L}'’-]*\s+){0,3}\p{Lu}[\p{L}'’-]*)\s+(?:to|->|→|–)\s+(?=(\p{Lu}.{0,100}))/gu)) {
@@ -107,6 +120,7 @@ export function findRoutes(raw: string, r: PortResolver): Array<{ from: string; 
     let left = words.join(' ');
     for (let k = words.length; k >= 1; k--) { const c = words.slice(-k).join(' '); if (standing(r, c) === 'known') { left = c; break; } }
     const right = placeAfter(m[2]!, r);
+    if (r.countryOf(left) && left.length === 2) continue;
     if (standing(r, left) !== 'none' || standing(r, right) !== 'none') add(left, right);
   }
   return out;

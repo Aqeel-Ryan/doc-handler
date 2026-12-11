@@ -206,6 +206,7 @@ test.describe('the panel "What Aqeel found"', () => {
     let reached = false;
     for (let i = 0; i < 80 && !reached; i++) { await page.keyboard.press('Tab'); reached = await page.evaluate((k) => document.activeElement?.getAttribute('data-testid') === `pane-step-${k}`, current); }
     expect(reached, 'Tab reaches the current step on the rail').toBe(true);
+    await page.getByTestId('leave-focused-mail').click();
     const chip = page.getByTestId('filter-possible');
     await chip.focus();
     await page.keyboard.press('Space');
@@ -222,21 +223,57 @@ test.describe('the panel "What Aqeel found"', () => {
     await expect(needs).toHaveAttribute('aria-pressed', 'false');
   });
 
-  test('the layout follows the language: in Arabic the panel is the leftmost column; below 760px it sits under the conversation', async ({ page }, info) => {
+  test('opening mail focuses the inbox on the list, message and current RFQ step', async ({ page }, info) => {
     const l = lang(info);
     await goInbox(page);
+    const preview = page.getByTestId('conversation');
+    await expect(preview).toHaveAttribute('data-preview', '');
+    await expect(preview.getByTestId('msg')).toHaveCount(1);
+    await expect(preview.getByTestId('convo-subject')).toHaveText(await rows(page).first().locator('.subj').innerText());
+    await expect(preview.frameLocator('iframe').locator('body')).not.toBeEmpty();
+    await expect(page.locator('.inbox-folders')).toBeVisible();
+    expect((await state()).writes).toEqual([]);
     await bunchRow(page, l).click();
     await expect(panel(page)).toBeVisible();
     await expectDirection(page, l);
-    const f = (await page.locator('.inbox-folders').boundingBox())!, li = (await page.locator('.inbox-list').boundingBox())!, c = (await page.locator('.inbox-convo').boundingBox())!, p = (await panel(page).boundingBox())!;
-    if (l === 'ar') { expect(f.x).toBeGreaterThan(li.x); expect(li.x).toBeGreaterThan(c.x); expect(c.x).toBeGreaterThan(p.x); }
-    else { expect(f.x).toBeLessThan(li.x); expect(li.x).toBeLessThan(c.x); expect(c.x).toBeLessThan(p.x); }
-    // the step rail reads the way the page reads: its first step on the reading side
-    const steps = panel(page).getByTestId('pane-rail').locator('button');
-    const s1 = (await steps.first().boundingBox())!, s2 = (await steps.nth(1).boundingBox())!;
-    if (Math.abs(s1.y - s2.y) < 4) expect(l === 'ar' ? s1.x > s2.x : s1.x < s2.x).toBe(true); else expect(s1.y).toBeLessThan(s2.y);
-    // the reference stays left to right inside Arabic text
-    expect(await panel(page).getByTestId('panel-ref').getAttribute('dir')).toBe('ltr');   // the reference is its own left-to-right <bdi>
+    await expect(page.locator('.side-col')).toBeHidden();
+    await expect(page.locator('.inbox-folders')).toBeHidden();
+    await expect(page.getByTestId('new-mail')).toBeHidden();
+    await expect(page.getByTestId('mail-panel')).toBeVisible();
+    await expect(page.getByTestId('leave-focused-mail')).toBeVisible();
+    await expect(panel(page).getByTestId('pane-rail').locator('button:visible')).toHaveCount(1);
+    await expect(panel(page).getByTestId('outcome-card')).toBeHidden();
+    const li = (await page.locator('.inbox-list').boundingBox())!, c = (await page.locator('.inbox-convo').boundingBox())!, p = (await panel(page).boundingBox())!;
+    if (l === 'ar') { expect(li.x).toBeGreaterThan(c.x); expect(c.x).toBeGreaterThan(p.x); }
+    else { expect(li.x).toBeLessThan(c.x); expect(c.x).toBeLessThan(p.x); }
+    expect(c.width).toBeGreaterThanOrEqual(250);
+    await expect(panel(page).getByTestId('panel-ref')).toHaveAttribute('dir', 'ltr');
+    await expectNoSidewaysScroll(page);
+
+    await page.setViewportSize({ width: 1360, height: 680 });
+    await panel(page).getByTestId('pane-widen').click();
+    const editor = panel(page);
+    await expect(editor.getByTestId('check-request-page')).toBeVisible();
+    await editor.getByTestId('pane-about-toggle').click();
+    await editor.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await expect.poll(() => editor.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    const header = (await editor.getByTestId('pane-shrink').boundingBox())!;
+    const scrollingPane = (await editor.boundingBox())!;
+    expect(header.y).toBeGreaterThanOrEqual(scrollingPane.y);
+    expect(scrollingPane.y + scrollingPane.height).toBeLessThanOrEqual(680);
+    await page.mouse.move(scrollingPane.x + scrollingPane.width / 2, scrollingPane.y + scrollingPane.height / 2);
+    await page.mouse.wheel(0, 350);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await editor.getByTestId('pane-shrink').click();
+
+    await page.setViewportSize({ width: 960, height: 800 });
+    const reading = page.locator('.inbox-convo');
+    const readBox = (await reading.boundingBox())!;
+    const paneBox = (await panel(page).boundingBox())!;
+    expect(paneBox.y).toBeCloseTo(readBox.y, 0);
+    await page.getByTestId('leave-focused-mail').click();
+    await expect(page.locator('.inbox-folders')).toBeVisible();
+    await expect(page.getByTestId('new-mail')).toBeVisible();
     await expectNoSidewaysScroll(page);
   });
 
@@ -288,15 +325,21 @@ test.describe('Possible RFQs', () => {
     await expect(p.getByTestId('possible-reason')).toHaveText(word(l, 'The subject or the sender looks like a request for a shipment, but nothing has been read from it yet.'));
   });
 
-  test('the "Possible RFQs" filter is a chip, not a group: the server counts them (never lists them) and the chip shows only marked mail', async ({ page }) => {
+  test('the RFQ mail filter shows confirmed RFQs as well as possible RFQs', async ({ page }) => {
     await goInbox(page);
+    await expect(page.getByTestId('registered-mailbox')).toContainText('@');
+    await expect(page.getByTestId('mailbox-switch')).toHaveCount(0);
+    await expect(page.getByTestId('folders')).toBeHidden();
+    await page.getByTestId('all-folders').locator('summary').click();
+    await expect(page.getByTestId('folders')).toBeVisible();
     const counted = await apiGet<{ possible: { strong: number; other: number } }>(page, `${API_INBOX}/rfqs?folder=needs_me`);
     expect(counted.possible.strong + counted.possible.other).toBeGreaterThanOrEqual(4);   // the two stored ones of each language
     await page.getByTestId('filter-possible').click();
     await expect(page.getByTestId('filter-possible')).toHaveAttribute('aria-pressed', 'true');
     const marks = await rows(page).evaluateAll((els) => els.map((e) => ({ kind: e.getAttribute('data-kind'), mark: !!e.querySelector('[data-testid="possible-mark"]') })));
     expect(marks.length).toBeGreaterThan(0);
-    expect(marks.every((m) => m.kind === 'mail' && m.mark)).toBe(true);   // only marked mail, and no bunch rows in a filter
+    expect(marks.some((m) => m.kind === 'bunch')).toBe(true);
+    expect(marks.every((m) => m.kind === 'bunch' || m.mark)).toBe(true);
     await page.getByTestId('filter-possible').click();
     await expect(page.getByTestId('filter-possible')).toHaveAttribute('aria-pressed', 'false');
     expect(await rows(page).count()).toBeGreaterThan(marks.length);

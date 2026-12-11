@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
-import { aliasNorm, audit, loadPortResolver, placeModeOf, recordPlaceConfirmation, saveCompanyAlias, type PlaceMode } from '@spot/kernel';
+import { aliasNorm, audit, loadPortResolver, placeModeOf, plainPlaceName, recordPlaceConfirmation, saveCompanyAlias, type PlaceMode, type PortResolution } from '@spot/kernel';
 import { can } from '@spot/access';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
@@ -14,12 +14,19 @@ const MODE = z.enum(['sea', 'air', 'road']).default('sea');
 const RESOLVE_BODY = z.object({ text: z.string().max(200), mode: MODE, country: z.string().regex(/^[A-Za-z]{2}$/).optional() });
 const CONFIRM_BODY = z.object({ written: z.string().trim().min(2).max(120), locode: z.string().trim().toUpperCase().regex(/^[A-Z]{2}[A-Z2-9]{3}$/) });
 
+function displayResolution(result: PortResolution) {
+  if (result.status === 'known') return { ...result, name: plainPlaceName(result.name) };
+  if (result.status === 'uncertain') return { ...result, suggestions: result.suggestions.map((place) => ({ ...place, name: plainPlaceName(place.name) })) };
+  return result;
+}
+
 /** A person confirms what a written place means: the company remembers it, the audit says so, and the review log gets its `place` row (with the context the caller worked out, if any). */
 export async function confirmWrittenPlace(tx: Tx, actor: string, b: z.infer<typeof CONFIRM_BODY>, context: { rfqId?: string | null; ctx?: { type: 'partner' | 'customer'; id: string } | null; mode?: PlaceMode; target?: string } = {}) {
   // On an RFQ (decision 46) the confirmation is a review the company learns from: the words are SUGGESTED to everyone after 3 agreeing reviews from 2 RFQs, not applied at once. With no RFQ it stays what it was: the company's alias.
   const saved = await (context.rfqId
     ? recordPlaceConfirmation(tx, actor, b.written, b.locode, { rfqId: context.rfqId, ctx: context.ctx ?? null, mode: context.mode ?? 'sea', target: context.target ?? 'other' })
     : saveCompanyAlias(tx, b.written, b.locode, actor, 'confirmed', context)).catch((e: unknown) => { throw new Coded(422, 'unknown_place', e instanceof Error ? e.message : 'Unknown place.'); });
+  if (saved.remembered === false) return saved;
   if (context.rfqId) await audit(tx, { actor, action: 'place.confirmed', entity: 'rfq', entityId: context.rfqId, data: { locode: saved.locode, target: context.target ?? 'other' } });
   else await audit(tx, { actor, action: 'place.alias_confirmed', entity: 'company_port_alias', data: { alias: saved.aliasNorm, locode: saved.locode } });
   return saved;
@@ -36,7 +43,7 @@ export class PlacesController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await loadPortResolver(tx);
       const hint = country && /^[A-Za-z]{2}$/.test(country) ? country.toUpperCase() : null;
-      return r.suggest(q.slice(0, 120), hint, 10, m).map((s) => ({ code: s.code, name: s.name, country: s.country, functions: r.ref(s.code)?.functions ?? null }));
+      return r.suggest(q.slice(0, 120), hint, 10, m).map((s) => ({ code: s.code, name: plainPlaceName(s.name), country: s.country, functions: r.ref(s.code)?.functions ?? null }));
     });
   }
 
@@ -46,7 +53,7 @@ export class PlacesController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await loadPortResolver(tx);
       const x = r.resolve(b.text, b.country ?? null, b.mode);
-      return { ...x, text: b.text };
+      return { ...displayResolution(x), text: b.text };
     });
   }
 
@@ -94,7 +101,7 @@ export class RfqPlacesController {
     return runOnRfq(this.deps, req, id, false, async (tx) => {
       const b = parse(RESOLVE_BODY, body);
       const r = (await loadPortResolver(tx, { rfqId: id })).resolve(b.text, b.country ?? null, b.mode);
-      return { ...r, text: b.text };
+      return { ...displayResolution(r), text: b.text };
     });
   }
 

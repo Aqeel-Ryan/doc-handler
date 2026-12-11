@@ -31,7 +31,7 @@ export function SanctionsReview({ rfqId, canDecide = false }: { rfqId: string; c
     if (!r.ok) return setErr(await errorText(r));
     await load(); router.refresh();
   }
-  if (!data) return <Card as="section" className="section-card" aria-labelledby="sanc-h" data-testid="sanctions-review"><h2 id="sanc-h"><T>Sanctions check</T></h2><p className="muted" style={{ margin: 0 }}><T>Loading.</T></p></Card>;
+  if (!data || !(data.blocked || data.confirmedMatch || data.openHits.length || data.confirmedHits.length)) return null;
   const mayDecide = canDecide || data.canDecide;
   return (
     <Card as="section" className="section-card" aria-labelledby="sanc-h" data-testid="sanctions-review">

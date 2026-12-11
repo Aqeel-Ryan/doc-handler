@@ -149,7 +149,7 @@ export interface RfqDetail {
   };
   lanes: RfqLane[]; messages: RfqMessage[]; timeline: TimelineEntry[];
   /** The second-lane reviews of this RFQ, and whether a quotation was sent (then the lanes and the reviews are locked). */
-  reviews?: LaneReviewView[]; quotationSent?: boolean;
+  reviews?: LaneReviewView[]; quotationSent?: boolean; customerRepliedAfterQuotation?: boolean;
   confirmations?: AutoConfirmation[];
   parties?: RfqParty[];
   /** Fields read from an image (null when none were). */

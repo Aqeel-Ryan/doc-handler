@@ -6,7 +6,29 @@ import { paneUrl } from './review-support';
 
 test('the page shows the reference, customer, lane with its mode, the facts and who has it', async ({ page }, info) => {
   const made = await makeRfq(page, { goods: 'Ceramic tiles' });
-  await page.goto(`/rfqs/${made.id}`);
+  await page.goto('/rfqs');
+  const records = page.getByTestId('rfqs-page');
+  const record = records.locator(`a[href="/rfqs/${made.id}"]`).first();
+  const { tableWidth, pageWidth } = await records.evaluate((el) => ({
+    tableWidth: el.querySelector('.data-table')?.getBoundingClientRect().width ?? 0,
+    pageWidth: el.getBoundingClientRect().width,
+  }));
+  expect(tableWidth).toBeCloseTo(pageWidth, 0);
+  await expect(records.locator('a[aria-current="page"]')).toHaveAttribute('href', '/rfqs?category=ongoing');
+  await expect(record).toBeVisible();
+  await records.locator('a[href="/rfqs?category=success"]').click();
+  await expect(records.locator('a[aria-current="page"]')).toHaveAttribute('href', '/rfqs?category=success');
+  await expect(record).toHaveCount(0);
+  await records.locator('a[href="/rfqs?category=rejected"]').click();
+  await expect(records.locator('a[aria-current="page"]')).toHaveAttribute('href', '/rfqs?category=rejected');
+  await expect(record).toHaveCount(0);
+  await records.locator('a[href="/rfqs?category=passed"]').click();
+  await expect(records.locator('a[aria-current="page"]')).toHaveAttribute('href', '/rfqs?category=passed');
+  await expect(record).toHaveCount(0);
+  await page.goto('/inbox?folder=passed_on');
+  await expect(page).toHaveURL(/\/rfqs\?category=passed$/);
+  await records.locator('a[href="/rfqs?category=ongoing"]').click();
+  await record.click();
   await expectDirection(page, langOf(info));
   const p = page.getByTestId('rfq-page');
   await expect(p.locator('h1')).toContainText(made.reference);
@@ -23,7 +45,11 @@ test('the page shows the reference, customer, lane with its mode, the facts and 
 test('edit details (in the pane, on "Check the request") saves the facts and the details page shows them', async ({ page }) => {
   const made = await makeRfq(page);
   await page.goto(paneUrl(made.id, 'check_request'));   // the details page is read only (round 3.2): editing is a step of the pane
-  await page.getByTestId('edit-toggle').click();
+  const findings = page.getByTestId('panel-rfq');
+  await expect(findings.getByTestId('edit-toggle')).toBeHidden();
+  await findings.getByTestId('pane-about-toggle').click();
+  await expect(findings.getByTestId('lane')).toContainText('Shanghai');
+  await findings.getByTestId('edit-toggle').click();
   await page.locator('[data-testid="edit-form"] input[name="goods"]').fill('Steel pipes');
   await page.locator('[data-testid="edit-form"] input[name="weightKg"]').fill('24000');
   await page.locator('[data-testid="edit-form"] input[name="dangerousGoods"]').check();

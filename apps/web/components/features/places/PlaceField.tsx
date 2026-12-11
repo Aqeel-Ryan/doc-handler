@@ -51,15 +51,20 @@ export function PlaceField({ label, name, kind, value, onChange, country, confir
     onChange({ text, locode: res.status === 'known' ? res.code : null, resolution: res });
   }
 
-  async function choose(code: string, placeName: string, written: string) {
+  async function choose(code: string, placeName: string, written?: string) {
+    seq.current++;
+    changing.current = false;
+    setBusy(false);
     setErr(null); setNote(null);
-    const text = written.trim() || placeName;
+    const text = placeName;
     onChange({ text, locode: code, resolution: { status: 'known', code, name: placeName, country: code.slice(0, 2), text } });
     setSearching(false); setHits(null); setQ('');
+    const phrase = written?.trim();
+    if (!phrase || /^[A-Za-z]{2}$/.test(phrase)) return;
     // On an RFQ the confirmation is kept for that RFQ and counted by what Spot learns (suggested for other requests after a few agreeing reviews); with no RFQ the company remembers it at once.
-    const r = await apiFetch(confirmPath ?? '/places/confirm', json('POST', { written: text, locode: code })).catch(() => null);
-    if (r && r.ok) setNote(confirmPath ? tr('Noted for this request: "{text}" means {place}. Spot suggests it on other requests once it has seen it confirmed a few times.', { text, place: placeName }) : tr('Saved: next time "{text}" means {place}.', { text, place: placeName }));
-    else if (r) setErr(await errorText(r));
+    const r = await apiFetch(confirmPath ?? '/places/confirm', json('POST', { written: phrase, locode: code })).catch(() => null);
+    if (r?.ok && (await r.json()).remembered !== false) setNote(confirmPath ? tr('Noted for this request: "{text}" means {place}. Spot suggests it on other requests once it has seen it confirmed a few times.', { text: phrase, place: placeName }) : tr('Saved: next time "{text}" means {place}.', { text: phrase, place: placeName }));
+    else if (r && !r.ok) setErr(await errorText(r));
   }
 
   function change() {
@@ -84,7 +89,7 @@ export function PlaceField({ label, name, kind, value, onChange, country, confir
       <label className="field">
         <span>{label}</span>
         <input ref={input} className="input" name={name} dir="auto" autoComplete="off" value={value.text} placeholder={tr('A port, airport or town')}
-          onChange={(e) => { seq.current++; changing.current = false; onChange({ text: e.target.value, locode: null, resolution: null }); setNote(null); }}
+          onChange={(e) => { seq.current++; setBusy(false); changing.current = false; onChange({ text: e.target.value, locode: null, resolution: null }); setNote(null); }}
           onBlur={() => void check()}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); changing.current = false; void check(); } }} />
       </label>
@@ -134,7 +139,7 @@ export function PlaceField({ label, name, kind, value, onChange, country, confir
             <ul className="place-options">
               {hits.map((h) => (
                 <li key={h.code}>
-                  <button type="button" className="button" data-testid="place-hit" data-code={h.code} onClick={() => void choose(h.code, h.name, value.text || q)}>
+                  <button type="button" className="button" data-testid="place-hit" data-code={h.code} onClick={() => void choose(h.code, h.name)}>
                     <span className="flag" aria-hidden>{flagEmoji(h.country)}</span><b className="mono" dir="ltr">{h.code}</b><span dir="auto">{place(h.name, h.country)}</span>
                   </button>
                 </li>

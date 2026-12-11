@@ -38,7 +38,7 @@ export class GraphCompose implements ComposePort {
 
   /** The draft as it is now. A message that is not a draft is never touched by this port. */
   async get(id: string): Promise<ComposeDraft> {
-    const q = new URLSearchParams({ $select: 'id,subject,body,toRecipients,ccRecipients,bccRecipients,conversationId,internetMessageId,isDraft,internetMessageHeaders', $expand: 'attachments($select=id,name,contentType,size,isInline,contentId)' });
+    const q = new URLSearchParams({ $select: 'id,subject,body,toRecipients,ccRecipients,bccRecipients,conversationId,internetMessageId,isDraft,internetMessageHeaders', $expand: 'attachments($select=id,name,contentType,size,isInline)' });
     const m = await this.o.readJson(`/v1.0/me/messages/${enc(id)}?${q}`).catch((e) => { if (e instanceof GraphHttpError && e.status === 404) throw new ComposeGone('no such draft'); throw e; });
     if (!m.isDraft) throw new ComposeInvalid('bad_id', 'That is not a draft.');
     const html = m.body?.contentType === 'html' ? sanitizeMailHtml(String(m.body.content ?? '')) : '';

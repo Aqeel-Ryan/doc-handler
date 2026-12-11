@@ -7,6 +7,9 @@ async function openRfq(page: Page, customer: string) {
   const row = list.items.find((r) => r.customer === customer);
   expect(row, `the seed holds an RFQ for ${customer}`).toBeTruthy();
   await page.goto(paneUrl(row!.id));   // the RFQ's pane in the inbox (round 3.2): the outcome is on the customer's-answer step
+  await expect(page.locator('.pane-content [data-testid="outcome-card"], [data-testid="manage-rfq"] > summary').first()).toBeVisible();
+  const manage = page.locator('[data-testid="manage-rfq"]:not([open]) > summary');
+  if (await manage.isVisible()) await manage.click();
   await expect(page.getByTestId('outcome-card')).toBeVisible();
 }
 
@@ -25,6 +28,8 @@ test.describe.serial('outcome card', () => {
     await page.getByTestId('outcome-reopen').click();
     await page.getByTestId('outcome-confirm').click();
     await expect(page.getByTestId('outcome-card')).toHaveAttribute('data-status', 'open');
+    const manage = page.locator('[data-testid="manage-rfq"]:not([open]) > summary');
+    if (await manage.isVisible()) await manage.click();
     await expect(page.getByTestId('outcome-history')).toBeVisible();   // the earlier outcome stays as history
   });
 
@@ -53,6 +58,8 @@ test.describe.serial('outcome card', () => {
     await expect(page.getByTestId('outcome-card')).toHaveAttribute('data-status', 'paused');
     await page.getByTestId('outcome-resume').click();
     await expect(page.getByTestId('outcome-card')).toHaveAttribute('data-status', 'open');
+    const manage = page.locator('[data-testid="manage-rfq"]:not([open]) > summary');
+    if (await manage.isVisible()) await manage.click();
     await page.getByTestId('outcome-cancel').click();
     await page.getByTestId('outcome-confirm').click();
     await expect(page.getByTestId('outcome-card')).toHaveAttribute('data-status', 'cancelled');

@@ -43,16 +43,17 @@ describe('Arabic', () => {
   });
 });
 
-describe("the ship", () => {
+describe('the transport animation', () => {
   const css = read('app/globals.css');
   it('moves only when the system has not asked for reduced motion', () => {
     const blocks = css.match(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/g) ?? [];
-    expect(blocks.join('\n')).toMatch(/ship-bob[\s\S]*ship-sail/);
+    expect(blocks.join('\n')).toMatch(/ship-bob[\s\S]*assist-orbit[\s\S]*assist-drive/);
     const outside = blocks.reduce((t, x) => t.replace(x, ''), css);
-    expect(outside.split('\n').filter((l) => /\.ship[^{]*\{[^}]*animation\s*:/.test(l))).toEqual([]);
+    expect(outside.split('\n').filter((l) => /\.(?:ship|assist-(?:orb|vehicle))[^{]*\{[^}]*animation\s*:/.test(l))).toEqual([]);
   });
-  it('sails the other way in right-to-left', () => {
-    expect(css).toMatch(/\[dir='rtl'\] \.assist-sea\[data-busy\] \.ship-sail \{ animation-name: ship-sail-rtl; \}/);
-    expect(css).toMatch(/@keyframes ship-sail-rtl/);
+  it('staggers three vehicles over the shared 15-second animation', () => {
+    expect(css).toContain('assist-drive 15s linear var(--vehicle-delay, 0s) infinite');
+    expect(css).toMatch(/\.assist-vehicle-truck \{ --vehicle-delay: -10s; \}/);
+    expect(css).toMatch(/\.assist-vehicle-plane \{ --vehicle-delay: -5s; \}/);
   });
 });

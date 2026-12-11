@@ -32,7 +32,7 @@ async function askOnce(page: Page, lang: Lang, option: string) {
 }
 const leg = (page: Page) => page.getByTestId('booking-leg').first();
 /** The smart folder (decision 63) of the inbox: the RFQ rows it lists, by their text. */
-async function smartFolder(page: Page, folder: 'passed_on' | 'won' | 'needs_me') {
+async function smartFolder(page: Page, folder: 'needs_me') {
   await page.goto(`/inbox?folder=${folder}`);
   await expect(page.getByTestId('smart-view')).toHaveAttribute('data-smart', folder);
   await expect(page.getByTestId('smart-view').locator('[aria-busy="true"]')).toHaveCount(0);   // loaded (the rows, or "No RFQs here")
@@ -169,9 +169,9 @@ test.describe.serial('After Won', () => {
     const handed = await sendOne(() => page.getByTestId('handover-acc-mail-send').click(), () => expect(page.getByTestId('handover-acc-sent')).toBeVisible(), 'omar@e2e.test');
     expect(handed.attachments.map((a) => a.filename)).toEqual(expect.arrayContaining([expect.stringMatching(/^Handover-accounts-.+\.pdf$/)]));
 
-    // "Passed on by me" (decision 38): the won RFQ is in that smart folder (decision 63), and no longer under "Won" or "Needs me"; it is still Sara's
-    await expect((await smartFolder(page, 'passed_on')).filter({ hasText: customer })).toHaveCount(1);
-    await expect((await smartFolder(page, 'won')).filter({ hasText: customer })).toHaveCount(0);
+    // Handover puts Sara's RFQ on the Passed on by me tab and clears Needs me.
+    await page.goto('/rfqs?category=passed');
+    await expect(page.getByTestId('board-row').filter({ hasText: customer })).toHaveCount(1);
     await expect((await smartFolder(page, 'needs_me')).filter({ hasText: customer })).toHaveCount(0);
     await page.goto(paneUrl(rfq.id));
     await expect(page.getByTestId('booking-confirmed')).toBeVisible();
@@ -204,6 +204,7 @@ test.describe.serial('After Won', () => {
     await expect(page.getByTestId('passed-on-note')).toBeVisible();
     const ops = await (await page.request.get((await page.getByTestId('handover-ops-csv').getAttribute('href'))!)).text();
     expect(ops).toContain('BK-7781');
-    await expect((await smartFolder(page, 'passed_on')).filter({ hasText: `After Won Skip ${lang}` })).toHaveCount(1);
+    await page.getByTestId('passed-on-link').click();
+    await expect(page.getByTestId('board-row').filter({ hasText: `After Won Skip ${lang}` })).toHaveCount(1);
   });
 });

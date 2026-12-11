@@ -148,6 +148,7 @@ test.describe('the RFQ pane, its tag, "Needs me" and the smart folders', () => {
     // looking at the pane: an earlier step, "What Aqeel found"
     await page.getByTestId('pane-about-toggle').click();
     if (await page.getByTestId('pane-step-check_request').isEnabled() && before.step !== 'check_request') {
+      await page.locator('.pane-history > summary').click();
       await page.getByTestId('pane-step-check_request').click();
       await expect(page.getByTestId('pane-looking-back')).toBeVisible();
     }
@@ -174,7 +175,11 @@ test.describe('the RFQ pane, its tag, "Needs me" and the smart folders', () => {
     await tagIs(page, rfq.id, 'needs_check', { step: 'check_request', text: 'Needs you: check the request' });
     await expect(pane(page)).not.toHaveAttribute('data-wide', '');
     if (await page.getByTestId('name-ok').count()) await page.getByTestId('name-ok').check();
+    await expect(page.getByTestId('suggestions')).toHaveCount(0);
     await page.getByTestId('looks-right').click();
+    await tagIs(page, rfq.id, 'needs_choose_partners', { step: 'ask_partners' });
+    await expect(page.getByTestId('sourcing-draft')).toHaveCount(0);
+    await page.getByTestId('start-sourcing').click();
     // ---- ask the partners: the drafts wait for the person
     await tagIs(page, rfq.id, 'needs_send_requests', { step: 'ask_partners', text: 'Needs you: send the partner requests' });
     await expect(pane(page)).toHaveAttribute('data-step', 'ask_partners');
@@ -330,6 +335,7 @@ test.describe('the RFQ pane, its tag, "Needs me" and the smart folders', () => {
       await apiSend(page, 'POST', `/rfqs/${appr.id}/customer-name`, {});
       await page.goto(paneUrl(appr.id, 'check_request'));
       await page.getByTestId('looks-right').click();
+      await page.getByTestId('start-sourcing').click();
       await expect(page.getByTestId('asked-partners')).toBeVisible();
       await sendOne(() => page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`).getByTestId('sdraft-send').click(), async () => undefined, SEAWAY.email);
       expect((await deliver(SARA_MAILBOX, replyTo(await seawayRequest(), SEAWAY.email, SEA_TEXT))).outcome).toBe('handled');
@@ -357,6 +363,7 @@ test.describe('the RFQ pane, its tag, "Needs me" and the smart folders', () => {
     await apiSend(page, 'POST', `/rfqs/${lapse.id}/customer-name`, {});
     await page.goto(paneUrl(lapse.id, 'check_request'));
     await page.getByTestId('looks-right').click();
+    await page.getByTestId('start-sourcing').click();
     await expect(page.getByTestId('asked-partners')).toBeVisible();
     await sendOne(() => page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`).getByTestId('sdraft-send').click(), async () => undefined, SEAWAY.email);
     expect((await deliver(SARA_MAILBOX, replyTo(await seawayRequest(), SEAWAY.email, SEA_TEXT))).outcome).toBe('handled');
@@ -392,9 +399,9 @@ test.describe('the RFQ pane, its tag, "Needs me" and the smart folders', () => {
     const omar = await asPerson(browser, 'omar', info);
     let his = '';
     try { his = (await makeRfq(omar.page)).id; } finally { await omar.ctx.close(); }
-    const folders = ['needs_me', 'waiting_partners', 'waiting_customer', 'won', 'passed_on'] as const;
+    const folders = ['needs_me', 'waiting_partners', 'waiting_customer'] as const;
     const fits: Record<(typeof folders)[number], (w: Work) => boolean> = {
-      needs_me: (w) => w.needsMe, waiting_partners: (w) => w.tag.whose === 'partners', waiting_customer: (w) => w.tag.whose === 'customer', won: (w) => w.folder === 'won', passed_on: (w) => w.folder === 'passed_on',
+      needs_me: (w) => w.needsMe, waiting_partners: (w) => w.tag.whose === 'partners', waiting_customer: (w) => w.tag.whose === 'customer',
     };
     await page.goto('/inbox');
     for (const f of folders) {
@@ -424,7 +431,7 @@ test.describe('the RFQ pane, its tag, "Needs me" and the smart folders', () => {
     const made = await makeRfq(page);
     await page.goto(paneUrl(made.id, 'compare'));   // too early: the next step is shown
     await expect(pane(page)).toHaveAttribute('data-step', 'check_request');
-    await expect(page.getByTestId('pane-step-compare')).toBeDisabled();
+    await expect(page.getByTestId('pane-step-compare')).toHaveCount(0);
     await expect(page.getByTestId('pane-step-check_request')).toHaveAttribute('aria-current', 'step');
     await expect(page.getByTestId('pane-looking-back')).toHaveCount(0);
     // nothing on screen navigates: the rail's buttons are buttons, and the details are a plain link

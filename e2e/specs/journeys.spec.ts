@@ -89,17 +89,21 @@ async function sendDraftTo(page: Page, lang: Lang, partner: { name: string; emai
 async function askPartners(page: Page, lang: Lang, partner: { name: string; email: string }): Promise<OutMail> {
   await tickAnswers(page, lang);
   await page.getByTestId('looks-right').click();
+  await page.getByTestId('start-sourcing').click();
   await expect(page.getByTestId('asked-partners')).toBeVisible();
   return sendDraftTo(page, lang, partner);
 }
 
 /** The same, asking ONE partner only: the others in "Who to ask" are unticked before the one press. */
 async function askOnly(page: Page, lang: Lang, partner: { name: string; email: string }): Promise<OutMail> {
-  await expect(page.getByTestId('who-to-ask').locator(`[data-testid="match"][data-name="${partner.name}"]`).first()).toBeVisible();
-  for (const m of await page.getByTestId('who-to-ask').getByTestId('match').all()) {
+  await tickAnswers(page, lang);
+  await page.getByTestId('looks-right').click();
+  await expect(page.getByTestId('suggestions').locator(`[data-testid="match"][data-name="${partner.name}"]`).first()).toBeVisible();
+  for (const m of await page.getByTestId('suggestions').getByTestId('match').all()) {
     if ((await m.getAttribute('data-name')) !== partner.name && (await m.getByRole('checkbox').isChecked())) await m.getByRole('checkbox').uncheck();
   }
-  return askPartners(page, lang, partner);
+  await page.getByTestId('start-sourcing').click();
+  return sendDraftTo(page, lang, partner);
 }
 
 /** Asks one more partner once the partners were asked (a second lane, say): in the partner prices card, the others unticked, "Draft the requests", and the one draft sent with one press. */
@@ -288,6 +292,7 @@ test.describe('journeys', () => {
     // a partner request goes (the name ticked, the address left alone); the partner's answer came by phone, so the Owner pastes it, where a person would
     if (await page.getByTestId('name-confirm').count()) await page.getByTestId('name-ok').check();
     await page.getByTestId('looks-right').click();
+    await page.getByTestId('start-sourcing').click();
     await expect(page.getByTestId('asked-partners')).toBeVisible();
     await sendDraftTo(page, lang, SEAWAY);
     await toScreen(page, 'price');
@@ -411,10 +416,11 @@ test.describe('journeys', () => {
     await expect(page.getByTestId('rfq-parties')).toContainText(consignee);
 
     await toScreen(page, 'check');
-    await expect(page.getByTestId('who-to-ask').locator(`[data-testid="match"][data-name="${SEAWAY.name}"]`).first()).toBeVisible();
-    for (const m of await page.getByTestId('who-to-ask').getByTestId('match').all()) if ((await m.getAttribute('data-name')) !== SEAWAY.name) await m.getByRole('checkbox').uncheck();
     await tickAnswers(page, lang);
     await page.getByTestId('looks-right').click();
+    await expect(page.getByTestId('suggestions').locator(`[data-testid="match"][data-name="${SEAWAY.name}"]`).first()).toBeVisible();
+    for (const m of await page.getByTestId('suggestions').getByTestId('match').all()) if ((await m.getAttribute('data-name')) !== SEAWAY.name) await m.getByRole('checkbox').uncheck();
+    await page.getByTestId('start-sourcing').click();
     await expect(page.getByTestId('asked-partners')).toBeVisible();
     const draft = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`);
     await sendsNothing(async () => {

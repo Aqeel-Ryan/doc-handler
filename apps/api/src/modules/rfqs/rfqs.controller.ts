@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Pu
 import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
-import { HANDOVER_OUTSIDE, shownCount, addTimeline, audit, canEditRfq, canPassOn, factsOf, invalidateFor, listAutoConfirmations, loadPortResolver, portModeOfLane, flagDuplicatesFor, recordFieldSources, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
+import { HANDOVER_OUTSIDE, shownCount, addTimeline, audit, canEditRfq, canPassOn, factsOf, invalidateFor, listAutoConfirmations, loadPortResolver, plainPlaceName, portModeOfLane, flagDuplicatesFor, recordFieldSources, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
 import { ColleagueError, mustBeInside, cardVisibleSql, addSecondLane, answerReview, claimRfq, copyFromRfq, repeatSources, RepeatError, confirmCustomerName, pickCustomer, PickError, createRfq, storeMailParties, LaneError, listReviews, NameError, passOnRfq, quotationSent, raiseCustomerLegReview, removeSecondLane, reopenReview, updateLane, pasteView, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft, redoQuestionsLanguage, confirmImageRfq, currentImageValues, imageReadView, ImageRfqError, markImageRead, AddressError, confirmCustomerAddress, customerAddressView, noteGoodsEdit, answerCargoFlag, CargoFlagError, type CargoFlagAnswer , withReeferBoxFlag } from '@spot/intake/service';
 import { assemble, IMAGE_EDITABLE_FIELDS, IMAGE_EVIDENCE_MAX, IMAGE_FIELDS, readParties, readPlainRequest, type Facts, type ImageField } from '@spot/intake';
 import { makeReadEnquiryImages } from '@spot/vision';
@@ -54,7 +54,8 @@ const CHECK_REQUEST = z.object({
   accept: z.literal(true).optional(),
   /** The recommended fields the person took into their own hands with Edit (their targets): the button does not accept a recommendation for them. */
   edited: z.array(z.string().max(80)).max(20).optional(),
-  /** "Looks right, ask the partners": makes the drafts (nothing is sent). */
+  confirm: z.literal(true).optional(),
+  /** Legacy combined check and draft action: makes the drafts (nothing is sent). */
   start: z.object({ partnerIds: z.array(z.string().uuid()).max(100).optional() }).strict().optional(),
 }).strict();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -183,7 +184,8 @@ export class RfqsController {
   private async visible(req: AuthedRequest, tx: Tx, id: string) {
     if (!UUID.test(id)) throw notFound();
     const v = this.viewer(req);
-    const r = (await tx.query(`SELECT r.* FROM rfq r WHERE r.id = $2 AND ${rfqVisibleSql(v, 1)}`, [req.session.id, id])).rows[0];
+    const r = (await tx.query(`SELECT r.*, to_char(r.ready_date, 'YYYY-MM-DD') AS ready_date, to_char(r.needed_by, 'YYYY-MM-DD') AS needed_by
+      FROM rfq r WHERE r.id = $2 AND ${rfqVisibleSql(v, 1)}`, [req.session.id, id])).rows[0];
     if (!r) throw notFound();
     return r as Record<string, any>;
   }
@@ -221,9 +223,14 @@ export class RfqsController {
   }
 
   @Get()
-  async list(@Req() req: AuthedRequest, @Query('scope') scope?: string, @Query('tab') tab?: string, @Query('limit') limitRaw?: string) {
+  async list(@Req() req: AuthedRequest, @Query('scope') scope?: string, @Query('tab') tab?: string, @Query('limit') limitRaw?: string, @Query('category') category?: string, @Query('page') pageRaw?: string) {
     // the newest 200 by default; a caller that needs more (a test that reads every RFQ it may see) asks up to 1000. Visibility is the same.
     const limit = limitRaw && /^\d{1,4}$/.test(limitRaw) ? Math.min(Math.max(Number(limitRaw), 1), 1000) : 200;
+    const categories: Record<string, string[]> = { ongoing: ['open', 'paused'], success: ['won'], rejected: ['lost', 'cancelled', 'expired'] };
+    const statuses = category && Object.hasOwn(categories, category) ? categories[category] : undefined;
+    if (category !== undefined && !statuses) throw new Coded(400, 'invalid', 'That RFQ category does not exist.');
+    const page = pageRaw && /^\d{1,6}$/.test(pageRaw) ? Math.max(1, Number(pageRaw)) : 1;
+    const paged = !!statuses || (scope === 'passed' && pageRaw !== undefined);
     // there is no "all RFQs": the scope is mine, unassigned or passed on by me (or none: what this person may see); a manager's list is their coordinators' RFQs, read only
     if (scope !== undefined && scope !== '' && scope !== 'mine' && scope !== 'unassigned' && scope !== 'passed') throw new Coded(400, 'invalid', 'The scope is mine, unassigned or passed.');
     if (!can(req.session, 'rfq.view') && !can(req.session, 'rfq.view_managed')) throw forbidden('You do not see RFQs.');
@@ -234,7 +241,7 @@ export class RfqsController {
       // Open and paused RFQs, and the ones that CLOSED AS EXPIRED in the last 14 days: the expiry has no alert (docs/records/ALERTS-QUIET.md), so it is shown here as the state "Expired".
       // "Passed on by me" (decision 38, round 2.3): the person's OWN RFQs after hand-over, at the moment they chose (rfq.passed_on_at). A list scope and a flag, not a reassignment: the person still holds them and
       // can edit them. They include the WON ones (closed), the last 90 days, newest first, and they are not in "Mine" any more. (The earlier meaning, an RFQ handed to another coordinator, is gone.)
-      const where = scope === 'passed'
+      const where = statuses ? [vis, 'r.status = ANY($2::text[])'] : scope === 'passed'
         ? [vis, `r.assignee_id = $1::uuid AND r.passed_on_at IS NOT NULL AND r.passed_on_at > now() - interval '90 days'`]
         : [vis, `(r.status IN ('open', 'paused') OR (r.status = 'expired' AND r.closed_at > now() - interval '14 days') OR (r.status = 'won' AND r.passed_on_at IS NULL AND r.won_at > now() - interval '90 days'))`];   // a WON RFQ that is not yet passed on stays reachable (its Booking card): it shows as Won in Mine, Unassigned and the default list until it moves to Passed on by me
       if (scope === 'mine') where.push(`r.assignee_id = $1::uuid AND r.passed_on_at IS NULL`);
@@ -253,9 +260,9 @@ export class RfqsController {
          FROM rfq r LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id
                     LEFT JOIN app_user u ON u.id = r.assignee_id AND u.tenant_id = r.tenant_id
                     LEFT JOIN app_user cu ON cu.id = r.created_by_id AND cu.tenant_id = r.tenant_id
-         WHERE ${where.join(' AND ')} ORDER BY r.created_at DESC LIMIT ${limit}`, [me])).rows;
+         WHERE ${where.join(' AND ')} ORDER BY r.created_at DESC, r.id DESC LIMIT ${paged ? limit + 1 : limit} OFFSET ${paged ? (page - 1) * limit : 0}`, statuses ? [me, statuses] : [me])).rows;
       const n = async (extra: string) => Number((await tx.query(`SELECT count(*)::int AS n FROM rfq r WHERE ${vis} AND r.status IN ('open','paused') ${extra}`, [me])).rows[0].n);
-      const items = rows.map((r) => {
+      const items = rows.slice(0, limit).map((r) => {
         const s = statusOf(r);
         return {
           id: r.id, reference: r.reference, customer: r.customer_name ?? r.customer_name_read, lane: r.lane, mode: r.mode, status: s.label, statusTone: s.tone,
@@ -264,7 +271,7 @@ export class RfqsController {
       });
       const needPerson = managed ? 0 : Number((await tx.query(`SELECT count(*)::int AS n FROM triage_item t WHERE state = 'open' AND t.kind = 'processing_failed' AND ${cardVisibleSql('t', 1)}`, [me])).rows[0].n);
       return {
-        items, ...(managersOff ? { managersOff: true } : {}),
+        items, ...(paged ? { hasMore: rows.length > limit } : {}), ...(managersOff ? { managersOff: true } : {}),
         counts: { mine: await n(`AND r.assignee_id = $1::uuid AND r.passed_on_at IS NULL`), passed: Number((await tx.query(`SELECT count(*)::int AS n FROM rfq r WHERE ${vis} AND r.assignee_id = $1::uuid AND r.passed_on_at IS NOT NULL AND r.passed_on_at > now() - interval '90 days'`, [me])).rows[0].n), unassigned: await n(`AND r.assignee_id IS NULL`), seen: await n(''), todo: await n(`AND (r.assignee_id IS NULL OR r.assignee_id = $1::uuid)`) },
         banners: { unassigned: await n(`AND r.assignee_id IS NULL`), needPerson, reviewsOpen: await n(`AND (r.assignee_id IS NULL OR r.assignee_id = $1::uuid) AND EXISTS (SELECT 1 FROM lane_review v WHERE v.rfq_id = r.id AND v.state = 'open') AND NOT EXISTS (SELECT 1 FROM customer_quote cq WHERE cq.rfq_id = r.id AND (cq.status = 'accepted' OR (cq.status = 'sent' AND r.revision_opened_at IS NULL)))`) },
       };
@@ -419,11 +426,11 @@ export class RfqsController {
       const contact = r.contact_id ? (await tx.query(`SELECT id, name, email FROM customer_contact WHERE id = $1`, [r.contact_id])).rows[0] : null;
       const resolver = await loadPortResolver(tx);
       const placeOf = (written: string | null, code: string | null, mode: string) => {
-        if (code) return { text: written, locode: code, name: resolver.ref(code)?.name ?? code, status: 'known' as const };
+        if (code) return { text: written, locode: code, name: plainPlaceName(resolver.ref(code)?.name ?? code), status: 'known' as const };
         if (!written) return { text: null, locode: null, name: null, status: 'empty' as const };
         const x = resolver.resolve(written, null, modeOf(mode));
-        if (x.status === 'known') return { text: written, locode: null, name: x.name, status: 'uncertain' as const, suggestions: [{ code: x.code, name: x.name, country: x.country, score: 1, ...(x.assumed ? { assumed: x.assumed } : {}) }] };
-        return { text: written, locode: null, name: null, status: 'uncertain' as const, suggestions: x.status === 'uncertain' ? x.suggestions : [] };
+        if (x.status === 'known') return { text: written, locode: null, name: plainPlaceName(x.name), status: 'uncertain' as const, suggestions: [{ code: x.code, name: plainPlaceName(x.name), country: x.country, score: 1, ...(x.assumed ? { assumed: x.assumed } : {}) }] };
+        return { text: written, locode: null, name: null, status: 'uncertain' as const, suggestions: x.status === 'uncertain' ? x.suggestions.map((place) => ({ ...place, name: plainPlaceName(place.name) })) : [] };
       };
       const lanes = (await tx.query(`SELECT * FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq`, [id])).rows.map((l) => ({
         id: l.id, seq: l.seq, mode: l.mode, origin: placeOf(l.origin_text, l.origin_locode, l.mode), dest: placeOf(l.dest_text, l.dest_locode, l.mode), equipment: l.equipment,
@@ -435,6 +442,12 @@ export class RfqsController {
       const dupRow = r.possible_duplicate_of ? (await tx.query(`SELECT d.reference, u.display_name AS assignee_name FROM rfq d LEFT JOIN app_user u ON u.id = d.assignee_id AND u.tenant_id = d.tenant_id WHERE d.id = $1`, [r.possible_duplicate_of])).rows[0] : null;
       const dup = dupRow ? { reference: dupRow.reference as string, assigneeName: (dupRow.assignee_name as string | null) ?? null } : null;
       const timeline = (await timelineFor(tx, id)).map((t) => ({ id: t.id, at: t.at, actor: t.actor, actorName: t.actor_name ?? null, automatic: t.automatic, kind: t.kind, data: t.data }));
+      const replied = await tx.query(`
+        SELECT EXISTS (
+          SELECT 1 FROM (SELECT max(sent_at) AS sent_at FROM customer_quote WHERE rfq_id = $1) q
+          WHERE EXISTS (SELECT 1 FROM customer_answer a WHERE a.rfq_id = $1 AND a.created_at >= q.sent_at)
+             OR EXISTS (SELECT 1 FROM rfq_mail_ref m WHERE m.rfq_id = $1 AND m.role = 'customer' AND m.direction = 'in' AND m.received_at >= q.sent_at)
+        ) AS replied`, [id]);
       const s = statusOf(r as { stage: string; status: string });
       return {
         rfq: {
@@ -447,7 +460,7 @@ export class RfqsController {
           customerAddress: customerAddressView(r as never, r.customer_email_confirmed_by ? nm.get(r.customer_email_confirmed_by) ?? null : null),
           possibleDuplicateOf: dup, replyToRequester: r.reply_to_requester, canEdit: this.editable(req, r), canClaim: r.assignee_id === null && can(req.session, 'rfq.work'), canPassOn: canPassOn(viewerOf(req), { assignee_id: r.assignee_id }),
         },
-        lanes, messages, timeline, readiness, reviews, confirmations: await listAutoConfirmations(tx, id), quotationSent: await quotationSent(tx, id), parties: await getRfqParties(tx, id), imageRead: await this.imageReadFor(tx, req, id, r),
+        lanes, messages, timeline, readiness, reviews, customerRepliedAfterQuotation: replied.rows[0]?.replied === true, confirmations: await listAutoConfirmations(tx, id), quotationSent: await quotationSent(tx, id), parties: await getRfqParties(tx, id), imageRead: await this.imageReadFor(tx, req, id, r),
       };
     });
   }
@@ -661,6 +674,16 @@ export class RfqsController {
       if (accepted.length) await noteAccepted(tx, req.actor, id, accepted);
       // what was shown to this person and could not be applied (the entry changed since, the value no longer fits, the person may not set it): said, not hidden
       const notApplied = a ? await shownCount(tx, id, req.session.id, [...skip]) : 0;
+      if (b.confirm) {
+        await tx.query('SELECT id FROM rfq WHERE id = $1 FOR UPDATE', [id]);
+        const readiness = (await rfqReadiness(tx, id)).partnerRequests;
+        if (!readiness.ok) throw new Coded(409, 'not_ready', readiness.missing[0]?.text ?? 'Check the request before asking partners.', { answer: 'start', missing: readiness.missing });
+        await fresh();
+        if (r.status !== 'open') throw new Coded(409, 'conflict', 'Only an open RFQ can move to partner requests.');
+        const recorded = await tx.query("SELECT 1 FROM timeline_event WHERE rfq_id = $1 AND kind = 'rfq.request_confirmed' LIMIT 1", [id]);
+        if (!recorded.rowCount) await addTimeline(tx, { rfqId: id, actor: req.actor, kind: 'rfq.request_confirmed' });
+        answered.push('confirm');
+      }
       let started: unknown = null;
       if (b.start) { started = await named('start', () => startSourcing(tx, req.actor, id, { partnerIds: b.start!.partnerIds, now: this.deps.now() })); answered.push('start'); }
       return { ok: true, answered, started, accepted: accepted.length, notApplied };

@@ -9,13 +9,14 @@ import { paneHref, paneLink } from '@/lib/pane';
 import { Icon } from '@/components/ui';
 import { T, useTr } from '@/components/T';
 import { Ship } from './Ship';
+import { Plane, Truck } from './Transport';
 import { Markdown } from './Markdown';
 import { ConfirmCard } from './ConfirmCard';
 import { DraftBlock } from './DraftBlock';
 
 interface Ctx {
   status: AqeelStatus | null; turns: Turn[]; busy: boolean; error: string | null; open: boolean; draft: string;
-  setDraft: (s: string) => void; ask: (input: { question: string } | { starter: string; label: string }) => Promise<void>; openDock: () => void; minimise: () => void; newChat: () => Promise<void>;
+  setDraft: (s: string) => void; ask: (input: { question: string } | { starter: string; label: string }) => Promise<void>; openDock: () => void; minimise: () => void; newChat: (close?: boolean) => Promise<void>;
   confirm: (e: CardEntry) => Promise<void>; showAgain: (e: CardEntry) => Promise<void>; dismiss: (e: CardEntry) => Promise<void>; useTyped: (messageId: string) => Promise<string | null>;
 }
 const AqeelContext = createContext<Ctx | null>(null);
@@ -61,6 +62,7 @@ export function AssistantProvider({ children, initial }: { children: React.React
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const loaded = useRef(false);
+  const conversationVersion = useRef(0);
   // the layout reads the status again when a page asks for a refresh (the Owner saved the settings)
   useEffect(() => { setStatus(initial); if (initial && !initial.enabled) setOpen(false); }, [initial]);
 
@@ -72,10 +74,12 @@ export function AssistantProvider({ children, initial }: { children: React.React
   const loadHistory = useCallback(async () => {
     if (loaded.current) return;
     loaded.current = true;
+    const version = conversationVersion.current;
     const r = await apiFetch('/aqeel/conversation').catch(() => null);
+    if (version !== conversationVersion.current) return;
     if (!r?.ok) { loaded.current = false; return; }
     const before = await history(((await r.json()) as { messages: StoredMessage[] }).messages);
-    setTurns((now) => (now.length ? now : before));
+    if (version === conversationVersion.current) setTurns((now) => (now.length ? now : before));
   }, []);
 
   const patchCard = useCallback((id: string, patch: Partial<CardEntry>) => {
@@ -159,11 +163,15 @@ export function AssistantProvider({ children, initial }: { children: React.React
     return null;
   };
 
-  const newChat = async () => {
-    const r = await apiFetch('/aqeel/conversation', { method: 'DELETE' });
-    if (!r.ok) { setError(await errorText(r)); return; }
+  const newChat = async (close = false) => {
+    setBusy(true);
+    const r = await apiFetch('/aqeel/conversation', { method: 'DELETE' }).catch(() => null);
+    setBusy(false);
+    if (!r?.ok) { setError(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.')); return; }
+    conversationVersion.current += 1;
     loaded.current = true;
     setTurns([]); setError(null); setDraft('');
+    if (close) setOpen(false);
   };
 
   const value: Ctx = {
@@ -175,7 +183,7 @@ export function AssistantProvider({ children, initial }: { children: React.React
 
 /**
  * The launcher and the docked chat: bottom end (left in Arabic, by logical properties), a full-height sheet on phones. Opening puts the cursor in the box; Escape minimises and returns
- * to the launcher. There is no full-page view. The ship bobs on the launcher (hover only) and sails while Aqeel works.
+ * to the launcher. The transport animation stays visible while the chat is open.
  */
 export function AssistantDock() {
   const a = useAqeel();
@@ -187,11 +195,13 @@ export function AssistantDock() {
   const wasOpen = useRef(false);
   const reached = !!a.status?.cap.reached;
   useEffect(() => {
-    if (a.open) (reached ? dock.current : input.current)?.focus();
+    if (a.open) (reached || window.matchMedia('(max-width: 600px)').matches ? dock.current : input.current)?.focus();
     else if (wasOpen.current) fab.current?.focus();
     wasOpen.current = a.open;
   }, [a.open]);
-  useEffect(() => { if (a.open) list.current?.scrollTo({ top: list.current.scrollHeight }); }, [a.open, a.turns.length, a.busy]);
+  useEffect(() => {
+    if (a.open && list.current) list.current.scrollTop = a.turns.length || a.busy ? list.current.scrollHeight : 0;
+  }, [a.open, a.turns.length, a.busy]);
   if (!a.status?.enabled) return null;
   const { cap, starters, modelAvailable } = a.status;
   if (!a.open) {
@@ -206,23 +216,27 @@ export function AssistantDock() {
   const send = () => { if (!reached && !a.busy && a.draft.trim()) void a.ask({ question: a.draft }); };
   const chips = (
     <div className="assist-starters" data-testid="assistant-starters">
-      {starters.map((s) => <button key={s.key} type="button" className="chip-btn" disabled={a.busy} data-starter={s.key} onClick={() => void a.ask({ starter: s.key, label: s.label })}>{s.label}</button>)}
+      {starters.map((s) => <button key={s.key} type="button" className="chip-btn" disabled={a.busy} data-starter={s.key} onClick={() => void a.ask({ starter: s.key, label: s.label })}>{s.label}<Icon name="arrow" size={16} /></button>)}
     </div>
   );
   return (
-    <section ref={dock} tabIndex={-1} className="assist-dock" role="dialog" aria-modal="false" aria-label={tr('Aqeel, the assistant')} data-testid="assistant-dock" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); a.minimise(); } }}>
+    <section ref={dock} tabIndex={-1} className="assist-dock" data-active={a.turns.length > 0 || a.busy ? '' : undefined} role="dialog" aria-modal="false" aria-label={tr('Aqeel, the assistant')} data-testid="assistant-dock" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); a.minimise(); } }}>
       <header className="assist-head">
         <span className="assist-title"><b><T>Aqeel</T></b><small data-testid="assistant-status" data-busy={a.busy ? '' : undefined}>{a.busy ? tr('Working on it…') : tr('Ready')}</small></span>
         <span className="assist-tools">
           <button type="button" className="icon-btn" aria-label={tr('New chat (clears this conversation)')} title={tr('New chat (clears this conversation)')} disabled={a.busy} data-testid="assistant-new" onClick={() => void a.newChat()}><Icon name="plus" size={18} /></button>
           <button type="button" className="icon-btn" aria-label={tr('Minimise')} title={tr('Minimise')} data-testid="assistant-minimise" onClick={a.minimise}><Icon name="minus" size={18} /></button>
+          <button type="button" className="icon-btn" aria-label={tr('Close and clear chat')} title={tr('Close and clear chat')} disabled={a.busy} data-testid="assistant-close" onClick={() => void a.newChat(true)}><Icon name="x" size={18} /></button>
         </span>
       </header>
-      <div className="assist-sea" aria-hidden data-busy={a.busy ? '' : undefined}><Ship size={26} className="ship-sail" /></div>
+      <div className="assist-orb" aria-hidden="true">
+        <div className="assist-vehicle assist-vehicle-ship"><Ship size={72} /></div>
+        <div className="assist-vehicle assist-vehicle-truck"><Truck /></div>
+        <div className="assist-vehicle assist-vehicle-plane"><Plane /></div>
+      </div>
       <div className="assist-list" ref={list} role="log" aria-live="polite" aria-label={tr('Conversation')} tabIndex={0}>
         {a.turns.length === 0 && !a.busy && (
           <div className="assist-empty" data-testid="assistant-empty">
-            <Ship size={64} className="ship-calm" />
             <p><T>Hello! Ask me about your RFQs, or how to do something in the app.</T></p>
             {chips}
           </div>
@@ -245,9 +259,9 @@ export function AssistantDock() {
       {cap.warning && <p className="assist-note" role="status" data-testid="assistant-warning">{cap.warning}</p>}
       {!modelAvailable && !reached && <p className="assist-note" data-testid="assistant-nomodel"><T>Free questions are not available right now. The buttons and an RFQ reference still work.</T></p>}
       <form className="assist-foot" onSubmit={(e) => { e.preventDefault(); send(); }}>
-        <textarea ref={input} className="input" rows={1} name="assistant-question" data-testid="assistant-input" dir="auto" maxLength={20000} value={a.draft} disabled={reached} placeholder={tr('Ask about an RFQ, or how to do something')} aria-label={tr('Your question')}
+        <textarea ref={input} className="input" rows={2} name="assistant-question" data-testid="assistant-input" dir="auto" maxLength={20000} value={a.draft} disabled={reached} placeholder={tr('Your question')} aria-label={tr('Your question')}
           onChange={(e) => a.setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
-        <button className="button primary" type="submit" disabled={reached || a.busy || !a.draft.trim()} data-testid="assistant-send"><T>Ask</T></button>
+        <button className="button primary" type="submit" disabled={reached || a.busy || !a.draft.trim()} data-testid="assistant-send" aria-label={tr('Ask')} title={tr('Ask')}><Icon name="send" size={18} /></button>
       </form>
     </section>
   );

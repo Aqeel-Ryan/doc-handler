@@ -25,7 +25,7 @@ export const STEP_WORDS: Record<StepKey, string> = {
 
 /** The tag's words (decision 61), by code; `{replied}`, `{asked}` and `{date}` come from the tag's params. An unknown code shows no words rather than a wrong one. */
 export const TAG_WORDS: Record<string, string> = {
-  needs_check: uiText('Needs you: check the request'), needs_send_requests: uiText('Needs you: send the partner requests'),
+  needs_check: uiText('Needs you: check the request'), needs_choose_partners: uiText('Needs you: choose the partners'), needs_send_requests: uiText('Needs you: send the partner requests'),
   waiting_partners: uiText('Waiting on partners, {replied} of {asked} replied'), needs_partner_reply_read: uiText('Needs you: a partner reply needs you'),
   no_partner_reply: uiText('Needs you: no partner replied in time'), needs_compare: uiText('Needs you: compare prices'), needs_quotation: uiText('Needs you: set the price'),
   needs_send_quotation: uiText('Needs you: send the quotation'), waiting_manager: uiText('Waiting on your manager'), approval_back: uiText('Needs you: your manager answered'),

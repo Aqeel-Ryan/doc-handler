@@ -83,7 +83,11 @@ test('the list is the mailbox\'s own order, its unread count equals the provider
   await expect(row(page, 'Documents attached').locator('.mark')).toHaveCount(1);
   await expect(row(page, 'Plain unread enquiry').locator('.row-from')).toHaveAttribute('title', 'layla@carrier-one.test');
   await expect(row(page, 'Plain unread enquiry').locator('time')).toHaveText(/\d/);
-  // older mail
+  // Scrolling loads older mail without clicking Show older.
+  const firstPageCount = await rows(page).count();
+  const list = page.getByTestId('mail-panel');
+  await list.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await expect.poll(() => rows(page).count()).toBeGreaterThan(firstPageCount);
   await loadAll(page);
   await expect(rows(page)).toHaveCount(await rowsExpected(page, false));
   await expect(page.getByTestId('older')).toHaveCount(0);
@@ -101,7 +105,7 @@ test('no tabs any more: the smart folders (Needs me first) above the mail folder
   await go(page);
   await expect(page.getByRole('tab')).toHaveCount(0);   // "To do" and "All" are gone (decision 62: "Needs me" is a filter and a smart folder)
   await expect(page.getByTestId('tab-todo')).toHaveCount(0);
-  for (const f of ['needs_me', 'waiting_partners', 'waiting_customer', 'won', 'passed_on']) await expect(page.getByTestId(`smart-${f}`)).toBeVisible();
+  for (const f of ['needs_me', 'waiting_partners', 'waiting_customer']) await expect(page.getByTestId(`smart-${f}`)).toBeVisible();
   for (const k of ['inbox', 'sent', 'drafts', 'archive', 'junk']) await expect(page.getByTestId(`folder-${k}`)).toBeVisible();
   await expect(page.getByTestId('mail-search')).toBeVisible();
   // step 3c: the compose buttons are there (Reply, Reply all, Forward on a mail, New mail in the list header) but pressing none of them sends or changes anything: the only buttons that send are Send in an open editor
@@ -147,7 +151,7 @@ test('merely loading, scrolling, searching, switching folders and mailboxes, ref
   await rows(page).first().focus();
   for (const key of ['ArrowDown', 'ArrowDown', 'j', 'k', 'ArrowUp']) await page.keyboard.press(key);
   await page.waitForTimeout(500);
-  await expect(page.getByTestId('convo-empty')).toBeVisible();   // focus never opened anything
+  await expect(page.getByTestId('inbox')).not.toHaveAttribute('data-focus', '');
   const after = await state();
   expect(after.writes).toEqual([]);
   expect(flags(after, 'sara@e2e.test')).toEqual(flags(before, 'sara@e2e.test'));
@@ -229,7 +233,7 @@ test('mark unread, flag and archive work and the list follows without a reload',
   await open(page, 'Customs paperwork flagged');
   await page.getByTestId('act-archive').click();
   await expect(row(page, 'Customs paperwork flagged')).toHaveCount(0);
-  await expect(page.getByTestId('convo-empty')).toBeVisible();
+  await expect(page.getByTestId('conversation')).toHaveAttribute('data-preview', '');
   expect(flags(await state(), 'sara@e2e.test')['m-flag']).toBe('rf:archive');
   await page.getByTestId('folder-archive').click();
   await expect(row(page, 'Customs paperwork flagged')).toBeVisible();
@@ -343,7 +347,7 @@ test('the keyboard: Tab reaches the list, arrows and j/k move along the rows wit
   await expect(rows(page).nth(2)).toBeFocused();
   await page.keyboard.press('k');
   await expect(rows(page).nth(1)).toBeFocused();
-  await expect(page.getByTestId('convo-empty')).toBeVisible();
+  await expect(page.getByTestId('conversation')).toHaveAttribute('data-preview', '');
   expect((await state()).writes).toEqual([]);
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('conversation')).toBeVisible();

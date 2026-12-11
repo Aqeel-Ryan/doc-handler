@@ -70,3 +70,18 @@ describe('a page ordered here', () => {
     expect(sortPage(page, 'date', 'asc').map((x) => x.receivedAt)).toEqual(['2026-12-01', '2026-12-02', '2026-12-03']);
   });
 });
+
+describe('Outlook folder continuation', () => {
+  it('passes the OData folder key and skip query back to Graph unchanged', async () => {
+    const { GraphPort } = await import('../src/inbox/graph.ts');
+    const { vi } = await import('vitest');
+    const base = 'https://graph.microsoft.com';
+    const next = `${base}/v1.0/me/mailFolders('FolderId==')/messages?$top=25&$skip=25`;
+    const readJson = vi.fn().mockResolvedValueOnce({ value: [], '@odata.nextLink': next }).mockResolvedValueOnce({ value: [] });
+    const port = new GraphPort({ readJson } as unknown as ConstructorParameters<typeof GraphPort>[0], base);
+    const first = await port.list('FolderId==');
+    await expect(port.list('OtherFolder', { cursor: first.nextCursor })).rejects.toThrow('bad cursor');
+    await port.list('FolderId==', { cursor: first.nextCursor });
+    expect(readJson).toHaveBeenLastCalledWith(next);
+  });
+});

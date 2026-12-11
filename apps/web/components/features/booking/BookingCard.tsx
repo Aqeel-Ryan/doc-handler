@@ -19,7 +19,7 @@ const TONE: Record<string, Tone> = { asking: 'need', protection_drafted: 'need',
  * Nothing here sends mail by itself: "Write the booking confirmation" makes a DRAFT, and a person reads it and presses Send (the one Send route, with every check). "Booking confirmed" means a person sent the
  * confirmation to the partner; it is not the partner's guarantee, and the card says so.
  */
-export function BookingCard({ rfqId, data }: { rfqId: string; data: BookingData }) {
+export function BookingCard({ rfqId, data, phase }: { rfqId: string; data: BookingData; phase?: 'protection' | 'booking' | 'handover' }) {
   const tr = useTr();
   const router = useRouter();
   const base = `/rfqs/${encodeURIComponent(rfqId)}/booking`;
@@ -46,7 +46,12 @@ export function BookingCard({ rfqId, data }: { rfqId: string; data: BookingData 
     return true;
   }
   const sh = data.parties.find((p) => p.role === 'shipper'), co = data.parties.find((p) => p.role === 'consignee');
-  const needsParties = data.legs.some((l) => l.state === 'ready' && !l.confirmation.messageId);
+  const legs = data.legs.filter(({ state }) => {
+    if (phase === 'handover') return state === 'confirmed';
+    const booking = state === 'ready' || state === 'confirmed' || state === 'booking_declined';
+    return !phase || (phase === 'booking' ? booking : !booking);
+  });
+  const needsParties = legs.some((l) => l.state === 'ready' && !l.confirmation.messageId);
   return (
     <Card as="section" className="section-card" aria-labelledby="booking-h" data-testid="booking-card">
       <h2 id="booking-h"><T>Booking</T></h2>
@@ -59,7 +64,7 @@ export function BookingCard({ rfqId, data }: { rfqId: string; data: BookingData 
       {data.passedOnAt && (
         <p className="notice" role="status" data-testid="passed-on-note">
           <T>This RFQ is now in “Passed on by me”. It is still yours and you can still work on it.</T>{' '}
-          <Link href="/inbox?folder=passed_on" data-testid="passed-on-link"><T>Open the list</T></Link>
+          <Link href="/rfqs?category=passed" data-testid="passed-on-link"><T>Open the list</T></Link>
         </p>
       )}
       {asking && <AskOnce inline choices={asking} onDone={() => { setAsking(null); router.refresh(); }} />}
@@ -83,8 +88,8 @@ export function BookingCard({ rfqId, data }: { rfqId: string; data: BookingData 
         </div>
       )}
       {err && <p className="form-error" role="alert" data-testid="booking-error">{err}</p>}
-      {data.legs.map((l) => <Leg key={l.id} rfqId={rfqId} data={data} l={l} post={post} busy={busy} />)}
-      {data.anyConfirmed && <HandoverMail rfqId={rfqId} canEdit={data.canEdit} mails={data.handoverMails} />}
+      {legs.map((l) => <Leg key={l.id} rfqId={rfqId} data={data} l={l} post={post} busy={busy} />)}
+      {phase !== 'protection' && phase !== 'booking' && data.anyConfirmed && <HandoverMail rfqId={rfqId} canEdit={data.canEdit} mails={data.handoverMails} />}
     </Card>
   );
 }

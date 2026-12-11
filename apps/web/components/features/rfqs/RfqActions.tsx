@@ -99,9 +99,9 @@ export function CustomerPick({ need, customer, value, onChange, refusal }: { nee
 }
 
 /**
- * The customer's name was made from a mail and is "not confirmed". The person says it is right or types the corrected name: an answer that is only SET here and posted with the one button. A quotation cannot be drafted until it is answered.
+ * The customer's name was made from a mail and is "not confirmed". The person confirms the existing name or saves a correction. A quotation cannot be drafted until it is answered.
  */
-export function NameConfirm({ name, source, canEdit, value, onChange, refusal }: { name: string; source: string | null | undefined; canEdit: boolean; value: CheckAnswers['name']; onChange: (v: CheckAnswers['name']) => void; refusal: RefusalState | null }) {
+export function NameConfirm({ name, source, canEdit, value, onChange, refusal, busy, onConfirm, onSave }: { name: string; source: string | null | undefined; canEdit: boolean; value: CheckAnswers['name']; onChange: (v: CheckAnswers['name']) => void; refusal: RefusalState | null; busy: boolean; onConfirm: () => void; onSave: () => void }) {
   const how = source ? NAME_SOURCE_WORDS[source] : undefined;
   return (
     <div className="notice" data-testid="name-confirm" role="status">
@@ -109,10 +109,13 @@ export function NameConfirm({ name, source, canEdit, value, onChange, refusal }:
         <span><b><T>Customer name not confirmed:</T></b> <Latin>{name}</Latin>{how ? <> (<TD>{how}</TD>)</> : null}. <T>Partner requests can go ahead. A quotation cannot be drafted until you confirm the name.</T></span></p>
       {canEdit && (
         <div className="stack" style={{ gap: 6 }}>
-          <label className="check-row"><input type="radio" name="customerNameAnswer" data-testid="name-ok" checked={value.mode === 'ok'} onChange={() => onChange({ ...value, mode: 'ok' })} /><span><T>This name is right</T></span></label>
-          <label className="check-row"><input type="radio" name="customerNameAnswer" data-testid="name-edit" checked={value.mode === 'edit'} onChange={() => onChange({ ...value, mode: 'edit' })} /><span><T>Correct it</T></span></label>
+          <label className="check-row"><input type="radio" name="customerNameAnswer" data-testid="name-ok" checked={value.mode === 'ok'} disabled={busy} onChange={onConfirm} /><span><T>This name is right</T></span></label>
+          <label className="check-row"><input type="radio" name="customerNameAnswer" data-testid="name-edit" checked={value.mode === 'edit'} disabled={busy} onChange={() => onChange({ ...value, mode: 'edit' })} /><span><T>Correct it</T></span></label>
           {value.mode === 'edit' && (
+            <>
             <label className="field" style={{ margin: 0 }}><span className="visually-hidden"><T>Customer name</T></span><input className="input" name="customerName" dir="auto" data-testid="name-input" value={value.text} onChange={(e) => onChange({ ...value, text: e.target.value })} /></label>
+            <div><button type="button" className="button small" data-testid="name-save" disabled={busy || !value.text.trim()} onClick={onSave}><T>Save</T></button></div>
+            </>
           )}
         </div>
       )}
@@ -153,7 +156,7 @@ export function AddressConfirm({ view, canEdit, value, onChange, refusal }: { vi
  * What is still missing before partner requests can start, by field; and, for a possible duplicate, the one decision a person can make here: a note on why it is not one (typing it is the answer; the hold is released
  * when the one button is pressed). `link` says where the places and the equipment are fixed.
  */
-export function Readiness({ missing, canEdit, note, onNote, refusal, fixHref }: { missing: Array<{ field: string; text: string }>; canEdit: boolean; note: string; onNote: (v: string) => void; refusal: RefusalState | null; fixHref?: string }) {
+export function Readiness({ missing, canEdit, note, onNote, refusal, fixHref, onFix }: { missing: Array<{ field: string; text: string }>; canEdit: boolean; note: string; onNote: (v: string) => void; refusal: RefusalState | null; fixHref?: string; onFix?: () => void }) {
   const tr = useTr();
   const lang = useLang();
   return (
@@ -162,7 +165,7 @@ export function Readiness({ missing, canEdit, note, onNote, refusal, fixHref }: 
       <ul style={{ margin: '0 0 8px', paddingInlineStart: 22 }}>
         {missing.map((m) => <li key={m.field} data-field={m.field}>{READINESS_WORDS[m.field] ? <TD>{READINESS_WORDS[m.field]!}</TD> : readinessLine(m, lang)}</li>)}
       </ul>
-      {fixHref && missing.some((m) => !['duplicate', 'customer', 'image_unconfirmed', 'customer_name', 'cargo_dangerous_goods', 'cargo_reefer'].includes(m.field)) && <p style={{ margin: '0 0 8px' }}><Link href={fixHref} className="task-link" data-testid="fix-on-rfq"><T>Fix it under Edit details</T></Link></p>}
+      {fixHref && missing.some((m) => !['duplicate', 'customer', 'image_unconfirmed', 'customer_name', 'cargo_dangerous_goods', 'cargo_reefer'].includes(m.field)) && <p style={{ margin: '0 0 8px' }}><Link href={fixHref} onClick={onFix} className="task-link" data-testid="fix-on-rfq"><T>Fix it under Edit details</T></Link></p>}
       {canEdit && missing.some((m) => m.field === 'duplicate') && (
         <div className="stack" style={{ gap: 6 }}>
           <label className="field" style={{ margin: 0 }}><span><T>Why it is not a duplicate (this releases the hold)</T></span><input className="input" name="releaseNote" dir="auto" placeholder={tr('Why it is not a duplicate')} value={note} onChange={(e) => onNote(e.target.value)} /></label>

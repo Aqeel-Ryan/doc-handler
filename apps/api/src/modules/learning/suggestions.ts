@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, placeModeOf, recordPlaceConfirmation, suggestionFor, type Scope, type Suggestion } from '@spot/kernel';
+import { addTimeline, loadPortResolver, placeModeOf, recordPlaceConfirmation, suggestionFor, type Scope, type Suggestion } from '@spot/kernel';
 import { currentImageValues, nameKey, senderScope, updateLane, IMAGE_LEARN_FIELDS } from '@spot/intake/service';
 
 /**
@@ -33,10 +33,13 @@ const item = (kind: SuggestionItem['kind'], s: Suggestion, o: Pick<SuggestionIte
 export async function placeSuggestions(tx: Tx, actor: string, rfqId: string, as: As, only?: ReadonlySet<string>): Promise<SuggestionItem[]> {
   const lanes = (await tx.query(`SELECT seq, mode, origin_text, origin_locode, dest_text, dest_locode FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq`, [rfqId])).rows as Array<Record<string, any>>;
   const out: SuggestionItem[] = [];
+  let resolver: Awaited<ReturnType<typeof loadPortResolver>> | undefined;
   for (const l of lanes) {
     for (const side of ['origin', 'dest'] as const) {
       const text = l[`${side}_text`] as string | null;
       if (!text || l[`${side}_locode`] || (only && !only.has(`lane${l.seq}.${side}`))) continue;
+      resolver ??= await loadPortResolver(tx);
+      if (resolver.countryOf(text)) continue;
       const s = await suggestionFor(tx, {
         kind: 'place', field: 'locode', scope: { type: 'company', ref: '' }, mode: placeModeOf(l.mode), phrase: text, rfqId, actor, target: `lane${l.seq}.${side}`, as,
         resolves: async (v) => typeof v === 'string' && (await tx.query(`SELECT 1 FROM ref_unlocode WHERE code = $1`, [v])).rowCount === 1,

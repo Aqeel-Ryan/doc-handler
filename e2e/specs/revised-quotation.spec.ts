@@ -30,6 +30,7 @@ test.describe('the revised quotation', () => {
     // ---- the first quotation, as ever
     await toScreen(page, rfq.id, 'check');
     await page.getByTestId('looks-right').click();
+    await page.getByTestId('start-sourcing').click();
     await expect(page.getByTestId('asked-partners')).toBeVisible();
     const request = await sendPartnerRequest(page, rfq.id);
     expect((await deliver(SARA_MAILBOX, replyTo(request, SEAWAY.email, PARTNER_REPLY))).outcome).toBe('handled');

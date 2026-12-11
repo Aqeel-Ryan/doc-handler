@@ -112,16 +112,21 @@ export class PortResolver {
     return { status: 'known', code, country: c?.country ?? code.slice(0, 2), name: c?.name ?? r.name, via, ...(assumed ? { assumed } : {}) };
   }
 
-  private countryOf(s: string): string | null {
+  countryOf(s: string): string | null {
     const k = fullKey(s);
-    const c = COUNTRY_CODES[k] ?? (/^[a-z]{2}$/.test(k) && this.countries.has(k.toUpperCase()) ? k.toUpperCase() : undefined);
-    return c && this.countries.has(c) ? c : null;
+    const code = k.toUpperCase();
+    return COUNTRY_CODES[k] ?? (/^[a-z]{2}$/.test(k) && (this.countries.has(code) || Object.values(COUNTRY_CODES).includes(code)) ? code : null);
   }
 
   /** "Busan, South Korea", "Jebel Ali, AE", "Jebel Ali (AE)": the country is a hint, the place is the rest. */
   private split(text: string): { name: string; hint: string | null } {
     const parts = text.split(',').map((p) => p.trim()).filter(Boolean);
-    if (parts.length > 1) { const cc = this.countryOf(parts[parts.length - 1]!); if (cc) return { name: parts.slice(0, -1).join(', '), hint: cc }; }
+    if (parts.length > 1) {
+      const suffix = this.countryOf(parts[parts.length - 1]!);
+      if (suffix) return { name: parts.slice(0, -1).join(', '), hint: suffix };
+      const prefix = this.countryOf(parts[0]!);
+      if (prefix) return { name: parts.slice(1).join(', '), hint: prefix };
+    }
     const m = /^(.*\S)[\s(-]+([A-Z]{2})\)?$/.exec(text);
     if (m) { const cc = this.countryOf(m[2]!); if (cc) return { name: m[1]!.trim(), hint: cc }; }
     return { name: text, hint: null };
@@ -155,7 +160,7 @@ export class PortResolver {
     const text = (raw ?? '').trim().replace(/\s+/g, ' ');
     if (!text) return { status: 'empty' };
     const sp = this.split(text);
-    const hint = (countryHint ?? sp.hint)?.toUpperCase() ?? null;
+    const hint = sp.hint ?? countryHint?.toUpperCase() ?? null;
     const name = sp.name;
     const uncertain = (reason: 'unknown' | 'ambiguous' | 'no_airport', extra: PortRef[] = []): PortResolution => {
       const sug = this.suggest(name, hint, 5, mode);
@@ -167,10 +172,14 @@ export class PortResolver {
       return { status: 'uncertain', raw: text, reason, suggestions: sug.slice(0, 5) };
     };
 
+    // An old confirmation of a bare country code must never resolve it as a port.
+    const bareCountry = this.countryOf(text);
+    if (text.length === 2 && bareCountry) return { status: 'uncertain', raw: text, reason: 'unknown', suggestions: [] };
+
     // 1. the company's own alias
-    for (const candidate of [text, name]) {
+    for (const candidate of bareCountry ? [] : [text, name]) {
       const a = this.aliases.get(fullKey(candidate));
-      if (a) { const r = this.byCode.get(a); return this.known(r ?? { code: a, country: a.slice(0, 2), name: candidate }, 'alias', mode); }
+      if (a && (!hint || a.startsWith(hint))) { const r = this.byCode.get(a); return this.known(r ?? { code: a, country: a.slice(0, 2), name: candidate }, 'alias', mode); }
     }
     // 1b. a name that stays a question on purpose
     const q = this.opts.questions?.[fullKey(text)];
@@ -220,7 +229,9 @@ export class PortResolver {
    * and a three-letter text also offers the airport places of that country whose code ends in those letters (the usual way a UN/LOCODE spells an airport: QADOH for DOH): a hint for a person, not a match.
    */
   suggest(text: string, hint: string | null, max = 5, mode: PortMode = 'sea'): PortSuggestion[] {
-    const q = looseKey(text);
+    const parts = this.split(text.trim());
+    hint = parts.hint ?? hint;
+    const q = looseKey(parts.name);
     if (!q) return [];
     const scored = new Map<string, PortSuggestion>();
     const put = (r: PortRef, s: number) => { const score = Math.round(Math.min(s + (hint && r.country === hint ? 0.05 : 0), 1) * 100) / 100; if (score >= 0.8 && (scored.get(r.code)?.score ?? 0) < score) scored.set(r.code, { code: r.code, country: r.country, name: r.name, score }); };

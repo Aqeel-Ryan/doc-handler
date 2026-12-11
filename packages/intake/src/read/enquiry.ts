@@ -13,7 +13,7 @@ import { arabicContainerTypes, arabicModeStated, type CountNoun } from './arabic
 import { appearsIn, countWordsIn, datesIn, incotermSpelled, numberAppears } from './ground.ts';
 import { externalIds, extractIds } from './identifiers.ts';
 import { resolvePlace, routeText } from './route.ts';
-import { EMAIL_RE, plainDigits } from './text.ts';
+import { DATE_SOURCE, EMAIL_RE, plainDigits } from './text.ts';
 import type { Assumption, Equipment, Flag, MailText, Mode, Piece, PossibleSecondLeg, Question, ReadPlace } from './types.ts';
 
 export { enquiryFlags, looksLikeEnquiry, readPieces } from './enquiry-rules.ts';
@@ -127,8 +127,8 @@ export const ENQUIRY_BASE_SCHEMA = {
     weight_kg: { type: 'number', description: 'total weight in kilograms (convert tonnes); 0 when not stated' },
     volume_cbm: { type: 'number', description: 'total volume in cubic metres; 0 when not stated' },
     incoterm: str('EXW, FOB, CIF ...; empty when not stated'),
-    ready_date: str('YYYY-MM-DD, only when the mail gives a date; empty otherwise'),
-    needed_by: str('YYYY-MM-DD, only when the mail gives a date; empty otherwise'),
+    ready_date: str('YYYY-MM-DD when the cargo is ready for pickup; empty if unstated'),
+    needed_by: str('YYYY-MM-DD when the cargo is needed at destination; exclude deadlines to reply or submit a quote; empty if unstated'),
     transshipment: { type: 'string', enum: ['direct_only', 'via_hub', 'none'], description: 'direct_only when the customer says direct only / no transshipment; via_hub when the customer names a transshipment port; else none' },
     via_hub: str('the named transshipment port as written; empty when none'),
     confidence: { type: 'string', enum: ['certain', 'likely', 'unsure'] },
@@ -173,7 +173,11 @@ const containerTypeAppears = (t: string, text: string): boolean => {
 export function groundModel(m: ModelEnquiry, text: string, today: Date): Partial<Facts> {
   const out: Partial<Facts> = {};
   const first = (s: string) => s.split(',')[0]!.trim();
-  const place = (s: string) => (appearsIn(s, text) ? s.trim() : s.includes(',') && appearsIn(first(s), text) ? first(s) : undefined);
+  const place = (s: string) => {
+    if (appearsIn(s, text)) return s.trim();
+    const head = first(s);
+    return s.includes(',') && !/^[A-Za-z]{2}$/.test(head) && appearsIn(head, text) ? head : undefined;
+  };
   const counts = (n: number, noun: CountNoun) => n > 0 && (numberAppears(n, text, [1]) || countWordsIn(text, noun).has(n)) ? n : undefined;
   if (m.customer_name && appearsIn(m.customer_name, text)) out.customerName = m.customer_name.trim();
   if (m.mode !== 'none' && (MODE_WORDS[m.mode].test(text) || arabicModeStated(m.mode, text))) out.mode = m.mode;
@@ -189,7 +193,8 @@ export function groundModel(m: ModelEnquiry, text: string, today: Date): Partial
   if (m.weight_kg > 0 && numberAppears(m.weight_kg, text, [1, 1000, 907.185, 0.45359237])) out.weightKg = m.weight_kg;   // kilograms, tonnes, US tons, or pounds
   if (m.volume_cbm > 0 && numberAppears(m.volume_cbm, text, [1])) out.volumeCbm = m.volume_cbm;
   if (m.incoterm && (new RegExp(`\\b${m.incoterm.replace(/[^A-Za-z]/g, '')}\\b`, 'i').test(text) || incotermSpelled(m.incoterm, text)) && /^(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)$/i.test(m.incoterm)) out.incoterm = m.incoterm.toUpperCase();
-  const dates = datesIn(text, today);
+  const replyDeadline = new RegExp(String.raw`\b(?:repl(?:y|ies)|respond|responses?|quot(?:e|es|ation|ations)|offers?|rates?)\s+(?:(?:is|are)\s+due\s+)?(?:by|before|no later than)\s+${DATE_SOURCE}`, 'gi');
+  const dates = datesIn(plainDigits(text).replace(replyDeadline, ''), today);
   if (/^\d{4}-\d{2}-\d{2}$/.test(m.ready_date) && dates.has(m.ready_date)) out.readyDate = m.ready_date;
   if (/^\d{4}-\d{2}-\d{2}$/.test(m.needed_by) && dates.has(m.needed_by)) out.neededBy = m.needed_by;
   if (m.transshipment === 'direct_only' && /direct|no\s+trans|non-?stop|مباشر|بدون/i.test(text)) out.transPref = 'direct_only';

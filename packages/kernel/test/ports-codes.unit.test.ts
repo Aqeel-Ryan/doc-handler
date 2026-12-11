@@ -30,6 +30,14 @@ describe('port codes with two spellings', () => {
     expect(r.resolve('CNSHG')).toMatchObject({ status: 'known', code: 'CNSGH' });
     expect(r.resolve('CNNGB')).toMatchObject({ code: 'CNNBO' });
   });
+  it('uses an explicit country to resolve a locality and ignores legacy bare-country aliases', () => {
+    const ports = r.withAliases(new Map([['cn', 'CNNBO'], ['cn shanghai', 'QADOH']]));
+    expect(ports.resolve('CN')).toMatchObject({ status: 'uncertain', suggestions: [] });
+    expect(ports.resolve('CN, Ningbo')).toMatchObject({ status: 'known', code: 'CNNBO' });
+    expect(ports.resolve('Shanghai, CN')).toMatchObject({ status: 'known', code: 'CNSGH' });
+    expect(ports.resolve('CN, Shanghai')).toMatchObject({ status: 'known', code: 'CNSGH' });
+    expect(ports.suggest('CN, Ningbo', null)[0]?.code).toBe('CNNBO');
+  });
   it('an air leg keeps CNSHA: Shanghai Hongqiao Airport', () => {
     expect(r.resolve('CNSHA', null, 'air')).toMatchObject({ status: 'known', code: 'CNSHA', name: 'Shanghai Hongqiao International Apt' });
   });

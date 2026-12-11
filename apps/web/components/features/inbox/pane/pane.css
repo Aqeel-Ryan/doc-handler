@@ -8,9 +8,9 @@
   .inbox-panel[data-wide] { grid-row: auto; grid-column: auto; box-shadow: none; }
 }
 
-.rfq-pane { display: grid; gap: 12px; align-content: start; min-inline-size: 0; }
+.rfq-pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-inline-size: 0; }
 .pane-head { display: grid; gap: 8px; }
-.pane-head .panel-head { flex-wrap: wrap; }
+.rfq-pane > .panel-head { flex-wrap: wrap; }
 .pane-ref { margin: 0; font-size: 18px; font-weight: 700; color: var(--accent); }
 .pane-size { margin-inline-start: auto; gap: 4px; }
 .pane-details { margin: 0; }
@@ -22,15 +22,13 @@
 .pane-tag[data-whose="done"] { background: var(--ok-bg); color: var(--ok-text); }
 
 /* the step rail: done, current, later */
-.pane-rail ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
-.pane-step-btn { display: inline-flex; align-items: center; gap: 6px; min-block-size: 32px; padding: 4px 10px; border: 1px solid var(--hairline); border-radius: var(--r-chip); background: var(--surface); cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink); text-align: start; }
+.pane-rail ol { position: relative; list-style: none; margin: 0; padding: 0; display: flex; gap: 4px; overflow-x: auto; padding-block: 4px; }
+.pane-step-btn { display: inline-flex; white-space: nowrap; align-items: center; gap: 6px; min-block-size: 32px; padding: 4px 10px; border: 1px solid var(--hairline); border-radius: var(--r-chip); background: var(--surface); cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink); text-align: start; }
 .pane-step-btn:hover:not(:disabled) { background: var(--ground); }
 .pane-step-btn[data-mark="done"] { color: var(--ok-text); }
 .pane-step-btn[data-mark="current"] { border-color: var(--accent); }
 .pane-step-btn[data-mark="later"] { color: var(--ink-secondary); cursor: default; border-style: dashed; }
 .pane-step-btn[aria-current="step"] { background: var(--accent-12); color: var(--accent); border-color: var(--accent); }
-.pane-step-n { display: inline-grid; place-items: center; inline-size: 18px; block-size: 18px; border-radius: 50%; font-size: 11px; background: var(--chip-bg); }
-.pane-step-btn[data-mark="done"] .pane-step-n { background: var(--ok-bg); }
 .pane-back { margin: 0; }
 
 .pane-link { border: 0; background: none; padding: 0; cursor: pointer; color: var(--accent); text-decoration: underline; font: inherit; }
@@ -52,3 +50,33 @@
 .rfq-pane .row-2 { grid-template-columns: minmax(0, 1fr); }
 .inbox-panel[data-wide] .rfq-pane .row-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .rfq-pane .row-2 .button { white-space: normal; max-inline-size: 100%; }
+
+.pane-secondary {
+  border-block-start: 1px solid var(--hairline);
+  min-inline-size: 0;
+}
+.pane-secondary > summary {
+  padding-block: 9px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+.pane-secondary[open] { padding-block-end: 6px; }
+.pane-content, .pane-step { grid-template-columns: minmax(0, 1fr); }
+.pane-step .section-header { flex-wrap: wrap; }
+
+@media (min-width: 901px) {
+  .inbox-panel[data-wide] .rfq-pane > .panel-head {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    padding-block: 4px 10px;
+    border-block-end: 1px solid var(--hairline);
+    background: var(--surface);
+  }
+}
+
+.pane-rail { display: flex; flex-wrap: wrap; align-items: start; gap: 10px; }
+.pane-history { min-inline-size: 0; }
+.pane-history summary { cursor: pointer; padding: 6px 4px; font-size: 13px; color: var(--ink-secondary); }
+.pane-history ol { flex-wrap: wrap; }

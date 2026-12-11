@@ -1,4 +1,5 @@
 'use client';
+import { useState } from 'react';
 import type { StepKey } from '@/lib/pane';
 import { worksRfqs } from '@/lib/roles';
 import { T } from '@/components/T';
@@ -8,7 +9,6 @@ import { CargoFlags } from '@/components/features/rfqs/CargoFlags';
 import { RfqParties } from '@/components/features/rfqs/RfqParties';
 import { RfqEdit } from '@/components/features/rfqs/RfqEdit';
 import { Drafts } from '@/components/features/rfqs/Drafts';
-import { Lanes } from '@/components/features/rfqs/Lanes';
 import { Sourcing } from '@/components/features/sourcing/Sourcing';
 import { ReviewPrice } from '@/components/features/compare/ReviewPrice';
 import { Quotation } from '@/components/features/quotation/Quotation';
@@ -19,13 +19,17 @@ import { CustomerAnswer } from '@/components/features/answers/CustomerAnswer';
 import { Outcome } from '@/components/features/outcome/Outcome';
 import { BookingCard } from '@/components/features/booking/BookingCard';
 import { ColleaguePanel } from '@/components/features/colleague/ColleaguePanel';
+import { About } from './About';
+import { Lanes } from '@/components/features/rfqs/Lanes';
+import type { InboxPanelRfq } from '@/lib/inbox';
 import type { PaneData } from './usePaneData';
 
 /**
  * One step's content: the SAME components the old pages showed (decision 23's merged checks and one-button steps, unchanged), calling the same server routes. Every refusal a route gives (the 15 inventory
  * checks among them) is shown by the component that made the call, in the same words. Nothing here sends anything by itself (decision 5): every Send is a person's press on a draft.
  */
-export function StepContent({ step, data, onStep, workKey = '' }: { step: StepKey; data: PaneData; onStep: (s: StepKey) => void; /** The server's work of this RFQ (step and tag): the parts that read for themselves (the customer's answer, the colleague's) read again when it changes, a mail that came in say. */ workKey?: string }) {
+export function StepContent({ step, data, onStep, panel, manageOutcome, workKey = '' }: { step: StepKey; data: PaneData; panel: InboxPanelRfq; manageOutcome: boolean; onStep: (s: StepKey) => void; /** The server's work of this RFQ (step and tag): the parts that read for themselves (the customer's answer, the colleague's) read again when it changes, a mail that came in say. */ workKey?: string }) {
+  const [editing, setEditing] = useState(false);
   const d = data.detail;
   if (!d) return null;
   const { rfq } = d;
@@ -35,14 +39,16 @@ export function StepContent({ step, data, onStep, workKey = '' }: { step: StepKe
   const sanctions = <SanctionsReview key={`${(d.parties ?? []).map((p) => `${p.role}:${p.name}:${p.country ?? ''}`).join('|')}#${d.timeline.length}`} rfqId={rfq.id} canDecide={canDecide} />;
   const approvals = data.approvals ? <ApprovalCard rfqId={rfq.id} state={data.approvals} canEdit={rfq.canEdit} /> : null;
   const colleague = <ColleaguePanel key={`col:${workKey}`} rfqId={rfq.id} canEdit={rfq.canEdit} />;
-  const drafts = <Drafts rfqId={rfq.id} messages={d.messages.filter((m) => m.kind !== 'quotation' && m.kind !== 'colleague_question')} customer={rfq.customer?.name ?? null} requestedBy={rfq.requestedBy?.name ?? rfq.requestedBy?.email ?? null} canEdit={rfq.canEdit} />;
-  const sourcing = data.sourcing ? <Sourcing rfqId={rfq.id} canEdit={rfq.canEdit} data={data.sourcing} missing={[]} partners={data.partners ?? []} /> : null;
+  const draftMessages = d.messages.filter((m) => m.kind !== 'quotation' && m.kind !== 'colleague_question');
+  const drafts = <Drafts rfqId={rfq.id} messages={draftMessages} customer={rfq.customer?.name ?? null} requestedBy={rfq.requestedBy?.name ?? rfq.requestedBy?.email ?? null} canEdit={rfq.canEdit} />;
+  const sourcing = data.sourcing ? <Sourcing rfqId={rfq.id} canEdit={rfq.canEdit} data={data.sourcing} missing={[]} partners={data.partners ?? []} comparison={step === 'compare'} /> : null;
   const quotation = data.quotation?.quotation ? <Quotation rfqId={rfq.id} canEdit={rfq.canEdit} data={data.quotation} /> : null;
   // the server lists the LCL question as pending only once this person has made a quotation on an LCL lane (decision 50): until then it shows nothing. It is asked on whichever step the
   // LCL RFQ is (the old price page asked it on any LCL RFQ of hers)
   const lcl = rfq.canEdit && d.lanes.some((l) => l.mode === 'LCL') ? <LclDigestAsk /> : null;
   const outcome = data.outcome ? <Outcome rfqId={rfq.id} data={data.outcome} /> : null;
-  const booking = data.booking && data.booking.rfqStatus === 'won' && data.booking.legs.length > 0 ? <BookingCard rfqId={rfq.id} data={data.booking} /> : null;
+  const bookingPhase = step === 'won_protection' ? 'protection' : step === 'won_booking' ? 'booking' : 'handover';
+  const booking = data.booking?.rfqStatus === 'won' ? <BookingCard rfqId={rfq.id} data={data.booking} phase={bookingPhase} /> : null;
   // the customer's answer (decision 53, the questions and a change asked for): on whichever step the work is, while one waits (it shows nothing when there is none). Before a quotation was sent the tag
   // "Needs you: the customer answered" leaves the step where it was, so the answer has to be there too.
   const answer = <CustomerAnswer key={`ans:${workKey}`} rfqId={rfq.id} canEdit={rfq.canEdit} />;
@@ -50,7 +56,7 @@ export function StepContent({ step, data, onStep, workKey = '' }: { step: StepKe
 
   // what "Review the price" said before a quotation can be drafted: the name or the address is not confirmed yet; the place to confirm it is the first step, in this same pane
   const owed = (d.readiness?.quotation.missing ?? []).filter((m) => m.field === 'customer_name');
-  const addressOpen = !!rfq.customerAddress && !!rfq.customerAddress.address && !rfq.customerAddress.confirmed;
+  const addressOpen = step === 'send_quotation' && !!rfq.customerAddress?.address && !rfq.customerAddress.confirmed;
   const checkOwed = (owed.length > 0 || addressOpen) ? (
     <div className="notice" data-testid="check-owed" role="status">
       {owed.length > 0 && <p style={{ margin: 0 }}><T>The customer name is not confirmed yet. A quotation cannot be drafted until it is.</T></p>}
@@ -61,11 +67,13 @@ export function StepContent({ step, data, onStep, workKey = '' }: { step: StepKe
   const received = (data.sourcing?.quotes ?? []).filter((q) => q.status === 'received');
   const review = <ReviewPrice rfqId={rfq.id} canEdit={rfq.canEdit} comparison={data.comparison ?? null} margin={data.margin ?? null} quotation={data.quotation ?? null} quotes={received} />;
 
+  if (rfq.status === 'paused') return <div className="pane-step" data-testid="pane-paused">{answer}{sanctions}{outcome}</div>;
+
   switch (step) {
     case 'check_request': {
       const started = (data.sourcing?.requests?.length ?? 0) > 0 || (!!data.sourcing && data.sourcing.stage !== 'new');   // the partners were asked (or the RFQ is past that step)
       const missing = d.readiness?.partnerRequests.missing ?? [];
-      const dupe = rfq.possibleDuplicateOf;
+      const dupe = missing.some((item) => item.field === 'duplicate') ? rfq.possibleDuplicateOf : null;
       return (
         <div className="pane-step" data-testid="check-request-page">
           {answer}
@@ -77,16 +85,21 @@ export function StepContent({ step, data, onStep, workKey = '' }: { step: StepKe
                 : <span data-testid="duplicate-assignee"><T>Nobody has it yet.</T></span>}
             </div>
           )}
-          <CheckRequest rfq={rfq} imageRead={d.imageRead ?? null} missing={started ? [] : missing} lanes={d.lanes} reviews={d.reviews ?? []} quotationSent={d.quotationSent === true} started={started}
-            sourcing={data.sourcing ?? null} confirmations={d.confirmations ?? []} sameAs={data.sameAs ?? []} suggestions={data.suggestions?.items ?? []} />
-          <CargoFlags rfqId={rfq.id} canEdit={rfq.canEdit} />
-          {parties}
+          <CheckRequest rfq={rfq} imageRead={d.imageRead ?? null} missing={started ? [] : missing} quotationSent={d.quotationSent === true} started={started}
+            requestDetails={<About p={panel} expanded={editing}>
+              <Lanes rfqId={rfq.id} canEdit={rfq.canEdit} lanes={d.lanes} reviews={d.reviews ?? []} quotationSent={d.quotationSent === true} transshipment="" />
+              <RfqEdit detail={d} open={editing} onToggle={() => setEditing((value) => !value)} />
+            </About>}
+            confirmations={d.confirmations ?? []} sameAs={data.sameAs ?? []} suggestions={data.suggestions?.items ?? []} onFixDetails={() => setEditing(true)} />
           {sanctions}
-          <RfqEdit detail={d} />
-          {drafts}
-          {lcl}
-          {colleague}
-          {outcome}
+          {draftMessages.length > 0 && drafts}
+          <details className="pane-secondary">
+            <summary><T>Details</T></summary>
+            <div className="pane-step">
+              <CargoFlags rfqId={rfq.id} canEdit={rfq.canEdit} />
+              {colleague}
+            </div>
+          </details>
         </div>
       );
     }
@@ -95,8 +108,8 @@ export function StepContent({ step, data, onStep, workKey = '' }: { step: StepKe
       return (
         <div className="pane-step" data-testid="pane-ask-partners">
           {answer}
-          {(data.sourcing?.requests?.length ?? 0) > 0 && <p className="status-line ok" role="status" data-testid="asked-partners"><Icon name="check" size={18} /><T>The partners were asked. Read each request below, then send it.</T></p>}
-          {sourcing}{sanctions}{lcl}{colleague}{outcome}
+          {(data.sourcing?.requests?.length ?? 0) > 0 && <p className="status-line ok" role="status" data-testid="asked-partners"><Icon name="check" size={18} /><T>Review the partner requests and send the drafts.</T></p>}
+          {sanctions}{sourcing}{colleague}
         </div>
       );
     case 'compare':
@@ -104,25 +117,22 @@ export function StepContent({ step, data, onStep, workKey = '' }: { step: StepKe
         <div className="pane-step" data-testid="review-price-page">
           {answer}
           {checkOwed}
-          <Lanes rfqId={rfq.id} canEdit={rfq.canEdit} lanes={d.lanes} reviews={d.reviews ?? []} quotationSent={d.quotationSent === true} transshipment="" />
-          {sourcing}
           {review}
+          {sourcing}
           {sanctions}
-          {lcl}
           {colleague}
-          {outcome}
         </div>
       );
     case 'price_quotation':
-      return <div className="pane-step" data-testid="review-price-page">{answer}{checkOwed}{review}{sanctions}{quotation}{lcl}{approvals}{colleague}{outcome}</div>;
+      return <div className="pane-step" data-testid="review-price-page">{answer}{checkOwed}{review}{sanctions}{approvals}{colleague}</div>;
     case 'send_quotation':
-      return <div className="pane-step" data-testid="pane-send-quotation">{answer}{sanctions}{quotation}{lcl}{approvals}{colleague}{outcome}</div>;
+      return <div className="pane-step" data-testid="pane-send-quotation">{answer}{checkOwed}{approvals}{sanctions}{quotation}{lcl}</div>;
     case 'after_send':
-      return <div className="pane-step" data-testid="pane-after-send">{answer}{sanctions}{quotation}{approvals}{outcome}{drafts}{colleague}</div>;
+      return <div className="pane-step" data-testid="pane-after-send">{answer}{!manageOutcome && outcome}{quotation}{drafts}{colleague}</div>;
     case 'won_protection':
     case 'won_booking':
     case 'won_handover':
-      return <div className="pane-step" data-testid={`pane-${step.replace('_', '-')}`}>{outcome}{booking}{parties}{sanctions}{approvals}{colleague}</div>;
+      return <div className="pane-step" data-testid={`pane-${step.replace('_', '-')}`}>{step === 'won_booking' && parties}{booking}{step !== 'won_handover' && sanctions}{approvals}</div>;
     case 'closed':
       return <div className="pane-step" data-testid="pane-closed">{outcome}{booking}</div>;
   }

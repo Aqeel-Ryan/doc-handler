@@ -59,7 +59,7 @@ export function microsoftConfig(env: NodeJS.ProcessEnv = process.env): Microsoft
   return {
     clientId: env.MICROSOFT_CLIENT_ID,
     clientSecret: env.MICROSOFT_CLIENT_SECRET,
-    redirectUri: env.MICROSOFT_REDIRECT_URI ?? 'http://localhost:3000/mail/microsoft/callback',
+    redirectUri: env.MICROSOFT_REDIRECT_URI?.trim() || 'http://127.0.0.1:3110/api/proxy/mailboxes/microsoft/callback',
     authUrl: env.MICROSOFT_AUTH_URL ?? `${login}/authorize`,
     tokenUrl: env.MICROSOFT_TOKEN_URL ?? `${login}/token`,
     apiBase: env.MICROSOFT_API_BASE ?? 'https://graph.microsoft.com',

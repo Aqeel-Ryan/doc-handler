@@ -79,7 +79,7 @@ function Snippet({ q, k, also }: { q: SourcingQuote; k: string; /** Show a secon
 }
 
 /** "Partner prices": who to ask, the requests (as drafts: nothing is sent from here), the replies, and the prices read from them. Edit controls show only when the RFQ is the person's. */
-export function Sourcing({ rfqId, canEdit, data, missing, partners }: { rfqId: string; canEdit: boolean; data: SourcingData; missing: Missing; partners: Partner[] }) {
+export function Sourcing({ rfqId, canEdit, data, missing, partners, comparison = false }: { rfqId: string; canEdit: boolean; data: SourcingData; missing: Missing; partners: Partner[]; comparison?: boolean }) {
   const lang = useLang();
   const zone = useZone();
   const quotes = data.quotes.filter((q) => q.status === 'received');
@@ -91,11 +91,13 @@ export function Sourcing({ rfqId, canEdit, data, missing, partners }: { rfqId: s
         {data.stage === 'compare' && <StatusPill tone="ok"><T>Comparing prices</T></StatusPill>}
       </div>
       {data.stage === 'compare' && <p className="small muted" style={{ margin: 0 }} data-testid="sourcing-comparing-note"><T>Prices are being compared; late replies still come in.</T></p>}
-      <p className="note-box" data-testid="sourcing-no-send"><Icon name="info" /><span><T>The requests wait as drafts: one goes only when you press Send on it, from your own mailbox. A request never names the customer.</T></span></p>
-      {data.deadline && data.stage !== 'new' && <Deadline rfqId={rfqId} deadline={formatWhen(data.deadline, lang, zone)} canEdit={canEdit} stage={data.stage} />}
+      {!comparison && <>
+        <p className="note-box" data-testid="sourcing-no-send"><Icon name="info" /><span><T>The requests wait as drafts: one goes only when you press Send on it, from your own mailbox. A request never names the customer.</T></span></p>
+        {data.deadline && data.stage !== 'new' && <Deadline rfqId={rfqId} deadline={formatWhen(data.deadline, lang, zone)} canEdit={canEdit} stage={data.stage} />}
 
-      <Suggestions rfqId={rfqId} canEdit={canEdit} suggestions={data.suggestions} lanes={data.lanes ?? []} missing={missing} />
-      <Requests rfqId={rfqId} canEdit={canEdit} requests={data.requests} holding={data.holding} lanes={data.lanes ?? []} />
+        <Suggestions rfqId={rfqId} canEdit={canEdit} suggestions={data.suggestions} lanes={data.lanes ?? []} missing={missing} />
+        <Requests rfqId={rfqId} canEdit={canEdit} requests={data.requests} holding={data.holding} lanes={data.lanes ?? []} />
+      </>}
       <Replies rfqId={rfqId} canEdit={canEdit} replies={data.replies} partners={partners} lanes={data.lanes ?? []} requests={data.requests} />
       <Quotes rfqId={rfqId} canEdit={canEdit} quotes={quotes} partners={partners} lanes={data.lanes ?? []} quoteCurrency={data.quoteCurrency ?? ""} />
     </Card>

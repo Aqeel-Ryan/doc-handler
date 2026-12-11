@@ -35,13 +35,15 @@ export async function loadCompanyAliases(tx: Tx): Promise<Map<string, string>> {
 }
 
 /** Saves (or changes) the company's alias for what was written. The words must make a key of 2 to 120 characters and the place must be in ref_unlocode. */
-export async function saveCompanyAlias(tx: Tx, written: string, locode: string, confirmedBy: string | null, source: 'confirmed' | 'manual' = 'confirmed', context: { rfqId?: string | null; ctx?: ReviewInput['ctx'] } = {}): Promise<{ aliasNorm: string; locode: string }> {
+export async function saveCompanyAlias(tx: Tx, written: string, locode: string, confirmedBy: string | null, source: 'confirmed' | 'manual' = 'confirmed', context: { rfqId?: string | null; ctx?: ReviewInput['ctx'] } = {}): Promise<{ aliasNorm: string; locode: string; remembered?: false }> {
   const key = aliasNorm(written);
   if (key.length < 2 || key.length > 120) throw new Error('An alias needs 2 to 120 characters.');
   const code = locode.trim().toUpperCase();
   const found = await tx.query(`SELECT 1 FROM ref_unlocode WHERE code = $1`, [code]);
   if (!found.rowCount) throw new Error(`${code} is not a place in the UN/LOCODE table.`);
-  const before = confirmedBy && source === 'confirmed' ? (await loadPortResolver(tx)).resolve(written) : null;
+  const resolver = source === 'confirmed' ? await loadPortResolver(tx) : null;
+  if (resolver?.countryOf(written)) return { aliasNorm: key, locode: code, remembered: false };
+  const before = confirmedBy ? resolver?.resolve(written) ?? null : null;
   const systemBefore = before === null ? null : before.status === 'known' ? before.code : before.status === 'uncertain' ? before.suggestions[0]?.code ?? null : null;
   await tx.query(
     `INSERT INTO company_port_alias (tenant_id, alias_norm, locode, confirmed_by, source) VALUES (app_current_tenant(), $1, $2, $3, $4)
@@ -68,12 +70,14 @@ export async function listCompanyAliases(tx: Tx): Promise<Array<{ id: string; al
  * company-wide alias is written here: the words are suggested to everyone after enough agreeing reviews from different RFQs, and not before. (A company-level confirmation with no RFQ, and the Settings list, still
  * write an alias through saveCompanyAlias.) `target` says where on the RFQ the value goes (lane1.origin, lane2.dest, quote:<id>.stop ...).
  */
-export async function recordPlaceConfirmation(tx: Tx, actor: string, written: string, locode: string, o: { rfqId: string; ctx?: ReviewInput['ctx']; mode: PlaceMode; target: string }): Promise<{ aliasNorm: string; locode: string }> {
+export async function recordPlaceConfirmation(tx: Tx, actor: string, written: string, locode: string, o: { rfqId: string; ctx?: ReviewInput['ctx']; mode: PlaceMode; target: string }): Promise<{ aliasNorm: string; locode: string; remembered?: false }> {
   const key = aliasNorm(written);
   if (key.length < 2 || key.length > 120) throw new Error('An alias needs 2 to 120 characters.');
   const code = locode.trim().toUpperCase();
   if (!(await tx.query(`SELECT 1 FROM ref_unlocode WHERE code = $1`, [code])).rowCount) throw new Error(`${code} is not a place in the UN/LOCODE table.`);
-  const before = (await loadPortResolver(tx, { rfqId: o.rfqId })).resolve(written);
+  const resolver = await loadPortResolver(tx, { rfqId: o.rfqId });
+  if (resolver.countryOf(written)) return { aliasNorm: key, locode: code, remembered: false };
+  const before = resolver.resolve(written, null, o.mode);
   const systemBefore = before.status === 'known' ? before.code : before.status === 'uncertain' ? before.suggestions[0]?.code ?? null : null;
   await rememberRfqPlace(tx, { rfqId: o.rfqId, written, locode: code, actor });
   await recordReview(tx, { kind: 'place', actor, field: 'locode', rfqId: o.rfqId, ctx: o.ctx ?? null, systemAnswer: systemBefore, personAnswer: code, learn: { phrase: written, value: code, scope: { type: 'company', ref: '' }, mode: o.mode, target: o.target } });

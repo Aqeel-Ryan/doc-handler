@@ -20,12 +20,11 @@ const hubPlace = (code: string | null, name?: string | null): PlaceValue => (cod
 const s = (x: unknown) => (x === null || x === undefined ? '' : String(x));
 
 /** Edit details: the cargo facts and the one lane. Saves with PATCH /rfqs/:id; places that stay in doubt keep their words and no code. */
-export function RfqEdit({ detail }: { detail: RfqDetail }) {
+export function RfqEdit({ detail, open, onToggle }: { detail: RfqDetail; open: boolean; onToggle: () => void }) {
   const tr = useTr();
   const router = useRouter();
   const { rfq, lanes } = detail;
   const lane = lanes[0];
-  const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<Mode | null>(lane?.mode ?? null);
   const [origin, setOrigin] = useState<PlaceValue>(() => toPlace(lane?.origin));
   const [dest, setDest] = useState<PlaceValue>(() => toPlace(lane?.dest));
@@ -33,7 +32,7 @@ export function RfqEdit({ detail }: { detail: RfqDetail }) {
   const c = rfq.cargo;
   const [cargo, setCargo] = useState<CargoState>({
     goods: s(c.goods), weightKg: s(c.weightKg), volumeCbm: s(c.volumeCbm), pieces: piecesLines(c.pieces).join('\n'), dangerousGoods: c.dangerousGoods, reefer: c.reefer, outOfGauge: c.outOfGauge,
-    incoterm: s(c.incoterm), customerRole: c.customerRole ?? 'buyer', readyDate: s(c.readyDate).slice(0, 10), neededBy: s(c.neededBy).slice(0, 10),
+    incoterm: s(c.incoterm), customerRole: c.customerRole ?? 'buyer', readyDate: c.readyDate ?? '', neededBy: c.neededBy ?? '',
     pref: transPref(rfq.transshipment.pref), viaHub: hubPlace(rfq.transshipment.viaHub, rfq.transshipment.viaHubName),
   });
   const [alsoNext, setAlsoNext] = useState(false);
@@ -44,6 +43,10 @@ export function RfqEdit({ detail }: { detail: RfqDetail }) {
     e.preventDefault();
     setBusy(true); setMsg(null);
     const body: Record<string, unknown> = { ...cargoBody(cargo) };
+    for (const date of ['readyDate', 'neededBy'] as const) {
+      if (cargo[date] === (c[date] ?? '')) delete body[date];
+      else body[date] = cargo[date] || null;
+    }
     if (mode && !detail.quotationSent) body.lane = { mode, originText: origin.text.trim(), originLocode: origin.locode ?? undefined, destText: dest.text.trim(), destLocode: dest.locode ?? undefined, equipment: equipmentBody(mode, equip) };
     if (lanes.length > 1 && alsoNext) body.alsoUpdateNext = true;
     const r = await apiFetch(`/rfqs/${encodeURIComponent(rfq.id)}`, json('PATCH', body)).catch(() => null);
@@ -58,7 +61,7 @@ export function RfqEdit({ detail }: { detail: RfqDetail }) {
     <Card as="section" className="section-card" aria-labelledby="edit-h">
       <div className="section-header" style={{ margin: 0 }}>
         <h2 id="edit-h"><T>Edit details</T></h2>
-        <button type="button" className="button" aria-expanded={open} data-testid="edit-toggle" onClick={() => setOpen(!open)}><Icon name="edit" />{open ? tr('Close') : tr('Edit details')}</button>
+        <button type="button" className="button" aria-expanded={open} data-testid="edit-toggle" onClick={onToggle}><Icon name="edit" />{open ? tr('Close') : tr('Edit details')}</button>
       </div>
       {open && (
         <form className="form-stack" onSubmit={save} noValidate data-testid="edit-form">

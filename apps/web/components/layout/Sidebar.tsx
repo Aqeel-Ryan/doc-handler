@@ -59,6 +59,8 @@ const WORK_SETTINGS: NavItem[] = [
  * The rail. The primary action first (+ New RFQ), then the Inbox (the coordinator's home) and RFQs (the board), then two groups that remember on this device whether they were open (Records, Settings), then the person.
  * The badge shows only when something needs a person, never a plain count. Under 900px the rail is a top bar with a Menu button.
  */
+const MARSA_WORDMARK = 'marsa';
+
 export function Sidebar({ me, badge, alerts = 0, lang }: { me: Me; badge: number; alerts?: number; lang: 'en' | 'ar' }) {
   const tr = useTr();
   const path = usePathname();
@@ -85,7 +87,7 @@ export function Sidebar({ me, badge, alerts = 0, lang }: { me: Me; badge: number
       <div className="side-top">
         <Link href={homeFor(me.user)} className="brand-row" aria-label={tr('MARSA Spot home')}>
           <BrandMark />
-          <span className="brand-name"><T>MARSA</T><small><T>SPOT</T></small></span>
+          <span className="brand-name"><span className="marsa-wordmark">{MARSA_WORDMARK}</span><small><T>SPOT</T></small></span>
         </Link>
         <AlertBell initial={alerts} />
         <button type="button" className="side-toggle" aria-expanded={menu} aria-controls="side-body" onClick={() => setMenu(!menu)}>
@@ -95,9 +97,11 @@ export function Sidebar({ me, badge, alerts = 0, lang }: { me: Me; badge: number
       <div className="side-body" id="side-body">
         {works && <Link href="/rfqs/new" className="button primary block"><Icon name="plus" /><T>New RFQ</T></Link>}
         {/* the RFQ board is gone (decisions 60 and 63): RFQ work is in the inbox's pane and its smart folders; a manager (no inbox) has the approvals page */}
-        {sees && <div className="side-nav" data-testid="side-main">{readsMail(u) ? link({ href: '/inbox', label: uiText('Inbox'), icon: 'mail' }, badge) : link({ href: '/approvals', label: uiText('Approvals'), icon: 'clipboardCheck' }, badge)}</div>}
-        {groups.map((g) => <NavGroup key={g.id} id={g.id} name={g.name} startOpen={g.items.some((r) => here(r.href)) || !sees}>{g.items.map((r) => link(r))}</NavGroup>)}
-        <UserMenu me={me} lang={lang} />
+        {sees && <div className="side-nav" data-testid="side-main">{readsMail(u) ? <>{link({ href: '/inbox', label: uiText('Inbox'), icon: 'mail' }, badge)}{link({ href: '/rfqs', label: uiText('RFQs'), icon: 'fileText' })}</> : link({ href: '/approvals', label: uiText('Approvals'), icon: 'clipboardCheck' }, badge)}</div>}
+        <div className="side-footer">
+          {groups.map((g) => <NavGroup key={g.id} id={g.id} name={g.name} startOpen={g.items.some((r) => here(r.href)) || !sees}>{g.items.map((r) => link(r))}</NavGroup>)}
+          <UserMenu me={me} lang={lang} />
+        </div>
       </div>
     </nav>
   );
