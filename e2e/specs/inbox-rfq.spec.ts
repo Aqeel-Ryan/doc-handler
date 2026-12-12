@@ -186,7 +186,7 @@ test.describe('the panel "What Aqeel found"', () => {
     // the old "next step" link to another page is gone (decision 60): the work is the step below; the details page is a plain link for reading
     await expect(pane.getByTestId('next-step')).toHaveCount(0);
     await expect(pane.getByTestId(`pane-content-${work.step}`)).toBeVisible();
-    await expect(pane.getByTestId('pane-details-link')).toHaveAttribute('href', `/rfqs/${rfq.id}`);
+    await expect(pane.getByTestId('pane-details-link')).toHaveAttribute('href', `/rfqs/${rfq.id}?from=inbox`);
     // opening the RFQ again in the inbox: the panel now says nothing has changed (last looked was set); the tag is the same (looking changes no tag)
     await page.goto('/inbox');
     await bunchRow(page, l).click();
@@ -359,7 +359,7 @@ test.describe('Possible RFQs', () => {
     const pane = panel(page).getByTestId('rfq-pane');
     await expect(pane).toHaveAttribute('data-step', 'check_request');
     expect(new URL(page.url()).pathname).toBe(before);
-    const id = (await pane.getByTestId('pane-details-link').getAttribute('href'))!.split('/').pop()!;
+    const id = (await pane.getByTestId('pane-details-link').getAttribute('href'))!.split('/').pop()!.split('?')[0]!;
     const made = await apiGet<{ items: Array<{ id: string; reference: string; customer: string | null }> }>(page, '/rfqs?scope=mine&tab=all');
     expect(made.items.some((i) => i.id === id)).toBe(true);
     // back in the inbox the mail is on the RFQ now: a bunch row with a chip
@@ -496,7 +496,7 @@ test.describe('Needs me (decision 62) in place of To do', () => {
     const firstId = (await first.getAttribute('data-rfq-id'))!;
     await first.click();
     await expect(panel(page).getByTestId('rfq-pane')).toBeVisible();
-    await expect(panel(page).getByTestId('pane-details-link')).toHaveAttribute('href', `/rfqs/${firstId}`);
+    await expect(panel(page).getByTestId('pane-details-link')).toHaveAttribute('href', `/rfqs/${firstId}?from=inbox`);
     expect((await state()).writes).toEqual([]);
   });
 });

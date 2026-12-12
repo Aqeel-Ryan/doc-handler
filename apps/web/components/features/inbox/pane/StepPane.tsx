@@ -101,7 +101,7 @@ export function StepPane({ p, wish, widening, onWiden, onReloadPanel, onGone }: 
         <RouteLine p={p} />
         {/* Claim and Pass on read the pane again after their act (the same reload as a step's): the head shows who has it at once */}
         {rfq && (rfq.canClaim || rfq.canPassOn) && <PaneReloadProvider reload={reloadAll}><AssigneeControls rfqId={rfq.id} assignee={rfq.assignee} canClaim={rfq.canClaim} canPassOn={rfq.canPassOn} people={data.people} /></PaneReloadProvider>}
-        <p className="small pane-details"><Link className="task-link" href={`/rfqs/${p.rfqId}`} data-testid="pane-details-link"><T>Details and timeline</T></Link></p>
+        <p className="small pane-details"><Link className="task-link" href={`/rfqs/${p.rfqId}?from=inbox`} data-testid="pane-details-link"><T>Details and timeline</T></Link></p>
       </header>
 
       <nav className="pane-rail" aria-label={tr('Steps of this RFQ')} data-testid="pane-rail">

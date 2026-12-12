@@ -18,8 +18,9 @@ import type { QuotationData } from '@/lib/quotation';
  * "Open in the inbox", which opens the same RFQ's pane on its next step. A manager (no inbox) reads it here and decides what is addressed to them: approve or decline (the approval card's own buttons).
  * The API answers 404 for one that does not exist or that this person may not see; api() turns that into the plain not-found page.
  */
-export default async function RfqPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function RfqPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string }> }) {
   const { id } = await params;
+  const { from } = await searchParams;
   const detail = await api<RfqDetail>(`/rfqs/${encodeURIComponent(id)}`);
   const [me, team, tr, lang, approvals] = await Promise.all([getMe(), apiMaybe<Team>('/team'), getTr(), getLang(), apiMaybe<ApprovalState>(`/rfqs/${encodeURIComponent(id)}/approvals`)]);
   const inbox = readsMail(me.user);
@@ -44,7 +45,10 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
   const category = rfq.status === 'won' ? 'success' : ['lost', 'cancelled', 'expired'].includes(rfq.status) ? 'rejected' : 'ongoing';
   return (
     <div className="page rfq-detail-page" data-testid="rfq-page">
-      <nav className="rfq-breadcrumb"><Link href={`/rfqs?category=${category}`} className="task-link"><Icon name="arrowLeft" size={16} /><T>RFQs</T></Link></nav>
+      {/* opened from the inbox pane ("Details and timeline"): back goes to that RFQ in the inbox, where the person came from (owner, 13 Dec); from the RFQs page, back goes to its list */}
+      <nav className="rfq-breadcrumb">{from === 'inbox' && inbox
+        ? <Link href={paneHref(rfq.id)} className="task-link" data-testid="back-to-where-from"><Icon name="arrowLeft" size={16} /><T>Inbox</T></Link>
+        : <Link href={`/rfqs?category=${category}`} className="task-link"><Icon name="arrowLeft" size={16} /><T>RFQs</T></Link>}</nav>
       <PageHead
         title={<Latin className="ref">{rfq.reference}</Latin>}
         lead={rfq.customer ? <Latin>{rfq.customer.name}</Latin> : <T>No customer yet</T>}

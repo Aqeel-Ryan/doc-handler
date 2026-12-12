@@ -1,5 +1,5 @@
 import { expect, test } from './roles';
-import { rfqOfCustomer, resetFake, resetLooked } from './inbox-support';
+import { rfqOfCustomer, resetFake, resetLooked, rowOf } from './inbox-support';
 import type { Lang } from './support';
 
 // Batch 7 (owner, 12 Dec): "Details and timeline" in the inbox pane opens the RFQ page; it must be the same page, with the same frame (sidebar, width), as opening the RFQ from the RFQs page, and the person must be able to leave it.
@@ -40,11 +40,36 @@ test('"Details and timeline" opens the same RFQ page as the RFQs page, with its 
   const room = viaPane.main.w - 80;
   expect(viaPane.page.w).toBeGreaterThanOrEqual(Math.min(room, 1180) - 4);
   // and the person can leave it: by the breadcrumb, and by the sidebar
-  await page.locator('.rfq-breadcrumb a').click();
-  await expect(page.getByTestId('rfqs-page')).toBeVisible();
+  await page.locator('.rfq-breadcrumb a').click();   // opened from the pane: back is the inbox with that RFQ's pane
+  await expect(page.getByTestId('rfq-pane')).toBeVisible();
   await page.goto(`/inbox?rfq=${firstId}`);
   await page.getByTestId('pane-details-link').click();
   await expect(page.getByTestId('rfq-page')).toBeVisible();
   await page.locator('.side-col a[href="/rfqs"]').first().click();
   await expect(page.getByTestId('rfqs-page')).toBeVisible();
+});
+
+test('the way the owner goes: click an RFQ mail, "Details and timeline", then back with the breadcrumb: the sidebar is there on every page', async ({ page }, info) => {
+  const l = lang(info);
+  await page.goto('/inbox');
+  await rowOf(page, `(bunch ${l})`).click();
+  await expect(page.getByTestId('pane-details-link')).toBeVisible();
+  const sidebar = page.locator('.side-col .sidebar');
+  await expect(sidebar).toBeHidden();   // the focused view hides it, as designed, while the mail is open
+  await page.getByTestId('pane-details-link').click();
+  await expect(page.getByTestId('rfq-page')).toBeVisible();
+  await page.screenshot({ path: `e2e/.results/owner-path-detail-${l}.png` });
+  await expect(sidebar).toBeVisible();
+  await expect(page.getByTestId('back-to-where-from')).toBeVisible();
+  await page.locator('.rfq-breadcrumb a').click();   // back goes to where the person came from: the inbox, with that RFQ's pane open
+  await expect(page.getByTestId('rfq-pane')).toBeVisible();
+  await expect(page).toHaveURL(/\/inbox\?rfq=/);
+  // and from the RFQs list the back link goes to the list
+  await page.goto('/rfqs');
+  await page.locator('a.row-link').first().click();
+  await expect(page.getByTestId('rfq-page')).toBeVisible();
+  await expect(page.getByTestId('back-to-where-from')).toHaveCount(0);
+  await page.locator('.rfq-breadcrumb a').click();
+  await expect(page.getByTestId('rfqs-page')).toBeVisible();
+  await expect(sidebar).toBeVisible();
 });

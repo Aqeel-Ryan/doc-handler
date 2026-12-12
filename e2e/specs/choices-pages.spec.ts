@@ -62,7 +62,7 @@ test.describe('"Partner reply, not linked" (decision 41)', () => {
     await panel.getByTestId('link-rfq').click();
     // that RFQ's pane opens here, on the same screen (round 3.2)
     await expect(page.getByTestId('rfq-pane')).toBeVisible();
-    await expect(page.getByTestId('pane-details-link')).toHaveAttribute('href', `/rfqs/${target}`);
+    await expect(page.getByTestId('pane-details-link')).toHaveAttribute('href', `/rfqs/${target}?from=inbox`);
     const me = await apiGet<{ items: unknown[] }>(page, '/rfqs?scope=mine');
     expect(me.items.length).toBeGreaterThan(0);
   });
