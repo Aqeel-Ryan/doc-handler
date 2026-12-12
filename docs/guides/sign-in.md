@@ -39,7 +39,7 @@ Signing in with your email and password and, if you turned on two-step sign-in, 
 
 **Can I change my password?** Yes, on Account, with your current password. The new one needs at least 10 characters.
 
-**Who requires two-step sign-in?** The Owner can require it for everyone in Settings. Otherwise it is your choice, on Account.
+**Who requires two-step sign-in?** Nobody does by default. It is off until you switch it on yourself, on Account, and you can switch it off again with a code. The Admin of a company may choose to require it for everyone in Settings; that choice is off unless they make it.
 
 ## Related screens
 

@@ -6,8 +6,8 @@ import { appDb, closeDbs } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 import { call, company, PW, server, type Who } from './access-walk.kit.ts';
 
-// A second sign-in factor is REQUIRED for the Admin and the Owner: until it is set up, only the account routes work. A coordinator and a manager are not forced.
-// The other tests run with SPOT_TEST_SKIP_STAFF_MFA=1 (tools/dev/vitest.setup.ts); this one takes it away after the company is made.
+// Two-step sign-in is each person's own choice and is off until they switch it on (owner ruling 13 Dec 2026, decision 76): nobody is forced, the Admin and the Owner included.
+// Before that ruling this file proved the opposite (required of the Admin and the Owner).
 let http: Server;
 let admin: Who, owner: Who, sara: Who, mina: Who;
 let saved: string | undefined;
@@ -26,16 +26,14 @@ afterAll(async () => { if (saved !== undefined) process.env.SPOT_TEST_SKIP_STAFF
 
 const code = (secret: string) => hotp(fromBase32(secret), totpStep(new Date()));
 
-describe('two-step sign-in is required for the Admin and the Owner', () => {
-  it('without it the Admin and the Owner reach only their own account; a coordinator and a manager are not stopped', async () => {
+describe('two-step sign-in is not required of anyone, and anyone may switch it on and off', () => {
+  it('the Admin and the Owner reach the whole app without it, like a coordinator and a manager', async () => {
     for (const who of [admin, owner]) {
-      const r = await call('GET', '/team', who);
-      expect([r.status, r.json.error.code]).toEqual([403, 'mfa_setup_required']);
-      expect((await call('GET', '/settings', who)).json.error.code).toBe('mfa_setup_required');
+      expect((await call('GET', '/team', who)).status).toBe(200);
+      expect((await call('GET', '/settings', who)).status).toBe(200);
       const me = await call('GET', '/me', who);
-      expect(me.status).toBe(200);
-      expect(me.json.user.mfaSetupRequired).toBe(true);
-      expect(me.json.mfa).toMatchObject({ enabled: false, requiredForRole: true });
+      expect(me.json.user.mfaSetupRequired).toBe(false);
+      expect(me.json.mfa).toMatchObject({ enabled: false, requiredForRole: false });
     }
     for (const who of [sara, mina]) {
       expect((await call('GET', '/me', who)).json.user.mfaSetupRequired).toBe(false);
@@ -43,33 +41,29 @@ describe('two-step sign-in is required for the Admin and the Owner', () => {
     }
   });
 
-  it('after the invite is accepted the person sets it up (the existing flow), and then the app works; it cannot be turned off again', async () => {
+  it('a person who switches it on is asked for the code at every sign-in, and can switch it off again with a code', async () => {
     const { signIn } = await import('./access-walk.kit.ts');
     const fresh = await signIn('admin@staffmfa.test');
-    expect((await call('GET', '/team', fresh)).status).toBe(403);
     const start = await call('POST', '/me/mfa/start', fresh, { password: PW });
     expect(start.status).toBe(200);
     const done = await call('POST', '/me/mfa/confirm', fresh, { code: code(start.json.secret) });
     expect(done.status).toBe(200);
     expect(done.json.recoveryCodes).toHaveLength(10);
-    expect((await call('GET', '/team', fresh)).status).toBe(200);
-    expect((await call('GET', '/me', fresh)).json.user.mfaSetupRequired).toBe(false);
-    const off = await call('POST', '/me/mfa/disable', fresh, { code: code(start.json.secret), password: PW });
-    expect([off.status, off.json.error.code]).toEqual([403, 'mfa_required_for_role']);
-    // the next sign-in asks for the code
     const si = await fetch(server.base + '/auth/sign-in', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'admin@staffmfa.test', password: PW }) });
     expect(((await si.json()) as { step: string }).step).toBe('mfa');
-    // the Owner is stopped until they do the same
-    expect((await call('GET', '/audit', owner)).json.error.code).toBe('mfa_setup_required');
+    // a code is used once: the next time step's code is the one that turns it off
+    const off = await call('POST', '/me/mfa/disable', fresh, { code: hotp(fromBase32(start.json.secret), totpStep(new Date(Date.now() + 30_000))), password: PW });
+    expect(off.status).toBe(200);
+    const again = await fetch(server.base + '/auth/sign-in', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'admin@staffmfa.test', password: PW }) });
+    expect(((await again.json()) as { step?: string }).step).not.toBe('mfa');
   });
 
-  it('the test switch is refused in production, and never lifts the requirement there', () => {
-    expect(needsStaffMfa('admin', { NODE_ENV: 'production', SPOT_TEST_SKIP_STAFF_MFA: '1' } as never)).toBe(true);
-    expect(staffMfaEnforced({ NODE_ENV: 'production', SPOT_TEST_SKIP_STAFF_MFA: '1' } as never)).toBe(true);
-    expect(needsStaffMfa('coordinator', {} as never)).toBe(false);
-    expect(needsStaffMfa('manager', {} as never)).toBe(false);
-    expect(needsStaffMfa('owner', {} as never)).toBe(true);
-    expect(needsStaffMfa('admin', { SPOT_TEST_SKIP_STAFF_MFA: '1' } as never)).toBe(false);   // outside production only
+  it('no role is forced, in production too; the old test switch is still refused there', () => {
+    for (const role of ['owner', 'admin', 'manager', 'coordinator']) {
+      expect(needsStaffMfa(role, { NODE_ENV: 'production' } as never)).toBe(false);
+      expect(needsStaffMfa(role, {} as never)).toBe(false);
+    }
+    expect(staffMfaEnforced({ NODE_ENV: 'production' } as never)).toBe(false);
     const env = { NODE_ENV: 'production', WEB_ORIGIN: 'https://spot.example', DATABASE_URL: 'postgres://u:p@db/x', MFA_KEY: Buffer.alloc(32, 7).toString('base64'), INTERNAL_PROXY_SECRET: 'a-shared-secret-of-24-chars!', SPOT_TEST_SKIP_STAFF_MFA: '1' } as NodeJS.ProcessEnv;
     expect(() => assertSafeAuthConfig(env)).toThrow(/SPOT_TEST_SKIP_STAFF_MFA/);
     delete env.SPOT_TEST_SKIP_STAFF_MFA;

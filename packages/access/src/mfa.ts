@@ -104,13 +104,13 @@ export async function disableMfa(db: Db, tenantId: string, userId: string, code:
 }
 
 /**
- * Two-step sign-in is REQUIRED for the Admin and the Owner (docs/DECISIONS.md, role definitions): after the invite is accepted the person sets it up before using the app.
- * `SPOT_TEST_SKIP_STAFF_MFA=1` lifts the requirement in tests and in the browser-test stack only; it is ignored (and refused at start-up, assertSafeAuthConfig) in production.
+ * Two-step sign-in is each person's own choice and is OFF until they switch it on (owner ruling, 13 Dec 2026, decision 76). It used to be required of the Admin and the Owner; it no longer
+ * is, for anyone. The names stay so the callers and the production check keep compiling: `staffMfaEnforced` is false everywhere, so no role is forced to set it up and anyone may turn it off
+ * again with a code. (The OPERATOR account of round 7.1 is a different account and always needs it.) A company may still switch on "require it for everyone" in Settings; that switch is off by default.
  */
 export const STAFF_MFA_ROLES = ['owner', 'admin'] as const;
-export function staffMfaEnforced(env: NodeJS.ProcessEnv = process.env): boolean {
-  if ((env.NODE_ENV ?? '').trim().toLowerCase() === 'production') return true;
-  return env.SPOT_TEST_SKIP_STAFF_MFA !== '1';
+export function staffMfaEnforced(_env: NodeJS.ProcessEnv = process.env): boolean {
+  return false;
 }
 export const needsStaffMfa = (role: string, env: NodeJS.ProcessEnv = process.env): boolean => (STAFF_MFA_ROLES as readonly string[]).includes(role) && staffMfaEnforced(env);
 

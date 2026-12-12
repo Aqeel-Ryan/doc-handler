@@ -1,5 +1,7 @@
 > **Update 7 Dec 2026 (round 2.1, batch 2):** this plan is historical. The settings `quoteValidDays`, `paymentTermsNewCustomer` and `creditCostPctPer30` named below no longer exist (decisions 54 to 56, migration 0062), and sign-in no longer has an account-wide lock (`docs/records/HARDENING-LIMITS.md`).
 
+> **13 Dec 2026 (owner, decision 76):** wherever this file says two-step sign-in is required of the Admin or the Owner, it is no longer: it is each person's own choice and off by default. The company-wide `mfa_required` setting stays and is off by default.
+
 # Roles, approvals and "Not read as RFQs": plan (documents only, no code written)
 
 Written 5 Dec 2026 against the owner's spec (Part 2, sections 2 to 6). Tags: **[verified]** = read in the file named; **[unverified]** = inferred or not read. This plan does not argue with the spec; where the spec is silent it gives a default and lists it under "Questions for the owner" (section 14). The companion plan for the Won step is `docs/plans/AFTER-WON.md`.

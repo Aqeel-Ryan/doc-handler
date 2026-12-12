@@ -119,6 +119,7 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 73. **There is an operator account, for MARSA's owner only,** to add companies and manage their access. The operator never sees a company's content.
 74. **Each company has an access period with a start and an end date,** set by the operator.
 75. **A company's people register through a one-time link sent to their email address,** and the sign-in page has "Forgot password" for everyone.
+76. **Two-step sign-in is each person's own choice and is off until they switch it on.** Nobody is made to set it up, the Admin and the Owner included; anyone who has switched it on may switch it off again with a code. A company may still choose to require it for everyone in Settings; that choice is off by default. The operator's own account (decision 73) always requires two-step sign-in. *(Owner, 13 Dec 2026. This replaces the earlier rule that two-step sign-in is required of the Admin and the Owner.)*
 
 ## Role definitions (from the owner, 5 Dec 2026)
 

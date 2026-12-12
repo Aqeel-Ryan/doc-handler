@@ -4,14 +4,14 @@ One page for the person running the day. Screen and button names are the app's o
 
 ## Before they arrive (the Developer and the Owner; END-CHECKLIST stages 1 to 7)
 - The host is up on https; `NODE_ENV=production`; the keys are set and an offline copy exists (1.4, 1.4d); the browser-test seed has NOT been run and no `E2E_*` switch is set (11.1); port 4110 is private.
-- The company exists (`pnpm company:create`, 8.1); the Admin has set a password and two-step sign-in.
+- The company exists (`pnpm company:create`, 8.1); the Admin has set a password (two-step sign-in is each person's own choice, off until they switch it on: decision 76).
 - A database dump and a bucket mirror were taken just before (9.3). The model is on only if 4.6 (Anthropic's answer) and 5.1 (the privacy text) are done; otherwise leave it off and the rules read everything.
 - Sanctions lists are loaded (6.1) or the team knows every draft will say "not screened". Both WhatsApp lines are OFF.
 - Printed: this page, the phone numbers below, and the guides folder.
 
 ## The first hour, with the Admin (about 60 minutes)
 1. **Sign in** as the Admin. System set-up: **Domains** (the company's own domains, never gmail.com), **Integrations** (the common mailbox address), **Security**, **Caps** (image reads a day, mails an hour, list age); leave **Aqeel, the assistant** on with its defaults, or switch it off if the Owner says so; leave WhatsApp alone (it is off).
-2. **People** (Team): invite the Owner, each coordinator and any Manager (switch **Managers** on only if wanted); set each short **Handle**; every person opens their link and sets two-step sign-in.
+2. **People** (Team): invite the Owner, each coordinator and any Manager (switch **Managers** on only if wanted); set each short **Handle**; every person opens their link and sets a password; two-step sign-in is optional and is switched on by the person on Account.
 3. **Mailboxes**: the Admin connects the common mailbox; each coordinator presses **Connect Google** / **Connect Microsoft** (or the IMAP form). Do not press **Start reading** yet except on the common mailbox, with no look-back (9.2). Each coordinator decides **Allow sending from this mailbox** and writes a signature.
 4. **Partners**: **Add many partners from a file** (CSV, template provided) or add three by hand with their routes; rate sheets only if the coordinators have clean ones.
 5. **Customers**: add the first five real customers and their contacts (a new customer is also made from an unknown sender's mail, with **This name is right**).

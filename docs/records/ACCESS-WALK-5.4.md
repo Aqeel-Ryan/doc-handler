@@ -1,5 +1,7 @@
 # Access walk 5.4: every route, every role, both lines (round 5.4, 9 Dec 2026)
 
+> **Superseded in part, 13 Dec 2026 (owner, decision 76):** two-step sign-in is no longer required of the Admin and the Owner; it is each person's own choice and off by default. Findings below that describe the old requirement (S-items about forced set-up) are history.
+
 The owner's order: "Full access walk: every route, every role, both lines." No product code was changed. Checked against DECISIONS.md (3 roles, 12 visibility, 24, 67; also 5, 33, 42, 52 for the lines).
 
 Tests (each run alone, nothing else running):

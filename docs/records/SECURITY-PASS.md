@@ -1,5 +1,7 @@
 # Security pass, 9 Dec 2026 (round 5.4)
 
+> **Superseded in part, 13 Dec 2026 (owner, decision 76):** two-step sign-in is no longer required of the Admin and the Owner; it is each person's own choice and off by default. Findings below that describe the old requirement (S-items about forced set-up) are history.
+
 The owner's order: "Security pass: dependency audit, a scan for secrets in the repo and its history, response headers, rate limits, and the checks from the earlier security audit list."
 
 No product code was changed. No upgrade was made. No live model call. No secret value appears in this file (the scan reports files, counts and the rule only). `[verified]` = run or read in this pass; `[unverified]` = not run.
