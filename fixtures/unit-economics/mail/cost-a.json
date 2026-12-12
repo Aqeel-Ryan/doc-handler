@@ -1,0 +1,821 @@
+[
+ {
+  "id": "ca01",
+  "group": "ordinary",
+  "mailbox": "personal",
+  "from": {
+   "name": "Priya Raman",
+   "address": "accounts@brightpallet.example"
+  },
+  "to": [
+   "nadia.ferreira@calderlog.example"
+  ],
+  "cc": [
+   "ap@calderlog.example"
+  ],
+  "subject": "Invoice INV-20418 - pallet hire October 2026 - remittance advice",
+  "date": "2026-11-03T08:41:00Z",
+  "text": "Dear Nadia,\n\nPlease find attached our invoice INV-20418 for the pallet hire and collection services supplied to Calder Marine Logistics during October 2026. The invoice covers 1,240 pallet-days at the agreed contract rate plus two emergency collections on 14 and 27 October.\n\nFor your records, the payment details are as follows:\n\nInvoice number: INV-20418\nInvoice date: 2 November 2026\nAmount due: GBP 4,386.50 (including VAT at 20%)\nPayment terms: 30 days net, due 2 December 2026\nPurchase order: PO-77310\nBank: Northern Reach Bank, sort code 20-00-00, account 55550142\nReference to quote on remittance: INV-20418\n\nIf you pay by bank transfer please send a remittance advice to accounts@brightpallet.example so we can allocate the payment on the day it arrives. If anything on the invoice does not match your purchase order, please let me know before the due date and we will issue a credit note promptly rather than hold up the rest of the balance.\n\nThank you for your continued business. We are also planning a short pallet audit at your Tilbury Road yard in the second week of December; our driver will call your gatehouse beforehand.\n\nKind regards,\n\nPriya Raman\nCredit Control Administrator\nBrightpallet Services Ltd\nT +44 1632 960118\nUnit 3, Millrace Estate, Harlow Way, Chelmsford CM9 4TT\nwww.brightpallet.example\nCompany no. 05550231 | VAT GB 555 0142 31\n\nCONFIDENTIALITY NOTICE: This e-mail and any attachments are confidential and are intended solely for the person or organisation to whom they are addressed. If you have received this message in error, please notify the sender immediately and delete it from your system; you must not copy, distribute or take any action in reliance on it. Any views or opinions expressed are those of the author and do not necessarily represent those of Brightpallet Services Ltd. Although we take reasonable steps to scan for viruses, we accept no liability for any loss or damage arising from the receipt or use of this message. Please consider the environment before printing this e-mail.",
+  "attachments": [
+   {
+    "filename": "INV-20418.pdf",
+    "mime": "application/pdf",
+    "sizeBytes": 214880,
+    "text": "BRIGHTPALLET SERVICES LTD - INVOICE INV-20418\nDate: 2 Nov 2026   PO: PO-77310\nBill to: Calder Marine Logistics Ltd, Unit 7 Kestrel Wharf, Tilbury Road, Eastbourne EX4 2QT\n\nDescription                          Qty     Unit     Amount\nPallet hire, Oct 2026 (pallet-days)  1,240   2.35     2,914.00\nEmergency collection 14 Oct          1       185.00   185.00\nEmergency collection 27 Oct          1       185.00   185.00\nFuel surcharge (6.5%)                         -        370.38\nSubtotal                                               3,654.38\nVAT 20%                                                730.88\nTOTAL DUE GBP                                          4,385.26\n\nPayment due 2 Dec 2026. Bank: Northern Reach Bank, 20-00-00, 55550142."
+   }
+  ],
+  "note": "Supplier invoice with remittance details and a long disclaimer."
+ },
+ {
+  "id": "ca02",
+  "group": "ordinary",
+  "mailbox": "personal",
+  "from": {
+   "name": "Tomasz Wieczorek",
+   "address": "billing@portsideyard.example"
+  },
+  "to": [
+   "nadia.ferreira@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "RE: Statement of account Q3 / storage invoice SI-99021 overdue reminder",
+  "date": "2026-11-09T10:12:00Z",
+  "text": "Hi Nadia,\n\nThanks for your note of Friday. I have checked our ledger and can confirm that invoice SI-99021 (container storage, September, GBP 1,972.00) is still open on our side. Your remittance of 28 October for GBP 3,120.00 was allocated against SI-98874 and SI-98910, which is why this one shows as overdue. A copy of the allocation is below.\n\nRemittance received 28 Oct 2026: GBP 3,120.00\n  SI-98874  GBP 1,640.00\n  SI-98910  GBP 1,480.00\nOpen: SI-99021  GBP 1,972.00, due 8 Nov 2026\n\nCould you release the balance this week? If you have already paid it, please send the transfer reference and we will trace it. No late fee will be added until 20 November.\n\nBest regards,\nTomasz Wieczorek\nSales Ledger\nPortside Container Yard Ltd\nT +44 1632 960204\nQuay Road, Felixstowe IP11 3XY\nwww.portsideyard.example\n\nOn Fri, 6 Nov 2026 at 15:30, Nadia Ferreira <nadia.ferreira@calderlog.example> wrote:\n> Hi Tomasz,\n>\n> Our system shows the storage invoice for September as paid but your\n> statement lists it as open. Could you check the allocation please?\n>\n> Thanks,\n> Nadia Ferreira\n> Sales Coordinator\n> Calder Marine Logistics Ltd\n> T +44 20 5550 0142\n> www.calderlog.example\n>\n> On Tue, 3 Nov 2026 at 09:05, Tomasz Wieczorek <billing@portsideyard.example> wrote:\n>> Dear customer,\n>> Please find attached your statement of account as at 31 October 2026.\n>> Total outstanding: GBP 1,972.00.\n>> Portside Container Yard Ltd, Sales Ledger\n>>\n>> This message is confidential and may be legally privileged. If you are not the addressee, delete it and tell the sender. Portside Container Yard Ltd accepts no responsibility for viruses.\n\nThis message is confidential and may be legally privileged. It is intended only for the addressee. If you are not the addressee you must not read, copy or disclose it, and you should notify the sender and delete it. Portside Container Yard Ltd, registered in England no. 05550377. Please think about the environment before printing.",
+  "attachments": [],
+  "note": "Supplier ledger reminder with quoted history, not a freight request."
+ },
+ {
+  "id": "ca03",
+  "group": "ordinary",
+  "mailbox": "personal",
+  "from": {
+   "name": "Karen Mbeki",
+   "address": "hr@calderlog.example"
+  },
+  "to": [
+   "all-staff@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "Staff notice: office closure 24 Dec - 1 Jan and holiday cover rota",
+  "date": "2026-11-10T14:00:00Z",
+  "text": "Dear colleagues,\n\nA reminder of the festive arrangements for 2026.\n\nThe Eastbourne office will close at 13:00 on Thursday 24 December and reopen on Monday 4 January 2027. The 25 and 28 December and 1 January are bank holidays. Please book any leave you wish to take between 21 and 31 December in the HR portal by Friday 20 November so that the cover rota can be agreed.\n\nCover rota (emergency phone only):\n- 24 Dec afternoon: Operations desk (Ravi, Chloe)\n- 29 - 30 Dec: Sales desk (Nadia, Marcus)\n- 31 Dec: Operations desk (Ravi, Anita)\n\nPlease remember that carrier cut-offs move around the holidays; sales staff should tell customers early. Time worked on the cover rota is taken back as time off in lieu within three months.\n\nThe annual team lunch will be held on Friday 11 December at the Harbour Room, 12:30. Please confirm any dietary needs to me by 27 November.\n\nKind regards,\n\nKaren Mbeki\nHR and Office Manager\nCalder Marine Logistics Ltd\nT +44 20 5550 0100\nUnit 7, Kestrel Wharf, Tilbury Road, Eastbourne EX4 2QT\nwww.calderlog.example\n\nThis e-mail is for internal use by employees of Calder Marine Logistics Ltd. It may contain confidential or personal information. If you are not the intended recipient, please delete it and inform the sender. Do not forward it outside the company without permission.",
+  "attachments": [],
+  "note": "Internal staff notice about holiday closure."
+ },
+ {
+  "id": "ca04",
+  "group": "ordinary",
+  "mailbox": "common",
+  "from": {
+   "name": "Mail Delivery System",
+   "address": "mailer-daemon@mx1.relay.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "Undelivered Mail Returned to Sender",
+  "date": "2026-11-11T07:03:00Z",
+  "text": "This is the mail system at host mx1.relay.example.\n\nI'm sorry to have to inform you that your message could not be delivered to one or more recipients. It's attached below.\n\nFor further assistance, please send mail to postmaster.\n\nIf you do so, please include this problem report. You can delete your own text from the attached returned message.\n\n                   The mail system\n\n<hr@oldpartner.example>: host mail.oldpartner.example[198.51.100.24] said: 550 5.1.1 <hr@oldpartner.example>: Recipient address rejected: User unknown in virtual mailbox table (in reply to RCPT TO command)\n\nReporting-MTA: dns; mx1.relay.example\nX-Postfix-Queue-ID: 4F2A1C0B7D\nArrival-Date: Wed, 11 Nov 2026 07:03:11 +0000\n\nFinal-Recipient: rfc822; hr@oldpartner.example\nOriginal-Recipient: rfc822;hr@oldpartner.example\nAction: failed\nStatus: 5.1.1\nRemote-MTA: dns; mail.oldpartner.example\nDiagnostic-Code: smtp; 550 5.1.1 <hr@oldpartner.example>: Recipient address rejected: User unknown in virtual mailbox table\n\n--- Original message headers ---\nFrom: quotes@calderlog.example\nTo: hr@oldpartner.example\nSubject: Rate sheet update November\nMessage-ID: <20261111070309.4F2A1C0B7D@calderlog.example>\nDate: Wed, 11 Nov 2026 07:03:09 +0000\n\nThis is an automatically generated message. Please do not reply to this address; replies are not monitored. Relay service operated by Meridian Mail Relay Ltd. Service notice: delivery reports are kept for 30 days.",
+  "attachments": [],
+  "note": "Automatic bounce (delivery failure) notice."
+ },
+ {
+  "id": "ca05",
+  "group": "ordinary",
+  "mailbox": "common",
+  "from": {
+   "name": "Customs Declaration Service",
+   "address": "notifications@customs-portal.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "Notice of examination - Entry reference 26GB5550142 - action required by 18 Nov 2026",
+  "date": "2026-11-12T09:45:00Z",
+  "text": "NATIONAL REVENUE AND BORDER AUTHORITY\nImport Compliance Directorate\n\nNotice of examination and request for documents\n\nReference: 26GB5550142\nDeclarant: Calder Marine Logistics Ltd (EORI GB555014200000)\nDate of declaration: 5 November 2026\nPort of entry: Felixstowe\nContainer: MSNU5550148 (1 x 40HC)\nGoods declared: Furniture components, tariff heading 9403 90\nCountry of origin: Vietnam\n\nThe above consignment has been selected for documentary examination. The authority requires the following documents to be uploaded to the Customs Declaration Service by 17:00 on 18 November 2026:\n\n1. Commercial invoice and packing list\n2. Bill of lading or sea waybill\n3. Proof of origin (certificate or origin declaration)\n4. Evidence of customs value, including payment terms\n\nFailure to supply the documents by the date above may result in the consignment being held at the declarant's expense and in an assessment of duty on the information available. Storage and demurrage charges incurred during an examination are the responsibility of the declarant or the importer.\n\nYou may reply through the portal only. This notice has been sent from an address that is not monitored. For help quote the reference above to the National Helpline on 0300 555 0166 (Monday to Friday 08:30 - 17:00).\n\nThe information in this message is protected by statute and is for the use of the addressee only. If you are not the intended recipient you must not disclose, copy or distribute it. Unauthorised disclosure may be an offence. Data protection: the Authority processes personal data in line with its published privacy notice at www.customs-portal.example/privacy.\n\nImport Compliance Directorate, Customs House, 14 Quay Parade, Harwich CO12 3AB",
+  "attachments": [],
+  "note": "Authority-style customs examination notice, not a price request."
+ },
+ {
+  "id": "ca06",
+  "group": "ordinary",
+  "mailbox": "personal",
+  "from": {
+   "name": "Marcus Dell",
+   "address": "marcus.dell@calderlog.example"
+  },
+  "to": [
+   "nadia.ferreira@calderlog.example"
+  ],
+  "cc": [
+   "ravi.shah@calderlog.example",
+   "chloe.otieno@calderlog.example"
+  ],
+  "subject": "Meeting: Q1 carrier review - Tuesday 17 Nov 10:00, Meeting Room 2",
+  "date": "2026-11-12T12:20:00Z",
+  "text": "Hi all,\n\nI would like to hold the quarterly carrier review on Tuesday 17 November at 10:00 in Meeting Room 2 (Teams link below for Chloe, who is working from home).\n\nAgenda\n1. Service levels, October (rolled containers, blank sailings, schedule reliability)\n2. Contract renewals: two ocean carriers and the air consolidator are due before 31 January\n3. Rate sheet cadence: weekly or fortnightly update for the sales desk\n4. Customer complaints log (three open)\n5. Any other business\n\nPlease bring your own notes and the lane volumes for your accounts so that we can compare them with the minimum volume commitments. I expect the meeting to take about 75 minutes. Sandwiches will be provided.\n\nTeams: https://meet.calderlog.example/carrier-review-q1\nPasscode: 555014\n\nIf you cannot make it, please send me your notes in advance.\n\nThanks,\n\nMarcus Dell\nCommercial Manager\nCalder Marine Logistics Ltd\nT +44 20 5550 0120 | M +44 7700 900322\nUnit 7, Kestrel Wharf, Tilbury Road, Eastbourne EX4 2QT\nwww.calderlog.example\n\nThis e-mail is for internal use by employees of Calder Marine Logistics Ltd. It may contain confidential information. If you are not the intended recipient, delete it and tell the sender. Please do not print this e-mail unless necessary.",
+  "attachments": [
+   {
+    "filename": "invite.ics",
+    "mime": "text/calendar",
+    "sizeBytes": 1780
+   }
+  ],
+  "note": "Internal meeting invitation."
+ },
+ {
+  "id": "ca07",
+  "group": "ordinary",
+  "mailbox": "personal",
+  "from": {
+   "name": "Anita Rowe",
+   "address": "anita.rowe@calderlog.example"
+  },
+  "to": [
+   "nadia.ferreira@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "RE: Annual leave request 21 - 30 December",
+  "date": "2026-11-13T09:02:00Z",
+  "text": "Hi Nadia,\n\nI have approved your annual leave for 21 - 30 December in the HR portal. As you are on the cover rota for 29 - 30 December we need to swap: Marcus has agreed to take your slot and you will take his on 4 - 5 January. Please confirm that works for you.\n\nOne reminder: you have 3.5 days of leave carried over from this year which must be used by 31 March, otherwise they lapse.\n\nThanks,\nAnita\n\nAnita Rowe\nSales Team Lead\nCalder Marine Logistics Ltd\nT +44 20 5550 0131\nUnit 7, Kestrel Wharf, Tilbury Road, Eastbourne EX4 2QT\nwww.calderlog.example\n\nOn Thu, 12 Nov 2026 at 16:48, Nadia Ferreira <nadia.ferreira@calderlog.example> wrote:\n> Hi Anita,\n> Could I take leave from 21 to 30 December, please? I know it overlaps the cover rota for the 29th and 30th, so I am happy to swap with someone.\n> Thanks,\n> Nadia\n> Nadia Ferreira | Sales Coordinator | Calder Marine Logistics Ltd | T +44 20 5550 0142\n\nThis e-mail is for internal use by employees of Calder Marine Logistics Ltd. It may contain confidential or personal information. If you are not the intended recipient, delete it and inform the sender.",
+  "attachments": [],
+  "note": "Internal HR leave note with short quoted history."
+ },
+ {
+  "id": "ca08",
+  "group": "ordinary",
+  "mailbox": "common",
+  "from": {
+   "name": "Gareth Lowe",
+   "address": "gareth.lowe@safetylabels.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "Introducing our new warehouse labelling and racking service - 15% off for new customers",
+  "date": "2026-11-13T11:30:00Z",
+  "text": "Dear Sir or Madam,\n\nMy name is Gareth and I look after new accounts at Safelabel Systems. We supply pallet labels, racking signage, floor marking tape and barcode printers to freight forwarders and third-party warehouses across the south of England.\n\nI noticed that Calder Marine Logistics operates a bonded yard in Eastbourne and thought you might be interested in the following:\n\n- Pallet labels (A5, thermal transfer): from GBP 14.50 per roll of 1,000\n- Racking beam capacity plates, set of 50: GBP 62.00\n- Hazard floor marking tape, 33 m roll: GBP 9.80\n- Desktop barcode printer, 203 dpi, with two-year warranty: GBP 189.00\n\nAll prices exclude VAT and carriage. New customers receive 15% off their first order until 31 December 2026 with the code CALDER15. We can supply samples in 48 hours and our price list is attached.\n\nIf you would like a quick call to discuss your needs, just reply to this e-mail or ring me on the number below.\n\nBest wishes,\n\nGareth Lowe\nNew Accounts Executive\nSafelabel Systems Ltd\nT +44 1632 960477\nUnit 12, Foundry Park, Crawley RH10 9ZZ\nwww.safetylabels.example\n\nIf you do not wish to receive further offers from us, reply with the word STOP. This e-mail is confidential and may be privileged. If you are not the addressee, you may not use, copy or disclose it. Safelabel Systems Ltd is registered in England no. 05550912.",
+  "attachments": [
+   {
+    "filename": "Safelabel-pricelist-2026.pdf",
+    "mime": "application/pdf",
+    "sizeBytes": 412300
+   }
+  ],
+  "note": "Unsolicited vendor offer sent to the common mailbox."
+ },
+ {
+  "id": "ca09",
+  "group": "newsletter",
+  "mailbox": "common",
+  "from": {
+   "name": "Meridian Freight Weekly",
+   "address": "newsletter@freightweekly.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "Freight Weekly #46: Transpacific rates ease, Red Sea routing update, peak season surcharges",
+  "date": "2026-11-09T05:00:00Z",
+  "text": "FREIGHT WEEKLY | Issue 46 | 9 November 2026\nView in browser: https://freightweekly.example/issue/46\n\nTOP STORIES\n\n1. Transpacific spot rates ease for third consecutive week\nSpot rates on the main east Asia to US west coast lane slipped again this week as carriers added extra loaders to fill vessels ahead of the lunar new year. Analysts at Tidewater Research expect the decline to flatten by mid December as blank sailings are announced. Shippers with contract volume should still check their minimum quantity commitments before the year-end review.\nRead more: https://freightweekly.example/story/transpacific-rates-ease\n\n2. Red Sea routing: carriers extend Cape of Good Hope diversions\nSeveral east-west services will continue to route around southern Africa through the first quarter of 2027. Transit times on the Asia - North Europe loop remain about 10 to 14 days longer than the pre-diversion schedule, and port congestion at the main hubs is reported as moderate. Shippers are advised to build buffer time into delivery promises.\nRead more: https://freightweekly.example/story/red-sea-routing\n\n3. Peak season surcharge notices: what has been announced\nA summary of published peak season and congestion surcharges from the main liner operators is in our updated table. Dates differ by trade and some notices have already been withdrawn. Always confirm with your carrier or forwarder before quoting a customer.\nRead more: https://freightweekly.example/story/pss-table\n\nPORTS AND TERMINALS\n- Northern Europe: yard utilisation at two major terminals above 85%; gate appointments recommended.\n- Mediterranean: strike notice at one port expected to be resolved after talks on Thursday.\n- UK: new customs system release postponed to the first quarter.\n\nAIR CARGO\nBelly capacity on transatlantic routes rose 6% year on year. Freighter yields held firm, with e-commerce volumes from Asia stable. Our air index is in the members area.\n\nEVENTS\n- 24 November: Webinar, 'Understanding new incoterms practice for small forwarders', 11:00 GMT. Register: https://freightweekly.example/events/webinar-incoterms\n- 3 - 4 December: Logistics Expo, Birmingham. Use code WEEKLY20 for 20% off tickets.\n- 14 January: Annual Forwarders Dinner, London.\n\nSPONSORED\nDocFlow Pro: paperless bills of lading in minutes. Free 30-day trial: https://docflowpro.example/trial\n\nMOST READ THIS WEEK\n1. Five mistakes when quoting LCL\n2. How to read a carrier's surcharge notice\n3. Rate benchmarks: Asia - Mediterranean\n4. Driver shortage and the cost of the last mile\n\nJOBS\nOperations Planner, Hull. Customer Service Lead, Southampton. Sales Executive (air), Manchester. More at https://freightweekly.example/jobs\n\nQUOTE OF THE WEEK\n'The rate is the easy part. The delays are what cost you.' - a forwarder interviewed in our Issue 40 profile.\n\n-----------------------------------------\nYou are receiving this because you subscribed at freightweekly.example. To change your preferences: https://freightweekly.example/prefs\nUnsubscribe: https://freightweekly.example/unsubscribe?u=ca09\nMeridian Media Ltd, 22 Docklands Row, London E14 5XX. Registered in England no. 05550610. Please do not reply to this e-mail; replies are not read. Content is provided for information only and does not constitute advice; figures are estimates from public sources and may change without notice. All trademarks belong to their owners. Reproduction without permission is prohibited.",
+  "attachments": [],
+  "note": "Industry newsletter with headlines, links, unsubscribe footer."
+ },
+ {
+  "id": "ca10",
+  "group": "newsletter",
+  "mailbox": "common",
+  "from": {
+   "name": "Harbour Lines Customer Service",
+   "address": "service-notices@harbourlines.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "Service advisory SA-26-118: Revised sailing schedule and surcharges, Asia - North Europe loop, effective 23 Nov",
+  "date": "2026-11-10T06:15:00Z",
+  "text": "Dear valued customer,\n\nHARBOUR LINES CUSTOMER ADVISORY SA-26-118\n\nWe would like to inform you of the following changes to our Asia - North Europe loop (AEN3), with effect from vessels sailing on or after 23 November 2026.\n\n1. REVISED PORT ROTATION\nShanghai - Ningbo - Yantian - Singapore - Rotterdam - Hamburg - Felixstowe - Singapore - Shanghai. The call at Antwerp is omitted until further notice. Cargo booked to Antwerp will be discharged at Rotterdam and moved by barge or rail at no additional charge to the shipper.\n\n2. SURCHARGES\nPeak season surcharge (PSS): USD 400 per 20', USD 800 per 40' and 40' high cube, effective 1 December 2026 for cargo from Far East ports to North Europe.\nEmergency bunker surcharge (EBS): USD 55 per 20', USD 110 per 40'.\nRed Sea contingency surcharge (RCS): unchanged.\n\n3. EQUIPMENT\nDue to tight equipment availability at inland depots in China, shippers are asked to nominate container pick-up depots at least five working days before the planned stuffing date. Reefer plugs at Felixstowe are limited and must be reserved 72 hours in advance.\n\n4. DOCUMENTATION CUT-OFFS\nShipping instruction cut-off: 48 hours before vessel ETD. Verified gross mass: 24 hours before cut-off at the terminal. Late submissions may result in cargo being rolled to the next sailing.\n\n5. CUSTOMER PORTAL MAINTENANCE\nThe booking portal will be unavailable on Sunday 22 November between 01:00 and 05:00 GMT.\n\nSAILING OVERVIEW (indicative)\nVessel / Voyage / Shanghai ETD / Felixstowe ETA\nHL Aurora 044E, 24 Nov, 28 Dec\nHL Meridian 045E, 1 Dec, 5 Jan\nHL Solstice 046E, 8 Dec, 12 Jan\n\nFor further information please contact your local Harbour Lines sales representative. Full tariff conditions and surcharge tables can be found at https://harbourlines.example/advisories/SA-26-118.\n\nThis advisory is for information only and does not constitute a quotation or offer. All services are subject to the carrier's standard terms and conditions of carriage, available on request. The information in this e-mail and any attachment is confidential and intended solely for the addressee. If you have received it in error, please notify us and delete it. Harbour Lines Ltd accepts no liability for any loss arising from reliance on schedules, which may change without notice. Please consider the environment before printing this e-mail.\n\nTo stop receiving service advisories: https://harbourlines.example/unsubscribe\nHarbour Lines Ltd, Customer Service Centre, 8 Seaward Street, Southampton SO14 5AA. Registered no. 05550004.",
+  "attachments": [
+   {
+    "filename": "SA-26-118.pdf",
+    "mime": "application/pdf",
+    "sizeBytes": 187420
+   }
+  ],
+  "note": "Carrier-style service notice with surcharges, bulk mail."
+ },
+ {
+  "id": "ca11",
+  "group": "newsletter",
+  "mailbox": "common",
+  "from": {
+   "name": "Tidewater Research",
+   "address": "insight@tidewater.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "The November Outlook: container equipment, trade lanes and what small forwarders should watch",
+  "date": "2026-11-05T07:30:00Z",
+  "text": "THE NOVEMBER OUTLOOK\nTidewater Research | Monthly briefing for logistics professionals\n\nDear reader,\n\nThis month we look at three questions our members have asked most often.\n\nONE: Is container equipment still tight?\nThe short answer is: in some places. Our survey of 140 depots in Asia and Europe found that 20' equipment is in good supply, while high cube units are scarce in southern China and the Indian subcontinent. Repositioning costs remain elevated. Buyers who plan stuffing dates two weeks ahead report fewer rollovers than those who book at the last moment.\n\nTWO: What will happen to rates after the new year?\nWe do not forecast rates. We can say what the order book and the idle fleet indicate: capacity will grow by roughly 5% next year, and the effect of diversion around the Cape is gradually being absorbed. Our scenario table (members only) shows three paths.\nSee the table: https://tidewater.example/outlook/scenarios\n\nTHREE: Compliance changes to put in your diary\n- 1 January: updated cargo security filing rules for two destinations\n- 15 January: new origin documents for selected agricultural goods\n- 1 April: revised dangerous goods labelling for limited quantities\nA short checklist is at https://tidewater.example/outlook/compliance.\n\nCHART OF THE MONTH\nAverage transit time, Asia to North Europe, by service type (days): direct 31, via transhipment 38, rail-sea combinations 27. Source: carrier schedules, Tidewater analysis.\n\nFROM OUR MEMBERS\n'We started to quote LCL with a fixed weekly cut-off. Customers like the predictability.' - a freight manager in Hamburg.\n\nTHE READING LIST\n- A short history of the twenty-foot box\n- Why booking fill rates matter more than headline rates\n- What an easier customs process would look like\n\nCOMING UP\nOur December briefing will cover air cargo and the e-commerce slowdown. Webinar: 'Winter weather and port operations', 2 December, 15:00 GMT. Register at https://tidewater.example/webinars.\n\nUpgrade to a Plus membership for the full data set, weekly alerts and the rate benchmark workbook: https://tidewater.example/plus.\n\nYou are receiving this briefing because you registered at tidewater.example. Manage preferences: https://tidewater.example/prefs. Unsubscribe: https://tidewater.example/unsubscribe. Tidewater Research Ltd, 5 Chandlery Lane, London EC3N 1AA. The contents are for general information only and are not investment, legal or commercial advice. Forward-looking statements are uncertain; actual outcomes may differ. Copyright Tidewater Research Ltd 2026. This e-mail may contain confidential information intended for the named recipient only.",
+  "attachments": [],
+  "note": "Market research newsletter, long, with links and footer."
+ },
+ {
+  "id": "ca12",
+  "group": "newsletter",
+  "mailbox": "common",
+  "from": {
+   "name": "Sky Lanes Air Cargo",
+   "address": "marketing@skylanes.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "New weekly freighter to Singapore and Hong Kong, plus year-end capacity guaranteed",
+  "date": "2026-11-06T09:00:00Z",
+  "text": "SKY LANES AIR CARGO - Customer Bulletin | November 2026\n\nDear partner,\n\nWe are pleased to announce new capacity from our London Stansted hub from 7 December 2026.\n\nNEW SERVICES\n- Tuesday and Friday freighter, London Stansted - Hong Kong - Singapore (B777F), with 100 tonnes per departure\n- Thursday freighter, London Stansted - Dubai\n- Daily belly-hold connections to 14 European gateways with 24-hour through-bookings\n\nYEAR-END CAPACITY PROGRAMME\nBook by 20 November to secure year-end allocations on main trades. Allocation holders enjoy priority loading, and a no-show waiver on 24 December and 31 December departures. Ask your sales contact about the programme terms.\n\nPRODUCT UPDATE\n- Temperature-controlled: our 2 - 8 degree and 15 - 25 degree products now operate on the new freighter service\n- Dangerous goods: acceptance Monday to Saturday, with a pre-check 24 hours before tender\n- Express: Sky Lanes Express (next flight out) now includes pickup within 60 km of the Stansted hub\n\nSURCHARGE NOTICE\nFuel surcharge for November is GBP 0.42 per kg, security surcharge GBP 0.09 per kg. Both are updated monthly and published on our website.\n\nCUSTOMER STORY\nA Midlands engineering company needed 1,200 kg of replacement parts in Singapore in 36 hours. See how our team handled the shipment: https://skylanes.example/stories/engineering-parts\n\nCUSTOMER PORTAL\nTrack consignments, download airwaybill copies and submit dangerous goods declarations at https://skylanes.example/portal. A mobile version is now available.\n\nSAVE THE DATE\n- 2 December, 10:00: Webinar, 'Shipping lithium batteries by air: current rules'\n- 10 December: Customer open day, Stansted\n\nFor rates, please contact your Sky Lanes sales representative. This bulletin is a general information circular and does not constitute an offer. Rates and services are subject to availability and to the carrier's conditions of contract.\n\nUnsubscribe: https://skylanes.example/unsubscribe?c=88312\nSky Lanes Air Cargo Ltd, Cargo Centre, Stansted Airport, Essex CM24 1QQ. Registered in England no. 05550221. This message and any attachments are confidential and intended solely for the addressee. If you are not the intended recipient please delete it. Think before you print.",
+  "attachments": [
+   {
+    "filename": "SkyLanes-banner.png",
+    "mime": "image/png",
+    "sizeBytes": 28900
+   }
+  ],
+  "note": "Air carrier marketing bulletin."
+ },
+ {
+  "id": "ca13",
+  "group": "newsletter",
+  "mailbox": "personal",
+  "from": {
+   "name": "Dockside Daily",
+   "address": "editor@docksidedaily.example"
+  },
+  "to": [
+   "nadia.ferreira@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "Dockside Daily: Quote requests are up - how are you handling them? (reader survey inside)",
+  "date": "2026-11-12T06:00:00Z",
+  "text": "DOCKSIDE DAILY | Thursday 12 November 2026\n\nGOOD MORNING!\n\nToday: strike action at two ports, a look at digital quotation tools, the week's price moves, and a survey.\n\nHEADLINES\n\nPort workers vote on industrial action\nUnion members at two northern ports voted yesterday on a 48-hour stoppage. If it goes ahead, expect delays to vessel handling on 25 and 26 November. Terminal operators say contingency plans are ready.\nhttps://docksidedaily.example/news/port-vote\n\nDigital quoting: hype or help?\nThree forwarders told us why they moved their quoting off spreadsheets, and one told us why he moved back. The common thread: customers want a clear price and a clear validity, quickly. None of the three would share a price list with us.\nhttps://docksidedaily.example/features/digital-quoting\n\nWeek's price moves (public indices)\nAsia - North Europe 40ft: down 2%\nAsia - Mediterranean 40ft: flat\nNorth Europe - US east coast 40ft: up 1%\nAir, Hong Kong - London per kg: up 3%\n\nREADER SURVEY\nWe would like your help. We are asking readers to describe, in two minutes, how many quote requests they get a week and how long it takes to answer them. Take the survey: https://docksidedaily.example/survey/quotes. Respondents are entered in a draw for a GBP 100 voucher.\n\nPEOPLE\nAnnouncements: a new head of sales at a Hull forwarder; a retirement at a Belfast ship agent.\n\nEVENTS\nFreight Forum North, 8 December, Leeds. Speakers include a customs adviser and a port director.\n\nADVERTISEMENT\nTrucks for hire: 7.5 t and 18 t curtain-siders, London - Midlands - Northwest. Call 01632 960888 or see https://roadhaulage.example/hire.\n\nYou received this e-mail because you signed up to Dockside Daily on 2 February 2025. Unsubscribe: https://docksidedaily.example/unsub. View online: https://docksidedaily.example/today. Dockside Media Ltd, 9 Wharf Street, Liverpool L3 4AA. Dockside Daily is provided for information only. Opinions are those of the writers. Forwarding permitted for personal use; commercial redistribution requires a licence.",
+  "attachments": [],
+  "note": "Daily trade newsletter that mentions quote requests but is not one."
+ },
+ {
+  "id": "ca14",
+  "group": "possible",
+  "mailbox": "common",
+  "from": {
+   "name": "Elena Vasquez",
+   "address": "elena.vasquez@northhillworks.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "Thinking ahead - moving machinery next quarter",
+  "date": "2026-11-04T13:05:00Z",
+  "text": "Hello,\n\nWe have been given your name by a colleague at another company. Over the next quarter we expect to be relocating some of our machinery from our plant in the Midlands to a new site abroad, and we are trying to understand what our options are for moving it, how long it takes and how the process works, before we involve the board. Nothing is decided yet.\n\nCould someone give me a call or let me know what sort of information you would need from us to take this further? I appreciate that this is early days.\n\nThanks and best wishes,\n\nElena Vasquez\nOperations Director\nNorth Hill Engineering Works Ltd\nT +44 1632 960331\nBlacksmith Lane, Wolverhampton WV10 7AA\nwww.northhillworks.example\n\nThis message and any attachments are intended solely for the addressee and may contain confidential information. If you are not the intended recipient, you should not read, copy, use or disclose it and are asked to notify the sender at once and delete it. North Hill Engineering Works Ltd accepts no liability for any damage caused by viruses transmitted by this e-mail. Please consider the environment before printing this message.",
+  "attachments": [],
+  "note": "Vague early enquiry about machinery moves with no route or cargo details."
+ },
+ {
+  "id": "ca15",
+  "group": "possible",
+  "mailbox": "common",
+  "from": {
+   "name": "Hassan Idris",
+   "address": "hassan.idris@kingsfordtrading.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "RE: Delivery note 55120 and a few other things",
+  "date": "2026-11-06T16:48:00Z",
+  "text": "Hi Nadia,\n\nThanks for sending the signed delivery note, we got it. A few other things while I have you:\n\n1. The invoice for the October shipment has our old VAT number on it. Please reissue it with GB 555 0142 88.\n2. Our warehouse will be closed on 27 November for stock take, so please do not book any deliveries that day.\n3. Rates? We think the haulage rate to our Birmingham depot went up last time and nobody told us. Could you let us know where we are now for a full container, and whether the Leeds depot would be cheaper?\n4. Please add Dina Qureshi (dina.qureshi@kingsfordtrading.example) to the notification list.\n\nMany thanks,\n\nHassan Idris\nPurchasing Manager\nKingsford Trading Co.\nT +44 1632 960558\nUnit 9, Albion Park, Birmingham B7 4XX\nwww.kingsfordtrading.example\n\nOn Thu, 5 Nov 2026 at 11:20, Nadia Ferreira <nadia.ferreira@calderlog.example> wrote:\n> Hi Hassan,\n> Please find attached the signed delivery note 55120 for container MSNU5550148, delivered on 4 November.\n> Kind regards,\n> Nadia Ferreira\n> Sales Coordinator\n> Calder Marine Logistics Ltd\n> T +44 20 5550 0142\n> www.calderlog.example\n>\n> On Tue, 3 Nov 2026 at 08:12, Hassan Idris <hassan.idris@kingsfordtrading.example> wrote:\n>> Hello Nadia, has the delivery been made yet? Our warehouse team is asking.\n>> Hassan\n\nThis e-mail and its attachments are confidential and for the intended recipient only. If you are not that person, please delete the message and notify the sender; do not copy or disclose it. Kingsford Trading Co. is not responsible for any virus or loss resulting from this message.",
+  "attachments": [],
+  "note": "Known customer reply that mentions rates in the middle of other matters."
+ },
+ {
+  "id": "ca16",
+  "group": "possible",
+  "mailbox": "common",
+  "from": {
+   "name": "Yusuf Karim",
+   "address": "yusuf.karim@oakridgesupplies.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "FW: FW: Rotterdam shipment - any chance you can help us?",
+  "date": "2026-11-10T09:30:00Z",
+  "text": "Hi,\n\nForwarding the chain below from our buyer. We were told you might be able to help. Can you let us know what is possible?\n\nYusuf\n\nYusuf Karim\nLogistics Coordinator\nOakridge Supplies Ltd\nT +44 1632 960809\nwww.oakridgesupplies.example\n\n-------- Forwarded message --------\nFrom: Mei Lin Zhao <meilin@greenhillmfg.example>\nSent: Monday, 9 November 2026 17:02\nTo: Yusuf Karim <yusuf.karim@oakridgesupplies.example>\nSubject: RE: Rotterdam shipment\n\nHi Yusuf,\n\nThe goods will be ready end of next month. Our current forwarder has not been very helpful and I think we need a different arrangement. Do you have somebody who could handle the shipping to your door instead of us arranging it? What would it cost and how long?\n\nMei Lin\nGreenhill Manufacturing Co., Ltd.\nT +86 10 5550 0177\n\n-------- Original message --------\nFrom: Yusuf Karim\nSent: Friday, 6 November 2026 10:15\nTo: Mei Lin Zhao\nSubject: Rotterdam shipment\n\nHi Mei Lin, please confirm the goods for our order will be ready for the Rotterdam shipment. The order is 14 pallets of fittings. Thanks, Yusuf\n\nThis e-mail is confidential. It is intended for the addressee only and may be legally privileged. If you are not the addressee, you must not use or copy it. Oakridge Supplies Ltd, registered in England no. 05550777. Consider the environment: do not print this e-mail unless needed.",
+  "attachments": [],
+  "note": "Forwarded chain with a question about cost at the bottom, no clear request."
+ },
+ {
+  "id": "ca17",
+  "group": "sea_fcl",
+  "mailbox": "common",
+  "from": {
+   "name": "Rachel Ng",
+   "address": "rachel.ng@silverbirchhomes.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "Request for quotation - 2 x 40HC Ningbo to Felixstowe, FCA, ready 7 December",
+  "date": "2026-11-04T09:14:00Z",
+  "text": "Dear Sir or Madam,\n\nWe are an importer of kitchen and home furnishings and are writing to request your best all-in rates for the following shipments.\n\nPlease quote for the transport of two (2) full containers from the Port of Ningbo, China, to the Port of Felixstowe, United Kingdom, with delivery to our warehouse in Corby, Northamptonshire, if you are able to quote the inland leg.\n\nContainers: 2 x 40' High Cube\nCargo: flat-packed kitchen cabinet carcasses on pallets, non-hazardous\nGross weight: approximately 21,400 kg per container\nIncoterm: FCA Ningbo, supplier's factory yard\nCargo ready date: 7 December 2026\nPreferred sailing: the first available after 10 December, direct if possible\nFree time: we would like a minimum of 14 days of free detention at destination\n\nPlease include in your quotation: ocean freight, origin and destination terminal handling charges, bunker and any peak season surcharges, documentation fees, customs clearance on import (we have our own EORI), and haulage to Corby. Please state the validity of the rates and the transit time. We would also like to know your payment terms for new customers.\n\nWe would be grateful for your reply by 11 November, as the supplier requires a booking confirmation by 13 November.\n\nYours faithfully,\n\nRachel Ng\nImport Manager\nSilver Birch Homes Ltd\nT +44 1632 960615 | M +44 7700 900455\nUnit 4, Corby Gateway Business Park, Corby NN17 5ZZ\nwww.silverbirchhomes.example\nCompany no. 05550468 | VAT GB 555 0468 12\n\nThis e-mail and any attachments are confidential and are intended solely for the use of the individual or entity to whom they are addressed. If you are not the intended recipient, please notify the sender immediately and delete this message; you must not disclose, copy or distribute it. Opinions expressed are those of the author and do not bind Silver Birch Homes Ltd. We check our e-mails for viruses but cannot guarantee that they are virus free. Please think of the environment before printing.",
+  "attachments": [],
+  "note": "Formal FCL request letter, two 40HC, Ningbo to Felixstowe."
+ },
+ {
+  "id": "ca18",
+  "group": "sea_fcl",
+  "mailbox": "common",
+  "from": {
+   "name": "Dmitri Sokolov",
+   "address": "dmitri@baltictools.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [
+   "nadia.ferreira@calderlog.example"
+  ],
+  "subject": "RE: RE: Container to Gdansk - rates please",
+  "date": "2026-11-11T14:22:00Z",
+  "text": "Nadia, can you quote 1x20GP Felixstowe to Gdansk, FOB, ready 25 Nov, 18 t machine tools, thanks.\n\nDmitri\n\nDmitri Sokolov\nExport Sales Manager\nBaltic Tools & Dies Ltd\nT +44 1632 960444 | M +44 7700 900612\nF +44 1632 960445\nGate 2, Barrow Industrial Estate, Barrow-in-Furness LA14 2ZZ\nwww.baltictools.example\nOpening hours: Mon - Fri 07:30 - 16:30\n\nPLEASE NOTE: This communication contains confidential information intended only for the person or persons to whom it is addressed. If you have received it in error, please notify the sender and delete it from your system. You must not disclose, copy or use the contents. Baltic Tools & Dies Ltd does not accept responsibility for changes made to this message after it was sent, nor for any virus. Please consider the environment before printing this e-mail. Registered in England no. 05550143. Registered office as above.\n\nOn Tue, 10 Nov 2026 at 17:40, Nadia Ferreira <nadia.ferreira@calderlog.example> wrote:\n> Hi Dmitri,\n> Good to hear from you. Our office is open as usual. Send us the details whenever the next one comes up and we will turn it round the same day.\n> Kind regards,\n> Nadia Ferreira\n> Sales Coordinator\n> Calder Marine Logistics Ltd\n> T +44 20 5550 0142\n> Unit 7, Kestrel Wharf, Tilbury Road, Eastbourne EX4 2QT\n> www.calderlog.example\n>\n> CONFIDENTIALITY NOTICE: This e-mail and any attachments are confidential and intended solely for the addressee. If you are not the intended recipient, you must not read, copy, distribute or act on it; please notify the sender and delete it. Please consider the environment before printing.\n>\n> On Tue, 10 Nov 2026 at 15:02, Dmitri Sokolov <dmitri@baltictools.example> wrote:\n>> Hi Nadia, hope all is well. Are you open next week? We may have a box going to Poland.\n>> Dmitri\n>>\n>> Dmitri Sokolov\n>> Export Sales Manager\n>> Baltic Tools & Dies Ltd\n>> T +44 1632 960444\n>> www.baltictools.example\n>>\n>> PLEASE NOTE: This communication contains confidential information intended only for the person or persons to whom it is addressed. If you have received it in error, please notify the sender and delete it from your system.\n>>\n>> On Mon, 26 Oct 2026 at 10:11, Nadia Ferreira <nadia.ferreira@calderlog.example> wrote:\n>>> Hi Dmitri, attached is the quotation for the Rotterdam shipment as discussed. Regards, Nadia\n>>>\n>>> Nadia Ferreira | Calder Marine Logistics Ltd | www.calderlog.example",
+  "attachments": [],
+  "note": "One-line FCL request with long signature and quoted history."
+ },
+ {
+  "id": "ca19",
+  "group": "sea_fcl",
+  "mailbox": "common",
+  "from": {
+   "name": "Abena Osei",
+   "address": "abena.osei@goldcoastfoods.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "FW: Please quote - shipment from Tema - cashew nuts, 3 x 20GP",
+  "date": "2026-11-12T08:00:00Z",
+  "text": "Hi team,\n\nPlease see below from our shipper. Can you give me your rates for this one, delivered to our warehouse in Bristol? We need to place the order this week.\n\nThanks,\nAbena\n\nAbena Osei\nProcurement Lead\nGold Coast Foods Ltd\nT +44 1632 960706\nUnit 2, Avonmouth Distribution Park, Bristol BS11 9ZZ\nwww.goldcoastfoods.example\n\nThis message is confidential and intended only for the named recipient. If it has reached you by mistake, please tell the sender and delete it. Gold Coast Foods Ltd cannot guarantee that this e-mail is free of viruses. Please do not print this e-mail unless you really need to.\n\n-------- Forwarded message --------\nFrom: Kwame Adjei <kwame@temaexports.example>\nDate: Thu, 12 Nov 2026 at 06:41\nSubject: Offer for your order GC-2210\nTo: Abena Osei <abena.osei@goldcoastfoods.example>\n\nDear Abena,\n\nFurther to your order GC-2210, we confirm 3 x 20' containers of raw cashew nuts, packed in 50 kg jute bags, about 18,500 kg net per container, loaded at our warehouse in Tema. The goods will be ready for pick-up on 20 December 2026. Our price is CIF Southampton; but if you prefer to handle the freight yourself we can change to FOB Tema. Please let us know by Monday.\n\nBest regards,\nKwame Adjei\nSales Manager\nTema Exports Ltd\nT +233 30 555 0140\nP.O. Box 555, Tema, Ghana\n\nThis e-mail is confidential. If you are not the addressee please delete it. Tema Exports Ltd.\n\n-------- Original message --------\nFrom: Abena Osei\nDate: Mon, 9 Nov 2026 at 14:15\nSubject: Order GC-2210\nTo: Kwame Adjei\n\nHi Kwame, please confirm availability of raw cashew nuts for December, 3 containers of 20ft. We would like to ship before Christmas. Abena",
+  "attachments": [],
+  "note": "FCL request hidden inside a forwarded chain."
+ },
+ {
+  "id": "ca20",
+  "group": "sea_fcl",
+  "mailbox": "common",
+  "from": {
+   "name": "Li Wei Tan",
+   "address": "liwei.tan@eastgateimports.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "Rate request - FCL import Qingdao - see attached cargo list",
+  "date": "2026-11-13T07:55:00Z",
+  "text": "Good morning,\n\nPlease can you quote us for the shipment described in the attached cargo list (sheet 'Booking 1'). We need the full container rate, door delivery to our warehouse in Leicester, and your transit time estimate. The details are in the attachment; please let me know if anything is unclear.\n\nThank you,\n\nLi Wei Tan\nPurchasing\nEastgate Imports Ltd\nT +44 1632 960913\nUnit 18, Meridian Trade Park, Leicester LE4 8ZZ\nwww.eastgateimports.example\n\nThis e-mail and any attachment are confidential and intended for the addressee only. If you are not the addressee, notify the sender and delete the message. No liability is accepted for viruses. Eastgate Imports Ltd, registered in England no. 05550333. Please do not print this message unless necessary; think of the environment.",
+  "attachments": [
+   {
+    "filename": "Eastgate-cargo-list-Nov.xlsx",
+    "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "sizeBytes": 38120,
+    "text": "Booking 1\nPort of loading: Qingdao, China\nPort of discharge: Felixstowe, UK\nContainers: 2 x 40GP, 1 x 20GP\nIncoterm: FOB Qingdao\nCargo ready: 14 January 2027\nCommodity: plastic storage boxes, HS 3924.10, non-hazardous\n\nContainer   Description               Cartons  Gross kg   CBM\n1 (40GP)    Boxes 30L, stackable      880      9,820      64.0\n2 (40GP)    Boxes 60L, stackable      610      10,450     66.2\n3 (20GP)    Lids and accessories      540      7,200      28.5\n\nTotal       2,030 cartons, 27,470 kg, 158.7 cbm\nNotes: all cartons palletised; supplier will advise container load dates; no stacking restrictions. Free time of 14 days requested."
+   }
+  ],
+  "note": "FCL request where the cargo, ports and incoterm are in the attachment text only."
+ },
+ {
+  "id": "ca21",
+  "group": "sea_lcl",
+  "mailbox": "common",
+  "from": {
+   "name": "Fiona McAllister",
+   "address": "fiona@thistlecraft.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "LCL quote please - Shanghai to Southampton - 6.5 cbm - ready 1 Dec",
+  "date": "2026-11-05T10:40:00Z",
+  "text": "Hello,\n\nWe are a small business importing handmade ceramics and need a price for a part load.\n\nPort of loading: Shanghai\nPort of discharge: Southampton\nDelivery: to our unit in Eastleigh (ex-quay if you cannot do door)\nPackages: 22 cartons, double-walled, fragile\nVolume: 6.5 cbm\nGross weight: 1,380 kg\nIncoterm: EXW Shanghai (supplier has quoted the pick-up himself, but we would rather use you)\nReady date: 1 December 2026\n\nCould you tell me the rate per cbm, the minimum charge, and all the extra charges (handling, documents, customs)? How often do you have sailings, and how long would it take?\n\nThanks very much,\n\nFiona McAllister\nOwner\nThistlecraft Ceramics\nT +44 1632 960245 | M +44 7700 900251\nUnit 5, Barley Mill Yard, Eastleigh SO50 9ZZ\nwww.thistlecraft.example\n\nThis message is for the named person's use only. It may contain confidential, proprietary or legally privileged information. If you receive this message in error, please immediately delete it and all copies of it from your system, destroy any hard copies of it and notify the sender. Thistlecraft Ceramics accepts no liability for virus damage.",
+  "attachments": [],
+  "note": "Small LCL request with cbm, kg, packages."
+ },
+ {
+  "id": "ca22",
+  "group": "sea_lcl",
+  "mailbox": "common",
+  "from": {
+   "name": "Oliver Grant",
+   "address": "oliver.grant@harlowbikes.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "LCL enquiry - Kaohsiung to Tilbury - packing list attached",
+  "date": "2026-11-06T11:10:00Z",
+  "text": "Dear Calder team,\n\nPlease find attached the supplier's packing list for our next order of bicycle frames and components. We would like an LCL quotation from Kaohsiung (Taiwan) to Tilbury, FOB Kaohsiung, cargo ready 15 December 2026.\n\nAs per the list we have 41 cartons, about 9.8 cbm and 1,720 kg gross. Please quote the all-in cost to Tilbury and, if possible, delivery to our warehouse in Harlow (CM20 postcode). We would also like to know your cut-off for cargo to be at the CFS.\n\nKind regards,\n\nOliver Grant\nBuyer\nHarlow Cycle Components Ltd\nT +44 1632 960374\nUnit 6, Temple Fields Trade Park, Harlow CM20 2ZZ\nwww.harlowbikes.example\n\nThis e-mail is confidential and may also be privileged. It is intended for the addressee only. If you have received it in error please notify us immediately and delete it; you must not copy or disclose it. Harlow Cycle Components Ltd accepts no responsibility for viruses. Please consider the environment before printing this e-mail.",
+  "attachments": [
+   {
+    "filename": "PL-HCC-2611.pdf",
+    "mime": "application/pdf",
+    "sizeBytes": 156300,
+    "text": "PACKING LIST PL-HCC-2611\nShipper: Formosa Cycle Parts Co., Ltd, Kaohsiung\nConsignee: Harlow Cycle Components Ltd\nDate: 3 Nov 2026\n\nCtn  Description                   Qty   Gross kg   Dimensions cm      CBM\n1-12 Aluminium frames, 54cm        144   612        120x40x30          1.73\n13-20 Carbon forks                 80    96         90x30x25           0.54\n21-30 Wheelsets 700c               60    440        80x80x25           1.60\n31-36 Handlebar sets               120   88         75x35x30           0.47\n37-41 Pedals, chainsets (mixed)    5 ctn 484        100x60x40          1.20\n\nNet total 41 cartons; gross 1,720 kg; measurement total 9.8 cbm (as declared; sum of lines may differ).\nMarks: HCC / HARLOW / 1-41. Origin: Taiwan."
+   }
+  ],
+  "note": "LCL request with a packing list attachment."
+ },
+ {
+  "id": "ca23",
+  "group": "sea_lcl",
+  "mailbox": "common",
+  "from": {
+   "name": "Beatriz Santos",
+   "address": "beatriz.santos@marinerhomeware.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "RE: Samples shipment - LCL from Genoa to Liverpool?",
+  "date": "2026-11-09T15:25:00Z",
+  "text": "Hi Marcus,\n\nFollowing our call this morning, here is the information for the shipment I mentioned.\n\nFrom: Genoa, Italy (supplier's warehouse in Rapallo, FCA)\nTo: Liverpool, then to our store in Warrington\nGoods: 18 cartons of ceramic tableware, 3.2 cbm, 540 kg\nReady: 23 November 2026\n\nCan you send me a price for LCL, please, and tell me whether groupage from Genoa runs weekly? I would also like to know whether you handle the UK import entry.\n\nBest regards,\nBeatriz\n\nBeatriz Santos\nHead of Purchasing\nMariner Homeware Ltd\nT +44 1632 960118\nCrown Street, Warrington WA1 2ZZ\nwww.marinerhomeware.example\n\nThis message is confidential and intended solely for its addressee. If you are not the addressee please delete it and inform the sender. No liability is accepted for any damage resulting from viruses.\n\nOn Mon, 9 Nov 2026 at 08:51, Marcus Dell <marcus.dell@calderlog.example> wrote:\n> Hi Beatriz,\n> Thanks for your call. Please send us the details of the shipment by mail so that the sales desk can price it.\n> Regards,\n> Marcus Dell\n> Commercial Manager\n> Calder Marine Logistics Ltd\n> T +44 20 5550 0120\n> www.calderlog.example\n>\n> This e-mail is for the named addressee only. Please do not print.\n>\n> On Fri, 6 Nov 2026 at 14:00, Beatriz Santos <beatriz.santos@marinerhomeware.example> wrote:\n>> Hi Marcus, could we have a quick chat on Monday about a small LCL shipment from Italy?\n>> Beatriz",
+  "attachments": [],
+  "note": "LCL request after a phone call, with a short quoted history."
+ },
+ {
+  "id": "ca24",
+  "group": "sea_lcl",
+  "mailbox": "common",
+  "from": {
+   "name": "Samir Haddad",
+   "address": "samir@desertbloomtraders.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "Quote request: LCL Jebel Ali to Felixstowe, dates and packing",
+  "date": "2026-11-13T12:34:00Z",
+  "text": "Hi,\n\nWe are looking for LCL rates, Jebel Ali to Felixstowe, for the following:\n\n- 12 pallets (1.2 x 1.0 x 1.4 m each), stackable to two high\n- Total approx. 14 cbm, 4,900 kg gross\n- Goods: packaged dried fruit, food grade, ambient\n- Incoterm: FCA Jebel Ali\n- Ready: 30 November 2026\n- Delivery: destination terminal is fine, we will collect\n\nPlease include the origin and destination handling charges and any documentation fees. If you think a 20GP full container would be cheaper than LCL for this volume, please quote both.\n\nThanks,\n\nSamir Haddad\nDirector\nDesert Bloom Traders FZE\nT +971 4 555 0136\nOffice 1204, Marina Plaza, Dubai\nwww.desertbloomtraders.example\n\nThis message and any attached files are confidential and intended for the addressee only. If you are not the addressee, any disclosure, copying or distribution is prohibited. Please notify the sender and delete it. Desert Bloom Traders FZE shall not be liable for virus damage. Please consider the environment before you print this e-mail.",
+  "attachments": [],
+  "note": "LCL request for pallets, plain."
+ },
+ {
+  "id": "ca25",
+  "group": "air",
+  "mailbox": "common",
+  "from": {
+   "name": "Camille Dubois",
+   "address": "camille.dubois@lumeoptics.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "URGENT airfreight quote - Manchester to Singapore, 3 pieces, 240 kg, departing Thursday",
+  "date": "2026-11-11T08:05:00Z",
+  "text": "Hello,\n\nWe urgently need to send replacement optical instruments to a customer in Singapore. Please quote airfreight door to airport or door to door, whichever is faster.\n\nCollection: our factory in Manchester M17\nDestination: Singapore Changi (airport collection by the consignee is fine)\nPieces: 3 wooden crates\nDimensions: 100 x 80 x 70 cm, 100 x 80 x 70 cm, 120 x 60 x 60 cm\nWeight: 240 kg gross total (80 + 80 + 80)\nGoods: laboratory optical equipment, non-hazardous, no batteries\nValue for insurance: GBP 38,000\nReady: today, 11 November; we would like departure on Thursday 12 November if possible, otherwise Friday\n\nPlease call me on 01632 960621 if you need anything more. We need your price today.\n\nBest regards,\n\nCamille Dubois\nLogistics Manager\nLume Optics Ltd\nT +44 1632 960621 | M +44 7700 900788\nUnit 11, Trafford Business Village, Manchester M17 1ZZ\nwww.lumeoptics.example\n\nThis e-mail and any attachments are confidential and may be legally privileged. They are intended only for the addressee. If you are not the intended recipient, please contact the sender and delete this e-mail; you may not use, copy or disclose it. Lume Optics Ltd accepts no liability for viruses. Please think before printing.",
+  "attachments": [],
+  "note": "Urgent small airfreight request with kg, dimensions, pieces."
+ },
+ {
+  "id": "ca26",
+  "group": "air",
+  "mailbox": "common",
+  "from": {
+   "name": "Nikhil Patel",
+   "address": "nikhil.patel@auroratextiles.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [
+   "accounts@auroratextiles.example"
+  ],
+  "subject": "Air rate request ex Delhi to London Heathrow - pallet list attached",
+  "date": "2026-11-12T05:45:00Z",
+  "text": "Dear Sir/Madam,\n\nAttached is the pallet list for our next air shipment of garments from Delhi (DEL) to London Heathrow (LHR). Please quote per kg, with all the surcharges, for airport to airport and also delivery to Leeds. The goods are ready from 16 November. We would like the cargo to be in the UK by 20 November.\n\nIncoterm: FOB Delhi airport. Please also tell us the chargeable weight you calculate, using the volumetric factor of 6,000.\n\nThanks and regards,\n\nNikhil Patel\nExport Manager\nAurora Textiles Pvt Ltd\nT +91 11 5550 0182\nPlot 44, Okhla Industrial Area, New Delhi\nwww.auroratextiles.example\n\nThis e-mail may contain confidential material and is for the intended recipient only. If you are not the intended recipient please delete it and inform the sender. Aurora Textiles Pvt Ltd does not accept liability for viruses. Please do not print unless necessary.",
+  "attachments": [
+   {
+    "filename": "AT-air-pallets-1611.xlsx",
+    "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "sizeBytes": 24560,
+    "text": "Aurora Textiles - Air shipment AT/1611\nOrigin DEL, destination LHR, goods: ready-made garments (cotton), non-hazardous\n\nPallet  L cm  W cm  H cm  Cartons  Gross kg\nP1      120   100   130   38       412\nP2      120   100   130   38       408\nP3      120   100   120   35       376\nP4      120   100   110   30       331\nP5      120    80   100   24       248\nTotal   5 pallets, 165 cartons, 1,775 kg gross\nVolume: 7.58 cbm\nHandling: do not stack above 130 cm; keep dry"
+   }
+  ],
+  "note": "Air request whose dimensions and weights are in the attached pallets table."
+ },
+ {
+  "id": "ca27",
+  "group": "air",
+  "mailbox": "common",
+  "from": {
+   "name": "Jonas Berg",
+   "address": "jonas.berg@nordicsensors.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "RE: RE: Sample shipment to Boston",
+  "date": "2026-11-12T13:12:00Z",
+  "text": "Hi Nadia,\n\nPlease can you quote the following by air: 1 box, 45 x 35 x 30 cm, 12 kg, collected from our office in Reading (RG1) and delivered to an address in Boston, Massachusetts. Goods: electronic sensors (samples), no lithium batteries. Ready tomorrow. Standard service is fine, 4 to 6 days.\n\nThanks,\nJonas\n\nJonas Berg\nProduct Engineer\nNordic Sensor Solutions UK Ltd\nT +44 1632 960230\n2 Station Square, Reading RG1 1ZZ\nwww.nordicsensors.example\n\nThis e-mail is confidential and intended solely for the person named. If you have received it in error, please delete it and tell the sender. Nordic Sensor Solutions UK Ltd disclaims liability for viruses. Please do not print this e-mail unnecessarily.\n\nOn Wed, 11 Nov 2026 at 16:20, Nadia Ferreira <nadia.ferreira@calderlog.example> wrote:\n> Hi Jonas, yes we can arrange samples to the US. Please send me the size, weight and the delivery address.\n> Regards, Nadia\n> Nadia Ferreira\n> Sales Coordinator\n> Calder Marine Logistics Ltd\n> T +44 20 5550 0142\n> www.calderlog.example\n>\n> On Wed, 11 Nov 2026 at 10:02, Jonas Berg <jonas.berg@nordicsensors.example> wrote:\n>> Hi, do you ship samples by air to the US? Jonas",
+  "attachments": [],
+  "note": "Small airfreight parcel request in a reply thread."
+ },
+ {
+  "id": "ca28",
+  "group": "air",
+  "mailbox": "common",
+  "from": {
+   "name": "Hannah Fischer",
+   "address": "hannah.fischer@meridianautoparts.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "AOG part - need airfreight rate Frankfurt to Dubai ASAP",
+  "date": "2026-11-13T04:50:00Z",
+  "text": "Good morning,\n\nWe have an urgent consignment of 2 engine components for a customer in Dubai, which should leave Frankfurt as soon as possible. Details:\n\nPieces: 2\nDimensions: 70 x 50 x 40 cm each\nWeight: 62 kg and 58 kg, gross\nFrom: our warehouse at Frankfurt airport cargo area\nTo: Dubai International (DXB), consignee's agent collects\nDeparture: today or tomorrow, the first available flight\nIncoterm: DAP Dubai\n\nPlease reply with your rate and the flight options with timings.\n\nThanks,\n\nHannah Fischer\nSenior Planner\nMeridian Auto Parts GmbH\nT +49 69 5550 0144\nCargo City Sud, Frankfurt am Main\nwww.meridianautoparts.example\n\nThis e-mail is confidential and intended for the named recipient only. If you are not the intended recipient, please notify the sender and delete the message; do not copy or disclose it. Meridian Auto Parts GmbH accepts no responsibility for viruses. Please think of the environment before printing.",
+  "attachments": [],
+  "note": "Urgent air request with pieces, weight, dimensions."
+ },
+ {
+  "id": "ca29",
+  "group": "reefer",
+  "mailbox": "common",
+  "from": {
+   "name": "Isabel Moreno",
+   "address": "isabel.moreno@freshcrownfruit.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "Reefer quote: 2 x 40RH bananas, Guayaquil to Southampton, weekly from January",
+  "date": "2026-11-09T09:20:00Z",
+  "text": "Dear Calder team,\n\nWe import fresh fruit and are looking for a new freight partner for our banana programme. We would like a price for the following:\n\nEquipment: 40' reefer high cube (40RH), 2 containers per week, from week 3 of 2027\nCommodity: green bananas, boxed (20 kg cartons), 1,080 cartons per container, about 21,600 kg net\nTemperature: set point 13.5 degrees C, ventilation 15 cbm/h, humidity control on\nOrigin: Guayaquil, Ecuador, FOB\nDestination: Southampton, with delivery to our ripening centre in Basingstoke\nTransit time requested: under 22 days\n\nPlease include genset hire for inland delivery, the reefer monitoring charge, and the free time for plug-in at the destination terminal. We need the rates by 20 November for budgeting.\n\nBest regards,\n\nIsabel Moreno\nSupply Chain Director\nFreshCrown Fruit Ltd\nT +44 1632 960662 | M +44 7700 900146\nUnit 21, Hampshire Cold Chain Park, Basingstoke RG24 8ZZ\nwww.freshcrownfruit.example\n\nThe information in this e-mail is confidential and intended solely for the addressee. If you are not the intended recipient, you are notified that any disclosure, copying or distribution is prohibited. Please contact the sender and delete this message. FreshCrown Fruit Ltd accepts no liability for damage from viruses. Please consider the environment before printing.",
+  "attachments": [],
+  "note": "Reefer FCL request with set point and commodity."
+ },
+ {
+  "id": "ca30",
+  "group": "reefer",
+  "mailbox": "common",
+  "from": {
+   "name": "Marta Kowalska",
+   "address": "marta.kowalska@arcticcatch.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "RE: Frozen cod - 1 x 20RF Aberdeen to Busan - rates?",
+  "date": "2026-11-12T10:08:00Z",
+  "text": "Hello Nadia,\n\nHere is what we need.\n\nOne 20' reefer container, frozen cod fillets, 17,500 kg net, in 10 kg blocks on pallets. Set point minus 20 degrees C, no ventilation. Origin Aberdeen, Scotland (our cold store, ready 1 December), destination Busan, South Korea, CIF if possible (we are open to FOB).\n\nCan you give us the ocean rate, the cold-chain surcharges, the transit time and the documents you will need for the health certificate?\n\nThanks,\nMarta\n\nMarta Kowalska\nExport Coordinator\nArctic Catch Seafoods Ltd\nT +44 1632 960477\nHarbour Cold Store, Albert Quay, Aberdeen AB11 5ZZ\nwww.arcticcatch.example\n\nThis e-mail is confidential and for the addressee only. If you are not the intended recipient, please delete it and notify the sender. Arctic Catch Seafoods Ltd is not liable for any damage from viruses. Please think before you print.\n\nOn Tue, 10 Nov 2026 at 11:44, Nadia Ferreira <nadia.ferreira@calderlog.example> wrote:\n> Hi Marta, great to meet you at the seafood show. Please send me the details of your next Korean shipment and I will price it.\n> Nadia Ferreira\n> Sales Coordinator, Calder Marine Logistics Ltd\n> T +44 20 5550 0142 | www.calderlog.example\n>\n> On Mon, 9 Nov 2026 at 17:15, Marta Kowalska <marta.kowalska@arcticcatch.example> wrote:\n>> Hi Nadia, it was good to talk. Do you handle reefers?\n>> Marta",
+  "attachments": [],
+  "note": "Frozen reefer request in a thread."
+ },
+ {
+  "id": "ca31",
+  "group": "dg",
+  "mailbox": "common",
+  "from": {
+   "name": "Peter Lindqvist",
+   "address": "peter.lindqvist@cleanwaveindustries.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "Dangerous goods quote: 1 x 20GP, UN1993 flammable liquid, Antwerp to Mombasa",
+  "date": "2026-11-10T12:30:00Z",
+  "text": "Dear Sir or Madam,\n\nWe would like to receive a quotation for the shipment of dangerous goods described below.\n\nProduct: industrial cleaning solvent, flammable liquid, n.o.s.\nUN number: UN1993\nClass: 3\nPacking group: II\nPackaging: 200 litre steel drums, 80 drums on 20 pallets (4 drums per pallet)\nNet weight: 14,400 kg; gross weight about 16,400 kg\nContainer: 1 x 20GP\nOrigin: Antwerp, Belgium; Destination: Mombasa, Kenya\nIncoterm: FCA Antwerp\nCargo ready: 18 December 2026\nThe safety data sheet (MSDS) will be sent with the booking, and the DG declaration will be signed by our compliance officer.\n\nPlease let us know the DG surcharge, and whether the carrier accepts class 3 on deck-protected stowage. Please include the transit time and the validity of the rates.\n\nKind regards,\n\nPeter Lindqvist\nExport Logistics Manager\nCleanWave Industries NV\nT +32 3 555 0171\nHavenlaan 55, Antwerp\nwww.cleanwaveindustries.example\n\nThis e-mail is confidential and intended solely for the addressee. If you are not the intended recipient, please delete it and inform the sender; you must not copy or distribute it. CleanWave Industries NV is not liable for any loss caused by viruses. Please consider the environment before printing.",
+  "attachments": [],
+  "note": "DG FCL request with UN number, class, packing group, MSDS mention."
+ },
+ {
+  "id": "ca32",
+  "group": "dg",
+  "mailbox": "common",
+  "from": {
+   "name": "Rosa Ellis",
+   "address": "rosa.ellis@voltstoreenergy.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "RE: Battery packs by sea - can you quote? UN3480 / UN3481",
+  "date": "2026-11-11T16:18:00Z",
+  "text": "Hi Marcus,\n\nSending the details as agreed. We need to ship lithium-ion battery packs from our factory in Cardiff to Rotterdam, then onward to Hamburg.\n\nUN3480 (lithium ion batteries), Class 9, packed in cartons on pallets\nQuantity: 48 pallets, 1 x 40' container, 9,600 kg gross\nState of charge: not above 30%\nTest summary (UN 38.3) and the SDS will be provided\nReady: 8 December 2026\nIncoterm: DAP Hamburg\n\nPlease let us know your rate for a dangerous goods booking and whether the carrier needs the packing certificate in advance.\n\nRosa\n\nRosa Ellis\nShipping Coordinator\nVoltStore Energy Ltd\nT +44 1632 960299\nCardiff Gate Business Park, Cardiff CF23 8ZZ\nwww.voltstoreenergy.example\n\nThis e-mail and its attachments are confidential. They are intended for the addressee only and may be legally privileged. If you are not the addressee, please notify the sender and delete the message. VoltStore Energy Ltd accepts no liability for viruses. Please do not print this e-mail unless you must.\n\nOn Tue, 10 Nov 2026 at 09:38, Marcus Dell <marcus.dell@calderlog.example> wrote:\n> Hi Rosa, we can ship batteries by sea but will need the UN number, the class, the weight and the date. Marcus\n> Marcus Dell, Commercial Manager, Calder Marine Logistics Ltd, www.calderlog.example\n>\n> On Mon, 9 Nov 2026 at 14:55, Rosa Ellis <rosa.ellis@voltstoreenergy.example> wrote:\n>> Hello, can you move lithium batteries? Rosa",
+  "attachments": [],
+  "note": "DG request for lithium batteries with UN number and class."
+ },
+ {
+  "id": "ca33",
+  "group": "incomplete",
+  "mailbox": "common",
+  "from": {
+   "name": "Gavin Pryce",
+   "address": "gavin.pryce@welshslate.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "Container price please",
+  "date": "2026-11-05T14:02:00Z",
+  "text": "Hi,\n\nCan you tell me what it would cost to bring a 40ft container of roofing slate from Vigo in Spain? Weight is about 24 tonnes. We are not sure yet whether it will be FOB or whether the supplier delivers it, he said he would let us know.\n\nCheers,\n\nGavin Pryce\nDirector\nWelsh Slate & Stone Ltd\nT +44 1632 960377\nQuarry Road, Blaenau Ffestiniog LL41 3ZZ\nwww.welshslate.example\n\nThis message is intended only for the addressee and may contain confidential information. If you are not the addressee please delete it and notify us. Welsh Slate & Stone Ltd does not accept liability for virus damage.",
+  "attachments": [],
+  "note": "Incomplete: no destination port, no ready date, unclear incoterm."
+ },
+ {
+  "id": "ca34",
+  "group": "incomplete",
+  "mailbox": "common",
+  "from": {
+   "name": "Zainab Bello",
+   "address": "zainab.bello@harvestlinkgroup.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "Shipping rates - containers from Lagos",
+  "date": "2026-11-09T09:50:00Z",
+  "text": "Good morning,\n\nWe would like to ship some goods from Lagos to the UK in the next few weeks. Please can you give us your rates for a container? We are importing dried hibiscus and ginger. Please let us know what else you need from us.\n\nThank you,\n\nZainab Bello\nImport Coordinator\nHarvestLink Group Ltd\nT +44 1632 960808\nUnit 3, Stratford Trade Centre, London E15 2ZZ\nwww.harvestlinkgroup.example\n\nThis e-mail and any files transmitted with it are confidential and intended solely for the use of the individual or entity to whom they are addressed. If you have received this e-mail in error, please notify the sender and delete it from your system. HarvestLink Group Ltd is not responsible for any virus damage. Please consider the environment before printing this e-mail.",
+  "attachments": [],
+  "note": "incomplete_r1: first vague request, no size, weight, port or date."
+ },
+ {
+  "id": "ca35",
+  "group": "incomplete",
+  "mailbox": "common",
+  "from": {
+   "name": "Zainab Bello",
+   "address": "zainab.bello@harvestlinkgroup.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "RE: Shipping rates - containers from Lagos",
+  "date": "2026-11-10T08:44:00Z",
+  "text": "Hi Nadia,\n\nThanks for coming back so fast. Answers to your questions:\n\n1. Port of loading: Lagos (Apapa). Port of discharge: Felixstowe is fine.\n2. Container type: 1 x 20GP to start with.\n3. Weight: we do not have the final figure, I will check with the supplier.\n\nI will come back on the incoterm and the ready date.\n\nZainab\n\nZainab Bello\nImport Coordinator\nHarvestLink Group Ltd\nT +44 1632 960808\nUnit 3, Stratford Trade Centre, London E15 2ZZ\nwww.harvestlinkgroup.example\n\nThis e-mail and any files transmitted with it are confidential and intended solely for the individual to whom they are addressed. If you have received it in error, please notify the sender and delete it. HarvestLink Group Ltd is not responsible for any virus damage. Please consider the environment before printing this e-mail.\n\nOn Tue, 10 Nov 2026 at 07:30, Nadia Ferreira <nadia.ferreira@calderlog.example> wrote:\n> Dear Zainab,\n> Thank you for your enquiry. To quote we need the following:\n> 1. Port of loading and port of discharge\n> 2. Container size and number of containers\n> 3. Gross weight\n> 4. Incoterm agreed with the supplier\n> 5. Cargo ready date\n> Kind regards,\n> Nadia Ferreira\n> Sales Coordinator\n> Calder Marine Logistics Ltd\n> T +44 20 5550 0142\n> Unit 7, Kestrel Wharf, Tilbury Road, Eastbourne EX4 2QT\n> www.calderlog.example\n>\n> CONFIDENTIALITY NOTICE: This e-mail and any attachments are confidential and intended solely for the addressee. If you are not the intended recipient, you must not read, copy or act on it; please tell the sender and delete it. Please consider the environment before printing.\n>\n> On Mon, 9 Nov 2026 at 09:50, Zainab Bello <zainab.bello@harvestlinkgroup.example> wrote:\n>> Good morning,\n>> We would like to ship some goods from Lagos to the UK in the next few weeks. Please can you give us your rates for a container? We are importing dried hibiscus and ginger. Please let us know what else you need from us.\n>> Thank you,\n>> Zainab Bello, Import Coordinator, HarvestLink Group Ltd\n>> T +44 1632 960808\n>>\n>> This e-mail and any files transmitted with it are confidential and intended solely for the individual to whom they are addressed.",
+  "attachments": [],
+  "note": "incomplete_r2a: partial answer to our question, weight, incoterm and date still missing."
+ },
+ {
+  "id": "ca36",
+  "group": "incomplete",
+  "mailbox": "common",
+  "from": {
+   "name": "Zainab Bello",
+   "address": "zainab.bello@harvestlinkgroup.example"
+  },
+  "to": [
+   "quotes@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "RE: RE: Shipping rates - containers from Lagos",
+  "date": "2026-11-12T11:15:00Z",
+  "text": "Hi Nadia,\n\nI now have the rest from the supplier:\n\nWeight: 11,800 kg gross in 236 bags of 50 kg\nIncoterm: FOB Lagos (Apapa)\nCargo ready: 4 January 2027\n\nSo the request is 1 x 20GP, Lagos Apapa to Felixstowe, FOB, ready 4 January, 11,800 kg of dried hibiscus and ginger (not dangerous). Please quote, including delivery to our warehouse in Stratford E15 if you can.\n\nThanks,\nZainab\n\nZainab Bello\nImport Coordinator\nHarvestLink Group Ltd\nT +44 1632 960808\nUnit 3, Stratford Trade Centre, London E15 2ZZ\nwww.harvestlinkgroup.example\n\nThis e-mail and any files transmitted with it are confidential and intended solely for the individual to whom they are addressed. If you have received it in error, please notify the sender and delete it. HarvestLink Group Ltd is not responsible for any virus damage. Please consider the environment before printing this e-mail.\n\nOn Wed, 11 Nov 2026 at 09:12, Nadia Ferreira <nadia.ferreira@calderlog.example> wrote:\n> Hi Zainab,\n> Thank you. We still need the gross weight, the incoterm and the ready date. Please send them when you have them.\n> Nadia Ferreira | Sales Coordinator | Calder Marine Logistics Ltd | T +44 20 5550 0142 | www.calderlog.example\n>\n> On Tue, 10 Nov 2026 at 08:44, Zainab Bello <zainab.bello@harvestlinkgroup.example> wrote:\n>> Hi Nadia, answers: 1. Lagos (Apapa) to Felixstowe. 2. 1 x 20GP. 3. Weight to come. I will come back on the incoterm and the ready date.\n>> Zainab\n>>\n>> On Tue, 10 Nov 2026 at 07:30, Nadia Ferreira wrote:\n>>> To quote we need: port of loading and discharge; container size and number; gross weight; incoterm; cargo ready date.\n>>>\n>>> On Mon, 9 Nov 2026 at 09:50, Zainab Bello wrote:\n>>>> We would like to ship some goods from Lagos to the UK in the next few weeks. Please can you give us your rates for a container? We are importing dried hibiscus and ginger.",
+  "attachments": [],
+  "note": "incomplete_r2b: completes the request after our questions."
+ },
+ {
+  "id": "ca37",
+  "group": "customer_answer",
+  "mailbox": "common",
+  "from": {
+   "name": "Rachel Ng",
+   "address": "rachel.ng@silverbirchhomes.example"
+  },
+  "to": [
+   "nadia.ferreira@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "RE: Quotation Q-26-0412 - 2 x 40HC Ningbo to Felixstowe",
+  "date": "2026-11-10T09:30:00Z",
+  "text": "Hi Nadia,\n\nThank you for the quotation. We accept it as it stands. Please go ahead and book both containers on the first available sailing after 10 December and send us the booking confirmation and the shipping instruction deadline. Our supplier will be told to expect your trucker on 7 December.\n\nBest regards,\n\nRachel Ng\nImport Manager\nSilver Birch Homes Ltd\nT +44 1632 960615 | M +44 7700 900455\nUnit 4, Corby Gateway Business Park, Corby NN17 5ZZ\nwww.silverbirchhomes.example\n\nThis e-mail and any attachments are confidential and are intended solely for the addressee. If you are not the intended recipient, please notify the sender and delete this message. Silver Birch Homes Ltd does not accept responsibility for viruses. Please think of the environment before printing.\n\nOn Mon, 9 Nov 2026 at 16:02, Nadia Ferreira <nadia.ferreira@calderlog.example> wrote:\n> Dear Rachel,\n> Please find our quotation Q-26-0412, valid until 20 November 2026.\n>\n> Charges (per 40HC, GBP unless stated):\n> Ocean freight Ningbo - Felixstowe     USD 2,350\n> Origin THC                            USD 160\n> Bunker adjustment                     USD 310\n> Peak season surcharge                 USD 400\n> Documentation fee (per B/L)           GBP 45\n> Destination THC                       GBP 215\n> Import customs clearance (per entry)  GBP 85\n> Haulage Felixstowe - Corby            GBP 410\n> Total for 2 containers, indicative:   USD 6,440 + GBP 1,510\n> Transit time: approx. 34 days. Free time: 14 days detention at destination.\n> Payment terms: 30 days from invoice, subject to credit approval.\n>\n> Kind regards,\n> Nadia Ferreira\n> Sales Coordinator\n> Calder Marine Logistics Ltd\n> T +44 20 5550 0142\n> Unit 7, Kestrel Wharf, Tilbury Road, Eastbourne EX4 2QT\n> www.calderlog.example\n>\n> CONFIDENTIALITY NOTICE: This e-mail and any attachments are confidential and intended solely for the addressee. If you are not the intended recipient, you must not read, copy, distribute or act on it; please notify the sender immediately and delete it. All business is subject to our standard trading conditions. Please consider the environment before printing.\n>\n> On Wed, 4 Nov 2026 at 09:14, Rachel Ng <rachel.ng@silverbirchhomes.example> wrote:\n>> Dear Sir or Madam,\n>> We would like a quotation for 2 x 40HC from Ningbo to Felixstowe, FCA, ready 7 December 2026, kitchen carcasses on pallets, about 21,400 kg each.\n>> Rachel Ng, Silver Birch Homes Ltd",
+  "attachments": [],
+  "note": "Customer accepts a quotation."
+ },
+ {
+  "id": "ca38",
+  "group": "customer_answer",
+  "mailbox": "common",
+  "from": {
+   "name": "Dmitri Sokolov",
+   "address": "dmitri@baltictools.example"
+  },
+  "to": [
+   "nadia.ferreira@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "RE: Quotation Q-26-0431 - 1 x 20GP Felixstowe to Gdansk",
+  "date": "2026-11-12T08:12:00Z",
+  "text": "Nadia, yes, go ahead - book it. Same instructions as last time. I will send the shipping instruction by Friday.\n\nDmitri\n\nDmitri Sokolov\nExport Sales Manager\nBaltic Tools & Dies Ltd\nT +44 1632 960444 | M +44 7700 900612\nGate 2, Barrow Industrial Estate, Barrow-in-Furness LA14 2ZZ\nwww.baltictools.example\n\nPLEASE NOTE: This communication contains confidential information intended only for the person to whom it is addressed. If you have received it in error, please notify the sender and delete it. Baltic Tools & Dies Ltd does not accept responsibility for changes made after it was sent, nor for any virus. Please consider the environment before printing.\n\nOn Wed, 11 Nov 2026 at 17:45, Nadia Ferreira <nadia.ferreira@calderlog.example> wrote:\n> Hi Dmitri,\n> Our quotation Q-26-0431 for 1 x 20GP Felixstowe - Gdansk (FOB), machine tools, 18,000 kg, ready 25 November:\n>\n> Ocean freight                 EUR 980\n> Origin THC Felixstowe         GBP 175\n> Bunker surcharge              EUR 120\n> Documentation fee             GBP 40\n> Destination THC Gdansk        EUR 190\n> Total                         EUR 1,290 + GBP 215\n> Transit: 6 days via Rotterdam (one transhipment). Valid until 20 November.\n>\n> Regards,\n> Nadia Ferreira, Sales Coordinator\n> Calder Marine Logistics Ltd | T +44 20 5550 0142 | www.calderlog.example\n>\n> This e-mail is confidential and intended solely for the addressee. All business is subject to our standard trading conditions. Please consider the environment before printing.\n>\n> On Wed, 11 Nov 2026 at 14:22, Dmitri Sokolov wrote:\n>> Nadia, can you quote 1x20GP Felixstowe to Gdansk, FOB, ready 25 Nov, 18 t machine tools, thanks. Dmitri",
+  "attachments": [],
+  "note": "Terse acceptance of a quotation."
+ },
+ {
+  "id": "ca39",
+  "group": "customer_answer",
+  "mailbox": "common",
+  "from": {
+   "name": "Fiona McAllister",
+   "address": "fiona@thistlecraft.example"
+  },
+  "to": [
+   "nadia.ferreira@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "RE: Your quotation Q-26-0420 - LCL Shanghai to Southampton",
+  "date": "2026-11-11T13:40:00Z",
+  "text": "Hi Nadia,\n\nThanks for the quotation. I like the service but I am afraid the total is higher than I had hoped. The supplier's own forwarder offered us a delivered price that is about 12% lower, though without the customs clearance, and I would much rather keep everything with one company.\n\nCould you do anything on the destination handling or the documentation fee? If you could bring the total down to around GBP 1,300 I could confirm today. A longer validity would also help, as the goods will not be ready until 1 December and I do not want the rate to lapse before then. Would it be possible to keep it valid until 5 December?\n\nThank you,\nFiona\n\nFiona McAllister\nOwner\nThistlecraft Ceramics\nT +44 1632 960245 | M +44 7700 900251\nUnit 5, Barley Mill Yard, Eastleigh SO50 9ZZ\nwww.thistlecraft.example\n\nThis message is for the named person's use only. It may contain confidential or legally privileged information. If you receive it in error, please delete it and tell the sender. Thistlecraft Ceramics accepts no liability for virus damage.\n\nOn Tue, 10 Nov 2026 at 15:15, Nadia Ferreira <nadia.ferreira@calderlog.example> wrote:\n> Dear Fiona,\n> Thank you for your enquiry. Our quotation Q-26-0420, LCL Shanghai to Southampton, 6.5 cbm / 1,380 kg / 22 cartons, EXW:\n>\n> Pick-up Shanghai (EXW)              USD 120\n> Ocean freight, per cbm USD 58       USD 377\n> Origin LCL handling, per cbm USD 14 USD 91\n> Bunker/low-sulphur surcharge        USD 65\n> Documentation fee                   GBP 38\n> Destination handling, per cbm GBP 17 GBP 111\n> Delivery order fee                  GBP 55\n> Import clearance (simplified entry) GBP 75\n> Delivery Southampton - Eastleigh    GBP 120\n> Total estimate: USD 653 + GBP 399 (about GBP 925 at today's rate; all charges before VAT where applicable)\n> Transit: 32 days. Valid until 25 November 2026.\n>\n> Kind regards, Nadia Ferreira\n> Sales Coordinator, Calder Marine Logistics Ltd\n> T +44 20 5550 0142 | www.calderlog.example\n>\n> CONFIDENTIALITY NOTICE: This e-mail is confidential and intended solely for the addressee. Please delete it if received in error. Please consider the environment before printing.\n>\n> On Thu, 5 Nov 2026 at 10:40, Fiona McAllister wrote:\n>> Hello, we need LCL Shanghai to Southampton, 6.5 cbm, ready 1 Dec. Fiona",
+  "attachments": [],
+  "note": "Customer negotiates price and validity, with reasons."
+ },
+ {
+  "id": "ca40",
+  "group": "customer_answer",
+  "mailbox": "common",
+  "from": {
+   "name": "Hassan Idris",
+   "address": "hassan.idris@kingsfordtrading.example"
+  },
+  "to": [
+   "nadia.ferreira@calderlog.example"
+  ],
+  "cc": [
+   "marcus.dell@calderlog.example"
+  ],
+  "subject": "RE: Quotation Q-26-0427 - Birmingham haulage, container deliveries 2027",
+  "date": "2026-11-12T15:05:00Z",
+  "text": "Hi Nadia and Marcus,\n\nThank you for the new haulage rates. We have reviewed the proposal with our finance director and, as it stands, we cannot accept. Three things:\n\n1. The rate to Birmingham is GBP 395 per container, 12% above what we paid this year. Our budget allows 5%.\n2. The proposed payment terms are 14 days; we are on 45 days with all other suppliers.\n3. The waiting-time clause (GBP 60 per hour after the first hour) is stricter than we agreed before.\n\nIf you can offer GBP 365, 45-day terms and two free hours, we would sign a 12-month agreement for about 40 containers. Otherwise we will have to ask other hauliers to quote for next year.\n\nBest regards,\nHassan\n\nHassan Idris\nPurchasing Manager\nKingsford Trading Co.\nT +44 1632 960558\nUnit 9, Albion Park, Birmingham B7 4XX\nwww.kingsfordtrading.example\n\nThis e-mail and its attachments are confidential and for the intended recipient only. If you are not that person, please delete the message and notify the sender; do not copy or disclose it. Kingsford Trading Co. is not responsible for any virus.\n\nOn Mon, 9 Nov 2026 at 11:30, Nadia Ferreira <nadia.ferreira@calderlog.example> wrote:\n> Dear Hassan,\n> Please find our quotation Q-26-0427 for container haulage from Felixstowe to your Birmingham depot, 2027:\n>\n> Haulage Felixstowe - Birmingham, per 20/40 container   GBP 395\n> Fuel surcharge (variable, currently)                      6%\n> Waiting time after first hour, per hour                   GBP 60\n> Chassis hire, per day after 3 days                        GBP 18\n> Payment terms: 14 days from invoice\n> Valid until 31 December 2026; rates apply from 1 January 2027.\n>\n> Kind regards,\n> Nadia Ferreira\n> Sales Coordinator\n> Calder Marine Logistics Ltd\n> T +44 20 5550 0142\n> www.calderlog.example\n>\n> CONFIDENTIALITY NOTICE: This e-mail and any attachments are confidential and intended solely for the addressee. If you are not the intended recipient, please delete it and tell the sender. All business is subject to our standard trading conditions. Please consider the environment before printing.\n>\n> On Fri, 6 Nov 2026 at 16:48, Hassan Idris wrote:\n>> Hi Nadia, could you send me the haulage rates for 2027 for our Birmingham deliveries? Hassan",
+  "attachments": [],
+  "note": "Customer negotiates rate, payment terms and waiting time."
+ },
+ {
+  "id": "ca41",
+  "group": "customer_answer",
+  "mailbox": "common",
+  "from": {
+   "name": "Oliver Grant",
+   "address": "oliver.grant@harlowbikes.example"
+  },
+  "to": [
+   "nadia.ferreira@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "RE: Quotation Q-26-0423 - LCL Kaohsiung to Tilbury",
+  "date": "2026-11-12T10:50:00Z",
+  "text": "Dear Nadia,\n\nThank you for your quotation and for the quick turnaround. Unfortunately we have decided not to proceed with this shipment for now. Our supplier has delayed production by about six weeks, so the goods will not be ready in December, and we have decided to wait for the January order and ship both lots together by full container. We will contact you again then.\n\nKind regards,\n\nOliver Grant\nBuyer\nHarlow Cycle Components Ltd\nT +44 1632 960374\nUnit 6, Temple Fields Trade Park, Harlow CM20 2ZZ\nwww.harlowbikes.example\n\nThis e-mail is confidential and may also be privileged. It is intended for the addressee only. If you have received it in error please notify us immediately and delete it. Harlow Cycle Components Ltd accepts no responsibility for viruses. Please consider the environment before printing this e-mail.\n\nOn Tue, 10 Nov 2026 at 14:20, Nadia Ferreira <nadia.ferreira@calderlog.example> wrote:\n> Dear Oliver,\n> Our quotation Q-26-0423, LCL Kaohsiung - Tilbury, FOB, 41 cartons, 9.8 cbm, 1,720 kg, ready 15 December:\n>\n> Ocean freight, per cbm  USD 64          USD 627\n> Origin handling per cbm USD 15          USD 147\n> Bunker surcharge                        USD 71\n> Documentation fee                       GBP 38\n> Destination handling per cbm GBP 19     GBP 186\n> Delivery order fee                      GBP 55\n> Delivery Tilbury - Harlow               GBP 140\n> Total: USD 845 + GBP 419. Transit approx. 36 days. Valid until 30 November 2026.\n>\n> Kind regards,\n> Nadia Ferreira, Sales Coordinator, Calder Marine Logistics Ltd\n> T +44 20 5550 0142 | www.calderlog.example\n>\n> CONFIDENTIALITY NOTICE: This e-mail is confidential and intended solely for the addressee. Please delete it if received in error. All business is subject to our standard trading conditions.\n>\n> On Fri, 6 Nov 2026 at 11:10, Oliver Grant wrote:\n>> Dear Calder team, please find the packing list attached; we would like an LCL quotation Kaohsiung to Tilbury. Oliver",
+  "attachments": [],
+  "note": "Polite decline of a quotation with a reason."
+ },
+ {
+  "id": "ca42",
+  "group": "customer_answer",
+  "mailbox": "common",
+  "from": {
+   "name": "Samir Haddad",
+   "address": "samir@desertbloomtraders.example"
+  },
+  "to": [
+   "nadia.ferreira@calderlog.example"
+  ],
+  "cc": [],
+  "subject": "RE: Quotation Q-26-0428 - Jebel Ali to Felixstowe",
+  "date": "2026-11-13T17:25:00Z",
+  "text": "Not interested, found cheaper. Thanks.\n\nSamir\n\nSamir Haddad\nDirector\nDesert Bloom Traders FZE\nT +971 4 555 0136\nOffice 1204, Marina Plaza, Dubai\nwww.desertbloomtraders.example\n\nThis message and any attached files are confidential and intended for the addressee only. If you are not the addressee, any disclosure, copying or distribution is prohibited. Please notify the sender and delete it. Desert Bloom Traders FZE shall not be liable for virus damage. Please consider the environment before you print this e-mail.\n\nOn Fri, 13 Nov 2026 at 15:10, Nadia Ferreira <nadia.ferreira@calderlog.example> wrote:\n> Dear Samir,\n> Please find our quotation Q-26-0428, Jebel Ali to Felixstowe, 12 pallets, 14 cbm, 4,900 kg, FCA:\n>\n> Option A - LCL:\n> Ocean freight per cbm USD 72          USD 1,008\n> Origin handling per cbm USD 18        USD 252\n> Bunker surcharge                      USD 84\n> Documentation fee                     GBP 38\n> Destination handling per cbm GBP 19   GBP 266\n> Delivery order fee                    GBP 55\n> Total A: USD 1,344 + GBP 359\n>\n> Option B - 1 x 20GP FCL:\n> Ocean freight                         USD 1,650\n> Origin THC                            USD 190\n> Bunker surcharge                      USD 210\n> Destination THC                       GBP 215\n> Documentation fee                     GBP 38\n> Total B: USD 2,050 + GBP 253\n>\n> Transit 26 days. Valid until 27 November 2026.\n> Kind regards, Nadia Ferreira, Sales Coordinator\n> Calder Marine Logistics Ltd | T +44 20 5550 0142 | www.calderlog.example\n>\n> CONFIDENTIALITY NOTICE: This e-mail is confidential and intended solely for the addressee. If you have received it in error, please delete it and tell the sender. Please consider the environment before printing.\n>\n> On Fri, 13 Nov 2026 at 12:34, Samir Haddad wrote:\n>> Hi, we are looking for LCL rates, Jebel Ali to Felixstowe, 12 pallets, 14 cbm, 4,900 kg. Samir",
+  "attachments": [],
+  "note": "Terse decline of a quotation."
+ }
+]

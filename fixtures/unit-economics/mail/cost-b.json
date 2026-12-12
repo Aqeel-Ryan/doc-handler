@@ -1,0 +1,688 @@
+[
+ {
+  "id": "cb01",
+  "group": "partner_text",
+  "mailbox": "coordinator@brightwave-freight.example",
+  "from": {
+   "name": "Hamid Rostami",
+   "address": "hamid.rostami@gulfline-agency.example"
+  },
+  "to": [
+   "coordinator@brightwave-freight.example"
+  ],
+  "cc": [
+   "pricing@gulfline-agency.example"
+  ],
+  "subject": "RE: RFQ-2026-1187 / 1 x 40HC Jebel Ali to Mombasa - rate request",
+  "date": "2026-12-08T09:42:00+04:00",
+  "attachments": [],
+  "lane": {
+   "mode": "FCL",
+   "origin": "Jebel Ali",
+   "destination": "Mombasa"
+  },
+  "note": "Sea FCL, one all-in price per container, plain text with quoted request.",
+  "text": "Dear Nadia,\n\nThank you for your enquiry and good morning.\n\nPlease find our all-in rate for the below, valid for shipments sailing up to 31 December 2026:\n\nJebel Ali to Mombasa, 1 x 40' HC, general cargo, port to port\nAll-in rate: USD 2,350 per 40' HC\nTransit time: about 14 days, transhipment at Salalah\nFree time at destination: 7 days detention and 7 days demurrage combined\nPayment: freight prepaid at origin, 30 days credit from invoice date for your account\n\nThe rate includes ocean freight, bunker adjustment, emergency risk surcharge, terminal handling at origin and destination, documentation at origin and the bill of lading fee. It does not include customs clearance, trucking, VGM if done at the terminal, or any cargo insurance.\n\nPlease note the carrier has announced a peak season surcharge of USD 150 per container from 15 December. If your cargo is loaded before that date it will not apply. After that date the all-in rate becomes USD 2,500.\n\nSpace is currently open on the weekly Tuesday sailing and the following ones. Please send us the booking details (shipper, consignee, cargo description, HS code, weight) at least 5 working days before cut-off so we can confirm the slot.\n\nIf you need the rate with a different free-time package or with destination haulage to Nairobi ICD, we can look at it too.\n\nBest regards,\n\nHamid Rostami\nSenior Pricing Executive, East Africa Desk\nGulfline Shipping Agency LLC\nOffice 1204, Harbour Tower, Dubai, United Arab Emirates\nTel: +971 4 555 0142 | Mob: +971 50 555 0187\nhamid.rostami@gulfline-agency.example | www.gulfline-agency.example\n\nDISCLAIMER: This e-mail and any attachment are confidential and intended solely for the person or entity to whom they are addressed. If you have received this message in error, please notify the sender immediately by return e-mail and delete it from your system. Any unauthorised use, disclosure, copying or distribution is strictly prohibited. Rates are indicative until a booking is confirmed in writing by us, are subject to carrier space and equipment availability, and are subject to our standard trading conditions, a copy of which is available on request. Gulfline Shipping Agency LLC does not accept liability for any loss or damage arising from the use of this message or from viruses transmitted with it. Please consider the environment before printing this e-mail.\n\n-----Original Message-----\nFrom: Nadia Karim <coordinator@brightwave-freight.example>\nSent: Monday, 8 December 2026 08:15\nTo: Hamid Rostami <hamid.rostami@gulfline-agency.example>\nSubject: RFQ-2026-1187 / 1 x 40HC Jebel Ali to Mombasa - rate request\n\nDear Hamid,\n\nGood morning. We have a customer asking for the following and would be grateful for your best all-in rate.\n\nPort of loading: Jebel Ali\nPort of discharge: Mombasa\nEquipment: 1 x 40' HC\nCommodity: ceramic floor tiles, packed on pallets, non-hazardous\nGross weight: about 24,500 kgs\nReady date: 15 December 2026\nIncoterm: FOB Jebel Ali\n\nPlease let us know:\n1. All-in rate per container, and what it includes\n2. Transit time and routing\n3. Free time at destination\n4. Validity of the rate\n5. Any surcharge that may apply after the date of sailing\n\nWe would need your answer by Wednesday 10 December if possible, as the customer is comparing three offers.\n\nThank you and regards,\n\nNadia Karim\nSales Coordinator, Sea Freight\nBrightwave Freight Services FZE\nP.O. Box 54821, Dubai, UAE\nTel: +971 4 555 0100 | nadia.karim@brightwave-freight.example\nwww.brightwave-freight.example\n\nThis message is confidential and intended for the addressee only. If received in error please delete it and inform us."
+ },
+ {
+  "id": "cb02",
+  "group": "partner_text",
+  "mailbox": "coordinator@brightwave-freight.example",
+  "from": {
+   "name": "Li Wen Tan",
+   "address": "liwen.tan@pacificbridge-lines.example"
+  },
+  "to": [
+   "coordinator@brightwave-freight.example"
+  ],
+  "cc": [],
+  "subject": "Re: Quote request - 2 x 20GP Nhava Sheva to Jeddah",
+  "date": "2026-12-09T14:05:00+05:30",
+  "attachments": [],
+  "lane": {
+   "mode": "FCL",
+   "origin": "Nhava Sheva",
+   "destination": "Jeddah"
+  },
+  "note": "Sea FCL, ocean freight and local charges listed separately, with exclusions.",
+  "text": "Hi Omar,\n\nThanks for sending the details. Here is our offer, broken down, as you asked:\n\nOCEAN FREIGHT (per 20GP)\n- Basic ocean freight Nhava Sheva - Jeddah: USD 780\n- BAF: USD 95\n- Red Sea / security surcharge: USD 120\n- Peak season surcharge (effective 1 January 2027): USD 100 (not included in total below)\n\nORIGIN LOCAL CHARGES (per container, payable in INR at the day's rate)\n- THC: INR 11,250\n- Documentation / BL fee: INR 3,500 per bill of lading\n- Seal and VGM handling: INR 800\n- Customs examination or CFS lift-off: at actual if applicable\n\nDESTINATION LOCAL CHARGES (collect at Jeddah, per container, payable in SAR)\n- THC: SAR 925\n- Delivery order fee: SAR 250 per BL\n- Port security / terminal documentation: SAR 85\n\nSUMMARY\nOcean freight total per 20GP: USD 995\nx 2 containers = USD 1,990 ocean freight\nLocal charges at origin and destination as above, in addition.\n\nOther terms\n- Transit time: 12 to 15 days via direct service with Colombo transhipment in some weeks\n- Free time at Jeddah: 10 days detention (combined), demurrage 5 days at port\n- Validity: shipment date up to 20 December 2026\n- Cargo: packaged food, non-hazardous, max 18 tons per container. Anything above is subject to a heavy weight surcharge\n- Space is not guaranteed until booking is accepted by the carrier\n\nPlease note that Saudi import documentation (Saber, certificate of conformity) is the consignee's responsibility and we do not handle it.\n\nLet me know if you would like us to hold space on the 18 December sailing. We would need your confirmation by Friday noon.\n\nKind regards,\n\nLi Wen Tan\nCommercial Executive - Middle East & Red Sea\nPacific Bridge Lines (India) Pvt Ltd\n3rd Floor, Seaview Centre, Nhava Sheva, India\nPhone +91 22 5550 1177 | liwen.tan@pacificbridge-lines.example\n\nThis communication, including any attachments, may contain confidential or privileged information and is for the use of the named recipient only. If you are not the intended recipient you must not read, copy, distribute or act on it; please notify the sender at once and delete it. Pacific Bridge Lines (India) Pvt Ltd makes no warranty that this e-mail is free of viruses or errors. All business is transacted under the carrier's bill of lading terms and the company's standard trading conditions, which limit liability. Quoted rates do not constitute a booking, and equipment and space are subject to availability and to the carrier's final acceptance.\n\nOn Tue, 9 Dec 2026 at 10:20, Omar Haddad <coordinator@brightwave-freight.example> wrote:\n> Hello Li Wen,\n>\n> We would like your rate for the following shipment. Please give ocean freight and local charges separately, as our customer wants to see them.\n>\n> POL: Nhava Sheva (JNPT)\n> POD: Jeddah Islamic Port\n> Equipment: 2 x 20GP\n> Cargo: packaged food (biscuits and canned goods), non-hazardous\n> Weight: approx 16 tons per container\n> Readiness: 18 December 2026\n> Terms: FOB Nhava Sheva\n>\n> Also please confirm the free days at destination and whether the rate\n> holds for a sailing in the week of 22 December.\n>\n> Thanks in advance,\n>\n> Omar Haddad\n> Sales Coordinator\n> Brightwave Freight Services FZE\n> P.O. Box 54821, Dubai, UAE\n> Tel: +971 4 555 0100\n> omar.haddad@brightwave-freight.example\n> www.brightwave-freight.example\n>\n> This message is confidential and intended for the addressee only. If you\n> have received it in error, please delete it and let us know."
+ },
+ {
+  "id": "cb03",
+  "group": "partner_text",
+  "mailbox": "coordinator@brightwave-freight.example",
+  "from": {
+   "name": "Saeed Al Mansoori",
+   "address": "saeed@consolhub-logistics.example"
+  },
+  "to": [
+   "coordinator@brightwave-freight.example"
+  ],
+  "cc": [],
+  "subject": "RE: LCL Jebel Ali - Hamburg, 6.8 cbm, rate please",
+  "date": "2026-12-10T11:18:00+04:00",
+  "attachments": [],
+  "lane": {
+   "mode": "LCL",
+   "origin": "Jebel Ali",
+   "destination": "Hamburg"
+  },
+  "note": "LCL per cbm with minimums and per-shipment charges.",
+  "text": "Dear Rania,\n\nGood day, and thank you for thinking of us.\n\nBelow our LCL offer for your shipment Jebel Ali to Hamburg (CFS to CFS):\n\nOcean freight: USD 62 per cbm or per 1,000 kgs, whichever is greater (W/M)\nMinimum charge: 1 cbm\nBAF / CAF: USD 9 per W/M\nOrigin CFS handling: AED 85 per cbm, minimum AED 170\nDestination CFS handling (Hamburg): EUR 28 per W/M, minimum EUR 56\nBL / documentation fee: AED 250 per bill of lading\nDestination delivery order / release fee: EUR 45 per shipment\nEmergency risk surcharge: USD 14 per W/M\n\nFor your 6.8 cbm (approx. 1,950 kgs, so measured on volume) the ocean part works out as:\n6.8 x (62 + 9 + 14) = USD 578 plus the CFS and document charges above.\n\nSailing: every Thursday cut-off at our Jebel Ali CFS on Monday 12:00. Transit about 21 to 24 days, via Jeddah feeder or direct depending on the week. Last cut-off before the holidays is Monday 22 December for the 25 December sailing, and then the next one is 5 January.\n\nImportant: the rate is based on the dimensions you gave. If the final measured volume at our CFS is higher, we invoice on actual. Cargo must be palletised and shrink-wrapped, no loose cartons stacked above 1.2 m. Dangerous goods not accepted on this offer. Rate valid for cargo received at CFS until 31 December 2026.\n\nIf you want we can also quote door pickup from your supplier in Al Quoz; send me the address and the number of pallets.\n\nThanks and best regards,\n\nSaeed Al Mansoori\nLCL Pricing & Sales\nConsolhub Logistics LLC\nWarehouse 14, Jebel Ali Free Zone South, Dubai\nT +971 4 555 0233 | M +971 55 555 0268\nsaeed@consolhub-logistics.example\n\nThe information in this e-mail is confidential and may be legally privileged. It is intended solely for the addressee. Access to this e-mail by anyone else is unauthorised. If you are not the intended recipient, any disclosure, copying, distribution or any action taken in reliance on it is prohibited and may be unlawful. Consolhub Logistics LLC accepts no responsibility for any errors or omissions in the contents of this message or for any loss arising from reliance on it. All services are subject to our standard terms and conditions, including limitation of liability, a copy of which is available at our office.\n\n________________________________\nFrom: Rania Farouk <coordinator@brightwave-freight.example>\nSent: 10 December 2026 09:31\nTo: Saeed Al Mansoori <saeed@consolhub-logistics.example>\nSubject: LCL Jebel Ali - Hamburg, 6.8 cbm, rate please\n\nHi Saeed,\n\nCan you give me your LCL rate for the shipment below? The customer is a furniture importer's supplier-side shipper, so the cargo is ready soon.\n\nOrigin: Jebel Ali (CFS)\nDestination: Hamburg (CFS)\nCargo: 4 pallets of flat-pack wooden furniture, stackable no\nTotal volume: 6.8 cbm\nTotal weight: approx 1,950 kgs\nDimensions per pallet: 120 x 100 x 142 cm\nCargo ready: 18 December\n\nPlease include all charges at origin and destination, minimums, transit time, the weekly cut-off and validity. If you have a direct service, tell me which week it runs.\n\nThank you,\nRania Farouk\nSales Coordinator\nBrightwave Freight Services FZE\nP.O. Box 54821, Dubai, UAE\nTel +971 4 555 0100\nrania.farouk@brightwave-freight.example\nwww.brightwave-freight.example\n\nThis message is confidential. If it reached you by mistake please delete it and tell the sender."
+ },
+ {
+  "id": "cb04",
+  "group": "partner_text",
+  "mailbox": "coordinator@brightwave-freight.example",
+  "from": {
+   "name": "Priya Venkataraman",
+   "address": "priya.v@skybridge-cargo.example"
+  },
+  "to": [
+   "coordinator@brightwave-freight.example"
+  ],
+  "cc": [
+   "airexports@skybridge-cargo.example"
+  ],
+  "subject": "RE: RFQ-2026-1204 Dubai (DXB) to Nairobi (NBO) air, 420 kg - rates",
+  "date": "2026-12-10T16:47:00+04:00",
+  "attachments": [],
+  "lane": {
+   "mode": "air",
+   "origin": "Dubai (DXB)",
+   "destination": "Nairobi (NBO)"
+  },
+  "note": "Air per kg with weight breaks, surcharges and conditions.",
+  "text": "Dear Karim,\n\nThank you for the enquiry. Our air freight rates for DXB to NBO, general cargo, are below.\n\nRates per chargeable kg, airport to airport:\nMinimum charge: USD 95\n-45 kg: USD 3.10\n+45 kg: USD 2.65\n+100 kg: USD 2.30\n+300 kg: USD 2.05\n+500 kg: USD 1.90\n\nYour shipment is 3 pieces, 420 kg actual. With the volume you gave (2.4 cbm = 400 kg volumetric on 1:6000) the chargeable weight is 420 kg, so the +300 break applies:\n420 x 2.05 = USD 861.00\n\nSurcharges (per chargeable kg unless stated):\n- Fuel surcharge: USD 0.45\n- Security surcharge: USD 0.12\n- AWB fee: AED 60 per shipment\n- Terminal handling at DXB: AED 0.25 per kg, minimum AED 75\n- Screening: included\n\nSo, approximately USD 861 + (0.57 x 420 = USD 239.40) = USD 1,100.40, plus AWB fee and handling in AED.\n\nRouting: DXB-NBO direct on the Tuesday, Thursday and Saturday flights (EK-type widebody, we use a space allocation with the carrier). Transit is next day if accepted on Thursday morning. Delivery at NBO is to the airline's cargo terminal; clearance and cartage are not included.\n\nThis offer is valid for departures until 20 December 2026 and is subject to space at the time of booking. It does not include dangerous goods, live animals or lithium batteries. Please send the final packing list and the MSDS if there is any chemical content.\n\nIf you would like us to hold space on Thursday, please send the booking confirmation by tomorrow noon with shipper and consignee details.\n\nWarm regards,\n\nPriya Venkataraman\nAir Export Sales Manager\nSkybridge Cargo Services LLC\nDubai Airport Free Zone, Building 5W, Dubai, UAE\nDirect +971 4 555 0310 | Mobile +971 52 555 0344\npriya.v@skybridge-cargo.example\n\nCONFIDENTIALITY NOTICE: The contents of this e-mail message and any attachments are intended solely for the addressee(s) and may contain confidential and/or privileged information. If you are not the intended recipient, you are hereby notified that any dissemination, copying, or other use of this message is strictly prohibited. Please notify the sender immediately and delete the original. Rates are quoted subject to airline space and acceptance, fuel and security surcharge changes by the carrier without prior notice, and the IATA conditions of contract. Skybridge Cargo Services LLC shall not be liable for delays or for loss arising from the interception of electronic mail.\n\nFrom: Karim Saleh <coordinator@brightwave-freight.example>\nSent: Wednesday, December 10, 2026 1:12 PM\nTo: Priya Venkataraman <priya.v@skybridge-cargo.example>\nSubject: RFQ-2026-1204 Dubai (DXB) to Nairobi (NBO) air, 420 kg - rates\n\nDear Priya,\n\nPlease quote the following air shipment. Customer needs it in Nairobi by the end of next week.\n\nOrigin airport: DXB\nDestination airport: NBO\nCommodity: electronic spare parts (circuit boards, no batteries), non-hazardous\nPieces: 3 wooden cases\nGross weight: 420 kg\nVolume: 2.4 cbm (case sizes 120x80x85, 120x80x85, 100x70x60 cm)\nReady for pickup: 15 December\nIncoterm: EXW Dubai\n\nWe need the rate per kg with breaks, all surcharges listed, the flight days, transit time and validity. Please also tell us the cut-off at your terminal.\n\nThanks,\n\nKarim Saleh\nSales Coordinator - Air\nBrightwave Freight Services FZE\nP.O. Box 54821, Dubai, UAE\nTel +971 4 555 0100 | karim.saleh@brightwave-freight.example\nwww.brightwave-freight.example\n\nThis message is confidential and intended for the addressee only. If you received it in error, please delete it."
+ },
+ {
+  "id": "cb05",
+  "group": "partner_text",
+  "mailbox": "coordinator@brightwave-freight.example",
+  "from": {
+   "name": "Martin Okafor",
+   "address": "m.okafor@euroairlink-gsa.example"
+  },
+  "to": [
+   "coordinator@brightwave-freight.example"
+  ],
+  "cc": [],
+  "subject": "Re: Air quote Sharjah SHJ - Frankfurt FRA 1,150 kg pharma-grade packaging",
+  "date": "2026-12-11T10:03:00+04:00",
+  "attachments": [],
+  "lane": {
+   "mode": "air",
+   "origin": "Sharjah (SHJ)",
+   "destination": "Frankfurt (FRA)"
+  },
+  "note": "Air with breaks, fuel and security per kg, minimum, and conditions; informal tone.",
+  "text": "Hi Dana,\n\nquick answer from our side, rates as follows for SHJ - FRA, valid until 31 Dec:\n\nMin USD 120\nUp to 100 kg: 2.40/kg\n100-300 kg: 2.10/kg\n300-500 kg: 1.85/kg\n500-1000 kg: 1.60/kg\n1000 kg and above: 1.45/kg\n\nSurcharges: fuel 0.62/kg, security 0.15/kg, both on chargeable weight. Handling at SHJ AED 0.30/kg (min AED 90). AWB fee USD 25 flat.\n\nFor your 1,150 kg gross: dimensions give 7.2 cbm = 1,200 kg volumetric (1:6000), so chargeable weight is 1,200 kg and we take the 1000+ rate.\n1,200 x 1.45 = 1,740.00\nfuel 1,200 x 0.62 = 744.00\nsecurity 1,200 x 0.15 = 180.00\nTotal: USD 2,664.00 + AWB fee 25 + handling in AED.\n\nFlights: Mon, Wed, Fri freighter via the carrier's hub, transit 2 days. If you want a faster option, there is a Tuesday belly with 1 day transit, but that is USD 0.40/kg more and the belly has limits on piece size (max 160 cm height).\n\nPharma packaging: if the cartons need temperature control (2-8) it is a different product, with a different price, so let me know. For ambient we are fine.\n\nCheers,\nMartin\n\nMartin Okafor | Regional Sales, Middle East\nEuroAirlink Cargo GSA (UAE)\nSharjah Airport International Free Zone, Sharjah\n+971 6 555 0412 | m.okafor@euroairlink-gsa.example\nwww.euroairlink-gsa.example\n\nThis e-mail is for the intended recipient only and may contain confidential information. If you are not the intended recipient please delete the e-mail and any copies and notify us. Views expressed in this message are those of the individual sender and not necessarily those of EuroAirlink Cargo GSA (UAE). Rates and capacity are subject to change without notice and are not binding until we have issued a written booking confirmation. All shipments are accepted subject to the airline's conditions of carriage and our general terms of business, available on request. We do not accept responsibility for damage caused by any virus transmitted by this e-mail.\n\nOn 11 Dec 2026, at 8:40, Dana Mirza <coordinator@brightwave-freight.example> wrote:\n\n> Hi Martin,\n>\n> Can you let me have a rate for the following please?\n>\n> From: Sharjah (SHJ)\n> To: Frankfurt (FRA)\n> Cargo: pharmaceutical packaging materials (empty bottles, labels, cartons), ambient, not dangerous\n> Pieces: 12 pallets\n> Gross weight: 1,150 kg\n> Volume: 7.2 cbm\n> Ready: 16 December\n>\n> Need rate per kg, fuel and security, flights per week, transit and how long the quote holds.\n>\n> Thanks,\n> Dana\n>\n> Dana Mirza\n> Sales Coordinator\n> Brightwave Freight Services FZE\n> P.O. Box 54821, Dubai, UAE\n> Tel +971 4 555 0100 | dana.mirza@brightwave-freight.example\n> www.brightwave-freight.example\n>\n> This message is confidential and intended for the addressee only. If you received it in error, please delete it."
+ },
+ {
+  "id": "cb06",
+  "group": "partner_text",
+  "mailbox": "coordinator@brightwave-freight.example",
+  "from": {
+   "name": "Ghassan Bitar",
+   "address": "dispatch@alnoor-trucking.example"
+  },
+  "to": [
+   "coordinator@brightwave-freight.example"
+  ],
+  "cc": [],
+  "subject": "RE: Road quote Dubai - Riyadh, 1 x 13.6m trailer, RFQ-2026-1198",
+  "date": "2026-12-09T17:22:00+04:00",
+  "attachments": [],
+  "lane": {
+   "mode": "road",
+   "origin": "Dubai",
+   "destination": "Riyadh"
+  },
+  "note": "Road per truck with border, waiting and return-load terms.",
+  "text": "Dear Mr Yusuf,\n\nGreetings from Al Noor Trucking. Regarding your request, our price for one full truck load is as follows:\n\nRoute: Dubai (Jebel Ali Free Zone pickup) - Ghuwaifat - Batha - Riyadh (delivery in Riyadh Second Industrial City)\nEquipment: 1 x 13.6 m curtain-side trailer, up to 24 tons\nPrice: AED 6,900 per truck, all in for the route above\nTransit time: 3 days after loading, border crossing normally 6 to 10 hours\n\nThe price includes: driver, fuel, UAE and KSA permits, border fees at Ghuwaifat and Batha, standard transit paperwork, and basic cargo insurance of up to AED 50,000 (we can raise it for a fee).\n\nNot included:\n- Customs clearance fees at both borders (our broker charges AED 450 for UAE exit and SAR 600 for KSA import, if you want us to arrange)\n- Waiting time at loading or delivery after 8 hours free: AED 250 per day\n- Border delay beyond 24 hours: AED 300 per day\n- Offloading by forklift, extra drop-offs: AED 400 per additional drop\n- Saber / SASO or any KSA import documents, which must be ready with the consignee\n\nWe can load on 15 December if you confirm by 12 December. The truck can also bring return cargo from Riyadh to Dubai at AED 4,200 if you have any, please tell us.\n\nPayment: 50 percent in advance, balance on delivery, or 30 days for companies with an account with us.\n\nPlease confirm the cargo description and weight so we can check the axle load, and send the consignee's contact person.\n\nBest regards,\nGhassan Bitar\nOperations Manager\nAl Noor Trucking Est.\nIndustrial Area 6, Sharjah, UAE\nMobile / WhatsApp: +971 50 555 0391\nOffice: +971 6 555 0302\nE-mail: dispatch@alnoor-trucking.example\n\nDisclaimer: This message and any files transmitted with it are confidential and are meant only for the person to whom they are addressed. If you have received it by mistake kindly return it to the sender and destroy all copies. The company is not responsible for any change made to this e-mail after it was sent. Prices are for the quoted dates only and may change with the fuel price, border regulations or the seasonal demand. All carriage is under the CMR-based conditions of Al Noor Trucking Est. and the liability of the carrier is limited accordingly.\n\n> -----Original Message-----\n> From: Yusuf Hadi [mailto:coordinator@brightwave-freight.example]\n> Sent: Tuesday, December 9, 2026 3:05 PM\n> To: dispatch@alnoor-trucking.example\n> Subject: Road quote Dubai - Riyadh, 1 x 13.6m trailer, RFQ-2026-1198\n>\n> Dear Ghassan,\n>\n> Please give us your best price for one full truck from Dubai to Riyadh.\n>\n> Pickup: Jebel Ali Free Zone, Dubai\n> Delivery: Riyadh, Second Industrial City\n> Cargo: 18 tons of packed building materials (door frames in cartons), non-hazardous\n> Equipment: 13.6 m curtain-side or similar\n> Loading date: 15 December 2026\n>\n> Please confirm what is included (permits, border fees, insurance), the transit time, waiting-time terms and the payment terms. If you can also quote the return load Riyadh to Dubai, please do.\n>\n> Thank you,\n>\n> Yusuf Hadi\n> Sales Coordinator - Road\n> Brightwave Freight Services FZE\n> P.O. Box 54821, Dubai, UAE\n> Tel: +971 4 555 0100 | yusuf.hadi@brightwave-freight.example\n> www.brightwave-freight.example\n>\n> This message is confidential and intended for the addressee only. If you received it in error, please delete it and let us know."
+ },
+ {
+  "id": "cb07",
+  "group": "partner_partial",
+  "mailbox": "coordinator@brightwave-freight.example",
+  "from": {
+   "name": "Eleni Papadakis",
+   "address": "eleni.p@medlink-feeder.example"
+  },
+  "to": [
+   "coordinator@brightwave-freight.example"
+  ],
+  "cc": [],
+  "subject": "RE: RFQ-2026-1211 Jebel Ali to Dar es Salaam via Salalah, 1 x 40HC",
+  "date": "2026-12-10T13:30:00+04:00",
+  "attachments": [],
+  "lane": {
+   "mode": "FCL",
+   "origin": "Jebel Ali",
+   "destination": "Dar es Salaam"
+  },
+  "note": "Partial: price only to the Salalah hub; onward leg to follow by the local agent.",
+  "text": "Dear Hana,\n\nThank you for your request. We can only price our own leg at this stage, so please read this as a partial answer.\n\nOur service covers Jebel Ali to Salalah (feeder to the hub), where the container is transferred to the mother vessel of the carrier going to East Africa.\n\nOur rate, Jebel Ali to Salalah, 1 x 40' HC:\n- Ocean freight: USD 410\n- BAF: USD 55\n- THC Jebel Ali: AED 1,150\n- Documentation: AED 350 per bill of lading\n- Transhipment handling at Salalah: USD 90\nTotal to hub (excluding AED items): USD 555 plus AED 1,500\n\nTransit time to Salalah: 4 days. Weekly sailing every Saturday. Rate valid until 31 December 2026.\n\nFor the second part, Salalah to Dar es Salaam, we do not have the mother-vessel rate yet. Our colleague at the East Africa agency, Mr Peter Mwakyusa, will send you the through rate and the destination local charges directly. We expect that from him by Monday. Free time at destination and the destination THC will be given by him as well. Please do not take the above as the all-in price to Dar es Salaam.\n\nIf you prefer, we can ask him to quote through us and send you one combined price. Just let me know.\n\nBest regards,\n\nEleni Papadakis\nCommercial Officer, Gulf Feeder Services\nMedlink Feeder Services FZE\nJebel Ali Free Zone, Dubai, UAE\nTel: +971 4 555 0455 | eleni.p@medlink-feeder.example\nwww.medlink-feeder.example\n\nThis e-mail and its attachments are confidential and protected by law. They are intended only for the named addressee. If you are not the addressee you may not copy, forward, disclose or use any part of it. If you have received this message in error, please delete it and notify the sender immediately. Medlink Feeder Services FZE shall not be liable for the improper or incomplete transmission of the information contained in this e-mail nor for any delay in its receipt. All quotes are subject to space, equipment and the standard conditions of the carrier.\n\n---- Original message ----\nFrom: Hana Idris <coordinator@brightwave-freight.example>\nDate: 10 Dec 2026, 09:50\nTo: eleni.p@medlink-feeder.example\nSubject: RFQ-2026-1211 Jebel Ali to Dar es Salaam via Salalah, 1 x 40HC\n\nHello Eleni,\n\nWe have an enquiry for a 40' HC from Jebel Ali to Dar es Salaam. We understand the usual routing is through Salalah.\n\nCargo: used clothing in bales (non-hazardous), 21 tons\nReady: 20 December\nTerms: FOB Jebel Ali\nDestination: Dar es Salaam port, CY\n\nCould you quote the full routing, port to port, with free time and validity? If you can only do part of the route please tell us which part.\n\nThanks and best regards,\n\nHana Idris\nSales Coordinator\nBrightwave Freight Services FZE\nP.O. Box 54821, Dubai, UAE\nTel: +971 4 555 0100\nhana.idris@brightwave-freight.example\nwww.brightwave-freight.example\n\nThis message is confidential and intended for the addressee only. If you received it in error, please delete it and inform the sender."
+ },
+ {
+  "id": "cb08",
+  "group": "partner_partial",
+  "mailbox": "coordinator@brightwave-freight.example",
+  "from": {
+   "name": "Tomas Reyes",
+   "address": "tomas.reyes@originlink-agents.example"
+  },
+  "to": [
+   "coordinator@brightwave-freight.example"
+  ],
+  "cc": [],
+  "subject": "Re: Air import Shenzhen to Dubai - 680 kg - origin charges",
+  "date": "2026-12-11T09:12:00+08:00",
+  "attachments": [],
+  "lane": {
+   "mode": "air",
+   "origin": "Shenzhen (SZX)",
+   "destination": "Dubai (DXB)"
+  },
+  "note": "Partial: origin charges only; the air freight itself to follow.",
+  "text": "Dear Samir,\n\nGood afternoon from Shenzhen. Thank you for your enquiry about the 680 kg shipment of LED panels.\n\nAt this point I can give you only our ORIGIN charges. The airline rate for SZX-DXB is still being updated for the week of 15 December and our airline desk will confirm it tomorrow. I will send it to you as soon as we have it. Please do not treat the figures below as the complete price.\n\nOrigin charges (China side), per shipment:\n- Pickup from the supplier's factory in Bao'an district, up to 1 ton, one stop: CNY 480\n- Export customs declaration: CNY 220\n- Airport handling and terminal fee at SZX: CNY 0.55 per kg, min CNY 180\n- Security screening: CNY 0.20 per kg\n- Document and AWB fee: CNY 150\nFor 680 kg: pickup 480 + customs 220 + handling 374 + screening 136 + documents 150 = CNY 1,360\n\nWhat is still open (to follow):\n1. Air freight rate per kg SZX to DXB with fuel and security surcharge\n2. Flight days and transit time\n3. Destination charges at Dubai, which your own team or agent handles\n\nThe goods need the commercial invoice and the packing list before we can declare. The batteries inside the panel (if any) must be declared on the MSDS, as this changes the acceptance.\n\nBest regards,\n\nTomas Reyes\nSales Executive, Export Air\nOriginlink Agents (Shenzhen) Co., Ltd.\nRoom 1508, Harbour Plaza, Futian District, Shenzhen, China\nTel +86 755 5550 0132 | tomas.reyes@originlink-agents.example\n\nCONFIDENTIAL: This message is intended only for the use of the individual or entity to which it is addressed and may contain information that is privileged, confidential and exempt from disclosure under applicable law. If the reader of this message is not the intended recipient, you are hereby notified that any dissemination, distribution or copying of this communication is strictly prohibited. If you have received this communication in error, please notify us immediately by e-mail and delete the message. All business is conducted under our standard trading terms; charges are in the currency stated and are subject to change with the airline's tariff and the exchange rate at the date of shipment.\n\nOn Thu, Dec 11, 2026 at 5:02 AM Samir Naqvi <coordinator@brightwave-freight.example> wrote:\n> Hi Tomas,\n>\n> We would like an air rate from Shenzhen to Dubai for a customer's shipment, door to airport on your side if possible.\n>\n> Origin: supplier factory, Bao'an, Shenzhen\n> Destination: DXB airport (we do the import clearance)\n> Cargo: LED display panels, 14 cartons\n> Gross weight: 680 kg\n> Volume: 3.1 cbm\n> Ready date: 14 December 2026\n>\n> Please give us the origin charges, the airfreight per kg and the transit time. We need this for a quote tomorrow.\n>\n> Thanks,\n> Samir\n>\n> Samir Naqvi\n> Sales Coordinator\n> Brightwave Freight Services FZE\n> P.O. Box 54821, Dubai, UAE\n> Tel +971 4 555 0100 | samir.naqvi@brightwave-freight.example\n> www.brightwave-freight.example\n>\n> This message is confidential and intended for the addressee only. If you received it in error, please delete it."
+ },
+ {
+  "id": "cb09",
+  "group": "partner_table_pdf",
+  "mailbox": "coordinator@brightwave-freight.example",
+  "from": {
+   "name": "Rashid Al Suwaidi",
+   "address": "rashid@seaconnect-agency.example"
+  },
+  "to": [
+   "coordinator@brightwave-freight.example"
+  ],
+  "cc": [],
+  "subject": "RE: Rates Jebel Ali to East Africa and Indian Ocean - December sheet attached",
+  "date": "2026-12-09T12:08:00+04:00",
+  "attachments": [
+   {
+    "filename": "SeaConnect_FCL_Rates_Dec2026.pdf",
+    "mime": "application/pdf",
+    "sizeBytes": 214880,
+    "text": "SEACONNECT SHIPPING AGENCY LLC\nFCL EXPORT RATES EX JEBEL ALI - DECEMBER 2026\nValid for sailing 1 December to 31 December 2026 unless stated\nAll rates in USD per container, port to port (CY/CY), subject to space\n\nPOD            | Country   | 20GP  | 40GP  | 40HC  | Transit | Service\n---------------+-----------+-------+-------+-------+---------+--------------\nMombasa        | Kenya     | 1,780 | 2,290 | 2,350 | 14 days | Weekly Tue\nDar es Salaam  | Tanzania  | 1,850 | 2,420 | 2,480 | 16 days | Weekly Tue\nDjibouti       | Djibouti  | 1,320 | 1,780 | 1,820 | 9 days  | Weekly Sat\nBerbera        | Somaliland| 1,490 | 1,960 | 2,010 | 12 days | Fortnightly\nMaputo         | Mozambique| 2,260 | 2,980 | 3,050 | 24 days | Fortnightly\nDurban         | S. Africa | 1,540 | 2,010 | 2,070 | 19 days | Weekly Thu\nPort Louis     | Mauritius | 1,610 | 2,150 | 2,200 | 17 days | Fortnightly\nColombo        | Sri Lanka | 780   | 1,140 | 1,190 | 8 days  | Weekly Mon\nChittagong     | Bangladesh| 980   | 1,420 | 1,470 | 11 days | Weekly Wed\n\nSURCHARGES (per container)\nEmergency risk / security surcharge: USD 120 (20GP), USD 180 (40GP/40HC) - included above for Mombasa, Dar, Djibouti only\nPeak season surcharge from 15 December: USD 100 (20GP), USD 150 (40GP/40HC), applicable all lanes\nOverweight above 20 tons (20GP) : USD 85 per ton or part thereof\nReefer, flat rack, open top: on request, separate sheet\nDangerous goods: DG surcharge USD 250, subject to carrier approval; Class 1, 7 not accepted\n\nORIGIN LOCAL CHARGES (Jebel Ali, payable in AED)\nTHC: AED 1,050 (20GP) / AED 1,550 (40GP/40HC)\nBill of lading fee: AED 350\nSeal fee: AED 25\nVGM submission: AED 60\n\nDESTINATION CHARGES (collect, at local tariff of the receiving agent)\nTHC, DO fee and port charges are payable by the consignee at destination\nand are not included in the above.\n\nFREE TIME\nMombasa, Dar es Salaam, Djibouti: 7 days combined detention and demurrage\nOther ports: 5 days combined. Extra days at carrier tariff.\n\nVALIDITY AND CONDITIONS\nRates are valid for cargo gated in before 31 December 2026. Rates are not a booking and are subject to space and equipment. Cargo must be declared accurately; any misdeclaration will be charged at actual. Payment within 30 days of invoice for approved accounts. Seaconnect Shipping Agency LLC - Dubai - Tel +971 4 555 0500"
+   }
+  ],
+  "lane": {
+   "mode": "FCL",
+   "origin": "Jebel Ali",
+   "destination": "Mombasa"
+  },
+  "note": "Short cover mail, single-page rate table as PDF with several lanes and surcharges.",
+  "text": "Dear Brightwave team,\n\nThank you for asking about our FCL rates. As discussed on the phone, please find our December rate sheet attached. It covers the main East Africa and Indian Ocean ports ex Jebel Ali; for your Mombasa enquiry (40HC) the line to look at is the first one, USD 2,350 all-in port to port.\n\nPlease note the peak season surcharge from 15 December, which is listed in the surcharge block. Destination local charges are not included.\n\nIf you want a quote for any other port or for a through-bill to an inland point, just reply to this mail.\n\nRegards,\n\nRashid Al Suwaidi\nCustomer Pricing\nSeaconnect Shipping Agency LLC\nOffice 802, Marina Plaza, Dubai, UAE\nTel: +971 4 555 0500 | rashid@seaconnect-agency.example\nwww.seaconnect-agency.example\n\nThis e-mail and any attached files are confidential and intended solely for the use of the individual or entity to whom they are addressed. If you have received this e-mail in error please notify the sender immediately and delete it. Rates attached are subject to the conditions on the sheet. Seaconnect Shipping Agency LLC accepts no liability for any damage caused by viruses; the recipient should check this e-mail and its attachments for the presence of viruses.\n\n-----Original Message-----\nFrom: Aisha Qureshi <coordinator@brightwave-freight.example>\nSent: Tuesday, December 9, 2026 10:21 AM\nTo: rashid@seaconnect-agency.example\nSubject: Rates Jebel Ali to East Africa and Indian Ocean\n\nDear Rashid,\n\nGood morning. Could you send us your current FCL rate sheet ex Jebel Ali to the East Africa ports and the Indian Ocean? We have an open RFQ for 1 x 40HC to Mombasa (ceramic tiles, 24 tons, ready 15 December) and a few others that may come after it.\n\nWe would like to see the surcharges, origin charges, free time and validity. If the all-in rate to Mombasa is different from the sheet because of the volume, please say so in the mail.\n\nThanks and regards,\n\nAisha Qureshi\nSales Coordinator, Sea Freight\nBrightwave Freight Services FZE\nP.O. Box 54821, Dubai, UAE\nTel: +971 4 555 0100 | aisha.qureshi@brightwave-freight.example\nwww.brightwave-freight.example\n\nThis message is confidential and intended for the addressee only. If you received it in error, please delete it and let us know."
+ },
+ {
+  "id": "cb10",
+  "group": "partner_table_pdf",
+  "mailbox": "coordinator@brightwave-freight.example",
+  "from": {
+   "name": "Beatriz Santos",
+   "address": "beatriz.santos@transmed-forwarding.example"
+  },
+  "to": [
+   "coordinator@brightwave-freight.example"
+  ],
+  "cc": [
+   "sales@transmed-forwarding.example"
+  ],
+  "subject": "RE: Air and sea tariff to Europe - attached (3 pages)",
+  "date": "2026-12-10T15:36:00+04:00",
+  "attachments": [
+   {
+    "filename": "Transmed_Tariff_Europe_Q4-Q1.pdf",
+    "mime": "application/pdf",
+    "sizeBytes": 486320,
+    "text": "Page 1\nTRANSMED FORWARDING GROUP - EXPORT TARIFF EX DUBAI TO EUROPE\nEdition December 2026 - valid 1 December 2026 to 31 January 2027\n\nA. AIR FREIGHT, DXB to Europe, USD per chargeable kg (general cargo)\nDestination | Min (USD) | -100 kg | +100 | +300 | +500 | +1000 | Fuel | Security\nFRA Frankfurt | 110 | 2.55 | 2.25 | 1.95 | 1.70 | 1.50 | 0.62 | 0.15\nAMS Amsterdam | 110 | 2.60 | 2.30 | 2.00 | 1.75 | 1.55 | 0.62 | 0.15\nLHR London | 115 | 2.75 | 2.45 | 2.10 | 1.85 | 1.65 | 0.60 | 0.15\nCDG Paris | 115 | 2.70 | 2.40 | 2.05 | 1.80 | 1.60 | 0.62 | 0.15\nMXP Milan | 110 | 2.65 | 2.35 | 2.00 | 1.75 | 1.55 | 0.62 | 0.15\nBCN Barcelona | 120 | 2.85 | 2.55 | 2.20 | 1.95 | 1.75 | 0.64 | 0.15\nVIE Vienna | 115 | 2.80 | 2.50 | 2.15 | 1.90 | 1.70 | 0.62 | 0.15\n\nAir conditions: Rates are airport to airport, subject to space. Volumetric 1:6000. AWB fee USD 30. Handling at DXB AED 0.30 per kg, min AED 90. DG, live animals, valuables and perishables on request. Express product (next day) + USD 0.45 per kg.\n\nPage 2\nB. LCL SEA, Jebel Ali CFS to Europe CFS (USD per W/M, W/M = 1 cbm or 1,000 kg)\nDestination | Rate W/M | Min | BAF | ERS | Transit | Service\nHamburg | 58 | 1 | 9 | 14 | 22-25 days | Weekly Thu\nRotterdam | 58 | 1 | 9 | 14 | 21-24 days | Weekly Thu\nAntwerp | 60 | 1 | 9 | 14 | 22-25 days | Weekly Thu\nGenoa | 64 | 1 | 10 | 14 | 19-22 days | Weekly Wed\nBarcelona | 66 | 1 | 10 | 14 | 20-23 days | Weekly Wed\nFelixstowe | 68 | 1 | 9 | 14 | 24-28 days | Fortnightly\n\nOrigin LCL charges: CFS handling AED 85 per cbm (min AED 170); BL fee AED 250; export customs AED 120 per declaration.\nDestination LCL charges: collect, at local tariff; Hamburg EUR 28 per W/M min EUR 56, DO fee EUR 45.\nGeneral cargo only. DG LCL on request with surcharge USD 40 per W/M.\n\nC. FCL SEA, Jebel Ali to Europe, USD per container, port to port\nDestination | 20GP | 40GP | 40HC | Transit\nHamburg | 1,850 | 2,900 | 2,950 | 24 days\nRotterdam | 1,820 | 2,850 | 2,900 | 23 days\nAntwerp | 1,860 | 2,920 | 2,970 | 24 days\nGenoa | 1,720 | 2,700 | 2,760 | 20 days\nBarcelona | 1,790 | 2,810 | 2,860 | 21 days\nFelixstowe | 1,950 | 3,050 | 3,120 | 27 days\n\nPage 3\nD. SEA FCL SURCHARGES AND LOCAL CHARGES\nBAF: included in the FCL rates above. Emergency risk surcharge USD 130 / 190 (20GP / 40ft) - not included.\nPeak season surcharge 15 Dec 2026 to 15 Jan 2027: USD 150 (20GP) / 250 (40ft).\nOrigin THC Jebel Ali: AED 1,050 (20GP) / AED 1,550 (40ft). BL fee AED 350. VGM AED 60. Seal AED 25.\nDestination THC and DO fee: collect at the local tariff, not included.\nFree time at destination: 7 days combined for all ports listed.\n\nE. ROAD, DUBAI TO EUROPE VIA TURKEY (FTL 13.6 m, per truck, EUR)\nDubai - Istanbul (ro-ro and road): EUR 6,400 - 14 to 16 days\nDubai - Duisburg: EUR 8,900 - 19 to 22 days\nDubai - Milan: EUR 9,300 - 20 to 23 days\nThese prices exclude customs and TIR carnet costs, waiting time at borders and return loads.\n\nF. GENERAL CONDITIONS\n1. All rates are exclusive of VAT, customs duties, taxes, inspection, warehousing, insurance and any government-imposed fees.\n2. Rates are valid for the period on page 1 and subject to change at short notice in case of carrier tariff changes. Space is not guaranteed.\n3. Quotations are an indication; a booking becomes valid only on written confirmation by Transmed Forwarding Group.\n4. Cargo is accepted under the FIATA standard trading conditions. Liability is limited as per the terms.\n5. Payment: net 30 days for approved accounts, otherwise prior to release of the documents.\n6. Detention, demurrage and storage at actual cost.\n7. Surcharges announced by carriers after the date of this tariff will be passed on at cost.\nTransmed Forwarding Group - Dubai office - Tel +971 4 555 0612"
+   }
+  ],
+  "lane": {
+   "mode": "air",
+   "origin": "Dubai (DXB)",
+   "destination": "Frankfurt (FRA)"
+  },
+  "note": "Cover mail with a three-page multi-mode tariff PDF; the RFQ was for air DXB-FRA.",
+  "text": "Hello Tariq,\n\nAs requested, attached is our tariff to Europe, 3 pages: air (page 1), LCL and FCL sea (page 2), and surcharges, road and conditions (page 3).\n\nFor your air enquiry DXB to Frankfurt please see the first line of the air table. For 600 kg chargeable the +500 break applies. Fuel and security are shown on the right of each line.\n\nThe tariff is valid until the end of January, but the fuel figure may move by the carriers' announcements. Please read the general conditions on page 3.\n\nPlease let us know if you want the rate for the 3-pallet shipment on a specific flight, then we can ask the airline for a space confirmation.\n\nBest regards,\nBeatriz\n\nBeatriz Santos\nSenior Sales Executive\nTransmed Forwarding Group\nSuite 21, Business Bay Tower, Dubai, UAE\nT +971 4 555 0612 | beatriz.santos@transmed-forwarding.example\nwww.transmed-forwarding.example\n\nLEGAL NOTICE: This communication is confidential and may be privileged. It is intended exclusively for the named recipient. If you are not the named recipient you must not use, disclose, copy or distribute this communication, and you are asked to notify the sender and to delete it. Transmed Forwarding Group, its subsidiaries and affiliates do not accept liability for errors or omissions in this e-mail or for any consequence of its use, including damage from viruses. Services are provided subject to the FIATA model rules and the company's standard trading conditions.\n\nOn 10 December 2026 at 11:14, Tariq Mahmood <coordinator@brightwave-freight.example> wrote:\n\n> Dear Beatriz,\n>\n> We have a customer shipping 600 kg of garments (3 pallets, 4 cbm) from Dubai to Frankfurt by air in the second half of December, and a few others to Europe by sea after that. Could you please send us your current tariff for air and sea to Europe, with the surcharges?\n>\n> For the air enquiry (RFQ-2026-1220) we need: rate per kg with breaks, fuel, security, handling, flights per week and validity.\n>\n> Thank you in advance.\n>\n> Best regards,\n>\n> Tariq Mahmood\n> Sales Coordinator\n> Brightwave Freight Services FZE\n> P.O. Box 54821, Dubai, UAE\n> Tel: +971 4 555 0100 | tariq.mahmood@brightwave-freight.example\n> www.brightwave-freight.example\n>\n> This message is confidential and intended for the addressee only. If you received it in error, please delete it and let us know."
+ },
+ {
+  "id": "cb11",
+  "group": "partner_sheet",
+  "mailbox": "coordinator@brightwave-freight.example",
+  "from": {
+   "name": "Kamal Nasser",
+   "address": "kamal.nasser@gcc-roadlines.example"
+  },
+  "to": [
+   "coordinator@brightwave-freight.example"
+  ],
+  "cc": [],
+  "subject": "RE: GCC road rates - price list attached (xlsx)",
+  "date": "2026-12-09T10:51:00+04:00",
+  "attachments": [
+   {
+    "filename": "GCC_Roadlines_Rates_Dec2026.xlsx",
+    "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "sizeBytes": 38412,
+    "text": "Origin\tDestination\tEquipment\tTonnage\tPrice\tCurrency\tTransit days\tBorder\tNotes\nDubai\tAbu Dhabi\tFlatbed 12m\t24\t850\tAED\t1\t-\tLocal, same day\nDubai\tAbu Dhabi\tCurtain 13.6m\t24\t950\tAED\t1\t-\tLocal, same day\nDubai\tSharjah\tCurtain 13.6m\t24\t600\tAED\t1\t-\tLocal\nDubai\tAl Ain\tCurtain 13.6m\t24\t1100\tAED\t1\t-\t-\nDubai\tFujairah\tCurtain 13.6m\t24\t1250\tAED\t1\t-\t-\nDubai\tMuscat\tCurtain 13.6m\t24\t3900\tAED\t2\tHatta/Wajajah\tOman permits incl.\nDubai\tSohar\tCurtain 13.6m\t24\t3200\tAED\t2\tHatta/Wajajah\tOman permits incl.\nDubai\tSalalah\tCurtain 13.6m\t24\t6400\tAED\t4\tHatta/Wajajah\tReturn load enquiry\nDubai\tDoha\tCurtain 13.6m\t24\t5200\tAED\t3\tGhuwaifat/Abu Samra\tQatar permit incl.\nDubai\tManama\tCurtain 13.6m\t24\t5900\tAED\t3\tGhuwaifat/Causeway\tCauseway fee excl.\nDubai\tKuwait City\tCurtain 13.6m\t24\t9400\tAED\t5\tGhuwaifat/Nuwaiseeb\tKSA transit permit incl.\nDubai\tDammam\tCurtain 13.6m\t24\t5600\tAED\t3\tGhuwaifat/Batha\t-\nDubai\tRiyadh\tCurtain 13.6m\t24\t6900\tAED\t3\tGhuwaifat/Batha\tSaber docs by consignee\nDubai\tJeddah\tCurtain 13.6m\t24\t9800\tAED\t5\tGhuwaifat/Batha\t-\nDubai\tMadinah\tCurtain 13.6m\t24\t10400\tAED\t5\tGhuwaifat/Batha\t-\nDubai\tAmman\tCurtain 13.6m\t24\t14800\tAED\t7\tGhuwaifat/Batha/Haditha\tJordan transit incl.\nDubai\tRiyadh\tReefer 13.6m\t22\t9400\tAED\t3\tGhuwaifat/Batha\tTemp -20 to +25\nDubai\tDammam\tReefer 13.6m\t22\t8100\tAED\t3\tGhuwaifat/Batha\tTemp -20 to +25\nDubai\tJeddah\tReefer 13.6m\t22\t13600\tAED\t5\tGhuwaifat/Batha\tTemp -20 to +25\nDubai\tRiyadh\tLowbed\t40\t15500\tAED\t4\tGhuwaifat/Batha\tOversize permit separate\nAbu Dhabi\tRiyadh\tCurtain 13.6m\t24\t6200\tAED\t3\tGhuwaifat/Batha\t-\nAbu Dhabi\tDammam\tCurtain 13.6m\t24\t5000\tAED\t3\tGhuwaifat/Batha\t-\nAbu Dhabi\tDoha\tCurtain 13.6m\t24\t4600\tAED\t2\tGhuwaifat/Abu Samra\t-\nSharjah\tMuscat\tCurtain 13.6m\t24\t3700\tAED\t2\tHatta/Wajajah\t-\nSharjah\tRiyadh\tCurtain 13.6m\t24\t6900\tAED\t3\tGhuwaifat/Batha\t-\nSharjah\tJeddah\tCurtain 13.6m\t24\t9700\tAED\t5\tGhuwaifat/Batha\t-\nRiyadh\tDubai\tCurtain 13.6m\t24\t4200\tAED\t3\tBatha/Ghuwaifat\tReturn load rate\nRiyadh\tAbu Dhabi\tCurtain 13.6m\t24\t4000\tAED\t3\tBatha/Ghuwaifat\tReturn load rate\nDammam\tDubai\tCurtain 13.6m\t24\t3800\tAED\t3\tBatha/Ghuwaifat\tReturn load rate\nJeddah\tDubai\tCurtain 13.6m\t24\t6500\tAED\t5\tBatha/Ghuwaifat\tReturn load rate\nDoha\tDubai\tCurtain 13.6m\t24\t3600\tAED\t3\tAbu Samra/Ghuwaifat\tReturn load rate\nMuscat\tDubai\tCurtain 13.6m\t24\t2800\tAED\t2\tWajajah/Hatta\tReturn load rate\nExtra drop\tany\t-\t-\t400\tAED\t-\t-\tper additional drop\nWaiting time\tany\t-\t-\t250\tAED\t-\t-\tper day after 8h free\nBorder delay\tany\t-\t-\t300\tAED\t-\t-\tper day after 24h\nFumigation certificate\tUAE\t-\t-\t180\tAED\t-\t-\tper truck\nCargo insurance\tany\t-\t-\t0.15%\tof value\t-\t-\tminimum AED 120\nValidity\tall\t-\t-\t31 Jan 2027\t-\t-\t-\tfuel clause +/-5% if diesel moves\nPayment\tall\t-\t-\t30 days\t-\t-\t-\tapproved accounts only"
+   }
+  ],
+  "lane": {
+   "mode": "road",
+   "origin": "Dubai",
+   "destination": "Riyadh"
+  },
+  "note": "Cover mail with an xlsx price list as tab-separated rows (about 40 rows).",
+  "text": "Dear Layla,\n\nPlease find attached our GCC road price list valid until the end of January. For your Dubai to Riyadh enquiry, one 13.6 m curtain-side truck, the figure is on the line Dubai / Riyadh / Curtain 13.6m: AED 6,900. The sheet has the other GCC lanes, the reefer and lowbed rates, and the extra charges (waiting, border delay, extra drops) at the bottom.\n\nLoading can be arranged on short notice, usually two days after your confirmation. Please send us the cargo weight and the consignee so we can check the permits.\n\nBest regards,\n\nKamal Nasser\nSales Manager\nGCC Roadlines LLC\nIndustrial Area 11, Sharjah, UAE\nTel +971 6 555 0720 | Mob +971 56 555 0721\nkamal.nasser@gcc-roadlines.example\nwww.gcc-roadlines.example\n\nThis email and the attachment are confidential and may be legally privileged. They are for the addressee only. If you are not the addressee, do not read, copy or use them; contact the sender and delete them. GCC Roadlines LLC does not guarantee that this e-mail or its attachment is free of viruses, interception or interference. The prices in the attachment are subject to the fuel clause stated therein and to our terms of carriage, in accordance with which the liability of the carrier is limited.\n\n-----Original Message-----\nFrom: Layla Qasim <coordinator@brightwave-freight.example>\nSent: 09 December 2026 08:58\nTo: kamal.nasser@gcc-roadlines.example\nSubject: GCC road rates\n\nDear Kamal,\n\nCould you please send us your latest GCC road price list? I have an open RFQ for a full truck Dubai to Riyadh (18 tons of building materials, loading 15 December) and we also need to update our own rate file for the other GCC lanes.\n\nPlease include the reefer rates and the extra charges, and the validity.\n\nThank you,\n\nLayla Qasim\nSales Coordinator - Road\nBrightwave Freight Services FZE\nP.O. Box 54821, Dubai, UAE\nTel: +971 4 555 0100 | layla.qasim@brightwave-freight.example\nwww.brightwave-freight.example\n\nThis message is confidential and intended for the addressee only. If you received it in error, please delete it and inform the sender."
+ },
+ {
+  "id": "cb12",
+  "group": "partner_revision",
+  "mailbox": "coordinator@brightwave-freight.example",
+  "from": {
+   "name": "Hamid Rostami",
+   "address": "hamid.rostami@gulfline-agency.example"
+  },
+  "to": [
+   "coordinator@brightwave-freight.example"
+  ],
+  "cc": [],
+  "subject": "RE: RE: RFQ-2026-1187 / 1 x 40HC Jebel Ali to Mombasa - rate request - REVISED",
+  "date": "2026-12-11T15:20:00+04:00",
+  "attachments": [],
+  "lane": {
+   "mode": "FCL",
+   "origin": "Jebel Ali",
+   "destination": "Mombasa"
+  },
+  "note": "Revision: earlier quote withdrawn, new all-in rate, quotes the earlier reply.",
+  "text": "Dear Nadia,\n\nPlease disregard our earlier quote of 8 December. It is withdrawn: the carrier has revised its rates for the lane this afternoon and we cannot hold the figure.\n\nNew rate, replacing the previous one:\nJebel Ali to Mombasa, 1 x 40' HC, all-in, port to port: USD 2,640 (was USD 2,350)\nThe peak season surcharge is now included in this figure.\nTransit time and free time unchanged (about 14 days, 7 days combined).\nValidity: sailings up to 31 December 2026. Space on the Tuesday 16 December sailing is still open, but we can hold it only until tomorrow 12:00.\n\nSorry for the inconvenience and thank you for your understanding.\n\nBest regards,\n\nHamid Rostami\nSenior Pricing Executive, East Africa Desk\nGulfline Shipping Agency LLC\nOffice 1204, Harbour Tower, Dubai, United Arab Emirates\nTel: +971 4 555 0142 | hamid.rostami@gulfline-agency.example\n\nDISCLAIMER: This e-mail and any attachment are confidential and intended solely for the person or entity to whom they are addressed. If you have received this message in error, please notify the sender immediately by return e-mail and delete it. Rates are indicative until a booking is confirmed in writing by us and are subject to our standard trading conditions.\n\n-----Original Message-----\nFrom: Hamid Rostami\nSent: Monday, 8 December 2026 09:42\nTo: Nadia Karim\nSubject: RE: RFQ-2026-1187 / 1 x 40HC Jebel Ali to Mombasa - rate request\n\nDear Nadia,\n\nThank you for your enquiry and good morning.\n\nPlease find our all-in rate for the below, valid for shipments sailing up to 31 December 2026:\n\nJebel Ali to Mombasa, 1 x 40' HC, general cargo, port to port\nAll-in rate: USD 2,350 per 40' HC\nTransit time: about 14 days, transhipment at Salalah\nFree time at destination: 7 days detention and 7 days demurrage combined\nPayment: freight prepaid at origin, 30 days credit from invoice date for your account\n\nThe rate includes ocean freight, bunker adjustment, emergency risk surcharge, terminal handling at origin and destination, documentation at origin and the bill of lading fee. It does not include customs clearance, trucking, VGM if done at the terminal, or any cargo insurance.\n\nBest regards,\n\nHamid Rostami\nSenior Pricing Executive, East Africa Desk\nGulfline Shipping Agency LLC"
+ },
+ {
+  "id": "cb13",
+  "group": "thread",
+  "subject": "RFQ-2026-1233 Jebel Ali to Dar es Salaam 1 x 40HC office furniture",
+  "note": "Long thread of 16 mails: customer enquiry, two partner requests, two partner replies, customer questions, answers, partner A revises at mail 12, our quotation, a charge question, acceptance. Mails 2 and 3 (requests to partners) carry no quote of the customer mail on purpose, so customer details do not reach partners.",
+  "thread": [
+   {
+    "from": "Khalid Mansour <khalid.mansour@sandstone-interiors.example>",
+    "to": "Brightwave Sales <sales@brightwave-freight.example>",
+    "date": "2026-12-01T09:14:00+04:00",
+    "subject": "Quote request - 1 x 40HC Jebel Ali to Dar es Salaam, office furniture",
+    "text": "Dear Brightwave team,\n\nWe are Sandstone Interiors, a Dubai fit-out company, and we are shipping office furniture to a project in Dar es Salaam, Tanzania. Please quote us for the following:\n\nOrigin: Jebel Ali\nDestination: Dar es Salaam port\nCargo: office desks, chairs and storage cabinets, 86 cartons and 14 wooden crates\nTotal weight: about 11,800 kg\nTotal volume: about 58 cbm, suitable for one 40' HC\nReady for loading: 12 December 2026\nIncoterm: FOB Jebel Ali\n\nWe would like to know the all-in price to the port of Dar es Salaam, the transit time, the free days at destination, and until when the price is valid. We would also like to know whether you can arrange clearance and delivery to our site in Kinondoni, and what that would add.\n\nThe consignee is our project client and they will give the notify details once we have the booking. The cargo is not dangerous and does not need temperature control. We have shipped with other forwarders before and would like to compare three offers by the end of next week.\n\nThank you and regards,\n\nKhalid Mansour\nProcurement Manager\nSandstone Interiors LLC\nAl Quoz Industrial 3, Dubai, UAE\nTel +971 4 555 0801 | khalid.mansour@sandstone-interiors.example\nwww.sandstone-interiors.example\n\nThis e-mail is confidential and is for the named recipient only. If you are not the intended recipient please delete it and notify the sender. Sandstone Interiors LLC does not accept responsibility for viruses and no contract is concluded by this message unless confirmed in writing by an authorised signatory."
+   },
+   {
+    "from": "Noura Saleh <noura.saleh@brightwave-freight.example>",
+    "to": "Hamid Rostami <hamid.rostami@gulfline-agency.example>",
+    "date": "2026-12-01T11:02:00+04:00",
+    "subject": "RFQ-2026-1233 rate request: 1 x 40HC Jebel Ali to Dar es Salaam",
+    "text": "Dear Hamid,\n\nGood morning. Please give us your best rate for the following shipment, port to port.\n\nPOL: Jebel Ali\nPOD: Dar es Salaam\nEquipment: 1 x 40' HC\nCommodity: office furniture (cartons and wooden crates), non-hazardous\nGross weight: approx 11.8 tons\nVolume: approx 58 cbm\nReady date: 12 December 2026\nTerms: FOB Jebel Ali\n\nPlease let us know:\n1. All-in rate, or ocean freight and local charges separately\n2. Transit time and routing (direct or via a hub)\n3. Free days at destination\n4. Validity of the rate and any surcharge that may apply after the sailing\n5. Cost of destination delivery to Kinondoni, if you can quote it\n\nWe need your reply by Thursday 4 December if possible.\n\nThank you,\n\nNoura Saleh\nSales Coordinator\nBrightwave Freight Services FZE\nP.O. Box 54821, Dubai, UAE\nTel +971 4 555 0100 | noura.saleh@brightwave-freight.example\nwww.brightwave-freight.example\n\nThis message is confidential and intended for the addressee only. If you received it in error, please delete it and let us know. Brightwave Freight Services FZE operates under standard trading conditions; no quote or booking is binding until confirmed in writing by both parties."
+   },
+   {
+    "from": "Noura Saleh <noura.saleh@brightwave-freight.example>",
+    "to": "Rashid Al Suwaidi <rashid@seaconnect-agency.example>",
+    "date": "2026-12-01T11:05:00+04:00",
+    "subject": "RFQ-2026-1233 rate request: 1 x 40HC Jebel Ali to Dar es Salaam",
+    "text": "Dear Rashid,\n\nGood morning. Please give us your best rate for the following shipment, port to port.\n\nPOL: Jebel Ali\nPOD: Dar es Salaam\nEquipment: 1 x 40' HC\nCommodity: office furniture (cartons and wooden crates), non-hazardous\nGross weight: approx 11.8 tons\nVolume: approx 58 cbm\nReady date: 12 December 2026\nTerms: FOB Jebel Ali\n\nPlease give the ocean freight and the local charges at origin and at destination separately, with the free time, the transit time and the validity. If the routing is through Salalah or Colombo, please say so.\n\nWe need your reply by Thursday 4 December if possible.\n\nThank you,\n\nNoura Saleh\nSales Coordinator\nBrightwave Freight Services FZE\nP.O. Box 54821, Dubai, UAE\nTel +971 4 555 0100 | noura.saleh@brightwave-freight.example\nwww.brightwave-freight.example\n\nThis message is confidential and intended for the addressee only. If you received it in error, please delete it and let us know. Brightwave Freight Services FZE operates under standard trading conditions; no quote or booking is binding until confirmed in writing by both parties."
+   },
+   {
+    "from": "Hamid Rostami <hamid.rostami@gulfline-agency.example>",
+    "to": "Noura Saleh <noura.saleh@brightwave-freight.example>",
+    "date": "2026-12-02T10:26:00+04:00",
+    "subject": "RE: RFQ-2026-1233 rate request: 1 x 40HC Jebel Ali to Dar es Salaam",
+    "text": "Dear Noura,\n\nThank you for your enquiry. Our rate for the below, valid for sailings up to 31 December 2026:\n\nJebel Ali to Dar es Salaam, 1 x 40' HC, port to port, all-in: USD 2,480\nRouting: transhipment at Salalah, transit about 16 days, weekly Tuesday sailing\nFree time at destination: 7 days combined\nNot included: destination customs clearance, inland delivery, and the peak season surcharge of USD 150 if loaded after 15 December.\n\nDelivery to Kinondoni we do not quote ourselves; our partner in Dar can do it at about USD 420 for a 40 ft container, to be confirmed on request.\n\nBest regards,\n\nHamid Rostami\nSenior Pricing Executive, East Africa Desk\nGulfline Shipping Agency LLC\nTel: +971 4 555 0142 | hamid.rostami@gulfline-agency.example\n\nDISCLAIMER: This e-mail and any attachment are confidential and intended solely for the addressee. Rates are indicative until a booking is confirmed in writing and are subject to carrier space, equipment and our standard trading conditions. Gulfline Shipping Agency LLC does not accept liability for loss or damage arising from the use of this message or from viruses transmitted with it.\n\n-----Original Message-----\nFrom: Noura Saleh [mailto:noura.saleh@brightwave-freight.example]\nSent: Tuesday, December 1, 2026 11:02 AM\nTo: Hamid Rostami\nSubject: RFQ-2026-1233 rate request: 1 x 40HC Jebel Ali to Dar es Salaam\n\nDear Hamid,\n\nGood morning. Please give us your best rate for the following shipment, port to port.\n\nPOL: Jebel Ali\nPOD: Dar es Salaam\nEquipment: 1 x 40' HC\nCommodity: office furniture (cartons and wooden crates), non-hazardous\nGross weight: approx 11.8 tons\nVolume: approx 58 cbm\nReady date: 12 December 2026\nTerms: FOB Jebel Ali\n\nPlease let us know:\n1. All-in rate, or ocean freight and local charges separately\n2. Transit time and routing (direct or via a hub)\n3. Free days at destination\n4. Validity of the rate and any surcharge that may apply after the sailing\n5. Cost of destination delivery to Kinondoni, if you can quote it\n\nWe need your reply by Thursday 4 December if possible.\n\nThank you,\n\nNoura Saleh\nSales Coordinator\nBrightwave Freight Services FZE\nTel +971 4 555 0100"
+   },
+   {
+    "from": "Rashid Al Suwaidi <rashid@seaconnect-agency.example>",
+    "to": "Noura Saleh <noura.saleh@brightwave-freight.example>",
+    "date": "2026-12-02T15:40:00+04:00",
+    "subject": "RE: RFQ-2026-1233 rate request: 1 x 40HC Jebel Ali to Dar es Salaam",
+    "text": "Dear Noura,\n\nOur offer for your 40' HC, Jebel Ali to Dar es Salaam, split as you asked:\n\nOcean freight: USD 1,980\nBAF and emergency risk surcharge: USD 250\nOrigin THC Jebel Ali: AED 1,550\nBL fee: AED 350, VGM AED 60, seal AED 25\nDestination: THC and DO fee collect at the local tariff (about USD 380 per container at the moment, to be confirmed by the receiving agent)\n\nTransit time: 17 days via Colombo. Free time: 5 days combined at Dar es Salaam. Validity: cargo gated in before 31 December 2026. Peak season surcharge of USD 150 applies from 15 December.\n\nTotal (ocean freight and surcharges, excluding local charges): USD 2,230.\n\nRegards,\n\nRashid Al Suwaidi\nCustomer Pricing\nSeaconnect Shipping Agency LLC\nTel: +971 4 555 0500 | rashid@seaconnect-agency.example\n\nThis e-mail and any attached files are confidential and intended solely for the addressee. If you have received this e-mail in error please notify the sender immediately and delete it. Rates are subject to space and to the conditions of the carrier. Seaconnect Shipping Agency LLC accepts no liability for any damage caused by viruses.\n\n-----Original Message-----\nFrom: Noura Saleh [mailto:noura.saleh@brightwave-freight.example]\nSent: Tuesday, December 1, 2026 11:05 AM\nTo: Rashid Al Suwaidi\nSubject: RFQ-2026-1233 rate request: 1 x 40HC Jebel Ali to Dar es Salaam\n\nDear Rashid,\n\nGood morning. Please give us your best rate for the following shipment, port to port.\n\nPOL: Jebel Ali\nPOD: Dar es Salaam\nEquipment: 1 x 40' HC\nCommodity: office furniture (cartons and wooden crates), non-hazardous\nGross weight: approx 11.8 tons\nVolume: approx 58 cbm\nReady date: 12 December 2026\nTerms: FOB Jebel Ali\n\nPlease give the ocean freight and the local charges at origin and at destination separately, with the free time, the transit time and the validity. If the routing is through Salalah or Colombo, please say so.\n\nWe need your reply by Thursday 4 December if possible.\n\nThank you,\n\nNoura Saleh\nSales Coordinator\nBrightwave Freight Services FZE\nTel +971 4 555 0100"
+   },
+   {
+    "from": "Khalid Mansour <khalid.mansour@sandstone-interiors.example>",
+    "to": "Noura Saleh <noura.saleh@brightwave-freight.example>",
+    "date": "2026-12-03T08:50:00+04:00",
+    "subject": "RE: Quote request - 1 x 40HC Jebel Ali to Dar es Salaam, office furniture",
+    "text": "Hi Noura,\n\nThanks for acknowledging our request yesterday. While we wait for the price, a few questions from our project manager:\n\n1. Can the crates be loaded last so they come out first? They go to site first.\n2. Is the price per container all-in including the documents, or are there extra fees at origin?\n3. Will you insure the cargo? The value is about AED 310,000.\n4. If our ready date moves by a few days, will the price change?\n\nRegards,\nKhalid\n\nKhalid Mansour\nProcurement Manager\nSandstone Interiors LLC\nAl Quoz Industrial 3, Dubai, UAE\nTel +971 4 555 0801 | khalid.mansour@sandstone-interiors.example\n\nThis e-mail is confidential and is for the named recipient only. If you are not the intended recipient please delete it and notify the sender.\n\n-----Original Message-----\nFrom: Khalid Mansour [mailto:khalid.mansour@sandstone-interiors.example]\nSent: Tuesday, December 1, 2026 9:14 AM\nTo: Brightwave Sales\nSubject: Quote request - 1 x 40HC Jebel Ali to Dar es Salaam, office furniture\n\nDear Brightwave team,\n\nWe are Sandstone Interiors, a Dubai fit-out company, and we are shipping office furniture to a project in Dar es Salaam, Tanzania. Please quote us for the following:\n\nOrigin: Jebel Ali\nDestination: Dar es Salaam port\nCargo: office desks, chairs and storage cabinets, 86 cartons and 14 wooden crates\nTotal weight: about 11,800 kg\nTotal volume: about 58 cbm, suitable for one 40' HC\nReady for loading: 12 December 2026\nIncoterm: FOB Jebel Ali\n\nWe would like to know the all-in price to the port of Dar es Salaam, the transit time, the free days at destination, and until when the price is valid. We would also like to know whether you can arrange clearance and delivery to our site in Kinondoni, and what that would add.\n\nThe consignee is our project client and they will give the notify details once we have the booking. The cargo is not dangerous and does not need temperature control.\n\nThank you and regards,\n\nKhalid Mansour\nProcurement Manager\nSandstone Interiors LLC\nTel +971 4 555 0801"
+   },
+   {
+    "from": "Noura Saleh <noura.saleh@brightwave-freight.example>",
+    "to": "Khalid Mansour <khalid.mansour@sandstone-interiors.example>",
+    "date": "2026-12-03T10:12:00+04:00",
+    "subject": "RE: Quote request - 1 x 40HC Jebel Ali to Dar es Salaam, office furniture",
+    "text": "Dear Khalid,\n\nThank you for your questions.\n\n1. Loading order: we will pass your wish to the loading team. The unloading order at destination depends on the consignee's agent, but a load plan with the crates at the door side is normal.\n2. Our quotation will show what is included. Origin charges, if not in the price, will be listed line by line.\n3. Insurance: we can offer cargo insurance as a separate line, if you want it. Please send the invoice value and the invoice number.\n4. Ready date: a few days one way or the other normally does not change the price, but the peak season surcharge starts on 15 December, so please tell us if loading will pass that date.\n\nWe expect to send you our quotation by the end of this week.\n\nBest regards,\n\nNoura Saleh\nSales Coordinator\nBrightwave Freight Services FZE\nP.O. Box 54821, Dubai, UAE\nTel +971 4 555 0100 | noura.saleh@brightwave-freight.example\n\nThis message is confidential and intended for the addressee only. If you received it in error, please delete it.\n\n-----Original Message-----\nFrom: Khalid Mansour [mailto:khalid.mansour@sandstone-interiors.example]\nSent: Wednesday, December 3, 2026 8:50 AM\nTo: Noura Saleh\nSubject: RE: Quote request - 1 x 40HC Jebel Ali to Dar es Salaam, office furniture\n\nHi Noura,\n\nThanks for acknowledging our request yesterday. While we wait for the price, a few questions from our project manager:\n\n1. Can the crates be loaded last so they come out first? They go to site first.\n2. Is the price per container all-in including the documents, or are there extra fees at origin?\n3. Will you insure the cargo? The value is about AED 310,000.\n4. If our ready date moves by a few days, will the price change?\n\nRegards,\nKhalid\n\n-----Original Message-----\nFrom: Khalid Mansour\nSent: Tuesday, December 1, 2026 9:14 AM\nTo: Brightwave Sales\nSubject: Quote request - 1 x 40HC Jebel Ali to Dar es Salaam, office furniture\n\nDear Brightwave team, we are Sandstone Interiors, a Dubai fit-out company, shipping office furniture to a project in Dar es Salaam. Origin Jebel Ali, destination Dar es Salaam port, 86 cartons and 14 crates, about 11,800 kg, 58 cbm, ready 12 December, FOB Jebel Ali. Please quote the all-in price, transit time, free days and validity."
+   },
+   {
+    "from": "Khalid Mansour <khalid.mansour@sandstone-interiors.example>",
+    "to": "Noura Saleh <noura.saleh@brightwave-freight.example>",
+    "date": "2026-12-04T13:35:00+04:00",
+    "subject": "RE: Quote request - 1 x 40HC Jebel Ali to Dar es Salaam, office furniture",
+    "text": "Noura,\n\nThanks. Two updates: the supplier is delayed, so the cargo will be ready on 17 December, not 12. Also, 6 more cartons (about 400 kg, 3 cbm) are added, so the totals are 12,200 kg and 61 cbm. Please check that it still fits one 40' HC. Insurance: yes, please add it, invoice value AED 310,000.\n\nKhalid\n\nKhalid Mansour\nProcurement Manager\nSandstone Interiors LLC\nTel +971 4 555 0801\n\n-----Original Message-----\nFrom: Noura Saleh [mailto:noura.saleh@brightwave-freight.example]\nSent: Wednesday, December 3, 2026 10:12 AM\nTo: Khalid Mansour\nSubject: RE: Quote request - 1 x 40HC Jebel Ali to Dar es Salaam, office furniture\n\nDear Khalid,\n\nThank you for your questions.\n\n1. Loading order: we will pass your wish to the loading team. The unloading order at destination depends on the consignee's agent, but a load plan with the crates at the door side is normal.\n2. Our quotation will show what is included. Origin charges, if not in the price, will be listed line by line.\n3. Insurance: we can offer cargo insurance as a separate line, if you want it. Please send the invoice value and the invoice number.\n4. Ready date: a few days one way or the other normally does not change the price, but the peak season surcharge starts on 15 December, so please tell us if loading will pass that date.\n\nWe expect to send you our quotation by the end of this week.\n\nBest regards,\n\nNoura Saleh\nSales Coordinator\nBrightwave Freight Services FZE\n\n-----Original Message-----\nFrom: Khalid Mansour\nSent: Wednesday, December 3, 2026 8:50 AM\nTo: Noura Saleh\nSubject: RE: Quote request - 1 x 40HC Jebel Ali to Dar es Salaam, office furniture\n\nHi Noura, a few questions from our project manager: 1. Can the crates be loaded last so they come out first? 2. Is the price all-in including documents? 3. Will you insure the cargo? Value about AED 310,000. 4. If our ready date moves, will the price change?"
+   },
+   {
+    "from": "Noura Saleh <noura.saleh@brightwave-freight.example>",
+    "to": "Hamid Rostami <hamid.rostami@gulfline-agency.example>",
+    "date": "2026-12-05T09:20:00+04:00",
+    "subject": "RE: RFQ-2026-1233 rate request: 1 x 40HC Jebel Ali to Dar es Salaam - update to cargo and date",
+    "text": "Dear Hamid,\n\nThank you for your rate of 2 December. The customer has changed two things:\n- Ready date is now 17 December 2026 (it was 12 December)\n- Weight 12,200 kg and 61 cbm (it was 11.8 tons and 58 cbm)\n\nCan you please confirm that USD 2,480 still applies for a sailing on Tuesday 23 December, including the peak season surcharge, or tell us the new figure? Please also confirm the space and the free time.\n\nThank you,\n\nNoura Saleh\nSales Coordinator\nBrightwave Freight Services FZE\nTel +971 4 555 0100 | noura.saleh@brightwave-freight.example\n\nThis message is confidential and intended for the addressee only.\n\n-----Original Message-----\nFrom: Hamid Rostami [mailto:hamid.rostami@gulfline-agency.example]\nSent: Tuesday, December 2, 2026 10:26 AM\nTo: Noura Saleh\nSubject: RE: RFQ-2026-1233 rate request: 1 x 40HC Jebel Ali to Dar es Salaam\n\nDear Noura,\n\nThank you for your enquiry. Our rate for the below, valid for sailings up to 31 December 2026:\n\nJebel Ali to Dar es Salaam, 1 x 40' HC, port to port, all-in: USD 2,480\nRouting: transhipment at Salalah, transit about 16 days, weekly Tuesday sailing\nFree time at destination: 7 days combined\nNot included: destination customs clearance, inland delivery, and the peak season surcharge of USD 150 if loaded after 15 December.\n\nDelivery to Kinondoni we do not quote ourselves; our partner in Dar can do it at about USD 420 for a 40 ft container, to be confirmed on request.\n\nBest regards,\n\nHamid Rostami\nSenior Pricing Executive, East Africa Desk\nGulfline Shipping Agency LLC\n\n-----Original Message-----\nFrom: Noura Saleh\nSent: Tuesday, December 1, 2026 11:02 AM\nTo: Hamid Rostami\nSubject: RFQ-2026-1233 rate request: 1 x 40HC Jebel Ali to Dar es Salaam\n\nPlease give us your best rate for 1 x 40HC Jebel Ali to Dar es Salaam, office furniture, 11.8 tons, 58 cbm, ready 12 December, FOB. All-in or split, transit, free days, validity."
+   },
+   {
+    "from": "Noura Saleh <noura.saleh@brightwave-freight.example>",
+    "to": "Rashid Al Suwaidi <rashid@seaconnect-agency.example>",
+    "date": "2026-12-05T09:24:00+04:00",
+    "subject": "RE: RFQ-2026-1233 rate request: 1 x 40HC Jebel Ali to Dar es Salaam - update to cargo and date",
+    "text": "Dear Rashid,\n\nThank you for your offer of 2 December. The cargo has changed a little: ready date is now 17 December 2026, weight 12,200 kg and 61 cbm. Does your offer still hold for the sailing in the week of 22 December, with the peak season surcharge, and is space available? Please confirm the total and the free days.\n\nThank you,\n\nNoura Saleh\nSales Coordinator\nBrightwave Freight Services FZE\nTel +971 4 555 0100 | noura.saleh@brightwave-freight.example\n\nThis message is confidential and intended for the addressee only.\n\n-----Original Message-----\nFrom: Rashid Al Suwaidi [mailto:rashid@seaconnect-agency.example]\nSent: Tuesday, December 2, 2026 3:40 PM\nTo: Noura Saleh\nSubject: RE: RFQ-2026-1233 rate request: 1 x 40HC Jebel Ali to Dar es Salaam\n\nDear Noura,\n\nOur offer for your 40' HC, Jebel Ali to Dar es Salaam, split as you asked:\n\nOcean freight: USD 1,980\nBAF and emergency risk surcharge: USD 250\nOrigin THC Jebel Ali: AED 1,550\nBL fee: AED 350, VGM AED 60, seal AED 25\nDestination: THC and DO fee collect at the local tariff (about USD 380 per container at the moment, to be confirmed by the receiving agent)\n\nTransit time: 17 days via Colombo. Free time: 5 days combined at Dar es Salaam. Validity: cargo gated in before 31 December 2026. Peak season surcharge of USD 150 applies from 15 December.\n\nTotal (ocean freight and surcharges, excluding local charges): USD 2,230.\n\nRegards,\nRashid Al Suwaidi\nSeaconnect Shipping Agency LLC\n\n-----Original Message-----\nFrom: Noura Saleh\nSent: Tuesday, December 1, 2026 11:05 AM\nTo: Rashid Al Suwaidi\nSubject: RFQ-2026-1233 rate request\n\nPlease give us your best rate for 1 x 40HC Jebel Ali to Dar es Salaam, office furniture, 11.8 tons, 58 cbm, ready 12 December, FOB. Ocean freight and local charges separately, free time, validity."
+   },
+   {
+    "from": "Rashid Al Suwaidi <rashid@seaconnect-agency.example>",
+    "to": "Noura Saleh <noura.saleh@brightwave-freight.example>",
+    "date": "2026-12-05T14:10:00+04:00",
+    "subject": "RE: RFQ-2026-1233 rate request: 1 x 40HC Jebel Ali to Dar es Salaam - update to cargo and date",
+    "text": "Dear Noura,\n\nThe offer holds for the 23 December sailing. Ocean freight and surcharges total stays USD 2,230 including the peak season surcharge, because we booked the allocation earlier. The cargo of 12,200 kg and 61 cbm fits one 40' HC. Free time stays 5 days. Space is open for now; we would need your booking by 12 December.\n\nRegards,\nRashid Al Suwaidi\nSeaconnect Shipping Agency LLC\nTel: +971 4 555 0500\n\nThis e-mail and any attached files are confidential and intended solely for the addressee.\n\n-----Original Message-----\nFrom: Noura Saleh [mailto:noura.saleh@brightwave-freight.example]\nSent: Friday, December 5, 2026 9:24 AM\nTo: Rashid Al Suwaidi\nSubject: RE: RFQ-2026-1233 rate request: 1 x 40HC Jebel Ali to Dar es Salaam - update to cargo and date\n\nDear Rashid,\n\nThank you for your offer of 2 December. The cargo has changed a little: ready date is now 17 December 2026, weight 12,200 kg and 61 cbm. Does your offer still hold for the sailing in the week of 22 December, with the peak season surcharge, and is space available? Please confirm the total and the free days.\n\nThank you,\n\nNoura Saleh\nSales Coordinator\nBrightwave Freight Services FZE\n\n-----Original Message-----\nFrom: Rashid Al Suwaidi\nSent: Tuesday, December 2, 2026 3:40 PM\nTo: Noura Saleh\nSubject: RE: RFQ-2026-1233 rate request\n\nOur offer for your 40' HC, Jebel Ali to Dar es Salaam: ocean freight USD 1,980, BAF and ERS USD 250, origin THC AED 1,550, BL AED 350, destination collect at the local tariff. Transit 17 days via Colombo, free time 5 days."
+   },
+   {
+    "from": "Hamid Rostami <hamid.rostami@gulfline-agency.example>",
+    "to": "Noura Saleh <noura.saleh@brightwave-freight.example>",
+    "date": "2026-12-08T16:05:00+04:00",
+    "subject": "RE: RFQ-2026-1233 rate request: 1 x 40HC Jebel Ali to Dar es Salaam - update to cargo and date",
+    "text": "Dear Noura,\n\nApologies for the delay. After checking with the carrier I must revise our price. Our rate of 2 December is withdrawn and replaced by:\n\nJebel Ali to Dar es Salaam, 1 x 40' HC, port to port, all-in, sailing 23 December: USD 2,630 (peak season surcharge included)\nFree time at destination: 7 days combined, unchanged\nValidity: gated in before 31 December 2026\nSpace: confirmed for 23 December if booked by 11 December\n\nThe cargo of 12.2 tons and 61 cbm is fine for one 40' HC.\n\nBest regards,\n\nHamid Rostami\nSenior Pricing Executive, East Africa Desk\nGulfline Shipping Agency LLC\nTel: +971 4 555 0142 | hamid.rostami@gulfline-agency.example\n\nDISCLAIMER: This e-mail and any attachment are confidential and intended solely for the addressee. Rates are indicative until a booking is confirmed in writing and are subject to carrier space, equipment and our standard trading conditions.\n\n-----Original Message-----\nFrom: Noura Saleh [mailto:noura.saleh@brightwave-freight.example]\nSent: Friday, December 5, 2026 9:20 AM\nTo: Hamid Rostami\nSubject: RE: RFQ-2026-1233 rate request: 1 x 40HC Jebel Ali to Dar es Salaam - update to cargo and date\n\nDear Hamid,\n\nThank you for your rate of 2 December. The customer has changed two things:\n- Ready date is now 17 December 2026 (it was 12 December)\n- Weight 12,200 kg and 61 cbm (it was 11.8 tons and 58 cbm)\n\nCan you please confirm that USD 2,480 still applies for a sailing on Tuesday 23 December, including the peak season surcharge, or tell us the new figure? Please also confirm the space and the free time.\n\nThank you,\n\nNoura Saleh\nSales Coordinator\nBrightwave Freight Services FZE\n\n-----Original Message-----\nFrom: Hamid Rostami\nSent: Tuesday, December 2, 2026 10:26 AM\nTo: Noura Saleh\nSubject: RE: RFQ-2026-1233 rate request\n\nOur rate: Jebel Ali to Dar es Salaam, 1 x 40' HC, port to port, all-in USD 2,480. Transhipment at Salalah, about 16 days, free time 7 days combined. Not included: clearance, inland delivery, peak season surcharge of USD 150 if loaded after 15 December."
+   },
+   {
+    "from": "Noura Saleh <noura.saleh@brightwave-freight.example>",
+    "to": "Khalid Mansour <khalid.mansour@sandstone-interiors.example>",
+    "date": "2026-12-09T11:30:00+04:00",
+    "subject": "Quotation QT-2026-1233: 1 x 40HC Jebel Ali to Dar es Salaam, office furniture",
+    "text": "Dear Khalid,\n\nThank you for your patience. Please find our quotation for your shipment, based on the ready date of 17 December and the updated cargo (12,200 kg, 61 cbm).\n\nQUOTATION QT-2026-1233\nJebel Ali to Dar es Salaam, 1 x 40' HC, port to port\nSailing: Tuesday 23 December 2026, transit about 16 days via Salalah\n\nOcean freight, all-in (including bunker, emergency risk and peak season surcharges): USD 2,990\nOrigin handling, documentation and VGM at Jebel Ali: AED 1,985\nCargo insurance on AED 310,000 invoice value: AED 930\nFree time at destination: 7 days combined\n\nNot included: destination charges (THC, delivery order), customs clearance in Tanzania and delivery to Kinondoni. We can quote delivery separately.\nPayment terms: 30 days from invoice date for approved accounts.\nValidity: until 12 December 2026, because the carrier's space is held only until then.\n\nIf you agree please reply to this mail with 'accepted' and send us the shipper and consignee details, the HS codes and the packing list.\n\nBest regards,\n\nNoura Saleh\nSales Coordinator\nBrightwave Freight Services FZE\nP.O. Box 54821, Dubai, UAE\nTel +971 4 555 0100 | noura.saleh@brightwave-freight.example\n\nThis message is confidential and intended for the addressee only. If you received it in error, please delete it and notify us. This quotation is subject to space and equipment availability and to our standard trading conditions.\n\n-----Original Message-----\nFrom: Khalid Mansour [mailto:khalid.mansour@sandstone-interiors.example]\nSent: Thursday, December 4, 2026 1:35 PM\nTo: Noura Saleh\nSubject: RE: Quote request - 1 x 40HC Jebel Ali to Dar es Salaam, office furniture\n\nNoura,\n\nThanks. Two updates: the supplier is delayed, so the cargo will be ready on 17 December, not 12. Also, 6 more cartons (about 400 kg, 3 cbm) are added, so the totals are 12,200 kg and 61 cbm. Please check that it still fits one 40' HC. Insurance: yes, please add it, invoice value AED 310,000.\n\nKhalid\n\n-----Original Message-----\nFrom: Noura Saleh\nSent: Wednesday, December 3, 2026 10:12 AM\nTo: Khalid Mansour\nSubject: RE: Quote request - 1 x 40HC Jebel Ali to Dar es Salaam, office furniture\n\nThank you for your questions. Loading order will be passed to the loading team. Insurance can be offered as a separate line, send the invoice value. A few days change of ready date normally does not change the price, but the peak season surcharge starts on 15 December."
+   },
+   {
+    "from": "Khalid Mansour <khalid.mansour@sandstone-interiors.example>",
+    "to": "Noura Saleh <noura.saleh@brightwave-freight.example>",
+    "date": "2026-12-09T15:48:00+04:00",
+    "subject": "RE: Quotation QT-2026-1233: 1 x 40HC Jebel Ali to Dar es Salaam, office furniture",
+    "text": "Hi Noura,\n\nThanks for the quotation. Before I can take it to my director, can you explain the line 'Origin handling, documentation and VGM at Jebel Ali: AED 1,985'? The other forwarder showed the origin THC in the all-in price. What exactly is in your AED 1,985, and is the VGM fee charged per container or per shipment? Also, is the insurance premium of AED 930 a fixed rate, and does it cover the crates against breakage?\n\nWe are close to deciding, so a quick answer helps.\n\nKhalid\n\nKhalid Mansour\nProcurement Manager\nSandstone Interiors LLC\nTel +971 4 555 0801\n\n-----Original Message-----\nFrom: Noura Saleh [mailto:noura.saleh@brightwave-freight.example]\nSent: Tuesday, December 9, 2026 11:30 AM\nTo: Khalid Mansour\nSubject: Quotation QT-2026-1233: 1 x 40HC Jebel Ali to Dar es Salaam, office furniture\n\nDear Khalid,\n\nThank you for your patience. Please find our quotation for your shipment, based on the ready date of 17 December and the updated cargo (12,200 kg, 61 cbm).\n\nQUOTATION QT-2026-1233\nJebel Ali to Dar es Salaam, 1 x 40' HC, port to port\nSailing: Tuesday 23 December 2026, transit about 16 days via Salalah\n\nOcean freight, all-in (including bunker, emergency risk and peak season surcharges): USD 2,990\nOrigin handling, documentation and VGM at Jebel Ali: AED 1,985\nCargo insurance on AED 310,000 invoice value: AED 930\nFree time at destination: 7 days combined\n\nNot included: destination charges (THC, delivery order), customs clearance in Tanzania and delivery to Kinondoni.\nPayment terms: 30 days from invoice date for approved accounts.\nValidity: until 12 December 2026.\n\nIf you agree please reply to this mail with 'accepted'.\n\nBest regards,\nNoura Saleh\nBrightwave Freight Services FZE\n\n-----Original Message-----\nFrom: Khalid Mansour\nSent: Thursday, December 4, 2026 1:35 PM\nTo: Noura Saleh\nSubject: RE: Quote request\n\nThe supplier is delayed, so the cargo will be ready on 17 December. Totals 12,200 kg and 61 cbm. Insurance: yes, invoice value AED 310,000."
+   },
+   {
+    "from": "Noura Saleh <noura.saleh@brightwave-freight.example>",
+    "to": "Khalid Mansour <khalid.mansour@sandstone-interiors.example>",
+    "date": "2026-12-10T09:05:00+04:00",
+    "subject": "RE: Quotation QT-2026-1233: 1 x 40HC Jebel Ali to Dar es Salaam, office furniture",
+    "text": "Dear Khalid,\n\nGood morning, and thank you for the questions.\n\nThe AED 1,985 is made up of:\n- Terminal handling charge at Jebel Ali for a 40' HC: AED 1,550\n- Bill of lading and documentation: AED 350\n- VGM submission: AED 60\n- Seal: AED 25\nThese are per container, and as you have one container, they are charged once. The other forwarder may have shown them inside the freight. We show them separately so you can compare both offers line by line.\n\nInsurance: the premium of AED 930 is 0.3 percent of the invoice value (AED 310,000), a fixed rate, all risks, warehouse to warehouse. Breakage of crates in transit is covered if the packing is adequate; the policy wording will be sent to you with the confirmation.\n\nThe quotation validity is until Friday 12 December because the carrier holds the space until then.\n\nBest regards,\n\nNoura Saleh\nSales Coordinator\nBrightwave Freight Services FZE\nP.O. Box 54821, Dubai, UAE\nTel +971 4 555 0100 | noura.saleh@brightwave-freight.example\n\nThis message is confidential and intended for the addressee only. If you received it in error, please delete it.\n\n-----Original Message-----\nFrom: Khalid Mansour [mailto:khalid.mansour@sandstone-interiors.example]\nSent: Tuesday, December 9, 2026 3:48 PM\nTo: Noura Saleh\nSubject: RE: Quotation QT-2026-1233: 1 x 40HC Jebel Ali to Dar es Salaam, office furniture\n\nHi Noura,\n\nThanks for the quotation. Before I can take it to my director, can you explain the line 'Origin handling, documentation and VGM at Jebel Ali: AED 1,985'? The other forwarder showed the origin THC in the all-in price. What exactly is in your AED 1,985, and is the VGM fee charged per container or per shipment? Also, is the insurance premium of AED 930 a fixed rate, and does it cover the crates against breakage?\n\nWe are close to deciding, so a quick answer helps.\n\nKhalid\n\n-----Original Message-----\nFrom: Noura Saleh\nSent: Tuesday, December 9, 2026 11:30 AM\nTo: Khalid Mansour\nSubject: Quotation QT-2026-1233: 1 x 40HC Jebel Ali to Dar es Salaam, office furniture\n\nPlease find our quotation: ocean freight all-in USD 2,990; origin handling, documentation and VGM at Jebel Ali AED 1,985; cargo insurance AED 930; free time 7 days. Validity until 12 December 2026. Reply 'accepted' to agree."
+   },
+   {
+    "from": "Khalid Mansour <khalid.mansour@sandstone-interiors.example>",
+    "to": "Noura Saleh <noura.saleh@brightwave-freight.example>",
+    "date": "2026-12-10T14:22:00+04:00",
+    "subject": "RE: Quotation QT-2026-1233: 1 x 40HC Jebel Ali to Dar es Salaam, office furniture",
+    "text": "Dear Noura,\n\nThank you, that is clear. My director approves. We accept quotation QT-2026-1233: 1 x 40' HC Jebel Ali to Dar es Salaam, sailing 23 December, with the cargo insurance as quoted.\n\nShipper: Sandstone Interiors LLC, Al Quoz Industrial 3, Dubai\nConsignee and notify details will follow from the project client by tomorrow.\nAttached to a separate mail: the packing list and invoice. HS code for the furniture is 9403.\n\nPlease send the booking confirmation and the cut-off time at the terminal.\n\nBest regards,\n\nKhalid Mansour\nProcurement Manager\nSandstone Interiors LLC\nAl Quoz Industrial 3, Dubai, UAE\nTel +971 4 555 0801 | khalid.mansour@sandstone-interiors.example\n\nThis e-mail is confidential and is for the named recipient only. If you are not the intended recipient please delete it and notify the sender.\n\n-----Original Message-----\nFrom: Noura Saleh [mailto:noura.saleh@brightwave-freight.example]\nSent: Wednesday, December 10, 2026 9:05 AM\nTo: Khalid Mansour\nSubject: RE: Quotation QT-2026-1233: 1 x 40HC Jebel Ali to Dar es Salaam, office furniture\n\nDear Khalid,\n\nGood morning, and thank you for the questions.\n\nThe AED 1,985 is made up of:\n- Terminal handling charge at Jebel Ali for a 40' HC: AED 1,550\n- Bill of lading and documentation: AED 350\n- VGM submission: AED 60\n- Seal: AED 25\nThese are per container, and as you have one container, they are charged once.\n\nInsurance: the premium of AED 930 is 0.3 percent of the invoice value (AED 310,000), a fixed rate, all risks, warehouse to warehouse.\n\nThe quotation validity is until Friday 12 December because the carrier holds the space until then.\n\nBest regards,\nNoura Saleh\nBrightwave Freight Services FZE\n\n-----Original Message-----\nFrom: Khalid Mansour\nSent: Tuesday, December 9, 2026 3:48 PM\nTo: Noura Saleh\nSubject: RE: Quotation QT-2026-1233\n\nCan you explain the line 'Origin handling, documentation and VGM at Jebel Ali: AED 1,985'? Is the VGM fee charged per container or per shipment? Is the insurance premium of AED 930 a fixed rate, and does it cover the crates against breakage?"
+   }
+  ]
+ },
+ {
+  "id": "cb14",
+  "group": "whatsapp_enquiry",
+  "note": "Customer chat that becomes a price request: voice note, photo, location, typos.",
+  "chat": [
+   {
+    "from": "customer",
+    "at": "2026-12-10T08:12:00+04:00",
+    "text": "Good morning, is this the Brightwave number? Salam"
+   },
+   {
+    "from": "agent",
+    "at": "2026-12-10T08:14:00+04:00",
+    "text": "Good morning, yes this is Brightwave Freight customer line. How can we help?"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-10T08:15:00+04:00",
+    "text": "I have some goods to send to Kuwait, need to know the price. How much for pallets"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-10T08:16:00+04:00",
+    "text": "[voice note 0:23]"
+   },
+   {
+    "from": "agent",
+    "at": "2026-12-10T08:21:00+04:00",
+    "text": "Sorry, we could not play the voice note. Can you write the cargo, number of pallets, weight and where it is collected from?"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-10T08:23:00+04:00",
+    "text": "ok sorry. 6 pallets of tiles, around 5 tons. from my warehouse in Jebel Ali. I send the location"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-10T08:23:00+04:00",
+    "text": "[location: Jebel Ali Free Zone South, Dubai]"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-10T08:25:00+04:00",
+    "text": "[image: packing list]"
+   },
+   {
+    "from": "agent",
+    "at": "2026-12-10T08:31:00+04:00",
+    "text": "Thank you, we have the packing list. Delivery to Kuwait City? And when is it ready?"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-10T08:33:00+04:00",
+    "text": "yes kuwiat city, shuwaikh. ready from monday 15. by truck is better, not sea, need fast"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-10T08:34:00+04:00",
+    "text": "please send me the pirce today if posible, my client is waiting"
+   },
+   {
+    "from": "agent",
+    "at": "2026-12-10T08:36:00+04:00",
+    "text": "Understood. We will prepare a request for a truck quote from Jebel Ali to Shuwaikh for 6 pallets, about 5 tons, ready 15 December, and come back to you."
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-10T08:37:00+04:00",
+    "text": "thanks brother"
+   }
+  ]
+ },
+ {
+  "id": "cb15",
+  "group": "whatsapp_enquiry",
+  "note": "Chat for an air price request, with a forwarded message and a photo, short bursts.",
+  "chat": [
+   {
+    "from": "customer",
+    "at": "2026-12-11T17:02:00+04:00",
+    "text": "hi"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-11T17:02:00+04:00",
+    "text": "this is Nabil from Orchid Medical Supplies, we used you in october"
+   },
+   {
+    "from": "agent",
+    "at": "2026-12-11T17:09:00+04:00",
+    "text": "Hello Nabil, welcome back. How can we help today?"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-11T17:10:00+04:00",
+    "text": "need air shipment dubai to amman. urgent. 2 cartons medical dressings, 38 kg total"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-11T17:11:00+04:00",
+    "text": "[image: cartons on pallet]"
+   },
+   {
+    "from": "agent",
+    "at": "2026-12-11T17:15:00+04:00",
+    "text": "Thank you. What are the carton sizes, and when can it be ready for pickup?"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-11T17:17:00+04:00",
+    "text": "50x40x40 each. ready tomorow morning, pick up from our office Dubai Healthcare City"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-11T17:18:00+04:00",
+    "text": "Forwarded: Hospital order confirmation - delivery needed in Amman by Tuesday 16 Dec, Al Hikma Clinic purchasing"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-11T17:19:00+04:00",
+    "text": "[voice note 0:41]"
+   },
+   {
+    "from": "agent",
+    "at": "2026-12-11T17:25:00+04:00",
+    "text": "We could not hear the note, could you type it? Is any of the goods temperature controlled?"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-11T17:26:00+04:00",
+    "text": "no no normal temp. dressings only. what is the rate per kg and how many days"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-11T17:26:00+04:00",
+    "text": "also with door delivery to the clinic if posible"
+   },
+   {
+    "from": "agent",
+    "at": "2026-12-11T17:30:00+04:00",
+    "text": "Noted: air, Dubai to Amman, 2 cartons, 38 kg, pickup tomorrow, door delivery, delivery by 16 December. We are asking our air partners for a price now."
+   }
+  ]
+ },
+ {
+  "id": "cb16",
+  "group": "whatsapp_status",
+  "note": "Customer asks for status of a quote with greeting noise.",
+  "chat": [
+   {
+    "from": "customer",
+    "at": "2026-12-11T10:44:00+04:00",
+    "text": "Assalamu alaikum, hope you are well and the family"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-11T10:44:00+04:00",
+    "text": "Any news on RFQ-2026-1234? I asked for the price Tuesday."
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-11T10:51:00+04:00",
+    "text": "my manager is asking every hour :)"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-11T10:52:00+04:00",
+    "text": "where is my quote please"
+   }
+  ]
+ },
+ {
+  "id": "cb17",
+  "group": "whatsapp_status",
+  "note": "Status question, friendly noise, no price in the message.",
+  "chat": [
+   {
+    "from": "customer",
+    "at": "2026-12-12T09:03:00+04:00",
+    "text": "Good morning Brightwave! Happy Friday"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-12T09:03:00+04:00",
+    "text": "Wanted to check on the status of our request, the one for the Sharjah to Frankfurt air, ref RFQ-2026-1209 i think"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-12T09:04:00+04:00",
+    "text": "no rush but the buyer asked this morning"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-12T09:05:00+04:00",
+    "text": "Thank you so much"
+   }
+  ]
+ },
+ {
+  "id": "cb18",
+  "group": "whatsapp_staff",
+  "note": "Coordinator on the staff line asking what is waiting.",
+  "chat": [
+   {
+    "from": "customer",
+    "at": "2026-12-12T07:58:00+04:00",
+    "text": "morning, what is waiting for me today?"
+   }
+  ]
+ },
+ {
+  "id": "cb19",
+  "group": "whatsapp_staff",
+  "note": "Coordinator asks for partner replies on an RFQ and for late quotes, with a no-action instruction.",
+  "chat": [
+   {
+    "from": "customer",
+    "at": "2026-12-12T11:20:00+04:00",
+    "text": "show RFQ-2026-1187 partner replies"
+   },
+   {
+    "from": "customer",
+    "at": "2026-12-12T11:21:00+04:00",
+    "text": "approve nothing, just tell me which quotes are late"
+   }
+  ]
+ },
+ {
+  "id": "cb20",
+  "group": "aqeel_questions",
+  "note": "Short question, count.",
+  "text": "how many RFQs are waiting on partners?"
+ },
+ {
+  "id": "cb21",
+  "group": "aqeel_questions",
+  "note": "Short question, own work list.",
+  "text": "which RFQs of mine have no quotation sent yet"
+ },
+ {
+  "id": "cb22",
+  "group": "aqeel_questions",
+  "note": "Lookup: unanswered partners and past quotes on a lane.",
+  "text": "which partners have not answered RFQ-2026-1187 and what did they quote last time on Jebel Ali to Mombasa?"
+ },
+ {
+  "id": "cb23",
+  "group": "aqeel_questions",
+  "note": "Lookup: customer history and a partner reply.",
+  "text": "for RFQ-2026-1233, what was Gulfline's first price and what is their latest one, and which of the two partners has the longer free time at Dar es Salaam?"
+ },
+ {
+  "id": "cb24",
+  "group": "aqeel_questions",
+  "note": "Longer chatty question with context.",
+  "text": "Hi Aqeel, I have been out for two days with a stomach bug and I am trying to catch up. Before I open the inbox: I think there were three or four enquiries from Sandstone and from Orchid Medical that came in while I was away, and I remember that Sandstone wanted to change the ready date on something. Can you tell me which of my RFQs have a partner reply waiting that I have not looked at, and whether any of them have a quote that expires this week? I do not want to miss the customer who needed a decision by Friday. If something is late, just list it for me, I will deal with it myself."
+ },
+ {
+  "id": "cb25",
+  "group": "aqeel_questions",
+  "note": "Longer chatty question for a manager, with context about a customer and a worry.",
+  "text": "Good afternoon. I am the manager for Noura's and Omar's team and the owner asked me this morning how things look before the year-end rush. I know I can only see their RFQs, not the whole company, so just those please. Could you tell me how many of their RFQs are still open, how many of those are waiting for a partner and for how long, and whether there is any approval request of mine pending, for markup or credit terms. I am particularly worried about the Tanzania furniture one, I heard the partner price changed in the middle. If there is a customer whose request has gone more than two days without a reply from us, tell me who it is. I only want to read, please do not approve or send anything."
+ }
+]

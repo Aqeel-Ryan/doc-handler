@@ -23,7 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <a className="skip-link" href="#main"><T>Skip to content</T></a>
       <div className="shell">
         <div className="side-col"><Sidebar me={me} badge={badge} alerts={alerts} lang={l} /></div>
-        <main id="main" tabIndex={-1}><LockoutNotice /><OnboardingNotice role={me.user.role} />{children}</main>
+        <main id="main" tabIndex={-1} data-design={worksRfqs(me.user) ? undefined : 'staff'}><LockoutNotice /><OnboardingNotice role={me.user.role} />{children}</main>
       </div>
       <AssistantDock />
     </AssistantProvider>

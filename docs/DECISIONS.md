@@ -36,7 +36,7 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 20. **The credit-limit warning stays:** a warning when a customer's credit goes over the limit the Owner set. It never blocks.
 21. **The company's list of blocked countries stays.** The Owner keeps it; the product ships no list of its own.
 22. **Sanctions screening is part of the product.**
-23. **The checks between a new RFQ and a sent quotation are merged into two review screens** ("Check the request", "Review the price"). Both Send steps stay separate.
+23. **The checks between a new RFQ and a sent quotation are merged into two review screens** ("Check the request", "Review the price"). Both Send steps stay separate. *(Reworded by the owner, 12 Dec 2026, to match the build:)* On "Check the request" the button is "Confirm request details": it saves the person's answers and records that the request was confirmed, and it writes no partner drafts. The partners are chosen and their requests drafted on the next step, "Ask the partners".
 24. **Aqeel is part of the product and on by default;** decision 2's "off by default" does not apply to it. The Admin can switch it off.
 25. **Email-first.** The product lives in the user's mail: either inside their Outlook, or as its own inbox that can replace their mail client, so they never switch between the app and email.
 26. **Mail is bunched by context, and RFQs are separated out,** so a user can respond and work from one place. *(Narrowed by decision 30: only RFQ mail is grouped.)*
@@ -48,7 +48,7 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 
 ## Decisions of 5 Dec 2026, third batch (after the four plans)
 
-30. **Only RFQ mail is grouped** (one bunch per RFQ) and gets the "What Aqeel found" panel. All other mail is shown as an ordinary inbox and handled as is. There are no "Partners" or "Other" groups: the inbox is one list in the mailbox's own order.
+30. **Only RFQ mail is grouped** (one bunch per RFQ) and gets the "What Aqeel found" panel. All other mail is shown as an ordinary inbox and handled as is. There are no "Partners" or "Other" groups: the inbox is one list in the mailbox's own order. *(Added by the owner, 12 Dec 2026, to match the build:)* The filter chip above the list is "RFQ mail"; it lists confirmed RFQ mail and Possible RFQ mail together.
 31. **MARSA never changes a mail's read state by reading it.** A mail becomes read only when the user opens it or marks it.
 32. **Mail is sorted by rules,** mainly from the subject, the sender and the conversation (the body is opened by the rules only when those do not settle it). The model reads only RFQ mail.
 33. **WhatsApp message text may be kept, encrypted, for 30 days** (the Admin may set 7 to 90), then deleted. Email text stays unstored.
@@ -68,7 +68,7 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 ## Decisions of 6 Dec 2026, fifth batch (after the 3d run)
 
 39. **"My choices" page.** When Aqeel is switched off for a company, each user has a plain "My choices" page under their own account to change their ask-once answers. It is shown only then.
-40. **"Possible RFQ" is only for mail the sorter thinks is an RFQ but is not sure about.** It is never used for mail that is simply not an RFQ. In the common mailbox, "Not for us" removes it for everyone, and any coordinator can undo it for 12 hours.
+40. **"Possible RFQ" is only for mail the sorter thinks is an RFQ but is not sure about.** It is never used for mail that is simply not an RFQ. In the common mailbox, "Not for us" removes it for everyone, and any coordinator can undo it for 12 hours. *(Added by the owner, 12 Dec 2026:)* The "Possible RFQ" tag still shows on every such mail, in the full list and under the "RFQ mail" filter.
 41. **"Link this mail to an RFQ"** appears only on mail the sorter thinks is a partner reply that is not yet linked to an RFQ. The coordinator picks one of their own RFQs.
 42. **The mailbox in MARSA is the user's own mailbox:** he can do any mail action he wants, to anyone. MARSA's guarantees apply to what MARSA prepares. Everything is audited so the record shows what MARSA prepared and what the user wrote himself. (Replaces the earlier answers 10 and 11 on forwards and on "Continue in the RFQ draft".)
 
@@ -100,7 +100,7 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 60. **All RFQ work happens in the right pane, step by step.** There are no separate review screens. The pane widens for comparing prices and reading drafts, and shrinks back.
 61. **Every RFQ row carries a status tag saying whose turn it is and what is next.** It changes only when the work moves, never because a mail was read.
 62. **"To do" becomes the "Needs me" filter on the mail list.**
-63. **The RFQ board becomes smart folders in the folder pane.**
+63. **RFQs are found in two places.** Smart folders in the folder pane hold the open work: Needs me, Waiting on partners, Waiting on customer. The RFQs page (/rfqs, linked in the sidebar) lists every RFQ in four tabs: Ongoing, Won, Lost, Passed on by me. *(Reworded by the owner, 12 Dec 2026, to match the build; earlier: "The RFQ board becomes smart folders in the folder pane.")*
 64. **A bare "$" is read as USD and a bare "dirham" as AED,** shown as assumed beside the price, editable, with no extra click.
 65. **The accounts hand-over document shows the selling price and the partner amounts.** No markup percentage.
 66. **Hand-over documents can be sent and downloaded.** Sending is a prepared mail to an inside address with the document attached; the coordinator presses Send.

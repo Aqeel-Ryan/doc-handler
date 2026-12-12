@@ -1,0 +1,385 @@
+id,section,name,value,unit,tag,formula,source
+price_haiku_in,1 set-up,haiku input,0.1,USD per million tokens,published,,"platform.claude.com pricing, 12 Dec 2026"
+price_haiku_out,1 set-up,haiku output,0.5,USD per million tokens,published,,
+price_haiku_w5,1 set-up,"haiku cache write, 5 minutes",0.125,USD per million tokens,published,1.25 x input,
+price_haiku_w1h,1 set-up,"haiku cache write, 1 hour",0.2,USD per million tokens,published,2 x input,
+price_haiku_rd,1 set-up,haiku cache read,0.01,USD per million tokens,published,0.1 x input,
+price_sonnet_in,1 set-up,sonnet input,2,USD per million tokens,published,,"platform.claude.com pricing, 12 Dec 2026"
+price_sonnet_out,1 set-up,sonnet output,10,USD per million tokens,published,,
+price_sonnet_w5,1 set-up,"sonnet cache write, 5 minutes",2.5,USD per million tokens,published,1.25 x input,
+price_sonnet_w1h,1 set-up,"sonnet cache write, 1 hour",4,USD per million tokens,published,2 x input,
+price_sonnet_rd,1 set-up,sonnet cache read,0.1,USD per million tokens,published,0.1 x input,
+u_enquiry_mail_as_written_in,2 units,"enquiry, mail as written: uncached input tokens",684,tokens,measured,mean of 20 warm calls,usage.jsonl
+u_enquiry_mail_as_written_cached,2 units,"enquiry, mail as written: cached prefix tokens",4212,tokens,measured,,
+u_enquiry_mail_as_written_out,2 units,"enquiry, mail as written: output tokens",551,tokens,measured,,
+u_enquiry_mail_as_written_warm,2 units,"enquiry, mail as written: warm cost",0.000386,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_enquiry_mail_as_written_cold,2 units,"enquiry, mail as written: cold cost",0.000871,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_enquiry_realistic_length_in,2 units,"enquiry, realistic length: uncached input tokens",2357,tokens,measured,mean of 6 warm calls,usage.jsonl
+u_enquiry_realistic_length_cached,2 units,"enquiry, realistic length: cached prefix tokens",4212,tokens,measured,,
+u_enquiry_realistic_length_out,2 units,"enquiry, realistic length: output tokens",590,tokens,measured,,
+u_enquiry_realistic_length_warm,2 units,"enquiry, realistic length: warm cost",0.000573,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_enquiry_realistic_length_cold,2 units,"enquiry, realistic length: cold cost",0.001057,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_enquiry_heavy_mail_in,2 units,"enquiry, heavy mail: uncached input tokens",3327,tokens,measured,mean of 6 warm calls,usage.jsonl
+u_enquiry_heavy_mail_cached,2 units,"enquiry, heavy mail: cached prefix tokens",4212,tokens,measured,,
+u_enquiry_heavy_mail_out,2 units,"enquiry, heavy mail: output tokens",417,tokens,measured,,
+u_enquiry_heavy_mail_warm,2 units,"enquiry, heavy mail: warm cost",0.000583,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_enquiry_heavy_mail_cold,2 units,"enquiry, heavy mail: cold cost",0.001068,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_enquiry_sea_full_container_in,2 units,"enquiry, sea full container: uncached input tokens",854,tokens,measured,mean of 4 warm calls,usage.jsonl
+u_enquiry_sea_full_container_cached,2 units,"enquiry, sea full container: cached prefix tokens",4212,tokens,measured,,
+u_enquiry_sea_full_container_out,2 units,"enquiry, sea full container: output tokens",662,tokens,measured,,
+u_enquiry_sea_full_container_warm,2 units,"enquiry, sea full container: warm cost",0.000459,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_enquiry_sea_full_container_cold,2 units,"enquiry, sea full container: cold cost",0.000943,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_enquiry_sea_shared_container_in,2 units,"enquiry, sea shared container: uncached input tokens",589,tokens,measured,mean of 4 warm calls,usage.jsonl
+u_enquiry_sea_shared_container_cached,2 units,"enquiry, sea shared container: cached prefix tokens",4212,tokens,measured,,
+u_enquiry_sea_shared_container_out,2 units,"enquiry, sea shared container: output tokens",397,tokens,measured,,
+u_enquiry_sea_shared_container_warm,2 units,"enquiry, sea shared container: warm cost",0.000299,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_enquiry_sea_shared_container_cold,2 units,"enquiry, sea shared container: cold cost",0.000784,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_enquiry_air_in,2 units,"enquiry, air: uncached input tokens",565,tokens,measured,mean of 4 warm calls,usage.jsonl
+u_enquiry_air_cached,2 units,"enquiry, air: cached prefix tokens",4212,tokens,measured,,
+u_enquiry_air_out,2 units,"enquiry, air: output tokens",448,tokens,measured,,
+u_enquiry_air_warm,2 units,"enquiry, air: warm cost",0.000323,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_enquiry_air_cold,2 units,"enquiry, air: cold cost",0.000807,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_enquiry_reefer_in,2 units,"enquiry, reefer: uncached input tokens",722,tokens,measured,mean of 2 warm calls,usage.jsonl
+u_enquiry_reefer_cached,2 units,"enquiry, reefer: cached prefix tokens",4212,tokens,measured,,
+u_enquiry_reefer_out,2 units,"enquiry, reefer: output tokens",439,tokens,measured,,
+u_enquiry_reefer_warm,2 units,"enquiry, reefer: warm cost",0.000334,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_enquiry_reefer_cold,2 units,"enquiry, reefer: cold cost",0.000818,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_enquiry_dangerous_goods_in,2 units,"enquiry, dangerous goods: uncached input tokens",706,tokens,measured,mean of 2 warm calls,usage.jsonl
+u_enquiry_dangerous_goods_cached,2 units,"enquiry, dangerous goods: cached prefix tokens",4212,tokens,measured,,
+u_enquiry_dangerous_goods_out,2 units,"enquiry, dangerous goods: output tokens",758,tokens,measured,,
+u_enquiry_dangerous_goods_warm,2 units,"enquiry, dangerous goods: warm cost",0.000491,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_enquiry_dangerous_goods_cold,2 units,"enquiry, dangerous goods: cold cost",0.000976,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_enquiry_incomplete_request_in,2 units,"enquiry, incomplete request: uncached input tokens",698,tokens,measured,mean of 4 warm calls,usage.jsonl
+u_enquiry_incomplete_request_cached,2 units,"enquiry, incomplete request: cached prefix tokens",4212,tokens,measured,,
+u_enquiry_incomplete_request_out,2 units,"enquiry, incomplete request: output tokens",652,tokens,measured,,
+u_enquiry_incomplete_request_warm,2 units,"enquiry, incomplete request: warm cost",0.000438,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_enquiry_incomplete_request_cold,2 units,"enquiry, incomplete request: cold cost",0.000922,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_enquiry_when_a_possible_rfq_is_made_an_rfq_in,2 units,enquiry when a Possible RFQ is made an RFQ: uncached input tokens,2600,tokens,measured,mean of 3 warm calls,usage.jsonl
+u_enquiry_when_a_possible_rfq_is_made_an_rfq_cached,2 units,enquiry when a Possible RFQ is made an RFQ: cached prefix tokens,4212,tokens,measured,,
+u_enquiry_when_a_possible_rfq_is_made_an_rfq_out,2 units,enquiry when a Possible RFQ is made an RFQ: output tokens,334,tokens,measured,,
+u_enquiry_when_a_possible_rfq_is_made_an_rfq_warm,2 units,enquiry when a Possible RFQ is made an RFQ: warm cost,0.000469,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_enquiry_when_a_possible_rfq_is_made_an_rfq_cold,2 units,enquiry when a Possible RFQ is made an RFQ: cold cost,0.000954,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_mail_classify_rescue_of_a_mail_the_rules_could_not_settle__in,2 units,mail-classify (rescue of a mail the rules could not settle): uncached input tokens,2600,tokens,measured,mean of 3 warm calls,usage.jsonl
+u_mail_classify_rescue_of_a_mail_the_rules_could_not_settle__cached,2 units,mail-classify (rescue of a mail the rules could not settle): cached prefix tokens,2268,tokens,measured,,
+u_mail_classify_rescue_of_a_mail_the_rules_could_not_settle__out,2 units,mail-classify (rescue of a mail the rules could not settle): output tokens,525,tokens,measured,,
+u_mail_classify_rescue_of_a_mail_the_rules_could_not_settle__warm,2 units,mail-classify (rescue of a mail the rules could not settle): warm cost,0.000545,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_mail_classify_rescue_of_a_mail_the_rules_could_not_settle__cold,2 units,mail-classify (rescue of a mail the rules could not settle): cold cost,0.000806,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_plain_request_a_colleague_s_request__in,2 units,plain-request (a colleague's request): uncached input tokens,3515,tokens,measured,mean of 2 warm calls,usage.jsonl
+u_plain_request_a_colleague_s_request__cached,2 units,plain-request (a colleague's request): cached prefix tokens,2191,tokens,measured,,
+u_plain_request_a_colleague_s_request__out,2 units,plain-request (a colleague's request): output tokens,569,tokens,measured,,
+u_plain_request_a_colleague_s_request__warm,2 units,plain-request (a colleague's request): warm cost,0.000658,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_plain_request_a_colleague_s_request__cold,2 units,plain-request (a colleague's request): cold cost,0.00091,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_mood_read_the_first_customer_mail_of_an_rfq_in,2 units,"mood-read, the first customer mail of an RFQ: uncached input tokens",841,tokens,measured,mean of 6 warm calls,usage.jsonl
+u_mood_read_the_first_customer_mail_of_an_rfq_cached,2 units,"mood-read, the first customer mail of an RFQ: cached prefix tokens",1649,tokens,measured,,
+u_mood_read_the_first_customer_mail_of_an_rfq_out,2 units,"mood-read, the first customer mail of an RFQ: output tokens",70,tokens,measured,,
+u_mood_read_the_first_customer_mail_of_an_rfq_warm,2 units,"mood-read, the first customer mail of an RFQ: warm cost",0.000136,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_mood_read_the_first_customer_mail_of_an_rfq_cold,2 units,"mood-read, the first customer mail of an RFQ: cold cost",0.000325,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_mood_read_a_customer_s_later_mail_in,2 units,"mood-read, a customer's later mail: uncached input tokens",378,tokens,measured,mean of 8 warm calls,usage.jsonl
+u_mood_read_a_customer_s_later_mail_cached,2 units,"mood-read, a customer's later mail: cached prefix tokens",1649,tokens,measured,,
+u_mood_read_a_customer_s_later_mail_out,2 units,"mood-read, a customer's later mail: output tokens",42,tokens,measured,,
+u_mood_read_a_customer_s_later_mail_warm,2 units,"mood-read, a customer's later mail: warm cost",0.000075,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_mood_read_a_customer_s_later_mail_cold,2 units,"mood-read, a customer's later mail: cold cost",0.000265,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_customer_answer_only_when_the_rules_do_not_decide__in,2 units,customer-answer (only when the rules do not decide): uncached input tokens,373,tokens,measured,mean of 6 warm calls,usage.jsonl
+u_customer_answer_only_when_the_rules_do_not_decide__cached,2 units,customer-answer (only when the rules do not decide): cached prefix tokens,1357,tokens,measured,,
+u_customer_answer_only_when_the_rules_do_not_decide__out,2 units,customer-answer (only when the rules do not decide): output tokens,239,tokens,measured,,
+u_customer_answer_only_when_the_rules_do_not_decide__warm,2 units,customer-answer (only when the rules do not decide): warm cost,0.00017,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_customer_answer_only_when_the_rules_do_not_decide__cold,2 units,customer-answer (only when the rules do not decide): cold cost,0.000326,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_partner_quote_plain_text_reply_in,2 units,"partner-quote, plain-text reply: uncached input tokens",1066,tokens,measured,mean of 6 warm calls,usage.jsonl
+u_partner_quote_plain_text_reply_cached,2 units,"partner-quote, plain-text reply: cached prefix tokens",4882,tokens,measured,,
+u_partner_quote_plain_text_reply_out,2 units,"partner-quote, plain-text reply: output tokens",1162,tokens,measured,,
+u_partner_quote_plain_text_reply_warm,2 units,"partner-quote, plain-text reply: warm cost",0.014236,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_partner_quote_plain_text_reply_cold,2 units,"partner-quote, plain-text reply: cold cost",0.025953,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_partner_quote_reply_that_quotes_part_of_the_route_in,2 units,"partner-quote, reply that quotes part of the route: uncached input tokens",871,tokens,measured,mean of 2 warm calls,usage.jsonl
+u_partner_quote_reply_that_quotes_part_of_the_route_cached,2 units,"partner-quote, reply that quotes part of the route: cached prefix tokens",4882,tokens,measured,,
+u_partner_quote_reply_that_quotes_part_of_the_route_out,2 units,"partner-quote, reply that quotes part of the route: output tokens",1011,tokens,measured,,
+u_partner_quote_reply_that_quotes_part_of_the_route_warm,2 units,"partner-quote, reply that quotes part of the route: warm cost",0.012334,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_partner_quote_reply_that_quotes_part_of_the_route_cold,2 units,"partner-quote, reply that quotes part of the route: cold cost",0.024051,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_partner_quote_revised_price_in,2 units,"partner-quote, revised price: uncached input tokens",605,tokens,measured,mean of 1 warm calls,usage.jsonl
+u_partner_quote_revised_price_cached,2 units,"partner-quote, revised price: cached prefix tokens",4882,tokens,measured,,
+u_partner_quote_revised_price_out,2 units,"partner-quote, revised price: output tokens",619,tokens,measured,,
+u_partner_quote_revised_price_warm,2 units,"partner-quote, revised price: warm cost",0.007888,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_partner_quote_revised_price_cold,2 units,"partner-quote, revised price: cold cost",0.019605,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_partner_quote_the_same_mail_cb01_as_written_in,2 units,"partner-quote, the same mail (cb01) as written: uncached input tokens",966,tokens,measured,mean of 1 warm calls,usage.jsonl
+u_partner_quote_the_same_mail_cb01_as_written_cached,2 units,"partner-quote, the same mail (cb01) as written: cached prefix tokens",4882,tokens,measured,,
+u_partner_quote_the_same_mail_cb01_as_written_out,2 units,"partner-quote, the same mail (cb01) as written: output tokens",700,tokens,measured,,
+u_partner_quote_the_same_mail_cb01_as_written_warm,2 units,"partner-quote, the same mail (cb01) as written: warm cost",0.00942,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_partner_quote_the_same_mail_cb01_as_written_cold,2 units,"partner-quote, the same mail (cb01) as written: cold cost",0.021137,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_partner_quote_the_same_mail_cb01_at_realistic_length_in,2 units,"partner-quote, the same mail (cb01) at realistic length: uncached input tokens",966,tokens,measured,mean of 1 warm calls,usage.jsonl
+u_partner_quote_the_same_mail_cb01_at_realistic_length_cached,2 units,"partner-quote, the same mail (cb01) at realistic length: cached prefix tokens",4882,tokens,measured,,
+u_partner_quote_the_same_mail_cb01_at_realistic_length_out,2 units,"partner-quote, the same mail (cb01) at realistic length: output tokens",700,tokens,measured,,
+u_partner_quote_the_same_mail_cb01_at_realistic_length_warm,2 units,"partner-quote, the same mail (cb01) at realistic length: warm cost",0.00942,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_partner_quote_the_same_mail_cb01_at_realistic_length_cold,2 units,"partner-quote, the same mail (cb01) at realistic length: cold cost",0.021137,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_partner_quote_heavy_reply_long_quoted_history_and_disclaimers__in,2 units,"partner-quote, heavy reply (long quoted history and disclaimers): uncached input tokens",966,tokens,measured,mean of 1 warm calls,usage.jsonl
+u_partner_quote_heavy_reply_long_quoted_history_and_disclaimers__cached,2 units,"partner-quote, heavy reply (long quoted history and disclaimers): cached prefix tokens",4882,tokens,measured,,
+u_partner_quote_heavy_reply_long_quoted_history_and_disclaimers__out,2 units,"partner-quote, heavy reply (long quoted history and disclaimers): output tokens",706,tokens,measured,,
+u_partner_quote_heavy_reply_long_quoted_history_and_disclaimers__warm,2 units,"partner-quote, heavy reply (long quoted history and disclaimers): warm cost",0.00948,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_partner_quote_heavy_reply_long_quoted_history_and_disclaimers__cold,2 units,"partner-quote, heavy reply (long quoted history and disclaimers): cold cost",0.021197,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_partner_quote_on_a_cover_mail_with_no_figure_a_pdf_sheet_is_attached__in,2 units,partner-quote on a cover mail with no figure (a PDF sheet is attached): uncached input tokens,471,tokens,measured,mean of 2 warm calls,usage.jsonl
+u_partner_quote_on_a_cover_mail_with_no_figure_a_pdf_sheet_is_attached__cached,2 units,partner-quote on a cover mail with no figure (a PDF sheet is attached): cached prefix tokens,4882,tokens,measured,,
+u_partner_quote_on_a_cover_mail_with_no_figure_a_pdf_sheet_is_attached__out,2 units,partner-quote on a cover mail with no figure (a PDF sheet is attached): output tokens,382,tokens,measured,,
+u_partner_quote_on_a_cover_mail_with_no_figure_a_pdf_sheet_is_attached__warm,2 units,partner-quote on a cover mail with no figure (a PDF sheet is attached): warm cost,0.005249,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_partner_quote_on_a_cover_mail_with_no_figure_a_pdf_sheet_is_attached__cold,2 units,partner-quote on a cover mail with no figure (a PDF sheet is attached): cold cost,0.016966,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_partner_quote_with_the_sheet_s_text_as_csv_in,2 units,partner-quote with the sheet's text as .csv: uncached input tokens,2180,tokens,measured,mean of 2 warm calls,usage.jsonl
+u_partner_quote_with_the_sheet_s_text_as_csv_cached,2 units,partner-quote with the sheet's text as .csv: cached prefix tokens,4882,tokens,measured,,
+u_partner_quote_with_the_sheet_s_text_as_csv_out,2 units,partner-quote with the sheet's text as .csv: output tokens,1129,tokens,measured,,
+u_partner_quote_with_the_sheet_s_text_as_csv_warm,2 units,partner-quote with the sheet's text as .csv: warm cost,0.016138,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_partner_quote_with_the_sheet_s_text_as_csv_cold,2 units,partner-quote with the sheet's text as .csv: cold cost,0.027855,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_partner_quote_spreadsheet_reply_body_only__in,2 units,"partner-quote, spreadsheet reply (body only): uncached input tokens",573,tokens,measured,mean of 1 warm calls,usage.jsonl
+u_partner_quote_spreadsheet_reply_body_only__cached,2 units,"partner-quote, spreadsheet reply (body only): cached prefix tokens",4882,tokens,measured,,
+u_partner_quote_spreadsheet_reply_body_only__out,2 units,"partner-quote, spreadsheet reply (body only): output tokens",553,tokens,measured,,
+u_partner_quote_spreadsheet_reply_body_only__warm,2 units,"partner-quote, spreadsheet reply (body only): warm cost",0.007164,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_partner_quote_spreadsheet_reply_body_only__cold,2 units,"partner-quote, spreadsheet reply (body only): cold cost",0.018881,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_partner_quote_spreadsheet_rows_as_csv_in,2 units,"partner-quote, spreadsheet rows as .csv: uncached input tokens",2390,tokens,measured,mean of 1 warm calls,usage.jsonl
+u_partner_quote_spreadsheet_rows_as_csv_cached,2 units,"partner-quote, spreadsheet rows as .csv: cached prefix tokens",4882,tokens,measured,,
+u_partner_quote_spreadsheet_rows_as_csv_out,2 units,"partner-quote, spreadsheet rows as .csv: output tokens",642,tokens,measured,,
+u_partner_quote_spreadsheet_rows_as_csv_warm,2 units,"partner-quote, spreadsheet rows as .csv: warm cost",0.011688,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_partner_quote_spreadsheet_rows_as_csv_cold,2 units,"partner-quote, spreadsheet rows as .csv: cold cost",0.023405,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_vision_read_text_pdf_sheet_1_page_in,2 units,"vision-read, text-PDF sheet, 1 page: uncached input tokens",1245,tokens,measured,mean of 2 warm calls,usage.jsonl
+u_vision_read_text_pdf_sheet_1_page_cached,2 units,"vision-read, text-PDF sheet, 1 page: cached prefix tokens",5348,tokens,measured,,
+u_vision_read_text_pdf_sheet_1_page_out,2 units,"vision-read, text-PDF sheet, 1 page: output tokens",1870,tokens,measured,,
+u_vision_read_text_pdf_sheet_1_page_warm,2 units,"vision-read, text-PDF sheet, 1 page: warm cost",0.021725,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_vision_read_text_pdf_sheet_1_page_cold,2 units,"vision-read, text-PDF sheet, 1 page: cold cost",0.03456,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_vision_read_text_pdf_sheet_2_pages_in,2 units,"vision-read, text-PDF sheet, 2 pages: uncached input tokens",2051,tokens,measured,mean of 3 warm calls,usage.jsonl
+u_vision_read_text_pdf_sheet_2_pages_cached,2 units,"vision-read, text-PDF sheet, 2 pages: cached prefix tokens",5347,tokens,measured,,
+u_vision_read_text_pdf_sheet_2_pages_out,2 units,"vision-read, text-PDF sheet, 2 pages: output tokens",3116,tokens,measured,,
+u_vision_read_text_pdf_sheet_2_pages_warm,2 units,"vision-read, text-PDF sheet, 2 pages: warm cost",0.035797,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_vision_read_text_pdf_sheet_2_pages_cold,2 units,"vision-read, text-PDF sheet, 2 pages: cold cost",0.048629,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_vision_read_pdf_with_2_image_pages_in,2 units,"vision-read, PDF with 2 image pages: uncached input tokens",7452,tokens,measured,mean of 3 warm calls,usage.jsonl
+u_vision_read_pdf_with_2_image_pages_cached,2 units,"vision-read, PDF with 2 image pages: cached prefix tokens",5347,tokens,measured,,
+u_vision_read_pdf_with_2_image_pages_out,2 units,"vision-read, PDF with 2 image pages: output tokens",3272,tokens,measured,,
+u_vision_read_pdf_with_2_image_pages_warm,2 units,"vision-read, PDF with 2 image pages: warm cost",0.048159,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_vision_read_pdf_with_2_image_pages_cold,2 units,"vision-read, PDF with 2 image pages: cold cost",0.060991,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_vision_read_a_scanned_fax_in,2 units,"vision-read, a scanned fax: uncached input tokens",1364,tokens,measured,mean of 3 warm calls,usage.jsonl
+u_vision_read_a_scanned_fax_cached,2 units,"vision-read, a scanned fax: cached prefix tokens",5346,tokens,measured,,
+u_vision_read_a_scanned_fax_out,2 units,"vision-read, a scanned fax: output tokens",1388,tokens,measured,,
+u_vision_read_a_scanned_fax_warm,2 units,"vision-read, a scanned fax: warm cost",0.017143,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_vision_read_a_scanned_fax_cold,2 units,"vision-read, a scanned fax: cold cost",0.029973,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_vision_read_second_a_second_reading_in,2 units,"vision-read-second, a second reading: uncached input tokens",3028,tokens,measured,mean of 4 warm calls,usage.jsonl
+u_vision_read_second_a_second_reading_cached,2 units,"vision-read-second, a second reading: cached prefix tokens",5419,tokens,measured,,
+u_vision_read_second_a_second_reading_out,2 units,"vision-read-second, a second reading: output tokens",2413,tokens,measured,,
+u_vision_read_second_a_second_reading_warm,2 units,"vision-read-second, a second reading: warm cost",0.030723,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_vision_read_second_a_second_reading_cold,2 units,"vision-read-second, a second reading: cold cost",0.043728,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_aqeel_plan_short_question_in,2 units,"aqeel-plan, short question: uncached input tokens",371,tokens,measured,mean of 2 warm calls,usage.jsonl
+u_aqeel_plan_short_question_cached,2 units,"aqeel-plan, short question: cached prefix tokens",3918,tokens,measured,,
+u_aqeel_plan_short_question_out,2 units,"aqeel-plan, short question: output tokens",48,tokens,measured,,
+u_aqeel_plan_short_question_warm,2 units,"aqeel-plan, short question: warm cost",0.0001,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_aqeel_plan_short_question_cold,2 units,"aqeel-plan, short question: cold cost",0.000551,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_aqeel_plan_question_that_needs_data_in,2 units,"aqeel-plan, question that needs data: uncached input tokens",402,tokens,measured,mean of 2 warm calls,usage.jsonl
+u_aqeel_plan_question_that_needs_data_cached,2 units,"aqeel-plan, question that needs data: cached prefix tokens",3918,tokens,measured,,
+u_aqeel_plan_question_that_needs_data_out,2 units,"aqeel-plan, question that needs data: output tokens",201,tokens,measured,,
+u_aqeel_plan_question_that_needs_data_warm,2 units,"aqeel-plan, question that needs data: warm cost",0.00018,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_aqeel_plan_question_that_needs_data_cold,2 units,"aqeel-plan, question that needs data: cold cost",0.00063,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_aqeel_plan_long_chatty_question_in,2 units,"aqeel-plan, long chatty question: uncached input tokens",541,tokens,measured,mean of 2 warm calls,usage.jsonl
+u_aqeel_plan_long_chatty_question_cached,2 units,"aqeel-plan, long chatty question: cached prefix tokens",3918,tokens,measured,,
+u_aqeel_plan_long_chatty_question_out,2 units,"aqeel-plan, long chatty question: output tokens",270,tokens,measured,,
+u_aqeel_plan_long_chatty_question_warm,2 units,"aqeel-plan, long chatty question: warm cost",0.000228,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_aqeel_plan_long_chatty_question_cold,2 units,"aqeel-plan, long chatty question: cold cost",0.000679,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_aqeel_answer_short_in,2 units,"aqeel-answer, short: uncached input tokens",1093,tokens,measured,mean of 2 warm calls,usage.jsonl
+u_aqeel_answer_short_cached,2 units,"aqeel-answer, short: cached prefix tokens",773,tokens,measured,,
+u_aqeel_answer_short_out,2 units,"aqeel-answer, short: output tokens",299,tokens,measured,,
+u_aqeel_answer_short_warm,2 units,"aqeel-answer, short: warm cost",0.000266,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_aqeel_answer_short_cold,2 units,"aqeel-answer, short: cold cost",0.000355,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_aqeel_answer_data_looked_up_in,2 units,"aqeel-answer, data looked up: uncached input tokens",3644,tokens,measured,mean of 2 warm calls,usage.jsonl
+u_aqeel_answer_data_looked_up_cached,2 units,"aqeel-answer, data looked up: cached prefix tokens",773,tokens,measured,,
+u_aqeel_answer_data_looked_up_out,2 units,"aqeel-answer, data looked up: output tokens",195,tokens,measured,,
+u_aqeel_answer_data_looked_up_warm,2 units,"aqeel-answer, data looked up: warm cost",0.00047,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_aqeel_answer_data_looked_up_cold,2 units,"aqeel-answer, data looked up: cold cost",0.000559,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_aqeel_answer_long_chatty_in,2 units,"aqeel-answer, long chatty: uncached input tokens",1686,tokens,measured,mean of 2 warm calls,usage.jsonl
+u_aqeel_answer_long_chatty_cached,2 units,"aqeel-answer, long chatty: cached prefix tokens",773,tokens,measured,,
+u_aqeel_answer_long_chatty_out,2 units,"aqeel-answer, long chatty: output tokens",659,tokens,measured,,
+u_aqeel_answer_long_chatty_warm,2 units,"aqeel-answer, long chatty: warm cost",0.000506,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_aqeel_answer_long_chatty_cold,2 units,"aqeel-answer, long chatty: cold cost",0.000595,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_aqeel_polish_switched_on__in,2 units,aqeel-polish (switched on): uncached input tokens,69,tokens,measured,mean of 2 warm calls,usage.jsonl
+u_aqeel_polish_switched_on__cached,2 units,aqeel-polish (switched on): cached prefix tokens,602,tokens,measured,,
+u_aqeel_polish_switched_on__out,2 units,aqeel-polish (switched on): output tokens,57,tokens,measured,,
+u_aqeel_polish_switched_on__warm,2 units,aqeel-polish (switched on): warm cost,0.000041,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_aqeel_polish_switched_on__cold,2 units,aqeel-polish (switched on): cold cost,0.000111,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+u_enquiry_on_a_whatsapp_chat_in,2 units,enquiry on a WhatsApp chat: uncached input tokens,399,tokens,measured,mean of 2 warm calls,usage.jsonl
+u_enquiry_on_a_whatsapp_chat_cached,2 units,enquiry on a WhatsApp chat: cached prefix tokens,4212,tokens,measured,,
+u_enquiry_on_a_whatsapp_chat_out,2 units,enquiry on a WhatsApp chat: output tokens,374,tokens,measured,,
+u_enquiry_on_a_whatsapp_chat_warm,2 units,enquiry on a WhatsApp chat: warm cost,0.000269,USD,measured,(in*P.in + cached*P.read + out*P.out)/1e6,
+u_enquiry_on_a_whatsapp_chat_cold,2 units,enquiry on a WhatsApp chat: cold cost,0.000753,USD,calculated,warm + cached*(P.write5 - P.read)/1e6,
+scn_A1_warm,3 scenarios,A1 Ordinary mail and newsletters (never reach a model): warm cost,0,USD,calculated,no model call,section 3
+scn_A1_cold,3 scenarios,A1 Ordinary mail and newsletters (never reach a model): cold cost,0,USD,calculated,"same calls, cold unit costs",section 3
+scn_A2_warm,3 scenarios,A2 A mailbox's full day of sorting (150 mails): warm cost,0,USD,calculated,no model call,section 3
+scn_A2_cold,3 scenarios,A2 A mailbox's full day of sorting (150 mails): cold cost,0,USD,calculated,"same calls, cold unit costs",section 3
+scn_B1_warm,3 scenarios,"B1 A Possible RFQ that a person dismisses (""Not for us""): warm cost",0,USD,calculated,no model call,section 3
+scn_B1_cold,3 scenarios,"B1 A Possible RFQ that a person dismisses (""Not for us""): cold cost",0,USD,calculated,"same calls, cold unit costs",section 3
+scn_B2_warm,3 scenarios,"B2 A Possible RFQ that becomes an RFQ (""Make an RFQ from it""): warm cost",0.000605,USD,calculated,enquiry (unit) + mood-read (unit),section 3
+scn_B2_cold,3 scenarios,"B2 A Possible RFQ that becomes an RFQ (""Make an RFQ from it""): cold cost",0.001279,USD,calculated,"same calls, cold unit costs",section 3
+scn_C1_warm,3 scenarios,"C1 A plain RFQ, sea full container: warm cost",0.000594,USD,calculated,enquiry (sea full container) (unit) + mood-read (unit),section 3
+scn_C1_cold,3 scenarios,"C1 A plain RFQ, sea full container: cold cost",0.001268,USD,calculated,"same calls, cold unit costs",section 3
+scn_C2_warm,3 scenarios,"C2 A plain RFQ, sea shared container: warm cost",0.000435,USD,calculated,enquiry (sea shared container) (unit) + mood-read (unit),section 3
+scn_C2_cold,3 scenarios,"C2 A plain RFQ, sea shared container: cold cost",0.001109,USD,calculated,"same calls, cold unit costs",section 3
+scn_C3_warm,3 scenarios,"C3 A plain RFQ, air: warm cost",0.000458,USD,calculated,enquiry (air) (unit) + mood-read (unit),section 3
+scn_C3_cold,3 scenarios,"C3 A plain RFQ, air: cold cost",0.001132,USD,calculated,"same calls, cold unit costs",section 3
+scn_C4_warm,3 scenarios,"C4 A plain RFQ, reefer: warm cost",0.000469,USD,calculated,enquiry (reefer) (unit) + mood-read (unit),section 3
+scn_C4_cold,3 scenarios,"C4 A plain RFQ, reefer: cold cost",0.001143,USD,calculated,"same calls, cold unit costs",section 3
+scn_C5_warm,3 scenarios,"C5 A plain RFQ, dangerous goods: warm cost",0.000627,USD,calculated,enquiry (dangerous goods) (unit) + mood-read (unit),section 3
+scn_C5_cold,3 scenarios,"C5 A plain RFQ, dangerous goods: cold cost",0.001301,USD,calculated,"same calls, cold unit costs",section 3
+scn_D1_warm,3 scenarios,"D1 An incomplete request, one round of questions to the customer: warm cost",0.000649,USD,calculated,enquiry (unit) + mood-read (unit) + mood-read on the answer (unit),section 3
+scn_D1_cold,3 scenarios,"D1 An incomplete request, one round of questions to the customer: cold cost",0.001512,USD,calculated,"same calls, cold unit costs",section 3
+scn_D2_warm,3 scenarios,"D2 An incomplete request, two rounds of questions: warm cost",0.000724,USD,calculated,enquiry (unit) + mood-read (unit) + 2 × mood-read on an answer (unit),section 3
+scn_D2_cold,3 scenarios,"D2 An incomplete request, two rounds of questions: cold cost",0.001777,USD,calculated,"same calls, cold unit costs",section 3
+assume_second_reading_share,3 scenarios,"Share of image/PDF replies that also get a second, independent reading",0.5,fraction,assumed,the second reading runs only when the first is a single quote not proven by arithmetic; not measured on a real stream,"call map, packages/vision/src/read.ts"
+scn_E1_warm,3 scenarios,E1 plain text: warm cost,0.014236,USD,calculated,partner-quote (unit),section 3
+scn_E1_cold,3 scenarios,E1 plain text: cold cost,0.025953,USD,calculated,"same calls, cold unit costs",section 3
+scn_E2_warm,3 scenarios,E2 a text PDF rate sheet with rebuilt tables: warm cost,0.042335,USD,calculated,partner-quote on the cover mail (unit) + vision-read (1 text page) (unit) + 0.5 × second reading (unit),section 3
+scn_E2_cold,3 scenarios,E2 a text PDF rate sheet with rebuilt tables: cold cost,0.07339,USD,calculated,"same calls, cold unit costs",section 3
+scn_E3_warm,3 scenarios,E3 a scan: warm cost,0.053115,USD,calculated,partner-quote on the cover mail (unit) + vision-read (a scan) (unit) + second reading (unit),section 3
+scn_E3_cold,3 scenarios,E3 a scan: cold cost,0.090667,USD,calculated,"same calls, cold unit costs",section 3
+scn_E4_warm,3 scenarios,E4 a spreadsheet: warm cost,0.007164,USD,calculated,partner-quote on the body (unit),section 3
+scn_E4_cold,3 scenarios,E4 a spreadsheet: cold cost,0.018881,USD,calculated,"same calls, cold unit costs",section 3
+scn_E5_warm,3 scenarios,"E5 a multi-page rate sheet (10 pages, as text): warm cost",0.168982,USD,calculated,partner-quote on the cover mail (unit) + vision-read (first page) (unit) + 9 × each further page (unit) + 0.5 × second reading (unit),section 3
+scn_E5_cold,3 scenarios,"E5 a multi-page rate sheet (10 pages, as text): cold cost",0.200008,USD,calculated,"same calls, cold unit costs",section 3
+scn_E6_warm,3 scenarios,E6 a reply that quotes only part of the route: warm cost,0.012334,USD,calculated,partner-quote (unit),section 3
+scn_E6_cold,3 scenarios,E6 a reply that quotes only part of the route: cold cost,0.024051,USD,calculated,"same calls, cold unit costs",section 3
+assume_mix_plain_text,3 scenarios,Reply mix: plain text,0.55,fraction of replies,assumed,the share of partner replies of this kind,owner to correct from real mail
+assume_mix_part_of_route,3 scenarios,Reply mix: part of route,0.1,fraction of replies,assumed,the share of partner replies of this kind,owner to correct from real mail
+assume_mix_text_PDF,3 scenarios,Reply mix: text PDF,0.12,fraction of replies,assumed,the share of partner replies of this kind,owner to correct from real mail
+assume_mix_spreadsheet,3 scenarios,Reply mix: spreadsheet,0.05,fraction of replies,assumed,the share of partner replies of this kind,owner to correct from real mail
+assume_mix_scan,3 scenarios,Reply mix: scan,0.1,fraction of replies,assumed,the share of partner replies of this kind,owner to correct from real mail
+assume_mix_multi_page_sheet,3 scenarios,Reply mix: multi-page sheet,0.08,fraction of replies,assumed,the share of partner replies of this kind,owner to correct from real mail
+reply_expected_cost,3 scenarios,Expected cost of one partner reply under the assumed mix,0.033332,USD,calculated,sum over kinds of share x scenario cost,
+assume_response_rate,3 scenarios,Share of asked partners who answer,0.7,fraction,assumed,a partner that does not answer costs nothing,owner to correct
+rfq_partners_1,3 scenarios,Reply cost of an RFQ with 1 partners asked,0.023332,USD,calculated,1 x response rate x expected reply cost,
+rfq_partners_3,3 scenarios,Reply cost of an RFQ with 3 partners asked,0.069996,USD,calculated,3 x response rate x expected reply cost,
+rfq_partners_6,3 scenarios,Reply cost of an RFQ with 6 partners asked,0.139993,USD,calculated,6 x response rate x expected reply cost,
+rfq_partners_10,3 scenarios,Reply cost of an RFQ with 10 partners asked,0.233322,USD,calculated,10 x response rate x expected reply cost,
+thread_16_cost,3 scenarios,"A 16-mail thread, model cost (warm)",0.056985,USD,measured,sum of the measured calls of the thread scenario,
+scn_H1_warm,3 scenarios,H1 A quotation revised after sending: warm cost,0,USD,calculated,no model call,section 3
+scn_H1_cold,3 scenarios,H1 A quotation revised after sending: cold cost,0,USD,calculated,"same calls, cold unit costs",section 3
+assume_customer_answer_model_share,3 scenarios,Share of customer answers the rules cannot decide (the model is asked),0.15,fraction,assumed,"measured 0 of 6 on clear synthetic answers; real mail is messier, so 15% is assumed",load.json customerAnswerRules
+scn_H2_warm,3 scenarios,"H2 A customer answers a quotation: accepts, negotiates or declines: warm cost",0.000101,USD,calculated,mood-read (unit) + 0.15 × customer-answer (assumed share) (unit),section 3
+scn_H2_cold,3 scenarios,"H2 A customer answers a quotation: accepts, negotiates or declines: cold cost",0.000314,USD,calculated,"same calls, cold unit costs",section 3
+scn_I1_warm,3 scenarios,I1 An approval by a Manager: warm cost,0,USD,calculated,no model call,section 3
+scn_I1_cold,3 scenarios,I1 An approval by a Manager: cold cost,0,USD,calculated,"same calls, cold unit costs",section 3
+assume_aqeel_mix_starter,3 scenarios,Aqeel question mix: starter,0.35,fraction,assumed,,
+assume_aqeel_mix_short,3 scenarios,Aqeel question mix: short,0.3,fraction,assumed,,
+assume_aqeel_mix_look,3 scenarios,Aqeel question mix: look,0.25,fraction,assumed,,
+assume_aqeel_mix_long,3 scenarios,Aqeel question mix: long,0.1,fraction,assumed,,
+aqeel_expected_question,3 scenarios,Aqeel expected cost of one question under the assumed mix,0.000346,USD,calculated,mix x unit costs,
+meta_service_uae,3 scenarios,"Meta service message (free text), UAE number",0.0157,USD per delivered message,published,"after the first 1,000 service messages a month per number",docs/plans/WHATSAPP-INBOX.md 4.2 (Meta rate card effective 1 Oct 2026)
+meta_utility_range_min,3 scenarios,"Meta utility template, cheapest GCC market (Bahrain)",0.0091,USD per delivered message,published,,WHATSAPP-INBOX.md 4.2
+meta_utility_range_max,3 scenarios,"Meta utility template, dearest GCC market (Kuwait)",0.044,USD per delivered message,published,,WHATSAPP-INBOX.md 4.2
+assume_wa_coordinator_replies,3 scenarios,Coordinator replies to a WhatsApp customer per RFQ (including the quotation PDF),5,messages,assumed,,
+assume_wa_staff_alerts,3 scenarios,Staff-line alerts per RFQ that came by WhatsApp (utility templates),3,messages,assumed,,
+scn_K1_warm,3 scenarios,K1 WhatsApp customer line: an enquiry becomes an RFQ (model part only): warm cost,0.000269,USD,calculated,enquiry on the chat (unit),section 3
+scn_K1_cold,3 scenarios,K1 WhatsApp customer line: an enquiry becomes an RFQ (model part only): cold cost,0.000753,USD,calculated,"same calls, cold unit costs",section 3
+scn_K2_warm,3 scenarios,K2 WhatsApp status question (model part only): warm cost,0,USD,calculated,no model call,section 3
+scn_K2_cold,3 scenarios,K2 WhatsApp status question (model part only): cold cost,0,USD,calculated,"same calls, cold unit costs",section 3
+assume_object_storage_price,3 scenarios,Object storage price,0.023,USD per GB-month,assumed,a typical S3-class list price; the owner's provider decides,
+assume_db_storage_price,3 scenarios,Database volume price,0.115,USD per GB-month,assumed,a typical managed-disk list price,
+storage_db_bytes_per_rfq,3 scenarios,Database bytes per RFQ (rows),21061,bytes,calculated,"rows x average column widths from spot_e2e_cargo50 (156 RFQs), x 1.6 for indexes and overhead (assumed)",load.json
+storage_attach_bytes_per_rfq,3 scenarios,Attachment bytes per RFQ with attachments,1095104,bytes,assumed,"one customer file of 450 KB plus partner PDFs: 4 partners x 70% answer x 30% with a PDF, plus 2 stored files of the measured median size",
+rfq_light_warm,4 per RFQ,"Light RFQ cost, warm",0.029069,USD,calculated,enquiry (u) + mood-read (u) + 2 × partner-quote (plain) (u) + mood-read on the answer (u),section 4
+rfq_light_cold,4 per RFQ,"Light RFQ cost, cold",0.053366,USD,calculated,,
+rfq_typical_warm,4 per RFQ,"Typical RFQ cost, warm",0.108793,USD,calculated,enquiry (u) + mood-read (u) + 3 × partner replies (assumed mix) (u) + revised partner price (u) + 2 × mood-read on customer mails (u) + 0.3 × customer-answer (assumed share) (u),section 4
+rfq_typical_cold,4 per RFQ,"Typical RFQ cost, cold",0.176107,USD,calculated,,
+rfq_heavy_warm,4 per RFQ,"Heavy RFQ cost, warm",0.243102,USD,calculated,2 × enquiry (twice: with attachment text) (u) + mood-read (u) + 6 × partner replies (scan share 20%) (u) + 2 × revised partner prices (u) + 6 × mood-read on customer mails (u) + 1.8 × customer-answer (30% need it) (u) + 3 × Aqeel question (data lookup) (u),section 4
+rfq_heavy_cold,4 per RFQ,"Heavy RFQ cost, cold",0.395226,USD,calculated,,
+assume_working_days,5 profiles,Working days a month,22,days,assumed,,
+prof_light_rfqs_day,5 profiles,Light coordinator: RFQs a day,4,RFQs,assumed,"a small trader or a quiet lane: a few RFQs a day, two partners each, almost no scans, an occasional question to Aqeel, no WhatsApp.",
+prof_light_partners,5 profiles,Light coordinator: partners asked,2,partners,assumed,,
+prof_light_scan,5 profiles,Light coordinator: scan share of replies,0.05,fraction,assumed,,
+prof_light_aq,5 profiles,Light coordinator: Aqeel questions a day,3,questions,assumed,,
+prof_light_wa,5 profiles,Light coordinator: WhatsApp share of RFQs,0,fraction,assumed,,
+prof_light_rfq_cost,5 profiles,Light coordinator: model cost per RFQ,0.048797,USD,calculated,enquiry realistic + mood + partners x response x mix cost(scan share) + 0.5 revision + 2 mood + 2 x 15% customer-answer,
+prof_light_month_model,5 profiles,Light coordinator: model cost a month,4.2941,USD,calculated,RFQs a day x 22 x cost per RFQ,
+prof_light_month_aqeel,5 profiles,Light coordinator: Aqeel cost a month,0.0228,USD,calculated,"min(questions a day x expected question, 0.25 daily cap) x 22",
+prof_light_month_wa_carrier,5 profiles,Light coordinator: WhatsApp carrier cost a month,0,USD,calculated,RFQs x 22 x WhatsApp share x (5 replies + 3 alerts) x UAE rate,
+prof_typical_rfqs_day,5 profiles,Typical coordinator: RFQs a day,10,RFQs,assumed,"the load profile the owner gave: 10 RFQs a day, four partners asked, one reply in ten a scan, ten Aqeel questions, one RFQ in ten by WhatsApp.",
+prof_typical_partners,5 profiles,Typical coordinator: partners asked,4,partners,assumed,,
+prof_typical_scan,5 profiles,Typical coordinator: scan share of replies,0.1,fraction,assumed,,
+prof_typical_aq,5 profiles,Typical coordinator: Aqeel questions a day,10,questions,assumed,,
+prof_typical_wa,5 profiles,Typical coordinator: WhatsApp share of RFQs,0.1,fraction,assumed,,
+prof_typical_rfq_cost,5 profiles,Typical coordinator: model cost per RFQ,0.098183,USD,calculated,enquiry realistic + mood + partners x response x mix cost(scan share) + 0.5 revision + 2 mood + 2 x 15% customer-answer,
+prof_typical_month_model,5 profiles,Typical coordinator: model cost a month,21.6002,USD,calculated,RFQs a day x 22 x cost per RFQ,
+prof_typical_month_aqeel,5 profiles,Typical coordinator: Aqeel cost a month,0.076,USD,calculated,"min(questions a day x expected question, 0.25 daily cap) x 22",
+prof_typical_month_wa_carrier,5 profiles,Typical coordinator: WhatsApp carrier cost a month,2.7632,USD,calculated,RFQs x 22 x WhatsApp share x (5 replies + 3 alerts) x UAE rate,
+prof_heavy_rfqs_day,5 profiles,Heavy coordinator: RFQs a day,20,RFQs,assumed,"a spot-market desk: 20 RFQs, eight partners each, a fifth of replies are scans, heavy Aqeel use, a third of RFQs by WhatsApp.",
+prof_heavy_partners,5 profiles,Heavy coordinator: partners asked,8,partners,assumed,,
+prof_heavy_scan,5 profiles,Heavy coordinator: scan share of replies,0.2,fraction,assumed,,
+prof_heavy_aq,5 profiles,Heavy coordinator: Aqeel questions a day,25,questions,assumed,,
+prof_heavy_wa,5 profiles,Heavy coordinator: WhatsApp share of RFQs,0.3,fraction,assumed,,
+prof_heavy_rfq_cost,5 profiles,Heavy coordinator: model cost per RFQ,0.213283,USD,calculated,enquiry realistic + mood + partners x response x mix cost(scan share) + 0.5 revision + 2 mood + 2 x 15% customer-answer,
+prof_heavy_month_model,5 profiles,Heavy coordinator: model cost a month,93.8447,USD,calculated,RFQs a day x 22 x cost per RFQ,
+prof_heavy_month_aqeel,5 profiles,Heavy coordinator: Aqeel cost a month,0.1901,USD,calculated,"min(questions a day x expected question, 0.25 daily cap) x 22",
+prof_heavy_month_wa_carrier,5 profiles,Heavy coordinator: WhatsApp carrier cost a month,16.5792,USD,calculated,RFQs x 22 x WhatsApp share x (5 replies + 3 alerts) x UAE rate,
+seat_manager_month,5 profiles,Manager seat: model cost a month,0.0608,USD,calculated,"min(questions x expected question, 0.25) x 22",assumed 8 Aqeel questions a day
+seat_owner_month,5 profiles,Owner seat: model cost a month,0.038,USD,calculated,"min(questions x expected question, 0.25) x 22",assumed 5 Aqeel questions a day
+seat_admin_month,5 profiles,Admin seat: model cost a month,0.0152,USD,calculated,"min(questions x expected question, 0.25) x 22",assumed 2 Aqeel questions a day
+assume_coord_mix_light,6 average,Coordinator mix: light,0.2,fraction of coordinators,assumed,,
+assume_coord_mix_typical,6 average,Coordinator mix: typical,0.6,fraction of coordinators,assumed,,
+assume_coord_mix_heavy,6 average,Coordinator mix: heavy,0.2,fraction of coordinators,assumed,,
+avg_coordinator_month_model,6 average,"Average coordinator, model cost a month",32.6761,USD,calculated,0.2 x light + 0.6 x typical + 0.2 x heavy,
+avg_coordinator_month_with_wa,6 average,"Average coordinator, model plus WhatsApp carrier a month",37.6605,USD,calculated,,
+company_2_month_model,6 average,Company of 2 coordinators: model cost a month,65.3902,USD,calculated,2 x average coordinator + staff seats,
+company_2_month_total,6 average,Company of 2 coordinators: model plus WhatsApp carrier a month,75.359,USD,calculated,,
+company_2_per_seat,6 average,Company of 2 coordinators: average model cost per seat a month,21.7967,USD,calculated,,
+company_5_month_model,6 average,Company of 5 coordinators: model cost a month,163.4945,USD,calculated,5 x average coordinator + staff seats,
+company_5_month_total,6 average,Company of 5 coordinators: model plus WhatsApp carrier a month,188.4166,USD,calculated,,
+company_5_per_seat,6 average,Company of 5 coordinators: average model cost per seat a month,20.4368,USD,calculated,,
+company_20_month_model,6 average,Company of 20 coordinators: model cost a month,653.6967,USD,calculated,20 x average coordinator + staff seats,
+company_20_month_total,6 average,Company of 20 coordinators: model plus WhatsApp carrier a month,753.385,USD,calculated,,
+company_20_per_seat,6 average,Company of 20 coordinators: average model cost per seat a month,27.2374,USD,calculated,,
+avg_user_month_model,6 average,"Average model cost per user (seat) per month across 2, 5 and 20 coordinator companies",25.2166,USD,calculated,sum of company model costs / sum of seats,
+cache_2_enquiry_hit5,8 cache,"Hit rate, 2 coordinators alone, enquiry, 5-minute cache",0.1606,fraction,calculated,(1 - exp(-lambda x 5)) x (1 - 1/calls a day),Poisson arrivals over 9 hours: assumed
+cache_2_enquiry_hit60,8 cache,"Hit rate, 2 coordinators alone, enquiry, 1-hour cache",0.8471,fraction,calculated,,
+cache_2_mood_read_hit5,8 cache,"Hit rate, 2 coordinators alone, mood-read, 5-minute cache",0.4191,fraction,calculated,(1 - exp(-lambda x 5)) x (1 - 1/calls a day),Poisson arrivals over 9 hours: assumed
+cache_2_mood_read_hit60,8 cache,"Hit rate, 2 coordinators alone, mood-read, 1-hour cache",0.9821,fraction,calculated,,
+cache_2_partner_quote_hit5,8 cache,"Hit rate, 2 coordinators alone, partner-quote, 5-minute cache",0.4442,fraction,calculated,(1 - exp(-lambda x 5)) x (1 - 1/calls a day),Poisson arrivals over 9 hours: assumed
+cache_2_partner_quote_hit60,8 cache,"Hit rate, 2 coordinators alone, partner-quote, 1-hour cache",0.9838,fraction,calculated,,
+cache_2_vision_read_images_and_PDF__hit5,8 cache,"Hit rate, 2 coordinators alone, vision-read (images and PDF), 5-minute cache",0.1129,fraction,calculated,(1 - exp(-lambda x 5)) x (1 - 1/calls a day),Poisson arrivals over 9 hours: assumed
+cache_2_vision_read_images_and_PDF__hit60,8 cache,"Hit rate, 2 coordinators alone, vision-read (images and PDF), 1-hour cache",0.7326,fraction,calculated,,
+cache_2_customer_answer_hit5,8 cache,"Hit rate, 2 coordinators alone, customer-answer, 5-minute cache",0.045,fraction,calculated,(1 - exp(-lambda x 5)) x (1 - 1/calls a day),Poisson arrivals over 9 hours: assumed
+cache_2_customer_answer_hit60,8 cache,"Hit rate, 2 coordinators alone, customer-answer, 1-hour cache",0.4055,fraction,calculated,,
+cache_5_enquiry_hit5,8 cache,"Hit rate, 5 coordinators alone, enquiry, 5-minute cache",0.3632,fraction,calculated,(1 - exp(-lambda x 5)) x (1 - 1/calls a day),Poisson arrivals over 9 hours: assumed
+cache_5_enquiry_hit60,8 cache,"Hit rate, 5 coordinators alone, enquiry, 1-hour cache",0.9762,fraction,calculated,,
+cache_5_mood_read_hit5,8 cache,"Hit rate, 5 coordinators alone, mood-read, 5-minute cache",0.7456,fraction,calculated,(1 - exp(-lambda x 5)) x (1 - 1/calls a day),Poisson arrivals over 9 hours: assumed
+cache_5_mood_read_hit60,8 cache,"Hit rate, 5 coordinators alone, mood-read, 1-hour cache",0.9933,fraction,calculated,,
+cache_5_partner_quote_hit5,8 cache,"Hit rate, 5 coordinators alone, partner-quote, 5-minute cache",0.7721,fraction,calculated,(1 - exp(-lambda x 5)) x (1 - 1/calls a day),Poisson arrivals over 9 hours: assumed
+cache_5_partner_quote_hit60,8 cache,"Hit rate, 5 coordinators alone, partner-quote, 1-hour cache",0.9938,fraction,calculated,,
+cache_5_vision_read_images_and_PDF__hit5,8 cache,"Hit rate, 5 coordinators alone, vision-read (images and PDF), 5-minute cache",0.2689,fraction,calculated,(1 - exp(-lambda x 5)) x (1 - 1/calls a day),Poisson arrivals over 9 hours: assumed
+cache_5_vision_read_images_and_PDF__hit60,8 cache,"Hit rate, 5 coordinators alone, vision-read (images and PDF), 1-hour cache",0.9515,fraction,calculated,,
+cache_5_customer_answer_hit5,8 cache,"Hit rate, 5 coordinators alone, customer-answer, 5-minute cache",0.121,fraction,calculated,(1 - exp(-lambda x 5)) x (1 - 1/calls a day),Poisson arrivals over 9 hours: assumed
+cache_5_customer_answer_hit60,8 cache,"Hit rate, 5 coordinators alone, customer-answer, 1-hour cache",0.757,fraction,calculated,,
+cache_20_enquiry_hit5,8 cache,"Hit rate, 20 coordinators alone, enquiry, 5-minute cache",0.8388,fraction,calculated,(1 - exp(-lambda x 5)) x (1 - 1/calls a day),Poisson arrivals over 9 hours: assumed
+cache_20_enquiry_hit60,8 cache,"Hit rate, 20 coordinators alone, enquiry, 1-hour cache",0.995,fraction,calculated,,
+cache_20_mood_read_hit5,8 cache,"Hit rate, 20 coordinators alone, mood-read, 5-minute cache",0.9945,fraction,calculated,(1 - exp(-lambda x 5)) x (1 - 1/calls a day),Poisson arrivals over 9 hours: assumed
+cache_20_mood_read_hit60,8 cache,"Hit rate, 20 coordinators alone, mood-read, 1-hour cache",0.9983,fraction,calculated,,
+cache_20_partner_quote_hit5,8 cache,"Hit rate, 20 coordinators alone, partner-quote, 5-minute cache",0.996,fraction,calculated,(1 - exp(-lambda x 5)) x (1 - 1/calls a day),Poisson arrivals over 9 hours: assumed
+cache_20_partner_quote_hit60,8 cache,"Hit rate, 20 coordinators alone, partner-quote, 1-hour cache",0.9985,fraction,calculated,,
+cache_20_vision_read_images_and_PDF__hit5,8 cache,"Hit rate, 20 coordinators alone, vision-read (images and PDF), 5-minute cache",0.7213,fraction,calculated,(1 - exp(-lambda x 5)) x (1 - 1/calls a day),Poisson arrivals over 9 hours: assumed
+cache_20_vision_read_images_and_PDF__hit60,8 cache,"Hit rate, 20 coordinators alone, vision-read (images and PDF), 1-hour cache",0.9929,fraction,calculated,,
+cache_20_customer_answer_hit5,8 cache,"Hit rate, 20 coordinators alone, customer-answer, 5-minute cache",0.4191,fraction,calculated,(1 - exp(-lambda x 5)) x (1 - 1/calls a day),Poisson arrivals over 9 hours: assumed
+cache_20_customer_answer_hit60,8 cache,"Hit rate, 20 coordinators alone, customer-answer, 1-hour cache",0.9821,fraction,calculated,,
+cache_company_2_none,8 cache,"2 coordinators, model cost a month with no cache (call part of typical RFQs)",47.1672,USD,calculated,,
+cache_company_2_5m,8 cache,"2 coordinators, with the 5-minute cache",39.1609,USD,calculated,,
+cache_company_2_1h,8 cache,"2 coordinators, with the 1-hour cache",28.2656,USD,calculated,,
+cache_company_5_none,8 cache,"5 coordinators, model cost a month with no cache (call part of typical RFQs)",117.918,USD,calculated,,
+cache_company_5_5m,8 cache,"5 coordinators, with the 5-minute cache",82.3543,USD,calculated,,
+cache_company_5_1h,8 cache,"5 coordinators, with the 1-hour cache",66.3151,USD,calculated,,
+cache_company_20_none,8 cache,"20 coordinators, model cost a month with no cache (call part of typical RFQs)",471.6721,USD,calculated,,
+cache_company_20_5m,8 cache,"20 coordinators, with the 5-minute cache",272.4423,USD,calculated,,
+cache_company_20_1h,8 cache,"20 coordinators, with the 1-hour cache",261.1875,USD,calculated,,
+load_1_rfqs_day,9 load,1 companies: RFQs a day,50,RFQs,calculated,companies x 5 coordinators x 10,
+load_1_db_mb_month,9 load,1 companies: database growth a month,22,MB,calculated,RFQs a month x bytes per RFQ,
+load_1_ocr_pages_day,9 load,1 companies: pages read locally a day,42,pages,calculated,RFQs x partners asked x response rate x (scan share + multi-page share x 10 pages x 25% as images),
+load_10_rfqs_day,9 load,10 companies: RFQs a day,500,RFQs,calculated,companies x 5 coordinators x 10,
+load_10_db_mb_month,9 load,10 companies: database growth a month,221,MB,calculated,RFQs a month x bytes per RFQ,
+load_10_ocr_pages_day,9 load,10 companies: pages read locally a day,420,pages,calculated,RFQs x partners asked x response rate x (scan share + multi-page share x 10 pages x 25% as images),
+load_50_rfqs_day,9 load,50 companies: RFQs a day,2500,RFQs,calculated,companies x 5 coordinators x 10,
+load_50_db_mb_month,9 load,50 companies: database growth a month,1105,MB,calculated,RFQs a month x bytes per RFQ,
+load_50_ocr_pages_day,9 load,50 companies: pages read locally a day,2100,pages,calculated,RFQs x partners asked x response rate x (scan share + multi-page share x 10 pages x 25% as images),
+load_ocr_cpu_sec_page,9 load,"Local reading, processor seconds a page",21.12,s,measured,,load.json
+load_ocr_wall_ms_page,9 load,"Local reading, median wall milliseconds a page",8926,ms,measured,,
+load_ocr_rss_mb,9 load,"Local reading, peak memory",2462,MB,measured,,
+load_sorter_ms,9 load,"Sorter, median milliseconds a mail",0,ms,measured,,
+lever_377,11 levers,"Use the 1-hour cache on the Sonnet tasks (partner-quote, vision-read). Per month",10.8953,USD a month per typical coordinator,calculated,,section 11
+lever_378,11 levers,Ask for a shorter answer from partner-quote: the call writes about 1162 tokens (,1.789,USD a month per typical coordinator,calculated,,section 11
+lever_379,11 levers,Keep every company on one API key and one workspace (already so): the shared pre,17.2845,USD a month per typical coordinator,calculated,,section 11
+lever_380,11 levers,"Read mood once for the first customer mail together with the enquiry (one call, ",0.0298,USD a month per typical coordinator,calculated,,section 11
+lever_381,11 levers,Skip the second reading of an image when arithmetic already proves the quote (al,0.2839,USD a month per typical coordinator,calculated,,section 11
+lever_382,11 levers,Send a text PDF as plain text without the rebuilt-table addendum where the table,0.031,USD a month per typical coordinator,calculated,,section 11
+lever_383,11 levers,Turn aqeel-polish off (already off by default),0,USD a month per typical coordinator,measured,,section 11

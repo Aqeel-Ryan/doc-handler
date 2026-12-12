@@ -1,0 +1,184 @@
+{
+ "measuredAt": "2026-12-12T00:56:59.976Z",
+ "machine": {
+  "cpus": 18,
+  "model": "Apple M5 Pro",
+  "memGb": 48,
+  "platform": "darwin 27.2.0",
+  "node": "v22.23.4"
+ },
+ "rssBaseMb": 160,
+ "localReading": {
+  "cpuSecPerPage": 21.12,
+  "wallSecPerPage": 9.65,
+  "pagesTimed": 9,
+  "firstCallMsIncludingModelLoad": 7294.1,
+  "medianMsPerPage": 8925.8,
+  "maxMsPerPage": 14952.8,
+  "rssPeakMb": 2462,
+  "rssAfterMb": 2462,
+  "pages": [
+   {
+    "label": "rs04 p2",
+    "ms": 8052.7,
+    "words": 456,
+    "kb": 120
+   },
+   {
+    "label": "rs05 p1",
+    "ms": 14497.8,
+    "words": 978,
+    "kb": 132
+   },
+   {
+    "label": "rs09 p1",
+    "ms": 8533.4,
+    "words": 671,
+    "kb": 144
+   },
+   {
+    "label": "scan-fax-table.png",
+    "ms": 9216,
+    "words": 416,
+    "kb": 238
+   },
+   {
+    "label": "rs04 p1 (again)",
+    "ms": 7347.7,
+    "words": 547,
+    "kb": 143
+   },
+   {
+    "label": "rs04 p2 (again)",
+    "ms": 7682.9,
+    "words": 456,
+    "kb": 120
+   },
+   {
+    "label": "rs05 p1 (again)",
+    "ms": 14952.8,
+    "words": 978,
+    "kb": 132
+   },
+   {
+    "label": "rs09 p1 (again)",
+    "ms": 8925.8,
+    "words": 671,
+    "kb": 144
+   },
+   {
+    "label": "scan-fax-table.png (again)",
+    "ms": 9353.3,
+    "words": 416,
+    "kb": 238
+   }
+  ]
+ },
+ "pdfTextMsPerPage": 7,
+ "prepareMsPerPage": 13.1,
+ "sorter": {
+  "mails": 36,
+  "medianMs": 0,
+  "maxMs": 4.2,
+  "verdicts": {
+   "ordinary -> rfq": 1,
+   "ordinary -> ordinary": 7,
+   "newsletter -> ordinary": 5,
+   "possible -> possible": 2,
+   "possible -> rfq": 1,
+   "sea_fcl -> rfq": 4,
+   "sea_lcl -> rfq": 4,
+   "air -> rfq": 4,
+   "reefer -> rfq": 1,
+   "reefer -> possible": 1,
+   "dg -> rfq": 2,
+   "incomplete -> rfq": 4
+  }
+ },
+ "customerAnswerRules": [
+  {
+   "id": "ca37",
+   "note": "Customer accepts a quotation.",
+   "modelAsked": false
+  },
+  {
+   "id": "ca38",
+   "note": "Terse acceptance of a quotation.",
+   "modelAsked": false
+  },
+  {
+   "id": "ca39",
+   "note": "Customer negotiates price and validity, with reasons.",
+   "modelAsked": false
+  },
+  {
+   "id": "ca40",
+   "note": "Customer negotiates rate, payment terms and waiting time.",
+   "modelAsked": false
+  },
+  {
+   "id": "ca41",
+   "note": "Polite decline of a quotation with a reason.",
+   "modelAsked": false
+  },
+  {
+   "id": "ca42",
+   "note": "Terse decline of a quotation.",
+   "modelAsked": false
+  }
+ ],
+ "database": {
+  "db": "spot_e2e_cargo50",
+  "rfqs": 156,
+  "tablesCounted": 77,
+  "rowBytes": 2053462,
+  "bytesPerRfqRows": 13163,
+  "indexFactorAssumed": 1.6,
+  "bytesPerRfq": 21061,
+  "topTables": [
+   "audit_entry: 1337 rows",
+   "sanction_screening: 697 rows",
+   "rfq: 156 rows",
+   "rfq_message: 126 rows",
+   "timeline_event: 708 rows",
+   "audit_chain: 1337 rows"
+  ]
+ },
+ "attachmentBytes": {
+  "ordinary": {
+   "n": 3,
+   "medianBytes": 214880,
+   "totalBytes": 628960
+  },
+  "newsletter": {
+   "n": 2,
+   "medianBytes": 187420,
+   "totalBytes": 216320
+  },
+  "sea_fcl": {
+   "n": 1,
+   "medianBytes": 38120,
+   "totalBytes": 38120
+  },
+  "sea_lcl": {
+   "n": 1,
+   "medianBytes": 156300,
+   "totalBytes": 156300
+  },
+  "air": {
+   "n": 1,
+   "medianBytes": 24560,
+   "totalBytes": 24560
+  },
+  "partner_table_pdf": {
+   "n": 2,
+   "medianBytes": 486320,
+   "totalBytes": 701200
+  },
+  "partner_sheet": {
+   "n": 1,
+   "medianBytes": 38412,
+   "totalBytes": 38412
+  }
+ }
+}
