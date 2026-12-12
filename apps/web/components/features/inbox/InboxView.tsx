@@ -825,10 +825,12 @@ export function InboxView({ registeredEmail, initialPossible = false, deepLink =
   if (mailboxes === null) return <p className="muted" role="status"><T>Loading your mail…</T></p>;
   if (mailboxes.length === 0) {
     return (
-      <EmptyState title={<T>No mailbox is connected yet.</T>} icon="mail">
-        <p style={{ margin: 0 }}><T>Connect your mailbox and your mail shows here, exactly as it is in your mailbox.</T></p>
-        <Link className="button" href="/mailboxes"><T>Connect a mailbox</T></Link>
-      </EmptyState>
+      <section className="card no-mailbox" data-testid="no-mailbox" aria-labelledby="no-mailbox-h">
+        <span className="no-mailbox-icon" aria-hidden><Icon name="mail" size={28} /></span>
+        <h2 id="no-mailbox-h"><T>No mailbox is connected yet.</T></h2>
+        <p><T>Connect your mailbox and your mail shows here, exactly as it is in your mailbox.</T></p>
+        <Link className="button primary" href="/mailboxes" data-testid="connect-mailbox"><T>Connect a mailbox</T></Link>
+      </section>
     );
   }
 

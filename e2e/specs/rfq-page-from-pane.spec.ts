@@ -73,3 +73,21 @@ test('the way the owner goes: click an RFQ mail, "Details and timeline", then ba
   await expect(page.getByTestId('rfqs-page')).toBeVisible();
   await expect(sidebar).toBeVisible();
 });
+
+test('the pane shows no step button for the step being viewed, and its parts have room (screenshot for the owner)', async ({ page }, info) => {
+  const l = lang(info);
+  await page.goto('/inbox');
+  await rowOf(page, `(bunch ${l})`).click();
+  const pane = page.getByTestId('rfq-pane');
+  await expect(pane).toBeVisible();
+  const current = (await pane.getAttribute('data-current'))!;
+  await expect(pane.getByTestId(`pane-step-${current}`)).toHaveCount(0);   // the tag says it; a button for it did nothing
+  await page.getByTestId('rfq-panel').screenshot({ path: `e2e/.results/pane-spacing-${l}.png` });
+  // the header's rows do not touch: each is at least 8 px below the one before
+  const gaps = await page.evaluate(() => {
+    const head = document.querySelector('.rfq-pane .pane-head'); if (!head) return [];
+    const kids = [...head.children].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
+    return kids.slice(1).map((r, i) => Math.round(r.top - kids[i]!.bottom));
+  });
+  for (const g of gaps) expect(g).toBeGreaterThanOrEqual(8);
+});

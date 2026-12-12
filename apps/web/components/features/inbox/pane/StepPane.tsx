@@ -104,13 +104,13 @@ export function StepPane({ p, wish, widening, onWiden, onReloadPanel, onGone }: 
         <p className="small pane-details"><Link className="task-link" href={`/rfqs/${p.rfqId}?from=inbox`} data-testid="pane-details-link"><T>Details and timeline</T></Link></p>
       </header>
 
-      <nav className="pane-rail" aria-label={tr('Steps of this RFQ')} data-testid="pane-rail">
-        {/* the step being viewed is the current one: a button here would do nothing, so it is a plain label (the owner, 12 Dec); from an earlier step it is the way back to the current one */}
-        {viewed === current
-          ? <span className="pane-step-btn" data-static="" data-testid={`pane-step-${current}`} aria-current="step"><TD>{STEP_WORDS[current]}</TD></span>
-          : <button type="button" className="pane-step-btn" data-testid={`pane-step-${current}`} onClick={() => open(current)}>
-              <TD>{STEP_WORDS[current]}</TD>
-            </button>}
+      {(viewed !== current || rail.some((s) => s.mark === 'done')) && <nav className="pane-rail" aria-label={tr('Steps of this RFQ')} data-testid="pane-rail">
+        {/* the current step is the one being viewed: nothing to show or press (the tag above already says it); from an earlier step it is the way back (owner, 13 Dec) */}
+        {viewed !== current && (
+          <button type="button" className="pane-step-btn" data-testid={`pane-step-${current}`} onClick={() => open(current)}>
+            <TD>{STEP_WORDS[current]}</TD>
+          </button>
+        )}
         {rail.some((s) => s.mark === 'done') && (
           <details className="pane-history">
             <summary><T>Previous steps</T></summary>
@@ -126,7 +126,7 @@ export function StepPane({ p, wish, widening, onWiden, onReloadPanel, onGone }: 
             </ol>
           </details>
         )}
-      </nav>
+      </nav>}
 
       {viewed !== current && (
         <p className="notice pane-back" role="status" data-testid="pane-looking-back">

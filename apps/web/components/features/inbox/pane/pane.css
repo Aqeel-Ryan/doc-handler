@@ -24,8 +24,7 @@
 /* the step rail: done, current, later */
 .pane-rail ol { position: relative; list-style: none; margin: 0; padding: 0; display: flex; gap: 4px; overflow-x: auto; padding-block: 4px; }
 .pane-step-btn { display: inline-flex; white-space: nowrap; align-items: center; gap: 6px; min-block-size: 32px; padding: 4px 10px; border: 1px solid var(--hairline); border-radius: var(--r-chip); background: var(--surface); cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink); text-align: start; }
-.pane-step-btn:hover:not(:disabled):not([data-static]) { background: var(--ground); }
-.pane-step-btn[data-static] { cursor: default; }
+.pane-step-btn:hover:not(:disabled) { background: var(--ground); }
 .pane-step-btn[data-mark="done"] { color: var(--ok-text); }
 .pane-step-btn[data-mark="current"] { border-color: var(--accent); }
 .pane-step-btn[data-mark="later"] { color: var(--ink-secondary); cursor: default; border-style: dashed; }
@@ -81,3 +80,18 @@
 .pane-history { min-inline-size: 0; }
 .pane-history summary { cursor: pointer; padding: 6px 4px; font-size: 13px; color: var(--ink-secondary); }
 .pane-history ol { flex-wrap: wrap; }
+
+/* Spacing of the pane (owner, 13 Dec: the text and buttons were crowded): the header's parts sit in their own rows with room between, who has it is one line, and the step's blocks are apart */
+.rfq-pane { gap: 18px; }
+.rfq-pane > .panel-head { gap: 10px 12px; align-items: center; }
+.pane-head { gap: 14px; }
+.pane-tag { gap: 8px; padding: 6px 12px; line-height: 1.3; }
+.pane-tag svg { flex: none; }
+.pane-head .assignee { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.pane-head .assignee .row-wrap { gap: 8px; }
+.pane-details { padding-block-start: 2px; }
+.pane-rail { gap: 12px; }
+.pane-content, .pane-step { gap: 18px; }
+.pane-about, .pane-secondary { margin-block: 0; }
+.pane-about > summary, .pane-secondary > summary { padding-block: 8px; }
+.pane-step > .button, .pane-step > .row-wrap, .pane-step > .row-actions { margin-block-start: 2px; }
