@@ -305,6 +305,8 @@ const ROUTES: Record<string, Route> = {
   'PATCH /team/users/:id': adm({ id: 'user' }, () => ({ status: 'active' })),
   'PUT /team/users/:id/manager': adm({ id: 'user' }, () => ({ managerId: mina.id })),
   'POST /team/users/:id/clear-sign-in-limits': adm({ id: 'user' }, () => ({})),
+  // round 7.2: an Admin resets a coordinator's or manager's two-step sign-in. The walk gives a WRONG password on purpose (422): the positive control must not sign the fixture person out; the reset itself is tested in team-links-api.db.test.ts
+  'POST /team/users/:id/reset-mfa': adm({ id: 'user' }, () => ({ password: 'not-the-password', code: '' }), { grant: { admin: [422] } }),
   // place aliases are the coordinators' (confirm and add)
   'DELETE /settings/aliases/:id': wide({ id: 'alias' }, undefined, { last: true }),
 };
@@ -333,7 +335,7 @@ const EVERYONE: Role[] = ['coord', 'mgr', 'owner', 'admin'];
 interface Open { allow: Role[] | 'public' | 'filtered'; body?: () => unknown; refs?: boolean; /** the status the roles that may not enter get when it is not 403 (a page that does not exist for them: 404) */ denied?: number }
 const open = (allow: Open['allow'], more: Partial<Open> = {}): Open => ({ allow, ...more });
 const NO_PARAM: Record<string, Open> = {
-  'GET /health': open('public'), 'POST /auth/sign-in': open('public'), 'POST /auth/mfa': open('public'),
+  'GET /health': open('public'), 'POST /auth/sign-in': open('public'), 'POST /auth/mfa': open('public'), 'POST /auth/forgot-password': open('public'), 'POST /auth/reset-password': open('public'),
   'POST /auth/sign-out': open(EVERYONE), 'GET /me': open(EVERYONE), 'GET /me/lockout-notice': open(EVERYONE), 'PATCH /me': open(EVERYONE), 'POST /me/password': open(EVERYONE),
   'POST /me/mfa/start': open(EVERYONE), 'POST /me/mfa/confirm': open(EVERYONE), 'POST /me/mfa/disable': open(EVERYONE),
   'GET /team': open(['coord', 'owner', 'admin']), 'POST /team/invites': open(['admin'], { body: () => ({ email: 'nobody@walk-a.test', role: 'coordinator' }) }),

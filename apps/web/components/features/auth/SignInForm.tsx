@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText, forgetCsrf, json } from '@/lib/client';
@@ -66,6 +67,7 @@ export function SignInForm({ next }: { next: string | null }) {
       <PasswordInput name="password" label={tr('Password')} autoComplete="current-password" placeholder={tr('Your password')} />
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
       <button className="button primary block" type="submit" disabled={busy}>{busy ? tr('Signing in…') : tr('Sign in')}</button>
+      <Link href="/forgot-password" className="task-link" data-testid="forgot-link"><T>Forgot password?</T></Link>
     </form>
   );
 }

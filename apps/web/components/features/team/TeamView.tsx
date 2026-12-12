@@ -70,17 +70,19 @@ function InviteBox() {
   const [also, setAlso] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
+  const [mailed, setMailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   async function create(e: React.FormEvent) {
     e.preventDefault();
     if (!email.trim()) return setErr(tr('Type the email address of the person you are inviting.'));
-    setBusy(true); setErr(null); setLink(null); setCopied(false);
+    setBusy(true); setErr(null); setLink(null); setMailed(false); setCopied(false);
     const r = await apiFetch('/team/invites', json('POST', { email: email.trim(), role, ...(role === 'owner' && also ? { alsoCoordinator: true } : {}) }));
     setBusy(false);
     if (!r.ok) return setErr(await errorText(r));
-    const b = (await r.json()) as { token: string };
-    setLink(`${window.location.origin}/invite/${b.token}`);
+    const b = (await r.json()) as { token?: string; emailSent?: boolean };
+    if (b.emailSent) setMailed(true);   // the link went to the invited address; it is not shown here
+    else if (b.token) setLink(`${window.location.origin}/invite/${b.token}`);   // no system email on this server (or it refused): the Admin passes the link on by hand
     setEmail('');
     router.refresh();
   }
@@ -103,9 +105,10 @@ function InviteBox() {
         <button className="button primary" type="submit" disabled={busy}><Icon name="plus" /><T>Create invite link</T></button>
       </form>
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
+      {mailed && <p role="status" style={{ margin: 0 }} data-testid="invite-emailed"><T>We emailed the sign-up link to that address. It works once and runs out in 7 days.</T></p>}
       {link && (
         <div className="stack" data-testid="invite-result">
-          <p style={{ margin: 0 }}><T>Send this link to them yourself. It works once and runs out in a few days.</T></p>
+          <p style={{ margin: 0 }}><T>The link could not be emailed (the system email is not set up, or it was refused). Send this link to them yourself. It works once and runs out in 7 days.</T></p>
           <div className="copy-link">
             <input className="input" readOnly dir="ltr" value={link} aria-label={tr('Invite link')} data-testid="invite-link" onFocus={(e) => e.currentTarget.select()} />
             <button className="button" type="button" onClick={copy}><Icon name={copied ? 'check' : 'copy'} />{copied ? tr('Copied') : tr('Copy link')}</button>
@@ -159,6 +162,18 @@ function UserRow({ u, isMe, managers, managersOn }: { u: TeamUser; isMe: boolean
     router.refresh();
   }
   const [cleared, setCleared] = useState(false);
+  const [reset, setReset] = useState<'closed' | 'ask' | 'done'>('closed');
+  const resettable = !isMe && active && (u.role === 'coordinator' || u.role === 'manager');
+  async function resetMfa(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const password = String(f.get('adminPassword') ?? '');
+    if (!password) return setErr(tr('Enter your own password.'));
+    setErr(null);
+    const r = await apiFetch(`/team/users/${encodeURIComponent(u.id)}/reset-mfa`, json('POST', { password, code: String(f.get('adminCode') ?? '').trim() }));
+    if (!r.ok) return setErr(await errorText(r));
+    setReset('done');
+  }
   async function clearLimits() {
     setErr(null); setCleared(false);
     const r = await apiFetch(`/team/users/${encodeURIComponent(u.id)}/clear-sign-in-limits`, json('POST', {}));
@@ -209,7 +224,17 @@ function UserRow({ u, isMe, managers, managersOn }: { u: TeamUser; isMe: boolean
           {!isMe && <button className="button small" type="button" onClick={() => patch({ status: active ? 'deactivated' : 'active' })}>{active ? tr('Turn off') : tr('Turn on')}</button>}
           {active && <button className="button small" type="button" data-testid="clear-sign-in-limits" onClick={() => void clearLimits()}>{tr('Clear sign-in limits')}</button>}
           {cleared && <span className="muted small" role="status" data-testid="limits-cleared"><T>Sign-in limits cleared.</T></span>}
+          {resettable && reset === 'closed' && <button className="button small" type="button" data-testid="reset-mfa" onClick={() => setReset('ask')}>{tr('Reset two-step sign-in')}</button>}
+          {reset === 'done' && <span className="muted small" role="status" data-testid="mfa-reset-done"><T>Two-step sign-in reset. They were signed out and can set it up again.</T></span>}
         </div>
+        {reset === 'ask' && (
+          <form className="form-stack" noValidate onSubmit={resetMfa} data-testid="reset-mfa-form" style={{ marginBlockStart: 8 }}>
+            <p className="muted small" style={{ margin: 0 }}><T>Use this when the person lost their phone and their recovery codes. Give your own password, and a current code from your authenticator app if you use two-step sign-in.</T></p>
+            <label className="field"><span><T>Your password</T></span><input className="input" name="adminPassword" type="password" autoComplete="current-password" dir="ltr" /></label>
+            <label className="field"><span><T>Your code (if you use two-step sign-in)</T></span><input className="input" name="adminCode" inputMode="numeric" autoComplete="one-time-code" dir="ltr" /></label>
+            <div className="row-actions"><button className="button primary small" type="submit"><T>Reset their two-step sign-in</T></button><button className="button small" type="button" onClick={() => setReset('closed')}><T>Cancel</T></button></div>
+          </form>
+        )}
         {active && <p className="muted small" style={{ margin: '6px 0 0' }}><T>Turning someone off gives their open RFQs back to unassigned.</T></p>}
         {err && <p className="form-error" role="alert" style={{ margin: '6px 0 0' }}>{err}</p>}
       </td>

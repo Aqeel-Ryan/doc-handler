@@ -483,4 +483,12 @@ export const SERVER_LABELS: string[] = [
   uiText("The operator console is not set up on this server."),
   uiText("The new end date must be after today."),
   uiText("The company could not be recorded, so it was left unusable (no one can sign up to it). Add it again."),
+  // round 7.2: the system email, "Forgot password", the Admin's reset of two-step sign-in, the operator's fresh sign-up link
+  uiText("Password reset by email is not set up on this server. Ask the person who runs your company's MARSA Spot."),
+  uiText("This link does not work. It may have been used or it has run out. Ask for a new one on the sign-in page."),
+  uiText("An Admin can reset the two-step sign-in of a coordinator or a manager only."),
+  uiText("The system email is not set up on this server, so no link can be sent. The owner of the server can print one with pnpm admin:invite."),
+  uiText("This company has no Admin address on record."),
+  uiText("The Admin has already signed up. They can use \"Forgot password\" on the sign-in page."),
+  uiText("The email could not be sent, so nothing was changed. Check the system email settings on the server."),
 ];

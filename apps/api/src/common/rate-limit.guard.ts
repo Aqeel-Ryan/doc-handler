@@ -23,8 +23,13 @@ export const LIMITS: Record<string, () => Limit[]> = {
   'AuthController.signIn': () => [{ name: 'signin', per: 'ip', max: signinPerIp(), windowMs: 10 * MIN }],
   'AuthController.mfa': () => [{ name: 'mfa', per: 'ip', max: 30, windowMs: 10 * MIN }],
   'AuthController.invite': () => [{ name: 'invite-view', per: 'ip', max: 60, windowMs: 10 * MIN }],
+  // round 7.2: "Forgot password" asks per source here (the same limit whether the address has an account or not); per address it is limited inside the function, silently (packages/access/src/account-mail.ts)
+  'AuthController.forgotPassword': () => [{ name: 'forgot-password', per: 'ip', max: 10, windowMs: 10 * MIN }],
+  'AuthController.resetPassword': () => [{ name: 'reset-password', per: 'ip', max: 20, windowMs: 10 * MIN }],
   'AuthController.accept': () => [{ name: 'invite-accept', per: 'ip', max: 20, windowMs: 10 * MIN }],
   // a password or a code offered by someone signed in
+  'TeamController.invite': () => [{ name: 'team-invite', per: 'user', max: 20, windowMs: 10 * MIN }],
+  'TeamController.resetMfa': () => [{ name: 'team-mfa-reset', per: 'user', max: 10, windowMs: 10 * MIN }],
   'AuthController.password': () => [{ name: 'password-change', per: 'user', max: 10, windowMs: 10 * MIN }],
   'AuthController.mfaStart': () => [{ name: 'mfa-start', per: 'user', max: 10, windowMs: 10 * MIN }],
   'AuthController.mfaConfirm': () => [{ name: 'mfa-confirm', per: 'user', max: 10, windowMs: 10 * MIN }],

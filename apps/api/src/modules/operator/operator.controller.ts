@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req, Res, 
 import type { Response } from 'express';
 import { z } from 'zod';
 import {
-  AuthError, operatorActions, operatorAddCompany, operatorBeginSignIn, operatorChangeAccess, operatorCompanies, operatorCompleteMfa, operatorConfirmSetup, operatorSignOut, operatorStartSetup, OperatorInputError,
+  AuthError, operatorActions, operatorAddCompany, operatorBeginSignIn, operatorChangeAccess, operatorCompanies, operatorCompleteMfa, operatorConfirmSetup, operatorSendAdminLink, webOrigin, operatorSignOut, operatorStartSetup, OperatorInputError,
   type OperatorSignedIn,
 } from '@spot/access';
 import { clientIp, Public, trustedClientIp } from '../../common/auth.guard.ts';
@@ -95,7 +95,7 @@ export class OperatorController {
   @UseGuards(OperatorGuard) @Post('companies') @HttpCode(200)
   async add(@Req() req: OperatorRequest, @Body() body: unknown) {
     const b = parse(z.object({ name: z.string().trim().min(1).max(200), country: z.string().trim().length(2), adminEmail: z.string().max(320), accessStart: z.string().max(10), accessEnd: z.string().max(10) }).strict(), body);
-    try { return await operatorAddCompany(this.db(), this.deps.db, req.operator.operatorId, b, this.deps.now()); } catch (e) { return http(e); }
+    try { return await operatorAddCompany(this.db(), this.deps.db, req.operator.operatorId, b, this.deps.now(), { mailer: this.deps.systemMailer ?? null, origin: webOrigin() }); } catch (e) { return http(e); }
   }
 
   private async change(req: OperatorRequest, id: string, change: 'extend' | 'suspend' | 'lift' | 'end', newEnd?: string) {
@@ -111,6 +111,14 @@ export class OperatorController {
   lift(@Req() req: OperatorRequest, @Param('id') id: string) { return this.change(req, id, 'lift'); }
   @UseGuards(OperatorGuard) @Post('companies/:id/end') @HttpCode(200)
   end(@Req() req: OperatorRequest, @Param('id') id: string) { return this.change(req, id, 'end'); }
+
+  /** "Send a fresh sign-up link to this company's Admin": emailed to the registered Admin address only; the answer is `{ ok: true }`, never the link. */
+  @UseGuards(OperatorGuard) @Post('companies/:id/admin-link') @HttpCode(200)
+  async adminLink(@Req() req: OperatorRequest, @Param('id') id: string) {
+    if (!UUID.safeParse(id).success) throw new Coded(404, 'not_found', 'That could not be found.');
+    try { await operatorSendAdminLink(this.db(), this.deps.db, req.operator.operatorId, id, { mailer: this.deps.systemMailer ?? null, origin: webOrigin() }, this.deps.now()); } catch (e) { return http(e); }
+    return { ok: true };
+  }
 
   @UseGuards(OperatorGuard) @Get('actions')
   async actions(@Query('limit') limit?: string) { return { actions: await operatorActions(this.db(), Number.parseInt(String(limit ?? '200'), 10) || 200) }; }

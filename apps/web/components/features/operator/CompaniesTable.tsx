@@ -29,6 +29,7 @@ function Row({ c }: { c: OperatorCompany }) {
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<'end' | 'suspend' | null>(null);
   const [extend, setExtend] = useState(false);
+  const [linkSent, setLinkSent] = useState(false);
   const other = c.rfqs.paused + c.rfqs.expired + c.rfqs.cancelled;
   const run = async (what: 'extend' | 'suspend' | 'lift' | 'end', body?: unknown) => {
     setBusy(true); setErr(null);
@@ -36,6 +37,13 @@ function Row({ c }: { c: OperatorCompany }) {
     setBusy(false);
     if (!r.ok) return setErr(await errorText(r));
     setAsk(null); setExtend(false); router.refresh();
+  };
+  const sendLink = async () => {
+    setBusy(true); setErr(null); setLinkSent(false);
+    const r = await apiFetch(`/operator/companies/${c.companyId}/admin-link`, json('POST', {}));
+    setBusy(false);
+    if (!r.ok) return setErr(await errorText(r));
+    setLinkSent(true); router.refresh();
   };
   return (
     <tr data-testid={`operator-company-${c.companyId}`}>
@@ -69,6 +77,8 @@ function Row({ c }: { c: OperatorCompany }) {
                 {c.state === 'active' || c.state === 'not_started' || c.state === 'suspended' ? <button className="button small" onClick={() => setAsk('end')} data-testid="operator-end"><T>End access</T></button> : null}
               </div>
             )}
+            {c.adminEmail && <button className="button small" disabled={busy} onClick={() => void sendLink()} data-testid="operator-admin-link"><T>Send a fresh sign-up link to the Admin</T></button>}
+            {linkSent && <p className="small muted" role="status" style={{ margin: 0 }} data-testid="operator-admin-link-sent"><T>A new sign-up link was emailed to the Admin's address. The earlier link no longer works. You do not see it.</T></p>}
             {err && <p className="form-error small" role="alert" style={{ margin: 0 }}>{err}</p>}
           </div>
         )}

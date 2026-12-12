@@ -16,7 +16,7 @@ export const STATE_LABEL: Record<AccessState, string> = { active: uiText('Active
 export const STATE_TONE: Record<AccessState, 'ok' | 'wait' | 'need' | 'neutral'> = { active: 'ok', not_started: 'wait', read_only: 'need', suspended: 'need', closed: 'neutral' };
 export const ACTION_LABEL: Record<string, string> = {
   'company.added': uiText('Company added'), 'access.extend': uiText('Access extended'), 'access.suspend': uiText('Access suspended'), 'access.lift': uiText('Suspension lifted'), 'access.end': uiText('Access ended'),
-  'operator.signed_in': uiText('Operator signed in'), 'operator.created': uiText('Operator account created'), 'operator.reset': uiText('Operator account reset'),
+  'admin_link.sent': uiText('Sign-up link emailed to the Admin'), 'operator.signed_in': uiText('Operator signed in'), 'operator.created': uiText('Operator account created'), 'operator.reset': uiText('Operator account reset'),
 };
 export const day = (v: string | null): string => (v ? v.slice(0, 10) : '');
 export const moment = (v: string | null): string => { const d = v ? new Date(v) : null; return d && !Number.isNaN(d.getTime()) ? d.toISOString().slice(0, 16).replace('T', ' ') : ''; };

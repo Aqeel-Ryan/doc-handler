@@ -3,7 +3,7 @@ import { cspHeaders, mailImagesPath } from './lib/csp';
 import { publicOrigin } from './lib/public-origin';
 
 /** Pages and calls open without a session: sign-in, the invite page and its accept call, the health check, CSP reports and static files. */
-const PUBLIC = ['/sign-in', '/invite/', '/api/proxy/auth/', '/api/proxy/invites/', '/api/proxy/health', '/api/csp-report', '/_next/', '/icon.svg', '/favicon'];
+const PUBLIC = ['/sign-in', '/forgot-password', '/reset-password/', '/invite/', '/api/proxy/auth/', '/api/proxy/invites/', '/api/proxy/health', '/api/csp-report', '/_next/', '/icon.svg', '/favicon'];
 
 /** Puts the page's Content-Security-Policy on a response (lib/csp.ts). */
 function withCsp(res: NextResponse, c: ReturnType<typeof cspHeaders>): NextResponse {

@@ -7,7 +7,8 @@ import { installUsageSink, jsonReaderFromEnv } from '@spot/llm';
 import { ensureLocalImageStep } from '@spot/vision';
 import { objectStoreFromEnv, scannerFromEnv } from '@spot/storage';
 import { afterSalesTick, lclDigestAll, sweepHandoverFiles } from '@spot/outcome/service';
-import { accessRemindersAll } from '@spot/access';
+import { accessRemindersAll, deliverAccessReminderEmails, purgeAccountTokens } from '@spot/access';
+import { systemMailerFromEnv } from '@spot/mail/system';
 import { purgeAqeel } from '@spot/aqeel/service';
 import { demoteIdleAll, filesSealable, refreshDuplicatesAll, sealedObjectStore } from '@spot/kernel';
 import { alertUnclaimedAll, alertUnhandledMailAll, remindApprovalsAll, chaseAll, pollAll, sweepAll, type PollAllOptions } from './intake.ts';
@@ -23,6 +24,8 @@ const db = createPool();
 await assertRuntimeRole(db);
 installUsageSink(db);               // no model call is made without a usage record
 ensureLocalImageStep();           // round 4.1 (decision 70): the local reading step (Tesseract, on this server) is installed before any image can reach the gateway; without it every image is refused
+// Round 7.2: MARSA's own account mail (never RFQ mail). Only the access-end reminder is sent from here, one plain sentence with a date; without a sender nothing is sent and the bell notice is all there is.
+const systemMailer = systemMailerFromEnv();
 const reader = jsonReaderFromEnv(db); // null unless a model is switched on: then the rules read everything. Always the name-shield gateway, with each company's dictionary from the database (decision 28)
 
 let files = null;
@@ -48,7 +51,7 @@ const worker = new Worker('spot', async (job) => {
     polling = true;
     try { const n = await pollAll(db, readWith); if (n && process.env.WORKER_LOG === '1') console.log(`[worker] ${n} mail(s) handled`); } finally { polling = false; }
   } else if (job.name === 'unclaimed') { await alertUnclaimedAll(db); await alertUnhandledMailAll(db); await remindApprovalsAll(db); }
-  else if (job.name === 'sweep') await sweepAll(db);
+  else if (job.name === 'sweep') { await sweepAll(db); await purgeAccountTokens(db, new Date()); }   // round 7.2: used and expired password-reset links and the old forgot-password counters
   else if (job.name === 'chase') await chaseAll(db);
   else if (job.name === 'aftersales') await afterSalesTick(db, new Date());
   else if (job.name === 'aqeel-purge') await purgeAqeel(db, new Date());
@@ -62,7 +65,7 @@ const worker = new Worker('spot', async (job) => {
   // round 4.4: the staff line. Copies of the alerts a linked person switched on, only while someone still waits on them, in working time, 6 an hour and 30 a day; never a sanctions alert
   else if (job.name === 'staff-updates') await staffUpdatesAll(db, new Date());
   // round 7.1 (decision 74): 14, 7 and 1 days before a company's end date, a notice for its Owner and Admin (the bell); a row is kept for the system email of round 7.2. Nothing is sent and no mail is read
-  else if (job.name === 'access-reminders') await accessRemindersAll(db, new Date());
+  else if (job.name === 'access-reminders') { await accessRemindersAll(db, new Date()); if (systemMailer) await deliverAccessReminderEmails(db, systemMailer, new Date()); }   // round 7.2: the same reminder by email to the Owner and the Admin, once per row
 }, { connection: { ...connection } });
 worker.on('failed', (j, e) => console.error(`[worker] ${j?.name} failed: ${e.message}`));
 console.log('worker started');

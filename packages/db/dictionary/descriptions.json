@@ -128,7 +128,8 @@
   "operator_company": "The operator's list of companies: name, country and the Admin's address, kept apart from the companies' own data. The model spend the operator sees sums the USD rows of the usage table only.",
   "operator_action": "Everything the operator did: who, what, when, which company. Append only (no change, no deletion by anyone).",
   "company_access": "A company's access period, set by the operator: start, end, suspended or not.",
-  "company_access_reminder": "A reminder made 14, 7 or 1 days before the access end, for the Owner and the Admin; the system email of a later round sends the same one."
+  "company_access_reminder": "A reminder made 14, 7 or 1 days before the access end, for the Owner and the Admin; the system email of a later round sends the same one.",
+  "password_reset": "A one-time \"forgot password\" link sent by email, valid 30 minutes (security only)."
  },
  "columns": {
   "account_lockout.failures": {
@@ -5247,6 +5248,30 @@
   },
   "company_access_reminder.email_sent_at": {
    "d": "When the system email for it was sent (UTC); empty until then."
+  },
+  "password_reset.id": {
+   "d": "Unique ID of the row."
+  },
+  "password_reset.token_hash": {
+   "d": "Hash of the token in the link. [secret, security]"
+  },
+  "password_reset.user_id": {
+   "d": "The person the link resets the password of. [security]"
+  },
+  "password_reset.tenant_id": {
+   "d": "The company the person belongs to."
+  },
+  "password_reset.created_at": {
+   "d": "When the link was made (UTC)."
+  },
+  "password_reset.expires_at": {
+   "d": "When the link stops working (UTC): 30 minutes after it was made."
+  },
+  "password_reset.used_at": {
+   "d": "When the link was used (UTC); empty until then."
+  },
+  "password_reset.revoked_at": {
+   "d": "When a newer link or a password change cancelled it (UTC)."
   }
  }
 }

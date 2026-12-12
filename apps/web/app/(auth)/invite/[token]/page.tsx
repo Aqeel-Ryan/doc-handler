@@ -30,7 +30,6 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
         <span className="small"><T>Your role</T></span>
         <b style={{ fontSize: 17 }}>{i.role === 'admin' ? <T>Admin</T> : i.role === 'owner' ? <T>Owner</T> : i.role === 'manager' ? <T>Manager</T> : <T>Coordinator</T>}</b>
         <span className="small">{i.role === 'admin' ? <T>The Admin sets up the company, the people, the mailboxes and the security.</T> : i.role === 'owner' ? <T>The Owner sets the company’s policy and reads how the team is doing.</T> : i.role === 'manager' ? <T>A manager reads the RFQs of their coordinators and changes nothing.</T> : <T>A coordinator works the RFQs: takes them, asks the partners, and sends the quotation.</T>}</span>
-        {(i.role === 'admin' || i.role === 'owner') && <span className="small" data-testid="invite-mfa-note"><T>You will set up two-step sign-in right after you join.</T></span>}
       </div>
       <AcceptInviteForm token={token} />
     </Card>

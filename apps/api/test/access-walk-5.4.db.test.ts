@@ -1,6 +1,6 @@
 // Round 5.4: the FULL ACCESS WALK, the part the generated walk (access-walk.db.test.ts, access-walk-ids.db.test.ts) does not make. Those two walk every registered route for eight people (three roles, a Manager,
 // another coordinator, another company's three). This file adds the people and the lines they leave out:
-//   1. an OUTSIDER (no session, a forged cookie, a made-up CSRF token) on EVERY registered route: 401, nothing changed; the public routes are exactly the seven named here;
+//   1. an OUTSIDER (no session, a forged cookie, a made-up CSRF token) on EVERY registered route: 401, nothing changed; the public routes are exactly the nine named here;
 //   2. a DEACTIVATED person (coordinator, Manager, Owner, Admin) with the cookie they held: 401 on every route, and no new sign-in;
 //   3. BOTH WHATSAPP LINES, Meta's public routes (GET handshake and POST), for two companies: the key, the verify value and the signature each belong to ONE line; a second company never reads or writes the first's;
 //   4. the STAFF LINE's press and silence: an unlinked number, another company's number, a Manager's number on a coordinator's button, a deactivated person's number;
@@ -38,9 +38,9 @@ const split = (k: string) => k.split(' ') as [string, string];
 /** A path with every parameter filled by an id that exists nowhere (the first guard, the session, answers before any id is looked at). */
 const fill = (path: string) => path.replace(/:provider\(google\|microsoft\)/, 'google').replace(/:([A-Za-z]+)/g, () => randomUUID());
 
-/** The seven routes that need no session: the whole list, spelled out. Everything else registered must answer an outsider 401. */
+/** The nine routes that need no session (round 7.2 added "Forgot password" and its reset page): the whole list, spelled out. Everything else registered must answer an outsider 401. */
 const PUBLIC = [
-  'GET /health', 'POST /auth/sign-in', 'POST /auth/mfa', 'GET /invites/:token', 'POST /invites/:token/accept',
+  'GET /health', 'POST /auth/sign-in', 'POST /auth/mfa', 'POST /auth/forgot-password', 'POST /auth/reset-password', 'GET /invites/:token', 'POST /invites/:token/accept',
   'GET /webhooks/whatsapp/:key', 'POST /webhooks/whatsapp/:key',
 ];
 const tally: Record<string, number> = {};
@@ -122,7 +122,7 @@ afterAll(async () => {
 });
 
 describe('1. an outsider (no session) on every route of the running app', () => {
-  it('the public routes are exactly the seven named; every other registered route answers 401 to no cookie, a forged cookie and a made-up CSRF token, and changes nothing', async () => {
+  it('the public routes are exactly the nine named; every other registered route answers 401 to no cookie, a forged cookie and a made-up CSRF token, and changes nothing', async () => {
     const live = registered();
     expect(live.length).toBeGreaterThan(150);
     expect(PUBLIC.filter((k) => !live.includes(k)), 'a named public route is not registered').toEqual([]);

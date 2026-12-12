@@ -1,5 +1,5 @@
 import type { Db } from '@spot/db';
-import type { JsonReader } from '@spot/kernel';
+import type { JsonReader, SystemMailer } from '@spot/kernel';
 import type { MailItem } from '@spot/mail';
 import type { FolderOp, InboxFolder, InboxOptions, ManageOp, ManageResult, ManyResult, withMailPort } from '@spot/mail/inbox';
 import type { withComposePort, ComposeOptions } from '@spot/mail/compose';
@@ -30,4 +30,4 @@ export interface InboxDeps {
  * `readAttachment` and `imageReader`: what "Make an RFQ from it" reads a mail's attachments with (the text layer of a PDF, Word or Excel file; a scan or a photo through the image reader). Absent in a test that does not
  * need them; main.ts supplies the real text reader and (when a model is switched on) the model as the image reader.
  */
-export interface Deps { db: Db; /** Round 7.1: the operator console's own database connection (role spot_operator). Absent: the /operator routes are not registered. */ operatorDb?: import('@spot/access').OperatorDb; scanner?: { scan(bytes: Uint8Array): Promise<{ clean: boolean }> } | null; files?: Files | null; now: () => Date; reader?: JsonReader | null; fetchOriginal?: (db: Db, mailboxId: string, providerId: string) => Promise<MailItem | null>; readAttachment?: (a: { filename: string; mime: string; bytes: Uint8Array }) => Promise<{ text: string; scanned: boolean }>; imageReader?: JsonReader | null; inbox?: InboxDeps; compose?: ComposeDeps; whatsapp?: WhatsAppDeps }
+export interface Deps { db: Db; /** Round 7.2: MARSA's own account-mail sender (sign-up link, password-reset link). null or absent: none is set up, and the product says so. Tests give a fake. */ systemMailer?: SystemMailer | null; /** Round 7.1: the operator console's own database connection (role spot_operator). Absent: the /operator routes are not registered. */ operatorDb?: import('@spot/access').OperatorDb; scanner?: { scan(bytes: Uint8Array): Promise<{ clean: boolean }> } | null; files?: Files | null; now: () => Date; reader?: JsonReader | null; fetchOriginal?: (db: Db, mailboxId: string, providerId: string) => Promise<MailItem | null>; readAttachment?: (a: { filename: string; mime: string; bytes: Uint8Array }) => Promise<{ text: string; scanned: boolean }>; imageReader?: JsonReader | null; inbox?: InboxDeps; compose?: ComposeDeps; whatsapp?: WhatsAppDeps }

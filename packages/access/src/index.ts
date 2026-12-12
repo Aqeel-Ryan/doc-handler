@@ -11,3 +11,4 @@ export * from './owner-reset.ts';
 export * from './access-period.ts';
 export * from './access-reminders.ts';
 export * from './operator/index.ts';
+export * from './account-mail.ts';

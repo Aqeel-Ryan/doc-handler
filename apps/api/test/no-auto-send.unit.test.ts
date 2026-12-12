@@ -22,6 +22,10 @@ const where = (re: RegExp) => files.filter((f) => re.test(text.get(f)!)).map(rel
 const SEND_ROUTE = 'apps/api/src/modules/send/send.controller.ts';
 const SEND_DOORS = 'apps/api/src/modules/send/doors.ts';   // builds the doors (never calls one); imported by the Send route, which holds the one call
 
+// Round 7.2 (decision 75): MARSA's own account mail (sign-up link, password-reset link, access-end reminder). A separate file, exported as '@spot/mail/system'; it sends fixed one-sentence texts to the person an account
+// belongs to and never an RFQ, a quotation or a company's own mail. The proofs for it are the 'the system sender' tests at the end of this file.
+const SYSTEM_MAILER = 'packages/mail/src/system-mailer.ts';
+
 const INBOX_ROUTE = 'apps/api/src/modules/inbox/inbox.controller.ts';
 const MANAGE_DOOR = 'packages/mail/src/inbox/manage.ts';
 // Step 3c: composing ordinary mail from the person's own mailbox. The compose door (packages/mail/src/compose, exported as '@spot/mail/compose') is imported only by the compose routes.
@@ -66,7 +70,7 @@ describe('nothing sends without a person', () => {
     expect(callers.filter((f) => ![SEND_ROUTE, COMPOSE_IMAP].includes(f))).toEqual([]);   // COMPOSE_IMAP: sending an IMAP draft, behind the compose route (tested below)
   });
   it('nodemailer sendMail, the Graph sendMail call and IMAP APPEND live in the send door only', () => {
-    expect(where(/\.sendMail\(/)).toEqual(['packages/mail/src/send-door.ts']);
+    expect(where(/\.sendMail\(/)).toEqual(['packages/mail/src/send-door.ts', SYSTEM_MAILER]);   // the system sender (round 7.2) is its own file: account mail only, see the tests below
     expect(where(/\/me\/sendMail/)).toEqual(['packages/mail/src/send-door.ts']);
     expect(where(/mayAppend:\s*true/)).toEqual([COMPOSE_IMAP, 'packages/mail/src/send-door.ts'].sort());   // the compose door saves IMAP drafts (APPEND with \Draft)
     expect(where(/\.appendTo\(/)).toEqual([COMPOSE_IMAP, 'packages/mail/src/send-door.ts'].sort());
@@ -86,7 +90,7 @@ describe('nothing sends without a person', () => {
     }
   });
   it('no file but the send door imports nodemailer', () => {
-    expect(where(/from\s+['"]nodemailer['"]/).filter((f) => !/^packages\/mail\/src\/(send-door|smtp)\.ts$/.test(f))).toEqual([]);
+    expect(where(/from\s+['"]nodemailer['"]/).filter((f) => !/^packages\/mail\/src\/(send-door|smtp|system-mailer)\.ts$/.test(f))).toEqual([]);
   });
   it('no draft is ever inserted with a sent status (the Send route marks it, nothing else)', () => {
     const bad = where(/INSERT INTO rfq_message[^;]*'(sent|sending)'/s);
@@ -153,7 +157,7 @@ describe('nothing sends without a person', () => {
 const DIRS = ['packages', 'apps'].flatMap((top) => fs.readdirSync(path.join(root, top), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => `${top}/${e.name}`));
 const SEND_CALL = /\.sendRaw\(|\.sendMail\(|createTransport\(|\/me\/sendMail|\/messages\/send['"`]|from\s+['"]@spot\/mail\/send['"]|from\s+['"]nodemailer['"]/;
 /** The only files that may hold a send primitive: the door and its SMTP transport and Gmail client (definitions), the door builder (the fake door's definition) and THE Send route (the one call). */
-const MAY_HOLD_SEND = new Set(['packages/mail/src/send-door.ts', 'packages/mail/src/smtp.ts', 'packages/mail/src/google.ts', SEND_DOORS, SEND_ROUTE, COMPOSE_IMAP]);
+const MAY_HOLD_SEND = new Set(['packages/mail/src/send-door.ts', 'packages/mail/src/smtp.ts', 'packages/mail/src/google.ts', SEND_DOORS, SEND_ROUTE, COMPOSE_IMAP, SYSTEM_MAILER]);   // SYSTEM_MAILER: MARSA's own account mail (round 7.2), proven separate at the end of this file
 
 describe('nothing sends without a person: every package and app, every scheduled job', () => {
   it('the sweep sees every package and app, Aqeel and the worker included', () => {
@@ -213,8 +217,10 @@ describe('nothing sends without a person: every package and app, every scheduled
     // step 3c: nothing of the compose door, and not the compose routes, can be loaded by a scheduled job (only the pure helpers the package index exports: the footer point, the Cc rule, the address maths)
     expect(closure.filter((f) => (f.startsWith(COMPOSE_DIR) && !COMPOSE_PURE.has(f)) || f === COMPOSE_ROUTE)).toEqual([]);
     // smtp.ts is loaded (the mailbox sign-in check verifies a transport); it never sends, and nothing else in reach builds a transport
-    for (const f of closure) expect(/\.sendRaw\(|\.sendMail\(|from\s+['"]@spot\/mail\/send['"]|from\s+['"][^'"]*modules\/send\//.test(text.get(path.join(root, f)) ?? ''), f).toBe(false);
-    expect(closure.filter((f) => /createTransport\(/.test(text.get(path.join(root, f)) ?? ''))).toEqual(closure.includes('packages/mail/src/smtp.ts') ? ['packages/mail/src/smtp.ts'] : []);
+    // The one exception is the SYSTEM sender (round 7.2): the worker loads it to email the access-end reminder (one plain sentence and a date to a company's Owner and Admin). It is account mail, not RFQ or quotation mail;
+    // it has no way to a mailbox or an attachment, and the worker reaches it only through deliverAccessReminderEmails (the last test of this file).
+    for (const f of closure.filter((f) => f !== SYSTEM_MAILER)) expect(/\.sendRaw\(|\.sendMail\(|from\s+['"]@spot\/mail\/send['"]|from\s+['"][^'"]*modules\/send\//.test(text.get(path.join(root, f)) ?? ''), f).toBe(false);
+    expect(closure.filter((f) => f !== SYSTEM_MAILER && /createTransport\(/.test(text.get(path.join(root, f)) ?? ''))).toEqual(closure.includes('packages/mail/src/smtp.ts') ? ['packages/mail/src/smtp.ts'] : []);
   });
 
   // Round 4.3: the WhatsApp customer line's worker passes (sorting the saved chats, the purge) are in reach; the WhatsApp door, the chat reply route and the webhook are not
@@ -543,5 +549,36 @@ describe('the staff line writes only to a linked person, through its own door (r
   it('the worker reaches the staff door (the alert copies) but never the customer line\'s door, the mail door or the press runner', () => {
     expect(closure).toContain(STAFF_DOOR);
     expect(closure.filter((f) => ['apps/api/src/modules/send/wa-door.ts', RUNNER, SERVICE, SEND_ROUTE].includes(f))).toEqual([]);
+  });
+});
+
+// Round 7.2: the system sender is account mail only. It can be reached by the files that make account mail (never by an RFQ, quotation, send, compose or inbox file), and it can reach nothing of a company.
+describe('the system sender (MARSA\'s own account mail) cannot be used for RFQ or quotation mail', () => {
+  const USERS = ['apps/api/src/main.ts', 'apps/worker/src/main.ts'];
+  it('the worker reaches the system sender for ONE thing: the access-end reminder email (it calls nothing else of it)', () => {
+    const w = text.get(path.join(root, 'apps/worker/src/main.ts'))!;
+    expect([...w.matchAll(/systemMailer/g)].length).toBeGreaterThan(0);
+    expect(w.match(/systemMailer\)\s*await\s+(\w+)\(/g)).toEqual(['systemMailer) await deliverAccessReminderEmails(']);
+    expect(/systemMailer\.send|mailer\.send/.test(w)).toBe(false);
+  });
+  it("'@spot/mail/system' is imported only by the two start-up files (the API and the worker)", () => {
+    expect(where(/from\s+['"]@spot\/mail\/system['"]/).sort()).toEqual(USERS);
+  });
+  it('the system sender imports no mailbox, send door, compose, inbox or company code, and holds no attachment or HTML', () => {
+    const t = text.get(path.join(root, SYSTEM_MAILER))!.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+    const imports = [...t.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
+    expect(imports.sort()).toEqual(['@spot/kernel', 'nodemailer']);
+    expect(/attachments|html:|\braw:|sendRaw|ImapSender|OutlookSender|requireGrant|ApprovalGrant/.test(t)).toBe(false);
+  });
+  it('the Send route, the compose door, the quotation code and the inbox never mention the system sender', () => {
+    for (const f of files.map(rel).filter((f) => /^(apps\/api\/src\/modules\/(send|quotation|inbox|rfqs|sourcing)\/|packages\/(quoting|mail\/src\/(compose|inbox))\/)/.test(f))) {
+      expect(/system-mailer|@spot\/mail\/system|SystemMailer|systemMailer/.test(text.get(path.join(root, f))!), f).toBe(false);
+    }
+  });
+  it('only account code calls the sender: the invitation, the password-reset and the access-reminder mails of packages/access, and the controllers that ask for them', () => {
+    expect(where(/\bmailer\.send\(|\.systemMailer\b/).sort()).toEqual([
+      'apps/api/src/modules/auth/auth.controller.ts', 'apps/api/src/modules/operator/operator.controller.ts', 'apps/api/src/modules/team/team.controller.ts',
+      'packages/access/src/account-mail.ts',
+    ].sort());
   });
 });

@@ -8,7 +8,8 @@
     "./send": "./src/send-door.ts",
     "./inbox": "./src/inbox/index.ts",
     "./manage": "./src/inbox/manage.ts",
-    "./compose": "./src/compose/index.ts"
+    "./compose": "./src/compose/index.ts",
+    "./system": "./src/system-mailer.ts"
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit"

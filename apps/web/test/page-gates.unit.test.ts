@@ -17,6 +17,9 @@ const GATES: Record<string, [RegExp, string]> = {
   // public (no session): the proxy lets /sign-in and /invite/ through; everything else needs the cookie (middleware.ts)
   '(auth)/sign-in/page.tsx': [/./, 'public'],
   '(auth)/invite/[token]/page.tsx': [/./, 'public (the token is the secret)'],
+  // round 7.2 (decision 75): "Forgot password" for every role, and the page the emailed link opens
+  '(auth)/forgot-password/page.tsx': [/ForgotPasswordForm/, 'public (the answer is the same for every address)'],
+  '(auth)/reset-password/[token]/page.tsx': [/ResetPasswordForm/, 'public (the token is the secret)'],
   // round 7.1, the operator console: its own cookie and its own sign-in (middleware.ts); the layout reads GET /operator/me with operatorApi (401 -> /operator/sign-in), a company person's cookie opens none of it
   'operator/sign-in/page.tsx': [/OperatorSignIn/, 'public (the operator\'s password, then the code from the authenticator app)'],
   'operator/(console)/page.tsx': [/operatorApi<\{ companies: OperatorCompany\[\] \}>\('\/operator\/companies'\)/, 'the operator only (counts, dates, names)'],
@@ -74,7 +77,7 @@ describe('the web pages: every page has a classified gate, and its source carrie
   });
   it('the middleware sends a request without a session cookie to sign-in (pages) or 401 (the proxy), except the named public prefixes', () => {
     const src = readFileSync(join(__dirname, '..', 'middleware.ts'), 'utf8');
-    expect(src).toMatch(/const PUBLIC = \['\/sign-in', '\/invite\/', '\/api\/proxy\/auth\/', '\/api\/proxy\/invites\/', '\/api\/proxy\/health', '\/api\/csp-report', '\/_next\/', '\/icon\.svg', '\/favicon'\]/);
+    expect(src).toMatch(/const PUBLIC = \['\/sign-in', '\/forgot-password', '\/reset-password\/', '\/invite\/', '\/api\/proxy\/auth\/', '\/api\/proxy\/invites\/', '\/api\/proxy\/health', '\/api\/csp-report', '\/_next\/', '\/icon\.svg', '\/favicon'\]/);
     expect(src).toMatch(/status: 401/);
   });
 });

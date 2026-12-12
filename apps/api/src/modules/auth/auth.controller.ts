@@ -2,8 +2,9 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Req, Res }
 import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant } from '@spot/db';
+import { webOrigin } from '@spot/kernel';
 import {
-  accessText, acceptInvite, beginSignIn, needsStaffMfa, changePassword, completeMfaSignIn, confirmMfaSetup, disableMfa, inviteInfo, mfaStatus, signOut, startMfaSetup, takeLockoutNotice, takeNewPlaceNotice, updateProfile,
+  accessText, acceptInvite, beginSignIn, FORGOT_ANSWER, requestPasswordReset, resetPassword, needsStaffMfa, changePassword, completeMfaSignIn, confirmMfaSetup, disableMfa, inviteInfo, mfaStatus, signOut, startMfaSetup, takeLockoutNotice, takeNewPlaceNotice, updateProfile,
   type SignedIn,
 } from '@spot/access';
 import { clearSessionCookie, clientIp, trustedClientIp, csrfFor, DEVICE_COOKIE_NAME, Public, readCookie, setDeviceCookie, setSessionCookie, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -48,6 +49,26 @@ export class AuthController {
     const b = parse(z.object({ challenge: z.string().max(200), code: z.string().max(40) }), body);
     try { return this.done(res, await completeMfaSignIn(this.deps.db, b.challenge, b.code, { ip: this.source(req), userAgent: String(req.headers['user-agent'] ?? ''), now: this.deps.now(), deviceToken: readCookie(req, DEVICE_COOKIE_NAME()) })); }
     catch (e) { return authHttp(e); }
+  }
+
+  /**
+   * "Forgot password" (round 7.2, decision 75), for every role. The answer is the SAME sentence and status whether or not the address has an account, and it takes about the same time; nothing here says who is
+   * registered. The only difference an outsider can see is when no system sender is set up at all on this server: then every address gets the same plain 503.
+   */
+  @Public() @Post('auth/forgot-password') @HttpCode(200)
+  async forgotPassword(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const b = parse(z.object({ email: z.string().max(320) }), body);
+    if (!this.deps.systemMailer) throw new Coded(503, 'unavailable', 'Password reset by email is not set up on this server. Ask the person who runs your company\'s MARSA Spot.');
+    await requestPasswordReset(this.deps.db, b.email, { mailer: this.deps.systemMailer, origin: webOrigin(), ip: this.source(req), now: this.deps.now() });
+    return { ok: true, message: FORGOT_ANSWER };
+  }
+
+  /** The reset page: the one-time link and a new password. It signs nobody in (the person signs in as usual, with their second step if they have one). */
+  @Public() @Post('auth/reset-password') @HttpCode(200)
+  async resetPassword(@Body() body: unknown) {
+    const b = parse(z.object({ token: z.string().min(10).max(200), password: z.string().max(400) }), body);
+    try { await resetPassword(this.deps.db, b.token, b.password, { now: this.deps.now() }); } catch (e) { return authHttp(e); }
+    return { ok: true };
   }
 
   @Post('auth/sign-out') @HttpCode(200)

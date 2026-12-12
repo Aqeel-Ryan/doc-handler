@@ -1,6 +1,7 @@
-import { withTenant, type Db } from '@spot/db';
-import { audit } from '@spot/kernel';
-import { EMAIL_RE, normaliseEmail } from '../auth.ts';
+import { rateLimit, withTenant, type Db } from '@spot/db';
+import { audit, type SystemMailer } from '@spot/kernel';
+import { createInvite, EMAIL_RE, normaliseEmail } from '../auth.ts';
+import { sendInviteMail } from '../account-mail.ts';
 import { createCompany } from '../company.ts';
 import { accessState, addDays, dayOf, isDay, READ_ONLY_DAYS, type AccessState } from '../access-period.ts';
 import type { OperatorDb } from './db.ts';
@@ -43,12 +44,23 @@ export async function operatorCompanies(db: OperatorDb, now = new Date()): Promi
 
 export interface NewCompanyInput { name: string; country: string; adminEmail: string; accessStart: string; accessEnd: string }
 
+/** What the system sender needs to send the Admin's link: the sender (null when none is set up on this server) and this installation's web address. */
+export interface LinkSender { mailer: SystemMailer | null; origin: string }
+
+/** One line of the operator's log (the same table the fixed SQL functions write; the operator's role may insert into it). */
+async function logOperatorAction(db: OperatorDb, operatorId: string, action: string, companyId: string, detail: Record<string, unknown>): Promise<void> {
+  await db.query(
+    `INSERT INTO operator_action (operator_id, operator_email, action, company_id, company_name, detail)
+     SELECT a.id, a.email, $2, $3, (SELECT c.name FROM operator_company c WHERE c.company_id = $3), $4::jsonb FROM operator_account a WHERE a.id = $1`, [operatorId, action, companyId, JSON.stringify(detail)]);
+}
+
 /**
  * Adds a company: the company and its Admin invitation are made by the existing createCompany service (with the app's pool: that is the one place the operator's code touches the app's database, and only to
- * create), the access period and the log line by the operator's function. The Admin's one-time link is NOT returned: it is not shown to the operator (round 7.2 emails it to the Admin; until then
- * `pnpm admin:invite` prints a fresh one on the server).
+ * create), the access period and the log line by the operator's function. The Admin's one-time link is NEVER returned or shown to the operator: when the system sender is set up it is emailed to the Admin's address at
+ * once (valid 7 days, one plain sentence and the link; round 7.2) and `emailSent` is true. Without a sender, or when the mail server refuses, `emailSent` is false, nothing is hidden or faked, and the link can be sent
+ * later ("send a fresh sign-up link") or printed on the server (`pnpm admin:invite`).
  */
-export async function operatorAddCompany(db: OperatorDb, appDb: Db, operatorId: string, input: NewCompanyInput, now = new Date()): Promise<{ companyId: string }> {
+export async function operatorAddCompany(db: OperatorDb, appDb: Db, operatorId: string, input: NewCompanyInput, now = new Date(), send: LinkSender = { mailer: null, origin: '' }): Promise<{ companyId: string; emailSent: boolean }> {
   if (!isDay(input.accessStart) || !isDay(input.accessEnd)) fail('Enter the start and end dates.');
   if (input.accessEnd < input.accessStart) fail('The end date must not be before the start date.');
   if (input.accessEnd <= dayOf(now)) fail('The end date must be after today.');
@@ -56,7 +68,7 @@ export async function operatorAddCompany(db: OperatorDb, appDb: Db, operatorId: 
   if (!EMAIL_RE.test(email)) fail('That does not look like an email address.');
   if ((await db.query(`SELECT 1 FROM operator_company WHERE admin_email = $1`, [email])).rows[0]) fail('A company with that Admin address already exists.');
   const actor = `operator:${operatorId}`;
-  const c = await createCompany(appDb, { name: input.name, country: input.country, adminEmail: email }, actor, now);   // the link in `c` is dropped here, on purpose
+  const c = await createCompany(appDb, { name: input.name, country: input.country, adminEmail: email }, actor, now);   // the link in `c` goes only into the email below, never back to the caller
   try {
     await db.query(`SELECT operator_register_company($1, $2, $3, $4::date, $5::date)`, [operatorId, c.tenantId, email, input.accessStart, input.accessEnd]);
   } catch (e) {
@@ -68,7 +80,37 @@ export async function operatorAddCompany(db: OperatorDb, appDb: Db, operatorId: 
     }).catch(() => undefined);
     throw new OperatorInputError('The company could not be recorded, so it was left unusable (no one can sign up to it). Add it again.');
   }
-  return { companyId: c.tenantId };
+  let emailSent = false;
+  if (send.mailer) {
+    try { await sendInviteMail(send.mailer, send.origin, email, c.inviteToken); emailSent = true; await logOperatorAction(db, operatorId, 'admin_link.sent', c.tenantId, { to: email, how: 'new company' }); }
+    catch { /* the company stands; the operator is told the link was not sent */ }
+  }
+  return { companyId: c.tenantId, emailSent };
+}
+
+/**
+ * "Send a fresh sign-up link to this company's Admin": to the address the operator registered when the company was added, and only to it (the request names no address). The Admin's earlier unused link stops working
+ * (createInvite cancels it). The operator never sees the link and sets no password: the link goes only into the email. Refused, with a plain sentence, when no system sender is set up, when the company has no Admin
+ * address on record, or when the Admin has already signed up (they use "Forgot password"). If the mail server refuses, nothing changes (the new link is not kept, the earlier one still works). Logged in the operator's log.
+ */
+export async function operatorSendAdminLink(db: OperatorDb, appDb: Db, operatorId: string, companyId: string, send: LinkSender, now = new Date()): Promise<void> {
+  if ((await rateLimit.hit(db, `operator-admin-link:${operatorId}`, 10 * 60_000, now)) > 20) fail('Too many links asked for in a short time. Wait a few minutes, then try again.');
+  if (!send.mailer) fail('The system email is not set up on this server, so no link can be sent. The owner of the server can print one with pnpm admin:invite.');
+  const c = (await db.query(`SELECT admin_email FROM operator_company WHERE company_id = $1`, [companyId])).rows[0];
+  if (!c) fail('That could not be found.');
+  if (!c.admin_email) fail('This company has no Admin address on record.');
+  const to = String(c.admin_email);
+  try {
+    await withTenant(appDb, companyId, async (tx) => {
+      const inv = await createInvite(tx, to, 'admin', `operator:${operatorId}`, now);
+      await sendInviteMail(send.mailer!, send.origin, to, inv.token);   // a refused mail rolls the new link back
+    });
+  } catch (e) {
+    if (e instanceof OperatorInputError) throw e;
+    if ((e as { code?: string }).code === 'exists') fail('The Admin has already signed up. They can use "Forgot password" on the sign-in page.');
+    throw new OperatorInputError('The email could not be sent, so nothing was changed. Check the system email settings on the server.');
+  }
+  await logOperatorAction(db, operatorId, 'admin_link.sent', companyId, { to, how: 'fresh link' });
 }
 
 export type AccessChange = 'extend' | 'suspend' | 'lift' | 'end';

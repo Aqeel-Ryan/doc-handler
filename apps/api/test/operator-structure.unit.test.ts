@@ -25,7 +25,7 @@ describe('the operator\'s routes (controller and guard)', () => {
     for (const f of files) for (const i of importsOf(read(f))) expect(ALLOWED_IMPORTS.some((r) => r.test(i)), `${f} imports ${i}`).toBe(true);
   });
   it('and from @spot/access they take the operator\'s functions only (never createCompany, withTenant, a session or a team function)', () => {
-    const OK = new Set(['AuthError', 'operatorActions', 'operatorAddCompany', 'operatorBeginSignIn', 'operatorChangeAccess', 'operatorCompanies', 'operatorCompleteMfa', 'operatorConfirmSetup', 'operatorSignOut', 'operatorStartSetup', 'operatorSession', 'sameHash', 'OperatorInputError', 'OperatorSession', 'OperatorSignedIn']);
+    const OK = new Set(['AuthError', 'operatorActions', 'operatorAddCompany', 'operatorBeginSignIn', 'operatorChangeAccess', 'operatorCompanies', 'operatorCompleteMfa', 'operatorConfirmSetup', 'operatorSendAdminLink', 'webOrigin', 'operatorSignOut', 'operatorStartSetup', 'operatorSession', 'sameHash', 'OperatorInputError', 'OperatorSession', 'OperatorSignedIn']);
     for (const f of files) {
       for (const m of strip(read(f)).matchAll(/import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*'@spot\/access'/g)) {
         for (const name of m[1]!.split(',').map((x) => x.replace(/^\s*type\s+/, '').trim()).filter(Boolean)) expect(OK.has(name), `${f} takes ${name} from @spot/access`).toBe(true);
@@ -40,11 +40,12 @@ describe('the operator\'s routes (controller and guard)', () => {
       expect(s, f).not.toMatch(/\b(SELECT|INSERT|UPDATE|DELETE)\b\s+\w*\s*(FROM|INTO|SET)\b/i);
     }
   });
-  it('the app\'s database pool is passed to exactly one call: operatorAddCompany (it creates the company and its Admin invitation, and returns an id)', () => {
+  it('the app\'s database pool is passed to exactly two calls: operatorAddCompany (it creates the company and its Admin invitation, and returns an id and whether the link was emailed) and operatorSendAdminLink (a fresh Admin invitation, emailed, never returned)', () => {
     const s = strip(read(`${OP_DIR}/operator.controller.ts`));
     const uses = [...s.matchAll(/deps\.db\b/g)];
-    expect(uses).toHaveLength(1);
+    expect(uses).toHaveLength(2);   // round 7.2 adds the fresh sign-up link for a company's Admin (it makes an invitation and emails it; the link is never returned)
     expect(s).toMatch(/operatorAddCompany\(this\.db\(\),\s*this\.deps\.db,/);
+    expect(s).toMatch(/operatorSendAdminLink\(this\.db\(\),\s*this\.deps\.db,/);
     expect(strip(read(`${OP_DIR}/operator.guard.ts`))).not.toMatch(/deps\.db\b/);
   });
   it('every handler answers with what a fixed function returned, an id, a flag, or the operator\'s own address (never a value read from the request into a company)', () => {
@@ -77,14 +78,14 @@ describe('the fixed functions (packages/access/src/operator)', () => {
       for (const m of q.matchAll(/SELECT\s+(?:\*\s+FROM\s+)?([a-z_][a-z0-9_]*)\s*\(/gi)) expect(['operator_health', 'operator_register_company', 'operator_change_access'], q).toContain(m[1]!.toLowerCase());
     }
     // the one company transaction in this file revokes the Admin invitation of a company whose registration failed (it leaves nothing usable); nothing here reads a company
-    expect((strip(read(FIXED)).match(/\bwithTenant\(/g) ?? []).length).toBe(1);
+    expect((strip(read(FIXED)).match(/\bwithTenant\(/g) ?? []).length).toBe(2);   // the revoke of a failed company's invitation, and the fresh Admin invitation (round 7.2)
     expect(strip(read(FIXED))).not.toMatch(/\bwithoutTenant\b|app\.tenant_id/);
   });
   it('fixed.ts: the only company code it calls is createCompany, with the app\'s pool, when adding a company', () => {
     const imports = importsOf(read(FIXED));
-    expect(imports.sort()).toEqual(['../access-period.ts', '../auth.ts', '../company.ts', './db.ts', '@spot/db', '@spot/kernel'].sort());
+    expect(imports.sort()).toEqual(['../access-period.ts', '../account-mail.ts', '../auth.ts', '../company.ts', './db.ts', '@spot/db', '@spot/kernel'].sort());
     const calls = [...strip(read(FIXED)).matchAll(/\b(createCompany|createInvite|acceptInvite|sessionUser|beginSignIn)\s*\(/g)].map((m) => m[1]);
-    expect(calls).toEqual(['createCompany']);
+    expect(calls).toEqual(['createCompany', 'createInvite']);   // createInvite: only the fresh sign-up link for the registered Admin address (round 7.2)
   });
   it('account.ts: the operator\'s sign-in touches only the operator\'s tables and the sign-in counters, never a company\'s', () => {
     for (const f of ['packages/access/src/operator/account.ts']) {

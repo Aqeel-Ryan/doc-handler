@@ -120,7 +120,7 @@ describe('adding a company and changing its access', () => {
   it('records the company and its period, makes the Admin\'s invitation, shows the operator no link, and logs it', async () => {
     const admin = `admin.${randomUUID().slice(0, 8)}@newco.test`;
     const r = await operatorAddCompany(op, appDb(), operatorId, { name: 'New Co', country: 'qa', adminEmail: admin.toUpperCase(), accessStart: '2026-06-10', accessEnd: '2027-06-09' }, t0);
-    expect(Object.keys(r)).toEqual(['companyId']);   // nothing else comes back: no link, no token
+    expect(Object.keys(r).sort()).toEqual(['companyId', 'emailSent']);   // an id and whether the link was emailed (round 7.2): no link, no token
     const list = await operatorCompanies(op, t0);
     const c = list.find((x) => x.companyId === r.companyId)!;
     expect(c).toMatchObject({ name: 'New Co', country: 'QA', adminEmail: admin, accessStart: '2026-06-10', accessEnd: '2027-06-09', state: 'active', users: 0, mailboxesConnected: 0, suspended: false, closesOn: '2027-07-09' });

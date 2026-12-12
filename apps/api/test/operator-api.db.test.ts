@@ -59,7 +59,7 @@ describe('the operator\'s routes exist, and the company\'s own walks are unchang
     expect(operatorRoutes().sort()).toEqual([
       'GET /operator/actions', 'GET /operator/companies', 'GET /operator/me',
       'POST /operator/auth/mfa', 'POST /operator/auth/setup/confirm', 'POST /operator/auth/setup/start', 'POST /operator/auth/sign-in', 'POST /operator/auth/sign-out',
-      'POST /operator/companies', 'POST /operator/companies/:id/end', 'POST /operator/companies/:id/extend', 'POST /operator/companies/:id/lift', 'POST /operator/companies/:id/suspend',
+      'POST /operator/companies', 'POST /operator/companies/:id/admin-link', 'POST /operator/companies/:id/end', 'POST /operator/companies/:id/extend', 'POST /operator/companies/:id/lift', 'POST /operator/companies/:id/suspend',
     ].sort());
   });
   it('without the operator\'s database connection there are no operator routes at all', async () => {
@@ -140,7 +140,7 @@ describe('adding a company, and the list shows health figures only', () => {
   it('adds a company with its Admin\'s address and dates; the answer holds an id and nothing else', async () => {
     const r = await asOp('POST', '/operator/companies', { name: 'Fresh Co', country: 'ae', adminEmail: 'ADMIN@fresh.test', accessStart: today(), accessEnd: plus(365) });
     expect(r.status).toBe(200);
-    expect(Object.keys(r.json)).toEqual(['companyId']);
+    expect(Object.keys(r.json).sort()).toEqual(['companyId', 'emailSent']);   // an id and whether the Admin's link was emailed; never the link
     newId = r.json.companyId;
     expect((await asOp('POST', '/operator/companies', { name: 'Again Co', country: 'ae', adminEmail: 'admin@fresh.test', accessStart: today(), accessEnd: plus(365) })).status).toBe(422);   // that Admin address already belongs to a company
     expect((await asOp('POST', '/operator/companies', { name: 'Bad Co', country: 'ae', adminEmail: 'x@fresh.test', accessStart: today(), accessEnd: plus(-1) })).status).toBe(422);

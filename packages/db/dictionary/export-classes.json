@@ -1475,6 +1475,14 @@
   "company_access_reminder.access_end": "never",
   "company_access_reminder.days_before": "never",
   "company_access_reminder.created_at": "never",
-  "company_access_reminder.email_sent_at": "never"
+  "company_access_reminder.email_sent_at": "never",
+  "password_reset.id": "never",
+  "password_reset.token_hash": "never",
+  "password_reset.user_id": "never",
+  "password_reset.tenant_id": "never",
+  "password_reset.created_at": "never",
+  "password_reset.expires_at": "never",
+  "password_reset.used_at": "never",
+  "password_reset.revoked_at": "never"
  }
 }

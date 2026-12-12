@@ -15,12 +15,14 @@ export function AddCompanyForm() {
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [added, setAdded] = useState<string | null>(null);
+  const [added, setAdded] = useState<{ name: string; emailSent: boolean } | null>(null);
   if (added) {
     return (
       <Card className="card-pad" data-testid="operator-added">
         <h2><T>Company added</T></h2>
-        <p><T vars={{ name: added }}>{"{name} is on the list with its access dates. The Admin's sign-up link is not shown here: it is sent to the Admin's address by the system email, which is switched on in the next release. Until then the owner gets a link on the server."}</T></p>
+        {added.emailSent
+          ? <p data-testid="operator-link-sent"><T vars={{ name: added.name }}>{"{name} is on the list with its access dates. The Admin's one-time sign-up link was emailed to the Admin's address (it works once and runs out in 7 days). It is not shown here."}</T></p>
+          : <p data-testid="operator-link-not-sent"><T vars={{ name: added.name }}>{"{name} is on the list with its access dates, but the sign-up link was NOT emailed: the system email is not set up on this server, or the mail server refused it. The link is never shown here. Once the system email works, press Send a fresh sign-up link beside the company; until then the owner of the server can print one with pnpm admin:invite."}</T></p>}
         <div className="row-actions"><Link className="button primary" href="/operator"><T>Back to the companies</T></Link></div>
       </Card>
     );
@@ -36,7 +38,8 @@ export function AddCompanyForm() {
         const r = await apiFetch('/operator/companies', json('POST', { name: v('name'), country: v('country'), adminEmail: v('adminEmail'), accessStart: v('accessStart'), accessEnd: v('accessEnd') }));
         setBusy(false);
         if (!r.ok) return setErr(await errorText(r));
-        setAdded(v('name')); router.refresh();
+        const b = (await r.json().catch(() => ({}))) as { emailSent?: boolean };
+        setAdded({ name: v('name'), emailSent: b.emailSent === true }); router.refresh();
       }}>
         <label className="field"><span><T>Company name</T></span><input className="input" name="name" required maxLength={200} autoFocus dir="auto" /></label>
         <label className="field"><span><T>Country (two letters, for example QA)</T></span><input className="input" name="country" required maxLength={2} defaultValue="QA" dir="ltr" style={{ maxInlineSize: 120 }} /></label>

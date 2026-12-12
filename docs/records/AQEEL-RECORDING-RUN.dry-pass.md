@@ -1,6 +1,6 @@
-# Aqeel recording run, 2026-12-09 (replay: no live call)
+# Aqeel recording run, 2026-12-12 (replay: no live call)
 
-Synthetic cases only (fixtures/aqeel). Live calls: 0 answered, 0 refused/failed (cap 400, counting both); cost from the usage log USD 0.000000 (cap 0.5). Tokens: 0 in, 0 out. Calls with no recording: 0.
+Synthetic cases only (fixtures/aqeel). Live calls: 0 answered, 0 refused/failed (cap 400, counting both); cost from the usage log USD 0.000000 (cap 0.5). Tokens: 0 in, 0 out. Calls with no recording: 10.
 
 ## Planner
 - 133 questions, 133 answered. Right: English 74 of 75, Arabic 58 of 58. Calls dropped by the code check: 0.
@@ -140,9 +140,9 @@ Synthetic cases only (fixtures/aqeel). Live calls: 0 answered, 0 refused/failed 
 - none
 
 ## Dry pass: Live calls a recording run would make now (dry pass: counted, not made)
-Requests whose cassette is missing for the current prompt and the SHIELDED text (one per cassette key): **0**, expected about **USD 0.0000** at the earlier runs' average cost per call.
+Requests whose cassette is missing for the current prompt and the SHIELDED text (one per cassette key): **10**, expected about **USD 0.0022** at the earlier runs' average cost per call.
 This script's cap: 400 calls or USD 0.5 (MAX_CALLS / MAX_USD). The cap covers the calls needed.
 
 | task | model | live calls | cases | most calls in one case | USD per call (earlier runs) | expected USD | per-call figure from |
 |---|---|---|---|---|---|---|---|
-| (none) | | 0 | 0 | 0 | | 0 | |
+| plain-request | claude-haiku-5-5 | 10 | 10 | 1 | 0.000215 | 0.0022 | 68 earlier calls (usage logs) |

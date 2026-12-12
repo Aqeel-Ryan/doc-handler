@@ -115,16 +115,20 @@ export function staffMfaEnforced(_env: NodeJS.ProcessEnv = process.env): boolean
 export const needsStaffMfa = (role: string, env: NodeJS.ProcessEnv = process.env): boolean => (STAFF_MFA_ROLES as readonly string[]).includes(role) && staffMfaEnforced(env);
 
 /**
- * Lost authenticator, second way: an Admin of the same company resets it, after giving their OWN password and a current code from THEIR authenticator. Both are checked
- * under the usual limits. Their sessions end, the reset is in the company's audit log with who did it, and the person is told by email (the caller sends it from the returned address).
+ * Lost authenticator, second way: an Admin of the same company resets it, after giving their OWN password and, when they have two-step sign-in on, a current code from THEIR authenticator. Both are checked
+ * under the usual limits. Their sessions end, the reset is in the company's audit log with who did it, and no mail is sent to the person: the audit entry and the forced sign-out are the trace.
  * The first way is the person's own recovery code at sign-in. A sole Owner who loses both has no way back inside the app.
  */
 export async function resetMfaForUser(db: Db, tenantId: string, actor: { userId: string; role: string }, targetUserId: string, password: string, code: string, now = new Date(), sessionKey?: string): Promise<{ email: string; displayName: string; by: string }> {
   if (actor.role !== 'admin') throw new AuthError('forbidden', 'Only an Admin can reset someone else\'s two-step sign-in.');
   if (actor.userId === targetUserId) throw new AuthError('invalid', 'Use your own recovery code, or ask another Admin to reset yours.');
-  if (!(await userHasMfa(db, tenantId, actor.userId))) throw new AuthError('forbidden', 'Turn on your own two-step sign-in first: a reset needs a code from your authenticator.');
+  const targetRole = (await withTenant(db, tenantId, (tx) => tx.query(`SELECT role FROM app_user WHERE id = $1`, [targetUserId]))).rows[0]?.role;
+  if (!targetRole) throw new AuthError('not_found', 'Not found.');
+  if (targetRole !== 'coordinator' && targetRole !== 'manager') throw new AuthError('invalid', 'An Admin can reset the two-step sign-in of a coordinator or a manager only.');
+  // Two-step sign-in is each person's own choice (decision 76), so an Admin who has not switched it on gives their password alone; one who has also gives a current code. Both are counted by the usual limits.
+  const adminHasMfa = await userHasMfa(db, tenantId, actor.userId);
   if (!(await passwordMatches(db, actor.userId, password, now))) throw new AuthError('invalid', 'Your password is not right.');
-  await requireOwnCode(db, tenantId, actor.userId, code, now, sessionKey);
+  if (adminHasMfa) await requireOwnCode(db, tenantId, actor.userId, code, now, sessionKey);
   return withTenant(db, tenantId, async (tx) => {
     const t = (await tx.query(`SELECT u.id, u.email, u.display_name, a.display_name AS by_name FROM app_user u, app_user a WHERE u.id = $1 AND a.id = $2`, [targetUserId, actor.userId])).rows[0];
     if (!t) throw new AuthError('not_found', 'Not found.');

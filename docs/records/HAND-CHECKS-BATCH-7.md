@@ -42,7 +42,7 @@ Operator console and access period (decisions 73 and 74). Nothing here sends mai
 5. Open a company's page (for example `/rfqs`) in the same browser. **Expect:** the company's sign-in page: the operator's session is no company session. Sign in as a company person, then open `/operator`. **Expect:** the operator's sign-in page.
 
 **B. Add a company and see only counts.**
-1. Add a company: name, country, the Admin's address, start today, end in a year. **Expect:** "Company added", and a line saying the Admin's sign-up link is not shown here (it is emailed from the next release; until then run `pnpm admin:invite` on the server).
+1. Add a company: name, country, the Admin's address, start today, end in a year. **Expect with the system email set up:** "Company added" and a line saying the Admin's sign-up link was emailed and is not shown here. **Without it:** a line saying the link was NOT emailed (run `pnpm admin:invite` on the server, or press Send a fresh sign-up link once the email works).
 2. Open the list. **Expect:** for each company: name, country, access dates, state, users, mailboxes, RFQs (open, won, lost), last activity, model spend (30 days and all time). **Expect NOT to see anywhere:** an RFQ, a mail, a price, a customer, a partner, a document, or a person's name.
 3. Open History. **Expect:** who, what, when, which company for each thing you did, and the sign-ins. It has no edit or delete button, and the database refuses a change.
 
@@ -65,3 +65,39 @@ Operator console and access period (decisions 73 and 74). Nothing here sends mai
 3. Account → turn it off with a code. **Expect:** it works for an Admin and an Owner too (it used to refuse); the next sign-in asks for the password only.
 4. Settings → the company switch "require two-step for everyone" stays off unless the Admin turns it on.
 5. The operator sign-in (/operator/sign-in) still always asks for the code.
+
+## Round 7.4 (the guides)
+Aqeel answers "how do I" questions from `docs/guides/` only. To check that they match the product, open Aqeel (a coordinator or the Owner; the Admin can ask too) and ask these five. Each answer should come from the new or changed guide and use the screen's own button names. A real model call is made for each question (the answer is worded by the model), so it costs a few cents. Where the answer shows an old name (Show images, Looks right, ask the partners, the RFQ board, a mailbox drop-down, "the smart folders Won and Passed on by me", "two-step is required of the Admin") that guide still has a stale sentence: write down the question and the sentence.
+1. **"What questions does the Admin answer when setting up a company?"** Expect three: the common mailbox address, whether managers are used, the partner protection document; each has "Not sure, leave it off"; nothing is saved until "Confirm and save"; "Skip for now" is allowed; the Owner has five (days, currency, markup, payment terms, wait). Source: `setup.md`.
+2. **"Where are my won RFQs, and what is the Passed on by me tab?"** Expect the page RFQs with four tabs (Ongoing, Won, Lost, Passed on by me), 50 to a page, Claim on an unassigned row; not a smart folder. Source: `rfqs.md`.
+3. **"What does Confirm request details do, and who do I ask next?"** Expect: it saves the answers and records the confirmation, writes no drafts, sends nothing; the next step Ask the partners is where partners are ticked and "Draft the requests" is pressed; every Send is your own press. Source: `check-and-price.md`, `partner-prices.md`.
+4. **"A customer wants a 40 foot reefer. What do I have to fill in, and which partners come first?"** Expect: the set temperature (and the cargo) before partners can be asked; ventilation, humidity and power on the road leg are optional; partners marked "Can handle it" come first, then "Not known", then "Cannot handle it"; nobody is ticked for you. Source: `reefer-and-capabilities.md`.
+5. **"What happens when our company's access period ends?"** Expect: an alert in the bell 14, 7 and 1 days before for the Owner and the Admin; from the end date 30 days of looking and exporting only (Owner's export on Reports), nothing created or sent, no mail read; then sign-in refused; only MARSA's operator can extend. Source: `operator-console.md`, `alerts.md`.
+Also read once, without Aqeel: `docs/FIRST-DAY.md` from the top. It should start with the operator adding the company, then the Admin's sign-up link (emailed when the system email is set up, printed on the server with `pnpm admin:invite` when it is not), then the first questions.
+Known and listed: the System set-up page and the invite page still say two-step sign-in is required of the Admin and the Owner (the guides say what decision 76 and the code do and add a "Known problem" line); the sign-up and forgot-password guides are not written yet (round 7.2).
+
+## Round 7.2 (system email, sign-up links, Forgot password; decision 75)
+Do the whole list twice if you can: first WITHOUT the system email (nothing in `.env`), then WITH it (END-CHECKLIST 1.4f: `SYSTEM_MAIL_FROM` and `SYSTEM_MAIL_SMTP_URL`, restart the API and the worker). Use test addresses you can read.
+
+**A. Without a configured sender.**
+1. Start the API: **Expect** a one-line warning that SYSTEM_MAIL_FROM and SYSTEM_MAIL_SMTP_URL are not set.
+2. Operator console, Add a company. **Expect:** the company is made and the page says the sign-up link was NOT emailed; no link is shown anywhere. `pnpm admin:invite -- --company <id> --admin-email <address>` still prints one on the server.
+3. Beside that company press **Send a fresh sign-up link to the Admin**. **Expect:** the plain sentence that the system email is not set up; nothing changes.
+4. As an Admin, Team, invite someone. **Expect:** the link is shown to you to hand over, with the sentence that it could not be emailed.
+5. Sign-in page, **Forgot password?**, type any address, Send me a link. **Expect:** a plain sentence that password reset by email is not set up (the same for every address).
+
+**B. With the sender configured.**
+1. Add a company with an Admin address you can read. **Expect:** "the sign-up link was emailed"; the page shows no link. The mail is ONE plain sentence ("Open this link to set up your MARSA Spot account. It works once and expires in 7 days.") and the link, nothing about the company.
+2. Open the link, choose a name and a password. **Expect:** you are the company's Admin and signed in; no two-step set-up is forced. Open the same link again. **Expect:** "This link does not work".
+3. Operator console, **Send a fresh sign-up link to the Admin** for a company whose Admin has NOT signed up yet. **Expect:** a second mail to the registered address only; the first link no longer works; the operator never sees a link; History has "Sign-up link emailed to the Admin". Press it for a company whose Admin already signed up. **Expect:** a sentence that the Admin already signed up and can use Forgot password.
+4. As the Admin, Team, invite a coordinator (a second address you can read). **Expect:** "We emailed the sign-up link to that address", no link shown. The invited person's link registers exactly that address (the page shows it, and you cannot change it).
+5. Sign-in page, **Forgot password?**, your own address. **Expect:** "If that address has an account, we have sent a link to it. It works once and expires in 30 minutes." and one plain mail with a link. Do it again with an address that has NO account. **Expect:** exactly the same words, and no mail.
+6. Open the reset link, choose a new password of 10 or more characters. **Expect:** "Your password is changed. You were signed out everywhere." Other signed-in browsers lose their session. Open the link again. **Expect:** "This link does not work".
+7. Turn two-step sign-in on for your account (Account), then do 5 and 6 again. **Expect:** after the reset the password step is accepted and the code is STILL asked for. Wait 31 minutes with a fresh link and use it. **Expect:** "This link does not work".
+8. Ask for a link four times in an hour for the same address. **Expect:** the page says the same sentence each time; only three mails arrive.
+9. An Admin whose company's access has been ended by the operator (read only) can still reset. A company whose access has closed (30 days after the end): the page says the same sentence each time, no mail arrives, and an old link says the access has closed.
+10. A coordinator who has two-step on: as the Admin, Team, press **Reset two-step sign-in** beside them, type your own password (and a code if you use two-step yourself). **Expect:** they are signed out and sign in with the password alone next time. The button does not show for an Owner or an Admin.
+11. Set an access end date 7 days ahead for a test company (Extend). **Expect:** within an hour of the worker's pass the Owner and the Admin get the bell notice AND one plain mail ("Your MARSA Spot access ends on <date>."), and not a second one at the next pass.
+12. Look at the sign-in lockout once: enter a wrong password ten times for one address from one browser. **Expect:** the usual wait; asking for a reset link or resetting the password does not clear it.
+
+**C. Things to look at with a critical eye.** (1) The Arabic of the two mails and of the new screens was written by an AI and is not reviewed. (2) The reset-link answer takes at least 0.4 seconds on purpose, so a registered and an unregistered address cannot be told apart by speed. (3) An Admin who has NOT switched on two-step gives their password alone to reset someone's two-step (decision 76 made two-step optional); is that enough for you?

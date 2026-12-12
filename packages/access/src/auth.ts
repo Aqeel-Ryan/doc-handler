@@ -218,6 +218,7 @@ export function assertSafeAuthConfig(env: NodeJS.ProcessEnv = process.env): void
   if (env.COOKIE_INSECURE_DEV) problems.push('COOKIE_INSECURE_DEV is a development setting');
   try { loadKeyring('MFA', env); } catch (e) { problems.push(e instanceof Error ? e.message : 'the MFA keys are unreadable'); }
   if (env.SPOT_TEST_SKIP_STAFF_MFA) problems.push('SPOT_TEST_SKIP_STAFF_MFA is a test setting: the Admin and the Owner must have two-step sign-in');
+  if (env.SYSTEM_MAIL_FAKE) problems.push('SYSTEM_MAIL_FAKE is a test setting: it keeps system mail in memory and sends nothing');
   // the trusted source: without the secret shared with the web service everyone is the proxy's address and every sign-in count merges (LOCKOUT-PROPOSAL.md)
   if ((env.INTERNAL_PROXY_SECRET ?? '').trim().length < 24) problems.push('INTERNAL_PROXY_SECRET must be set (at least 24 characters, the same value in the API and the web service): without it every visitor counts as the proxy and the sign-in limits merge');
   if (!env.WEB_ORIGIN?.startsWith('https://')) problems.push('WEB_ORIGIN must be the https address of the web service');
