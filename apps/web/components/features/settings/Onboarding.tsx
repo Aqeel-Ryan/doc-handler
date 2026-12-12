@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
-import { ONBOARDING_TEXT, UNSURE_ID, UNSURE_LABEL, type OnboardingRole } from '@/lib/onboarding';
+import { ONBOARDING_TEXT, UNSURE_ID, UNSURE_LABEL, type OnboardingWho } from '@/lib/onboarding';
 import { Card } from '@/components/ui';
 import { T, useTr, useTrD } from '@/components/T';
 
@@ -14,7 +14,7 @@ interface CardLine { question: string; answer: string; field: string; value: unk
  * Nothing is saved until the confirm card: the first POST has no `confirmed` and only returns what each answer WOULD set, with the value it replaces; the second saves. "Not sure, leave it off" saves nothing.
  * No model is called: Aqeel's voice here is a fixed script. The settings change is built by the server from the answer ids.
  */
-export function Onboarding({ role, aqeel, home }: { role: OnboardingRole; aqeel: boolean; home: string }) {
+export function Onboarding({ role, aqeel, home }: { role: OnboardingWho; aqeel: boolean; home: string }) {
   const tr = useTr();
   const trd = useTrD();
   const router = useRouter();
@@ -63,9 +63,8 @@ export function Onboarding({ role, aqeel, home }: { role: OnboardingRole; aqeel:
       <Card as="section" className="section-card" data-testid="onboarding-done">
         <h2><T>Done. Your answers are saved.</T></h2>
         <p className="lead"><T>You can change every one of them later on the usual pages.</T></p>
-        {role === 'admin'
-          ? <p><Link href="/mailboxes" className="button primary" data-testid="onboarding-next-mailboxes"><T>Connect your mailboxes</T></Link></p>
-          : <p><Link href="/policy" className="button primary" data-testid="onboarding-next-policy"><T>Open the Policy page</T></Link></p>}
+        {role !== 'owner' && <p><Link href="/mailboxes" className="button primary" data-testid="onboarding-next-mailboxes"><T>Connect your mailboxes</T></Link></p>}
+        {role !== 'admin' && <p><Link href="/policy" className={role === 'both' ? 'button' : 'button primary'} data-testid="onboarding-next-policy"><T>Open the Policy page</T></Link></p>}
         <p><Link href={home} className="task-link"><T>Go to my page</T></Link></p>
       </Card>
     );

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AR } from '../lib/ar-strings';
 import {
-  countryName, defaultCustomerRole, equipmentBody, flagEmoji, formatWhen, howArrivedText, initials, laneParts, modeView, placeText, placeView, statusTone, timelineWord, piecesLines, transPref, hueOf,
+  countryName, defaultCustomerRole, equipmentBody, equipmentText, flagEmoji, formatWhen, howArrivedText, initials, laneParts, modeView, placeText, placeView, statusTone, timelineWord, piecesLines, transPref, hueOf,
 } from '../lib/rfq';
 import { translate } from '../lib/tr';
 import { cargoBody, emptyCargo } from '../components/features/rfqs/CargoFields';
@@ -133,5 +133,20 @@ describe('small helpers', () => {
     expect(formatWhen('2026-12-03T10:05:00Z', 'en', 'UTC')).toBe('3 Dec 2026, 10:05');
     expect(formatWhen('2026-12-03T10:05:00Z', 'ar', 'UTC')).toMatch(/2026/);
     expect(formatWhen('nope', 'en')).toBe('');
+  });
+});
+
+describe('the optional reefer details (round 7.3, decision 72)', () => {
+  it('they are typed as equipment of a reefer container only, each optional, and left out when blank', () => {
+    expect(equipmentBody('FCL', { containerType: '40RF', count: '1', ventilationCbmH: '25', humidityPct: '', powerOnRoad: 'yes' })).toEqual({ containerType: '40RF', count: 1, ventilationCbmH: 25, powerOnRoad: 'yes' });
+    expect(equipmentBody('FCL', { containerType: '40RF', count: '1' })).toEqual({ containerType: '40RF', count: 1 });
+    expect(equipmentBody('FCL', { containerType: '40GP', count: '1', ventilationCbmH: '25' })).toEqual({ containerType: '40GP', count: 1 });
+  });
+  it('they are shown in words on the request, not as field names', () => {
+    const t = equipmentText('FCL', { containerType: '40RF', count: 1, ventilationCbmH: 25, humidityPct: 60, powerOnRoad: 'yes' }, (x) => x);
+    expect(t).toContain('Ventilation (cbm per hour): 25');
+    expect(t).toContain('Humidity (%): 60');
+    expect(t).toContain('Power needed on the road leg: yes');
+    expect(t).not.toMatch(/ventilationCbmH|humidityPct|powerOnRoad|optional/);
   });
 });

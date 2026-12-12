@@ -5,11 +5,13 @@ import { uiText } from './tr';
  * from the answer ids; this file only has the words, in both languages). apps/web/test/onboarding.unit.test.ts keeps the two lists the same. Every question has "Not sure, leave it off": it saves nothing.
  */
 export type OnboardingRole = 'admin' | 'owner';
+/** A person holding both permissions gets both sets (round 7.3): the Admin's, then the Owner's. */
+export type OnboardingWho = OnboardingRole | 'both';
 export interface OnboardingText { id: string; text: string; /** 'choice' shows the answers; 'text' a field (the typed value is read by the server). */ kind: 'choice' | 'text'; options: { id: string; label: string }[]; placeholder?: string; hint?: string }
 
 const YES_NO = (yes: string, no: string) => [{ id: 'yes', label: yes }, { id: 'no', label: no }];
 
-export const ONBOARDING_TEXT: Record<OnboardingRole, OnboardingText[]> = {
+const SETS: Record<OnboardingRole, OnboardingText[]> = {
   admin: [
     { id: 'admin.common_mailbox', kind: 'text', text: uiText('Does your team share one mailbox for incoming requests? Type its address.'), options: [], placeholder: 'rfq@yourcompany.com', hint: uiText('Leave it empty if there is none. You can connect mailboxes after these questions.') },
     { id: 'admin.managers', kind: 'choice', text: uiText('Will managers use MARSA to read their coordinators’ RFQs and approve prices?'), options: YES_NO(uiText('Yes, switch managers on'), uiText('No, there are no managers')) },
@@ -23,6 +25,8 @@ export const ONBOARDING_TEXT: Record<OnboardingRole, OnboardingText[]> = {
     { id: 'owner.wait', kind: 'choice', text: uiText('How long should MARSA wait for partner replies?'), options: [{ id: 'h24', label: uiText('1 day (24 hours)') }, { id: 'h48', label: uiText('2 days (48 hours)') }, { id: 'h72', label: uiText('3 days (72 hours)') }] },
   ],
 };
+
+export const ONBOARDING_TEXT: Record<OnboardingWho, OnboardingText[]> = { ...SETS, both: [...SETS.admin, ...SETS.owner] };
 
 /** The answer that saves nothing. Its words are the same for every question. */
 export const UNSURE_LABEL = uiText('Not sure, leave it off');

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ONBOARDING, ONBOARDING_FIELDS, ONBOARDING_NEVER, ONBOARDING_UNSURE, onboardingPatch, type OnboardingRole } from '../src/onboarding.ts';
+import { ONBOARDING, ONBOARDING_FIELDS, ONBOARDING_NEVER, ONBOARDING_UNSURE, onboardingPatch, onboardingSets, onboardingWhoFor, type OnboardingRole } from '../src/onboarding.ts';
 
 const roles: OnboardingRole[] = ['admin', 'owner'];
 const reached = (role: OnboardingRole) => ONBOARDING[role].flatMap((q) => (q.kind === 'text' ? [q.field] : q.options.flatMap((o) => Object.keys(o.patch))));
@@ -59,5 +59,27 @@ describe('onboardingPatch()', () => {
     expect(onboardingPatch('owner', { 'owner.markup': 'twelve' }).problems).toHaveLength(1);
     expect(onboardingPatch('admin', { 'admin.common_mailbox': 'not an address' }).problems).toHaveLength(1);
     expect(onboardingPatch('owner', { 'owner.sendHourlyCap': '5' }).problems).toHaveLength(1);
+  });
+});
+
+describe('a person who holds both the Admin and the Owner permissions gets both sets (round 7.3, decision 71)', () => {
+  it('the interview is chosen from the permissions: one, the other, or both', () => {
+    expect(onboardingWhoFor({ system: true, policy: false })).toBe('admin');
+    expect(onboardingWhoFor({ system: false, policy: true })).toBe('owner');
+    expect(onboardingWhoFor({ system: true, policy: true })).toBe('both');
+    expect(onboardingWhoFor({ system: false, policy: false })).toBeNull();
+    expect(onboardingSets('both')).toEqual(['admin', 'owner']);
+  });
+  it('both sets are accepted in one go, each question once, and each answer sets its own field', () => {
+    const r = onboardingPatch('both', { 'admin.managers': 'yes', 'admin.common_mailbox': 'rfq@example.com', 'owner.currency': 'qar', 'owner.wait': 'h48' });
+    expect(r.problems).toEqual([]);
+    expect(r.patch).toEqual({ managersEnabled: true, commonMailboxAddress: 'rfq@example.com', quoteCurrency: 'QAR', rfqWaitHours: 48 });
+    expect(r.set.map((s) => s.question)).toEqual(['admin.common_mailbox', 'admin.managers', 'owner.currency', 'owner.wait']);   // the Admin set first, then the Owner set
+    const ids = onboardingSets('both').flatMap((s) => ONBOARDING[s].map((q) => q.id));
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+  it('the single sets are unchanged: the Owner alone still refuses an Admin question, and "both" still refuses a question of neither', () => {
+    expect(onboardingPatch('owner', { 'admin.managers': 'yes' }).problems).toHaveLength(1);
+    expect(onboardingPatch('both', { 'sendHourlyCap': '5' }).problems).toHaveLength(1);
   });
 });

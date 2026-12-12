@@ -7,6 +7,11 @@
  * No model is called and Aqeel gets no tool: Aqeel's voice on the page is a fixed script (docs/records/REVIEW-LATER.md, "DECIDED WITHOUT THE OWNER").
  */
 export type OnboardingRole = 'admin' | 'owner';
+/** Who is asking: the Admin's set, the Owner's set, or a person who holds BOTH permissions (settings.system and policy.company): both sets, the Admin's first (technical set-up, then policy), each question once (round 7.3). */
+export type OnboardingWho = OnboardingRole | 'both';
+export const onboardingSets = (who: OnboardingWho): readonly OnboardingRole[] => (who === 'both' ? ['admin', 'owner'] : [who]);
+/** Which interview a person runs, from what they may do. Neither: null (no interview). The Admin's permission alone is the Admin's set, the Owner's alone the Owner's, both permissions both. */
+export const onboardingWhoFor = (can: { system: boolean; policy: boolean }): OnboardingWho | null => (can.system && can.policy ? 'both' : can.system ? 'admin' : can.policy ? 'owner' : null);
 /** The answer that saves nothing: the setting stays at its default. */
 export const ONBOARDING_UNSURE = 'unsure';
 
@@ -56,8 +61,8 @@ export interface OnboardingResult {
 }
 
 /** The settings change for a set of answers. Questions not answered, and "not sure", save nothing. An unknown question id is refused (never ignored). */
-export function onboardingPatch(role: OnboardingRole, answers: OnboardingAnswers): OnboardingResult {
-  const qs = ONBOARDING[role];
+export function onboardingPatch(who: OnboardingWho, answers: OnboardingAnswers): OnboardingResult {
+  const qs = onboardingSets(who).flatMap((r) => ONBOARDING[r]);
   const out: OnboardingResult = { patch: {}, set: [], problems: [] };
   for (const key of Object.keys(answers)) if (!qs.some((q) => q.id === key)) out.problems.push(`${key}: not a question of this interview`);
   for (const q of qs) {

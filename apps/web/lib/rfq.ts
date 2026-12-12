@@ -221,8 +221,10 @@ export const piecesLines = (pieces: unknown): string[] => (Array.isArray(pieces)
 /** A lane's equipment as words ("Container type: 40HC, How many containers: 1"), by the labels of its mode; a key the app does not know shows as sent. */
 export function equipmentText(mode: Mode | null | undefined, eq: Record<string, unknown> | null | undefined, label: (s: string) => string): string {
   if (!eq) return '';
-  const known = new Map((mode ? EQUIPMENT[mode] : []).map((f) => [f.key, f.label]));
-  return Object.entries(eq).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => `${known.has(k) ? label(known.get(k)!) : k}: ${String(v)}`).join(', ');
+  const known = new Map<string, string>((mode ? EQUIPMENT[mode] : []).map((f) => [f.key, label(f.label)]));
+  // round 7.3: the three optional reefer details read as words, not as their field names ("Ventilation (cbm per hour): 40"); ", optional" belongs to the entry form only
+  for (const f of REEFER_OPTIONAL) known.set(f.key, label(f.label).replace(/\s*[,،]\s*(?:optional|اختياري)\s*$/i, ''));
+  return Object.entries(eq).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => `${known.get(k) ?? k}: ${String(v)}`).join(', ');
 }
 
 /** Which field is missing before partner requests can start, in plain words by the API's field name (a field not listed shows the API's own sentence). */

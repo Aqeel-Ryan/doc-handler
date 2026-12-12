@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { chargeableWeight, DEFAULT_VOLUMETRIC_DIVISOR, type JsonReader, type PortResolver } from '@spot/kernel';
 import { stripQuoted } from '@spot/mail';
 import { BLOCKING_FIELDS, FIELD_LABEL, blocks, missingFor, modeContradiction, placeQuestion, type Missing } from './ambiguity.ts';
-import type { CargoChecks, CargoFacts } from '@spot/kernel/cargo';
+import { isReeferBox, type CargoChecks, type CargoFacts } from '@spot/kernel/cargo';
 import { readCargoFacts } from './cargo-facts.ts';
 import { mergeCargoFacts, mergeCargoFlags } from './cargo-merge.ts';
 import { scrubAddresses } from '../sort/rules.ts';
@@ -154,19 +154,37 @@ Cargo facts (piece_size, piece_weight, stackable, dangerous_goods, temperature):
 Set is_enquiry to true for a request to move cargo, also when the email does not say "quote" or "please": an email that describes cargo it wants shipped (for export, for import, or the pieces of a shipment) and asks nothing else of us is a request to move cargo, even when the destination or the mode is missing. An email that gives a route, or says "please advise", "can you handle this" or "transport ... please", is a request to move cargo whatever else it says. Set it to false for newsletters, invoices, receipts, automatic replies, replies to a quote already sent, an email that says in its own words that it follows an earlier exchange ("as discussed", "as agreed", "following our call", "the quote you sent", "our booking") and any other mail.`;
 
 const MODE_WORDS: Record<Mode, RegExp> = {
-  FCL: /\bfcl\b|container|\b(?:20|40|45)\s*['’]?\s*(?:ft|gp|dc|hc|hq|rf|ot)\b|full container|حاوية|حاويات/i,
+  FCL: /\bfcl\b|container|\b(?:20|40|45)\s*['’]?\s*(?:ft|gp|dc|hc|hq|rf|ot|fr)\b|full container|open[\s-]*top|flat[\s-]*rack|\breefer\s*(?:20|40)\b|حاوية|حاويات/i,
   LCL: /\blcl\b|less than (?:a )?container|consol|part\s*container|\bcbm\b|m3|m³|مجمع|جزئي|مجمعة/i,
   AIR: /air\s*freight|airfreight|by\s+air|air\s+cargo|awb|airport|شحن\s*جوي|جوي|الطائرة|مطار/i,
   FTL: /\bftl\b|full\s+truck|truck|lorry|trailer|شاحنة|شاحنات|شاحنت/i,
   LTL: /\bltl\b|part\s*load|groupage|pallet|less than (?:a )?truck|منصة|منصات|جزئية|مشتركة/i,
 };
+/**
+ * The container type as the model wrote it, to a code (round 7.3, decision 72). The model is asked for "20GP, 40GP, 40HC" but answers in the customer's words too ("40ft reefer", "reefer 40ft", "40 open top",
+ * "40FR", "20 flat rack"); a phrase it wrote is read here, never trusted: the code must then appear in the mail (containerTypeAppears). Reefer, open top and flat rack exist in 20 and 40 only (a 45 foot one: null,
+ * so the person is asked, as the rules do).
+ */
+const TYPE_CODE: Record<string, 'GP' | 'HC' | 'RF' | 'OT' | 'FR'> = { GP: 'GP', DC: 'GP', DV: 'GP', STD: 'GP', STANDARD: 'GP', HC: 'HC', HQ: 'HC', HIGHCUBE: 'HC', RF: 'RF', REEFER: 'RF', REFRIGERATED: 'RF', OT: 'OT', OPENTOP: 'OT', FR: 'FR', FLATRACK: 'FR' };
+const TYPE_WORD = 'GP|DC|DV|STD|STANDARD|HC|HQ|HIGHCUBE|RF|REEFER|REFRIGERATED|OT|OPENTOP|FR|FLATRACK';
+export function modelContainerType(t: string): string | null {
+  const u = t.toUpperCase().replace(/[\s'’`.\-_]+/g, '');
+  const front = new RegExp(`^(20|40|45)(?:FT|FEET|FOOT)?(${TYPE_WORD})(?:CONTAINER|BOX)?$`).exec(u);
+  const back = front ? null : new RegExp(`^(${TYPE_WORD})(?:CONTAINER|BOX)?(20|40|45)(?:FT|FEET|FOOT)?$`).exec(u);
+  const m = front ? [front[0], front[1], front[2]] : back ? [back[0], back[2], back[1]] : null;
+  if (!m) return null;
+  const size = m[1]!, code = TYPE_CODE[m[2]!];
+  if (!code || (size === '45' && (code === 'RF' || code === 'OT' || code === 'FR'))) return null;
+  return `${size}${code}`;
+}
 const containerTypeAppears = (t: string, text: string): boolean => {
-  const m = /^(20|40|45)(GP|HC|RF|OT)$/.exec(t.toUpperCase());
+  const m = /^(20|40|45)(GP|HC|RF|OT|FR)$/.exec(t.toUpperCase());
   if (!m) return false;
   if (arabicContainerTypes(text).has(m[0])) return true;
   const c = text.toUpperCase().replace(/[\s'’-]+/g, '');
-  const alt: Record<string, string> = { GP: 'GP|DC|STANDARD', HC: 'HC|HQ|HIGHCUBE', RF: 'RF|REEFER', OT: 'OT|OPENTOP' };
-  return new RegExp(`${m[1]}(?:FT|FEET|FOOT)?(?:${alt[m[2]!]})`).test(c);
+  const alt: Record<string, string> = { GP: 'GP|DC|STANDARD', HC: 'HC|HQ|HIGHCUBE', RF: 'RF|REEFER|REFRIGERATED', OT: 'OT|OPENTOP', FR: 'FR|FLATRACK' };
+  const long: Record<string, string> = { RF: 'REEFER|REFRIGERATED', OT: 'OPENTOP', FR: 'FLATRACK' };   // "reefer 40ft", "open top 20", "flat rack 40"
+  return new RegExp(`${m[1]}(?:FT|FEET|FOOT)?(?:${alt[m[2]!]})`).test(c) || (!!long[m[2]!] && new RegExp(`(?:${long[m[2]!]})(?:CONTAINER|BOX)?${m[1]}`).test(c));
 };
 
 /** Keeps only what the mail itself holds. Everything else the model said is dropped, never kept as a guess. */
@@ -184,7 +202,8 @@ export function groundModel(m: ModelEnquiry, text: string, today: Date): Partial
   const o = m.origin ? place(m.origin) : undefined; if (o) out.originText = o;
   const d = m.destination ? place(m.destination) : undefined; if (d) out.destText = d;
   if (m.goods && appearsIn(m.goods, text)) out.goods = m.goods.trim();
-  if (m.container_type && containerTypeAppears(m.container_type, text)) { out.containerType = m.container_type.toUpperCase(); out.containerSize = m.container_type.slice(0, 2); }
+  const ct = m.container_type ? modelContainerType(m.container_type) : null;
+  if (ct && containerTypeAppears(ct, text)) { out.containerType = ct; out.containerSize = ct.slice(0, 2); }
   const cc = counts(m.container_count, 'container'); if (cc) out.containerCount = cc;
   const tr = counts(m.trucks, 'truck'); if (tr) out.trucks = tr;
   if (m.truck_type && appearsIn(m.truck_type, text)) out.truckType = m.truck_type.toUpperCase();
@@ -380,9 +399,10 @@ export function assemble(f: Facts, text: string, mail: MailText | null, ctx: Enq
   const cargo = mergeCargoFacts(readCargoFacts(text), how.modelCargo ?? null);
   const read: EnquiryRead = {
     mode: effectiveMode, origin, dest, equipment, customerName, customerEmail, customerRef: f.customerRef ?? null,
+    // a reefer container named in the mail is a reefer; while the temperature check is open the mark stays off until a person answers it (round 5.0)
     cargo: {
       goods: f.goods ?? null, weightKg, volumeCbm, pieces: f.pieces ?? [],
-      dangerousGoods: flags.some((x) => x.kind === 'dangerous_goods'), reefer: flags.some((x) => x.kind === 'reefer'), outOfGauge: flags.some((x) => x.kind === 'out_of_gauge'),
+      dangerousGoods: flags.some((x) => x.kind === 'dangerous_goods'), reefer: flags.some((x) => x.kind === 'reefer') || (isReeferBox(equipment.container_type) && !flags.some((x) => x.kind === 'check_reefer')), outOfGauge: flags.some((x) => x.kind === 'out_of_gauge'),
       incoterm: f.incoterm ?? null, readyDate: f.readyDate ?? null, neededBy: f.neededBy ?? null, urgency: f.urgency ?? null,
     },
     transshipment: { pref, viaHub },

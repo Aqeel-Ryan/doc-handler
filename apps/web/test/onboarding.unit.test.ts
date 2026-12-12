@@ -11,6 +11,10 @@ describe('the onboarding questions have words for every question and answer, and
       expect(words).toEqual(server);
     });
   }
+  it('both: the Admin\'s words then the Owner\'s, the same as the server\'s two sets in a row', () => {
+    const server = [...ONBOARDING.admin, ...ONBOARDING.owner].map((q) => q.id);
+    expect(ONBOARDING_TEXT.both.map((q) => q.id)).toEqual(server);
+  });
   it('every question and answer has words, and "not sure" is the one shared answer that saves nothing', () => {
     for (const role of ['admin', 'owner'] as const) for (const q of ONBOARDING_TEXT[role]) {
       expect(q.text.length, q.id).toBeGreaterThan(10);
