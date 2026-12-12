@@ -1304,3 +1304,13 @@ main > .banner-row, main > .banners { margin-block-end: 18px; }
 
 /* a group of fields side by side (the Load a list form): the class was used but never defined, so the fields touched each other */
 .form-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+
+/* the customer's name to confirm: the name on its own line with Confirm and Edit beside it (owner, 13 Dec) */
+.name-confirm { display: grid; gap: 8px; }
+.name-confirm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.name-confirm-label { font-weight: 600; opacity: .85; }
+.name-confirm-value { font-size: 17px; overflow-wrap: anywhere; }
+.name-confirm-actions { display: inline-flex; gap: 8px; margin-inline-start: auto; }
+.name-confirm-hint { margin: 0; opacity: .85; }
+.name-confirm-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.name-confirm-edit .field { flex: 1 1 200px; }

@@ -65,8 +65,8 @@ export async function finish(page: Page, lang: Lang) {
  * Where the partners were asked already, `saveAnswers` posts the ticks without asking again.
  */
 export async function tickName(page: Page, lang: Lang) {
-  await expect(page.getByTestId('name-confirm')).toContainText(say(lang, 'Customer name not confirmed', 'اسم العميل غير مؤكد'));
-  await page.getByTestId('name-ok').check();
+  await expect(page.getByTestId('name-confirm')).toContainText(say(lang, 'Customer name', 'اسم العميل'));
+  await page.getByTestId('name-ok').click();
 }
 export async function tickAddress(page: Page) { await page.getByTestId('address-ok').check(); }
 /** The person presses "Save these answers" (the partners were asked before): the ticks are posted and the notices go. */
@@ -82,7 +82,7 @@ export async function confirmName(page: Page, lang: Lang) {
 }
 /** On "Check the request": the notices of this RFQ that wait for an answer are ticked (name, address), then "Looks right, ask the partners": the drafts are made (nothing is sent). */
 export async function looksRight(page: Page, lang: Lang) {
-  if (await page.getByTestId('name-ok').count()) await page.getByTestId('name-ok').check();
+  if (await page.getByTestId('name-ok').count()) await page.getByTestId('name-ok').click();
   if (await page.getByTestId('address-ok').count()) await page.getByTestId('address-ok').check();
   await page.getByTestId('looks-right').click();
   await page.getByTestId('start-sourcing').click();

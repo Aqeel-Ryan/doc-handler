@@ -174,7 +174,7 @@ test.describe('the RFQ pane, its tag, "Needs me" and the smart folders', () => {
     // ---- check the request
     await tagIs(page, rfq.id, 'needs_check', { step: 'check_request', text: 'Needs you: check the request' });
     await expect(pane(page)).not.toHaveAttribute('data-wide', '');
-    if (await page.getByTestId('name-ok').count()) await page.getByTestId('name-ok').check();
+    if (await page.getByTestId('name-ok').count()) await page.getByTestId('name-ok').click();
     await expect(page.getByTestId('suggestions')).toHaveCount(0);
     await page.getByTestId('looks-right').click();
     await tagIs(page, rfq.id, 'needs_choose_partners', { step: 'ask_partners' });

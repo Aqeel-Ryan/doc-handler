@@ -116,7 +116,7 @@ test.describe('the click count', () => {
 
       // ---- Check the request
       await expect(page.getByTestId('check-request-page')).toBeVisible();
-      if (c === 'b') await page.getByTestId('name-ok').check();
+      if (c === 'b') await page.getByTestId('name-ok').click();
       else await expect(page.getByTestId('name-confirm')).toHaveCount(0);
       await page.getByTestId('looks-right').click();
       // ---- Ask the partners: the pane moved on by itself to the drafts (nothing was sent)

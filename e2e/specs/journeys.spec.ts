@@ -68,8 +68,8 @@ async function toRfq(page: Page) {
 /** On "Check the request": what waits for an answer is ticked by the person (the customer's name made from the mail, an address that did not come from a verified sender); nothing is posted until "Looks right". */
 async function tickAnswers(page: Page, lang: Lang) {
   if (await page.getByTestId('name-confirm').count()) {
-    await expect(page.getByTestId('name-confirm')).toContainText(say(lang, 'Customer name not confirmed', 'اسم العميل غير مؤكد'));
-    await page.getByTestId('name-ok').check();
+    await expect(page.getByTestId('name-confirm')).toContainText(say(lang, 'Customer name', 'اسم العميل'));
+    await page.getByTestId('name-ok').click();
   }
   if (await page.getByTestId('address-ok').count()) await page.getByTestId('address-ok').check();
 }
@@ -185,7 +185,7 @@ test.describe('journeys', () => {
 
     // the customer's name was made from the mail: confirmed with a click; the address came from the verified sender, so it is confirmed already
     await toScreen(k, 'check');
-    await expect(k.getByTestId('name-ok')).not.toBeChecked();   // nothing is answered for the person
+    await expect(k.getByTestId('name-ok')).toBeVisible();   // nothing is answered for the person
     await expect(k.getByTestId('address-ok')).toHaveCount(0);
 
     // partner requests: ONE "Looks right" press drafts them, then one is sent with one press (never naming the customer)
@@ -290,7 +290,7 @@ test.describe('journeys', () => {
     await expect(page.getByTestId('address-confirm')).toContainText(say(lang, 'Address not confirmed', 'العنوان غير مؤكد'));
 
     // a partner request goes (the name ticked, the address left alone); the partner's answer came by phone, so the Owner pastes it, where a person would
-    if (await page.getByTestId('name-confirm').count()) await page.getByTestId('name-ok').check();
+    if (await page.getByTestId('name-confirm').count()) await page.getByTestId('name-ok').click();
     await page.getByTestId('looks-right').click();
     await page.getByTestId('start-sourcing').click();
     await expect(page.getByTestId('asked-partners')).toBeVisible();

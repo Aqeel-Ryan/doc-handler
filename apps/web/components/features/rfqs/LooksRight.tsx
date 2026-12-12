@@ -9,8 +9,8 @@ export function LooksRight({ canEdit, started, busy, pending, onGo, onSave, refu
   return (
     <div className="stack" data-testid="looks-right-box">
       {shown && <p className="form-error" role="alert" data-testid="refusal-start">{refusal.text}</p>}
-      {!started && <div><button type="button" className="button primary" data-testid="looks-right" disabled={busy || !canEdit} onClick={onGo}><Icon name="check" /><T>Confirm request details</T></button></div>}
-      {started && pending && canEdit && <div><button type="button" className="button primary" data-testid="check-save" disabled={busy} onClick={onSave}><Icon name="check" /><T>Save these answers</T></button></div>}
+      {!started && <div><button type="button" className="button primary small" data-testid="looks-right" disabled={busy || !canEdit} onClick={onGo}><Icon name="check" size={16} /><T>Confirm request details</T></button></div>}
+      {started && pending && canEdit && <div><button type="button" className="button primary small" data-testid="check-save" disabled={busy} onClick={onSave}><Icon name="check" size={16} /><T>Save these answers</T></button></div>}
     </div>
   );
 }

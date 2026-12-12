@@ -39,7 +39,7 @@ One RFQ's details and its history, to read. All the work on an RFQ happens in th
 
 **Why do I not see Open in the inbox?** You have no inbox (a manager), or the RFQ is not yours to work (for example you passed it on).
 
-**What does "Customer name not confirmed" stop?** A quotation draft. You confirm the name on the step **Check the request** in the pane (**This name is right**).
+**What does an unconfirmed customer name stop?** A quotation draft. You confirm the name on the step **Check the request** in the pane (**Confirm** beside the customer name).
 
 ## Related screens
 

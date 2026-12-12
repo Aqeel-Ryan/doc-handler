@@ -103,20 +103,26 @@ export function CustomerPick({ need, customer, value, onChange, refusal }: { nee
  */
 export function NameConfirm({ name, source, canEdit, value, onChange, refusal, busy, onConfirm, onSave }: { name: string; source: string | null | undefined; canEdit: boolean; value: CheckAnswers['name']; onChange: (v: CheckAnswers['name']) => void; refusal: RefusalState | null; busy: boolean; onConfirm: () => void; onSave: () => void }) {
   const how = source ? NAME_SOURCE_WORDS[source] : undefined;
+  const tr = useTr();
   return (
-    <div className="notice" data-testid="name-confirm" role="status">
-      <p style={{ margin: '0 0 8px', display: 'flex', gap: 8, alignItems: 'center' }}><Icon name="alert" />
-        <span><b><T>Customer name not confirmed:</T></b> <Latin>{name}</Latin>{how ? <> (<TD>{how}</TD>)</> : null}. <T>Partner requests can go ahead. A quotation cannot be drafted until you confirm the name.</T></span></p>
-      {canEdit && (
-        <div className="stack" style={{ gap: 6 }}>
-          <label className="check-row"><input type="radio" name="customerNameAnswer" data-testid="name-ok" checked={value.mode === 'ok'} disabled={busy} onChange={onConfirm} /><span><T>This name is right</T></span></label>
-          <label className="check-row"><input type="radio" name="customerNameAnswer" data-testid="name-edit" checked={value.mode === 'edit'} disabled={busy} onChange={() => onChange({ ...value, mode: 'edit' })} /><span><T>Correct it</T></span></label>
-          {value.mode === 'edit' && (
-            <>
-            <label className="field" style={{ margin: 0 }}><span className="visually-hidden"><T>Customer name</T></span><input className="input" name="customerName" dir="auto" data-testid="name-input" value={value.text} onChange={(e) => onChange({ ...value, text: e.target.value })} /></label>
-            <div><button type="button" className="button small" data-testid="name-save" disabled={busy || !value.text.trim()} onClick={onSave}><T>Save</T></button></div>
-            </>
-          )}
+    <div className="notice name-confirm" data-testid="name-confirm" role="status">
+      {/* the name first and alone, then the two things a person can do with it (owner, 13 Dec: the name was hard to find in a long sentence) */}
+      <div className="name-confirm-row">
+        <span className="name-confirm-label"><T>Customer name:</T></span>
+        <b className="name-confirm-value" dir="auto"><Latin>{name}</Latin></b>
+        {canEdit && value.mode !== 'edit' && (
+          <span className="name-confirm-actions">
+            <button type="button" className="button small primary" data-testid="name-ok" disabled={busy} onClick={onConfirm}><Icon name="check" size={16} /><T>Confirm</T></button>
+            <button type="button" className="button small" data-testid="name-edit" disabled={busy} onClick={() => onChange({ ...value, mode: 'edit' })}><T>Edit</T></button>
+          </span>
+        )}
+      </div>
+      {value.mode !== 'edit' && <p className="name-confirm-hint small">{how ? <>(<TD>{how}</TD>). </> : null}<T>Partner requests can go ahead. A quotation cannot be drafted until you confirm the name.</T></p>}
+      {canEdit && value.mode === 'edit' && (
+        <div className="name-confirm-edit">
+          <label className="field" style={{ margin: 0 }}><span className="visually-hidden"><T>Customer name</T></span><input className="input" name="customerName" dir="auto" data-testid="name-input" autoFocus value={value.text} onChange={(e) => onChange({ ...value, text: e.target.value })} aria-label={tr('Customer name')} /></label>
+          <button type="button" className="button small primary" data-testid="name-save" disabled={busy || !value.text.trim()} onClick={onSave}><T>Save</T></button>
+          <button type="button" className="button small" data-testid="name-cancel" disabled={busy} onClick={() => onChange({ ...value, mode: 'none', text: '' })}><T>Cancel</T></button>
         </div>
       )}
       <Refusal answer="name" refusal={refusal} />

@@ -61,9 +61,9 @@ test.describe('the review screens show the server\'s checks', () => {
     const lang = langOf(info), t = tag(lang);
     const rfq = await mailRfq(page, lang, t);
     await toScreen(page, rfq.id, 'check');
-    await expect(page.getByTestId('name-confirm')).toContainText(say(lang, 'Customer name not confirmed', 'اسم العميل غير مؤكد'));
+    await expect(page.getByTestId('name-confirm')).toContainText(say(lang, 'Customer name', 'اسم العميل'));
     await expect(page.getByTestId('name-confirm')).toContainText(say(lang, 'A quotation cannot be drafted until you confirm the name', 'لا يمكن إعداد عرض سعر قبل تأكيد الاسم'));
-    await expect(page.getByTestId('name-ok')).not.toBeChecked();   // nothing is answered for the person
+    await expect(page.getByTestId('name-ok')).toBeVisible();   // nothing is answered for the person
     await page.getByTestId('looks-right').click();   // the partners are asked; the name is not ticked
     await page.getByTestId('start-sourcing').click();
     await expect(page.getByTestId('asked-partners')).toBeVisible();

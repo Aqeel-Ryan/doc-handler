@@ -27,8 +27,9 @@ test('a customer name made from a mail is "not confirmed": selecting the existin
   const name = `Unconfirmed Click Co ${langOf(info)}`;
   const id = await openRfqOf(page, name);
   await expect(page.getByTestId('name-confirm')).toContainText(name);
-  await expect(page.getByTestId('name-ok')).not.toBeChecked();   // nothing is answered for the person
-  await page.getByTestId('name-ok').check();
+  await expect(page.getByTestId('name-ok')).toBeVisible();   // nothing is answered for the person
+  await page.getByTestId('rfq-panel').screenshot({ path: `e2e/.results/name-confirm-${langOf(info)}.png` });
+  await page.getByTestId('name-ok').click();
 
   await expect(page.getByTestId('name-confirm')).toHaveCount(0);
   await page.reload();
@@ -39,7 +40,7 @@ test('a customer name made from a mail is "not confirmed": selecting the existin
 
 test('the name can be corrected instead: the new name is kept and confirmed', async ({ page }, info) => {
   await openRfqOf(page, `Unconfirmed Edit Co ${langOf(info)}`);
-  await page.getByTestId('name-edit').check();
+  await page.getByTestId('name-edit').click();
   await page.locator('input[name="customerName"]').fill(`Edit Company ${langOf(info)} W.L.L.`);
   await page.getByTestId('name-save').click();
   await expect(page.getByTestId('name-confirm')).toHaveCount(0);
