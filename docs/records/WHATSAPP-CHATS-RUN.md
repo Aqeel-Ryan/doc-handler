@@ -1,8 +1,8 @@
-# WhatsApp chat recording run, 2026-12-09
+# WhatsApp chat recording run, 2026-12-12
 
 The 20 synthetic English chats (fixtures/whatsapp-chats/chats.json) through readEnquiry as the customer line reads them (messages joined with a newline, no sender, no subject), date line 2026-12-08: the request evals/whatsapp.eval.ts replays.
-Live calls: 17 answered, 0 refused/failed (cap 30, counting both); cost from the usage log USD 0.003877 (cap 0.15). Tokens: 1356 in, 6065 out.
-Chats with no reading yet: 0. Scored units (enquiry or not, truth fields, names and phones hidden) in the chats read: 106/119. Names or phones that would reach the model: 0.
+Live calls: 17 answered, 0 refused/failed (cap 30, counting both); cost from the usage log USD 0.003819 (cap 0.05). Tokens: 1356 in, 5941 out.
+Chats with no reading yet: 0. Scored units (enquiry or not, truth fields, names and phones hidden) in the chats read: 107/119. Names or phones that would reach the model: 0.
 
 | chat | kind | reading | fields right | shown to the model (must be none) |
 |---|---|---|---|---|
@@ -18,7 +18,7 @@ Chats with no reading yet: 0. Scored units (enquiry or not, truth fields, names 
 | wa10 | not-rfq shipping words | read | 1/1 | none |
 | wa11 | single reefer | read | 6/6 | none |
 | wa12 | single dangerous goods | read | 8/8 | none |
-| wa13 | fragments with a correction | read | 4/6 | none |
+| wa13 | fragments with a correction | read | 5/6 | none |
 | wa14 | single air | read | 7/7 | none |
 | wa15 | fragments road part load | read | 6/6 | none |
 | wa16 | single terse | read | 5/5 | none |
@@ -30,7 +30,6 @@ Chats with no reading yet: 0. Scored units (enquiry or not, truth fields, names 
 ## Misses
 - **wa03** dest: expected "QADOH"
 - **wa06** origin: expected "CNSGH"
-- **wa13** origin: expected "CNSGH"
 - **wa13** count: expected 2
 - **wa17** enquiry: expected true
 - **wa17** mode: expected "FCL"

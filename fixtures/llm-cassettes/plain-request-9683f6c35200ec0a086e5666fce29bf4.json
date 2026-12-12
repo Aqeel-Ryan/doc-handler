@@ -1,0 +1,32 @@
+{
+  "task": "plain-request",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 81,
+  "output_tokens": 196,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "CUSTOMER_1",
+    "mode": "FCL",
+    "origin": "Shanghai",
+    "destination": "Hamad port",
+    "goods": "toys",
+    "container_type": "40HC",
+    "container_count": 5,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "certain",
+    "unsure_fields": [],
+    "contact_name": "",
+    "contact_email": ""
+  },
+  "recorded_at": "2026-12-12T21:03:07.475Z"
+}

@@ -1,0 +1,65 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 98,
+  "output_tokens": 431,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "none",
+    "origin": "",
+    "destination": "",
+    "goods": "acetone",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "goods"
+    ],
+    "piece_size": {
+      "length": 80,
+      "width": 60,
+      "height": 50,
+      "unit": "cm",
+      "sentence": "boxes are 80x60x50cm, 25kgs each, do not stak pls."
+    },
+    "piece_weight": {
+      "value": 25,
+      "unit": "kg",
+      "sentence": "boxes are 80x60x50cm, 25kgs each, do not stak pls."
+    },
+    "stackable": {
+      "value": "no",
+      "sentence": "boxes are 80x60x50cm, 25kgs each, do not stak pls."
+    },
+    "dangerous_goods": {
+      "value": "yes",
+      "un_numbers": [
+        "1090"
+      ],
+      "classes": [
+        "3"
+      ],
+      "sentence": "hi pls quote for acetone, its dangrous goods UN 1090 class 3."
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-12T21:06:34.878Z"
+}

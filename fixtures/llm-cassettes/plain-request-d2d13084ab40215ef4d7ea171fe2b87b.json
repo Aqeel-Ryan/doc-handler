@@ -1,0 +1,35 @@
+{
+  "task": "plain-request",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 97,
+  "output_tokens": 220,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "CUSTOMER_1",
+    "mode": "FTL",
+    "origin": "Dammam",
+    "destination": "Doha",
+    "goods": "steel",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 2,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 44000,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "mode",
+      "weight_kg"
+    ],
+    "contact_name": "Faisal",
+    "contact_email": "OUTSIDE_EMAIL_1"
+  },
+  "recorded_at": "2026-12-12T21:02:58.345Z"
+}

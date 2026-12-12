@@ -1,12 +1,12 @@
-# Model recording run, 2026-12-09
+# Model recording run, 2026-12-12
 
-Synthetic mail only (fixtures/mail-cases). 82 cases. Live calls: 63 answered, 0 refused/failed (cap 150, counting both); cost from the usage log USD 0.015448 (cap 0.15).
-Tokens: 8734 in, 22929 out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): 0.
+Synthetic mail only (fixtures/mail-cases). 82 cases. Live calls: 78 answered, 0 refused/failed (cap 150, counting both); cost from the usage log USD 0.017842 (cap 0.5).
+Tokens: 10416 in, 25673 out. Failed reads in the usage log (refused calls, and requests the cap or a stop turned away unsent): 0.
 
 ## Per task
-- enquiry (claude-haiku-5-5): 63 calls, USD 0.015448
-- mail-classify (claude-haiku-5-5): 0 calls, USD 0.000000
-- plain-request (claude-haiku-5-5): 0 calls, USD 0.000000
+- enquiry (claude-haiku-5-5): 63 calls, USD 0.015421
+- mail-classify (claude-haiku-5-5): 7 calls, USD 0.001050
+- plain-request (claude-haiku-5-5): 8 calls, USD 0.001371
 
 ## Outcomes: rules alone matched a person's reading in 73 of 82; the whole flow with the model in 82 of 82; the outcome differed between the two in 10.
 
@@ -46,7 +46,7 @@ Tokens: 8734 in, 22929 out. Failed reads in the usage log (refused calls, and re
 | fwd-inline | forward | rfq | rfq | rfq | agree |
 | fwd-ar | forward | rfq | rfq | rfq | agree |
 | fwd-of-fwd | forward | rfq | rfq | rfq | agree |
-| fwd-no-details | forward | card | card | card (probably not an RFQ) [answer_to_questions] | 2 |
+| fwd-no-details | forward | card | card | card [unclear] | 2 |
 | plain-1 | plain | rfq | rfq | rfq | agree |
 | plain-2 | plain | rfq | rfq | rfq | agree |
 | plain-3 | plain | rfq | rfq | rfq | agree |
@@ -59,18 +59,18 @@ Tokens: 8734 in, 22929 out. Failed reads in the usage log (refused calls, and re
 | h-legal | hard/footer | rfq | rfq | rfq | agree |
 | h-quoted-old | hard/quoted-history | rfq | rfq | rfq | agree |
 | h-two-routes | hard/two-routes | rfq | rfq | rfq | agree |
-| h-two-sizes | hard/two-sizes | rfq | rfq | rfq | 1 |
+| h-two-sizes | hard/two-sizes | rfq | rfq | rfq | agree |
 | h-dg | hard/dangerous | rfq | rfq | rfq | agree |
 | h-reefer | hard/reefer | rfq | rfq | rfq | agree |
 | h-oog | hard/out-of-gauge | rfq | rfq | rfq | agree |
 | h-doha-sea | hard/doha | rfq | rfq | rfq | agree |
 | h-doha-air | hard/doha | rfq | rfq | rfq | agree |
 | h-each-tons | hard/per-unit | rfq | rfq | rfq | 1 |
-| h-each-pallet | hard/per-unit | rfq | rfq | rfq | agree |
+| h-each-pallet | hard/per-unit | rfq | rfq | rfq | 1 |
 | h-date-dmy | hard/dates | rfq | rfq | rfq | agree |
 | h-date-written | hard/dates | rfq | rfq | rfq | agree |
 | h-mixed-ar-en | hard/mixed-language | rfq | rfq | rfq | agree |
-| h-mixed-lcl | hard/mixed-language | rfq | rfq | rfq | 1 |
+| h-mixed-lcl | hard/mixed-language | rfq | rfq | rfq | agree |
 | h-arabic-indic | hard/arabic-indic | rfq | rfq | rfq | agree |
 | h-arabic-indic-air | hard/arabic-indic | rfq | rfq | rfq | agree |
 | h-lbs | hard/units | rfq | rfq | rfq | agree |
@@ -105,11 +105,10 @@ Tokens: 8734 in, 22929 out. Failed reads in the usage log (refused calls, and re
 - **ar-sea-2** (ar/sea) count: NEITHER read it (truth "1")
 - **ar-sea-2** (ar/sea) model values NOT in the mail (dropped by the check): container_count=1
 - **ar-road-1** (ar/road) origin: rules "Dammam" / model "الدمام" / truth "الدمام": MODEL right
-- **fwd-no-details** (forward) outcome: rules card / with model card (probably not an RFQ) [answer_to_questions] / truth card: both wrong
+- **fwd-no-details** (forward) outcome: rules card / with model card [unclear] / truth card: both wrong
 - **fwd-no-details** (forward) the model said "not an enquiry" (truth: card)
-- **h-two-sizes** (hard/two-sizes) model values NOT in the mail (dropped by the check): container_count=3
 - **h-each-tons** (hard/per-unit) the model call FAILED (rules stand)
-- **h-mixed-lcl** (hard/mixed-language) origin: rules "Hamburg Hi" / model "Hamburg" / truth "Hamburg": MODEL right
+- **h-each-pallet** (hard/per-unit) model values NOT in the mail (dropped by the check): weight_kg=2700
 - **h-container-vague** (hard/vague) mode: rules read nothing / model "FCL" / truth "FCL": MODEL right (it filled a gap)
 - **h-subject-route** (hard/subject-only) outcome: rules card / with model rfq / truth rfq: MODEL right
 - **h-short-answer** (classify/answer) outcome: rules card / with model card (probably not an RFQ) [answer_to_questions] / truth card (probably not an RFQ): MODEL right

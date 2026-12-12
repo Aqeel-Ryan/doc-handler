@@ -1,0 +1,34 @@
+{
+  "task": "plain-request",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 98,
+  "output_tokens": 215,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "CUSTOMER_1",
+    "mode": "FTL",
+    "origin": "Jeddah",
+    "destination": "Doha",
+    "goods": "rebar",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 1,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 24000,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "mode"
+    ],
+    "contact_name": "Imran",
+    "contact_email": "OUTSIDE_EMAIL_1"
+  },
+  "recorded_at": "2026-12-12T21:03:05.508Z"
+}

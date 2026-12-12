@@ -1,0 +1,69 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 143,
+  "output_tokens": 528,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "none",
+    "origin": "",
+    "destination": "",
+    "goods": "Batteries: UN 2794 (batteries, wet, acid, class 8) and UN 3481 (class 9) battery packs",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "mode",
+      "origin",
+      "destination"
+    ],
+    "piece_size": {
+      "length": 50,
+      "width": 40,
+      "height": 30,
+      "unit": "cm",
+      "sentence": "Each pack measures 50 x 40 x 30 cm and weighs 22 kg."
+    },
+    "piece_weight": {
+      "value": 22,
+      "unit": "kg",
+      "sentence": "Each pack measures 50 x 40 x 30 cm and weighs 22 kg."
+    },
+    "stackable": {
+      "value": "yes",
+      "sentence": "Stackable up to 2 high."
+    },
+    "dangerous_goods": {
+      "value": "yes",
+      "un_numbers": [
+        "2794",
+        "3481"
+      ],
+      "classes": [
+        "8",
+        "9"
+      ],
+      "sentence": "We have two types of batteries: UN 2794 (batteries, wet, acid, class 8) and UN 3481 (class 9)."
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-12T21:06:46.329Z"
+}

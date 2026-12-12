@@ -144,10 +144,11 @@ describe('who has an inbox and where people land', () => {
 
 describe('the page policy and the attachment policy', () => {
   const at = (p: string) => middleware(new NextRequest(`http://localhost:3110${p}`, { headers: { cookie: 'spot_session=t' } }));
-  it('https pictures may load on the inbox page only (the frame\'s own policy refuses them until "Show images")', () => {
+  it('https pictures may load on the inbox page and the mail\'s own window only (a mail\'s pictures load when it is opened, owner ruling 12 Dec 2026)', () => {
     expect(cspHeaders('n', { dev: false, enforceScripts: false, mailImages: true }).enforced).toContain("img-src 'self' data: blob: https:");
     expect(cspHeaders('n', { dev: false, enforceScripts: false }).enforced).toContain("img-src 'self' data: blob:;");
     expect(at('/inbox').headers.get('content-security-policy')).toContain('https:');
+    expect(at('/inbox/read').headers.get('content-security-policy')).toContain('https:');
     expect(at('/rfqs').headers.get('content-security-policy')).not.toContain('https:');
   });
   it('a mail attachment keeps the policy that lets it do nothing', () => {

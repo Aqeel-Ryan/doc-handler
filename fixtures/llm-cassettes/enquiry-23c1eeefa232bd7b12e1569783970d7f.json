@@ -1,0 +1,61 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 105,
+  "output_tokens": 423,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "FTL",
+    "origin": "NYC",
+    "destination": "Toronto",
+    "goods": "cartons",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 40,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "mode"
+    ],
+    "piece_size": {
+      "length": 24,
+      "width": 18,
+      "height": 12,
+      "unit": "in",
+      "sentence": "Each carton is 24 x 18 x 12 in and weighs 55 lb."
+    },
+    "piece_weight": {
+      "value": 55,
+      "unit": "lb",
+      "sentence": "Each carton is 24 x 18 x 12 in and weighs 55 lb."
+    },
+    "stackable": {
+      "value": "not_stated",
+      "sentence": ""
+    },
+    "dangerous_goods": {
+      "value": "not_stated",
+      "un_numbers": [],
+      "classes": [],
+      "sentence": ""
+    },
+    "temperature": {
+      "mode": "not_stated",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": ""
+    }
+  },
+  "recorded_at": "2026-12-12T21:06:06.044Z"
+}

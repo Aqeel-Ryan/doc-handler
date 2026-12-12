@@ -1,0 +1,30 @@
+{
+  "task": "mail-classify",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 153,
+  "output_tokens": 156,
+  "answer": {
+    "kind": "partner_rates",
+    "customer_name": "",
+    "mode": "none",
+    "origin": "",
+    "destination": "",
+    "goods": "",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "certain",
+    "unsure_fields": []
+  },
+  "recorded_at": "2026-12-12T21:04:21.208Z"
+}

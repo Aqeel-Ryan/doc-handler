@@ -226,6 +226,8 @@ test.describe('reading', () => {
     await win.goto(`/inbox/read?mb=${mb}&id=m-remote`);
     await expect(win.getByTestId('mail-frame')).toBeVisible();
     await expect(win.getByTestId('images-blocked')).toHaveCount(0);
+    // and the picture really shows in that window (the page's own policy allows it there too)
+    await expect(win.frameLocator('[data-testid="mail-frame"]').locator('img[src^="https://images.e2e.invalid/"]')).toHaveCount(1);
     await win.close();
   });
 

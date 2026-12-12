@@ -1,0 +1,68 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 152,
+  "output_tokens": 412,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "none",
+    "origin": "",
+    "destination": "",
+    "goods": "fuel samples in drums",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "2026-05-15",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "mode",
+      "origin",
+      "destination",
+      "needed_by"
+    ],
+    "piece_size": {
+      "length": 0,
+      "width": 0,
+      "height": 0,
+      "unit": "none",
+      "sentence": ""
+    },
+    "piece_weight": {
+      "value": 200,
+      "unit": "kg",
+      "sentence": "sending fuel samples, UN1203 class 3, in drums, each drum 200 kg."
+    },
+    "stackable": {
+      "value": "not_stated",
+      "sentence": ""
+    },
+    "dangerous_goods": {
+      "value": "yes",
+      "un_numbers": [
+        "1203"
+      ],
+      "classes": [
+        "3"
+      ],
+      "sentence": "sending fuel samples, UN1203 class 3, in drums, each drum 200 kg."
+    },
+    "temperature": {
+      "mode": "range",
+      "min": "",
+      "max": "30",
+      "unit": "C",
+      "sentence": "Keep below 30C."
+    }
+  },
+  "recorded_at": "2026-12-12T21:06:49.035Z"
+}

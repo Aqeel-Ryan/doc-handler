@@ -349,8 +349,8 @@
     },
     "withModel": {
       "outcome": "card",
-      "label": "probably_not_rfq",
-      "kind": "answer_to_questions",
+      "label": null,
+      "kind": "unclear",
       "readBy": null
     }
   },

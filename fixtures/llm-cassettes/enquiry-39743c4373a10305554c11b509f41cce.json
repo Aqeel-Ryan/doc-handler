@@ -1,0 +1,67 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 142,
+  "output_tokens": 485,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "",
+    "mode": "none",
+    "origin": "",
+    "destination": "",
+    "goods": "samples classified IMO class 6.1, UN 2810",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "mode",
+      "origin",
+      "destination"
+    ],
+    "piece_size": {
+      "length": 45,
+      "width": 35,
+      "height": 30,
+      "unit": "cm",
+      "sentence": "Gross weight per carton 9.5 kg, carton 45 x 35 x 30 cm."
+    },
+    "piece_weight": {
+      "value": 9.5,
+      "unit": "kg",
+      "sentence": "Gross weight per carton 9.5 kg, carton 45 x 35 x 30 cm."
+    },
+    "stackable": {
+      "value": "no",
+      "sentence": "Stackable: NO."
+    },
+    "dangerous_goods": {
+      "value": "yes",
+      "un_numbers": [
+        "2810"
+      ],
+      "classes": [
+        "6.1"
+      ],
+      "sentence": "samples classified IMO class 6.1, UN 2810."
+    },
+    "temperature": {
+      "mode": "chilled",
+      "min": "",
+      "max": "",
+      "unit": "none",
+      "sentence": "Transport chilled please."
+    }
+  },
+  "recorded_at": "2026-12-12T21:06:58.170Z"
+}

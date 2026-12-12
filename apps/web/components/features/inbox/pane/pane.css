@@ -24,7 +24,8 @@
 /* the step rail: done, current, later */
 .pane-rail ol { position: relative; list-style: none; margin: 0; padding: 0; display: flex; gap: 4px; overflow-x: auto; padding-block: 4px; }
 .pane-step-btn { display: inline-flex; white-space: nowrap; align-items: center; gap: 6px; min-block-size: 32px; padding: 4px 10px; border: 1px solid var(--hairline); border-radius: var(--r-chip); background: var(--surface); cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink); text-align: start; }
-.pane-step-btn:hover:not(:disabled) { background: var(--ground); }
+.pane-step-btn:hover:not(:disabled):not([data-static]) { background: var(--ground); }
+.pane-step-btn[data-static] { cursor: default; }
 .pane-step-btn[data-mark="done"] { color: var(--ok-text); }
 .pane-step-btn[data-mark="current"] { border-color: var(--accent); }
 .pane-step-btn[data-mark="later"] { color: var(--ink-secondary); cursor: default; border-style: dashed; }

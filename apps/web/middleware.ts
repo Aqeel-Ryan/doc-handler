@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { cspHeaders } from './lib/csp';
+import { cspHeaders, mailImagesPath } from './lib/csp';
 import { publicOrigin } from './lib/public-origin';
 
 /** Pages and calls open without a session: sign-in, the invite page and its accept call, the health check, CSP reports and static files. */
@@ -21,7 +21,7 @@ export function middleware(req: NextRequest) {
   const p = req.nextUrl.pathname;
   // A fresh random value per request. Next.js reads it from the policy on the REQUEST and puts it on the scripts it writes.
   const nonce = btoa(crypto.randomUUID());
-  const c = cspHeaders(nonce, { dev: process.env.NODE_ENV !== 'production', enforceScripts: process.env.CSP_SCRIPT_ENFORCE !== '0', mailImages: p === '/inbox' });
+  const c = cspHeaders(nonce, { dev: process.env.NODE_ENV !== 'production', enforceScripts: process.env.CSP_SCRIPT_ENFORCE !== '0', mailImages: mailImagesPath(p) });
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('Content-Security-Policy', c.reportOnly ? c.reportOnly : c.enforced);

@@ -1,8 +1,8 @@
-# Cargo blind-set recording run, 2026-12-09
+# Cargo blind-set recording run, 2026-12-12
 
 The 30 synthetic blind mails (fixtures/cargo-blind/cargo-facts-blind-30.json), task enquiry, date line 2026-12-08, no sender: the request evals/cargo.eval.ts (cargo-facts-merged) replays.
-Live calls: 30 answered, 0 refused/failed (cap 40, counting both); cost from the usage log USD 0.008446 (cap 0.15). Tokens: 4205 in, 13545 out.
-Mails with a model reading: 30; without: 0. Facts stated (in the mails with a reading): 81; right (shown right, or put to a person with a right reading): 77; shown: 54 (0 wrong, must stay 0); to a person: 23.
+Live calls: 30 answered, 0 refused/failed (cap 40, counting both); cost from the usage log USD 0.008524 (cap 0.1). Tokens: 4205 in, 13691 out.
+Mails with a model reading: 30; without: 0. Facts stated (in the mails with a reading): 81; right (shown right, or put to a person with a right reading): 77; shown: 55 (0 wrong, must stay 0); to a person: 22.
 
 | mail | model | facts shown | to a person | right |
 |---|---|---|---|---|
@@ -21,7 +21,7 @@ Mails with a model reading: 30; without: 0. Facts stated (in the mails with a re
 | cb13 | read | 1 (0 wrong) | 1 | 2 |
 | cb14 | read | 2 (0 wrong) | 0 | 2 |
 | cb15 | read | 2 (0 wrong) | 1 | 3 |
-| cb16 | read | 1 (0 wrong) | 2 | 3 |
+| cb16 | read | 2 (0 wrong) | 1 | 3 |
 | cb17 | read | 3 (0 wrong) | 1 | 4 |
 | cb18 | read | 1 (0 wrong) | 1 | 2 |
 | cb19 | read | 4 (0 wrong) | 0 | 4 |

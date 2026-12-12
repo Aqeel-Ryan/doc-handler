@@ -204,8 +204,9 @@ test.describe('the panel "What Aqeel found"', () => {
     await expect(pane).toBeVisible();
     const current = (await pane.getAttribute('data-current'))!;
     let reached = false;
-    for (let i = 0; i < 80 && !reached; i++) { await page.keyboard.press('Tab'); reached = await page.evaluate((k) => document.activeElement?.getAttribute('data-testid') === `pane-step-${k}`, current); }
-    expect(reached, 'Tab reaches the current step on the rail').toBe(true);
+    // the current step is a plain label now (a button for it did nothing, owner 12 Dec 2026): Tab reaches the first control of the step's own content
+    for (let i = 0; i < 80 && !reached; i++) { await page.keyboard.press('Tab'); reached = await page.evaluate((k) => !!document.activeElement?.closest(`[data-testid="pane-content-${k}"]`), current); }
+    expect(reached, 'Tab reaches the first control of the current step').toBe(true);
     await page.getByTestId('leave-focused-mail').click();
     const chip = page.getByTestId('filter-possible');
     await chip.focus();

@@ -43,7 +43,7 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
   const dupe = rfq.possibleDuplicateOf;
   const category = rfq.status === 'won' ? 'success' : ['lost', 'cancelled', 'expired'].includes(rfq.status) ? 'rejected' : 'ongoing';
   return (
-    <div className="page" data-testid="rfq-page">
+    <div className="page rfq-detail-page" data-testid="rfq-page">
       <nav className="rfq-breadcrumb"><Link href={`/rfqs?category=${category}`} className="task-link"><Icon name="arrowLeft" size={16} /><T>RFQs</T></Link></nav>
       <PageHead
         title={<Latin className="ref">{rfq.reference}</Latin>}
