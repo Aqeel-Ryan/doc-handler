@@ -2,12 +2,12 @@
 screen: Account
 path: /account
 who: Everyone signed in, for their own account only.
-updated: 2026-12-07
+updated: 2026-12-13
 ---
 
 # Account
 
-Verified against the code on 2026-12-07.
+Verified against the code on 2026-12-13 (round 7.4).
 
 ## What this screen is for
 
@@ -17,7 +17,7 @@ Your own details: your name, language and handle, your password, and two-step si
 
 1. **Change your name, language or handle.** Under "About you" (your email and role are shown and cannot be changed here) edit **Your name**, choose **Language** (English or العربية) and **Handle** (a short name used to pass an RFQ to you; lower case letters, numbers, dot, dash or underscore, up to 31 characters), then press **Save**. The screen switches language at once.
 2. **Change your password.** Under "Password" type **Current password** and **New password** (at least 10 characters) and press **Change password**. You see "Password changed".
-3. **Turn on two-step sign-in.**
+3. **Turn on two-step sign-in (optional).** It is off until you turn it on; nobody has to, the Admin and the Owner included (decision 76).
    1. Under "Two-step sign-in" type **Your password (to start)** and press **Set up two-step sign-in**.
    2. In your authenticator app, add an account and type in the key shown (or paste the whole address shown if the app asks for one).
    3. Type the 6-digit code the app shows and press **Turn on**.
@@ -34,6 +34,8 @@ Your own details: your name, language and handle, your password, and two-step si
 - It never turns two-step sign-in off without your password and a code.
 
 ## Things people ask
+
+**Do I have to set up two-step sign-in?** No. It is your own choice, unless your company switched on the requirement for everyone (then this page says so).
 
 **What app do I need?** Any authenticator app that takes a key or an address (a time-based 6-digit code).
 

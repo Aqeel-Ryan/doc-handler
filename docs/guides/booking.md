@@ -2,12 +2,12 @@
 screen: Booking
 path: /inbox (the RFQ pane of a won RFQ: steps Protection document, Booking confirmation, Hand-over)
 who: The coordinator the RFQ belongs to writes and sends, in the RFQ pane. Every send is a person's own press of Send.
-updated: 2026-12-09
+updated: 2026-12-13
 ---
 
 # Booking
 
-Verified against the code on 2026-12-09 (round 5.4).
+Verified against the code on 2026-12-13 (round 7.4).
 
 ## What this screen is for
 
@@ -23,7 +23,7 @@ The **Booking** card in the RFQ pane in the Inbox, under the **Outcome** card, o
 6. **Write the booking confirmation.** Press **Write the booking confirmation to <partner>**. Spot drafts a mail with the partner's own rate and the shipper, consignee and notify party. It holds no cost, no markup, no selling price and no customer's own reference. The partner sees the shipper's details only in this message. Read it, change it if you need to, and press **Send**. If you booked by phone or from your own mail instead, press **I sent it myself**; the card then says "sent from your own mail".
 7. **Booking confirmed.** After you send, the card says "Booking confirmed" and "You sent the booking confirmation to the partner. This is not the partner's guarantee: their reply, with the booking number, comes next." When the partner replies, type what they said under **Booking number**, **Vessel and voyage**, **Sailing date** and **Cut-off times** and press **Save these details**; the partner's reply text is shown on the card. If the partner declines the booking, press **The partner declined the booking** and choose why (No space or capacity, Does not serve this route, Does not take this cargo, No reason given, Another reason); reopen the RFQ to choose another option.
 8. **Hand-over documents.** Once a booking confirmation was sent, **For operations (PDF)**, **For operations (CSV)**, **For accounts (PDF)** and **For accounts (CSV)** appear. Operations has the shipment facts, the partner, the booking details you typed and no prices. Accounts has the selling price, the partners' rates and the cost, and no markup. Each lists only the partners whose booking confirmation was sent. They are for your team only. Each is a link: the PDF opens in a new browser tab (save it from there), the CSV downloads, and your browser or the screen tool may say "a file was saved". Beside each pair, **Prepare mail** makes a draft to ONE address inside the company with that document attached: type the address under **Send to (an address inside the company)**, press **Make the draft**, read it and press **Send** yourself (any address outside the company is refused, again at Send). Spot mails a document to nobody by itself.
-9. **Passed on by me.** At the moment you chose the first time (after the partner replies, or after you send the booking confirmation) the card says "This RFQ is now in "Passed on by me". It is still yours and you can still work on it." and links to **Open the list**. Nothing changes about who may edit it.
+9. **Passed on by me.** At the moment you chose the first time (after the partner replies, or after you send the booking confirmation) the card says "This RFQ is now in "Passed on by me". It is still yours and you can still work on it." and links to **Open the list**, which opens the page **RFQs** on the tab **Passed on by me**. Nothing changes about who may edit it.
 
 ## What Spot never does here
 
@@ -44,6 +44,6 @@ The **Booking** card in the RFQ pane in the Inbox, under the **Outcome** card, o
 
 ## Related screens
 
-The RFQ pane, Outcome, Partner protection document, My choices, Inbox (the smart folders Won and Passed on by me)
+The RFQ pane, Outcome, Partner protection document, My choices, RFQs (the tabs Won and Passed on by me), Inbox
 
 <!-- verified against: apps/web/components/features/booking/BookingCard.tsx, lib/booking.ts, components/features/inbox/pane/StepContent.tsx, lib/pane.ts; packages/outcome/src/service/booking.ts and handover.ts; apps/api/src/modules/booking; docs/records/rounds/ROUND-2.3.md -->

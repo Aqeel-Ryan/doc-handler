@@ -2,27 +2,27 @@
 screen: The RFQ pane
 path: /inbox (the RFQ pane: /inbox?rfq=<id>&step=<step>)
 who: Coordinators (and an Owner the Admin marked as also a coordinator), for their own RFQs and the unassigned ones. A manager, a plain Owner and the Admin have no inbox and no pane.
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # The RFQ pane (all the work on an RFQ, in the Inbox)
 
-Verified against the code on 2026-12-08.
+Verified against the code on 2026-12-13 (round 7.4).
 
 ## What the pane is for
 
 All the work on an RFQ happens in the Inbox, in the pane on the right of the mail you are reading, one step at a time. There are no separate pages for checking a request or reviewing a price any more, and no step leaves the mail screen: the mail list stays where it is.
 
-A customer's new request arrives in the company's **common mailbox** (for example rfq@your-company), not in your own: in the Inbox, under **Mailbox**, choose "rfq@... (common mailbox)". The request is a row there; when Spot could read it, it is already an RFQ (the row carries the reference and a tag), and when it could not it carries **Possible RFQ** (see that guide). Open the pane by pressing an RFQ's row in the mail list (all the mail of one RFQ is one row), a row of a smart folder (see the guide "Inbox"), or a link from an alert or from Aqeel. The pane always opens on the RFQ's next step: the one that needs doing now. Opening the pane, or looking at a step, never marks a mail read and never changes the RFQ's tag.
+A customer's new request usually arrives in the company's common mailbox (for example rfq@your-company). When Spot could read it, it is already an RFQ (its row carries the reference and a tag; an RFQ nobody has yet is under **Needs me**), and when it could not it carries **Possible RFQ** (see that guide). Open the pane by pressing an RFQ's row in the mail list (all the mail of one RFQ is one row), a row of a smart folder (see the guide "Inbox"), a reference on the page **RFQs** followed by **Open in the inbox**, or a link from an alert or from Aqeel. The pane always opens on the RFQ's next step: the one that needs doing now. Opening the pane, or looking at a step, never marks a mail read and never changes the RFQ's tag.
 
-At the top of the pane: the reference, the RFQ's state, its tag (whose turn it is and what is next, the same words as on its row in the mail list), the route, **Claim** (when nobody has it) or **Pass on** (when it is yours), and **Details and timeline**, which opens the RFQ's read-only page (see the guide "The RFQ page"). Under that, **What Aqeel found** folds open to show the fields read from the mail, what is still missing, who is waiting on whom and what changed since you last looked.
+At the top of the pane: the reference, the RFQ's state, its tag (whose turn it is and what is next, the same words as on its row in the mail list), the route, **Claim** (when nobody has it) or **Pass on** (when it is yours), and **Details and timeline**, which opens the RFQ's read-only page (see the guide "The RFQ page"). The link at the top of that page, **Inbox**, brings you back to this RFQ's pane. Under that, **What Aqeel found** folds open to show the fields read from the mail, what is still missing, who is waiting on whom and what changed since you last looked.
 
 ## The steps
 
-The rail under the header lists the steps in the order of the work:
+The steps run in this order of the work:
 
-1. **Check the request**: the customer, the name and address, the lanes, the cargo, the partners to ask.
-2. **Ask the partners**: the partner requests (each with its own **Send**, or Send all, which presses each Send in turn), the replies and the prices read from them.
+1. **Check the request**: the customer, the name and address, the lanes and the cargo. It ends with the button **Confirm request details**.
+2. **Ask the partners**: choose who to ask, draft the requests, send them (each with its own **Send**, or Send all, which presses each Send in turn), then the replies and the prices read from them.
 3. **Compare prices**: the options side by side, and your choice.
 4. **Set the price**: the markup, the validity, the payment terms, and the quotation draft.
 5. **Send the quotation**: the draft, its PDF, a manager's approval where needed, and **Send**.
@@ -30,7 +30,7 @@ The rail under the header lists the steps in the order of the work:
 
 When the RFQ is won, three more steps follow: **Protection document**, **Booking confirmation** and **Hand-over** (see the guides "Booking" and "Partner protection document"). A lost, expired or cancelled RFQ shows **Closed**.
 
-A step already done has a tick, the next step is marked as the one to do, and later steps cannot be opened yet. You may press an earlier step to look at it: the pane says "You are looking at an earlier step" with a button to go back to the next step. When the work moves on (you pressed a step's button, or a partner's reply arrived), the pane follows to the new next step by itself, unless you were looking back.
+Under the header the rail shows the step you are on. The steps already done are folded under **Previous steps**; press one to look at it, and the pane says "You are looking at an earlier step: {step}." with a button to go back to the next step. Later steps are not shown until the work gets there. When the work moves on (you pressed a step's button, or a partner's reply arrived), the pane follows to the new next step by itself, unless you were looking back.
 
 ## Widening the pane
 
@@ -40,11 +40,11 @@ For comparing prices, and for reading a draft or a document, the pane widens ove
 
 1. **The customer.** When the mail comes from an address that is already a contact of a customer, that customer is used. When the sender is not known, Spot makes the customer from the mail itself, so you do not have to add it first: the step shows **Customer name not confirmed: {name} (taken from the email address)** (or taken from the sender's name, or read from the mail) and **Partner requests can go ahead. A quotation cannot be drafted until you confirm the name.** Choose **This name is right**, or **Correct it** and type the name (see 2). Only when Spot cannot tell who the customer is at all, **pick the customer** from the list (see "On Check the request" below).
 1b. **Recommended from earlier reviews.** Values Spot filled in from earlier reviews (a place, a name, a customer, goods or a container type read from an image) are listed in a box with the mark Recommended, from N earlier reviews and an **Edit** button; the count says how many. There is no tick per field: the button at the bottom accepts what is shown, and **Edit** hands that field to you (a correction). Never a coverage answer, a price, a sanctions decision or a number from an image.
-2. If the customer's name came from a mail, choose **This name is right** (a radio button; it is one of the answers the one button posts), or choose **Correct it** and type the name.
-3. If the customer's address did not come from a verified sender, tick **This address is right**. (Name and address are one confirmation: they go together with the button.)
+2. If the customer's name came from a mail, choose **This name is right** (it is saved at once), or choose **Correct it**, type the name and press **Save**.
+3. If the customer's address did not come from a verified sender, tick **This address is right**; it is saved with the button **Confirm request details** (or **Save these answers**).
 4. If fields were read from an image, compare each with the attachment, correct what is wrong, and tick **I checked these fields against the attachment**.
-5. The places and the equipment are shown with the lanes; what is still missing is listed (fix it under **Edit details** on this same step). For a possible duplicate, write why it is not one: the note is the decision, and it releases the hold.
-6. Under **Who to ask** the partners that fit are ticked; untick one, or tick one that nearly fits.
+5. The places and the equipment are shown with the lanes, inside the folded block **What Aqeel found** on this step; what is still missing is listed (fix it under **Edit details** on this same step). For a possible duplicate, write why it is not one: the note is the decision, and it releases the hold.
+6. The partners are not chosen on this step: you choose them on the next step, **Ask the partners**.
 6b. **What the customer said about the pieces.** When the customer's mail states something about one piece (its size, its weight, that it cannot be stacked, dangerous goods, or a temperature), a card with this name lists each fact as plain words with its figure and the usual limit it is set beside, for example the longest piece against the inside length of a standard trailer. Under each flag you read "The customer wrote:" and the customer's own sentence, and "Limit: a standard dimension" or "Limit: an assumption". These are facts to look at, not instructions: the card never says what to do. A fact the customer did not state is not shown, and the card does not show at all when there is nothing to show. Beside each flag:
    - **Ask a colleague** makes a draft question about cargo acceptance for that flag (the same draft as the **Ask a colleague** card in the pane: you give a colleague's address inside the company, press **Make the draft**, then read it and press **Send** yourself; see the guide "Ask a colleague"). Only people who may change the RFQ see it.
    - **This was read wrongly: remove it** takes that fact off the RFQ when Spot read the sentence wrongly. It is recorded with your name on the timeline and in the audit log.
@@ -53,8 +53,8 @@ For comparing prices, and for reading a draft or a document, the pane widens ove
    - **Confirmed by you earlier on this RFQ**: you answered the same question, about the same words, on this RFQ before. Nothing wider is carried: another RFQ, another partner or other words ask again, and changing a fact the answer rests on (a place, the destination) asks again.
    - **Matches the customer's request**: a partner's coverage words agree with the customer's request, read from two different mails that did not come from the same party.
    - **Answered by the customer**: the customer's own reply to a question we sent named exactly one of the choices offered; the customer's sentence is shown beside the line.
-   Each of these lines has **Undo**. Undo removes the answer and asks the question again; the same words never answer it a second time. Spot never carries or matches a price, a sanctions answer, an approval or a figure read from an image. Pressing **Looks right** (or any review button) on an unassigned RFQ claims it for you.
-7. Press **Looks right, ask the partners**. Spot posts every answer of the step and writes one request per partner as a draft. Nothing is sent by this press: the pane moves on to **Ask the partners**, where you read each request and press its own **Send** (or **Send all**, which presses each Send in turn).
+   Each of these lines has **Undo**. Undo removes the answer and asks the question again; the same words never answer it a second time. Spot never carries or matches a price, a sanctions answer, an approval or a figure read from an image. Pressing **Confirm request details** (or any review button) on an unassigned RFQ claims it for you.
+7. Press **Confirm request details**. Spot saves the answers of the step and records on the timeline that the request was confirmed. It writes no partner drafts and sends nothing. If something is still missing, the press is refused and the step says what. The pane then moves on to **Ask the partners** (the tag says **Needs you: choose the partners**), where you choose who to ask and draft the requests (see the guide "Partner prices"). Each request goes only when you press its own **Send**.
 
 If the partners were asked already and a name or an address is still waiting, **Save these answers** posts the ticks without asking again.
 
@@ -64,13 +64,13 @@ If the partners were asked already and a name or an address is still waiting, **
 2. **A duplicate hold.** Check with the person who has the other RFQ, then write why in **Why it is not a duplicate (this releases the hold)**. The note is the decision: it goes with the step's button and is recorded.
 3. **Pick the customer.** Shown only when Spot could not tell who the customer is (for example a chat from a number no customer contact is confirmed for, or a request typed without a contact). Type two or more letters in **Search customers**, press the customer and choose the contact; **Choose another** changes it. A customer you pick from this list must already exist (add it on the Customers screen first, with the contact's phone number for a WhatsApp chat). A request from an unknown sender does not need this: Spot makes the customer from the mail and asks you to confirm the name (see step 1 above).
 4. **Fix what is missing.** The list uses plain names (Where it ships from, Where it ships to, How it moves, Container type, How many containers, and so on). For a place written but not confirmed, open **Edit details** and pick the place.
-5. **Edit details.** Press **Edit details**, change the mode, From, To, equipment and cargo fields (the same fields as New RFQ) and press **Save**. After saving, Spot rewrites its one draft of questions for the customer from what the RFQ still asks, so make your own edits to that draft last.
-6. **Read and edit the drafts.** Under "Drafts" each draft says who it goes to. While it is a draft you can change **Subject**, **Message** and **Language** and press **Save the draft**. If someone inside asked for the quote, **Send to the requester instead** (and **Send to the customer instead**) switches the recipient. The pane widens when you go into a draft's text. This **Drafts** card has no Send button: it is for reading and editing. A partner request is sent from **Ask the partners**, the quotation from **Send the quotation**, and words to the customer by pressing **Reply** on the customer's mail, where you read the mail and press **Send** yourself. Nothing leaves until you do.
+5. **Edit details.** Inside the folded block **What Aqeel found** press **Edit details** (a missing place also offers the link **Fix it under Edit details**), change the mode, From, To, equipment and cargo fields (the same fields as New RFQ) and press **Save**. After saving, Spot rewrites its one draft of questions for the customer from what the RFQ still asks, so make your own edits to that draft last.
+6. **Read and edit the drafts.** If drafts already exist (for example a question to the customer), under "Drafts" each draft says who it goes to. While it is a draft you can change **Subject**, **Message** and **Language** and press **Save the draft**. If someone inside asked for the quote, **Send to the requester instead** (and **Send to the customer instead**) switches the recipient. The pane widens when you go into a draft's text. This **Drafts** card has no Send button: it is for reading and editing. A partner request is sent from **Ask the partners**, the quotation from **Send the quotation**, and words to the customer by pressing **Reply** on the customer's mail, where you read the mail and press **Send** yourself. Nothing leaves until you do.
 7. **Take or pass on.** At the top of the pane: **Claim** when nobody has the RFQ (pressing any review button on an unassigned RFQ claims it too), **Pass on** when it is yours: choose the coordinator in "Pass it on to" and press **Confirm**. After you pass it on you can still read it but not change it. Nobody else reassigns an RFQ.
 
 ## Step 2: Ask the partners
 
-The partner requests, one draft per partner, each with its own **Send** (and Send all, which presses each Send in turn), the replies as they arrive and the prices read from them: see the guide "Partner prices". While the partners have not all replied and their wait time has not passed, the tag says **Waiting on partners** with how many replied. When a reply needs you (options to choose from, a price with no currency, readings that disagree, figures read from an image) the tag says **Needs you: a partner reply needs you**. When the wait time passed with no reply at all, it says **Needs you: no partner replied in time**. When prices are in, the pane moves on to **Compare prices**.
+Choose who to ask, draft the requests (one draft per partner, and nothing is ticked for you when the request needs reefer, dangerous goods or oversized handling: see the guide "Reefer cargo and partner marks"), send each with its own **Send** (and Send all, which presses each Send in turn), then the replies as they arrive and the prices read from them: see the guide "Partner prices". While the partners have not all replied and their wait time has not passed, the tag says **Waiting on partners** with how many replied. When a reply needs you (options to choose from, a price with no currency, readings that disagree, figures read from an image) the tag says **Needs you: a partner reply needs you**. When the wait time passed with no reply at all, it says **Needs you: no partner replied in time**. When prices are in, the pane moves on to **Compare prices**.
 
 ## Steps 3 and 4: Compare prices, Set the price
 
@@ -91,7 +91,7 @@ Once you apply the customer's change (the **Customer answer** card, on the step 
 ## Steps 5 and 6: Send the quotation, Customer’s answer
 
 1. **Send the quotation.** The quotation draft, its PDF and its **Send**. Read the mail, then press **Send** yourself. Where the terms need a manager's approval the card says so and the tag says **Waiting on your manager**; when the manager answers it says **Needs you: your manager answered** (see the guide "Manager's approval").
-2. **Customer’s answer.** After Send the tag says **Waiting on customer**. Two days before a sent quotation nobody answered stops being valid, the tag says that it lapses on that date, and the RFQ is under **Needs me**. When the customer answers, the tag says **Needs you: the customer answered** and the **Customer answer** card shows what they said (see the guide "Customer answer"). The **Outcome** card is on this step too (see the guide "Outcome").
+2. **Customer’s answer.** After Send the tag says **Waiting on customer**. While the customer has not answered, the buttons for lost, pause and cancel are folded under **Manage RFQ** at the bottom of the pane (see the guide "Outcome"). Two days before a sent quotation nobody answered stops being valid, the tag says that it lapses on that date, and the RFQ is under **Needs me**. When the customer answers, the tag says **Needs you: the customer answered** and the **Customer answer** card shows what they said (see the guide "Customer answer"). The **Outcome** card is on this step too (see the guide "Outcome").
 
 ## Parties named on the shipment
 
@@ -118,7 +118,7 @@ Nothing here sends by itself. Spot never reads the colleague's reply and never a
 A customer's request can come as a photo, a screenshot or a scanned PDF with nothing in the mail body (or only "see attached"). From the common mailbox or a contact you already know, Spot reads the pictures and makes the RFQ, with everything it read from them marked.
 
 - At the top you see **Read from an image: check it against the attachment**, then each field it read, the sentence the model copied from the picture for it, and the file it came from. The RFQ's details page shows **Image read: confirm** at the top. Spot does not keep the attachment (see below).
-- Spot cannot check these fields against any text, so **partner requests cannot start** (the step lists *Fields were read from an image: confirm them before asking partners* as still missing, and **Looks right, ask the partners** is refused) until you tick **I checked these fields against the attachment**. You can correct a value in its box first; a corrected value goes through the same checks as Edit details, and is marked *Corrected by a person*. The confirmation records who and when.
+- Spot cannot check these fields against any text, so **partner requests cannot start** (the step lists *Fields were read from an image: confirm them before asking partners* as still missing, and **Confirm request details** is refused) until you tick **I checked these fields against the attachment**. You can correct a value in its box first; a corrected value goes through the same checks as Edit details, and is marked *Corrected by a person*. The confirmation records who and when.
 - Only people who may edit the RFQ see the copied sentences. They are the customer's own words from the attachment, kept short (300 characters at most each).
 - **Names in scans are hidden where they can be read locally, not always.** Before a picture goes to the model, Spot reads its text on its own server, with two text readers whose findings are put together (a second reader was added in round 5.1: it finds more names, in handwriting and crowded pages). The names of your customers, partners and colleagues, email addresses and phone numbers it finds there are blacked out, and a short label is written in the black box (for example CUSTOMER_1), as is done for the text of a mail; the model's answer gets the real name back. A PDF page that has text is sent as text (with the names replaced, as in a mail); a page whose table cannot be rebuilt with confidence is sent as a picture instead, after the black-out, and then every page of that PDF goes the same way; a page with no text is a picture. If this local reading fails, the picture is not sent and you get the usual "could not be read" message. What the local reading cannot see (for example a name in a logo, a stamp or handwriting) may still reach the model. A name Spot restored from its own reading of the picture (one that is not in your records) is shown like every other value read from an image, under **Still need you**, and counts only when you confirm the fields. Where a name touches an amount, an id or a date, the black box is cut around the figure so the figure always stays readable; a letter or two of the name may then stay visible ("partly visible"). On Spot's test pages (synthetic, 91 names written in five ways):
 
@@ -151,13 +151,17 @@ It never sends by itself, never chooses a price, never confirms a name, an addre
 
 **Where did the Check the request and Review the price pages go?** Into the pane, as its steps. An old link to them opens the pane on the matching step.
 
+**Where did the button Looks right, ask the partners go?** It is now **Confirm request details**, which drafts nothing. The partners are chosen and their requests drafted on the next step, **Ask the partners**.
+
+**Why does the step I am on do nothing when I press it?** It is a plain label, not a button. Pressing a step name works only for finished steps, under **Previous steps**.
+
 **Why does the pane open on a step I did not choose?** It opens on the next step of the work. Press an earlier step on the rail to look at it.
 
 **Why can I not open a later step?** Later steps open when the work gets there.
 
 **The pane covers the mail I was reading.** It is widened. Press **Narrow** or Esc.
 
-**Where is the history of the RFQ?** Press **Details and timeline** at the top of the pane.
+**Where is the history of the RFQ?** Press **Details and timeline** at the top of the pane. Its link **Inbox** brings you back to the pane.
 
 ## Related screens
 

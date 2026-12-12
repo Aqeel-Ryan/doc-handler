@@ -2,7 +2,9 @@
 
 These guides are written for a freight coordinator who is not technical. They are the only source Aqeel (the in-app assistant, Round 9) uses to answer "how do I..." questions, so each one says what the screen really does today, in the words the screen uses. They are plain Markdown files, one per screen, indexed by their front matter.
 
-Last full check: 2026-12-03 (the RFQ screens again on 2026-12-08, round 3.2: all RFQ work moved into the RFQ pane in the Inbox), by reading the code (web screens, API controllers, the intake, sourcing, mail and access packages) and `docs/plans/SPOT-PLAN.md`. The app was not run for this check.
+Last full check: 2026-12-13 (round 7.4), by reading the code (web screens, API controllers, the intake, sourcing, mail and access packages) against the build of 12 and 13 December: the RFQs page, three smart folders, no mailbox switch, "Confirm request details" and a separate Ask the partners step, pictures loading when a mail opens, the first questions, reefer fields and partner marks, the operator console and access period, and two-step sign-in as each person's own choice (decision 76). The app was not run for this check.
+
+Earlier checks: 2026-12-03 for the whole set, and round 3.2 (2026-12-08) when all RFQ work moved into the RFQ pane.
 
 Round 5.4 (2026-12-09): ten jobs were worked through the real screens by a tester who had only these guides (`docs/records/GUIDE-TEST-RESULTS.md`). The guides for the Inbox, the RFQ pane, Partner prices, Compare and quotation, Booking, Customers, Customer answer, Possible RFQ and the new WhatsApp guide were corrected from what it found.
 
@@ -41,13 +43,14 @@ Every build round adds or updates the guide of each screen it changes, in the sa
 
 | Screen | Path | File |
 | --- | --- | --- |
-| Inbox (the coordinator's home: folders, smart folders, list with status tags, Needs me, conversation) | /inbox | [inbox.md](inbox.md) |
-| The RFQ pane (all the work on an RFQ, step by step, in the Inbox; widening; replaces the Check the request and Review the price pages) | /inbox?rfq=&lt;id&gt;&amp;step=&lt;step&gt; | [check-and-price.md](check-and-price.md) |
-| Where the RFQ board went (the old /rfqs address opens your home) | /rfqs | [board.md](board.md) |
+| Inbox (the coordinator's home: your mailbox, three smart folders, the Folders group, list with status tags, Needs me, RFQ mail chip, preview, focus view, conversation) | /inbox | [inbox.md](inbox.md) |
+| The RFQ pane (all the work on an RFQ, step by step, in the Inbox; Confirm request details; widening; replaces the Check the request and Review the price pages) | /inbox?rfq=&lt;id&gt;&amp;step=&lt;step&gt; | [check-and-price.md](check-and-price.md) |
+| RFQs (every RFQ in four tabs: Ongoing, Won, Lost, Passed on by me) | /rfqs | [rfqs.md](rfqs.md) |
+| Reefer cargo and partner marks (the set temperature, the optional reefer details, a temperature on LCL, Reefer / Dangerous goods / Oversized marks on partners) | /inbox | [reefer-and-capabilities.md](reefer-and-capabilities.md) |
 | New RFQ | /rfqs/new | [new-rfq.md](new-rfq.md) |
-| The RFQ page (read-only details and timeline) | /rfqs/&lt;id&gt; | [rfq-page.md](rfq-page.md) |
+| The RFQ page (read-only details and timeline; back link to the inbox or to the RFQs page) | /rfqs/&lt;id&gt; | [rfq-page.md](rfq-page.md) |
 | Manager's approval (the coordinator's card in the pane; the manager's Approvals page) | /approvals, /rfqs/&lt;id&gt; | [approvals.md](approvals.md) |
-| Partner prices (the step Ask the partners of the RFQ pane) | /inbox | [partner-prices.md](partner-prices.md) |
+| Partner prices (the step Ask the partners of the RFQ pane: choose who to ask, Draft the requests, replies, prices) | /inbox | [partner-prices.md](partner-prices.md) |
 | Customer answer (the step Customer’s answer of the RFQ pane) | /inbox | [customer-answers.md](customer-answers.md) |
 | Possible RFQ (the mark in the Inbox list, with Make an RFQ from it and Not for us) | /inbox | [possible-rfq.md](possible-rfq.md) |
 | WhatsApp customer chat (a chat in the Inbox list: reply, the 24-hour window, opt-in, which customer it is, making an RFQ, the quotation on WhatsApp, Accept and Ask a question) | /inbox | [whatsapp.md](whatsapp.md) |
@@ -62,8 +65,10 @@ Every build round adds or updates the guide of each screen it changes, in the sa
 | The inbox and the read-state rule (what happens underneath) | /inbox | [inbox-read-state.md](inbox-read-state.md) |
 | Alerts (the bell) | /alerts | [alerts.md](alerts.md) |
 | Team (the Admin's) | /team | [team.md](team.md) |
-| Sign in (with two-step sign-in and the invite page) | /sign-in, /invite/&lt;token&gt; | [sign-in.md](sign-in.md) |
-| Account (name, language, password, two-step sign-in) | /account | [account.md](account.md) |
+| Set up your company (the first questions: the Admin's 3, the Owner's 5) | /setup | [setup.md](setup.md) |
+| The operator console (MARSA's owner only: add companies, access dates, history; what companies see when access ends) | /operator | [operator-console.md](operator-console.md) |
+| Sign in (with optional two-step sign-in and the invite page) | /sign-in, /invite/&lt;token&gt; | [sign-in.md](sign-in.md) |
+| Account (name, language, password, optional two-step sign-in) | /account | [account.md](account.md) |
 | Language switch | menu on your name | [language-switch.md](language-switch.md) |
 | Audit log (the Admin: security; the Owner: business) | /audit | [audit-log.md](audit-log.md) |
 | Rate sheets (upload and check a CSV, versions, activate; the "Use my rate sheets" button) | /rate-sheets | [rate-sheets.md](rate-sheets.md) |
@@ -98,3 +103,7 @@ Left out of the guides because the code could not confirm them, or because the a
 - **Excel (.xlsx) rate sheets.** See rate-sheets.md for what is read. Second lanes and scanned files are built and described in second-lane.md and the RFQ pane guide.
 - **What happens to an existing account when an invite link is used for an email that already has one.**
 - **Layout on a phone or tablet** beyond the fact that under 900 pixels the left menu becomes a top bar with a **Menu** button.
+- **Reading the common mailbox from the Inbox.** The Inbox opens the person's own mailbox and has no switch (12 Dec). How a coordinator opens a mail in the common mailbox that is not an RFQ, and where a Possible RFQ mark in the common mailbox is seen, was not found in the code.
+- **Sign-up by email and Forgot password (round 7.2).** Being built in parallel at the time of this check; the Team and Sign in guides still say the Admin copies the invite link and that there is no password reset. Round 7.2 built them (emailed sign-up links, **Forgot password?**, the Admin's **Reset two-step sign-in** on Team); `sign-in.md` and `operator-console.md` were updated by round 7.2, the Team guide still needs a re-read.
+- **Screen text that still says the old two-step rule.** The line on System set-up, Security, and the note on the invite page still say two-step is required of the Admin and the Owner (decision 76 changed that); the guides say what the code does.
+- **The first questions, the operator console and reefer details in a browser.** Read from the code only; no browser walk, and no Arabic check.

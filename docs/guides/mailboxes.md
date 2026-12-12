@@ -2,12 +2,12 @@
 screen: Mailboxes
 path: /mailboxes
 who: The Admin and coordinators. A coordinator connects and runs their own personal mailbox. Only the Admin connects the common mailbox and sees the list of all mailboxes (address and status, never their mail). The Owner and a manager do not open it.
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Mailboxes
 
-Verified against the code on 2026-12-08.
+Verified against the code on 2026-12-13 (round 7.4; the common-mailbox lines).
 
 ## What this screen is for
 
@@ -19,7 +19,7 @@ The screen states this above the connect buttons.
 
 - **Read:** after Start reading, new mail (and older mail only as far back as you chose): sender, subject, text, attachments. Where AI reading is switched on, text and attachments may be sent to Anthropic's Claude to be read.
 - **Kept:** sender, subject, time and outcome with a short reason. The rule: the full text of customer mail is not stored; short sentences that support a value are (300 characters at most each), on the RFQ, with the details read from the mail. A freight partner's reply to a price request is kept with its text and files.
-- **Common mailbox:** the coordinators see its mail and its Possible RFQ marks. The Admin sees only that it exists and its status.
+- **Common mailbox:** it is read only and shared. Spot reads it for RFQs, and the coordinators work the RFQs made from it (one nobody has yet is under **Needs me** in the Inbox and on the page **RFQs**). The Inbox opens your own mailbox and has no switch to the common one. The Admin sees only that it exists and its status.
 - **Personal mailbox:** its mail and its marks belong to its person ONLY: nobody else sees them, counts them, opens the mail or acts on them (not a colleague, the Owner, a manager or the Admin). A mail Spot could not read alerts its person once (for the common mailbox, every coordinator). An RFQ made from a mail is seen like any other RFQ.
 
 ## What you can do here
@@ -57,7 +57,7 @@ The screen states this above the connect buttons.
 
 **Does Spot reply to customers from here?** Not from this page. After you allow managing mail you write and send from the Inbox, only when you press Send.
 
-**Why can I not see the common mailbox?** Only the Owner connects it, and a coordinator sees only their own mailboxes. A coordinator sees "No common mailbox is connected yet. The Owner connects it." when there is none.
+**Why can I not see the common mailbox?** Only the Admin connects it, and a coordinator sees only their own mailboxes here. A coordinator sees "No common mailbox is connected yet. The Admin connects it." when there is none.
 
 ## Related screens
 

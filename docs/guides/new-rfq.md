@@ -1,13 +1,13 @@
 ---
 screen: New RFQ
 path: /rfqs/new
-who: Owner and coordinators (everyone who can sign in). The RFQ you create is assigned to you.
-updated: 2026-12-08
+who: Coordinators, and an Owner the Admin marked as also a coordinator. The RFQ you create is assigned to you.
+updated: 2026-12-13
 ---
 
 # New RFQ
 
-Verified against the code on 2026-12-08.
+Verified against the code on 2026-12-13 (round 7.4).
 
 ## What this screen is for
 
@@ -19,7 +19,7 @@ For a request that did not arrive by mail: a phone call, WhatsApp, a visit. You 
 2. **Choose the customer.**
    - **A customer we have**: type at least two letters in **Search customers**, press the right name. **Change** lets you pick another.
    - **A new customer**: fill **Company name**, and if you know them **Contact name** and **Contact email**. If similar names exist you see "These customers have a similar name. Use one if it is the same company." with a **Use** button for each.
-3. **Choose how it moves.** Pick one of: Sea, full container; Sea, part container; Air; Truck, full load; Truck, part load. The extra boxes change with the mode (for example container type and how many containers; cbm and kg; pieces and chargeable weight; how many trucks and truck type; pallets, kg and cbm).
+3. **Choose how it moves.** Pick one of: Sea, full container; Sea, part container; Air; Truck, full load; Truck, part load. The extra boxes change with the mode (for example container type and how many containers, and for a reefer container the three optional boxes Ventilation, Humidity and Power needed on the road leg: see the guide "Reefer cargo and partner marks"; cbm and kg; pieces and chargeable weight; how many trucks and truck type; pallets, kg and cbm).
 4. **Say where from and where to.** Type a port, airport or town in **From** and **To**. When you leave the box or press Enter, Spot checks the place. You see the code (known), "taken as ..." with **Change** (a guess you can correct), or "Which place do you mean?" with choices (one may be tagged "closest match"). You can also press **Search for a place**, type in **Place name** and press **Search**. When you pick a place, Spot remembers it: "Saved: next time ... means ...".
 5. **Fill the cargo.** **Goods**, **Total weight (kg)**, **Total volume (cbm)**, **Pieces, one line per size**, and tick **Dangerous goods**, **Needs a reefer (temperature controlled)** or **Out of gauge** where they apply.
 6. **Fill terms and dates.** **Incoterm** (or Not stated); **Our customer is the** Buyer or Seller (Spot suggests one from the lane: buyer when the goods come into your company's country, seller when they leave it; you can change it); **Cargo ready**; **Needed by**; **Transshipment**: Direct only, Transshipment is acceptable, or Via a named hub (then type **Which hub** as a place code such as AEJEA; the server accepts only a code there, not a name).
