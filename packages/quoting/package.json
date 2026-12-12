@@ -10,7 +10,8 @@
     "./pdf": "./src/pdf/index.ts",
     "./send": "./src/send/index.ts",
     "./approval": "./src/approval/index.ts",
-    "./draft-view": "./src/send/view.ts"
+    "./draft-view": "./src/send/view.ts",
+    "./sample": "./src/sample/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit"

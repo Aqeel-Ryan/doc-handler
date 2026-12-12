@@ -1276,3 +1276,10 @@ main[data-design="staff"] .button.small { border-radius: 13px; }
 .operator-main { padding: 28px 24px 48px; max-inline-size: 1480px; inline-size: 100%; margin-inline: auto; }
 .operator-main .row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .operator-main .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+
+/* the first page of a person whose mailbox is not connected yet (owner, 13 Dec): one calm card, not a stretched empty state */
+.no-mailbox { justify-self: center; align-self: start; display: grid; justify-items: center; gap: 14px; text-align: center; inline-size: min(100%, 520px); padding: 44px 32px 40px; margin-block-start: 6vh; }
+.no-mailbox h2 { margin: 0; font-size: 22px; }
+.no-mailbox p { margin: 0; color: var(--ink-secondary); max-inline-size: 42ch; }
+.no-mailbox .button { margin-block-start: 6px; min-inline-size: 200px; justify-content: center; }
+.no-mailbox-icon { display: grid; place-items: center; inline-size: 64px; block-size: 64px; border-radius: 50%; background: var(--accent-12); color: var(--accent); }

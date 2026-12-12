@@ -27,6 +27,8 @@ export interface DraftView {
   attachment: { filename: string; sha256: string } | null;
   sanctions: SanctionsLines;
   error: string | null; sentAt: Date | null; signatureAdded: boolean;
+  /** Round 7.5: a sample company's "sent" message (provider id `sample:not-sent`): it went nowhere, and the screen says so. */
+  sample: boolean;
   /** 'sending' for longer than the wait: the page asks the person whether it went. */
   stuck: boolean; claimedAt: Date | null; stuckAfterSeconds: number;
   /** A quotation that needs a manager's approval: blocked until every needed kind is approved for the terms now (null for any other message). */
@@ -54,7 +56,7 @@ export async function draftView(tx: Tx, rfqId: string, messageId: string, now: D
     id: m.id, rfqId, kind: m.kind, status: m.status, to: m.to_addrs, cc: m.cc_addrs, subject: m.subject, body: m.body, language: m.language, recipientBasis: m.recipient_basis,
     hash: messageHash({ ...m, to_addrs: m.to_addrs, cc_addrs: m.cc_addrs, subject: m.subject, body: m.body, attachment_sha256: sha }),
     attachment: sha ? { filename: file?.filename ?? `Quotation-${m.reference}-v${q?.version ?? 1}.pdf`, sha256: sha } : null,
-    sanctions: await sanctionsLines(tx, rfqId, now), error: m.error, sentAt: m.sent_at, signatureAdded: m.signature_added,
+    sanctions: await sanctionsLines(tx, rfqId, now), error: m.error, sentAt: m.sent_at, signatureAdded: m.signature_added, sample: typeof m.provider_message_id === 'string' && m.provider_message_id.startsWith('sample:'),
     stuck: isStuckSending(m.status, m.claimed_at, now), claimedAt: m.claimed_at ?? null, stuckAfterSeconds: Math.round(stuckAfterMs() / 1000),
     approval: m.kind === 'quotation' ? await draftApproval(tx, m.id) : null,
     footer: m.footer_version == null ? null : { ...footerOf(m)!, version: m.footer_version, userId: m.footer_user_id, readAt: m.footer_read_at ?? null, hasLogo: !!m.footer_logo_key },

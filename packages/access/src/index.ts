@@ -7,6 +7,7 @@ export * from './signin-throttle.ts';
 export * from './permissions.ts';
 export * from './team.ts';
 export * from './company.ts';
+export * from './sample.ts';
 export * from './owner-reset.ts';
 export * from './access-period.ts';
 export * from './access-reminders.ts';

@@ -16,7 +16,7 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 
 ## Size
 
-105 tables, 1240 columns. Export classes: never 568, export 633, export_opt_in 33, export_pseudonym 6.
+130 tables, 1486 columns. Export classes: never 810, export 637, export_opt_in 33, export_pseudonym 6.
 
 ## Tables
 
@@ -42,12 +42,15 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 - [colleague_question](#colleague_question): A question a coordinator asked a colleague inside the company about an RFQ, and the answer the coordinator entered (the colleague's mail text is not stored).
 - [common_dismissal](#common_dismissal): A "Not for us" mark on a mail in the common mailbox (applies to everyone, with a 12-hour undo).
 - [company](#company): A forwarder company that uses MARSA: the tenant. All other company data points here.
+- [company_access](#company_access): A company's access period, set by the operator: start, end, suspended or not.
+- [company_access_reminder](#company_access_reminder): A reminder made 14, 7 or 1 days before the access end, for the Owner and the Admin; the system email of a later round sends the same one.
 - [company_branding](#company_branding): The company's look on quotations and documents.
 - [company_directory](#company_directory): The list of company IDs, read before a company is known (for example at sign-in). IDs only.
 - [company_document](#company_document): A document the Owner uploaded for the whole company (today the partner protection document); a replacement is a new version and the old one stays on record.
 - [company_domain](#company_domain): An email domain that belongs to the company, used to tell inside mail from outside mail.
 - [company_holiday](#company_holiday): A non-working day of the company (used for working-hours figures).
 - [company_port_alias](#company_port_alias): A spelling of a place the company uses, and the UN/LOCODE it means (learned from confirmations).
+- [company_sample](#company_sample): Marks a company as a SAMPLE company (made-up data, a built-in sample mailbox, nothing leaves it). Written only by the operator's fixed function; the application can only read it.
 - [company_setting](#company_setting): The company's settings and Owner policy: one row per company.
 - [customer](#customer): A customer of the company (a business). Created by a person or read from mail.
 - [customer_answer](#customer_answer): The customer's reply to a quotation or to questions, read by rules or model: the meaning only, no text.
@@ -61,6 +64,7 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 - [freight_partner](#freight_partner): A freight partner (agent, shipping line, airline, haulier ...) the company asks for prices.
 - [fx_rate](#fx_rate): An exchange rate the company entered: 1 unit of base is rate units of quote.
 - [inbound_ledger](#inbound_ledger): One row per mail MARSA looked at: what was decided and why, never the mail's text.
+- [key_rotation](#key_rotation) (not company-scoped): A key rotation of one key ring (or the one-time sealing of the stored files): which key it moves every sealed record to, its runs, and the old keys retired once nothing used them. Key ids and counts only.
 - [lane_review](#lane_review): A question MARSA raises about a lane (for example a price that stops short of the destination) and its answer.
 - [lcl_digest](#lcl_digest): One weekly digest text the worker prepared for a person: their own LCL RFQs quoted or won in the week, no prices (never sent by MARSA).
 - [lcl_digest_setting](#lcl_digest_setting): Where one person's weekly LCL digest is addressed (an address inside the company), set once by the person.
@@ -72,10 +76,17 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 - [margin_rule](#margin_rule): A markup rule by mode, countries or customer (owned by the Owner).
 - [message_file](#message_file): The file attached to a draft mail (a company document to a partner, or a hand-over document to a colleague), with the checksum the message hash covers.
 - [oauth_state_use](#oauth_state_use) (not company-scoped): A single-use sign-in nonce, kept to stop replays (security only).
+- [operator_account](#operator_account) (not company-scoped): The operator's sign-in account (MARSA's owner only; the operator belongs to no company; security only).
+- [operator_action](#operator_action) (not company-scoped): Everything the operator did: who, what, when, which company. Append only (no change, no deletion by anyone).
+- [operator_challenge](#operator_challenge) (not company-scoped): The step between the operator's password and the second step (security only).
+- [operator_company](#operator_company) (not company-scoped): The operator's list of companies: name, country and the Admin's address, kept apart from the companies' own data. The model spend the operator sees sums the USD rows of the usage table only.
+- [operator_mfa](#operator_mfa) (not company-scoped): The operator's second-factor setup (security only).
+- [operator_session](#operator_session) (not company-scoped): A signed-in operator session (security only).
 - [partner_quote](#partner_quote): A price a freight partner gave for an RFQ lane: read from mail, typed, or taken from a rate sheet.
 - [partner_reply](#partner_reply): A mail (or pasted text) from a partner about an RFQ.
 - [partner_reply_file](#partner_reply_file): A file attached to a partner reply (the file itself is in the object store).
 - [partner_route](#partner_route): A route a partner serves (countries and places).
+- [password_reset](#password_reset): A one-time "forgot password" link sent by email, valid 30 minutes (security only).
 - [possible_dismissal](#possible_dismissal): A person's "Not for us" mark on a possible RFQ.
 - [quote_option](#quote_option): One option in a price comparison: one or more partner quotes combined into a priced choice.
 - [rate_hit](#rate_hit) (not company-scoped): A request counter used for rate limiting (technical, no business data).
@@ -125,6 +136,20 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 - [user_mfa](#user_mfa): A person's second-factor setup (security only).
 - [user_notice_seen](#user_notice_seen): A notice the person has seen, so it is shown once.
 - [user_recovery_code](#user_recovery_code): A one-time recovery code of a person (security only).
+- [wa_media](#wa_media): A photo, document or voice note a customer sent on WhatsApp: malware-scanned, its bytes sealed in the private file store, deleted with its message (decision 33; the owner's ruling, 8 Dec 2026).
+- [wa_message](#wa_message): One WhatsApp message on the customer line, its text sealed and deleted after the retention days the Admin set (decision 33). An outgoing one was always pressed by a person.
+- [wa_party](#wa_party): One customer number on the WhatsApp customer line: the number sealed, its lookup hash, the opt-in a person recorded, a STOP the customer sent and the contact a person linked it to.
+- [wa_staff_event](#wa_staff_event): A message or a button tap the staff line received, kept only to answer it once; its text is sealed and wiped once answered.
+- [wa_staff_out](#wa_staff_out): What MARSA put on the staff line (an alert copy, the more-updates message, an answer): the kind, the template, the status, never the text.
+- [wa_staff_press](#wa_staff_press): A confirm button shown on the staff line (an Aqeel card, a draft to prepare, an approval): one use within 30 minutes.
+- [wa_stop_hash](#wa_stop_hash): A customer's STOP on the WhatsApp customer line, kept as a keyed hash of the number (or of Meta's username id) only: no number, no name. Kept for good; every template check reads it.
+- [wa_template](#wa_template): A WhatsApp message template of the line and its status at Meta (only an approved one may be sent outside the 24-hour window).
+- [whatsapp_alert_pref](#whatsapp_alert_pref): Retired in round 5.0 (migration 0073): the WhatsApp updates are ask-once choices in user_choice (keys wa_alert_...). Its rows were copied there; nothing reads or writes it.
+- [whatsapp_connection](#whatsapp_connection): A WhatsApp line of the company (the customer line or the staff line), connected directly to Meta: its numbers, its sealed secrets and whether it is switched on (the Admin's).
+- [whatsapp_identity](#whatsapp_identity): The WhatsApp number a coordinator or a Manager linked to their own MARSA account, on the staff line (sealed; found by a keyed hash).
+- [whatsapp_link_code](#whatsapp_link_code): A one-time code a person made on their account page to link their WhatsApp number (only its hash; 10 minutes, one use).
+- [whatsapp_link_try](#whatsapp_link_try): A wrong or expired link code sent to the staff line: the number's keyed hash and the time only, to count failed tries (5 an hour).
+- [whatsapp_registry](#whatsapp_registry): Lookup of a WhatsApp webhook's connection key (its hash) to its company, read before the company is known. IDs only.
 
 ### account_lockout
 
@@ -517,6 +542,30 @@ A forwarder company that uses MARSA: the tenant. All other company data points h
 | `country` | character(2) | no | The company's country (ISO 3166-1 alpha-2; code list ref_country). | ref_country |  |  | export |
 | `created_at` | timestamp with time zone | no | When the row was created (UTC). |  | UTC |  | export |
 
+### company_access
+
+A company's access period, set by the operator: start, end, suspended or not.
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `tenant_id` | uuid | no | The company. |  |  |  | never |
+| `access_start` | date | no | The first day of access, a UTC calendar day (not the company's local date). |  | company day |  | never |
+| `access_end` | date | no | The end date of access, a UTC calendar day (not the company's local date): on this day mailbox reading stops, and for 30 days the company can only look and export. |  | company day |  | never |
+| `suspended` | boolean | no | True while the operator has suspended the company (it behaves like an ended one). |  |  |  | never |
+| `updated_at` | timestamp with time zone | no | When the period last changed (UTC). |  | UTC |  | never |
+
+### company_access_reminder
+
+A reminder made 14, 7 or 1 days before the access end, for the Owner and the Admin; the system email of a later round sends the same one.
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `tenant_id` | uuid | no | The company. |  |  |  | never |
+| `access_end` | date | no | The end date the reminder was about. A calendar date in the company's time zone (company_setting.timezone). |  | company day |  | never |
+| `days_before` | integer | no | 14, 7 or 1: how many days before the end. |  |  |  | never |
+| `created_at` | timestamp with time zone | no | When the reminder was made (UTC). |  | UTC |  | never |
+| `email_sent_at` | timestamp with time zone | yes | When the system email for it was sent (UTC); empty until then. |  | UTC |  | never |
+
 ### company_branding
 
 The company's look on quotations and documents.
@@ -595,6 +644,15 @@ A spelling of a place the company uses, and the UN/LOCODE it means (learned from
 | `confirmed_at` | timestamp with time zone | no | When it was last confirmed (UTC); overwritten on a new confirmation. |  | UTC |  | export |
 | `source` | text | no | starter (shipped), confirmed (a person confirmed it) or manual (typed). |  |  |  | export |
 
+### company_sample
+
+Marks a company as a SAMPLE company (made-up data, a built-in sample mailbox, nothing leaves it). Written only by the operator's fixed function; the application can only read it.
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `tenant_id` | uuid | no | The sample company. |  |  |  | never |
+| `created_at` | timestamp with time zone | no | When the company was made a sample company (UTC). |  | UTC |  | never |
+
 ### company_setting
 
 The company's settings and Owner policy: one row per company.
@@ -640,6 +698,8 @@ The company's settings and Owner policy: one row per company.
 | `approval_wait_hours` | integer | no | Hours before a pending approval is reminded (hours). |  |  |  | export |
 | `learning_paused` | boolean | no | True when the Owner paused all learning. |  |  |  | export |
 | `learning_trusted_kinds` | text[] | no | Kinds of learned entry the Owner trusts without the "recommended" mark. |  |  |  | export |
+| `whatsapp_retention_days` | integer | no | How many days WhatsApp message text is kept before it is deleted (decision 33: 7 to 90, default 30; the Admin's). |  |  |  | export |
+| `whatsapp_quiet_minutes` | integer | no | How long a WhatsApp chat must be quiet before its messages are sorted together (default 2 minutes). |  |  |  | export |
 
 ### customer
 
@@ -686,6 +746,8 @@ The customer's reply to a quotation or to questions, read by rules or model: the
 | `created_at` | timestamp with time zone | no | When the row was created (UTC). |  | UTC |  | export |
 | `source_model_task` | text | yes | The model task that read it (name only), when a model took part; empty when rules read it. Set from read_by. |  |  |  | export |
 | `answers_version` | integer | yes | The quotation version the customer's mail replied to when that was an earlier (replaced) version than the latest one sent; empty when it answered the latest. A person decides: it is never accepted automatically. |  |  |  | export |
+| `source` | text | no | Where the answer came from: mail, whatsapp_text or whatsapp_button (a tapped button). |  |  |  | export |
+| `wa_message_id` | uuid | yes | The WhatsApp message the answer came from. |  |  |  | never |
 
 ### customer_contact
 
@@ -856,6 +918,7 @@ A freight partner (agent, shipping line, airline, haulier ...) the company asks 
 | `updated_at` | timestamp with time zone | no | When the row was last changed (UTC). |  | UTC |  | export |
 | `source` | text | yes | How the partner came: typed, mail, import or system; empty for older rows. |  |  |  | export |
 | `updated_by` | text | yes | Who changed it last. |  |  |  | export |
+| `capabilities` | jsonb | no | What the partner can handle (reefer, dangerous goods, oversized): yes or no, who or what set it, when, and for a no from a reply the partner's own sentence (JSON). A capability not named is unknown. [mail text] |  |  | mail | never |
 
 ### fx_rate
 
@@ -893,6 +956,25 @@ One row per mail MARSA looked at: what was decided and why, never the mail's tex
 | `created_at` | timestamp with time zone | no | When the row was created (UTC). |  | UTC |  | never |
 | `finished_at` | timestamp with time zone | yes | When handling ended (UTC). |  | UTC |  | never |
 | `provider_ref` | text | yes | The mail provider's ID of the message. |  |  |  | never |
+
+### key_rotation
+
+A key rotation of one key ring (or the one-time sealing of the stored files): which key it moves every sealed record to, its runs, and the old keys retired once nothing used them. Key ids and counts only. (Shared data: not owned by one company.)
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | Unique identifier of the row. |  |  |  | never |
+| `purpose` | text | no | The key ring: MFA, MAIL, LEARN, WA or FILE. [security] |  |  | secret/security | never |
+| `to_key` | text | no | The id of the key every record is sealed with again (the active key); never the key itself. [security] |  |  | secret/security | never |
+| `status` | text | no | running until no record of the ring names another key; then complete. |  |  |  | never |
+| `runs` | integer | no | How many times the re-seal ran (a run that stopped is carried on by the next). |  |  |  | never |
+| `started_by` | text | no | Who ran it (the operator's command, a system actor). [security] |  |  | secret/security | never |
+| `started_at` | timestamp with time zone | no | When the first run started (UTC). |  | UTC |  | never |
+| `last_run_at` | timestamp with time zone | no | When the latest run started (UTC). |  | UTC |  | never |
+| `finished_at` | timestamp with time zone | yes | When the rotation was found complete (UTC). |  | UTC |  | never |
+| `counts` | jsonb | no | What the latest run did: records sealed again, plain files sealed, WhatsApp files moved, unreadable, older versions removed (counts only). |  |  |  | never |
+| `remaining` | jsonb | no | What still used another key after the latest run, by key id (counts only). |  |  |  | never |
+| `retired_keys` | text[] | no | The old key ids recorded as retired after the rotation completed (then removed from the server). [security] |  |  | secret/security | never |
 
 ### lane_review
 
@@ -1009,6 +1091,7 @@ One row per call to the language model: task, model, size and cost. No prompt or
 | `rfq_id` | uuid | yes | The RFQ the call was made for, when there was one. |  |  |  | export |
 | `cache_creation_input_tokens` | integer | yes | Tokens written to the prompt cache by this call (count; the cached part is the instructions and the schema, never the mail text). |  |  |  | export |
 | `cache_read_input_tokens` | integer | yes | Tokens read from the prompt cache by this call (count). |  |  |  | export |
+| `blacked_out` | jsonb | yes | Round 4.1: for a call with images, the kinds and counts blacked out by the local reading step (class name to count; {} when nothing was found). Counts only, never the text. |  |  |  | export |
 
 ### mailbox
 
@@ -1020,7 +1103,7 @@ A mailbox connected to MARSA (a person's own, or the common RFQ mailbox).
 | `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | never |
 | `user_id` | uuid | no | The person who owns it. |  |  |  | never |
 | `kind` | text | no | personal or common. |  |  |  | never |
-| `provider` | text | no | microsoft, google or imap. |  |  |  | never |
+| `provider` | text | no | microsoft, google or imap; sample only for a sample company (a mailbox held in the product's own code: nothing real is read). |  |  |  | never |
 | `address` | text | no | The mailbox address. [personal data] |  |  | personal | never |
 | `status` | text | no | connected, paused, error or disconnected. |  |  |  | never |
 | `status_reason` | text | yes | Why the status is what it is (free text). |  |  |  | never |
@@ -1111,6 +1194,85 @@ A single-use sign-in nonce, kept to stop replays (security only). (Shared data: 
 |---|---|---|---|---|---|---|---|
 | `nonce_hash` | text | no | Hash of the nonce. [secret, security] |  |  | secret/security | never |
 | `used_at` | timestamp with time zone | no | When used (UTC). [security] |  | UTC | secret/security | never |
+
+### operator_account
+
+The operator's sign-in account (MARSA's owner only; the operator belongs to no company; security only). (Shared data: not owned by one company.)
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | Identifier of the operator account. |  |  |  | never |
+| `email` | text | no | The operator's sign-in email address. [personal data, security] |  |  | personal, secret/security | never |
+| `password_hash` | text | no | Salted hash of the operator's password. [secret, security] |  |  | secret/security | never |
+| `status` | text | no | Whether the account may sign in (active or disabled). |  |  |  | never |
+| `created_at` | timestamp with time zone | no | When the account was made (UTC). |  | UTC |  | never |
+| `password_changed_at` | timestamp with time zone | no | When the password last changed (UTC). |  | UTC |  | never |
+
+### operator_action
+
+Everything the operator did: who, what, when, which company. Append only (no change, no deletion by anyone). (Shared data: not owned by one company.)
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | bigint | no | Running number of the entry. |  |  |  | never |
+| `at` | timestamp with time zone | no | When it happened (UTC). |  | UTC |  | never |
+| `operator_id` | uuid | no | The operator who did it. |  |  |  | never |
+| `operator_email` | text | no | The operator's email address at the time. [personal data] |  |  | personal | never |
+| `action` | text | no | What was done (company.added, access.extend, access.suspend, access.lift, access.end, operator.signed_in). |  |  |  | never |
+| `company_id` | uuid | yes | The company concerned, if any. |  |  |  | never |
+| `company_name` | text | yes | The company's name at the time. |  |  |  | never |
+| `detail` | jsonb | no | Dates and flags of the change only (never company content). |  |  |  | never |
+
+### operator_challenge
+
+The step between the operator's password and the second step (security only). (Shared data: not owned by one company.)
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `token_hash` | text | no | Hash of the challenge token. [secret, security] |  |  | secret/security | never |
+| `operator_id` | uuid | no | The operator who entered the password. |  |  |  | never |
+| `created_at` | timestamp with time zone | no | When the challenge was made (UTC). |  | UTC |  | never |
+| `expires_at` | timestamp with time zone | no | When the challenge stops working (UTC). |  | UTC |  | never |
+| `used_at` | timestamp with time zone | yes | When the challenge was used (UTC); empty while open. |  | UTC |  | never |
+| `attempts` | integer | no | How many codes were tried against it. [security] |  |  | secret/security | never |
+
+### operator_company
+
+The operator's list of companies: name, country and the Admin's address, kept apart from the companies' own data. The model spend the operator sees sums the USD rows of the usage table only. (Shared data: not owned by one company.)
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `company_id` | uuid | no | The company. |  |  |  | never |
+| `name` | text | no | The company's name. |  |  |  | never |
+| `country` | character(2) | no | The company's country (two-letter code). |  |  |  | never |
+| `admin_email` | text | yes | The email address of the company's first Admin, as the operator entered it. [personal data] |  |  | personal | never |
+| `created_at` | timestamp with time zone | no | When the company was listed (UTC). |  | UTC |  | never |
+| `is_sample` | boolean | no | True for a sample company (the operator's list shows the flag only). |  |  |  | never |
+
+### operator_mfa
+
+The operator's second-factor setup (security only). (Shared data: not owned by one company.)
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `operator_id` | uuid | no | The operator the second factor belongs to. |  |  |  | never |
+| `secret_ciphertext` | text | no | Encrypted authenticator secret. [secret, security] |  |  | secret/security | never |
+| `confirmed_at` | timestamp with time zone | yes | When the operator confirmed the second factor (UTC); empty while set-up is not finished. |  | UTC |  | never |
+| `last_step` | bigint | yes | The last authenticator code step used, so a code works once. [security] |  |  | secret/security | never |
+
+### operator_session
+
+A signed-in operator session (security only). (Shared data: not owned by one company.)
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | Identifier of the session. |  |  |  | never |
+| `token_hash` | text | no | Hash of the session token. [secret, security] |  |  | secret/security | never |
+| `operator_id` | uuid | no | The operator who signed in. |  |  |  | never |
+| `created_at` | timestamp with time zone | no | When the session began (UTC). |  | UTC |  | never |
+| `expires_at` | timestamp with time zone | no | When the session ends at the latest (UTC). |  | UTC |  | never |
+| `last_seen_at` | timestamp with time zone | no | When the session was last used (UTC). |  | UTC |  | never |
+| `revoked_at` | timestamp with time zone | yes | When the session was ended (UTC); empty while it is live. |  | UTC |  | never |
 
 ### partner_quote
 
@@ -1228,6 +1390,21 @@ A route a partner serves (countries and places).
 | `created_at` | timestamp with time zone | no | When the row was created (UTC). |  | UTC |  | export |
 | `created_by` | text | yes | Who added the route. |  |  |  | export |
 | `source` | text | yes | How the route came: typed, mail, import or system; empty for older rows. |  |  |  | export |
+
+### password_reset
+
+A one-time "forgot password" link sent by email, valid 30 minutes (security only).
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | Unique ID of the row. |  |  |  | never |
+| `token_hash` | character(64) | no | Hash of the token in the link. [secret, security] |  |  |  | never |
+| `user_id` | uuid | no | The person the link resets the password of. [security] |  |  |  | never |
+| `tenant_id` | uuid | no | The company the person belongs to. |  |  |  | never |
+| `created_at` | timestamp with time zone | no | When the link was made (UTC). |  | UTC |  | never |
+| `expires_at` | timestamp with time zone | no | When the link stops working (UTC): 30 minutes after it was made. |  | UTC |  | never |
+| `used_at` | timestamp with time zone | yes | When the link was used (UTC); empty until then. |  | UTC |  | never |
+| `revoked_at` | timestamp with time zone | yes | When a newer link or a password change cancelled it (UTC). |  | UTC |  | never |
 
 ### possible_dismissal
 
@@ -1650,6 +1827,7 @@ One request for quotation (RFQ): the header of a customer's enquiry and everythi
 | `booking_confirmed_at` | timestamp with time zone | yes | When every leg of the won RFQ had its booking confirmation sent. A moment in time, stored in UTC. |  | UTC |  | export |
 | `handover_moment` | text | yes | The coordinator's choice, copied when the RFQ was won, for when it moves to "Passed on by me": partner_reply or confirmation_sent. |  |  |  | export |
 | `passed_on_at` | timestamp with time zone | yes | When the RFQ moved to "Passed on by me" for its assignee. A moment in time, stored in UTC. |  | UTC |  | export |
+| `wa_party_id` | uuid | yes | The WhatsApp customer number of an RFQ made from a chat. |  |  |  | never |
 
 ### rfq_confirmation
 
@@ -1803,6 +1981,9 @@ A mail MARSA prepared for an RFQ (a draft, or a sent mail): to a customer, a par
 | `footer_logo_sha256` | character(64) | yes | SHA-256 of the logo. |  |  |  | never |
 | `footer_read_at` | timestamp with time zone | yes | When the footer was read for this mail (UTC). |  | UTC |  | never |
 | `leg_id` | uuid | yes | The booking leg a protection or booking mail belongs to. |  |  |  | never |
+| `channel` | text | no | Whether the draft goes by email or on WhatsApp (both through the one Send route). |  |  |  | never |
+| `wa_template` | text | yes | The approved WhatsApp template the draft is sent as, when it goes outside the 24-hour window. |  |  |  | never |
+| `wa_body` | text | yes | The words of the draft as they go on WhatsApp (the email words stay beside them, so the channel can be switched back). |  |  |  | never |
 
 ### rfq_outcome
 
@@ -2100,3 +2281,268 @@ A one-time recovery code of a person (security only).
 | `user_id` | uuid | no | The person. [security] |  |  | secret/security | never |
 | `code_hash` | character(64) | no | Hash of the code. [secret, security] |  |  | secret/security | never |
 | `used_at` | timestamp with time zone | yes | When used (UTC). [security] |  | UTC | secret/security | never |
+
+### wa_media
+
+A photo, document or voice note a customer sent on WhatsApp: malware-scanned, its bytes sealed in the private file store, deleted with its message (decision 33; the owner's ruling, 8 Dec 2026).
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | The identifier of the file. |  |  |  | never |
+| `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | never |
+| `message_id` | uuid | no | The WhatsApp message the file came with. |  |  |  | never |
+| `meta_media_id` | text | no | Meta's identifier of the file, used once to download it. |  |  |  | never |
+| `declared_mime` | text | yes | The type the sender declared (the file is judged by its bytes, never by this). |  |  |  | never |
+| `kind` | text | no | What the bytes are: image, pdf, audio (a voice note) or file. |  |  |  | never |
+| `size` | bigint | yes | The size in bytes. |  |  |  | never |
+| `sha256` | text | yes | The checksum of the bytes as downloaded (checked again when the file is opened). |  |  |  | never |
+| `status` | text | no | pending, stored, refused_malware, scan_failed, too_large, fetch_failed, not_stored or deleted. |  |  |  | never |
+| `reason` | text | yes | A short reason when the file was not kept or is not shown. |  |  |  | never |
+| `scanned_by` | text | yes | Which malware scanner checked it, and its answer. |  |  |  | never |
+| `object_key` | text | yes | Where the SEALED bytes are kept in the private file store; empty when nothing is kept. |  |  |  | never |
+| `tries` | integer | no | How many times the download was tried. |  |  |  | never |
+| `created_at` | timestamp with time zone | no | When the file arrived (UTC). |  | UTC |  | never |
+| `expires_at` | timestamp with time zone | no | When the file is deleted with its message (the Admin's retention days, decision 33) (UTC). |  | UTC |  | never |
+
+### wa_message
+
+One WhatsApp message on the customer line, its text sealed and deleted after the retention days the Admin set (decision 33). An outgoing one was always pressed by a person.
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | The identifier of the message. |  |  |  | never |
+| `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | never |
+| `party_id` | uuid | no | The customer number of the conversation. |  |  |  | never |
+| `direction` | text | no | in = the customer wrote; out = a person of the company sent it. |  |  |  | never |
+| `wamid` | text | yes | Meta's identifier of the message (a second delivery of the same id changes nothing). |  |  |  | never |
+| `kind` | text | no | What the message is: text, image, document, audio, voice, video, sticker, location, contacts, button, interactive, template, reaction or unsupported. |  |  |  | never |
+| `body_sealed` | text | yes | The text of the message (or a caption), sealed with the WA key ring, deleted at expiry or when the customer deletes it. [mail text] |  |  | mail | never |
+| `media_mime` | text | yes | The declared type of a photo, document or voice note (its bytes are kept sealed in wa_media, judged by the bytes, never by this). |  |  |  | never |
+| `media_size` | bigint | yes | The size in bytes of a photo, document or voice note, when Meta gave it. |  |  |  | never |
+| `status` | text | no | received (in), or sending, sent, delivered, read or failed (out). |  |  |  | never |
+| `error` | text | yes | A short reason when a send failed (never the text). |  |  |  | never |
+| `reply_to_wamid` | text | yes | The message this one replies to (Meta's identifier). |  |  |  | never |
+| `button_id` | text | yes | The id of the button the customer tapped (made by MARSA: quote, version, hash, accept or ask). |  |  |  | never |
+| `sent_by` | uuid | yes | The person who pressed Send on an outgoing message. |  |  |  | never |
+| `template_name` | text | yes | The approved template an outgoing message used, outside the 24-hour window. |  |  |  | never |
+| `content_hash` | text | yes | The hash of what the person read before pressing Send. |  |  |  | never |
+| `rfq_id` | uuid | yes | The RFQ the message belongs to, when it is an RFQ chat. |  |  |  | never |
+| `rfq_message_id` | uuid | yes | The RFQ draft (the quotation or a template) this outgoing message sent. |  |  |  | never |
+| `sorted` | text | yes | What the rules made of an incoming message: rfq, possible, ordinary, answer (a tapped button) or stop; empty until sorted. |  |  |  | never |
+| `sorted_at` | timestamp with time zone | yes | When the rules sorted it (UTC). |  | UTC |  | never |
+| `at` | timestamp with time zone | no | When the message was written, by the customer's or Meta's clock (UTC). |  | UTC |  | never |
+| `created_at` | timestamp with time zone | no | When MARSA stored it (UTC). |  | UTC |  | never |
+| `expires_at` | timestamp with time zone | no | When the message is deleted (the retention days the Admin set, decision 33) (UTC). |  | UTC |  | never |
+| `revoked_at` | timestamp with time zone | yes | When the customer deleted the message for everyone: its text was removed then (UTC). |  | UTC |  | never |
+| `edited_at` | timestamp with time zone | yes | When the customer edited the message (UTC). |  | UTC |  | never |
+
+### wa_party
+
+One customer number on the WhatsApp customer line: the number sealed, its lookup hash, the opt-in a person recorded, a STOP the customer sent and the contact a person linked it to.
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | The identifier of the customer number. |  |  |  | never |
+| `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | never |
+| `connection_id` | uuid | no | The line the number wrote to. |  |  |  | never |
+| `number_sealed` | text | yes | The customer's WhatsApp number, sealed with the WA key ring. [personal data] |  |  | personal | never |
+| `number_hmac` | text | yes | A keyed hash of the number, to find it again without opening it. [personal data] |  |  | personal | never |
+| `bsuid` | text | yes | Meta's identifier of a customer who uses a WhatsApp username instead of showing the number. [personal data] |  |  | personal | never |
+| `profile_name_sealed` | text | yes | The name the customer set in WhatsApp, sealed; never sent to the model. [personal data] |  |  | personal | never |
+| `contact_id` | uuid | yes | The customer contact a person confirmed this number belongs to. |  |  |  | never |
+| `contact_confirmed_by` | uuid | yes | The person who confirmed the contact. |  |  |  | never |
+| `contact_confirmed_at` | timestamp with time zone | yes | When the contact was confirmed (UTC). |  | UTC |  | never |
+| `opt_in_source` | text | yes | How the customer agreed to WhatsApp messages, as a person recorded it: in_writing, website, by_phone, in_person or company_form. |  |  |  | never |
+| `opt_in_at` | timestamp with time zone | yes | When the opt-in was recorded (UTC). |  | UTC |  | never |
+| `opt_in_text_version` | text | yes | Which version of the consent text the customer agreed to. |  |  |  | never |
+| `opt_in_by` | uuid | yes | The person who recorded the opt-in. |  |  |  | never |
+| `stopped_at` | timestamp with time zone | yes | When the customer asked to stop (STOP or its Arabic words): no template is sent after it. |  | UTC |  | never |
+| `stop_unsure` | boolean | no | The stop was applied although the words were not certain: a person should look. |  |  |  | never |
+| `last_inbound_at` | timestamp with time zone | yes | When the customer last wrote: the 24-hour window runs from here (UTC). |  | UTC |  | never |
+| `not_for_us_by` | uuid | yes | The coordinator who said "Not for us" to this number's Possible RFQ (everyone on the line, 12-hour undo). |  |  |  | never |
+| `not_for_us_at` | timestamp with time zone | yes | When "Not for us" was said (UTC). |  | UTC |  | never |
+| `created_at` | timestamp with time zone | no | When the number first wrote (UTC). |  | UTC |  | never |
+| `last_message_at` | timestamp with time zone | yes | When the last message to or from this number was written: the number is deleted 90 days after it unless a person linked it to a customer contact (UTC). |  | UTC |  | never |
+
+### wa_staff_event
+
+A message or a button tap the staff line received, kept only to answer it once; its text is sealed and wiped once answered.
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | The identifier of the event. |  |  |  | never |
+| `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | never |
+| `connection_id` | uuid | no | The staff line that received it. |  |  |  | never |
+| `wamid` | text | no | Meta's identifier of the message (a second delivery of the same id changes nothing). |  |  |  | never |
+| `number_hmac` | text | yes | A keyed hash of the number that wrote. [personal data] |  |  | personal | never |
+| `number_sealed` | text | yes | The number that wrote, sealed with the WA key ring and wiped once answered (a code that links it keeps it in whatsapp_identity). [personal data] |  |  | personal | never |
+| `kind` | text | no | text (a typed message), tap (a button) or other (anything else, never answered). |  |  |  | never |
+| `body_sealed` | text | yes | The typed text, sealed with the WA key ring and wiped once answered. [mail text] |  |  | mail | never |
+| `button_id` | text | yes | The id of the button tapped (made by MARSA). |  |  |  | never |
+| `at` | timestamp with time zone | no | When the message was written, by Meta's clock (UTC). |  | UTC |  | never |
+| `handled_at` | timestamp with time zone | yes | When it was answered (UTC). |  | UTC |  | never |
+| `created_at` | timestamp with time zone | no | When MARSA stored it (UTC). |  | UTC |  | never |
+
+### wa_staff_out
+
+What MARSA put on the staff line (an alert copy, the more-updates message, an answer): the kind, the template, the status, never the text.
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | The identifier of the outgoing message. |  |  |  | never |
+| `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | never |
+| `user_id` | uuid | no | The person it went to (their linked number). |  |  |  | never |
+| `alert_id` | uuid | yes | The alert it copies, for an alert copy. |  |  |  | never |
+| `kind` | text | no | alert (a copy of an alert), more (the more-updates message) or reply (an answer to the person). |  |  |  | never |
+| `template_name` | text | yes | The approved template used, outside the 24-hour window. |  |  |  | never |
+| `status` | text | no | queued (waiting for working hours or the limit), sent, failed or dropped (nobody waits any more). |  |  |  | never |
+| `wamid` | text | yes | Meta's identifier of the message sent. |  |  |  | never |
+| `reason` | text | yes | A short reason when it failed or was dropped (never text of the alert). |  |  |  | never |
+| `created_at` | timestamp with time zone | no | When it was queued (UTC). |  | UTC |  | never |
+| `sent_at` | timestamp with time zone | yes | When Meta took it (UTC). |  | UTC |  | never |
+
+### wa_staff_press
+
+A confirm button shown on the staff line (an Aqeel card, a draft to prepare, an approval): one use within 30 minutes.
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | The identifier of the button. |  |  |  | never |
+| `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | never |
+| `user_id` | uuid | no | The person the button was shown to (only their linked number can press it). |  |  |  | never |
+| `kind` | text | no | card (an Aqeel card), prepare (a draft to prepare), approval (approve or decline) or decline (decline with a typed reason). |  |  |  | never |
+| `card_id` | uuid | yes | The Aqeel card the button confirms. |  |  |  | never |
+| `tool` | text | yes | The prepare tool the button runs (from the fixed list). |  |  |  | never |
+| `args` | jsonb | no | The values the prepare tool runs with (JSON: ids, names and fixed words only; never the person's own words, which are sealed in body_sealed). |  |  |  | never |
+| `approval_id` | uuid | yes | The approval request the button decides. |  |  |  | never |
+| `body_sealed` | text | yes | A decline reason the Manager typed, the fields read for a new RFQ, or a note the person typed for a draft, sealed and wiped at the press or the expiry. [mail text] |  |  | mail | never |
+| `awaiting_text` | boolean | no | Waiting for the Manager to type the decline reason. |  |  |  | never |
+| `state` | text | no | pending, used, dismissed or expired. |  |  |  | never |
+| `created_at` | timestamp with time zone | no | When the button was shown (UTC). |  | UTC |  | never |
+| `expires_at` | timestamp with time zone | no | When the button stops working (UTC). |  | UTC |  | never |
+| `used_at` | timestamp with time zone | yes | When it was pressed (UTC). |  | UTC |  | never |
+
+### wa_stop_hash
+
+A customer's STOP on the WhatsApp customer line, kept as a keyed hash of the number (or of Meta's username id) only: no number, no name. Kept for good; every template check reads it.
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | never |
+| `key_hash` | text | no | A keyed hash of the number (or of Meta's username id) that sent STOP; the number itself is not kept here. [personal data] |  |  |  | never |
+| `stopped_at` | timestamp with time zone | no | When the customer asked to stop (the latest STOP): no template is sent to that number after it (UTC). |  | UTC |  | never |
+| `unsure` | boolean | no | The stop was applied although the words were not certain. |  |  |  | never |
+| `recorded_at` | timestamp with time zone | no | When MARSA first recorded a STOP from this number (UTC). |  | UTC |  | never |
+
+### wa_template
+
+A WhatsApp message template of the line and its status at Meta (only an approved one may be sent outside the 24-hour window).
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | never |
+| `connection_id` | uuid | no | The line the template belongs to. |  |  |  | never |
+| `name` | text | no | The template's name at Meta. |  |  |  | never |
+| `language` | text | no | The template's language code (en first, decision 52). |  |  |  | never |
+| `category` | text | yes | Meta's category of the template as Meta reported it (utility, marketing or authentication); empty until Meta says. Only a utility template is sent. |  |  |  | never |
+| `status` | text | no | The template's status at Meta: approved, pending, rejected, paused or disabled. |  |  |  | never |
+| `quality` | text | no | Meta's quality rating of the template: green, yellow, red or unknown. |  |  |  | never |
+| `held` | boolean | no | Sending this template is switched off (Meta re-classified, paused or rated it red) until the Admin looks. |  |  |  | never |
+| `held_reason` | text | yes | Why the template is held: reclassified, paused or red. |  |  |  | never |
+| `updated_at` | timestamp with time zone | no | When the status was last updated (UTC). |  | UTC |  | never |
+
+### whatsapp_alert_pref
+
+Retired in round 5.0 (migration 0073): the WhatsApp updates are ask-once choices in user_choice (keys wa_alert_...). Its rows were copied there; nothing reads or writes it.
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | never |
+| `user_id` | uuid | no | The person. |  |  |  | never |
+| `kind` | text | no | The alert kind (docs/records/ALERTS-QUIET.md). |  |  |  | never |
+| `enabled` | boolean | no | Whether a copy of this kind of alert goes to the person's linked number. |  |  |  | never |
+| `updated_at` | timestamp with time zone | no | When the person last changed it (UTC). |  | UTC |  | never |
+
+### whatsapp_connection
+
+A WhatsApp line of the company (the customer line or the staff line), connected directly to Meta: its numbers, its sealed secrets and whether it is switched on (the Admin's).
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | The identifier of the line. |  |  |  | never |
+| `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | never |
+| `purpose` | text | no | Which line this is: customer (customers write to the company) or staff (Aqeel for the team). |  |  |  | never |
+| `route` | text | no | How the line is connected to Meta: direct (the only route for now, decision 67). |  |  |  | never |
+| `phone_number_id` | text | no | Meta's identifier of the phone number of the line. |  |  |  | never |
+| `account_id` | text | yes | Meta's identifier of the WhatsApp Business account of the line. |  |  |  | never |
+| `last_four` | text | yes | The last four digits of the line's number, shown to the Admin. |  |  |  | never |
+| `token_sealed` | text | yes | The access token of the line, sealed with the WA key ring; never shown or logged. [secret] |  |  | secret/security | never |
+| `app_secret_sealed` | text | yes | The app secret the webhook signatures are checked with, sealed with the WA key ring; never shown or logged. [secret] |  |  | secret/security | never |
+| `verify_hash` | text | yes | The hash of the value Meta's webhook handshake must present. [security] |  |  | secret/security | never |
+| `status` | text | no | The state of the connection: pending, connected, restricted or disconnected. |  |  |  | never |
+| `enabled` | boolean | no | Whether the line is switched on (the Admin's switch; off until the Admin turns it on). |  |  |  | never |
+| `templates_allowed` | boolean | no | Whether templates may be sent on this line (switched off when Meta restricts the account or a template, until the Admin looks). |  |  |  | never |
+| `last_webhook_at` | timestamp with time zone | yes | When Meta last delivered a webhook for this line (UTC). |  | UTC |  | never |
+| `last_account_update_at` | timestamp with time zone | yes | When Meta last reported a change to the account (UTC). |  | UTC |  | never |
+| `created_by` | text | no | Who connected the line. |  |  |  | never |
+| `created_at` | timestamp with time zone | no | When the line was connected (UTC). |  | UTC |  | never |
+| `updated_at` | timestamp with time zone | no | When the line was last changed (UTC). |  | UTC |  | never |
+| `webhook_key_sealed` | text | yes | The key in the line's webhook address, sealed with the WA key ring so the Admin can read the address again; the registry keeps only its hash. |  |  | secret/security | never |
+| `verified_name` | text | yes | The display name Meta approved for the number, as Meta reported it at the last sync. |  |  |  | never |
+| `number_quality` | text | yes | The number's quality rating as Meta reported it at the last sync: green, yellow, red or unknown. |  |  |  | never |
+| `messaging_limit` | text | yes | The number's messaging limit tier as Meta reported it at the last sync (for example TIER_250). |  |  |  | never |
+| `synced_at` | timestamp with time zone | yes | When the Admin last read the line's templates and number from Meta (UTC). |  | UTC |  | never |
+
+### whatsapp_identity
+
+The WhatsApp number a coordinator or a Manager linked to their own MARSA account, on the staff line (sealed; found by a keyed hash).
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | The identifier of the link. |  |  |  | never |
+| `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | never |
+| `user_id` | uuid | no | The person whose number it is. |  |  |  | never |
+| `connection_id` | uuid | no | The staff line the number is linked on. |  |  |  | never |
+| `number_sealed` | text | no | The person's WhatsApp number, sealed with the WA key ring. [personal data] |  |  | personal | never |
+| `number_hmac` | text | no | A keyed hash of the number, to find it again without opening it. [personal data] |  |  | personal | never |
+| `linked_at` | timestamp with time zone | no | When the number was linked (UTC). |  | UTC |  | never |
+| `last_inbound_at` | timestamp with time zone | yes | When the person last wrote from the number: the 24-hour window runs from here (UTC). |  | UTC |  | never |
+| `stopped_at` | timestamp with time zone | yes | When the person sent STOP: no alert copy goes to the number until START (UTC). |  | UTC |  | never |
+| `created_at` | timestamp with time zone | no | When the row was made (UTC). |  | UTC |  | never |
+| `updates_asked_at` | timestamp with time zone | yes | When the questions about the WhatsApp updates were asked for this link (once; empty for a link made before they existed, which is asked on its next message) (UTC). |  | UTC |  | never |
+
+### whatsapp_link_code
+
+A one-time code a person made on their account page to link their WhatsApp number (only its hash; 10 minutes, one use).
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | The identifier of the code. |  |  |  | never |
+| `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | never |
+| `user_id` | uuid | no | The person who made the code. |  |  |  | never |
+| `code_hash` | text | no | The hash of the code (the code itself is shown once and never kept). [security] |  |  | secret/security | never |
+| `created_at` | timestamp with time zone | no | When the code was made (UTC). |  | UTC |  | never |
+| `expires_at` | timestamp with time zone | no | When the code stops working (UTC). |  | UTC |  | never |
+| `used_at` | timestamp with time zone | yes | When the code linked a number (UTC). |  | UTC |  | never |
+
+### whatsapp_link_try
+
+A wrong or expired link code sent to the staff line: the number's keyed hash and the time only, to count failed tries (5 an hour).
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | bigint | no | The identifier of the try. |  |  |  | never |
+| `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | never |
+| `connection_id` | uuid | no | The staff line the code was sent to. |  |  |  | never |
+| `number_hmac` | text | no | A keyed hash of the number that sent the wrong code. [personal data] |  |  | personal | never |
+| `at` | timestamp with time zone | no | When the wrong code came (UTC). |  | UTC |  | never |
+
+### whatsapp_registry
+
+Lookup of a WhatsApp webhook's connection key (its hash) to its company, read before the company is known. IDs only.
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `key_hash` | text | no | The hash of the unguessable key in the line's webhook address. [security] |  |  | secret/security | never |
+| `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | never |
+| `connection_id` | uuid | no | The line the key belongs to. |  |  |  | never |

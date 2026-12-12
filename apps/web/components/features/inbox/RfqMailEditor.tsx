@@ -12,7 +12,7 @@ import { paneHref } from '@/lib/pane';
 
 /** GET /rfqs/:id/messages/:mid (the one view every RFQ draft has: the same one the RFQ page's Send reads). */
 interface View {
-  id: string; kind: string; status: string; to: string[]; cc: string[]; subject: string; body: string; recipientBasis: string | null; hash: string; error: string | null; stuck: boolean;
+  id: string; kind: string; status: string; to: string[]; cc: string[]; subject: string; body: string; recipientBasis: string | null; hash: string; error: string | null; stuck: boolean; sample?: boolean;
   sanctions: { blocked: boolean; hits: Array<{ id: string; partyName: string; entryName: string; listName: string }>; notScreened: string | null; warnings: string[] };
 }
 type Said = { ok: boolean; text: string; sanctions?: boolean } | null;
@@ -137,7 +137,7 @@ export function RfqMailEditor({ rfqId, messageId, reference, from, onClose }: { 
               {footerStale && <span className="small muted"><T>Use your current footer first, then send.</T></span>}
             </div>
           )}
-          {v.status === 'sent' && <p className="status-line ok" style={{ margin: 0 }} data-testid="rfq-already-sent"><Icon name="check" size={18} /><T>Sent</T></p>}
+          {v.status === 'sent' && <p className="status-line ok" style={{ margin: 0 }} data-testid="rfq-already-sent"><Icon name="check" size={18} />{v.sample ? <T>Sample: not sent</T> : <T>Sent</T>}</p>}
           {v.status === 'sending' && v.stuck && <StuckSending rfqId={rfqId} id={messageId} canEdit />}
           {v.status === 'sending' && !v.stuck && <p className="notice info" role="status" data-testid="rfq-sending"><T>This mail is being sent.</T></p>}
           {v.status === 'failed' && <p className="form-error" role="alert" data-testid="draft-failed"><T>The mail was not sent. It may or may not have reached the recipient: decide whether to try again.</T> <Link href={paneHref(rfqId)}><T>Open the RFQ</T></Link></p>}

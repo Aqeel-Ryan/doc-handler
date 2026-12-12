@@ -129,7 +129,8 @@
   "operator_action": "Everything the operator did: who, what, when, which company. Append only (no change, no deletion by anyone).",
   "company_access": "A company's access period, set by the operator: start, end, suspended or not.",
   "company_access_reminder": "A reminder made 14, 7 or 1 days before the access end, for the Owner and the Admin; the system email of a later round sends the same one.",
-  "password_reset": "A one-time \"forgot password\" link sent by email, valid 30 minutes (security only)."
+  "password_reset": "A one-time \"forgot password\" link sent by email, valid 30 minutes (security only).",
+  "company_sample": "Marks a company as a SAMPLE company (made-up data, a built-in sample mailbox, nothing leaves it). Written only by the operator's fixed function; the application can only read it."
  },
  "columns": {
   "account_lockout.failures": {
@@ -2159,7 +2160,7 @@
    "d": "The provider preset chosen."
   },
   "mailbox.provider": {
-   "d": "microsoft, google or imap."
+   "d": "microsoft, google or imap; sample only for a sample company (a mailbox held in the product's own code: nothing real is read)."
   },
   "mailbox.save_sent_copy": {
    "d": "True when a copy of sent mail is saved in the mailbox."
@@ -5272,6 +5273,15 @@
   },
   "password_reset.revoked_at": {
    "d": "When a newer link or a password change cancelled it (UTC)."
+  },
+  "company_sample.tenant_id": {
+   "d": "The sample company."
+  },
+  "company_sample.created_at": {
+   "d": "When the company was made a sample company (UTC)."
+  },
+  "operator_company.is_sample": {
+   "d": "True for a sample company (the operator's list shows the flag only)."
   }
  }
 }

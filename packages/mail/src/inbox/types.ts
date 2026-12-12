@@ -159,7 +159,7 @@ export const LIMITS = {
 
 /** The read side of a mailbox. Every method is a read: nothing here can change the mailbox (the read-state rule, decision 31). */
 export interface MailReadPort {
-  readonly provider: 'google' | 'microsoft' | 'imap';
+  readonly provider: 'google' | 'microsoft' | 'imap' | 'sample';
   folders(): Promise<InboxFolder[]>;
   list(folderId: string, o?: ListOptions): Promise<InboxPage>;
   message(id: string, o?: GetOptions): Promise<InboxMessage>;

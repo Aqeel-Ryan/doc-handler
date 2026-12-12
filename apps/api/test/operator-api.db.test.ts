@@ -59,7 +59,7 @@ describe('the operator\'s routes exist, and the company\'s own walks are unchang
     expect(operatorRoutes().sort()).toEqual([
       'GET /operator/actions', 'GET /operator/companies', 'GET /operator/me',
       'POST /operator/auth/mfa', 'POST /operator/auth/setup/confirm', 'POST /operator/auth/setup/start', 'POST /operator/auth/sign-in', 'POST /operator/auth/sign-out',
-      'POST /operator/companies', 'POST /operator/companies/:id/admin-link', 'POST /operator/companies/:id/end', 'POST /operator/companies/:id/extend', 'POST /operator/companies/:id/lift', 'POST /operator/companies/:id/suspend',
+      'POST /operator/companies', 'POST /operator/companies/sample', 'POST /operator/companies/:id/admin-link', 'POST /operator/companies/:id/end', 'POST /operator/companies/:id/extend', 'POST /operator/companies/:id/lift', 'POST /operator/companies/:id/suspend',
     ].sort());
   });
   it('without the operator\'s database connection there are no operator routes at all', async () => {
@@ -162,7 +162,7 @@ describe('adding a company, and the list shows health figures only', () => {
     expect(a.rfqs.open).toBeGreaterThanOrEqual(1);
     expect(list.find((c) => c.companyId === newId)).toMatchObject({ name: 'Fresh Co', country: 'AE', adminEmail: 'admin@fresh.test', users: 0, state: 'active' });
     // THE RULE: only these keys, only numbers, dates, flags and the company's name and country
-    const KEYS = ['companyId', 'name', 'country', 'adminEmail', 'accessStart', 'accessEnd', 'suspended', 'state', 'closesOn', 'users', 'mailboxesConnected', 'rfqs', 'lastActivity', 'spend30d', 'spendTotal'];
+    const KEYS = ['companyId', 'name', 'country', 'adminEmail', 'accessStart', 'accessEnd', 'suspended', 'state', 'closesOn', 'users', 'mailboxesConnected', 'isSample', 'rfqs', 'lastActivity', 'spend30d', 'spendTotal'];   // isSample (round 7.5): the sample flag, nothing else new
     for (const c of list) {
       expect(Object.keys(c).sort()).toEqual([...KEYS].sort());
       expect(Object.keys(c.rfqs).sort()).toEqual(['cancelled', 'expired', 'lost', 'open', 'paused', 'won']);

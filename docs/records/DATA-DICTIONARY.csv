@@ -236,6 +236,16 @@ company,tenant_id,uuid,true,The company this row belongs to; every query is limi
 company,name,text,false,The company's name.,,none,false,false,false,false,export
 company,country,character(2),false,The company's country (ISO 3166-1 alpha-2; code list ref_country).,ref_country,none,false,false,false,false,export
 company,created_at,timestamp with time zone,false,When the row was created (UTC).,,utc_instant,false,false,false,false,export
+company_access,tenant_id,uuid,false,The company.,,none,false,false,false,false,never
+company_access,access_start,date,false,"The first day of access, a UTC calendar day (not the company's local date).",,company_local_date,false,false,false,false,never
+company_access,access_end,date,false,"The end date of access, a UTC calendar day (not the company's local date): on this day mailbox reading stops, and for 30 days the company can only look and export.",,company_local_date,false,false,false,false,never
+company_access,suspended,boolean,false,True while the operator has suspended the company (it behaves like an ended one).,,none,false,false,false,false,never
+company_access,updated_at,timestamp with time zone,false,When the period last changed (UTC).,,utc_instant,false,false,false,false,never
+company_access_reminder,tenant_id,uuid,false,The company.,,none,false,false,false,false,never
+company_access_reminder,access_end,date,false,The end date the reminder was about. A calendar date in the company's time zone (company_setting.timezone).,,company_local_date,false,false,false,false,never
+company_access_reminder,days_before,integer,false,"14, 7 or 1: how many days before the end.",,none,false,false,false,false,never
+company_access_reminder,created_at,timestamp with time zone,false,When the reminder was made (UTC).,,utc_instant,false,false,false,false,never
+company_access_reminder,email_sent_at,timestamp with time zone,true,When the system email for it was sent (UTC); empty until then.,,utc_instant,false,false,false,false,never
 company_branding,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
 company_branding,color,text,true,Brand colour as #RRGGBB.,,none,false,false,false,false,never
 company_branding,name_ar,text,true,The company name in Arabic.,,none,false,false,false,false,never
@@ -272,6 +282,8 @@ company_port_alias,locode,text,false,The UN/LOCODE of the place (ref_unlocode.co
 company_port_alias,confirmed_by,text,true,Who confirmed the meaning: 'user:<uuid>' or 'system:<name>'.,,none,false,false,false,false,export
 company_port_alias,confirmed_at,timestamp with time zone,false,When it was last confirmed (UTC); overwritten on a new confirmation.,,utc_instant,false,false,false,false,export
 company_port_alias,source,text,false,"starter (shipped), confirmed (a person confirmed it) or manual (typed).",,none,false,false,false,false,export
+company_sample,tenant_id,uuid,false,The sample company.,,none,false,false,false,false,never
+company_sample,created_at,timestamp with time zone,false,When the company was made a sample company (UTC).,,utc_instant,false,false,false,false,never
 company_setting,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,export
 company_setting,common_mailbox_address,text,true,Address of the shared RFQ mailbox.,,none,false,false,false,false,export_opt_in
 company_setting,unclaimed_alert_hours,integer,false,Hours an RFQ may stay unassigned before an alert (hours).,,none,false,false,false,false,export
@@ -311,6 +323,8 @@ company_setting,approval_markup_policy,text,false,When a manager must approve ma
 company_setting,approval_wait_hours,integer,false,Hours before a pending approval is reminded (hours).,,none,false,false,false,false,export
 company_setting,learning_paused,boolean,false,True when the Owner paused all learning.,,none,false,false,false,false,export
 company_setting,learning_trusted_kinds,text[],false,"Kinds of learned entry the Owner trusts without the ""recommended"" mark.",,none,false,false,false,false,export
+company_setting,whatsapp_retention_days,integer,false,"How many days WhatsApp message text is kept before it is deleted (decision 33: 7 to 90, default 30; the Admin's).",,none,false,false,false,false,export
+company_setting,whatsapp_quiet_minutes,integer,false,How long a WhatsApp chat must be quiet before its messages are sorted together (default 2 minutes).,,none,false,false,false,false,export
 customer,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,export
 customer,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,export
 customer,name,text,false,The customer's business name.,,none,false,false,false,false,export
@@ -343,6 +357,8 @@ customer_answer,handled_at,timestamp with time zone,true,When it was acted on (U
 customer_answer,created_at,timestamp with time zone,false,When the row was created (UTC).,,utc_instant,false,false,false,false,export
 customer_answer,source_model_task,text,true,"The model task that read it (name only), when a model took part; empty when rules read it. Set from read_by.",,none,false,false,false,false,export
 customer_answer,answers_version,integer,true,The quotation version the customer's mail replied to when that was an earlier (replaced) version than the latest one sent; empty when it answered the latest. A person decides: it is never accepted automatically.,,none,false,false,false,false,export
+customer_answer,source,text,false,"Where the answer came from: mail, whatsapp_text or whatsapp_button (a tapped button).",,none,false,false,false,false,export
+customer_answer,wa_message_id,uuid,true,The WhatsApp message the answer came from.,,none,false,false,false,false,never
 customer_contact,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,export
 customer_contact,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,export
 customer_contact,customer_id,uuid,false,The customer the person works for.,,none,false,false,false,false,export
@@ -457,6 +473,7 @@ freight_partner,created_at,timestamp with time zone,false,When the row was creat
 freight_partner,updated_at,timestamp with time zone,false,When the row was last changed (UTC).,,utc_instant,false,false,false,false,export
 freight_partner,source,text,true,"How the partner came: typed, mail, import or system; empty for older rows.",,none,false,false,false,false,export
 freight_partner,updated_by,text,true,Who changed it last.,,none,false,false,false,false,export
+freight_partner,capabilities,jsonb,false,"What the partner can handle (reefer, dangerous goods, oversized): yes or no, who or what set it, when, and for a no from a reply the partner's own sentence (JSON). A capability not named is unknown. [mail text]",,none,false,true,false,false,never
 fx_rate,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,export
 fx_rate,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,export
 fx_rate,base,character(3),false,The currency being converted (ISO 4217). Code list: ref_currency.,ref_currency,none,false,false,false,false,export
@@ -480,6 +497,18 @@ inbound_ledger,rfq_id,uuid,true,The RFQ it was linked to.,,none,false,false,fals
 inbound_ledger,created_at,timestamp with time zone,false,When the row was created (UTC).,,utc_instant,false,false,false,false,never
 inbound_ledger,finished_at,timestamp with time zone,true,When handling ended (UTC).,,utc_instant,false,false,false,false,never
 inbound_ledger,provider_ref,text,true,The mail provider's ID of the message.,,none,false,false,false,false,never
+key_rotation,id,uuid,false,Unique identifier of the row.,,none,false,false,false,false,never
+key_rotation,purpose,text,false,"The key ring: MFA, MAIL, LEARN, WA or FILE. [security]",,none,false,false,false,true,never
+key_rotation,to_key,text,false,The id of the key every record is sealed with again (the active key); never the key itself. [security],,none,false,false,false,true,never
+key_rotation,status,text,false,running until no record of the ring names another key; then complete.,,none,false,false,false,false,never
+key_rotation,runs,integer,false,How many times the re-seal ran (a run that stopped is carried on by the next).,,none,false,false,false,false,never
+key_rotation,started_by,text,false,"Who ran it (the operator's command, a system actor). [security]",,none,false,false,false,true,never
+key_rotation,started_at,timestamp with time zone,false,When the first run started (UTC).,,utc_instant,false,false,false,false,never
+key_rotation,last_run_at,timestamp with time zone,false,When the latest run started (UTC).,,utc_instant,false,false,false,false,never
+key_rotation,finished_at,timestamp with time zone,true,When the rotation was found complete (UTC).,,utc_instant,false,false,false,false,never
+key_rotation,counts,jsonb,false,"What the latest run did: records sealed again, plain files sealed, WhatsApp files moved, unreadable, older versions removed (counts only).",,none,false,false,false,false,never
+key_rotation,remaining,jsonb,false,"What still used another key after the latest run, by key id (counts only).",,none,false,false,false,false,never
+key_rotation,retired_keys,text[],false,The old key ids recorded as retired after the rotation completed (then removed from the server). [security],,none,false,false,false,true,never
 lane_review,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,export
 lane_review,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,export
 lane_review,rfq_id,uuid,false,The RFQ.,,none,false,false,false,false,export
@@ -554,11 +583,12 @@ llm_usage,user_id,uuid,true,"The person whose action caused the call, if any.",,
 llm_usage,rfq_id,uuid,true,"The RFQ the call was made for, when there was one.",,none,false,false,false,false,export
 llm_usage,cache_creation_input_tokens,integer,true,"Tokens written to the prompt cache by this call (count; the cached part is the instructions and the schema, never the mail text).",,none,false,false,false,false,export
 llm_usage,cache_read_input_tokens,integer,true,Tokens read from the prompt cache by this call (count).,,none,false,false,false,false,export
+llm_usage,blacked_out,jsonb,true,"Round 4.1: for a call with images, the kinds and counts blacked out by the local reading step (class name to count; {} when nothing was found). Counts only, never the text.",,none,false,false,false,false,export
 mailbox,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,never
 mailbox,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
 mailbox,user_id,uuid,false,The person who owns it.,,none,false,false,false,false,never
 mailbox,kind,text,false,personal or common.,,none,false,false,false,false,never
-mailbox,provider,text,false,"microsoft, google or imap.",,none,false,false,false,false,never
+mailbox,provider,text,false,"microsoft, google or imap; sample only for a sample company (a mailbox held in the product's own code: nothing real is read).",,none,false,false,false,false,never
 mailbox,address,text,false,The mailbox address. [personal data],,none,true,false,false,false,never
 mailbox,status,text,false,"connected, paused, error or disconnected.",,none,false,false,false,false,never
 mailbox,status_reason,text,true,Why the status is what it is (free text).,,none,false,false,false,false,never
@@ -621,6 +651,43 @@ message_file,object_key,text,true,Where a document MARSA generated for this draf
 message_file,handover_kind,text,true,Which hand-over document a generated file is (operations or accounts); empty for a company document.,,none,false,false,false,false,export
 oauth_state_use,nonce_hash,text,false,"Hash of the nonce. [secret, security]",,none,false,false,false,true,never
 oauth_state_use,used_at,timestamp with time zone,false,When used (UTC). [security],,utc_instant,false,false,false,true,never
+operator_account,id,uuid,false,Identifier of the operator account.,,none,false,false,false,false,never
+operator_account,email,text,false,"The operator's sign-in email address. [personal data, security]",,none,true,false,false,true,never
+operator_account,password_hash,text,false,"Salted hash of the operator's password. [secret, security]",,none,false,false,false,true,never
+operator_account,status,text,false,Whether the account may sign in (active or disabled).,,none,false,false,false,false,never
+operator_account,created_at,timestamp with time zone,false,When the account was made (UTC).,,utc_instant,false,false,false,false,never
+operator_account,password_changed_at,timestamp with time zone,false,When the password last changed (UTC).,,utc_instant,false,false,false,false,never
+operator_action,id,bigint,false,Running number of the entry.,,none,false,false,false,false,never
+operator_action,at,timestamp with time zone,false,When it happened (UTC).,,utc_instant,false,false,false,false,never
+operator_action,operator_id,uuid,false,The operator who did it.,,none,false,false,false,false,never
+operator_action,operator_email,text,false,The operator's email address at the time. [personal data],,none,true,false,false,false,never
+operator_action,action,text,false,"What was done (company.added, access.extend, access.suspend, access.lift, access.end, operator.signed_in).",,none,false,false,false,false,never
+operator_action,company_id,uuid,true,"The company concerned, if any.",,none,false,false,false,false,never
+operator_action,company_name,text,true,The company's name at the time.,,none,false,false,false,false,never
+operator_action,detail,jsonb,false,Dates and flags of the change only (never company content).,,none,false,false,false,false,never
+operator_challenge,token_hash,text,false,"Hash of the challenge token. [secret, security]",,none,false,false,false,true,never
+operator_challenge,operator_id,uuid,false,The operator who entered the password.,,none,false,false,false,false,never
+operator_challenge,created_at,timestamp with time zone,false,When the challenge was made (UTC).,,utc_instant,false,false,false,false,never
+operator_challenge,expires_at,timestamp with time zone,false,When the challenge stops working (UTC).,,utc_instant,false,false,false,false,never
+operator_challenge,used_at,timestamp with time zone,true,When the challenge was used (UTC); empty while open.,,utc_instant,false,false,false,false,never
+operator_challenge,attempts,integer,false,How many codes were tried against it. [security],,none,false,false,false,true,never
+operator_company,company_id,uuid,false,The company.,,none,false,false,false,false,never
+operator_company,name,text,false,The company's name.,,none,false,false,false,false,never
+operator_company,country,character(2),false,The company's country (two-letter code).,,none,false,false,false,false,never
+operator_company,admin_email,text,true,"The email address of the company's first Admin, as the operator entered it. [personal data]",,none,true,false,false,false,never
+operator_company,created_at,timestamp with time zone,false,When the company was listed (UTC).,,utc_instant,false,false,false,false,never
+operator_company,is_sample,boolean,false,True for a sample company (the operator's list shows the flag only).,,none,false,false,false,false,never
+operator_mfa,operator_id,uuid,false,The operator the second factor belongs to.,,none,false,false,false,false,never
+operator_mfa,secret_ciphertext,text,false,"Encrypted authenticator secret. [secret, security]",,none,false,false,false,true,never
+operator_mfa,confirmed_at,timestamp with time zone,true,When the operator confirmed the second factor (UTC); empty while set-up is not finished.,,utc_instant,false,false,false,false,never
+operator_mfa,last_step,bigint,true,"The last authenticator code step used, so a code works once. [security]",,none,false,false,false,true,never
+operator_session,id,uuid,false,Identifier of the session.,,none,false,false,false,false,never
+operator_session,token_hash,text,false,"Hash of the session token. [secret, security]",,none,false,false,false,true,never
+operator_session,operator_id,uuid,false,The operator who signed in.,,none,false,false,false,false,never
+operator_session,created_at,timestamp with time zone,false,When the session began (UTC).,,utc_instant,false,false,false,false,never
+operator_session,expires_at,timestamp with time zone,false,When the session ends at the latest (UTC).,,utc_instant,false,false,false,false,never
+operator_session,last_seen_at,timestamp with time zone,false,When the session was last used (UTC).,,utc_instant,false,false,false,false,never
+operator_session,revoked_at,timestamp with time zone,true,When the session was ended (UTC); empty while it is live.,,utc_instant,false,false,false,false,never
 partner_quote,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,export
 partner_quote,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,export
 partner_quote,rfq_id,uuid,false,The RFQ.,,none,false,false,false,false,export
@@ -710,6 +777,14 @@ partner_route,destination_locode,text,true,Destination place (UN/LOCODE). Code l
 partner_route,created_at,timestamp with time zone,false,When the row was created (UTC).,,utc_instant,false,false,false,false,export
 partner_route,created_by,text,true,Who added the route.,,none,false,false,false,false,export
 partner_route,source,text,true,"How the route came: typed, mail, import or system; empty for older rows.",,none,false,false,false,false,export
+password_reset,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,never
+password_reset,token_hash,character(64),false,"Hash of the token in the link. [secret, security]",,none,false,false,false,false,never
+password_reset,user_id,uuid,false,The person the link resets the password of. [security],,none,false,false,false,false,never
+password_reset,tenant_id,uuid,false,The company the person belongs to.,,none,false,false,false,false,never
+password_reset,created_at,timestamp with time zone,false,When the link was made (UTC).,,utc_instant,false,false,false,false,never
+password_reset,expires_at,timestamp with time zone,false,When the link stops working (UTC): 30 minutes after it was made.,,utc_instant,false,false,false,false,never
+password_reset,used_at,timestamp with time zone,true,When the link was used (UTC); empty until then.,,utc_instant,false,false,false,false,never
+password_reset,revoked_at,timestamp with time zone,true,When a newer link or a password change cancelled it (UTC).,,utc_instant,false,false,false,false,never
 possible_dismissal,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
 possible_dismissal,user_id,uuid,false,The person.,,none,false,false,false,false,never
 possible_dismissal,key_hash,character(64),false,Fingerprint of the mail.,,none,false,false,false,false,never
@@ -964,6 +1039,7 @@ rfq,revision_opened_at,timestamp with time zone,true,"When a customer's change w
 rfq,booking_confirmed_at,timestamp with time zone,true,"When every leg of the won RFQ had its booking confirmation sent. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
 rfq,handover_moment,text,true,"The coordinator's choice, copied when the RFQ was won, for when it moves to ""Passed on by me"": partner_reply or confirmation_sent.",,none,false,false,false,false,export
 rfq,passed_on_at,timestamp with time zone,true,"When the RFQ moved to ""Passed on by me"" for its assignee. A moment in time, stored in UTC.",,utc_instant,false,false,false,false,export
+rfq,wa_party_id,uuid,true,The WhatsApp customer number of an RFQ made from a chat.,,none,false,false,false,false,never
 rfq_confirmation,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,export
 rfq_confirmation,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,export
 rfq_confirmation,rfq_id,uuid,false,The RFQ.,,none,false,false,false,false,export
@@ -1068,6 +1144,9 @@ rfq_message,footer_logo_type,text,true,File type of the logo.,,none,false,false,
 rfq_message,footer_logo_sha256,character(64),true,SHA-256 of the logo.,,none,false,false,false,false,never
 rfq_message,footer_read_at,timestamp with time zone,true,When the footer was read for this mail (UTC).,,utc_instant,false,false,false,false,never
 rfq_message,leg_id,uuid,true,The booking leg a protection or booking mail belongs to.,,none,false,false,false,false,never
+rfq_message,channel,text,false,Whether the draft goes by email or on WhatsApp (both through the one Send route).,,none,false,false,false,false,never
+rfq_message,wa_template,text,true,"The approved WhatsApp template the draft is sent as, when it goes outside the 24-hour window.",,none,false,false,false,false,never
+rfq_message,wa_body,text,true,"The words of the draft as they go on WhatsApp (the email words stay beside them, so the channel can be switched back).",,none,false,false,false,false,never
 rfq_outcome,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,export
 rfq_outcome,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,export
 rfq_outcome,rfq_id,uuid,false,The RFQ.,,none,false,false,false,false,export
@@ -1239,3 +1318,170 @@ user_recovery_code,tenant_id,uuid,false,The company this row belongs to; every q
 user_recovery_code,user_id,uuid,false,The person. [security],,none,false,false,false,true,never
 user_recovery_code,code_hash,character(64),false,"Hash of the code. [secret, security]",,none,false,false,false,true,never
 user_recovery_code,used_at,timestamp with time zone,true,When used (UTC). [security],,utc_instant,false,false,false,true,never
+wa_media,id,uuid,false,The identifier of the file.,,none,false,false,false,false,never
+wa_media,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
+wa_media,message_id,uuid,false,The WhatsApp message the file came with.,,none,false,false,false,false,never
+wa_media,meta_media_id,text,false,"Meta's identifier of the file, used once to download it.",,none,false,false,false,false,never
+wa_media,declared_mime,text,true,"The type the sender declared (the file is judged by its bytes, never by this).",,none,false,false,false,false,never
+wa_media,kind,text,false,"What the bytes are: image, pdf, audio (a voice note) or file.",,none,false,false,false,false,never
+wa_media,size,bigint,true,The size in bytes.,,none,false,false,false,false,never
+wa_media,sha256,text,true,The checksum of the bytes as downloaded (checked again when the file is opened).,,none,false,false,false,false,never
+wa_media,status,text,false,"pending, stored, refused_malware, scan_failed, too_large, fetch_failed, not_stored or deleted.",,none,false,false,false,false,never
+wa_media,reason,text,true,A short reason when the file was not kept or is not shown.,,none,false,false,false,false,never
+wa_media,scanned_by,text,true,"Which malware scanner checked it, and its answer.",,none,false,false,false,false,never
+wa_media,object_key,text,true,Where the SEALED bytes are kept in the private file store; empty when nothing is kept.,,none,false,false,false,false,never
+wa_media,tries,integer,false,How many times the download was tried.,,none,false,false,false,false,never
+wa_media,created_at,timestamp with time zone,false,When the file arrived (UTC).,,utc_instant,false,false,false,false,never
+wa_media,expires_at,timestamp with time zone,false,"When the file is deleted with its message (the Admin's retention days, decision 33) (UTC).",,utc_instant,false,false,false,false,never
+wa_message,id,uuid,false,The identifier of the message.,,none,false,false,false,false,never
+wa_message,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
+wa_message,party_id,uuid,false,The customer number of the conversation.,,none,false,false,false,false,never
+wa_message,direction,text,false,in = the customer wrote; out = a person of the company sent it.,,none,false,false,false,false,never
+wa_message,wamid,text,true,Meta's identifier of the message (a second delivery of the same id changes nothing).,,none,false,false,false,false,never
+wa_message,kind,text,false,"What the message is: text, image, document, audio, voice, video, sticker, location, contacts, button, interactive, template, reaction or unsupported.",,none,false,false,false,false,never
+wa_message,body_sealed,text,true,"The text of the message (or a caption), sealed with the WA key ring, deleted at expiry or when the customer deletes it. [mail text]",,none,false,true,false,false,never
+wa_message,media_mime,text,true,"The declared type of a photo, document or voice note (its bytes are kept sealed in wa_media, judged by the bytes, never by this).",,none,false,false,false,false,never
+wa_message,media_size,bigint,true,"The size in bytes of a photo, document or voice note, when Meta gave it.",,none,false,false,false,false,never
+wa_message,status,text,false,"received (in), or sending, sent, delivered, read or failed (out).",,none,false,false,false,false,never
+wa_message,error,text,true,A short reason when a send failed (never the text).,,none,false,false,false,false,never
+wa_message,reply_to_wamid,text,true,The message this one replies to (Meta's identifier).,,none,false,false,false,false,never
+wa_message,button_id,text,true,"The id of the button the customer tapped (made by MARSA: quote, version, hash, accept or ask).",,none,false,false,false,false,never
+wa_message,sent_by,uuid,true,The person who pressed Send on an outgoing message.,,none,false,false,false,false,never
+wa_message,template_name,text,true,"The approved template an outgoing message used, outside the 24-hour window.",,none,false,false,false,false,never
+wa_message,content_hash,text,true,The hash of what the person read before pressing Send.,,none,false,false,false,false,never
+wa_message,rfq_id,uuid,true,"The RFQ the message belongs to, when it is an RFQ chat.",,none,false,false,false,false,never
+wa_message,rfq_message_id,uuid,true,The RFQ draft (the quotation or a template) this outgoing message sent.,,none,false,false,false,false,never
+wa_message,sorted,text,true,"What the rules made of an incoming message: rfq, possible, ordinary, answer (a tapped button) or stop; empty until sorted.",,none,false,false,false,false,never
+wa_message,sorted_at,timestamp with time zone,true,When the rules sorted it (UTC).,,utc_instant,false,false,false,false,never
+wa_message,at,timestamp with time zone,false,"When the message was written, by the customer's or Meta's clock (UTC).",,utc_instant,false,false,false,false,never
+wa_message,created_at,timestamp with time zone,false,When MARSA stored it (UTC).,,utc_instant,false,false,false,false,never
+wa_message,expires_at,timestamp with time zone,false,"When the message is deleted (the retention days the Admin set, decision 33) (UTC).",,utc_instant,false,false,false,false,never
+wa_message,revoked_at,timestamp with time zone,true,When the customer deleted the message for everyone: its text was removed then (UTC).,,utc_instant,false,false,false,false,never
+wa_message,edited_at,timestamp with time zone,true,When the customer edited the message (UTC).,,utc_instant,false,false,false,false,never
+wa_party,id,uuid,false,The identifier of the customer number.,,none,false,false,false,false,never
+wa_party,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
+wa_party,connection_id,uuid,false,The line the number wrote to.,,none,false,false,false,false,never
+wa_party,number_sealed,text,true,"The customer's WhatsApp number, sealed with the WA key ring. [personal data]",,none,true,false,false,false,never
+wa_party,number_hmac,text,true,"A keyed hash of the number, to find it again without opening it. [personal data]",,none,true,false,false,false,never
+wa_party,bsuid,text,true,Meta's identifier of a customer who uses a WhatsApp username instead of showing the number. [personal data],,none,true,false,false,false,never
+wa_party,profile_name_sealed,text,true,"The name the customer set in WhatsApp, sealed; never sent to the model. [personal data]",,none,true,false,false,false,never
+wa_party,contact_id,uuid,true,The customer contact a person confirmed this number belongs to.,,none,false,false,false,false,never
+wa_party,contact_confirmed_by,uuid,true,The person who confirmed the contact.,,none,false,false,false,false,never
+wa_party,contact_confirmed_at,timestamp with time zone,true,When the contact was confirmed (UTC).,,utc_instant,false,false,false,false,never
+wa_party,opt_in_source,text,true,"How the customer agreed to WhatsApp messages, as a person recorded it: in_writing, website, by_phone, in_person or company_form.",,none,false,false,false,false,never
+wa_party,opt_in_at,timestamp with time zone,true,When the opt-in was recorded (UTC).,,utc_instant,false,false,false,false,never
+wa_party,opt_in_text_version,text,true,Which version of the consent text the customer agreed to.,,none,false,false,false,false,never
+wa_party,opt_in_by,uuid,true,The person who recorded the opt-in.,,none,false,false,false,false,never
+wa_party,stopped_at,timestamp with time zone,true,When the customer asked to stop (STOP or its Arabic words): no template is sent after it.,,utc_instant,false,false,false,false,never
+wa_party,stop_unsure,boolean,false,The stop was applied although the words were not certain: a person should look.,,none,false,false,false,false,never
+wa_party,last_inbound_at,timestamp with time zone,true,When the customer last wrote: the 24-hour window runs from here (UTC).,,utc_instant,false,false,false,false,never
+wa_party,not_for_us_by,uuid,true,"The coordinator who said ""Not for us"" to this number's Possible RFQ (everyone on the line, 12-hour undo).",,none,false,false,false,false,never
+wa_party,not_for_us_at,timestamp with time zone,true,"When ""Not for us"" was said (UTC).",,utc_instant,false,false,false,false,never
+wa_party,created_at,timestamp with time zone,false,When the number first wrote (UTC).,,utc_instant,false,false,false,false,never
+wa_party,last_message_at,timestamp with time zone,true,When the last message to or from this number was written: the number is deleted 90 days after it unless a person linked it to a customer contact (UTC).,,utc_instant,false,false,false,false,never
+wa_staff_event,id,uuid,false,The identifier of the event.,,none,false,false,false,false,never
+wa_staff_event,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
+wa_staff_event,connection_id,uuid,false,The staff line that received it.,,none,false,false,false,false,never
+wa_staff_event,wamid,text,false,Meta's identifier of the message (a second delivery of the same id changes nothing).,,none,false,false,false,false,never
+wa_staff_event,number_hmac,text,true,A keyed hash of the number that wrote. [personal data],,none,true,false,false,false,never
+wa_staff_event,number_sealed,text,true,"The number that wrote, sealed with the WA key ring and wiped once answered (a code that links it keeps it in whatsapp_identity). [personal data]",,none,true,false,false,false,never
+wa_staff_event,kind,text,false,"text (a typed message), tap (a button) or other (anything else, never answered).",,none,false,false,false,false,never
+wa_staff_event,body_sealed,text,true,"The typed text, sealed with the WA key ring and wiped once answered. [mail text]",,none,false,true,false,false,never
+wa_staff_event,button_id,text,true,The id of the button tapped (made by MARSA).,,none,false,false,false,false,never
+wa_staff_event,at,timestamp with time zone,false,"When the message was written, by Meta's clock (UTC).",,utc_instant,false,false,false,false,never
+wa_staff_event,handled_at,timestamp with time zone,true,When it was answered (UTC).,,utc_instant,false,false,false,false,never
+wa_staff_event,created_at,timestamp with time zone,false,When MARSA stored it (UTC).,,utc_instant,false,false,false,false,never
+wa_staff_out,id,uuid,false,The identifier of the outgoing message.,,none,false,false,false,false,never
+wa_staff_out,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
+wa_staff_out,user_id,uuid,false,The person it went to (their linked number).,,none,false,false,false,false,never
+wa_staff_out,alert_id,uuid,true,"The alert it copies, for an alert copy.",,none,false,false,false,false,never
+wa_staff_out,kind,text,false,"alert (a copy of an alert), more (the more-updates message) or reply (an answer to the person).",,none,false,false,false,false,never
+wa_staff_out,template_name,text,true,"The approved template used, outside the 24-hour window.",,none,false,false,false,false,never
+wa_staff_out,status,text,false,"queued (waiting for working hours or the limit), sent, failed or dropped (nobody waits any more).",,none,false,false,false,false,never
+wa_staff_out,wamid,text,true,Meta's identifier of the message sent.,,none,false,false,false,false,never
+wa_staff_out,reason,text,true,A short reason when it failed or was dropped (never text of the alert).,,none,false,false,false,false,never
+wa_staff_out,created_at,timestamp with time zone,false,When it was queued (UTC).,,utc_instant,false,false,false,false,never
+wa_staff_out,sent_at,timestamp with time zone,true,When Meta took it (UTC).,,utc_instant,false,false,false,false,never
+wa_staff_press,id,uuid,false,The identifier of the button.,,none,false,false,false,false,never
+wa_staff_press,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
+wa_staff_press,user_id,uuid,false,The person the button was shown to (only their linked number can press it).,,none,false,false,false,false,never
+wa_staff_press,kind,text,false,"card (an Aqeel card), prepare (a draft to prepare), approval (approve or decline) or decline (decline with a typed reason).",,none,false,false,false,false,never
+wa_staff_press,card_id,uuid,true,The Aqeel card the button confirms.,,none,false,false,false,false,never
+wa_staff_press,tool,text,true,The prepare tool the button runs (from the fixed list).,,none,false,false,false,false,never
+wa_staff_press,args,jsonb,false,"The values the prepare tool runs with (JSON: ids, names and fixed words only; never the person's own words, which are sealed in body_sealed).",,none,false,false,false,false,never
+wa_staff_press,approval_id,uuid,true,The approval request the button decides.,,none,false,false,false,false,never
+wa_staff_press,body_sealed,text,true,"A decline reason the Manager typed, the fields read for a new RFQ, or a note the person typed for a draft, sealed and wiped at the press or the expiry. [mail text]",,none,false,true,false,false,never
+wa_staff_press,awaiting_text,boolean,false,Waiting for the Manager to type the decline reason.,,none,false,false,false,false,never
+wa_staff_press,state,text,false,"pending, used, dismissed or expired.",,none,false,false,false,false,never
+wa_staff_press,created_at,timestamp with time zone,false,When the button was shown (UTC).,,utc_instant,false,false,false,false,never
+wa_staff_press,expires_at,timestamp with time zone,false,When the button stops working (UTC).,,utc_instant,false,false,false,false,never
+wa_staff_press,used_at,timestamp with time zone,true,When it was pressed (UTC).,,utc_instant,false,false,false,false,never
+wa_stop_hash,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
+wa_stop_hash,key_hash,text,false,A keyed hash of the number (or of Meta's username id) that sent STOP; the number itself is not kept here. [personal data],,none,false,false,false,false,never
+wa_stop_hash,stopped_at,timestamp with time zone,false,When the customer asked to stop (the latest STOP): no template is sent to that number after it (UTC).,,utc_instant,false,false,false,false,never
+wa_stop_hash,unsure,boolean,false,The stop was applied although the words were not certain.,,none,false,false,false,false,never
+wa_stop_hash,recorded_at,timestamp with time zone,false,When MARSA first recorded a STOP from this number (UTC).,,utc_instant,false,false,false,false,never
+wa_template,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
+wa_template,connection_id,uuid,false,The line the template belongs to.,,none,false,false,false,false,never
+wa_template,name,text,false,The template's name at Meta.,,none,false,false,false,false,never
+wa_template,language,text,false,"The template's language code (en first, decision 52).",,none,false,false,false,false,never
+wa_template,category,text,true,"Meta's category of the template as Meta reported it (utility, marketing or authentication); empty until Meta says. Only a utility template is sent.",,none,false,false,false,false,never
+wa_template,status,text,false,"The template's status at Meta: approved, pending, rejected, paused or disabled.",,none,false,false,false,false,never
+wa_template,quality,text,false,"Meta's quality rating of the template: green, yellow, red or unknown.",,none,false,false,false,false,never
+wa_template,held,boolean,false,"Sending this template is switched off (Meta re-classified, paused or rated it red) until the Admin looks.",,none,false,false,false,false,never
+wa_template,held_reason,text,true,"Why the template is held: reclassified, paused or red.",,none,false,false,false,false,never
+wa_template,updated_at,timestamp with time zone,false,When the status was last updated (UTC).,,utc_instant,false,false,false,false,never
+whatsapp_alert_pref,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
+whatsapp_alert_pref,user_id,uuid,false,The person.,,none,false,false,false,false,never
+whatsapp_alert_pref,kind,text,false,The alert kind (docs/records/ALERTS-QUIET.md).,,none,false,false,false,false,never
+whatsapp_alert_pref,enabled,boolean,false,Whether a copy of this kind of alert goes to the person's linked number.,,none,false,false,false,false,never
+whatsapp_alert_pref,updated_at,timestamp with time zone,false,When the person last changed it (UTC).,,utc_instant,false,false,false,false,never
+whatsapp_connection,id,uuid,false,The identifier of the line.,,none,false,false,false,false,never
+whatsapp_connection,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
+whatsapp_connection,purpose,text,false,Which line this is: customer (customers write to the company) or staff (Aqeel for the team).,,none,false,false,false,false,never
+whatsapp_connection,route,text,false,"How the line is connected to Meta: direct (the only route for now, decision 67).",,none,false,false,false,false,never
+whatsapp_connection,phone_number_id,text,false,Meta's identifier of the phone number of the line.,,none,false,false,false,false,never
+whatsapp_connection,account_id,text,true,Meta's identifier of the WhatsApp Business account of the line.,,none,false,false,false,false,never
+whatsapp_connection,last_four,text,true,"The last four digits of the line's number, shown to the Admin.",,none,false,false,false,false,never
+whatsapp_connection,token_sealed,text,true,"The access token of the line, sealed with the WA key ring; never shown or logged. [secret]",,none,false,false,false,true,never
+whatsapp_connection,app_secret_sealed,text,true,"The app secret the webhook signatures are checked with, sealed with the WA key ring; never shown or logged. [secret]",,none,false,false,false,true,never
+whatsapp_connection,verify_hash,text,true,The hash of the value Meta's webhook handshake must present. [security],,none,false,false,false,true,never
+whatsapp_connection,status,text,false,"The state of the connection: pending, connected, restricted or disconnected.",,none,false,false,false,false,never
+whatsapp_connection,enabled,boolean,false,Whether the line is switched on (the Admin's switch; off until the Admin turns it on).,,none,false,false,false,false,never
+whatsapp_connection,templates_allowed,boolean,false,"Whether templates may be sent on this line (switched off when Meta restricts the account or a template, until the Admin looks).",,none,false,false,false,false,never
+whatsapp_connection,last_webhook_at,timestamp with time zone,true,When Meta last delivered a webhook for this line (UTC).,,utc_instant,false,false,false,false,never
+whatsapp_connection,last_account_update_at,timestamp with time zone,true,When Meta last reported a change to the account (UTC).,,utc_instant,false,false,false,false,never
+whatsapp_connection,created_by,text,false,Who connected the line.,,none,false,false,false,false,never
+whatsapp_connection,created_at,timestamp with time zone,false,When the line was connected (UTC).,,utc_instant,false,false,false,false,never
+whatsapp_connection,updated_at,timestamp with time zone,false,When the line was last changed (UTC).,,utc_instant,false,false,false,false,never
+whatsapp_connection,webhook_key_sealed,text,true,"The key in the line's webhook address, sealed with the WA key ring so the Admin can read the address again; the registry keeps only its hash.",,none,false,false,false,true,never
+whatsapp_connection,verified_name,text,true,"The display name Meta approved for the number, as Meta reported it at the last sync.",,none,false,false,false,false,never
+whatsapp_connection,number_quality,text,true,"The number's quality rating as Meta reported it at the last sync: green, yellow, red or unknown.",,none,false,false,false,false,never
+whatsapp_connection,messaging_limit,text,true,The number's messaging limit tier as Meta reported it at the last sync (for example TIER_250).,,none,false,false,false,false,never
+whatsapp_connection,synced_at,timestamp with time zone,true,When the Admin last read the line's templates and number from Meta (UTC).,,utc_instant,false,false,false,false,never
+whatsapp_identity,id,uuid,false,The identifier of the link.,,none,false,false,false,false,never
+whatsapp_identity,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
+whatsapp_identity,user_id,uuid,false,The person whose number it is.,,none,false,false,false,false,never
+whatsapp_identity,connection_id,uuid,false,The staff line the number is linked on.,,none,false,false,false,false,never
+whatsapp_identity,number_sealed,text,false,"The person's WhatsApp number, sealed with the WA key ring. [personal data]",,none,true,false,false,false,never
+whatsapp_identity,number_hmac,text,false,"A keyed hash of the number, to find it again without opening it. [personal data]",,none,true,false,false,false,never
+whatsapp_identity,linked_at,timestamp with time zone,false,When the number was linked (UTC).,,utc_instant,false,false,false,false,never
+whatsapp_identity,last_inbound_at,timestamp with time zone,true,When the person last wrote from the number: the 24-hour window runs from here (UTC).,,utc_instant,false,false,false,false,never
+whatsapp_identity,stopped_at,timestamp with time zone,true,When the person sent STOP: no alert copy goes to the number until START (UTC).,,utc_instant,false,false,false,false,never
+whatsapp_identity,created_at,timestamp with time zone,false,When the row was made (UTC).,,utc_instant,false,false,false,false,never
+whatsapp_identity,updates_asked_at,timestamp with time zone,true,"When the questions about the WhatsApp updates were asked for this link (once; empty for a link made before they existed, which is asked on its next message) (UTC).",,utc_instant,false,false,false,false,never
+whatsapp_link_code,id,uuid,false,The identifier of the code.,,none,false,false,false,false,never
+whatsapp_link_code,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
+whatsapp_link_code,user_id,uuid,false,The person who made the code.,,none,false,false,false,false,never
+whatsapp_link_code,code_hash,text,false,The hash of the code (the code itself is shown once and never kept). [security],,none,false,false,false,true,never
+whatsapp_link_code,created_at,timestamp with time zone,false,When the code was made (UTC).,,utc_instant,false,false,false,false,never
+whatsapp_link_code,expires_at,timestamp with time zone,false,When the code stops working (UTC).,,utc_instant,false,false,false,false,never
+whatsapp_link_code,used_at,timestamp with time zone,true,When the code linked a number (UTC).,,utc_instant,false,false,false,false,never
+whatsapp_link_try,id,bigint,false,The identifier of the try.,,none,false,false,false,false,never
+whatsapp_link_try,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
+whatsapp_link_try,connection_id,uuid,false,The staff line the code was sent to.,,none,false,false,false,false,never
+whatsapp_link_try,number_hmac,text,false,A keyed hash of the number that sent the wrong code. [personal data],,none,true,false,false,false,never
+whatsapp_link_try,at,timestamp with time zone,false,When the wrong code came (UTC).,,utc_instant,false,false,false,false,never
+whatsapp_registry,key_hash,text,false,The hash of the unguessable key in the line's webhook address. [security],,none,false,false,false,true,never
+whatsapp_registry,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,never
+whatsapp_registry,connection_id,uuid,false,The line the key belongs to.,,none,false,false,false,false,never

@@ -6,8 +6,9 @@ import { forgetKnown, recordFullSignIn, sourceKey, standingOf, type Standing } f
 import { rateLimit } from '@spot/db';
 import { recordLockout } from './lockout-notice.ts';
 import { withTenant, type Db, type Tx } from '@spot/db';
-import { audit, loadKeyring } from '@spot/kernel';
+import { audit, isSampleCompany, loadKeyring } from '@spot/kernel';
 import { isRole, type Role } from './permissions.ts';
+import { giveSampleMailbox } from './sample.ts';
 import { accessState, accessText, CLOSED_TEXT, dayOf, readAccessPeriod, type AccessState } from './access-period.ts';
 
 /**
@@ -174,6 +175,8 @@ export interface SessionUser {
   mfaSetupRequired: boolean;
   /** The company's access period state (access-period.ts): anything but `active` means nothing can be created or sent (the API's access guard). */
   access: AccessState;
+  /** Round 7.5: the company is a SAMPLE company (made-up data, nothing leaves it). Read from company_sample, which the application cannot write. */
+  sample?: boolean;
   csrfHash: string; sessionId: string;
 }
 
@@ -184,12 +187,12 @@ export async function sessionUser(db: Db, token: string, now = new Date()): Prom
      WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > $2 AND last_seen_at > $2::timestamptz - make_interval(hours => $3)
      RETURNING id, csrf_hash, user_id, tenant_id`, [sha256(token), now, SESSION_IDLE_HOURS])).rows[0];
   if (!s) return null;
-  const { u, access } = await withTenant(db, s.tenant_id, async (tx) => ({ u: (await tx.query(
+  const { u, access, sample } = await withTenant(db, s.tenant_id, async (tx) => ({ u: (await tx.query(
     `SELECT id, role, email, display_name, handle, language, sanctions_reviewer, also_coordinator, status,
-            EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = app_user.id AND m.confirmed_at IS NOT NULL) AS has_mfa FROM app_user WHERE id = $1`, [s.user_id])).rows[0], access: accessState(await readAccessPeriod(tx), dayOf(now)) }));
+            EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = app_user.id AND m.confirmed_at IS NOT NULL) AS has_mfa FROM app_user WHERE id = $1`, [s.user_id])).rows[0], access: accessState(await readAccessPeriod(tx), dayOf(now)), sample: await isSampleCompany(tx) }));
   if (!u || u.status !== 'active' || !isRole(u.role)) return null;
   if (access === 'closed') return null;   // a closed account has no live session (decision 74)
-  return { id: u.id, tenantId: s.tenant_id, role: u.role, email: u.email, displayName: u.display_name, handle: u.handle ?? null, language: u.language, sanctionsReviewer: !!u.sanctions_reviewer, alsoCoordinator: !!u.also_coordinator && u.role === 'owner', mfaSetupRequired: needsStaffMfa(u.role) && !u.has_mfa, access, csrfHash: s.csrf_hash, sessionId: s.id };
+  return { id: u.id, tenantId: s.tenant_id, role: u.role, email: u.email, displayName: u.display_name, handle: u.handle ?? null, language: u.language, sanctionsReviewer: !!u.sanctions_reviewer, alsoCoordinator: !!u.also_coordinator && u.role === 'owner', mfaSetupRequired: needsStaffMfa(u.role) && !u.has_mfa, access, sample, csrfHash: s.csrf_hash, sessionId: s.id };
 }
 
 export async function signOut(db: Db, token: string): Promise<void> {
@@ -291,6 +294,7 @@ export async function acceptInvite(db: Db, token: string, displayName: string, p
     // The link went to this address, so following it confirms it.
     const id = await createUser(tx, { email: info.email, displayName, role: info.role, password, alsoCoordinator: info.alsoCoordinator, verified: true }, 'system:invite');
     await audit(tx, { actor: `user:${id}`, action: 'user.invite_accepted', entity: 'user', entityId: id, data: { role: info.role } });
+    if (await isSampleCompany(tx)) await giveSampleMailbox(tx, id, info.email);   // round 7.5: a sample company's person gets the built-in sample mailbox, never a real one
     return id;
   });
   return createSession(db, userId, info.tenantId, meta);

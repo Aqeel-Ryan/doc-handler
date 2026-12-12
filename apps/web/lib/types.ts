@@ -9,6 +9,8 @@ export interface Me {
   settings: { commonMailbox: string | null; timezone?: string; managersEnabled: boolean; aqeelEnabled: boolean };
   mfa: { enabled: boolean; pending: boolean; recoveryLeft: number; requiredByCompany: boolean; requiredForRole: boolean };
   /** The company's access period (decision 74). `text` is the plain sentence the person is shown whenever the state is not `active`. */
+  /** Round 7.5: a sample company (the layout shows the banner on every screen). */
+  sample?: boolean;
   access?: { state: 'active' | 'not_started' | 'read_only' | 'suspended' | 'closed'; text: string | null };
 }
 

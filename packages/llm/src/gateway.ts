@@ -20,6 +20,8 @@ import { passedLocalStep, shieldWithImages, type BlackedOut, type LabelFits } fr
  * (4) every string of the answer is restored to the written form; (5) a placeholder the call did not
  * issue means the answer is not used. The mapping lives in this call only and is dropped in `finally`.
  *
+ * Round 7.5: a SAMPLE company never calls the model: the product's dictionary source refuses it (reason 'sample_company'), so the model is not asked and the rules read the mail.
+ *
  * Fails closed: no company in context (for a source that needs one), no dictionary, a dictionary or shield error, or a mail that already holds a placeholder-shaped word
  * (NAME-SHIELD-RECONCILE N4): the model is NOT asked, `failures` goes up and null is returned, so the caller reads it as a failed call (the rules read the mail; an unread
  * enquiry becomes a Possible RFQ through needsPerson('processing_failed'); a mood read shows nothing; Aqeel answers without the model). Never "not an RFQ".
@@ -29,7 +31,7 @@ export interface DictionarySource {
   /** The dictionary of the company in context. Throws ShieldRefused when it cannot be had (no company, no dictionary). */
   load(tenantId: string | null): Promise<Dictionary>;
 }
-export type RefusalReason = 'no_tenant' | 'no_dictionary' | 'placeholder_in_text' | 'shield_error' | 'leak' | 'pdf_document' | 'no_local_step' | 'local_read_failed' | 'image_not_local';
+export type RefusalReason = 'no_tenant' | 'no_dictionary' | 'placeholder_in_text' | 'shield_error' | 'leak' | 'pdf_document' | 'no_local_step' | 'local_read_failed' | 'image_not_local' | 'sample_company';
 export class ShieldRefused extends Error { constructor(readonly reason: RefusalReason) { super(`name shield refused the call (${reason})`); this.name = 'ShieldRefused'; } }
 
 /** A dictionary given whole (the fixture dictionary of the tests, evals and recording scripts): it needs no company in context. */
@@ -65,7 +67,7 @@ export interface ShieldStats {
 export class ShieldedReader implements JsonReader {
   readonly id: string;
   private own = 0;
-  readonly stats: ShieldStats = { calls: 0, refused: { no_tenant: 0, no_dictionary: 0, placeholder_in_text: 0, shield_error: 0, leak: 0, pdf_document: 0, no_local_step: 0, local_read_failed: 0, image_not_local: 0 }, shielded: {}, blackedOut: {} };
+  readonly stats: ShieldStats = { calls: 0, refused: { no_tenant: 0, no_dictionary: 0, placeholder_in_text: 0, shield_error: 0, leak: 0, pdf_document: 0, no_local_step: 0, local_read_failed: 0, image_not_local: 0, sample_company: 0 }, shielded: {}, blackedOut: {} };
   private readonly rules: readonly ShieldRule[];
   private readonly imagesAsIs: boolean;
 

@@ -35,10 +35,11 @@ const composeClick = (userId: string): ComposeGrant => ({ kind: 'compose_click',
 export type ComposeOptions = InboxOptions & { /** The private object store the footer's logo is read from (the API gives its guarded store). */ footerObjects?: FooterObjects | null };
 
 /** The sending mailbox's facts the route needs besides the port. */
-export interface ComposeMailbox { id: string; address: string; provider: 'google' | 'microsoft' | 'imap'; sendAllowed: boolean; sendPaused: boolean }
+export interface ComposeMailbox { id: string; address: string; provider: 'google' | 'microsoft' | 'imap' | 'sample'; sendAllowed: boolean; sendPaused: boolean }
 
 function composePortFor(store: ReturnType<typeof pgStore>, mb: ReadRow, userId: string, o: ComposeOptions, footer: FooterContext): ComposePort {
   const grant = composeClick(userId);
+  if (mb.provider === 'sample') throw new MailReadOnly('this is a sample mailbox: nothing is composed or sent from it');   // round 7.5: nothing leaves a sample company
   if (mb.provider === 'microsoft') {
     const cfg = o.microsoft === undefined ? microsoftConfig() : o.microsoft;
     if (!cfg) throw new NotSetUp();

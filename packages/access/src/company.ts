@@ -3,7 +3,9 @@ import { withTenant, type Db } from '@spot/db';
 import { applyStarterAliases, audit } from '@spot/kernel';
 import { AuthError, createInvite, EMAIL_RE, normaliseEmail } from './auth.ts';
 
-export interface NewCompany { name: string; country: string; adminEmail: string; /** Kept in the audit entry only: the Admin types their own name when they accept the invite. */ adminName?: string }
+export interface NewCompany { name: string; country: string; adminEmail: string; /** Kept in the audit entry only: the Admin types their own name when they accept the invite. */ adminName?: string;
+  /** Round 7.5: a SAMPLE company (made only by the operator's function). The first person is then an Owner who is also a coordinator, because an Admin sees no RFQ and could not try the flow. */
+  sample?: boolean }
 
 /**
  * Creates a company and an ADMIN invite (the command line is the only way; there is no sign-up). The Admin is always a separate account: they set the company up
@@ -25,7 +27,7 @@ export async function createCompany(db: Db, c: NewCompany, actor: string, now = 
     await tx.query(`INSERT INTO company_branding (tenant_id) VALUES ($1)`, [tenantId]);
     const starter = await applyStarterAliases(tx);   // the main Gulf seaports; visible and editable in Settings
     await audit(tx, { actor, action: 'company.created', entity: 'company', entityId: tenantId, data: { name, country: c.country.toUpperCase(), admin_email: email, admin_name: c.adminName?.trim() || null, starter_aliases: starter } });
-    return createInvite(tx, email, 'admin', actor, now);
+    return c.sample ? createInvite(tx, email, 'owner', actor, now, { alsoCoordinator: true }) : createInvite(tx, email, 'admin', actor, now);
   });
   return { tenantId, inviteToken: inv.token, inviteExpiresAt: inv.expiresAt };
 }

@@ -9,6 +9,7 @@ import { pgStore, runnerFor, type PollStore, type ReadRow } from '../sync/store.
 import { GmailPort } from './gmail.ts';
 import { GraphPort } from './graph.ts';
 import { ImapPort } from './imap.ts';
+import { SamplePort } from './sample.ts';
 import { MailNeedsReconnect, MailUnavailable, InboxNotFound, type MailReadPort } from './types.ts';
 
 /**
@@ -29,6 +30,7 @@ const NEEDS_PERSON = new Set(['auth', 'imap_disabled', 'certificate', 'blocked',
 const deadline = (o: InboxOptions) => o.deadlineMs ?? (Number(process.env.INBOX_DEADLINE_MS) || 25_000);
 
 export function portFor(store: PollStore, mb: ReadRow, o: InboxOptions): MailReadPort {
+  if (mb.provider === 'sample') return new SamplePort();   // round 7.5: a sample company's mailbox is made-up mail held in code; no provider is contacted
   if (mb.provider === 'google') {
     const cfg = o.google === undefined ? googleConfig() : o.google;
     if (!cfg) throw new NotSetUp();

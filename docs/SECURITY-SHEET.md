@@ -6,6 +6,7 @@ Written 13 Dec 2026 from the code of that day. Each statement is a fact about th
 - Mail from each person's own mailbox and the company's common mailbox, through the Gmail API, Microsoft Graph or IMAP (`packages/mail/src/google.ts`, `microsoft.ts`, `imap.ts`).
 - Two permission tiers: read, and manage (mark read, flag, archive, drafts, send). Manage is only for a personal mailbox, started by that person. The common mailbox is read-only and never sends (`packages/mail/src/mailbox-oauth.ts`; `mailboxes.ts`, header).
 - Mail is read live. Mail the rules sort as ordinary is dropped in memory: no row, no model call (`packages/intake/src/service/inbound.ts`, `handleInbound`).
+- Sample mode: a sample company (made only by the operator, for a prospect) reads NO real mail. Its one mailbox is built into the product: `provider = 'sample'`, a handful of made-up mails held in code (`packages/mail/src/inbox/sample.ts`). The database refuses a real mailbox or a WhatsApp line for such a company (`packages/db/migrations/0079_sample_company.sql`, triggers), the send door of a sample mailbox hands nothing to anything (`apps/api/src/modules/send/doors.ts`), and the model gateway refuses it (`packages/llm/src/shield/db-source.ts`).
 - WhatsApp is read only when the company connects a line. Its text is kept sealed and deleted after 7 to 90 days, default 30 (`packages/intake/src/whatsapp/purge.ts`).
 
 ## 2. What MARSA stores, and where

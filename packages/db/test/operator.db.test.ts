@@ -62,7 +62,7 @@ describe('grants', () => {
     await expect(withTenant(appDb(), A, (tx) => tx.query(`UPDATE company_access SET access_end = '2099-01-01'`))).rejects.toThrow(/permission denied/);
   });
   it('the fixed functions run for the operator role only', async () => {
-    for (const f of ['operator_health()', 'operator_register_company(uuid, uuid, text, date, date)', 'operator_change_access(uuid, uuid, text, date, date)']) {
+    for (const f of ['operator_health()', 'operator_register_company(uuid, uuid, text, date, date)', 'operator_change_access(uuid, uuid, text, date, date)', 'operator_mark_sample(uuid, uuid)']) {
       const r = (await ownerDb().query(`SELECT has_function_privilege('spot_operator', $1, 'EXECUTE') AS op, has_function_privilege('spot_app', $1, 'EXECUTE') AS app, has_function_privilege('public', $1, 'EXECUTE') AS pub`, [f])).rows[0];
       expect(r, f).toEqual({ op: true, app: false, pub: false });
     }
@@ -85,7 +85,7 @@ describe('the fixed functions return counts, dates and names only', () => {
       expect(['uuid', 'text', 'date', 'boolean', 'integer', 'timestamp with time zone', 'numeric'], `${n}: ${ty}`).toContain(ty);
       if (ty === 'text') expect(TEXT_OK, n).toContain(n);
     }
-    expect(names).toEqual(['company_id', 'name', 'country', 'admin_email', 'access_start', 'access_end', 'suspended', 'users', 'mailboxes_connected', 'rfq_open', 'rfq_paused', 'rfq_won', 'rfq_lost', 'rfq_expired', 'rfq_cancelled', 'last_activity', 'spend_30d', 'spend_total']);
+    expect(names).toEqual(['company_id', 'name', 'country', 'admin_email', 'access_start', 'access_end', 'suspended', 'users', 'mailboxes_connected', 'rfq_open', 'rfq_paused', 'rfq_won', 'rfq_lost', 'rfq_expired', 'rfq_cancelled', 'last_activity', 'spend_30d', 'spend_total', 'is_sample']);   // round 7.5: the sample flag, the only new column
   });
 
   it('registering a company lists it with its dates; the figures are the true counts; no content comes back', async () => {

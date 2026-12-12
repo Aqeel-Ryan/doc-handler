@@ -1,5 +1,5 @@
 import { ViaAqeel } from '../aqeel/via-aqeel.interceptor.ts';
-import { assertNoPlaceholder } from '@spot/kernel';
+import { assertNoPlaceholder, isSampleTenant, SAMPLE_NOT_SENT, SAMPLE_NO_WHATSAPP } from '@spot/kernel';
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { withTenant } from '@spot/db';
@@ -33,6 +33,8 @@ import { waDoor } from './wa-door.ts';
  * "Ask a question" (the button ids name the quotation, its version and the hash of what the person read).
  */
 const GRANT_KIND = 'email';
+/** What a sample company's "sent" mail records as the provider's id: it says plainly that nothing left (round 7.5). */
+export const SAMPLE_SENT_ID = 'sample:not-sent';
 const MIME_PDF = 'application/pdf';
 
 @Controller('rfqs/:id/messages/:mid')
@@ -195,7 +197,7 @@ export class SendController {
       console.error(`[send] message ${mid} was sent (provider id ${sent.providerMessageId ?? 'none'}) but could not be recorded: ${e instanceof Error ? e.message : 'failed'}`);
       throw new Coded(500, 'sent_not_recorded', SENT_NOT_RECORDED);
     }
-    return { id: mid, status: 'sent', sentAt: this.deps.now(), to: message.to, warnings: prepared.warnings, notScreened: prepared.notScreened };
+    return { id: mid, status: 'sent', sentAt: this.deps.now(), to: message.to, warnings: prepared.warnings, notScreened: prepared.notScreened, ...(sent.providerMessageId === SAMPLE_SENT_ID ? { sample: true, note: SAMPLE_NOT_SENT } : {}) };
   }
 
   /** The WhatsApp half of the one Send route (the checks and the claim are already done and committed). Nothing here decides who may send what: prepareSend did. */
@@ -203,6 +205,7 @@ export class SendController {
     const userId = req.session.id;
     let wamid: string;
     try {
+      if (await isSampleTenant(this.deps.db, req.tenantId)) throw new SendFailed(SAMPLE_NO_WHATSAPP);   // round 7.5: nothing leaves a sample company, whatever the line says
       const target = await withTenant(this.deps.db, req.tenantId, (tx) => sendTarget(tx, wa.partyId));
       const access = target ? lineAccess(target) : null;
       if (!target || !access) throw new SendFailed('The WhatsApp line cannot send right now (it is not connected on this server). Nothing was sent.');
@@ -257,6 +260,7 @@ export class SendController {
     const envelope = { from: mb.address, to: [...m.to, ...m.cc] };
     handingOver();
     switch (door.kind) {
+      case 'sample': return { providerMessageId: SAMPLE_SENT_ID, rfcId: mime.messageId };   // the checks above ran on the real draft; nothing is handed to anything
       case 'fake': { const r = await door.sender.sendRaw(grant, mime.bytes, envelope); return { providerMessageId: r.id, rfcId: mime.messageId }; }
       case 'imap': {
         await door.sender.sendRaw(grant, mime.bytes, envelope);

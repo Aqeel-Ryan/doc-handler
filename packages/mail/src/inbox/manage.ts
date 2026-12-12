@@ -310,6 +310,7 @@ async function withSession<T>(db: Db | Tx, mailboxId: string, userId: string, o:
   try {
     return await guardProvider(store, mb, { ...o, deadlineMs: deadlineFor(o, n) }, async () => {
       let s: Session;
+      if (mb.provider === 'sample') throw new MailReadOnly('this is a sample mailbox: nothing in it can be changed');   // round 7.5
       if (mb.provider === 'microsoft') {
         const cfg = o.microsoft === undefined ? microsoftConfig() : o.microsoft;
         if (!cfg) throw new NotSetUp();

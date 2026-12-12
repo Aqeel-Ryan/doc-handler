@@ -2,6 +2,12 @@ import { uiText } from './tr';
 
 /** English messages the API (and this app's proxy) send in `error.message`, listed so each has an Arabic entry; errorText() in lib/client.ts translates them. */
 export const SERVER_LABELS: string[] = [
+  // round 7.5, sample mode (apps/api/src/common/sample.guard.ts, packages/access/src/operator/fixed.ts)
+  uiText("This is a sample company: it has its own sample mailbox, and no real mailbox can be connected to it."),
+  uiText("This is a sample company: nothing leaves it, so no WhatsApp line can be connected."),
+  uiText("This is a sample company: nothing is sent from it, so no one can be invited to it."),
+  uiText("Sample companies cannot be made on this server: the sample data service is not set up."),
+  uiText("The sample company could not be filled with its made-up data, so it was left unusable (no one can sign up to it). Add it again."),
   // round 5.0, the WhatsApp part: the updates are changed through Aqeel while it is on (decision 51); neither line goes on before the sign-off gate passed (apps/api/src/modules/whatsapp/signoff-gate.ts)
   uiText("To change which updates come on WhatsApp, ask Aqeel."),
   uiText('A WhatsApp line cannot be switched on yet: the name shield does not hide a name in a sign-off ("Regards, ...") yet.'),

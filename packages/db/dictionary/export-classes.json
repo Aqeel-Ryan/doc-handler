@@ -1483,6 +1483,9 @@
   "password_reset.created_at": "never",
   "password_reset.expires_at": "never",
   "password_reset.used_at": "never",
-  "password_reset.revoked_at": "never"
+  "password_reset.revoked_at": "never",
+  "company_sample.tenant_id": "never",
+  "company_sample.created_at": "never",
+  "operator_company.is_sample": "never"
  }
 }

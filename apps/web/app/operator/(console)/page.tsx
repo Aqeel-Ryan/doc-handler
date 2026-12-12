@@ -10,7 +10,7 @@ export default async function OperatorHome() {
   return (
     <div className="page">
       <PageHead title={<T>Companies</T>} lead={<T>Each company shows how much it is used, never what it holds. Access dates decide what its people can do.</T>}
-        action={<ButtonLink variant="primary" href="/operator/companies/new" data-testid="operator-add"><T>Add a company</T></ButtonLink>} />
+        action={<span className="row-actions"><ButtonLink variant="primary" href="/operator/companies/new" data-testid="operator-add"><T>Add a company</T></ButtonLink><ButtonLink href="/operator/companies/sample" data-testid="operator-add-sample"><T>Add a sample company</T></ButtonLink></span>} />
       {companies.length === 0 ? <div className="card"><EmptyState title={<T>No company yet.</T>} icon="history" /></div> : <CompaniesTable companies={companies} />}
     </div>
   );

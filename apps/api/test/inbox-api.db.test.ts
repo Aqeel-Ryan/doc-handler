@@ -121,11 +121,14 @@ describe.each(['microsoft', 'google', 'imap'] as const)('%s: the inbox routes', 
     const msg = await call('GET', `/inbox/${id}/messages/${encodeURIComponent(pack.id)}`, sara);
     expect(msg.status, JSON.stringify(msg.json)).toBe(200);
     expect(msg.json.html).toContain('Hello');
-    expect(msg.json.html).not.toMatch(/<script|tracker\.example/);
-    expect(msg.json).toMatchObject({ remoteImagesBlocked: 1, imagesShown: false });
-    const shown = await call('GET', `/inbox/${id}/messages/${encodeURIComponent(pack.id)}?images=1`, sara);
-    expect(shown.json.html).toContain('tracker.example');
-    expect(shown.json.imagesShown).toBe(true);
+    // a mail's pictures load when it is opened (owner ruling, 12 Dec 2026); scripts never do
+    expect(msg.json.html).not.toMatch(/<script/);
+    expect(msg.json.html).toContain('tracker.example');
+    expect(msg.json).toMatchObject({ remoteImagesBlocked: 0, imagesShown: true });
+    // the reads that are not for the person's screen ask for them held back (?images=0)
+    const held = await call('GET', `/inbox/${id}/messages/${encodeURIComponent(pack.id)}?images=0`, sara);
+    expect(held.json.html).not.toMatch(/<script|tracker\.example/);
+    expect(held.json).toMatchObject({ remoteImagesBlocked: 1, imagesShown: false });
 
     const re = list.json.items[1];
     const thread = await call('GET', `/inbox/${id}/threads/${encodeURIComponent(re.threadId)}`, sara);

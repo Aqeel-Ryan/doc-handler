@@ -5,6 +5,7 @@ import { MailProblem, type ImapOptions } from '../imap.ts';
 import { backoffMinutes, readGate } from '../mailbox-core.ts';
 import { microsoftConfig, type MicrosoftConfig } from '../microsoft.ts';
 import type { MailItem } from './item.ts';
+import { sampleMailItem } from '../inbox/sample.ts';
 import {
   countImapSince, fetchGoogle, fetchImap, fetchMicrosoft, gmailFor, NotSetUp, outlookFor, Unreadable, readGoogle, readImap, readMicrosoft,
   type HeadSkip, type ReadCtx, type UnreadableMail,
@@ -79,6 +80,7 @@ export async function pollWithStore(store: PollStore, mailboxId: string, handler
   const res: PollResult = { delivered: 0, stoppedBy: null, unreadable: 0 };
   const mb = await store.load(mailboxId);
   if (!mb) return { ...res, stoppedBy: 'not_found' };
+  if (mb.provider === 'sample') return { ...res, stoppedBy: 'not_active' };   // round 7.5: a sample mailbox is never polled; its made-up mail is served by the sample port only
   const gate = readGate(mb, now);
   if (gate === 'not_active') return { ...res, stoppedBy: mb.status === 'connected' && mb.sync_state === 'preview' ? 'preview' : 'not_active' };
   if (gate) return { ...res, stoppedBy: gate };
@@ -169,6 +171,7 @@ export async function fetchWithStore(store: PollStore, mailboxId: string, provid
   if (!mb || mb.status !== 'connected' || !providerId) return null;
   const google = opts.google === undefined ? googleConfig() : opts.google;
   const microsoft = opts.microsoft === undefined ? microsoftConfig() : opts.microsoft;
+  if (mb.provider === 'sample') return sampleMailItem(mailboxId, providerId);   // round 7.5: made-up mail held in code
   try {
     if (mb.provider === 'google') { if (!google) throw new NotSetUp(); return await fetchGoogle(store, google, mb, providerId); }
     if (mb.provider === 'microsoft') { if (!microsoft) throw new NotSetUp(); return await fetchMicrosoft(store, microsoft, mb, providerId); }
@@ -198,6 +201,7 @@ export async function countRecentMail(db: Db | Tx, mailboxId: string, days = 14,
   const store = pgStore(run);
   const mb: ReadRow | null = await store.load(mailboxId);
   if (!mb || mb.status !== 'connected') return null;
+  if (mb.provider === 'sample') return null;
   const since = new Date(Date.now() - days * 86_400_000);
   const google = opts.google === undefined ? googleConfig() : opts.google;
   const microsoft = opts.microsoft === undefined ? microsoftConfig() : opts.microsoft;

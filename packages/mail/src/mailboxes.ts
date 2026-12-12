@@ -37,7 +37,7 @@ export type MailActor = Pick<Viewer, 'userId' | 'role' | 'alsoCoordinator'>;
 export const actorOf = (v: MailActor) => `user:${v.userId}`;
 
 export interface MailboxView {
-  id: string; kind: 'personal' | 'common'; provider: 'google' | 'microsoft' | 'imap'; address: string; status: string; statusReason: string | null;
+  id: string; kind: 'personal' | 'common'; provider: 'google' | 'microsoft' | 'imap' | 'sample'; address: string; status: string; statusReason: string | null;
   userId: string; ownerName: string; sendAllowed: boolean; paused: boolean; lastSyncAt: Date | null; connectedAt: Date;
   /** 'preview' reads nothing; 'active' reads from windowStart on. */
   syncState: 'preview' | 'active'; windowStart: Date | null; lastError: string | null;

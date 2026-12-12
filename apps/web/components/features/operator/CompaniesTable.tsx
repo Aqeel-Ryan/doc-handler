@@ -47,7 +47,7 @@ function Row({ c }: { c: OperatorCompany }) {
   };
   return (
     <tr data-testid={`operator-company-${c.companyId}`}>
-      <td><Latin>{c.name}</Latin>{c.adminEmail && <div className="small muted"><span dir="ltr">{c.adminEmail}</span></div>}</td>
+      <td><Latin>{c.name}</Latin>{c.isSample && <> <span className="badge quiet" data-testid="operator-sample-flag"><T>Sample</T></span></>}{c.adminEmail && <div className="small muted"><span dir="ltr">{c.adminEmail}</span></div>}</td>
       <td><span dir="ltr">{c.country}</span></td>
       <td className="nowrap">{c.accessStart ? <span dir="ltr">{day(c.accessStart)} → {day(c.accessEnd)}</span> : <span className="muted"><T>No end date</T></span>}{c.state === 'read_only' || c.state === 'suspended' ? <div className="small muted"><T>Closes on</T> <span dir="ltr">{day(c.closesOn)}</span></div> : null}</td>
       <td><StatusPill tone={STATE_TONE[c.state]}><TD>{STATE_LABEL[c.state]}</TD></StatusPill></td>

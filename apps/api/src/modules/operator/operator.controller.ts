@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req, Res, 
 import type { Response } from 'express';
 import { z } from 'zod';
 import {
-  AuthError, operatorActions, operatorAddCompany, operatorBeginSignIn, operatorChangeAccess, operatorCompanies, operatorCompleteMfa, operatorConfirmSetup, operatorSendAdminLink, webOrigin, operatorSignOut, operatorStartSetup, OperatorInputError,
+  AuthError, operatorActions, operatorAddCompany, operatorAddSampleCompany, operatorBeginSignIn, operatorChangeAccess, operatorCompanies, operatorCompleteMfa, operatorConfirmSetup, operatorSendAdminLink, webOrigin, operatorSignOut, operatorStartSetup, OperatorInputError,
   type OperatorSignedIn,
 } from '@spot/access';
 import { clientIp, Public, trustedClientIp } from '../../common/auth.guard.ts';
@@ -96,6 +96,13 @@ export class OperatorController {
   async add(@Req() req: OperatorRequest, @Body() body: unknown) {
     const b = parse(z.object({ name: z.string().trim().min(1).max(200), country: z.string().trim().length(2), adminEmail: z.string().max(320), accessStart: z.string().max(10), accessEnd: z.string().max(10) }).strict(), body);
     try { return await operatorAddCompany(this.db(), this.deps.db, req.operator.operatorId, b, this.deps.now(), { mailer: this.deps.systemMailer ?? null, origin: webOrigin() }); } catch (e) { return http(e); }
+  }
+
+  /** "Add a sample company" (round 7.5): the same fields as a company; the made-up data comes from the server's own sample service; the prospect's link is emailed, never shown. */
+  @UseGuards(OperatorGuard) @Post('companies/sample') @HttpCode(200)
+  async addSample(@Req() req: OperatorRequest, @Body() body: unknown) {
+    const b = parse(z.object({ name: z.string().trim().min(1).max(200), country: z.string().trim().length(2), adminEmail: z.string().max(320), accessStart: z.string().max(10), accessEnd: z.string().max(10) }).strict(), body);
+    try { return await operatorAddSampleCompany(this.db(), this.deps.db, req.operator.operatorId, b, this.deps.sampleSeed ?? null, this.deps.now(), { mailer: this.deps.systemMailer ?? null, origin: webOrigin() }); } catch (e) { return http(e); }
   }
 
   private async change(req: OperatorRequest, id: string, change: 'extend' | 'suspend' | 'lift' | 'end', newEnd?: string) {

@@ -11,7 +11,8 @@ import path from 'node:path';
 import { loadEnv } from '../../packages/db/src/env.ts';
 import type { JsonReader, JsonTask } from '../../packages/kernel/src/index.ts';
 import { createGateway, fixedDictionary, setUsageSink } from '../../packages/llm/src/index.ts';
-import { cappedClient, anthropicClient, emptyCapStats, type MessagesCreate } from '../../packages/llm/src/record.ts';
+import { emptyCapStats, type MessagesCreate } from '../../packages/llm/src/record.ts';
+import { runClient } from './lib/recording.ts';
 import { FIXTURE_DICTIONARY } from '../../fixtures/shield/dictionary.ts';
 import { ENQUIRY_INSTRUCTIONS, ENQUIRY_SCHEMA, enquiryModelText, PLAIN_REQUEST_INSTRUCTIONS, PLAIN_REQUEST_SCHEMA, plainModelText, CLASSIFY_INSTRUCTIONS, CLASSIFY_SCHEMA, classifyModelText, wrapEmail } from '../../packages/intake/src/read/index.ts';
 import { ANSWER_INSTRUCTIONS as CUSTOMER_ANSWER_INSTRUCTIONS, ANSWER_SCHEMA as CUSTOMER_ANSWER_SCHEMA, answerModelText } from '../../packages/answers/src/read/reader.ts';
@@ -162,23 +163,16 @@ async function main(): Promise<void> {
     if (/:image$/.test(e.task) || e.status === 'replayed') return;
     rows.push({ run: RUN, ...cur, task: e.task, model: e.model, in: e.inputTokens, cw: e.cacheCreationTokens ?? null, cr: e.cacheReadTokens ?? null, out: e.outputTokens, cost: e.cost, status: e.status, ms: Math.round(performance.now() - t0) });
   });
-  // the client: the real one under a cap; the marker goes on the end of the instructions so a COLD call cannot meet an earlier cache
-  const real = DRY ? null : cappedClient(anthropicClient(process.env.ANTHROPIC_API_KEY ?? ''), { maxCalls, maxUsd }, { stopOnRefusal: true });
-  const stats = real?.stats ?? emptyCapStats();
-  const client: MessagesCreate = {
-    beta: { messages: { create: async (params: Record<string, unknown>) => {
-      if (!real) throw new Error('dry');
-      const p = { ...params } as { system?: Array<{ type: string; text: string; cache_control?: unknown }> };
-      if (marker && Array.isArray(p.system) && p.system[0]) p.system = [{ ...p.system[0], text: `${p.system[0].text}\n[measurement run ${marker}]` }, ...p.system.slice(1)];
-      t0 = performance.now();
-      return real.client.beta.messages.create(p as unknown as Record<string, unknown>);
-    } } },
-  };
+  // the client: the shared capped client of the recording scripts (stops at the first provider refusal); the COLD-cache marker goes on the end of the task's instructions (below), so a cold call cannot meet an earlier cache
+  const run = DRY ? null : runClient({ calls: maxCalls, usd: maxUsd });
+  const stats = run?.stats ?? emptyCapStats();
+  const client: MessagesCreate = run?.client ?? ({ beta: { messages: { create: async () => { throw new Error('dry'); } } } } as unknown as MessagesCreate);
   const gw = createGateway({ dictionary: fixedDictionary(FIXTURE_DICTIONARY), mode: 'live', client });
   // a counting reader for `plan`: no call, the call counted and priced from the characters (4 per token) and the task's earlier average
   const planned: Array<{ scenario: string; step: string; task: string; model: string; calls: number; chars: number }> = [];
   const counting: JsonReader = { id: 'plan', failures: 0, async readJson(t: JsonTask) { const last = planned.at(-1); const chars = (t.instructions?.length ?? 0) + JSON.stringify(t.schema).length + (t.text?.length ?? 0) + (t.images?.length ?? 0) * 9200; if (last && last.scenario === cur.scenario && last.step === cur.step) { last.calls++; last.chars += chars; } else planned.push({ scenario: cur.scenario, step: cur.step, task: t.name, model: t.name === PARTNER_QUOTE_TASK || /^vision/.test(t.name) ? 'sonnet' : 'haiku', calls: 1, chars }); return null; } } as JsonReader;
-  const reader: JsonReader = DRY ? counting : (gw as unknown as JsonReader);
+  const marked: JsonReader = { id: gw.id, get failures() { return gw.failures; }, async readJson(t: JsonTask) { t0 = performance.now(); return gw.readJson(marker ? { ...t, instructions: `${t.instructions}\n[measurement run ${marker}]` } : t); } } as JsonReader;
+  const reader: JsonReader = DRY ? counting : marked;
   const ctx: Ctx = { reader, tag: (scenario, step, phase) => { cur = { scenario, step, phase }; }, marker: (t) => { marker = t ? `${RUN}-${t}` : null; } };
 
   if (cmd === 'report') { const { report } = await import('./lib/unit-economics-report.ts'); await report(); return; }

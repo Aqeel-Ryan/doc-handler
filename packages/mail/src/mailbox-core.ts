@@ -15,7 +15,7 @@ export const PUBLIC_MAILBOX_FIELDS = `id, user_id, kind, provider, address, stat
 
 /** The whole mailbox row, secrets included. Only server code that needs to connect to the provider reads it. */
 export interface MailboxRow {
-  id: string; tenant_id: string; user_id: string; kind: 'personal' | 'common'; provider: 'google' | 'microsoft' | 'imap'; address: string; status: string; status_reason: string | null;
+  id: string; tenant_id: string; user_id: string; kind: 'personal' | 'common'; provider: 'google' | 'microsoft' | 'imap' | 'sample'; address: string; status: string; status_reason: string | null;
   token_ciphertext: string | null; scopes: string[];
   /** What the mailbox was connected with: 'read', or 'manage' (also mark read or unread, flag, archive, when the person asks). The common mailbox is always 'read'. */
   mail_tier: 'read' | 'manage';

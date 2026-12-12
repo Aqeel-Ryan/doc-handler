@@ -11,6 +11,7 @@ import type { Deps } from '../../common/deps.ts';
  * tests and the API tests use it; nothing else ever does.
  */
 export type Door =
+  | { kind: 'sample' }   // round 7.5: a sample company's mailbox. There is nothing to call: the Send route does the whole flow on screen and nothing leaves.
   | { kind: 'fake'; sender: FakeSender }
   | { kind: 'imap'; sender: ImapSender }
   | { kind: 'microsoft'; sender: OutlookSender }
@@ -40,6 +41,7 @@ export class DoorUnavailable extends Error {}
 
 /** The door for a mailbox row. Refreshed tokens are saved back on the mailbox. */
 export function openDoor(db: Db, tenantId: string, mb: Record<string, any>): Door {
+  if (mb.provider === 'sample') return { kind: 'sample' };   // before everything else: not even the browser tests' outbox sees a sample company's mail
   if (fakeSendEnabled()) return { kind: 'fake', sender: new FakeSender() };
   const save = async (t: Parameters<typeof encryptTokens>[0]) => { await withTenant(db, tenantId, (tx) => tx.query(`UPDATE mailbox SET token_ciphertext = $2, updated_at = now() WHERE id = $1`, [mb.id, encryptTokens(t, mb.id)])); };
   if (mb.provider === 'imap') return { kind: 'imap', sender: new ImapSender(mb as ImapMailboxRow) };

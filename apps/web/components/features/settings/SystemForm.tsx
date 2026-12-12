@@ -106,7 +106,7 @@ export function SystemForm({ s, section }: { s: Settings; section: SystemSection
     <form className="stack" noValidate onSubmit={(e) => save(e, { mfaRequired: f.mfaRequired })}>
       <Card as="section" className="section-card" aria-labelledby="s-sign">
         <h2 id="s-sign"><T>Sign-in</T></h2>
-        <p className="lead"><T>Two-step sign-in is always required of the Admin and the Owner. This switch asks everyone else to set it up too.</T></p>
+        <p className="lead"><T>Two-step sign-in is each person's own choice and is off until they switch it on. This switch asks everyone to set it up.</T></p>
         <label className="switch-row">
           <span className="switch"><input type="checkbox" name="mfaRequired" role="switch" checked={f.mfaRequired} onChange={(e) => set('mfaRequired', e.target.checked)} /><i /></span>
           <span className="switch-text"><b>{tr('Ask everyone for two-step sign-in')}</b><span>{tr('Each person is asked on their Account page to set it up. Nobody is stopped from signing in.')}</span></span>

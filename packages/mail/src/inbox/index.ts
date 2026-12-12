@@ -4,6 +4,7 @@ export * from './sanitize.ts';
 export { MailAccessEnded, assertMailReadable } from '../access.ts';
 export { withMailPort, guardProvider, portFor, type InboxOptions } from './open.ts';
 export { GraphPort } from './graph.ts';
+export { SamplePort, SAMPLE_MAILS, sampleMailItem } from './sample.ts';
 export { GmailPort } from './gmail.ts';
 export { ImapPort, findArchiveFolder, findTrashFolder, imapCriteria, imapFolderId, imapMessageId, kindOfFolder } from './imap.ts';
 export { graphListQuery } from './graph.ts';

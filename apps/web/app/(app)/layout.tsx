@@ -24,7 +24,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <a className="skip-link" href="#main"><T>Skip to content</T></a>
       <div className="shell">
         <div className="side-col"><Sidebar me={me} badge={badge} alerts={alerts} lang={l} /></div>
-        <main id="main" tabIndex={-1} data-design={worksRfqs(me.user) ? undefined : 'staff'}><LockoutNotice />{me.access?.text && <Banner tone="need" icon="alert"><span data-testid="access-notice">{(await getTr())(me.access.text)}</span></Banner>}<OnboardingNotice role={me.user.role} />{children}</main>
+        <main id="main" tabIndex={-1} data-design={worksRfqs(me.user) ? undefined : 'staff'}><LockoutNotice />{me.sample && <Banner tone="wait" icon="alert"><span data-testid="sample-banner"><T>Sample data: everything here is made up and nothing is sent.</T></span></Banner>}{me.access?.text && <Banner tone="need" icon="alert"><span data-testid="access-notice">{(await getTr())(me.access.text)}</span></Banner>}<OnboardingNotice role={me.user.role} />{children}</main>
       </div>
       <AssistantDock />
     </AssistantProvider>

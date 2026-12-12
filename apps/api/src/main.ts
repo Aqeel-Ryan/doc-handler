@@ -6,6 +6,7 @@ import { ensureLocalImageStep } from '@spot/vision';
 import { objectStoreFromEnv, scannerFromEnv } from '@spot/storage';
 import { filesSealable, sealedObjectStore } from '@spot/kernel';
 import { systemMailerFromEnv } from '@spot/mail/system';
+import { seedSampleCompany } from '@spot/quoting/sample';
 import { createApp } from './app.module.ts';
 import { fakeComposeDeps, fakeInboxDeps, fakeInboxEnabled, fakeInboxFetch } from './modules/inbox/fake-inbox.ts';
 
@@ -31,7 +32,7 @@ try {
 let scanner = null;   // its own: showing a mail attachment needs the scan, never the store
 try { scanner = scannerFromEnv(process.env); } catch (e) { console.error(`no malware scanner: ${(e as Error).message}. Mail attachments are not shown.`); }
 // The browser tests' fake mail provider (apps/api/src/modules/inbox/fake-inbox.ts): only with E2E_FAKE_MAIL=1, never in production.
-const app = await createApp({ db, operatorDb, systemMailer, now: () => new Date(), reader, files, scanner, ...(fakeInboxEnabled() ? { inbox: fakeInboxDeps(), compose: fakeComposeDeps(), fetchOriginal: fakeInboxFetch } : {}) });
+const app = await createApp({ db, operatorDb, systemMailer, sampleSeed: (appDb, tenantId) => seedSampleCompany(appDb, tenantId, { store: files?.store ?? null }), now: () => new Date(), reader, files, scanner, ...(fakeInboxEnabled() ? { inbox: fakeInboxDeps(), compose: fakeComposeDeps(), fetchOriginal: fakeInboxFetch } : {}) });
 const port = Number(process.env.API_PORT ?? 4110);
 const host = process.env.HOST || '127.0.0.1';
 await app.listen(port, host);

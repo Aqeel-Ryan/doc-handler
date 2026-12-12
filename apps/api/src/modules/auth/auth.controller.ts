@@ -107,6 +107,8 @@ export class AuthController {
       company, csrf,
       // the company's access period (decision 74): anything but `active` shows the person one plain sentence on every page, and the API refuses changes
       access: { state: s.access, text: accessText(s.access) },
+      // round 7.5: a sample company shows the banner on every screen (the web layout reads this)
+      sample: !!s.sample,
       settings: { commonMailbox: s.role === 'admin' || s.role === 'coordinator' || s.alsoCoordinator ? settings?.common_mailbox_address ?? null : null, timezone: settings?.timezone ?? 'Asia/Qatar', managersEnabled: !!settings?.managers_enabled, aqeelEnabled: settings?.aqeel_enabled !== false },
       mfa: { enabled: mfa.enabled, pending: mfa.pending, recoveryLeft: mfa.recovery_left, requiredByCompany: mfa.required_by_company, requiredForRole: needsStaffMfa(s.role) },
     };

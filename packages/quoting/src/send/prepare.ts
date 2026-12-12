@@ -276,7 +276,7 @@ export async function recordSent(tx: Tx, a: { messageId: string; rfqId: string; 
   // the sent mail joins the RFQ's bunch: identifiers only (the provider's id when it gave one we can fetch with, else the Message-ID header), never a subject, a recipient or text
   const box = a.mailboxId ? (await tx.query(`SELECT provider FROM mailbox WHERE id = $1`, [a.mailboxId])).rows[0] : null;
   if (box && (a.providerMessageId || a.rfcMessageId)) {
-    const fetchable = box.provider !== 'imap' && !!a.providerMessageId && !a.providerMessageId.startsWith('<') && !a.providerMessageId.startsWith('fake-');
+    const fetchable = box.provider !== 'imap' && !!a.providerMessageId && !a.providerMessageId.startsWith('<') && !a.providerMessageId.startsWith('fake-') && !a.providerMessageId.startsWith('sample:');
     await tx.query(
       `INSERT INTO rfq_mail_ref (tenant_id, rfq_id, mailbox_id, provider_id, message_id_header, role, direction, received_at) VALUES (app_current_tenant(), $1, $2, $3, $4, 'sent', 'out', $5) ON CONFLICT DO NOTHING`,
       [a.rfqId, a.mailboxId, fetchable ? a.providerMessageId : null, a.rfcMessageId.slice(0, 300), now]);

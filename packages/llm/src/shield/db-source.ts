@@ -112,9 +112,20 @@ export function dbDictionarySource(db: Db, o: DbDictionaryOptions = {}): Diction
     while (cache.size > max) cache.delete(cache.keys().next().value!);
     return dict;
   });
+  // round 7.5: a sample company never calls the model. Read from company_sample (the application can only read it); remembered for a short while per company.
+  const sample = new Map<string, { at: number; is: boolean }>();
+  const isSample = async (tenantId: string): Promise<boolean> => {
+    const t = now(), c = sample.get(tenantId);
+    if (c && t - c.at < 30_000) return c.is;
+    const is = await withTenant(db, tenantId, async (tx) => !!(await tx.query(`SELECT 1 FROM company_sample`)).rows[0]);
+    sample.set(tenantId, { at: t, is });
+    if (sample.size > 500) sample.delete(sample.keys().next().value!);
+    return is;
+  };
   return {
     async load(tenantId) {
       if (!tenantId) throw new ShieldRefused('no_tenant');
+      if (await isSample(tenantId).catch(() => { throw new ShieldRefused('no_dictionary'); })) throw new ShieldRefused('sample_company');
       const running = building.get(tenantId);
       if (running) return running;
       const p = fresh(tenantId).catch((e) => { if (e instanceof ShieldRefused) throw e; throw new ShieldRefused('no_dictionary'); }).finally(() => building.delete(tenantId));
