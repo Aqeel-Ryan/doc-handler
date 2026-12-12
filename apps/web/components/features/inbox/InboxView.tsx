@@ -1022,7 +1022,7 @@ export function InboxView({ registeredEmail, initialPossible = false, deepLink =
   };
 
   return (
-    <div className="inbox" data-focus={selected && !compose && !checked.size ? '' : undefined} data-pane={selected || compose ? 'convo' : 'list'} data-composing={compose?.kind === 'plain' ? '' : undefined} data-panel={hasPanel && !paneOnly ? '' : undefined} data-pane-only={paneOnly ? '' : undefined} data-smart={smart ?? undefined} data-testid="inbox"
+    <div className="inbox" data-focus={hasPanel && !compose && !checked.size ? '' : undefined} data-pane={selected || compose ? 'convo' : 'list'} data-composing={compose?.kind === 'plain' ? '' : undefined} data-panel={hasPanel && !paneOnly ? '' : undefined} data-pane-only={paneOnly ? '' : undefined} data-smart={smart ?? undefined} data-testid="inbox"
       data-density={L.density} data-reading={L.reading} data-folders={L.folders || narrow ? 'shown' : 'hidden'}
       style={{ '--fold-w': `${L.folderW}px`, '--list-w': `${L.listW}px`, '--list-h': `${L.listH}px` } as React.CSSProperties}>
       <p className="visually-hidden" role="status" aria-live="polite" data-testid="unread-said">{said}</p>
