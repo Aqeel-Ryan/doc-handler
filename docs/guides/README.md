@@ -2,7 +2,7 @@
 
 These guides are written for a freight coordinator who is not technical. They are the only source Aqeel (the in-app assistant, Round 9) uses to answer "how do I..." questions, so each one says what the screen really does today, in the words the screen uses. They are plain Markdown files, one per screen, indexed by their front matter.
 
-Last full check: 2026-12-13 (round 7.4), by reading the code (web screens, API controllers, the intake, sourcing, mail and access packages) against the build of 12 and 13 December: the RFQs page, three smart folders, no mailbox switch, "Confirm request details" and a separate Ask the partners step, pictures loading when a mail opens, the first questions, reefer fields and partner marks, the operator console and access period, and two-step sign-in as each person's own choice (decision 76). The app was not run for this check.
+Last full check: 2026-12-13 (round 7.4, with the second pass for sign-up, Forgot password and Team after round 7.2), by reading the code (web screens, API controllers, the intake, sourcing, mail and access packages) against the build of 12 and 13 December: the RFQs page, three smart folders, no mailbox switch, "Confirm request details" and a separate Ask the partners step, pictures loading when a mail opens, the first questions, reefer fields and partner marks, the operator console and access period, and two-step sign-in as each person's own choice (decision 76). The app was not run for this check.
 
 Earlier checks: 2026-12-03 for the whole set, and round 3.2 (2026-12-08) when all RFQ work moved into the RFQ pane.
 
@@ -64,10 +64,12 @@ Every build round adds or updates the guide of each screen it changes, in the sa
 | Mailboxes | /mailboxes | [mailboxes.md](mailboxes.md) |
 | The inbox and the read-state rule (what happens underneath) | /inbox | [inbox-read-state.md](inbox-read-state.md) |
 | Alerts (the bell) | /alerts | [alerts.md](alerts.md) |
-| Team (the Admin's) | /team | [team.md](team.md) |
+| Team (the Admin's: emailed invites, Reset two-step sign-in) | /team | [team.md](team.md) |
 | Set up your company (the first questions: the Admin's 3, the Owner's 5) | /setup | [setup.md](setup.md) |
 | The operator console (MARSA's owner only: add companies, access dates, history; what companies see when access ends) | /operator | [operator-console.md](operator-console.md) |
-| Sign in (with optional two-step sign-in and the invite page) | /sign-in, /invite/&lt;token&gt; | [sign-in.md](sign-in.md) |
+| Sign in (with optional two-step sign-in, the waits after wrong passwords) | /sign-in | [sign-in.md](sign-in.md) |
+| Sign up (the emailed one-time sign-up link: name and password, 7 days, one use, what if it did not arrive) | /invite/&lt;token&gt; | [sign-up.md](sign-up.md) |
+| Forgot password (the link under the sign-in form, the 30-minute one-time link, the same answer for any address, two-step stays on) | /forgot-password, /reset-password/&lt;token&gt; | [forgot-password.md](forgot-password.md) |
 | Account (name, language, password, optional two-step sign-in) | /account | [account.md](account.md) |
 | Language switch | menu on your name | [language-switch.md](language-switch.md) |
 | Audit log (the Admin: security; the Owner: business) | /audit | [audit-log.md](audit-log.md) |
@@ -101,9 +103,9 @@ Left out of the guides because the code could not confirm them, or because the a
 - **Arabic screen text.** Whether every Arabic string reads well was not checked (see `docs/LATER-ARABIC.md`).
 - **The exact format of an RFQ reference**, and what the status "Closed" covers beyond "nothing else applies".
 - **Excel (.xlsx) rate sheets.** See rate-sheets.md for what is read. Second lanes and scanned files are built and described in second-lane.md and the RFQ pane guide.
-- **What happens to an existing account when an invite link is used for an email that already has one.**
+- **What happens when an invite link is opened for an email that got an account by another way in the meantime.** Team refuses to invite an address that already has an account; the case where an account is made after the invite was sent was not run (the code refuses it with "Someone already uses that email.").
 - **Layout on a phone or tablet** beyond the fact that under 900 pixels the left menu becomes a top bar with a **Menu** button.
 - **Reading the common mailbox from the Inbox.** The Inbox opens the person's own mailbox and has no switch (12 Dec). How a coordinator opens a mail in the common mailbox that is not an RFQ, and where a Possible RFQ mark in the common mailbox is seen, was not found in the code.
-- **Sign-up by email and Forgot password (round 7.2).** Being built in parallel at the time of this check; the Team and Sign in guides still say the Admin copies the invite link and that there is no password reset. Round 7.2 built them (emailed sign-up links, **Forgot password?**, the Admin's **Reset two-step sign-in** on Team); `sign-in.md` and `operator-console.md` were updated by round 7.2, the Team guide still needs a re-read.
+- **Sign-up by email and Forgot password (round 7.2).** Guides written and the Team, Sign in and operator console guides re-read in the second pass of round 7.4, from the code. Not run: that the mail really arrives from a real mail server (the tests use a stand-in), and the Arabic of the two mails and the new screens.
 - **Screen text that still says the old two-step rule.** The line on System set-up, Security, and the note on the invite page still say two-step is required of the Admin and the Owner (decision 76 changed that); the guides say what the code does.
 - **The first questions, the operator console and reefer details in a browser.** Read from the code only; no browser walk, and no Arabic check.
