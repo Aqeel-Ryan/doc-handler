@@ -90,7 +90,7 @@ const BLOCKS = /<(p|div|li|td|th|h[1-6]|blockquote|pre|ul|ol|table)(?=[\s>/])(?!
 
 /**
  * The page the message body is shown in, for a sandboxed frame (srcdoc). The body is already sanitised by the server; this is the second wall: the frame has no scripts (no allow-scripts) and its own
- * policy loads nothing but the mail's own pictures (data:), plus https pictures only when the person pressed "Show images". Every block gets dir="auto", so each paragraph runs in its OWN
+ * policy loads nothing but the mail's own pictures (data:), plus https pictures when the mail's answer says they are shown (a mail's pictures load when it is opened: owner ruling, 12 Dec 2026). Every block gets dir="auto", so each paragraph runs in its OWN
  * direction (an Arabic mail reads right to left, an English one left to right, whatever language the screen is in).
  */
 export function frameDoc(m: { html: string | null; text: string }, o: { imagesShown: boolean }): string {
