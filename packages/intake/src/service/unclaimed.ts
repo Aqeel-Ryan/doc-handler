@@ -1,5 +1,5 @@
 import { withoutTenant, withTenant, type Db, type Tx } from '@spot/db';
-import { addTimeline, audit, AUTOMATION, enCount, isWorkingNow, workingHoursPassed, type WorkingCalendar } from '@spot/kernel';
+import { addTimeline, audit, AUTOMATION, enCount, isWorkingNow, workingHoursPassed, type WorkingCalendar, activeTenants } from '@spot/kernel';
 
 /**
  * An RFQ nobody has claimed for the company's set time (working hours: Friday and Saturday off, holidays) alerts every coordinator (and an Owner marked also a coordinator), ONCE. Nobody else: the Owner, the Managers and the Admin do not work RFQs.
@@ -7,7 +7,7 @@ import { addTimeline, audit, AUTOMATION, enCount, isWorkingNow, workingHoursPass
  * passes at the same moment, or a pass after a restart, never alert twice. Writes alerts and a timeline entry only; nothing is sent.
  */
 export async function alertUnclaimedAll(db: Db, now = new Date()): Promise<number> {
-  const tenants = await withoutTenant(db, async (tx) => (await tx.query(`SELECT tenant_id FROM company_directory`)).rows.map((r) => r.tenant_id as string));
+  const tenants = await activeTenants(db);
   let n = 0;
   for (const t of tenants) n += await withTenant(db, t, (tx) => alertUnclaimed(tx, now));
   return n;
@@ -47,7 +47,7 @@ export async function alertUnclaimed(tx: Tx, now = new Date()): Promise<number> 
  * mailbox, every coordinator for the common mailbox. Never the Owner, a Manager or the Admin. Every other Possible RFQ is quiet: nobody is waiting on it (decision 37 item 7). No sender, no subject.
  */
 export async function alertUnhandledMailAll(db: Db, now = new Date()): Promise<number> {
-  const tenants = await withoutTenant(db, async (tx) => (await tx.query(`SELECT tenant_id FROM company_directory`)).rows.map((r) => r.tenant_id as string));
+  const tenants = await activeTenants(db);
   let n = 0;
   for (const t of tenants) n += await withTenant(db, t, (tx) => alertUnhandledMail(tx, now));
   return n;
@@ -81,7 +81,7 @@ export async function alertUnhandledMail(tx: Tx, now = new Date()): Promise<numb
  * timeline line, nothing else. (The same shape as alertUnclaimed; it lives here so the worker needs nothing new.)
  */
 export async function remindApprovalsAll(db: Db, now = new Date()): Promise<number> {
-  const tenants = await withoutTenant(db, async (tx) => (await tx.query(`SELECT tenant_id FROM company_directory`)).rows.map((r) => r.tenant_id as string));
+  const tenants = await activeTenants(db);
   let n = 0;
   for (const t of tenants) n += await withTenant(db, t, (tx) => remindApprovals(tx, now));
   return n;

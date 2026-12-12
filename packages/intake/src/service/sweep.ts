@@ -1,3 +1,4 @@
+import { activeTenants } from '@spot/kernel';
 import { withoutTenant, withTenant, type Db, type Tx } from '@spot/db';
 import { needsPerson } from '../read/triage.ts';
 import { alertProcessingFailed } from './inbound.ts';
@@ -18,7 +19,7 @@ export async function sweepStaleLedger(tx: Tx, olderThanMinutes = 10): Promise<n
 }
 
 export async function sweepAll(db: Db, olderThanMinutes = 10): Promise<number> {
-  const tenants = await withoutTenant(db, async (tx) => (await tx.query(`SELECT tenant_id FROM company_directory`)).rows.map((r) => r.tenant_id as string));
+  const tenants = await activeTenants(db);
   let n = 0;
   for (const t of tenants) n += await withTenant(db, t, (tx) => sweepStaleLedger(tx, olderThanMinutes));
   return n;

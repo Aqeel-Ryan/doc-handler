@@ -24,6 +24,15 @@ export async function api<T>(path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** The operator console's read (round 7.1): the operator's own cookie is forwarded (the same call), and 401 sends them to THEIR sign-in page. Only ever reads. */
+export async function operatorApi<T>(path: string): Promise<T> {
+  const res = await call(path);
+  if (res.status === 401) redirect('/operator/sign-in');
+  if (res.status === 503) throw new Error('The operator console is not set up on this server.');
+  if (!res.ok) throw new Error(`API ${path}: ${res.status}`);
+  return res.json() as Promise<T>;
+}
+
 /** A signed-in read that may be refused or empty: null for anything but a good answer (the page then shows what it can). 401 still sends the person to sign in. */
 export async function apiMaybe<T>(path: string): Promise<T | null> {
   const res = await call(path).catch(() => null);

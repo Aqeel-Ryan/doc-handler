@@ -120,7 +120,15 @@
   "wa_staff_event": "A message or a button tap the staff line received, kept only to answer it once; its text is sealed and wiped once answered.",
   "wa_staff_out": "What MARSA put on the staff line (an alert copy, the more-updates message, an answer): the kind, the template, the status, never the text.",
   "wa_staff_press": "A confirm button shown on the staff line (an Aqeel card, a draft to prepare, an approval): one use within 30 minutes.",
-  "wa_stop_hash": "A customer's STOP on the WhatsApp customer line, kept as a keyed hash of the number (or of Meta's username id) only: no number, no name. Kept for good; every template check reads it."
+  "wa_stop_hash": "A customer's STOP on the WhatsApp customer line, kept as a keyed hash of the number (or of Meta's username id) only: no number, no name. Kept for good; every template check reads it.",
+  "operator_account": "The operator's sign-in account (MARSA's owner only; the operator belongs to no company; security only).",
+  "operator_mfa": "The operator's second-factor setup (security only).",
+  "operator_session": "A signed-in operator session (security only).",
+  "operator_challenge": "The step between the operator's password and the second step (security only).",
+  "operator_company": "The operator's list of companies: name, country and the Admin's address, kept apart from the companies' own data. The model spend the operator sees sums the USD rows of the usage table only.",
+  "operator_action": "Everything the operator did: who, what, when, which company. Append only (no change, no deletion by anyone).",
+  "company_access": "A company's access period, set by the operator: start, end, suspended or not.",
+  "company_access_reminder": "A reminder made 14, 7 or 1 days before the access end, for the Owner and the Admin; the system email of a later round sends the same one."
  },
  "columns": {
   "account_lockout.failures": {
@@ -5069,6 +5077,176 @@
   },
   "whatsapp_identity.updates_asked_at": {
    "d": "When the questions about the WhatsApp updates were asked for this link (once; empty for a link made before they existed, which is asked on its next message) (UTC)."
+  },
+  "operator_account.id": {
+   "d": "Identifier of the operator account."
+  },
+  "operator_account.email": {
+   "d": "The operator's sign-in email address.",
+   "f": [
+    "personal",
+    "auth"
+   ]
+  },
+  "operator_account.password_hash": {
+   "d": "Salted hash of the operator's password.",
+   "f": [
+    "secret",
+    "auth"
+   ]
+  },
+  "operator_account.status": {
+   "d": "Whether the account may sign in (active or disabled)."
+  },
+  "operator_account.created_at": {
+   "d": "When the account was made (UTC)."
+  },
+  "operator_account.password_changed_at": {
+   "d": "When the password last changed (UTC)."
+  },
+  "operator_mfa.operator_id": {
+   "d": "The operator the second factor belongs to."
+  },
+  "operator_mfa.secret_ciphertext": {
+   "d": "Encrypted authenticator secret.",
+   "f": [
+    "secret",
+    "auth"
+   ]
+  },
+  "operator_mfa.confirmed_at": {
+   "d": "When the operator confirmed the second factor (UTC); empty while set-up is not finished."
+  },
+  "operator_mfa.last_step": {
+   "d": "The last authenticator code step used, so a code works once.",
+   "f": [
+    "auth"
+   ]
+  },
+  "operator_session.id": {
+   "d": "Identifier of the session."
+  },
+  "operator_session.token_hash": {
+   "d": "Hash of the session token.",
+   "f": [
+    "secret",
+    "auth"
+   ]
+  },
+  "operator_session.operator_id": {
+   "d": "The operator who signed in."
+  },
+  "operator_session.created_at": {
+   "d": "When the session began (UTC)."
+  },
+  "operator_session.expires_at": {
+   "d": "When the session ends at the latest (UTC)."
+  },
+  "operator_session.last_seen_at": {
+   "d": "When the session was last used (UTC)."
+  },
+  "operator_session.revoked_at": {
+   "d": "When the session was ended (UTC); empty while it is live."
+  },
+  "operator_challenge.token_hash": {
+   "d": "Hash of the challenge token.",
+   "f": [
+    "secret",
+    "auth"
+   ]
+  },
+  "operator_challenge.operator_id": {
+   "d": "The operator who entered the password."
+  },
+  "operator_challenge.created_at": {
+   "d": "When the challenge was made (UTC)."
+  },
+  "operator_challenge.expires_at": {
+   "d": "When the challenge stops working (UTC)."
+  },
+  "operator_challenge.used_at": {
+   "d": "When the challenge was used (UTC); empty while open."
+  },
+  "operator_challenge.attempts": {
+   "d": "How many codes were tried against it.",
+   "f": [
+    "auth"
+   ]
+  },
+  "operator_company.company_id": {
+   "d": "The company."
+  },
+  "operator_company.name": {
+   "d": "The company's name."
+  },
+  "operator_company.country": {
+   "d": "The company's country (two-letter code)."
+  },
+  "operator_company.admin_email": {
+   "d": "The email address of the company's first Admin, as the operator entered it.",
+   "f": [
+    "personal"
+   ]
+  },
+  "operator_company.created_at": {
+   "d": "When the company was listed (UTC)."
+  },
+  "operator_action.id": {
+   "d": "Running number of the entry."
+  },
+  "operator_action.at": {
+   "d": "When it happened (UTC)."
+  },
+  "operator_action.operator_id": {
+   "d": "The operator who did it."
+  },
+  "operator_action.operator_email": {
+   "d": "The operator's email address at the time.",
+   "f": [
+    "personal"
+   ]
+  },
+  "operator_action.action": {
+   "d": "What was done (company.added, access.extend, access.suspend, access.lift, access.end, operator.signed_in)."
+  },
+  "operator_action.company_id": {
+   "d": "The company concerned, if any."
+  },
+  "operator_action.company_name": {
+   "d": "The company's name at the time."
+  },
+  "operator_action.detail": {
+   "d": "Dates and flags of the change only (never company content)."
+  },
+  "company_access.tenant_id": {
+   "d": "The company."
+  },
+  "company_access.access_start": {
+   "d": "The first day of access, a UTC calendar day (not the company's local date)."
+  },
+  "company_access.access_end": {
+   "d": "The end date of access, a UTC calendar day (not the company's local date): on this day mailbox reading stops, and for 30 days the company can only look and export."
+  },
+  "company_access.suspended": {
+   "d": "True while the operator has suspended the company (it behaves like an ended one)."
+  },
+  "company_access.updated_at": {
+   "d": "When the period last changed (UTC)."
+  },
+  "company_access_reminder.tenant_id": {
+   "d": "The company."
+  },
+  "company_access_reminder.access_end": {
+   "d": "The end date the reminder was about."
+  },
+  "company_access_reminder.days_before": {
+   "d": "14, 7 or 1: how many days before the end."
+  },
+  "company_access_reminder.created_at": {
+   "d": "When the reminder was made (UTC)."
+  },
+  "company_access_reminder.email_sent_at": {
+   "d": "When the system email for it was sent (UTC); empty until then."
   }
  }
 }

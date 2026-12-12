@@ -4,7 +4,7 @@
 //   2. a DEACTIVATED person (coordinator, Manager, Owner, Admin) with the cookie they held: 401 on every route, and no new sign-in;
 //   3. BOTH WHATSAPP LINES, Meta's public routes (GET handshake and POST), for two companies: the key, the verify value and the signature each belong to ONE line; a second company never reads or writes the first's;
 //   4. the STAFF LINE's press and silence: an unlinked number, another company's number, a Manager's number on a coordinator's button, a deactivated person's number;
-//   5. a person WITHOUT two-step sign-in where it is required (Owner, Admin): every route but the account's own is 403 mfa_setup_required, for both companies; a coordinator and a Manager are not stopped.
+//   5. two-step sign-in is nobody's requirement (decision 76, 13 Dec 2026): no route answers mfa_setup_required for any role. (Before that ruling this section walked every route as an Owner and an Admin with no second factor.)
 // Nothing here changes product code. No live model call (the planner is a fake), no network (Meta is an in-test fake).
 process.env.WA_TOKEN_KEY ??= Buffer.alloc(32, 54).toString('base64');
 process.env.WA_PHONE_KEY ??= Buffer.alloc(32, 55).toString('base64');
@@ -379,43 +379,13 @@ describe('4. the staff line: silence, the press, another company, a Manager, a d
   });
 });
 
-describe('5. two-step sign-in where it is required (Owner and Admin), for both companies', () => {
-  let saved: string | undefined;
-  beforeAll(() => { saved = process.env.SPOT_TEST_SKIP_STAFF_MFA; delete process.env.SPOT_TEST_SKIP_STAFF_MFA; });
-  afterAll(() => { if (saved !== undefined) process.env.SPOT_TEST_SKIP_STAFF_MFA = saved; });
-  const MFA_SETUP_ROUTES = /^\/(me(\/.*)?|auth\/sign-out)$/;
-
-  it('an Owner and an Admin with no second factor reach ONLY their own account: every other registered route is 403 mfa_setup_required, in both companies', async () => {
-    const live = registered().filter((k) => !PUBLIC.includes(k));
-    const holes: string[] = [];
-    const before = [await snapshot(A), await snapshot(B)];
-    for (const [who, name] of [[owner, 'A Owner'], [admin, 'A Admin'], [bOwner, 'B Owner'], [bAdmin, 'B Admin']] as const) {
-      for (const key of live) {
-        const [method, path] = split(key);
-        if (MFA_SETUP_ROUTES.test(path.replace(/:([A-Za-z]+)/g, 'x'))) continue;   // the account's own routes: below
-        const r = await call(method, fill(path), who, method === 'GET' ? undefined : {});
-        tick('mfa');
-        if (r.status !== 403 || r.json?.error?.code !== 'mfa_setup_required') holes.push(`${key} as ${name}: ${r.status} ${r.json?.error?.code ?? ''}`);
-      }
-    }
-    expect(holes).toEqual([]);
-    expect([await snapshot(A), await snapshot(B)]).toEqual(before);
-  }, 300_000);
-
-  it('their own account stays open (it tells them to set it up; the staff line page does not exist for them), and a coordinator and a Manager are never stopped', async () => {
-    for (const who of [owner, admin, bOwner, bAdmin]) {
+describe('5. two-step sign-in is nobody\'s requirement (decision 76, 13 Dec 2026): no route answers mfa_setup_required, for any role, in both companies', () => {
+  it('an Owner and an Admin with no second factor are not stopped: the account says so and the routes they may use answer as for anyone', async () => {
+    for (const who of [owner, admin, bOwner, bAdmin, sara, omar, mina, bella]) {
       const me = await call('GET', '/me', who);
       expect(me.status).toBe(200);
-      expect(me.json.user.mfaSetupRequired).toBe(true);
-      // reached the handler (not the MFA stop): no staff page for a plain Owner or the Admin; company B's Owner is also a coordinator and has one
-      const want = who === bOwner ? 200 : 404;
-      expect((await call('GET', '/me/whatsapp', who)).status).toBe(want);
-      expect((await call('POST', '/me/whatsapp/link-code', who)).status).toBe(want);
-      tick('mfa', 3);
-    }
-    for (const who of [sara, omar, mina, bella]) {
-      expect((await call('GET', '/me', who)).json.user.mfaSetupRequired).toBe(false);
-      for (const path of ['/alerts/count', '/settings', '/me/whatsapp']) {
+      expect(me.json.user.mfaSetupRequired).toBe(false);
+      for (const path of ['/alerts/count', '/settings', '/team']) {
         const r = await call('GET', path, who);
         expect(r.json?.error?.code, `${path}`).not.toBe('mfa_setup_required');
         tick('mfa');

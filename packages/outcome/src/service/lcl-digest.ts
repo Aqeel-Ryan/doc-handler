@@ -1,5 +1,5 @@
 import { withoutTenant, withTenant, type Db, type Tx } from '@spot/db';
-import { audit, loadInsideCheck } from '@spot/kernel';
+import { audit, loadInsideCheck, activeTenants } from '@spot/kernel';
 
 /**
  * THE LCL DIGEST (decision 50, switch by decision 51). A per-user ask-once switch ('lcl_digest' in user_choice), OFF until the person answers. For a person who answered "on" AND typed an address inside the company, the
@@ -96,7 +96,7 @@ export async function lclDigestTenant(tx: Tx, now: Date): Promise<number> {
 
 /** The worker pass over every company. A failure in one company is logged and does not stop the others. Writes a row and an alert; sends nothing. */
 export async function lclDigestAll(db: Db, now: Date = new Date()): Promise<number> {
-  const tenants = await withoutTenant(db, async (tx) => (await tx.query(`SELECT tenant_id FROM company_directory`)).rows.map((r) => r.tenant_id as string));
+  const tenants = await activeTenants(db);
   let n = 0;
   for (const t of tenants) {
     try { n += await withTenant(db, t, (tx) => lclDigestTenant(tx, now)); }

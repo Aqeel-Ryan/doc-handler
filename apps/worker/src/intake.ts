@@ -1,6 +1,7 @@
 // Intake passes. The worker READS mail and writes drafts, cards, alerts and timeline entries. It never sends: it cannot reach the send door
 // (apps/api/test/no-auto-send.unit.test.ts proves it).
 import { withoutTenant, withTenant, type Db } from '@spot/db';
+import { readAccessState } from '@spot/access';
 import { pollMailbox, type HeadSkip, type MailItem, type PollOptions } from '@spot/mail';
 import { isAutomatic } from '@spot/intake/sort';
 import type { JsonReader, SealedObjectStore } from '@spot/kernel';
@@ -16,11 +17,12 @@ import { combineLinkedMail, customerReplyHook } from './customer-reply.ts';
 import { moodHook } from './mood.ts';
 
 /** The mailboxes that are connected, switched on for reading and not paused, company by company. */
-export async function readableMailboxes(db: Db): Promise<Array<{ tenantId: string; mailboxId: string }>> {
+export async function readableMailboxes(db: Db, now = new Date()): Promise<Array<{ tenantId: string; mailboxId: string }>> {
   const tenants = await withoutTenant(db, async (tx) => (await tx.query(`SELECT tenant_id FROM company_directory`)).rows.map((r) => r.tenant_id as string));
   const out: Array<{ tenantId: string; mailboxId: string }> = [];
   for (const t of tenants) {
-    const ids = await withTenant(db, t, async (tx) => (await tx.query(`SELECT id FROM mailbox WHERE status = 'connected' AND sync_state = 'active' AND NOT paused`)).rows.map((r) => r.id as string));
+    // Decision 74: a company whose access has ended (or is suspended, or has not started) has NO mailbox read, from the first pass of the end date. The mail itself stays in the company's own mailbox; nothing is touched.
+    const ids = await withTenant(db, t, async (tx) => (await readAccessState(tx, now)) !== 'active' ? [] : (await tx.query(`SELECT id FROM mailbox WHERE status = 'connected' AND sync_state = 'active' AND NOT paused`)).rows.map((r) => r.id as string));
     for (const mailboxId of ids) out.push({ tenantId: t, mailboxId });
   }
   return out;
@@ -55,7 +57,7 @@ export async function chaseAll(db: Db, now = new Date()): Promise<number> {
   const tenants = await withoutTenant(db, async (tx) => (await tx.query(`SELECT tenant_id FROM company_directory`)).rows.map((r) => r.tenant_id as string));
   let n = 0;
   for (const t of tenants) {
-    try { const r = await withTenant(db, t, (tx) => chaseTick(tx, now)); n += r.reminded + r.exhausted; } catch (e) { console.error(`[worker] chase for a company failed: ${e instanceof Error ? e.message : 'failed'}`); }
+    try { const r = await withTenant(db, t, async (tx) => (await readAccessState(tx, now)) === 'active' ? chaseTick(tx, now) : { reminded: 0, exhausted: 0 }); n += r.reminded + r.exhausted; } catch (e) { console.error(`[worker] chase for a company failed: ${e instanceof Error ? e.message : 'failed'}`); }
   }
   return n;
 }
@@ -69,7 +71,7 @@ export const headSkip: HeadSkip = (h) => !h.sent && isAutomatic({ from: h.from, 
 /** One pass over every readable mailbox. A failure in one mailbox never stops the others. Returns how many mails were handed to the intake. */
 export async function pollAll(db: Db, o: PollAllOptions): Promise<number> {
   let delivered = 0;
-  for (const { tenantId, mailboxId } of await readableMailboxes(db)) {
+  for (const { tenantId, mailboxId } of await readableMailboxes(db, o.now ?? new Date())) {
     try {
       // handleInbound catches its own failures and turns them into a card for a person; only a database outage reaches here, and then the mail is read again.
       const res = await pollMailbox(db, mailboxId, async (item) => { await deliverItem(db, tenantId, item, o); }, { headSkip, ...(o.poll ?? {}) });

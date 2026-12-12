@@ -23,6 +23,8 @@ export default async function setup() {
     const made = parseInt(String(r.datname).slice('spot_run'.length, -'_test'.length), 36);
     if (Number.isFinite(made) && Date.now() - made > STALE_MS) await adminPool.query(`DROP DATABASE IF EXISTS "${r.datname}" WITH (FORCE)`);
   }
+  // round 7.1: spot_operator is a cluster role (migration 0076 needs it to exist); a development cluster made before it existed gets it here
+  await adminPool.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'spot_operator') THEN CREATE ROLE spot_operator LOGIN PASSWORD 'spot_operator' NOSUPERUSER NOBYPASSRLS; END IF; END $$`);
   await adminPool.query(`CREATE DATABASE "${name}" OWNER spot_owner`);
   const own = small(withDb(admin, name));
   try { await own.query('ALTER SCHEMA public OWNER TO spot_owner'); } finally { await own.end(); }

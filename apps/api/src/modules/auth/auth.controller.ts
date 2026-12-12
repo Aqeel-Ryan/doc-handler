@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant } from '@spot/db';
 import {
-  acceptInvite, beginSignIn, needsStaffMfa, changePassword, completeMfaSignIn, confirmMfaSetup, disableMfa, inviteInfo, mfaStatus, signOut, startMfaSetup, takeLockoutNotice, takeNewPlaceNotice, updateProfile,
+  accessText, acceptInvite, beginSignIn, needsStaffMfa, changePassword, completeMfaSignIn, confirmMfaSetup, disableMfa, inviteInfo, mfaStatus, signOut, startMfaSetup, takeLockoutNotice, takeNewPlaceNotice, updateProfile,
   type SignedIn,
 } from '@spot/access';
 import { clearSessionCookie, clientIp, trustedClientIp, csrfFor, DEVICE_COOKIE_NAME, Public, readCookie, setDeviceCookie, setSessionCookie, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -84,6 +84,8 @@ export class AuthController {
     return {
       user: { id: s.id, email: s.email, displayName: s.displayName, handle: s.handle, role: s.role, alsoCoordinator: s.alsoCoordinator, language: s.language, sanctionsReviewer: s.sanctionsReviewer, mfaSetupRequired: s.mfaSetupRequired },
       company, csrf,
+      // the company's access period (decision 74): anything but `active` shows the person one plain sentence on every page, and the API refuses changes
+      access: { state: s.access, text: accessText(s.access) },
       settings: { commonMailbox: s.role === 'admin' || s.role === 'coordinator' || s.alsoCoordinator ? settings?.common_mailbox_address ?? null : null, timezone: settings?.timezone ?? 'Asia/Qatar', managersEnabled: !!settings?.managers_enabled, aqeelEnabled: settings?.aqeel_enabled !== false },
       mfa: { enabled: mfa.enabled, pending: mfa.pending, recoveryLeft: mfa.recovery_left, requiredByCompany: mfa.required_by_company, requiredForRole: needsStaffMfa(s.role) },
     };

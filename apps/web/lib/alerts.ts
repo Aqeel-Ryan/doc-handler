@@ -23,6 +23,7 @@ export const ALERT_KINDS: Record<string, AlertKindView> = {
   approval_withdrawn: { label: uiText('Your approval request no longer stands'), icon: 'alert' },
   colleague_answered: { label: uiText('A colleague replied'), icon: 'mail' },
   lcl_digest_ready: { label: uiText('Your weekly LCL list is ready'), icon: 'fileText' },
+  access_ending: { label: uiText('Your access period is ending'), icon: 'clock' },   // round 7.1 (decision 74): 14, 7 and 1 days before the end date, for the Owner and the Admin
 };
 export const UNKNOWN_ALERT: AlertKindView = { label: uiText('Alert'), icon: 'bell' };
 export const alertKind = (kind: string): AlertKindView => ALERT_KINDS[kind] ?? UNKNOWN_ALERT;

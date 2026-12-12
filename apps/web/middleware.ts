@@ -32,8 +32,19 @@ export function middleware(req: NextRequest) {
 }
 const ATTACHMENT = /^\/api\/proxy\/(rfqs\/[^/]+\/image-attachment|inbox\/[^/]+\/messages\/[^/]+\/attachments\/[^/]+)$/;
 
+/** The operator console (round 7.1): its own cookie, its own sign-in page. A company person's cookie opens nothing here and the operator's cookie opens nothing of the company's. */
+export const OPERATOR_COOKIE_NAMES = ['__Host-spot_operator', 'spot_operator'] as const;
+export const hasOperatorSession = (req: Pick<NextRequest, 'cookies'>): boolean => OPERATOR_COOKIE_NAMES.some((n) => !!req.cookies.get(n)?.value);
+const OPERATOR_PUBLIC = ['/operator/sign-in', '/api/proxy/operator/auth/'];
+const isOperatorPath = (p: string) => p === '/operator' || p.startsWith('/operator/') || p.startsWith('/api/proxy/operator/');
+
 function gate(req: NextRequest, p: string, requestHeaders: Headers): NextResponse {
   const next = () => NextResponse.next({ request: { headers: requestHeaders } });
+  if (isOperatorPath(p)) {
+    if (OPERATOR_PUBLIC.some((x) => p.startsWith(x)) || hasOperatorSession(req)) return next();
+    if (p.startsWith('/api/')) return NextResponse.json({ error: { code: 'signed_out', message: 'Please sign in.', params: {} } }, { status: 401 });
+    return NextResponse.redirect(new URL('/operator/sign-in', publicOrigin(req)));
+  }
   if (PUBLIC.some((x) => p.startsWith(x))) return next();
   if (hasSession(req)) return next();
   if (p.startsWith('/api/')) return NextResponse.json({ error: { code: 'signed_out', message: 'Please sign in.', params: {} } }, { status: 401 });

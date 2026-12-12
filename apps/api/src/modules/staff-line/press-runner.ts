@@ -1,6 +1,6 @@
 import type { ModuleRef } from '@nestjs/core';
 import { HttpException } from '@nestjs/common';
-import { needsStaffMfa, type SessionUser } from '@spot/access';
+import { mayWrite, needsStaffMfa, readAccessState, type SessionUser } from '@spot/access';
 import { CARD_HEADER, claimCard, finishCard, type CardAction } from '@spot/aqeel/service';
 import { withTenant } from '@spot/db';
 import { audit, markVia, withVia } from '@spot/kernel';
@@ -37,11 +37,12 @@ export class PressRunner {
 
   /** The person as a session, read NOW: null when they are no longer active, or their role needs two-step sign-in they have not set up (the app would refuse them every route too). */
   async session(tenantId: string, userId: string): Promise<SessionUser | null> {
-    const u = await withTenant(this.deps.db, tenantId, async (tx) => (await tx.query(
+    const { u, access } = await withTenant(this.deps.db, tenantId, async (tx) => ({ u: (await tx.query(
       `SELECT id, role, email, display_name, handle, language, sanctions_reviewer, also_coordinator, status, EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = app_user.id AND m.confirmed_at IS NOT NULL) AS has_mfa
-         FROM app_user WHERE id = $1`, [userId])).rows[0]);
+         FROM app_user WHERE id = $1`, [userId])).rows[0], access: await readAccessState(tx, this.deps.now()) }));
     if (!u || u.status !== 'active' || (needsStaffMfa(u.role) && !u.has_mfa)) return null;
-    return { id: u.id, tenantId, role: u.role, email: u.email, displayName: u.display_name, handle: u.handle ?? null, language: u.language === 'ar' ? 'ar' : 'en', sanctionsReviewer: !!u.sanctions_reviewer, alsoCoordinator: !!u.also_coordinator && u.role === 'owner', mfaSetupRequired: false, csrfHash: '', sessionId: '' };
+    if (!mayWrite(access)) return null;   // decision 74: a button pressed on WhatsApp creates nothing once the company's access has ended (the app refuses every change the same way)
+    return { id: u.id, tenantId, role: u.role, email: u.email, displayName: u.display_name, handle: u.handle ?? null, language: u.language === 'ar' ? 'ar' : 'en', sanctionsReviewer: !!u.sanctions_reviewer, alsoCoordinator: !!u.also_coordinator && u.role === 'owner', mfaSetupRequired: false, access, csrfHash: '', sessionId: '' };
   }
 
   private request(s: SessionUser, path: string, body: unknown, headers: Record<string, string> = {}): AuthedRequest {

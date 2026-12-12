@@ -1,3 +1,4 @@
+import { assertMailReadable } from '../access.ts';
 import type { Db, Tx } from '@spot/db';
 import { googleConfig, ManageDenied, ReconnectNeeded } from '../google.ts';
 import { MailProblem } from '../imap.ts';
@@ -75,6 +76,7 @@ export async function guardProvider<T>(store: PollStore, mb: ReadRow, o: InboxOp
 export async function withMailPort<T>(db: Db | Tx, mailboxId: string, o: InboxOptions, f: (port: MailReadPort, mb: ReadRow) => Promise<T>): Promise<T> {
   const { run, known } = runnerFor(db, mailboxId);
   if (!(await known())) throw new InboxNotFound('no such mailbox');
+  await assertMailReadable(db, mailboxId);   // decision 74: no read from the provider once the company's access has ended
   const store = pgStore(run);
   const mb = await store.load(mailboxId);
   if (!mb) throw new InboxNotFound('no such mailbox');

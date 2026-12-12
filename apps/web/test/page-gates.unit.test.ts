@@ -17,6 +17,11 @@ const GATES: Record<string, [RegExp, string]> = {
   // public (no session): the proxy lets /sign-in and /invite/ through; everything else needs the cookie (middleware.ts)
   '(auth)/sign-in/page.tsx': [/./, 'public'],
   '(auth)/invite/[token]/page.tsx': [/./, 'public (the token is the secret)'],
+  // round 7.1, the operator console: its own cookie and its own sign-in (middleware.ts); the layout reads GET /operator/me with operatorApi (401 -> /operator/sign-in), a company person's cookie opens none of it
+  'operator/sign-in/page.tsx': [/OperatorSignIn/, 'public (the operator\'s password, then the code from the authenticator app)'],
+  'operator/(console)/page.tsx': [/operatorApi<\{ companies: OperatorCompany\[\] \}>\('\/operator\/companies'\)/, 'the operator only (counts, dates, names)'],
+  'operator/(console)/companies/new/page.tsx': [/AddCompanyForm/, 'the operator only (the layout\'s operator session)'],
+  'operator/(console)/history/page.tsx': [/operatorApi<\{ actions: OperatorAction\[\] \}>\('\/operator\/actions/, 'the operator only'],
   'page.tsx': [/homeFor/, 'any signed-in role: redirects to its own home'],
   // every signed-in role, and what shows is the person's own
   '(app)/account/page.tsx': [/role === 'admin' \|\| \(me\.user\.role === 'owner' && !worksRfqs/, 'every role (own account); no staff-line block for the Admin and a plain Owner'],

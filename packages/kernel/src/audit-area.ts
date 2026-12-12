@@ -8,7 +8,8 @@ export type AuditArea = 'security' | 'business' | 'none';
 
 export const AUDIT_AREAS: ReadonlyArray<readonly [prefix: string, area: AuditArea]> = [
   // security and setup: the Admin
-  ['user.', 'security'], ['auth.', 'security'], ['mailbox.', 'security'], ['company.', 'security'], ['aqeel.', 'security'],
+  ['user.', 'security'], ['auth.', 'security'], ['mailbox.', 'security'], ['company.', 'security'], ['access.', 'security'], ['aqeel.', 'security'],   // 'access.reminder' (round 7.1, decision 74): the access-end reminder, a set-up event the Admin reads
+ 
   ['settings.mfa_required', 'security'], ['settings.domain_', 'security'], ['settings.system_changed', 'security'],
   // the onboarding interview (round 6.3): the Admin's is a set-up event; the Owner's (below) a policy one. Data: the question ids and answer ids only
   ['settings.onboarding_admin_', 'security'],

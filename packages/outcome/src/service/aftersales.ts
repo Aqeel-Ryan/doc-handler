@@ -1,5 +1,5 @@
 import { withoutTenant, withTenant, type Db, type Tx } from '@spot/db';
-import { addTimeline, addWorkingHours, audit, choiceValue, footerOwner, nextWorkingMoment, greetingName, stampFooter, assertNoPlaceholder } from '@spot/kernel';
+import { addTimeline, addWorkingHours, audit, choiceValue, footerOwner, nextWorkingMoment, greetingName, stampFooter, assertNoPlaceholder, activeTenants } from '@spot/kernel';
 import { BOTH_DIVIDER, dayText, followUpSentence, loadTemplate, quotationNumber, renderTemplate, TEMPLATE_FOLLOW_UP, type TemplateLanguage } from '@spot/quoting/quotation';
 import { alertAssignee, companyCalendar, companyInfo } from '@spot/sourcing/service';
 import { recordOutcome } from './outcome.ts';
@@ -102,7 +102,7 @@ export async function afterSalesTenant(tx: Tx, now: Date): Promise<AfterSalesRes
 
 /** One pass for every company; a failure in one company never stops the others. */
 export async function afterSalesTick(db: Db, now = new Date()): Promise<number> {
-  const tenants = await withoutTenant(db, async (tx) => (await tx.query(`SELECT tenant_id FROM company_directory`)).rows.map((r) => r.tenant_id as string));
+  const tenants = await activeTenants(db);
   let n = 0;
   for (const t of tenants) {
     try { const r = await withTenant(db, t, (tx) => afterSalesTenant(tx, now)); n += r.expired + r.expiring + r.reminded; } catch (e) { console.error(`[worker] aftersales for a company failed: ${e instanceof Error ? e.message : 'failed'}`); }

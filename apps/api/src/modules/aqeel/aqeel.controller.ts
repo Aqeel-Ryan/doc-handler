@@ -1,3 +1,5 @@
+import { mailGate } from '../../common/mail-access.ts';
+import type { Db } from '@spot/db';
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
@@ -25,7 +27,7 @@ export class AqeelController {
   private use(req: AuthedRequest) { if (!can(req.session, 'aqeel.use')) throw forbidden('Aqeel is for coordinators.'); }
   /** The model, or null. The browser-test stack alone swaps in a fake one. */
   private reader() { return fakeAqeelEnabled() ? fakeAqeelReader() : (this.deps.reader ?? null); }
-  private aq() { return { db: this.deps.db, reader: this.reader(), now: this.deps.now, fetchOriginal: this.deps.fetchOriginal ?? realFetch }; }
+  private aq() { return { db: this.deps.db, reader: this.reader(), now: this.deps.now, fetchOriginal: async (db: Db, mailboxId: string, providerId: string) => { await mailGate(this.deps, mailboxId); return (this.deps.fetchOriginal ?? realFetch)(db, mailboxId, providerId); } }; }
   private async on(tx: Tx) { if (!(await tx.query(`SELECT aqeel_enabled FROM company_setting`)).rows[0]?.aqeel_enabled) throw new Coded(403, 'aqeel_off', 'Aqeel is switched off for your company.'); }
 
   @Get('status')

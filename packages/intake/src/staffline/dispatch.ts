@@ -1,5 +1,5 @@
 import { withoutTenant, withTenant, type Db, type Tx } from '@spot/db';
-import { isWorkingNow, waAlertKey, type WorkingCalendar } from '@spot/kernel';
+import { isWorkingNow, waAlertKey, type WorkingCalendar, activeTenants } from '@spot/kernel';
 import type { WaTransport } from '../whatsapp/transport.ts';
 import { identityOfUser, staffLine } from './identity.ts';
 import { sendStaff, type StaffMessage } from './door.ts';
@@ -146,7 +146,7 @@ export async function dispatchStaff(tx: Tx, transport: WaTransport, now: Date, e
 
 /** Every company with a staff line switched on. One company failing never stops the others. */
 export async function dispatchStaffAll(db: Db, transport: WaTransport, now: Date = new Date()): Promise<Dispatched[]> {
-  const tenants = await withoutTenant(db, async (tx) => (await tx.query(`SELECT tenant_id FROM company_directory`)).rows.map((r) => r.tenant_id as string));
+  const tenants = await activeTenants(db);
   const all: Dispatched[] = [];
   for (const t of tenants) {
     try { all.push(await withTenant(db, t, (tx) => dispatchStaff(tx, transport, now))); } catch (e) { console.error(`[worker] staff-line updates for a company failed: ${e instanceof Error ? e.message : 'failed'}`); }

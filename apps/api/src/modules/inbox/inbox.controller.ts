@@ -18,6 +18,7 @@ import { makeReadEnquiryImages, readAttachmentText, sniff } from '@spot/vision';
 import { fakeVisionEnabled, fakeVisionReader } from '../rfqs/fake-vision.ts';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
+import { mailGate } from '../../common/mail-access.ts';
 import { Coded, notFound } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
 import { requestLang } from '../../common/lang.ts';
@@ -136,7 +137,8 @@ export class InboxController {
     return mb as { id: string; kind: 'personal' | 'common'; provider: string; address: string; status: string; mail_tier: 'read' | 'manage' };
   }
 
-  private viaPort<T>(mailboxId: string, f: (port: MailReadPort) => Promise<T>): Promise<T> {
+  private async viaPort<T>(mailboxId: string, f: (port: MailReadPort) => Promise<T>): Promise<T> {
+    await mailGate(this.deps, mailboxId);   // decision 74: no read from the provider once the company's access has ended
     return (this.deps.inbox?.withPort ?? withMailPort)(this.deps.db, mailboxId, this.opts(), (port) => f(port)).catch(mailHttp);
   }
 
@@ -249,6 +251,7 @@ export class InboxController {
     const b = parse(z.object({ rfqId: z.string().uuid() }).strict(), body);
     const mb = await this.mailbox(req, mailboxId);
     const pid = this.intakeId(mb, id);
+    await mailGate(this.deps, mailboxId);
     const item = await (this.deps.fetchOriginal ?? realFetch)(this.deps.db, mailboxId, pid).catch(() => null);
     if (!item) throw new Coded(404, 'mail_gone', INBOX_TEXT.noRfqFromGone);
     const inbound = await toInbound(item);
@@ -476,6 +479,7 @@ export class InboxController {
   async makeRfq(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('id') id: string) {
     const mb = await this.mailbox(req, mailboxId);
     const pid = this.intakeId(mb, id);
+    await mailGate(this.deps, mailboxId);
     const item = await (this.deps.fetchOriginal ?? realFetch)(this.deps.db, mailboxId, pid).catch(() => null);
     if (!item) throw new Coded(404, 'mail_gone', INBOX_TEXT.noRfqFromGone);
     const inbound = await toInbound(item);

@@ -1,3 +1,4 @@
+import { mailGate } from '../../common/mail-access.ts';
 import { fetchOriginal as realFetch } from '@spot/mail';
 import { sniff } from '@spot/vision';
 import type { Deps } from '../../common/deps.ts';
@@ -14,6 +15,7 @@ const VIEWABLE: Record<string, string> = { jpeg: 'image/jpeg', png: 'image/png',
 const gone = () => new Coded(404, 'mail_gone', 'The attachment could not be fetched: open it in your mailbox.');
 
 export async function loadMailAttachment(deps: Deps, mailboxId: string, providerId: string, filename: string): Promise<{ bytes: Uint8Array; mime: string }> {
+  await mailGate(deps, mailboxId);   // decision 74
   const fetchMail = deps.fetchOriginal ?? (fakeMailEnabled() ? fakeMailFetch : realFetch);
   const item = await fetchMail(deps.db, mailboxId, providerId).catch(() => null);
   const a = item?.attachments.find((x) => x.filename === filename);

@@ -8,6 +8,7 @@ import { recordLockout } from './lockout-notice.ts';
 import { withTenant, type Db, type Tx } from '@spot/db';
 import { audit, loadKeyring } from '@spot/kernel';
 import { isRole, type Role } from './permissions.ts';
+import { accessState, accessText, CLOSED_TEXT, dayOf, readAccessPeriod, type AccessState } from './access-period.ts';
 
 /**
  * Sign-in, sessions, passwords and invites. Self-hosted, boring primitives:
@@ -112,6 +113,8 @@ export async function beginSignIn(db: Db, email: string, password: string, meta:
   const ok = await verify(c.password_hash, password).catch(() => false);
   if (ok) await clearSignIn(db, 'user', subject, ip, st);   // the right password: this source (or device) starts again
   if (!ok || c.status !== 'active') return fail();
+  // A closed company (30 days after its end date): the right password gets one plain sentence, not a session (decision 74). Said only AFTER the password, so it tells a stranger nothing.
+  if (accessState(await withTenant(db, c.tenant_id, (tx) => readAccessPeriod(tx)), dayOf(now)) === 'closed') throw new AuthError('forbidden', CLOSED_TEXT);
   if (c.has_mfa) {
     const ch = await createMfaChallenge(db, c.tenant_id, c.user_id, { ip: meta.ip, now });
     return { kind: 'mfa', challenge: ch.token, expiresAt: ch.expiresAt };
@@ -169,6 +172,8 @@ export interface SessionUser {
   id: string; tenantId: string; role: Role; email: string; displayName: string; handle: string | null; language: 'en' | 'ar'; sanctionsReviewer: boolean; alsoCoordinator: boolean;
   /** Admin or Owner without a confirmed second factor: only the account and two-step setup routes work until it is set up. */
   mfaSetupRequired: boolean;
+  /** The company's access period state (access-period.ts): anything but `active` means nothing can be created or sent (the API's access guard). */
+  access: AccessState;
   csrfHash: string; sessionId: string;
 }
 
@@ -179,11 +184,12 @@ export async function sessionUser(db: Db, token: string, now = new Date()): Prom
      WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > $2 AND last_seen_at > $2::timestamptz - make_interval(hours => $3)
      RETURNING id, csrf_hash, user_id, tenant_id`, [sha256(token), now, SESSION_IDLE_HOURS])).rows[0];
   if (!s) return null;
-  const u = await withTenant(db, s.tenant_id, async (tx) => (await tx.query(
+  const { u, access } = await withTenant(db, s.tenant_id, async (tx) => ({ u: (await tx.query(
     `SELECT id, role, email, display_name, handle, language, sanctions_reviewer, also_coordinator, status,
-            EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = app_user.id AND m.confirmed_at IS NOT NULL) AS has_mfa FROM app_user WHERE id = $1`, [s.user_id])).rows[0]);
+            EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = app_user.id AND m.confirmed_at IS NOT NULL) AS has_mfa FROM app_user WHERE id = $1`, [s.user_id])).rows[0], access: accessState(await readAccessPeriod(tx), dayOf(now)) }));
   if (!u || u.status !== 'active' || !isRole(u.role)) return null;
-  return { id: u.id, tenantId: s.tenant_id, role: u.role, email: u.email, displayName: u.display_name, handle: u.handle ?? null, language: u.language, sanctionsReviewer: !!u.sanctions_reviewer, alsoCoordinator: !!u.also_coordinator && u.role === 'owner', mfaSetupRequired: needsStaffMfa(u.role) && !u.has_mfa, csrfHash: s.csrf_hash, sessionId: s.id };
+  if (access === 'closed') return null;   // a closed account has no live session (decision 74)
+  return { id: u.id, tenantId: s.tenant_id, role: u.role, email: u.email, displayName: u.display_name, handle: u.handle ?? null, language: u.language, sanctionsReviewer: !!u.sanctions_reviewer, alsoCoordinator: !!u.also_coordinator && u.role === 'owner', mfaSetupRequired: needsStaffMfa(u.role) && !u.has_mfa, access, csrfHash: s.csrf_hash, sessionId: s.id };
 }
 
 export async function signOut(db: Db, token: string): Promise<void> {
@@ -266,7 +272,9 @@ export async function inviteInfo(db: Db, token: string, now = new Date()) {
   if (!t || t.revoked_at) throw new AuthError('not_found', 'This invite link is not valid.');
   if (t.used_at) throw new AuthError('used', 'This invite link was already used.');
   if (new Date(t.expires_at) <= now) throw new AuthError('expired', 'This invite link has expired. Ask your Admin for a new one.');
-  const companyName = await withTenant(db, t.tenant_id, async (tx) => (await tx.query(`SELECT name FROM company LIMIT 1`)).rows[0]?.name ?? '');
+  const { companyName, access } = await withTenant(db, t.tenant_id, async (tx) => ({ companyName: (await tx.query(`SELECT name FROM company LIMIT 1`)).rows[0]?.name ?? '', access: accessState(await readAccessPeriod(tx), dayOf(now)) }));
+  // An invitation made before the end date is no way back in once the company has ended, is suspended or is closed (decision 74): the plain sentence, not a new account.
+  if (access === 'read_only' || access === 'suspended' || access === 'closed') throw new AuthError('forbidden', accessText(access)!);
   return { email: t.email as string, role: t.role as Role, alsoCoordinator: !!t.also_coordinator, tenantId: t.tenant_id as string, companyName: companyName as string };
 }
 

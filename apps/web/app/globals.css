@@ -1261,3 +1261,18 @@ main[data-design="staff"] .button.small { border-radius: 13px; }
     box-shadow: inset 0 1px 0 rgb(255 255 255 / .9);
   }
 }
+
+/* Round 7.1: the operator console (decision 73). A plain top bar instead of the company sidebar; the page itself uses the shared cards, tables and the staff presentation (data-design="staff"). */
+.operator-shell { min-block-size: 100vh; display: grid; grid-template-rows: auto 1fr; background: var(--ground); }
+.operator-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; padding: 12px 24px; background: #17303B; color: #E8EEEF; }
+.operator-bar .brand-row { padding: 0; color: #fff; display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.operator-bar .brand-mark { color: #fff; }
+.operator-tag { font-weight: 600; font-size: 13px; padding: 2px 10px; border-radius: 8px; background: #1F3C49; color: #9DB1B8; }
+.operator-nav { display: flex; gap: 6px; margin-inline-end: auto; }
+.operator-nav a { color: #E8EEEF; text-decoration: none; padding: 8px 14px; border-radius: 10px; min-block-size: 40px; display: inline-flex; align-items: center; }
+.operator-nav a:hover, .operator-nav a:focus-visible { background: #1F3C49; }
+.operator-who { display: flex; align-items: center; gap: 12px; font-size: 14px; color: #C9D3D6; }
+.operator-who .button { background: transparent; color: #fff; border-color: #9DB1B8; }
+.operator-main { padding: 28px 24px 48px; max-inline-size: 1480px; inline-size: 100%; margin-inline: auto; }
+.operator-main .row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.operator-main .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }

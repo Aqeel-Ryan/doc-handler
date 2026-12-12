@@ -1,3 +1,4 @@
+import { assertMailReadable } from '../access.ts';
 import type { Db, Tx } from '@spot/db';
 import { googleConfig, ReconnectNeeded, type GoogleConfig } from '../google.ts';
 import { MailProblem, type ImapOptions } from '../imap.ts';
@@ -159,6 +160,7 @@ export interface FetchOptions { google?: GoogleConfig | null; microsoft?: Micros
 export async function fetchOriginal(db: Db | Tx, mailboxId: string, providerId: string, opts: FetchOptions = {}): Promise<MailItem | null> {
   const { run, known } = runnerFor(db, mailboxId);
   if (!(await known())) return null;
+  await assertMailReadable(db, mailboxId);   // decision 74
   return fetchWithStore(pgStore(run), mailboxId, providerId, opts);
 }
 

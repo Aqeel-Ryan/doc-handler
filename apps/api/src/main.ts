@@ -1,6 +1,6 @@
 import { assertRuntimeRole, createPool } from '@spot/db';
 import { loadEnv } from '@spot/db/env';
-import { assertSafeAuthConfig } from '@spot/access';
+import { assertSafeAuthConfig, createOperatorPool } from '@spot/access';
 import { installUsageSink, jsonReaderFromEnv } from '@spot/llm';
 import { ensureLocalImageStep } from '@spot/vision';
 import { objectStoreFromEnv, scannerFromEnv } from '@spot/storage';
@@ -14,6 +14,9 @@ const db = createPool();
 await assertRuntimeRole(db);   // production only: the app must not run as an owner or a role that bypasses row-level security
 installUsageSink(db);                // no model call is made without a usage record
 ensureLocalImageStep();           // round 4.1 (decision 70): the local reading step (Tesseract, on this server) is installed before any image can reach the gateway; without it every image is refused
+// Round 7.1: the operator console. Its own database role (OPERATOR_DATABASE_URL); without it the /operator routes do not exist.
+const operatorDb = process.env.OPERATOR_DATABASE_URL ? createOperatorPool() : undefined;
+if (!operatorDb) console.warn('OPERATOR_DATABASE_URL is not set: the operator console is off.');
 const reader = jsonReaderFromEnv(db);  // null unless a model is switched on: then the rules read everything. Always the name-shield gateway, with each company's dictionary from the database (decision 28)
 let files = null;
 try {
@@ -24,7 +27,7 @@ try {
 let scanner = null;   // its own: showing a mail attachment needs the scan, never the store
 try { scanner = scannerFromEnv(process.env); } catch (e) { console.error(`no malware scanner: ${(e as Error).message}. Mail attachments are not shown.`); }
 // The browser tests' fake mail provider (apps/api/src/modules/inbox/fake-inbox.ts): only with E2E_FAKE_MAIL=1, never in production.
-const app = await createApp({ db, now: () => new Date(), reader, files, scanner, ...(fakeInboxEnabled() ? { inbox: fakeInboxDeps(), compose: fakeComposeDeps(), fetchOriginal: fakeInboxFetch } : {}) });
+const app = await createApp({ db, operatorDb, now: () => new Date(), reader, files, scanner, ...(fakeInboxEnabled() ? { inbox: fakeInboxDeps(), compose: fakeComposeDeps(), fetchOriginal: fakeInboxFetch } : {}) });
 const port = Number(process.env.API_PORT ?? 4110);
 const host = process.env.HOST || '127.0.0.1';
 await app.listen(port, host);

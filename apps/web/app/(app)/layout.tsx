@@ -1,5 +1,5 @@
 import { Sidebar } from '@/components/layout/Sidebar';
-import { apiMaybe, lang, me as getMe } from '@/lib/api';
+import { apiMaybe, getTr, lang, me as getMe } from '@/lib/api';
 import type { SmartPage } from '@/lib/inbox';
 import { T, ZoneProvider } from '@/components/T';
 import { AssistantDock, AssistantProvider } from '@/components/assistant/Assistant';
@@ -7,6 +7,7 @@ import type { AqeelStatus } from '@/lib/aqeel';
 import { LockoutNotice } from '@/components/layout/LockoutNotice';
 import { worksRfqs } from '@/lib/roles';
 import { OnboardingNotice } from '@/components/layout/OnboardingNotice';
+import { Banner } from '@/components/ui';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const l = await lang();
@@ -23,7 +24,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <a className="skip-link" href="#main"><T>Skip to content</T></a>
       <div className="shell">
         <div className="side-col"><Sidebar me={me} badge={badge} alerts={alerts} lang={l} /></div>
-        <main id="main" tabIndex={-1} data-design={worksRfqs(me.user) ? undefined : 'staff'}><LockoutNotice /><OnboardingNotice role={me.user.role} />{children}</main>
+        <main id="main" tabIndex={-1} data-design={worksRfqs(me.user) ? undefined : 'staff'}><LockoutNotice />{me.access?.text && <Banner tone="need" icon="alert"><span data-testid="access-notice">{(await getTr())(me.access.text)}</span></Banner>}<OnboardingNotice role={me.user.role} />{children}</main>
       </div>
       <AssistantDock />
     </AssistantProvider>

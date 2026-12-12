@@ -8,7 +8,13 @@ let app: Db | null = null;
 let owner: Db | null = null;
 export const appDb = (): Db => (app ??= createPool(process.env.DATABASE_URL));
 export const ownerDb = (): Db => (owner ??= createPool(process.env.DATABASE_OWNER_URL));
-export async function closeDbs(): Promise<void> { await app?.end(); await owner?.end(); app = owner = null; }
+let operator: Db | null = null;
+/** The operator console's role (spot_operator, round 7.1): the test database's address with the operator's own login. */
+export const operatorDb = (): Db & { readonly __operatorRole: true } => {
+  if (!operator) { const u = new URL(process.env.DATABASE_URL!); u.username = 'spot_operator'; u.password = 'spot_operator'; operator = createPool(u.toString()); }
+  return operator as Db & { readonly __operatorRole: true };
+};
+export async function closeDbs(): Promise<void> { await app?.end(); await owner?.end(); await operator?.end(); app = owner = operator = null; }
 
 /** A synthetic company with its settings row, made the way the CLI makes one (app role, inside its own tenant). */
 export async function makeCompany(name = `Test Co ${randomUUID().slice(0, 6)}`): Promise<string> {

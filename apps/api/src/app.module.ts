@@ -3,6 +3,8 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD, NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AuthGuard } from './common/auth.guard.ts';
+import { AccessGuard } from './common/access.guard.ts';
+import { OperatorController } from './modules/operator/operator.controller.ts';
 import { RateLimitGuard } from './common/rate-limit.guard.ts';
 import { DEPS, type Deps } from './common/deps.ts';
 import { CodedErrorFilter } from './common/errors.ts';
@@ -67,9 +69,10 @@ export const CONTROLLERS = [BookingController, ProtectionDocumentController, Rev
 
 export async function createApp(deps: Deps, extraControllers: (new (...args: never[]) => object)[] = []): Promise<NestExpressApplication> {
   @Module({
-    controllers: [...CONTROLLERS, ...extraControllers] as never[],
+    // the operator console's routes exist only when the operator's database connection does (round 7.1: apps/api/src/modules/operator); they are not in CONTROLLERS so the company walks stay what they were
+    controllers: [...CONTROLLERS, ...(deps.operatorDb ? [OperatorController] : []), ...extraControllers] as never[],
     // AuthGuard first: the limits count the signed-in person (common/rate-limit.guard.ts)
-    providers: [{ provide: DEPS, useValue: deps }, StaffLineService, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: RateLimitGuard }],   // StaffLineService: the staff line's answers (round 4.4), used by the WhatsApp webhook
+    providers: [{ provide: DEPS, useValue: deps }, StaffLineService, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_GUARD, useClass: RateLimitGuard }],   // StaffLineService: the staff line's answers (round 4.4), used by the WhatsApp webhook
   })
   class AppModule {}
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: process.env.SPOT_API_LOG === '1' || process.env.NODE_ENV !== 'test' ? ['error', 'warn'] : false });

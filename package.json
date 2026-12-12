@@ -11,6 +11,8 @@
     "db:test:create": "tsx tools/dev/create-test-db.ts",
     "company:create": "tsx tools/scripts/company-create.ts",
     "owner:reset": "tsx tools/scripts/owner-reset.ts",
+    "operator:create": "tsx tools/scripts/operator-create.ts",
+    "admin:invite": "tsx tools/scripts/admin-invite.ts",
     "keys:rotate": "tsx tools/scripts/keys-rotate.ts",
     "files:seal": "tsx tools/scripts/keys-rotate.ts run --purpose FILE",
     "unlocode:import": "tsx tools/scripts/import-unlocode.ts",

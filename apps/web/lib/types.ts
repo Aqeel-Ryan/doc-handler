@@ -8,6 +8,8 @@ export interface Me {
   /** timezone: the company's (Settings), which every date and time is shown in, on the server and in the browser alike. */
   settings: { commonMailbox: string | null; timezone?: string; managersEnabled: boolean; aqeelEnabled: boolean };
   mfa: { enabled: boolean; pending: boolean; recoveryLeft: number; requiredByCompany: boolean; requiredForRole: boolean };
+  /** The company's access period (decision 74). `text` is the plain sentence the person is shown whenever the state is not `active`. */
+  access?: { state: 'active' | 'not_started' | 'read_only' | 'suspended' | 'closed'; text: string | null };
 }
 
 export interface TeamUser { id: string; email: string; displayName: string; handle: string | null; role: Role; status: string; sanctionsReviewer: boolean; alsoCoordinator: boolean; managerId: string | null; createdAt: string }

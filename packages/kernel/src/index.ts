@@ -34,3 +34,4 @@ export * from './inside.ts';
 export * from './revision.ts';
 export * from './placeholder.ts';
 export * from './onboarding.ts';
+export * from './access-period.ts';
