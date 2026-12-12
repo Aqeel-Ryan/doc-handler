@@ -5,7 +5,7 @@ import { mailboxIdOf, state } from './inbox-support';
 
 // Round 3.1 (decision 59): reading and writing behave like the usual web mail, in MARSA's own look. English first (decision 52, W7). Against the fake mail provider
 // (apps/api/src/modules/inbox/fake-inbox.ts): GET /__e2e/inbox/state is the provider's own record of read flags and writes; GET /__e2e/inbox/outbox every mail a draft was sent as.
-//  - the draft pops out into its own window (saved first; one draft, never two); the mail opens in its own window (decision 31 as in the reading pane; images blocked until asked)
+//  - the draft pops out into its own window (saved first; one draft, never two); the mail opens in its own window (decision 31 as in the reading pane; pictures load as in the pane)
 //  - Ctrl/Cmd+Enter presses Send (added by decision 59; Send's checks and the one-send guard still hold); Ctrl+B/I/U/K in the body
 //  - To/Cc/Bcc suggest up to five addresses from GET /inbox/suggest (Up/Down/Enter/Tab/Esc), and nothing is left in the browser
 //  - "Download all" for two files or more; the conversation newest on top or at the bottom (a layout choice kept in localStorage)
@@ -202,7 +202,7 @@ test.describe('reading', () => {
     await page.evaluate(() => localStorage.removeItem('marsa.inbox.convoOrder'));
   });
 
-  test('a mail in its own window: opening it there is opening the mail (marked read once, decision 31); a reload marks nothing; pictures wait for "Show images"', async ({ page, context }) => {
+  test('a mail in its own window: opening it there is opening the mail (marked read once, decision 31); a reload marks nothing; pictures load', async ({ page, context }) => {
     await goInbox(page);
     const mb = await mailboxIdOf(page, SARA);
     const flag = async (id: string) => (await state()).boxes[SARA]!.messages.find((x) => x.id === id)!.read;
@@ -222,12 +222,9 @@ test.describe('reading', () => {
     await win.waitForTimeout(800);
     expect(await flag('m-plain')).toBe(false);
     expect(await readWrites('m-plain')).toBe(1);
-    // pictures from the internet are blocked until asked for
+    // pictures from the internet load when the mail is opened (owner ruling 12 Dec 2026)
     await win.goto(`/inbox/read?mb=${mb}&id=m-remote`);
-    await expect(win.getByTestId('images-blocked')).toBeVisible();
-    const req = win.waitForRequest((r) => /\/messages\/m-remote\?images=1/.test(r.url()));
-    await win.getByTestId('show-images').click();
-    await req;
+    await expect(win.getByTestId('mail-frame')).toBeVisible();
     await expect(win.getByTestId('images-blocked')).toHaveCount(0);
     await win.close();
   });

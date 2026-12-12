@@ -375,7 +375,7 @@ export class InboxController {
     this.noStore(res);
     await this.mailbox(req, mailboxId);
     if (!OPAQUE.test(id)) throw notFound(INBOX_TEXT.notFound);
-    return this.viaPort(mailboxId, async (p) => noBulk(await p.message(id, { showImages: images === '1' })));
+    return this.viaPort(mailboxId, async (p) => noBulk(await p.message(id, { showImages: images !== '0' })));
   }
 
   @Get(':mailboxId/threads/:tid')
@@ -383,7 +383,7 @@ export class InboxController {
     this.noStore(res);
     await this.mailbox(req, mailboxId);
     if (!OPAQUE.test(tid)) throw notFound(INBOX_TEXT.notFound);
-    return this.viaPort(mailboxId, async (p) => { const c = await p.conversation(tid, { showImages: images === '1' }); return { ...c, messages: c.messages.map(noBulk) }; });
+    return this.viaPort(mailboxId, async (p) => { const c = await p.conversation(tid, { showImages: images !== '0' }); return { ...c, messages: c.messages.map(noBulk) }; });
   }
 
   /**

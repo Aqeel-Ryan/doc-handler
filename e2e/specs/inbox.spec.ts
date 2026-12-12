@@ -240,20 +240,12 @@ test('mark unread, flag and archive work and the list follows without a reload',
   expect((await state()).writes.map((w) => w.op)).toEqual(['unread', 'flag', 'unflag', 'archive']);
 });
 
-test('pictures from the internet are blocked until "Show images"', async ({ page }) => {
-  const asked: string[] = [];
-  page.on('request', (r) => { if (r.url().includes('images.e2e.invalid')) asked.push(r.url()); });
+test('pictures from the internet load when the mail is opened (owner ruling 12 Dec 2026, as in Outlook)', async ({ page }) => {
   await go(page);
   await open(page, 'Offer with a picture');
-  await expect(page.getByTestId('images-blocked')).toBeVisible();
-  await expect(ownFrame(page).locator('img')).toHaveCount(0);
-  expect(await ownFrame(page).locator('body').innerText()).toContain('Our new offer');
-  expect(asked).toEqual([]);   // nothing was fetched from the sender
-  const req = page.waitForRequest((r) => /\/messages\/m-remote\?images=1/.test(r.url()));
-  await page.getByTestId('show-images').click();
-  await req;
   await expect(ownFrame(page).locator('img[src^="https://images.e2e.invalid/"]')).toHaveCount(1);
   await expect(page.getByTestId('images-blocked')).toHaveCount(0);
+  expect(await ownFrame(page).locator('body').innerText()).toContain('Our new offer');
   // a link shows where it really goes
   // (the picture that has just been shown can move the link under the pointer and end the hover: hover again until the address shows)
   await expect(async () => {
