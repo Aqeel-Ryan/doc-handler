@@ -24,6 +24,7 @@ const GATES: Record<string, [RegExp, string]> = {
   'operator/sign-in/page.tsx': [/OperatorSignIn/, 'public (the operator\'s password, then the code from the authenticator app)'],
   'operator/(console)/page.tsx': [/operatorApi<\{ companies: OperatorCompany\[\] \}>\('\/operator\/companies'\)/, 'the operator only (counts, dates, names)'],
   'operator/(console)/companies/new/page.tsx': [/AddCompanyForm/, 'the operator only (the layout\'s operator session)'],
+  'operator/(console)/companies/sample/page.tsx': [/AddCompanyForm|AddSampleCompanyForm|Sample/, 'the operator only (the layout\'s operator session): adds a sample company (round 7.5)'],
   'operator/(console)/history/page.tsx': [/operatorApi<\{ actions: OperatorAction\[\] \}>\('\/operator\/actions/, 'the operator only'],
   'page.tsx': [/homeFor/, 'any signed-in role: redirects to its own home'],
   // every signed-in role, and what shows is the person's own
@@ -32,7 +33,7 @@ const GATES: Record<string, [RegExp, string]> = {
   '(app)/design/page.tsx': [/Specimen/, 'every signed-in role: a static specimen page, no company data'],
   '(app)/settings/email-templates/page.tsx': [/role === 'owner' \? await apiMaybe/, 'every role sees the page; only the Owner gets the editor and the data (others: "Only the Owner changes the wording")'],
   '(app)/rfqs/[id]/page.tsx': [/api<RfqDetail>/, 'whoever the API lets read the RFQ (coordinator holder, their Manager read only; Owner, Admin, others: 404 -> not-found)'],
-  '(app)/rfqs/page.tsx': [/homeFor/, 'every role: redirects to its home'],
+  '(app)/rfqs/page.tsx': [/guard\('sees'\)/, 'every role that sees RFQs: the RFQs page lists them in four tabs (decision 63 as the owner reworded it on 12 Dec 2026); the API\'s scope decides which'],
   '(app)/freight-partners/page.tsx': [/redirect\('\/partners'\)/, 'redirect to /partners (gated there)'],
   // by guard()
   '(app)/inbox/page.tsx': [/guard\('works'\)/, 'coordinator, Owner also a coordinator'],

@@ -136,3 +136,13 @@ Rulings of round 6.0 (batch 6). Each stays listed; none is fixed. Rows are close
 9. **The cargo check holding partner requests:** it holds them when either reading finds dangerous goods or a temperature, not only when the two readings disagree (the safe direction).
 
 Checked against DECISIONS.md: this document changes no decision and builds nothing. It states where the code and decision 70's wording differ (open question 2), and where decisions 12, 13, 28, 32, 33, 52, 58, 67 and 70 stop short of proof (sections 4 and 5).
+
+
+## Batch 7 additions (13 Dec 2026)
+- **Operator console and access period** (73, 74): MARSA's owner adds, extends, suspends and ends companies and sees counts only, through a separate database role; reminders at 14, 7 and 1 days; 30 days read-only, then closed. END-CHECKLIST 8.0.
+- **System email, sign-up links and forgot password** (75): one plain sentence plus a link, from a sender configured in `.env`; links work once and register exactly the invited address; "Forgot password" for everyone. END-CHECKLIST 1.4f. Nothing is really emailed until the owner sets up a sending account and domain.
+- **Two-step sign-in** (76, owner ruling 13 Dec): each person's own choice, off by default; the operator's account always requires it.
+- **Sample mode**: a sample company made by the operator for a prospect, with made-up RFQs and mail; nothing leaves it.
+- **Security sheet** (`docs/SECURITY-SHEET.md`) and the guides brought up to the 12 Dec build.
+- **Owner-built on 12 Dec** (unchanged): decisions 23, 30, 40 and 63 reworded to match; the RFQs page; Confirm request details; no mailbox drop-down; pictures in a mail load when it is opened.
+- **Open items from batch 7**: see `docs/records/rounds/BATCH-7.md`, "What you need to do".
