@@ -122,3 +122,13 @@ Optional third: "How do I reset a coordinator's two-step sign-in?" Expect: Team,
 7. Arabic: switch the prospect to Arabic. **Expect:** the banner reads "بيانات تجريبية: كل ما هنا مختلق ولا يُرسل شيء." (AI-written Arabic, needs the native review.)
 8. Not done by hand yet: the quotation PDF of the sample RFQs needs the file store and Chromium to be set up on the server (END-CHECKLIST); without the file store the three steps that need a quotation PDF are left out and the company has three RFQs.
 
+
+## UI tour fixes (owner, 13 Dec: every account type)
+Pages of the Coordinator, Owner, Admin, Manager and the operator were screenshotted and checked (`UI_TOUR=1 pnpm test:browser -- ui-tour.spec.ts --project=en`, and `ui-tour-operator.spec.ts` with `OPERATOR_DATABASE_URL`). Fixed:
+1. Admin and Owner: the "Set up your company…" banner no longer touches the page title.
+2. RFQs page: the Lane column's row lines ran at a different height from the other columns; they now line up.
+3. Admin, Mailboxes: the actions column was a thin strip with one word a line; it now has room.
+4. Admin, Team: the role selector was clipped ("Adi"); the lead line no longer says "no mail is sent" (invites are emailed since round 7.2).
+5. Admin, Sanctions lists, "Load a list": the fields touched each other; they now sit in a row with room.
+6. Operator list: the access dates stay on one line.
+Try: open each of those pages as that role and look for the points above.

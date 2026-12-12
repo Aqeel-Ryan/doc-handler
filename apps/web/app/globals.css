@@ -1283,3 +1283,24 @@ main[data-design="staff"] .button.small { border-radius: 13px; }
 .no-mailbox p { margin: 0; color: var(--ink-secondary); max-inline-size: 42ch; }
 .no-mailbox .button { margin-block-start: 6px; min-inline-size: 200px; justify-content: center; }
 .no-mailbox-icon { display: grid; place-items: center; inline-size: 64px; block-size: 64px; border-radius: 50%; background: var(--accent-12); color: var(--accent); }
+
+/* banners above a page (the set-up questions, the lockout notice, the sample banner) keep their distance from the page's title (owner, 13 Dec) */
+main > .banner-row, main > .banners { margin-block-end: 18px; }
+/* a select inside a table (the role of a person, their manager) is wide enough to show its words */
+.data-table td select.input, .data-table td .input { min-inline-size: 7.5rem; }
+
+/* the Mailboxes table: the actions column gets the room its words need instead of a one-word-wide strip */
+[data-testid="mailbox-table"] td:last-child { min-inline-size: 260px; }
+[data-testid="mailbox-table"] td:last-child > * { max-inline-size: 100%; }
+
+/* a cell that must stay on one line (dates, references): the class was used but never defined */
+.nowrap { white-space: nowrap; }
+
+/* the Lane cell of a table is a real table cell on a wide screen, so its row lines run the whole height of the row like the other columns' (owner, 13 Dec: the lines were offset); its parts still wrap */
+@media (min-width: 761px) {
+  td.lane-cell { display: table-cell; vertical-align: top; }
+  td.lane-cell > .lane-part { margin-inline-end: 8px; margin-block-end: 4px; }
+}
+
+/* a group of fields side by side (the Load a list form): the class was used but never defined, so the fields touched each other */
+.form-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }

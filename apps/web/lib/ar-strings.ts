@@ -1918,7 +1918,7 @@ export const AR: Record<string, string> = {
   "The coordinators are told once. Nobody else is.": "يُبلَّغ المنسّقون مرة واحدة. ولا يُبلَّغ أحد غيرهم.",
   "The last Admin cannot be changed or turned off.": "لا يمكن تغيير آخر مسؤول نظام ولا إيقافه.",
   "The mailboxes of the company: address and status only, never their mail. The Admin connects the common mailbox.": "صناديق بريد الشركة: العنوان والحالة فقط، ولا بريدها أبدًا. ويربط مسؤول النظام صندوق البريد المشترك.",
-  "The people who use Spot, and what each does. The Admin invites them with a link, so no mail is sent.": "الأشخاص الذين يستخدمون Spot ودور كل منهم. يدعوهم مسؤول النظام برابط، فلا يُرسل أي بريد.",
+  "The people who use Spot, and what each does. The Admin invites them by email; the link works once.": "الأشخاص الذين يستخدمون Spot ودور كل منهم. يدعوهم مسؤول النظام بالبريد الإلكتروني، والرابط يعمل مرة واحدة.",
   "There are no coordinators yet.": "لا يوجد منسّقون بعد.",
   "Turning someone off gives their open RFQs back to unassigned.": "إيقاف شخص يعيد طلبات التسعير المفتوحة عنده إلى غير المُسندة.",
   "Two-step sign-in is each person's own choice and is off until they switch it on. This switch asks everyone to set it up.": "تسجيل الدخول بخطوتين خيار شخصي لكل فرد، وهو مُعطَّل إلى أن يفعّله بنفسه. وهذا الخيار يطلب من الجميع إعداده.",
