@@ -1,6 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import type { Mailbox } from '@/lib/types';
 import { Card, Icon, Latin, StatusPill, type Tone } from '@/components/ui';
@@ -66,6 +66,13 @@ function BoxRow({ b, mine, isAdmin }: { b: Mailbox; mine: boolean; isAdmin: bool
   const canAct = (mine || isAdmin) && b.status !== 'disconnected';
   // starting to read (and resuming) is the mailbox's own person's for a personal one, the Admin's for the common one; the Admin may pause or disconnect a colleague's
   const mayStart = b.kind === 'personal' ? mine : isAdmin;
+  // A mailbox connected before reading became the default is started once, from 7 days back, by its own person's visit (owner, 13 Dec): nothing is left waiting for a button.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (autoStarted.current || !mayStart || b.status !== 'connected' || b.paused || b.syncState === 'active') return;
+    autoStarted.current = true;
+    void run(`/mailboxes/${encodeURIComponent(b.id)}/reading`, json('POST', { lookbackDays: 7 }));
+  }, [mayStart, b.status, b.paused, b.syncState, b.id]);  
   return (
     <tr>
       <td data-label={tr('Address')}><Latin>{b.address}</Latin><div className="small muted">{b.provider === 'imap' ? <T>IMAP</T> : b.provider === 'google' ? <T>Google</T> : <T>Microsoft</T>}</div></td>

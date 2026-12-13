@@ -45,7 +45,6 @@ test('a coordinator reads a customer another coordinator owns but cannot change 
   const admin = await asPerson(browser, 'admin', info);
   await admin.page.goto('/mailboxes');
   const saraRow = admin.page.locator('tr', { hasText: 'sara@e2e.test' });
-  await expect(saraRow.getByTestId('reading-not-yours')).toBeVisible();
   await expect(saraRow.getByTestId('lookback')).toHaveCount(0);
   await admin.ctx.close();
   await omar.ctx.close();
