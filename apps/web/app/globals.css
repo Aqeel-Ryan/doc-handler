@@ -274,7 +274,7 @@ select.input { max-inline-size: 100%; }
 .side-link .badge { margin-inline-start: auto; }
 
 /* ── page header, board header, segmented controls ── */
-.page { display: grid; gap: 20px; max-inline-size: 1180px; }
+.page { display: grid; gap: 20px; max-inline-size: 1800px; }   /* pages use the window's width (owner, 13 Dec: blank space on the right at 1180px); only very wide screens stop at 1800px; the narrow form pages keep their own limit */
 .page.narrow { max-inline-size: 760px; }
 .page-head { justify-content: space-between; }
 .page-head .lead { margin: 6px 0 0; color: var(--ink-secondary); font-size: 16px; max-inline-size: 70ch; }
