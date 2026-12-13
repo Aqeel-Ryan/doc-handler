@@ -53,7 +53,7 @@ export class MailboxController {
   @Get(':provider(google|microsoft)/start')
   start(@Req() req: AuthedRequest, @Param('provider') provider: OAuthProvider, @Query('kind') kind = 'personal', @Query('purpose') purpose = 'read') {
     if (kind !== 'personal' && kind !== 'common') throw notFound();
-    if (purpose !== 'read' && purpose !== 'send') throw notFound();
+    if (purpose !== 'read' && purpose !== 'send' && purpose !== 'manage') throw notFound();
     try { return startOAuth(provider, { viewer: this.who(req), sessionId: req.session.sessionId, kind, purpose }); } catch (e) { return mailHttp(e); }
   }
 

@@ -81,7 +81,7 @@ describe('connectImap', () => {
     expect(smtp.sent).toEqual([]);
 
     const m = await row(r.id);
-    expect(m.kind).toBe('personal'); expect(m.send_allowed).toBe(false); expect(m.status).toBe('connected'); expect(m.user_id).toBe(ids.sara);
+    expect(m.kind).toBe('personal'); expect(m.send_allowed).toBe(true); expect(m.status).toBe('connected'); expect(m.user_id).toBe(ids.sara);
     // sealed: a bound record, not the password, and the whole row holds the password nowhere
     expect(m.password_ciphertext).toMatch(/^v3\./);
     expect(JSON.stringify(m)).not.toContain(PASSWORD);
@@ -159,9 +159,9 @@ describe('the common mailbox', () => {
 });
 
 describe('sending is its own consent', () => {
-  it('connecting does not allow it; setAllowSend does (SMTP sign-in tested again, Sent folder found), and can be taken back', async () => {
+  it('connecting a personal one allows it; setAllowSend takes it back and gives it again (SMTP sign-in tested again, Sent folder found), and can be taken back', async () => {
     const r = await inTenant(tenant, (tx) => connectImap(tx, imapInput(sara), net()));
-    expect((await row(r.id)).send_allowed).toBe(false);
+    expect((await row(r.id)).send_allowed).toBe(true);
     const before = smtp.authAttempts;
     expect(await inTenant(tenant, (tx) => setAllowSend(tx, sara, r.id, true, net()))).toEqual({ sendAllowed: true, sentFolder: 'Sent' });
     expect(smtp.authAttempts).toBeGreaterThan(before);
@@ -179,6 +179,7 @@ describe('sending is its own consent', () => {
   it('a wrong SMTP sign-in does not allow it', async () => {
     const r = await inTenant(tenant, (tx) => connectImap(tx, imapInput(sara), net()));
     smtp.password = 'rotated';
+    await inTenant(tenant, (tx) => tx.query(`UPDATE mailbox SET send_allowed = false WHERE id = $1`, [r.id]));
     await expect(inTenant(tenant, (tx) => setAllowSend(tx, sara, r.id, true, net()))).rejects.toMatchObject({ kind: 'auth' });
     expect((await row(r.id)).send_allowed).toBe(false);
   });
@@ -251,7 +252,7 @@ describe('pause and disconnect', () => {
     const r = await inTenant(tenant, (tx) => connectImap(tx, imapInput(sara), net()));
     await expect(inTenant(tenant, (tx) => startReading(tx, boss, r.id, new Date(Date.now() - 3 * 86_400_000)))).rejects.toMatchObject({ code: 'forbidden' });
     await expect(inTenant(tenant, (tx) => startReading(tx, omar, r.id))).rejects.toMatchObject({ code: 'not_found' });
-    expect((await row(r.id)).sync_state).toBe('preview');
+    expect((await row(r.id)).sync_state).toBe('active');
     await inTenant(tenant, (tx) => startReading(tx, sara, r.id));
     expect((await row(r.id)).sync_state).toBe('active');
     expect((await audits('mailbox.reading_started', r.id)).length).toBe(1);

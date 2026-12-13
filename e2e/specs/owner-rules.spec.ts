@@ -46,7 +46,7 @@ test('a coordinator reads a customer another coordinator owns but cannot change 
   await admin.page.goto('/mailboxes');
   const saraRow = admin.page.locator('tr', { hasText: 'sara@e2e.test' });
   await expect(saraRow.getByTestId('reading-not-yours')).toBeVisible();
-  await expect(saraRow.getByTestId('start-reading')).toHaveCount(0);
+  await expect(saraRow.getByTestId('lookback')).toHaveCount(0);
   await admin.ctx.close();
   await omar.ctx.close();
 
@@ -64,5 +64,5 @@ test('a coordinator reads a customer another coordinator owns but cannot change 
   await expect(s.locator('select[name="accountOwnerId"] option:checked')).toHaveText('Sara Coordinator');   // hers now: she may hand it on or let it go
 
   await s.goto('/mailboxes');
-  await expect(s.locator('tr', { hasText: 'sara@e2e.test' }).getByTestId('start-reading')).toBeVisible();
+  await expect(s.locator('tr', { hasText: 'sara@e2e.test' }).getByTestId('lookback')).toBeVisible();
 });

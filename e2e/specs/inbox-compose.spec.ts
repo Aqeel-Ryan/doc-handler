@@ -441,6 +441,7 @@ test.describe('allow MARSA to manage a mailbox (Omar: Microsoft 365, read tier)'
     await expect(page.getByTestId('act-reply')).toBeEnabled();
     await page.getByTestId('act-reply').click();
     await expect(page.getByTestId('consent-dialog')).toBeVisible();
+    await page.getByTestId('consent-details-btn').click();
     await expect(page.getByTestId('consent-will')).toContainText(t(lang, 'save drafts of the mail you write'));
     await expect(page.getByTestId('consent-never')).toContainText(t(lang, 'send anything without your click'));
     await expect(page.getByTestId('consent-never')).toContainText(t(lang, 'change the common mailbox: it is read-only for everyone'));
@@ -493,11 +494,9 @@ test.describe('allow MARSA to manage a mailbox (Omar: Microsoft 365, read tier)'
     const m = (await outbox()).mails;
     expect(m).toHaveLength(1);
     expect(m[0]!.from).toBe('omar@e2e.test');
-    // take it back
+    // there is no "Stop allowing": Pause is the one stop (owner, 13 Dec)
     await page.goto('/mailboxes');
-    await page.getByTestId('consent-stop').click();
-    await expect(page.getByTestId('manage-status')).toHaveAttribute('data-tier', 'read');
-    await expect(page.getByTestId('consent-panel')).toBeVisible();
+    await expect(page.getByTestId('consent-stop')).toHaveCount(0);
   });
 
   test('a password mailbox (IMAP) asks for a ticked box first; a Google mailbox says it is internal-only for now', async ({ page }, info) => {
@@ -510,10 +509,9 @@ test.describe('allow MARSA to manage a mailbox (Omar: Microsoft 365, read tier)'
     await expect(page.getByTestId('consent-allow')).toBeEnabled();
     await page.getByTestId('consent-allow').click();
     await expect(page.getByTestId('consent-manage-on')).toBeVisible();
+    await page.getByTestId('consent-no-send-btn').click();
     await expect(page.getByTestId('consent-no-send')).toContainText(t(lang, 'This mailbox has no outgoing mail server, so MARSA can change mail here but not send from it.'));
-    await page.getByTestId('consent-stop').click();
-    await expect(page.getByTestId('consent-panel')).toBeVisible();
-    await setMailbox('omar@e2e.test', { provider: 'google' });
+    await setMailbox('omar@e2e.test', { provider: 'google', tier: 'read' });
     await page.reload();
     await openTip(page, 'consent-gmail-internal');
     await expect(page.getByTestId('consent-gmail-internal')).toContainText(t(lang, 'Gmail is internal-only for now: it works for your company’s own Google accounts.'));

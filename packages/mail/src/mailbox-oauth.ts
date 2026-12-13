@@ -128,7 +128,7 @@ async function save(tx: Tx, provider: OAuthProvider, viewer: MailActor, kind: 'p
       await tx.query(`UPDATE mailbox SET status = 'connected', status_reason = NULL, token_ciphertext = $2, scopes = $3, send_allowed = $4, mail_tier = $5, failures = 0, backoff_until = NULL, last_error = NULL, updated_at = now() WHERE id = $1`,
         [id, sealed, scopes, sendAllowed, tier]);
     } else {
-      await tx.query(`INSERT INTO mailbox (id, tenant_id, user_id, kind, provider, address, token_ciphertext, scopes, send_allowed, mail_tier) VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8, $9)`,
+      await tx.query(`INSERT INTO mailbox (id, tenant_id, user_id, kind, provider, address, token_ciphertext, scopes, send_allowed, mail_tier, sync_state, window_start) VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8, $9, 'active', now() - interval '7 days')`,
         [id, viewer.userId, kind, provider, address, sealed, scopes, sendAllowed, tier]);
       await tx.query(`INSERT INTO mailbox_registry (mailbox_id, tenant_id) VALUES ($1, app_current_tenant())`, [id]);
     }

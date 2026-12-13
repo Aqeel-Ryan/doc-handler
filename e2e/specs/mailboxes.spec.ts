@@ -56,7 +56,7 @@ test.describe('the Admin', () => {
     await expect(table.locator('tr', { hasText: 'rfq@e2e.test' })).toHaveCount(1);
     await expect(page.locator('body')).not.toContainText('Sara private');
     await expect(page.locator('body')).not.toContainText('sara-only.test');
-    await expect(table.locator('tr', { hasText: PEOPLE.sara.email }).getByTestId('start-reading')).toHaveCount(0);   // reading a personal mailbox is its person's to start
+    await expect(table.locator('tr', { hasText: PEOPLE.sara.email }).getByTestId('lookback')).toHaveCount(0);   // reading a personal mailbox is its person's to start
   });
 });
 

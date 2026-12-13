@@ -156,3 +156,8 @@ Try: open each of those pages as that role and look for the points above.
 ## Alerts are read by opening the page (owner, 13 Dec)
 1. With unread alerts, press the bell. **Expect:** the page lists them; the bell number goes to 0 at once; there is no "Mark all as read" button and no "Unread" tags.
 2. Leave and press the bell again. **Expect:** the alerts you saw are gone ("Nothing new…"); only alerts that arrived since are listed.
+
+## Mailbox connects reading, with managing and sending agreed (owner, 13 Dec)
+1. Disconnect, then connect a Microsoft mailbox. **Expect:** after the Microsoft page (which now asks for read, change and send together) the row says "Spot is reading this mailbox." with an ⓘ; no "Start reading", no "Allow sending", no "Stop allowing".
+2. **Read mail from the last** is 7 days; change it to 1 day. **Expect:** it applies at once; Pause holds reading and sending.
+3. Connect a different address than before. **Expect:** the Mailboxes page shows the new address only. RFQs made from the earlier mailbox stay (they are records), see REVIEW-LATER.

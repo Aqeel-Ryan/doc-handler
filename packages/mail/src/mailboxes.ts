@@ -204,13 +204,15 @@ export async function connectImap(tx: Tx, i: ImapConnectInput, opts: MailNetOpti
         [id, s.imap_host, s.imap_port, s.imap_security, s.smtp_host, s.smtp_port, s.smtp_security, s.username, sealed, i.preset ?? null, tested.sentFolder, i.saveSentCopy ?? null]);
     } else {
       await tx.query(
-        `INSERT INTO mailbox (id, tenant_id, user_id, kind, provider, address, imap_host, imap_port, imap_security, smtp_host, smtp_port, smtp_security, username, password_ciphertext, preset, sent_folder, save_sent_copy)
-         VALUES ($1, app_current_tenant(), $2, $3, 'imap', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
-        [id, i.viewer.userId, i.kind, address, s.imap_host, s.imap_port, s.imap_security, s.smtp_host, s.smtp_port, s.smtp_security, s.username, sealed, i.preset ?? null, tested.sentFolder, i.saveSentCopy ?? true]);
+        `INSERT INTO mailbox (id, tenant_id, user_id, kind, provider, address, imap_host, imap_port, imap_security, smtp_host, smtp_port, smtp_security, username, password_ciphertext, preset, sent_folder, save_sent_copy, sync_state, window_start, mail_tier, send_allowed)
+         VALUES ($1, app_current_tenant(), $2, $3, 'imap', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'active', now() - interval '7 days', $16, $17)`,
+        [id, i.viewer.userId, i.kind, address, s.imap_host, s.imap_port, s.imap_security, s.smtp_host, s.smtp_port, s.smtp_security, s.username, sealed, i.preset ?? null, tested.sentFolder, i.saveSentCopy ?? true, i.kind === 'personal' ? 'manage' : 'read', i.kind === 'personal' && !!s.smtp_host]);
       await tx.query(`INSERT INTO mailbox_registry (mailbox_id, tenant_id) VALUES ($1, app_current_tenant())`, [id]);
     }
   } catch (e) { mapDbError(e); }
   const verified = i.kind === 'personal' ? await verifyOwnEmail(tx, i.viewer.userId, address) : false;
+  // a new personal mailbox is connected with managing (and sending, when it has an outgoing server) already agreed to in the connect notice (owner, 13 Dec); it reads from 7 days back at once
+  if (!existing && i.kind === 'personal') await audit(tx, { actor, action: 'mailbox.manage_granted', entity: 'mailbox', entityId: id, data: { address, provider: 'imap', tier: 'manage', can_send: !!s.smtp_host } });
   await audit(tx, { actor, action: 'mailbox.connected', entity: 'mailbox', entityId: id,
     data: { address, kind: i.kind, provider: 'imap', imap_host: s.imap_host, smtp_host: s.smtp_host, preset: i.preset ?? null, email_verified: verified, reconnect: !!existing } });
   return { id, address, kind: i.kind, provider: 'imap', sentFolder: tested.sentFolder, reconnect: !!existing, insideMailNote: INSIDE_MAIL_NOTE };
@@ -271,6 +273,8 @@ export async function pauseMailbox(tx: Tx, viewer: MailActor, id: string, paused
   const mb = await loadForChange(tx, viewer, id);
   if (!paused) assertMayStart(viewer, mb);
   await setPaused(tx, id, paused, actorOf(viewer));
+  // Pause is the one stop (owner, 13 Dec): it holds sending from a personal mailbox too
+  if (mb.kind === 'personal') await tx.query(`UPDATE mailbox SET send_paused = $2, send_paused_by = CASE WHEN $2 THEN $3 END WHERE id = $1`, [id, paused, actorOf(viewer)]);
 }
 
 /**

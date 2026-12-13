@@ -34,9 +34,10 @@ function NoticeDialog({ id, onAccept, onCancel }: { id: NoticeId; onAccept: () =
             <h2 id="notice-h" style={{ margin: 0 }}><T>What Spot reads, keeps and shows</T></h2>
             <p className="lead" style={{ margin: 0 }}><T>Spot reads the mailboxes you connect, so a request in one of them becomes an RFQ. It sends only when a person presses send.</T></p>
             <dl className="notice-rows">
-              <div><dt><T>Reads</T></dt><dd><T>New mail once you press Start reading, and older mail only as far back as you choose (up to 7 days). With AI reading on, text and attachments go to Anthropic’s Claude.</T></dd></div>
+              <div><dt><T>Reads</T></dt><dd><T>New mail, and older mail from the last 7 days at first (you can change the days on the Mailboxes page). With AI reading on, text and attachments go to Anthropic’s Claude.</T></dd></div>
               <div><dt><T>Keeps</T></dt><dd><T>Sender, subject, time and what became of each mail, plus short supporting sentences on its RFQ. Customer mail text is not stored. Partner replies are kept in full.</T></dd></div>
               <div><dt><T>Common mailbox</T></dt><dd><T>Coordinators see its mail as it is. The Admin sees only that it exists and its status.</T></dd></div>
+              <div><dt><T>Managing and sending</T></dt><dd><T>Connecting a personal mailbox lets MARSA mark, flag, archive and save drafts, and send the mail you write only when you press Send. Pause stops it all.</T></dd></div>
               <div><dt><T>Your mailbox</T></dt><dd><T>Only you. No colleague, the Owner, a manager or the Admin can see or open its mail.</T></dd></div>
             </dl>
           </>

@@ -54,7 +54,7 @@ function BoxRow({ b, mine, isAdmin }: { b: Mailbox; mine: boolean; isAdmin: bool
   const tr = useTr();
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
-  const [lookback, setLookback] = useState(0);
+  const [lookback, setLookback] = useState(7);
   const run = async (path: string, init: RequestInit) => {
     setErr(null);
     const r = await apiFetch(path, init);
@@ -76,19 +76,17 @@ function BoxRow({ b, mine, isAdmin }: { b: Mailbox; mine: boolean; isAdmin: bool
         {canAct && b.status === 'connected' && (
           <div style={{ marginBlockEnd: 8 }}>
             {b.syncState === 'active'
-              ? <p className="small muted" style={{ margin: 0 }} data-testid="reading-on"><T>Spot is reading new mail in this mailbox.</T></p>
+              ? <p className="small muted" style={{ margin: 0 }} data-testid="reading-on"><T>Spot is reading this mailbox.</T>{' '}<InfoTip testId="lookback-note"><T>MARSA reads mail from the last 7 days when you connect, then new mail as it arrives, and never mail older than the days you choose. Old mail follows every normal rule, and nothing is ever sent by itself. A Possible RFQ keeps its mark for 14 days from when MARSA took the mail in, so older mail that is read now starts its 14 days now, not on the day it was sent.</T></InfoTip></p>
               : !mayStart
               ? <p className="small muted" style={{ margin: 0, maxInlineSize: 280 }} data-testid="reading-not-yours"><T vars={{ name: b.ownerName ?? '' }}>{'Spot is not reading this mailbox. Only {name} can start reading it.'}</T></p>
-              : <>
-                  <p className="small muted" style={{ margin: '0 0 6px', maxInlineSize: 280 }}><T>Spot is not reading this mailbox yet. Start reading and mail that arrives from now on becomes RFQs, or a Possible RFQ for you to look at. Mail older than your choice below is never read. Old mail follows every normal rule, and nothing is ever sent.</T></p>
-                  <label className="field" style={{ margin: '0 0 6px', maxInlineSize: 280 }}><span><T>Also read older mail</T></span>
-                    <select className="input" name="lookback" value={lookback} onChange={(e) => setLookback(Number(e.target.value))}>
-                      <option value={0}>{tr('No, only mail that arrives from now')}</option><option value={1}>{tr('Mail of the last day')}</option><option value={3}>{tr('Mail of the last 3 days')}</option><option value={7}>{tr('Mail of the last 7 days')}</option>
-                    </select>
-                  </label>
-                  <p className="small muted" style={{ margin: '0 0 6px', maxInlineSize: 280 }} data-testid="lookback-note"><T>MARSA reads mail from the last 1, 3 or 7 days when you press Start reading. A Possible RFQ keeps its mark for 14 days from when MARSA took the mail in, so older mail that is read now starts its 14 days now, not on the day it was sent.</T></p>
-                  <button className="button small primary" type="button" data-testid="start-reading" onClick={() => run(`/mailboxes/${encodeURIComponent(b.id)}/reading`, json('POST', { lookbackDays: lookback }))}>{tr('Start reading')}</button>
-                </>}
+              : <p className="small muted" style={{ margin: 0 }}><T>Spot is not reading this mailbox yet.</T></p>}
+            {mayStart && !b.paused && (
+              <label className="field" style={{ margin: '6px 0 0', maxInlineSize: 280 }}><span><T>Read mail from the last</T></span>
+                <select className="input" name="lookback" value={lookback} data-testid="lookback" onChange={(e) => { const v = Number(e.target.value); setLookback(v); void run(`/mailboxes/${encodeURIComponent(b.id)}/reading`, json('POST', { lookbackDays: v })); }}>
+                  <option value={7}>{tr('7 days')}</option><option value={3}>{tr('3 days')}</option><option value={1}>{tr('1 day')}</option><option value={0}>{tr('Only mail that arrives from now')}</option>
+                </select>
+              </label>
+            )}
             {b.lastError && <p className="small muted" style={{ margin: '6px 0 0' }}><Latin>{b.lastError}</Latin></p>}
           </div>
         )}
@@ -97,12 +95,6 @@ function BoxRow({ b, mine, isAdmin }: { b: Mailbox; mine: boolean; isAdmin: bool
             {b.paused && !mayStart && <span className="small muted" data-testid="resume-not-yours"><T vars={{ name: b.ownerName ?? '' }}>{'Only {name} can resume it.'}</T></span>}
             {(!b.paused || mayStart) && <button className="button small" type="button" data-testid="mailbox-pause" onClick={() => run(`/mailboxes/${encodeURIComponent(b.id)}/pause`, json('POST', { paused: !b.paused }))}>{b.paused ? tr('Resume') : tr('Pause')}</button>}
             <button className="button small danger" type="button" onClick={() => { if (confirm(tr('Disconnect {address}? Spot stops reading it.', { address: b.address }))) void run(`/mailboxes/${encodeURIComponent(b.id)}`, { method: 'DELETE' }); }}>{tr('Disconnect')}</button>
-          </div>
-        )}
-        {b.kind === 'personal' && mine && b.status !== 'disconnected' && (
-          <div style={{ marginBlockStart: 8 }}>
-            <p className="small muted" style={{ margin: '0 0 6px', maxInlineSize: 280 }}>{b.sendAllowed ? <T>Spot may send from this mailbox, only when you press send.</T> : <T>Spot reads this mailbox but does not send from it.</T>}</p>
-            <button className="button small" type="button" onClick={() => run(`/mailboxes/${encodeURIComponent(b.id)}/allow-send`, json('POST', { allowed: !b.sendAllowed }))}>{b.sendAllowed ? tr('Stop allowing sending') : tr('Allow sending from this mailbox')}</button>
           </div>
         )}
         {b.status === 'connected' && (
@@ -130,7 +122,7 @@ function Connect({ kind, haveOne = false }: { kind: 'personal' | 'common'; haveO
     // One personal mailbox per person: say so here, as the server would, instead of sending the person to a sign-in page that ends in a refusal.
     if (haveOne) return setErr(tr('You already have a mailbox connected. Disconnect it first.'));
     if (!(await ask('mail-connect'))) return;   // what Spot reads, keeps and shows: asked once, then never again on this browser
-    const r = await apiFetch(`/mailboxes/${p}/start?kind=${kind}`);
+    const r = await apiFetch(`/mailboxes/${p}/start?kind=${kind}${kind === 'personal' ? '&purpose=manage' : ''}`);
     if (!r.ok) return setErr(await errorText(r));
     const b = (await r.json()) as { url: string };
     window.location.href = b.url;
