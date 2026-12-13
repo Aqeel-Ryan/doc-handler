@@ -1311,7 +1311,7 @@ main > .banner-row, main > .banners { margin-block-end: 18px; }
 .name-confirm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .name-confirm-label { font-weight: 600; opacity: .85; }
 .name-confirm-value { font-size: 17px; overflow-wrap: anywhere; }
-.name-confirm-actions { display: inline-flex; gap: 8px; margin-inline-start: auto; }
+.name-confirm-actions { display: inline-flex; gap: 8px; }
 .name-confirm-hint { margin: 0; opacity: .85; }
 .name-confirm-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .name-confirm-edit .field { flex: 1 1 200px; }
