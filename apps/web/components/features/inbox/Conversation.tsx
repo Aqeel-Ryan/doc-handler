@@ -86,7 +86,7 @@ export function Conversation({ mailbox, item, bunch, preview = false, onBack, on
     if (r?.ok) { const m = (await r.json()) as InboxMessage; setShown((s) => ({ ...s, [id]: m })); }
   }
 
-  /** "Make an RFQ from this mail": one click on any mail that is not already an RFQ's or marked as a Possible RFQ (that has its own two buttons), so a sorter miss costs a click. The same route as the Possible RFQ's button. */
+  /** "Make an RFQ from this mail": one click on any mail that is not already an RFQ's (a Possible RFQ too, owner 13 Dec), so a sorter miss costs a click. The same route as the Possible RFQ's button. */
   async function makeRfq() {
     if (!item) return;
     setMaking(true); setMakeErr(null);
@@ -95,7 +95,7 @@ export function Conversation({ mailbox, item, bunch, preview = false, onBack, on
     const made = (await r.json()) as MadeRfq;
     router.push(paneHref(made.id, 'check_request'));   // its pane, on the same screen (decision 60)
   }
-  const offerMake = !!item && !bunch && !item.rfq && !item.possible && item.canMakeRfq !== undefined;
+  const offerMake = !!item && !bunch && !item.rfq && item.canMakeRfq !== undefined;
 
   const readOnlyWhy = tr('This mailbox is connected read-only.');
   const off = !mailbox.canManage || busy;

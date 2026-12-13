@@ -1032,7 +1032,7 @@ export function InboxView({ registeredEmail, initialPossible = false, deepLink =
       <section className="inbox-folders" aria-label={tr('Mailboxes and folders')}>
         <div className="field">
           <span><T>Mailbox</T></span>
-          <bdi className="mailbox-address small" dir="ltr" data-testid="registered-mailbox">{registeredEmail}</bdi>
+          <bdi className="mailbox-address small" dir="ltr" data-testid="registered-mailbox">{(mailbox ?? own)?.address ?? registeredEmail}</bdi>
         </div>
         <div className="folder-scroll">
           <FolderPane folders={folders} folderId={smart ? null : folderId} folderName={folderName} favorites={favoriteList} isFavorite={(f) => favTokens.includes(favToken(f))} canManage={!!mailbox?.canManage}

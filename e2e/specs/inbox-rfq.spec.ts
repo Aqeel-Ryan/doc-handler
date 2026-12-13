@@ -316,6 +316,7 @@ test.describe('Possible RFQs', () => {
     await stored.click();
     const p = panel(page);
     await expect(p.getByTestId('panel-possible')).toBeVisible();
+    await expect(page.getByTestId('act-make-rfq')).toBeVisible();   // the toolbar button is there for a Possible RFQ too (owner, 13 Dec)
     await expect(p.getByTestId('possible-reason')).toHaveText(word(l, 'It could not be read as an enquiry, but it may be one.'));
     await expect(p.getByTestId('make-rfq')).toHaveText(word(l, 'Make an RFQ from it'));
     await expect(p.getByTestId('not-for-us')).toHaveText(word(l, 'Not for us'));
