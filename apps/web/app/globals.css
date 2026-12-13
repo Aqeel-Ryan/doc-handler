@@ -1344,3 +1344,6 @@ main > .banner-row, main > .banners { margin-block-end: 18px; }
 
 .settings-tabs { gap: 8px; }
 .info-line { display: flex; justify-content: flex-start; margin: -2px 0; }
+.seg-group { align-self: flex-start; justify-self: start; inline-size: fit-content; max-inline-size: 100%; }
+.auth-brand .marsa-wordmark { font-size: 44px; }
+.auth-brand .brand-name small, .auth-aside .brand-name small, .operator-bar .brand-name small { color: inherit; opacity: .7; }

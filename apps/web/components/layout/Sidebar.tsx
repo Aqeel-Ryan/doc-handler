@@ -8,7 +8,7 @@ import { homeFor, readsMail, ROLE_NAME, seesRfqs, worksRfqs } from '@/lib/roles'
 import { Icon, type IconName } from '@/components/ui';
 import { uiText } from '@/lib/tr';
 import { T, TD, useTr, useTrD } from '@/components/T';
-import { BrandMark } from '@/components/layout/BrandMark';
+import { BrandLogo } from '@/components/layout/BrandMark';
 import { AlertBell } from '@/components/layout/AlertBell';
 
 type NavItem = { href: string; label: string; icon: IconName };
@@ -57,7 +57,6 @@ const WORK_SETTINGS: NavItem[] = [
  * The rail. The primary action first (+ New RFQ), then the Inbox (the coordinator's home) and RFQs (the board), then two groups that remember on this device whether they were open (Records, Settings), then the person.
  * The badge shows only when something needs a person, never a plain count. Under 900px the rail is a top bar with a Menu button.
  */
-const MARSA_WORDMARK = 'marsa';
 
 export function Sidebar({ me, badge, alerts = 0, lang }: { me: Me; badge: number; alerts?: number; lang: 'en' | 'ar' }) {
   const tr = useTr();
@@ -84,8 +83,7 @@ export function Sidebar({ me, badge, alerts = 0, lang }: { me: Me; badge: number
     <nav className="sidebar" aria-label={tr('Main')} data-open={menu ? '' : undefined}>
       <div className="side-top">
         <Link href={homeFor(me.user)} className="brand-row" aria-label={tr('MARSA Spot home')}>
-          <BrandMark />
-          <span className="brand-name"><span className="marsa-wordmark">{MARSA_WORDMARK}</span><small><T>SPOT</T></small></span>
+          <BrandLogo />
         </Link>
         <AlertBell initial={alerts} />
         <button type="button" className="side-toggle" aria-expanded={menu} aria-controls="side-body" onClick={() => setMenu(!menu)}>
