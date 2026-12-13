@@ -70,10 +70,11 @@ export async function handleInbound(db: Db, tenantId: string, mail: InboundMail,
   // 0. SORT FIRST (reads only). Ordinary mail leaves nothing behind: no ledger row, no card, no alert, no model call.
   const sorted = await withTenant(db, tenantId, (tx) => sortInbound(tx, mail));
   if (sorted.class === 'none') return { outcome: 'noise', reason: `ordinary mail (${sorted.rule}): nothing was kept` };
-  // A POSSIBLE RFQ (a sign the rules cannot settle: the owner's F2 rule, decisions 13 and 32): stored as codes only and NOT READ: no rules reader, no model (neither the enquiry reader nor the
-  // classifier), no attachment reader, no image reader. "Make an RFQ from it" does the full read when a person asks for it (makeRfqFromMail below).
+  // (Until 13 Dec 2026 a Possible RFQ was stored as codes only and not read: the owner's F2 rule, decisions 13 and 32. See the change below.)
   // A KNOWN PARTNER's mail that no RFQ holds and that looks like an answer (decision 41): "Partner reply, not linked": the same as a Possible RFQ, codes only, nothing read until a person links it
-  if (sorted.verdict === 'possible' || sorted.verdict === 'partner_reply') return storePossible(db, tenantId, mail, key, sorted);
+  // CHANGED by the owner, 13 Dec 2026: a Possible RFQ (a sign the rules cannot settle) is now READ like any other request mail; it becomes an RFQ only when the reading is sure, and stays a Possible RFQ (with the reason) when it is not.
+  // a known partner's mail is never read as an RFQ (it stays "Partner replied" / Possible for a person)
+  if (sorted.verdict === 'partner_reply' || (sorted.verdict === 'possible' && sorted.signs.includes('known_partner'))) return storePossible(db, tenantId, mail, key, sorted);
   // 1. the ledger row, first and on its own: no sender and no subject
   const ledgerId = await withTenant(db, tenantId, async (tx) => {
     const r = await tx.query(

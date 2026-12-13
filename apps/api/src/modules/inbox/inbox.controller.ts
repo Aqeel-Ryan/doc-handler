@@ -8,7 +8,7 @@ import type { Viewer } from '@spot/kernel';
 import { partnerForSender } from '@spot/sourcing/service';
 import { linkedPartnerReader } from './link-partner.ts';
 import { dismiss, dismissCommon, undismissCommon, loadBunchRefs, makeRfqCapability, loadPanel, loadWorkList, marksForPage, rfqWork, SMART_FOLDERS, portIdOf, undismiss, markLooked, type Marks } from '@spot/intake/inbox';
-import { linkPartnerReply, makeRfqFromMail, toInbound } from '@spot/intake/service';
+import { handleInbound, linkPartnerReply, makeRfqFromMail, toInbound } from '@spot/intake/service';
 import { runWithUsage } from '@spot/llm';
 import { moodForRfq } from '@spot/signals/service';
 import { InboxNotFound, InboxTooLarge, InboxUnsupported, MailNeedsReconnect, MailReadOnly, MailUnavailable, withMailPort, type FolderOp, type InboxFolder, type ManageResult, type ManyResult, type MailReadPort, type ManageOp } from '@spot/mail/inbox';
@@ -489,6 +489,30 @@ export class InboxController {
     }))
       .catch((e: unknown) => { throw new Coded(409, 'not_made', INBOX_TEXT.notMade, { why: e instanceof Error ? e.message.slice(0, 120) : '' }); });
     return { id: made.rfqId, reference: made.reference };
+  }
+
+  /**
+   * "Read it now" (owner, 13 Dec 2026): a mail the list marks Possible RFQ that Spot has not read (nothing was taken in: it sat in Junk, was older than the reading window, or just arrived) is put through the
+   * same intake as polled mail: an RFQ only when the reading is sure; otherwise a Possible RFQ with its reason; ordinary mail is left alone. A known partner's mail is never read as an RFQ here.
+   */
+  @Post(':mailboxId/messages/:id/read-now') @HttpCode(200)
+  async readNow(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('id') id: string) {
+    const mb = await this.mailbox(req, mailboxId);
+    const pid = this.intakeId(mb, id);
+    await mailGate(this.deps, mailboxId);
+    const item = await (this.deps.fetchOriginal ?? realFetch)(this.deps.db, mailboxId, pid).catch(() => null);
+    if (!item) throw new Coded(404, 'mail_gone', INBOX_TEXT.noRfqFromGone);
+    const inbound = await toInbound(item);
+    const partner = await withTenant(this.deps.db, req.tenantId, (tx) => partnerForSender(tx, inbound.from.address));
+    if (partner) return { outcome: 'partner' as const };
+    const done = await runWithUsage({ tenantId: req.tenantId }, () => handleInbound(this.deps.db, req.tenantId, inbound, {
+      reader: this.deps.reader ?? null, now: this.deps.now(), readAttachment: this.deps.readAttachment ?? readAttachmentText,
+      readImages: makeReadEnquiryImages(fakeVisionEnabled() ? fakeVisionReader() : this.deps.imageReader ?? this.deps.reader ?? null, requestLang(req)),
+    })).catch(() => null);
+    if (!done) return { outcome: 'failed' as const };
+    if (done.outcome === 'rfq') return { outcome: 'rfq' as const, id: done.rfqId, reference: done.reference };
+    if (done.outcome === 'handled') return { outcome: 'handled' as const, id: done.rfqId };
+    return { outcome: done.outcome === 'noise' ? ('not_request' as const) : done.outcome === 'person' ? ('unsure' as const) : ('seen' as const) };
   }
 
   /** "Not for us": one row for this person, a hash of the mailbox and the mail's id. Nothing else; the mail is not touched. */

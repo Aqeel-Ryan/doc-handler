@@ -1002,7 +1002,7 @@ export function InboxView({ registeredEmail, initialPossible = false, deepLink =
             <span className="row-tags"><span className="small muted" data-testid="dismissed-by"><T vars={{ name: r.m.dismissed.by }}>{'Not for us: dismissed by {name}'}</T></span></span>
           )}
           {r.kind === 'mail' && r.m.partnerReply && (
-            <span className="row-tags"><span className="possible-mark quiet" data-testid="partner-reply-mark"><T>Partner reply, not linked</T></span></span>
+            <span className="row-tags"><span className="possible-mark quiet" data-testid="partner-reply-mark"><T>Partner replied</T></span></span>
           )}
           {r.kind === 'mail' && r.m.possible && (
             <span className="row-tags">

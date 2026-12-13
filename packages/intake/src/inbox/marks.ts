@@ -197,6 +197,8 @@ export async function marksForPage(tx: Tx, o: { userId: string; viewer: Viewer; 
         },
       };
       const r = await sortMail({ facts: { mailboxKind: o.mailboxKind, mailboxAddress: o.mailboxAddress, from, subject: m.subject, attachmentNames: [], ...(m.bulk ?? {}) }, lookups, body: () => '', resolver: async () => (resolver ??= await loadPortResolver(tx)) });
+      // a known freight partner's mail that no RFQ holds is tagged "Partner replied", never a Possible RFQ or an RFQ (owner, 13 Dec)
+      if (from && known.get(from) === 'partner') { out.set(m.id, { partnerReply: { unlinked: true } }); continue; }
       if (r.class === 'sign' || r.class === 'known_party') out.set(m.id, { possible: { reason: 'live_sign', strong: r.strong, probablyNot: r.probablyNot } });
     }
   }

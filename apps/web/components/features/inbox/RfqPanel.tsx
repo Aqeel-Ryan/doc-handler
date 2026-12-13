@@ -5,6 +5,7 @@ import { apiFetch, errorText, json } from '@/lib/client';
 import { CANNOT_MAKE_WORDS, POSSIBLE_WORDS, type InboxPanel, type MadeRfq } from '@/lib/inbox';
 import { NARROW, paneHref, widen, type StepKey, type Work } from '@/lib/pane';
 import { Icon } from '@/components/ui';
+import { useNotice } from '@/components/ui/Notice';
 import { T, TD, useTr } from '@/components/T';
 import { StepPane, type PanelWithWork } from './pane/StepPane';
 import './pane/pane.css';
@@ -94,7 +95,26 @@ function PossibleBody({ p, mailboxId, messageId, onNotForUs, onMade }: { p: Extr
   const tr = useTr();
   const [busy, setBusy] = useState<'make' | 'no' | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [readNote, setReadNote] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
+  const { ask, popup } = useNotice();
   const base = `/inbox/${mailboxId}/messages/${encodeURIComponent(messageId)}`;
+  // A Possible RFQ Spot has not read yet is read when it is opened (owner, 13 Dec): an RFQ only if the reading is sure, otherwise it stays Possible and says so.
+  const tried = useRef<string | null>(null);
+  useEffect(() => {
+    if (p.reason !== 'live_sign' || !p.canMakeRfq || tried.current === messageId) return;
+    tried.current = messageId;
+    void (async () => {
+      if (!(await ask('ai-read-text'))) return;
+      setReading(true);
+      const r = await apiFetch(`${base}/read-now`, json('POST')).catch(() => null);
+      setReading(false);
+      if (!r || !r.ok) return;
+      const a = (await r.json()) as { outcome: string; id?: string };
+      if (a.outcome === 'rfq' && a.id) return onMade(a.id);
+      setReadNote(a.outcome === 'not_request' ? tr('Spot read it: it does not look like a request.') : a.outcome === 'unsure' ? tr('Spot read it and is not sure it is a request, so you decide.') : null);
+    })();
+  }, [messageId]);  
   async function make() {
     setBusy('make'); setErr(null);
     const r = await apiFetch(`${base}/make-rfq`, json('POST')).catch(() => null);
@@ -113,6 +133,8 @@ function PossibleBody({ p, mailboxId, messageId, onNotForUs, onMade }: { p: Extr
   return (
     <div className="panel-body" data-testid="panel-possible">
       <p className="panel-why" data-testid="possible-reason"><TD>{POSSIBLE_WORDS[p.reason]}</TD></p>
+      {reading && <p className="small muted" role="status" data-testid="reading-now"><T>Spot is reading this mail…</T></p>}
+      {readNote && <p className="small muted" role="status" data-testid="read-now-note">{readNote}</p>}
       {p.probablyNot && <p className="small muted"><T>It reads more like a bill, an offer or a note from someone we know than a request.</T></p>}
       {err && <p className="form-error" role="alert">{err}</p>}
       {!p.canMakeRfq ? <p className="small muted" data-testid="cannot-make" data-reason={p.reasonKey}><TD>{CANNOT_MAKE_WORDS[p.reasonKey ?? 'bad_id']}</TD></p> : (
@@ -120,6 +142,7 @@ function PossibleBody({ p, mailboxId, messageId, onNotForUs, onMade }: { p: Extr
         <button type="button" className="button primary" disabled={busy !== null} onClick={() => void make()} data-testid="make-rfq"><T>Make an RFQ from it</T></button>
         <button type="button" className="button" disabled={busy !== null} onClick={() => void no()} data-testid="not-for-us"><T>Not for us</T></button>
       </div>)}
+      {popup}
     </div>
   );
 }

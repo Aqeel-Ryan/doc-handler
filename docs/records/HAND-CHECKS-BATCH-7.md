@@ -161,3 +161,8 @@ Try: open each of those pages as that role and look for the points above.
 1. Disconnect, then connect a Microsoft mailbox. **Expect:** after the Microsoft page (which now asks for read, change and send together) the row says "Spot is reading this mailbox." with an ⓘ; no "Start reading", no "Allow sending", no "Stop allowing".
 2. **Read mail from the last** is 7 days; change it to 1 day. **Expect:** it applies at once; Pause holds reading and sending.
 3. Connect a different address than before. **Expect:** the Mailboxes page shows the new address only. RFQs made from the earlier mailbox stay (they are records), see REVIEW-LATER.
+
+## Possible RFQs are read; partner mail is "Partner replied" (owner, 13 Dec)
+1. Open Junk, open the mail "Request for Quotation: 1 x 40'HC Shanghai to Jebel Ali" (sender: your Gmail). **Expect:** the AI-reading notice once, then "Spot is reading this mail…", then the RFQ pane opens (a clear request) or "Spot is not sure…" with the two buttons.
+2. A mail from a known partner's address that is on no RFQ. **Expect:** the row says "Partner replied", not "Possible RFQ"; the panel offers to link it to one of your RFQs.
+3. Send yourself a clear request from another address into the Inbox. **Expect:** within a minute it is an RFQ by itself.

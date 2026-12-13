@@ -47,7 +47,7 @@ Only when you open it. Spot marks a mail read once, after you pressed it and its
 - It sends nothing by itself. A mail goes only when you press **Send** in the editor (see "Writing mail" below); a mail that belongs to an RFQ is sent from the RFQ with all its checks (sanctions, approval, address), and at most the company's hourly send limit goes (30 an hour per person to start with).
 - It never changes a mail by showing it, and never changes anything in the common mailbox.
 - It never keeps your mail: nothing is stored, logged or saved in the browser.
-- It groups only the mail of one RFQ, and never other mail. It does not read your mail for RFQs from this screen: the sorting is done by simple rules.
+- It groups only the mail of one RFQ, and never other mail. Ordinary mail is sorted by simple rules and is never read. A mail that looks like a request but the rules cannot settle is read: it becomes an RFQ only when the reading is sure, otherwise it stays a Possible RFQ with the reason. A Possible RFQ that Spot has not read yet (for example one that sat in Junk) is read when you open it, after the AI-reading notice. A known partner's mail is tagged **Partner replied** and is never made an RFQ.
 
 ## Things people ask
 

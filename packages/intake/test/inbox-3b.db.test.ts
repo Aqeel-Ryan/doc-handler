@@ -146,7 +146,7 @@ describe('a Possible RFQ keeps a short code, never mail', () => {
     expect(out.outcome).toBe('person');
     await withTenant(appDb(), w.t, async (tx) => {
       expect((await tx.query(`SELECT kind, label, signs, from_addr, from_name, subject, provider_ref, state FROM triage_item`)).rows).toEqual([{ kind: 'other', label: 'probably_not_rfq', signs: ['known_customer'], from_addr: null, from_name: null, subject: null, provider_ref: m.providerId, state: 'open' }]);
-      expect((await tx.query(`SELECT outcome, reason, from_addr, subject FROM inbound_ledger`)).rows).toEqual([{ outcome: 'person', reason: 'possible RFQ: sign_unsettled', from_addr: null, subject: null }]);   // F2: the ledger keeps the sorter's rule code (the rule that could not settle it)
+      expect((await tx.query(`SELECT outcome, reason, from_addr, subject FROM inbound_ledger`)).rows).toEqual([{ outcome: 'person', reason: 'possible RFQ: other', from_addr: null, subject: null }]);   // F2: the ledger keeps the sorter's rule code (the rule that could not settle it)
       expect((await tx.query(`SELECT count(*)::int AS n FROM alert`)).rows[0].n).toBe(0);
     });
   });

@@ -12,7 +12,11 @@ const API_INBOX = '/inbox';
 const lang = (info: { project: { name: string } }): Lang => (info.project.name === 'ar' ? 'ar' : 'en');
 const word = (l: Lang, en: string) => (l === 'ar' ? AR[en] ?? `MISSING:${en}` : en);
 
-test.beforeEach(async () => { await resetFake(); await resetLooked(); });
+test.beforeEach(async ({ page }) => {
+  await resetFake(); await resetLooked();
+  // Opening a Possible RFQ Spot has not read reads it (owner, 13 Dec 2026). These journeys are about the marks and the buttons, so the read answers "not sure" here; the read itself is tested at intake.
+  await page.route('**/read-now', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ outcome: 'unsure' }) }));
+});
 test.afterAll(async () => { await resetFake(); });
 
 /** The bunch row of this language's seeded RFQ. */

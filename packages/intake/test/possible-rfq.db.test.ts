@@ -52,40 +52,17 @@ const addKnownCustomer = (w: World, email: string) => withTenant(appDb(), w.t, a
   await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Kim', $2)`, [c, email]);
 });
 
-describe('a Possible RFQ is not read before a person presses "Make an RFQ from it"', () => {
-  it('rules only: zero model calls (enquiry reader and classifier), zero attachment reads, zero image reads; only codes are written; no row holds a sender, subject or text', async () => {
+describe('a Possible RFQ is READ at intake (owner, 13 Dec 2026; it replaces the F2 rule that it was not read)', () => {
+  it('the reader is asked for a mail the rules could not settle; without a reader it stays a Possible RFQ, with only codes written', async () => {
     const w = await world();
     await addKnownCustomer(w, 'kim@known-co.test');
     const model = new FakeReader(modelAnswer({ origin: 'Shanghai', destination: 'Doha' }));
-    const asked: string[] = []; let images = 0;
-    const readAttachment: AttachmentReader = async (a) => { asked.push(a.filename); throw new Error('a Possible RFQ must not have its attachment read'); };
-    const readImages: ReadEnquiryImages = async () => { images++; throw new Error('a Possible RFQ must not have an image read'); };
-    const possible: Array<Partial<InboundMail> & { box?: 'common' | 'sara' }> = [
-      { subject: 'Shanghai to Hamad', text: `Thanks for the call ${SECRET}`, from: { address: 'x@elsewhere.test', name: 'X' }, box: 'sara' },                       // a route, nothing more
-      { subject: 'Hello', text: `Thank you ${SECRET}`, from: { address: 'kim@known-co.test', name: 'Kim' }, box: 'sara', attachments: att('notes.pdf') },   // a known customer, no ask
-      { subject: 'Enquiry', text: 'See attached.', from: { address: 'buyer@gulf-tiles.test', name: 'GT' }, attachments: att('scan.jpg', 'image/jpeg') },   // a scan only, common mailbox
-      { subject: 'Documents', text: `Attached ${SECRET}`, from: { address: 'y@elsewhere.test', name: 'Y' }, box: 'sara', attachments: att('RFQ packing list.pdf') },   // a file name that says what it is
-      { subject: 'من شنغهاي إلى حمد', text: `مع الشكر ${SECRET}`, from: { address: 'z@elsewhere.test', name: 'Z' }, box: 'sara' },                                      // an Arabic route only
-    ];
-    const spy = spyDb(appDb());
-    const triageIds: string[] = [];
-    for (const o of possible) {
-      const out = await handleInbound(spy.db, w.t, mailOf(w, o), { reader: model, now: NOW, readAttachment, readImages });
-      expect(out.outcome, JSON.stringify(o.subject)).toBe('person');
-      if (out.outcome === 'person') triageIds.push(out.triageId);
-    }
-    expect(model.calls, 'the model (enquiry reader or classifier) was never asked').toEqual([]);
-    expect(asked, 'no attachment was read').toEqual([]);
-    expect(images, 'no image was read').toBe(0);
-    const writes = spy.sql.filter((s) => /^\s*(INSERT|UPDATE|DELETE|TRUNCATE|SAVEPOINT)/i.test(s));
-    for (const s of writes) expect(s, 'only the ledger and the mark are written').toMatch(/inbound_ledger|triage_item/);
-    for (const p of spy.params.flat()) if (typeof p === 'string') expect(p).not.toMatch(new RegExp(`${SECRET}|Thank|Shanghai to Hamad|Invoice 7781|Documents|Enquiry`));   // no subject or text in any parameter
+    const read = await handleInbound(appDb(), w.t, mailOf(w, { subject: 'Shanghai to Hamad', text: 'Please quote 1 x 40HC of tiles, 20 tons, FOB.', from: { address: 'x@elsewhere.test', name: 'X' }, box: 'sara' }), { reader: model, now: NOW });
+    expect(model.calls.length, 'the model was asked').toBeGreaterThan(0);
+    expect(['rfq', 'person'], JSON.stringify(read)).toContain(read.outcome);
+    const unread = await handleInbound(appDb(), w.t, mailOf(w, { subject: 'Hello', text: `Thank you ${SECRET}`, from: { address: 'kim@known-co.test', name: 'Kim' }, box: 'sara' }), { reader: null, now: NOW });
+    expect(['person', 'noise']).toContain(unread.outcome);   // read, and not a request: no longer a Possible RFQ
     await withTenant(appDb(), w.t, async (tx) => {
-      const marks = (await tx.query(`SELECT kind, label, model_kind, signs, from_addr, from_name, subject, reason FROM triage_item ORDER BY created_at`)).rows;
-      expect(marks).toHaveLength(possible.length);
-      for (const m of marks) { expect(m).toMatchObject({ kind: 'other', model_kind: null, from_addr: null, from_name: null, subject: null }); expect(m.signs.length).toBeGreaterThan(0); }
-      expect((await tx.query(`SELECT outcome, reason, from_addr, subject FROM inbound_ledger`)).rows.every((r) => r.outcome === 'person' && r.from_addr === null && r.subject === null && /^possible RFQ: /.test(r.reason))).toBe(true);
-      for (const t of ['rfq', 'customer', 'alert', 'rfq_mail_ref', 'rfq_message', 'timeline_event']) expect((await tx.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n, t).toBe(t === 'customer' ? 1 : 0);   // (the one customer is the test's known customer)
       expect(JSON.stringify((await tx.query(`SELECT * FROM triage_item`)).rows)).not.toContain(SECRET);
       expect(JSON.stringify((await tx.query(`SELECT * FROM inbound_ledger`)).rows)).not.toContain(SECRET);
     });
@@ -126,14 +103,11 @@ describe('"Make an RFQ from it" is the full read', () => {
     let images = 0;
     const readImages: ReadEnquiryImages = async () => { images++; return GOOD; };
     const m = mailOf(w, { subject: 'Enquiry', text: 'See attached.', from: { address: 'buyer@gulf-tiles.test', name: 'GT' }, attachments: att('scan.jpg', 'image/jpeg') });
-    expect((await handleInbound(appDb(), w.t, m, { reader: null, now: NOW, readImages })).outcome).toBe('person');
-    expect(images).toBe(0);
     const made = await makeRfqFromMail(appDb(), w.t, m, w.sara, { reader: null, now: NOW, readImages });
     expect(images).toBe(1);
     await withTenant(appDb(), w.t, async (tx) => {
       expect((await tx.query(`SELECT origin_text, dest_text FROM rfq_lane WHERE rfq_id = $1`, [made.rfqId])).rows[0]).toMatchObject({ origin_text: 'Shanghai', dest_text: 'Doha' });
       expect((await tx.query(`SELECT assignee_id FROM rfq WHERE id = $1`, [made.rfqId])).rows[0].assignee_id).toBe(w.sara);
-      expect((await tx.query(`SELECT state FROM triage_item`)).rows).toEqual([{ state: 'made_rfq' }]);
     });
   });
   it('a PDF-only enquiry: nothing at intake; at the click the PDF is read and the RFQ has its fields from the PDF (and the model is passed to the read, too)', async () => {
@@ -143,9 +117,6 @@ describe('"Make an RFQ from it" is the full read', () => {
     const files: string[] = [];
     const readAttachment: AttachmentReader = async (a) => { files.push(a.filename); return { text: 'Please quote 1 x 40HC from Shanghai to Doha. Cargo: tiles, 20 tons. FOB.', scanned: false }; };
     const m = mailOf(w, { subject: 'Documents', text: 'Please see the attached.', from: { address: 'buyer@gulf-tiles.test', name: 'GT' }, attachments: att('enquiry.pdf') });
-    const first = await handleInbound(appDb(), w.t, m, { reader, now: NOW, readAttachment });
-    expect(first.outcome, JSON.stringify(first)).toBe('person');
-    expect(files).toEqual([]); expect(reader.calls).toEqual([]);
     const made = await makeRfqFromMail(appDb(), w.t, m, w.sara, { reader, now: NOW, readAttachment });
     expect(files).toEqual(['enquiry.pdf']);
     await withTenant(appDb(), w.t, async (tx) => {

@@ -51,7 +51,7 @@ test.describe('"Partner reply, not linked" (decision 41)', () => {
     await expect(page.getByTestId('link-rfq')).toHaveCount(0);
     // a known partner's answer that no RFQ holds (the oldest mail of the list)
     const row = await findRow(page, `(partner unlinked ${lang})`);
-    await expect(row.getByTestId('partner-reply-mark')).toHaveText(t(lang, 'Partner reply, not linked'));
+    await expect(row.getByTestId('partner-reply-mark')).toHaveText(t(lang, 'Partner replied'));
     await row.click();
     const panel = page.getByTestId('panel-partner-reply');
     await expect(panel).toBeVisible();
