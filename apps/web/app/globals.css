@@ -1323,3 +1323,6 @@ main > .banner-row, main > .banners { margin-block-end: 18px; }
 .mail-privacy dt { font-weight: 600; color: var(--ink); }
 .mail-privacy dd { margin: 0; }
 @media (max-width: 760px) { .mail-privacy dl { grid-template-columns: minmax(0, 1fr); gap: 2px 0; } .mail-privacy dl > div { display: grid; margin-block-end: 8px; } }
+
+/* the provider marks on the connect buttons */
+.button .brand-logo { flex: none; }

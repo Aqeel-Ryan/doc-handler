@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import type { Mailbox } from '@/lib/types';
 import { Card, Icon, Latin, StatusPill, type Tone } from '@/components/ui';
+import { GmailLogo, OutlookLogo } from '@/components/ui/BrandLogos';
 import { T, useTr } from '@/components/T';
 import { ConsentPanel } from './ConsentPanel';
 
@@ -24,19 +25,8 @@ export function MailboxesView({ boxes, meId, isAdmin, commonAddress }: { boxes: 
             </table>
           </div>
         )}
-        {!isAdmin && !common && <p className="muted" style={{ margin: 0 }}><T>No common mailbox is connected yet. The Admin connects it.</T></p>}
       </Card>
 
-      {/* what is read, kept and shown: a quiet reference, short on purpose (the provider's own sign-in screen already carries the permission text); owner, 13 Dec */}
-      <section className="mail-privacy" aria-labelledby="m-privacy" data-testid="mail-privacy">
-        <h2 id="m-privacy"><T>What Spot reads, keeps and shows</T></h2>
-        <dl>
-          <div><dt><T>Reads</T></dt><dd><T>New mail once you press Start reading, and older mail only as far back as you choose (up to 7 days). With AI reading on, text and attachments go to Anthropic’s Claude.</T></dd></div>
-          <div><dt><T>Keeps</T></dt><dd><T>Sender, subject, time and what became of each mail, plus short supporting sentences on its RFQ. Customer mail text is not stored. Partner replies are kept in full.</T></dd></div>
-          <div><dt><T>Common mailbox</T></dt><dd><T>Coordinators see its mail as it is. The Admin sees only that it exists and its status.</T></dd></div>
-          <div><dt><T>Your mailbox</T></dt><dd><T>Only you. No colleague, the Owner, a manager or the Admin can see or open its mail.</T></dd></div>
-        </dl>
-      </section>
 
       {!isAdmin && (
         <Card as="section" className="section-card" aria-labelledby="m-mine">
@@ -54,6 +44,17 @@ export function MailboxesView({ boxes, meId, isAdmin, commonAddress }: { boxes: 
           {common ? <p style={{ margin: 0 }}><StatusPill tone="ok"><T>Connected</T></StatusPill> <Latin>{common.address}</Latin></p> : <Connect kind="common" />}
         </Card>
       )}
+
+      {/* what is read, kept and shown: a quiet reference, short on purpose (the provider's own sign-in screen already carries the permission text); owner, 13 Dec */}
+      <section className="mail-privacy" aria-labelledby="m-privacy" data-testid="mail-privacy">
+        <h2 id="m-privacy"><T>What Spot reads, keeps and shows</T></h2>
+        <dl>
+          <div><dt><T>Reads</T></dt><dd><T>New mail once you press Start reading, and older mail only as far back as you choose (up to 7 days). With AI reading on, text and attachments go to Anthropic’s Claude.</T></dd></div>
+          <div><dt><T>Keeps</T></dt><dd><T>Sender, subject, time and what became of each mail, plus short supporting sentences on its RFQ. Customer mail text is not stored. Partner replies are kept in full.</T></dd></div>
+          <div><dt><T>Common mailbox</T></dt><dd><T>Coordinators see its mail as it is. The Admin sees only that it exists and its status.</T></dd></div>
+          <div><dt><T>Your mailbox</T></dt><dd><T>Only you. No colleague, the Owner, a manager or the Admin can see or open its mail.</T></dd></div>
+        </dl>
+      </section>
     </div>
   );
 }
@@ -144,8 +145,8 @@ function Connect({ kind, haveOne = false }: { kind: 'personal' | 'common'; haveO
   return (
     <div className="stack">
       <div className="row-wrap">
-        <button className="button" type="button" onClick={() => oauth('google')}><Icon name="mail" /><T>Connect Google</T></button>
-        <button className="button" type="button" onClick={() => oauth('microsoft')}><Icon name="mail" /><T>Connect Microsoft</T></button>
+        <button className="button" type="button" onClick={() => oauth('google')}><GmailLogo /><T>Connect Google</T></button>
+        <button className="button" type="button" onClick={() => oauth('microsoft')}><OutlookLogo /><T>Connect Microsoft</T></button>
       </div>
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
       <details className="disclosure" data-testid={`imap-${kind}`}>

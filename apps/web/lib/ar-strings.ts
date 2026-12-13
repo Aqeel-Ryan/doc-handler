@@ -1885,7 +1885,6 @@ export const AR: Record<string, string> = {
   "Managers are switched on": "خيار المدراء مفعّل",
   "Most mails Spot sends in an hour (every one is sent by a person)": "أقصى عدد من الرسائل يرسله Spot في الساعة (كل رسالة يرسلها شخص)",
   "Never": "أبدًا",
-  "No common mailbox is connected yet. The Admin connects it.": "لم يُربط صندوق بريد مشترك بعد. يربطه مسؤول النظام.",
   "No sanctions reviewer is named: ask the Owner.": "لم يُسمَّ مراجع للعقوبات: اطلبوا من المالك ذلك.",
   "Sanctions lists are loaded but no reviewer is named. A match will block sends until you name one.": "قوائم العقوبات محمّلة لكن لم يُسمَّ مراجع. ستمنع أي مطابقة الإرسال إلى أن تُسمّوا مراجعاً.",
   "Nobody is named yet, so no match can be cleared. Name at least one coordinator.": "لم يُسمَّ أحد بعد، لذا لا يمكن تبرئة أي مطابقة. سمّوا منسّقًا واحدًا على الأقل.",

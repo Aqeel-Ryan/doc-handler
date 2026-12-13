@@ -57,7 +57,7 @@ The screen states this above the connect buttons.
 
 **Does Spot reply to customers from here?** Not from this page. After you allow managing mail you write and send from the Inbox, only when you press Send.
 
-**Why can I not see the common mailbox?** Only the Admin connects it, and a coordinator sees only their own mailboxes here. A coordinator sees "No common mailbox is connected yet. The Admin connects it." when there is none.
+**Why can I not see the common mailbox?** Only the Admin connects it, and a coordinator sees only their own mailboxes here.
 
 ## Related screens
 
