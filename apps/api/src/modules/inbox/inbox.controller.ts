@@ -495,9 +495,8 @@ export class InboxController {
    * "Read it now" (owner, 13 Dec 2026): a mail the list marks Possible RFQ that Spot has not read (nothing was taken in: it sat in Junk, was older than the reading window, or just arrived) is put through the
    * same intake as polled mail: an RFQ only when the reading is sure; otherwise a Possible RFQ with its reason; ordinary mail is left alone. A known partner's mail is never read as an RFQ here.
    */
-  @Post(':mailboxId/messages/:id/read-now') @HttpCode(200)
-  async readNow(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('id') id: string) {
-    const mb = await this.mailbox(req, mailboxId);
+  /** The read behind "read it now" and "trust this sender": the same intake as polled mail. */
+  private async readIntoIntake(req: AuthedRequest, mailboxId: string, mb: { provider: string }, id: string) {
     const pid = this.intakeId(mb, id);
     await mailGate(this.deps, mailboxId);
     const item = await (this.deps.fetchOriginal ?? realFetch)(this.deps.db, mailboxId, pid).catch(() => null);
@@ -513,6 +512,47 @@ export class InboxController {
     if (done.outcome === 'rfq') return { outcome: 'rfq' as const, id: done.rfqId, reference: done.reference };
     if (done.outcome === 'handled') return { outcome: 'handled' as const, id: done.rfqId };
     return { outcome: done.outcome === 'noise' ? ('not_request' as const) : done.outcome === 'person' ? ('unsure' as const) : ('seen' as const) };
+  }
+
+  /**
+   * "Read it now" (owner, 13 Dec 2026): a mail the list marks Possible RFQ that Spot has not read (nothing was taken in: it sat in Junk, was older than the reading window, or just arrived) is put through the
+   * same intake as polled mail: an RFQ only when the reading is sure; otherwise a Possible RFQ with its reason; ordinary mail is left alone. A known partner's mail is never read as an RFQ here.
+   */
+  @Post(':mailboxId/messages/:id/read-now') @HttpCode(200)
+  async readNow(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('id') id: string) {
+    const mb = await this.mailbox(req, mailboxId);
+    return this.readIntoIntake(req, mailboxId, mb, id);
+  }
+
+  /**
+   * "Trust this sender" (owner, 13 Dec 2026), on mail in Junk: the sender goes on the person's own list inside MARSA (nothing is written to the mailbox), their mail is read from now on even when the
+   * provider files it in Junk, and this mail is read now. Personal mailbox, its own person only.
+   */
+  @Post(':mailboxId/messages/:id/trust-sender') @HttpCode(200)
+  async trustSender(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('id') id: string) {
+    const mb = await this.mailbox(req, mailboxId);
+    if (mb.kind !== 'personal') throw new Coded(409, 'common_no_trust', 'The common mailbox has no trusted senders: each person trusts senders in their own mailbox.');
+    const msg = await this.viaPort(mailboxId, (p) => p.message(id, { showImages: false }));
+    const address = (msg.from?.address ?? '').trim().toLowerCase();
+    if (!address) throw new Coded(409, 'no_sender', 'This mail has no sender address to trust.');
+    await withTenant(this.deps.db, req.tenantId, (tx) => tx.query(`INSERT INTO user_trusted_sender (tenant_id, user_id, address) VALUES (app_current_tenant(), $1, $2) ON CONFLICT DO NOTHING`, [req.session.id, address]));
+    const read = await this.readIntoIntake(req, mailboxId, mb, id);
+    return { trusted: address, ...read };
+  }
+
+  @Get('trusted-senders')
+  async trustedList(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response) {
+    this.noStore(res);
+    this.mayWork(req);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => ({ items: (await tx.query(`SELECT id, address FROM user_trusted_sender WHERE user_id = $1 ORDER BY address`, [req.session.id])).rows.map((r) => ({ id: r.id as string, address: r.address as string })) }));
+  }
+
+  @Delete('trusted-senders/:id') @HttpCode(200)
+  async untrust(@Req() req: AuthedRequest, @Param('id') id: string) {
+    this.mayWork(req);
+    if (!UUID.test(id)) throw notFound();
+    await withTenant(this.deps.db, req.tenantId, (tx) => tx.query(`DELETE FROM user_trusted_sender WHERE id = $1 AND user_id = $2`, [id, req.session.id]));
+    return { ok: true };
   }
 
   /** "Not for us": one row for this person, a hash of the mailbox and the mail's id. Nothing else; the mail is not touched. */

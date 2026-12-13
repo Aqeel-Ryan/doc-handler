@@ -166,3 +166,8 @@ Try: open each of those pages as that role and look for the points above.
 1. Open Junk, open the mail "Request for Quotation: 1 x 40'HC Shanghai to Jebel Ali" (sender: your Gmail). **Expect:** the AI-reading notice once, then "Spot is reading this mail…", then the RFQ pane opens (a clear request) or "Spot is not sure…" with the two buttons.
 2. A mail from a known partner's address that is on no RFQ. **Expect:** the row says "Partner replied", not "Possible RFQ"; the panel offers to link it to one of your RFQs.
 3. Send yourself a clear request from another address into the Inbox. **Expect:** within a minute it is an RFQ by itself.
+
+## Trust this sender, and Not an RFQ (owner, 13 Dec)
+1. Open the Junk mail from your Gmail, press **Trust this sender**. **Expect:** "Trusted: <address>", the mail is read at once (RFQ pane or "not sure"); Mailboxes shows **Trusted senders** with the address and **Remove**. Send another mail from that address that Outlook files in Junk: **Expect:** it is read within a minute.
+2. On an RFQ made from a mail that is not a request, press **Not an RFQ** next to Confirm request details and confirm. **Expect:** you land in the Inbox, the mail is ordinary (no Possible mark), the RFQ shows under cancelled.
+3. After a partner request or customer mail was sent, **Not an RFQ** answers "Mail has already gone out…": use Cancel.

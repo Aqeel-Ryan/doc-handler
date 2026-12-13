@@ -27,6 +27,13 @@ export function CheckRequest({ rfq, imageRead, missing, requestDetails, quotatio
 }) {
   const tr = useTr();
   const router = useRouter();
+  /** "Not an RFQ": a mail that was taken for a request and is not one is taken back (nothing has gone out yet). */
+  async function notRfq() {
+    if (!window.confirm(tr('This is not an RFQ? It is closed, and the mail goes back to being ordinary mail.'))) return;
+    const r = await apiFetch(`/rfqs/${encodeURIComponent(rfq.id)}/not-an-rfq`, json('POST')).catch(() => null);
+    if (!r || !r.ok) { window.alert(r ? await errorInfo(r).then((e) => e.text).catch(() => tr('This could not be undone.')) : tr('The service is not answering. Try again in a moment.')); return; }
+    router.push('/inbox');
+  }
   const [a, setA] = useState<CheckAnswers>(() => initialAnswers(rfq.customer?.name ?? '', imageRead));
   const [busy, setBusy] = useState(false);
   const [savingName, setSavingName] = useState(false);
@@ -94,7 +101,7 @@ export function CheckRequest({ rfq, imageRead, missing, requestDetails, quotatio
       {/* an image word is drawn in the image panel's "From earlier reviews" group (the three groups, plan 3.8), not twice */}
       <RecommendedList rfqId={rfq.id} items={suggestions} canEdit={rfq.canEdit} edited={new Set(edited)} onEdit={edit} editHref={(i) => (i.kind === 'place' ? '#edit-h' : null)} hide={(i) => !!image && i.kind === 'image_words'} />
       {requestDetails}
-      <LooksRight canEdit={rfq.canEdit} started={started} busy={busy || savingName} pending={(pending && (nameOpen || addressOpen || !!image || !!need || dupe || cargoAsk)) || open.length > 0} onGo={() => void post(true)} onSave={() => void post(false)} refusal={refusal} />
+      <LooksRight canEdit={rfq.canEdit} started={started} busy={busy || savingName} pending={(pending && (nameOpen || addressOpen || !!image || !!need || dupe || cargoAsk)) || open.length > 0} onGo={() => void post(true)} onSave={() => void post(false)} onNotRfq={() => void notRfq()} refusal={refusal} />
       <ConfirmationTags rfqId={rfq.id} canEdit={rfq.canEdit} items={confirmations} />
       {!started && rfq.canEdit && !quotationSent && <SameAs rfqId={rfq.id} sources={sameAs} />}
     </>

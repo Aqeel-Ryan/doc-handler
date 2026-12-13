@@ -67,6 +67,15 @@ describe('the folders that are never read', () => {
     fake.messages = [];
   });
 
+  it('a TRUSTED sender\'s mail is read even from Junk (owner, 13 Dec 2026); Deleted Items stay out', async () => {
+    fake.add('From: Boss <boss@trusted.test>\r\nSubject: from junk\r\n\r\nhi', { folder: 'junkemail' });
+    fake.add('From: Spam <spam@bad.test>\r\nSubject: spam\r\n\r\nhi', { folder: 'junkemail' });
+    fake.add('From: Boss <boss@trusted.test>\r\nSubject: deleted\r\n\r\nhi', { folder: 'deleteditems' });
+    expect((await client().listSince(new Date(0))).length).toBe(0);
+    expect((await client().listSince(new Date(0), 500, new Set(['boss@trusted.test']))).length).toBe(1);
+    fake.messages = [];
+  });
+
   it('are not remembered after a failed lookup, so a hiccup cannot leave junk un-skipped for an hour', async () => {
     process.env.GRAPH_RETRIES = '0';
     fake.failNext = 1;   // one of the three lookups is answered 503

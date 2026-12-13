@@ -318,6 +318,12 @@ export class Outlook {
     return (this.sentId ??= this.get('/v1.0/me/mailFolders/sentitems?$select=id').then((r) => (r?.id ? String(r.id) : null), (e) => { if (e instanceof ReconnectNeeded) throw e; return null; }));
   }
 
+  private junkId: Promise<string | null> | null = null;
+  /** The id of the Junk folder (one GET, remembered for this client), or null. */
+  junkFolderId(): Promise<string | null> {
+    return (this.junkId ??= this.get('/v1.0/me/mailFolders/junkemail?$select=id').then((r) => (r?.id ? String(r.id) : null), (e) => { if (e instanceof ReconnectNeeded) throw e; return null; }));
+  }
+
   /** The folder ids to leave out. Remembered per mailbox for a while (see folderCache); a client without a cache key keeps them only for itself. */
   private async skipFolders(): Promise<Set<string>> {
     if (this.skip) return this.skip;
@@ -356,18 +362,21 @@ export class Outlook {
   }
 
   /** Messages received at or after `since`, oldest first, across every folder except junk, deleted and drafts. */
-  async listSince(since: Date, max = 500): Promise<OutlookMessageRef[]> {
+  async listSince(since: Date, max = 500, trusted?: Set<string>): Promise<OutlookMessageRef[]> {
     const skip = await this.skipFolders();
+    // a trusted sender's mail is read even when Outlook put it in Junk (owner, 13 Dec 2026); Deleted Items and Drafts stay out
+    const junk = trusted && trusted.size ? await this.junkFolderId() : null;
     const q = new URLSearchParams({
       $filter: `receivedDateTime ge ${since.toISOString()}`, $orderby: 'receivedDateTime asc',
-      $select: 'id,conversationId,receivedDateTime,parentFolderId,isDraft', $top: String(PAGE),
+      $select: 'id,conversationId,receivedDateTime,parentFolderId,isDraft,from', $top: String(PAGE),
     });
     const out: OutlookMessageRef[] = [];
     let next: string | undefined = `/v1.0/me/messages?${q}`;
     while (next && out.length < max) {
       const page: { value?: Array<Record<string, unknown>>; '@odata.nextLink'?: string } = await this.get(next);
       for (const m of page.value ?? []) {
-        if (m.isDraft || skip.has(String(m.parentFolderId))) continue;
+        const inTrustedJunk = !!junk && String(m.parentFolderId) === junk && trusted!.has(String((m.from as any)?.emailAddress?.address ?? '').toLowerCase());
+        if (m.isDraft || (skip.has(String(m.parentFolderId)) && !inTrustedJunk)) continue;
         out.push({ id: String(m.id), conversationId: m.conversationId ? String(m.conversationId) : null, receivedAt: new Date(String(m.receivedDateTime)), parentFolderId: m.parentFolderId ? String(m.parentFolderId) : null });
       }
       next = page['@odata.nextLink'];

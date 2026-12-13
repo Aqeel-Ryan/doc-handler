@@ -146,9 +146,9 @@ export async function marksForPage(tx: Tx, o: { userId: string; viewer: Viewer; 
   for (const m of o.items) if (m.threadId) { const key = o.provider === 'imap' ? Buffer.from(m.threadId, 'base64url').toString('utf8') : m.threadId; (threads.get(key) ?? threads.set(key, []).get(key)!).push(m.id); }
   const refs = (await tx.query(
     `SELECT x.provider_id, x.thread_id, x.role, r.id AS rfq_id, r.reference, r.status FROM rfq_mail_ref x JOIN rfq r ON r.id = x.rfq_id AND r.tenant_id = x.tenant_id
-      WHERE x.mailbox_id = $1 AND (x.provider_id = ANY($2) OR x.thread_id = ANY($3)) AND ${rfqVisibleSql(o.viewer, 4)}`, [o.mailboxId, [...intake.keys()], [...threads.keys()], o.userId])).rows;
+      WHERE x.mailbox_id = $1 AND (x.provider_id = ANY($2) OR x.thread_id = ANY($3)) AND r.not_an_rfq_at IS NULL AND ${rfqVisibleSql(o.viewer, 4)}`, [o.mailboxId, [...intake.keys()], [...threads.keys()], o.userId])).rows;
   // a mail that is on an RFQ this person may not see is not ordinary mail either: it carries no mark at all (neither the RFQ's name nor "possible")
-  const hidden = (await tx.query(`SELECT x.provider_id, x.thread_id FROM rfq_mail_ref x WHERE x.mailbox_id = $1 AND (x.provider_id = ANY($2) OR x.thread_id = ANY($3))`, [o.mailboxId, [...intake.keys()], [...threads.keys()]])).rows;
+  const hidden = (await tx.query(`SELECT x.provider_id, x.thread_id FROM rfq_mail_ref x JOIN rfq r ON r.id = x.rfq_id AND r.tenant_id = x.tenant_id WHERE x.mailbox_id = $1 AND r.not_an_rfq_at IS NULL AND (x.provider_id = ANY($2) OR x.thread_id = ANY($3))`, [o.mailboxId, [...intake.keys()], [...threads.keys()]])).rows;
   for (const x of refs) {
     const ids = new Set<string>();
     if (x.provider_id && intake.has(x.provider_id)) ids.add(intake.get(x.provider_id)!);

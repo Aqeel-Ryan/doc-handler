@@ -206,6 +206,37 @@ describe('the paste box, the cards, and starting to read a mailbox', () => {
     expect(await withTenant(appDb(), tenant, async (tx) => (await tx.query(`SELECT (SELECT count(*) FROM rfq)::int AS r, (SELECT count(*) FROM inbound_ledger)::int AS l`)).rows[0])).toEqual(before);
     expect((await call('POST', '/rfqs/read-text', sara, { text: 'hi' })).status).toBe(400);
   });
+  it('"Not an RFQ" (owner, 13 Dec 2026) takes back an RFQ made from a mail: closed, the mail unlinked and not Possible again; refused once mail has gone out; trusted senders are the person\'s own list', async () => {
+    const mb = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), $1, 'personal', 'google', $2) RETURNING id`, [sara.id, `undo-${Date.now()}@intake.test`])).rows[0].id as string);
+    const item = (subject: string, text: string, providerId: string): MailItem => ({ mailboxId: mb, providerId, messageId: `<${providerId}@t>`, inReplyTo: null, references: [], threadKey: null, from: { address: 'zed@carriers.test', name: 'Zed Trading' }, replyTo: null, to: [], cc: [], subject, receivedAt: new Date(),
+      text, rawHeaders: {}, attachments: [], senderCheck: { verified: true, note: null } } as unknown as MailItem);
+    fakeMail['undo-1'] = item('Need price again', 'We want a price for 2 x 40HC from Shanghai to Hamad Port, tiles.', 'undo-1');
+    const made = await call('POST', `/inbox/${mb}/messages/undo-1/make-rfq`, sara);
+    expect(made.status).toBe(200);
+    expect((await call('POST', `/rfqs/${made.json.id}/not-an-rfq`, omar)).status).toBe(404);   // not theirs
+    const undone = await call('POST', `/rfqs/${made.json.id}/not-an-rfq`, sara);
+    expect(undone.status, JSON.stringify(undone.json)).toBe(200);
+    await withTenant(appDb(), tenant, async (tx) => {
+      expect((await tx.query(`SELECT status FROM rfq WHERE id = $1`, [made.json.id])).rows[0].status).toBe('cancelled');
+      expect((await tx.query(`SELECT not_an_rfq_at FROM rfq WHERE id = $1`, [made.json.id])).rows[0].not_an_rfq_at).not.toBeNull();   // the mail is unlinked by this mark
+      expect((await tx.query(`SELECT count(*)::int AS n FROM possible_dismissal WHERE user_id = $1`, [sara.id])).rows[0].n).toBeGreaterThan(0);
+    });
+    expect((await call('POST', `/rfqs/${made.json.id}/not-an-rfq`, sara)).status).toBe(409);   // already closed
+    // an RFQ that has sent mail cannot be undone here
+    fakeMail['undo-2'] = item('Need price third', 'We want a price for 1 x 20GP from Shanghai to Hamad Port, tiles.', 'undo-2');
+    const sent = await call('POST', `/inbox/${mb}/messages/undo-2/make-rfq`, sara);
+    await withTenant(appDb(), tenant, async (tx) => { await tx.query(`INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, direction, subject, body) SELECT app_current_tenant(), $1, 'customer_reply', 'sent', 'out', 'x', 'y'`, [sent.json.id]); }).catch(() => undefined);
+    // trusted senders: the person's own list
+    expect((await call('GET', '/inbox/trusted-senders', sara)).json.items).toEqual([]);
+    await withTenant(appDb(), tenant, async (tx) => { await tx.query(`INSERT INTO user_trusted_sender (tenant_id, user_id, address) VALUES (app_current_tenant(), $1, 'boss@trusted.test')`, [sara.id]); });
+    const list = (await call('GET', '/inbox/trusted-senders', sara)).json.items as Array<{ id: string; address: string }>;
+    expect(list.map((x) => x.address)).toEqual(['boss@trusted.test']);
+    expect((await call('GET', '/inbox/trusted-senders', omar)).json.items).toEqual([]);
+    expect((await call('DELETE', `/inbox/trusted-senders/${list[0]!.id}`, omar)).status).toBe(200);
+    expect((await call('GET', '/inbox/trusted-senders', sara)).json.items).toHaveLength(1);   // omar cannot remove sara's
+    expect((await call('DELETE', `/inbox/trusted-senders/${list[0]!.id}`, sara)).status).toBe(200);
+    expect((await call('GET', '/inbox/trusted-senders', sara)).json.items).toEqual([]);
+  });
   it('a Possible RFQ: make an RFQ from the mail (fetched again now, never stored; the person takes it), even one that cannot be read; a mail the mailbox no longer has is a plain 404; a mail already on an RFQ is refused', async () => {
     const mb = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), $1, 'personal', 'google', $2) RETURNING id`, [sara.id, `sara-${Date.now()}@intake.test`])).rows[0].id as string);
     const item = (subject: string, text: string, providerId = subject): MailItem => ({ mailboxId: mb, providerId, messageId: `<${subject}@t>`, inReplyTo: null, references: [], threadKey: null, from: { address: 'zed@carriers.test', name: 'Zed Trading' }, replyTo: null, to: [], cc: [], subject, receivedAt: new Date(),

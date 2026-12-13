@@ -131,7 +131,8 @@
   "company_access_reminder": "A reminder made 14, 7 or 1 days before the access end, for the Owner and the Admin; the system email of a later round sends the same one.",
   "password_reset": "A one-time \"forgot password\" link sent by email, valid 30 minutes (security only).",
   "company_sample": "Marks a company as a SAMPLE company (made-up data, a built-in sample mailbox, nothing leaves it). Written only by the operator's fixed function; the application can only read it.",
-  "customer_margin": "The margin on cost a coordinator last quoted (or edited) for a customer on a lane; only suggested next time, never applied silently."
+  "customer_margin": "The margin on cost a coordinator last quoted (or edited) for a customer on a lane; only suggested next time, never applied silently.",
+  "user_trusted_sender": "Senders a person trusts: their mail is read even when the mailbox put it in Junk."
  },
  "columns": {
   "account_lockout.failures": {
@@ -5316,6 +5317,27 @@
   },
   "app_user.default_margin_pct": {
    "d": "The margin on cost (percent of the cost) this person starts from when no customer memory applies; empty until they set it. Only ever suggested, never applied silently."
+  },
+  "user_trusted_sender.id": {
+   "d": "Unique ID of the row."
+  },
+  "user_trusted_sender.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "user_trusted_sender.user_id": {
+   "d": "The person who trusts the sender; nobody else reads the list."
+  },
+  "user_trusted_sender.address": {
+   "d": "The sender's email address, in lower case.",
+   "f": [
+    "personal"
+   ]
+  },
+  "user_trusted_sender.created_at": {
+   "d": "When the person trusted the sender (UTC)."
+  },
+  "rfq.not_an_rfq_at": {
+   "d": "When a person said this was not an RFQ (the mail it was made from was not a request); empty for every real RFQ."
   }
  }
 }

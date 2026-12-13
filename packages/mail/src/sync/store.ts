@@ -22,6 +22,8 @@ export interface PollStore {
   failed(id: string, p: { failures: number; until: Date; lastError: string }): Promise<void>;
   /** A person must act (sign in again, fix the password...). */
   reconnect(id: string, p: { reason: string; lastError: string; failures?: number }): Promise<void>;
+  /** The senders this mailbox's person trusts (their mail is read even from Junk). Optional: a store without it trusts nobody. */
+  trusted?(id: string): Promise<Set<string>>;
 }
 
 /** Runs a function inside the mailbox's company. */
@@ -60,6 +62,7 @@ export function pgStore(run: Run): PollStore {
       [id, p.cursor ?? null, p.validity, p.count, p.day, p.lastError, p.now]),
     note: (id, text) => q(`UPDATE mailbox SET last_error = $2, updated_at = now() WHERE id = $1`, [id, text]),
     failed: (id, p) => q(`UPDATE mailbox SET failures = $2, backoff_until = $3, last_error = $4, updated_at = now() WHERE id = $1`, [id, p.failures, p.until, p.lastError]),
+    trusted: (id) => run(async (tx) => new Set((await tx.query(`SELECT t.address FROM user_trusted_sender t JOIN mailbox m ON m.user_id = t.user_id AND m.tenant_id = t.tenant_id WHERE m.id = $1 AND m.kind = 'personal'`, [id])).rows.map((r) => String(r.address)))),
     reconnect: (id, p) => run(async (tx) => {
       await tx.query(
         `UPDATE mailbox SET status = 'reconnect_needed', status_reason = $2, last_error = $3, failures = COALESCE($4, failures), updated_at = now() WHERE id = $1`,

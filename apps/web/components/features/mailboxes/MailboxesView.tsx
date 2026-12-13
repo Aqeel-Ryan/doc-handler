@@ -8,6 +8,7 @@ import { GmailLogo, OutlookLogo } from '@/components/ui/BrandLogos';
 import { InfoTip, useNotice } from '@/components/ui/Notice';
 import { T, useTr } from '@/components/T';
 import { ConsentPanel } from './ConsentPanel';
+import { TrustedSenders } from './TrustedSenders';
 
 /** The Admin sees the list (address, kind, status: never mail, cards or rows), connects the common mailbox and may pause or disconnect any; a coordinator connects and runs their own personal mailbox. */
 export function MailboxesView({ boxes, meId, isAdmin, commonAddress }: { boxes: Mailbox[]; meId: string; isAdmin: boolean; commonAddress: string | null }) {
@@ -36,6 +37,8 @@ export function MailboxesView({ boxes, meId, isAdmin, commonAddress }: { boxes: 
           <Connect kind="personal" haveOne={mine.some((b) => b.status === 'connected')} />
         </Card>
       )}
+
+      {!isAdmin && mine.length > 0 && <TrustedSenders />}
 
       {isAdmin && (
         <Card as="section" className="section-card" aria-labelledby="m-common">

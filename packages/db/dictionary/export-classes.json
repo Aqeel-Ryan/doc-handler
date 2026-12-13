@@ -1497,6 +1497,12 @@
   "customer_margin.dest_locode": "never",
   "customer_margin.margin_pct": "never",
   "customer_margin.set_how": "never",
-  "customer_margin.updated_at": "never"
+  "customer_margin.updated_at": "never",
+  "user_trusted_sender.id": "never",
+  "user_trusted_sender.tenant_id": "never",
+  "user_trusted_sender.user_id": "never",
+  "user_trusted_sender.address": "never",
+  "user_trusted_sender.created_at": "never",
+  "rfq.not_an_rfq_at": "export"
  }
 }

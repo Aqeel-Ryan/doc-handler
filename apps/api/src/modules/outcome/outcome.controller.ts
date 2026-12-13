@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
 import { LOST_REASONS, LOST_REASON_CODES } from '@spot/outcome';
 import { cancelRfq, draftHandoverMail, dropUnusedHandoverPdf, HandoverMailError, handoverKey, purgeCancelledHandoverFiles, handoverCsv, handoverMustBeInside, handoverPdf, handoverSheet, noteHandover, outcomeState, type HandoverKind, pauseRfq, recordOutcome, reopenRfq, resumeRfq } from '@spot/outcome/service';
+import { dismiss, dismissCommon } from '@spot/intake/inbox';
 import { sha256Hex } from '../send/bytes.ts';
 import { storeFor } from '../send/doors.ts';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
@@ -52,6 +53,26 @@ export class OutcomeController {
     return this.run(req, id, true, async (tx) => (b.outcome === 'cancelled'
       ? cancelRfq(tx, req.actor, id, { reasonCode: b.reason_code ?? null, reasonNote: b.reason_note ?? null, now: this.deps.now() })
       : recordOutcome(tx, req.actor, id, { outcome: b.outcome, reasonCode: b.reason_code ?? null, reasonNote: b.reason_note ?? null, how: 'hand', quoteId: b.quote_id ?? null, now: this.deps.now() })));
+  }
+
+  /**
+   * "Not an RFQ" (owner, 13 Dec 2026): reverses an RFQ that was made from a mail that is not a request. Only while nothing has gone out on it (no sent mail); the RFQ is closed as cancelled with the note
+   * "Not an RFQ", unsent drafts are withdrawn, the mail is no longer linked to it, and it is marked "Not for us" for the person so it does not come back as a Possible RFQ. Mail already sent cannot be recalled: use Cancel.
+   */
+  @Post('not-an-rfq') @HttpCode(200)
+  notAnRfq(@Req() req: AuthedRequest, @Param('id') id: string) {
+    return this.run(req, id, true, async (tx, r) => {
+      if (!['open', 'paused'].includes(String(r.status))) throw new Coded(409, 'closed', 'This RFQ is already closed.');
+      if ((await tx.query(`SELECT 1 FROM rfq_message WHERE rfq_id = $1 AND status = 'sent' LIMIT 1`, [id])).rowCount) throw new Coded(409, 'already_sent', 'Mail has already gone out on this RFQ, so it cannot be undone here. Use Cancel.');
+      const src = r.source_ledger_id ? (await tx.query(`SELECT l.mailbox_id, l.provider_ref, m.kind FROM inbound_ledger l LEFT JOIN mailbox m ON m.id = l.mailbox_id AND m.tenant_id = l.tenant_id WHERE l.id = $1`, [r.source_ledger_id])).rows[0] : null;
+      await cancelRfq(tx, req.actor, id, { reasonCode: 'other', reasonNote: 'Not an RFQ', now: this.deps.now() });
+      await tx.query(`UPDATE rfq SET not_an_rfq_at = now() WHERE id = $1`, [id]);   // the mail is unlinked by this mark (the identifier rows are append-only)
+      if (src?.mailbox_id && src.provider_ref) {
+        if (src.kind === 'common') await dismissCommon(tx, req.session.id, src.mailbox_id as string, src.provider_ref as string);
+        else await dismiss(tx, req.session.id, src.mailbox_id as string, src.provider_ref as string);
+      }
+      return { ok: true };
+    });
   }
 
   @Post('pause') @HttpCode(200)

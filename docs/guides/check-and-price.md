@@ -21,7 +21,7 @@ At the top of the pane: the reference, the RFQ's state, its tag (whose turn it i
 
 The steps run in this order of the work:
 
-1. **Check the request**: the customer, the name and address, the lanes and the cargo. It ends with the button **Confirm request details**.
+1. **Check the request**: the customer, the name and address, the lanes and the cargo. It ends with the button **Confirm request details** and, beside it, **Not an RFQ**: if the mail was not a request, press **Not an RFQ** and confirm. The RFQ is closed (cancelled, noted "Not an RFQ"), the mail goes back to being ordinary mail and does not come back as a Possible RFQ. It works only while nothing has been sent on the RFQ; after that use **Cancel**.
 2. **Ask the partners**: choose who to ask, draft the requests, send them (each with its own **Send**, or Send all, which presses each Send in turn), then the replies and the prices read from them.
 3. **Compare prices**: the options side by side, and your choice.
 4. **Set the price**: the margin, the validity, the payment terms, and the quotation draft.

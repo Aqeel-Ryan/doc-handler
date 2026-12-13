@@ -26,8 +26,10 @@ type Entry =
  * telling us a body was drawn is what lets the parent mark the opened mail read, once. A mail of the RFQ in a mailbox this person may not read is only said to exist (no sender, subject or text).
  * The person may show the newest on top instead (decision 59; a layout choice kept in this browser by lib/mail-window.ts, never mail data); which mails are open or folded stays the same.
  */
-export function Conversation({ mailbox, item, bunch, preview = false, onBack, onBodyShown, onChange, busy, note, own, onCompose, onAllow, composeNote, composeBusy }: {
+export function Conversation({ inJunk = false, mailbox, item, bunch, preview = false, onBack, onBodyShown, onChange, busy, note, own, onCompose, onAllow, composeNote, composeBusy }: {
   mailbox: InboxMailbox;
+  /** The mail is in the Junk folder: "Trust this sender" is offered (personal mailbox only). */
+  inJunk?: boolean;
   /** The person's OWN personal mailbox (replies are written and sent from it, whichever mailbox the mail is in), and what writing needs: the explanation and the consent action when it is still read-only. */
   own: InboxMailbox | null; onCompose: (kind: 'reply' | 'replyAll' | 'forward', messageId: string, mailboxId: string) => void; onAllow: () => void; composeNote: { text: string; code: string | null } | null; composeBusy: boolean;
   /** The list row's mail (what the buttons act on). For a bunch opened from "To do" there is none: nothing to mark or archive. */
@@ -95,6 +97,17 @@ export function Conversation({ mailbox, item, bunch, preview = false, onBack, on
     const made = (await r.json()) as MadeRfq;
     router.push(paneHref(made.id, 'check_request'));   // its pane, on the same screen (decision 60)
   }
+  const [trust, setTrust] = useState<'idle' | 'busy' | string>('idle');
+  /** "Trust this sender" (owner, 13 Dec): MARSA's own list, nothing is written to the mailbox; the mail is read now and the sender's mail is read from Junk from now on. */
+  async function trustSender() {
+    if (!item) return;
+    setTrust('busy');
+    const r = await apiFetch(`/inbox/${mailbox.id}/messages/${encodeURIComponent(item.id)}/trust-sender`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
+    if (!r || !r.ok) { setTrust('idle'); return setMakeErr(r ? await errorText(r) : down); }
+    const a = (await r.json()) as { trusted: string; outcome?: string; id?: string };
+    if (a.outcome === 'rfq' && a.id) return router.push(paneHref(a.id, 'check_request'));
+    setTrust(a.trusted);
+  }
   const offerMake = !!item && !bunch && !item.rfq && item.canMakeRfq !== undefined;
 
   const readOnlyWhy = tr('This mailbox is connected read-only.');
@@ -124,6 +137,9 @@ export function Conversation({ mailbox, item, bunch, preview = false, onBack, on
               <Icon name="archive" /><T>Archive</T>
             </button>
             </>}
+            {inJunk && !!item && mailbox.kind === 'personal' && (trust !== 'idle' && trust !== 'busy'
+              ? <span className="small muted" role="status" data-testid="trusted-done"><T vars={{ address: trust }}>{'Trusted: {address}'}</T></span>
+              : <button type="button" className="button small" disabled={trust === 'busy'} onClick={() => void trustSender()} data-testid="trust-sender"><Icon name="check" /><T>Trust this sender</T></button>)}
             {offerMake && item!.canMakeRfq && (
               <button type="button" className="button small" disabled={making || busy} onClick={() => void makeRfq()} data-testid="act-make-rfq">
                 <Icon name="plus" /><T>Make an RFQ from this mail</T>

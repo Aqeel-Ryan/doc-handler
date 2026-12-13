@@ -235,7 +235,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   const lookups = [...(keys.messageId ? [{ kind: 'message_id' as const, key: keys.messageId }] : []), ...keys.lookup];
   let linked: { id: string; reference: string; assignee_id: string | null } | null = null, how = '';
   for (const l of force ? [] : lookups) {
-    const r = (await tx.query(`SELECT r.id, r.reference, r.assignee_id FROM rfq_mail_link k JOIN rfq r ON r.id = k.rfq_id AND r.tenant_id = k.tenant_id WHERE k.kind = $1 AND k.key_hash = $2`, [l.kind, l.key])).rows[0];
+    const r = (await tx.query(`SELECT r.id, r.reference, r.assignee_id FROM rfq_mail_link k JOIN rfq r ON r.id = k.rfq_id AND r.tenant_id = k.tenant_id WHERE k.kind = $1 AND k.key_hash = $2 AND r.not_an_rfq_at IS NULL`, [l.kind, l.key])).rows[0];
     if (r) { linked = r; how = l.kind === 'thread' ? 'the same conversation' : 'a reply or a copy of a mail we already hold'; break; }
   }
   if (!linked && !force) {

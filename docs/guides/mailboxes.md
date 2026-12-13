@@ -63,6 +63,10 @@ System set-up, Inbox, Possible RFQ, Team.
 <!-- verified against: apps/web/app/(app)/mailboxes/page.tsx, components/features/mailboxes/MailboxesView.tsx; apps/api/src/modules/mailbox/mailbox.controller.ts; packages/mail/src/mailboxes.ts (assertMayConnect, findExisting, startReading, pauseMailbox, setAllowSend, disconnectMailbox); docs/plans/SPOT-PLAN.md (decisions, third batch) -->
 
 
+## Trusted senders
+
+Under your mailbox, **Trusted senders** lists the senders you trusted from a mail in Junk (see the guide "The Inbox"). Mail from them is read even when your mailbox puts it in Junk. Press **Remove** to take one off. It is Spot's own list: nothing is written to your mailbox. It works for Microsoft mailboxes.
+
 ## Allow managing mail
 
 A personal mailbox is connected with managing already allowed: you agree to it in the notice before connecting. Where it is not (a company that blocked the write permission, or an older connection), press **Allow MARSA to manage this mailbox** on your own mailbox's row. The screen says what MARSA can then do (mark mail read or unread, flag and archive when you ask, save drafts, send the mail you write when you press Send) and what it never does (send anything without your click, store your mail, change the common mailbox). Then:

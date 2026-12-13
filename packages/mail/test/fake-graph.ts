@@ -527,7 +527,7 @@ export class FakeGraph {
       next.searchParams.set('$skip', String(skip + top));
       const nextLink = skip + top < all.length ? (this.hostileNextLink ? `https://evil.example.test${next.pathname}${next.search}` : next.toString()) : undefined;
       return [200, {
-        value: page.map((m) => ({ id: m.id, conversationId: m.conversationId, receivedDateTime: new Date(m.received).toISOString().replace('.000Z', 'Z'), parentFolderId: m.parentFolderId, isDraft: m.isDraft })),
+        value: page.map((m) => ({ id: m.id, conversationId: m.conversationId, receivedDateTime: new Date(m.received).toISOString().replace('.000Z', 'Z'), parentFolderId: m.parentFolderId, isDraft: m.isDraft, from: people(hdr(m.raw, 'From'))[0] ?? null })),
         ...(nextLink ? { '@odata.nextLink': nextLink } : {}),
       }];
     }

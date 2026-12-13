@@ -202,7 +202,8 @@ export async function readMicrosoft(c: ReadCtx, store: PollStore, cfg: Microsoft
   let cursor = mb.cursor_validity && mb.cursor_validity !== address ? null : readOutlookCursor(mb.cursor);
   const since = cursor && new Date(cursor.at) > c.windowStart ? new Date(cursor.at) : c.windowStart;
   const seen = new Set(cursor?.ids ?? []);
-  const batch: OutlookMessageRef[] = (await o.listSince(since)).filter((r) => !(cursor && r.receivedAt.toISOString() === cursor.at && seen.has(r.id)));
+  const trusted = store.trusted ? await store.trusted(mb.id) : undefined;
+  const batch: OutlookMessageRef[] = (await o.listSince(since, 500, trusted)).filter((r) => !(cursor && r.receivedAt.toISOString() === cursor.at && seen.has(r.id)));
   for (const ref of batch) {
     if (ref.receivedAt < c.windowStart) continue;   // never before the window the person chose
     if (!c.canTake()) { c.stopped(); break; }
