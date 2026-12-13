@@ -31,9 +31,10 @@ test.describe('a coordinator', () => {
   test('the screen states what is read, what is kept and who sees it: your own mailbox, only you', async ({ page }, info) => {
     await page.goto('/mailboxes');
     const box = page.getByTestId('mail-privacy');
+    await box.screenshot({ path: `e2e/.results/mail-privacy-${info.project.name}.png` });
     const ar = info.project.name === 'ar';
-    await expect(box).toContainText(ar ? 'لا يُحفظ النص الكامل لبريد العملاء؛ تُحفظ الجمل القصيرة التي تدعم قيمةً ما' : 'The full text of customer mail is not stored; short sentences that support a value are');
-    await expect(box).toContainText(ar ? 'ولا المالك' : 'not the Owner');
+    await expect(box).toContainText(ar ? 'لا يُحفظ نص بريد العملاء' : 'Customer mail text is not stored');
+    await expect(box).toContainText(ar ? 'ولا المالك' : 'the Owner');
     await expect(box).toContainText(ar ? 'Anthropic' : 'Anthropic’s Claude');
   });
 

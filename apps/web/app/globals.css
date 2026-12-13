@@ -1314,3 +1314,12 @@ main > .banner-row, main > .banners { margin-block-end: 18px; }
 .name-confirm-hint { margin: 0; opacity: .85; }
 .name-confirm-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .name-confirm-edit .field { flex: 1 1 200px; }
+
+/* the "what Spot reads, keeps and shows" reference on the Mailboxes page: quiet, short, no card */
+.mail-privacy { margin-block-start: 6px; padding: 18px 4px 0; border-block-start: 1px solid var(--hairline); color: var(--ink-secondary); }
+.mail-privacy h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; letter-spacing: .02em; color: var(--ink-secondary); }
+.mail-privacy dl { display: grid; gap: 8px 20px; grid-template-columns: max-content minmax(0, 1fr); margin: 0; font-size: 14px; line-height: 1.5; }
+.mail-privacy dl > div { display: contents; }
+.mail-privacy dt { font-weight: 600; color: var(--ink); }
+.mail-privacy dd { margin: 0; }
+@media (max-width: 760px) { .mail-privacy dl { grid-template-columns: minmax(0, 1fr); gap: 2px 0; } .mail-privacy dl > div { display: grid; margin-block-end: 8px; } }

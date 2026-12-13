@@ -27,13 +27,16 @@ export function MailboxesView({ boxes, meId, isAdmin, commonAddress }: { boxes: 
         {!isAdmin && !common && <p className="muted" style={{ margin: 0 }}><T>No common mailbox is connected yet. The Admin connects it.</T></p>}
       </Card>
 
-      <Card as="section" className="section-card" aria-labelledby="m-privacy" data-testid="mail-privacy">
+      {/* what is read, kept and shown: a quiet reference, short on purpose (the provider's own sign-in screen already carries the permission text); owner, 13 Dec */}
+      <section className="mail-privacy" aria-labelledby="m-privacy" data-testid="mail-privacy">
         <h2 id="m-privacy"><T>What Spot reads, keeps and shows</T></h2>
-        <p style={{ margin: 0 }}><b><T>Read:</T></b> <T>After you press Start reading, the mail that arrives in that mailbox, and older mail only as far back as you choose (at most 7 days): sender, subject, text and attachments. Where AI reading is switched on, text and attachments may be sent to an AI model (Anthropic’s Claude) to be read.</T></p>
-        <p style={{ margin: 0 }}><b><T>Kept:</T></b> <T>For each mail: sender, subject, time and what became of it, with a short reason. The full text of customer mail is not stored; short sentences that support a value are (300 characters at most each), on the RFQ the mail became or belongs to, with the details read from it. A freight partner’s reply to a price request is kept with its text and files.</T></p>
-        <p style={{ margin: 0 }}><b><T>Common mailbox, who sees it:</T></b> <T>The coordinators see its mail in their inbox exactly as it is, and a mail that looks like an RFQ but could not be read is marked as a Possible RFQ. The Admin sees only that it exists and its status.</T></p>
-        <p style={{ margin: 0 }}><b><T>Your own mailbox, who sees it:</T></b> <T>Only you. Nobody else sees its mail or opens it: not a colleague, not the Owner, not a manager, not the Admin. If a Possible RFQ waits for a person longer than the company’s unclaimed time, you are alerted once. An RFQ made from a mail is seen like any other RFQ.</T></p>
-      </Card>
+        <dl>
+          <div><dt><T>Reads</T></dt><dd><T>New mail once you press Start reading, and older mail only as far back as you choose (up to 7 days). With AI reading on, text and attachments go to Anthropic’s Claude.</T></dd></div>
+          <div><dt><T>Keeps</T></dt><dd><T>Sender, subject, time and what became of each mail, plus short supporting sentences on its RFQ. Customer mail text is not stored. Partner replies are kept in full.</T></dd></div>
+          <div><dt><T>Common mailbox</T></dt><dd><T>Coordinators see its mail as it is. The Admin sees only that it exists and its status.</T></dd></div>
+          <div><dt><T>Your mailbox</T></dt><dd><T>Only you. No colleague, the Owner, a manager or the Admin can see or open its mail.</T></dd></div>
+        </dl>
+      </section>
 
       {!isAdmin && (
         <Card as="section" className="section-card" aria-labelledby="m-mine">
