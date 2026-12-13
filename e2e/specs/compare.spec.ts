@@ -1,3 +1,4 @@
+import { openTip } from './support';
 import type { Page } from '@playwright/test';
 import { expect, test } from './roles';
 import { langOf } from './intake-support';
@@ -23,6 +24,7 @@ test.describe.serial('compare and choose', () => {
   test('the comparison opens by itself, and the Lowest price mark is said to be only a mark', async ({ page }, info) => {
     await openRfqOf(page, `Compare Ready ${langOf(info)}`);
     await expect(page.getByTestId('compare-table')).toBeVisible();   // nobody pressed "Compare the prices": the screen opened it
+    await openTip(page, 'compare-tick-note');
     await expect(page.getByTestId('compare-tick-note')).toBeVisible();
     await expect(page.getByTestId('margin-box')).toHaveCount(0);
     await expect(page.getByTestId('compare-run')).toHaveCount(0);
@@ -45,6 +47,7 @@ test.describe.serial('compare and choose', () => {
     // the mark says Lowest price (decision 57), never Suggested; round 4.0: nobody has confirmed its coverage yet, and the mark says so
     await expect(alpha.getByTestId('badge-suggested')).toHaveText(lang === 'ar' ? 'أقل سعر، التغطية غير مؤكدة' : 'Lowest price, coverage not confirmed');
     await expect(alpha.getByTestId('badge-suggested')).toHaveAttribute('data-coverage-confirmed', 'no');
+    await openTip(page, 'compare-tick-note');
     await expect(page.getByTestId('compare-tick-note')).toContainText(lang === 'ar' ? 'أقل سعر' : 'Lowest price');
     await expect(alpha.getByTestId('option-price')).toContainText('1,300');
     await expect(alpha.getByTestId('option-routing')).toHaveText(/Direct|مباشر/);

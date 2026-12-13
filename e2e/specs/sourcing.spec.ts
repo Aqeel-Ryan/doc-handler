@@ -1,3 +1,4 @@
+import { openTip } from './support';
 import { expect, test, type Page } from '@playwright/test';
 import { apiGet, apiSend, langOf, unique } from './intake-support';
 import { openRfqOf as openScreen, paneUrl } from './review-support';
@@ -172,6 +173,7 @@ test.describe.serial('a two-lane RFQ', () => {
     const customer = `Two Lane Draft ${langOf(info)}`;
     await openRfqOf(page, customer, 'check');
     await expect(page.getByTestId('lane-heading')).toHaveCount(2);
+    await openTip(page, 'one-request-note');
     await expect(page.getByTestId('one-request-note')).toBeVisible();
     await page.getByTestId('looks-right').click();
     const both = page.locator('[data-testid="sourcing-draft"][data-partner="E2E Both Lanes"]');

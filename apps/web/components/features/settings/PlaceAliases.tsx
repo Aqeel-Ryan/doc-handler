@@ -38,7 +38,6 @@ export function PlaceAliases({ aliases, canEdit }: { aliases: PlaceAlias[]; canE
   return (
     <Card as="section" className="section-card" aria-labelledby="s-alias" data-testid="aliases">
       <h2 id="s-alias"><T>Place names</T></h2>
-      <p className="lead"><T>The words your people write for a place, and the place each one means. A place confirmed on an RFQ is added here by itself.</T></p>
       {aliases.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No place names yet.</T></p> : (
         <div className="data-table"><div className="table-wrap">
           <table className="stack-table">

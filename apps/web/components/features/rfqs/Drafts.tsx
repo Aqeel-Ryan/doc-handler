@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import type { RfqMessage } from '@/lib/types';
 import { Card, Icon, StatusPill } from '@/components/ui';
+import { InfoTip } from '@/components/ui/Notice';
 import { T, useTr } from '@/components/T';
 import { AskOnce } from '@/components/features/choices/AskOnce';
 import type { PendingAnswer, PendingChoice } from '@/lib/choices';
@@ -15,7 +16,7 @@ export function Drafts({ rfqId, messages, customer, requestedBy, canEdit }: { rf
   return (
     <Card as="section" className="section-card" aria-labelledby="drafts-h" data-testid="drafts">
       <h2 id="drafts-h"><T>Drafts</T></h2>
-      <p className="note-box" data-testid="no-send"><Icon name="info" /><span><T>A draft here can be read and edited, but this card has no Send button. To write to the customer, answer the customer's mail with Reply: a mail goes only when you press Send.</T></span></p>
+      <p className="info-line"><InfoTip testId="no-send"><T>A draft here can be read and edited, but this card has no Send button. To write to the customer, answer the customer's mail with Reply: a mail goes only when you press Send.</T></InfoTip></p>
       {messages.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No draft yet.</T></p> : (
         <ul className="stack plain-list">{messages.map((m) => <li key={m.id}><Draft rfqId={rfqId} m={m} customer={customer} requestedBy={requestedBy} canEdit={canEdit} /></li>)}</ul>
       )}

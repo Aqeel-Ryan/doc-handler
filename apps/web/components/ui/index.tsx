@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Icon, type IconName } from '@/components/ui/Icon';
+import { InfoTip } from '@/components/ui/Notice';
 
 export { Icon, type IconName } from '@/components/ui/Icon';
 export { Segmented } from '@/components/ui/Segmented';
@@ -40,10 +41,10 @@ export function IconDisc({ tone, icon }: { tone: Tone | 'accent'; icon: IconName
 }
 
 /** A page title with an optional one-sentence lead and an action on the trailing side. */
-export function PageHead({ title, lead, action }: { title: ReactNode; lead?: ReactNode; action?: ReactNode }) {
+export function PageHead({ title, lead, tip, tipTestId, action }: { title: ReactNode; lead?: ReactNode; /** the long part of the lead, behind a small info mark */ tip?: ReactNode; tipTestId?: string; action?: ReactNode }) {
   return (
     <div className="page-head">
-      <div><h1>{title}</h1>{lead && <p className="lead">{lead}</p>}</div>
+      <div><h1>{title}</h1>{lead && <p className="lead">{lead}{tip && <> <InfoTip testId={tipTestId}>{tip}</InfoTip></>}</p>}</div>
       {action}
     </div>
   );

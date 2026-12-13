@@ -1,6 +1,6 @@
 import { expect, test, asPerson } from './roles';
 import { apiGet, csrf, langOf } from './intake-support';
-import { expectDirection, expectNoSidewaysScroll, ORIGIN } from './support';
+import { expectDirection, expectNoSidewaysScroll, ORIGIN, openTip } from './support';
 import {
   API, body, composeDown, draftsOf, FOOTER_LINES, forgetNotices, giveFooter, goInbox, openRow, outbox, removeFooter, resetAll, guardBunch, rfqOutbox, rowOf, rows, saved, setMailbox, t, toCommon, typeAtTop,
 } from './compose-support';
@@ -515,6 +515,7 @@ test.describe('allow MARSA to manage a mailbox (Omar: Microsoft 365, read tier)'
     await expect(page.getByTestId('consent-panel')).toBeVisible();
     await setMailbox('omar@e2e.test', { provider: 'google' });
     await page.reload();
+    await openTip(page, 'consent-gmail-internal');
     await expect(page.getByTestId('consent-gmail-internal')).toContainText(t(lang, 'Gmail is internal-only for now: it works for your company’s own Google accounts.'));
   });
 });

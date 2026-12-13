@@ -40,3 +40,9 @@ export async function openGroup(page: Page, id: 'records' | 'settings') {
   const head = page.getByTestId(`group-${id}`).locator('button.side-group-head');
   if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
 }
+
+
+/** A static note is behind a small info mark (owner, 13 Dec): open it if it is not open yet. `scope` is a page or a locator; `id` is the note's test id. */
+export async function openTip(scope: { getByTestId(id: string): import('@playwright/test').Locator }, id: string): Promise<void> {
+  if (!(await scope.getByTestId(id).count())) await scope.getByTestId(`${id}-btn`).click();
+}

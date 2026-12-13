@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { asPerson, policy } from './roles';
 import { SEEDED_PHOTO } from '../seed-files';
 import { apiGet, langOf } from './intake-support';
-import { expectNoSidewaysScroll, type Lang } from './support';
+import { expectNoSidewaysScroll, type Lang, openTip } from './support';
 import { paneUrl, lookBack } from './review-support';
 import {
   COMMON_MAILBOX, KHALID, SARA_MAILBOX, deliver, pdfTextOf, previewPdf, replyTo, sendOne, sendsNothing, signInPerson, startIn, watchConsole, type OutMail,
@@ -77,6 +77,7 @@ async function tickAnswers(page: Page, lang: Lang) {
 /** The one draft to `partner` is read and sent with one press (the others stay drafts): one mail through the fake door. */
 async function sendDraftTo(page: Page, lang: Lang, partner: { name: string; email: string }): Promise<OutMail> {
   const sourcing = page.getByTestId('sourcing');
+  await openTip(sourcing, 'sourcing-no-send');
   await expect(sourcing.getByTestId('sourcing-no-send')).toContainText(say(lang, 'one goes only when you press Send on it', 'لا يُرسل أيّ منها إلا حين تضغطون'));
   const draft = page.locator(`[data-testid="sourcing-draft"][data-partner="${partner.name}"]`).filter({ has: page.getByTestId('sdraft-send') });
   await expect(draft).toHaveCount(1);
@@ -109,6 +110,7 @@ async function askOnly(page: Page, lang: Lang, partner: { name: string; email: s
 /** Asks one more partner once the partners were asked (a second lane, say): in the partner prices card, the others unticked, "Draft the requests", and the one draft sent with one press. */
 async function requestPartner(page: Page, lang: Lang, partner: { name: string; email: string }): Promise<OutMail> {
   const sourcing = page.getByTestId('sourcing');
+  await openTip(sourcing, 'sourcing-no-send');
   await expect(sourcing.getByTestId('sourcing-no-send')).toContainText(say(lang, 'one goes only when you press Send on it', 'لا يُرسل أيّ منها إلا حين تضغطون'));
   await expect(sourcing.locator(`[data-testid="match"][data-name="${partner.name}"]`).first()).toBeVisible();
   for (const m of await sourcing.getByTestId('match').all()) {

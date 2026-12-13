@@ -3,7 +3,7 @@ import { asPerson, policy, system } from './roles';
 import { SEEDED_PHOTO } from '../seed-files';
 import { apiGet, apiSend, langOf, unique } from './intake-support';
 import { outbox, replyTo, deliver, sendOne, sendsNothing, SARA_MAILBOX } from './journey-support';
-import { PEOPLE } from './support';
+import { PEOPLE, openTip } from './support';
 import { SEAWAY, answerOption, askPartners, confirmName, finish, handQuote, isAr, looksRight, mailRfq, reviewPriceUi, saveAnswers, say, tag, tickName, toScreen, lookBack, paneUrl } from './review-support';
 
 // The two review screens (decision 23): "Check the request" (/rfqs/<id>/check) and "Review the price" (/rfqs/<id>/price). docs/records/CHECKS-INVENTORY.md lists fifteen checks the SERVER enforces; each test below
@@ -312,6 +312,7 @@ test.describe('the review screens show the server\'s checks', () => {
     const draft = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`);
     await expect(draft).toHaveCount(1);
     await expect(draft.locator('textarea[name="sdraftBody"]')).not.toHaveValue(new RegExp(rfq.customer, 'i'));
+    await openTip(page, 'sourcing-no-send');
     await expect(page.getByTestId('sourcing-no-send')).toContainText(say(lang, 'A request never names the customer', 'ولا يذكر أي طلب اسم العميل'));
     const body = draft.locator('textarea[name="sdraftBody"]');
     await body.fill(`${await body.inputValue()}\nThis is for ${rfq.customer}.`);
@@ -432,6 +433,7 @@ test.describe('the review screens show the server\'s checks', () => {
     await page.getByTestId('looks-right').click();
     await page.getByTestId('start-sourcing').click();
     await expect(page.getByTestId('asked-partners')).toContainText(say(lang, 'Review the partner requests and send the drafts.', 'راجعوا طلبات الشركاء ثم أرسلوا المسودات.'));
+    await openTip(page, 'sourcing-no-send');
     await expect(page.getByTestId('sourcing-no-send')).toContainText(say(lang, 'one goes only when you press Send on it', 'لا يُرسل أيّ منها إلا حين تضغطون'));
     const draft = page.locator(`[data-testid="sourcing-draft"][data-partner="${SEAWAY.name}"]`).filter({ has: page.getByTestId('sdraft-send') });
     await expect(draft).toHaveCount(1);
@@ -439,6 +441,7 @@ test.describe('the review screens show the server\'s checks', () => {
     expect((await outbox()).length, 'nothing left when the drafts were made').toBe(before);
     // the price screen says the same about the quotation, and still nothing has left
     await toScreen(page, rfq.id, 'price');
+    await openTip(page, 'sourcing-no-send');
     await expect(page.getByTestId('sourcing-no-send')).toContainText(say(lang, 'one goes only when you press Send on it', 'لا يُرسل أيّ منها إلا حين تضغطون'));
     expect((await outbox()).length).toBe(before);
     // one press, one mail (the requests are the RFQ's next step: "Ask the partners")

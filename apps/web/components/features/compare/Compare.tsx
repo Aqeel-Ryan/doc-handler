@@ -6,6 +6,7 @@ import { coverageWords, COMPONENT_WORDS, routingWords, UNPRICED_WORDS, type Comp
 import { ReasonText } from './ReasonText';
 import { money } from '@/lib/sourcing';
 import { Card, Icon, Latin, StatusPill } from '@/components/ui';
+import { InfoTip } from '@/components/ui/Notice';
 import { T, TD, useLang, useTr, useTrD } from '@/components/T';
 import { dayWords, rateText } from '@/lib/fx';
 import { SheetSource } from '@/components/features/rates/SheetSource';
@@ -58,7 +59,7 @@ export function Compare({ rfqId, canEdit, comparison, selectedId, onSelect, pick
           <div className="small muted"><T>Answer it in the second-lane review above, near the lanes.</T></div>
         </div>
       ))}
-      <p className="note-box" data-testid="compare-tick-note"><Icon name="info" /><span><T>Lowest price is only a mark: you choose.</T></span></p>
+      <p className="info-line"><InfoTip testId="compare-tick-note"><T>Lowest price is only a mark: you choose.</T></InfoTip></p>
       {(c.lanes ?? []).length > 1 && (
         <p style={{ margin: 0 }} data-testid="compare-lanes">
           {(c.lanes ?? []).map((l, i) => <span key={l.seq}>{i > 0 && ' · '}<b><T vars={{ n: l.seq }}>{'Lane {n}'}</T></b>: <span dir="auto">{l.origin} → {l.destination}</span></span>)}

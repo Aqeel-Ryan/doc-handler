@@ -7,6 +7,7 @@ import type { ImageReadField, ImageReadView } from '@/lib/types';
 import type { SuggestionItem } from '@/lib/learning';
 import { RecommendedItem } from '@/components/features/learning/Recommended';
 import { Card, Icon, Latin } from '@/components/ui';
+import { InfoTip } from '@/components/ui/Notice';
 import { T, TD, useLang, useZone } from '@/components/T';
 import { ImageAttachment } from './ImageAttachment';
 
@@ -112,7 +113,7 @@ export function ImageRead({ rfqId, view, canEdit, value, onChange, refusal, memo
         </div>
       )}
       </div>
-      <p className="note-box" style={{ margin: 0 }}><Icon name="info" /><span><T>Spot does not keep the attachment: it is fetched from the mailbox only to show it. You can also open the mail there, or the original you uploaded.</T></span></p>
+      <p className="info-line"><InfoTip testId="attachment-kept-note"><T>Spot does not keep the attachment: it is fetched from the mailbox only to show it. You can also open the mail there, or the original you uploaded.</T></InfoTip></p>
       {canEdit && !view.confirmed && (
         <label className="check-row"><input type="checkbox" name="imageChecked" data-testid="rfq-image-confirm" checked={value.ticked} onChange={(e) => onChange({ ...value, ticked: e.target.checked })} /><span><T>I checked these fields against the attachment</T></span></label>
       )}

@@ -1,7 +1,7 @@
 import { expect, test } from './roles';
 import { apiGet, apiSend, langOf } from './intake-support';
 import { answerOption, paneUrl } from './review-support';
-import { expectDirection, expectNoSidewaysScroll, type Lang } from './support';
+import { expectDirection, expectNoSidewaysScroll, type Lang, openTip } from './support';
 import { deflateSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
 
@@ -53,6 +53,7 @@ test.describe.serial('my footer', () => {
   test('set up the lines and a logo: the preview shows both layouts and the plain text; a bad logo is refused in plain words; save keeps it', async ({ page }, info) => {
     const lang = langOf(info);
     await footerPage(page, lang);
+    await openTip(page, 'footer-note');
     await expect(page.getByTestId('footer-note')).toContainText(lang === 'ar' ? 'أنتم وحدكم' : 'Only you can change it');
     // the rail has the entry (a coordinator's Settings group)
     await expect(page.locator('nav.sidebar a.side-link[href="/account/footer"]')).toHaveCount(1);

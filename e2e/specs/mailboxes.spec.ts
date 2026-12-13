@@ -1,11 +1,12 @@
 import { expect, test } from './roles';
-import { PEOPLE } from './support';
+import { PEOPLE, openTip } from './support';
 
 // A coordinator's own mailbox is theirs alone; the common mailbox is the Admin's to connect; the Admin sees the list (address and status) and no mail; the Owner has no mailbox page.
 test.describe('a coordinator', () => {
   test('the IMAP form shows the note that mail from inside the company goes to a person', async ({ page }) => {
     await page.goto('/mailboxes');
     await page.getByTestId('imap-personal').locator('summary').click();
+    await openTip(page.getByTestId('imap-personal'), 'imap-note');
     await expect(page.getByTestId('imap-personal').getByTestId('imap-note')).toBeVisible();
     await expect(page.locator('input[name="imapHost"]').first()).toBeVisible();
   });

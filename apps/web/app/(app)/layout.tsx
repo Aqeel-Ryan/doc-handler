@@ -15,7 +15,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // The Inbox badge is the "Needs me" number (decision 62: the RFQs tagged "Needs you", with the unassigned ones a coordinator may claim and the work that came with no mail), from the same
   // source as the tags (GET /inbox/rfqs, its true counts). Only those who work RFQs have an inbox, a badge and Aqeel (the Owner, a manager and the Admin have none). API down: the shell still renders.
   const needsMe = worksRfqs(me.user) ? await apiMaybe<SmartPage>('/inbox/rfqs?folder=needs_me&limit=1') : null;
-  const badge = needsMe?.counts?.needs_me ?? needsMe?.total ?? 0;
+  // with no mailbox connected the inbox is empty, so it carries no number (owner, 13 Dec); the RFQs that need the person stay reachable on the RFQs page
+  const boxes = worksRfqs(me.user) ? await apiMaybe<{ items: unknown[] }>('/inbox/mailboxes') : null;
+  const badge = boxes && boxes.items.length === 0 ? 0 : (needsMe?.counts?.needs_me ?? needsMe?.total ?? 0);
   const alerts = (await apiMaybe<{ unread: number }>('/alerts/count'))?.unread ?? 0;
   const aqeel = worksRfqs(me.user) ? await apiMaybe<AqeelStatus>('/aqeel/status') : null;
   return (

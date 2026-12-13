@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectDirection } from './support';
+import { expectDirection, openTip } from './support';
 import { apiGet, langOf, makeRfq } from './intake-support';
 import { asPerson } from './roles';
 import { paneUrl } from './review-support';
@@ -94,6 +94,7 @@ test('drafts say who they go to, can be edited, and have no Send button yet', as
   const made = await makeRfq(page);
   await page.goto(paneUrl(made.id, 'check_request'));   // the drafts are on "Check the request" in the pane (round 3.2)
   await expect(page.getByTestId('drafts')).toBeVisible();
+  await openTip(page, 'no-send');
   await expect(page.getByTestId('no-send')).toBeVisible();
   await expect(page.getByTestId('drafts').getByRole('button', { name: /^(send|إرسال)$/i })).toHaveCount(0);
   const draft = page.getByTestId('draft').first();

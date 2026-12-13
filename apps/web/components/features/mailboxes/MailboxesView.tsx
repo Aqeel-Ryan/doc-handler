@@ -5,7 +5,7 @@ import { apiFetch, errorText, json } from '@/lib/client';
 import type { Mailbox } from '@/lib/types';
 import { Card, Icon, Latin, StatusPill, type Tone } from '@/components/ui';
 import { GmailLogo, OutlookLogo } from '@/components/ui/BrandLogos';
-import { useNotice } from '@/components/ui/Notice';
+import { InfoTip, useNotice } from '@/components/ui/Notice';
 import { T, useTr } from '@/components/T';
 import { ConsentPanel } from './ConsentPanel';
 
@@ -177,7 +177,7 @@ function ImapForm({ kind, ask }: { kind: 'personal' | 'common'; ask: (id: 'mail-
   }
   return (
     <form className="form-stack" style={{ marginBlockStart: 12 }} onSubmit={submit} noValidate>
-      <div className="note-box" data-testid="imap-note"><Icon name="info" size={18} /><span><T>This mailbox does not tell us who really sent a mail, so mail from inside your company will go to a person.</T></span></div>
+      <p className="info-line"><InfoTip testId="imap-note"><T>This mailbox does not tell us who really sent a mail, so mail from inside your company will go to a person.</T></InfoTip></p>
       <label className="field"><span><T>Mailbox address</T></span><input className="input" name="address" type="email" dir="ltr" autoComplete="off" /></label>
       <label className="field"><span><T>Login name (if it is not the address)</T></span><input className="input" name="username" dir="ltr" autoComplete="off" /></label>
       <label className="field"><span><T>Password or app password</T></span><input className="input" name="password" type="password" dir="ltr" autoComplete="new-password" /></label>

@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { apiGet, apiSend } from './intake-support';
-import { expectNoSidewaysScroll, type Lang } from './support';
+import { expectNoSidewaysScroll, type Lang, openTip } from './support';
 import { COMMON_MAILBOX, deliver, sendOne, type MailIn, type OutMail } from './journey-support';
 
 /**
@@ -87,6 +87,7 @@ export async function looksRight(page: Page, lang: Lang) {
   await page.getByTestId('looks-right').click();
   await page.getByTestId('start-sourcing').click();
   await expect(page.getByTestId('asked-partners')).toBeVisible();
+  await openTip(page.getByTestId('sourcing'), 'sourcing-no-send');
   await expect(page.getByTestId('sourcing').getByTestId('sourcing-no-send')).toContainText(say(lang, 'one goes only when you press Send on it', 'لا يُرسل أيّ منها إلا حين تضغطون'));
 }
 

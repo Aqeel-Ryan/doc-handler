@@ -5,6 +5,7 @@ import type { SanctionsListsData } from '@/components/features/sanctions/sanctio
 import { SanctionsReviewers, type ReviewerCandidate } from '@/components/features/sanctions/SanctionsReviewers';
 import { SanctionsSettings } from '@/components/features/sanctions/SanctionsSettings';
 import { PageHead } from '@/components/ui';
+import { SettingsTabs } from '@/components/features/settings/SettingsTabs';
 import { worksRfqs } from '@/lib/roles';
 import { T } from '@/components/T';
 
@@ -16,7 +17,8 @@ export default async function SanctionsSettingsPage() {
   const open = worksRfqs(me.user) ? await apiMaybe<{ items: OpenMatch[] }>('/sanctions/open-hits') : null;   // only the reviewers get it
   const reviewers = me.user.role === 'owner' ? await apiMaybe<{ items: ReviewerCandidate[] }>('/sanctions/reviewers') : null;
   return (
-    <div className="page narrow">
+    <div className={worksRfqs(me.user) ? 'page' : 'page narrow'}>
+      {worksRfqs(me.user) && <SettingsTabs current="sanctions" />}
       <PageHead title={me.user.role === 'owner' ? <T>Sanctions reviewers</T> : <T>Sanctions lists</T>} lead={<T>Your own lists, loaded by hand, and how old they are. Only the Admin loads them; only the people the Owner names clear a match.</T>} />
       {reviewers && <SanctionsReviewers people={reviewers.items} />}
       {open && <OpenMatches items={open.items} />}

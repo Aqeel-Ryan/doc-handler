@@ -145,3 +145,10 @@ Try: open each of those pages as that role and look for the points above.
 8. Look at the left menu as a coordinator (Records) and as the Owner: **Markup rules** is gone from both, and /margin-rules says the page is not found.
 9. As the Owner open **Policy**. **Expect:** "Sales defaults" has no "Default markup on cost" field; the card now called "Manager's approval" has only "Remind the manager once after (working hours)", and says the manager approves the margin of every quotation; there is no minimum margin and no "Approve the markup on a quotation" choice. Set-up questions: the Owner has 4 questions (the default-margin one is gone).
 10. Wording: the quotation page note reads "For you only ...: cost, margin on cost, profit as a share of the selling price, profit"; the Reports table column is "Margin on sent quotations".
+
+## Tabs, info marks and the Inbox number (owner, 13 Dec)
+1. Coordinator, Settings → Place aliases. **Expect:** three tabs on top (Place aliases, Sanctions lists, What Spot has learned); no links at the bottom of the page; a one-line intro with an ⓘ that opens the longer explanation; the table fills the page width.
+2. Click each tab. **Expect:** the same three tabs on each of the three pages, the current one highlighted.
+3. My footer. **Expect:** the page fills the width; the note "Your footer is added to every mail you write…" is behind the ⓘ beside the intro line.
+4. Other pages that had a standing note (a draft card, "Requests wait as drafts…", "Lowest price is only a mark", "One request per partner…", the IMAP form, the Gmail note, the attachment note): each now shows a small ⓘ; press it to read the note.
+5. Disconnect your mailbox. **Expect:** the Inbox entry in the sidebar shows no number (it carried the count of RFQs that need you); the RFQs page still lists them.

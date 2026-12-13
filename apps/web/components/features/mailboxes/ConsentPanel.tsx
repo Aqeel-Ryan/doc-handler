@@ -2,6 +2,7 @@
 import { useId, useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { Icon } from '@/components/ui';
+import { InfoTip } from '@/components/ui/Notice';
 import { T, useTr } from '@/components/T';
 
 export interface ConsentBox { id: string; provider: string; address: string; tier: 'read' | 'manage' }
@@ -62,7 +63,7 @@ export function ConsentPanel({ box, onChanged }: { box: ConsentBox; onChanged?: 
         <li><T>store your mail: it stays in your mailbox</T></li>
         <li><T>change the common mailbox: it is read-only for everyone</T></li>
       </ul>
-      {box.provider === 'google' && <p className="note-box" data-testid="consent-gmail-internal"><Icon name="info" /><span><T>Gmail is internal-only for now: it works for your company’s own Google accounts.</T></span></p>}
+      {box.provider === 'google' && <p className="info-line"><InfoTip testId="consent-gmail-internal"><T>Gmail is internal-only for now: it works for your company’s own Google accounts.</T></InfoTip></p>}
       {box.provider === 'microsoft' && <p className="small muted" style={{ margin: 0 }}><T>Microsoft will ask you to approve this on its own page. If your company has to approve it first, the mailbox stays read-only until it does.</T></p>}
       {box.provider === 'imap' ? (
         <label className="check-row" style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>

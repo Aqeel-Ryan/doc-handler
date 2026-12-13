@@ -13,6 +13,7 @@ import { SheetSource } from '@/components/features/rates/SheetSource';
 import { UseSheets } from '@/components/features/rates/UseSheets';
 import { DraftFooter } from '@/components/features/quotation/DraftFooter';
 import { SheetBreakdown } from '@/components/features/rates/SheetBreakdown';
+import { InfoTip } from '@/components/ui/Notice';
 import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
 import { StuckSending } from '@/components/features/quotation/StuckSending';
 import { AssumedCurrency } from './AssumedCurrency';
@@ -92,7 +93,7 @@ export function Sourcing({ rfqId, canEdit, data, missing, partners, comparison =
       </div>
       {data.stage === 'compare' && <p className="small muted" style={{ margin: 0 }} data-testid="sourcing-comparing-note"><T>Prices are being compared; late replies still come in.</T></p>}
       {!comparison && <>
-        <p className="note-box" data-testid="sourcing-no-send"><Icon name="info" /><span><T>The requests wait as drafts: one goes only when you press Send on it, from your own mailbox. A request never names the customer.</T></span></p>
+        <p className="info-line"><InfoTip testId="sourcing-no-send"><T>The requests wait as drafts: one goes only when you press Send on it, from your own mailbox. A request never names the customer.</T></InfoTip></p>
         {data.deadline && data.stage !== 'new' && <Deadline rfqId={rfqId} deadline={formatWhen(data.deadline, lang, zone)} canEdit={canEdit} stage={data.stage} />}
 
         <Suggestions rfqId={rfqId} canEdit={canEdit} suggestions={data.suggestions} lanes={data.lanes ?? []} missing={missing} />
@@ -260,7 +261,7 @@ export function Suggestions({ rfqId, canEdit, suggestions, lanes, missing, onCho
           </div>
         );
       })}
-      {two && <p className="note-box" data-testid="one-request-note"><Icon name="info" /><span><T>One request per partner: partners that cover both lanes are asked for a rate per lane or a through rate.</T></span></p>}
+      {two && <p className="info-line"><InfoTip testId="one-request-note"><T>One request per partner: partners that cover both lanes are asked for a rate per lane or a through rate.</T></InfoTip></p>}
       {!onChosen && lacking.length > 0 && (
         <div className="notice" data-testid="sourcing-missing" role="status">
           <p style={{ margin: '0 0 6px' }}><b><T>The requests cannot be drafted yet. Still missing:</T></b></p>

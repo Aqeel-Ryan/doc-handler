@@ -1341,3 +1341,6 @@ main > .banner-row, main > .banners { margin-block-end: 18px; }
 .notice-rows dt { font-weight: 600; color: var(--ink); }
 .notice-rows dd { margin: 0; }
 .notice-dialog .row-actions { gap: 10px; margin-block-start: 6px; }
+
+.settings-tabs { gap: 8px; }
+.info-line { display: flex; justify-content: flex-start; margin: -2px 0; }

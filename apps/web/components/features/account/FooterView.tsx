@@ -103,7 +103,6 @@ export function FooterView({ initial }: { initial: FooterData }) {
 
   return (
     <div className="stack" data-testid="footer-page">
-      <p className="note-box" role="note" data-testid="footer-note"><Icon name="info" size={18} /><span><T>Your footer is added to every mail you write in MARSA. Only you can change it.</T></span></p>
 
       <Card as="section" className="section-card" aria-labelledby="f-what">
         <h2 id="f-what"><T>What your footer says</T></h2>
@@ -111,7 +110,7 @@ export function FooterView({ initial }: { initial: FooterData }) {
           options={[{ value: 'lines', label: <T>Write the lines</T> }, { value: 'html', label: <T>Use my own HTML footer</T> }]} />
         {mode === 'lines' ? (
           <div className="form-stack" data-testid="footer-lines">
-            <p className="hint-text" style={{ margin: 0 }}><T>One line in each box: for example your name, your role, your phone, and your company’s name and details. Empty boxes are left out.</T></p>
+            <p className="hint-text" style={{ margin: 0 }}><T>One line in each box. Empty boxes are left out.</T></p>
             {lines.map((l, i) => (
               <div key={i} className="footer-line">
                 <label className="field" style={{ flex: 1 }}>
