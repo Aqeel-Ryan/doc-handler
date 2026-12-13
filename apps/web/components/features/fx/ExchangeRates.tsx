@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { dayWords, liveCheck, rateText, type FxData, type FxRate } from '@/lib/fx';
 import { Card, Icon, Latin, StatusPill } from '@/components/ui';
+import { InfoTip } from '@/components/ui/Notice';
 import { T, useLang, useTr } from '@/components/T';
 
 /** The exchange rates: the latest of each pair with its day, age and who entered it; a form to enter one; the history of each pair. Spot never fetches a rate. */
@@ -41,8 +42,7 @@ export function ExchangeRates({ data }: { data: FxData }) {
   return (
     <div className="stack">
       <Card as="section" className="section-card" aria-labelledby="fx-h" data-testid="fx">
-        <h2 id="fx-h"><T>Latest rate of each pair</T></h2>
-        <p className="note-box" data-testid="fx-never-fetches"><Icon name="info" /><span><T>Spot never fetches rates: you enter them.</T> <T>A price in a currency with no rate cannot be compared (it is not ranked).</T></span></p>
+        <div className="title-row"><h2 id="fx-h"><T>Latest rate of each pair</T></h2><InfoTip testId="fx-never-fetches"><T>Spot never fetches rates: you enter them.</T> <T>A price in a currency with no rate cannot be compared (it is not ranked).</T></InfoTip></div>
         <p className="small muted" style={{ margin: 0 }} data-testid="fx-limit"><T vars={{ n: data.maxAgeDays }}>{'A rate older than {n|day} shows a warning on the comparison and on the quotation draft; it still works. The Owner sets this limit in Settings.'}</T> <Link href="/settings" className="task-link"><T>Settings</T></Link></p>
         {data.latest.length === 0 ? <p className="muted" style={{ margin: 0 }} data-testid="fx-empty"><T>No exchange rates yet: a price in another currency stays unpriced in the comparison.</T></p> : (
           <div className="table-wrap">

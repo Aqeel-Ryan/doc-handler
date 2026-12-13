@@ -5,6 +5,7 @@ import { apiFetch, errorText, json } from '@/lib/client';
 import { formatWhen } from '@/lib/rfq';
 import { dayText, exclusionLines, LANGUAGES, parsePct, type CreditWarning, type DraftView, type PaymentTerms, type QuotationData, type SanctionsHit } from '@/lib/quotation';
 import { Card, Icon, Latin } from '@/components/ui';
+import { InfoTip } from '@/components/ui/Notice';
 import { T, TD, useLang, useTr, useTrD, useZone } from '@/components/T';
 import { MarkupNote } from '@/components/features/compare/MarkupNote';
 import { ReasonText } from '../compare/ReasonText';
@@ -35,8 +36,7 @@ export function Quotation({ rfqId, canEdit, data }: { rfqId: string; canEdit: bo
   const sent = q?.status === 'sent' || q?.status === 'accepted';
   return (
     <Card as="section" className="section-card" aria-labelledby="quote-h" data-testid="quotation">
-      <h2 id="quote-h"><T>Quotation</T></h2>
-      <p className="note-box" data-testid="quotation-note"><Icon name="info" /><span><T>The quotation shows the selling price only: never the cost, the markup or who the partner is. Nothing is sent until you press Send.</T></span></p>
+      <div className="title-row"><h2 id="quote-h"><T>Quotation</T></h2><InfoTip testId="quotation-note"><T>The quotation shows the selling price only: never the cost, the markup or who the partner is. Nothing is sent until you press Send.</T></InfoTip></div>
       {(data.fxWarnings ?? []).map((w) => <p key={w.code} className="notice" role="status" data-testid="quotation-fx-warning" dir="auto"><Icon name="alert" size={16} /> <ReasonText r={w} /></p>)}
       {!q && data.chosen && !data.chosen.usable && <p className="notice" role="status" data-testid="quotation-unusable"><T>The chosen option can no longer be used (the prices were compared again, or it is not eligible). Choose an option again in the comparison.</T></p>}
       {revising && data.chosen?.usable && canEdit && <MarginForm rfqId={rfqId} data={data} revise onDone={() => setRevising(false)} />}

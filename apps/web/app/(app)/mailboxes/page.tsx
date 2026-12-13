@@ -15,7 +15,7 @@ export default async function MailboxesPage({ searchParams }: { searchParams: Pr
   const boxes = list.items;
   return (
     <div className="page">
-      <PageHead title={<T>Mailboxes</T>} lead={me.user.role === 'admin' ? <T>The mailboxes of the company: address and status only, never their mail. The Admin connects the common mailbox.</T> : <T>Spot reads the mailboxes you connect, so a request in one of them becomes an RFQ. It sends only when a person presses send.</T>} />
+      <PageHead title={<T>Mailboxes</T>} lead={me.user.role === 'admin' ? <T>The mailboxes of the company: address and status only, never their mail. The Admin connects the common mailbox.</T> : undefined} />
       {q.connect === 'ok' && q.manage === '1' && (
         <Banner tone="ok" icon="check" action={me.user.role !== 'admin' ? <Link className="button small" href="/inbox"><T>Open the inbox</T></Link> : undefined}>
           <span data-testid="connect-result" data-result="manage"><T>MARSA may now manage your mailbox: mark mail read or unread, flag, archive, save drafts and send mail you write, each when you ask.</T></span></Banner>

@@ -28,23 +28,12 @@ test.describe('a coordinator', () => {
     await expect(rule).toContainText(/Disconnect it first|افصلوه أولاً/);
   });
 
-  test('the screen states what is read, what is kept and who sees it: your own mailbox, only you', async ({ page }, info) => {
-    await page.goto('/mailboxes');
-    const box = page.getByTestId('mail-privacy');
-    await box.screenshot({ path: `e2e/.results/mail-privacy-${info.project.name}.png` });
-    const ar = info.project.name === 'ar';
-    await expect(box).toContainText(ar ? 'لا يُحفظ نص بريد العملاء' : 'Customer mail text is not stored');
-    await expect(box).toContainText(ar ? 'ولا المالك' : 'the Owner');
-    await expect(box).toContainText(ar ? 'Anthropic' : 'Anthropic’s Claude');
-  });
-
   test('connect buttons carry the provider marks; the page ends with the short reference and has no "no common mailbox" line', async ({ page }, info) => {
     await page.goto('/mailboxes');
     await expect(page.getByRole('button', { name: /Connect Google|ربط Google|Google/ }).first().locator('svg.brand-logo')).toHaveCount(1);
     await expect(page.getByRole('button', { name: /Connect Microsoft|Microsoft/ }).first().locator('svg.brand-logo')).toHaveCount(1);
     await expect(page.getByText(/No common mailbox is connected yet/)).toHaveCount(0);
-    const after = await page.evaluate(() => { const r = document.querySelector('[data-testid="mail-privacy"]'); const last = document.querySelector('main section:last-of-type'); return !!r && (r === last || !!r.nextElementSibling === false); });
-    expect(after).toBe(true);
+    await expect(page.getByTestId('mail-privacy')).toHaveCount(0);   // the reference text is a pop-up now, not part of the page
     await page.screenshot({ path: `e2e/.results/mailboxes-connect-${info.project.name}.png`, fullPage: true });
   });
 

@@ -59,6 +59,8 @@ The screen states this above the connect buttons.
 
 **Why can I not see the common mailbox?** Only the Admin connects it, and a coordinator sees only their own mailboxes here.
 
+**What does Spot read, keep and show?** The first time you press a Connect button (Google, Microsoft or the IMAP form) a notice called What Spot reads, keeps and shows opens: what it reads, what it keeps, who sees the common mailbox and who sees your own. Press Accept to go on; Cancel connects nothing and the notice comes again next time. After Accept it is not shown again on that browser.
+
 ## Related screens
 
 System set-up, Inbox, Possible RFQ, Team.

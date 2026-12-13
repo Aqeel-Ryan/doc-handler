@@ -20,6 +20,7 @@ test.describe.serial('exchange rates', () => {
     await page.goto('/exchange-rates');
     await expectDirection(page, lang);
     await expect(page.getByTestId('fx-page')).toBeVisible();
+    await page.getByTestId('fx-never-fetches-btn').click();   // the note is behind the small info mark
     await expect(page.getByTestId('fx-never-fetches')).toContainText(lang === 'en' ? 'Spot never fetches rates: you enter them.' : 'لا يجلب Spot أسعار الصرف أبداً');
     await expect(page.getByTestId('fx-never-fetches')).toContainText(lang === 'en' ? 'cannot be compared' : 'لا يمكن مقارنته');
     // the seeded rate is 20 days old: stale, with who entered it

@@ -6,6 +6,7 @@ import { defaultCustomerRole, equipmentBody, EQUIPMENT, IMAGE_FIELD_WORDS, isMod
 import type { Customer, Mode, Resolution } from '@/lib/types';
 import { uiText } from '@/lib/tr';
 import { Card, Icon, Latin } from '@/components/ui';
+import { useNotice } from '@/components/ui/Notice';
 import { T, TD, useTr } from '@/components/T';
 import { PlaceField, emptyPlace, placeFromResolution, type PlaceValue } from '@/components/features/places/PlaceField';
 import { ModePicker } from '@/components/features/rfqs/ModePicker';
@@ -49,6 +50,7 @@ export function NewRfqForm({ home }: { home: string }) {
   const tr = useTr();
   const router = useRouter();
   // customer
+  const { ask, popup: noticePopup } = useNotice();
   const [custMode, setCustMode] = useState<'existing' | 'new'>('existing');
   const [picked, setPicked] = useState<{ id: string; name: string } | null>(null);
   const [q, setQ] = useState('');
@@ -97,6 +99,7 @@ export function NewRfqForm({ home }: { home: string }) {
 
   async function readText() {
     if (!paste.trim()) return setReadErr(tr('Paste the request first.'));
+    if (!(await ask('ai-read-text'))) return;   // the AI-reading notice: asked once
     setReading(true); setReadErr(null); setSummary(null);
     const r = await apiFetch('/rfqs/read-text', json('POST', { text: paste })).catch(() => null);
     setReading(false);
@@ -152,6 +155,7 @@ export function NewRfqForm({ home }: { home: string }) {
 
   async function readImage() {
     if (!files.length) return setImgMsg(tr('Choose the images first.'));
+    if (!(await ask('ai-read-image'))) return;
     setImgBusy(true); setImgMsg(null); setSummary(null);
     const payload = await Promise.all(files.map(async (f) => ({ filename: f.name, mime: f.type, base64: await toBase64(f) }))).catch(() => null);
     if (!payload) { setImgBusy(false); return setImgMsg(tr('One of the files could not be opened.')); }
@@ -197,7 +201,7 @@ export function NewRfqForm({ home }: { home: string }) {
     <form className="form-stack wide" onSubmit={create} noValidate data-testid="new-rfq-form">
       <Card as="section" className="section-card" aria-labelledby="paste-h">
         <h2 id="paste-h"><T>Paste a request from WhatsApp, a phone note or an email</T></h2>
-        <p className="lead"><T>Spot reads it and fills the form below. You check it before anything is made. The text is not kept.</T></p>
+        <p className="lead"><T>Spot fills the form below from it. You check it before anything is made.</T></p>
         <label className="field"><span className="visually-hidden"><T>The request</T></span>
           <textarea name="pasteText" data-testid="paste-box" dir="auto" rows={5} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={tr('Please quote 2 x 40HC Shanghai to Hamad, contact Ahmed')} /></label>
         <div className="save-row">
@@ -220,7 +224,7 @@ export function NewRfqForm({ home }: { home: string }) {
 
       <Card as="section" className="section-card" aria-labelledby="image-nh" data-testid="read-image-card">
         <h2 id="image-nh"><T>Read an image</T></h2>
-        <p className="lead"><T>A scan or a photo of a request: up to 5 images or a scanned PDF of up to 10 pages, 5 MB each. Spot fills the form from it and marks everything it read. You check it against the picture, and confirm it on the RFQ before partners are asked. The picture is not kept.</T></p>
+        <p className="lead"><T>A scan or a photo of a request: up to 5 images or a scanned PDF of up to 10 pages, 5 MB each. You check what Spot read against the picture, and confirm it on the RFQ before partners are asked.</T></p>
         <label className="field"><span className="visually-hidden"><T>The images</T></span>
           <input className="input" type="file" name="imageFiles" data-testid="image-files" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" onChange={(e) => { setFiles(Array.from(e.target.files ?? []).slice(0, MAX_IMAGES + 7)); setImgMsg(null); }} /></label>
         <div className="save-row">
@@ -303,6 +307,7 @@ export function NewRfqForm({ home }: { home: string }) {
       <div className="save-row">
         <button type="submit" className="button primary" disabled={busy} data-testid="create-rfq"><Icon name="check" /><T>Create the RFQ</T></button>
       </div>
+      {noticePopup}
     </form>
   );
 }

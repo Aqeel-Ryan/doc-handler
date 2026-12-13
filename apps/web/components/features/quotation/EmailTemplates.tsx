@@ -2,6 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
+import { InfoTip } from '@/components/ui/Notice';
 import { TEMPLATE_KIND_LABELS, type TemplateRow } from '@/lib/quotation';
 import { Card, Icon, Latin } from '@/components/ui';
 import { T, useTr, useTrD } from '@/components/T';
@@ -54,8 +55,7 @@ function Editor({ row }: { row: TemplateRow }) {
   };
   return (
     <div className="stack" data-testid="template-editor" data-kind={row.kind} data-lang={row.language}>
-      <p className="muted small" style={{ margin: 0 }}><T>You can use:</T> <Latin>{row.placeholders.map((p) => `{{${p}}}`).join('  ')}</Latin></p>
-      {partner && <p className="note-box"><Icon name="info" /><span><T>A message to a partner can never use the customer’s name, contact or email: a partner never sees the customer.</T></span></p>}
+      <p className="muted small" style={{ margin: 0 }}><T>You can use:</T> <Latin>{row.placeholders.map((p) => `{{${p}}}`).join('  ')}</Latin>{partner && <> <InfoTip><T>A message to a partner can never use the customer’s name, contact or email: a partner never sees the customer.</T></InfoTip></>}</p>
       <label className="field"><span><T>Subject</T></span><input className="input" name="templateSubject" dir="auto" value={subject} onChange={(e) => setSubject(e.target.value)} data-testid="template-subject" /></label>
       <label className="field"><span><T>Text</T></span><textarea className="input" name="templateBody" dir="auto" rows={12} value={body} onChange={(e) => setBody(e.target.value)} data-testid="template-body" /></label>
       <div className="row-wrap">

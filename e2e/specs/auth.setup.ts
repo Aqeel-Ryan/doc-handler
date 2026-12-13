@@ -7,6 +7,8 @@ for (const who of ['sara', 'omar', 'owner', 'admin', 'mina'] as Who[]) {
   for (const lang of ['en', 'ar'] as const) {
     setup(`sign in as ${who} (${lang})`, async ({ page }) => {
       await signIn(page, lang, who);
+      // the pop-up notices (what Spot reads, AI reading) are accepted in the saved sessions, so the other specs are not stopped by them; notice.spec.ts clears this on purpose
+      await page.evaluate(() => localStorage.setItem('spot.accepted-notices', JSON.stringify(['mail-connect', 'ai-read-text', 'ai-read-image'])));
       await page.context().storageState({ path: authFile(who, lang) });
     });
   }

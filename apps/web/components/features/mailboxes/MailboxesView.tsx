@@ -5,6 +5,7 @@ import { apiFetch, errorText, json } from '@/lib/client';
 import type { Mailbox } from '@/lib/types';
 import { Card, Icon, Latin, StatusPill, type Tone } from '@/components/ui';
 import { GmailLogo, OutlookLogo } from '@/components/ui/BrandLogos';
+import { useNotice } from '@/components/ui/Notice';
 import { T, useTr } from '@/components/T';
 import { ConsentPanel } from './ConsentPanel';
 
@@ -45,16 +46,6 @@ export function MailboxesView({ boxes, meId, isAdmin, commonAddress }: { boxes: 
         </Card>
       )}
 
-      {/* what is read, kept and shown: a quiet reference, short on purpose (the provider's own sign-in screen already carries the permission text); owner, 13 Dec */}
-      <section className="mail-privacy" aria-labelledby="m-privacy" data-testid="mail-privacy">
-        <h2 id="m-privacy"><T>What Spot reads, keeps and shows</T></h2>
-        <dl>
-          <div><dt><T>Reads</T></dt><dd><T>New mail once you press Start reading, and older mail only as far back as you choose (up to 7 days). With AI reading on, text and attachments go to Anthropic’s Claude.</T></dd></div>
-          <div><dt><T>Keeps</T></dt><dd><T>Sender, subject, time and what became of each mail, plus short supporting sentences on its RFQ. Customer mail text is not stored. Partner replies are kept in full.</T></dd></div>
-          <div><dt><T>Common mailbox</T></dt><dd><T>Coordinators see its mail as it is. The Admin sees only that it exists and its status.</T></dd></div>
-          <div><dt><T>Your mailbox</T></dt><dd><T>Only you. No colleague, the Owner, a manager or the Admin can see or open its mail.</T></dd></div>
-        </dl>
-      </section>
     </div>
   );
 }
@@ -133,10 +124,12 @@ function BoxRow({ b, mine, isAdmin }: { b: Mailbox; mine: boolean; isAdmin: bool
 function Connect({ kind, haveOne = false }: { kind: 'personal' | 'common'; haveOne?: boolean }) {
   const tr = useTr();
   const [err, setErr] = useState<string | null>(null);
+  const { ask, popup } = useNotice();
   async function oauth(p: 'google' | 'microsoft') {
     setErr(null);
     // One personal mailbox per person: say so here, as the server would, instead of sending the person to a sign-in page that ends in a refusal.
     if (haveOne) return setErr(tr('You already have a mailbox connected. Disconnect it first.'));
+    if (!(await ask('mail-connect'))) return;   // what Spot reads, keeps and shows: asked once, then never again on this browser
     const r = await apiFetch(`/mailboxes/${p}/start?kind=${kind}`);
     if (!r.ok) return setErr(await errorText(r));
     const b = (await r.json()) as { url: string };
@@ -151,13 +144,14 @@ function Connect({ kind, haveOne = false }: { kind: 'personal' | 'common'; haveO
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
       <details className="disclosure" data-testid={`imap-${kind}`}>
         <summary>{tr('Connect another mailbox (IMAP)')}</summary>
-        <ImapForm kind={kind} />
+        <ImapForm kind={kind} ask={ask} />
       </details>
+      {popup}
     </div>
   );
 }
 
-function ImapForm({ kind }: { kind: 'personal' | 'common' }) {
+function ImapForm({ kind, ask }: { kind: 'personal' | 'common'; ask: (id: 'mail-connect') => Promise<boolean> }) {
   const tr = useTr();
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
@@ -168,6 +162,7 @@ function ImapForm({ kind }: { kind: 'personal' | 'common' }) {
     const f = new FormData(e.currentTarget);
     const g = (k: string) => String(f.get(k) ?? '').trim();
     if (!g('address') || !g('password') || !g('imapHost')) return setErr(tr('Enter the address, the password and the incoming mail server.'));
+    if (!(await ask('mail-connect'))) return;
     setBusy(true); setErr(null); setDone(null);
     const body: Record<string, unknown> = {
       kind, address: g('address').toLowerCase(), username: g('username') || undefined, password: g('password'),

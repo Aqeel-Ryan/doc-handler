@@ -1326,3 +1326,17 @@ main > .banner-row, main > .banners { margin-block-end: 18px; }
 
 /* the provider marks on the connect buttons */
 .button .brand-logo { flex: none; }
+
+/* disclaimers as pop-ups and ⓘ tips (owner, 13 Dec): the page stays clean, the words appear when they matter */
+.title-row { display: flex; align-items: center; gap: 8px; }
+.title-row h2 { margin: 0; }
+.info-tip { position: relative; display: inline-flex; vertical-align: middle; }
+.info-tip-btn { display: inline-grid; place-items: center; inline-size: 26px; block-size: 26px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink-secondary); cursor: pointer; }
+.info-tip-btn:hover, .info-tip-btn[aria-expanded="true"] { background: var(--accent-12); color: var(--accent); }
+.info-tip-body { position: absolute; inset-block-start: calc(100% + 6px); inset-inline-start: 0; z-index: 30; inline-size: max-content; max-inline-size: min(340px, 80vw); padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--surface); box-shadow: 0 8px 24px rgb(22 36 44 / .14); font-size: 14px; font-weight: 400; line-height: 1.45; color: var(--ink); text-align: start; }
+.notice-dialog { max-inline-size: 560px; }
+.notice-rows { display: grid; gap: 10px; margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-secondary); }
+.notice-rows > div { display: grid; gap: 2px; }
+.notice-rows dt { font-weight: 600; color: var(--ink); }
+.notice-rows dd { margin: 0; }
+.notice-dialog .row-actions { gap: 10px; margin-block-start: 6px; }
