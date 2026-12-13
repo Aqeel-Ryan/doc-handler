@@ -152,3 +152,7 @@ Try: open each of those pages as that role and look for the points above.
 3. My footer. **Expect:** the page fills the width; the note "Your footer is added to every mail you write…" is behind the ⓘ beside the intro line.
 4. Other pages that had a standing note (a draft card, "Requests wait as drafts…", "Lowest price is only a mark", "One request per partner…", the IMAP form, the Gmail note, the attachment note): each now shows a small ⓘ; press it to read the note.
 5. Disconnect your mailbox. **Expect:** the Inbox entry in the sidebar shows no number (it carried the count of RFQs that need you); the RFQs page still lists them.
+
+## Alerts are read by opening the page (owner, 13 Dec)
+1. With unread alerts, press the bell. **Expect:** the page lists them; the bell number goes to 0 at once; there is no "Mark all as read" button and no "Unread" tags.
+2. Leave and press the bell again. **Expect:** the alerts you saw are gone ("Nothing new…"); only alerts that arrived since are listed.

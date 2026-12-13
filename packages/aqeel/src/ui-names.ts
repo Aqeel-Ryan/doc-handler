@@ -275,7 +275,6 @@ export const UI_NAMES: Readonly<Record<string, readonly [en: string, ar: string]
   remove_footer: ['Remove footer', 'إزالة التذييل'],
   your_html_footer: ['Your HTML footer', 'تذييل HTML الخاص بكم'],
   make_an_rfq_from_it: ['Make an RFQ from it', 'إنشاء طلب سعر منها'],
-  mark_all_as_read: ['Mark all as read', 'تعليم الكل كمقروء'],
   marked_as_not_for_us: ['Marked as not for us', 'عُلّم بأنه لا يخصنا'],
   choose_the_days: ['Choose the days', 'اختاروا عدد الأيام'],
   clear_sign_in_limits: ['Clear sign-in limits', 'مسح حدود تسجيل الدخول'],

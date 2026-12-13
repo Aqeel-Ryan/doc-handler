@@ -63,27 +63,29 @@ test('the bell shows the unread count, the page lists each alert in plain words 
     await expect(row.locator('svg').first()).toBeVisible();
   }
   if (lang === 'ar') await expect(items.nth(0).getByTestId('alert-text')).toContainText('طلب سعر جديد لكم');   // the sentence the server always writes reads in Arabic
-  // a new alert arrives while the page is open: the count follows when the window is focused again
+  // opening the page was the read; a new alert arrives while it is open: the count follows when the window is focused again
+  await expect(bell(page)).toHaveAttribute('data-unread', '0');
   await withDb(async (c, _t, owner) => { await c.query(`INSERT INTO alert (tenant_id, user_id, kind, text) VALUES (app_current_tenant(), $1, 'mail_on_rfq', 'RFQ-9: a new mail arrived on this RFQ.')`, [owner]); });
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(bell(page)).toHaveAttribute('data-unread', String(KINDS.length + 1));
+  await expect(bell(page)).toHaveAttribute('data-unread', '1');
 });
 
-test('an alert about an RFQ links to it and reading it counts down; Mark all as read clears the badge', async ({ page }) => {
+test('opening the page is the read: the bell clears, the next visit lists only what is new, and an alert about an RFQ links to it', async ({ page }) => {
   const rfq = await freshAlerts(3, 'link');
   test.skip(!rfq, 'needs an RFQ in the seed');
   await page.goto('/alerts');
-  await expect(page.getByTestId('alert-link')).toHaveCount(1);
-  await page.getByTestId('alert-link').click();
-  await page.waitForURL(new RegExp(`/inbox\\?rfq=${rfq}`));   // the RFQ's pane in the inbox (round 3.2)
-  await expect(bell(page)).toHaveAttribute('data-unread', '2');
-  await page.goto('/alerts');
-  await expect(page.getByTestId('alerts-unread')).toBeVisible();
-  await page.getByTestId('alerts-mark-all').click();
+  await expect(page.getByTestId('alert-item')).toHaveCount(3);
   await expect(bell(page)).toHaveAttribute('data-unread', '0');
   await expect(page.getByTestId('alert-count')).toHaveCount(0);
-  await expect(page.getByTestId('alerts-mark-all')).toBeDisabled();
-  await expect(page.locator('[data-testid="alert-item"][data-read="0"]')).toHaveCount(0);
+  await page.getByTestId('alert-link').click();
+  await page.waitForURL(new RegExp(`/inbox\\?rfq=${rfq}`));   // the RFQ's pane in the inbox (round 3.2)
+  await page.goto('/alerts');
+  await expect(page.getByTestId('alert-item')).toHaveCount(0);
+  await expect(page.getByTestId('alerts-empty')).toBeVisible();
+  await withDb(async (c, _t, owner) => { await c.query(`INSERT INTO alert (tenant_id, user_id, kind, text) VALUES (app_current_tenant(), $1, 'mail_on_rfq', 'RFQ-9: a new mail arrived on this RFQ.')`, [owner]); });
+  await page.goto('/alerts');
+  await expect(page.getByTestId('alert-item')).toHaveCount(1);
+  await expect(bell(page)).toHaveAttribute('data-unread', '0');
 });
 
 test('with no alerts the page says so', async ({ page }) => {

@@ -16,17 +16,17 @@ const UUID = /^[0-9a-f-]{36}$/i;
 export class AlertsController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
 
-  /** Newest first, 30 at a time; `before` is the id of the last alert the page showed. */
+  /** Newest first, 30 at a time; `unread=1` leaves out the ones already read (the Alerts page shows only those, and marks them read as it opens); `before` is the id of the last alert the page showed. */
   @Get()
-  async list(@Req() req: AuthedRequest, @Query('before') before?: string, @Query('limit') limit?: string) {
+  async list(@Req() req: AuthedRequest, @Query('before') before?: string, @Query('limit') limit?: string, @Query('unread') unreadOnly?: string) {
     const me = req.session.id;
     const n = Math.min(Math.max(Number.parseInt(String(limit ?? '30'), 10) || 30, 1), 100);
     const cursor = before && UUID.test(before) ? before : null;
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const rows = (await tx.query(
         `SELECT a.id, a.kind, a.rfq_id, a.text, a.created_at, a.read_at FROM alert a
-         WHERE a.user_id = $1 AND ($2::uuid IS NULL OR (a.created_at, a.id) < (SELECT c.created_at, c.id FROM alert c WHERE c.id = $2 AND c.user_id = $1))
-         ORDER BY a.created_at DESC, a.id DESC LIMIT $3`, [me, cursor, n + 1])).rows;
+         WHERE a.user_id = $1 AND ($4::boolean IS NOT TRUE OR a.read_at IS NULL) AND ($2::uuid IS NULL OR (a.created_at, a.id) < (SELECT c.created_at, c.id FROM alert c WHERE c.id = $2 AND c.user_id = $1))
+         ORDER BY a.created_at DESC, a.id DESC LIMIT $3`, [me, cursor, n + 1, unreadOnly === '1'])).rows;
       const page = rows.slice(0, n);
       const unread = Number((await tx.query(`SELECT count(*)::int AS n FROM alert WHERE user_id = $1 AND read_at IS NULL`, [me])).rows[0].n);
       return {
