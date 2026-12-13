@@ -45,7 +45,6 @@ const GATES: Record<string, [RegExp, string]> = {
   '(app)/rfqs/new/page.tsx': [/guard\('works'\)/, 'coordinator, Owner also a coordinator'],
   '(app)/customers/page.tsx': [/guard\('ownerOrWorks'\)/, 'coordinator, Owner (any)'],
   '(app)/customers/[id]/page.tsx': [/guard\('ownerOrWorks'\)/, 'coordinator, Owner (any)'],
-  '(app)/margin-rules/page.tsx': [/guard\('ownerOrWorks'\)/, 'coordinator, Owner (any)'],
   '(app)/destination-tariff/page.tsx': [/guard\('ownerOrWorks'\)/, 'coordinator, Owner (any)'],
   '(app)/archive/page.tsx': [/guard\('sees'\)/, 'coordinator, Owner also a coordinator, Manager'],
   '(app)/reports/page.tsx': [/guard\('owner'\)/, 'Owner (any)'],

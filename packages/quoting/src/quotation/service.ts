@@ -7,7 +7,7 @@ import type { ObjectStore } from '@spot/storage';
 import { QuotingError } from '../errors.ts';
 import { localizeReason, type ReasonLang } from '../reasons.ts';
 import { ackSatisfied, exclusionLines, exclusionText, namedExclusions, storedAck, unpricedItems, type Exclusion } from '../compare/ack.ts';
-import { minimumMarginFor, minimumWarningText, suggestMargin } from '../margin/suggest.ts';
+import { suggestMargin } from '../margin/suggest.ts';
 import { markupResult } from '../margin/price.ts';
 import { modeLabel, quoteHtml, routingLabel, type PdfLanguage, type QuotePdfData } from '../pdf/html.ts';
 import { renderQuotePdf } from '../pdf/render.ts';
@@ -25,7 +25,7 @@ import { creditLimitWarnings, loadTermsPolicy, storedTerms, termsLine, validateT
  *  - sell = markupResult(cost, markupPct).sell: the OLD formula, a MARKUP on cost (sell = cost * (1 + markup/100), round2), the one definition in packages/quoting/src/margin/price.ts;
  *  - an option that is INCOMPLETE can be quoted only when the person acknowledged what is not priced when choosing it; the quotation (mail and PDF) then states each exclusion (customer_quote.exclusions) and never states a component as included that was not priced;
  *  - validity (decision 56) is the person's date, required in the input (the screen starts it at the EARLIEST validity among the partner quotes of the chosen option, and empty when no partner gave one): MARSA supplies no validity of its own. A date in the past is refused; a date later than the partner's earliest is allowed, with a notice (`validityNotice`). A chosen option past its own validity cannot be drafted from;
- *  - the minimum-margin warning (company_setting.min_margin_pct, per mode) is stored as below_minimum and shown: a warning, never a block;
+ *  - there is no minimum-margin warning any more (decision 77): below_minimum is stored false;
  *  - payment terms are OPTIONAL (./terms.ts): with the company switch off customer_quote.terms is null and nothing about them appears anywhere; with it on they are stated only when the coordinator chose some.
  */
 /** With no partner validity to start from, the coordinator's date may be at most this many days from today. */
@@ -61,23 +61,19 @@ export interface QuotationView {
 
 const userId = (actor: string): string => {
   const m = /^user:([0-9a-f-]{36})$/i.exec(actor);
-  if (!m) throw new QuotingError('invalid', 'A person has to confirm the markup on cost: this cannot be done by the system.');
+  if (!m) throw new QuotingError('invalid', 'A person has to confirm the margin on cost: this cannot be done by the system.');
   return m[1]!;
 };
 
-const toView = (r: Record<string, any>, minimum: number | null, mode: string, termsOn = false): QuotationView => ({
+const toView = (r: Record<string, any>, termsOn = false): QuotationView => ({
   id: r.id, version: r.version, status: r.status, currency: String(r.currency).trim(), cost: Number(r.cost_amount), marginPct: Number(r.margin_pct), sell: Number(r.sell_amount),
   profit: Math.round((Number(r.sell_amount) - Number(r.cost_amount)) * 100) / 100, marginOfSellPct: markupResult(Number(r.cost_amount), Number(r.margin_pct)).marginOfSellPct, exclusions: (r.exclusions ?? []) as Exclusion[],
-  belowMinimum: r.below_minimum, minimumWarning: r.below_minimum && minimum != null ? minimumWarningText(mode, Number(r.margin_pct), minimum) : null,
+  belowMinimum: false, minimumWarning: null,   // the company minimum is retired (decision 77): no warning
   validUntil: r.valid_until, language: r.language, showRouting: r.show_routing, optionId: r.option_id, messageId: r.message_id, pdfSha256: r.pdf_sha256 ? String(r.pdf_sha256).trim() : null, hasPdf: !!r.pdf_key,
   createdAt: r.created_at, sentAt: r.sent_at, replacedByVersion: r.replaced_by_version ?? null, replacedAt: r.replaced_at ?? null, replaces: null,
   ...(termsOn ? { terms: storedTerms(r.terms) } : {}),
 });
 const SELECT_VIEW = `SELECT q.*, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until FROM customer_quote q`;
-
-async function modeOf(tx: Tx, rfqId: string): Promise<string> {
-  return String((await tx.query(`SELECT mode FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq LIMIT 1`, [rfqId])).rows[0]?.mode ?? 'FCL');
-}
 
 /**
  * The exchange-rate warnings of the chosen option, worked out again for TODAY from the rates its price rests on (a rate can pass the company's limit after the comparison was made).
@@ -98,10 +94,8 @@ export async function fxWarnings(tx: Tx, optionId: string | null, o: { now?: Dat
  * `current` is then the draft (or, with no draft yet, the standing one).
  */
 export async function getQuotation(tx: Tx, rfqId: string): Promise<{ current: QuotationView | null; history: QuotationView[]; revision: { open: boolean; standingVersion: number | null } }> {
-  const mode = await modeOf(tx, rfqId);
-  const minimum = await minimumMarginFor(tx, mode);
   const termsOn = (await loadTermsPolicy(tx, rfqId)).enabled;
-  const rows = (await tx.query(`${SELECT_VIEW} WHERE q.rfq_id = $1 ORDER BY q.version DESC`, [rfqId])).rows.map((r) => toView(r, minimum, mode, termsOn));
+  const rows = (await tx.query(`${SELECT_VIEW} WHERE q.rfq_id = $1 ORDER BY q.version DESC`, [rfqId])).rows.map((r) => toView(r, termsOn));
   for (const q of rows) {
     const earlier = rows.find((e) => e.version < q.version && e.sentAt != null && (e.status === 'sent' || e.replacedByVersion === q.version));
     if (earlier) q.replaces = { version: earlier.version, sentAt: earlier.sentAt! };
@@ -179,7 +173,7 @@ export async function quotationHtml(tx: Tx, quoteId: string): Promise<string> { 
 async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: QuotationInput, deps: QuotationDeps, revise: boolean): Promise<{ quotation: QuotationView; messageId: string; warnings: string[]; /** A one-line notice, not a block: the date is later than the partner's validity. */ validityNotice: string | null; creditWarnings: CreditWarning[]; approval: ApprovalState }> {
   const uid = userId(actor);
   const now = deps.now ?? new Date();
-  if (typeof input.marginPct !== 'number' || !Number.isFinite(input.marginPct) || input.marginPct < 0 || input.marginPct >= 100) throw new QuotingError('invalid', 'Confirm the markup on cost: a number from 0 up to (not including) 100 percent.');
+  if (typeof input.marginPct !== 'number' || !Number.isFinite(input.marginPct) || input.marginPct < 0 || input.marginPct >= 100) throw new QuotingError('invalid', 'Confirm the margin on cost: a number from 0 up to (not including) 100 percent.');
   if (!['en', 'ar', 'both'].includes(input.language)) throw new QuotingError('invalid', 'Choose the language of the quotation.');
   const marginPct = Math.round(input.marginPct * 100) / 100;
   const today = todayIso(now);
@@ -230,9 +224,7 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   if (!o.valid_str && validUntil > addDaysIso(today, MAX_UNGROUNDED_DAYS)) throw new QuotingError('invalid', 'The valid-until date is too far away. Give a date within 400 days from today.');
   const laterThanPartner = !!o.valid_str && validUntil > o.valid_str;   // a notice, not a block (decision 56)
   const validityNotice = laterThanPartner ? `This is later than the partner’s validity (${dayText(o.valid_str)})` : null;
-  const mode = await modeOf(tx, rfqId);
-  const minimum = await minimumMarginFor(tx, mode);
-  const below = minimum != null && marginPct < minimum;
+  const below = false;   // the company minimum is retired (decision 77): below_minimum is stored false
 
   // an older DRAFT is superseded (its mail is cancelled with it). A SENT quotation is NOT touched here: it stays standing for the customer and is marked replaced when the new version is SENT (decision 53)
   for (const q of live.filter((x) => x.status === 'draft')) {
@@ -327,11 +319,11 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
   // review log R15 (decision 19: price-bearing, logged only): the suggested markup against the markup the person confirmed
   await recordReview(tx, { kind: 'markup', actor, field: revising ? 'revise' : 'draft', rfqId, ctx: r.customer_id ? { type: 'customer', id: r.customer_id as string } : null, systemAnswer: (await suggestMargin(tx, { rfqId })).pct, personAnswer: marginPct });
   const q = (await tx.query(`${SELECT_VIEW} WHERE q.id = $1`, [quoteId])).rows[0];
-  const view = toView(q, minimum, mode, policy.enabled);
+  const view = toView(q, policy.enabled);
   if (sentLive) view.replaces = { version: Number(sentLive.version), sentAt: (await tx.query(`SELECT sent_at FROM customer_quote WHERE id = $1`, [sentLive.id])).rows[0].sent_at };
   const creditWarnings = policy.enabled ? await creditLimitWarnings(tx, { rfqId, sell, currency, now }) : [];
   if (policy.enabled) view.warnings = creditWarnings;
-  return { quotation: view, messageId, warnings: below && minimum != null ? [minimumWarningText(mode, marginPct, minimum)] : [], validityNotice, creditWarnings, approval: await approvalState(tx, rfqId, uid) };
+  return { quotation: view, messageId, warnings: [], validityNotice, creditWarnings, approval: await approvalState(tx, rfqId, uid) };
 }
 
 /** Drafts the quotation (a new version when an older draft stands). Refused while a sent one stands: revise it instead. */

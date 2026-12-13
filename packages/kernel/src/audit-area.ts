@@ -38,6 +38,8 @@ export const AUDIT_AREAS: ReadonlyArray<readonly [prefix: string, area: AuditAre
   ['mail.', 'none'],
   // 'footer.updated': a person's own footer changed (the version and which parts, never the words): nobody else reads it, the Admin and the Owner included (DECISIONS 36)
   ['footer.', 'none'],
+  // 'margin.default_set', 'margin.customer_edited', 'margin.customer_removed' (decision 77): a coordinator's own margin memory; no figure is logged and nobody else reads it
+  ['margin.', 'none'],
   // 'choice.saved': a person's own answer to an ask-once question (the key and the option, codes only): nobody else reads it (decision 18)
   ['choice.', 'none'],
   // 'lcl_digest.address_set' / 'lcl_digest.made': a person's own weekly digest (the week and the count, never the text): nobody else reads it (decision 50)

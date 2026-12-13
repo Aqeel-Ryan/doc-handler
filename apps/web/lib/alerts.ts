@@ -64,7 +64,7 @@ const PATTERNS: Array<{ re: RegExp; text: string; vars: string[] }> = [
   { re: /^(\S+): the customer answered\. Open the mail in the mailbox\.$/, text: uiText('{ref}: the customer answered. Open the mail in the mailbox.'), vars: ['ref'] },
 ];
 const APPROVAL_PATTERNS: Array<{ re: RegExp; text: string; vars: string[] }> = [
-  { re: /^(\S+) needs your approval: markup\.$/, text: uiText('{ref} needs your approval: markup.'), vars: ['ref'] },
+  { re: /^(\S+) needs your approval: (?:markup|margin)\.$/, text: uiText('{ref} needs your approval: margin.'), vars: ['ref'] },
   { re: /^(\S+) needs your approval: credit terms\.$/, text: uiText('{ref} needs your approval: credit terms.'), vars: ['ref'] },
   { re: /^(\S+) needs your approval: skipping the protection document\.$/, text: uiText('{ref} needs your approval: skipping the protection document.'), vars: ['ref'] },
   { re: /^(\S+): your manager approved the request\.$/, text: uiText('{ref}: your manager approved the request.'), vars: ['ref'] },

@@ -33,7 +33,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <td data-testid="report-time">{p.timeToQuote.count === 0 ? '-' : <>{two(p.timeToQuote.medianHours, p.timeToQuote.medianCalendarHours)}<div className="muted small"><T vars={{ n: p.timeToQuote.count }}>{'of {n} RFQs'}</T></div></>}</td>
       <td data-testid="report-win">{p.win.decided === 0 ? '-' : <T vars={{ pct: pct(p.win.ratePct), won: p.win.won, decided: p.win.decided }}>{'{pct} ({won} of {decided})'}</T>}</td>
       <td data-testid="report-lost" dir="auto">{reasons(p)}</td>
-      <td data-testid="report-markup">{p.markup.count === 0 ? '-' : <T vars={{ pct: pct(p.markup.averagePct), n: p.markup.count, below: p.markup.belowMinimum }}>{'{pct} on {n} sent, {below} below the minimum'}</T>}</td>
+      <td data-testid="report-markup">{p.markup.count === 0 ? '-' : <T vars={{ pct: pct(p.markup.averagePct), n: p.markup.count }}>{'{pct} on {n} sent'}</T>}</td>
       <td data-testid="report-partner">{partner(p.partnerResponse)}</td>
       <td data-testid="report-sanctions">{p.sanctions.cleared + p.sanctions.confirmed === 0 ? '-' : <T vars={{ c: p.sanctions.cleared, f: p.sanctions.confirmed }}>{'{c} cleared, {f} confirmed'}</T>}</td>
     </tr>
@@ -53,7 +53,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           <table aria-label={tr('People report')} data-testid="reports-table">
             <thead><tr>
               <th scope="col"><T>Person</T></th><th scope="col"><T>RFQs handled</T></th><th scope="col"><T>Time to quote (median)</T></th>
-              <th scope="col"><T>Win rate</T></th><th scope="col"><T>Lost reasons</T></th><th scope="col"><T>Markup on sent quotations</T></th><th scope="col"><T>Freight partners’ answers</T></th><th scope="col"><T>Sanctions matches decided</T></th>
+              <th scope="col"><T>Win rate</T></th><th scope="col"><T>Lost reasons</T></th><th scope="col"><T>Margin on sent quotations</T></th><th scope="col"><T>Freight partners’ answers</T></th><th scope="col"><T>Sanctions matches decided</T></th>
             </tr></thead>
             <tbody>{rep.people.map((p) => row(p))}{row(rep.total, true)}</tbody>
           </table>

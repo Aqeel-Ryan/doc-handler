@@ -87,14 +87,14 @@ export function approvalView(a: ApprovalAsk): ApprovalView {
     creditDays: a.creditDays,
   };
 }
-const WHAT: Record<ApprovalAsk['kind'], string> = { markup: 'the markup', credit: 'the payment terms', protection_skip: 'skipping the partner protection document' };
+const WHAT: Record<ApprovalAsk['kind'], string> = { markup: 'the margin', credit: 'the payment terms', protection_skip: 'skipping the partner protection document' };
 /** The request in words, for the in-window message when the Owner allows prices on WhatsApp (the figures are money: never in a template, never when prices are not allowed). English first (decision 52). */
 export function approvalWords(a: ApprovalAsk): string {
   const v = approvalView(a);
   const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return [
     `RFQ ${v.reference} asks your approval of ${WHAT[a.kind]}.`,
-    v.markupPct != null ? `Markup: ${v.markupPct}%` : null,
+    v.markupPct != null ? `Margin: ${v.markupPct}%` : null,
     v.sellingPrice ? `Selling price: ${v.sellingPrice.currency} ${money(v.sellingPrice.amount)}` : null,
     v.creditDays != null ? `Credit days: ${v.creditDays}` : null,
   ].filter((x): x is string => x !== null).join('\n');

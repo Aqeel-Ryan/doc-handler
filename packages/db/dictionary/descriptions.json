@@ -130,7 +130,8 @@
   "company_access": "A company's access period, set by the operator: start, end, suspended or not.",
   "company_access_reminder": "A reminder made 14, 7 or 1 days before the access end, for the Owner and the Admin; the system email of a later round sends the same one.",
   "password_reset": "A one-time \"forgot password\" link sent by email, valid 30 minutes (security only).",
-  "company_sample": "Marks a company as a SAMPLE company (made-up data, a built-in sample mailbox, nothing leaves it). Written only by the operator's fixed function; the application can only read it."
+  "company_sample": "Marks a company as a SAMPLE company (made-up data, a built-in sample mailbox, nothing leaves it). Written only by the operator's fixed function; the application can only read it.",
+  "customer_margin": "The margin on cost a coordinator last quoted (or edited) for a customer on a lane; only suggested next time, never applied silently."
  },
  "columns": {
   "account_lockout.failures": {
@@ -5282,6 +5283,39 @@
   },
   "operator_company.is_sample": {
    "d": "True for a sample company (the operator's list shows the flag only)."
+  },
+  "customer_margin.id": {
+   "d": "Unique ID of the row."
+  },
+  "customer_margin.tenant_id": {
+   "d": "The company this row belongs to; every query is limited to it (row-level security)."
+  },
+  "customer_margin.customer_id": {
+   "d": "The customer the margin was quoted to."
+  },
+  "customer_margin.user_id": {
+   "d": "The coordinator whose memory this is; nobody else reads it."
+  },
+  "customer_margin.mode": {
+   "d": "The mode of the lane (FCL, LCL, AIR, FTL or LTL)."
+  },
+  "customer_margin.origin_locode": {
+   "d": "The place code of the lane's origin; empty when the RFQ had none."
+  },
+  "customer_margin.dest_locode": {
+   "d": "The place code of the lane's destination; empty when the RFQ had none."
+  },
+  "customer_margin.margin_pct": {
+   "d": "The margin on cost, in percent of the cost."
+  },
+  "customer_margin.set_how": {
+   "d": "How it was set: quoted (a quotation was sent at it) or edited (the coordinator typed it in the customer section)."
+  },
+  "customer_margin.updated_at": {
+   "d": "When it was last set (UTC)."
+  },
+  "app_user.default_margin_pct": {
+   "d": "The margin on cost (percent of the cost) this person starts from when no customer memory applies; empty until they set it. Only ever suggested, never applied silently."
   }
  }
 }

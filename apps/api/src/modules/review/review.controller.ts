@@ -43,7 +43,7 @@ export class ReviewController {
   async reviewPrice(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
     if (!UUID.test(id)) throw notFound();
     if (!can(req.session, 'rfq.work')) throw forbidden('You cannot make a quotation.');
-    const b = parse(REVIEW_PRICE, body, 'Choose an option and confirm the markup on cost (0 to 99.99 percent).');
+    const b = parse(REVIEW_PRICE, body, 'Choose an option and confirm the margin on cost (0 to 99.99 percent).');
     const s = storeFor(this.deps);
     if (!s) throw new Coded(503, 'no_storage', 'File storage is not available right now, so the quotation PDF cannot be kept.');
     const store = guardedStore(s);

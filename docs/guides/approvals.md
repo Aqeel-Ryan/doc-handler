@@ -11,11 +11,11 @@ Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
-When the company has Managers switched on and a coordinator has a manager, some choices on a quotation need that manager's approval before it can be sent. For the coordinator the approval card sits in the RFQ pane in the Inbox, under the quotation, on the steps **Set the price** and **Send the quotation** (and later steps, to read). For the manager it sits on the RFQ's read-only page, reached from their **Approvals** page. A company with Managers off, or a coordinator with no manager, works as before: a markup below the minimum is only a warning, and credit beyond what the customer may have is refused.
+When the company has Managers switched on and a coordinator has a manager, some choices on a quotation need that manager's approval before it can be sent. For the coordinator the approval card sits in the RFQ pane in the Inbox, under the quotation, on the steps **Set the price** and **Send the quotation** (and later steps, to read). For the manager it sits on the RFQ's read-only page, reached from their **Approvals** page. A company with Managers off, or a coordinator with no manager, has no approval: nothing waits, and credit beyond what the customer may have is refused.
 
-What asks for approval (the Owner sets the first in Policy; the others follow the rules already in force):
+What asks for approval:
 
-- **The markup**: never, only when it is below the company's minimum, or always (the Owner's choice, "Approval of the markup").
+- **The margin**: with a manager, the margin on cost of every quotation needs that manager's approval. The Owner no longer chooses when; there is no minimum margin.
 - **The credit terms**: credit within the days this customer may have needs nothing. Credit beyond them (still one of the company's standard terms) needs approval instead of being refused.
 - **Skipping the partner protection document** (see the guide "Booking"): when a coordinator answers No to "Send the partner protection document to <partner> first?" and has a manager, the manager has to approve; the card says "Waiting for approval by <name>." If the manager declines, the Booking card shows "<name> declined skipping it:" with the reason and asks again. A coordinator with no manager gives a reason from the list and the skip is recorded without an approval.
 
@@ -24,15 +24,15 @@ What asks for approval (the Owner sets the first in Policy; the others follow th
 As the coordinator:
 
 1. Make the quotation as usual in the RFQ pane. If approval is needed the draft is still made (the mail and the PDF), the manager is told, and the Send button is replaced by "Waiting for approval by <name>".
-2. Read the card: it says what is waiting and why, for example "The markup on cost is 6%, below the company's minimum of 10%."
+2. Read the card: it says what is waiting and why, for example "Your manager approves the margin of each quotation. This one is 6%."
 3. While you wait, the RFQ's tag says **Waiting on your manager**. When the manager answers, it says **Needs you: your manager answered** (the RFQ is then under **Needs me**). When the manager approves, the Send button comes back. You still press Send, and you still read the mail first. Approval sends nothing.
 4. When the manager declines, the card shows their reason. The quotation cannot be sent as it is. You have two ways on: change the terms and make the quotation again (the manager is then asked about the new terms), or press **Ask again with this note**. The note is required (10 to 500 characters), whether or not the terms changed; the manager reads it next to their own earlier reason, which stays on the card and in the list of earlier requests.
 4a. **Withdraw this request.** While a request is waiting you may take it back. The request is cancelled as "withdrawn", the manager is told, and the timeline says so. The quotation stays a draft you can edit; nothing is sent, and pressing Send does not ask again behind your back: the draft says the manager has not been asked yet, and **Ask the manager to approve** (no note needed after a withdrawal) asks again. If two requests wait for the same quotation, both are withdrawn together.
-5. Any change to the commercial terms (the option, the cost, the markup, the selling price, the payment terms or the validity) cancels an approval, even one already given, and asks again. The check is made again when you press Send.
+5. Any change to the commercial terms (the option, the cost, the margin, the selling price, the payment terms or the validity) cancels an approval, even one already given, and asks again. The check is made again when you press Send.
 
 As the manager:
 
-1. Your home is the **Approvals** page (the left menu says **Approvals**; a manager has no inbox). Its first list, **Waiting for your approval**, holds the RFQs waiting for you; the second, **RFQs of your coordinators**, holds all their RFQs, read only. Open an RFQ from there or from the alert: its read-only page shows the approval card, with the cost, the markup and the selling price.
+1. Your home is the **Approvals** page (the left menu says **Approvals**; a manager has no inbox). Its first list, **Waiting for your approval**, holds the RFQs waiting for you; the second, **RFQs of your coordinators**, holds all their RFQs, read only. Open an RFQ from there or from the alert: its read-only page shows the approval card, with the cost, the margin and the selling price.
 2. Press **Approve** (you may add a note) or **Decline** (a reason of 10 to 500 characters is needed).
 3. When a coordinator asks again after a decline, you read their note and your earlier reason, and decide the new request.
 4. That is all you can do: you cannot edit, send, claim, pass on or change a price. **Back to approvals** at the bottom of the RFQ's page takes you back to the list.

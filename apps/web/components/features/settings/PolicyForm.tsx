@@ -7,7 +7,6 @@ import { Icon, Card } from '@/components/ui';
 import { T, TD, useLang, useTr } from '@/components/T';
 import { countryName } from '@/lib/rfq';
 import { uiText } from '@/lib/tr';
-import { MarkupNote } from '@/components/features/compare/MarkupNote';
 
 const DAY_NAMES = [uiText('Sunday'), uiText('Monday'), uiText('Tuesday'), uiText('Wednesday'), uiText('Thursday'), uiText('Friday'), uiText('Saturday')];
 const hhmm = (t: string) => t.slice(0, 5);
@@ -36,12 +35,10 @@ export function PolicyForm({ s, canEdit }: { s: Settings; canEdit: boolean }) {
   const [f, setF] = useState({
     unclaimedAlertHours: s.unclaimedAlertHours ?? 4,
     workingDays: s.workingDays, workingStart: hhmm(s.workingStart), workingEnd: hhmm(s.workingEnd), timezone: s.timezone,
-    defaultMarginPct: s.defaultMarginPct == null ? '' : String(s.defaultMarginPct), rfqWaitHours: s.rfqWaitHours ?? 48, quoteCurrency: s.quoteCurrency ?? 'USD',
+    rfqWaitHours: s.rfqWaitHours ?? 48, quoteCurrency: s.quoteCurrency ?? 'USD',
     fxMaxAgeDays: s.fxMaxAgeDays ?? 7, volumetricDivisor: s.volumetricDivisor ?? 6000,
-    approvalMarkupPolicy: s.approvalMarkupPolicy ?? 'none', approvalWaitHours: s.approvalWaitHours ?? 4,
+    approvalWaitHours: s.approvalWaitHours ?? 4,
   });
-  const defaultPct = f.defaultMarginPct.trim() === '' ? null : Number(f.defaultMarginPct.replace(',', '.'));
-  const defaultOk = defaultPct == null || (Number.isFinite(defaultPct) && defaultPct >= 0 && defaultPct < 100);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   // payment terms: OPTIONAL, off by default; the policy fields exist only while the switch is on
   const [pt, setPt] = useState({
@@ -61,8 +58,7 @@ export function PolicyForm({ s, canEdit }: { s: Settings; canEdit: boolean }) {
       if (!days.length || days.some((d) => !Number.isInteger(d) || d < 0 || d > 365)) { setBusy(false); return setSaved({ ok: false, text: tr('Give the standard days as whole numbers from 0 to 365, separated by commas.') }); }
       Object.assign(terms, { paymentTermsStandardDays: days, paymentTermsMaxDays: Math.max(0, Math.trunc(pt.maxDays) || 0) });
     }
-    if (!defaultOk) { setBusy(false); return setSaved({ ok: false, text: tr('Give the default markup as a number from 0 up to (not including) 100, or leave it empty.') }); }
-    const body = { ...f, defaultMarginPct: defaultOk ? defaultPct : null, ...terms, quoteCurrency: f.quoteCurrency.trim().toUpperCase() };
+    const body = { ...f, ...terms, quoteCurrency: f.quoteCurrency.trim().toUpperCase() };
     const r = await apiFetch('/settings/policy', json('PATCH', body));
     setBusy(false);
     if (!r.ok) return setSaved({ ok: false, text: await errorText(r) });
@@ -140,25 +136,16 @@ export function PolicyForm({ s, canEdit }: { s: Settings; canEdit: boolean }) {
         <Card as="section" className="section-card" aria-labelledby="s-sales">
           <h2 id="s-sales"><T>Sales defaults</T></h2>
           <div className="row-2">
-            <label className="field"><span><T>Default markup on cost (%)</T></span><input className="input" type="number" step="0.01" min={0} max={99.99} name="defaultMarginPct" value={f.defaultMarginPct} disabled={ro} onChange={(e) => set('defaultMarginPct', e.target.value)} /><span className="hint-text"><T>Leave empty for no default markup: then the markup is typed on every quotation.</T></span></label>
             <label className="field"><span><T>Wait for partner replies (hours)</T></span><input className="input" type="number" min={1} max={720} name="rfqWaitHours" value={f.rfqWaitHours} disabled={ro} onChange={(e) => set('rfqWaitHours', Number(e.target.value))} /></label>
             <label className="field"><span><T>Quotation currency</T></span><input className="input" name="quoteCurrency" dir="ltr" maxLength={3} value={f.quoteCurrency} disabled={ro} onChange={(e) => set('quoteCurrency', e.target.value)} /></label>
             <label className="field"><span><T>Warn when an exchange rate is older than (days)</T></span><input className="input" type="number" min={1} max={365} name="fxMaxAgeDays" value={f.fxMaxAgeDays} disabled={ro} onChange={(e) => set('fxMaxAgeDays', Number(e.target.value))} /></label>
             <label className="field"><span><T>Volumetric divisor (cm³ per kg)</T></span><input className="input" type="number" min={1000} max={20000} step={1} name="volumetricDivisor" dir="ltr" value={f.volumetricDivisor} disabled={ro} onChange={(e) => set('volumetricDivisor', Number(e.target.value))} /><span className="hint-text"><T>Air freight is charged on the greater of the actual weight and the volume divided by this number. 6000 is the usual value.</T></span></label>
           </div>
-          <MarkupNote cost={1000} pct={defaultOk ? defaultPct : null} currency="" testId="default-markup-preview" />
         </Card>
 
         <Card as="section" className="section-card" aria-labelledby="s-appr" data-testid="approval-policy">
-          <h2 id="s-appr"><T>When a manager's approval is needed</T></h2>
-          <p className="lead"><T>Applies only while the Admin has switched Managers on and a coordinator has a manager. Approval itself arrives in a later round; this is the rule it will follow.</T></p>
-          <label className="field"><span><T>Approve the markup on a quotation</T></span>
-            <select className="input" name="approvalMarkupPolicy" value={f.approvalMarkupPolicy} disabled={ro} onChange={(e) => set('approvalMarkupPolicy', e.target.value as typeof f.approvalMarkupPolicy)}>
-              <option value="none">{tr('Never')}</option>
-              <option value="below_minimum">{tr('When the markup is below the minimum')}</option>
-              <option value="always">{tr('Always')}</option>
-            </select>
-          </label>
+          <h2 id="s-appr"><T>Manager’s approval</T></h2>
+          <p className="lead"><T>Applies only while the Admin has switched Managers on and a coordinator has a manager: then that manager approves the margin of every quotation. There is nothing to choose here.</T></p>
           <label className="field" style={{ maxInlineSize: 260 }}><span><T>Remind the manager once after (working hours)</T></span>
             <input className="input" type="number" min={1} max={240} name="approvalWaitHours" value={f.approvalWaitHours} disabled={ro} onChange={(e) => set('approvalWaitHours', Number(e.target.value))} />
           </label>
@@ -192,7 +179,7 @@ export function PolicyForm({ s, canEdit }: { s: Settings; canEdit: boolean }) {
 
       <Card as="section" className="section-card" aria-labelledby="s-wa-prices" data-testid="whatsapp-prices">
         <h2 id="s-wa-prices"><T>Prices on WhatsApp</T></h2>
-        <p className="lead"><T>Off to start with. While it is off, no cost, markup or price is shown on the staff WhatsApp line, and a manager decides approvals in MARSA Spot from a link. When it is on, a manager may approve or decline by button on WhatsApp, and answers there may show prices.</T></p>
+        <p className="lead"><T>Off to start with. While it is off, no cost, margin or price is shown on the staff WhatsApp line, and a manager decides approvals in MARSA Spot from a link. When it is on, a manager may approve or decline by button on WhatsApp, and answers there may show prices.</T></p>
         <Switch name="whatsappPricesEnabled" checked={prices} disabled={ro} onChange={(v) => void putPrices(v)} title={tr('Allow prices on WhatsApp')} />
         <Result r={pMsg} />
       </Card>

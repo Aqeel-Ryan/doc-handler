@@ -21,13 +21,13 @@ These entries sit under "Records" in the left menu (with Customers and Partners)
 
 ## What Spot never does here
 
-- It does not store or apply tariffs or own rates yet. (Markup rules are a real screen now: see [markup-rules.md](markup-rules.md).)
+- It does not store or apply tariffs or own rates yet. (Margins are set per coordinator now: see [margins.md](margins.md).)
 - The Archive is no longer a coming page: see archive.md.
 - It does not send anything.
 
 ## Things people ask
 
-**Where do I set my markup on cost?** In "Markup rules" (rules by mode, country or customer) and "Default markup on cost (%)" in Policy (Owner only). See [markup-rules.md](markup-rules.md).
+**Where do I set my margin on cost?** You confirm it on each quotation, on the step Set the price. Your default is **My default margin (%)** on Account, and the margins Spot remembers per customer are on the customer's page. See [margins.md](margins.md).
 
 **Where do I enter our own rates?** In Rate sheets (see [rate-sheets.md](rate-sheets.md)); prices from partners come in under "Partner prices" and are entered or corrected by hand there.
 
@@ -35,7 +35,7 @@ These entries sit under "Records" in the left menu (with Customers and Partners)
 
 **When will they come?** In later build rounds; the pages themselves do not give dates.
 
-**Who will manage them later?** The plan says the Owner manages the destination tariff and markup rules. (Rate sheets are a real screen now: the Owner and coordinators manage them.)
+**Who will manage them later?** The plan says the Owner manages the destination tariff. (Rate sheets are a real screen now: the Owner and coordinators manage them.)
 
 **Is "Design system" in the menu?** No. There is a page at /design that shows the app's colours and parts; it is not linked from the menu and is not for daily work.
 

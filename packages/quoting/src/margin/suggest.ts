@@ -2,47 +2,60 @@ import type { Tx } from '@spot/db';
 import { QuotingError } from '../errors.ts';
 import { markupResult, type MarkupResult } from './price.ts';
 
-/** `pct` is null (source 'none') when the Owner set no default markup and no rule applies: MARSA supplies no figure of its own (decision 19). */
-export interface MarginSuggestion { pct: number | null; source: 'rule' | 'default' | 'none'; ruleId?: string; note?: string | null; defaultPct: number | null; mode: string }
+/**
+ * Where a suggested margin comes from (decision 77), in the order it is looked for:
+ * the coordinator's own memory for this customer on this lane, the coordinator's latest memory for this customer on any lane, the coordinator's personal default,
+ * the company default the Owner once set (dormant: kept for companies that still have one), else nothing.
+ */
+export type MarginSource = 'customer_lane' | 'customer' | 'personal_default' | 'company_default' | 'none';
+/** `pct` is null (source 'none') when nothing is remembered and no default is set: MARSA supplies no figure of its own (decision 19). */
+export interface MarginSuggestion { pct: number | null; source: MarginSource; note?: string | null; defaultPct: number | null; mode: string; originLocode: string; destLocode: string }
 
 /**
- * The markup on cost SUGGESTED for an RFQ: the first enabled margin rule by position whose mode, origin country, destination country and customer all match (an empty field of a rule matches
- * anything), else the company default when the Owner set one, else nothing (pct null). It only suggests: a person confirms the markup on the quotation, and the default is never applied silently.
+ * The margin on cost SUGGESTED for an RFQ, for the coordinator who holds it (its assignee). It only suggests: a person confirms the margin on the quotation, and a suggestion is never applied silently.
+ * Order: (a) this coordinator's remembered margin for this customer and this lane (the RFQ's first lane: mode, origin and destination place codes), (b) this coordinator's most recent remembered margin for this
+ * customer on any lane, (c) this coordinator's personal default, (d) the company default when one is set (retired, dormant), (e) none.
  */
 export async function suggestMargin(tx: Tx, o: { rfqId: string }): Promise<MarginSuggestion> {
   const r = (await tx.query(
-    `SELECT r.customer_id, l.mode, COALESCE(o.country, left(l.origin_locode, 2)) AS origin_country, COALESCE(d.country, left(l.dest_locode, 2)) AS dest_country, s.default_margin_pct
+    `SELECT r.customer_id, r.assignee_id, l.mode, l.origin_locode AS origin, l.dest_locode AS dest, s.default_margin_pct AS company_default, u.default_margin_pct AS personal_default
        FROM rfq r JOIN rfq_lane l ON l.rfq_id = r.id AND l.tenant_id = r.tenant_id AND l.seq = (SELECT min(seq) FROM rfq_lane WHERE rfq_id = r.id)
-       LEFT JOIN ref_unlocode o ON o.code = l.origin_locode LEFT JOIN ref_unlocode d ON d.code = l.dest_locode JOIN company_setting s ON s.tenant_id = r.tenant_id WHERE r.id = $1`, [o.rfqId])).rows[0];
+       JOIN company_setting s ON s.tenant_id = r.tenant_id LEFT JOIN app_user u ON u.tenant_id = r.tenant_id AND u.id = r.assignee_id WHERE r.id = $1`, [o.rfqId])).rows[0];
   if (!r) throw new QuotingError('not_found', 'That RFQ could not be found.');
-  const rule = (await tx.query(
-    `SELECT id, margin_pct, note FROM margin_rule WHERE enabled
-       AND (mode IS NULL OR mode = $1) AND (origin_country IS NULL OR trim(origin_country) = $2) AND (dest_country IS NULL OR trim(dest_country) = $3) AND (customer_id IS NULL OR customer_id = $4)
-     ORDER BY position, created_at, id LIMIT 1`, [r.mode, r.origin_country, r.dest_country, r.customer_id])).rows[0];
-  const defaultPct = r.default_margin_pct == null ? null : Number(r.default_margin_pct);
-  if (rule) return { pct: Number(rule.margin_pct), source: 'rule', ruleId: rule.id, note: rule.note, defaultPct, mode: r.mode };
-  return defaultPct == null ? { pct: null, source: 'none', defaultPct: null, mode: r.mode } : { pct: defaultPct, source: 'default', defaultPct, mode: r.mode };
+  const company = r.company_default == null ? null : Number(r.company_default);
+  const base = { defaultPct: company, mode: r.mode as string, originLocode: (r.origin as string | null) ?? '', destLocode: (r.dest as string | null) ?? '' };
+  if (r.customer_id && r.assignee_id) {
+    const lane = (await tx.query(
+      `SELECT margin_pct FROM customer_margin WHERE customer_id = $1 AND user_id = $2 AND mode = $3 AND origin_locode IS NOT DISTINCT FROM $4 AND dest_locode IS NOT DISTINCT FROM $5`, [r.customer_id, r.assignee_id, r.mode, r.origin, r.dest])).rows[0];
+    if (lane) return { ...base, pct: Number(lane.margin_pct), source: 'customer_lane' };
+    const any = (await tx.query(`SELECT margin_pct FROM customer_margin WHERE customer_id = $1 AND user_id = $2 ORDER BY updated_at DESC, id LIMIT 1`, [r.customer_id, r.assignee_id])).rows[0];
+    if (any) return { ...base, pct: Number(any.margin_pct), source: 'customer' };
+  }
+  if (r.personal_default != null) return { ...base, pct: Number(r.personal_default), source: 'personal_default' };
+  return company == null ? { ...base, pct: null, source: 'none' } : { ...base, pct: company, source: 'company_default' };
 }
 
-/** The company's optional minimum markup on cost for a mode (company_setting.min_margin_pct, per mode; absent or null = off). */
-export async function minimumMarginFor(tx: Tx, mode: string): Promise<number | null> {
-  const m = (await tx.query(`SELECT min_margin_pct FROM company_setting`)).rows[0]?.min_margin_pct as Record<string, unknown> | undefined;
-  const v = m?.[mode];
-  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+/**
+ * Remembers the margin a SENT quotation was made at, for the sender and the RFQ's customer and first lane (set_how 'quoted'). Called only from the place that records a sent quotation, never from a draft.
+ * Nothing is written for an RFQ with no customer.
+ */
+export async function rememberQuotedMargin(tx: Tx, o: { rfqId: string; userId: string; marginPct: number }): Promise<void> {
+  const r = (await tx.query(
+    `SELECT r.customer_id, l.mode, l.origin_locode AS origin, l.dest_locode AS dest
+       FROM rfq r JOIN rfq_lane l ON l.rfq_id = r.id AND l.tenant_id = r.tenant_id AND l.seq = (SELECT min(seq) FROM rfq_lane WHERE rfq_id = r.id) WHERE r.id = $1`, [o.rfqId])).rows[0];
+  if (!r?.customer_id) return;
+  await tx.query(
+    `INSERT INTO customer_margin (tenant_id, customer_id, user_id, mode, origin_locode, dest_locode, margin_pct, set_how, updated_at) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, 'quoted', now())
+     ON CONFLICT (tenant_id, customer_id, user_id, mode, (coalesce(origin_locode, '')), (coalesce(dest_locode, ''))) DO UPDATE SET margin_pct = EXCLUDED.margin_pct, set_how = 'quoted', updated_at = now()`,
+    [r.customer_id, o.userId, r.mode, r.origin, r.dest, o.marginPct]);
 }
 
-/** A warning (never a block) when the markup `pct` is under the company's minimum for the mode; null when there is no minimum or the markup reaches it. */
-export async function minimumMarginWarning(tx: Tx, mode: string, pct: number): Promise<string | null> {
-  const min = await minimumMarginFor(tx, mode);
-  return min != null && pct < min ? minimumWarningText(mode, pct, min) : null;
-}
-export const minimumWarningText = (mode: string, pct: number, min: number): string => `A markup on cost of ${pct}% is below the company’s minimum of ${min}% for ${mode}. You can still go on.`;
-
-/** The cost, the suggested markup and what the price, profit and margin of the sell price would be at it: for showing, never for sending. Null when there is no chosen option. */
+/** The cost, the suggested margin and what the price, profit and profit as a share of the selling price would be at it: for showing, never for sending. Null parts when there is no chosen option. */
 export async function marginPreview(tx: Tx, rfqId: string): Promise<{ suggestion: MarginSuggestion; minimum: number | null; below: boolean; cost: { amount: number; currency: string } | null; price: number | null; result: MarkupResult | null }> {
   const suggestion = await suggestMargin(tx, { rfqId });
-  const minimum = await minimumMarginFor(tx, suggestion.mode);
   const o = (await tx.query(`SELECT o.price, trim(o.currency) AS currency FROM rfq r JOIN quote_option o ON o.tenant_id = r.tenant_id AND o.id = r.chosen_option_id WHERE r.id = $1`, [rfqId])).rows[0];
   const cost = o?.price != null ? { amount: Number(o.price), currency: o.currency as string } : null;
-  return { suggestion, minimum, below: minimum != null && suggestion.pct != null && suggestion.pct < minimum, cost, price: cost && cost.amount > 0 && suggestion.pct != null ? markupResult(cost.amount, suggestion.pct).sell : null, result: cost && cost.amount > 0 && suggestion.pct != null ? markupResult(cost.amount, suggestion.pct) : null };
+  const result = cost && cost.amount > 0 && suggestion.pct != null ? markupResult(cost.amount, suggestion.pct) : null;
+  // the company minimum no longer exists as a warning (decision 77): the fields stay in the answer so an older page does not break
+  return { suggestion, minimum: null, below: false, cost, price: result ? result.sell : null, result };
 }

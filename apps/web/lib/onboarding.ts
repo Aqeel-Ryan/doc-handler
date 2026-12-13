@@ -20,7 +20,6 @@ const SETS: Record<OnboardingRole, OnboardingText[]> = {
   owner: [
     { id: 'owner.days', kind: 'choice', text: uiText('Which days does your team work?'), options: [{ id: 'sun_thu', label: uiText('Sunday to Thursday') }, { id: 'mon_fri', label: uiText('Monday to Friday') }] },
     { id: 'owner.currency', kind: 'choice', text: uiText('Which currency do your quotations use?'), options: [{ id: 'usd', label: uiText('US dollar (USD)') }, { id: 'eur', label: uiText('Euro (EUR)') }, { id: 'aed', label: uiText('UAE dirham (AED)') }, { id: 'qar', label: uiText('Qatari riyal (QAR)') }, { id: 'sar', label: uiText('Saudi riyal (SAR)') }] },
-    { id: 'owner.markup', kind: 'text', text: uiText('What default markup on cost, in percent, should MARSA start from?'), options: [], placeholder: '12', hint: uiText('A number from 0 up to (not including) 100. Leave it empty to set no default markup.') },
     { id: 'owner.terms', kind: 'choice', text: uiText('Do you offer payment terms on quotations?'), options: YES_NO(uiText('Yes, offer payment terms'), uiText('No, quotations carry no payment terms')) },
     { id: 'owner.wait', kind: 'choice', text: uiText('How long should MARSA wait for partner replies?'), options: [{ id: 'h24', label: uiText('1 day (24 hours)') }, { id: 'h48', label: uiText('2 days (48 hours)') }, { id: 'h72', label: uiText('3 days (72 hours)') }] },
   ],

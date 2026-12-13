@@ -221,6 +221,9 @@ Every new route is in `apps/api/test/access-walk.db.test.ts` (the first test fai
 | `POST /rfqs/:id/cargo-facts/remove` | RFQ | a person removes a fact that was read wrongly (`{ key }`, one of five words) |
 | `GET /me/lcl-digest` | person's own | switch, address and digests of the caller only; 404 for everyone who writes no mail; no id in the path |
 | `PUT /me/lcl-digest/address` | person's own | the caller's own address, inside the company only (422); no id in the path or the body |
+| `GET /me/default-margin`, `PUT /me/default-margin` | person's own | the caller's own default margin (decision 77); 404 for a Manager, a plain Owner and the Admin; no id in the path or the body |
+| `GET /customers/:id/margins` | people who work RFQs, own rows | the caller's own remembered margins for that customer; 404 for a Manager, the Owner and the Admin (they see none of it); another company's customer 404 |
+| `PUT /customers/:id/margins/:marginId`, `DELETE /customers/:id/margins/:marginId` | person's own | only the caller's own row (another coordinator's id is 404); body `{ marginPct }` 0 up to under 100; audited without the figure |
 
 The switch itself is the existing `PUT /me/choices/:key` and `POST /me/choices/change` (key `lcl_digest`); `apps/api/test/lcl-digest-api.db.test.ts` proves one person's answer never reaches another's. The reply of a colleague reaches the RFQ by the intake (`handleInbound`), not by a route.
 

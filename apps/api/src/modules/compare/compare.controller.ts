@@ -93,11 +93,11 @@ const ruleBody = z.object({
 @Controller('margin-rules')
 export class MarginRulesController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
-  private must(req: AuthedRequest) { if (!can(req.session, 'margin.manage')) throw forbidden('Only the Owner can change markup rules.'); }
+  private must(req: AuthedRequest) { if (!can(req.session, 'margin.manage')) throw forbidden('Only the Owner can change margin rules.'); }
   private in<T>(req: AuthedRequest, fn: (tx: Tx) => Promise<T>) { return withTenant(this.deps.db, req.tenantId, fn).catch(quotingError); }
 
   @Get() async list(@Req() req: AuthedRequest) {
-    if (!can(req.session, 'margin.manage') && !can(req.session, 'rfq.work')) throw forbidden('You cannot see markup rules.');
+    if (!can(req.session, 'margin.manage') && !can(req.session, 'rfq.work')) throw forbidden('You cannot see margin rules.');
     return this.in(req, async (tx) => {
       const s = (await tx.query(`SELECT default_margin_pct, min_margin_pct FROM company_setting`)).rows[0] ?? {};
       const defaultPct = s.default_margin_pct == null ? null : Number(s.default_margin_pct);   // null: the Owner set none (MARSA supplies no figure)
@@ -108,12 +108,12 @@ export class MarginRulesController {
   /** What a markup on cost comes to: `?cost=1000&pct=12` gives sell, profit and the margin of the sell price (the one definition, `markupResult`). For showing next to any place a markup is typed. */
   @Get('preview') preview(@Query('cost') cost: string | undefined, @Query('pct') pct: string | undefined) {
     const c = Number(cost), p = Number(pct);
-    if (cost === undefined || pct === undefined || cost.trim() === '' || pct.trim() === '' || !Number.isFinite(c) || !Number.isFinite(p) || c <= 0 || c > 1e12 || p < 0 || p >= 100) throw new Coded(400, 'invalid', 'Give a cost above zero and a markup on cost from 0 up to (not including) 100 percent.');
+    if (cost === undefined || pct === undefined || cost.trim() === '' || pct.trim() === '' || !Number.isFinite(c) || !Number.isFinite(p) || c <= 0 || c > 1e12 || p < 0 || p >= 100) throw new Coded(400, 'invalid', 'Give a cost above zero and a margin on cost from 0 up to (not including) 100 percent.');
     return markupResult(c, p);
   }
   @Post() create(@Req() req: AuthedRequest, @Body() body: unknown) {
     this.must(req);
-    const b = parse(ruleBody, body, 'That markup rule is not valid.');
+    const b = parse(ruleBody, body, 'That margin rule is not valid.');
     return this.in(req, (tx) => createMarginRule(tx, req.actor, b));
   }
   @Put('order') @HttpCode(200)
@@ -125,7 +125,7 @@ export class MarginRulesController {
   @Patch(':rid') patch(@Req() req: AuthedRequest, @Param('rid') rid: string, @Body() body: unknown) {
     this.must(req);
     if (!UUID.test(rid)) throw notFound();
-    const b = parse(ruleBody, body, 'That markup rule is not valid.');
+    const b = parse(ruleBody, body, 'That margin rule is not valid.');
     return this.in(req, (tx) => updateMarginRule(tx, req.actor, rid, b));
   }
   @Delete(':rid') @HttpCode(200)

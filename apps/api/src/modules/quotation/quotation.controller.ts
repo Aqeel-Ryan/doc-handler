@@ -98,14 +98,14 @@ export class QuotationController {
   /** Makes the draft: the margin must be confirmed in the body (there is no default). Returns the quotation, its draft, and the minimum-margin warning when it applies. */
   @Post() @HttpCode(200)
   async make(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
-    const b = parse(quoteBody, body, 'Confirm the markup on cost (0 to 99.99 percent), give the date the quotation is valid until, and choose the language of the quotation.');
+    const b = parse(quoteBody, body, 'Confirm the margin on cost (0 to 99.99 percent), give the date the quotation is valid until, and choose the language of the quotation.');
     return this.draft(req, id, b, false);
   }
 
   /** A new version over one that was already sent. */
   @Post('revise') @HttpCode(200)
   async revise(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
-    const b = parse(quoteBody, body, 'Confirm the markup on cost (0 to 99.99 percent), give the date the quotation is valid until, and choose the language of the quotation.');
+    const b = parse(quoteBody, body, 'Confirm the margin on cost (0 to 99.99 percent), give the date the quotation is valid until, and choose the language of the quotation.');
     return this.draft(req, id, b, true);
   }
 

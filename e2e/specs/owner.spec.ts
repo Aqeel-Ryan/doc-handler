@@ -8,35 +8,36 @@ test.use({ who: 'owner' });
 const say = (lang: Lang, en: string, ar: string) => (lang === 'ar' ? ar : en);
 
 test.describe('the Owner: policy', () => {
-  test('edits the policy: the markup approval choice and the default markup are saved and kept; the page has the Owner\'s fields only', async ({ page }, info) => {
+  test('edits the policy: the approval reminder is saved and kept; the page has the Owner\'s fields only, and no margin or approval-choice controls (decision 77)', async ({ page }, info) => {
     await page.goto('/policy');
     await expect(page.getByTestId('approval-policy')).toBeVisible();
-    const choice = page.locator('select[name="approvalMarkupPolicy"]');
+    await expect(page.locator('select[name="approvalMarkupPolicy"]')).toHaveCount(0);   // the Owner no longer chooses when approval is needed
+    await expect(page.locator('input[name="defaultMarginPct"]')).toHaveCount(0);        // nor a default margin
+    await expect(page.locator('input[name^="min-"]')).toHaveCount(0);                    // nor a minimum
     const wait = page.locator('input[name="approvalWaitHours"]');
-    const was = await choice.inputValue();
-    const next = was === 'below_minimum' ? 'always' : 'below_minimum';
-    await choice.selectOption(next);
+    const was = await wait.inputValue();
+    const next = was === '6' ? '5' : '6';
+    await wait.fill(next);
     await page.locator('form button[type="submit"]').first().click();
     await expect(page.locator('.status-line.ok').first()).toBeVisible();
     await page.reload();
-    await expect(page.locator('select[name="approvalMarkupPolicy"]')).toHaveValue(next);
-    await expect(wait).toBeVisible();
+    await expect(page.locator('input[name="approvalWaitHours"]')).toHaveValue(next);
     // the change is a business event the Owner can read in the audit log
     const log = await apiGet<Array<{ action: string }> | { items?: Array<{ action: string }> }>(page, '/audit');
     const rows = Array.isArray(log) ? log : (log.items ?? []);
     expect(rows.some((r) => r.action === 'settings.policy_changed')).toBe(true);
-    await page.locator('select[name="approvalMarkupPolicy"]').selectOption(was);
+    await page.locator('input[name="approvalWaitHours"]').fill(was);
     await page.locator('form button[type="submit"]').first().click();
     await expect(page.locator('.status-line.ok').first()).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', langOf(info));
   });
 
-  test('has the policy links (email templates, sanctions reviewers), the markup rules and the destination tariff, and no RFQ, partner or rate-sheet pages', async ({ page }) => {
+  test('has the policy links (email templates, sanctions reviewers), and the destination tariff, and no RFQ, partner, rate-sheet or margin-rules pages', async ({ page }) => {
     await page.goto('/policy');
     const rail = page.locator('nav.sidebar .side-body, nav.sidebar #side-body').first();
-    for (const href of ['/reports', '/policy', '/customers', '/margin-rules', '/destination-tariff', '/settings/email-templates', '/settings/sanctions', '/audit']) await expect(rail.locator(`a[href="${href}"]`)).toHaveCount(1);
-    for (const href of ['/rfqs', '/rfqs/new', '/partners', '/rate-sheets', '/archive', '/mailboxes', '/team', '/inbox']) await expect(rail.locator(`a[href="${href}"]`), href).toHaveCount(0);
-    for (const href of ['/margin-rules', '/destination-tariff', '/settings/email-templates', '/customers']) {
+    for (const href of ['/reports', '/policy', '/customers', '/destination-tariff', '/settings/email-templates', '/settings/sanctions', '/audit']) await expect(rail.locator(`a[href="${href}"]`)).toHaveCount(1);
+    for (const href of ['/margin-rules', '/rfqs', '/rfqs/new', '/partners', '/rate-sheets', '/archive', '/mailboxes', '/team', '/inbox']) await expect(rail.locator(`a[href="${href}"]`), href).toHaveCount(0);
+    for (const href of ['/destination-tariff', '/settings/email-templates', '/customers']) {
       await page.goto(href);
       await expect(page.locator('main h1')).toBeVisible();
     }

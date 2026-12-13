@@ -50,7 +50,7 @@ When the RFQ has two lanes (for example a sea lane and a road lane that join), n
 - A request never names the customer, the contact, the requester or our margin, and an edit that adds them is refused.
 - It never asks the same partner twice for the same RFQ while a request is open.
 - It never turns a reply from an unverified sender into a price.
-- It never adds a markup or writes the customer quotation on this step: that is **Compare prices**, **Set the price** and **Send the quotation** (see [compare-and-quotation.md](compare-and-quotation.md)).
+- It never adds a margin or writes the customer quotation on this step: that is **Compare prices**, **Set the price** and **Send the quotation** (see [compare-and-quotation.md](compare-and-quotation.md)).
 
 ## Things people ask
 

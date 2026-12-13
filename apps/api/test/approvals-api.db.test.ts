@@ -51,7 +51,7 @@ beforeAll(async () => {
   // company B
   const b = await company('Approvals Other Freight', 'approvals-b.test', ['bea'], { manager: 'bob' });
   B = b.tenant; bCoord = b.who[1]!; bManager = b.manager!; bAdmin = b.admin;
-  // the Owner's policy: ask for approval of a markup below the minimum
+  // the Owner's old policy values are still storable but retired (decision 77): approval is asked for every margin whatever they say
   await must(call('PATCH', '/settings/policy', owner, { approvalMarkupPolicy: 'below_minimum', minMarginPct: { FCL: 10 }, approvalWaitHours: 4 }));
   for (const [who, email] of [[sara, 'sara@approvals-a.test']] as const) await q(A, `INSERT INTO mailbox (tenant_id, user_id, kind, provider, address, send_allowed) VALUES (app_current_tenant(), $1, 'personal', 'imap', $2, true)`, [who.id, email]);
 }, 180_000);
@@ -63,16 +63,14 @@ afterAll(async () => {
   await closeDbs();
 });
 
-describe('a markup below the minimum waits for the manager, and approval never sends', () => {
+describe('the margin of every quotation waits for the manager, and approval never sends', () => {
   let id = '', d: any;
   it('[check:approval_before_send] the draft is prepared, the send is blocked with the manager\'s name, and nothing leaves', async () => {
     id = await rfqFor(sara);
-    const ok = await draft(id, sara, 10);   // at the minimum: no request
-    expect(ok.status).toBe(200); expect(ok.json.approval.needs).toEqual([]);
     const r = await draft(id, sara, 6);
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     d = r.json;
-    expect(d.approval).toMatchObject({ blocked: true, waitingFor: 'mina Manager', needs: [{ kind: 'markup', status: 'pending', code: 'markup_below_minimum' }] });
+    expect(d.approval).toMatchObject({ blocked: true, waitingFor: 'mina Manager', needs: [{ kind: 'markup', status: 'pending', code: 'markup_always' }] });
     expect(d.draft.approval).toMatchObject({ blocked: true, code: 'waiting_for_approval' });
     expect(d.draft.body + d.draft.subject).not.toMatch(/approv|markup|margin|1000|Secret Partner/i);   // nothing about this reaches the customer
     fakeOutbox.mails.length = 0;
@@ -83,7 +81,7 @@ describe('a markup below the minimum waits for the manager, and approval never s
     // the manager was alerted, once
     const alerts = (await call('GET', '/alerts', mina)).json.items as Array<{ kind: string; text: string; rfqId: string }>;
     expect(alerts.filter((x) => x.kind === 'approval_needed' && x.rfqId === id)).toHaveLength(1);
-    expect(alerts.find((x) => x.kind === 'approval_needed')!.text).toMatch(/^RFQ-\S+ needs your approval: markup\.$/);
+    expect(alerts.find((x) => x.kind === 'approval_needed')!.text).toMatch(/^RFQ-\S+ needs your approval: margin\.$/);
   });
 
   it('who may read the approvals: the coordinator and their manager; nobody else (404)', async () => {

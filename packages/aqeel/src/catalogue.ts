@@ -11,8 +11,9 @@ const MODE = z.enum(['FCL', 'LCL', 'AIR', 'FTL', 'LTL']);
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const ASKS = ['rate', 'currency_unit', 'validity', 'transit', 'departure', 'carrier', 'routing', 'coverage'] as const;
 export const SCREENS = ['rfqs', 'new_rfq', 'rfq', 'triage', 'customers', 'partners', 'rate_sheets', 'margin_rules', 'exchange_rates', 'destination_tariff', 'archive', 'mailboxes', 'alerts', 'team', 'settings', 'account', 'audit'] as const;
+// margin_rules: the Markup rules page is gone (decision 77); the name stays so the frozen tool description is unchanged, and it now opens Customers, where each customer's margins are.
 export const SCREEN_PATH: Record<(typeof SCREENS)[number], string> = {
-  rfqs: '/rfqs', new_rfq: '/rfqs/new', rfq: '/rfqs/:id', triage: '/triage', customers: '/customers', partners: '/partners', rate_sheets: '/rate-sheets', margin_rules: '/margin-rules',
+  rfqs: '/rfqs', new_rfq: '/rfqs/new', rfq: '/rfqs/:id', triage: '/triage', customers: '/customers', partners: '/partners', rate_sheets: '/rate-sheets', margin_rules: '/customers',
   exchange_rates: '/exchange-rates', destination_tariff: '/destination-tariff', archive: '/archive', mailboxes: '/mailboxes', alerts: '/alerts', team: '/team', settings: '/settings', account: '/account', audit: '/audit',
 };
 

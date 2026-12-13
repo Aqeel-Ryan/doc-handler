@@ -93,14 +93,14 @@ describe('the Admin\'s interview', () => {
 });
 
 describe('the Owner\'s interview', () => {
-  it('every answer set at once: only the five policy settings change; Send, sanctions, security, cost, approvals and WhatsApp prices stand exactly as they were', async () => {
+  it('every answer set at once: only the four policy settings change; Send, sanctions, security, cost, approvals and WhatsApp prices stand exactly as they were', async () => {
     const before = await row();
-    const answers = { 'owner.days': 'mon_fri', 'owner.currency': 'eur', 'owner.markup': '14', 'owner.terms': 'yes', 'owner.wait': 'h72' };
+    const answers = { 'owner.days': 'mon_fri', 'owner.currency': 'eur', 'owner.terms': 'yes', 'owner.wait': 'h72' };
     const r = await call('POST', '/settings/onboarding', owner, { confirmed: true, answers });
     expect(r.json.state).toBe('done');
     const after = await row();
-    expect([after.working_days, after.quote_currency, Number(after.default_margin_pct), after.payment_terms_enabled, after.rfq_wait_hours]).toEqual([[1, 2, 3, 4, 5], 'EUR', 14, true, 72]);
-    const set = ['working_days', 'quote_currency', 'default_margin_pct', 'payment_terms_enabled', 'rfq_wait_hours'];
+    expect([after.working_days, after.quote_currency, after.payment_terms_enabled, after.rfq_wait_hours]).toEqual([[1, 2, 3, 4, 5], 'EUR', true, 72]);
+    const set = ['working_days', 'quote_currency', 'payment_terms_enabled', 'rfq_wait_hours'];
     expect(without(after, set)).toEqual(without(before, set));
     for (const c of ['send_hourly_cap', 'sanctions_max_age_days', 'sanctions_review_threshold', 'blocked_countries', 'mfa_required', 'mail_via_gateway', 'image_reads_per_day', 'aqeel_enabled', 'approval_markup_policy', 'approval_wait_hours', 'whatsapp_prices_enabled', 'min_margin_pct']) expect(after[c], c).toEqual(before[c]);
     expect((await audits('settings.policy_changed')).length).toBe(1);
@@ -108,7 +108,7 @@ describe('the Owner\'s interview', () => {
   });
   it('"not sure" for everything saves nothing and still marks it done; skipping marks it skipped and saves nothing', async () => {
     const before = await row();
-    const all = { 'owner.days': 'unsure', 'owner.currency': 'unsure', 'owner.markup': 'unsure', 'owner.terms': 'unsure', 'owner.wait': 'unsure' };
+    const all = { 'owner.days': 'unsure', 'owner.currency': 'unsure', 'owner.terms': 'unsure', 'owner.wait': 'unsure' };
     expect((await call('POST', '/settings/onboarding', owner, { confirmed: true, answers: all })).json).toMatchObject({ state: 'done', card: [] });
     expect((await call('POST', '/settings/onboarding', owner, { skip: true })).json.state).toBe('skipped');
     expect(await row()).toEqual(before);

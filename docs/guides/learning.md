@@ -22,7 +22,7 @@ Spot learns only from what people confirm. Each entry is one exact phrase (a pla
 
 ## What Spot never does here
 
-- It never suggests a coverage answer, anything about price (the markup, the option, which price, the currency or unit of a partner's quote, a figure, a row of a sheet, a tariff), a sanctions decision, a manager's approval, Send, or a number read from an image. Those are always your answer.
+- It never suggests a coverage answer, anything about price (the margin, the option, which price, the currency or unit of a partner's quote, a figure, a row of a sheet, a tariff), a sanctions decision, a manager's approval, Send, or a number read from an image. Those are always your answer.
 - It never puts a learned entry into a request to a model: entries are applied by Spot itself after reading.
 - Nothing is learned from a mail's wording by itself: only from a person's confirmation or correction.
 

@@ -36,7 +36,7 @@ export function Quotation({ rfqId, canEdit, data }: { rfqId: string; canEdit: bo
   const sent = q?.status === 'sent' || q?.status === 'accepted';
   return (
     <Card as="section" className="section-card" aria-labelledby="quote-h" data-testid="quotation">
-      <div className="title-row"><h2 id="quote-h"><T>Quotation</T></h2><InfoTip testId="quotation-note"><T>The quotation shows the selling price only: never the cost, the markup or who the partner is. Nothing is sent until you press Send.</T></InfoTip></div>
+      <div className="title-row"><h2 id="quote-h"><T>Quotation</T></h2><InfoTip testId="quotation-note"><T>The quotation shows the selling price only: never the cost, the margin or who the partner is. Nothing is sent until you press Send.</T></InfoTip></div>
       {(data.fxWarnings ?? []).map((w) => <p key={w.code} className="notice" role="status" data-testid="quotation-fx-warning" dir="auto"><Icon name="alert" size={16} /> <ReasonText r={w} /></p>)}
       {!q && data.chosen && !data.chosen.usable && <p className="notice" role="status" data-testid="quotation-unusable"><T>The chosen option can no longer be used (the prices were compared again, or it is not eligible). Choose an option again in the comparison.</T></p>}
       {revising && data.chosen?.usable && canEdit && <MarginForm rfqId={rfqId} data={data} revise onDone={() => setRevising(false)} />}
@@ -70,7 +70,7 @@ function Summary({ q, rfqId }: { q: NonNullable<QuotationData['quotation']>; rfq
         {q.replaces && <div><dt><T>Replaces</T></dt><dd data-testid="quotation-replaces"><T vars={{ n: q.replaces.version, when: formatWhen(q.replaces.sentAt, lang, zone) }}>{'Version {n}, sent on {when}'}</T></dd></div>}
         <div><dt><T>PDF</T></dt><dd>{q.hasPdf ? <a className="task-link" href={`/api/proxy/rfqs/${encodeURIComponent(rfqId)}/quotation/pdf?version=${q.version}`} target="_blank" rel="noreferrer" data-testid="quotation-pdf"><Icon name="file" size={16} /> <T>Open the PDF</T></a> : <span className="muted"><T>none</T></span>}</dd></div>
       </dl>
-      <div className="note-box" data-testid="quotation-inside"><Icon name="lock" /><span><T vars={{ cost: money(q.cost), markup: String(q.marginPct), margin: q.marginOfSellPct.toFixed(2), profit: money(q.profit) }}>{'For you only (never on the PDF or in the mail): cost {cost}, markup on cost {markup}%, margin of the sell price {margin}%, profit {profit}.'}</T></span></div>
+      <div className="note-box" data-testid="quotation-inside"><Icon name="lock" /><span><T vars={{ cost: money(q.cost), markup: String(q.marginPct), margin: q.marginOfSellPct.toFixed(2), profit: money(q.profit) }}>{'For you only (never on the PDF or in the mail): cost {cost}, margin on cost {markup}%, profit as a share of the selling price {margin}%, profit {profit}.'}</T></span></div>
       {q.exclusions.length > 0 && (
         <div className="notice" data-testid="quotation-exclusions" role="status">
           <p style={{ margin: 0 }}><b><T>The quotation states that this is not included:</T></b></p>
@@ -79,7 +79,6 @@ function Summary({ q, rfqId }: { q: NonNullable<QuotationData['quotation']>; rfq
       )}
       {q.terms && <p style={{ margin: 0 }} data-testid="quotation-terms"><b><T>Payment terms</T>:</b> <TermsWords t={q.terms} /></p>}
       {(q.warnings ?? []).map((w) => <CreditLimitWarning key={w.code} w={w} />)}
-      {q.belowMinimum && q.minimumWarning && <p className="notice" role="status" data-testid="quotation-below-min"><T>The markup on cost is below the company’s minimum. You can still go on.</T></p>}
       <p className="muted small" style={{ margin: 0 }}>{formatWhen(q.createdAt, lang, zone)}</p>
     </div>
   );
@@ -178,8 +177,6 @@ export function MarginForm({ rfqId, data, revise, onDone, review }: { rfqId: str
   const [msg, setMsg] = useState<Said>(null);
   const pct = parsePct(text);
   const cost = data.chosen?.cost ?? null, cur = data.chosen?.currency ?? '';
-  const min = data.margin?.minimumPct ?? null;
-  const below = pct != null && min != null && pct < min;
   const termsPending = !!pol && (kind === '' || (kind === 'credit' && days === 0));
   const validMissing = validUntil === '';
   const ready = confirmed && pct != null && !termsPending && !validMissing && !validPast;
@@ -195,7 +192,7 @@ export function MarginForm({ rfqId, data, revise, onDone, review }: { rfqId: str
   }
   return (
     <div className="stack" data-testid="margin-form">
-      <h3 style={{ margin: 0 }}><T>Confirm the markup on cost</T></h3>
+      <h3 style={{ margin: 0 }}><T>Confirm the margin on cost</T></h3>
       {data.chosen && data.chosen.unpriced.length > 0 && (
         <div className="notice" data-testid="form-exclusions" role="status">
           <p style={{ margin: 0 }}><b><T>This quotation will state that this is not included:</T></b></p>
@@ -226,20 +223,19 @@ export function MarginForm({ rfqId, data, revise, onDone, review }: { rfqId: str
         </div>
       )}
       {asking && <AskOnce inline choices={asking} onDone={() => { setAsking(null); void apiFetch('/me/choices/pending?keys=quotation_routing').then(async (r) => { if (r.ok) setShowRouting(((await r.json()) as PendingAnswer).values.quotation_routing === 'show'); }).catch(() => null); }} />}
-      {sug == null && <p className="notice info" role="status" data-testid="margin-none-set"><Icon name="info" size={16} /> <T>No default markup is set: type the markup</T></p>}
+      {sug == null && <p className="notice info" role="status" data-testid="margin-none-set"><Icon name="info" size={16} /> <T>Nothing is remembered and no default margin is set: type the margin</T></p>}
       {sug != null && (
         <div className="row-wrap" data-testid="margin-suggestion">
-          <span><T vars={{ pct: String(sug) }}>{'Suggested markup on cost: {pct}%'}</T>{data.margin?.source === 'rule' ? <> (<T>from a markup rule</T>)</> : <> (<T>the company’s usual</T>)</>}</span>
-          {!review && <button type="button" className="button" data-testid="margin-use" disabled={confirmed && text === String(sug)} onClick={() => { setText(String(sug)); setConfirmed(true); }}><Icon name="check" /><T>Use this markup</T></button>}
+          <span data-testid="margin-source" data-source={data.margin?.source ?? ''}><T vars={{ pct: String(sug) }}>{'Suggested margin: {pct}%'}</T> ({data.margin?.source === 'customer_lane' ? <T>your last quote to this customer on this lane</T> : data.margin?.source === 'customer' ? <T>your last quote to this customer</T> : data.margin?.source === 'personal_default' ? <T>your default</T> : <T>the company’s usual</T>})</span>
+          {!review && <button type="button" className="button" data-testid="margin-use" disabled={confirmed && text === String(sug)} onClick={() => { setText(String(sug)); setConfirmed(true); }}><Icon name="check" /><T>Use this margin</T></button>}
         </div>
       )}
-      <label className="field" style={{ maxInlineSize: 220 }}><span><T>Markup on cost (%)</T></span>
+      <label className="field" style={{ maxInlineSize: 220 }}><span><T>Margin on cost (%)</T></span>
         <input className="input" name="marginPct" inputMode="decimal" value={text} onChange={(e) => { setText(e.target.value); setConfirmed(true); }} data-testid="margin-input" aria-invalid={text !== '' && pct == null} /></label>
       {text !== '' && pct == null && <p className="form-error" role="alert"><T>Give a number from 0 up to (not including) 100.</T></p>}
-      {!review && !confirmed && <p className="muted" style={{ margin: 0 }} data-testid="margin-unconfirmed"><T>The markup is yours to decide: press “Use this markup” or type one. The draft is not made until you do.</T></p>}
+      {!review && !confirmed && <p className="muted" style={{ margin: 0 }} data-testid="margin-unconfirmed"><T>The margin is yours to decide: press “Use this margin” or type one. The draft is not made until you do.</T></p>}
       {ready && cost != null && <MarkupNote cost={cost} pct={pct} currency={cur} testId="margin-preview" />}
-      {below && <p className="notice" role="status" data-testid="margin-below-min"><T vars={{ min: String(min) }}>{'This markup on cost is below the company’s minimum of {min}%. You can still go on.'}</T></p>}
-      {data.approval && ((data.approval.markupPolicy === 'always' && pct != null) || (data.approval.markupPolicy === 'below_minimum' && below)) && <p className="notice info" role="status" data-testid="margin-needs-approval"><Icon name="info" size={16} /> <T vars={{ name: data.approval.manager }}>{'{name} is asked to approve this markup. The draft is made, and it can be sent once they approve.'}</T></p>}
+      {data.approval && pct != null && <p className="notice info" role="status" data-testid="margin-needs-approval"><Icon name="info" size={16} /> <T vars={{ name: data.approval.manager }}>{'{name} is asked to approve this margin. The draft is made, and it can be sent once they approve.'}</T></p>}
       <div className="stack" data-testid="validity-choice">
         <label className="field" style={{ maxInlineSize: 220 }}><span><T>Valid until</T></span>
           <input className="input" type="date" name="validUntil" dir="ltr" value={validUntil} min={today} onChange={(e) => setValidUntil(e.target.value)} data-testid="valid-until-input" aria-invalid={validPast} /></label>

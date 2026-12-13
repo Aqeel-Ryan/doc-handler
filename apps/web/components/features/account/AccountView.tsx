@@ -11,10 +11,11 @@ import { ROLE_NAME } from '@/lib/roles';
 type Msg = { ok: boolean; text: string } | null;
 const Line = ({ m }: { m: Msg }) => m ? <p className={`status-line ${m.ok ? 'ok' : 'bad'}`} role={m.ok ? 'status' : 'alert'} style={{ margin: 0 }}><Icon name={m.ok ? 'check' : 'alert'} size={18} />{m.text}</p> : null;
 
-export function AccountView({ me }: { me: Me }) {
+export function AccountView({ me, defaultMargin }: { me: Me; /** The person's own default margin on cost (null: not set); undefined: this person does not work RFQs and has none. */ defaultMargin?: number | null }) {
   return (
     <div className="stack">
       <Profile me={me} />
+      {defaultMargin !== undefined && <DefaultMargin initial={defaultMargin} />}
       <Password />
       <TwoStep mfa={me.mfa} />
     </div>
@@ -53,6 +54,41 @@ function Profile({ me }: { me: Me }) {
         <label className="field"><span><T>Handle</T></span>
           <input className="input" name="handle" dir="ltr" defaultValue={me.user.handle ?? ''} />
           <span className="hint-text"><T>A short name, used to pass an RFQ to you. Lower case letters and numbers.</T></span>
+        </label>
+        <div className="save-row"><button className="button primary" type="submit" disabled={busy}><T>Save</T></button><Line m={msg} /></div>
+      </form>
+    </Card>
+  );
+}
+
+/**
+ * "My default margin (%)" (decision 77): the margin on cost this coordinator starts from when nothing is remembered for the customer. It is only ever suggested on "Set the price"; the person confirms the margin on every
+ * quotation. Empty means no default.
+ */
+function DefaultMargin({ initial }: { initial: number | null }) {
+  const tr = useTr();
+  const router = useRouter();
+  const [text, setText] = useState(initial == null ? '' : String(initial));
+  const [msg, setMsg] = useState<Msg>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Card as="section" className="section-card" aria-labelledby="a-margin" data-testid="default-margin">
+      <h2 id="a-margin"><T>My default margin</T></h2>
+      <form className="form-stack" noValidate onSubmit={async (e) => {
+        e.preventDefault();
+        const raw = text.trim().replace(',', '.');
+        const n = raw === '' ? null : Number(raw);
+        if (n !== null && (!Number.isFinite(n) || n < 0 || n >= 100)) return setMsg({ ok: false, text: tr('Give your default margin as a number from 0 up to (not including) 100, or leave it empty.') });
+        setBusy(true); setMsg(null);
+        const r = await apiFetch('/me/default-margin', json('PUT', { marginPct: n }));
+        setBusy(false);
+        if (!r.ok) return setMsg({ ok: false, text: await errorText(r) });
+        setMsg({ ok: true, text: tr('Saved') });
+        router.refresh();
+      }}>
+        <label className="field" style={{ maxInlineSize: 260 }}><span><T>My default margin (%)</T></span>
+          <input className="input" name="defaultMargin" type="text" inputMode="decimal" dir="ltr" value={text} onChange={(e) => setText(e.target.value)} data-testid="default-margin-input" />
+          <span className="hint-text"><T>The margin on cost you start from when Spot remembers nothing for the customer. It is only suggested: you confirm the margin on every quotation. Leave it empty for no default.</T></span>
         </label>
         <div className="save-row"><button className="button primary" type="submit" disabled={busy}><T>Save</T></button><Line m={msg} /></div>
       </form>

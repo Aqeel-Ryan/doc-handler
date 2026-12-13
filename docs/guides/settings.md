@@ -28,7 +28,7 @@ A coordinator's own settings: the company's place aliases, the words people writ
 
 **Why is a place name here that I never added?** New companies start with a set of starter names, and names confirmed before places were learned stay here.
 
-**Where are the working hours, markup and payment terms?** In Policy, which only the Owner opens. Ask the Owner.
+**Where are the working hours and payment terms?** In Policy, which only the Owner opens. Ask the Owner.
 
 **Where do I connect my mailbox?** Mailboxes in the same menu.
 

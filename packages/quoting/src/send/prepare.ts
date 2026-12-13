@@ -8,6 +8,7 @@ import { addSignatureForSend } from './signature.ts';
 import { isPartnerKind } from '../quotation/templates.ts';
 import { stuckAfterMs } from './stuck.ts';
 import { draftApproval, ensureApprovals, reconcileApprovals } from '../approval/index.ts';
+import { rememberQuotedMargin } from '../margin/suggest.ts';
 import { CUSTOMER_TEMPLATES, draftCheck, isCustomerTemplate, recordOutgoing, sendTarget, templateWords, waHourlyCheck, type SendRefusal } from '@spot/intake/whatsapp';
 
 /**
@@ -249,11 +250,13 @@ export async function pickMailbox(tx: Tx, userId: string, draftMailboxId: string
  * quotation), that version is marked replaced by this one in the same step: status 'superseded', replaced_by_version, replaced_at; it stays on record and can still be opened. The revision is over.
  */
 async function markQuotationSent(tx: Tx, a: { rfqId: string; messageId: string; actor: string; now: Date }): Promise<void> {
-  const q = (await tx.query(`SELECT id, version FROM customer_quote WHERE message_id = $1 AND status = 'draft' ORDER BY version DESC LIMIT 1 FOR UPDATE`, [a.messageId])).rows[0] as { id: string; version: number } | undefined;
+  const q = (await tx.query(`SELECT id, version, margin_pct FROM customer_quote WHERE message_id = $1 AND status = 'draft' ORDER BY version DESC LIMIT 1 FOR UPDATE`, [a.messageId])).rows[0] as { id: string; version: number; margin_pct: string } | undefined;
   if (!q) return;
   const earlier = (await tx.query(
     `UPDATE customer_quote SET status = 'superseded', replaced_by_version = $2, replaced_at = $3 WHERE rfq_id = $1 AND status = 'sent' AND version < $2 RETURNING id, version`, [a.rfqId, q.version, a.now])).rows as Array<{ id: string; version: number }>;
   await tx.query(`UPDATE customer_quote SET status = 'sent', sent_at = $2 WHERE id = $1`, [q.id, a.now]);
+  // decision 77: the margin actually quoted is remembered for this coordinator, this customer and this lane (only here, when the quotation is SENT: never from a draft or a declined approval)
+  await rememberQuotedMargin(tx, { rfqId: a.rfqId, userId: a.actor.replace(/^user:/, ''), marginPct: Number(q.margin_pct) });
   await tx.query(`UPDATE rfq SET stage = 'awaiting', updated_at = now() WHERE id = $1 AND stage IN ('quote', 'compare', 'sourcing', 'awaiting')`, [a.rfqId]);
   await closeRevision(tx, a.rfqId);
   for (const e of earlier) {

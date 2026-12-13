@@ -32,7 +32,6 @@ export const ONBOARDING: Record<OnboardingRole, readonly OnboardingQuestion[]> =
   owner: [
     { id: 'owner.days', kind: 'choice', options: [{ id: 'sun_thu', patch: { workingDays: [0, 1, 2, 3, 4] } }, { id: 'mon_fri', patch: { workingDays: [1, 2, 3, 4, 5] } }] },
     { id: 'owner.currency', kind: 'choice', options: ['USD', 'EUR', 'AED', 'QAR', 'SAR'].map((c) => ({ id: c.toLowerCase(), patch: { quoteCurrency: c } })) },
-    { id: 'owner.markup', kind: 'text', field: 'defaultMarginPct', parse: (raw) => { const n = Number(raw.trim().replace(/%$/, '')); return raw.trim() !== '' && Number.isFinite(n) && n >= 0 && n < 100 ? n : null; } },
     { id: 'owner.terms', kind: 'choice', options: yesNo('paymentTermsEnabled') },
     { id: 'owner.wait', kind: 'choice', options: hours('rfqWaitHours', [24, 48, 72]) },
   ],
@@ -41,7 +40,7 @@ export const ONBOARDING: Record<OnboardingRole, readonly OnboardingQuestion[]> =
 /** Every setting the interview can ever set, per role. A test fails if a question reaches a field outside this list. */
 export const ONBOARDING_FIELDS: Record<OnboardingRole, readonly string[]> = {
   admin: ['commonMailboxAddress', 'managersEnabled', 'partnerProtectionEnabled'],
-  owner: ['workingDays', 'quoteCurrency', 'defaultMarginPct', 'paymentTermsEnabled', 'rfqWaitHours'],
+  owner: ['workingDays', 'quoteCurrency', 'paymentTermsEnabled', 'rfqWaitHours'],
 };
 
 /** Settings the interview must never touch (Send, sanctions, security, cost, the checks). The test asserts none of them is reachable. */

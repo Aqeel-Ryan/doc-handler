@@ -285,6 +285,10 @@ const ROUTES: Record<string, Route> = {
   'DELETE /partners/routes/:routeId': wide({ routeId: 'route' }, undefined, { last: true }),
   // the Owner reads a customer (to set its standing terms) and changes nothing else
   'GET /customers/:id': wide({ id: 'customer' }, undefined, { grant: { owner: 'ok' } }),
+  // decision 77: the coordinator's OWN remembered margins for a customer: the list is the signed-in coordinator's own (both coordinators reach THEIR list), and for a Manager, the Owner and the Admin there is no such page (404)
+  'GET /customers/:id/margins': wide({ id: 'customer' }, undefined, { grant: { mina: [404], owner: [404], admin: [404], bAdmin: [404] } }),
+  'PUT /customers/:id/margins/:marginId': person({ id: 'customer', marginId: 'cmargin' }, () => ({ marginPct: 11 })),
+  'DELETE /customers/:id/margins/:marginId': person({ id: 'customer', marginId: 'cmargin' }, undefined, { last: true }),
   'PATCH /customers/:id': wide({ id: 'customer' }, () => ({ country: 'QA' })),
   'POST /customers/:id/contacts': wide({ id: 'customer' }, () => ({ name: 'Second Contact' })),
   // decision 47: "Not a duplicate" is a coordinator's decision, recorded with who and when (nothing is merged)
@@ -353,7 +357,9 @@ const NO_PARAM: Record<string, Open> = {
   // the person's OWN footer (step 3c part 2): a coordinator only; for everyone else there is no such page (404, the Admin, the Owner and a manager included); there is no id in any path, so no one can name another person's
   'GET /me/choices/pending': open(['coord'], { denied: 404 }), 'GET /me/choices': open(['coord'], { denied: 404 }), 'POST /me/choices/change': open(['coord'], { denied: 404, body: () => ({ key: 'cc_common', value: 'yes' }) }),
   // the weekly LCL list (decision 50): the person's own switch, address and digests; no id in any path or body, so nobody can name another person's
-  'GET /me/lcl-digest': open(['coord'], { denied: 404 }), 'PUT /me/lcl-digest/address': open(['coord'], { denied: 404, body: () => ({ address: 'x@outside-walk.test' }) }),
+  // decision 77: the person's own default margin; no id in any path or body
+  'GET /me/default-margin': open(['coord'], { denied: 404 }), 'PUT /me/default-margin': open(['coord'], { denied: 404, body: () => ({ marginPct: 12 }) }),
+    'GET /me/lcl-digest': open(['coord'], { denied: 404 }), 'PUT /me/lcl-digest/address': open(['coord'], { denied: 404, body: () => ({ address: 'x@outside-walk.test' }) }),
   'GET /me/footer': open(['coord'], { denied: 404 }), 'PUT /me/footer': open(['coord'], { denied: 404, body: () => ({ lines: ['Walk'] }) }), 'POST /me/footer/logo': open(['coord'], { denied: 404, body: () => ({ data: 'AAAA' }) }),
   'DELETE /me/footer/logo': open(['coord'], { denied: 404 }), 'DELETE /me/footer': open(['coord'], { denied: 404 }), 'POST /me/footer/preview': open(['coord'], { denied: 404, body: () => ({ lines: ['Walk'] }) }),
   'GET /inbox/compose-hints': open(['coord'], { denied: 404 }),
@@ -457,6 +463,7 @@ async function fixtures() {
   f.answer = await ins(A, 'customer_answer', { rfq_id: f.rfq, intent: 'question', read_by: 'rules' });
   f.change = await ins(A, 'amendment_proposal', { rfq_id: f.rfq, kind: 'change', changes: '{}' });
   await ins(A, 'amendment_proposal', { rfq_id: f.rfq, kind: 'cancel', changes: '{}' });
+  f.cmargin = await ins(A, 'customer_margin', { customer_id: f.customer, user_id: sara.id, mode: 'FCL', origin_locode: 'CNSHA', dest_locode: 'QAHMD', margin_pct: 9, set_how: 'quoted' });
   f.alert = await ins(A, 'alert', { user_id: sara.id, kind: 'draft_ready', rfq_id: f.rfq, text: 'A draft is ready.' });
   // round 4.3: company A's WhatsApp customer line (switched on) and one customer number that wrote two days ago (its window is closed)
   const waLine = await ins(A, 'whatsapp_connection', { purpose: 'customer', phone_number_id: '1234567', status: 'connected', enabled: true, created_by: 'system:walk' });

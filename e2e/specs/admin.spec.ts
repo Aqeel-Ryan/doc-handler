@@ -4,7 +4,7 @@ import { apiGet, langOf, makeRfq } from './intake-support';
 import { PEOPLE } from './support';
 
 // The Admin (IT): users and invitations, deactivation, mailboxes (the list, never the mail), company domains, integrations, security, caps, sanctions list files, the Managers switch and who manages
-// whom. The Admin sees no RFQ, price, markup or report; the audit log shows the security and set-up events and none of the business ones.
+// whom. The Admin sees no RFQ, price, margin or report; the audit log shows the security and set-up events and none of the business ones.
 test.use({ who: 'admin' });
 
 test.describe('the Admin: people', () => {
@@ -104,14 +104,14 @@ test.describe('the Admin: set-up pages and caps', () => {
   });
 });
 
-test.describe('the Admin: sees no RFQ, price, markup or report', () => {
-  test('the board address leads to Team; RFQ, report, customer, markup, tariff and archive pages are not found; the API says no', async ({ page, browser }, info) => {
+test.describe('the Admin: sees no RFQ, price, margin or report', () => {
+  test('the board address leads to Team; RFQ, report, customer, margin, tariff and archive pages are not found; the API says no', async ({ page, browser }, info) => {
     const sara = await asPerson(browser, 'sara', info);
     const made = await makeRfq(sara.page);
     await sara.ctx.close();
     await page.goto('/rfqs');
     await page.waitForURL('**/team');
-    for (const path of [`/rfqs/${made.id}`, '/reports', '/policy', '/margin-rules', '/destination-tariff', '/archive', '/customers', '/partners', '/inbox']) {
+    for (const path of [`/rfqs/${made.id}`, '/reports', '/policy', '/destination-tariff', '/archive', '/customers', '/partners', '/inbox']) {
       const r = await page.goto(path);
       expect(r?.status(), path).toBe(404);
     }

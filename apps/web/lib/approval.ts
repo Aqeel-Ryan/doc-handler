@@ -1,6 +1,6 @@
 import { uiText } from './tr';
 
-/** A manager's approval of a quotation's markup or credit terms (the API's answer for GET /rfqs/:id/approvals). Decided on the RFQ page only. */
+/** A manager's approval of a quotation's margin or credit terms (the API's answer for GET /rfqs/:id/approvals). Decided on the RFQ page only. */
 export type ApprovalStatus = 'none' | 'pending' | 'approved' | 'declined' | 'cancelled';
 export interface ApprovalNeed { kind: 'markup' | 'credit'; code: string; params: Record<string, string | number>; text: string; status: ApprovalStatus; requestId: string | null }
 export interface ApprovalRequest {
@@ -21,12 +21,12 @@ export const DECLINE_MAX = 500;
 export const ASK_NOTE_MIN = 10;
 export const ASK_NOTE_MAX = 500;
 
-export const KIND_WORDS: Record<string, string> = { markup: uiText('The markup'), credit: uiText('The credit terms'), protection_skip: uiText('Skipping the protection document') };
+export const KIND_WORDS: Record<string, string> = { markup: uiText('The margin'), credit: uiText('The credit terms'), protection_skip: uiText('Skipping the protection document') };
 
 /** The reason a kind was asked for, from its code and figures (written here so it reads in both languages). */
 export const REASON_LINES: Record<string, string> = {
-  markup_below_minimum: uiText('The markup on cost is {pct}%, below the company’s minimum of {minimum}%.'),
-  markup_always: uiText('The company asks for a manager’s approval of every markup. This one is {pct}%.'),
+  markup_below_minimum: uiText('The margin on cost is {pct}%, below the company’s minimum of {minimum}%.'),
+  markup_always: uiText('Your manager approves the margin of each quotation. This one is {pct}%.'),
   credit_beyond_allowance: uiText('Credit of {days|day} is beyond the {allowance|day} this customer may have.'),
   protection_skip: uiText('The protection document would be skipped for this partner.'),
 };

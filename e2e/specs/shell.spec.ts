@@ -16,7 +16,7 @@ test('the rail is there, links reach their pages, and the home loads', async ({ 
     await expect(page.locator('main h1')).toBeVisible();
   }
   await openGroup(page, 'records');
-  for (const href of ['/customers', '/partners', '/rate-sheets', '/destination-tariff', '/margin-rules', '/archive']) {
+  for (const href of ['/customers', '/partners', '/rate-sheets', '/destination-tariff', '/archive']) {
     await rail.locator(`a[href="${href}"]`).click();
     await page.waitForURL(`**${href}`);
     await expect(page.locator('main h1')).toBeVisible();

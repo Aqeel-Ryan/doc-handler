@@ -51,7 +51,7 @@ function ManagersSwitch({ on }: { on: boolean }) {
   return (
     <Card as="section" className="section-card" aria-labelledby="t-mgr" data-testid="managers-switch">
       <h2 id="t-mgr"><T>Managers</T></h2>
-      <p className="lead"><T>Optional. A manager reads the RFQs of the coordinators they manage, with cost and markup, and changes nothing. Give each coordinator one manager, or none.</T></p>
+      <p className="lead"><T>Optional. A manager reads the RFQs of the coordinators they manage, with cost and margin, and approves the margin of each quotation. Give each coordinator one manager, or none.</T></p>
       <label className="switch-row">
         <span className="switch"><input type="checkbox" name="managersEnabled" role="switch" checked={on} onChange={(e) => void flip(e.target.checked)} /><i /></span>
         <span className="switch-text"><b>{tr('Managers are switched on')}</b></span>

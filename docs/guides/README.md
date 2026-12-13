@@ -65,7 +65,7 @@ Every build round adds or updates the guide of each screen it changes, in the sa
 | The inbox and the read-state rule (what happens underneath) | /inbox | [inbox-read-state.md](inbox-read-state.md) |
 | Alerts (the bell) | /alerts | [alerts.md](alerts.md) |
 | Team (the Admin's: emailed invites, Reset two-step sign-in) | /team | [team.md](team.md) |
-| Set up your company (the first questions: the Admin's 3, the Owner's 5) | /setup | [setup.md](setup.md) |
+| Set up your company (the first questions: the Admin's 3, the Owner's 4) | /setup | [setup.md](setup.md) |
 | The operator console (MARSA's owner only: add companies, access dates, history; what companies see when access ends) | /operator | [operator-console.md](operator-console.md) |
 | Sign in (with optional two-step sign-in, the waits after wrong passwords) | /sign-in | [sign-in.md](sign-in.md) |
 | Sign up (the emailed one-time sign-up link: name and password, 7 days, one use, what if it did not arrive) | /invite/&lt;token&gt; | [sign-up.md](sign-up.md) |
@@ -75,7 +75,7 @@ Every build round adds or updates the guide of each screen it changes, in the sa
 | Audit log (the Admin: security; the Owner: business) | /audit | [audit-log.md](audit-log.md) |
 | Rate sheets (upload and check a CSV, versions, activate; the "Use my rate sheets" button) | /rate-sheets | [rate-sheets.md](rate-sheets.md) |
 | Destination tariff (placeholder page) | /destination-tariff | [coming-soon-screens.md](coming-soon-screens.md) |
-| Markup rules and the markup on cost | /margin-rules, Policy | [markup-rules.md](markup-rules.md) |
+| Margins (the suggested margin, My default margin, a customer's Margins card, the manager's approval of each quotation) | /inbox, /customers/<id>, /account | [margins.md](margins.md) |
 | Outcome (in the RFQ pane: won, lost, pause, cancel, reopen) | /inbox | [outcome.md](outcome.md) |
 | Booking (the won steps of the RFQ pane: protection document, booking confirmation, hand-over documents, Passed on by me) | /inbox | [booking.md](booking.md) |
 | Partner protection document (the Owner's upload, the Admin's switch) | /settings/protection, /system/protection | [protection-document.md](protection-document.md) |

@@ -11,7 +11,7 @@ Verified against the code on 2026-12-13 (round 7.4).
 
 ## What this screen is for
 
-Your own details: your name, language and handle, your password, and two-step sign-in. You open it from the menu on your name at the bottom of the left menu.
+Your own details: your name, language and handle, your default margin (people who work RFQs), your password, and two-step sign-in. You open it from the menu on your name at the bottom of the left menu.
 
 ## What you can do here
 
@@ -25,7 +25,8 @@ Your own details: your name, language and handle, your password, and two-step si
 4. **Turn it off.** When it is on, the box says "On" and how many recovery codes are left. Type **Password (to turn it off)** and **Current code or a recovery code**, then press **Turn off**. If your company requires two-step sign-in, you see "Your company requires two-step sign-in, so it cannot be turned off." instead.
 5. **Switch language.** Besides the Language box here, the menu on your name has a language button (see the guide "Language switch").
 6. **Sign out.** From the same menu.
-7. **Open your weekly LCL list.** People who write mail see the link **My weekly LCL list** on this page, but only after Spot has asked them about it (the first time they make a quotation for an LCL RFQ). It opens the page "My weekly LCL list" (see that guide).
+7. **Set your default margin (people who work RFQs).** Under "My default margin" type **My default margin (%)**, a number from 0 up to (not including) 100, or leave it empty, and press **Save**. It is the margin on cost Spot suggests on **Set the price** when nothing is remembered for the customer. You still confirm the margin on every quotation (see [margins.md](margins.md)).
+8. **Open your weekly LCL list.** People who write mail see the link **My weekly LCL list** on this page, but only after Spot has asked them about it (the first time they make a quotation for an LCL RFQ). It opens the page "My weekly LCL list" (see that guide).
 
 ## What Spot never does here
 

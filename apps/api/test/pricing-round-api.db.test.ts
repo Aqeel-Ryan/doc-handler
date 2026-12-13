@@ -85,7 +85,7 @@ describe('validity of a quotation (decision 56)', () => {
     expect(noDate.json.error.message).toMatch(/give the date the quotation is valid until/);
     const noMargin = await quote(id, { validUntil: '2098-06-01', language: 'en', showRouting: false });
     expect(noMargin.status).toBe(400);
-    expect(noMargin.json.error.message).toMatch(/Confirm the markup on cost/);
+    expect(noMargin.json.error.message).toMatch(/Confirm the margin on cost/);
     expect((await quote(id, body({ validUntil: 'next week' }))).status).toBe(400);
     expect((await call('GET', `/rfqs/${id}/quotation`, sara)).json.quotation).toBeNull();
   });

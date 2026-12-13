@@ -11,7 +11,7 @@ Verified against the code on 2026-12-13 (round 7.4).
 
 ## What this screen is for
 
-How the system runs, for the Admin: company domains, the common mailbox address and the mail gateway, sign-in security, and the caps. The Admin sees no RFQ, price, markup or report, and none of those fields is on these pages. Company policy is the Owner's (see Policy). The Admin's first three questions (common mailbox address, managers, partner protection document) can be answered on the page /setup (see the Set up your company guide).
+How the system runs, for the Admin: company domains, the common mailbox address and the mail gateway, sign-in security, and the caps. The Admin sees no RFQ, price, margin or report, and none of those fields is on these pages. Company policy is the Owner's (see Policy). The Admin's first three questions (common mailbox address, managers, partner protection document) can be answered on the page /setup (see the Set up your company guide).
 
 ## What you can do here
 
@@ -24,7 +24,7 @@ The Team page also holds the **Managers** switch, and the Mailboxes page the lis
 
 ## What Spot never does here
 
-- It never shows the Admin an RFQ, a price, a markup or a report.
+- It never shows the Admin an RFQ, a price, a margin or a report.
 - It never lets anyone but the Admin change these settings.
 - It never sends anything.
 

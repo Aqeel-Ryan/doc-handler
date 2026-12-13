@@ -533,7 +533,7 @@ describe('a Manager\'s approval: by button only where the Owner allows prices on
     const aid = await approvalOn(r.id);
     await tapTemplate(PHONE.mina, `approval:${aid}:show`);
     // the owner, 9 Dec 2026: the RFQ reference, markup, selling price and credit days. Nothing else (the link opens it in MARSA Spot)
-    expect(lastText(PHONE.mina)).toBe(`RFQ ${r.ref} asks your approval of the markup.\nMarkup: 4%\nSelling price: USD 936.00\nhttps://spot.example/rfqs/${r.id}`);
+    expect(lastText(PHONE.mina)).toBe(`RFQ ${r.ref} asks your approval of the margin.\nMargin: 4%\nSelling price: USD 936.00\nhttps://spot.example/rfqs/${r.id}`);
     expect(lastText(PHONE.mina)).not.toMatch(/Seaway|900|buyer@|Shanghai|Doha|Sara/);
     const [approve, decline] = buttonsOf(PHONE.mina);
     expect([approve?.title, decline?.title]).toEqual(['Approve', 'Decline']);

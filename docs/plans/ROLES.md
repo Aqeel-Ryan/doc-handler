@@ -2,6 +2,8 @@
 
 > **13 Dec 2026 (owner, decision 76):** wherever this file says two-step sign-in is required of the Admin or the Owner, it is no longer: it is each person's own choice and off by default. The company-wide `mfa_required` setting stays and is off by default.
 
+> **13 Dec 2026 (owner, decision 77):** the "markup" of this plan is now called the margin, and sections 3 and 7.1 are changed: the Owner no longer sets a default or minimum margin, margin rules or `approval_markup_policy` (the column stays, retired and not read), and there is no minimum-margin warning. When Managers is on and the RFQ's assignee has an active manager, the margin of EVERY quotation needs that manager's approval (7.1 reads as policy `always`); with no manager there is no approval. Each coordinator has a personal default margin (`app_user.default_margin_pct`) and Spot remembers the margin sent per customer and lane (`customer_margin`), only as a suggestion. Credit and protection-skip approvals, and the approval hash rules, are unchanged.
+
 # Roles, approvals and "Not read as RFQs": plan (documents only, no code written)
 
 Written 5 Dec 2026 against the owner's spec (Part 2, sections 2 to 6). Tags: **[verified]** = read in the file named; **[unverified]** = inferred or not read. This plan does not argue with the spec; where the spec is silent it gives a default and lists it under "Questions for the owner" (section 14). The companion plan for the Won step is `docs/plans/AFTER-WON.md`.

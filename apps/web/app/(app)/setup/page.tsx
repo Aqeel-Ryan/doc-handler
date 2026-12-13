@@ -13,7 +13,7 @@ export default async function SetupPage() {
   if (!o) redirect(homeFor(me.user));
   return (
     <div className="page narrow">
-      <PageHead title={<T>Set up your company</T>} lead={o.role === 'both' ? <T>The technical set-up, then your company’s policy.</T> : o.role === 'admin' ? <T>The technical set-up: who shares a mailbox, whether managers are used, and the protection document.</T> : <T>Your company’s policy: working days, quotation currency, markup, payment terms and how long to wait for partners.</T>} />
+      <PageHead title={<T>Set up your company</T>} lead={o.role === 'both' ? <T>The technical set-up, then your company’s policy.</T> : o.role === 'admin' ? <T>The technical set-up: who shares a mailbox, whether managers are used, and the protection document.</T> : <T>Your company’s policy: working days, quotation currency, payment terms and how long to wait for partners.</T>} />
       <Onboarding role={o.role} aqeel={o.aqeel} home={homeFor(me.user)} />
     </div>
   );

@@ -27,7 +27,7 @@ Press the round button with the ship in the bottom corner (bottom left in Arabic
 
 ## What Spot never does here
 
-- Aqeel never sends a message, never confirms a markup, never chooses a price, never decides a sanctions match, and never changes settings or payment terms.
+- Aqeel never sends a message, never confirms a margin, never chooses a price, never decides a sanctions match, and never changes settings or payment terms.
 - It never chooses who a message goes to.
 - After reading a partner reply or a customer mail it writes no draft in that same question. Ask again for the draft.
 - The text you paste and the answers that summarise mail are not kept.

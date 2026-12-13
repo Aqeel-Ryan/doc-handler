@@ -23,7 +23,7 @@ const userOf = (actor: string): string => {
   return m[1]!;
 };
 
-const WHAT: Record<ApprovalKind, string> = { markup: 'markup', credit: 'credit terms', protection_skip: 'skipping the protection document' };
+const WHAT: Record<ApprovalKind, string> = { markup: 'margin', credit: 'credit terms', protection_skip: 'skipping the protection document' };
 export const approvalWhat = (kind: ApprovalKind): string => WHAT[kind];
 
 async function noteAlert(tx: Tx, a: { userId: string; kind: 'approval_needed' | 'approval_decided' | 'approval_reminder' | 'approval_withdrawn'; rfqId: string; text: string }): Promise<void> {

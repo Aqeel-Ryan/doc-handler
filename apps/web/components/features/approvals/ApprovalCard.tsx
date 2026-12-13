@@ -160,7 +160,7 @@ function Decide({ rfqId, req, earlier }: { rfqId: string; req: ApprovalRequest; 
       <p style={{ margin: 0 }}><b><T>Your decision:</T> <TD>{KIND_WORDS[req.kind]!}</TD></b></p>
       <dl className="facts" data-testid="approval-figures">
         {s.cost != null && <div><dt><T>Cost</T></dt><dd><Latin>{money(s.currency, s.cost)}</Latin></dd></div>}
-        {s.markupPct != null && <div><dt><T>Markup on cost</T></dt><dd><Latin>{s.markupPct}%</Latin></dd></div>}
+        {s.markupPct != null && <div><dt><T>Margin on cost</T></dt><dd><Latin>{s.markupPct}%</Latin></dd></div>}
         {s.sell != null && <div><dt><T>Selling price</T></dt><dd><Latin>{money(s.currency, s.sell)}</Latin></dd></div>}
         <div><dt><T>Payment terms</T></dt><dd>{s.paymentTerms ? (s.paymentTerms.kind === 'credit' ? <T vars={{ n: s.paymentTerms.days ?? 0 }}>{'Payment within {n|day}'}</T> : s.paymentTerms.kind === 'advance' ? <T>Payment in advance</T> : <T>Payment on delivery</T>) : <T>none stated</T>}</dd></div>
         {s.validUntil && <div><dt><T>Valid until</T></dt><dd><Latin>{s.validUntil}</Latin></dd></div>}

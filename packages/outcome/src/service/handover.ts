@@ -102,7 +102,7 @@ export async function handoverSheet(tx: Tx, rfqId: string): Promise<HandoverShee
     const t = storedTerms(q.terms);
     const approvals = (await tx.query(
       `SELECT a.kind, a.decided_at, u.display_name FROM approval_request a LEFT JOIN app_user u ON u.tenant_id = a.tenant_id AND u.id = a.decided_by
-        WHERE a.rfq_id = $1 AND a.subject_id = $2 AND a.status = 'approved' ORDER BY a.decided_at`, [rfqId, q.id])).rows.map((a) => `${a.kind === 'markup' ? 'Markup' : 'Credit terms'} approved by ${a.display_name ?? 'the manager'} on ${day(a.decided_at)}`);
+        WHERE a.rfq_id = $1 AND a.subject_id = $2 AND a.status = 'approved' ORDER BY a.decided_at`, [rfqId, q.id])).rows.map((a) => `${a.kind === 'markup' ? 'Margin' : 'Credit terms'} approved by ${a.display_name ?? 'the manager'} on ${day(a.decided_at)}`);
     const replaced = (await tx.query(`SELECT 1 FROM customer_quote WHERE rfq_id = $1 AND replaced_by_version IS NOT NULL LIMIT 1`, [rfqId])).rowCount;
     quotation = { version: q.version, validUntil: q.valid_str, language: q.language, terms: t ? termsText(t, 'en') : 'Not stated', sentAt: iso(q.sent_at), replacedEarlier: !!replaced, approvals };
   }

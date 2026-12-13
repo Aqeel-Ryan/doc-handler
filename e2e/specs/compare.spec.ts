@@ -65,7 +65,7 @@ test.describe.serial('compare and choose', () => {
     await expect(delta.getByTestId('not-suggested-reason')).toContainText(/100/);
   });
 
-  test('picking an option shows its cost and the suggested markup in the field; another can be picked until a quotation is sent', async ({ page }, info) => {
+  test('picking an option shows its cost and the suggested margin in the field; another can be picked until a quotation is sent', async ({ page }, info) => {
     const lang = langOf(info);
     await openRfqOf(page, `Compare Ready ${lang}`);
     await expect(page.getByTestId('review-hint')).toBeVisible();   // nothing is picked: the screen says so
@@ -77,7 +77,7 @@ test.describe.serial('compare and choose', () => {
     await expect(form).toBeVisible();
     await expect(form.getByTestId('margin-cost')).toContainText('1,400');
     await expect(form.getByTestId('margin-suggestion')).toContainText('%');
-    await expect(form.getByTestId('margin-input')).toHaveValue('12');   // the field starts with the suggested markup
+    await expect(form.getByTestId('margin-input')).toHaveValue('12');   // the field starts with the suggested margin
     await expect(form.getByTestId('margin-use')).toHaveCount(0);
     await expect(page.getByTestId('margin-preview')).toContainText('1,568.00');   // 12% on 1,400.00
     // picking another option is allowed until a quotation is sent
@@ -88,7 +88,7 @@ test.describe.serial('compare and choose', () => {
   });
 });
 
-const markupLabel = (lang: string) => (lang === 'ar' ? /هامش الربح على التكلفة/ : /Markup on cost/);
+const markupLabel = (lang: string) => (lang === 'ar' ? /هامش الربح على التكلفة/ : /Margin on cost/);
 
 test.describe.serial('an incomplete option can be chosen after the acknowledgement, and the quotation says what is not included', () => {
   test('never suggested or first; picking it lists what is not priced and the one button stays off until every box is ticked', async ({ page }, info) => {
@@ -117,7 +117,7 @@ test.describe.serial('an incomplete option can be chosen after the acknowledgeme
     await expect(page.getByTestId('quotation-make')).toBeEnabled();
   });
 
-  test('the markup shows its margin of the sell price and its profit; the quotation states the exclusion in English and Arabic, in the preview, the mail and the PDF page', async ({ page }, info) => {
+  test('the margin shows its profit and the profit as a share of the selling price; the quotation states the exclusion in English and Arabic, in the preview, the mail and the PDF page', async ({ page }, info) => {
     const lang = langOf(info);
     const id = await openRfqOf(page, `Incomplete Choice ${lang}`);
     await rowOf(page, `E2E Incomplete Cheap ${lang}`).getByTestId('choose').check();
@@ -138,7 +138,7 @@ test.describe.serial('an incomplete option can be chosen after the acknowledgeme
     const body = page.getByTestId('quotation-draft').getByTestId('draft-body');
     await expect(body).toHaveValue(/Destination charges not included/);
     await expect(body).toHaveValue(/رسوم الوجهة غير مشمولة/);
-    await expect(body).not.toHaveValue(/Origin charges not included|10\.71|markup/i);
+    await expect(body).not.toHaveValue(/Origin charges not included|10\.71|markup|margin/i);
     await expect(page.getByTestId('quotation-pdf')).toBeVisible();
     await lookBack(page);   // the pane moved on to "Send the quotation": the options are on "Set the price"
     await expect(rowOf(page, `E2E Incomplete Cheap ${lang}`)).toHaveAttribute('data-chosen', 'yes');
@@ -148,52 +148,14 @@ test.describe.serial('an incomplete option can be chosen after the acknowledgeme
   });
 });
 
-test.describe.serial('markup rules', () => {
-  test.use({ who: 'owner' });   // the markup rules and the default markup are the Owner's; a coordinator reads them
-  test('the page says markup on cost, shows what each rate comes to, and the new-rule form previews the margin and the profit', async ({ page }, info) => {
-    const lang = langOf(info);
-    await page.goto('/margin-rules');
-    await expect(page.getByTestId('margin-rules')).toBeVisible();
-    await expect(page.getByTestId('margin-rules').getByText(markupLabel(lang)).first()).toBeVisible();
-    await expect(page.getByTestId('margin-default-example')).toContainText('1,120.00');
-    await expect(page.getByTestId('margin-default-example')).toContainText('10.71');
-    await page.getByTestId('margin-form').locator('input[name="rulePct"]').fill('20');
-    await expect(page.getByTestId('rule-preview')).toContainText('1,200.00');
-    await expect(page.getByTestId('rule-preview')).toContainText('16.67');
-    await expect(page.getByTestId('rule-preview')).toContainText('200.00');
-    await page.goto('/policy');
-    await expect(page.locator('input[name="defaultMarginPct"]')).toBeVisible();
-    await expect(page.getByTestId('default-markup-preview')).toContainText('10.71');
-  });
-});
-
-test.describe.serial('margin rules', () => {
+test.describe.serial('the Markup rules page is gone (decision 77)', () => {
   test.use({ who: 'owner' });
-  test('the Owner adds, switches off and removes a rule; the minimum margin is saved per mode', async ({ page }) => {
-    await page.goto('/margin-rules');
-    await expect(page.getByTestId('margin-rules')).toBeVisible();
-    await expect(page.getByTestId('margin-default')).toContainText('12');
-    const before = await page.getByTestId('margin-row').count();
-    const form = page.getByTestId('margin-form');
-    await form.locator('select[name="ruleMode"]').selectOption('AIR');
-    await form.locator('input[name="rulePct"]').fill('9.5');
-    await form.locator('input[name="ruleNote"]').fill(`e2e ${Date.now()}`);
-    await form.getByTestId('rule-add').click();
-    await expect(page.getByTestId('margin-row')).toHaveCount(before + 1);
-    const last = page.getByTestId('margin-row').last();
-    await expect(last).toContainText('9.5');
-    await last.getByTestId('rule-toggle').click();
-    await expect(page.getByTestId('margin-row').last().getByTestId('rule-toggle')).toBeVisible();
-    await page.locator('input[name="min-AIR"]').fill('7');
-    await page.getByTestId('minimum-save').click();
-    await expect(page.getByTestId('margin-msg')).toBeVisible();
-    await page.reload();
-    await expect(page.locator('input[name="min-AIR"]')).toHaveValue('7');
-    await page.locator('input[name="min-AIR"]').fill('');
-    await page.getByTestId('minimum-save').click();
-    await expect(page.getByTestId('margin-msg')).toBeVisible();
-    await page.getByTestId('margin-row').last().getByTestId('rule-delete').click();
-    await expect(page.getByTestId('margin-row')).toHaveCount(before);
+  test('/margin-rules is not found, and Policy has no default margin, minimum or approval choice', async ({ page }) => {
+    const r = await page.goto('/margin-rules');
+    expect(r?.status()).toBe(404);
+    await page.goto('/policy');
+    await expect(page.locator('input[name="defaultMarginPct"]')).toHaveCount(0);
+    await expect(page.locator('select[name="approvalMarkupPolicy"]')).toHaveCount(0);
   });
 });
 

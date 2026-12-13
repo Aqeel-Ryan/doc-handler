@@ -29,7 +29,7 @@ export function HandoverMail({ rfqId, canEdit, mails }: { rfqId: string; canEdit
           <MailRow rfqId={rfqId} kind={kind} short={short} canEdit={canEdit} mail={mails.find((m) => m.kind === kind) ?? null} />
         </div>
       ))}
-      <p className="muted small" style={{ margin: 0 }}><T>For your team only. Operations has no prices. Accounts has the selling price, the partners’ rates and the cost, and no markup. Each lists the partners whose booking confirmation was sent.</T></p>
+      <p className="muted small" style={{ margin: 0 }}><T>For your team only. Operations has no prices. Accounts has the selling price, the partners’ rates and the cost, and no margin. Each lists the partners whose booking confirmation was sent.</T></p>
     </div>
   );
 }

@@ -29,8 +29,8 @@ async function chosen(tx: Tx, rfqId: string, price = 1000): Promise<string> {
 const person = async (tx: Tx, role: 'manager' | 'coordinator' | 'owner' | 'admin', name: string): Promise<string> =>
   (await tx.query(`INSERT INTO app_user (tenant_id, email, display_name, role, handle) VALUES (app_current_tenant(), $1, $2, $3, $4) RETURNING id`, [`${name.toLowerCase()}-${randomUUID().slice(0, 6)}@x.test`, name, role, `${name.toLowerCase()}${randomUUID().slice(0, 4)}`])).rows[0].id as string;
 
-/** A company with Managers on, Sara (the world's coordinator) managed by Mina, the Owner's markup policy and a minimum of 10%. */
-async function managed(policy: 'none' | 'below_minimum' | 'always' = 'below_minimum') {
+/** A company with Managers on and Sara (the world's coordinator) managed by Mina. `policy` is the RETIRED stored choice (decision 77): it is written to show that it is no longer read. */
+async function managed(policy: 'none' | 'below_minimum' | 'always' = 'none') {
   const w = await world(worlds);
   const mina = await as(w, async (tx) => {
     const m = await person(tx, 'manager', 'Mina');
@@ -50,7 +50,7 @@ async function trySend(tx: Tx, w: World, rfqId: string, messageId: string) {
 const stoppedByApproval = (p: Awaited<ReturnType<typeof trySend>>) => p.kind === 'refused' && p.code === 'waiting_for_approval';
 
 describe('approval is asked only when Managers is on AND the coordinator has a manager', () => {
-  it('Managers off: a markup below the minimum is a warning only, the draft goes on, no request, the send is not stopped', async () => {
+  it('Managers off: no request, the draft goes on, the send is not stopped (a stored minimum is not read any more)', async () => {
     const w = await world(worlds);
     await as(w, async (tx) => {
       const m = await person(tx, 'manager', 'Mina');
@@ -58,7 +58,7 @@ describe('approval is asked only when Managers is on AND the coordinator has a m
       await tx.query(`UPDATE company_setting SET approval_markup_policy = 'always', min_margin_pct = '{"FCL": 10}'`);
       const rfq = await mkRfq(tx, w, 'FCL'); await chosen(tx, rfq.id);
       const made = await draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: 5 }, deps);
-      expect(made.warnings.join()).toMatch(/below/);
+      expect(made.warnings).toEqual([]);
       expect(made.approval.needs).toEqual([]);
       expect(await requests(tx, rfq.id)).toEqual([]);
       expect((await draftView(tx, rfq.id, made.messageId, NOW))!.approval).toEqual({ blocked: false, code: null, waitingFor: null, needs: [] });
@@ -79,21 +79,19 @@ describe('approval is asked only when Managers is on AND the coordinator has a m
   });
 });
 
-describe('markup: the Owner\'s policy', () => {
-  it('below_minimum: asks only below the minimum; the draft is prepared, the manager is alerted, the send is blocked with the manager\'s name', async () => {
-    const { w, mina } = await managed('below_minimum');
+describe('margin: with a manager, the manager approves the margin of EVERY quotation (decision 77)', () => {
+  it('asks for any margin, whatever the retired stored policy says; the draft is prepared, the manager is alerted, the send is blocked with the manager\'s name', async () => {
+    const { w, mina } = await managed('none');
     await as(w, async (tx) => {
       const rfq = await mkRfq(tx, w, 'FCL'); await chosen(tx, rfq.id);
-      const ok = await draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: 10 }, deps);   // exactly at the minimum
-      expect(ok.approval.needs).toEqual([]);
       const low = await draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: 6 }, deps);
       expect(low.quotation.hasPdf).toBe(true);
-      expect(low.approval.needs).toMatchObject([{ kind: 'markup', code: 'markup_below_minimum', status: 'pending', text: 'markup 6% is below the company minimum 10%' }]);
+      expect(low.approval.needs).toMatchObject([{ kind: 'markup', code: 'markup_always', status: 'pending', text: 'the margin of 6% needs your manager’s approval' }]);
       expect(low.approval.blocked).toBe(true); expect(low.approval.waitingFor).toBe('Mina');
       const [req] = await requests(tx, rfq.id);
       expect(req).toMatchObject({ kind: 'markup', status: 'pending', manager_id: mina });
       const alert = (await tx.query(`SELECT user_id, kind, text, rfq_id FROM alert WHERE kind = 'approval_needed'`)).rows;
-      expect(alert).toEqual([{ user_id: mina, kind: 'approval_needed', rfq_id: rfq.id, text: `${(await tx.query(`SELECT reference FROM rfq WHERE id = $1`, [rfq.id])).rows[0].reference} needs your approval: markup.` }]);
+      expect(alert).toEqual([{ user_id: mina, kind: 'approval_needed', rfq_id: rfq.id, text: `${(await tx.query(`SELECT reference FROM rfq WHERE id = $1`, [rfq.id])).rows[0].reference} needs your approval: margin.` }]);
       const dv = await draftView(tx, rfq.id, low.messageId, NOW);
       expect(dv!.approval).toMatchObject({ blocked: true, code: 'waiting_for_approval', waitingFor: 'Mina' });
       const sent = await trySend(tx, w, rfq.id, low.messageId);
@@ -104,26 +102,26 @@ describe('markup: the Owner\'s policy', () => {
     });
   });
 
-  it('none never asks; always asks for every quotation', async () => {
-    const a = await managed('none');
-    await as(a.w, async (tx) => { const rfq = await mkRfq(tx, a.w, 'FCL'); await chosen(tx, rfq.id); expect((await draftQuotation(tx, actor(a.w), rfq.id, { ...input, marginPct: 1 }, deps)).approval.needs).toEqual([]); });
-    const b = await managed('always');
-    await as(b.w, async (tx) => {
-      const rfq = await mkRfq(tx, b.w, 'FCL'); await chosen(tx, rfq.id);
-      const made = await draftQuotation(tx, actor(b.w), rfq.id, { ...input, marginPct: 40 }, deps);
-      expect(made.approval.needs).toMatchObject([{ kind: 'markup', code: 'markup_always', status: 'pending' }]);
-      expect(stoppedByApproval(await trySend(tx, b.w, rfq.id, made.messageId))).toBe(true);
-    });
+  it('a high margin is asked for too, and the stored policy value (none, below_minimum, always) makes no difference', async () => {
+    for (const policy of ['none', 'below_minimum', 'always'] as const) {
+      const b = await managed(policy);
+      await as(b.w, async (tx) => {
+        const rfq = await mkRfq(tx, b.w, 'FCL'); await chosen(tx, rfq.id);
+        const made = await draftQuotation(tx, actor(b.w), rfq.id, { ...input, marginPct: 40 }, deps);
+        expect(made.approval.needs, policy).toMatchObject([{ kind: 'markup', code: 'markup_always', status: 'pending' }]);
+        expect(stoppedByApproval(await trySend(tx, b.w, rfq.id, made.messageId))).toBe(true);
+      });
+    }
   });
 });
 
 describe('credit terms: within the allowance nothing; beyond it approval instead of the refusal', () => {
   it('asks only beyond the customer\'s allowance (the company maximum when the customer has none); a markup request and a credit request share one hash and BOTH are needed', async () => {
-    const { w, mina } = await managed('below_minimum');
+    const { w, mina } = await managed();
     await as(w, async (tx) => {
       await tx.query(`UPDATE company_setting SET payment_terms_enabled = true, payment_terms_standard_days = '{15,30,60}', payment_terms_max_days = 30`);
       const rfq = await mkRfq(tx, w, 'FCL'); await chosen(tx, rfq.id);
-      expect((await draftQuotation(tx, actor(w), rfq.id, { ...input, terms: { kind: 'credit', days: 30 } }, deps)).approval.needs).toEqual([]);   // within
+      expect((await draftQuotation(tx, actor(w), rfq.id, { ...input, terms: { kind: 'credit', days: 30 } }, deps)).approval.needs.map((n) => n.kind)).toEqual(['markup']);   // credit within the allowance asks for nothing of its own; the margin is asked as always
       await expect(draftQuotation(tx, actor(w), rfq.id, { ...input, terms: { kind: 'credit', days: 45 } }, deps)).rejects.toThrow(/standard payment terms/);   // not in the company's list: still refused
       const both = await draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: 4, terms: { kind: 'credit', days: 60 } }, deps);
       expect(both.approval.needs.map((n) => [n.kind, n.status])).toEqual([['markup', 'pending'], ['credit', 'pending']]);

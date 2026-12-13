@@ -2,7 +2,7 @@
 screen: Customers
 path: /customers (a customer's page is /customers/<id>)
 who: Coordinators read customers and contacts and add customers; the Owner reads them to set standing payment terms and changes nothing else. Only the customer's account owner changes it; a customer with no account owner (or whose account owner has left) can be changed by any coordinator until one is set. The account owner may hand it to another coordinator; a coordinator can take a customer that has none. A manager and the Admin do not open it.
-updated: 2026-12-09
+updated: 2026-12-13
 ---
 
 # Customers
@@ -17,11 +17,12 @@ The companies you quote, and the people to write to at each. An RFQ points at a 
 
 1. **Find a customer.** Type in **Search customers** and press Enter. It searches company names and contact names or emails. The list shows Name, Country, Language, Account owner and Contacts. It holds at most 200 customers (50 when you search).
 2. **Add a customer.** Press **New customer**. Fill **Company name**, **Country (two letters)** (for example QA, optional), **Language to write in** (English or العربية), and under **Contacts** the **Contact name**, **Email** and **Phone** of each person (**Add another contact** for more). Press **Save the customer**. A contact row with no name is ignored.
-3. **Open a customer.** Press the name. The page has **Details** and **Contacts**.
+3. **Open a customer.** Press the name. The page has **Details**, **Contacts** and, for a coordinator, **Margins**.
 4. **Change details (the account owner, or any coordinator while nobody owns it).** Change **Company name**, **Country (two letters)** or **Language to write in** and press **Save**. Every change is recorded in the audit log. If someone else owns the customer you see its details as plain text and "Only {name} (the account owner) and the Owner can change this customer.", with no Save and no Add contact. The server refuses the change too: "Only this customer’s account owner and the Owner can change it."
 5. **Set the account owner.** On a customer with no account owner, a coordinator presses **Make me the account owner**; from then on only they change it. The account owner may choose another coordinator (or Nobody) in **Account owner** and press **Save**. The Owner does not set the account owner.
 6. **Payment terms (only while the company has switched payment terms on in Settings).** The customer's page then has a **Payment terms** card: **Terms**, **Credit days**, **Credit limit**, **Currency of the limit**, **Note** and **Review date**, all optional. The Owner edits it (standing terms are the Owner's) and presses **Save payment terms**; a coordinator reads it. The note and the limit are for you only: they never appear on a quotation or an email. While the switch is off the card and these fields are not shown at all. See [payment-terms.md](payment-terms.md).
 7. **Add a contact (whoever may change the customer).** In **Contacts** fill **Contact name**, **Email**, **Phone** and press **Add contact**. You see "Added".
+8. **See, change or remove your margins for this customer (coordinators).** The **Margins** card lists the margins on cost you last quoted this customer, one for each lane (from, to and mode), with when each was set. When you send a quotation, Spot remembers its margin here. On the next quotation for this customer, after the partners reply, it is suggested again (**Suggested margin**); you still confirm it. Type another number in **Margin on cost (%)** and press **Save** (the card then says **Typed by you**), or press **Remove**. You see only your own margins; another coordinator, a manager, the Owner and the Admin do not see them. See [margins.md](margins.md).
 
 ## What Spot never does here
 

@@ -41,6 +41,7 @@ app_user,created_by,text,true,Who created the account: 'user:<uuid>' or 'system:
 app_user,signature,text,true,"The person's typed mail signature (free text, may hold names and phone numbers). [personal data, mail text]",,none,true,true,false,false,never
 app_user,also_coordinator,boolean,false,True when an Owner also works RFQs as a coordinator.,,none,false,false,false,false,export
 app_user,manager_id,uuid,true,"The manager assigned to this coordinator (app_user.id), if any.",,none,false,false,false,false,export
+app_user,default_margin_pct,"numeric(5,2)",true,"The margin on cost (percent of the cost) this person starts from when no customer memory applies; empty until they set it. Only ever suggested, never applied silently.",,none,false,false,false,false,export
 approval_request,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,export
 approval_request,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,export
 approval_request,rfq_id,uuid,false,The RFQ the approval is about.,,none,false,false,false,false,export
@@ -370,6 +371,16 @@ customer_contact,created_by,text,true,Who added the contact: 'user:<uuid>' or 's
 customer_contact,source,text,true,"How the contact came: typed, mail, import or system; empty for older rows.",,none,false,false,false,false,export
 customer_contact,updated_by,text,true,Who changed it last.,,none,false,false,false,false,export
 customer_contact,updated_at,timestamp with time zone,true,When the row was last changed (UTC).,,utc_instant,false,false,false,false,export
+customer_margin,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,export
+customer_margin,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,export
+customer_margin,customer_id,uuid,false,The customer the margin was quoted to.,,none,false,false,false,false,export
+customer_margin,user_id,uuid,false,The coordinator whose memory this is; nobody else reads it.,,none,false,false,false,false,export
+customer_margin,mode,text,false,"The mode of the lane (FCL, LCL, AIR, FTL or LTL).",,none,false,false,false,false,export
+customer_margin,origin_locode,text,true,The place code of the lane's origin; empty when the RFQ had none.,,none,false,false,false,false,export
+customer_margin,dest_locode,text,true,The place code of the lane's destination; empty when the RFQ had none.,,none,false,false,false,false,export
+customer_margin,margin_pct,"numeric(5,2)",false,"The margin on cost, in percent of the cost.",,none,false,false,false,false,export
+customer_margin,set_how,text,false,How it was set: quoted (a quotation was sent at it) or edited (the coordinator typed it in the customer section).,,none,false,false,false,false,export
+customer_margin,updated_at,timestamp with time zone,false,When it was last set (UTC).,,utc_instant,false,false,false,false,export
 customer_quote,id,uuid,false,Unique ID of the row.,,none,false,false,false,false,export
 customer_quote,tenant_id,uuid,false,The company this row belongs to; every query is limited to it (row-level security).,,none,false,false,false,false,export
 customer_quote,rfq_id,uuid,false,The RFQ it answers.,,none,false,false,false,false,export

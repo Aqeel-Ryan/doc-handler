@@ -119,7 +119,7 @@ describe('comparing prices over the API', () => {
     expect((await call('GET', `/rfqs/${id}/margin`, sara)).json).toMatchObject({ cost: null, suggestion: { pct: null, source: 'none', defaultPct: null }, price: null, result: null });
     expect((await call('GET', '/margin-rules', sara)).json).toMatchObject({ defaultPct: null, defaultExample: null });
     expect((await call('PATCH', '/settings/policy', owner, { defaultMarginPct: 12 })).json.defaultMarginPct).toBe(12);
-    expect((await call('GET', `/rfqs/${id}/margin`, sara)).json).toMatchObject({ cost: null, suggestion: { pct: 12, source: 'default' } });
+    expect((await call('GET', `/rfqs/${id}/margin`, sara)).json).toMatchObject({ cost: null, suggestion: { pct: 12, source: 'company_default' } });
     const ch = await call('POST', `/rfqs/${id}/compare/choose`, sara, { coverage: { answer: 'yes' }, optionId: options[1]!.id });
     expect(ch.status).toBe(200);
     expect(ch.json.chosen).toMatchObject({ price: 1100, changed: true });
@@ -370,13 +370,13 @@ describe('margin rules over the API', () => {
     expect((await call('DELETE', `/margin-rules/${a.json.id}`, owner)).status).toBe(404);
     expect((await call('GET', '/margin-rules')).status).toBe(401);
   });
-  it('the minimum margin is saved through the settings, per mode, and shows in the preview as a warning input', async () => {
+  it('the stored minimum margin is retired (decision 77): it is still saved by the old route, but the preview shows no minimum and never warns', async () => {
     expect((await call('PATCH', '/settings/policy', sara, { minMarginPct: { FCL: 10 } })).status).toBe(403);
     const s = await call('PATCH', '/settings/policy', owner, { minMarginPct: { FCL: 10, AIR: null } });
     expect(s.status).toBe(200);
     expect(s.json.minMarginPct).toEqual({ FCL: 10, AIR: null });
     expect((await call('PATCH', '/settings/policy', owner, { minMarginPct: { SEA: 3 } })).status).toBe(400);
     const { id } = await rfqWithQuotes();
-    expect((await call('GET', `/rfqs/${id}/margin`, sara)).json).toMatchObject({ minimum: 10, below: false });
+    expect((await call('GET', `/rfqs/${id}/margin`, sara)).json).toMatchObject({ minimum: null, below: false });
   });
 });

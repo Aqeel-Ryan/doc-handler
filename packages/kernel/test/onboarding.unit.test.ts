@@ -43,20 +43,18 @@ describe('onboardingPatch()', () => {
     expect(onboardingPatch('admin', {})).toEqual({ patch: {}, set: [], problems: [] });
     const all = Object.fromEntries(ONBOARDING.owner.map((q) => [q.id, ONBOARDING_UNSURE]));
     expect(onboardingPatch('owner', all)).toEqual({ patch: {}, set: [], problems: [] });
-    expect(onboardingPatch('owner', { 'owner.markup': '' }).patch).toEqual({});
+    expect(onboardingPatch('owner', { 'owner.wait': '' }).patch).toEqual({});
   });
   it('builds the change from the answers: a choice sets its fields, a typed value is read and checked', () => {
-    const r = onboardingPatch('owner', { 'owner.days': 'mon_fri', 'owner.currency': 'aed', 'owner.markup': '12.5%', 'owner.terms': 'no', 'owner.wait': 'h72' });
+    const r = onboardingPatch('owner', { 'owner.days': 'mon_fri', 'owner.currency': 'aed', 'owner.terms': 'no', 'owner.wait': 'h72' });
     expect(r.problems).toEqual([]);
-    expect(r.patch).toEqual({ workingDays: [1, 2, 3, 4, 5], quoteCurrency: 'AED', defaultMarginPct: 12.5, paymentTermsEnabled: false, rfqWaitHours: 72 });
+    expect(r.patch).toEqual({ workingDays: [1, 2, 3, 4, 5], quoteCurrency: 'AED', paymentTermsEnabled: false, rfqWaitHours: 72 });
     expect(onboardingPatch('admin', { 'admin.common_mailbox': ' RFQ@Example.com ', 'admin.managers': 'yes' }).patch).toEqual({ commonMailboxAddress: 'rfq@example.com', managersEnabled: true });
   });
   it('an unknown question, an answer the question does not have, and a value that cannot be read are refused, never ignored', () => {
     expect(onboardingPatch('owner', { 'admin.managers': 'yes' }).problems).toHaveLength(1);
     expect(onboardingPatch('owner', { 'owner.currency': 'xyz' }).problems).toHaveLength(1);
-    expect(onboardingPatch('owner', { 'owner.markup': '100' }).problems).toHaveLength(1);
-    expect(onboardingPatch('owner', { 'owner.markup': '-1' }).problems).toHaveLength(1);
-    expect(onboardingPatch('owner', { 'owner.markup': 'twelve' }).problems).toHaveLength(1);
+    expect(onboardingPatch('owner', { 'owner.markup': '12' }).problems).toHaveLength(1);   // the default-margin question is gone (decision 77)
     expect(onboardingPatch('admin', { 'admin.common_mailbox': 'not an address' }).problems).toHaveLength(1);
     expect(onboardingPatch('owner', { 'owner.sendHourlyCap': '5' }).problems).toHaveLength(1);
   });

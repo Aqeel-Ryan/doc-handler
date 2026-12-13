@@ -20,7 +20,7 @@ function clean(i: MarginRuleInput): MarginRuleInput {
     if (i[k] !== undefined) { const v = i[k] == null || i[k] === '' ? null : String(i[k]).trim().toUpperCase().replace(/^UK$/, 'GB'); if (v !== null && !/^[A-Z]{2}$/.test(v)) bad('A country is two letters, for example QA, or left empty for every country.'); if (v !== null && !isCountryCode(v)) bad('That is not a country code (two letters, for example QA).'); o[k] = v; }
   }
   if (i.customerId !== undefined) o.customerId = i.customerId || null;
-  if (i.marginPct !== undefined) { if (typeof i.marginPct !== 'number' || !Number.isFinite(i.marginPct) || i.marginPct < 0 || i.marginPct >= 100) bad('The markup on cost must be from 0 up to (not including) 100 percent.'); o.marginPct = Math.round(i.marginPct * 100) / 100; }
+  if (i.marginPct !== undefined) { if (typeof i.marginPct !== 'number' || !Number.isFinite(i.marginPct) || i.marginPct < 0 || i.marginPct >= 100) bad('The margin on cost must be from 0 up to (not including) 100 percent.'); o.marginPct = Math.round(i.marginPct * 100) / 100; }
   if (i.enabled !== undefined) o.enabled = !!i.enabled;
   if (i.note !== undefined) o.note = i.note == null || !String(i.note).trim() ? null : String(i.note).trim().slice(0, 300);
   return o;
@@ -34,7 +34,7 @@ export async function listMarginRules(tx: Tx): Promise<MarginRuleView[]> { retur
 
 export async function createMarginRule(tx: Tx, actor: string, input: MarginRuleInput): Promise<MarginRuleView> {
   const c = clean(input);
-  if (c.marginPct === undefined) bad('Give the markup on cost in percent.');
+  if (c.marginPct === undefined) bad('Give the margin on cost in percent.');
   await customerOk(tx, c.customerId);
   const pos = ((await tx.query(`SELECT COALESCE(max(position), 0) + 1 AS p FROM margin_rule`)).rows[0]!.p) as number;
   const id = (await tx.query(
@@ -47,7 +47,7 @@ export async function createMarginRule(tx: Tx, actor: string, input: MarginRuleI
 export async function updateMarginRule(tx: Tx, actor: string, id: string, input: MarginRuleInput): Promise<MarginRuleView> {
   const c = clean(input);
   const cur = (await tx.query(`SELECT id FROM margin_rule WHERE id = $1 FOR UPDATE`, [id])).rows[0];
-  if (!cur) throw new QuotingError('not_found', 'That markup rule could not be found.');
+  if (!cur) throw new QuotingError('not_found', 'That margin rule could not be found.');
   await customerOk(tx, c.customerId);
   const cols: Record<string, unknown> = { mode: c.mode, origin_country: c.originCountry, dest_country: c.destCountry, customer_id: c.customerId, margin_pct: c.marginPct, enabled: c.enabled, note: c.note };
   const keys = Object.keys(cols).filter((k) => cols[k] !== undefined);
@@ -58,14 +58,14 @@ export async function updateMarginRule(tx: Tx, actor: string, id: string, input:
 
 export async function deleteMarginRule(tx: Tx, actor: string, id: string): Promise<void> {
   const r = await tx.query(`DELETE FROM margin_rule WHERE id = $1 RETURNING mode, margin_pct`, [id]);
-  if (!r.rowCount) throw new QuotingError('not_found', 'That markup rule could not be found.');
+  if (!r.rowCount) throw new QuotingError('not_found', 'That margin rule could not be found.');
   await audit(tx, { actor, action: 'margin_rule.deleted', entity: 'margin_rule', entityId: id, data: { mode: r.rows[0].mode, margin_pct: Number(r.rows[0].margin_pct) } });
 }
 
 /** Puts the rules in the order given (every rule of the company exactly once). */
 export async function reorderMarginRules(tx: Tx, actor: string, ids: string[]): Promise<MarginRuleView[]> {
   const have = (await tx.query(`SELECT id FROM margin_rule FOR UPDATE`)).rows.map((r) => r.id as string);
-  if (new Set(ids).size !== ids.length || ids.length !== have.length || !ids.every((i) => have.includes(i))) bad('Give every markup rule exactly once, in the order you want.');
+  if (new Set(ids).size !== ids.length || ids.length !== have.length || !ids.every((i) => have.includes(i))) bad('Give every margin rule exactly once, in the order you want.');
   for (let i = 0; i < ids.length; i++) await tx.query(`UPDATE margin_rule SET position = $2 WHERE id = $1`, [ids[i], i + 1]);
   await audit(tx, { actor, action: 'margin_rule.reordered', entity: 'margin_rule', data: { order: ids } });
   return listMarginRules(tx);

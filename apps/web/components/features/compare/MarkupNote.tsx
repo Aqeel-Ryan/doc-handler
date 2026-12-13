@@ -12,7 +12,7 @@ export function MarkupLine({ r, currency, testId = 'markup-result' }: { r: Marku
   const m = (n: number) => (currency ? `${currency} ${fmt(n)}` : fmt(n));
   return (
     <span data-testid={testId} data-sell={r.sell} data-profit={r.profit} data-margin={r.marginOfSellPct}>
-      <T vars={{ pct: r.markupPct, cost: m(r.cost), sell: m(r.sell), margin: r.marginOfSellPct.toFixed(2), profit: m(r.profit) }}>{'A markup of {pct}% on a cost of {cost} gives a sell price of {sell}: a margin of {margin}% of the sell price, and a profit of {profit}.'}</T>
+      <T vars={{ pct: r.markupPct, cost: m(r.cost), sell: m(r.sell), margin: r.marginOfSellPct.toFixed(2), profit: m(r.profit) }}>{'A margin of {pct}% on a cost of {cost} gives a selling price of {sell} and a profit of {profit}: {margin}% of the selling price.'}</T>
     </span>
   );
 }

@@ -20,15 +20,13 @@ const RECORDS: NavItem[] = [
   { href: '/rate-sheets', label: uiText('Rate sheets'), icon: 'table' },
   { href: '/exchange-rates', label: uiText('Exchange rates'), icon: 'coins' },
   { href: '/destination-tariff', label: uiText('Destination tariff'), icon: 'percent' },
-  { href: '/margin-rules', label: uiText('Markup rules'), icon: 'coins' },
   { href: '/archive', label: uiText('Archive'), icon: 'archive' },
 ];
-/** What the Owner reads and sets: policy, the markup and tariff pages, the customers' standing terms, the business half of the audit log. The Owner has no RFQ, partner or rate-sheet pages. */
+/** What the Owner reads and sets: policy, the tariff page, the customers' standing terms, the business half of the audit log. The Owner has no RFQ, partner or rate-sheet pages. */
 const OWNER_ITEMS: NavItem[] = [
   { href: '/reports', label: uiText('Reports'), icon: 'inbox' },
   { href: '/policy', label: uiText('Policy'), icon: 'settings' },
   { href: '/customers', label: uiText('Customers'), icon: 'users' },
-  { href: '/margin-rules', label: uiText('Markup rules'), icon: 'coins' },
   { href: '/destination-tariff', label: uiText('Destination tariff'), icon: 'percent' },
   { href: '/settings/email-templates', label: uiText('Email templates'), icon: 'mail' },
   { href: '/settings/protection', label: uiText('Partner protection document'), icon: 'file' },

@@ -1486,6 +1486,17 @@
   "password_reset.revoked_at": "never",
   "company_sample.tenant_id": "never",
   "company_sample.created_at": "never",
-  "operator_company.is_sample": "never"
+  "operator_company.is_sample": "never",
+  "app_user.default_margin_pct": "never",
+  "customer_margin.id": "never",
+  "customer_margin.tenant_id": "never",
+  "customer_margin.customer_id": "never",
+  "customer_margin.user_id": "never",
+  "customer_margin.mode": "never",
+  "customer_margin.origin_locode": "never",
+  "customer_margin.dest_locode": "never",
+  "customer_margin.margin_pct": "never",
+  "customer_margin.set_how": "never",
+  "customer_margin.updated_at": "never"
  }
 }

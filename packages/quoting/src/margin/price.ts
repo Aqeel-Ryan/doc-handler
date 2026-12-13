@@ -28,7 +28,7 @@ export interface MarkupResult {
  */
 export function markupResult(cost: number, markupPct: number): MarkupResult {
   if (!Number.isFinite(cost) || cost <= 0) throw new RangeError('The cost must be above zero.');
-  if (!Number.isFinite(markupPct) || markupPct < 0 || markupPct >= 100) throw new RangeError('The markup on cost must be from 0 up to (not including) 100 percent.');
+  if (!Number.isFinite(markupPct) || markupPct < 0 || markupPct >= 100) throw new RangeError('The margin on cost must be from 0 up to (not including) 100 percent.');
   const sell = round2(cost * (1 + markupPct / 100));
   const profit = round2(sell - cost);
   return { cost, markupPct, sell, profit, marginOfSellPct: sell > 0 ? round2((profit / sell) * 100) : 0 };
@@ -36,7 +36,7 @@ export function markupResult(cost: number, markupPct: number): MarkupResult {
 
 /** The inverse: the markup on cost that gives `marginOfSellPct` percent of the sell price (10.71% of the sell price is a 12% markup). 0 up to (not including) 100. */
 export function markupForMargin(marginOfSellPct: number): number {
-  if (!Number.isFinite(marginOfSellPct) || marginOfSellPct < 0 || marginOfSellPct >= 100) throw new RangeError('The margin of the sell price must be from 0 up to (not including) 100 percent.');
+  if (!Number.isFinite(marginOfSellPct) || marginOfSellPct < 0 || marginOfSellPct >= 100) throw new RangeError('The profit as a share of the selling price must be from 0 up to (not including) 100 percent.');
   return round2((marginOfSellPct / (100 - marginOfSellPct)) * 100);
 }
 

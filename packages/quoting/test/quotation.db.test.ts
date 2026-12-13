@@ -104,21 +104,22 @@ describe('drafting the quotation', () => {
       await expect(draftQuotation(tx, actor(w), rfq.id, input, deps)).rejects.toThrow(/expired on 1 Nov 2026/);
       await chosen(tx, rfq.id, {});
       await expect(draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: undefined as never }, deps)).rejects.toBeInstanceOf(QuotingError);
-      await expect(draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: 100 }, deps)).rejects.toThrow(/markup on cost/i);
+      await expect(draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: 100 }, deps)).rejects.toThrow(/margin on cost/i);
       await expect(draftQuotation(tx, 'system:automation', rfq.id, input, deps)).rejects.toThrow(/person/);
     });
   });
 
-  it('the minimum-margin warning is stored and shown, never a block', async () => {
+  it('there is no minimum-margin warning any more (decision 77): a stored company minimum changes nothing', async () => {
     const w = await world(worlds);
     await as(w, async (tx) => {
       await tx.query(`UPDATE company_setting SET min_margin_pct = '{"FCL": 10}'`);
       const rfq = await mkRfq(tx, w, 'FCL');
       await chosen(tx, rfq.id);
       const low = await draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: 5 }, deps);
-      expect(low.quotation.belowMinimum).toBe(true);
-      expect(low.warnings[0]).toMatch(/below the company’s minimum of 10%/);
-      expect((await draftQuotation(tx, actor(w), rfq.id, { ...input, marginPct: 10 }, deps)).quotation.belowMinimum).toBe(false);
+      expect(low.quotation.belowMinimum).toBe(false);
+      expect(low.quotation.minimumWarning).toBeNull();
+      expect(low.warnings).toEqual([]);
+      expect((await tx.query(`SELECT below_minimum FROM customer_quote WHERE id = $1`, [low.quotation.id])).rows[0].below_minimum).toBe(false);
     });
   });
 

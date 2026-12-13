@@ -36,12 +36,12 @@ export interface WhatsAppDraftView {
 export interface QuotationData {
   stage: string; status: string;
   chosen: { optionId: string; cost: number | null; currency: string; validUntil: string | null; routing: 'direct' | 'via_hub' | null; /** Two lanes: the quotes of the option in lane order (internal: partner names are for staff only). */ legs?: Array<{ quote_id: string; partner: string; lanes: number[]; transit_days: number | null; routing: 'direct' | 'via_hub' | null; via_port: string | null }>; through?: boolean; transitDays?: number | null; usable: boolean; unpriced: Array<{ component: 'origin' | 'destination' | 'charges'; text: string; /** 'charges': the lines whose quantity the RFQ does not state. */ charges?: Array<{ label: string; section: string }>; /** Round 5.0: what exactly of the destination is not priced. */ parts?: DestPart[] }>; acknowledgement: { by: string; at: string; components: string[] } | null } | null;
-  margin: { suggestedPct: number | null; source: 'rule' | 'default' | 'none'; note: string | null; minimumPct: number | null; mode: string; result: { cost: number; markupPct: number; sell: number; profit: number; marginOfSellPct: number } | null } | null;
+  margin: { suggestedPct: number | null; source: 'customer_lane' | 'customer' | 'personal_default' | 'company_default' | 'none'; note: string | null; minimumPct: number | null; mode: string; result: { cost: number; markupPct: number; sell: number; profit: number; marginOfSellPct: number } | null } | null;
   quotation: QuotationView | null; history: QuotationView[]; draft: DraftView | null; paymentTerms: boolean;
   /** Decision 53: a revision is open (the customer changed the request after a quotation was sent): the version the customer holds until the new one is sent. */
   revision?: { open: boolean; standingVersion: number | null };
   /** Set only while the coordinator has a manager and Managers is on. */
-  approval?: { markupPolicy: 'none' | 'below_minimum' | 'always'; manager: string } | null;
+  approval?: { markupPolicy: 'always'; manager: string } | null;
   /** Only while payment terms are on: what may be chosen for this customer (allowedDays: the standard list up to their days; the Owner sets the days on the customer record). */
   termsPolicy?: { standardDays: number[]; allowedDays: number[]; /** Days beyond the allowance: offered only when a manager can approve them. */ approvalDays?: number[]; customerHasTerms: boolean; /** The customer's own standing terms, shown as a fact beside the choice (never pre-selected). */ standing: { kind: 'advance' | 'on_delivery' | 'credit'; days?: number | null } | null; hasLimit: boolean } | null;
   /** Exchange-rate warnings of the chosen option: shown on this screen, never a block, never on the PDF or in the mail. */

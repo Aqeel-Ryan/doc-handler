@@ -16,7 +16,7 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 
 ## Size
 
-130 tables, 1486 columns. Export classes: never 810, export 637, export_opt_in 33, export_pseudonym 6.
+131 tables, 1497 columns. Export classes: never 810, export 648, export_opt_in 33, export_pseudonym 6.
 
 ## Tables
 
@@ -55,6 +55,7 @@ A new column needs, in the SAME change as its migration: (1) a `COMMENT ON COLUM
 - [customer](#customer): A customer of the company (a business). Created by a person or read from mail.
 - [customer_answer](#customer_answer): The customer's reply to a quotation or to questions, read by rules or model: the meaning only, no text.
 - [customer_contact](#customer_contact): A person at a customer (a buyer) who sends RFQs.
+- [customer_margin](#customer_margin): The margin on cost a coordinator last quoted (or edited) for a customer on a lane; only suggested next time, never applied silently.
 - [customer_quote](#customer_quote): A quotation to a customer: one version of the priced offer, with cost, markup and sell price.
 - [destination_tariff](#destination_tariff): The company's own destination charges (for example THC at a port), used to fill the destination part of a price.
 - [duplicate_flag](#duplicate_flag): A pair of customers, contacts or partners that look alike, flagged for a person; never merged.
@@ -220,6 +221,7 @@ A person with an account in the company (coordinator, manager, owner or admin).
 | `signature` | text | yes | The person's typed mail signature (free text, may hold names and phone numbers). [personal data, mail text] |  |  | personal, mail | never |
 | `also_coordinator` | boolean | no | True when an Owner also works RFQs as a coordinator. |  |  |  | export |
 | `manager_id` | uuid | yes | The manager assigned to this coordinator (app_user.id), if any. |  |  |  | export |
+| `default_margin_pct` | numeric(5,2) | yes | The margin on cost (percent of the cost) this person starts from when no customer memory applies; empty until they set it. Only ever suggested, never applied silently. |  |  |  | export |
 
 ### approval_request
 
@@ -766,6 +768,23 @@ A person at a customer (a buyer) who sends RFQs.
 | `source` | text | yes | How the contact came: typed, mail, import or system; empty for older rows. |  |  |  | export |
 | `updated_by` | text | yes | Who changed it last. |  |  |  | export |
 | `updated_at` | timestamp with time zone | yes | When the row was last changed (UTC). |  | UTC |  | export |
+
+### customer_margin
+
+The margin on cost a coordinator last quoted (or edited) for a customer on a lane; only suggested next time, never applied silently.
+
+| Column | Type | Null | What it holds | Code list | Time | Flags | Export |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | no | Unique ID of the row. |  |  |  | export |
+| `tenant_id` | uuid | no | The company this row belongs to; every query is limited to it (row-level security). |  |  |  | export |
+| `customer_id` | uuid | no | The customer the margin was quoted to. |  |  |  | export |
+| `user_id` | uuid | no | The coordinator whose memory this is; nobody else reads it. |  |  |  | export |
+| `mode` | text | no | The mode of the lane (FCL, LCL, AIR, FTL or LTL). |  |  |  | export |
+| `origin_locode` | text | yes | The place code of the lane's origin; empty when the RFQ had none. |  |  |  | export |
+| `dest_locode` | text | yes | The place code of the lane's destination; empty when the RFQ had none. |  |  |  | export |
+| `margin_pct` | numeric(5,2) | no | The margin on cost, in percent of the cost. |  |  |  | export |
+| `set_how` | text | no | How it was set: quoted (a quotation was sent at it) or edited (the coordinator typed it in the customer section). |  |  |  | export |
+| `updated_at` | timestamp with time zone | no | When it was last set (UTC). |  | UTC |  | export |
 
 ### customer_quote
 

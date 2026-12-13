@@ -52,6 +52,7 @@ import { BookingController } from './modules/booking/booking.controller.ts';
 import { ProtectionDocumentController } from './modules/booking/protection-document.controller.ts';
 import { DOCUMENT_PATH, protectionDocumentBodyParser } from './modules/booking/document-body.ts';
 import { ColleagueController } from './modules/colleague/colleague.controller.ts';
+import { CustomerMarginsController, DefaultMarginController } from './modules/quotation/margins.controller.ts';
 import { LclDigestController } from './modules/choices/lcl-digest.controller.ts';
 import { LOGO_PATH, footerLogoBodyParser } from './modules/footer/footer-body.ts';
 import { ATTACH_PATH, composeAttachBodyParser } from './modules/inbox/compose-body.ts';
@@ -66,7 +67,7 @@ import { StaffLineService } from './modules/staff-line/staff-line.service.ts';
 
 import { securityHeaders } from './common/security-headers.ts';
 
-export const CONTROLLERS = [BookingController, ProtectionDocumentController, ReviewController, InboxController, ComposeController, NoticesController, ComposeHintsController, FooterController, ChoicesController, LclDigestController, ColleagueController, AqeelController, HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, RfqPlacesController, LearningController, RfqSuggestionsController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, RatesController, FxController, SanctionsController, QuotationController, EmailTemplatesController, ApprovalsController, SendController, ReportsController, DatasetController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), ...(fakeInboxEnabled() ? [E2eInboxController, E2eMicrosoftController] : []), AuditController, AnswersController, ChatsController, WhatsAppWebhookController, WhatsAppLineController, MeWhatsAppController];
+export const CONTROLLERS = [DefaultMarginController, CustomerMarginsController, BookingController, ProtectionDocumentController, ReviewController, InboxController, ComposeController, NoticesController, ComposeHintsController, FooterController, ChoicesController, LclDigestController, ColleagueController, AqeelController, HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, RfqPlacesController, LearningController, RfqSuggestionsController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, RatesController, FxController, SanctionsController, QuotationController, EmailTemplatesController, ApprovalsController, SendController, ReportsController, DatasetController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), ...(fakeInboxEnabled() ? [E2eInboxController, E2eMicrosoftController] : []), AuditController, AnswersController, ChatsController, WhatsAppWebhookController, WhatsAppLineController, MeWhatsAppController];
 
 export async function createApp(deps: Deps, extraControllers: (new (...args: never[]) => object)[] = []): Promise<NestExpressApplication> {
   @Module({

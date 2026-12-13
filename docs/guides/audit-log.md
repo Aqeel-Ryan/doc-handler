@@ -11,7 +11,7 @@ Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
-A record of who changed what, and when, newest first: for example changes to settings, people, mailboxes, partners, customers and RFQs. The Admin reads the security and set-up events (people, invitations, sign-ins and lock-outs, mailboxes, settings, integrations); the Owner reads the business events (RFQs, quotations, customers, partners, markup, sanctions decisions, policy changes). Neither reads the other's, and mail handling is in nobody's.
+A record of who changed what, and when, newest first: for example changes to settings, people, mailboxes, partners, customers and RFQs. The Admin reads the security and set-up events (people, invitations, sign-ins and lock-outs, mailboxes, settings, integrations); the Owner reads the business events (RFQs, quotations, customers, partners, margin rules (kept for history), sanctions decisions, policy changes). Neither reads the other's, and mail handling is in nobody's.
 
 ## What you can do here
 
