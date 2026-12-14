@@ -106,6 +106,7 @@
   "user_footer": "A coordinator's own email footer (decision 36).",
   "user_mfa": "A person's second-factor setup (security only).",
   "user_notice_seen": "A notice the person has seen, so it is shown once.",
+  "user_quote_template": "The words a coordinator prints on their own quotation PDF.",
   "user_recovery_code": "A one-time recovery code of a person (security only).",
   "wa_media": "A photo, document or voice note a customer sent on WhatsApp: malware-scanned, its bytes sealed in the private file store, deleted with its message (decision 33; the owner's ruling, 8 Dec 2026).",
   "wa_message": "One WhatsApp message on the customer line, its text sealed and deleted after the retention days the Admin set (decision 33). An outgoing one was always pressed by a person.",
@@ -4378,6 +4379,14 @@
   "user_choice.value": {
    "d": "The answer."
   },
+  "user_quote_template.closing": { "d": "The last line of the quotation." },
+  "user_quote_template.conditions": { "d": "Surcharges and conditions, one paragraph per line." },
+  "user_quote_template.excluded": { "d": "What the price does not include, in the coordinator's words." },
+  "user_quote_template.note": { "d": "A note under the conditions, for example that the rate changes with weight or volume." },
+  "user_quote_template.price_note": { "d": "Printed beside the price, for example what it includes." },
+  "user_quote_template.tenant_id": { "d": "The company this row belongs to; every query is limited to it (row-level security)." },
+  "user_quote_template.updated_at": { "d": "When the words were last saved (UTC)." },
+  "user_quote_template.user_id": { "d": "The coordinator whose words these are." },
   "user_footer.created_at": {
    "d": "When the row was created (UTC)."
   },

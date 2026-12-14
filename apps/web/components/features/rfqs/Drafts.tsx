@@ -15,8 +15,11 @@ const addr = (to: RfqMessage['to']): string[] => (to === null ? [] : typeof to =
 export function Drafts({ rfqId, messages, customer, requestedBy, canEdit }: { rfqId: string; messages: RfqMessage[]; customer: string | null; requestedBy: string | null; canEdit: boolean }) {
   return (
     <Card as="section" className="section-card" aria-labelledby="drafts-h" data-testid="drafts">
-      <h2 id="drafts-h"><T>Drafts</T></h2>
-      <p className="info-line"><InfoTip testId="no-send"><T>A draft here can be read and edited, but this card has no Send button. To write to the customer, answer the customer's mail with Reply: a mail goes only when you press Send.</T></InfoTip></p>
+      <div className="row-wrap" style={{ gap: 4 }}>
+        <h2 id="drafts-h"><T>Drafts</T></h2>
+        <InfoTip testId="no-send"><T>A draft here can be read and edited, but this card has no Send button. To write to the customer, answer the customer's mail with Reply: a mail goes only when you press Send.</T></InfoTip>
+      </div>
+
       {messages.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No draft yet.</T></p> : (
         <ul className="stack plain-list">{messages.map((m) => <li key={m.id}><Draft rfqId={rfqId} m={m} customer={customer} requestedBy={requestedBy} canEdit={canEdit} /></li>)}</ul>
       )}

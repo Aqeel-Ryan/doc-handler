@@ -137,6 +137,8 @@ const ROUTES: Record<string, Route> = {
   // 3b: what changed (polled every 60 s), a Possible RFQ's two buttons, and the bunch of an RFQ. The old triage routes are gone (a plain 404).
   'GET /inbox/:mailboxId/changes': inb({ mailboxId: 'inboxBox' }),
   'POST /inbox/:mailboxId/messages/:id/make-rfq': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
+  'POST /inbox/:mailboxId/messages/:id/read-now': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
+  'POST /inbox/:mailboxId/messages/:id/trust-sender': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
   'POST /inbox/:mailboxId/messages/:id/link-rfq': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }, () => ({ rfqId: '00000000-0000-4000-8000-000000000000' })),
   'POST /inbox/:mailboxId/messages/:id/not-for-us': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
   'POST /inbox/:mailboxId/messages/:id/not-for-us/undo': inb({ mailboxId: 'inboxBox', id: 'inboxMsg' }),
@@ -171,6 +173,7 @@ const ROUTES: Record<string, Route> = {
   'POST /rfqs/:id/customer': priv(RFQ, () => ({ customerId: f.customer, contactId: f.contact })),
   'POST /rfqs/:id/customer-name': priv(RFQ, empty),
   'POST /rfqs/:id/check-request': priv(RFQ, empty),
+  'POST /rfqs/:id/not-an-rfq': priv(RFQ, empty, { last: true }),
   'POST /rfqs/:id/review-price': priv(RFQ, () => ({ option: { id: f.option }, quotation: { validUntil: '2099-12-31', marginPct: 10, language: 'en' } })),
   'POST /rfqs/:id/compare/open': priv(RFQ, empty),
   'POST /rfqs/:id/customer-address/confirm': priv(RFQ, empty),
@@ -273,6 +276,8 @@ const ROUTES: Record<string, Route> = {
   'POST /sanctions/hits/:id/decide': reviewer({ id: 'hit' }, () => ({ decision: 'not_same', note: 'a different person entirely' }), { last: true }),
   // a person's alone: not even the Owner
   'POST /alerts/:id/read': person({ id: 'alert' }, empty),
+  // a trusted sender is its own person's: anyone else's delete answers 200 and removes nothing (intake-api.db.test.ts proves the row stays)
+  'DELETE /inbox/trusted-senders/:id': person({ id: 'trustedSender' }, undefined, { last: true, grant: { omar: [200], mina: [403], owner: [403], admin: [403], bCoord: [200], bOwner: [200], bAdmin: [403] } }),
   'GET /aqeel/cards/:id': person({ id: 'aqeelCard' }),
   'POST /aqeel/cards/:id/show-again': person({ id: 'aqeelCard' }, empty, { last: true }),
   'POST /aqeel/cards/:id/dismiss': person({ id: 'aqeelCard' }, empty, { last: true }),
@@ -361,10 +366,11 @@ const NO_PARAM: Record<string, Open> = {
   'GET /me/default-margin': open(['coord'], { denied: 404 }), 'PUT /me/default-margin': open(['coord'], { denied: 404, body: () => ({ marginPct: 12 }) }),
     'GET /me/lcl-digest': open(['coord'], { denied: 404 }), 'PUT /me/lcl-digest/address': open(['coord'], { denied: 404, body: () => ({ address: 'x@outside-walk.test' }) }),
   'GET /me/footer': open(['coord'], { denied: 404 }), 'PUT /me/footer': open(['coord'], { denied: 404, body: () => ({ lines: ['Walk'] }) }), 'POST /me/footer/logo': open(['coord'], { denied: 404, body: () => ({ data: 'AAAA' }) }),
+  'GET /me/footer/quote-template': open(['coord'], { denied: 404 }), 'PUT /me/footer/quote-template': open(['coord'], { denied: 404, body: () => ({ priceNote: '', conditions: '', excluded: '', note: '', closing: '' }) }),
   'DELETE /me/footer/logo': open(['coord'], { denied: 404 }), 'DELETE /me/footer': open(['coord'], { denied: 404 }), 'POST /me/footer/preview': open(['coord'], { denied: 404, body: () => ({ lines: ['Walk'] }) }),
   'GET /inbox/compose-hints': open(['coord'], { denied: 404 }),
   // the one source (round 3.2): the tags of the rows and the smart folders / "Needs me" (the To do list is gone); only a person with an inbox, and only what they may see (decision 12)
-  'GET /inbox/work': open(['coord']), 'GET /inbox/rfqs': open(['coord']), 'GET /inbox/panel': open(['coord']),
+  'GET /inbox/work': open(['coord']), 'GET /inbox/rfqs': open(['coord']), 'GET /inbox/panel': open(['coord']), 'GET /inbox/trusted-senders': open(['coord', 'mgr', 'owner', 'admin']),
   // address suggestions for To, Cc and Bcc (round 3.1): only a person with an inbox; what comes back is what that person may already see (inbox-31-api.db.test.ts)
   'GET /inbox/suggest': open(['coord']),
   // round 4.3: the chat rows of the one list (an RFQ chat as its RFQ's visibility, ordinary chats for coordinators); no page for a Manager, the Owner and the Admin (404): a chat is the customer's mail
@@ -464,6 +470,7 @@ async function fixtures() {
   f.change = await ins(A, 'amendment_proposal', { rfq_id: f.rfq, kind: 'change', changes: '{}' });
   await ins(A, 'amendment_proposal', { rfq_id: f.rfq, kind: 'cancel', changes: '{}' });
   f.cmargin = await ins(A, 'customer_margin', { customer_id: f.customer, user_id: sara.id, mode: 'FCL', origin_locode: 'CNSHA', dest_locode: 'QAHMD', margin_pct: 9, set_how: 'quoted' });
+  f.trustedSender = await ins(A, 'user_trusted_sender', { user_id: sara.id, address: 'walk@trusted.test' });
   f.alert = await ins(A, 'alert', { user_id: sara.id, kind: 'draft_ready', rfq_id: f.rfq, text: 'A draft is ready.' });
   // round 4.3: company A's WhatsApp customer line (switched on) and one customer number that wrote two days ago (its window is closed)
   const waLine = await ins(A, 'whatsapp_connection', { purpose: 'customer', phone_number_id: '1234567', status: 'connected', enabled: true, created_by: 'system:walk' });

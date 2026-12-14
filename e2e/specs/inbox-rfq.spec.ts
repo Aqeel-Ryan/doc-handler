@@ -157,24 +157,21 @@ test.describe('the panel "What Aqeel found"', () => {
     const spoken = await route.locator('.visually-hidden').allInnerTexts();
     expect(spoken.join(' ')).toContain(l === 'ar' ? 'الصين' : 'China');
     expect(spoken.join(' ')).toContain(l === 'ar' ? 'قطر' : 'Qatar');
-    // "What Aqeel found" is folded under the head: the step comes first; opening it is the person's own act
+    // "What Aqeel found" is open on "Check the request" (decision 78)
     const p = pane.getByTestId('panel-rfq');
-    await expect(p).not.toHaveAttribute('open', '');
-    await p.getByTestId('pane-about-toggle').click();
     await expect(p).toHaveAttribute('open', '');
     await expect(p.getByTestId('pane-about-toggle')).toContainText(word(l, 'What Aqeel found'));
-    // the eight fields, each with its status badge
+    // the fields needed at this stage, each with its status badge (shipper and consignee come only once won, or when a mail names them)
     const fields = p.getByTestId('panel-fields').locator('.pf');
-    await expect(fields).toHaveCount(8);
-    expect(await fields.evaluateAll((els) => els.map((e) => e.getAttribute('data-field')))).toEqual(['customer', 'shipper', 'consignee', 'mode', 'route', 'incoterm', 'cargo', 'ready_date']);
+    await expect(fields).toHaveCount(6);
+    expect(await fields.evaluateAll((els) => els.map((e) => e.getAttribute('data-field')))).toEqual(['customer', 'mode', 'route', 'incoterm', 'cargo', 'ready_date']);
     await expect(p.locator('.pf[data-field="customer"]')).toContainText(`Bunch Trading ${l}`);
     await expect(p.locator('.pf[data-field="customer"]').getByTestId('status-customer')).toHaveText(word(l, 'From the mail'));
     await expect(p.locator('.pf[data-field="mode"]')).toContainText('FCL');
     await expect(p.locator('.pf[data-field="incoterm"]')).toContainText('FOB');
     await expect(p.locator('.pf[data-field="cargo"]')).toContainText('ceramic tiles');
-    await expect(p.locator('.pf[data-field="shipper"]').getByTestId('status-shipper')).toHaveText(word(l, 'Missing'));
     await expect(p.locator('.pf[data-field="ready_date"]').getByTestId('status-ready_date')).toHaveText(word(l, 'Missing'));
-    for (const f of ['customer', 'shipper', 'consignee', 'mode', 'route', 'incoterm', 'cargo', 'ready_date']) await expect(p.getByTestId(`status-${f}`)).not.toBeEmpty();
+    for (const f of ['customer', 'mode', 'route', 'incoterm', 'cargo', 'ready_date']) await expect(p.getByTestId(`status-${f}`)).not.toBeEmpty();
     // waiting line: the seeded bunch holds a mail WE sent from our own client (Sent folder, 1 day 2 hours ago) after the customer's (2 days 1 hour ago), so since G4 we wait on the customer, for a day
     const waiting = p.getByTestId('panel-waiting');
     await expect(waiting).toContainText(word(l, 'Waiting on the customer {n|day}').replace('{n|day}', l === 'ar' ? 'يوم واحد' : '1 day'));
@@ -194,7 +191,6 @@ test.describe('the panel "What Aqeel found"', () => {
     // opening the RFQ again in the inbox: the panel now says nothing has changed (last looked was set); the tag is the same (looking changes no tag)
     await page.goto('/inbox');
     await bunchRow(page, l).click();
-    await panel(page).getByTestId('pane-about-toggle').click();
     await expect(panel(page).getByTestId('panel-changed')).toContainText(word(l, 'Nothing has changed.'));
     await expect(panel(page).getByTestId('pane-tag')).toHaveAttribute('data-code', work.tag.code);
   });
@@ -259,7 +255,6 @@ test.describe('the panel "What Aqeel found"', () => {
     await panel(page).getByTestId('pane-widen').click();
     const editor = panel(page);
     await expect(editor.getByTestId('check-request-page')).toBeVisible();
-    await editor.getByTestId('pane-about-toggle').click();
     await editor.evaluate((el) => { el.scrollTop = el.scrollHeight; });
     await expect.poll(() => editor.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
     const header = (await editor.getByTestId('pane-shrink').boundingBox())!;
@@ -708,7 +703,6 @@ test.describe('urgency and mood', () => {
     await page.reload();
     await (await findRow(page, `(mood urgent ${l})`)).click();
     const p = panel(page);
-    await p.getByTestId('pane-about-toggle').click();   // "What Aqeel found" is folded in the pane (round 3.2): the person opens it
     await expect(p.getByTestId('panel-mood')).toBeVisible();
     await expect(p.getByTestId('mood-urgent')).toHaveText(word(l, 'Urgent'));
     const sentence = p.getByTestId('mood-sentence-urgent');

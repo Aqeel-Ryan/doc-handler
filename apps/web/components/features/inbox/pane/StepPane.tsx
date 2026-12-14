@@ -141,7 +141,7 @@ export function StepPane({ p, wish, widening, onWiden, onReloadPanel, onGone }: 
         {/* a step's content shows only with its own reads done: a component that acts on what it reads (the comparison opening itself) never acts on another step's data */}
         {loaded === viewed && <PaneReloadProvider reload={reloadAll}><PaneMessagesProvider value={messages.value}><StepContent step={viewed} data={data} panel={p} manageOutcome={manageOutcome} onStep={open} workKey={p.work ? `${p.work.step}|${p.work.tag.code}|${JSON.stringify(p.work.tag.params ?? {})}` : ''} /></PaneMessagesProvider></PaneReloadProvider>}
       </section>
-      {viewed !== 'check_request' && <About p={p} />}
+      {viewed !== 'check_request' && <About key={viewed} p={p} />}
       {loaded === viewed && manageOutcome && data.outcome && (
         <details className="pane-secondary" data-testid="manage-rfq">
           <summary><T>Manage RFQ</T></summary>

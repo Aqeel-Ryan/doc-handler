@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { withTenant, type Db, type Tx } from '@spot/db';
 import { addTimeline, AUTOMATION, audit, flagDuplicatesFor, loadPortResolver, recordReview, volumetricDivisor, type JsonReader } from '@spot/kernel';
 import {
-  classifyInside, classifyMail, KIND_WORDS, insideStanding, likelyDuplicate, linkKeys, makeInsideCheck, matchCustomer, mightBeEnquiry, needsPerson, readEnquiry, readPlainRequest,
+  classifyInside, classifyMail, KIND_WORDS, insideStanding, likelyDuplicate, assumptionNote, linkKeys, makeInsideCheck, matchCustomer, mightBeEnquiry, needsPerson, readEnquiry, readPlainRequest,
   readParties, refsInNewText, assemble, readContactEmail, mentionedNotUsed, newTextOf, type Facts, type ImageEnquiryRead, type ReadEnquiryImages, type AllotUser, type CustomerCandidate, type DupRfq, type EnquiryRead, type InboundMail, type ReadPlace, type TriageKind,
 } from '../read/index.ts';
 import { decideAssignment, type AllotResult, type AssignmentRule } from './assignment.ts';
@@ -327,7 +327,8 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
       else return person(needsPerson('unreadable', res.status === 'not_enquiry' ? res.reason : undefined));
       mentioned = mentionedNotUsed(asMail.body, ctx.isInside);
       if (ic.customer && !ctx.isInside(ic.customer.address)) {
-        names = deriveNames({ readName: read.customerName, senderName: ic.customer.name, email: ic.customer.address });
+        names = deriveNames({ readName: read.customerName, senderName: ic.customer.name, email: ic.customer.address, body: asMail.body });
+        if (names.source) companySource = names.source;
         customer = { name: names.companyFromText, email: ic.customer.address.toLowerCase(), contactName: names.contactName };
         emailSource = 'forward_header';   // the header inside a forward is the forwarder's copy: nobody checked that sender
       }
@@ -419,7 +420,8 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
       }
     }
     // the sender's display name is the CONTACT; the company comes from the signature, else the email domain, else (public webmail) the contact's own name
-    names = deriveNames({ readName: read.customerName, senderName: mail.from.name, email: mail.from.address });
+    names = deriveNames({ readName: read.customerName, senderName: mail.from.name, email: mail.from.address, body: newTextOf(mail.text) || mail.text });
+    if (names.source) companySource = names.source;
     customer = { name: names.companyFromText, email: mail.from.address.toLowerCase(), contactName: names.contactName };
     emailSource = mail.senderCheck.verified ? 'verified_sender' : 'unverified_sender';
     mentioned = mentionedNotUsed(newTextOf(mail.text), ctx.isInside);
@@ -460,7 +462,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   if (r.possibleSecondLeg) flags.push({ kind: 'possible_second_leg', text: `The customer's words suggest a second leg: "${r.possibleSecondLeg.evidence}". Confirm and add a lane by hand if it is one.` });
   const partiesRead = readParties(partyText);
   for (const t of partiesRead.notes) notes.push({ field: 'parties', text: t });
-  const assumptions: Note[] = [...r.assumptions.map((a) => ({ field: a.field, text: a.text })), ...notes];
+  const assumptions: Note[] = [...r.assumptions.map(assumptionNote), ...notes];
   const questions: Note[] = r.questions.map((q) => ({ field: q.field, text: q.text, options: q.options.map((x) => x.label) }));
   if (!heldReason && r.blocks) heldReason = 'Rate requests are held until the route is clear.';
 

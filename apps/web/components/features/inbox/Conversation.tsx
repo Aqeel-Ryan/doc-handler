@@ -26,10 +26,12 @@ type Entry =
  * telling us a body was drawn is what lets the parent mark the opened mail read, once. A mail of the RFQ in a mailbox this person may not read is only said to exist (no sender, subject or text).
  * The person may show the newest on top instead (decision 59; a layout choice kept in this browser by lib/mail-window.ts, never mail data); which mails are open or folded stays the same.
  */
-export function Conversation({ inJunk = false, mailbox, item, bunch, preview = false, onBack, onBodyShown, onChange, busy, note, own, onCompose, onAllow, composeNote, composeBusy }: {
+export function Conversation({ inJunk = false, onTrustedMove, mailbox, item, bunch, preview = false, onBack, onBodyShown, onChange, busy, note, own, onCompose, onAllow, composeNote, composeBusy }: {
   mailbox: InboxMailbox;
   /** The mail is in the Junk folder: "Trust this sender" is offered (personal mailbox only). */
   inJunk?: boolean;
+  /** "Trust this sender" moved the mail to the Inbox: the list and the folder counts are read again. */
+  onTrustedMove?: () => void;
   /** The person's OWN personal mailbox (replies are written and sent from it, whichever mailbox the mail is in), and what writing needs: the explanation and the consent action when it is still read-only. */
   own: InboxMailbox | null; onCompose: (kind: 'reply' | 'replyAll' | 'forward', messageId: string, mailboxId: string) => void; onAllow: () => void; composeNote: { text: string; code: string | null } | null; composeBusy: boolean;
   /** The list row's mail (what the buttons act on). For a bunch opened from "To do" there is none: nothing to mark or archive. */
@@ -98,13 +100,14 @@ export function Conversation({ inJunk = false, mailbox, item, bunch, preview = f
     router.push(paneHref(made.id, 'check_request'));   // its pane, on the same screen (decision 60)
   }
   const [trust, setTrust] = useState<'idle' | 'busy' | string>('idle');
-  /** "Trust this sender" (owner, 13 Dec): MARSA's own list, nothing is written to the mailbox; the mail is read now and the sender's mail is read from Junk from now on. */
+  /** "Trust this sender" (decision 79): the sender goes on MARSA's own list, the mail moves to the Inbox and is read; the sender's mail is read from Junk from now on. */
   async function trustSender() {
     if (!item) return;
     setTrust('busy');
     const r = await apiFetch(`/inbox/${mailbox.id}/messages/${encodeURIComponent(item.id)}/trust-sender`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
     if (!r || !r.ok) { setTrust('idle'); return setMakeErr(r ? await errorText(r) : down); }
-    const a = (await r.json()) as { trusted: string; outcome?: string; id?: string };
+    const a = (await r.json()) as { trusted: string; moved?: boolean; outcome?: string; id?: string };
+    if (a.moved) onTrustedMove?.();
     if (a.outcome === 'rfq' && a.id) return router.push(paneHref(a.id, 'check_request'));
     setTrust(a.trusted);
   }
@@ -124,6 +127,19 @@ export function Conversation({ inJunk = false, mailbox, item, bunch, preview = f
     <section className="convo" aria-label={tr('Conversation')} data-testid="conversation" data-preview={preview ? '' : undefined} data-bunch={bunch ? '' : undefined} tabIndex={-1} id="convo-pane">
       <div className="convo-bar">
         <button type="button" className="button small only-narrow" onClick={onBack} data-testid="back-to-list"><Icon name="arrowLeft" /><T>Back to the list</T></button>
+        {inJunk && !!item && mailbox.kind === 'personal' && (
+          <div className="note-box junk-trust" data-testid="junk-trust">
+            <Icon name="alert" />
+            {trust !== 'idle' && trust !== 'busy'
+              ? <span role="status" data-testid="trusted-done"><T vars={{ address: trust }}>{'Trusted: {address}'}</T></span>
+              : <>
+                <span>{mailbox.canManage
+                  ? <T>This mail is in Junk. If you trust the sender, it moves to your Inbox and their mail is read from now on.</T>
+                  : <T>This mail is in Junk. If you trust the sender, their mail is read from now on. It stays in Junk until you allow MARSA to manage this mailbox.</T>}</span>
+                <button type="button" className="button primary" disabled={trust === 'busy'} onClick={() => void trustSender()} data-testid="trust-sender"><Icon name="check" /><T>Trust this sender</T></button>
+              </>}
+          </div>
+        )}
         {(item || replyTarget) && (
           <div className="convo-actions" role="group" aria-label={tr('Actions for this mail')}>
             {item && <>
@@ -137,9 +153,6 @@ export function Conversation({ inJunk = false, mailbox, item, bunch, preview = f
               <Icon name="archive" /><T>Archive</T>
             </button>
             </>}
-            {inJunk && !!item && mailbox.kind === 'personal' && (trust !== 'idle' && trust !== 'busy'
-              ? <span className="small muted" role="status" data-testid="trusted-done"><T vars={{ address: trust }}>{'Trusted: {address}'}</T></span>
-              : <button type="button" className="button small" disabled={trust === 'busy'} onClick={() => void trustSender()} data-testid="trust-sender"><Icon name="check" /><T>Trust this sender</T></button>)}
             {offerMake && item!.canMakeRfq && (
               <button type="button" className="button small" disabled={making || busy} onClick={() => void makeRfq()} data-testid="act-make-rfq">
                 <Icon name="plus" /><T>Make an RFQ from this mail</T>

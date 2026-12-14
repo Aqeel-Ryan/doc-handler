@@ -155,6 +155,8 @@ await withTenant(db, c.tenantId, async (tx) => {
       const contact = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2) RETURNING id`, [cust, `buyer@${slug}-${lang}.test`])).rows[0].id as string;
       const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, contactId: contact, customerEmail: `buyer@${slug}-${lang}.test`, goods: 'ceramic tiles', incoterm: 'FOB', customerRole: 'buyer', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
       await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
+      // hand entry is offered once a request has gone out (decision 78)
+      if (kind === 'Hand Entry') await tx.query(`INSERT INTO rfq_message (tenant_id, rfq_id, kind, status, recipient_basis, to_addrs, subject, body, partner_id, sent_at, created_by) SELECT app_current_tenant(), $1, 'partner_request', 'sent', 'partner', emails, 'Rate request', 'Please quote.', id, now() - interval '1 hour', 'system:e2e-seed' FROM freight_partner WHERE name = 'E2E Seaway Lines'`, [rfq.id]);
       if (kind !== 'Incomplete Choice') continue;
       const lane = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1`, [rfq.id])).rows[0].id as string;
       const dest = JSON.stringify([{ section: 'destination', label: 'THC', currency: 'USD', amount: 300, basis: 'flat', total: 300 }]);

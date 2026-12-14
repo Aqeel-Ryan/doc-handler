@@ -257,7 +257,7 @@ export const UI_NAMES: Readonly<Record<string, readonly [en: string, ar: string]
   mail: ['Mail', 'بريد'],
   mailbox_address: ['Mailbox address', 'عنوان صندوق البريد'],
   mailboxes: ['Mailboxes', 'صناديق البريد'],
-  my_footer: ['My footer', 'تذييلي'],
+  my_footer: ['Templates', 'القوالب'],
   write_the_lines: ['Write the lines', 'كتابة الأسطر'],
   use_my_own_html_footer: ['Use my own HTML footer', 'استخدام تذييل HTML الخاص بي'],
   add_a_footer_line: ['Add a footer line', 'إضافة سطر إلى التذييل'],

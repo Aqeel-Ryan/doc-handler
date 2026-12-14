@@ -1,6 +1,6 @@
 import type { Tx } from '@spot/db';
 import { addTimeline, audit, type JsonReader } from '@spot/kernel';
-import { readEnquiry, readEnquiryRules, type EnquiryRead } from '../read/enquiry.ts';
+import { assumptionNote, readEnquiry, readEnquiryRules, type EnquiryRead } from '../read/enquiry.ts';
 import { looksLikeEnquiry } from '../read/enquiry-rules.ts';
 import { readPlainRequest } from '../read/plain-request.ts';
 import { refsInNewText } from '../read/link.ts';
@@ -158,7 +158,7 @@ export async function rfqFromChat(tx: Tx, a: { partyId: string; text: string; re
     customerId: a.contact?.customer_id ?? null, contactId: a.contact?.id ?? null, customerPickNeeded: a.contact ? null : 'customer', customerRef: r.customerRef,
     goods: r.cargo.goods, weightKg: r.cargo.weightKg, volumeCbm: r.cargo.volumeCbm, pieces: r.cargo.pieces, cargoFacts: r.cargoFacts, cargoChecks: r.cargoChecks, dangerousGoods: r.cargo.dangerousGoods, reefer: r.cargo.reefer, outOfGauge: r.cargo.outOfGauge,
     incoterm: r.cargo.incoterm, readyDate: r.cargo.readyDate, neededBy: r.cargo.neededBy, transshipmentPref: r.transshipment.pref, viaHubLocode: r.transshipment.viaHub?.status === 'known' ? r.transshipment.viaHub.code : null,
-    lane, flags: r.flags.map((f) => ({ kind: f.kind, text: f.text })), assumptions: [...r.assumptions.map((x) => ({ field: x.field, text: x.text })), ...notes], openQuestions: r.questions.map((q) => ({ field: q.field, text: q.text, options: q.options.map((x) => x.label) })), heldReason,
+    lane, flags: r.flags.map((f) => ({ kind: f.kind, text: f.text })), assumptions: [...r.assumptions.map(assumptionNote), ...notes], openQuestions: r.questions.map((q) => ({ field: q.field, text: q.text, options: q.options.map((x) => x.label) })), heldReason,
     assignment, createdById: a.by,
     fieldSource: { how: r.readBy === 'rules' ? 'read_by_rules' : 'read_by_model', modelTask: r.readBy === 'rules' ? null : 'enquiry' },
   });

@@ -1135,11 +1135,21 @@ html:has(.inbox[data-focus]) .aqeel-fab { display: none; }
     --glass-control: inset 0 1px 0 rgb(255 255 255 / .72), 0 1px 2px rgb(22 36 44 / .07);
   }
 
-  .shell > .side-col {
+  /* one gradient, painted by the shell and fixed to the window: the gap and rounded corner beside the content are then the same colour as the menu (owner, 14 Dec) */
+  .shell {
     background:
-      radial-gradient(ellipse at 0 0, rgb(111 208 214 / .12), transparent 56%),
-      linear-gradient(160deg, var(--rail-2), var(--rail) 58%);
+      radial-gradient(420px 520px at 0 0, rgb(111 208 214 / .12), transparent 100%) fixed,
+      linear-gradient(160deg, var(--rail-2), var(--rail) 58%) fixed,
+      var(--rail);
   }
+  [dir="rtl"] .shell {
+    background:
+      radial-gradient(420px 520px at 100% 0, rgb(111 208 214 / .12), transparent 100%) fixed,
+      linear-gradient(200deg, var(--rail-2), var(--rail) 58%) fixed,
+      var(--rail);
+  }
+
+  .shell > .side-col { background: transparent; }
 
   .shell > main {
     background:
@@ -1347,3 +1357,6 @@ main > .banner-row, main > .banners { margin-block-end: 18px; }
 .seg-group { align-self: flex-start; justify-self: start; inline-size: fit-content; max-inline-size: 100%; }
 .auth-brand .marsa-wordmark { font-size: 44px; }
 .auth-brand .brand-name small, .auth-aside .brand-name small, .operator-bar .brand-name small { color: inherit; opacity: .7; }
+
+/* the ask-once question inside a narrow card: one thing under another, never side by side (owner, 14 Dec) */
+.note-box.stack { flex-direction: column; align-items: stretch; min-inline-size: 0; }

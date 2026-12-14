@@ -95,3 +95,12 @@
 .pane-about, .pane-secondary { margin-block: 0; }
 .pane-about > summary, .pane-secondary > summary { padding-block: 8px; }
 .pane-step > .button, .pane-step > .row-wrap, .pane-step > .row-actions { margin-block-start: 2px; }
+
+/* a section that opens and closes: the arrow is always there, at the end of its line (decision 78) */
+.pane-about > summary > svg:last-child, .fold > summary > svg:last-child { margin-inline-start: auto; flex: none; transition: transform 160ms ease-out; }
+.pane-about[open] > summary > svg:last-child, .fold[open] > summary > svg:last-child { transform: rotate(180deg); }
+.fold > summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; min-block-size: 32px; }
+.fold > summary::-webkit-details-marker, .pane-about > summary::-webkit-details-marker { display: none; }
+.fold > summary h2, .fold > summary h4 { margin: 0; }
+.fold[open] > summary { margin-block-end: 8px; }
+.junk-trust { flex-wrap: wrap; align-items: center; inline-size: 100%; }

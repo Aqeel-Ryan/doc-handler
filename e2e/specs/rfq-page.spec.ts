@@ -46,8 +46,7 @@ test('edit details (in the pane, on "Check the request") saves the facts and the
   const made = await makeRfq(page);
   await page.goto(paneUrl(made.id, 'check_request'));   // the details page is read only (round 3.2): editing is a step of the pane
   const findings = page.getByTestId('panel-rfq');
-  await expect(findings.getByTestId('edit-toggle')).toBeHidden();
-  await findings.getByTestId('pane-about-toggle').click();
+  await expect(findings.getByTestId('edit-toggle')).toBeVisible();   // "What Aqeel found" is open on this step (decision 78)
   await expect(findings.getByTestId('lane')).toContainText('Shanghai');
   await findings.getByTestId('edit-toggle').click();
   await page.locator('[data-testid="edit-form"] input[name="goods"]').fill('Steel pipes');

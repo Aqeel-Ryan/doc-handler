@@ -20,6 +20,7 @@ test.describe.serial('ask a colleague', () => {
     await page.goto(paneUrl(rfq.id));   // the RFQ's pane in the inbox (round 3.2): "Ask a colleague" is on its steps
     const panel = page.getByTestId('colleague-panel');
     await expect(panel).toBeVisible();
+    await page.getByTestId('colleague-toggle').click();   // closed until asked for (decision 78)
     await expect(page.getByTestId('colleague-none')).toBeVisible();
     const before = (await outbox()).mails.length;
     // an address outside the company is refused by the server, in plain words

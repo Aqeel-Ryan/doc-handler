@@ -1,4 +1,4 @@
-import type { PlainRequestRead } from '../read/index.ts';
+import { assumptionNote, type PlainRequestRead } from '../read/index.ts';
 import { camelEquipment, pieceLines } from './inbound.ts';
 
 /** What the paste box shows: what was read and what was left blank. Nothing is stored. Equipment keys are camelCase, the transshipment words the form uses. */
@@ -16,7 +16,7 @@ export function pasteView(pr: PlainRequestRead) {
     },
     incoterm: e.cargo.incoterm,
     flags: e.flags.map((f) => ({ kind: f.kind, text: f.text })),
-    assumptions: e.assumptions.map((a) => ({ field: a.field, text: a.text })),
+    assumptions: e.assumptions.map(assumptionNote),
     questions: e.questions.map((q) => ({ field: q.field, text: q.text, options: q.options.map((o) => o.label) })),
     possibleSecondLeg: e.possibleSecondLeg,
   };

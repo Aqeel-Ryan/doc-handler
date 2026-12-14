@@ -1,4 +1,5 @@
 'use client';
+import { useEffect, useState } from 'react';
 import { changeLine, countryName, daysSince, FIELD_WORDS, moodWords, PARTY_WORDS, STATUS_BADGE_WORDS, type InboxPanelRfq, type PlaceView } from '@/lib/inbox';
 import { flagEmoji, READINESS_WORDS } from '@/lib/rfq';
 import { Icon } from '@/components/ui';
@@ -39,7 +40,9 @@ export function RouteLine({ p }: { p: InboxPanelRfq }) {
  * "What Aqeel found" (decision 30), unchanged, folded under the pane's header: what the product holds about the RFQ, never the mail text. Mood labels come with the customer's own sentence, small, for this
  * person only. Folded by default so the step is what the pane shows first; opening it is the person's own choosing and changes nothing (decision 61).
  */
-export function About({ p, children, expanded }: { p: InboxPanelRfq; children?: React.ReactNode; expanded?: boolean }) {
+export function About({ p, children, expanded, defaultOpen }: { p: InboxPanelRfq; children?: React.ReactNode; expanded?: boolean; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(!!(defaultOpen || expanded));
+  useEffect(() => { if (expanded) setOpen(true); }, [expanded]);
   const tr = useTr();
   const lang = useLang();
   const mood = (p.mood ?? []).filter((m) => m.sentence);
@@ -53,8 +56,8 @@ export function About({ p, children, expanded }: { p: InboxPanelRfq; children?: 
   const h = p.social.habits;
   const arrow = lang === 'ar' ? '←' : '→';
   return (
-    <details className="pane-about" open={expanded || undefined} data-testid="panel-rfq">
-      <summary data-testid="pane-about-toggle"><Icon name="sparkles" size={16} /><T>What Aqeel found</T>{p.missing.length > 0 && <span className="badge quiet" aria-label={tr('Still missing')}>{p.missing.length}</span>}</summary>
+    <details className="pane-about" open={open} onToggle={(e) => setOpen(e.currentTarget.open)} data-testid="panel-rfq">
+      <summary data-testid="pane-about-toggle"><Icon name="sparkles" size={16} /><T>What Aqeel found</T>{p.missing.length > 0 && <span className="badge quiet" aria-label={tr('Still missing')}>{p.missing.length}</span>}<Icon name="chevronDown" size={16} /></summary>
       <div className="panel-body">
         {children}
         <dl className="panel-fields" data-testid="panel-fields">

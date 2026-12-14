@@ -859,3 +859,12 @@ Never read by a rule (more than one meaning: stays "not stated", a person sets t
 - (13 Dec) Partner replies from several partners, compare section: left as it is (owner chose no change).
 
 - (14 Dec, owner) "Trust this sender" is MARSA's own list (table user_trusted_sender, migration 0083): the Microsoft reader also reads Junk mail of trusted senders; nothing is written to the mailbox. Google and IMAP readers are not changed (Junk is still skipped there). "Not an RFQ" (migration 0084, rfq.not_an_rfq_at): the identifier rows are append-only, so the mail is unlinked by the mark, not deleted; the cancelled RFQ still shows under the cancelled list (not hidden). Undo of "Not an RFQ" itself is not built (reopen the cancelled RFQ is the existing path, but it stays unlinked).
+
+## 14 Dec 2026: the hand-testing session's commit (review before commit: two passes; the second read the diff; its seven blocking findings were fixed)
+
+Left open, none blocking:
+- The fixes made after the second pass were checked by tests, not by a third review.
+- "Trust this sender": if a move fails part way, the mail is still reported as moved. Undo: none needed; to fix, count the failures and say so.
+- `redoQuestionsLanguage` may treat an untouched draft written before decision 83 as edited, and then not redo its language.
+- Aqeel's help guide `docs/guides/footer.md` still says "My footer" (changing it needs a re-recording).
+- No test yet of the mailbox moves of decision 79, or that a suggestion sets nothing until Confirm.

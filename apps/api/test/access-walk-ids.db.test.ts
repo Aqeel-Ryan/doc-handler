@@ -68,6 +68,7 @@ const QUERY_NAMES: Record<string, string> = {
   'modules/reports/reports.controller.ts?to': 'not an id: a date (the Owner\'s report range; aggregates only)',
   'modules/alerts/alerts.controller.ts?before': 'walked: an alert id cursor (the person\'s own)',
   'modules/alerts/alerts.controller.ts?limit': 'not an id: a number',
+  'modules/alerts/alerts.controller.ts?unread': 'not an id: a flag (only the person\'s own unread alerts)',
   'modules/quotation/quotation.controller.ts?version': 'not an id: a version number within the RFQ of the path',
   'modules/system/audit.controller.ts?before': 'not an object id: a numeric cursor of the Owner\'s own company audit log (row-level security)',
   'modules/inbox/chats.controller.ts?view': 'not an id: a flag (1 = show a WhatsApp photo or PDF inline, or play a voice note; judged by the bytes)',

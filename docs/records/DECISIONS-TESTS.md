@@ -99,3 +99,12 @@ From now on the report's "Checked against DECISIONS.md" line names every decisio
 - Total 61 + 5 + 6 = 72. Decisions 73 and 74 are mapped (round 7.1), decision 75 (round 7.2) and decision 76 (13 Dec), rows above; with them every decision from 1 to 76 has a row.
 
 Checked against DECISIONS.md: decisions 1 to 70 read in full on 9 Dec 2026; no row says the opposite of a decision; rows 11, 20, 24, 27 and 34 were brought up to date (WhatsApp is built since batch 4; 20 and 24 have tests that prove the whole sentence). Every file cited in this table was checked to exist.
+
+## 14 Dec 2026 (decisions 78 to 83)
+
+- 78: `e2e/specs/inbox-rfq.spec.ts`, `apps/api/test/inbox-3b-api.db.test.ts` (shipper and consignee); the folding sections have no test of their own.
+- 79: no test of the mailbox moves; who may call it: `apps/api/test/access-walk.db.test.ts`.
+- 80: `packages/intake/test/labelled-count.unit.test.ts` (per truck); "nothing is set until Confirm" has no test.
+- 81, 83: `packages/intake/test/customer-and-draft.unit.test.ts`.
+- 82: `packages/quoting/test/quotation-words.unit.test.ts` (the page); saving the words: the access walk only.
+

@@ -10,7 +10,7 @@ export type Source = 'common_mailbox' | 'own_mailbox' | 'inside_mail' | 'form' |
 export type TransshipmentPref = 'direct_only' | 'acceptable' | 'via_hub';
 
 export interface NewLane { mode: Mode | null; originText: string | null; originLocode: string | null; destText: string | null; destLocode: string | null; equipment: Record<string, unknown> }
-export interface Note { field?: string; kind?: string; text: string; options?: unknown }
+export interface Note { field?: string; kind?: string; text: string; options?: unknown; /** A value the mail only hints at, offered for one press of Confirm (decision 80). */ suggest?: string }
 
 /** Everything a new RFQ is made of. A value that was not read stays null: nothing is guessed. */
 export interface NewRfq {

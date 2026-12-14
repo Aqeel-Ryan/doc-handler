@@ -298,6 +298,7 @@ test.describe('journeys', () => {
     await expect(page.getByTestId('asked-partners')).toBeVisible();
     await sendDraftTo(page, lang, SEAWAY);
     await toScreen(page, 'price');
+    await page.getByTestId('paste-reply-fold').locator('summary').click();
     const paste = page.getByTestId('paste-reply');
     await paste.locator('select[name="pasteReplyPartner"]').selectOption({ label: SEAWAY.name });
     await paste.locator('textarea[name="pasteReplyText"]').fill('USD 1,000 per 40HC, direct service, port to port, transit 25 days, valid until 31 December 2099.');

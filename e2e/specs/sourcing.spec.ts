@@ -61,6 +61,7 @@ test.describe.serial('a ready RFQ', () => {
   test('a pasted reply becomes a quote that says Direct and Port to port', async ({ page }) => {
     const customer = `Sourcing Ready ${langOf(test.info())}`;
     await openRfqOf(page, customer);
+    await page.getByTestId('paste-reply-fold').locator('summary').click();
     const form = page.getByTestId('paste-reply');
     await form.locator('select[name="pasteReplyPartner"]').selectOption({ label: 'E2E Seaway Lines' });
     await form.locator('textarea[name="pasteReplyText"]').fill('Hello, our rate is USD 1,450 per 40HC, direct service, port to port. Regards, Wei');

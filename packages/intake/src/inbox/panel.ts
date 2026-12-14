@@ -61,12 +61,18 @@ export async function loadPanel(tx: Tx, viewer: Viewer, rfqId: string, o: { part
   const read = (v: unknown): FieldStatus => (v === null || v === undefined || v === '' ? 'missing' : typedRfq || edited ? 'typed' : 'from_mail');
   const imageUnconfirmed = r.image_read_fields && Object.keys(r.image_read_fields).length > 0 && !r.image_confirmed_at;
   const routeKnown = !!(first?.origin_locode && last?.dest_locode);
-  const cargo = [r.goods, r.weight_kg ? `${Number(r.weight_kg)} kg` : null, r.volume_cbm ? `${Number(r.volume_cbm)} cbm` : null].filter(Boolean).join(', ') || null;
+  const eq = first?.equipment as { truckType?: string; truck_type?: string } | null;
+  const truck = eq?.truckType ?? eq?.truck_type ?? null;
+  const cargo = [r.goods, truck ? `${truck.toLowerCase()} truck` : null, r.weight_kg ? `${Number(r.weight_kg)} kg` : null, r.volume_cbm ? `${Number(r.volume_cbm)} cbm` : null].filter(Boolean).join(', ') || null;
   const party = (role: string) => parties.find((p) => p.role === role);
   const fields: PanelField[] = [
     { key: 'customer', value: r.customer_name ?? null, status: !r.customer_name ? 'missing' : r.name_confirmed && r.name_confirmed_by ? 'confirmed' : r.name_confirmed === false ? 'from_mail' : read(r.customer_name) },
-    { key: 'shipper', value: party('shipper')?.name ?? null, status: party('shipper') ? (party('shipper')!.source === 'person' ? 'typed' : 'from_mail') : 'missing' },
-    { key: 'consignee', value: party('consignee')?.name ?? null, status: party('consignee') ? (party('consignee')!.source === 'person' ? 'typed' : 'from_mail') : 'missing' },
+    // shipper and consignee are needed only for the booking (a won RFQ): before that a row appears only when a name is already known, and is never called "Missing" (owner, 14 Dec 2026)
+    ...(['shipper', 'consignee'] as const).flatMap((key): PanelField[] => {
+      const named = party(key);
+      if (!named && r.status !== 'won') return [];
+      return [{ key, value: named?.name ?? null, status: named ? (named.source === 'person' ? 'typed' : 'from_mail') : 'missing' }];
+    }),
     { key: 'mode', value: first?.mode ?? null, status: read(first?.mode) },
     { key: 'route', value: first ? [first.origin_text ?? first.origin_locode, last.dest_text ?? last.dest_locode].filter(Boolean).join(' → ') || null : null, status: !first || !(first.origin_locode || first.origin_text) ? 'missing' : routeKnown && (edited || typedRfq) ? 'confirmed' : routeKnown ? (imageUnconfirmed ? 'from_mail' : 'from_mail') : 'from_mail' },
     { key: 'incoterm', value: r.incoterm ?? null, status: read(r.incoterm) },

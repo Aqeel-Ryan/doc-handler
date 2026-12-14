@@ -87,8 +87,8 @@ export function CargoFields({ value, onChange, roleSuggested, hubKind = 'sea', c
           </span>
         </fieldset>
         <div className="row-2">
-          <label className="field"><span><T>Cargo ready</T></span><input className="input" type="date" name="readyDate" value={value.readyDate} onChange={(e) => set('readyDate', e.target.value)} /></label>
-          <label className="field"><span><T>Needed by</T></span><input className="input" type="date" name="neededBy" value={value.neededBy} onChange={(e) => set('neededBy', e.target.value)} /></label>
+          <label className="field"><span><T>Cargo ready</T></span><input className="input" type="date" name="readyDate" value={value.readyDate} onChange={(e) => set('readyDate', e.target.value)} />{!value.readyDate && <span className="small muted"><T>Not stated</T></span>}</label>
+          <label className="field"><span><T>Needed by</T></span><input className="input" type="date" name="neededBy" value={value.neededBy} onChange={(e) => set('neededBy', e.target.value)} />{!value.neededBy && <span className="small muted"><T>Not stated</T></span>}</label>
         </div>
         <fieldset className="field role-fieldset">
           <legend className="field-label"><T>Transshipment</T></legend>

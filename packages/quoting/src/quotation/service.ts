@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@spot/db';
 import { addressDraft } from '@spot/intake/service';
-import { addTimeline, audit, countText, plainPlaceName, footerOwner, greetingName, recordReview, revisionOpen, stampFooter, assertNoPlaceholder } from '@spot/kernel';
+import { addTimeline, audit, countText, chargeableWeight, countryName, volumetricDivisor, plainPlaceName, footerOwner, greetingName, recordReview, revisionOpen, stampFooter, assertNoPlaceholder } from '@spot/kernel';
 import { equipmentLine } from '@spot/sourcing/service';
+import { revenueTons } from '@spot/sourcing/quote';
 import type { ObjectStore } from '@spot/storage';
 import { QuotingError } from '../errors.ts';
 import { localizeReason, type ReasonLang } from '../reasons.ts';
@@ -125,12 +126,12 @@ export async function quotePdfData(tx: Tx, quoteId: string, store: ObjectStore |
   const q = (await tx.query(`SELECT q.*, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_str, to_char(q.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day FROM customer_quote q WHERE q.id = $1`, [quoteId])).rows[0];
   if (!q) throw new QuotingError('not_found', 'That quotation could not be found.');
   const r = (await tx.query(
-    `SELECT r.reference, r.goods, r.weight_kg, r.volume_cbm, r.incoterm, to_char(r.ready_date, 'YYYY-MM-DD') AS ready, c.name AS customer, co.name AS company FROM rfq r
+    `SELECT r.reference, r.goods, r.weight_kg, r.volume_cbm, r.incoterm, r.cargo_facts, to_char(r.ready_date, 'YYYY-MM-DD') AS ready, c.name AS customer, co.name AS company FROM rfq r
        LEFT JOIN customer c ON c.id = r.customer_id AND c.tenant_id = r.tenant_id JOIN company co ON co.id = r.tenant_id WHERE r.id = $1`, [q.rfq_id])).rows[0];
   const lanes = (await tx.query(
-    `SELECT l.mode, l.equipment, o.name AS o_name, o.name_ascii AS o_ascii, l.origin_text, d.name AS d_name, d.name_ascii AS d_ascii, l.dest_text FROM rfq_lane l
+    `SELECT l.mode, l.equipment, o.name AS o_name, o.name_ascii AS o_ascii, l.origin_text, o.country AS o_country, d.country AS d_country, d.name AS d_name, d.name_ascii AS d_ascii, l.dest_text FROM rfq_lane l
        LEFT JOIN ref_unlocode o ON o.code = l.origin_locode LEFT JOIN ref_unlocode d ON d.code = l.dest_locode WHERE l.rfq_id = $1 ORDER BY l.seq`, [q.rfq_id])).rows
-    .map((x) => ({ mode: x.mode, equipment: x.equipment, origin: (x.o_name ? plainPlaceName(x.o_name as string) : x.origin_text) as string | null, destination: (x.d_name ? plainPlaceName(x.d_name as string) : x.dest_text) as string | null }));
+    .map((x) => ({ mode: x.mode, equipment: x.equipment, origin: (x.o_name ? plainPlaceName(x.o_name as string) : x.origin_text) as string | null, destination: (x.d_name ? plainPlaceName(x.d_name as string) : x.dest_text) as string | null, originCountry: (x.o_country as string | null)?.trim() ?? null, destCountry: (x.d_country as string | null)?.trim() ?? null }));
   const opt = (await tx.query(`SELECT routing, transit_days, components FROM quote_option WHERE id = $1`, [q.option_id])).rows[0];
   const optLegs = ((opt?.components?.legs ?? []) as Array<{ transit_days: number | null; routing: 'direct' | 'via_hub' | null }>);
   const pair = optLegs.length > 1 && lanes.length > 1;                      // two lanes, one quote each: each leg has its own transit and routing
@@ -143,8 +144,25 @@ export async function quotePdfData(tx: Tx, quoteId: string, store: ObjectStore |
     try { logo = { bytes: await store.get(b.logo_key), type: /\.png$/i.test(b.logo_key) ? 'image/png' : 'image/jpeg' }; } catch { logo = null; }
   }
   const replaces = await replacedVersionOf(tx, quoteId);
+  // the words and, when the company has no logo, the logo of the coordinator who made the quotation (their Templates page)
+  const t = (await tx.query(`SELECT price_note, conditions, excluded, note, closing FROM user_quote_template WHERE user_id = $1`, [q.margin_confirmed_by])).rows[0];
+  if (!logo && store) {
+    const own = (await tx.query(`SELECT logo_key FROM user_footer WHERE user_id = $1`, [q.margin_confirmed_by])).rows[0]?.logo_key as string | undefined;
+    if (own) { try { logo = { bytes: await store.get(own), type: /\.png$/i.test(own) ? 'image/png' : 'image/jpeg' }; } catch { logo = null; } }
+  }
   const kg = r.weight_kg != null ? Number(r.weight_kg) : null, cbm = r.volume_cbm != null ? Number(r.volume_cbm) : null;
+  // chargeable: by air, the chargeable kilograms; by sea part load and road part load, the greater of the volume and the tonnes
+  const mode = lanes[0]?.mode as string | undefined;
+  const eq = (lanes[0]?.equipment ?? {}) as { chargeableKg?: unknown; chargeable_kg?: unknown };
+  const stated = Number(eq.chargeableKg ?? eq.chargeable_kg ?? 0);
+  const worked = mode === 'AIR' && kg && cbm ? chargeableWeight({ actualKg: kg, volumeCbm: cbm, divisor: await volumetricDivisor(tx) })!.chargeableKg : 0;
+  const airKg = mode === 'AIR' ? Math.max(worked, stated) : 0;
+  // LCL only: a part truck is weight-or-measure only when the partner says so, so nothing is claimed for it
+  const chargeable = airKg > 0 ? `${airKg.toLocaleString('en-US')} kg` : mode === 'LCL' && cbm && kg ? `${revenueTons({ volume_cbm: cbm, weight_kg: kg }).toLocaleString('en-US')} cbm` : null;
+  const stack = (r.cargo_facts as { stackable?: { value?: unknown } } | null)?.stackable?.value;
   return {
+    shipment: { fromCountry: lanes[0]?.originCountry ? countryName(lanes[0].originCountry) : null, toCountry: lanes.at(-1)?.destCountry ? countryName(lanes.at(-1)!.destCountry!) : null, chargeable, stackable: typeof stack === 'boolean' ? stack : null },
+    ...(t ? { words: { priceNote: t.price_note, conditions: t.conditions, excluded: t.excluded, note: t.note, closing: t.closing } } : {}),
     language: q.language, brand: { name: r.company, nameAr: b?.name_ar ?? null, color: b?.color ?? null, contact: b?.contact_line ?? null, termsEn: b?.terms_en ?? null, termsAr: b?.terms_ar ?? null, logo },
     ...(terms ? { terms } : {}),
     ...(replaces ? { replaces } : {}),

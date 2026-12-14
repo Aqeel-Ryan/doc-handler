@@ -49,6 +49,12 @@ export const COUNTRY_CODES: Record<string, string> = {
 
 const AIR = (r: PortRef) => r.air;
 
+/** Names forwarders write that UN/LOCODE spells another way, or that several places answer to where trade means one of them (owner, 14 Dec 2026). A company's own confirmed alias comes first. */
+export const TRADE_NAMES: Record<string, string> = {
+  'nhava sheva': 'INNSA', jnpt: 'INNSA', frankfurt: 'DEFRA', cochin: 'INCOK', kochi: 'INCOK', dammam: 'SADMM', yantian: 'CNYTN', rotterdam: 'NLRTM', antwerp: 'BEANR', genoa: 'ITGOA',
+  alexandria: 'EGALY', sokhna: 'EGSOK', 'ain sokhna': 'EGSOK', aqaba: 'JOAQJ', 'umm qasr': 'IQUQR',
+};
+
 /** A country's plain name for "taken as Doha, Qatar": the longest written name we know for the code, else the code. */
 export function countryName(cc: string): string {
   const names = Object.entries(COUNTRY_CODES).filter(([, c]) => c === cc).map(([n]) => n).sort((a, b) => b.length - a.length);
@@ -181,6 +187,10 @@ export class PortResolver {
       const a = this.aliases.get(fullKey(candidate));
       if (a && (!hint || a.startsWith(hint))) { const r = this.byCode.get(a); return this.known(r ?? { code: a, country: a.slice(0, 2), name: candidate }, 'alias', mode); }
     }
+    // 1a. the trade's own name for a port
+    const trade = TRADE_NAMES[fullKey(name)];
+    const tradeRef = trade ? this.byCode.get(trade) : undefined;
+    if (tradeRef && (!hint || tradeRef.country === hint) && (mode !== 'air' || tradeRef.air)) return this.known(tradeRef, 'name', mode);
     // 1b. a name that stays a question on purpose
     const q = this.opts.questions?.[fullKey(text)];
     if (q) { const refs = q.map((c) => this.byCode.get(c)).filter((r): r is PortRef => !!r); if (refs.length > 1) return uncertain('ambiguous', refs); }

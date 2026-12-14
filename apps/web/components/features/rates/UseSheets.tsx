@@ -1,5 +1,5 @@
 'use client';
-import { useRouter } from '@/components/features/inbox/pane/refresh';
+import { usePaneMessage, useRouter } from '@/components/features/inbox/pane/refresh';
 import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { NOT_PRICED_WORDS, type SheetQuotesResult } from '@/lib/rates';
@@ -12,7 +12,8 @@ export function UseSheets({ rfqId }: { rfqId: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [res, setRes] = useState<SheetQuotesResult | null>(null);
+  // kept by the pane: the first price moves the work to "Compare prices"; this answer stays on screen there
+  const [res, setRes] = usePaneMessage<SheetQuotesResult>(`use-sheets:${rfqId}`);
 
   async function go() {
     setBusy(true); setErr(null); setRes(null);

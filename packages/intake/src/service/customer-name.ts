@@ -10,7 +10,7 @@ import { senderScope } from './learning-scope.ts';
  * this way is "not confirmed": sourcing may go on, but a quotation cannot be drafted until a person confirms the name (one click, or an edit), recorded.
  */
 export type NameSource = 'signature' | 'request' | 'domain' | 'contact';
-export interface Derived { companyFromText: string | null; fallback: { name: string; source: 'domain' | 'contact' } | null; contactName: string | null }
+export interface Derived { /** Where companyFromText came from, when this function chose it. */ source?: NameSource; companyFromText: string | null; fallback: { name: string; source: 'domain' | 'contact' } | null; contactName: string | null }
 
 const squash = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /** A customer name as one key (no case, accents or punctuation): what two customers must not share. */
@@ -30,14 +30,44 @@ export function companyFromDomain(email: string): string | null {
   return label && label.length >= 2 ? title(label) : null;
 }
 
-export function deriveNames(o: { readName: string | null; senderName: string | null; email: string | null }): Derived {
-  const contact = o.senderName?.trim() || (o.email ? title(o.email.split('@')[0] ?? '') : '') || null;
-  const read = o.readName?.trim() || null;
-  // a "company" that is only the sender's own name was taken from the display name, not from the mail's words
-  const companyFromText = read && squash(read) !== squash(o.senderName ?? '') ? read : null;
+const COMPANY_WORD = /\b(?:trading|l\.?l\.?c|w\.?l\.?l|fze|fzco|fzc|ltd|limited|co\.|company|group|est\.?|establishment|industries|industrial|factory|contracting|services|supplies|spares|logistics|enterprises|solutions|electronics|foods|pharma(?:ceuticals)?|international|holdings?|corporation|corp|inc|gmbh)(?![\p{L}])/iu;
+const SIGN_OFF = /^\s*(?:best(?:\s+regards)?|kind\s+regards|warm\s+regards|regards|thanks(?:\s+and\s+regards)?|thank\s+you|sincerely|yours\s+(?:faithfully|sincerely|truly))\s*[,.!]?\s*$/i;
+/** The company the signature names ("Alfardan Spares", "Rashid, Procurement Manager, Gulfbuild Trading LLC"): only a part with a company word in it, so a person's name is never taken for one. */
+export function signatureCompany(body: string): string | null {
+  const lines = body.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  let at = -1;
+  for (let i = lines.length - 1; i >= 0; i--) if (SIGN_OFF.test(lines[i]!)) { at = i; break; }
+  if (at < 0) return null;
+  for (const line of lines.slice(at + 1, at + 7)) {
+    for (const part of line.split(/\s*[,|–]\s*|\s+-\s+/)) {
+      if (part.length >= 3 && part.length <= 60 && !/[@:]|\d{4}|^(?:we|our|i|please)\b/i.test(part) && !/\b(?:manager|officer|executive|coordinator|department|specialist|supervisor|director|assistant)\b/i.test(part) && COMPANY_WORD.test(part)) return part.replace(/[.;]+$/, '');
+    }
+  }
+  return null;
+}
+
+const GENERIC_LOCAL = /^(?:info|sales|admin|accounts?|procurement|purchase|purchasing|logistics|operations|ops|office|enquiry|enquiries|contact|hello|mail|team|support|import|export|rfqs?|quotes?|quotations?|freight|shipping|transport|supply|warehouse)$/i;
+const compact = (s: string) => squash(s).replace(/ /g, '');
+/**
+ * Owner's order (14 Dec 2026): a business address gives the company (its domain, spelled as the signature spells it when the two agree) and the person (the part before the @). A webmail address gives no
+ * company: the signature's company is used, else the part before the @. `body` is the sender's own new text; without it the signature is not looked at.
+ */
+export function deriveNames(o: { readName: string | null; senderName: string | null; email: string | null; body?: string }): Derived {
+  const local = (o.email?.split('@')[0] ?? '').replace(/[+].*$/, '').replace(/\d+$/, '');
+  const localName = local ? title(local) : null;
   const domain = o.email ? companyFromDomain(o.email) : null;
-  const fallback = domain ? { name: domain, source: 'domain' as const } : contact ? { name: contact, source: 'contact' as const } : null;
-  return { companyFromText, fallback, contactName: contact };
+  const signed = o.body ? signatureCompany(o.body) : null;
+  // a "company" that is only the sender's own name was taken from the display name, not from the mail's words
+  const read = o.readName?.trim() && squash(o.readName) !== squash(o.senderName ?? '') ? o.readName.trim() : null;
+  if (domain) {
+    const spelled = [signed, read].find((x) => x && compact(x).includes(compact(domain))) ?? null;
+    const contact = (localName && !GENERIC_LOCAL.test(local) ? localName : o.senderName?.trim()) || localName;
+    return { companyFromText: spelled ?? domain, source: spelled ? 'signature' : 'domain', fallback: { name: domain, source: 'domain' }, contactName: contact };
+  }
+  const contact = o.senderName?.trim() || localName;
+  const fallback = localName ? { name: localName, source: 'contact' as const } : null;
+  const company = signed ?? read;
+  return { companyFromText: company, ...(company ? { source: 'signature' as const } : {}), fallback, contactName: contact };
 }
 
 export class NameError extends Error { constructor(readonly code: 'not_found' | 'exists' | 'invalid', message: string) { super(message); } }

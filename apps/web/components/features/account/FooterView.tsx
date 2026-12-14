@@ -5,6 +5,7 @@ import { apiFetch, errorText, json } from '@/lib/client';
 import { REMOVED_LABELS, SAMPLE_AR, SAMPLE_EN, previewDoc, type CleanReport, type FooterData, type FooterPreview } from '@/lib/footer';
 import { Card, Icon, Segmented } from '@/components/ui';
 import { T, TD, useTr } from '@/components/T';
+import { QuoteTemplateCard } from './QuoteTemplateCard';
 
 type Msg = { ok: boolean; text: string } | null;
 const Line = ({ m, testId }: { m: Msg; testId?: string }) => m ? <p className={`status-line ${m.ok ? 'ok' : 'bad'}`} role={m.ok ? 'status' : 'alert'} style={{ margin: 0 }} data-testid={testId}><Icon name={m.ok ? 'check' : 'alert'} size={18} />{m.text}</p> : null;
@@ -188,6 +189,8 @@ export function FooterView({ initial }: { initial: FooterData }) {
         {confirmRemove && <span className="save-row" data-testid="footer-remove-confirm"><span><T>Remove your whole footer?</T></span><button type="button" className="button" onClick={removeFooter} data-testid="footer-remove-yes"><T>Yes, remove it</T></button><button type="button" className="button" onClick={() => setConfirmRemove(false)}><T>No, keep it</T></button></span>}
         <Line m={saveMsg} testId="footer-save-msg" />
       </div>
+
+      <QuoteTemplateCard />
     </div>
   );
 }

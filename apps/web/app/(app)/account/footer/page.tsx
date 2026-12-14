@@ -13,7 +13,7 @@ export default async function FooterPage() {
   const footer = await api<FooterData>('/me/footer');
   return (
     <div className="page">
-      <PageHead title={<T>My footer</T>} lead={<T>Your details, your company’s details and a logo, added under every mail you write.</T>} tip={<T>Your footer is added to every mail you write in MARSA. Only you can change it.</T>} tipTestId="footer-note" />
+      <PageHead title={<T>Templates</T>} lead={<T>Your details, your company’s details and a logo, added under every mail you write.</T>} tip={<T>Your footer is added to every mail you write in MARSA. Only you can change it.</T>} tipTestId="footer-note" />
       <FooterView initial={footer} />
     </div>
   );

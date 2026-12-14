@@ -264,7 +264,9 @@ export function readFacts(rawText: string, ctx: { resolver: PortResolver; compan
     const n = parseAmount(w[1]!);
     if (n) {
       const one = /^(?:k|كجم|كغم|كغ|كيلو)/i.test(w[2]!) ? n : n * 1000;
-      const per = unitsOf(text.slice(w.index! + w[0].length, w.index! + w[0].length + 24));
+      // the words may stand BEFORE the figure: "Each load is about 24 tons" with two trucks is 48 tonnes in all
+      const eachBefore = f.trucks && f.trucks > 1 && /\beach\s+(?:load|truck)\b[^.\n\d]{0,20}$/i.test(text.slice(0, w.index!)) ? { n: f.trucks, of: `${f.trucks} trucks` } : null;
+      const per = eachBefore ?? unitsOf(text.slice(w.index! + w[0].length, w.index! + w[0].length + 24));
       f.weightKg = per && per.n > 1 ? one * per.n : one;
       if (per && per.n > 1) f.assumptions.push({ field: 'weight_kg', said: `${w[0].trim()} each`, text: `“${w[0].trim()}” is given per unit: multiplied by ${per.of}, ${(one * per.n).toLocaleString('en-US')} kg in total`, taken: { value: String(one * per.n), label: `${(one * per.n).toLocaleString('en-US')} kg in total (${per.of})` }, alternatives: [{ value: String(one), label: `${one.toLocaleString('en-US')} kg in total` }], note: `“${w[0].trim()}” is given per unit: multiplied by ${per.of}` });
     }
@@ -288,6 +290,12 @@ export function readFacts(rawText: string, ctx: { resolver: PortResolver; compan
     }
   }
   // Pieces listed with their sizes are the better source: the volume is their sum, and the weight is theirs when every piece states one.
+  // "Pieces: 12 insulated boxes" with "Dims per box: ...": the labelled count is the number of pieces, and of the one size that is given per box
+  const counted = +(/^[ \t]*(?:[*•·\-–][ \t]*)?(?:pieces|pcs|quantity|qty|no\.? of (?:pieces|packages|boxes|cartons))[ \t]*:[ \t]*(\d{1,3}(?:,\d{3})+|\d{1,5})(?![\d.,]*\d)(?![ \t]*(?:kgs?|kilograms?|tons?|tonnes?|mts?|lbs?|cbm|m3|m³|x\b|×|containers?|teu|feu)(?![A-Za-z]))/im.exec(rawText)?.[1]?.replace(/,/g, '') ?? 0);
+  if (counted > 0) {
+    f.pieceCount = counted;
+    if (f.pieces?.length === 1 && f.pieces[0]!.qty === 1 && /\b(?:per|each)\s+(?:box|piece|carton|pallet|crate|package)\b/i.test(text)) f.pieces = [{ ...f.pieces[0]!, qty: counted }];
+  }
   if (f.pieces?.length) {
     const cm3 = f.pieces.reduce((n, p) => n + p.qty * p.length_cm * p.width_cm * p.height_cm, 0);
     f.volumeCbm = Math.round(cm3 / 1000) / 1000;
@@ -318,6 +326,15 @@ export function readFacts(rawText: string, ctx: { resolver: PortResolver; compan
 
   // what the customer's country convention decides, stated
   const conv = conventionsFor(ctx.companyCountry);
+  // words that say WHEN or HOW FAR without giving the value (decision 80): the value is only suggested; the person confirms it with one press
+  if (!f.readyDate && /\b(?:ready|readiness|available|pick-?up)\b[^.\n]{0,25}?\bnext\s+week\b/i.test(text)) {
+    const monday = new Date(Date.UTC(ctx.today.getUTCFullYear(), ctx.today.getUTCMonth(), ctx.today.getUTCDate() + (7 - ((ctx.today.getUTCDay() + 6) % 7))));
+    const iso = monday.toISOString().slice(0, 10);
+    f.assumptions.push({ field: 'ready_date', said: 'next week', text: 'The customer wrote “ready next week”. No date is set until you confirm one.', taken: { value: iso, label: iso }, alternatives: [], note: 'next week' });
+  }
+  if (!f.incoterm && /\bdoor[\s-]*(?:to|2)[\s-]*door\b/i.test(text)) {
+    f.assumptions.push({ field: 'incoterm', said: 'door to door', text: 'The customer asked for a door-to-door price and states no Incoterm. Until one is set, prices are compared on the freight only.', taken: { value: 'door_to_door', label: 'door to door' }, alternatives: [], note: 'door to door' });
+  }
   const d = { readyDate: f.readyDate, neededBy: f.neededBy };
   f.assumptions.push(...dateAssumptions(text, d, conv.monthFirst));
   f.readyDate = d.readyDate; f.neededBy = d.neededBy;

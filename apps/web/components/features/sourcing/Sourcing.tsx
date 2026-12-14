@@ -84,23 +84,30 @@ export function Sourcing({ rfqId, canEdit, data, missing, partners, comparison =
   const lang = useLang();
   const zone = useZone();
   const quotes = data.quotes.filter((q) => q.status === 'received');
+  // decision 78: replies and prices appear only once a request has gone out (or one is already here, from a rate sheet say)
+  const answering = data.requests.some((m) => !['draft', 'cancelled'].includes(m.status)) || data.replies.length > 0 || quotes.length > 0;
   return (
     <Card as="section" className="section-card" aria-labelledby="src-h" data-testid="sourcing">
       <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-        <h2 id="src-h"><T>Partner prices</T></h2>
+        <div className="row-wrap" style={{ gap: 4 }}>
+          <h2 id="src-h">{answering || comparison ? <T>Partner prices</T> : <T>Ask the partners</T>}</h2>
+          {!comparison && <InfoTip testId="sourcing-no-send"><T>The requests wait as drafts: one goes only when you press Send on it, from your own mailbox. A request never names the customer.</T></InfoTip>}
+        </div>
         {data.stage === 'sourcing' && <StatusPill tone="wait" icon="clock"><T>Asking partners</T></StatusPill>}
         {data.stage === 'compare' && <StatusPill tone="ok"><T>Comparing prices</T></StatusPill>}
       </div>
       {data.stage === 'compare' && <p className="small muted" style={{ margin: 0 }} data-testid="sourcing-comparing-note"><T>Prices are being compared; late replies still come in.</T></p>}
       {!comparison && <>
-        <p className="info-line"><InfoTip testId="sourcing-no-send"><T>The requests wait as drafts: one goes only when you press Send on it, from your own mailbox. A request never names the customer.</T></InfoTip></p>
         {data.deadline && data.stage !== 'new' && <Deadline rfqId={rfqId} deadline={formatWhen(data.deadline, lang, zone)} canEdit={canEdit} stage={data.stage} />}
 
         <Suggestions rfqId={rfqId} canEdit={canEdit} suggestions={data.suggestions} lanes={data.lanes ?? []} missing={missing} />
-        <Requests rfqId={rfqId} canEdit={canEdit} requests={data.requests} holding={data.holding} lanes={data.lanes ?? []} />
+        {data.requests.length > 0 && <Requests rfqId={rfqId} canEdit={canEdit} requests={data.requests} holding={data.holding} lanes={data.lanes ?? []} />}
       </>}
-      <Replies rfqId={rfqId} canEdit={canEdit} replies={data.replies} partners={partners} lanes={data.lanes ?? []} requests={data.requests} />
-      <Quotes rfqId={rfqId} canEdit={canEdit} quotes={quotes} partners={partners} lanes={data.lanes ?? []} quoteCurrency={data.quoteCurrency ?? ""} />
+      {answering && <>
+        <Replies rfqId={rfqId} canEdit={canEdit} replies={data.replies} partners={partners} lanes={data.lanes ?? []} requests={data.requests} />
+        <Quotes rfqId={rfqId} canEdit={canEdit} quotes={quotes} partners={partners} lanes={data.lanes ?? []} quoteCurrency={data.quoteCurrency ?? ""} />
+      </>}
+      {canEdit && <UseSheets rfqId={rfqId} />}
     </Card>
   );
 }
@@ -217,7 +224,10 @@ export function Suggestions({ rfqId, canEdit, suggestions, lanes, missing, onCho
 
   return (
     <div className="stack" data-testid="suggestions">
-      <h3><T>Who to ask</T></h3>
+      <div className="row-wrap" style={{ gap: 4 }}>
+        <h3><T>Who to ask</T></h3>
+        {two && <InfoTip testId="one-request-note"><T>One request per partner: partners that cover both lanes are asked for a rate per lane or a through rate.</T></InfoTip>}
+      </div>
       {needs.length > 0 && <p className="note-box" data-testid="capability-note"><Icon name="info" /><span><T>This request needs special handling. Partners that can handle it are listed first, then those not known, then those that cannot. Nobody is ticked for you: tick the ones to ask, and say what a partner can handle if you know.</T></span></p>}
       {suggestions.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No lane yet.</T></p> : suggestions.map((lane) => {
         const info = lanes.find((l) => l.id === lane.laneId);
@@ -261,7 +271,6 @@ export function Suggestions({ rfqId, canEdit, suggestions, lanes, missing, onCho
           </div>
         );
       })}
-      {two && <p className="info-line"><InfoTip testId="one-request-note"><T>One request per partner: partners that cover both lanes are asked for a rate per lane or a through rate.</T></InfoTip></p>}
       {!onChosen && lacking.length > 0 && (
         <div className="notice" data-testid="sourcing-missing" role="status">
           <p style={{ margin: '0 0 6px' }}><b><T>The requests cannot be drafted yet. Still missing:</T></b></p>
@@ -576,6 +585,8 @@ function PasteReply({ rfqId, partners, lanes }: { rfqId: string; partners: Partn
   const [busy, setBusy] = useState(false);
   // kept by the pane: the first price moves the work to "Compare prices" and the pane follows it; this answer stays on screen there
   const [msg, setMsg] = usePaneMessage<{ ok: boolean; text: string }>(`paste-reply:${rfqId}`);
+  const [open, setOpen] = useState(!!msg);
+  useEffect(() => { if (msg) setOpen(true); }, [msg]);
   async function paste(e: React.FormEvent) {
     e.preventDefault();
     if (!partnerId || !text.trim()) return setMsg({ ok: false, text: tr('Choose the partner and paste the reply.') });
@@ -593,8 +604,9 @@ function PasteReply({ rfqId, partners, lanes }: { rfqId: string; partners: Partn
     setText(''); router.refresh();
   }
   return (
+    <details className="fold" open={open} onToggle={(e) => setOpen(e.currentTarget.open)} data-testid="paste-reply-fold">
+    <summary><h4><T>Paste a reply</T></h4><Icon name="chevronDown" size={16} /></summary>
     <form className="form-stack" onSubmit={(e) => void paste(e)} noValidate data-testid="paste-reply">
-      <h4 style={{ margin: 0 }}><T>Paste a reply</T></h4>
       <p className="muted small" style={{ margin: 0 }}><T>A partner answered by phone message, chat or another mail? Paste what they wrote.</T></p>
       <label className="field"><span><T>Which partner</T></span><PartnerSelect partners={partners} value={partnerId} onChange={setPartnerId} name="pasteReplyPartner" /></label>
       {lanes.length > 1 && <label className="field"><span><T>Which lane does the price cover? (leave it to say later)</T></span><LaneChoice lanes={lanes} value={pasteLane} onChange={setPasteLane} name="pasteReplyLane" withNone={tr('Say later')} /></label>}
@@ -604,6 +616,7 @@ function PasteReply({ rfqId, partners, lanes }: { rfqId: string; partners: Partn
         {msg && <span className={`status-line ${msg.ok ? 'ok' : 'bad'}`} role={msg.ok ? 'status' : 'alert'} data-testid="paste-reply-msg"><Icon name={msg.ok ? 'check' : 'alert'} size={18} />{msg.text}</span>}
       </div>
     </form>
+    </details>
   );
 }
 
@@ -614,7 +627,7 @@ const CAP_NOTE = uiText('Today’s limit for reading images has been reached. En
 /** Opens the existing hand-entry form (the "Enter a quote by hand" button of the prices table) and brings it into view. */
 function openHandEntry() {
   const b = document.querySelector<HTMLButtonElement>('[data-testid="quote-enter"]');
-  if (b) { b.click(); setTimeout(() => document.querySelector('[data-testid="quote-form"]')?.scrollIntoView({ block: 'center' }), 50); }
+  if (b) { if (b.getAttribute('aria-expanded') !== 'true') b.click(); setTimeout(() => document.querySelector('[data-testid="quote-form"]')?.scrollIntoView({ block: 'center' }), 50); }
 }
 
 /**
@@ -680,8 +693,7 @@ function Quotes({ rfqId, canEdit, quotes, partners, lanes, quoteCurrency }: { rf
           </table>
         </div>
       )}
-      {canEdit && !form && <div><button type="button" className="button" data-testid="quote-enter" onClick={() => setForm({ quote: null })}><Icon name="plus" /><T>Enter a quote by hand</T></button></div>}
-      {canEdit && !form && <UseSheets rfqId={rfqId} />}
+      {canEdit && <div><button type="button" className="button" aria-expanded={!!form} data-testid="quote-enter" onClick={() => setForm(form ? null : { quote: null })}><Icon name={form ? 'x' : 'plus'} />{form ? <T>Close</T> : <T>Enter a quote by hand</T>}</button></div>}
       {canEdit && form && <QuoteForm key={form.quote?.id ?? 'new'} rfqId={rfqId} partners={partners} quote={form.quote} lanes={lanes} quoteCurrency={quoteCurrency} onClose={() => setForm(null)} />}
     </div>
   );

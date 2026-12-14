@@ -1165,7 +1165,7 @@ export function InboxView({ registeredEmail, initialPossible = false, deepLink =
           : selected?.kind === 'chat'
           ? <WhatsAppChat key={selected.row.key} row={selected.row} onBack={back} onChanged={() => { void loadChats(); refreshTags(); }} onOpenRfq={(id) => { open({ kind: 'bunch', rfqId: id, reference: refOf(id), latest: null, paneOnly: true }); }} />
           : mailbox && (selected || previewMail)
-          ? <Conversation inJunk={folder?.kind === 'junk'} key={`${mailbox.id}:${selected ? selKey(selected) : `preview:${previewMail?.id}`}`} mailbox={mailbox} item={readingMail} preview={!!previewMail} bunch={selected?.kind === 'bunch' ? { rfqId: selected.rfqId, reference: selected.reference } : undefined}
+          ? <Conversation inJunk={folder?.kind === 'junk'} onTrustedMove={() => { setSelected(null); flash(tr('Moved to your Inbox.')); void loadList(false); void loadFolders(mailbox.id, false); }} key={`${mailbox.id}:${selected ? selKey(selected) : `preview:${previewMail?.id}`}`} mailbox={mailbox} item={readingMail} preview={!!previewMail} bunch={selected?.kind === 'bunch' ? { rfqId: selected.rfqId, reference: selected.reference } : undefined}
               own={own} onCompose={startReply} onAllow={() => setConsentOpen(true)} composeNote={composeNote} composeBusy={starting}
               onBack={back} onBodyShown={onBodyShown} busy={busy} note={note} onChange={(op) => { if (readingMail) void change(readingMail.id, op, true); }} />
           : <div className="convo-empty" data-testid="convo-empty"><Icon name="mail" size={28} /><p><T>Select a mail to read it.</T></p>{folder && folder.unread > 0 && <p className="small muted">{folderName(folder)}: <T vars={{ n: folder.unread }}>{'{n} unread'}</T></p>}</div>}

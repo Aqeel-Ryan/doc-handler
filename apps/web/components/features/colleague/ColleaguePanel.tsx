@@ -22,9 +22,13 @@ export function ColleaguePanel({ rfqId, canEdit }: { rfqId: string; canEdit: boo
   useEffect(() => { void load(); }, [load]);
   const waiting = data?.questions.filter((q) => q.state === 'waiting').length ?? 0;
   const replied = data?.questions.filter((q) => q.state === 'replied').length ?? 0;
+  const [open, setOpen] = useState(false);
+  const pending = data?.questions.some((q) => q.state !== 'answered') ?? false;
+  useEffect(() => { if (pending || window.location.hash === '#colleague') setOpen(true); }, [pending]);
   return (
     <Card as="section" className="section-card" aria-labelledby="colleague-h" data-testid="colleague-panel" id="colleague">
-      <h2 id="colleague-h"><T>Ask a colleague</T></h2>
+      <details className="fold" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary data-testid="colleague-toggle"><h2 id="colleague-h"><T>Ask a colleague</T></h2><Icon name="chevronDown" size={16} /></summary>
       <p className="muted small" style={{ margin: 0 }}><T>MARSA writes a draft mail to a colleague inside the company. You read it and press Send. The colleague needs no account. Only an address inside the company is accepted.</T></p>
       {(waiting > 0 || replied > 0) && (
         <p className="row-wrap" style={{ margin: 0 }} data-testid="colleague-waiting">
@@ -35,6 +39,7 @@ export function ColleaguePanel({ rfqId, canEdit }: { rfqId: string; canEdit: boo
       {canEdit && <AskForm rfqId={rfqId} onMade={() => void load()} />}
       {data && data.questions.length === 0 && <p className="muted" style={{ margin: 0 }} data-testid="colleague-none"><T>No question has been asked yet.</T></p>}
       <ul className="stack plain-list">{(data?.questions ?? []).map((q) => <li key={q.id}><Question rfqId={rfqId} q={q} canEdit={canEdit} limit={data!.answerMax} reload={() => void load()} /></li>)}</ul>
+      </details>
     </Card>
   );
 }

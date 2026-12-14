@@ -23,7 +23,7 @@ export function TrustedSenders() {
   }
   return (
     <Card as="section" className="section-card" aria-labelledby="m-trusted" data-testid="trusted-senders">
-      <h2 id="m-trusted"><T>Trusted senders</T> <InfoTip testId="trusted-note"><T>Mail from these senders is read even when your mailbox puts it in Junk. Add one with Trust this sender on a mail in Junk. Nothing is changed in your mailbox.</T></InfoTip></h2>
+      <h2 id="m-trusted"><T>Trusted senders</T> <InfoTip testId="trusted-note"><T>Mail from these senders is read even when your mailbox puts it in Junk. Add one with Trust this sender on a mail in Junk: their mail in Junk also moves to your Inbox, when MARSA may manage the mailbox.</T></InfoTip></h2>
       {items === null ? null : items.length === 0 ? <p className="muted" style={{ margin: 0 }} data-testid="trusted-empty"><T>No trusted senders yet.</T></p> : (
         <ul className="plain-list">
           {items.map((i) => (

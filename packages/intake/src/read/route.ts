@@ -110,6 +110,10 @@ export function findRoutes(raw: string, r: PortResolver): Array<{ from: string; 
   for (const m of raw.matchAll(/^[ \t]*(?:route|lane)[ \t]*:[ \t]*(.+?)[ \t]*(?:→|->|[ \t]+to[ \t]+|[ \t]+[–-][ \t]+)[ \t]*(.+)$/gim)) {
     add(placeAfter(m[1]!.replace(/^from\s+/i, ''), r), placeAfter(m[2]!, r));
   }
+  // "From: Doha (DOH)" and "To: Frankfurt (FRA)" on lines of their own (a list in the mail). A forwarded header ("From: a name <address>") is not a place.
+  const labelled = (words: string) => new RegExp(String.raw`^[ \t]*(?:[*•·\-–][ \t]*)?(?:${words})[ \t]*:[ \t]*([^\n@<>]{2,80})$`, 'im').exec(raw)?.[1]?.trim();
+  const lf = labelled('from|origin|pol|port of loading'), lt = labelled('to|destination|pod|port of discharge');
+  if (lf && lt) { const a = placeAfter(lf, r), b = placeAfter(lt, r); if (standing(r, a) !== 'none' || standing(r, b) !== 'none') add(a, b); }
   for (const m of flat.matchAll(/(?:\bfrom|\bex)\s+(.{1,80}?)\s+(?:to|->|→|–|-|till|until)\s+(?=(.{1,100}))/giu)) {
     add(placeAfter(m[1]!, r), placeAfter(m[2]!, r));
   }

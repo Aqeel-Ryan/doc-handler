@@ -8,6 +8,7 @@ import { CheckRequest } from '@/components/features/rfqs/CheckRequest';
 import { CargoFlags } from '@/components/features/rfqs/CargoFlags';
 import { RfqParties } from '@/components/features/rfqs/RfqParties';
 import { RfqEdit } from '@/components/features/rfqs/RfqEdit';
+import { NeedsConfirm } from '@/components/features/rfqs/NeedsConfirm';
 import { Drafts } from '@/components/features/rfqs/Drafts';
 import { Sourcing } from '@/components/features/sourcing/Sourcing';
 import { ReviewPrice } from '@/components/features/compare/ReviewPrice';
@@ -52,6 +53,8 @@ export function StepContent({ step, data, onStep, panel, manageOutcome, workKey 
   // the customer's answer (decision 53, the questions and a change asked for): on whichever step the work is, while one waits (it shows nothing when there is none). Before a quotation was sent the tag
   // "Needs you: the customer answered" leaves the step where it was, so the answer has to be there too.
   const answer = <CustomerAnswer key={`ans:${workKey}`} rfqId={rfq.id} canEdit={rfq.canEdit} />;
+  // door to door asked and no Incoterm yet: the prices are compared on the freight only, so the question stays in sight while the price is being made (decision 80)
+  const stillToConfirm = <NeedsConfirm rfq={rfq} lane={undefined} quotationSent={d.quotationSent === true} onEdit={() => onStep('check_request')} />;
   const parties = <RfqParties rfqId={rfq.id} parties={d.parties ?? []} canEdit={rfq.canEdit} />;
 
   // what "Review the price" said before a quotation can be drafted: the name or the address is not confirmed yet; the place to confirm it is the first step, in this same pane
@@ -85,8 +88,9 @@ export function StepContent({ step, data, onStep, panel, manageOutcome, workKey 
                 : <span data-testid="duplicate-assignee"><T>Nobody has it yet.</T></span>}
             </div>
           )}
+          {!started && <NeedsConfirm rfq={rfq} lane={d.lanes[0]} quotationSent={d.quotationSent === true} onEdit={() => { setEditing(true); setTimeout(() => document.getElementById('edit-h')?.scrollIntoView({ block: 'start' }), 60); }} />}
           <CheckRequest rfq={rfq} imageRead={d.imageRead ?? null} missing={started ? [] : missing} quotationSent={d.quotationSent === true} started={started}
-            requestDetails={<About p={panel} expanded={editing}>
+            requestDetails={<About p={panel} defaultOpen expanded={editing}>
               <Lanes rfqId={rfq.id} canEdit={rfq.canEdit} lanes={d.lanes} reviews={d.reviews ?? []} quotationSent={d.quotationSent === true} transshipment="" />
               <RfqEdit detail={d} open={editing} onToggle={() => setEditing((value) => !value)} />
             </About>}
@@ -117,6 +121,7 @@ export function StepContent({ step, data, onStep, panel, manageOutcome, workKey 
         <div className="pane-step" data-testid="review-price-page">
           {answer}
           {checkOwed}
+          {stillToConfirm}
           {review}
           {sourcing}
           {sanctions}
@@ -124,7 +129,7 @@ export function StepContent({ step, data, onStep, panel, manageOutcome, workKey 
         </div>
       );
     case 'price_quotation':
-      return <div className="pane-step" data-testid="review-price-page">{answer}{checkOwed}{review}{sanctions}{approvals}{colleague}</div>;
+      return <div className="pane-step" data-testid="review-price-page">{answer}{checkOwed}{stillToConfirm}{review}{sanctions}{approvals}{colleague}</div>;
     case 'send_quotation':
       return <div className="pane-step" data-testid="pane-send-quotation">{answer}{checkOwed}{approvals}{sanctions}{quotation}{lcl}</div>;
     case 'after_send':

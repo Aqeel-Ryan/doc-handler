@@ -414,4 +414,7 @@ export function assemble(f: Facts, text: string, mail: MailText | null, ctx: Enq
 }
 
 /** The customer's own words only: the quoted history and signature cut off. Convenience for callers that hold a whole mail text. */
+/** A reader's assumption as it is stored: the words, and for a value the mail only hints at, the value a person can confirm (decision 80). One shape for every path that makes an RFQ. */
+export const assumptionNote = (a: Assumption): { field: string; text: string; suggest?: string } => ({ field: a.field, text: a.text, ...(a.note === 'next week' || a.note === 'door to door' ? { suggest: a.taken.value } : {}) });
+
 export const newTextOf = (body: string): string => stripQuoted(body);

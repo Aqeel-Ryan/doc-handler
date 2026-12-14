@@ -10,7 +10,7 @@ import { PlaceField, emptyPlace, type PlaceValue } from '@/components/features/p
 import { ModePicker } from '@/components/features/rfqs/ModePicker';
 import { CargoFields, EquipmentFields, cargoBody, type CargoState } from '@/components/features/rfqs/CargoFields';
 
-const toPlace = (p: LanePlace | undefined): PlaceValue => {
+export const toPlace = (p: LanePlace | undefined): PlaceValue => {
   if (!p) return emptyPlace;
   if (p.status === 'known' && p.locode) return { text: p.text ?? p.name ?? p.locode, locode: p.locode, resolution: { status: 'known', code: p.locode, name: p.name ?? p.locode, country: p.locode.slice(0, 2) } };
   if (p.status === 'uncertain') return { text: p.text ?? '', locode: null, resolution: { status: 'uncertain', suggestions: p.suggestions ?? [] } };

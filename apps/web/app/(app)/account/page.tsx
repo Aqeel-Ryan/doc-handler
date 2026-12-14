@@ -19,7 +19,7 @@ export default async function AccountPage() {
       {me.user.mfaSetupRequired && <div className="note-box" role="status" data-testid="mfa-required-note"><Icon name="info" size={18} /><span><T>As an Owner or an Admin you must set up two-step sign-in before you can use the rest of Spot.</T></span></div>}
       <AccountView me={me} defaultMargin={dm ? dm.marginPct : undefined} />
       {staff && <StaffLineView s={staff} />}
-      {worksRfqs(me.user) && <p><ButtonLink href="/account/footer" icon="mail"><T>My footer</T></ButtonLink></p>}
+      {worksRfqs(me.user) && <p><ButtonLink href="/account/footer" icon="mail"><T>Templates</T></ButtonLink></p>}
       {worksRfqs(me.user) && lcl?.answered && <p><ButtonLink href="/account/lcl-digest" icon="fileText"><T>My weekly LCL list</T></ButtonLink></p>}
       {worksRfqs(me.user) && me.settings?.aqeelEnabled === false && <p><ButtonLink href="/account/choices" icon="settings"><T>My choices</T></ButtonLink></p>}
     </div>

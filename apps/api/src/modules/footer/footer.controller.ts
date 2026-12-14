@@ -49,6 +49,8 @@ type Row = FooterRow & { updated_at: Date };
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 const dataUrl = (type: string, b: Uint8Array) => `data:${type};base64,${Buffer.from(b).toString('base64')}`;
 
+const quoteTemplateSchema = z.object({ priceNote: z.string().max(200), conditions: z.string().max(3000), excluded: z.string().max(2000), note: z.string().max(1000), closing: z.string().max(500) }).strict();
+
 @Controller('me/footer')
 export class FooterController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
@@ -71,6 +73,26 @@ export class FooterController {
       exists: renderFooter({ ...row, logo: ref }) !== null, mode: row.mode, lines: row.text_lines, html: row.html_clean,
       logo: ref ? { type: ref.type, width: ref.width, height: ref.height, bytes: ref.bytes, dataUrl: url } : null, version: row.version, updatedAt: row.updated_at, caps: CAPS,
     };
+  }
+
+  /** The words this person prints on their own quotation PDF (decision 82). Theirs alone: no id in the path. */
+  @Get('quote-template')
+  async quoteTemplate(@Req() req: AuthedRequest) {
+    this.may(req);
+    const r = await this.run(req, async (tx) => (await tx.query(`SELECT price_note, conditions, excluded, note, closing FROM user_quote_template WHERE user_id = $1`, [req.session.id])).rows[0]);
+    return { priceNote: r?.price_note ?? '', conditions: r?.conditions ?? '', excluded: r?.excluded ?? '', note: r?.note ?? '', closing: r?.closing ?? '' };
+  }
+
+  @Put('quote-template')
+  async saveQuoteTemplate(@Req() req: AuthedRequest, @Body() body: unknown) {
+    this.may(req);
+    const b = parse(quoteTemplateSchema, body);
+    await this.run(req, async (tx) => {
+      await tx.query(`INSERT INTO user_quote_template (tenant_id, user_id, price_note, conditions, excluded, note, closing) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6)
+        ON CONFLICT (tenant_id, user_id) DO UPDATE SET price_note = $2, conditions = $3, excluded = $4, note = $5, closing = $6, updated_at = now()`, [req.session.id, b.priceNote.trim(), b.conditions.trim(), b.excluded.trim(), b.note.trim(), b.closing.trim()]);
+      await audit(tx, { actor: req.actor, action: 'quote_template.updated', entity: 'user_quote_template', entityId: req.session.id, data: {} });
+    });
+    return this.quoteTemplate(req);
   }
 
   @Get()

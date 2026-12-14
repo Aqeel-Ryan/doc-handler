@@ -31,7 +31,23 @@ export function addressDraft(o: {
 
 const DIVIDER = '————————————';
 
+/**
+ * The assumptions a CUSTOMER may be told (decision 83). Only a reading of their own words that they can correct. Never: a place (the home-country reading, "Doha" as Doha in Qatar, is our own business, and
+ * what is in doubt is a question instead), a value we only suggest to the coordinator, our own doubts about the reading, a line with nothing quoted in it, or the same thing twice.
+ */
+const forCustomer = (notes: QuestionNote[]): QuestionNote[] => {
+  const seen = new Set<string>();
+  return notes.filter((a) => {
+    const text = a.text.trim();
+    const internal = !text || ['place', 'origin', 'destination', 'mail', 'parties'].includes(a.field ?? '') || !!(a as { suggest?: string }).suggest || /is not certain|^taken as\b/i.test(text);
+    if (internal || seen.has(text)) return false;
+    seen.add(text);
+    return true;
+  });
+};
+
 export function composeQuestions(o: { language: Language; reference: string; contactName: string | null; questions: QuestionNote[]; assumptions: QuestionNote[] }): { body: string } {
+  const assumed = forCustomer(o.assumptions);
   const en = () => {
     const name = greetingName(o.contactName, null);
     const l: string[] = [name ? `Hello ${name},` : 'Hello,', '', `Thank you for your request. Our reference is ${o.reference}.`, ''];
@@ -40,8 +56,8 @@ export function composeQuestions(o: { language: Language; reference: string; con
       o.questions.forEach((q, i) => { l.push(`${i + 1}. ${q.text}`); if (q.options?.length) l.push(`   Choices: ${q.options.join('; ')}`); });
       l.push('');
     }
-    if (o.assumptions.length) {
-      l.push('So that nothing waits, we have taken the following. Tell us only if any of it is wrong:', '', ...o.assumptions.map((a) => `- ${a.text}`), '');
+    if (assumed.length) {
+      l.push('So that nothing waits, we have taken the following. Tell us only if any of it is wrong:', '', ...assumed.map((a) => `- ${a.text}`), '');
     }
     l.push('Kind regards');
     return l.join('\n');
@@ -54,8 +70,8 @@ export function composeQuestions(o: { language: Language; reference: string; con
       o.questions.forEach((q, i) => { l.push(`${i + 1}. ${q.text}`); if (q.options?.length) l.push(`   الخيارات: ${q.options.join('؛ ')}`); });
       l.push('');
     }
-    if (o.assumptions.length) {
-      l.push('حتى لا يتأخر شيء، افترضنا ما يلي. أخبرونا فقط إن كان أي منه غير صحيح:', '', ...o.assumptions.map((a) => `- ${a.text}`), '');
+    if (assumed.length) {
+      l.push('حتى لا يتأخر شيء، افترضنا ما يلي. أخبرونا فقط إن كان أي منه غير صحيح:', '', ...assumed.map((a) => `- ${a.text}`), '');
     }
     l.push('مع أطيب التحيات');
     return l.join('\n');
@@ -78,7 +94,7 @@ export async function upsertQuestionsDraft(tx: Tx, rfqId: string, actor = 'syste
      WHERE r.id = $1`, [rfqId])).rows[0];
   if (!r) return null;
   const questions = (r.open_questions as QuestionNote[]) ?? [], assumptions = (r.assumptions as QuestionNote[]) ?? [];
-  if (!questions.length && !assumptions.length) {
+  if (!questions.length && !forCustomer(assumptions).length) {
     await tx.query(`UPDATE rfq_message SET status = 'cancelled', updated_at = now() WHERE rfq_id = $1 AND kind = 'customer_questions' AND status = 'draft'`, [rfqId]);
     return null;
   }

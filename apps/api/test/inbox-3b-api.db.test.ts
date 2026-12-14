@@ -89,7 +89,13 @@ describe('the panel "What Aqeel found"', () => {
     const field = (k: string) => p.fields.find((f: { key: string }) => f.key === k);
     expect(field('customer')).toMatchObject({ value: 'Gulf Bridge', status: 'from_mail' });   // the name is not confirmed yet
     expect(field('incoterm')).toMatchObject({ value: 'FOB', status: 'from_mail' });
-    expect(field('shipper')).toMatchObject({ value: null, status: 'missing' });
+    // not needed before the booking: no row, so nothing is called "Missing"; once won, both rows are there
+    expect(field('shipper')).toBeUndefined();
+    expect(field('consignee')).toBeUndefined();
+    await q(`UPDATE rfq SET status = 'won' WHERE id = $1`, [p.rfqId]);
+    const won = (await call('GET', `/inbox/panel?rfqId=${p.rfqId}&look=0`, sara)).json.fields as Array<{ key: string }>;
+    expect(won.find((f) => f.key === 'shipper')).toMatchObject({ value: null, status: 'missing' });
+    await q(`UPDATE rfq SET status = 'open' WHERE id = $1`, [p.rfqId]);
     expect(p.missing.length).toBeGreaterThan(0);                 // the readiness check's own list
     expect(p.next).toMatchObject({ key: 'check_request', rfqId: r, target: { section: 'check', anchor: '', path: '/check' } });
     expect(p.work).toEqual({ step: 'check_request', tag: { whose: 'you', code: 'needs_check', params: {} }, needsMe: true, folder: 'needs_me' });   // the one source (round 3.2)

@@ -216,7 +216,7 @@ export class InboxController {
     const item = { id: msg.id, threadId: msg.threadId, subject: msg.subject, from: msg.from?.address ?? null, ...(msg.bulk ? { bulk: msg.bulk } : {}) };
     const marks = (await withTenant(this.deps.db, req.tenantId, (tx) => marksForPage(tx, { now: this.deps.now(), userId: req.session.id, viewer: v, mailboxId: q.mailbox!, provider: mb.provider as 'google' | 'microsoft' | 'imap', mailboxKind: mb.kind, mailboxAddress: mb.address, items: [item] }))).get(msg.id);
     if (marks?.rfq) {
-      const participants = [msg.from, ...msg.to, ...msg.cc].filter((a): a is { name: string | null; address: string } => !!a);
+      const participants = [msg.from, ...msg.to, ...msg.cc].filter((a): a is { name: string | null; address: string } => !!a && a.address.trim().toLowerCase() !== mb.address.toLowerCase());   // your own mailbox is not someone "copied in"
       const got = await panelOf(marks.rfq.id, participants);
       if (!got) { res.status(204); return; }
       return got;
@@ -525,8 +525,8 @@ export class InboxController {
   }
 
   /**
-   * "Trust this sender" (owner, 13 Dec 2026), on mail in Junk: the sender goes on the person's own list inside MARSA (nothing is written to the mailbox), their mail is read from now on even when the
-   * provider files it in Junk, and this mail is read now. Personal mailbox, its own person only.
+   * "Trust this sender" (decision 79), on mail in Junk: the sender goes on the person's own list inside MARSA, their mail is read from now on even when the provider files it in Junk, this mail and their other mail in Junk
+   * are moved to the Inbox (when MARSA may manage the mailbox) and read. Personal mailbox, its own person only. `moved` is false when it stayed in Junk.
    */
   @Post(':mailboxId/messages/:id/trust-sender') @HttpCode(200)
   async trustSender(@Req() req: AuthedRequest, @Param('mailboxId') mailboxId: string, @Param('id') id: string) {
@@ -536,8 +536,31 @@ export class InboxController {
     const address = (msg.from?.address ?? '').trim().toLowerCase();
     if (!address) throw new Coded(409, 'no_sender', 'This mail has no sender address to trust.');
     await withTenant(this.deps.db, req.tenantId, (tx) => tx.query(`INSERT INTO user_trusted_sender (tenant_id, user_id, address) VALUES (app_current_tenant(), $1, $2) ON CONFLICT DO NOTHING`, [req.session.id, address]));
-    const read = await this.readIntoIntake(req, mailboxId, mb, id);
-    return { trusted: address, ...read };
+    // the press of the button is the person's own act: the mail moves first, so that what is read and linked is the mail where it now is
+    let moved = false, readId: string | null = id;
+    if (mb.mail_tier === 'manage') {
+      try {
+        const folders = await this.viaPort(mailboxId, (p) => p.folders());
+        const inbox = folders.find((f) => f.kind === 'inbox'), junk = folders.find((f) => f.kind === 'junk');
+        if (inbox) {
+          const r = await this.change(req, mailboxId, id, { kind: 'move', folderId: inbox.id, ...(junk ? { from: junk.id } : {}) });
+          moved = true;
+          readId = 'newId' in r ? (r.newId as string | null) : null;   // no new id from the provider: the next poll reads it from the Inbox
+          // and every other mail of theirs still in Junk (decision 79); those of the last 7 days are read too (decision 14's longest look-back)
+          if (junk) {
+            const page = await this.viaPort(mailboxId, (p) => p.list(junk.id, { search: { from: address }, limit: 50 }));
+            const since = this.deps.now().getTime() - 7 * 86_400_000;
+            for (const other of page.items.filter((m) => m.id !== id && (m.from?.address ?? '').toLowerCase() === address).slice(0, 50)) {
+              const o = await this.change(req, mailboxId, other.id, { kind: 'move', folderId: inbox.id, from: junk.id });
+              const newId = 'newId' in o ? (o.newId as string | null) : null;
+              if (newId && other.receivedAt && Date.parse(other.receivedAt) >= since) { await this.readIntoIntake(req, mailboxId, mb, newId).catch(() => null); }
+            }
+          }
+        }
+      } catch { /* the sender stays trusted and the mail is still read where it is */ }
+    }
+    const read = readId ? await this.readIntoIntake(req, mailboxId, mb, readId) : { outcome: 'seen' as const };
+    return { trusted: address, moved, ...read };
   }
 
   @Get('trusted-senders')
