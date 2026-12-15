@@ -11,7 +11,7 @@ interface View { hash: string; status: string; footerChanged: boolean; footerNam
  * When the person changed their footer after the draft was made, Send is refused until they have read the draft again: the button here puts their CURRENT footer on the draft (POST .../footer/refresh) and
  * hands the new hash to the screen. `onState` tells the screen whether Send must wait and which hash the Send click carries. Without a footer (on the draft and on the person) this shows nothing.
  */
-export function DraftFooter({ rfqId, id, canEdit, reload = 0, onState }: { rfqId: string; id: string; canEdit: boolean; reload?: number; onState?: (s: { changed: boolean; hash: string }) => void }) {
+export function DraftFooter({ rfqId, id, canEdit, reload = 0, onState, gap = 12 }: { rfqId: string; id: string; canEdit: boolean; reload?: number; /** The gap of the box this sits in: the footer is pulled up that far so it joins the message box above it. */ gap?: number; onState?: (s: { changed: boolean; hash: string }) => void }) {
   const tr = useTr();
   const [v, setV] = useState<View | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -35,8 +35,16 @@ export function DraftFooter({ rfqId, id, canEdit, reload = 0, onState }: { rfqId
     setMsg({ ok: true, text: tr('Your footer was updated in this draft. Read it, then send.') });
   }
   if (!v || (!v.footer && !v.footerChanged && !v.footerNamesCustomer)) return null;
+  // The footer is the last part of the message box above it (same border, a thin dashed line between), so the mail reads as one message and takes no extra room.
+  const text = (v.footer?.text ?? '').trim();
   return (
-    <div className="stack" style={{ gap: 8 }} data-testid="draft-footer-box" data-changed={v.footerChanged ? '1' : '0'}>
+    <div className="stack" style={{ gap: 8, marginBlockStart: v.footer ? -gap : 0 }} data-testid="draft-footer-box" data-changed={v.footerChanged ? '1' : '0'}>
+      {v.footer && (
+        <div className="compose-footer" data-testid="draft-footer" dir="auto" aria-label={tr('Your footer (it goes under the text when the mail is sent)')} title={tr('Your footer (it goes under the text when the mail is sent)')}>
+          {v.footer.logoDataUrl && <img src={v.footer.logoDataUrl} alt="" data-testid="draft-footer-logo" />}
+          <span style={{ whiteSpace: 'pre-wrap' }}>{text}</span>
+        </div>
+      )}
       {v.footerNamesCustomer && (
         <p className="notice" role="alert" data-testid="notice-footer-names-customer">
           <T>Your footer names this RFQ's customer, so this mail to a partner cannot be sent. Change your footer, then read the draft again.</T>{' '}
@@ -48,15 +56,6 @@ export function DraftFooter({ rfqId, id, canEdit, reload = 0, onState }: { rfqId
           <T>Your footer changed after this draft was made. Read the draft again, then send.</T>{' '}
           {canEdit && <button type="button" className="button" disabled={busy} onClick={() => void refresh()} data-testid="draft-footer-refresh"><Icon name="undo" size={16} /><T>Use my current footer</T></button>}
         </p>
-      )}
-      {v.footer && (
-        <div>
-          <p className="field-label" style={{ margin: 0 }}><T>Your footer (it goes under the text when the mail is sent)</T></p>
-          <div className="footer-text" data-testid="draft-footer" dir="auto">
-            {v.footer.logoDataUrl && <img src={v.footer.logoDataUrl} alt="" data-testid="draft-footer-logo" style={{ display: 'block', maxInlineSize: 240, blockSize: 'auto', marginBlockEnd: 6 }} />}
-            <span style={{ whiteSpace: 'pre-wrap' }}>{v.footer.text}</span>
-          </div>
-        </div>
       )}
       {msg && <p className={`status-line ${msg.ok ? 'ok' : 'bad'}`} style={{ margin: 0 }} role={msg.ok ? 'status' : 'alert'} data-testid="draft-footer-msg"><Icon name={msg.ok ? 'check' : 'alert'} size={18} />{msg.text}</p>}
     </div>

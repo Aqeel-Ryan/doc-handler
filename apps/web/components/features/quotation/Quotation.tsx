@@ -342,7 +342,7 @@ function DraftCard({ rfqId, draft, canEdit, notice, setNotice }: { rfqId: string
       <label className="field"><span><T>Cc</T></span><input className="input" name="quoteCc" dir="ltr" value={cc} onChange={(e) => setCc(e.target.value)} disabled={!canEdit} data-testid="draft-cc" /></label>
       <label className="field"><span><T>Subject</T></span><input className="input" name="quoteSubject" dir="auto" value={subject} onChange={(e) => setSubject(e.target.value)} disabled={!canEdit} data-testid="draft-subject" /></label>
       <label className="field"><span><T>Text</T></span><textarea className="input" name="quoteBody" dir="auto" rows={12} value={body} onChange={(e) => setBody(e.target.value)} disabled={!canEdit} data-testid="draft-body" /></label>
-      <DraftFooter rfqId={rfqId} id={draft.id} canEdit={canEdit && draft.status === 'draft'} reload={footerKey} onState={onFooter} />
+      <DraftFooter rfqId={rfqId} id={draft.id} canEdit={canEdit && draft.status === 'draft'} reload={footerKey} gap={16} onState={onFooter} />
       {draft.attachment && <p style={{ margin: 0 }} data-testid="draft-attachment"><Icon name="file" size={16} /> <T>Attached:</T> <Latin>{draft.attachment.filename}</Latin></p>}
 
       <div className="stack" data-testid="draft-sanctions">

@@ -106,7 +106,13 @@ export class PortResolver {
   }
 
   /** Every airport-function place whose airport code is this (usually one; a few codes name two places, e.g. BOM). */
-  byAirportCode(code: string): PortRef[] { return this.byAirport.get(code.trim().toUpperCase()) ?? []; }
+  /** Places whose airport code is this. A place that carries the code in its own IATA column beats places that only END in those letters (BOM is the airport INCSI, not also the city INBOM). */
+  byAirportCode(code: string): PortRef[] {
+    const k = code.trim().toUpperCase();
+    const hits = this.byAirport.get(k) ?? [];
+    const explicit = hits.filter((h) => h.iata === k);
+    return explicit.length ? explicit : hits;
+  }
 
   /** A found place, with its code made canonical for the leg's mode (a sea leg's "CNSHA" is CNSGH; an air leg's stays CNSHA). */
   private known(r: { code: string; country: string; name: string }, via: 'alias' | 'code' | 'airport_code' | 'name', mode: PortMode, assumed?: string): PortResolution {

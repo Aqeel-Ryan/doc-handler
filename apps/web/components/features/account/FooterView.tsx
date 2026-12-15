@@ -22,6 +22,12 @@ export function FooterView({ initial }: { initial: FooterData }) {
   const [mode, setMode] = useState<'lines' | 'html'>(initial.mode);
   const [lines, setLines] = useState<string[]>(() => [...initial.lines, ...Array(Math.max(0, MIN_LINES - initial.lines.length)).fill('')]);
   const [html, setHtml] = useState(initial.html);
+  // The HTML footer is shown as a chip (the file's name, or "Your HTML footer" when it is a saved or pasted one) with a cross, not as code: the live preview below is what the person checks.
+  const [htmlName, setHtmlName] = useState<string | null>(null);
+  const [htmlChip, setHtmlChip] = useState(!!initial.html.trim());
+  // The logo is staged like the footer: a picture chosen, or the logo taken away, shows at once and is kept only when Save is pressed.
+  const [pendingLogo, setPendingLogo] = useState<{ name: string; data: string; url: string } | null>(null);
+  const [logoDropped, setLogoDropped] = useState(false);
   const [preview, setPreview] = useState<FooterPreview | null>(null);
   const [removed, setRemoved] = useState<CleanReport | null>(null);
   const [saveMsg, setSaveMsg] = useState<Msg>(null);
@@ -35,27 +41,42 @@ export function FooterView({ initial }: { initial: FooterData }) {
   const seq = useRef(0);
   const refresh = useCallback(async () => {
     const n = ++seq.current;
-    const r = await apiFetch('/me/footer/preview', json('POST', { mode, lines: typed, html }));
+    const r = await apiFetch('/me/footer/preview', json('POST', { mode, lines: typed, html, ...(pendingLogo ? { logoData: pendingLogo.data } : logoDropped ? { dropLogo: true } : {}) }));
     if (n !== seq.current) return;
-    if (!r.ok) { setPreview(null); setSaveMsg({ ok: false, text: await errorText(r) }); return; }
+    if (!r.ok) {
+      const text = await errorText(r);
+      if (pendingLogo) { setPendingLogo(null); setLogoMsg({ ok: false, text }); return; }   // a picture the server cannot use is not kept on the page
+      setPreview(null); setSaveMsg({ ok: false, text }); return;
+    }
     const p = (await r.json()) as FooterPreview;
     setPreview(p);
     setRemoved(mode === 'html' ? p.report : null);
-  }, [mode, typed, html]);
+  }, [mode, typed, html, pendingLogo, logoDropped]);
   useEffect(() => { const t = setTimeout(() => { void refresh(); }, 350); return () => clearTimeout(t); }, [refresh, data.logo?.dataUrl]);
+  const shownLogo = pendingLogo ? pendingLogo.url : logoDropped ? null : (preview?.logoDataUrl ?? data.logo?.dataUrl ?? null);
 
   const setLine = (i: number, v: string) => setLines((xs) => xs.map((x, k) => (k === i ? v : x)));
   const SAMPLE_HINT = [tr('Your name'), tr('Your role'), tr('Phone'), tr('Company name'), tr('Company details')];
 
   async function save() {
-    setBusy(true); setSaveMsg(null);
-    const r = await apiFetch('/me/footer', json('PUT', mode === 'html' ? { mode, html } : { mode, lines: typed }));
+    setBusy(true); setSaveMsg(null); setLogoMsg(null);
+    // an HTML footer with nothing in it is no HTML footer: the lines are kept as the footer
+    const saveMode = mode === 'html' && !html.trim() ? 'lines' : mode;
+    const r = await apiFetch('/me/footer', json('PUT', saveMode === 'html' ? { mode: saveMode, html } : { mode: saveMode, lines: typed }));
+    if (!r.ok) { setBusy(false); return setSaveMsg({ ok: false, text: await errorText(r) }); }
+    let b = (await r.json()) as FooterData & { changed: boolean; cleaned: { report: CleanReport; total: number } | null };
+    let changed = b.changed;
+    // then the logo the person staged (a picture chosen, or the logo taken away; a picture inside the HTML is already kept by the call above)
+    if (pendingLogo || logoDropped) {
+      const lr = await apiFetch('/me/footer/logo', pendingLogo ? json('POST', { name: pendingLogo.name.slice(0, 200), data: pendingLogo.data }) : json('DELETE'));
+      if (!lr.ok) { setBusy(false); setData(b); return setLogoMsg({ ok: false, text: await errorText(lr) }); }
+      b = { ...(await lr.json()) as FooterData, changed: true, cleaned: b.cleaned }; changed = true;
+    }
     setBusy(false);
-    if (!r.ok) return setSaveMsg({ ok: false, text: await errorText(r) });
-    const b = (await r.json()) as FooterData & { changed: boolean; cleaned: { report: CleanReport; total: number } | null };
-    setData(b);
-    if (mode === 'html') { setHtml(b.html); setRemoved(b.cleaned?.report ?? null); }
-    setSaveMsg({ ok: true, text: b.changed ? tr('Saved') : tr('Nothing changed') });
+    setData(b); setPendingLogo(null); setLogoDropped(false);
+    if (saveMode !== mode) setMode(saveMode);
+    if (saveMode === 'html') { setHtml(b.html); setHtmlName(null); setHtmlChip(true); setRemoved(b.cleaned?.report ?? null); }
+    setSaveMsg({ ok: true, text: changed ? tr('Saved') : tr('Nothing changed') });
     router.refresh();
   }
 
@@ -64,39 +85,25 @@ export function FooterView({ initial }: { initial: FooterData }) {
     if (!file) return;
     if (!['image/png', 'image/jpeg'].includes(file.type)) return setLogoMsg({ ok: false, text: tr('Only a PNG or JPEG picture can be used as the logo.') });
     if (file.size > caps.logoBytes) return setLogoMsg({ ok: false, text: tr('The logo is larger than 150 KB. Make it smaller, then add it again.') });
-    const data64 = await new Promise<string>((res, rej) => { const fr = new FileReader(); fr.onerror = () => rej(new Error('read')); fr.onload = () => res(String(fr.result).replace(/^data:[^,]*,/, '')); fr.readAsDataURL(file); }).catch(() => '');
-    if (!data64) return setLogoMsg({ ok: false, text: tr('That picture could not be read. Use a PNG or JPEG file.') });
-    setBusy(true);
-    const r = await apiFetch('/me/footer/logo', json('POST', { name: file.name.slice(0, 200), data: data64 }));
-    setBusy(false);
-    if (!r.ok) return setLogoMsg({ ok: false, text: await errorText(r) });
-    setData((await r.json()) as FooterData);
-    setLogoMsg({ ok: true, text: tr('Logo saved') });
-    router.refresh();
+    const url = await new Promise<string>((res, rej) => { const fr = new FileReader(); fr.onerror = () => rej(new Error('read')); fr.onload = () => res(String(fr.result)); fr.readAsDataURL(file); }).catch(() => '');
+    if (!url) return setLogoMsg({ ok: false, text: tr('That picture could not be read. Use a PNG or JPEG file.') });
+    setPendingLogo({ name: file.name, data: url.replace(/^data:[^,]*,/, ''), url }); setLogoDropped(false); setSaveMsg(null);
   }
-  async function dropLogo() {
-    setBusy(true); setLogoMsg(null);
-    const r = await apiFetch('/me/footer/logo', json('DELETE'));
-    setBusy(false);
-    if (!r.ok) return setLogoMsg({ ok: false, text: await errorText(r) });
-    setData((await r.json()) as FooterData);
-    setLogoMsg({ ok: true, text: tr('Logo removed') });
-    router.refresh();
-  }
+  function dropLogo() { setPendingLogo(null); setLogoDropped(true); setLogoMsg(null); setSaveMsg(null); }
   async function removeFooter() {
     setBusy(true); setSaveMsg(null); setConfirmRemove(false);
     const r = await apiFetch('/me/footer', json('DELETE'));
     setBusy(false);
     if (!r.ok) return setSaveMsg({ ok: false, text: await errorText(r) });
     const b = (await r.json()) as FooterData;
-    setData(b); setMode('lines'); setLines(Array(MIN_LINES).fill('')); setHtml(''); setRemoved(null);
+    setData(b); setMode('lines'); setLines(Array(MIN_LINES).fill('')); setHtml(''); setHtmlName(null); setHtmlChip(false); setPendingLogo(null); setLogoDropped(false); setRemoved(null);
     setSaveMsg({ ok: true, text: tr('Your footer was removed') });
     router.refresh();
   }
   async function pickHtmlFile(file: File | undefined) {
     if (!file) return;
     if (file.size > caps.htmlInputChars) return setSaveMsg({ ok: false, text: tr('That footer is too long to read. Paste a shorter one.') });
-    setHtml(await file.text()); setSaveMsg(null);
+    setHtml(await file.text()); setHtmlName(file.name); setHtmlChip(true); setSaveMsg(null);
   }
 
   const frame = (dir: 'ltr' | 'rtl') => previewDoc({ dir, sample: dir === 'rtl' ? SAMPLE_AR : SAMPLE_EN, footerHtml: preview?.html ?? '' });
@@ -127,12 +134,19 @@ export function FooterView({ initial }: { initial: FooterData }) {
         ) : (
           <div className="form-stack" data-testid="footer-html">
             <p className="hint-text" style={{ margin: 0 }}><T>Paste the HTML of the footer you already use, or choose a .html file. Spot cleans it: scripts, forms, pictures from the web and tracking are taken out, and a picture inside it becomes your logo.</T></p>
-            <label className="field"><span><T>Your HTML footer</T></span>
-              <textarea className="input" dir="ltr" rows={9} value={html} onChange={(e) => setHtml(e.target.value)} data-testid="footer-html-text" spellCheck={false} />
-            </label>
-            <label className="field"><span><T>Or choose a .html file</T></span>
-              <input type="file" accept=".html,.htm,text/html" data-testid="footer-html-file" onChange={(e) => { void pickHtmlFile(e.target.files?.[0]); e.target.value = ''; }} />
-            </label>
+            {htmlChip ? (
+              <div className="field"><span><T>Your HTML footer</T></span>
+                <span className="chip-row" data-testid="footer-html-chip"><span className="chip-name" dir="auto">{htmlName ?? tr('Your HTML footer')}</span>
+                  <button type="button" className="icon-button" aria-label={tr('Remove')} title={tr('Remove')} data-testid="footer-html-clear" onClick={() => { setHtml(''); setHtmlName(null); setHtmlChip(false); setSaveMsg(null); }}><Icon name="x" size={16} /></button></span>
+              </div>
+            ) : (<>
+              <label className="field"><span><T>Your HTML footer</T></span>
+                <textarea className="input" dir="ltr" rows={9} value={html} onChange={(e) => setHtml(e.target.value)} data-testid="footer-html-text" spellCheck={false} />
+              </label>
+              <label className="field"><span><T>Or choose a .html file</T></span>
+                <input type="file" accept=".html,.htm,text/html" data-testid="footer-html-file" onChange={(e) => { void pickHtmlFile(e.target.files?.[0]); e.target.value = ''; }} />
+              </label>
+            </>)}
             <div data-testid="footer-removed" aria-live="polite">
               {removed && items.length === 0 && !removed.logoTaken && <p className="status-line ok" style={{ margin: 0 }}><Icon name="check" size={18} /><T>Nothing had to be removed.</T></p>}
               {removed && (items.length > 0 || removed.logoTaken) && (
@@ -152,16 +166,15 @@ export function FooterView({ initial }: { initial: FooterData }) {
       <Card as="section" className="section-card" aria-labelledby="f-logo">
         <h2 id="f-logo"><T>Your logo</T></h2>
         <p className="hint-text" style={{ margin: 0 }}><T>A PNG or JPEG picture, up to 150 KB and 600 by 200 pixels. It travels inside your mail, never as a link.</T></p>
-        {data.logo?.dataUrl && <p style={{ margin: 0 }}><img src={data.logo.dataUrl} alt={tr('Your logo')} width={Math.min(data.logo.width, 300)} data-testid="footer-logo-img" style={{ maxInlineSize: '100%', blockSize: 'auto', border: '1px solid var(--hairline)', borderRadius: 6 }} /></p>}
-        {data.logo && !data.logo.dataUrl && <p className="muted" style={{ margin: 0 }}><T>You have a logo, but it cannot be shown right now.</T></p>}
+        {shownLogo && <p className="chip-row" style={{ margin: 0 }}><img src={shownLogo} alt={tr('Your logo')} style={{ maxInlineSize: 300, maxBlockSize: 100, blockSize: 'auto', border: '1px solid var(--hairline)', borderRadius: 6 }} data-testid="footer-logo-img" />
+          <button type="button" className="icon-button" aria-label={tr('Remove the logo')} title={tr('Remove the logo')} onClick={dropLogo} disabled={busy} data-testid="footer-logo-remove"><Icon name="x" size={16} /></button></p>}
         <div className="save-row">
-          <label className="button" style={{ cursor: 'pointer' }}><Icon name="plus" size={16} />{data.logo ? <T>Change the logo</T> : <T>Add a logo</T>}
+          <label className="button" style={{ cursor: 'pointer' }}><Icon name="plus" size={16} />{shownLogo ? <T>Change the logo</T> : <T>Add a logo</T>}
             <input type="file" accept="image/png,image/jpeg" hidden data-testid="footer-logo-input" disabled={busy} onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = ''; }} />
           </label>
-          {data.logo && <button type="button" className="button" onClick={dropLogo} disabled={busy} data-testid="footer-logo-remove"><T>Remove the logo</T></button>}
           <Line m={logoMsg} testId="footer-logo-msg" />
         </div>
-        {mode === 'html' && data.logo && !preview?.usesLogo && <p className="hint-text" style={{ margin: 0 }}><T>Your HTML footer does not use the logo: it is shown only where your HTML has a picture.</T></p>}
+        {mode === 'html' && shownLogo && !preview?.usesLogo && <p className="hint-text" style={{ margin: 0 }}><T>Your HTML footer does not use the logo: it is shown only where your HTML has a picture.</T></p>}
       </Card>
 
       <Card as="section" className="section-card" aria-labelledby="f-prev">

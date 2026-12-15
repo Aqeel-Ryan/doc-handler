@@ -23,6 +23,12 @@ const UNECE: PortRow[] = [
 const code = (r: PortResolver, text: string, ...rest: [string?, ('sea' | 'air' | 'road')?]) => { const x = r.resolve(text, rest[0] ?? null, rest[1]); return x.status === 'known' ? x.code : x.status; };
 const plain = new PortResolver(UNECE);
 
+describe('an explicit IATA code beats a place that only ends in the same letters', () => {
+  it('BOM on an air leg is the airport INCSI, not also the city INBOM; ', () => {
+    expect(plain.resolve('BOM', 'IN', 'air')).toMatchObject({ status: 'known', code: 'INCSI', via: 'airport_code' });
+  });
+});
+
 describe('a place is never guessed', () => {
   it('an unknown name is uncertain, with suggestions of similar names, never a match', () => {
     const x = plain.resolve('Rotterdamn');
@@ -89,10 +95,11 @@ describe('air legs: the airport code (UN/LOCODE manual 3.9.1: the IATA column is
     // ABE: only USBEX has the airport function (USAWN carries ABE in its IATA column but is road only)
     expect(plain.resolve('ABE', null, 'air')).toMatchObject({ status: 'known', code: 'USBEX' });
   });
-  it('two airport-function rows that match are a question for a person (BOM: the city row INBOM and the airport INCSI both claim it)', () => {
-    const x = plain.resolve('BOM', null, 'air');
+  it('two airport-function rows that both carry the code in their IATA column are a question for a person (made-up ZZZ)', () => {
+    const tie = new PortResolver([U('XXAPA', 'First Apt', '---4----', 'ZZZ'), U('XXAPB', 'Second Apt', '---4----', 'ZZZ')]);
+    const x = tie.resolve('ZZZ', null, 'air');
     expect(x).toMatchObject({ status: 'uncertain', reason: 'ambiguous' });
-    expect((x as { suggestions: Array<{ code: string }> }).suggestions.map((s) => s.code)).toEqual(expect.arrayContaining(['INBOM', 'INCSI']));
+    expect((x as { suggestions: Array<{ code: string }> }).suggestions.map((s) => s.code)).toEqual(expect.arrayContaining(['XXAPA', 'XXAPB']));
   });
   it('a code no airport row has is uncertain; it is not read at all on a sea leg', () => {
     expect(plain.resolve('XYZ', null, 'air')).toMatchObject({ status: 'uncertain' });
@@ -107,7 +114,7 @@ describe('air legs: the airport code (UN/LOCODE manual 3.9.1: the IATA column is
     const r = new PortResolver(rows);
     const expected: Record<string, string> = { DOH: 'QADOH', DXB: 'AEDXB', AUH: 'AEAUH', RUH: 'SARUH', JED: 'SAJED', DMM: 'SADMM', KWI: 'KWKWI', BAH: 'BHBAH', MCT: 'OMMCT', ICN: 'KRICN' };
     for (const [iata, loc] of Object.entries(expected)) expect(r.resolve(iata, null, 'air'), iata).toMatchObject({ status: 'known', code: loc, via: 'airport_code' });
-    expect(r.resolve('BOM', null, 'air')).toMatchObject({ status: 'uncertain', reason: 'ambiguous' });
+    expect(r.resolve('BOM', null, 'air')).toMatchObject({ status: 'known', code: 'INCSI', via: 'airport_code' });
   });
   it('a name resolves on an air leg only to a place with the airport function; a place without one is "no airport", with airports offered', () => {
     expect(code(plain, 'Dubai', undefined, 'air')).toBe('AEDXB');

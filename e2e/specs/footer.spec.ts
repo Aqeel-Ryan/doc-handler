@@ -124,7 +124,9 @@ test.describe.serial('my footer', () => {
     await page.getByTestId('footer-save').click();
     await expect(page.getByTestId('footer-save-msg')).toBeVisible();
     await page.getByTestId('footer-logo-input').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(LOGO) });
-    await expect(page.getByTestId('footer-logo-msg')).toBeVisible();
+    await expect(page.getByTestId('footer-logo-img')).toBeVisible();
+    await page.getByTestId('footer-save').click();
+    await expect(page.getByTestId('footer-save-msg')).toBeVisible();
     expect((await apiGet<{ mode: string; lines: string[] }>(page, '/me/footer')).lines).toEqual(LINES[lang]);
   });
 

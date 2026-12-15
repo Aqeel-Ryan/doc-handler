@@ -161,7 +161,7 @@ function DraftMail({ rfqId, q, canEdit, reload }: { rfqId: string; q: ColleagueQ
     <div className="stack" style={{ gap: 8 }}>
       <label className="field"><span><T>Subject</T></span><input className="input" name="colleagueSubject" dir="auto" value={subject} readOnly={!canEdit} onChange={(e) => setSubject(e.target.value)} data-testid="colleague-subject" /></label>
       <label className="field"><span><T>Message</T></span><textarea name="colleagueBody" rows={8} dir="auto" value={body} readOnly={!canEdit} onChange={(e) => setBody(e.target.value)} data-testid="colleague-body" /></label>
-      <DraftFooter rfqId={rfqId} id={q.messageId} canEdit={canEdit} reload={footerKey} onState={onFooter} />
+      <DraftFooter rfqId={rfqId} id={q.messageId} canEdit={canEdit} reload={footerKey} gap={8} onState={onFooter} />
       {canEdit && (
         <div className="save-row">
           <button type="button" className="button" disabled={busy || !dirty} onClick={() => void save()} data-testid="colleague-save"><T>Save the draft</T></button>

@@ -34,7 +34,8 @@ const putSchema = z.object({
   lines: z.array(z.string().max(LINE_CAP)).max(40).optional(),
   html: z.string().max(FOOTER_HTML_INPUT_MAX + 1000).optional(),
 }).strict();
-const previewSchema = putSchema;
+/** The preview also takes what the person has staged but not saved: a picture chosen as the logo (base64), or the logo taken away. */
+const previewSchema = putSchema.extend({ logoData: z.string().max(7_200_000).optional(), dropLogo: z.boolean().optional() }).strict();
 const logoSchema = z.object({ name: z.string().max(255).optional(), data: z.string().min(1).max(7_200_000) }).strict();   // up to 5 MB as base64; shrunk to 600 x 200 and 150 KB on arrival (logo-shrink.ts)
 
 export interface FooterDto {
@@ -231,7 +232,13 @@ export class FooterController {
     const cleaned = b.html !== undefined && b.html.trim() ? this.cleanHtml(b.html) : null;
     const savedRef = cur ? logoRefOf(cur) : null;
     let logo: { type: 'image/png' | 'image/jpeg'; width: number; height: number; url: string } | null = null;
-    if (cleaned?.logo) logo = { type: cleaned.logo.info.type, width: cleaned.logo.info.width, height: cleaned.logo.info.height, url: dataUrl(cleaned.logo.info.type, cleaned.logo.bytes) };
+    if (b.logoData) {
+      try {
+        const bytes = await shrinkLogo(new Uint8Array(Buffer.from(b.logoData.replace(/^data:[^,]*,/, ''), 'base64'))); const info = inspectLogo(bytes);
+        logo = { type: info.type, width: info.width, height: info.height, url: dataUrl(info.type, bytes) };
+      } catch (e) { if (e instanceof LogoError) throw new Coded(422, `logo_${e.code}`, FOOTER_TEXT.logoType); throw e; }
+    } else if (b.dropLogo) logo = null;
+    else if (cleaned?.logo) logo = { type: cleaned.logo.info.type, width: cleaned.logo.info.width, height: cleaned.logo.info.height, url: dataUrl(cleaned.logo.info.type, cleaned.logo.bytes) };
     else if (savedRef) { const s = this.store(); const bytes = s ? await s.get(savedRef.key).catch(() => null) : null; if (bytes) logo = { type: savedRef.type, width: savedRef.width, height: savedRef.height, url: dataUrl(savedRef.type, bytes) }; }
     const ref = logo ? { key: '', type: logo.type, sha256: '', width: logo.width, height: logo.height, bytes: 0 } : null;
     const htmlClean = cleaned ? cleaned.html : b.html !== undefined ? '' : (cur?.html_clean ?? '');

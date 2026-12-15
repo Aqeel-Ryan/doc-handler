@@ -84,6 +84,9 @@ export function Sourcing({ rfqId, canEdit, data, missing, partners, comparison =
   const lang = useLang();
   const zone = useZone();
   const quotes = data.quotes.filter((q) => q.status === 'received');
+  const [askOpen, setAskOpen] = useState(data.requests.length === 0);
+  const hadRequests = useRef(data.requests.length > 0);
+  useEffect(() => { if (data.requests.length > 0 && !hadRequests.current) setAskOpen(false); hadRequests.current = data.requests.length > 0; }, [data.requests.length]);
   // decision 78: replies and prices appear only once a request has gone out (or one is already here, from a rate sheet say)
   const answering = data.requests.some((m) => !['draft', 'cancelled'].includes(m.status)) || data.replies.length > 0 || quotes.length > 0;
   return (
@@ -98,19 +101,28 @@ export function Sourcing({ rfqId, canEdit, data, missing, partners, comparison =
       </div>
       {data.stage === 'compare' && <p className="small muted" style={{ margin: 0 }} data-testid="sourcing-comparing-note"><T>Prices are being compared; late replies still come in.</T></p>}
       {!comparison && <>
-        {data.deadline && data.stage !== 'new' && <Deadline rfqId={rfqId} deadline={formatWhen(data.deadline, lang, zone)} canEdit={canEdit} stage={data.stage} />}
-
-        <Suggestions rfqId={rfqId} canEdit={canEdit} suggestions={data.suggestions} lanes={data.lanes ?? []} missing={missing} />
+        {/* Once the requests are drafted this part folds away (closed by default) so the drafts are what the person sees; one press opens it again. */}
+        <details className="fold" open={askOpen} onToggle={(e) => setAskOpen(e.currentTarget.open)} data-testid="ask-fold">
+          <summary><T>Partners and waiting time</T></summary>
+          <div className="stack">
+            {data.deadline && data.stage !== 'new' && <Deadline rfqId={rfqId} deadline={formatWhen(data.deadline, lang, zone)} canEdit={canEdit} stage={data.stage} />}
+            <Suggestions rfqId={rfqId} canEdit={canEdit} suggestions={data.suggestions} lanes={data.lanes ?? []} missing={missing} />
+          </div>
+        </details>
         {data.requests.length > 0 && <Requests rfqId={rfqId} canEdit={canEdit} requests={data.requests} holding={data.holding} lanes={data.lanes ?? []} />}
       </>}
-      {answering && <>
+      {/* only the step that is going on: replies, pasting a reply and prices belong to Compare prices, not to the step that asks the partners */}
+      {comparison && answering && <>
         <Replies rfqId={rfqId} canEdit={canEdit} replies={data.replies} partners={partners} lanes={data.lanes ?? []} requests={data.requests} />
         <Quotes rfqId={rfqId} canEdit={canEdit} quotes={quotes} partners={partners} lanes={data.lanes ?? []} quoteCurrency={data.quoteCurrency ?? ""} />
       </>}
-      {canEdit && <UseSheets rfqId={rfqId} />}
+      {comparison && canEdit && <UseSheets rfqId={rfqId} />}
     </Card>
   );
 }
+
+/** Requests that are finished (sent, or thrown away) fold into a closed dropdown; a draft, one being sent and one that did not go stay in sight. */
+const DONE_STATUS = ['sent', 'cancelled'];
 
 /** How long to wait longer: hours (the server allows 1 to 720). */
 export const EXTEND_CHOICES = [
@@ -315,7 +327,13 @@ function Requests({ rfqId, canEdit, requests, holding, lanes }: { rfqId: string;
         </div>
       )}
       {requests.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No request yet.</T></p> : (
-        <ul className="stack plain-list">{requests.map((m) => <li key={m.id}><RequestDraft rfqId={rfqId} m={m} canEdit={canEdit} lanes={lanes} register={register} /></li>)}</ul>
+        <ul className="stack plain-list">{requests.filter((m) => !DONE_STATUS.includes(m.status)).map((m) => <li key={m.id}><RequestDraft rfqId={rfqId} m={m} canEdit={canEdit} lanes={lanes} register={register} /></li>)}</ul>
+      )}
+      {requests.some((m) => DONE_STATUS.includes(m.status)) && (
+        <details className="fold" data-testid="sent-requests-fold">
+          <summary><T vars={{ n: requests.filter((m) => DONE_STATUS.includes(m.status)).length }}>{'Sent requests ({n})'}</T></summary>
+          <ul className="stack plain-list">{requests.filter((m) => DONE_STATUS.includes(m.status)).map((m) => <li key={m.id}><RequestDraft rfqId={rfqId} m={m} canEdit={canEdit} lanes={lanes} register={register} /></li>)}</ul>
+        </details>
       )}
       {holding.length > 0 && (
         <p className="muted" style={{ margin: 0 }} data-testid="holding"><T>Asked, and no reply yet:</T> {holding.map((h, i) => <span key={h.partner_id}>{i > 0 && ', '}<b dir="auto">{h.name}</b>{h.sent_at ? <span className="small"> ({formatWhen(h.sent_at, lang, zone)})</span> : null}</span>)}</p>

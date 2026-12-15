@@ -126,6 +126,7 @@ function Upload({ today }: { today: string }) {
   const router = useRouter();
   const [f, setF] = useState({ name: '', mode: 'FCL' as SheetMode, currency: 'USD', from: today, to: '' });
   const [csv, setCsv] = useState('');
+  const [fromFile, setFromFile] = useState(false); // a chosen file is read as it is; its raw text is not shown ("Check the file" lists any problem by line)
   const [xlsx, setXlsx] = useState<string | null>(null);           // the chosen .xlsx as base64
   const [choices, setChoices] = useState<SheetChoices['sheets'] | null>(null);
   const [sheet, setSheet] = useState<string | null>(null);
@@ -143,7 +144,8 @@ function Upload({ today }: { today: string }) {
     return (await r.json()) as D;
   }
   async function choose(file: File | undefined) {
-    if (!file) return;
+    if (!file) { setFromFile(false); setCsv(''); setXlsx(null); setPreview(null); return; }
+    setFromFile(true);
     setPreview(null); setDone(null); setErr(null); setChoices(null); setSheet(null);
     if (/\.xls$/i.test(file.name)) { setXlsx(null); setErr(tr('Save the file as .xlsx or CSV')); return; }
     if (/\.xlsx$/i.test(file.name)) {
@@ -162,7 +164,7 @@ function Upload({ today }: { today: string }) {
   function pickSheet(name: string) { setSheet(name); void check(name); }
   async function run(skip: boolean) {
     const s = await post<{ version: number }>('/rates/sheets', body(skip));
-    if (s) { setDone(tr('The sheet “{name}” was added as a draft, version {version}. Check its lines, then activate it.', { name: f.name.trim(), version: s.version })); setPreview(null); setCsv(''); setXlsx(null); setChoices(null); setSheet(null); router.refresh(); }
+    if (s) { setDone(tr('The sheet “{name}” was added as a draft, version {version}. Check its lines, then activate it.', { name: f.name.trim(), version: s.version })); setPreview(null); setCsv(''); setXlsx(null); setFromFile(false); setChoices(null); setSheet(null); router.refresh(); }
   }
   const ready = f.name.trim().length >= 2 && /^[A-Za-z]{3}$/.test(f.currency.trim()) && (xlsx !== null || csv.trim().length > 0);
 
@@ -182,8 +184,8 @@ function Upload({ today }: { today: string }) {
       </div>
       <p style={{ margin: 0 }}><a className="task-link" href={`/api/proxy/rates/template?mode=${f.mode}`} download={`rate-sheet-${f.mode}.csv`} data-testid="rates-template"><Icon name="upload" size={18} /> <T>Download the template</T></a></p>
       <label className="field"><span><T>Choose the file</T></span><input className="input" type="file" name="sheetFile" accept=".csv,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => void choose(e.target.files?.[0])} /></label>
-      <label className="field"><span><T>Or paste the file here</T></span>
-        <textarea name="sheetCsv" dir="ltr" rows={8} value={csv} onChange={(e) => { setCsv(e.target.value); setXlsx(null); setChoices(null); setSheet(null); setPreview(null); setDone(null); }} /></label>
+      {!fromFile && <label className="field"><span><T>Or paste the file here</T></span>
+        <textarea name="sheetCsv" dir="ltr" rows={8} value={csv} onChange={(e) => { setCsv(e.target.value); setXlsx(null); setChoices(null); setSheet(null); setPreview(null); setDone(null); }} /></label>}
       <div className="row-wrap">
         <button type="button" className="button" disabled={busy || !ready} data-testid="rates-check" onClick={() => void check(sheet ?? undefined)}><Icon name="search" /><T>Check the file</T></button>
         {preview && preview.lines > 0 && preview.problems.length === 0 && <button type="button" className="button primary" disabled={busy} data-testid="rates-import" onClick={() => void run(false)}><Icon name="check" /><T>Import as a draft</T></button>}

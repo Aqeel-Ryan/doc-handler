@@ -1360,3 +1360,14 @@ main > .banner-row, main > .banners { margin-block-end: 18px; }
 
 /* the ask-once question inside a narrow card: one thing under another, never side by side (owner, 14 Dec) */
 .note-box.stack { flex-direction: column; align-items: stretch; min-inline-size: 0; }
+
+/* a staged file or picture shown by its name or itself, with a cross to take it away before Save */
+.chip-row { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.chip-name { display: inline-flex; align-items: center; min-block-size: 44px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: var(--r-button); background: var(--surface); font-weight: 500; overflow-wrap: anywhere; }
+
+/* the footer under a draft joins the message box above it: one message, not two boxes */
+.field:has(+ [data-testid="draft-footer-box"]) textarea, .field:has(+ [data-testid="forward-note"] + [data-testid="draft-footer-box"]) textarea { border-end-start-radius: 0; border-end-end-radius: 0; }
+.compose-footer { display: grid; gap: 6px; padding: 10px 14px 12px; border: 1px solid var(--border-strong); border-block-start: 1px dashed var(--hairline); border-end-start-radius: var(--r-button); border-end-end-radius: var(--r-button); background: var(--surface); font: 13px/1.45 inherit; color: var(--ink-secondary); overflow-wrap: anywhere; }
+.compose-footer img { display: block; max-inline-size: 150px; max-block-size: 56px; inline-size: auto; block-size: auto; }
+details.fold > summary { cursor: pointer; font-weight: 600; font-size: 17px; min-block-size: 44px; display: flex; align-items: center; }
+details.fold[open] > summary { margin-block-end: 8px; }

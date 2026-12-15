@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, choiceValue, footerOwner, greetingName, pickDraftLanguage, stampFooter, assertNoPlaceholder } from '@spot/kernel';
+import { addTimeline, audit, footerOwner, greetingName, pickDraftLanguage, stampFooter, assertNoPlaceholder } from '@spot/kernel';
 import { customerHabits } from '../inbox/habits.ts';
 import { hasArabic } from '../read/text.ts';
 
@@ -103,7 +103,7 @@ export async function upsertQuestionsDraft(tx: Tx, rfqId: string, actor = 'syste
   const existing = (await tx.query(`SELECT id, language FROM rfq_message WHERE rfq_id = $1 AND kind = 'customer_questions' AND status = 'draft'`, [rfqId])).rows[0];
   // the language: what a person recorded on the customer, else the customer's own habit (3 or more earlier RFQs), else the language of their mail, else English; a draft already written keeps its language
   const language: Language = existing && opts.mailText === undefined && !opts.redo ? (existing.language as Language)
-    : pickDraftLanguage({ customerLanguage: r.customer_language, habit: (await customerHabits(tx, r.customer_id, rfqId)).language?.value ?? null, whenUnknown: r.assignee_id ? ((await choiceValue({ tx }, r.assignee_id, 'draft_language_unknown')) as 'en' | 'ar' | 'both') : 'en', mailIsArabic: opts.mailText === undefined || opts.redo ? null : hasArabic(opts.mailText) });
+    : pickDraftLanguage({ customerLanguage: r.customer_language, habit: (await customerHabits(tx, r.customer_id, rfqId)).language?.value ?? null, mailIsArabic: opts.mailText === undefined || opts.redo ? null : hasArabic(opts.mailText) });
   const { body } = composeQuestions({ language, reference: r.reference, contactName: r.contact_name, questions, assumptions });
   if (existing) {
     await tx.query(`UPDATE rfq_message SET to_addrs = $2, cc_addrs = $3, subject = $4, body = $5, language = $6, in_reply_to = $7, references_ids = $8, recipient_basis = $9, updated_at = now() WHERE id = $1`,

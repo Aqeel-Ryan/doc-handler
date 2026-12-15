@@ -876,3 +876,15 @@ Left open, none blocking:
 - `redoQuestionsLanguage` may treat an untouched draft written before decision 83 as edited, and then not redo its language.
 - Aqeel's help guide `docs/guides/footer.md` still says "My footer" (changing it needs a re-recording).
 - No test yet of the mailbox moves of decision 79, or that a suggestion sets nothing until Confirm.
+
+## Owner instruction, 15 Dec 2026: unknown customer language is always English
+What: ask-once choice 8 (`draft_language_unknown`) is no longer asked or read. `pickDraftLanguage` returns English when nothing says the customer's language (no recorded language, no habit, no Arabic in the mail); the question card on the questions draft (`Drafts.tsx`) and the `whenUnknown` input are removed.
+Left in place on purpose: the choice stays in `packages/kernel/src/choices.ts` and the Aqeel catalogue, because removing it changes the frozen Aqeel prompt and needs a re-recording (W6). Until then it still appears under My choices / Aqeel but has no effect. Remove it with that re-recording.
+Undo: restore `whenUnknown` in `draft-words.ts`, `drafts.ts` and the pending-choice effect in `Drafts.tsx` (git diff of this change).
+
+## Owner instructions, 15 Dec 2026 (UI round), decided without the owner where noted
+- Port reading: an explicit IATA code beats places that only end in the same letters (BOM is the airport INCSI, not also the city INBOM). Undo: revert `byAirportCode` in `packages/kernel/src/ports/port-resolver.ts` and the two tests.
+- Templates page: the own-HTML footer and the logo are staged with a cross and kept on Save; the preview accepts a staged logo (`logoData`, `dropLogo`). Save is two calls (footer, then logo): if the second fails the footer is saved and the logo error is shown. `FILE_KEY` was added to the local `.env` (back it up). Undo: git revert `FooterView.tsx` and `footer.controller.ts`.
+- Draft footer joins the message box (CSS `:has()` and a negative margin in `DraftFooter.tsx`). Undo: git revert `DraftFooter.tsx` and the `.compose-footer` rules.
+- Ask the partners step: the part above "Requests to partners" is a fold closed after drafting; finished requests ("Sent requests") and finished mail ("Sent mail") are closed dropdowns (a draft, one being sent and one that did not go stay in sight). Replies, Paste a reply, Prices received, rate sheets and quote by hand show only on Compare prices. **Decision 78 says replies and prices appear once a request has gone out; this follows the owner's order and 78 needs amending.** Undo: `comparison &&` gates in `Sourcing.tsx`.
+- Not built: "Ask Aqeel to change" under each draft. It needs a new Aqeel tool (the frozen catalogue), a changed prompt, a re-recording and the model reading draft text; waiting for the owner's go-ahead and cost.

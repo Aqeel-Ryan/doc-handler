@@ -225,10 +225,11 @@ function ImportPanel() {
   const [result, setResult] = useState<CsvResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [fromFile, setFromFile] = useState(false); // a chosen file is read as it is: its raw text is not shown (nobody checks it there; "Check the file" lists any problem by line)
 
   async function choose(file: File | undefined) {
-    if (!file) return;
-    setCsv(await file.text()); setPreview(null); setResult(null); setErr(null);
+    if (!file) { setFromFile(false); setCsv(''); setPreview(null); setResult(null); return; }
+    setFromFile(true); setCsv(await file.text()); setPreview(null); setResult(null); setErr(null);
   }
   async function post(path: string) {
     setBusy(true); setErr(null);
@@ -253,8 +254,8 @@ function ImportPanel() {
       <p className="lead"><T>Fill in a spreadsheet, save it as CSV, and choose it here. Spot checks it first and writes nothing until you press Import.</T></p>
       <p style={{ margin: 0 }}><a className="task-link" href="/api/proxy/partners/template" download="partners-template.csv" data-testid="partner-template"><Icon name="upload" size={18} /> <T>Download the template</T></a></p>
       <label className="field"><span><T>Choose the file</T></span><input className="input" type="file" name="partnerFile" accept=".csv,text/csv,text/plain" onChange={(e) => void choose(e.target.files?.[0])} /></label>
-      <label className="field"><span><T>Or paste the file here</T></span>
-        <textarea name="partnerCsv" dir="ltr" rows={6} value={csv} onChange={(e) => { setCsv(e.target.value); setPreview(null); setResult(null); }} /></label>
+      {!fromFile && <label className="field"><span><T>Or paste the file here</T></span>
+        <textarea name="partnerCsv" dir="ltr" rows={6} value={csv} onChange={(e) => { setCsv(e.target.value); setPreview(null); setResult(null); }} /></label>}
       <div className="row-wrap">
         <button type="button" className="button" disabled={busy || !csv.trim()} data-testid="csv-check" onClick={() => void check()}><Icon name="search" /><T>Check the file</T></button>
         {preview && preview.rows > 0 && <button type="button" className="button primary" disabled={busy} data-testid="csv-import" onClick={() => void run()}><Icon name="check" /><T>Import</T></button>}
