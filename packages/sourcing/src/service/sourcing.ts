@@ -56,7 +56,9 @@ async function draftForPartners(tx: Tx, actor: string, rfqId: string, ctx: RfqCo
     if (open) { alreadyDrafted.push({ partnerId: p.partnerId, partnerName: p.name }); continue; }
     const asked = lanes.filter((l) => laneIds.includes(l.id));
     const rl = asked.map(requestLane);
-    const base = { ...input, lane: rl[0]!, partner: { name: p.name }, company: company.name, deadline, zone: company.zone, language: p.language };
+    const first = lanes[0]!;
+    const join = lanes.length > 1 && first.destName ? { at: { name: first.destName, locode: first.destLocode ?? '' }, lane: asked.length > 1 ? 'both' as const : asked[0]?.id === first.id ? 1 as const : 2 as const } : undefined;
+    const base = { ...input, lane: rl[0]!, partner: { name: p.name }, company: company.name, deadline, zone: company.zone, language: p.language, ...(join ? { join } : {}) };
     const m = partnerRequestMessage(asked.length > 1 ? { ...base, lanes: rl, finalDestination: { name: finalLane.destName, locode: finalLane.destLocode ?? '' } } : base);
     assertNoPlaceholder('a draft', [m.subject, m.body]);   // name shield (decision 28)
     const id = (await tx.query(

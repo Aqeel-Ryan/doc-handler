@@ -24,6 +24,8 @@ interface ReadResult {
   incoterm?: string | null; flags?: unknown[]; assumptions?: unknown[]; questions?: unknown[];
   /** Two modes or an inland place beyond a port in the pasted words: reported, never a lane. */
   possibleSecondLeg?: { kind: string; evidence: string } | null;
+  /** Both legs were plain in the pasted words: the second lane is already made. */
+  secondLane?: { mode: string; origin?: Resolution | null; dest?: Resolution | null; equipment?: Record<string, unknown> | null } | null;
   /** The consignee, shipper and notify party the text names (rules only). */
   parties?: Array<{ role: 'consignee' | 'shipper' | 'notify'; name: string }>;
   /** Set when the read came from an image. */
@@ -76,6 +78,8 @@ export function NewRfqForm({ home }: { home: string }) {
   const [summary, setSummary] = useState<null | { filled: string[]; blank: string[]; notes: string[]; questions: string[] }>(null);
   const [source, setSource] = useState<'form' | 'paste'>('form');
   const [secondLeg, setSecondLeg] = useState<string | null>(null);
+  /** The second lane read from the words (decision 7). It starts where lane 1 ends, so it follows any change to lane 1's destination; "Remove" drops it. */
+  const [then, setThen] = useState<{ mode: Mode; dest: PlaceValue; equip: Record<string, string> } | null>(null);
   // read an image (a scan or a photo): the fields read, each with the sentence the model transcribed for it
   const [files, setFiles] = useState<File[]>([]);
   const [imgBusy, setImgBusy] = useState(false);
@@ -147,6 +151,12 @@ export function NewRfqForm({ home }: { home: string }) {
     setSummary({ filled, blank, notes: [...(read.flags ?? []), ...(read.assumptions ?? [])].map(asText).filter(Boolean), questions: (read.questions ?? []).map(asText).filter(Boolean) });
     setSource('paste');
     setSecondLeg(read.possibleSecondLeg?.evidence?.slice(0, 200) ?? null);
+    const sl = read.secondLane, sm = sl?.mode && isMode(sl.mode.toUpperCase()) ? (sl.mode.toUpperCase() as Mode) : null;
+    if (sl && sm) {
+      const seq: Record<string, string> = {};
+      for (const f of EQUIPMENT[sm]) { const v = sl.equipment?.[f.key]; if (v !== undefined && v !== null && v !== '') seq[f.key] = String(v); }
+      setThen({ mode: sm, dest: placeFromResolution(sl.dest), equip: seq });
+    } else setThen(null);
     setMentioned(read.mentionedEmails ?? []);
     const pd = emptyParties(); const pr: Record<string, string> = {};
     for (const p of read.parties ?? []) { pd[p.role] = { name: p.name, country: '' }; pr[p.role] = p.name; }
@@ -186,6 +196,7 @@ export function NewRfqForm({ home }: { home: string }) {
       customer, source,
       lane: { mode, originText: origin.text.trim(), originLocode: origin.locode ?? undefined, destText: dest.text.trim(), destLocode: dest.locode ?? undefined, equipment: equipmentBody(mode, equip) },
       cargo: cargoBody({ ...cargo, customerRole: role }), incoterm: cargo.incoterm || undefined, possibleSecondLeg: secondLeg ? { evidence: secondLeg } : undefined,
+      secondLane: then ? { mode: then.mode, originText: dest.text.trim(), originLocode: dest.locode ?? undefined, destText: then.dest.text.trim(), destLocode: then.dest.locode ?? undefined, equipment: equipmentBody(then.mode, then.equip) } : undefined,
       mentionedEmails: source === 'paste' && mentioned.length ? mentioned : undefined,
       imageRead: imageRead ? { fields: Object.fromEntries(imageRead.filter((f) => f.evidence).map((f) => [f.name, { evidence: f.evidence, attachmentId: f.attachmentId, filename: f.filename }])) } : undefined,
       parties: Object.fromEntries(PARTY_ROLES.filter((r) => parties[r].name.trim()).map((r) => [r, { name: parties[r].name.trim(), country: parties[r].country.trim() || undefined, fromMail: partiesRead[r] === parties[r].name.trim() }])),
@@ -291,6 +302,12 @@ export function NewRfqForm({ home }: { home: string }) {
           <PlaceField label={tr('To')} name="dest" kind={mode ? MODE_META[mode].place : 'sea'} value={dest} onChange={setDest} />
         </div>
         {mode ? <EquipmentFields mode={mode} value={equip} onChange={setEquip} /> : <p className="muted small" style={{ margin: 0 }}><T>Choose a mode to see what to fill in for it.</T></p>}
+        {then && (
+          <div className="note-box" data-testid="second-lane-read">
+            <p style={{ margin: 0 }}><b><T>The second lane</T></b>: <b><TD>{MODE_META[then.mode].label}</TD></b> · <bdi dir="auto">{dest.text || '?'}</bdi> <Icon name="arrow" size={14} /> <bdi dir="auto">{then.dest.text || '?'}</bdi>{EQUIPMENT[then.mode].filter((q) => then.equip[q.key]).map((q) => <span key={q.key}> · <TD>{q.label}</TD>: <Latin>{then.equip[q.key]}</Latin></span>)}</p>
+            <button type="button" className="button small" onClick={() => setThen(null)} data-testid="second-lane-remove"><T>Remove the second lane</T></button>
+          </div>
+        )}
       </Card>
 
       <Card as="section" className="section-card">

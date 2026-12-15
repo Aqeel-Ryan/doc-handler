@@ -48,7 +48,7 @@ export interface Question { field: string; said: string; text: string; options: 
  * `check_dangerous_goods` / `check_reefer` (round 4.0): only ONE of the two readings (the rules, the model) found dangerous goods or a temperature: the flag is not shown as settled and the RFQ's
  * dangerous-goods or reefer mark stays off; a person checks and sets it. `check_enquiry` (round 4.0, G3): the model read the mail as not a request, the rules see an ask with the cargo: a person confirms.
  */
-export type FlagKind = 'dangerous_goods' | 'reefer' | 'out_of_gauge' | 'multiple_container_sizes' | 'multiple_routes' | 'check_dangerous_goods' | 'check_reefer' | 'check_enquiry';
+export type FlagKind = 'dangerous_goods' | 'reefer' | 'out_of_gauge' | 'multiple_container_sizes' | 'multiple_routes' | 'check_dangerous_goods' | 'check_reefer' | 'check_enquiry' | 'second_lane_load';
 export interface Flag { kind: FlagKind; text: string }
 
 export interface Piece { qty: number; length_cm: number; width_cm: number; height_cm: number; weight_kg: number | null }

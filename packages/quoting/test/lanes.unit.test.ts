@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { comparedAcrossLanes, lanesOfQuote, planOptions, scheduleOf, type LaneQuote } from '../src/compare/lanes.ts';
 import { comparedPrice, neededComponents, type PricedInput, type TariffOffer } from '../src/compare/components.ts';
 
-// Hand-worked numbers. Company currency USD. Lane 1 quote (Han River): freight 1,200, origin charges 150, it also lists destination charges 80 (the lane join: never counted).
-// Lane 2 quote (Gulf Haulage): freight 400, destination charges 90, it also lists origin charges 60 (the lane join: never counted).
+// Hand-worked numbers. Company currency USD. Lane 1 quote (Han River): freight 1,200, origin charges 150, it also lists destination charges 80 (charged at the lane join).
+// Lane 2 quote (Gulf Haulage): freight 400, destination charges 90, it also lists origin charges 60 (charged at the lane join).
 const same = (a: number, c: string) => (c === 'USD' ? a : null);
 const eur = (a: number, c: string) => (c === 'USD' ? a : c === 'EUR' ? a * 1.1 : null);
 const lane1: PricedInput = { freight: { amount: 1200, currency: 'USD' }, sections: [{ section: 'origin', currency: 'USD', total: 150 }, { section: 'destination', currency: 'USD', total: 80 }], chargeNotes: [] };
@@ -11,19 +11,19 @@ const lane1: PricedInput = { freight: { amount: 1200, currency: 'USD' }, section
 const lane2: PricedInput = { freight: { amount: 400, currency: 'USD' }, sections: [{ section: 'origin', currency: 'USD', total: 60 }, { section: 'destination', currency: 'USD', total: 90 }], chargeNotes: [], reach: 'stated', destAnswer: 'not_included' };
 const need = (term: string, role: 'buyer' | 'seller') => neededComponents(term, role, { mode: 'FCL' });
 
-describe('the Incoterm across two lanes: origin from lane 1, destination from the last lane, freight from both, nothing counted twice', () => {
-  it('EXW buyer: origin 150 + freight 1,200 + 400 + destination 90 = 1,840 (the join charges 80 and 60 are not counted)', () => {
+describe('the Incoterm across two lanes: origin from lane 1, destination from the last lane, freight from both plus the join charges, nothing counted twice', () => {
+  it('EXW buyer: origin 150 + freight 1,200 + 400 + join 80 + 60 + destination 90 = 1,980', () => {
     const c = comparedAcrossLanes(need('EXW', 'buyer'), [lane1, lane2], same, 'USD');
-    expect(c.price).toBe(1840);
+    expect(c.price).toBe(1980);
     expect(c.components.origin).toMatchObject({ state: 'priced', amount: 150 });
-    expect(c.components.freight).toMatchObject({ state: 'priced', amount: 1600 });
+    expect(c.components.freight).toMatchObject({ state: 'priced', amount: 1740, join: 140 });
     expect(c.components.destination).toMatchObject({ state: 'priced', amount: 90 });
     expect(c.reasons).toEqual([]);
-    expect(c.legs.map((l) => l.price)).toEqual([1350, 490]);
+    expect(c.legs.map((l) => l.price)).toEqual([1430, 550]);
   });
-  it('FOB buyer: the origin is the seller\'s: 1,200 + 400 + 90 = 1,690', () => {
+  it('FOB buyer: the origin is the seller\'s: 1,200 + 400 + join 140 + 90 = 1,830', () => {
     const c = comparedAcrossLanes(need('FOB', 'buyer'), [lane1, lane2], same, 'USD');
-    expect(c.price).toBe(1690);
+    expect(c.price).toBe(1830);
     expect(c.components.origin.state).toBe('not_needed');
   });
   it('CIF buyer: freight is the seller\'s, only the destination is ours: the last lane\'s 90', () => {
@@ -31,9 +31,9 @@ describe('the Incoterm across two lanes: origin from lane 1, destination from th
     expect(c.price).toBe(90);
     expect(c.components.freight.state).toBe('not_needed');
   });
-  it('CIF seller: origin 150 + freight 1,600 = 1,750; the destination is not ours', () => {
+  it('CIF seller: origin 150 + freight 1,740 = 1,890; the destination is not ours', () => {
     const c = comparedAcrossLanes(need('CIF', 'seller'), [lane1, lane2], same, 'USD');
-    expect(c.price).toBe(1750);
+    expect(c.price).toBe(1890);
     expect(c.components.destination.state).toBe('not_needed');
   });
   it('FOB seller: the origin only, 150', () => {
@@ -58,7 +58,7 @@ describe('the Incoterm across two lanes: origin from lane 1, destination from th
     const noDest2: PricedInput = { ...lane2, sections: [] };
     const c = comparedAcrossLanes(need('FOB', 'buyer'), [lane1, noDest2], same, 'USD', null);
     expect(c.reasons).toEqual([expect.objectContaining({ code: 'part_missing', component: 'destination', params: expect.objectContaining({ leg: '2' }) })]);
-    expect(c.price).toBe(1600);
+    expect(c.price).toBe(1680);
   });
   it('an origin nobody priced on lane 1 (EXW buyer): INCOMPLETE; the lane-2 origin charges do not fill it', () => {
     const noOrigin1: PricedInput = { ...lane1, sections: [] };
@@ -66,9 +66,9 @@ describe('the Incoterm across two lanes: origin from lane 1, destination from th
     expect(c.reasons.map((r) => [r.code, r.component, r.params.leg])).toEqual([['part_missing', 'origin', '1']]);
     expect(c.components.origin.state).toBe('missing');
   });
-  it('sum with conversion: lane 2 in EUR 400 at 1.10 = USD 440; EXW buyer 150 + 1,200 + 440 + 90 = 1,880', () => {
+  it('sum with conversion: lane 2 in EUR 400 at 1.10 = USD 440; EXW buyer 150 + 1,200 + 440 + join 140 + 90 = 2,020', () => {
     const l2: PricedInput = { ...lane2, freight: { amount: 400, currency: 'EUR' } };
-    expect(comparedAcrossLanes(need('EXW', 'buyer'), [lane1, l2], eur, 'USD').price).toBe(1880);
+    expect(comparedAcrossLanes(need('EXW', 'buyer'), [lane1, l2], eur, 'USD').price).toBe(2020);
   });
   it('no exchange rate on one part: that quote\'s freight is unpriced (no_rate, lane 2), the option is not complete', () => {
     const l2: PricedInput = { ...lane2, freight: { amount: 400, currency: 'GBP' } };

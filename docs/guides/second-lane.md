@@ -11,7 +11,7 @@ Verified against the code on 2026-12-08.
 
 ## What this screen is for
 
-An RFQ starts with ONE lane. Spot never splits an RFQ into lanes by itself, and a transshipment (the ship changing at a hub) is not a second lane. A second lane exists only when a person adds it, for example sea to a port and then a truck inland. When a partner's price stops short of the destination, or the customer's own words name two legs, Spot opens a **review** on the RFQ and asks you: "Does this RFQ need a second lane?". You answer; Spot adds nothing.
+A transshipment (the ship changing at a hub) is not a second lane. When the customer's mail plainly states both legs, for example by sea to Jebel Ali and then by truck to the customer's yard in Doha, or by air to Doha and then by truck to Riyadh, Spot makes both lanes itself and asks nothing (the road lane is a full or part load by the cargo's nature, weight and volume); you can edit or remove either. When it is not sure, or a partner's price stops short of the destination, Spot opens a **review** on the RFQ and asks you: "Does this RFQ need a second lane?". You answer; Spot adds nothing.
 
 ## What you can do here
 
@@ -28,8 +28,8 @@ Every lane change and every answer is written on the timeline and the audit log.
 
 ## What Spot never does here
 
-- Spot never creates a lane by itself, not from a partner's price and not from the customer's words.
-- Spot never picks the places or the mode of the second lane; the only thing it fills in is **From**, with the place the first rate stops at.
+- Spot never creates a lane from a partner's price, or from a customer's words it is not sure of.
+- On the add-lane form Spot never picks the mode or where the lane ends; the only thing it fills in is **From**, with the place the first rate stops at.
 - Once a quotation was **sent**, the lanes and the reviews are locked: you can read them, and the page says "A quotation was sent, so the lanes can no longer be changed."
 
 ## Things people ask

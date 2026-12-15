@@ -40,7 +40,7 @@ async function signIn(email: string) {
 }
 
 beforeAll(async () => {
-  const app = await createApp({ db: appDb(), now: () => new Date(), fetchOriginal: async (_db, _mb, ref) => fakeMail[ref] ?? null, inbox: { withPort: (async (_db: unknown, mailboxId: string, _o: unknown, run: (p: MailReadPort) => Promise<unknown>) => run(portOf(mailboxId))) as never, manage: async () => undefined } });
+  const app = await createApp({ db: appDb(), now: () => new Date(), fetchOriginal: async (_db, _mb, ref) => fakeMail[ref] ?? null, inbox: { withPort: (async (_db: unknown, mailboxId: string, _o: unknown, run: (p: MailReadPort) => Promise<unknown>) => run(portOf(mailboxId))) as never, manage: (async (_d: unknown, _m: string, id: string) => (id === 'old-mv' ? { from: 'INBOX', to: 'archive', id: 'new-mv' } : undefined)) as never } });
   await app.listen(0, '127.0.0.1');
   server = app.getHttpServer();
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -205,6 +205,33 @@ describe('the bunch of an RFQ', () => {
     expect((await call('GET', `/inbox/bunch/${r}`, omar)).status).toBe(404);
     // Sara's own "last looked" was set by opening it
     expect((await q(`SELECT 1 FROM rfq_user_view WHERE user_id = $1 AND rfq_id = $2`, [sara.id, r])).length).toBe(1);
+  });
+
+  it('a mail that was moved (it has a new id at the provider) is found by its Message-ID header and shown, not "gone"', async () => {
+    const r = await rfqOf(sara.id);
+    hold(saras, { id: 'after-move', subject: 'Moved from Junk', from: 'buyer@moved.test' });
+    await ref(r, saras, 'before-move');
+    await q(`UPDATE rfq_mail_ref SET message_id_header = '<after-move@t>' WHERE rfq_id = $1`, [r]);
+    const b = (await call('GET', `/inbox/bunch/${r}`, sara)).json;
+    expect(b.items.map((i: { kind: string; message?: { id: string } }) => [i.kind, i.message?.id])).toEqual([['mail', 'after-move']]);
+  });
+  it('a mail moved from the app keeps its RFQ: the saved id follows it, so the mail opens, with nobody asked to do anything', async () => {
+    const box = (await q<{ id: string }>(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address, mail_tier) VALUES (app_current_tenant(), $1, 'personal', 'google', $2, 'manage') RETURNING id`, [sara.id, `mv-${Date.now()}@inbox3b.test`]))[0]!.id;
+    const r = await rfqOf(sara.id);
+    hold(box, { id: 'new-mv', subject: 'Moved', from: 'buyer@moved.test' });
+    await ref(r, box, 'old-mv');
+    const moved = await call('POST', `/inbox/${box}/messages/old-mv/archive`, sara, {});
+    expect(moved.status).toBe(200);
+    expect((await q<{ provider_id: string }>(`SELECT provider_id FROM rfq_mail_ref WHERE rfq_id = $1`, [r]))[0]!.provider_id).toBe('new-mv');
+    expect((await call('GET', `/inbox/bunch/${r}`, sara)).json.items.map((i: { kind: string }) => i.kind)).toEqual(['mail']);
+  });
+  it('a mail moved in the mailbox itself is found by its header, and the saved id is repaired', async () => {
+    const r = await rfqOf(sara.id);
+    hold(saras, { id: 'moved-out', subject: 'Moved outside', from: 'buyer@moved.test' });
+    await ref(r, saras, 'stale-id');
+    await q(`UPDATE rfq_mail_ref SET message_id_header = '<moved-out@t>' WHERE rfq_id = $1`, [r]);
+    expect((await call('GET', `/inbox/bunch/${r}`, sara)).json.items.map((i: { kind: string }) => i.kind)).toEqual(['mail']);
+    expect((await q<{ provider_id: string }>(`SELECT provider_id FROM rfq_mail_ref WHERE rfq_id = $1`, [r]))[0]!.provider_id).toBe('moved-out');
   });
 });
 

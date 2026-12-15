@@ -7,7 +7,7 @@ import { fetchOriginal as realFetch } from '@spot/mail';
 import type { Viewer } from '@spot/kernel';
 import { partnerForSender } from '@spot/sourcing/service';
 import { linkedPartnerReader } from './link-partner.ts';
-import { dismiss, dismissCommon, undismissCommon, loadBunchRefs, makeRfqCapability, loadPanel, loadWorkList, marksForPage, rfqWork, SMART_FOLDERS, portIdOf, undismiss, markLooked, type Marks } from '@spot/intake/inbox';
+import { dismiss, dismissCommon, undismissCommon, loadBunchRefs, makeRfqCapability, loadPanel, loadWorkList, marksForPage, rfqWork, SMART_FOLDERS, portIdOf, intakeIdOf, undismiss, markLooked, type Marks } from '@spot/intake/inbox';
 import { handleInbound, linkPartnerReply, makeRfqFromMail, toInbound } from '@spot/intake/service';
 import { runWithUsage } from '@spot/llm';
 import { moodForRfq } from '@spot/signals/service';
@@ -286,17 +286,27 @@ export class InboxController {
     const byBox = new Map<string, typeof refs>();
     for (const r of refs.filter((x) => x.readable)) (byBox.get(r.mailboxId) ?? byBox.set(r.mailboxId, []).get(r.mailboxId)!).push(r);
     const live = new Map<string, unknown>();
+    const healed: Array<{ ref: string; providerId: string }> = [];
     for (const [boxId, list] of byBox) {
       await this.viaPort(boxId, async (p) => {
+        const open = async (id: string | null) => {
+          if (!id) return null;
+          try { return noBulk(await p.message(id, { showImages: false })); } catch (e) { if (e instanceof InboxNotFound) return null; throw e; }
+        };
         for (const r of list.slice(-30)) {
-          try {
-            const portId = r.providerId ? portIdOf(r.mailboxProvider, r.providerId) : r.messageIdHeader ? await p.findByMessageId(r.messageIdHeader) : null;
-            const id = portId ?? (r.messageIdHeader ? await p.findByMessageId(r.messageIdHeader) : null);
-            live.set(r.id, id ? noBulk(await p.message(id, { showImages: false })) : null);
-          } catch (e) { if (e instanceof InboxNotFound) live.set(r.id, null); else throw e; }
+          // a moved mail gets a new id at Microsoft 365 and IMAP ("Trust this sender", Archive, a move in Outlook): when the stored id finds nothing, the Message-ID header finds the mail where it is now
+          let m = await open(r.providerId ? portIdOf(r.mailboxProvider, r.providerId) : null);
+          if (!m && r.messageIdHeader) {
+            const now = await p.findByMessageId(r.messageIdHeader);
+            m = await open(now);
+            const was = now ? intakeIdOf(r.mailboxProvider, now) : null;
+            if (m && was && was !== r.providerId) healed.push({ ref: r.id, providerId: was });   // moved in the mailbox itself: remembered, so the next look is direct
+          }
+          live.set(r.id, m);
         }
       });
     }
+    if (healed.length) await withTenant(this.deps.db, req.tenantId, async (tx) => { for (const h of healed) await tx.query(`UPDATE rfq_mail_ref SET provider_id = $2 WHERE id = $1`, [h.ref, h.providerId.slice(0, 400)]).catch(() => undefined); });
     const items = refs.map((r) => {
       const base = { ref: r.id, role: r.role, direction: r.direction, receivedAt: r.receivedAt, mailboxId: r.mailboxId };
       if (!r.readable) return { kind: 'other_mailbox' as const, ...base, mailboxOwner: r.mailboxOwner };
@@ -612,11 +622,24 @@ export class InboxController {
   }
 
   private async change(req: AuthedRequest, mailboxId: string, id: string, op: ManageOp) {
-    await this.changeable(req, mailboxId);
+    const mb = await this.changeable(req, mailboxId);
     if (!OPAQUE.test(id)) throw notFound(INBOX_TEXT.notFound);
     let r: ManageResult | void;
     try { r = await (this.deps.inbox?.manage ?? manageMessage)(this.deps.db, mailboxId, id, op, req.session.id, this.opts()); } catch (e) { return mailHttp(e); }
-    return { ok: true, ...moved(r) };
+    const out = moved(r);
+    await this.followMove(req, mailboxId, mb, id, 'newId' in out ? out.newId : null);
+    return { ok: true, ...out };
+  }
+
+  /**
+   * A moved mail has a new id at Microsoft 365 and IMAP. The RFQs that hold the old one are told, so everything that opens the mail by its id (the conversation, attachments, Aqeel, the work list)
+   * finds it where it is now, with nobody asked to do anything.
+   */
+  private async followMove(req: AuthedRequest, mailboxId: string, mb: { provider: string }, oldId: string, newId: string | null | undefined) {
+    if (!newId || newId === oldId) return;
+    const [from, to] = [intakeIdOf(mb.provider as 'google' | 'microsoft' | 'imap', oldId), intakeIdOf(mb.provider as 'google' | 'microsoft' | 'imap', newId)];
+    if (!from || !to) return;
+    await withTenant(this.deps.db, req.tenantId, (tx) => tx.query(`UPDATE rfq_mail_ref SET provider_id = $3 WHERE mailbox_id = $1 AND provider_id = $2`, [mailboxId, from.slice(0, 400), to.slice(0, 400)])).catch(() => undefined);
   }
 
   /** The person opened the message: mark it read. (Reading it through GET never does.) */
@@ -676,6 +699,8 @@ export class InboxController {
         }
       } else rows = await manageMany(this.deps.db, mailboxId, ids, op, req.session.id, this.opts());
     } catch (e) { return mailHttp(e); }
+    const mb = await this.mailbox(req, mailboxId);
+    for (const r of rows) if (r.ok) await this.followMove(req, mailboxId, mb, r.id, (() => { const m = moved(r.result); return 'newId' in m ? m.newId : null; })());
     return { results: rows.map((r) => (r.ok ? { id: r.id, ok: true, ...moved(r.result) } : { id: r.id, ok: false, error: failureCode(r.error) })) };
   }
 

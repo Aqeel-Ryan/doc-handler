@@ -100,6 +100,8 @@ export interface PartResult {
   from: 'quote' | 'tariff' | 'covered' | 'reaches' | 'included' | null;
   /** Said beside the number: "no exchange rate", "the partner says destination charges are not included". */
   note: string | null;
+  /** Two lanes, freight only: how much of `amount` is charged at the point where the lanes join. */
+  join?: number;
 }
 export interface ComparedReason { code: 'part_missing' | 'no_rate' | 'freight_unpriced' | 'dest_words_differ' | 'stop_charges_excluded' | 'dest_charges_ask'; component: Component | 'all'; text: string; params: Record<string, string> }
 /**

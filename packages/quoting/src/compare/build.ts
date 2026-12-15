@@ -19,6 +19,9 @@ import { convertWithSources, distinctRates, staleWarning, type UsedRate } from '
 
 export { todayIn };
 
+/** A fee line named as a transfer, border or transit fee: charged where two lanes join. Not "transit time" and not customs clearance, which is never estimated. */
+const TRANSFER_FEE = /\b(?:transfer|trans-?ship(?:ment)?|trans-?load(?:ing)?|border|cross[- ]?border|transit\s+(?:fee|charge|document|doc|customs))\b/i;
+
 /** At most this many options are compared; more partner quotes than this are left out and the caller is told (a note with code 'capped'). */
 export const MAX_OPTIONS = 12;
 
@@ -118,7 +121,9 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
     const fxUsed: UsedRate[] = [];
     const prepared = parts.map((q, k) => {
       const x = priceCharges({ charges: (q.charges ?? []) as ChargeLine[], warnings: [], charge_notes: q.charge_notes ?? [] }, jobFacts(k).job);
-      const sections = sectionTotals(x.charges).filter((s): s is typeof s & { section: 'origin' | 'destination' } => s.section === 'origin' || s.section === 'destination');
+      // decision 84: on a pair, a fee the partner files under "other" but names as a transfer or a border or transit fee is charged where the lanes join
+      const asJoin = (c: ChargeLine) => pair && !(c as { hand?: boolean }).hand && c.section === 'other' && TRANSFER_FEE.test(c.label) ? { ...c, section: k === 0 ? 'destination' as const : 'origin' as const } : c;
+      const sections = sectionTotals(x.charges.map(asJoin)).filter((s): s is typeof s & { section: 'origin' | 'destination' } => s.section === 'origin' || s.section === 'destination');
       const total = q.total_amount == null ? null : Number(q.total_amount);
       // the lines a PERSON typed under freight or other are part of the freight; the ones read from a mail keep their old meaning (shown, not added)
       const freightExtras = sectionTotals(x.charges.filter((c) => (c as { hand?: boolean }).hand && (c.section === 'freight' || c.section === 'other'))).map((t) => ({ currency: t.currency, total: t.total }));
@@ -138,15 +143,19 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
     // that is not needed, not a destination our tariff filled or the person said is covered), and lines a person typed under freight or other (they are added to the freight). Lines read from a
     // mail under freight or other are shown, not added, so they never make the option incomplete. Entering the missing figure on the RFQ prices the line on the next comparison.
     const lastLeg = parts.length - 1;
-    const sectionPriced = (k: number, n: { section?: string; hand?: boolean }): boolean => {
+    // decision 84: what a pair charges where the lanes join is part of the freight
+    const atJoin = (k: number, section?: string) => pair && needed.needs.includes('freight') && ((section === 'destination' && k < lastLeg) || (section === 'origin' && k > 0));
+    const sectionPriced = (k: number, n: { section?: string; hand?: boolean; label?: string }): boolean => {
       const comp = cmp.components as Record<'origin' | 'freight' | 'destination', { state: string; from: string | null }>;
+      if (atJoin(k, n.section)) return comp.freight.state === 'priced';
+      if (pair && n.section === 'other' && !n.hand && TRANSFER_FEE.test(n.label ?? '') && needed.needs.includes('freight')) return comp.freight.state === 'priced';   // a transfer fee filed under "other" is counted at the join
       if (n.section === 'origin') return k === 0 && comp.origin.state === 'priced' && comp.origin.from === 'quote';
       if (n.section === 'destination') return k === lastLeg && comp.destination.state === 'priced' && comp.destination.from === 'quote';
       return !!n.hand && comp.freight.state === 'priced' && comp.freight.from === 'quote';
     };
     prepared.forEach((p, k) => {
       for (const n of p.x.qty_notes) {
-        if (n.code !== 'charge_qty_missing' || !sectionPriced(k, n)) continue;
+        if (n.code !== 'charge_qty_missing' || !sectionPriced(k, { ...n, label: n.params?.label })) continue;
         const section = n.section ?? 'other';
         // the line's charge-type code (ref_charge_type), when the rules recognised its label: the quotation names the type, not the partner's label
         const type = (p.x.charges as Array<{ label: string; section: string; charge_type?: string }>).find((c) => c.label === n.params.label && c.section === section)?.charge_type;
@@ -154,6 +163,17 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
         reasons.push({ code: 'charge_qty_missing', component: section === 'origin' || section === 'destination' ? section : 'freight', text: reasonText('charge_qty_missing', params, 'en') ?? 'charge_qty_missing', params });
       }
     });
+    // decision 84: a partner says its own charges at the join are NOT included and prices none: the option is incomplete (never cheaper), and the quotation says so
+    if (pair && needed.needs.includes('freight')) {
+      prepared.forEach((p, k) => {
+        const side = k === 0 ? 'destination' : 'origin';
+        if (k !== 0 && k !== lastLeg) return;
+        const said = p.input.chargeNotes.some((n) => /not included/i.test(n) && n.toLowerCase().startsWith(side === 'destination' ? 'destination charges' : 'origin local charges'));
+        if (!said || p.input.sections.some((x) => atJoin(k, x.section))) return;
+        const at = destFacts(0).destNames.find((n) => n.trim()) ?? destFacts(0).ctx.lane.destLocode ?? 'the transfer point';
+        reasons.push({ code: 'stop_charges_excluded', component: 'destination', text: `The partner says the charges at ${at}, where the two lanes join, are not included.`, params: { at, leg: String(k + 1) } });
+      });
+    }
     if (needed.askWhatToPrice) reasons.push({ code: 'ask_what_to_price', component: 'all', text: 'Under EXW the seller has nothing of transport to pay: ask the customer what they want priced.', params: {} });
 
     // stops short of the destination (what the coverage says; nothing inferred): each quote against the destination of the lane it prices
@@ -231,6 +251,12 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
     // our own destination tariff filled the destination: a line of it charged at the W/M minimum of 1 cbm is said
     if ((cmp.components as { destination?: { from?: string | null } }).destination?.from === 'tariff') {
       for (const m of tariffOffer?.minimum ?? []) { const params = { label: m.label, wm: String(m.wm), source: 'tariff' }; warnings.push({ code: 'lcl_minimum', text: reasonText('lcl_minimum', params, 'en') ?? 'lcl_minimum', params, from: 'compare' }); }
+    }
+    // decision 84: both partners list the same kind of fee at the join: said, never removed (they may be two real fees)
+    if (pair && needed.needs.includes('freight')) {
+      const at = (k: number, section: string) => new Set(prepared[k]!.x.charges.filter((c) => c.section === section && !c.part && c.total != null).map((c) => String((c as { charge_type?: string }).charge_type ?? c.label).replace(/\s+/g, ' ').trim().toLowerCase()));
+      const twice = [...at(0, 'destination')].filter((t) => at(parts.length - 1, 'origin').has(t));
+      if (twice.length) { const params = { fee: twice.join(', '), at: destFacts(0).destNames.find((n) => n.trim()) ?? '' }; warnings.push({ code: 'join_fee_twice', text: reasonText('join_fee_twice', params, 'en') ?? 'join_fee_twice', params, from: 'compare' }); }
     }
     if (pair) warnings.push({ code: 'transfer_not_included', text: 'Transfer time between lanes is not included.', from: 'compare' });
     if (sched.transitMissing) warnings.push({ code: 'transit_not_stated', text: 'A transit time is missing for one lane, so no total transit time is shown.', from: 'compare' });

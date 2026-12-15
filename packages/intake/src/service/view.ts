@@ -19,5 +19,7 @@ export function pasteView(pr: PlainRequestRead) {
     assumptions: e.assumptions.map(assumptionNote),
     questions: e.questions.map((q) => ({ field: q.field, text: q.text, options: q.options.map((o) => o.label) })),
     possibleSecondLeg: e.possibleSecondLeg,
+    /** Decision 7: both legs were plain, so the form shows the second lane already made (a person can remove it). */
+    secondLane: e.secondLane ? { mode: e.secondLane.mode, origin: e.secondLane.origin, dest: e.secondLane.destination, equipment: camelEquipment(e.secondLane.equipment as Record<string, unknown>) } : null,
   };
 }

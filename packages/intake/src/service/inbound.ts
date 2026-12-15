@@ -459,7 +459,9 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   for (const p of [r.origin, r.dest]) if (p.status === 'known' && p.assumed) notes.push({ field: 'place', text: p.assumed });
   const lane: NewLane = { mode: (r.mode ?? null) as Mode, originText: o.text, originLocode: o.code, destText: d.text, destLocode: d.code, equipment: camelEquipment(r.equipment as Record<string, unknown>) };
   const flags: Note[] = r.flags.map((f) => ({ kind: f.kind, text: f.text }));
-  if (r.possibleSecondLeg) flags.push({ kind: 'possible_second_leg', text: `The customer's words suggest a second leg: "${r.possibleSecondLeg.evidence}". Confirm and add a lane by hand if it is one.` });
+  const secondLane: NewLane | null = r.secondLane ? { mode: r.secondLane.mode as Mode, originText: r.secondLane.origin.text, originLocode: placeOut(r.secondLane.origin).code, destText: r.secondLane.destination.text, destLocode: placeOut(r.secondLane.destination).code, equipment: camelEquipment(r.secondLane.equipment as Record<string, unknown>) } : null;
+  const finalDest = secondLane ? secondLane.destLocode : d.code;
+  if (r.possibleSecondLeg && !secondLane) flags.push({ kind: 'possible_second_leg', text: `The customer's words suggest a second leg: "${r.possibleSecondLeg.evidence}". Confirm and add a lane by hand if it is one.` });
   const partiesRead = readParties(partyText);
   for (const t of partiesRead.notes) notes.push({ field: 'parties', text: t });
   const assumptions: Note[] = [...r.assumptions.map(assumptionNote), ...notes];
@@ -473,15 +475,16 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   const accountOwnerId = customerId ? ((await tx.query(`SELECT account_owner_id FROM customer WHERE id = $1`, [customerId])).rows[0]?.account_owner_id as string | null) : null;
   const decided = decideAssignment({
     allot, ownMailboxUserId: ctx.mailbox?.kind === 'personal' ? ctx.mailbox.user_id : null, accountOwnerId, rules, mode: r.mode,
-    originCountry: await country(o.code), destCountry: await country(d.code), flags: { dangerousGoods: r.cargo.dangerousGoods, reefer: r.cargo.reefer, outOfGauge: r.cargo.outOfGauge },
+    originCountry: await country(o.code), destCountry: await country(finalDest), flags: { dangerousGoods: r.cargo.dangerousGoods, reefer: r.cargo.reefer, outOfGauge: r.cargo.outOfGauge },
     activeUserIds: new Set(ctx.users.filter((u) => u.status === 'active' && works(u)).map((u) => u.id)),
   });
   // a person who made the RFQ from a card takes it
   const assignment = force ? { assigneeId: force.userId, how: 'manual' as const, note: null } : decided;
 
   // duplicate guard: flagged, never merged; partners are held
-  const equipmentText = equipmentKey(r.mode, lane.equipment);
-  const cand: DupRfq = { customerId, customerEmail: customer.email, lanes: [{ origin: { locode: o.code, text: o.text }, dest: { locode: d.code, text: d.text } }], readyDate: r.cargo.readyDate, equipment: equipmentText, customerRef: r.customerRef, goods: r.cargo.goods };
+  const bothLanes = secondLane ? [lane, secondLane] : [lane];
+  const equipmentText = bothLanes.map((l) => equipmentKey(l.mode, l.equipment)).join(' / ');
+  const cand: DupRfq = { customerId, customerEmail: customer.email, lanes: bothLanes.map((l) => ({ origin: { locode: l.originLocode, text: l.originText }, dest: { locode: l.destLocode, text: l.destText } })), readyDate: r.cargo.readyDate, equipment: equipmentText, customerRef: r.customerRef, goods: r.cargo.goods };
   const existing = await loadExisting(tx, customerId, customer.email, now);
   const dup = likelyDuplicate(cand, existing, now);
   if (dup?.id) {
@@ -494,7 +497,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
     customerId, contactId, customerEmail: customer.email ?? heldEmail, customerEmailSource: emailSource, mentionedEmails: mentioned, customerNameRead: customer.name ?? names.fallback?.name ?? null, customerRef: r.customerRef, customerPickNeeded: hold,
     goods: r.cargo.goods, weightKg: r.cargo.weightKg, volumeCbm: r.cargo.volumeCbm, pieces: r.cargo.pieces, cargoFacts: r.cargoFacts, cargoChecks: r.cargoChecks, dangerousGoods: r.cargo.dangerousGoods, reefer: r.cargo.reefer, outOfGauge: r.cargo.outOfGauge,
     incoterm: r.cargo.incoterm, readyDate: r.cargo.readyDate, neededBy: r.cargo.neededBy, transshipmentPref: r.transshipment.pref, viaHubLocode: r.transshipment.viaHub?.status === 'known' ? r.transshipment.viaHub.code : null,
-    lane, flags, assumptions, openQuestions: questions, heldReason,
+    lane, secondLane, flags, assumptions, openQuestions: questions, heldReason,
     requestedById: requester?.id ?? null, requestedByEmail: requester?.email ?? null, requestedByName: requester?.name ?? null,
     forwardedById: forwarder?.id ?? null, forwardedByEmail: forwarder?.email ?? null,
     assignment, sourceMailboxId: ctx.mailbox?.id ?? null, sourceLedgerId: ledgerId, threadMessageId: mail.messageId, threadSubject: mail.subject,
@@ -512,7 +515,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   if (keys.thread) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'thread', $2) ON CONFLICT DO NOTHING`, [created.id, keys.thread]);
   await linkMail(tx, mail, created.id, source === 'inside_mail' ? 'inside' : 'customer', hooks.mood);
   await upsertQuestionsDraft(tx, created.id, 'system:intake', { mailText: partyText || mail.text });
-  if (r.possibleSecondLeg) await raiseCustomerLegReview(tx, created.id, r.possibleSecondLeg.evidence);   // one review, once; the lane is never made by the reader
+  if (r.possibleSecondLeg && !secondLane) await raiseCustomerLegReview(tx, created.id, r.possibleSecondLeg.evidence);   // one review, once, only when Spot was not sure enough to make the lane (decision 7)
   if (assignment.assigneeId) await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'rfq_new', $2, $3)`, [assignment.assigneeId, created.id, `${created.reference}: a new RFQ for you.`]);
   const reason = `made ${created.reference} (${force ? 'by a person from a card' : source === 'inside_mail' ? 'from a colleague' : imageRead ? 'from the customer, read from an image: a person confirms it before partners are asked' : 'from the customer'}; ${assignment.assigneeId ? `assigned: ${assignment.how}` : `unassigned${assignment.note ? ': ' + assignment.note : ''}`})`;
   await finish(tx, ledgerId, 'rfq', reason, created.id, 'new_enquiry');

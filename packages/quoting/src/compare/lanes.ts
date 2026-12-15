@@ -1,6 +1,7 @@
 // Options across ONE or TWO lanes. PURE: no database. See build.ts for how the rows are written.
 //  - planOptions: which quotes make which options (a through quote alone; a lane-1 quote with a lane-2 quote), the quotes waiting for a lane, the lanes nobody priced;
-//  - comparedAcrossLanes: the compared price of an option of two quotes: origin charges from the FIRST quote, destination charges from the LAST, freight from both, each counted once.
+//  - comparedAcrossLanes: the compared price of an option of two quotes: origin charges from the FIRST quote, destination charges from the LAST, freight from both plus what
+//    is charged where the lanes join, each counted once.
 import { round2 } from '../margin/price.ts';
 import { comparedPrice, type Component, type Compared, type ComparedReason, type Needed, type PartResult, type PricedInput, type TariffOffer } from './components.ts';
 
@@ -65,7 +66,8 @@ const sumAmounts = (xs: Array<number | null>): number | null => { const v = xs.f
 /**
  * The compared price of an option made of one quote (it reaches the destination: a one-lane quote, or a through quote) or two quotes (lane 1, then lane 2).
  * Two quotes: ORIGIN charges are the first quote's, DESTINATION charges the last quote's (and the destination tariff fills a gap at the FINAL destination only); FREIGHT is the sum of both
- * quotes' freight (each must be priced when the Incoterm makes freight ours). Whatever the first quote lists as destination charges and the last as origin charges is the lane join: never added.
+ * quotes' freight (each must be priced when the Incoterm makes freight ours). Whatever the first quote lists as destination charges and the last as origin charges is charged where the lanes JOIN
+ * (terminal handling, release, transit formalities, pick-up): it is paid to the partners, so when the freight is ours it is added to the freight (decision 84).
  * A part the Incoterm makes ours that nobody priced makes the option incomplete, as for one quote (its reason names the lane in `params.leg`).
  */
 export function comparedAcrossLanes(need: Needed, parts: PricedInput[], convert: (amount: number, from: string) => number | null, currency: string, tariff: TariffOffer | null = null): ComparedAcross {
@@ -80,8 +82,23 @@ export function comparedAcrossLanes(need: Needed, parts: PricedInput[], convert:
     freight.state = 'priced'; freight.amount = sumAmounts(fr.map((f) => f.amount)) ?? null; freight.from = fr.some((f) => f.from === 'quote') ? 'quote' : 'covered';
     if (freight.amount == null) freight.note = 'Covered by the typed price.';
   } else freight.note = fr.find((f) => f.state !== 'priced' && f.note)?.note ?? null;
-  const components: Record<Component, PartResult> = { origin: results[0]!.components.origin, freight, destination: results[last]!.components.destination };
   const prices = results.map((r) => r.price);
+  if (need.needs.includes('freight') && freight.state === 'priced') {
+    // what is charged where the lanes join: all of it or none, so a failed exchange rate never leaves a part sum behind
+    const lines = parts.flatMap((p, i) => p.sections.filter((x) => (x.section === 'destination' && i < last) || (x.section === 'origin' && i > 0)).map((x) => ({ i, ...x })));
+    const converted = lines.map((x) => ({ i: x.i, cur: x.currency, v: convert(x.total, x.currency) }));
+    const bad = converted.find((x) => x.v == null);
+    if (bad) {
+      freight.state = 'missing'; freight.amount = null; freight.note = `No exchange rate from ${bad.cur} to ${currency}.`;
+      reasons.push({ code: 'no_rate', component: 'freight', text: `No exchange rate from ${bad.cur} to ${currency}, so the charges at the transfer point cannot be priced in ${currency}. Add the rate on the Exchange rates page.`, params: { from: bad.cur, to: currency, component: 'freight', leg: String(bad.i + 1) } });
+    } else {
+      let total = 0;
+      for (const x of converted) { total += x.v!; prices[x.i] = round2((prices[x.i] ?? 0) + x.v!); }
+      total = round2(total);
+      if (total) { freight.amount = round2((freight.amount ?? 0) + total); freight.join = total; }
+    }
+  }
+  const components: Record<Component, PartResult> = { origin: results[0]!.components.origin, freight, destination: results[last]!.components.destination };
   return { components, price: sumAmounts(prices), reasons, legs: prices.map((price) => ({ price })) };
 }
 

@@ -29,6 +29,8 @@ export interface NewRfq {
   readyDate?: string | null; neededBy?: string | null;
   transshipmentPref?: TransshipmentPref; viaHubLocode?: string | null;
   lane: NewLane;
+  /** Decision 7: the second lane the customer's words stated plainly. */
+  secondLane?: NewLane | null;
   flags?: Note[]; assumptions?: Note[]; openQuestions?: Note[];
   heldReason?: string | null;
   requestedById?: string | null; requestedByEmail?: string | null; requestedByName?: string | null;
@@ -70,7 +72,7 @@ export async function createRfq(tx: Tx, n: NewRfq): Promise<{ id: string; refere
   const reference = await nextReference(tx, now);
   const company = (await tx.query(`SELECT trim(country) AS country FROM company`)).rows[0];
   const ctry = async (code: string | null) => (code ? ((await tx.query(`SELECT trim(country) AS c FROM ref_unlocode WHERE code = $1`, [code])).rows[0]?.c as string | undefined) ?? null : null);
-  const role = n.customerRole === undefined ? defaultCustomerRole(company.country, await ctry(n.lane.originLocode), await ctry(n.lane.destLocode)) : n.customerRole;
+  const role = n.customerRole === undefined ? defaultCustomerRole(company.country, await ctry(n.lane.originLocode), await ctry((n.secondLane ?? n.lane).destLocode)) : n.customerRole;
   // name shield (decision 28): what was read from the mail (by the rules or by the model through the gateway) holds no placeholder; the evidence sentences of the cargo facts too
   assertNoPlaceholderIn('an RFQ', { name: n.customerNameRead, requestedBy: n.requestedByName, goods: n.goods, facts: n.cargoFacts, flags: n.flags, assumptions: n.assumptions, questions: n.openQuestions });
   const a = n.assignment;
@@ -95,6 +97,13 @@ export async function createRfq(tx: Tx, n: NewRfq): Promise<{ id: string; refere
   await tx.query(
     `INSERT INTO rfq_lane (tenant_id, rfq_id, seq, mode, origin_locode, origin_text, dest_locode, dest_text, equipment, added_by) VALUES (app_current_tenant(), $1, 1, $2, $3, $4, $5, $6, $7, $8)`,
     [row.id, n.lane.mode, n.lane.originLocode, n.lane.originText, n.lane.destLocode, n.lane.destText, JSON.stringify(n.lane.equipment), n.actor]);
+  if (n.secondLane) {
+    const l = n.secondLane;
+    await tx.query(
+      `INSERT INTO rfq_lane (tenant_id, rfq_id, seq, mode, origin_locode, origin_text, dest_locode, dest_text, equipment, added_by) VALUES (app_current_tenant(), $1, 2, $2, $3, $4, $5, $6, $7, $8)`,
+      [row.id, l.mode, n.lane.destLocode, n.lane.destText, l.destLocode, l.destText, JSON.stringify(l.equipment), 'system:spot']);   // lanes join by construction: lane 2 starts where lane 1 ends
+    await addTimeline(tx, { rfqId: row.id, actor: n.actor, kind: 'lane.added', data: { seq: 2, mode: l.mode, from: n.lane.destLocode ?? n.lane.destText, to: l.destLocode ?? l.destText } });
+  }
   if (n.fieldSource) {
     const set: string[] = [];
     if (n.goods) set.push('goods'); if (n.weightKg != null) set.push('weight_kg'); if (n.volumeCbm != null) set.push('volume_cbm'); if (n.incoterm) set.push('incoterm'); if (n.readyDate) set.push('ready_date'); if (n.neededBy) set.push('needed_by');

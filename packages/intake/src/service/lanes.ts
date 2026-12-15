@@ -127,6 +127,9 @@ export async function removeSecondLane(tx: Tx, actor: string, rfqId: string): Pr
   const lanes = await open(tx, rfqId);
   const second = lanes.find((l) => l.seq === 2);
   if (!second) throw new LaneError('no_second_lane', 'This RFQ has no second lane to remove.');
+  // a lane Spot made from the customer's words was a split of one journey: taking it away puts lane 1 back to where the whole journey ends (nobody has to retype it)
+  const madeBySpot = (await tx.query(`SELECT added_by FROM rfq_lane WHERE id = $1`, [second.id])).rows[0]?.added_by === 'system:spot';
+  if (madeBySpot && (second.destLocode || second.destText)) await tx.query(`UPDATE rfq_lane SET dest_text = $2, dest_locode = $3 WHERE rfq_id = $1 AND seq = 1`, [rfqId, second.destText, second.destLocode]);
   // before the row goes: a quote's lane link would otherwise be set to null and read as the first lane's
   const q = await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE lane_id = $1 AND status IN ('received', 'selected') RETURNING id`, [second.id]);
   const d = await tx.query(`UPDATE rfq_message SET status = 'cancelled', updated_at = now() WHERE lane_id = $1 AND kind = 'partner_request' AND status = 'draft' RETURNING id`, [second.id]);

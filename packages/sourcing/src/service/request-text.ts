@@ -19,6 +19,8 @@ export interface PartnerRequestInput {
   reference: string; lane: RequestLane; cargo: RequestCargo; partner: { name: string }; company: string; deadline: Date; zone: Zone; language: PartnerLanguage;
   /** A request that lists TWO lanes (a partner that covers both): the lanes in order, and the RFQ's FINAL destination for the coverage question. `lane` is then the first of them. */
   lanes?: RequestLane[]; finalDestination?: Place;
+  /** A two-lane RFQ: the place where the lanes join, and which lane(s) this partner is asked about. Their charges there are part of the price (decision 84). */
+  join?: { at: Place; lane: 1 | 2 | 'both' };
 }
 export interface Composed { subject: string; body: string }
 
@@ -116,6 +118,18 @@ export function laneLine(n: number, lane: RequestLane, lang: PartnerLanguage): s
   return ar ? `المسار ${n}: من ${place(lane.origin)} إلى ${place(lane.destination)} ${AR_BY[lane.mode]}${eq ? `، ${eq}` : ''}` : `Lane ${n}: ${place(lane.origin)} to ${place(lane.destination)} ${EN_BY[lane.mode]}${eq ? `, ${eq}` : ''}`;
 }
 
+/** Asked so the charges are listed in the sections the price is built from. */
+function joinAsk(join: PartnerRequestInput['join'], ar: boolean): string[] {
+  if (!join) return [];
+  const at = place(join.at);
+  const text = join.lane === 1
+    ? (ar ? `نرجو ذكر رسوم الوجهة في ${at} (المناولة والإفراج ومعاملات العبور) بنداً مستقلاً.` : `Please list your destination charges at ${at} (terminal handling, release, any transit formalities) separately.`)
+    : join.lane === 2
+      ? (ar ? `نرجو ذكر رسوم المنشأ في ${at} (الاستلام والبوابة ومعاملات العبور) بنداً مستقلاً.` : `Please list your origin charges at ${at} (pick-up, gate, any transit formalities) separately.`)
+      : (ar ? `نرجو ذكر الرسوم في ${at}، حيث يلتقي المساران، بنوداً مستقلة: رسوم الوجهة للمسار 1 ورسوم المنشأ للمسار 2.` : `Please list the charges at ${at}, where the two lanes join, separately: destination charges for lane 1 and origin charges for lane 2.`);
+  return [text, ''];
+}
+
 /** The request for a partner that covers BOTH lanes of a two-lane RFQ: one request, numbered lanes, a rate per lane or a through rate. */
 function twoLaneRequest(i: PartnerRequestInput, lanes: RequestLane[]): Composed {
   const { cargo, reference } = i;
@@ -152,7 +166,7 @@ function twoLaneRequest(i: PartnerRequestInput, lanes: RequestLane[]): Composed 
         `السادة ${i.partner.name} المحترمين،`, '',
         'نرجو تزويدنا بأفضل سعر لهذه الشحنة، وهي على مسارين:', '', ...lines, '',
         'نرجو سعراً لكل مسار، أو سعراً شاملاً واحداً للمسارين معاً (نرجو توضيح أيّهما).', '',
-        'في ردكم، لكل مسار، نرجو ذكر:', ...asks, '',
+        'في ردكم، لكل مسار، نرجو ذكر:', ...asks, '', ...joinAsk(i.join, true),
         `ثم: مدة العبور، وأقرب موعد مغادرة، والناقل، ومدة سريان السعر، وهل المسار مباشر أم عبر ميناء تحويل (وأيّ ميناء)، وهل يشمل السعر التسليم حتى ${place(fin)}، أم إلى أين يمتد.`, '',
         `نكون ممتنين لردكم قبل ${deadline} حتى نتمكن من إدراج عرضكم. نرجو إبقاء ${reference} في عنوان الرسالة.`, '',
         'مع أطيب التحيات،', i.company,
@@ -165,7 +179,7 @@ function twoLaneRequest(i: PartnerRequestInput, lanes: RequestLane[]): Composed 
       `Dear ${i.partner.name} team,`, '',
       'Please send us your best rate for this shipment, which has two lanes:', '', ...lines, '',
       'Please give a rate per lane, or a through rate for both lanes (say which).', '',
-      'For each lane please give:', ...asks, '',
+      'For each lane please give:', ...asks, '', ...joinAsk(i.join, false),
       `Then: the transit time, the earliest departure, the carrier, how long the rate is valid, whether it is direct or via a hub (and which), and whether the rate covers delivery to ${place(fin)} (or where it stops).`, '',
       `We would be grateful for your reply by ${deadline}, so that we can include your offer. Please keep ${reference} in the subject line.`, '',
       'Best regards,', i.company,
@@ -212,7 +226,7 @@ export function partnerRequestMessage(i: PartnerRequestInput): Composed {
       body: [
         `السادة ${i.partner.name} المحترمين،`, '',
         'نرجو تزويدنا بأفضل سعر لهذه الشحنة:', '', ...lines, '',
-        `في ردكم نرجو ذكر: ${AR_ASK[lane.mode]}${rfAsk ? `، ${rfAsk}` : ''}، ومدة العبور، وأقرب موعد مغادرة، والناقل، ومدة سريان السعر، وهل المسار مباشر أم عبر ميناء تحويل (وأيّ ميناء)، وإلى أين يمتد السعر (من ميناء إلى ميناء، أو إلى الباب).`, '',
+        `في ردكم نرجو ذكر: ${AR_ASK[lane.mode]}${rfAsk ? `، ${rfAsk}` : ''}، ومدة العبور، وأقرب موعد مغادرة، والناقل، ومدة سريان السعر، وهل المسار مباشر أم عبر ميناء تحويل (وأيّ ميناء)، وإلى أين يمتد السعر (من ميناء إلى ميناء، أو إلى الباب).`, '', ...joinAsk(i.join, true),
         `نكون ممتنين لردكم قبل ${deadline} حتى نتمكن من إدراج عرضكم. نرجو إبقاء ${reference} في عنوان الرسالة.`, '',
         'مع أطيب التحيات،', i.company,
       ].join('\n'),
@@ -223,7 +237,7 @@ export function partnerRequestMessage(i: PartnerRequestInput): Composed {
     body: [
       `Dear ${i.partner.name} team,`, '',
       'Please send us your best rate for this shipment:', '', ...lines, '',
-      `In your reply please give: ${EN_ASK[lane.mode]}${rfAsk ? `, ${rfAsk}` : ''}, the transit time, the earliest departure, the carrier, how long the rate is valid, whether it is direct or via a hub (and which), and where the rate stops (port to port, airport to airport, or to the door).`, '',
+      `In your reply please give: ${EN_ASK[lane.mode]}${rfAsk ? `, ${rfAsk}` : ''}, the transit time, the earliest departure, the carrier, how long the rate is valid, whether it is direct or via a hub (and which), and where the rate stops (port to port, airport to airport, or to the door).`, '', ...joinAsk(i.join, false),
       `We would be grateful for your reply by ${deadline}, so that we can include your offer. Please keep ${reference} in the subject line.`, '',
       'Best regards,', i.company,
     ].join('\n'),

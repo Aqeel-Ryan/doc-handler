@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { removeSecondLane } from '../src/service/lanes.ts';
 import { withTenant, type Tx } from '@spot/db';
 import { appDb, closeDbs, makeCompany, ownerDb } from '../../../tools/dev/testkit.ts';
 import { assertCanDraftQuotation, assertCanStartPartnerRequests, confirmCustomerName, handleInbound, rfqReadiness, setReplyBasis, type InboundOutcome } from '../src/service/index.ts';
@@ -350,10 +351,23 @@ describe('the customer name made from a mail: "name not confirmed", sourcing goe
   });
 });
 
-describe('a second leg named in the customer\'s own mail raises ONE review and never makes a lane', () => {
-  it('"by sea to Jebel Ali, then truck to Doha": one open review with the short phrase, one lane, one review_open alert for the assignee', async () => {
+describe('a second leg named in the customer\'s own mail (decision 7)', () => {
+  it('stated plainly: both lanes are made with their modes, and no review is asked', async () => {
     const w = await world();
     const text = 'Please quote 1 x 40HC from Shanghai by sea to Jebel Ali, then truck to Doha. Cargo: tiles, ready 20 December 2026. FOB.';
+    const r = await rfqOf(w, await run(w, mailOf(w, { box: 'sara', to: [`sara@${w.dom}`], text })));
+    await withTenant(appDb(), w.t, async (tx) => {
+      const lanes = (await tx.query(`SELECT seq, mode, origin_locode, dest_locode FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq`, [r.id])).rows;
+      expect(lanes).toEqual([{ seq: 1, mode: 'FCL', origin_locode: 'CNSGH', dest_locode: 'AEJEA' }, { seq: 2, mode: 'FTL', origin_locode: 'AEJEA', dest_locode: 'QADOH' }]);
+      expect((await tx.query(`SELECT count(*)::int AS n FROM lane_review WHERE rfq_id = $1`, [r.id])).rows[0].n).toBe(0);
+      // the customer's journey ends at Doha: taking Spot's second lane away puts lane 1 back there, with nothing to retype
+      await removeSecondLane(tx, 'user:test', r.id);
+      expect((await tx.query(`SELECT origin_locode, dest_locode FROM rfq_lane WHERE rfq_id = $1`, [r.id])).rows).toEqual([{ origin_locode: 'CNSGH', dest_locode: 'QADOH' }]);
+    });
+  });
+  it('not sure ("then maybe truck"): one open review with the short phrase, one lane, one review_open alert for the assignee', async () => {
+    const w = await world();
+    const text = 'Please quote 1 x 40HC from Shanghai by sea to Jebel Ali, then maybe truck to Doha. Cargo: tiles, ready 20 December 2026. FOB.';
     const r = await rfqOf(w, await run(w, mailOf(w, { box: 'sara', to: [`sara@${w.dom}`], text })));
     await withTenant(appDb(), w.t, async (tx) => {
       const reviews = (await tx.query(`SELECT kind, state, evidence_text, partner_quote_id FROM lane_review WHERE rfq_id = $1`, [r.id])).rows;

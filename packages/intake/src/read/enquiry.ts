@@ -13,6 +13,7 @@ import { arabicContainerTypes, arabicModeStated, type CountNoun } from './arabic
 import { appearsIn, countWordsIn, datesIn, incotermSpelled, numberAppears } from './ground.ts';
 import { externalIds, extractIds } from './identifiers.ts';
 import { resolvePlace, routeText } from './route.ts';
+import { readTwoLegs, type TwoLegs } from './two-legs.ts';
 import { DATE_SOURCE, EMAIL_RE, plainDigits } from './text.ts';
 import type { Assumption, Equipment, Flag, MailText, Mode, Piece, PossibleSecondLeg, Question, ReadPlace } from './types.ts';
 
@@ -68,8 +69,10 @@ export interface EnquiryRead {
   missing: Missing[];
   /** Partner requests wait: a blocking gap or question, or a place nobody has confirmed yet. */
   blocks: boolean;
-  /** Reported, never acted on: the coordinator confirms and adds a second lane. */
+  /** The customer's words about a second leg. With `secondLane` set the lane is made; without it the coordinator is asked. */
   possibleSecondLeg: PossibleSecondLeg | null;
+  /** Decision 7: both legs were stated plainly, so this is lane 2 (`dest` is then where lane 1 ends). */
+  secondLane?: TwoLegs['second'];
   /** Container, booking and B/L numbers the mail quotes, kept to link later mail. */
   ids: string[];
   confidence: 'certain' | 'likely' | 'unsure';
@@ -350,7 +353,7 @@ export function assemble(f: Facts, text: string, mail: MailText | null, ctx: Enq
   if (unsureQ.includes('origin')) origin = { status: 'empty', text: origin.text };
   if (unsureQ.includes('destination')) dest = { status: 'empty', text: dest.text };
 
-  // equipment, only the keys the mode has and the mail stated
+  // equipment, only the keys the mode has and the mail stated (the places above may still move: see below)
   const equipment: Equipment = {};
   let weightKg = f.weightKg ?? null; const volumeCbm = f.volumeCbm ?? null;
   const hasContainers = !!(f.containerCount || f.containerSize);
@@ -386,6 +389,16 @@ export function assemble(f: Facts, text: string, mail: MailText | null, ctx: Enq
   // the dangerous-goods and temperature flags follow the cargo facts' rule (round 4.0): shown when the rules and the model both read it; a check for the person when only one did (or the model was not asked)
   const flags = [...mergeCargoFlags(enquiryFlags(text, ctx.resolver), how.modelCargo ?? null), ...(how.extraFlags ?? [])];
   const second = findSecondLeg(routeText(plain), mode);
+  // decision 7: a plainly stated sea leg ends lane 1 at its port; with a plain road leg after it, Spot makes lane 2
+  const legs = readTwoLegs(routeText(plain), {
+    resolver: ctx.resolver, mode: effectiveMode, origin, destination: dest, equipment, weightKg, volumeCbm, pallets: f.pallets ?? null,
+    reefer: flags.some((x) => x.kind === 'reefer' || x.kind === 'check_reefer'), outOfGauge: flags.some((x) => x.kind === 'out_of_gauge'),   // a temperature the mail mentions is enough: a shared truck would be the worse mistake
+  });
+  if (legs.loadReason) flags.push({ kind: 'second_lane_load', text: legs.loadReason });
+  if (legs.hub) dest = legs.hub;
+  // a road leg was seen but is not certain: a person is asked, whatever words the customer used
+  const possibleLeg = legs.notOnward && second.leg?.kind === 'two_modes' ? null
+    : second.leg ?? (legs.seen && !legs.second ? { kind: 'two_modes' as const, evidence: legs.seen } : null);
 
   let viaHub: ReadPlace | null = null;
   if (f.viaHubText) { const p = resolvePlace(ctx.resolver, f.viaHubText, 'FCL'); if (p.status === 'known') viaHub = p; }
@@ -407,7 +420,7 @@ export function assemble(f: Facts, text: string, mail: MailText | null, ctx: Enq
     },
     transshipment: { pref, viaHub },
     flags, cargoFacts: cargo.facts, cargoChecks: cargo.checks, assumptions, questions, missing, blocks: blocks(missing, questions, places),
-    possibleSecondLeg: second.leg, ids: externalIds(extractIds(plain)),
+    possibleSecondLeg: possibleLeg, secondLane: legs.second, ids: externalIds(extractIds(plain)),
     confidence: how.confidence, readBy: how.readBy, modelFailed: how.modelFailed,
   };
   return read;

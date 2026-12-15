@@ -2,6 +2,7 @@ import type { PortResolver } from '@spot/kernel';
 import { dateAssumptions, conventionsFor, tonAssumption } from './ambiguity.ts';
 import { readCargoFacts } from './cargo-facts.ts';
 import { findRoutes, findSingles, routeText } from './route.ts';
+import { firstLegFamily } from './two-legs.ts';
 import { DATE_SOURCE, hasArabic, parseAmount, parseLooseDate, plainDigits } from './text.ts';
 import type { Assumption, Flag, Mode, Piece, PossibleSecondLeg } from './types.ts';
 
@@ -219,7 +220,7 @@ export function readFacts(rawText: string, ctx: { resolver: PortResolver; compan
   const f: Facts = { fromModel: new Set(), assumptions: [], routeFound: false };
 
   const second = findSecondLeg(rtext, null);
-  const fam = pickFamily(familiesOf(text), second.firstFamily);
+  const fam = firstLegFamily(rtext) ?? pickFamily(familiesOf(text), second.firstFamily);   // decision 7: "a box to Jebel Ali and truck to Doha" goes by sea first
   const routes = findRoutes(rtext, ctx.resolver);
   const singles = findSingles(rtext, ctx.resolver);
   if (routes[0]) { f.originText = routes[0].from; f.destText = routes[0].to; f.routeFound = true; }

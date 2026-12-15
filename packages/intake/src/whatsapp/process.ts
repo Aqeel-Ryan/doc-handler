@@ -139,6 +139,7 @@ export async function rfqFromChat(tx: Tx, a: { partyId: string; text: string; re
   const placeOut = (p: EnquiryRead['origin']) => ({ text: p.text || null, code: p.status === 'known' ? p.code : null });
   const o = placeOut(r.origin), d = placeOut(r.dest);
   const lane: NewLane = { mode: r.mode ?? null, originText: o.text, originLocode: o.code, destText: d.text, destLocode: d.code, equipment: camelEquipment(r.equipment as Record<string, unknown>) };
+  const secondLane: NewLane | null = r.secondLane ? { mode: r.secondLane.mode, originText: r.secondLane.origin.text, originLocode: placeOut(r.secondLane.origin).code, destText: r.secondLane.destination.text, destLocode: placeOut(r.secondLane.destination).code, equipment: camelEquipment(r.secondLane.equipment as Record<string, unknown>) } : null;
   const notes: Note[] = [];
   for (const p of [r.origin, r.dest]) if (p.status === 'known' && p.assumed) notes.push({ field: 'place', text: p.assumed });
   const users = (await tx.query(`SELECT id, role, status, also_coordinator FROM app_user`)).rows as Array<{ id: string; role: string; status: string; also_coordinator: boolean }>;
@@ -147,7 +148,7 @@ export async function rfqFromChat(tx: Tx, a: { partyId: string; text: string; re
     .map((x) => ({ position: x.position, enabled: x.enabled, mode: x.mode, originCountry: x.origin_country?.trim() ?? null, destCountry: x.dest_country?.trim() ?? null, cargoType: x.cargo_type, assigneeId: x.assignee_id })) as AssignmentRule[];
   const accountOwnerId = a.contact ? ((await tx.query(`SELECT account_owner_id FROM customer WHERE id = $1`, [a.contact.customer_id])).rows[0]?.account_owner_id as string | null) : null;
   const decided = decideAssignment({
-    allot: { status: 'none' }, ownMailboxUserId: null, accountOwnerId, rules, mode: r.mode, originCountry: await country(o.code), destCountry: await country(d.code),
+    allot: { status: 'none' }, ownMailboxUserId: null, accountOwnerId, rules, mode: r.mode, originCountry: await country(o.code), destCountry: await country(secondLane ? secondLane.destLocode : d.code),
     flags: { dangerousGoods: r.cargo.dangerousGoods, reefer: r.cargo.reefer, outOfGauge: r.cargo.outOfGauge }, activeUserIds: new Set(users.filter((u) => u.status === 'active' && works(u)).map((u) => u.id)),
   });
   const assignment = a.by ? { assigneeId: a.by, how: 'manual' as const, note: null } : decided;
@@ -158,7 +159,7 @@ export async function rfqFromChat(tx: Tx, a: { partyId: string; text: string; re
     customerId: a.contact?.customer_id ?? null, contactId: a.contact?.id ?? null, customerPickNeeded: a.contact ? null : 'customer', customerRef: r.customerRef,
     goods: r.cargo.goods, weightKg: r.cargo.weightKg, volumeCbm: r.cargo.volumeCbm, pieces: r.cargo.pieces, cargoFacts: r.cargoFacts, cargoChecks: r.cargoChecks, dangerousGoods: r.cargo.dangerousGoods, reefer: r.cargo.reefer, outOfGauge: r.cargo.outOfGauge,
     incoterm: r.cargo.incoterm, readyDate: r.cargo.readyDate, neededBy: r.cargo.neededBy, transshipmentPref: r.transshipment.pref, viaHubLocode: r.transshipment.viaHub?.status === 'known' ? r.transshipment.viaHub.code : null,
-    lane, flags: r.flags.map((f) => ({ kind: f.kind, text: f.text })), assumptions: [...r.assumptions.map(assumptionNote), ...notes], openQuestions: r.questions.map((q) => ({ field: q.field, text: q.text, options: q.options.map((x) => x.label) })), heldReason,
+    lane, secondLane, flags: r.flags.map((f) => ({ kind: f.kind, text: f.text })), assumptions: [...r.assumptions.map(assumptionNote), ...notes], openQuestions: r.questions.map((q) => ({ field: q.field, text: q.text, options: q.options.map((x) => x.label) })), heldReason,
     assignment, createdById: a.by,
     fieldSource: { how: r.readBy === 'rules' ? 'read_by_rules' : 'read_by_model', modelTask: r.readBy === 'rules' ? null : 'enquiry' },
   });

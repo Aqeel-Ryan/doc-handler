@@ -127,7 +127,7 @@ function Row({ o, canEdit, locked, ok, selected, onSelect, ack }: { o: CompareOp
               <li key={k} data-testid={`part-${k}`} data-state={c.state} className="small">
                 {c.state === 'priced' && c.from === 'covered' ? <><Icon name="check" size={14} /> {label}: <T>covered by the typed price</T></>
                   : c.state === 'priced' && c.from === 'reaches' ? <><Icon name="check" size={14} /> {label}: <span data-testid="part-reaches"><T>covered by the partner’s price (it reaches the destination)</T></span></>
-                  : c.state === 'priced' || c.state === 'filled' ? <><Icon name="check" size={14} /> {label}: <Latin>{c.currency} {money(c.amount ?? 0)}</Latin>{c.from === 'tariff' && <> <span className="muted" data-testid="part-tariff">(<T>our tariff</T>)</span></>}</>
+                  : c.state === 'priced' || c.state === 'filled' ? <><Icon name="check" size={14} /> {label}: <Latin>{c.currency} {money(c.amount ?? 0)}</Latin>{c.from === 'tariff' && <> <span className="muted" data-testid="part-tariff">(<T>our tariff</T>)</span></>}{!!c.join && <div className="muted" data-testid="part-join"><T vars={{ amount: `${c.currency} ${money(c.join)}` }}>{'Includes {amount} charged at the transfer point'}</T></div>}</>
                   : c.state === 'missing' ? <><Icon name="alert" size={14} /> {label}: <b><T>missing</T></b></>
                     : <span className="muted">{label}: {c.amount != null ? <><Latin>{c.currency} {money(c.amount)}</Latin> (<T>not in the price</T>)</> : <T>not in the price</T>}</span>}
               </li>

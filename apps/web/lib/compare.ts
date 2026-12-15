@@ -6,7 +6,7 @@ import { uiText } from './tr';
 export interface CompareReason { code: string; component: string; text: string; params: Record<string, string>; link?: { href: string; label: string } }
 export interface CompareWarning { code: string; text: string; from: 'sender' | 'compare' | 'note'; params?: Record<string, string>; link?: { href: string; label: string } }
 export interface CompareCoverage { from: 'port' | 'airport' | 'door' | null; to: 'port' | 'airport' | 'door' | null; covers_to: string | null; text: string | null; limited?: boolean }
-export interface ComponentResult { state: 'priced' | 'filled' | 'missing' | 'not_needed'; amount: number | null; currency: string; from: 'quote' | 'tariff' | 'covered' | 'reaches' | 'included' | null; note: string | null }
+export interface ComponentResult { state: 'priced' | 'filled' | 'missing' | 'not_needed'; amount: number | null; currency: string; from: 'quote' | 'tariff' | 'covered' | 'reaches' | 'included' | null; note: string | null; /** Two lanes, freight only: how much of the amount is charged where the lanes join. */ join?: number }
 /** What an incomplete option does not price, as the coordinator acknowledges it to choose the option. */
 export interface UnpricedItem { component: 'origin' | 'destination' | 'charges'; codes: string[]; /** In the reader's language (the API writes it). */ text: string; /** 'charges': the lines whose quantity the RFQ does not state (owner, 2026-12-08). */ charges?: Array<{ label: string; section: string }>;
   /** Round 5.0 (docs/records/DESTINATION-CHARGES.md): what exactly of the destination is not priced (the charges at a place, the delivery from a place to a place); `text` then names them, in the reader's language. */

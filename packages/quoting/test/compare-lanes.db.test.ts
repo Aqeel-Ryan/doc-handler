@@ -16,7 +16,7 @@ const actor = (w: World) => `user:${w.user}`;
 const store = new MemoryObjectStore();
 const deps = { store, render: async () => new TextEncoder().encode('%PDF-1.4 test'), now: NOW };
 
-interface Q { total?: number | null; currency?: string; transit?: number | null; etd?: string | null; valid?: string | null; routing?: 'direct' | 'via_hub' | null; via?: string | null; coverage?: unknown; warnings?: string[]; charges?: unknown[]; needsLane?: boolean; received?: string }
+interface Q { total?: number | null; currency?: string; transit?: number | null; etd?: string | null; valid?: string | null; routing?: 'direct' | 'via_hub' | null; via?: string | null; coverage?: unknown; warnings?: string[]; charges?: unknown[]; notes?: string[]; needsLane?: boolean; received?: string }
 /** A two-lane RFQ: lane 1 FCL Shanghai to Jebel Ali (the join), lane 2 FTL Jebel Ali to Doha. */
 async function rfq2(tx: Tx, w: World, extra: Record<string, unknown> = {}) {
   const rfq = await mkRfq(tx, w, 'FCL', { lane: { destText: 'Jebel Ali', destLocode: 'AEJEA' }, extra: { incoterm: null, ...extra } });
@@ -32,6 +32,7 @@ async function quote(tx: Tx, rfqId: string, partnerId: string, lanes: string[] |
      VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, 'lump_sum', $7, $8, $9, $10, $11, $12, $13, $14, $15, 'received', 'read', 'likely', $16) RETURNING id`,
     [rfqId, lanes?.[0] ?? null, lanes, !!q.needsLane, partnerId, q.currency ?? 'USD', total ?? 1, q.transit === undefined ? 20 : q.transit, q.etd ?? null, q.valid ?? '2027-01-31', q.routing ?? null, q.via ?? null,
       q.coverage ? JSON.stringify(q.coverage) : null, JSON.stringify(q.charges ?? []), JSON.stringify(q.warnings ?? []), q.received ?? new Date(NOW.getTime() - 3_600_000).toISOString()])).rows[0].id as string;
+  if (q.notes) await tx.query(`UPDATE partner_quote SET charge_notes = $2 WHERE id = $1`, [id, JSON.stringify(q.notes)]);
   await personSaysNotIncluded(tx, rfqId, id);   // round 5.0: not about the destination-charges question (dest-answer-kit.ts)
   return id;
 }
@@ -159,7 +160,33 @@ describe('options on a two-lane RFQ', () => {
       expect(gap).toMatchObject({ complete: false, rank: null, suggested: false });
       expect(gap.incomplete_reasons).toEqual([expect.objectContaining({ code: 'part_missing', component: 'destination', params: expect.objectContaining({ leg: '2' }) })]);
       expect(full).toMatchObject({ complete: true, suggested: true });
-      expect(Number(full.price)).toBe(1700);   // 1,200 + 410 + 90 (the lane-1 destination 80 is the join: not counted)
+      expect(Number(full.price)).toBe(1780);   // 1,200 + 410 + 90, plus the lane-1 destination 80 charged at the join (decision 84)
+    });
+  });
+
+  it('charges at the join a partner says are NOT included, priced by nobody: incomplete and said (decision 84)', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const r = await rfq2(tx, w, { incoterm: 'FOB', customerRole: 'buyer' });
+      await quote(tx, r.id, await partner(tx, 'Han River'), [r.l1], { total: 1200, notes: ['Destination charges are NOT included.'] });
+      await quote(tx, r.id, await partner(tx, 'Dest Haulage'), [r.l2], { total: 410, charges: dest(90) });
+      await runComparison(tx, actor(w), r.id, { now: NOW });
+      const [row] = await current(tx, r.id);
+      expect(row).toMatchObject({ complete: false });
+      expect(row!.incomplete_reasons).toContainEqual(expect.objectContaining({ code: 'stop_charges_excluded', params: expect.objectContaining({ leg: '1' }) }));
+    });
+  });
+
+  it('a transfer fee the partner files under "other" is counted at the join, and the same fee on both sides is said (decision 84)', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const r = await rfq2(tx, w, { incoterm: 'FOB', customerRole: 'buyer' });
+      await quote(tx, r.id, await partner(tx, 'Han River'), [r.l1], { total: 1200, charges: [{ section: 'other', label: 'Border transfer fee', currency: 'USD', amount: 55, basis: 'flat', total: 55 }, { section: 'destination', label: 'THC', currency: 'USD', amount: 80, basis: 'flat', total: 80 }] });
+      await quote(tx, r.id, await partner(tx, 'Dest Haulage'), [r.l2], { total: 410, charges: [{ section: 'origin', label: 'THC', currency: 'USD', amount: 60, basis: 'flat', total: 60 }, { section: 'destination', label: 'Unloading', currency: 'USD', amount: 90, basis: 'flat', total: 90 }] });
+      await runComparison(tx, actor(w), r.id, { now: NOW });
+      const [row] = await current(tx, r.id);
+      expect(Number(row!.price)).toBe(1200 + 410 + 90 + 55 + 80 + 60);
+      expect((row!.warnings as Array<{ code: string }>).map((x) => x.code)).toContain('join_fee_twice');
     });
   });
 

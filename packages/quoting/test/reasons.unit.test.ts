@@ -32,6 +32,7 @@ const SAMPLE: Record<string, { params: Record<string, string>; en: RegExp; ar: R
   capped: { params: { max: '12', left: '3' }, en: /Only 12 partner quotes are compared.*3 older ones/, ar: /12.*3/, has: ['12', '3'] },
   no_quotes: { params: {}, en: /No partner has sent a price/, ar: /لم يرسل أي شريك/, has: [] },
   charge_qty_missing: { params: { label: 'THC', what: 'container_count' }, en: /THC: the RFQ has no container count, so this charge is not worked out: ask the customer or enter it\./, ar: /لا يذكر الطلب عدد الحاويات/, has: ['THC'] },
+  join_fee_twice: { params: { fee: 'thc', at: 'Jebel Ali' }, en: /Both partners list “thc” at Jebel Ali, where the two lanes join: both are in the price, so check it is not billed twice\./, ar: /يذكر الشريكان كلاهما/, has: ['thc', 'Jebel Ali'] },
   lcl_minimum: { params: { label: 'CFS', wm: '0.4' }, en: /CFS: charged as 1 cbm, the LCL minimum \(the cargo is 0\.4 cbm W\/M\)\./, ar: /الحد الأدنى لشحن LCL/, has: ['CFS', '0.4'] },
   image_unconfirmed: { params: {}, en: /Read from an image: confirm the figures/, ar: /قُرئ من صورة/, has: [] },
   waiting_lane: { params: { n: '5' }, en: /^5 quotes wait for a lane assignment\.$/, ar: /5 عروض أسعار بانتظار تحديد المسار/, has: ['5'] },

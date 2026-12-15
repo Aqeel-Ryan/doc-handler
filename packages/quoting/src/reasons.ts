@@ -110,6 +110,8 @@ const SENTENCES: Record<string, Make> = {
     if (p.basis === 'wm') return pick(l, `${p.label}: the RFQ has no ${w.en}, and a W/M charge needs both the volume and the weight, so this charge is not worked out: ask the customer or enter it.`, `${p.label}: لا يذكر الطلب ${w.ar}، ورسوم الوزن/الحجم تحتاج إلى الحجم والوزن معاً، لذا لم تُحسب هذه الرسوم: اسألوا العميل أو أدخلوه.`);
     return pick(l, `${p.label}: the RFQ has no ${w.en}, so this charge is not worked out: ask the customer or enter it.`, `${p.label}: لا يذكر الطلب ${w.ar}، لذا لم تُحسب هذه الرسوم: اسألوا العميل أو أدخلوه.`);
   },
+  // decision 84: both partners list the same kind of fee where the two lanes join
+  join_fee_twice: (p, l) => pick(l, `Both partners list “${p.fee ?? ''}”${p.at ? ` at ${p.at}` : ''}, where the two lanes join: both are in the price, so check it is not billed twice.`, `يذكر الشريكان كلاهما «${p.fee ?? ''}»${p.at ? ` في ${p.at}` : ''} حيث يلتقي المساران: كلاهما في السعر، فتأكدوا أنها لا تُحتسب مرتين.`),
   lcl_minimum: (p, l) => {
     const who = p.part === 'freight' ? pick(l, 'Freight', 'أجرة الشحن') : p.label;
     if (!who || !p.wm) return null;

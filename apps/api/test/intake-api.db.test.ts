@@ -77,6 +77,13 @@ describe('New RFQ from the form', () => {
     expect(one.lanes[0].dest).toMatchObject({ status: 'uncertain', text: 'Doha port', locode: null });
     expect(one.lanes[0].dest.suggestions.length).toBeGreaterThan(0);
   });
+  it('a second lane sent with the form always starts where lane 1 ends (decision 7)', async () => {
+    const r = await call('POST', '/rfqs', sara, form({ lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: {} }, secondLane: { mode: 'FTL', originText: 'Doha', originLocode: 'QADOH', destText: 'Doha', destLocode: 'QADOH', equipment: { trucks: 1 } } }));
+    expect(r.status).toBe(201);
+    const lanes = (await call('GET', `/rfqs/${r.json.id}`, sara)).json.lanes;
+    expect(lanes.map((l: { seq: number; mode: string }) => [l.seq, l.mode])).toEqual([[1, 'FCL'], [2, 'FTL']]);
+    expect(JSON.stringify(lanes[1].origin)).toContain('QAHMD');
+  });
   it('a place code the table does not hold is refused; only one lane is accepted; a second lane is a later round', async () => {
     const bad = await call('POST', '/rfqs', sara, form({ lane: { mode: 'FCL', originLocode: 'ZZZZZ', equipment: {} } }));
     expect(bad.status).toBe(422); expect(bad.json.error.code).toBe('unknown_place');

@@ -108,3 +108,5 @@ Checked against DECISIONS.md: decisions 1 to 70 read in full on 9 Dec 2026; no r
 - 81, 83: `packages/intake/test/customer-and-draft.unit.test.ts`.
 - 82: `packages/quoting/test/quotation-words.unit.test.ts` (the page); saving the words: the access walk only.
 
+- 7 (changed 15 Dec 2026): `packages/intake/test/two-legs.unit.test.ts` (when both legs are plain, and when they are not).
+- 84: `packages/quoting/test/lanes.unit.test.ts`.

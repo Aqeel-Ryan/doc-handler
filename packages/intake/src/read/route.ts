@@ -74,7 +74,7 @@ const PORTISH = new Set(['port', 'terminal', 'seaport', 'airport', 'harbour', 'h
  * The longest start of `s` the resolver knows, or knows by name (a name that names several places stays whole: "Doha port"). A filler word such as "port"
  * is kept in the text when the shorter name would have dropped it: "Hamad port" is written down as "Hamad port", never silently turned into "Hamad".
  */
-function placeAfter(s: string, r: PortResolver): string {
+export function placeAfter(s: string, r: PortResolver): string {
   const cut = cutPlace(s);
   const words = cut.split(/\s+/).filter(Boolean);
   const countryFirst = words[0]?.endsWith(',') && r.countryOf(words[0].slice(0, -1));
@@ -83,7 +83,8 @@ function placeAfter(s: string, r: PortResolver): string {
       const c = words.slice(0, k).join(' ').replace(/,$/, '');
       if (standing(r, c) === want || (want === 'name' && standing(r, c) === 'known')) {
         let end = k;
-        while (end < words.length && PORTISH.has(words[end]!.toLowerCase())) end++;
+        // the airport code written after the name stays with it ("Shanghai (PVG)"): the city's name alone would name its sea row
+        while (end < words.length && (PORTISH.has(words[end]!.toLowerCase()) || /^\([A-Z]{3}\)$/.test(words[end]!))) end++;
         return words.slice(0, end).join(' ').replace(/,$/, '');
       }
     }
@@ -147,7 +148,8 @@ export function resolvePlace(r: PortResolver, written: string | null | undefined
   const tries = [text];
   const bracket = /\(\s*([A-Z]{3}|[A-Z]{2}[A-Z2-9]{3})\s*\)/.exec(text)?.[1];
   const noBracket = text.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
-  if (bracket && (pm === 'air' || bracket.length === 5)) tries.push(bracket);
+  // a code the customer wrote in brackets names the place exactly ("Shanghai (PVG)" is that airport, not the city's row), so it is tried first
+  if (bracket && (pm === 'air' || bracket.length === 5)) tries.unshift(bracket);
   if (noBracket && noBracket !== text) tries.push(noBracket);
   if (pm === 'air') { const b = noBracket.replace(/\b(?:international|intl)\b/gi, ' ').replace(/\b(?:airport|airfield|apt)\b/gi, ' ').replace(/\s+/g, ' ').trim(); if (b && !tries.includes(b)) tries.push(b); }
   if (/[؀-ۿ]/.test(text)) { const e = arabicToEnglish(text); if (e && !tries.includes(e)) tries.push(e); }

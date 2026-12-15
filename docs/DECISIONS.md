@@ -17,7 +17,7 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 4. **One common repository for RFQs.** A supervisor can allot by email to the common mailbox.
 5. **A person presses Send.** Nothing leaves by itself.
 6. **Credit terms are optional.**
-7. **Modes: FCL, LCL, air, road.** Transshipment is not a second lane. A second lane is added by a person after a review.
+7. **Modes: FCL, LCL, air, road.** Transshipment is not a second lane. When the customer's words state both legs plainly (by sea or air to a port or airport, then by road to a place), Spot makes both lanes itself, with their modes (after a container, a full truck; otherwise full or part load by the customer's words, then the cargo's nature, then its weight and volume), and asks no second-lane review; a person can still change or remove a lane. When it is not sure, and when a partner's price stops short, a second lane is added by a person after a review. *(Changed by the owner, 15 Dec 2026. Before: every second lane was added by a person after a review.)*
 8. **The UI is simple and step by step.**
 9. **Arabic is built in;** native review comes later.
 10. **Manual steps wait until the end** (`docs/END-CHECKLIST.md`).
@@ -133,6 +133,10 @@ Dated 5 Dec 2026. This file is the source of truth. Where any other document, pl
 
 82. **The quotation PDF carries the shipment table and the coordinator's own words.** Mode, from, to, port of loading, weight, volume, chargeable volume, Incoterm, cargo and whether it stacks (each only when known), then the price, then the coordinator's own lines: beside the price, surcharges and conditions, what is not included, a note and a closing line. These are set on the "Templates" page, which is the former "My footer" page. No figure is filled in for them.
 83. **A draft to a customer says only what they can correct.** Never a place read by our own rule, a value only suggested to the coordinator, our doubt about a reading, an empty line or the same line twice.
+
+## Decisions of 15 Dec 2026
+
+84. **What partners charge where two lanes join is part of the price.** Lane 1's destination charges and lane 2's origin charges (terminal handling, release, transit formalities, pick-up) are added to the freight whenever the freight is ours. Partners are asked to list them. If a partner says its own charges there are not included and prices none, the option is incomplete and the quotation says so. *(Owner, 15 Dec 2026. Before: they were never added.)*
 
 ## Role definitions (from the owner, 5 Dec 2026)
 

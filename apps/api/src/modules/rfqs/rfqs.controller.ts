@@ -110,6 +110,8 @@ const partiesBody = z.object({ consignee: partyIn.nullable().optional(), shipper
 const createSchema = z.object({
   parties: z.object({ consignee: partyIn.extend({ fromMail: z.boolean().optional() }).nullable().optional(), shipper: partyIn.extend({ fromMail: z.boolean().optional() }).nullable().optional(), notify: partyIn.extend({ fromMail: z.boolean().optional() }).nullable().optional() }).optional(),
   possibleSecondLeg: z.object({ evidence: z.string().trim().min(1).max(300) }).nullable().optional(),
+  /** The second lane the paste reader made from the customer's words (decision 7), as the person left it on the form. */
+  secondLane: laneSchema.nullable().optional(),
   /** Set when the RFQ was made from the "Read an image" page: every field read from the image is flagged until a person confirms it. */
   imageRead: z.object({ fields: z.record(z.string(), z.object({ evidence: z.string().trim().min(1).max(2000), attachmentId: z.string().trim().max(200).nullable().optional(), filename: z.string().trim().max(200).nullable().optional() })) }).optional(),
   customer: z.object({ id: z.string().uuid().optional(), name: z.string().trim().max(200).optional(), email: z.string().trim().toLowerCase().email().optional(), contactName: z.string().trim().max(120).optional() }).optional(),
@@ -368,10 +370,11 @@ export class RfqsController {
         goods: cargo.goods ?? null, weightKg: cargo.weightKg ?? null, volumeCbm: cargo.volumeCbm ?? null, pieces: cargo.pieces ?? [], dangerousGoods: cargo.dangerousGoods, reefer: cargo.reefer, outOfGauge: cargo.outOfGauge,
         incoterm, customerRole: cargo.customerRole, readyDate: cargo.readyDate ?? null, neededBy: cargo.neededBy ?? null, transshipmentPref: cargo.transshipmentPref, viaHubLocode: viaHub ?? null,
         lane: { mode: b.lane.mode, originText: b.lane.originText ?? null, originLocode: b.lane.originLocode ?? null, destText: b.lane.destText ?? null, destLocode: b.lane.destLocode ?? null, equipment: b.lane.equipment ?? {} },
+        secondLane: b.secondLane ? { mode: b.secondLane.mode, originText: b.secondLane.originText ?? null, originLocode: b.secondLane.originLocode ?? null, destText: b.secondLane.destText ?? null, destLocode: b.secondLane.destLocode ?? null, equipment: b.secondLane.equipment ?? {} } : null,
         assignment: { assigneeId: req.session.id, how: null, note: null },
         fieldSource: { how: b.source === 'paste' ? 'confirmed_by_person' : 'typed' },   // a pasted request was read and then submitted by the person; a form was typed
       });
-      if (b.possibleSecondLeg?.evidence) await raiseCustomerLegReview(tx, id, b.possibleSecondLeg.evidence, req.actor);   // reported by the paste reader: one review, never a lane
+      if (b.possibleSecondLeg?.evidence && !b.secondLane) await raiseCustomerLegReview(tx, id, b.possibleSecondLeg.evidence, req.actor);   // reported by the paste reader: one review, never a lane
       if (b.parties) {   // the consignee, shipper and notify party: the ones the paste reader found (fromMail) are kept as read; the ones a person typed or changed are a person's
         const mine: Record<string, { name: string; country?: string | null; addressText?: string | null } | null> = {};
         const fromMail: Array<{ role: (typeof PARTY_ROLES)[number]; name: string }> = [];

@@ -1397,6 +1397,7 @@ export const AR: Record<string, string> = {
   "Tick what the price you typed already includes. Something that is ticked but has no charge line below is counted as included in this price. What is not ticked and has no line is not priced.": "حددوا ما يشمله السعر الذي كتبتموه. ما يُحدَّد دون بند رسوم أدناه يُعدّ مشمولاً في هذا السعر. وما لا يُحدَّد ولا بند له فهو غير مسعّر.",
   "Use this margin": "استخدام هذا الهامش",
   "covered by the typed price": "مشمول في السعر المكتوب",
+  "Includes {amount} charged at the transfer point": "يشمل {amount} رسوماً عند نقطة التحويل",
   "covered by the partner’s price (it reaches the destination)": "مشمول في سعر الشريك (يصل إلى الوجهة)",
   "Give a cost above zero and a margin on cost from 0 up to (not including) 100 percent.": "اكتبوا تكلفة أكبر من صفر وهامش ربح على التكلفة من 0 حتى أقل من 100 بالمئة.",
   "Give every margin rule exactly once, in the order you want.": "اذكروا كل قاعدة هامش مرة واحدة فقط، بالترتيب الذي تريدونه.",
